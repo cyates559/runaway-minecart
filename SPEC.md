@@ -2,7 +2,11 @@
 
 An endless, procedural, physics-driven minecart run through a strange, never-ending mine. You lean left and right to take switches, ride on two wheels over broken rails, duck past obstacles, and keep from tipping over in curves. Score comes from distance plus the gem veins you pass. Everything is low-poly and flat-shaded, with no textures.
 
-Engine: **Rust + Bevy** (pin the latest stable at project start) with **Avian 3D** for free rigid bodies. Targets: **macOS, Windows, Linux**, keyboard plus **gamepad**.
+Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macOS, Windows, Linux**, keyboard plus **gamepad**.
+
+**Version pin:** at project start, pin the newest Bevy release that **Avian**, **leafwing-input-manager** and **bevy_egui / bevy-inspector-egui** all support on crates.io (these crates lag Bevy releases). `impl-r1` checks and records the chosen versions in `notes/rounds/R1.md`. Upgrade only between rounds, never inside one.
+
+**Coordinates:** Bevy's default right-handed frame, +Y up, units in meters. Cart speeds are expected in the 5–30 m/s range.
 
 ---
 
@@ -31,7 +35,7 @@ Engine: **Rust + Bevy** (pin the latest stable at project start) with **Avian 3D
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional) |
-| Brake (analog `b ∈ [0, 1]`) | S / ↓ / Space | Right trigger |
+| Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Right trigger |
 | Pause | Esc | Start |
 | Quick restart (score card) | R / Enter | A |
 
@@ -55,7 +59,7 @@ The custom sim is deterministic and cheap, and it is easy to tune. Avian is only
 
 ### 4.2 Track frame
 
-Each track sample stores the position `p`, tangent `t`, up `n_up` (which includes the designed bank), right `r = t × n_up`, curvature vector `κ`, and arc length `s`.
+Each track sample stores the position `p`, tangent `t`, up `n_up` (which includes the designed bank), right `r = t × n_up` (with Bevy's frame this is +X when `t` points down −Z, so `r` is the cart's right), curvature vector `κ`, and arc length `s`.
 
 **Specific force** (what the cart "feels" in its own frame):
 
@@ -69,43 +73,49 @@ f_t = f·t,   f_r = f·r,   f_u = f·n_up
 
 ### 4.3 Roll: a 2-D rigid body in the cross-section
 
-The cart's cross-section is a rigid body that pivots on whichever rail it is resting on.
+The cart's cross-section is a rigid body that pivots on whichever rail it is resting on. All quantities are **per unit mass** (`m = 1`).
 
-- Gauge half-width `b`, center-of-mass height `h` above the rail plane, and a lateral **weight shift** `y` that the player controls.
-- Roll angle `φ`: `0` means all four wheels are down. `φ > 0` means the left wheels are lifted (pivoting on the right rail), and `φ < 0` is the mirror case.
+- Gauge half-width `b`, center-of-mass height `h` above the rail plane, roll radius of gyration about the center of mass `r_g`, and a lateral **weight shift** `y` that the player controls. **`y_max > b`**, so a full lean puts the center of mass outside the rail (think of a rider hanging off the side). Without that, two-wheeling on a straight is impossible.
+- Roll state is `(pivot, φ)` with `pivot ∈ {Both, Left, Right}`. `φ = 0` with `pivot = Both` means all four wheels are down. `φ > 0` means the left wheels are lifted (pivoting on the right rail), and `φ < 0` is the mirror case. Pick the rotation sign in code so this convention holds.
 - Weight shift dynamics are a spring-damper toward the target: `ÿ = k_w (u·y_max − y) − c_w ẏ`. This gives inertia and overshoot.
-- **Roll dynamics:** when the cart is on two wheels, it pivots about the contact rail at `(±b, 0)`.
-  - The center of mass sits at `c(φ) = R(φ)·(y ∓ b, h)` relative to the pivot.
-  - `I_pivot φ̈ = m · cross2(c(φ), (f_r, f_u)) − c_roll φ̇`.
-- **Rails are one-sided constraints.** Each rail stops that side from dropping below the rail plane. When `φ` crosses 0, the side that comes down lands with low restitution (this triggers a clatter SFX and camera shake), and the pivot switches rails.
-- **Tip-over:** fails when `|φ| > φ_fail` (≈ 45°, tunable). Past the point where the center of mass is above the pivot, gravity carries the cart over, so this fail emerges naturally.
+- **On four wheels:** the effective-gravity line through the center of mass meets the rail plane at `x_eff = y − h · f_r / f_u` (`f_u < 0` here). While `|x_eff| ≤ b` the cart stays flat and the rails carry the unbalanced moment `M_unbalanced = x_eff · |f_u|` (used for scrub, 4.4). When `x_eff > b` the right rail becomes the pivot and the left wheels lift (`φ̇ > 0`); mirror for `x_eff < −b`.
+- **On two wheels:** the pivot is the contact rail at `(p, 0)`, `p = ±b`. The center of mass sits at `c(φ) = R(φ)·(y − p, h)` relative to the pivot, and
+  `φ̈ = ( cross2(c(φ), (f_r, f_u)) − c_roll φ̇ + τ_assist ) / (r_g² + |c|²)`.
+  `τ_assist = −k_assist · (φ − φ_balance)` is an optional balance assist (default off) for the case where the raw inverted pendulum is too twitchy. `M_unbalanced = 0` on two wheels.
+- Two-wheeling is an **unstable balance**, like holding a wheelie: the player holds it by modulating `y` around the point where the center of mass sits over the pivot along the effective-gravity direction. On a straight that means `y ≈ b`; in a curve the outward `f_r` moves the balance point so less (or no) lean is needed. Tune `r_g`, `c_roll`, `k_w`/`c_w` and `k_assist` until this is holdable and fun. That is R2's whole job (see §18).
+- **Rails are one-sided constraints.** Each rail stops that side from dropping below the rail plane. When `φ` crosses 0 and the rail on the descending side is present, that side lands with low restitution `e_land` (this triggers a clatter SFX and camera shake) and the state returns to `pivot = Both`. If that rail is **missing** (one-sided gap, 7.2) the cart keeps rotating about the other rail and the wheels drop into the gap. When the rail resumes, the wheels **catch** it if they are less than `rail_catch` (≈ flange height) below the rail top; otherwise they hit the rail end and the cart derails.
+- **Tip-over:** fails when `|φ| > φ_fail` (≈ 45°, tunable). Past the balance point gravity carries the cart over, so this fail emerges naturally.
 
-Leaning into a curve moves `y` toward the inside, which balances the moment from `f_r`. Under-banked curves taken fast need an inward lean. Over-banked curves taken slow need an outward lean. Nothing here is a special case.
+Leaning into a curve moves `y` toward the inside, which balances the moment from `f_r`. Under-banked curves taken fast need an inward lean. Over-banked curves taken slow need an outward lean. Nothing here is a special case. With the starting values in §16 the inside wheels lift at a lateral acceleration of about `(b − y)/h · g`: ≈ 0.8 g with no lean, ≈ 1.9 g with a full inward lean, and a full outward lean lifts them even on a straight.
 
 ### 4.4 Along-track speed
 
+Per unit mass, with normal load `N = |f_u|` (zero when airborne):
+
 ```
-m dv/dt = m (g_vec · t)                       // gravity along the track
-        − c_rr · N · k_2w · sign(v)          // rolling resistance; k_2w < 1 on two wheels (risk/reward)
-        − c_scrub · |M_unbalanced| · sign(v) // flange/wheel-load scrub from unbalanced roll moment
-        − c_drag · v|v|                      // air drag
-        − μ_brake · b · N · sign(v)          // brake shoe; needs normal load N = m·|f_u|
+dv/dt = g_vec · t                            // gravity along the track
+      − c_rr · N · k_2w · sign(v)            // rolling resistance; k_2w < 1 on two wheels (risk/reward), 1 on four
+      − c_scrub · |M_unbalanced| · sign(v)   // flange/wheel-load scrub from the unbalanced roll moment (4.3); 0 on two wheels
+      − c_drag · v|v|                        // air drag
+      − μ_brake · β · N · sign(v)            // brake shoe, β = brake input
 ```
 
-- `M_unbalanced` is the roll moment that the rails must resist while all four wheels are down. **Leaning correctly in a curve → less scrub → faster.** Leaning wrong → slower. This is how leaning affects speed.
-- Riding on two wheels slightly reduces rolling resistance. It's faster, but riskier.
+- The three friction terms are multiplied by `friction_scale(d)` (5.3). Friction never reverses `v` within a step (clamp to zero, to avoid chatter around a stall).
+- **Leaning correctly in a curve → less scrub → faster.** Leaning wrong, or leaning on a straight, → slower. This is how leaning affects speed.
+- Riding on two wheels slightly reduces rolling resistance and removes scrub. It's faster, but riskier.
 - Braking has no effect while airborne, because there is no normal load.
 - `v` may go negative, which means the cart rolls backward (see 7.6).
 
 ### 4.5 Airborne
 
-- Point-mass ballistic motion plus free roll, with `ω` carried over.
-- **Landing:** if the trajectory meets the track continuation within `lateral_tol` and `|φ| < φ_land`, the cart reattaches. Normal velocity is lost, tangential velocity is kept, and the impact is reported to SFX and camera. Otherwise it goes to **Derailed**.
+- **Entering:** when `f_u ≥ 0` (crest), or when the track has no rails at the cart's `s` (full gap). The cart leaves with its track velocity.
+- Point-mass ballistic motion plus free roll, with `ω` carried over. The weight shift keeps working so the player can fix `φ` before landing.
+- **Landing:** the cart reattaches when its height above the track continuation (its current branch) drops to ≤ 0 with a downward relative velocity, provided it is within `lateral_tol` of the rails and `|φ| < φ_land`. Normal velocity is lost, tangential velocity is kept, and the impact is reported to SFX and camera. If it misses (below the rails by more than `lateral_tol`, or too much roll) it goes to **Derailed**. A flying cart never re-enters Airborne in the same step it landed (small hysteresis on `f_u`).
 
 ### 4.6 Derailed (Avian)
 
 - Spawn a `RigidBody::Dynamic` cart with the current linear and angular velocity. Wheels detach as separate bodies, plus a small number of rock and timber debris pieces.
-- Build trimesh colliders from terrain chunk meshes, but only for chunks within ~30 m of the crash point at the moment of the crash.
+- Build trimesh colliders from terrain chunk meshes, but only for chunks within ~30 m of the crash point at the moment of the crash, plus capsule colliders for the nearby rails. Before the voxel world exists (rounds R1–R7 in §18) the ragdoll collides with the greybox tube, its floor and the rails instead.
 - Slow-mo with `Time<Virtual>` at 0.25× for ~1.5 s, then ease back, then show the score card.
 
 ---
@@ -135,6 +145,9 @@ The planner runs ahead of the cart to a **horizon** (≈ 250 m of track, or 8 s 
 - **Predicted speed** comes from energy conservation along the planned profile, with estimated losses. This is used to enforce reaction-time rules (7.1).
 - **Clearance:** a spatial hash of all track samples. A piece is rejected if it comes within `clearance` (≈ 6 m) of an existing track, unless it is an intentional crossover with vertical separation ≥ `clearance` (which gets a bridge or tunnel) or a merge.
 - **Global descent bias:** average pitch is slightly negative and steepens with difficulty. Per-biome climbs are allowed, so stalling is possible. If tuning shows that a steeper gradient makes the game too hard, reduce friction over time instead (`friction_scale(d)`).
+- **Determinism:** the planner is a pure function of `(seed, choice sequence)`. It never reads live cart state (the predicted speed comes only from the plan), it always extends whichever live branch currently ends soonest (ties broken by `segment_id`), and every random draw is `hash(seed, segment_id, purpose)`. The clearance hash keeps every sample ever planned (a few MB per 100 km, so no pruning is needed).
+- **Branch cap:** at most `max_open_switches` (2) unresolved switches ahead of the cart on any path, so at most 4 live leaves are planned at once. Consecutive switches are at least `switch_spacing_min` apart.
+- **Helix rule:** a helix of radius `R` must descend at least `clearance` per turn (`2πR·tan(pitch) ≥ clearance`), otherwise it fails the clearance check anyway.
 
 ### 5.4 Switches and branches
 
@@ -147,7 +160,8 @@ The planner runs ahead of the cart to a **horizon** (≈ 250 m of track, or 8 s 
   - `Rich`: many gems, more hazards.
   - `Fast`: steep, tight.
   - `Trap`: dead end or collapsed track, ending in a crash.
-- Both branches are planned to the horizon. After the choice, the unchosen branch keeps generating only until it is out of view, then ends inside the rock (the tunnel narrows to a closed wall behind fog). It is then pruned.
+- Both branches are planned to the horizon. After the choice, the unchosen branch is cut to a fixed **stub** of `stub_len` (≈ 60 m) past the frog that ends inside the rock (the tunnel narrows to a closed wall behind fog). The stub stays in the clearance hash; the rest is discarded. The fixed length keeps generation independent of where the player looked.
+- For a `Trap` branch, the point where the player must act is the **frog**, so its tell (buffer stop, rubble, collapsed rails) has to satisfy the fairness rule (7.1) measured from the approach to the frog.
 - **Stable IDs:** `segment_id = hash(parent_id, branch_index)`. The same seed and the same choices always produce the same mine. Ghosts depend on this.
 
 ### 5.5 Phantom tracks (connectivity)
@@ -199,7 +213,7 @@ density = base_solid
 Runs are endless and keep going deeper, so f32 precision would eventually break down.
 
 - Generation uses **f64 world coordinates** (or i64 chunk coordinates plus an f32 offset).
-- When the cart is more than 1 km from the render origin, all entities are rebased. A `WorldOffset` resource keeps the mapping to generation coordinates.
+- When the cart is more than 1 km from the render origin, all entities are rebased. A `WorldOffset` resource keeps the mapping to generation coordinates. Rebasing happens only while **OnRail**, never during Airborne or Derailed (Avian bodies must not be teleported).
 
 ---
 
@@ -219,11 +233,11 @@ Each hazard has a **tell**: a visible cue such as a missing rail, a buffer stop,
 | **Tight curve** | Large `f_r` produces a tipping moment | Brake and/or lean inward |
 | **Adverse bank** | Bank against the turn | Lean harder inward |
 | **One-sided gap** | One rail is removed over `[s0, s1]`, so that side's constraint is gone. If those wheels are down, the cart rolls into the gap | Lean the other way onto two wheels before `s0` and hold until `s1` |
-| **Full gap** | Both rails are removed, so the cart goes airborne | Arrive fast enough to clear it (always placed on a descent with a lip) |
+| **Full gap** | Both rails are removed, so the cart goes airborne | Arrive fast enough to clear it. Always placed on a descent with a lip, and sized so the un-braked predicted speed clears it with ≥ 20 % margin |
 | **Crest** | Speed makes `f_u ≥ 0`, causing lift-off | Brake before it, or land cleanly |
-| **Side obstacle** | A low beam or rock spur on one side, defined as a rectangle in the cross-section over `[s0, s1]`. The cart's cross-section polygon (rotated by `φ`) is tested against it every tick | Two-wheel away from it |
+| **Side obstacle** | A beam or rock spur on one side, defined as a rectangle in the cross-section over `[s0, s1]`. The cart's cross-section polygon (§16, rotated by `φ` about the pivot) is tested against it every tick. The planner puts the rectangle inside the region covered by the cart at rest but **not** by the cart in the intended two-wheel pose (pivot on the far rail, full lean, at the curve's predicted `f_r`), shrunk by a margin, and rejects the placement if that region is thinner than `obstacle_min_depth` | Two-wheel away from it (lift the wheels on the obstacle's side; the tub swings inward). Easiest in curves, where the two-wheel angle is large |
 | **Center block** | A rock on the track or a collapsed section | Choose the other branch at the switch before it |
-| **Dead-end branch** | A buffer stop, or the rails end at a rubble pile | Take the other branch |
+| **Dead-end branch** | A buffer stop, or the rails end at a rubble pile | Take the other branch (the tell is visible from before the frog) |
 | **Runaway cart** | See 7.6 | Don't roll backward for long |
 
 ### 7.3 Composition
@@ -245,7 +259,7 @@ Difficulty controls: descent bias (speed creep), `friction_scale` (decreasing), 
 
 ### 7.6 Rolling backward
 
-- If `v < 0` for more than `T_back` (≈ 3 s), a **runaway cart** spawns behind the player on the same track and closes in. Contact crashes the player.
+- If `v < 0` for more than `T_back` (≈ 3 s), a **runaway cart** spawns `runaway_spawn` (≈ 40 m) behind the player along the path they came from, out of view, and runs forward along the track at `v_runaway` as a scripted along-track mover (no physics of its own). Contact derails the player, and the runaway cart becomes an Avian body too. Track and terrain are kept at least `keep_behind` (≈ 120 m) behind the cart so it has somewhere to come from.
 - Gives a reason not to stall, and fits the theme.
 
 ---
@@ -304,7 +318,7 @@ Starter set:
 
 ## 11. Scoring
 
-- **Distance:** 1 point per meter along the chosen path.
+- **Distance:** 1 point per meter of the **furthest point reached** along the chosen path. Rolling back and forth earns nothing.
 - **Gems:** gem **clusters** are crystal meshes attached to terrain surfaces where the material field says "gem vein". They are not pickups on the track. Each cluster is scored once, at the cart's point of closest approach:
   `points = value · falloff(closest_distance) · speed_factor(v)`
   Scoring pops a small chime and a floating "+N" near the cluster.
@@ -370,6 +384,8 @@ minecart/                      (cargo workspace)
 
 ## 15. Milestones
 
+The milestones are the summary. **§18 is the build order** and the source of truth for Phase B.
+
 1. **M1: Feel greybox** *(first target)*
    - Turtle-integrated endless track with simple tube walls (no voxels yet).
    - OnRail sim: gravity, friction, scrub, brake, weight shift with momentum, two-wheeling, tip-over.
@@ -399,21 +415,48 @@ minecart/                      (cargo workspace)
 
 ## 16. Starting tuning values (all live-editable)
 
+Everything is per unit mass (`m = 1`).
+
 | Constant | Start |
 |---|---|
 | Gauge half-width `b` | 0.45 m |
 | Center-of-mass height `h` | 0.55 m |
-| Max weight shift `y_max` | 0.35 m |
+| Roll radius of gyration `r_g` | 0.6 m |
+| Roll damping `c_roll` | 1.5 |
+| Balance assist `k_assist` | 0 (off) |
+| Max weight shift `y_max` | 0.6 m (must exceed `b`) |
 | Weight spring `k_w` / damping `c_w` | 40 / 9 |
+| Keyboard lean ramp `lean_ramp_rate` | 3 /s |
 | Fail roll angle `φ_fail` | 45° |
+| Landing restitution `e_land` | 0.1 |
+| Rail catch depth `rail_catch` | 0.05 m |
 | Rolling resistance `c_rr` | 0.012 |
 | Two-wheel multiplier `k_2w` | 0.8 |
+| Scrub `c_scrub` | 0.05 /m |
 | Drag `c_drag` | 0.0025 |
 | Brake `μ_brake` | 0.35 |
+| Max landing roll `φ_land` | 25° |
+| Landing lateral tolerance `lateral_tol` | 0.3 m |
 | Switch deadzone | 0.25 |
 | Start descent | −3° average |
 | Reaction time `T_react` | 3.0 s → 1.2 s |
 | Difficulty scale `D` | 3000 m |
+| Rolling-back timer `T_back` | 3 s |
+| Runaway spawn / speed | 40 m behind / `v_runaway` = 12 m/s |
+| Keep-behind distance `keep_behind` | 120 m |
+| Planner horizon | max(250 m, 8 s) |
+| Clearance | 6 m |
+| Stub length `stub_len` | 60 m |
+| Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m |
+| Obstacle min depth `obstacle_min_depth` | 0.15 m |
+| Tie spacing | 0.6 m |
+| Sample spacing `Δs` | 0.25 m |
+| Chunk cell size | 0.8 m (32³ cells) |
+| Greybox tube radius / floor depth | 3.5 m / 1.2 m below the rails |
+
+**Cart cross-section** (used for the obstacle test and the tub mesh): a tub 0.9 m wide (edges at `x = ±0.45`), bottom at 0.15 m and top at 0.9 m above the rail plane, 1.4 m long. Flange height 0.05 m.
+
+Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. If R2 tuning cannot make it holdable, the fallback is a stronger `k_assist`, and the last resort is kinematic roll (lean drives `φ` directly). The last resort needs the user's decision and would weaken the "physics decides" pillar.
 
 ---
 
@@ -426,3 +469,260 @@ minecart/                      (cargo workspace)
 - **Destructible terrain:** crashes carving into the voxels.
 - **Daily seed**, **music**, **mobile/touch**.
 - Whether the **balance indicator** HUD ships on by default, or whether the cart's visible roll is enough.
+
+---
+
+## 18. Round breakdown (build order, source of truth for Phase B)
+
+Each round is one impl pane. Every round ends with a build that `cargo run` starts and that the user can play. Rounds build on each other; the only things ever thrown away are the placeholders named below. If an impl pane finds its round too big, it finishes a playable subset, moves the remainder into a new round inserted right after it (renumbering the later rounds), records the split in this section and in `notes/STATUS.md`, and then asks the user to test.
+
+Common exit criteria for every round: `cargo build`, `cargo clippy` and `cargo test` are clean, the game launches with `cargo run`, the "How to test" list passes, and the user explicitly approves.
+
+### R1 — Workspace, turtle track, rolling cart (M1)
+
+Build:
+- Cargo workspace per §14: `minecart_gen`, `minecart_sim`, `minecart` (Bevy). Pin versions per the rule at the top of this spec and record them in `notes/rounds/R1.md`.
+- `minecart_gen::track`: turtle integrator (yaw rate, pitch rate, bank over `s`, `Δs = 0.25 m`), `Segment` / sample types, Hermite position and slerp frame evaluation at arbitrary `s`. Pieces: Straight, Arc, Drop, with clothoid easing. Track source for this round: a hard-coded repeating piece list (no seed, no planner) that is extended ahead of the cart and dropped behind, so the run is already endless.
+- `minecart_sim`: along-track sim (§4.4) with gravity, rolling resistance, drag, brake. No roll yet (`φ ≡ 0`, `y ≡ 0`, `pivot = Both`). Lift-off is ignored this round (clamp `f_u`).
+- Bevy app: `FixedUpdate` at 120 Hz with render interpolation; rails as a low-poly extruded profile; instanced ties; the **greybox tube** (a flat-shaded inside-out ring tube, ~12 verts per ring, radius and floor per §16, grey with per-face jitter); cart tub with four spinning wheels; spring-arm chase camera with lookahead and speed FOV, clamped inside the tube; `leafwing-input-manager` bindings for keyboard and gamepad (the lean axis is read and shown on the HUD but does nothing yet); HUD with distance and speed.
+- `--seed <u64>` CLI flag parsed and stored (unused until R3).
+
+How to test:
+- [ ] `cargo run` opens a window with the cart on rails inside a grey tube, rolling forward under gravity.
+- [ ] Speed rises on drops and settles on flats. Brake (S / Space / right trigger) slows the cart smoothly; releasing lets it roll again.
+- [ ] Camera follows through arcs and looks ahead into the curve, without clipping through the tube.
+- [ ] Wheels spin at the right rate for the speed; ties pass at a steady rhythm.
+- [ ] Runs for 5 minutes with no hitch as track is created ahead and dropped behind.
+- [ ] Gamepad is detected; stick X shows on the HUD lean readout.
+
+Exit: the cart rolls endlessly and camera and brake feel acceptable.
+
+### R2 — Roll, lean, two-wheeling, tip-over (M1)
+
+Build:
+- §4.3 in full: weight shift spring-damper, cross-section rigid body with `(pivot, φ)` state, four-wheel → two-wheel transition, one-sided rail constraints with low-restitution landing (camera shake, no audio), tip-over at `φ_fail`, optional `k_assist`.
+- §4.4 couplings: scrub from `M_unbalanced`, `k_2w` on two wheels.
+- Pieces added: S-bend, Banked sweeper, Adverse-bank curve. The hard-coded piece list is replaced by one that demonstrates: a long straight for two-wheeling, an under-banked fast curve, an over-banked slow curve, an adverse-bank curve.
+- Placeholder crash: on tip-over, freeze the sim and show "DERAILED — press R". R / Enter / gamepad A restarts from the top. (Replaced in R4.)
+- Tuning panel (bevy_egui or bevy-inspector-egui) for every constant in §16, live. Debug gizmos (F3): track frame, specific-force vector, center of mass, pivot rail, `φ` arc, `M_unbalanced` bar.
+- HUD balance indicator (lean target `u`, weight shift `y`, roll `φ`). Camera roll follows `φ` at ≈ 30 %, damped. Cart visual sway from `y`.
+
+How to test:
+- [ ] On the straight, lean fully: the inside wheels lift. Easing the lean back lets you hold the two-wheel pose for a few seconds, like a wheelie. Dropping the lean lands with a clatter and camera shake.
+- [ ] Hold the full lean without easing: the cart tips over → DERAILED → R restarts.
+- [ ] Fast under-banked curve with no lean: tips over outward. Same curve with an inward lean: survives.
+- [ ] Slow over-banked curve with no lean: tips inward. Outward lean: survives.
+- [ ] Leaning wrong in a curve visibly slows the cart (speed readout); leaning right is faster; two-wheeling on the straight is slightly faster than four wheels.
+- [ ] Keyboard lean ramps and feels analog; gamepad lean is proportional; both show momentum and overshoot.
+- [ ] Tuning-panel changes take effect live; gizmos show the force vector tilting in curves.
+- [ ] Try `k_assist` > 0 and note whether the user prefers it.
+
+Exit: **M1 criterion.** The user says leaning through curves and riding two wheels feels good, and §16 is updated to the values they settled on. If two-wheeling never feels holdable, ask the user about the fallbacks in the §16 note before approving.
+
+### R3 — Seeded planner, full piece catalog, airborne (M1 → M2)
+
+Build:
+- `minecart_gen::rng`: hash-based RNG over `(seed, stable_id, purpose)`.
+- Planner (§5.3) without switches: full piece catalog (adds Helix and Crest), horizon rule, predicted speed from the plan, clearance spatial hash, global descent bias, climbs allowed, difficulty `d(dist)` driving parameter ranges and `friction_scale`. Seed from `--seed` or random; seed shown on the HUD.
+- Airborne mode (§4.5): lift-off when `f_u ≥ 0`, ballistic flight with roll, landing and reattach. A failed landing uses the placeholder DERAILED overlay.
+- Tests: determinism (same seed → identical segment hashes), curvature continuity, clearance invariant, helix rule.
+
+How to test:
+- [ ] Two launches with the same `--seed` give the same track; a different seed gives a different one.
+- [ ] The track never intersects itself; helices show visible vertical gaps between turns.
+- [ ] Taking a crest fast lifts the cart (visible airtime); landing straight reattaches with a thump; landing with too much roll derails.
+- [ ] Over ~3 km the descent and curve tightness noticeably increase.
+- [ ] `cargo test` passes in both pure crates.
+
+Exit: endless seeded variety with no visual glitches at piece joins.
+
+### R4 — Derail ragdoll, slow-mo, score card, pause (M2)
+
+Build:
+- Avian: on any failure spawn a Dynamic cart body, four wheels and a few debris pieces with the current velocities; colliders for nearby greybox tube rings, the floor and rail capsules.
+- `Time<Virtual>` slow-mo at 0.25× for ~1.5 s, then ease back; crash camera orbit; score card (distance, score = distance for now, seed) with *Retry seed* / *New seed*; pause menu on Esc / Start.
+- Remove the R2 placeholder overlay.
+
+How to test:
+- [ ] Tip over: the cart tumbles in slow motion, wheels fly off, debris scatters, it comes to rest against the tube, the camera orbits it.
+- [ ] Score card appears once the ragdoll settles (or after a timeout). Retry restarts the same seed; New seed changes it. R / Enter / A work.
+- [ ] Esc pauses (sim frozen, menu shown) and resumes.
+- [ ] A failed crest landing from R3 also ragdolls correctly, mid-air.
+
+Exit: crashes are fun to watch and restarting is instant.
+
+### R5 — Switches and branches (M2)
+
+Build:
+- `Switch(1→2)` node, two branches planned to the horizon, lateral separation geometry at the frog; choice rule with `L = y / y_max`, deadzone and seeded coin flip; stable segment IDs; unchosen branch kept as a fixed stub ending in a closed wall; branch cap and switch spacing (§5.3).
+- Branch kinds Safe / Rich / Fast choose parameter ranges and `ρ`. Trap exists as a kind but has no dead end until R6, so this round it behaves like Fast.
+- Greybox tube forks with the track. Debug gizmo: branch kind and `ρ` floating over each branch start. HUD: brief "←" / "→" flash showing which branch was taken, and "coin flip" when the deadzone decided.
+- Determinism test extended to choice sequences.
+
+How to test:
+- [ ] Approaching a switch, both branches are visible early. Leaning left before the frog takes the left branch; right takes right.
+- [ ] No lean: the choice looks random but is identical for the same seed and the same prior choices.
+- [ ] Leaning after the frog does nothing.
+- [ ] The unchosen branch visibly continues into the dark and ends in rock; nothing pops in or out in view.
+- [ ] Never more than two unresolved switches ahead; frame rate stable.
+
+Exit: switch choice reads clearly and the neutral gamble is understood.
+
+### R6 — Gaps, dead ends, fairness (M2)
+
+Build:
+- Hazard features on segments (§7.2): one-sided gap (rail removed over `[s0, s1]`, missing ties as the tell, rail-catch rule from §4.3), full gap with lip and the 20 % sizing margin, dead end (buffer stop or rubble pile mesh) on Trap branches.
+- Fairness rule §7.1 with `T_react(d)`. Line of sight in the greybox is the track-curvature check only (the tube follows the track). Hazard spacing by difficulty.
+- Headless fairness bot, first version: a look-ahead AI that leans correctly over N seeds; the test reports any hazard whose tell was visible for less than `T_react`.
+- Debug gizmo: hazard tells with reaction-time lines.
+
+How to test:
+- [ ] One-sided gap on the left: approach on four wheels → the wheels drop in and the cart derails. Lean right before `s0`, balance, hold → it crosses on two wheels. Drop back a little early → the wheels catch the rail with a clatter.
+- [ ] Full gap: untouched speed clears it; heavy braking before it → fall into the gap and ragdoll. The lip and the missing rails are visible well before.
+- [ ] Trap branch: the dead end is visible before the frog; taking it ends in a crash into the buffer.
+- [ ] Early on, every hazard is visible ≥ 3 s before you must act; by ~3 km it is tighter but never a surprise.
+- [ ] `cargo test` runs the fairness bot over ≥ 20 seeds with zero unfair deaths.
+
+Exit: gaps are readable and the two-wheel line works reliably.
+
+### R7 — Obstacles, composition, rolling backward (M2 done)
+
+Build:
+- Side obstacle (beam / rock spur rectangle, cross-section polygon test, placement rule from §7.2) and center block (on Trap branches, in addition to dead ends).
+- Hazard chaining at higher difficulty (§7.3); trap probability and Safe-branch probability by difficulty (§7.5).
+- Rolling backward (§7.6): runaway cart spawn, scripted approach, contact derail.
+
+How to test:
+- [ ] Side obstacle on the right: four wheels → hit → ragdoll. Lean left onto two wheels (right wheels up) → clears it.
+- [ ] A chained gap-then-beam requires flipping the lean; doable early, tight past 3 km.
+- [ ] Stall on a climb and roll back for 3 s: a runaway cart appears from behind and hits you → ragdoll.
+- [ ] Fairness bot still reports zero unfair deaths.
+
+Exit: **M2 complete.** Every hazard type is in play on the greybox.
+
+### R8 — Marching tetrahedra, static chunks (M3)
+
+Build:
+- `minecart_gen::density` (base solid, tunnel capsule carve per segment, clearance-envelope clamp, wall fbm noise) and `minecart_gen::mesh` (32³ chunks, Freudenthal 6-tetrahedra split, flat shading, per-triangle palette and jitter, cheap AO). Tests: a sphere meshes closed; chunk hash determinism.
+- Bevy `terrain_stream`, first version: at startup drive the planner to ~400 m, mesh the chunks around that corridor on `AsyncComputeTaskPool` and upload them with a per-frame budget. The greybox tube is hidden where chunks exist (F4 toggles it back). No freeing or streaming yet; past the pre-meshed region the run continues in the tube.
+
+How to test:
+- [ ] The first ~400 m run through faceted rock tunnels that hug the track; no rock ever intersects the rails or the cart.
+- [ ] Facets are large and flat-shaded, with subtle color jitter and darker crevices; no cubic grain.
+- [ ] Startup meshing does not freeze the window.
+
+Exit: the look is right.
+
+### R9 — Streaming, branch carving, derail colliders, floating origin (M3)
+
+Build:
+- Chunk streaming along the corridor to the horizon, freeing beyond `keep_behind`; dirty-chunk remesh when new segments touch a chunk (branches, stubs ending in rock).
+- Derail colliders from chunk meshes within ~30 m plus rail capsules; tube colliders removed. The greybox tube code is kept behind a feature flag for debugging.
+- Floating origin (§6.4): f64 generation space, rebase at > 1 km, only while OnRail.
+- Camera terrain collision by density sampling.
+
+How to test:
+- [ ] 10+ minute run with no terrain gaps ahead and stable memory.
+- [ ] Branch stubs end in a closed rock wall; the chosen branch continues.
+- [ ] The ragdoll collides with rock and rails.
+- [ ] Past 1 km and 5 km there is no jitter and the rebase is invisible.
+- [ ] The camera never clips into rock in tight tunnels.
+
+Exit: terrain is seamless at speed.
+
+### R10 — Caverns, sky, dressing (M3 done)
+
+Build:
+- Cavern blobs placed by the planner; sky carve for open sections (a planner "space" mode until biomes arrive in R11); strata-banded colors.
+- Supports: trestle posts and bridges from downward density probes; timber frames every ~4 m in timbered mode; sparse wall lamps (point lights capped near the cart). Rails with real gaps; ties with jitter and missing ties.
+- One-sided gaps on trestles over cavern voids, so the fall is visible.
+
+How to test:
+- [ ] A tunnel opens into a huge cavern; the track runs on a trestle bridge; far walls fade into fog.
+- [ ] An open-sky section is bright with the ceiling gone, then back into tunnel.
+- [ ] Lamps and timbers appear in tunnels; frame rate holds.
+
+Exit: **M3 complete.**
+
+### R11 — Biomes, lighting, post-processing (M4)
+
+Build:
+- `BiomeDef` RON files for the seven starter biomes, Markov chain, 300–900 m lengths, 60 m blends; generation parameters switch at piece boundaries.
+- Lighting modes: Dark (lantern spot with shadows plus lamps) and Sun (directional light with cascaded shadows and a sky clear). HDR, bloom, tonemapper, per-biome `DistanceFog`. HUD shows the biome name on entry.
+- `wave(biome)` feeds the intensity (§7.5).
+
+How to test:
+- [ ] Biomes change every few hundred meters with a smooth palette and fog blend; names show on the HUD.
+- [ ] Sunlit Quarry is bright with sun shadows; Timbered Shaft is lantern-lit; Magma Vents glow with bloom.
+- [ ] Spike biomes are visibly harder than calm ones.
+- [ ] Editing a biome's RON changes the next run.
+
+Exit: each biome is recognizable at a glance.
+
+### R12 — Phantom tracks (M4 done)
+
+Build: parallel runs across caverns, crossovers above or below with a bridge or tunnel, merge-ins through a `Merge` frog. All carved into terrain, none simulated.
+
+How to test:
+- [ ] Other tracks are visible across caverns.
+- [ ] A track crosses over or under yours.
+- [ ] A track merges into yours from behind with a visible frog.
+- [ ] None of them affect the sim; the clearance test still passes.
+
+Exit: **M4 complete.**
+
+### R13 — Gems and scoring (M5 done)
+
+Build: vein material in the density and material field, emissive crystal clusters on surfaces, closest-approach scoring with falloff and speed factor, floating "+N", `ρ` scaling both gem and hazard density, HUD score polish, real score on the score card. (The chime arrives in R16.)
+
+How to test:
+- [ ] Rich branches glitter and are harder.
+- [ ] Passing close to a cluster scores more than passing far; each cluster scores once.
+- [ ] Score on the card equals distance plus gems.
+
+Exit: **M5 complete.**
+
+### R14 — Menus, seeds, high scores (M6)
+
+Build: main menu (random seed or enter a code, word or base32), pause menu, high scores per seed and overall with `directories` + RON, score card shows the best for the seed.
+
+How to test:
+- [ ] Enter a code, play, crash, see the score saved.
+- [ ] Relaunch shows the record.
+- [ ] The same code in another launch gives the same mine.
+
+Exit: persistence works across launches.
+
+### R15 — Ghost (M6 done)
+
+Build: record at 30 Hz, save the best run's ghost per seed, translucent playback, fade on branch divergence.
+
+How to test:
+- [ ] A second run on a seed shows the first run's ghost.
+- [ ] It fades when you take the other branch.
+- [ ] Beating it replaces it.
+
+Exit: **M6 complete.**
+
+### R16 — Audio (M7)
+
+Build: audio crate decision, clatter loop, tie ticks, screech, impacts, gem chime, per-biome ambience, volume setting.
+
+How to test:
+- [ ] Clatter pitch and rate rise with speed; tie ticks match the visible ties.
+- [ ] Screech rises when leaning wrong, two-wheeling and braking.
+- [ ] Landing, clatter and crash clunks; gem chimes vary by color.
+- [ ] Ambience changes with the biome; the volume setting works.
+
+Exit: audio communicates speed and risk.
+
+### R17 — Particles, polish, settings, release builds (M7 done, v1)
+
+Build: sparks, dust and drips; camera shake and crash camera polish; settings menu (bindings, volume, balance indicator toggle) persisted; release profile; macOS release build verified by the user, Windows and Linux builds at least compile (`cargo check --target` or CI).
+
+How to test:
+- [ ] Sparks on two-wheeling, braking and clatter; dust on landings; drips in wet biomes.
+- [ ] Rebind a key, change the volume, toggle the indicator; all persist across launches.
+- [ ] Release build holds 60 fps on the user's machine through a 15-minute run without a software crash.
+
+Exit: **v1 complete.** The spec is done; this pane spawns nothing.

@@ -111,3 +111,30 @@ Checked review-1's edits (§4.3–4.5, §5.3–5.4, §7, §16, §18). The physic
 - **`friction_scale(d) = 1 − 0.3·d`** (was named but never defined).
 - **Distance fog from R1** (plain grey) so the generated track's end never pops into view in the greybox rounds.
 - **R2 checklist notes:** with `h/b = 1.22`, "over-banked curve taken slow tips inward" needs a bank ≳ 50° at low speed, so the demo piece uses one; `k_2w = 0.8` gives only ~1.6 % speed difference, so the test says to lower it if invisible.
+
+## 2026-11-27: Review pass 3 (`review-3`)
+
+Checked review-2's edits (§4.5, §5.3–5.5, §7.2, §14, §16, §18) and re-derived the two-wheel balance. No user questions were asked; every item below had an obvious default. `review-4` should check them; the user can veto any of them.
+
+### Blocking: the clearance exemption still rejected every switch
+
+- review-2's exemption skipped samples less than `clearance_path_skip` (40 m) apart *along the graph*. For the two branches of a switch that path distance is the **sum** of their distances past the frog, so two sibling samples 20 m past the frog (40 m apart along the graph, about 2 m apart in space) were checked and failed. Every switch would have been rejected.
+- **Fix (§5.3):** a second explicit exemption: sibling branch samples are not checked against each other while both are less than `clearance_path_skip` past the frog. `switch_sep_len` drops 40 → 30 m so the branches are already ≥ `clearance` apart (and still diverging) when the check resumes. Verified that `R_min = 8 m` keeps a single path from self-approaching within 6 m in less than 40 m of path (a 315° arc of radius 8 is 44 m), so exemption (i) is safe.
+
+### Blocking: the two-wheel balance had the wrong sign, which broke the side-obstacle rule
+
+- review-2 wrote the balance point as `y ≈ b + h·tan φ`. It is `y_bal = b − h·tan φ` (right pivot, straight): with the center of mass above and outside the pivot, rotating further moves it further out, so holding a steeper angle takes **less** lean, and every angle up to `φ_fail` is holdable on a straight. In a curve with tilt `θ`: `b − h·tan(φ + θ)` for lifting the inner wheels, `b − h·tan(φ − θ)` for the outer wheels (which cannot even be started once `θ ≳ 15°`). §4.3 now states this.
+- Consequence for §7.2: the "intended two-wheel pose" at `y = (b + y_max)/2 > b` is **past** the balance point and cannot be held, so no side obstacle was ever placeable. **Fix:** the dodge pose is a fixed roll `φ_dodge` (25°, lowered in 5° steps to `φ_dodge_min` = 10° if needed) that must be startable and holdable with `|y_bal| ≤ 0.8·y_max` at both ends of the speed band; the shrink margin got a value (`obstacle_margin` 0.1 m).
+- Also corrected the two parked notes that relied on the wrong sign (OPEN_QUESTIONS: "two-wheel angle on straights", "keyboard two-wheeling").
+
+### Blocking: a Trap dead end could sit inside the other branch's clearance
+
+- `trap_len` started at 30 m while the branches only reached `clearance` apart after `switch_sep_len`. **Fix:** `trap_len` 40–80 m, always > `switch_sep_len` (now 30 m).
+
+### Other defaults chosen
+
+- **Discarding never un-carves (§6.1):** when the unchosen branch is cut to its stub, its tunnel stays carved in the density; only rails, ties and hazards are removed and a rock plug is added at the stub end. Un-carving would remesh visible chunks into rock right after a choice.
+- A segment is one piece; `Continue` nodes are piece joins. `H` uses `v_hi` at the current segment's end. `DeadEnd` leaves are never extended, so "plan to the horizon" excludes Trap branches. Discarding a branch also drops its descendants.
+- §14 determinism test: "step phases" means the same scripted inputs with the cart started 0, ⅓, ⅔ of a step's travel further along, so frogs are crossed at different sub-step positions.
+- R6 fairness bot: needs a PD balance controller for one-sided gaps; if too much for R6, ship a planner audit (tell duration at `v_hi`, pose holdability) and move the AI bot to R7.
+- R8: pre-mesh whatever the planner produced at run start (≥ `H` past the first segment) rather than "~400 m", so R8 doesn't need a different horizon from every other round.

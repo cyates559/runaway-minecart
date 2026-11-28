@@ -187,3 +187,11 @@ Checked review-4's edits (§5.3 `v_min_plan`, §5.4 tell at the frog, §6.1 enve
 ### Blocking: a switch could have two Trap branches
 
 - Branch kinds were drawn independently, so both branches of a switch could be `Trap`, a guaranteed death. **Fix (§5.4):** at most one Trap per switch; the coin flip may still pick it (the user's intended gamble). R5 build item updated.
+
+## 2026-11-27: User decisions after review pass 5 (via `review-5`)
+
+The user read the recap of passes 1–5 and decided:
+
+- **Ghost replay is dropped from v1.** User: *"we can drop the ghost feature honestly. that sounds like it's complicating things."* Removed from §2, §9, §12, §14, M6 and the round list; old R15 (Ghost) deleted, so the breakdown is now **16 rounds** (R15 Audio, R16 Polish/release). Parked in §17 with the transform-playback idea in case it returns.
+- **Determinism is scoped to track and terrain.** User: *"The seeds don't need to be completely deterministic, but there should be some determinism involved, like I suppose just the tracks and terrain itself."* §12 now promises only that the same seed and branch choices give the same track graph, hazards and terrain. The sim, scoring, particles and audio need not be reproducible. The §5.3 segment-entry planning rule stays, because it is what keeps the *track* independent of frame timing (and it is simpler than a continuous horizon anyway); the §14 determinism test compares segment and chunk hashes only.
+- **The defaults chosen by review-1 through review-5 stand.** User: *"the other decisions seem like you've got the hang of things."*

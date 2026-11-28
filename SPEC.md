@@ -26,7 +26,7 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 2. Gravity pulls the cart along the track. The player leans and brakes.
 3. Distance and gems add up to the score. Intensity comes in biome waves and rises over the whole run.
 4. A crash (tip-over, obstacle hit, falling through a gap, missed jump, or being hit by a runaway cart) triggers a **slow-mo ragdoll**, then a **score card** with *Retry seed* / *New seed*.
-5. High scores and the best run's **ghost** are saved per seed.
+5. High scores are saved per seed.
 
 ---
 
@@ -143,7 +143,7 @@ Parameter ranges come from the current **biome** and **difficulty**.
 
 The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)`, measured from the end of the segment the cart is currently on (`v_hi` is the predicted speed at that segment's end). A segment is one piece; `Continue` nodes are the piece joins.
 
-**When it runs:** only at **segment-entry events**. Whenever the cart enters a new segment (the first one at run start, every `Continue` node, and the chosen branch at a frog), the planner extends live leaves until every leaf reaches at least `H` past the current segment's end. It always extends the live leaf whose planned arc length from the run start is smallest (ties by `segment_id`); `DeadEnd` leaves (Trap branches) are never extended. Between those events nothing is planned. Segment entries are discrete and happen in the same order for the same choice sequence, so the plan state never depends on frame timing or on how far into a fixed step the cart crossed a frog. (A horizon measured continuously from the cart's position would make the amount planned before a choice, and therefore which pieces the discarded branch blocked, depend on sub-step timing, which breaks ghosts.)
+**When it runs:** only at **segment-entry events**. Whenever the cart enters a new segment (the first one at run start, every `Continue` node, and the chosen branch at a frog), the planner extends live leaves until every leaf reaches at least `H` past the current segment's end. It always extends the live leaf whose planned arc length from the run start is smallest (ties by `segment_id`); `DeadEnd` leaves (Trap branches) are never extended. Between those events nothing is planned. Segment entries are discrete and happen in the same order for the same choice sequence, so the plan state never depends on frame timing or on how far into a fixed step the cart crossed a frog. (A horizon measured continuously from the cart's position would make the amount planned before a choice, and therefore which pieces the discarded branch blocked, depend on sub-step timing, so the same seed and choices could give a different mine.)
 
 - **Predicted speed** comes from energy conservation along the planned profile from the run start, with the §4.4 losses and no brake. It is a band: `v_lo` assumes four wheels and no lean (full rolling resistance plus the scrub of an un-leaned cart), `v_hi` assumes two wheels wherever the curve allows it and zero scrub. Reaction-time rules (7.1) use `v_hi`, the fastest a player can arrive; full-gap sizing (7.2) uses `v_lo`, the slowest an un-braked player can arrive.
 - **Clearance:** a spatial hash of the samples of every kept segment (samples of discarded branch segments are removed from it). A piece is rejected if any of its samples comes within `clearance` (≈ 6 m) of an existing sample, unless it is an intentional crossover with vertical separation ≥ `clearance` (which gets a bridge or tunnel) or a merge. **Exemptions:** (i) samples less than `clearance_path_skip` (≈ 40 m) apart along the graph are not checked against each other; this covers a segment's own neighbours and consecutive pieces. (ii) Samples on the two branches of the same switch are not checked against each other while **both** are less than `clearance_path_skip` past the frog. (Path distance alone does not cover this case: two sibling samples 20 m past the frog are 40 m apart along the graph but only a metre or two apart in space.) Within these exemptions geometry is kept apart by the minimum arc radius `R_min` (≈ 8 m: any self-approach within `clearance` on an arc of that radius needs more than 40 m of path, so the hash sees it), by the helix rule below and by `switch_sep_len` (5.4), which is shorter than `clearance_path_skip` so the branches are already ≥ `clearance` apart when the check resumes.
@@ -169,7 +169,7 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
 - **At most one branch of a switch is a `Trap`**, so every switch has a survivable choice (the other branch may still be `Rich` or `Fast`). The neutral coin flip may still pick the trap: that is the gamble the user asked for.
 - Both branches are planned to the horizon (a `Trap` branch only to its dead end). After the choice, the unchosen branch is cut to a fixed **stub** of `stub_len` (≈ 60 m) past the frog that ends inside the rock (the tunnel narrows to a closed wall behind fog). The stub stays in the clearance hash; the rest is discarded. The fixed length keeps generation independent of where the player looked.
 - For a `Trap` branch, the point where the player must act is the **frog**, so its tell has to satisfy the fairness rule (7.1) measured from the approach to the frog. The dead end sits `trap_len` (40–80 m) past the frog, always beyond `switch_sep_len` so the rubble pile is clear of the other branch. **The tell starts at the frog, not at the dead end:** from the frog onward the Trap branch has broken and missing ties, bent or sagging rails and no wall lamps, and the rubble pile or buffer stop only closes it off. (Seen from `T_react·v_hi` ≈ 60–75 m before the frog, a pile 40 m past it on a branch yawing away at ~150 m radius is already ≈ 5 m lateral of the trunk, at the edge of a 3.5 m tube; at 60–80 m it is 12–20 m out and well behind the wall. A tell at the dead end alone would fail the line-of-sight check for almost every trap.) The fairness ray therefore targets the first metres of the branch past the frog. Reaching it means running off the broken end of the rails (§4.5) or, once obstacles exist (R7), hitting a buffer stop or center block.
-- **Stable IDs:** `segment_id = hash(parent_id, branch_index)`. The same seed and the same choices always produce the same mine. Ghosts depend on this.
+- **Stable IDs:** `segment_id = hash(parent_id, branch_index)`. The same seed and the same choices always produce the same **track and terrain**. That is the determinism the game promises (§12); the simulation, scoring and effects do not need to be bit-reproducible.
 
 ### 5.5 Phantom tracks (connectivity)
 
@@ -310,7 +310,6 @@ Starter set:
 - **Post-processing:** HDR, bloom (gems, lamps, magma), a tonemapper such as AgX or TonyMcMapface, and `DistanceFog` tinted per biome. Fog also hides the generation horizon.
 - **Particles:** wheel sparks (two-wheeling, braking, clatter), dust on landings, drips. Keep them simple, either a GPU particle crate or instanced quads.
 - **Cart:** a low-poly flat-shaded tub with 4 visibly spinning wheels and a lantern mount. The visual roll is `φ`. Add a little extra visual sway from `y` so the weight shift can be read.
-- **Ghost:** a translucent, unlit cart in a cool tint.
 
 ---
 
@@ -335,15 +334,12 @@ Starter set:
 
 ---
 
-## 12. Seeds, persistence and ghosts
+## 12. Seeds and persistence
 
 - **Seeds:** a `u64` seed, shown as a short word or base32 code that can be shared.
-- **Determinism:** all randomness is a hash of `(seed, stable_id, purpose)` using SplitMix/xxhash style mixing. There are no shared RNG streams, so generation order never matters.
+- **Determinism (scope):** the same seed and the same sequence of branch choices produce the same track graph, hazards and terrain. Generation randomness is a hash of `(seed, stable_id, purpose)` using SplitMix/xxhash style mixing, with no shared RNG streams, so generation order never matters. Nothing else needs to be reproducible: the cart sim, scoring, particles and audio may vary run to run. (User decision, 2026-11-27: "there should be some determinism involved … just the tracks and terrain itself".)
 - **High scores:** saved per seed and overall, stored with `directories` + RON in the platform data directory.
-- **Ghost:**
-  - Recorded at 30 Hz: generation-space position, rotation, `φ`, and branch choices.
-  - Played back as transforms rather than re-simulated, so ghosts survive physics tuning changes.
-  - Only shown while the player is on the same branch path as the ghost. It fades out where they diverge.
+- **No ghost replay** in v1 (dropped by the user; see §17).
 
 ---
 
@@ -374,7 +370,7 @@ minecart/                      (cargo workspace)
 │   ├── minecart_sim/          pure Rust — cart OnRail/Airborne sim, deterministic, testable
 │   └── minecart/              Bevy app
 │       ├── plugins/ track_render, terrain_stream, cart, derail (avian), camera,
-│       │            lighting, biome_blend, scoring, hud, ghost, audio, input, menus, persist
+│       │            lighting, biome_blend, scoring, hud, audio, input, menus, persist
 │       └── assets/biomes/*.ron
 ```
 
@@ -384,7 +380,7 @@ minecart/                      (cargo workspace)
 
 ### Testing
 
-- **Determinism:** the same seed plus the same choices must produce identical segment hashes and chunk hashes, even when the sim is driven with different fixed-step phases (the same scripted inputs, but the cart starts 0, ⅓ and ⅔ of one step's travel further along the first segment, so frogs are crossed at different sub-step positions). The segment-entry rule in 5.3 is what makes this hold.
+- **Determinism (track and terrain only):** the same seed plus the same choices must produce identical segment hashes and chunk hashes, even when the sim is driven with different fixed-step phases (the same scripted inputs, but the cart starts 0, ⅓ and ⅔ of one step's travel further along the first segment, so frogs are crossed at different sub-step positions). The segment-entry rule in 5.3 is what makes this hold. The sim's own state is not compared.
 - **Track continuity:** no curvature jumps above a threshold, the clearance invariant holds, the predicted `v_lo` never drops below `v_min_plan`, every turning piece passes the curve-survivability window and keeps `f_u ≤ −lift_margin·g` at `v_hi`, and every airborne span (Crest, Drop, full gap) lies on straight unbanked track (5.3).
 - **Physics:** the tip threshold on a flat curve matches the analytic `v²κ·h > g·(b ∓ y)`. Removing one rail with a neutral lean makes the cart fall. The two-wheel line clears a one-sided gap.
 - **Fairness bot:** a headless sim runs N seeds with a simple look-ahead AI. It reports every death where the tell was visible for less than `T_react`.
@@ -416,7 +412,7 @@ The milestones are the summary. **§18 is the build order** and the source of tr
    - Vein material, crystal clusters, closest-approach scoring.
    - Richness coupled to hazards, HUD polish.
 6. **M6: Meta**
-   - Seeds and sharing, local high scores, ghost record and playback, main and pause menus.
+   - Seeds and sharing, local high scores, main and pause menus.
 7. **M7: Audio and polish**
    - Procedural SFX, particles, camera shake, crash camera, settings menu (bindings, volume, toggle for the balance indicator).
 
@@ -490,12 +486,13 @@ Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. If R2 
 - **Destructible terrain:** crashes carving into the voxels.
 - **Daily seed**, **music**, **mobile/touch**.
 - Whether the **balance indicator** HUD ships on by default, or whether the cart's visible roll is enough.
+- **Ghost replay** of the best run per seed. Dropped from v1 by the user on 2026-11-27 ("it's complicating things"). If it ever returns, record transforms at 30 Hz and play them back rather than re-simulating, so it survives physics tuning.
 
 ---
 
 ## 18. Round breakdown (build order, source of truth for Phase B)
 
-Each round is one impl pane. Every round ends with a build that `cargo run` starts and that the user can play. Rounds build on each other; the only things ever thrown away are the placeholders named below. If an impl pane finds its round too big, it finishes a playable subset, moves the remainder into a new round inserted right after it (renumbering the later rounds), records the split in this section and in `notes/STATUS.md`, and then asks the user to test.
+Each round is one impl pane (16 rounds, R1–R16). Every round ends with a build that `cargo run` starts and that the user can play. Rounds build on each other; the only things ever thrown away are the placeholders named below. If an impl pane finds its round too big, it finishes a playable subset, moves the remainder into a new round inserted right after it (renumbering the later rounds), records the split in this section and in `notes/STATUS.md`, and then asks the user to test.
 
 Common exit criteria for every round: `cargo build`, `cargo clippy` and `cargo test` are clean, the game launches with `cargo run`, the "How to test" list passes, and the user explicitly approves.
 
@@ -696,7 +693,7 @@ Exit: **M4 complete.**
 
 ### R13 — Gems and scoring (M5 done)
 
-Build: vein material in the density and material field, emissive crystal clusters on surfaces, closest-approach scoring with falloff and speed factor, floating "+N", `ρ` scaling both gem and hazard density, HUD score polish, real score on the score card. (The chime arrives in R16.)
+Build: vein material in the density and material field, emissive crystal clusters on surfaces, closest-approach scoring with falloff and speed factor, floating "+N", `ρ` scaling both gem and hazard density, HUD score polish, real score on the score card. (The chime arrives in R15.)
 
 How to test:
 - [ ] Rich branches glitter and are harder.
@@ -705,7 +702,7 @@ How to test:
 
 Exit: **M5 complete.**
 
-### R14 — Menus, seeds, high scores (M6)
+### R14 — Menus, seeds, high scores (M6 done)
 
 Build: main menu (random seed or enter a code, word or base32), pause menu, high scores per seed and overall with `directories` + RON, score card shows the best for the seed.
 
@@ -714,20 +711,9 @@ How to test:
 - [ ] Relaunch shows the record.
 - [ ] The same code in another launch gives the same mine.
 
-Exit: persistence works across launches.
+Exit: **M6 complete.** Persistence works across launches.
 
-### R15 — Ghost (M6 done)
-
-Build: record at 30 Hz, save the best run's ghost per seed, translucent playback, fade on branch divergence.
-
-How to test:
-- [ ] A second run on a seed shows the first run's ghost.
-- [ ] It fades when you take the other branch.
-- [ ] Beating it replaces it.
-
-Exit: **M6 complete.**
-
-### R16 — Audio (M7)
+### R15 — Audio (M7)
 
 Build: audio crate decision, clatter loop, tie ticks, screech, impacts, gem chime, per-biome ambience, volume setting.
 
@@ -739,7 +725,7 @@ How to test:
 
 Exit: audio communicates speed and risk.
 
-### R17 — Particles, polish, settings, release builds (M7 done, v1)
+### R16 — Particles, polish, settings, release builds (M7 done, v1)
 
 Build: sparks, dust and drips; camera shake and crash camera polish; settings menu (bindings, volume, balance indicator toggle) persisted; release profile; macOS release build verified by the user, Windows and Linux builds at least compile (`cargo check --target` or CI).
 

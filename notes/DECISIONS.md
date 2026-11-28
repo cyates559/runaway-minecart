@@ -169,3 +169,21 @@ Checked review-3's edits (§4.3 balance condition, §5.3 exemptions, §5.4 lengt
 - **Clearance envelope (§6.1)** is the cross-section swept over all roll angles up to `φ_fail` about either rail (~±1.1 m, 1.3 m up), not the resting cart.
 - **Discarded segments stay in the carve list** for the whole run so chunk contents never depend on when a chunk was first meshed (needed for the §14 chunk-hash test).
 - Wording: the side-obstacle row no longer says two-wheeling is "easiest in curves, where the angle is large" (that relied on the old wrong balance sign); R8 notes that ragdoll colliders stay on the hidden tube until R9; §4.6's "R1–R7" became "R1–R8".
+
+## 2026-11-27: Review pass 5 (`review-5`)
+
+Checked review-4's edits (§5.3 `v_min_plan`, §5.4 tell at the frog, §6.1 envelope and carve list, §7.1 fog, §7.2 gap rail choice, §7.6 `v_stall`, §14/§16 rows, R1 f64, R3/R6/R7/R8 notes) and re-derived the numbers: the 45° envelope reaches x = 1.09 m and y = 1.27 m (so ±1.1 / 1.3 m is right), the 62° full-lean lift limit holds, exp² or linear fog can leave ~110 m clear while hiding 250 m. All of review-4's edits stand. The §5.4 parenthetical understated the lateral offset (a 150 m radius gives ≈ 5 m at 40 m past the frog, not 3–3.5 m); corrected in passing, the conclusion is unchanged. No user questions were asked about the items below; every one had an obvious default. **Per PROCESS, pass 5 was not clean, so the user was asked whether to keep reviewing or start Phase B** (see STATUS.md for the answer).
+
+### Blocking: the planner could build unsurvivable curves
+
+- §5.3 bounded stalls (`v_min_plan`) but nothing bounded curves. A radius-`R_min` arc at `v_hi` is many g; full inward lean only holds ≈ 1.9 g (62° tilt) on four wheels, and full braking over `T_react` sheds only ~10 m/s on a descent early on and ~5 m/s late. The §7.1 fairness rule checks only that the tell is *visible*, so the R6 fairness bot would have reported "zero unfair deaths" while a perfect player tips over on a visible bend. Same pillar-4 reasoning as review-4's speed floor.
+- **Fix (§5.3 "Curve survivability"):** `θ(v) = atan(v²κ/g) − bank`; the survivable window `|θ(v)| ≤ θ_curve_max` (50°, leaving ⅓ of the lean range as margin: at 50° staying flat needs 34 % inward lean) must contain `v_lo` and overlap `[v_brk, v_hi]`, where `v_brk` is full braking from `v_hi` over `T_react(d)`. New §16 row, §14 test, R3 build item and checklist line.
+
+### Blocking: airborne sections in curves
+
+- An airborne cart flies straight; `lateral_tol` is 0.3 m but a 15 m flight over a 50 m-radius curve drifts 2.25 m. Nothing said crests, drops or full gaps must be straight, and nothing stopped a turning piece from reaching `f_u ≥ 0` at `v_hi`.
+- **Fix (§5.3 "Airborne only on straights"):** Crest, Drop and full gaps have zero yaw and zero bank through the landing; turning pieces keep `f_u ≤ −lift_margin·g` (0.2 g) at `v_hi`. §7.2 rows, §14 test, R3 and R6 updated.
+
+### Blocking: a switch could have two Trap branches
+
+- Branch kinds were drawn independently, so both branches of a switch could be `Trap`, a guaranteed death. **Fix (§5.4):** at most one Trap per switch; the coin flip may still pick it (the user's intended gamble). R5 build item updated.

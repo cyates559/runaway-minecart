@@ -41,3 +41,12 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Greybox LOS budget:** in a 3.5 m tube the sight line through a curve of radius `R` is about `4·√(R·3.5)` m (53 m at R = 50, 92 m at R = 150), so with `T_react = 3 s` at 20–25 m/s the planner can only place hazards after straights or gentle curves early in a run. Expected; R6 should check that hazards are not starved at `d ≈ 0`.
 - **Camera eye vs. cart for line of sight:** the fairness ray should start from roughly the chase camera's position (a few metres behind and above the cart), not the cart itself. impl-r6 picks; the camera position is a worse case so using it is the safe default.
 - **`v_min_plan` vs. the start:** the run starts at rest, so the speed floor applies from the first piece where `v_lo` has exceeded `v_min_plan`, not from `s = 0`. impl-r3 should make the planner's energy profile start at `v = 0` and skip the floor until then.
+
+## Parked by review-5 (2026-11-27)
+
+- **Trap branch stub vs `trap_len`:** `stub_len` (60 m) can be longer than `trap_len` (40–80 m). Default: when the *unchosen* branch is a Trap, keep the whole Trap branch (≤ 80 m) instead of cutting a stub; it already ends in a rubble pile. impl-r6 picks.
+- **Fog in biome blends (§7.1):** during the 60 m blend the fog density is interpolated; the planner should use the denser of the two biomes' `vis_range` for tells planned inside the blend. impl-r11.
+- **Two-wheel balance is quick:** with the §16 values the roll inertia about the pivot is ≈ 0.87 m² and the inverted-pendulum time constant `√(I/(g·h))` ≈ 0.4 s, while the weight-shift spring (`k_w` 40, `c_w` 9) lags ≈ 0.16 s. Humans balance ~0.4 s pendulums with visual feedback, but on a stick through a lagging spring it may be twitchy. R2 knobs in order: raise `r_g` (slower pendulum), raise `c_roll`, raise `k_w` (faster weight shift), then `k_assist`. Already covered by the §16 fallback note; the numbers are here so R2 doesn't rederive them.
+- **R2 tuning panel scope:** "every constant in §16" means every constant that exists in the code by R2; planner constants arrive with R3+.
+- **`v_brk` and the start:** like `v_min_plan`, the curve-survivability window only matters once the plan's speed is above walking pace; impl-r3 should apply the same "after `v_lo` first exceeds `v_min_plan`" rule to both.
+- **Clearance hash memory estimate (§5.3):** 100 km at `Δs` 0.25 m is 400 k samples, ~13 MB at 32 B each. "A few MB" is slightly optimistic but the conclusion (no pruning) holds.

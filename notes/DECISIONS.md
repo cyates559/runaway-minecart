@@ -138,3 +138,34 @@ Checked review-2's edits (§4.5, §5.3–5.5, §7.2, §14, §16, §18) and re-de
 - §14 determinism test: "step phases" means the same scripted inputs with the cart started 0, ⅓, ⅔ of a step's travel further along, so frogs are crossed at different sub-step positions.
 - R6 fairness bot: needs a PD balance controller for one-sided gaps; if too much for R6, ship a planner audit (tell duration at `v_hi`, pose holdability) and move the AI bot to R7.
 - R8: pre-mesh whatever the planner produced at run start (≥ `H` past the first segment) rather than "~400 m", so R8 doesn't need a different horizon from every other round.
+
+## 2026-11-27: Review pass 4 (`review-4`)
+
+Checked review-3's edits (§4.3 balance condition, §5.3 exemptions, §5.4 lengths, §6.1, §7.2 dodge pose, §14, §16, §18) and re-derived them numerically: the balance sign `y_bal = b − h·tan φ` is right (the rotated center of mass sits over the pivot to 1e-17), the 62° inner-lift and 15° outer-lift limits hold, a 6 m self-approach on `R_min = 8 m` needs 44 m of path, the 25° dodge moves the tub edge 0.15 m (bottom) / 0.45 m (top) inward, and 3 m of lateral offset over 30 m is a ~150 m radius yaw. All of that stands. No user questions were asked; every item below had an obvious default. `review-5` should check them; the user can veto any of them.
+
+### Blocking: a Trap tell at the dead end alone fails line of sight
+
+- §5.4 put the Trap tell at the rubble pile / buffer stop `trap_len` (40–80 m) past the frog. From `T_react·v_hi` (60–75 m) before the frog, a point 40 m past it on a branch yawing away at ~150 m radius is already 3.2–3.5 m lateral of the trunk (the greybox tube radius is 3.5 m); at 60–80 m it is 6–10 m out, behind the wall. The fairness check would have rejected almost every trap, so the branch kind the user explicitly wants would hardly ever appear.
+- **Fix:** the tell starts **at the frog**: broken and missing ties, bent rails and no lamps along the whole Trap branch, with the pile only closing it off. The fairness ray targets the first metres past the frog. §5.4, §7.2 and R6 updated.
+
+### Blocking: the planner could generate unavoidable stalls
+
+- §5.3 allowed climbs ("stalling is possible") with no bound. A climb that brings the predicted `v_lo` to zero kills an un-braked, neutrally leaning player with nothing they could have done, which breaks pillar 4.
+- **Fix:** speed floor `v_min_plan` (4 m/s) on `v_lo` along every planned piece. Stalls now come only from braking or leaning wrong. Test added to §14 and R3.
+
+### Blocking: braking to a stop on a flat was a soft lock
+
+- §7.6 started the runaway timer only for `v < 0`. On a flat piece a cart braked to rest has `v = 0` and gravity along the track is zero, so nothing ever happens.
+- **Fix:** the timer runs while `v < v_stall` (0.5 m/s), armed once the cart has exceeded `v_stall` for the first time so the standing start (≈ 1.3 s to reach 0.5 m/s on the −3° start) does not trigger it.
+
+### Blocking: f64 in the pure crates from R1
+
+- §6.4 wants f64 generation coordinates but R1 did not say so, and R9 (floating origin) would otherwise have to rewrite the sample, graph, hash and sim types from f32. PROCESS forbids big-bang rewrites between rounds. **Fix:** R1's build list requires f64 positions and arc lengths in `minecart_gen` and `minecart_sim`; only the Bevy crate converts to f32.
+
+### Other defaults chosen
+
+- **Fog counts toward line of sight (§7.1):** a tell is visible only while fog transmittance ≥ `fog_vis_min` (0.5); the planner caps tell distance at the fog's `vis_range`. Fog that hides the ≥ 250 m horizon must still leave ~60–90 m plus the hazard length clear. Constrains R1's grey fog and R11's biome fog.
+- **One-sided gap rail choice (§7.2):** the planner removes a rail only where lifting that side passes the same startable/holdable test as the dodge pose, so in curves the missing rail is nearly always the inner one. R6's planner audit already implied this.
+- **Clearance envelope (§6.1)** is the cross-section swept over all roll angles up to `φ_fail` about either rail (~±1.1 m, 1.3 m up), not the resting cart.
+- **Discarded segments stay in the carve list** for the whole run so chunk contents never depend on when a chunk was first meshed (needed for the §14 chunk-hash test).
+- Wording: the side-obstacle row no longer says two-wheeling is "easiest in curves, where the angle is large" (that relied on the old wrong balance sign); R8 notes that ragdoll colliders stay on the hidden tube until R9; §4.6's "R1–R7" became "R1–R8".

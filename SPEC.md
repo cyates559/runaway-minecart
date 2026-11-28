@@ -116,7 +116,7 @@ dv/dt = g_vec · t                            // gravity along the track
 ### 4.6 Derailed (Avian)
 
 - Spawn a `RigidBody::Dynamic` cart with the current linear and angular velocity. Wheels detach as separate bodies, plus a small number of rock and timber debris pieces.
-- Build trimesh colliders from terrain chunk meshes, but only for chunks within ~30 m of the crash point at the moment of the crash, plus capsule colliders for the nearby rails. Before the voxel world exists (rounds R1–R7 in §18) the ragdoll collides with the greybox tube, its floor and the rails instead.
+- Build trimesh colliders from terrain chunk meshes, but only for chunks within ~30 m of the crash point at the moment of the crash, plus capsule colliders for the nearby rails. Before the voxel world has colliders (rounds R1–R8 in §18) the ragdoll collides with the greybox tube, its floor and the rails instead.
 - Slow-mo with `Time<Virtual>` at 0.25× for ~1.5 s, then ease back, then show the score card.
 
 ---
@@ -148,6 +148,7 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
 - **Predicted speed** comes from energy conservation along the planned profile from the run start, with the §4.4 losses and no brake. It is a band: `v_lo` assumes four wheels and no lean (full rolling resistance plus the scrub of an un-leaned cart), `v_hi` assumes two wheels wherever the curve allows it and zero scrub. Reaction-time rules (7.1) use `v_hi`, the fastest a player can arrive; full-gap sizing (7.2) uses `v_lo`, the slowest an un-braked player can arrive.
 - **Clearance:** a spatial hash of the samples of every kept segment (samples of discarded branch segments are removed from it). A piece is rejected if any of its samples comes within `clearance` (≈ 6 m) of an existing sample, unless it is an intentional crossover with vertical separation ≥ `clearance` (which gets a bridge or tunnel) or a merge. **Exemptions:** (i) samples less than `clearance_path_skip` (≈ 40 m) apart along the graph are not checked against each other; this covers a segment's own neighbours and consecutive pieces. (ii) Samples on the two branches of the same switch are not checked against each other while **both** are less than `clearance_path_skip` past the frog. (Path distance alone does not cover this case: two sibling samples 20 m past the frog are 40 m apart along the graph but only a metre or two apart in space.) Within these exemptions geometry is kept apart by the minimum arc radius `R_min` (≈ 8 m: any self-approach within `clearance` on an arc of that radius needs more than 40 m of path, so the hash sees it), by the helix rule below and by `switch_sep_len` (5.4), which is shorter than `clearance_path_skip` so the branches are already ≥ `clearance` apart when the check resumes.
 - **Global descent bias:** average pitch is slightly negative and steepens with difficulty. Per-biome climbs are allowed, so stalling is possible. If tuning shows that a steeper gradient makes the game too hard, reduce friction over time instead (`friction_scale(d)`).
+- **Speed floor:** a piece is rejected if the predicted `v_lo` anywhere along it would drop below `v_min_plan` (≈ 4 m/s). Climbs must fit inside that budget, so an un-braked cart that leans neutrally never stalls. Stalls therefore only come from braking or from the extra scrub of leaning the wrong way, never from the track alone (pillar 4).
 - **Determinism:** the planner is a pure function of `(seed, choice sequence)`. The only live input it has is the segment-entry events above (the predicted speed comes only from the plan), and every random draw is `hash(seed, segment_id, purpose)`. At a frog the order is fixed: record the choice, cut the unchosen branch to its stub and drop the rest of it (and every descendant segment) from the track graph and the clearance hash, then run the planner for the newly entered segment. The clearance hash keeps every kept sample for the whole run (a few MB per 100 km, so no pruning is needed).
 - **Branch cap:** at most `max_open_switches` (2) unresolved switches ahead of the cart on any path, so at most 4 live leaves are planned at once. Consecutive switches are at least `switch_spacing_min` apart.
 - **Helix rule:** a helix of radius `R` must descend at least `clearance` per turn (`2πR·tan(pitch) ≥ clearance`). This is checked explicitly because a tight helix's consecutive turns can be closer than `clearance_path_skip` along the path, where the clearance hash does not look.
@@ -164,7 +165,7 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
   - `Fast`: steep, tight.
   - `Trap`: dead end or collapsed track, ending in a crash.
 - Both branches are planned to the horizon (a `Trap` branch only to its dead end). After the choice, the unchosen branch is cut to a fixed **stub** of `stub_len` (≈ 60 m) past the frog that ends inside the rock (the tunnel narrows to a closed wall behind fog). The stub stays in the clearance hash; the rest is discarded. The fixed length keeps generation independent of where the player looked.
-- For a `Trap` branch, the point where the player must act is the **frog**, so its tell (buffer stop, rubble, collapsed rails) has to satisfy the fairness rule (7.1) measured from the approach to the frog. The dead end sits `trap_len` (40–80 m) past the frog, always beyond `switch_sep_len` so the rubble pile is clear of the other branch. Reaching it means running off the broken end of the rails (§4.5) or, once obstacles exist (R7), hitting a buffer stop or center block.
+- For a `Trap` branch, the point where the player must act is the **frog**, so its tell has to satisfy the fairness rule (7.1) measured from the approach to the frog. The dead end sits `trap_len` (40–80 m) past the frog, always beyond `switch_sep_len` so the rubble pile is clear of the other branch. **The tell starts at the frog, not at the dead end:** from the frog onward the Trap branch has broken and missing ties, bent or sagging rails and no wall lamps, and the rubble pile or buffer stop only closes it off. (Seen from `T_react·v_hi` ≈ 60–75 m before the frog, a pile 40 m past it on a branch yawing away at ~150 m radius is already 3–3.5 m lateral of the trunk, at the edge of a 3.5 m tube; at 60–80 m it is 6–10 m out and behind the wall. A tell at the dead end alone would fail the line-of-sight check for almost every trap.) The fairness ray therefore targets the first metres of the branch past the frog. Reaching it means running off the broken end of the rails (§4.5) or, once obstacles exist (R7), hitting a buffer stop or center block.
 - **Stable IDs:** `segment_id = hash(parent_id, branch_index)`. The same seed and the same choices always produce the same mine. Ghosts depend on this.
 
 ### 5.5 Phantom tracks (connectivity)
@@ -191,9 +192,9 @@ density = base_solid
         + wall_noise(x)         // fbm roughness, kept clear of the track's clearance envelope
 ```
 
-- The track's **clearance envelope** (the cart's swept volume plus margin) is guaranteed empty. Noise is clamped near it.
+- The track's **clearance envelope** (the cart's cross-section swept over every roll angle up to `φ_fail` about either rail, plus margin: roughly ±1.1 m laterally and 1.3 m up with the §16 values) is guaranteed empty. Noise is clamped near it.
 - Each chunk stores the list of segments that touch it. When a new segment is added (for example a branch extension or a crossover), the chunks it touches are marked dirty and remeshed.
-- **Discarding never un-carves.** When the unchosen branch is cut to its stub (5.4), its rails, ties and hazards beyond the stub are removed, but the tunnel it carved stays in the density field, so no terrain visibly fills in after a choice. The stub's closing wall is an added rock plug at the stub end, not a reversal of the carve.
+- **Discarding never un-carves.** When the unchosen branch is cut to its stub (5.4), its rails, ties and hazards beyond the stub are removed, but the tunnel it carved stays in the density field, so no terrain visibly fills in after a choice. The stub's closing wall is an added rock plug at the stub end, not a reversal of the carve. Discarded segments therefore stay in the density field's carve list for the rest of the run even though they leave the track graph and the clearance hash; a chunk's contents must not depend on whether it was meshed before or after the choice (§14 chunk-hash determinism).
 
 ### 6.2 Meshing: marching tetrahedra, flat-shaded
 
@@ -229,6 +230,7 @@ Each hazard has a **tell**: a visible cue such as a missing rail, a buffer stop,
 
 - `T_react` goes from **3.0 s down to 1.2 s** as difficulty rises.
 - Line of sight is checked with a coarse ray against the planned density, plus a track-curvature check.
+- **Fog counts.** A tell is in line of sight only while the fog transmittance at its distance is at least `fog_vis_min` (0.5). The planner uses the current fog's `vis_range` (the distance where transmittance falls to `fog_vis_min`) as a hard cap on the tell distance, so fog that is set to hide the planning horizon (≥ 250 m) must still leave `T_react·v_hi` (≈ 60–90 m) plus the hazard's own length clear. This constrains R1's grey fog and every biome's fog density in R11.
 
 ### 7.2 Catalog
 
@@ -236,12 +238,12 @@ Each hazard has a **tell**: a visible cue such as a missing rail, a buffer stop,
 |---|---|---|
 | **Tight curve** | Large `f_r` produces a tipping moment | Brake and/or lean inward |
 | **Adverse bank** | Bank against the turn | Lean harder inward |
-| **One-sided gap** | One rail is removed over `[s0, s1]`, so that side's constraint is gone. If those wheels are down, the cart rolls into the gap. Length `gap_len` grows with difficulty | Lean the other way onto two wheels before `s0` and hold until `s1` |
+| **One-sided gap** | One rail is removed over `[s0, s1]`, so that side's constraint is gone. If those wheels are down, the cart rolls into the gap. Length `gap_len` grows with difficulty. The planner removes a rail only where lifting the wheels on that side passes the same startable-and-holdable test as the dodge pose below (at a shallow `φ`, at both ends of the speed band), so in a curve the missing rail is nearly always the inner one | Lean the other way onto two wheels before `s0` and hold until `s1` |
 | **Full gap** | Both rails are removed, so the cart goes airborne | Arrive fast enough to clear it. Always placed on a descent with a lip, and sized so the un-braked predicted speed `v_lo` (5.3) clears it with ≥ 20 % margin |
 | **Crest** | Speed makes `f_u ≥ 0`, causing lift-off | Brake before it, or land cleanly |
-| **Side obstacle** | A beam or rock spur on one side, defined as a rectangle in the cross-section over `[s0, s1]`. The cart's cross-section polygon (§16, rotated by `φ` about the pivot) is tested against it every tick. The planner puts the rectangle inside the region covered by the cart at rest but **not** by the cart in the **dodge pose**: roll `φ_dodge` about the far rail. The pose must be holdable at both ends of the predicted speed band: the lift must be startable (`y_bal(0⁺) ≤ 0.8·y_max`, §4.3) and `|y_bal(φ_dodge)| ≤ 0.8·y_max`. If not, `φ_dodge` is lowered in 5° steps down to `φ_dodge_min`; if no angle in that range is holdable the placement is rejected. The region is shrunk by `obstacle_margin` and the placement is rejected if what remains is thinner than `obstacle_min_depth`. (With the §16 values, a 25° dodge moves the tub's edge on the obstacle side inward by ≈ 0.15 m at the bottom and ≈ 0.45 m at the top, so beams are easiest to place high on the wall) | Two-wheel away from it (lift the wheels on the obstacle's side; the tub swings inward). Easiest in curves, where the two-wheel angle is large |
+| **Side obstacle** | A beam or rock spur on one side, defined as a rectangle in the cross-section over `[s0, s1]`. The cart's cross-section polygon (§16, rotated by `φ` about the pivot) is tested against it every tick. The planner puts the rectangle inside the region covered by the cart at rest but **not** by the cart in the **dodge pose**: roll `φ_dodge` about the far rail. The pose must be holdable at both ends of the predicted speed band: the lift must be startable (`y_bal(0⁺) ≤ 0.8·y_max`, §4.3) and `|y_bal(φ_dodge)| ≤ 0.8·y_max`. If not, `φ_dodge` is lowered in 5° steps down to `φ_dodge_min`; if no angle in that range is holdable the placement is rejected. The region is shrunk by `obstacle_margin` and the placement is rejected if what remains is thinner than `obstacle_min_depth`. (With the §16 values, a 25° dodge moves the tub's edge on the obstacle side inward by ≈ 0.15 m at the bottom and ≈ 0.45 m at the top, so beams are easiest to place high on the wall) | Two-wheel away from it (lift the wheels on the obstacle's side; the tub swings inward). Easiest when the obstacle is on the inner side of a curve, where lifting those wheels takes the least lean (§4.3) |
 | **Center block** | A rock on the track or a collapsed section | Choose the other branch at the switch before it |
-| **Dead-end branch** | A buffer stop, or the rails end at a rubble pile | Take the other branch (the tell is visible from before the frog) |
+| **Dead-end branch** | A buffer stop, or the rails end at a rubble pile | Take the other branch (the tell is the broken track starting at the frog, 5.4, visible from before it) |
 | **Runaway cart** | See 7.6 | Don't roll backward for long |
 
 ### 7.3 Composition
@@ -263,8 +265,8 @@ Difficulty controls: descent bias (speed creep), `friction_scale` (decreasing), 
 
 ### 7.6 Rolling backward
 
-- If `v < 0` for more than `T_back` (≈ 3 s), a **runaway cart** spawns `runaway_spawn` (≈ 40 m) behind the player along the path they came from, out of view, and runs forward along the track at `v_runaway` as a scripted along-track mover (no physics of its own). Contact derails the player, and the runaway cart becomes an Avian body too. Track and terrain are kept at least `keep_behind` (≈ 120 m) behind the cart so it has somewhere to come from.
-- Gives a reason not to stall, and fits the theme.
+- If `v < v_stall` (≈ 0.5 m/s, which includes rolling backward) for more than `T_back` (≈ 3 s), a **runaway cart** spawns `runaway_spawn` (≈ 40 m) behind the player along the path they came from, out of view, and runs forward along the track at `v_runaway` as a scripted along-track mover (no physics of its own). Contact derails the player, and the runaway cart becomes an Avian body too. Track and terrain are kept at least `keep_behind` (≈ 120 m) behind the cart so it has somewhere to come from.
+- Gives a reason not to stall, and fits the theme. Counting near-zero speed, not only `v < 0`, matters because a cart braked to a stop on a flat piece would otherwise sit there forever with no fail state. The timer is armed once the cart has exceeded `v_stall` for the first time, so the standing start at the top of the shaft does not trigger it.
 
 ---
 
@@ -380,7 +382,7 @@ minecart/                      (cargo workspace)
 ### Testing
 
 - **Determinism:** the same seed plus the same choices must produce identical segment hashes and chunk hashes, even when the sim is driven with different fixed-step phases (the same scripted inputs, but the cart starts 0, ⅓ and ⅔ of one step's travel further along the first segment, so frogs are crossed at different sub-step positions). The segment-entry rule in 5.3 is what makes this hold.
-- **Track continuity:** no curvature jumps above a threshold, and the clearance invariant holds.
+- **Track continuity:** no curvature jumps above a threshold, the clearance invariant holds, and the predicted `v_lo` never drops below `v_min_plan` (5.3).
 - **Physics:** the tip threshold on a flat curve matches the analytic `v²κ·h > g·(b ∓ y)`. Removing one rail with a neutral lean makes the cart fall. The two-wheel line clears a one-sided gap.
 - **Fairness bot:** a headless sim runs N seeds with a simple look-ahead AI. It reports every death where the tell was visible for less than `T_react`.
 
@@ -445,11 +447,13 @@ Everything is per unit mass (`m = 1`).
 | Start descent | −3° average |
 | Reaction time `T_react` | 3.0 s → 1.2 s |
 | Difficulty scale `D` | 3000 m |
-| Rolling-back timer `T_back` | 3 s |
+| Stall speed `v_stall` / timer `T_back` | 0.5 m/s / 3 s |
 | Runaway spawn / speed | 40 m behind / `v_runaway` = 12 m/s |
 | Keep-behind distance `keep_behind` | 120 m |
 | Planner horizon `H` | max(250 m, 8 s · `v_hi`) past the current segment's end |
 | Friction scale `friction_scale(d)` | `1 − 0.3·d` |
+| Planner speed floor `v_min_plan` | 4 m/s (on `v_lo`) |
+| Fog visibility threshold `fog_vis_min` | 0.5 transmittance |
 | Clearance | 6 m |
 | Stub length `stub_len` | 60 m |
 | Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m |
@@ -493,7 +497,7 @@ Common exit criteria for every round: `cargo build`, `cargo clippy` and `cargo t
 ### R1 — Workspace, turtle track, rolling cart (M1)
 
 Build:
-- Cargo workspace per §14: `minecart_gen`, `minecart_sim`, `minecart` (Bevy). Pin versions per the rule at the top of this spec and record them in `notes/rounds/R1.md`.
+- Cargo workspace per §14: `minecart_gen`, `minecart_sim`, `minecart` (Bevy). Pin versions per the rule at the top of this spec and record them in `notes/rounds/R1.md`. **`minecart_gen` and `minecart_sim` use f64 positions and arc lengths from this round** (`glam::DVec3` or equivalent); only the Bevy crate converts to f32 for rendering, through the `WorldOffset` that R9 later makes non-zero (§6.4). Starting in f32 would force a rewrite of both crates in R9.
 - `minecart_gen::track`: turtle integrator (yaw rate, pitch rate, bank over `s`, `Δs = 0.25 m`), `Segment` / sample types, Hermite position and slerp frame evaluation at arbitrary `s`. Pieces: Straight, Arc, Drop, with clothoid easing. Track source for this round: a hard-coded repeating piece list (no seed, no planner) that is extended ahead of the cart and dropped behind, so the run is already endless.
 - `minecart_sim`: along-track sim (§4.4) with gravity, rolling resistance, drag, brake. No roll yet (`φ ≡ 0`, `y ≡ 0`, `pivot = Both`). Lift-off is ignored this round (clamp `f_u`).
 - Bevy app: `FixedUpdate` at 120 Hz with render interpolation; rails as a low-poly extruded profile; instanced ties; the **greybox tube** (a flat-shaded inside-out ring tube, ~12 verts per ring, radius and floor per §16, grey with per-face jitter); cart tub with four spinning wheels; spring-arm chase camera with lookahead and speed FOV, clamped inside the tube; a plain grey `DistanceFog` so the end of the generated track never pops into view (per-biome fog replaces it in R11); `leafwing-input-manager` bindings for keyboard and gamepad (the lean axis is read and shown on the HUD but does nothing yet); HUD with distance and speed.
@@ -537,7 +541,7 @@ Build:
 - `minecart_gen::rng`: hash-based RNG over `(seed, stable_id, purpose)`.
 - Planner (§5.3) without switches: full piece catalog (adds Helix and Crest), segment-entry horizon rule, predicted speed band from the plan, clearance spatial hash, global descent bias, climbs allowed, difficulty `d(dist)` driving parameter ranges and `friction_scale`. Seed from `--seed` or random; seed shown on the HUD.
 - Airborne mode (§4.5): lift-off when `f_u ≥ 0`, ballistic flight with roll, landing and reattach. A failed landing uses the placeholder DERAILED overlay.
-- Tests: determinism (same seed → identical segment hashes, including across fixed-step phases), curvature continuity, clearance invariant with the path-skip exemption, helix rule, `R_min`.
+- Tests: determinism (same seed → identical segment hashes, including across fixed-step phases), curvature continuity, clearance invariant with the path-skip exemption, helix rule, `R_min`, speed floor (`v_lo ≥ v_min_plan` along every planned segment).
 
 How to test:
 - [ ] Two launches with the same `--seed` give the same track; a different seed gives a different one.
@@ -583,7 +587,7 @@ Exit: switch choice reads clearly and the neutral gamble is understood.
 ### R6 — Gaps, dead ends, fairness (M2)
 
 Build:
-- Hazard features on segments (§7.2): one-sided gap (rail removed over `[s0, s1]`, missing ties as the tell, rail-catch rule from §4.3), full gap with lip and the 20 % sizing margin against `v_lo`, dead end on Trap branches (the rails stop at a rubble pile `trap_len` past the frog and the cart runs off the end into Avian, §4.5; buffer stops arrive with the obstacle test in R7).
+- Hazard features on segments (§7.2): one-sided gap (rail removed over `[s0, s1]`, missing ties as the tell, rail-catch rule from §4.3), full gap with lip and the 20 % sizing margin against `v_lo`, dead end on Trap branches (broken and missing ties from the frog onward as the tell, §5.4; the rails stop at a rubble pile `trap_len` past the frog and the cart runs off the end into Avian, §4.5; buffer stops arrive with the obstacle test in R7).
 - Fairness rule §7.1 with `T_react(d)`. Line of sight in the greybox is the track-curvature check only (the tube follows the track). Hazard spacing by difficulty.
 - Headless fairness bot, first version: a look-ahead AI that leans correctly over N seeds; the test reports any hazard whose tell was visible for less than `T_react`. The bot needs a balance controller for one-sided gaps (a PD loop on `φ` driving `y` around `y_bal`, §4.3). If that is too much for this round, ship a planner audit instead (every placed hazard's tell duration at `v_hi` ≥ `T_react`, and every demanded two-wheel pose holdable) and move the AI bot to R7.
 - Debug gizmo: hazard tells with reaction-time lines.
@@ -591,7 +595,7 @@ Build:
 How to test:
 - [ ] One-sided gap on the left: approach on four wheels → the wheels drop in and the cart derails. Lean right before `s0`, balance, hold → it crosses on two wheels. Drop back a little early → the wheels catch the rail with a clatter.
 - [ ] Full gap: untouched speed clears it; heavy braking before it → fall into the gap and ragdoll. The lip and the missing rails are visible well before.
-- [ ] Trap branch: the dead end is visible before the frog; taking it ends with the cart flying off the broken end and ragdolling.
+- [ ] Trap branch: the broken track past the frog is readable before the frog; taking it ends with the cart flying off the broken end and ragdolling.
 - [ ] Early on, every hazard is visible ≥ 3 s before you must act; by ~3 km it is tighter but never a surprise.
 - [ ] `cargo test` runs the fairness bot over ≥ 20 seeds with zero unfair deaths.
 
@@ -607,7 +611,7 @@ Build:
 How to test:
 - [ ] Side obstacle on the right: four wheels → hit → ragdoll. Lean left onto two wheels (right wheels up) → clears it.
 - [ ] A chained gap-then-beam requires flipping the lean; doable early, tight past 3 km.
-- [ ] Stall on a climb and roll back for 3 s: a runaway cart appears from behind and hits you → ragdoll.
+- [ ] Stall on a climb and roll back for 3 s: a runaway cart appears from behind and hits you → ragdoll. Braking to a stop on a flat does the same after 3 s.
 - [ ] Fairness bot still reports zero unfair deaths.
 
 Exit: **M2 complete.** Every hazard type is in play on the greybox.
@@ -616,7 +620,7 @@ Exit: **M2 complete.** Every hazard type is in play on the greybox.
 
 Build:
 - `minecart_gen::density` (base solid, tunnel capsule carve per segment, clearance-envelope clamp, wall fbm noise) and `minecart_gen::mesh` (32³ chunks, Freudenthal 6-tetrahedra split, flat shading, per-triangle palette and jitter, cheap AO). Tests: a sphere meshes closed; chunk hash determinism.
-- Bevy `terrain_stream`, first version: at startup mesh the chunks around everything the planner has produced at run start (≥ `H` past the first segment, so ≈ 250–400 m) on `AsyncComputeTaskPool` and upload them with a per-frame budget. The greybox tube is hidden where chunks exist (F4 toggles it back). No freeing or streaming yet; past the pre-meshed region the run continues in the tube.
+- Bevy `terrain_stream`, first version: at startup mesh the chunks around everything the planner has produced at run start (≥ `H` past the first segment, so ≈ 250–400 m) on `AsyncComputeTaskPool` and upload them with a per-frame budget. The greybox tube is hidden where chunks exist (F4 toggles it back) but its colliders stay, so a ragdoll in this round still lands on the invisible tube rather than the rock (R9 swaps the colliders). No freeing or streaming yet; past the pre-meshed region the run continues in the tube.
 
 How to test:
 - [ ] The first ~400 m run through faceted rock tunnels that hug the track; no rock ever intersects the rails or the cart.

@@ -1,0 +1,10 @@
+[package]
+name = "minecart_sim"
+description = "Minecart on-rail / airborne cart simulation. Pure Rust, no Bevy, f64."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam = { workspace = true }
+minecart_gen = { workspace = true }

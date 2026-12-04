@@ -1,0 +1,113 @@
+//! Input bindings (SPEC §3) through leafwing-input-manager, plus the keyboard lean ramp.
+
+use bevy::prelude::*;
+use leafwing_input_manager::prelude::*;
+use minecart_sim::CartInput;
+
+use super::world::Paused;
+
+pub struct InputPlugin;
+
+impl Plugin for InputPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(InputManagerPlugin::<Action>::default())
+            .init_resource::<PlayerInput>()
+            .add_systems(Startup, spawn_input_map)
+            .add_systems(Update, toggle_pause)
+            .add_systems(FixedUpdate, sample_input.in_set(InputSet));
+    }
+}
+
+/// Runs first in `FixedUpdate`; the cart step reads [`PlayerInput`] after it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InputSet;
+
+#[derive(Actionlike, PartialEq, Eq, Clone, Copy, Hash, Debug, Reflect)]
+pub enum Action {
+    /// Keyboard lean: a virtual axis that is ramped to feel analog.
+    #[actionlike(Axis)]
+    LeanKeys,
+    /// Gamepad lean: left stick X, used proportionally.
+    #[actionlike(Axis)]
+    LeanStick,
+    /// Analog on the right trigger, digital on keys.
+    Brake,
+    Pause,
+    Restart,
+}
+
+/// Keyboard lean ramp rate `lean_ramp_rate`, per second (SPEC §16).
+pub const LEAN_RAMP_RATE: f64 = 3.0;
+/// Below this stick deflection the keyboard ramp drives the lean.
+const STICK_DEADZONE: f32 = 0.08;
+
+/// Player input as the sim sees it, plus HUD facts.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct PlayerInput {
+    pub cart: CartInput,
+    /// Raw keyboard axis before ramping, for the HUD.
+    pub keys_raw: f32,
+    pub stick_raw: f32,
+    pub gamepad_connected: bool,
+}
+
+fn spawn_input_map(mut commands: Commands) {
+    let mut map = InputMap::default()
+        .with_axis(Action::LeanKeys, VirtualAxis::ad())
+        .with_axis(
+            Action::LeanStick,
+            GamepadControlAxis::LEFT_X.with_deadzone_symmetric(STICK_DEADZONE),
+        )
+        .with(Action::Brake, KeyCode::KeyS)
+        .with(Action::Brake, KeyCode::ArrowDown)
+        .with(Action::Brake, KeyCode::Space)
+        .with(Action::Brake, GamepadButton::RightTrigger2)
+        .with(Action::Pause, KeyCode::Escape)
+        .with(Action::Pause, GamepadButton::Start)
+        .with(Action::Restart, KeyCode::KeyR)
+        .with(Action::Restart, KeyCode::Enter)
+        .with(Action::Restart, GamepadButton::South);
+    map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
+    commands.spawn((
+        Name::new("Player input"),
+        map,
+        ActionState::<Action>::default(),
+    ));
+}
+
+/// Keyboard lean ramps toward ±1 at `lean_ramp_rate` and drifts back to 0 when released
+/// (SPEC §3). A deflected stick overrides the ramp with its proportional value.
+fn sample_input(
+    actions: Single<&ActionState<Action>>,
+    gamepads: Query<&Gamepad>,
+    time: Res<Time<Fixed>>,
+    mut input: ResMut<PlayerInput>,
+) {
+    let dt = time.delta_secs_f64();
+    let keys = actions.clamped_value(&Action::LeanKeys);
+    let stick = actions.clamped_value(&Action::LeanStick);
+    input.keys_raw = keys;
+    input.stick_raw = stick;
+    input.gamepad_connected = !gamepads.is_empty();
+
+    let lean = if stick.abs() > STICK_DEADZONE {
+        stick as f64
+    } else {
+        let target = keys as f64;
+        let cur = input.cart.lean;
+        let step = LEAN_RAMP_RATE * dt;
+        if (target - cur).abs() <= step {
+            target
+        } else {
+            cur + (target - cur).signum() * step
+        }
+    };
+    input.cart.lean = lean.clamp(-1.0, 1.0);
+    input.cart.brake = actions.clamped_button_value(&Action::Brake).clamp(0.0, 1.0) as f64;
+}
+
+fn toggle_pause(actions: Single<&ActionState<Action>>, mut paused: ResMut<Paused>) {
+    if actions.just_pressed(&Action::Pause) {
+        paused.0 = !paused.0;
+    }
+}

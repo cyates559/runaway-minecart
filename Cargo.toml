@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/minecart_gen", "crates/minecart_sim", "crates/minecart"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+# Version pins (SPEC top, "Version pin"): the newest Bevy that Avian, leafwing-input-manager and
+# bevy_egui / bevy-inspector-egui all support. Chosen by impl-r1 on 2026-12-03; see notes/rounds/R1.md.
+# Upgrade only between rounds.
+[workspace.dependencies]
+bevy = { version = "=0.20.1", default-features = false }
+leafwing-input-manager = "=0.22.0"
+# Not depended on yet, pinned here so the versions are decided: avian3d = "=0.8.0" (R4),
+# bevy_egui = "=0.43.1" and bevy-inspector-egui = "=0.38.0" (R2). Add them to this table when used.
+glam = "0.33.2"                     # the same glam Bevy 0.20 uses, so DVec3 -> Vec3 conversions are direct
+minecart_gen = { path = "crates/minecart_gen" }
+minecart_sim = { path = "crates/minecart_sim" }
+
+# Bevy's own recommendation: optimise dependencies even in dev builds, or the game is unplayably slow.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

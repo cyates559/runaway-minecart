@@ -1,0 +1,306 @@
+//! The turtle integrator (SPEC §5.1). Yaw and pitch are integrated in closed form from the piece
+//! profiles; position is integrated numerically with sub-steps.
+
+use glam::{DMat3, DQuat, DVec3};
+
+use super::piece::Piece;
+use crate::SAMPLE_SPACING;
+
+/// Position sub-steps per sample interval.
+const SUBSTEPS: usize = 4;
+
+/// An orthonormal track frame at some arc length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub pos: DVec3,
+    /// Direction of travel (unit).
+    pub tangent: DVec3,
+    /// Track "up" including bank (unit). `n_up` in the spec.
+    pub up: DVec3,
+    /// `tangent × up` (unit): the cart's right.
+    pub right: DVec3,
+    /// Curvature vector `κ = dt/ds`, pointing toward the centre of curvature.
+    pub curvature: DVec3,
+}
+
+impl Frame {
+    /// Rotation taking local axes (+X right, +Y up, −Z forward, Bevy's convention) to world.
+    pub fn rotation(&self) -> DQuat {
+        DQuat::from_mat3(&DMat3::from_cols(self.right, self.up, -self.tangent)).normalize()
+    }
+
+    pub fn from_rotation(pos: DVec3, rot: DQuat, curvature: DVec3) -> Self {
+        let right = rot * DVec3::X;
+        let up = rot * DVec3::Y;
+        let tangent = rot * DVec3::NEG_Z;
+        Self {
+            pos,
+            tangent,
+            up,
+            right,
+            curvature,
+        }
+    }
+}
+
+/// One stored track sample: a frame plus its arc length along the run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sample {
+    /// Global arc length, metres from the start of the run.
+    pub s: f64,
+    pub frame: Frame,
+}
+
+/// Turtle pose at a piece boundary: everything the next piece needs to continue seamlessly.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TurtleState {
+    pub pos: DVec3,
+    /// Heading about +Y, radians, positive = left. `0` faces −Z.
+    pub yaw: f64,
+    /// Radians, positive = nose up.
+    pub pitch: f64,
+    /// Geometric bank about the tangent, radians (see [`Piece`]). Zero at piece boundaries.
+    pub bank: f64,
+    /// Global arc length at this pose.
+    pub s: f64,
+}
+
+impl TurtleState {
+    pub fn new(pos: DVec3, yaw: f64, pitch: f64) -> Self {
+        Self {
+            pos,
+            yaw,
+            pitch,
+            bank: 0.0,
+            s: 0.0,
+        }
+    }
+}
+
+/// Level (unbanked) basis for a heading: `(tangent, level_right, level_up)`.
+fn level_basis(yaw: f64, pitch: f64) -> (DVec3, DVec3, DVec3) {
+    let (sy, cy) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
+    let tangent = DVec3::new(-sy * cp, sp, -cy * cp);
+    let level_right = DVec3::new(cy, 0.0, -sy);
+    let level_up = level_right.cross(tangent);
+    (tangent, level_right, level_up)
+}
+
+/// Full frame at a turtle pose, given the instantaneous yaw and pitch rates (rad/m).
+pub fn frame_at(
+    pos: DVec3,
+    yaw: f64,
+    pitch: f64,
+    bank: f64,
+    yaw_rate: f64,
+    pitch_rate: f64,
+) -> Frame {
+    let (tangent, level_right, level_up) = level_basis(yaw, pitch);
+    // ∂t/∂yaw = −cos(pitch)·level_right,  ∂t/∂pitch = level_up.
+    let curvature = yaw_rate * (-pitch.cos()) * level_right + pitch_rate * level_up;
+    let up = DQuat::from_axis_angle(tangent, bank) * level_up;
+    let right = tangent.cross(up);
+    Frame {
+        pos,
+        tangent,
+        up,
+        right,
+        curvature,
+    }
+}
+
+/// Integrates pieces into samples.
+pub struct Turtle;
+
+impl Turtle {
+    /// Integrate `piece` starting at `start`. Returns the samples (first at `start.s`, last at
+    /// `start.s + piece.len()`, spaced [`SAMPLE_SPACING`] apart except for a possibly shorter last
+    /// interval) and the end pose.
+    pub fn integrate(start: TurtleState, piece: &Piece) -> (Vec<Sample>, TurtleState) {
+        let prof = piece.profiles();
+        let len = prof.len();
+        let n_full = (len / SAMPLE_SPACING).floor() as usize;
+        let rem = len - n_full as f64 * SAMPLE_SPACING;
+        let has_partial = rem > 1e-9;
+        let n_intervals = n_full + usize::from(has_partial);
+
+        let yaw_at = |x: f64| start.yaw + prof.yaw_rate.integral(x);
+        let pitch_at = |x: f64| start.pitch + prof.pitch_rate.integral(x);
+        let bank_at = |x: f64| start.bank + prof.bank.value(x);
+        let tangent_at = |x: f64| level_basis(yaw_at(x), pitch_at(x)).0;
+        let sample_at = |x: f64, pos: DVec3| Sample {
+            s: start.s + x,
+            frame: frame_at(
+                pos,
+                yaw_at(x),
+                pitch_at(x),
+                bank_at(x),
+                prof.yaw_rate.value(x),
+                prof.pitch_rate.value(x),
+            ),
+        };
+
+        let mut samples = Vec::with_capacity(n_intervals + 1);
+        let mut pos = start.pos;
+        let mut x = 0.0;
+        samples.push(sample_at(0.0, pos));
+        for i in 0..n_intervals {
+            let step = if i < n_full { SAMPLE_SPACING } else { rem };
+            let h = step / SUBSTEPS as f64;
+            for k in 0..SUBSTEPS {
+                // Midpoint rule on the exact tangent.
+                let xm = x + (k as f64 + 0.5) * h;
+                pos += h * tangent_at(xm);
+            }
+            x += step;
+            samples.push(sample_at(x, pos));
+        }
+
+        let end = TurtleState {
+            pos,
+            yaw: yaw_at(len),
+            pitch: pitch_at(len),
+            bank: bank_at(len),
+            s: start.s + len,
+        };
+        (samples, end)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::{FRAC_PI_2, PI};
+
+    #[test]
+    fn frame_conventions() {
+        let f = frame_at(DVec3::ZERO, 0.0, 0.0, 0.0, 0.0, 0.0);
+        assert!(f.tangent.abs_diff_eq(DVec3::NEG_Z, 1e-12));
+        assert!(f.up.abs_diff_eq(DVec3::Y, 1e-12));
+        assert!(f.right.abs_diff_eq(DVec3::X, 1e-12));
+        // Positive yaw turns left (toward −X when facing −Z).
+        let f = frame_at(DVec3::ZERO, FRAC_PI_2, 0.0, 0.0, 0.0, 0.0);
+        assert!(f.tangent.abs_diff_eq(DVec3::NEG_X, 1e-12));
+        // Positive pitch is nose up.
+        let f = frame_at(DVec3::ZERO, 0.0, 0.3, 0.0, 0.0, 0.0);
+        assert!(f.tangent.y > 0.0);
+        // Positive bank raises the left rail: up tilts toward +X (right).
+        let f = frame_at(DVec3::ZERO, 0.0, 0.0, 0.2, 0.0, 0.0);
+        assert!(f.up.x > 0.0 && f.up.y > 0.9);
+        // Left turn curvature points left.
+        let f = frame_at(DVec3::ZERO, 0.0, 0.0, 0.0, 0.1, 0.0);
+        assert!(f.curvature.abs_diff_eq(DVec3::new(-0.1, 0.0, 0.0), 1e-12));
+        // Pitching up curves upward.
+        let f = frame_at(DVec3::ZERO, 0.0, 0.0, 0.0, 0.0, 0.1);
+        assert!(f.curvature.abs_diff_eq(DVec3::new(0.0, 0.1, 0.0), 1e-12));
+        // The frame rotation reproduces the basis.
+        let f = frame_at(DVec3::ZERO, 0.7, -0.2, 0.3, 0.0, 0.0);
+        let g = Frame::from_rotation(DVec3::ZERO, f.rotation(), f.curvature);
+        assert!(f.tangent.abs_diff_eq(g.tangent, 1e-9));
+        assert!(f.up.abs_diff_eq(g.up, 1e-9));
+        assert!(f.right.abs_diff_eq(g.right, 1e-9));
+    }
+
+    #[test]
+    fn straight_integrates_to_its_length() {
+        let start = TurtleState::new(DVec3::ZERO, 0.0, 0.0);
+        let (samples, end) = Turtle::integrate(start, &Piece::Straight { len: 10.0 });
+        assert_eq!(samples.len(), 41);
+        assert!(end.pos.abs_diff_eq(DVec3::new(0.0, 0.0, -10.0), 1e-9));
+        assert_eq!(end.s, 10.0);
+        assert_eq!(samples.last().unwrap().s, 10.0);
+    }
+
+    #[test]
+    fn partial_last_interval() {
+        let start = TurtleState::new(DVec3::ZERO, 0.0, 0.0);
+        let (samples, end) = Turtle::integrate(start, &Piece::Straight { len: 10.1 });
+        assert_eq!(samples.len(), 42);
+        assert!((end.s - 10.1).abs() < 1e-12);
+        assert!((samples[41].s - 10.1).abs() < 1e-12);
+        assert!(end.pos.abs_diff_eq(DVec3::new(0.0, 0.0, -10.1), 1e-9));
+    }
+
+    #[test]
+    fn arc_ends_at_the_right_heading_and_sample_spacing_is_arc_length() {
+        let start = TurtleState::new(DVec3::ZERO, 0.0, 0.0);
+        let piece = Piece::Arc {
+            radius: 20.0,
+            angle: PI,
+            bank_in: 0.0,
+        };
+        let (samples, end) = Turtle::integrate(start, &piece);
+        assert!((end.yaw - PI).abs() < 1e-12);
+        assert!(end.tangent_facing_pos_z(), "a 180° left turn faces +Z");
+        for w in samples.windows(2) {
+            let d = (w[1].frame.pos - w[0].frame.pos).length();
+            let ds = w[1].s - w[0].s;
+            assert!((d - ds).abs() < 1e-4 * ds.max(1e-3), "chord {d} vs ds {ds}");
+        }
+        // The steady part has radius 20: two points 180° apart on it are 40 m apart... but the
+        // easing shifts the centre, so check curvature instead.
+        let mid = samples[samples.len() / 2].frame;
+        assert!((mid.curvature.length() - 1.0 / 20.0).abs() < 1e-9);
+    }
+
+    impl TurtleState {
+        fn tangent_facing_pos_z(&self) -> bool {
+            level_basis(self.yaw, self.pitch)
+                .0
+                .abs_diff_eq(DVec3::Z, 1e-9)
+        }
+    }
+
+    #[test]
+    fn drop_descends_and_restores_pitch() {
+        let start = TurtleState::new(DVec3::ZERO, 0.0, -0.05);
+        let piece = Piece::Drop {
+            drop_angle: 0.35,
+            ramp_len: 20.0,
+            hold_len: 40.0,
+        };
+        let (samples, end) = Turtle::integrate(start, &piece);
+        assert!((end.pitch + 0.05).abs() < 1e-12);
+        let mid = samples[samples.len() / 2].frame;
+        assert!((mid.tangent.y - (-0.4f64).sin()).abs() < 1e-9);
+        assert!(end.pos.y < -0.4 * 40.0f64.sin() * 0.9);
+    }
+
+    #[test]
+    fn curvature_is_continuous_across_joins_and_within_pieces() {
+        let mut state = TurtleState::new(DVec3::ZERO, 0.0, -0.05);
+        let pieces = [
+            Piece::Straight { len: 20.0 },
+            Piece::Arc {
+                radius: 30.0,
+                angle: 1.2,
+                bank_in: 0.0,
+            },
+            Piece::Drop {
+                drop_angle: 0.3,
+                ramp_len: 15.0,
+                hold_len: 20.0,
+            },
+            Piece::Arc {
+                radius: 25.0,
+                angle: -2.0,
+                bank_in: 0.0,
+            },
+        ];
+        let mut all = Vec::new();
+        for p in &pieces {
+            let (mut s, end) = Turtle::integrate(state, p);
+            if !all.is_empty() {
+                s.remove(0);
+            }
+            all.append(&mut s);
+            state = end;
+        }
+        for w in all.windows(2) {
+            let dk = (w[1].frame.curvature - w[0].frame.curvature).length();
+            // Linear ramps over 6 m to at most 1/25 per metre: ≤ 0.0017 per 0.25 m sample.
+            assert!(dk < 0.002, "curvature jump {dk} at s={}", w[1].s);
+        }
+    }
+}

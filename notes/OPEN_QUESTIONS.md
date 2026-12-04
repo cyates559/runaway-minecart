@@ -23,7 +23,7 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Cross-platform seed sharing:** `sin`/`cos`/`exp` in generation can differ in the last ulp across OSes and CPUs, which could flip a clearance decision and give a different mine for the same seed on Windows vs macOS. If sharing seeds across platforms matters, use a deterministic math crate (`libm`) in `minecart_gen`. Accept for v1.
 - **Chunk-hash determinism test (§14):** chunk contents depend on which segments existed when the chunk was meshed. The test should hash chunks in their final (fully remeshed) state, or mesh them after planning to a fixed distance.
 - **`lateral_tol` name:** §4.5 uses it for both the lateral miss and the "below the rails" miss on landing. Rename to `land_tol` or split it when R3 implements landing.
-- **Tube frame under bank:** should the greybox tube follow the banked frame or only yaw/pitch (level floor)? impl-r1 picks; level floor looks less odd on sweepers.
+- **Tube frame under bank:** ~~should the greybox tube follow the banked frame or only yaw/pitch (level floor)?~~ *Decided by impl-r1: level frame (yaw/pitch only). See DECISIONS 2026-12-03 R1.*
 
 ## Parked by review-3 (2026-11-27)
 

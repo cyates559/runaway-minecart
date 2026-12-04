@@ -1,0 +1,9 @@
+[package]
+name = "minecart_gen"
+description = "Minecart track and world generation. Pure Rust, no Bevy, f64, deterministic."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam = { workspace = true }

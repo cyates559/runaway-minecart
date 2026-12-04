@@ -1,7 +1,7 @@
 # Status
 
-**Phase:** B (implementation rounds), **round 1**
-**Next step:** `impl-r1` builds R1 (SPEC §18: workspace, turtle track, rolling cart in the greybox tube). Remember PROCESS rule zero: check in with the user and wait for their go before spawning `impl-r2`. Also bring them the R1 defaults you chose and any parked questions worth asking (OPEN_QUESTIONS "impl-r1 picks": tube frame under bank; `lateral_tol` naming is R3's).
+**Phase:** B (implementation rounds), **round 1 — built, awaiting the user's play-test**
+**Next step:** the user play-tests R1 (`notes/rounds/R1.md` has the checklist). `impl-r1` iterates on feedback in its own pane until the user approves R1 **and** says to start R2; only then does it spawn `impl-r2` (PROCESS rule zero).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
 ## Pane log
@@ -18,3 +18,4 @@
 | 5c | `review-5` (same pane) | Process correction | User: panes were meant to have human contact before each spawn. Added **rule zero** to PROCESS.md, rewrote the handoff steps, logged in DECISIONS and RETRO. Waiting for the user's go before spawning anything |
 | 5d | `review-5` (same pane) | Creative-feel check-in | User tabled the two-wheel balance model → R2 builds `Physical` / `Assisted` / `Kinematic` roll modes behind a toggle, maybe kept as easy/hard. Approved every other feel decision. Still waiting for the go to spawn `impl-r1` |
 | 5e | `review-5` (same pane) | Handoff | User: "go ahead and spawn impl-r1". Set Phase B round 1, spawned `impl-r1` |
+| 6 | `impl-r1` | Phase B round 1 | **Built R1.** Pinned Rust 1.100.1 (`rust-toolchain.toml`; the machine had 1.69) and Bevy 0.20.1 / Avian 0.8 / leafwing 0.22 / bevy_egui 0.43.1 / inspector 0.38. Workspace with f64 Bevy-free `minecart_gen` (profiles, pieces Straight/Arc/Drop, turtle, graph types, `Track` chain, repeating demo source) and `minecart_sim` (§4.4 along-track sim), 21 headless tests. Bevy app: 120 Hz fixed step with interpolation, greybox tube + rails + ties per segment, cart with spinning wheels and lantern, chase camera, grey fog, leafwing bindings, HUD, `--seed`. Added dev tools (F12 screenshot, `--shot-at/--exit-at/--autobrake`, hitch log) so panes can smoke-test. Verified by scripted runs and screenshots. Waiting for the user's play-test |

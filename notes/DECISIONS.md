@@ -206,3 +206,16 @@ The user read a summary of the feel-affecting decisions from passes 1–5 and:
 
 - **Tabled the two-wheel balance model.** User: *"maybe for two wheel balancing we can table that decision... I'll want to try the game to get a feel for which actually feels right with the difficulty of the game. it's possible I'll want both modes (easy vs hard)."* R2 now builds three `RollMode`s behind a live toggle: `Physical` (raw inverted pendulum), `Assisted` (`k_assist > 0`) and `Kinematic` (lean drives `φ` directly, rail constraints and tip-over still physical). The user decides after playing R2, possibly keeping two as an easy/hard setting. §4.3, §16 note and R2 updated. The planner's holdability tests (§7.2) are written against the physical model and are trivially satisfied in kinematic mode.
 - **Approved everything else** in the feel summary: hazard poses around 25°, the four fairness rules, trap tells from the frog, 60 m stubs, stop-for-3 s runaway, crashes in R4, fog as a gameplay constraint, furthest-point scoring, greybox tube for R1–R7. User: *"I like everything else so far."*
+
+## 2026-12-03: Round 1 defaults (`impl-r1`)
+
+No user questions were asked; every item had an obvious default. The user can veto any of them at the R1 check-in. Details in `notes/rounds/R1.md`.
+
+- **Versions:** Rust 1.100.1 pinned in `rust-toolchain.toml` (the machine's default stable was 1.69, Bevy 0.20 needs ≥ 1.97). Bevy 0.20.1, leafwing-input-manager 0.22.0; avian3d 0.8.0, bevy_egui 0.43.1 and bevy-inspector-egui 0.38.0 are recorded for R2/R4 but not yet depended on. Bevy features `3d` + `ui`, audio off.
+- **Greybox tube follows the level frame** (yaw/pitch only; floor stays level under bank). Resolves the parked "tube frame under bank" question. Tube axis sits 0.8 m above the rail plane so the floor chord is 1.2 m below the rails and ~5.7 m wide.
+- **Cart starts 20 m into the track** so the camera has tube behind it from frame one.
+- **Keyboard lean** ramps up and decays at the same 3 /s; a deflected stick (> 0.08) overrides the keys with its proportional value.
+- **Esc pauses** the sim already in R1 (free, useful for testing). R4 owns the real pause menu.
+- **Ties are one merged mesh per segment** rather than GPU instances; same look, simpler.
+- **Dev tools added beyond the R1 list:** F12 screenshot, `--shot-at`, `--exit-at`, `--autobrake`, and a frame-hitch log. Reason: panes cannot see the screen, and the user's screen-recording permission is not needed if the game screenshots itself. Keep these for every later round.
+- **Piece conventions:** yaw positive = left, pitch positive = nose up, geometric bank = right-hand rotation about the tangent (positive raises the left rail); `Piece::Arc { bank_in }` chooses the sign so positive is "into the turn".

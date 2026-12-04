@@ -1,0 +1,5 @@
+# Pinned so every relay pane builds with the same compiler (Bevy 0.20 needs rustc >= 1.97.1).
+# Upgrade only between rounds, like the Bevy pin (SPEC top).
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

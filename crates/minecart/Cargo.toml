@@ -1,0 +1,18 @@
+[package]
+name = "minecart"
+description = "Minecart: the Bevy app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["3d", "ui"] }
+leafwing-input-manager = { workspace = true }
+glam = { workspace = true }
+minecart_gen = { workspace = true }
+minecart_sim = { workspace = true }
+
+[features]
+default = []
+# Faster incremental builds for the user; dynamic linking is dev-only.
+dynamic_linking = ["bevy/dynamic_linking"]

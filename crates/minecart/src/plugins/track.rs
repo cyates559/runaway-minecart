@@ -1,0 +1,310 @@
+//! Track state and rendering: keeps the live chain extended ahead of the cart and dropped behind
+//! it, and spawns one entity (rails, ties, greybox tube) per segment.
+
+use bevy::prelude::*;
+use glam::DVec3;
+use minecart_gen::track::{RepeatingSource, Segment, SegmentId, Track};
+use std::collections::HashMap;
+
+use super::cart::CartSim;
+use super::input::InputSet;
+use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
+use super::world::WorldOffset;
+
+pub struct TrackPlugin;
+
+impl Plugin for TrackPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<TrackState>()
+            .add_systems(Startup, setup_materials)
+            .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet));
+    }
+}
+
+/// Runs after input and before the cart step in `FixedUpdate`, so the sim always finds track.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TrackSet;
+
+/// How far ahead of the cart live track must exist. Must comfortably exceed the fog's
+/// visibility range so the end never shows (SPEC R1).
+pub const AHEAD: f64 = 450.0;
+/// `keep_behind` (SPEC §16): track is dropped once this far behind the cart.
+pub const KEEP_BEHIND: f64 = 120.0;
+
+/// Greybox tube (SPEC §16): radius 3.5 m, floor 1.2 m below the rails.
+pub const TUBE_RADIUS: f64 = 3.5;
+pub const TUBE_FLOOR: f64 = -1.2;
+/// Height of the tube axis above the rail plane.
+pub const TUBE_AXIS_HEIGHT: f64 = 0.8;
+/// Rings along the tube, metres.
+const TUBE_RING_STEP: usize = 4; // samples per ring = 1 m
+const TUBE_ARC_POINTS: usize = 12;
+
+/// Cart gauge half-width `b` (SPEC §16).
+pub const GAUGE_HALF: f64 = 0.45;
+const RAIL_HALF_WIDTH: f64 = 0.035;
+const RAIL_HEIGHT: f64 = 0.12;
+const RAIL_STEP: usize = 2; // samples per extrusion ring = 0.5 m
+/// Tie spacing (SPEC §16).
+pub const TIE_SPACING: f64 = 0.6;
+const TIE_HALF_WIDTH: f64 = 0.65;
+const TIE_HALF_LEN: f64 = 0.1;
+const TIE_THICKNESS: f64 = 0.08;
+
+#[derive(Resource)]
+pub struct TrackState {
+    pub track: Track,
+    pub source: RepeatingSource,
+    spawned: HashMap<SegmentId, Entity>,
+}
+
+impl Default for TrackState {
+    fn default() -> Self {
+        Self {
+            track: Track::new(),
+            source: RepeatingSource::r1_demo(),
+            spawned: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Resource)]
+struct TrackMaterials {
+    tube: Handle<StandardMaterial>,
+    rail: Handle<StandardMaterial>,
+    tie: Handle<StandardMaterial>,
+}
+
+/// Marker on each segment's root entity. R5 (fork culling) and R9 (floating origin) look
+/// segments up by id.
+#[derive(Component)]
+#[allow(dead_code)]
+pub struct TrackSegment(pub SegmentId);
+
+fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
+    commands.insert_resource(TrackMaterials {
+        tube: materials.add(flat_material(0.0, 1.0)),
+        rail: materials.add(flat_material(0.75, 0.45)),
+        tie: materials.add(flat_material(0.0, 0.95)),
+    });
+}
+
+/// Extend ahead of the cart, drop behind it, and keep the spawned meshes in sync.
+fn maintain_track(
+    mut state: ResMut<TrackState>,
+    cart: Res<CartSim>,
+    offset: Res<WorldOffset>,
+    mats: Res<TrackMaterials>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut commands: Commands,
+) {
+    let s_cart = cart.cur.s;
+    let TrackState {
+        track,
+        source,
+        spawned,
+    } = &mut *state;
+    let added = source.extend_to(track, s_cart + AHEAD);
+    for id in added {
+        let seg = track.segments().find(|s| s.id == id).expect("just added");
+        let entity = spawn_segment(seg, &offset, &mats, &mut meshes, &mut commands);
+        spawned.insert(id, entity);
+    }
+    for id in track.drop_before(s_cart - KEEP_BEHIND) {
+        if let Some(e) = spawned.remove(&id) {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+fn spawn_segment(
+    seg: &Segment,
+    offset: &WorldOffset,
+    mats: &TrackMaterials,
+    meshes: &mut Assets<Mesh>,
+    commands: &mut Commands,
+) -> Entity {
+    let tube = meshes.add(build_tube(seg, offset));
+    let rails = meshes.add(build_rails(seg, offset));
+    let ties = meshes.add(build_ties(seg, offset));
+    commands
+        .spawn((
+            Name::new(format!("Segment {}", seg.id.0)),
+            TrackSegment(seg.id),
+            Transform::IDENTITY,
+            Visibility::default(),
+            children![
+                (
+                    Name::new("Tube"),
+                    Mesh3d(tube),
+                    MeshMaterial3d(mats.tube.clone())
+                ),
+                (
+                    Name::new("Rails"),
+                    Mesh3d(rails),
+                    MeshMaterial3d(mats.rail.clone())
+                ),
+                (
+                    Name::new("Ties"),
+                    Mesh3d(ties),
+                    MeshMaterial3d(mats.tie.clone())
+                ),
+            ],
+        ))
+        .id()
+}
+
+/// Indices of the samples used for a ring every `step` samples, always including the last.
+fn ring_indices(n: usize, step: usize) -> Vec<usize> {
+    let mut idx: Vec<usize> = (0..n).step_by(step).collect();
+    if *idx.last().unwrap() != n - 1 {
+        idx.push(n - 1);
+    }
+    idx
+}
+
+/// Level (unbanked) basis at a sample: the tube follows yaw and pitch only, so its floor stays
+/// level through banked curves (impl-r1 pick, see notes/rounds/R1.md).
+fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
+    let right = tangent.cross(DVec3::Y).normalize_or_zero();
+    let right = if right.length_squared() < 0.5 {
+        DVec3::X
+    } else {
+        right
+    };
+    let up = right.cross(tangent).normalize();
+    (right, up)
+}
+
+/// Ring of tube points around a sample: an arc above the floor line plus the floor midpoint, so
+/// the loop closes with two flat floor quads.
+fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
+    let (right, up) = level_basis(tangent);
+    let centre = pos + up * TUBE_AXIS_HEIGHT;
+    let floor_dy = TUBE_FLOOR - TUBE_AXIS_HEIGHT; // relative to the axis, negative
+    let theta_f = (floor_dy / TUBE_RADIUS).asin();
+    let theta_l = std::f64::consts::PI - theta_f;
+    let mut pts = Vec::with_capacity(TUBE_ARC_POINTS + 1);
+    for i in 0..TUBE_ARC_POINTS {
+        let t = i as f64 / (TUBE_ARC_POINTS - 1) as f64;
+        let a = theta_f + (theta_l - theta_f) * t;
+        pts.push(centre + (right * a.cos() + up * a.sin()) * TUBE_RADIUS);
+    }
+    pts.push(centre + up * floor_dy);
+    pts
+}
+
+fn build_tube(seg: &Segment, offset: &WorldOffset) -> Mesh {
+    let mut m = FlatMesh::new();
+    let idx = ring_indices(seg.samples.len(), TUBE_RING_STEP);
+    let rings: Vec<(Vec<Vec3>, Vec3)> = idx
+        .iter()
+        .map(|&i| {
+            let f = &seg.samples[i].frame;
+            let ring = tube_ring(f.pos, f.tangent);
+            let (_, up) = level_basis(f.tangent);
+            let axis = offset.render(f.pos + up * TUBE_AXIS_HEIGHT);
+            (ring.into_iter().map(|p| offset.render(p)).collect(), axis)
+        })
+        .collect();
+    let n = rings[0].0.len();
+    for (r, w) in rings.windows(2).enumerate() {
+        let (a, axis_a) = &w[0];
+        let (b, axis_b) = &w[1];
+        let toward = (*axis_a + *axis_b) * 0.5;
+        for k in 0..n {
+            let k2 = (k + 1) % n;
+            let color = jittered_grey(0.5, 0.06, seg.id.0, r as u64, k as u64);
+            m.quad(a[k], a[k2], b[k2], b[k], color, toward);
+        }
+    }
+    m.build()
+}
+
+fn build_rails(seg: &Segment, offset: &WorldOffset) -> Mesh {
+    let mut m = FlatMesh::new();
+    let idx = ring_indices(seg.samples.len(), RAIL_STEP);
+    let steel = Color::srgb(0.42, 0.43, 0.46);
+    let steel_top = Color::srgb(0.7, 0.7, 0.72);
+    let steel_dark = Color::srgb(0.3, 0.3, 0.33);
+    for side in [-1.0, 1.0] {
+        let x0 = side * GAUGE_HALF;
+        let profile: [(f64, f64, Color); 4] = [
+            (x0 - RAIL_HALF_WIDTH, -RAIL_HEIGHT, steel_dark),
+            (x0 + RAIL_HALF_WIDTH, -RAIL_HEIGHT, steel),
+            (x0 + RAIL_HALF_WIDTH, 0.0, steel_top),
+            (x0 - RAIL_HALF_WIDTH, 0.0, steel),
+        ];
+        let rings: Vec<(Vec<Vec3>, Vec3)> = idx
+            .iter()
+            .map(|&i| {
+                let f = &seg.samples[i].frame;
+                let pts = profile
+                    .iter()
+                    .map(|&(x, y, _)| offset.render(f.pos + f.right * x + f.up * y))
+                    .collect();
+                let centre = offset.render(f.pos + f.right * x0 + f.up * (-RAIL_HEIGHT / 2.0));
+                (pts, centre)
+            })
+            .collect();
+        for w in rings.windows(2) {
+            let (a, ca) = &w[0];
+            let (b, cb) = &w[1];
+            let centre = (*ca + *cb) * 0.5;
+            // Face k runs from profile point k to k+1; it faces away from the rail centre.
+            for k in 0..4 {
+                let k2 = (k + 1) % 4;
+                let color = profile[k2].2;
+                let face_c = (a[k] + a[k2] + b[k2] + b[k]) / 4.0;
+                let toward = centre + (face_c - centre) * 1e3;
+                m.quad(a[k], a[k2], b[k2], b[k], color, toward);
+            }
+        }
+    }
+    m.build()
+}
+
+fn build_ties(seg: &Segment, offset: &WorldOffset) -> Mesh {
+    let mut m = FlatMesh::new();
+    let s0 = seg.s_start();
+    let s1 = seg.s_end();
+    let mut k = (s0 / TIE_SPACING).ceil() as i64;
+    while (k as f64) * TIE_SPACING < s1 {
+        let s = k as f64 * TIE_SPACING;
+        let f = seg.eval(s);
+        let j = jitter(seg.id.0, k as u64, 7);
+        let base = 0.36 + 0.04 * j;
+        let color = Color::srgb(base, base * 0.72, base * 0.5);
+        let corner =
+            |x: f64, y: f64, z: f64| offset.render(f.pos + f.right * x + f.up * y - f.tangent * z);
+        let yb = -RAIL_HEIGHT - TIE_THICKNESS;
+        let yt = -RAIL_HEIGHT;
+        let b = [
+            corner(-TIE_HALF_WIDTH, yb, -TIE_HALF_LEN),
+            corner(TIE_HALF_WIDTH, yb, -TIE_HALF_LEN),
+            corner(TIE_HALF_WIDTH, yb, TIE_HALF_LEN),
+            corner(-TIE_HALF_WIDTH, yb, TIE_HALF_LEN),
+        ];
+        let t = [
+            corner(-TIE_HALF_WIDTH, yt, -TIE_HALF_LEN),
+            corner(TIE_HALF_WIDTH, yt, -TIE_HALF_LEN),
+            corner(TIE_HALF_WIDTH, yt, TIE_HALF_LEN),
+            corner(-TIE_HALF_WIDTH, yt, TIE_HALF_LEN),
+        ];
+        m.hexahedron(b, t, color, false, false);
+        k += 1;
+    }
+    if m.is_empty() {
+        // A segment shorter than a tie spacing still needs a valid (empty) mesh.
+        let f = seg.samples[0].frame;
+        let p = offset.render(f.pos);
+        m.tri(
+            p,
+            p + Vec3::X * 1e-3,
+            p + Vec3::Y * 1e-3,
+            Color::BLACK,
+            p + Vec3::Z,
+        );
+    }
+    m.build()
+}

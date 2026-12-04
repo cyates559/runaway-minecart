@@ -1,0 +1,173 @@
+//! Flat-shaded mesh building. Every face gets its own vertices and a face normal, so the look is
+//! faceted with no textures (SPEC §9). Colours are per-face vertex colours multiplied by a white
+//! material.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::prelude::*;
+use bevy::render::render_resource::PrimitiveTopology;
+
+/// Accumulates faces and turns them into a `Mesh`.
+#[derive(Default)]
+pub struct FlatMesh {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    colors: Vec<[f32; 4]>,
+}
+
+impl FlatMesh {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+
+    /// Push a triangle, winding it so its normal points toward `toward`.
+    pub fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3, color: Color, toward: Vec3) {
+        let mut n = (b - a).cross(c - a);
+        if n.length_squared() < 1e-12 {
+            return;
+        }
+        let centroid = (a + b + c) / 3.0;
+        let (b, c) = if n.dot(toward - centroid) < 0.0 {
+            n = -n;
+            (c, b)
+        } else {
+            (b, c)
+        };
+        let n = n.normalize().to_array();
+        let col = color.to_linear().to_f32_array();
+        for p in [a, b, c] {
+            self.positions.push(p.to_array());
+            self.normals.push(n);
+            self.colors.push(col);
+        }
+    }
+
+    /// Push a quad `a b c d` (in loop order) as two triangles facing `toward`.
+    pub fn quad(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: Color, toward: Vec3) {
+        self.tri(a, b, c, color, toward);
+        self.tri(a, c, d, color, toward);
+    }
+
+    /// A convex polygon fan, facing `toward`.
+    pub fn polygon(&mut self, pts: &[Vec3], color: Color, toward: Vec3) {
+        for i in 1..pts.len().saturating_sub(1) {
+            self.tri(pts[0], pts[i], pts[i + 1], color, toward);
+        }
+    }
+
+    /// Closed box from 8 corners: `b` bottom ring (loop order), `t` top ring (same order).
+    /// All faces face away from the box centre. `skip_top` leaves the top open.
+    pub fn hexahedron(
+        &mut self,
+        b: [Vec3; 4],
+        t: [Vec3; 4],
+        color: Color,
+        skip_top: bool,
+        inward: bool,
+    ) {
+        let centre = (b.iter().sum::<Vec3>() + t.iter().sum::<Vec3>()) / 8.0;
+        let far = |c: Vec3| {
+            if inward {
+                centre
+            } else {
+                centre + (c - centre) * 1e3
+            }
+        };
+        let face = |m: &mut Self, p: [Vec3; 4]| {
+            let c = (p[0] + p[1] + p[2] + p[3]) / 4.0;
+            m.quad(p[0], p[1], p[2], p[3], color, far(c));
+        };
+        face(self, [b[0], b[1], b[2], b[3]]);
+        if !skip_top {
+            face(self, [t[0], t[1], t[2], t[3]]);
+        }
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            face(self, [b[i], b[j], t[j], t[i]]);
+        }
+    }
+
+    /// A regular prism (low-poly wheel) around `axis` through `centre`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prism(
+        &mut self,
+        centre: Vec3,
+        axis: Vec3,
+        radius: f32,
+        half_len: f32,
+        sides: usize,
+        color: Color,
+        cap_color: Color,
+    ) {
+        let axis = axis.normalize();
+        let u = axis.any_orthonormal_vector();
+        let v = axis.cross(u);
+        let ring = |off: f32| -> Vec<Vec3> {
+            (0..sides)
+                .map(|i| {
+                    let a = i as f32 / sides as f32 * std::f32::consts::TAU;
+                    centre + axis * off + (u * a.cos() + v * a.sin()) * radius
+                })
+                .collect()
+        };
+        let r0 = ring(-half_len);
+        let r1 = ring(half_len);
+        let far = 1e3;
+        for i in 0..sides {
+            let j = (i + 1) % sides;
+            let c = (r0[i] + r0[j] + r1[j] + r1[i]) / 4.0;
+            self.quad(
+                r0[i],
+                r0[j],
+                r1[j],
+                r1[i],
+                color,
+                centre + (c - centre) * far,
+            );
+        }
+        self.polygon(&r0, cap_color, centre - axis * far);
+        self.polygon(&r1, cap_color, centre + axis * far);
+    }
+
+    pub fn build(self) -> Mesh {
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+    }
+}
+
+/// Deterministic per-face jitter in `[-1, 1]` from a few integers (splitmix64 finaliser).
+pub fn jitter(a: u64, b: u64, c: u64) -> f32 {
+    let mut z = a
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(b.wrapping_mul(0xC2B2_AE3D_27D4_EB4F))
+        .wrapping_add(c.wrapping_mul(0x1656_67B1_9E37_79F9));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 11) as f32 / (1u64 << 53) as f32 * 2.0 - 1.0
+}
+
+/// Grey with a per-face brightness jitter.
+pub fn jittered_grey(base: f32, amount: f32, a: u64, b: u64, c: u64) -> Color {
+    let g = (base + amount * jitter(a, b, c)).clamp(0.0, 1.0);
+    Color::srgb(g, g, g * 1.02)
+}
+
+/// Material that shows vertex colours, rough and flat.
+pub fn flat_material(metallic: f32, roughness: f32) -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: roughness,
+        metallic,
+        reflectance: 0.2,
+        ..default()
+    }
+}

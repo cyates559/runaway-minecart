@@ -63,9 +63,20 @@ impl Default for TrackState {
     fn default() -> Self {
         Self {
             track: Track::new(),
-            source: RepeatingSource::r1_demo(),
+            source: RepeatingSource::r2_demo(),
             spawned: HashMap::new(),
         }
+    }
+}
+
+impl TrackState {
+    /// Despawn every segment and start the demo loop over (restart after DERAILED).
+    pub fn reset(&mut self, commands: &mut Commands) {
+        for (_, e) in self.spawned.drain() {
+            commands.entity(e).despawn();
+        }
+        self.track = Track::new();
+        self.source = RepeatingSource::r2_demo();
     }
 }
 

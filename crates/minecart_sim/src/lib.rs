@@ -1,20 +1,100 @@
-//! Cart simulation (SPEC §4). R1 scope: the along-track sim of §4.4 with gravity, rolling
-//! resistance, drag and brake. No roll yet (`φ ≡ 0`, `y ≡ 0`, `pivot = Both`) and lift-off is
-//! ignored (`f_u` is clamped to the track). Bevy-free, f64.
+//! Cart simulation (SPEC §4). R2 scope: the along-track sim of §4.4 (gravity, rolling resistance
+//! with the two-wheel multiplier, scrub from the unbalanced roll moment, drag, brake) plus the
+//! §4.3 cross-section roll body: weight shift spring-damper, four-wheel → two-wheel transition,
+//! one-sided rail constraints with low-restitution landing, rail catch over gaps, tip-over at
+//! `φ_fail`, and the three [`RollMode`]s the user compares in play. Lift-off is still ignored
+//! (`N = max(0, −f_u)`); Airborne arrives in R3. Bevy-free, f64.
+//!
+//! # Cross-section conventions
+//!
+//! Everything in the cross-section is in the track frame: `x` along `right`, `y` along `up`,
+//! origin on the rail plane between the rails. Roll `φ > 0` lifts the **left** wheels (the cart
+//! pivots on the right rail at `x = +b`); `φ < 0` is the mirror. A positive `φ` is therefore a
+//! **clockwise** rotation seen from behind the cart (`+x` right, `+y` up), which is the opposite
+//! sign from the usual counter-clockwise rotation matrix. The torque formula below is written in
+//! that convention (the spec's `cross2` has the other sign, see `notes/OPEN_QUESTIONS.md`):
+//! on a straight, `y > b` gives `φ̇ > 0`.
 
 use glam::DVec3;
 use minecart_gen::track::{Frame, Track};
 
-/// Physics constants from SPEC §16, per unit mass. All live-editable from R2 on.
+/// How two-wheeling is controlled (SPEC §4.3 "Roll mode", decision tabled by the user).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RollMode {
+    /// Raw inverted pendulum: the player balances by modulating the weight shift.
+    #[default]
+    Physical,
+    /// The pendulum plus a torque `−k_assist·(φ − φ_balance)` that slows the fall-over.
+    Assisted,
+    /// Lean drives `φ` directly: `φ_target` is a smoothed function of how far the effective
+    /// gravity line falls outside the rails; tip-over, landings and gap outcomes stay physical.
+    Kinematic,
+}
+
+impl RollMode {
+    pub const ALL: [RollMode; 3] = [RollMode::Physical, RollMode::Assisted, RollMode::Kinematic];
+
+    pub fn next(self) -> Self {
+        match self {
+            RollMode::Physical => RollMode::Assisted,
+            RollMode::Assisted => RollMode::Kinematic,
+            RollMode::Kinematic => RollMode::Physical,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            RollMode::Physical => "Physical",
+            RollMode::Assisted => "Assisted",
+            RollMode::Kinematic => "Kinematic",
+        }
+    }
+}
+
+/// Physics constants from SPEC §16, per unit mass. All live-editable from the tuning panel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SimParams {
     pub gravity: f64,
     /// Rolling resistance `c_rr`.
     pub c_rr: f64,
+    /// Two-wheel rolling-resistance multiplier `k_2w` (< 1: two wheels roll easier).
+    pub k_2w: f64,
+    /// Scrub `c_scrub` per unit of unbalanced moment.
+    pub c_scrub: f64,
     /// Air drag `c_drag`.
     pub c_drag: f64,
     /// Brake shoe `μ_brake`.
     pub mu_brake: f64,
+
+    /// Gauge half-width `b`.
+    pub b: f64,
+    /// Centre-of-mass height `h` above the rail plane.
+    pub h: f64,
+    /// Roll radius of gyration `r_g` about the centre of mass.
+    pub r_g: f64,
+    /// Roll damping `c_roll`.
+    pub c_roll: f64,
+    /// Balance assist `k_assist` (used in [`RollMode::Assisted`] only).
+    pub k_assist: f64,
+    /// Max weight shift `y_max` (must exceed `b`).
+    pub y_max: f64,
+    /// Weight-shift spring `k_w` and damping `c_w`.
+    pub k_w: f64,
+    pub c_w: f64,
+    /// Tip-over angle `φ_fail`, radians.
+    pub phi_fail: f64,
+    /// Landing restitution `e_land`.
+    pub e_land: f64,
+    /// Rail catch depth `rail_catch` (≈ flange height).
+    pub rail_catch: f64,
+
+    pub roll_mode: RollMode,
+    /// Kinematic: roll at `|x_eff| = y_max`, radians.
+    pub kin_phi_max: f64,
+    /// Kinematic: `|x_eff|` below which the cart stays on four wheels, metres.
+    pub kin_deadband: f64,
+    /// Kinematic: first-order smoothing rate toward `φ_target`, per second.
+    pub kin_rate: f64,
 }
 
 impl Default for SimParams {
@@ -22,8 +102,25 @@ impl Default for SimParams {
         Self {
             gravity: 9.81,
             c_rr: 0.012,
+            k_2w: 0.8,
+            c_scrub: 0.05,
             c_drag: 0.0025,
-            mu_brake: 0.35,
+            mu_brake: 0.45,
+            b: 0.45,
+            h: 0.55,
+            r_g: 0.6,
+            c_roll: 1.5,
+            k_assist: 5.0,
+            y_max: 0.6,
+            k_w: 40.0,
+            c_w: 9.0,
+            phi_fail: 45.0_f64.to_radians(),
+            e_land: 0.1,
+            rail_catch: 0.05,
+            roll_mode: RollMode::Physical,
+            kin_phi_max: 30.0_f64.to_radians(),
+            kin_deadband: 0.15,
+            kin_rate: 8.0,
         }
     }
 }
@@ -32,12 +129,41 @@ impl SimParams {
     pub fn gravity_vec(&self) -> DVec3 {
         DVec3::new(0.0, -self.gravity, 0.0)
     }
+
+    /// Weight shift that balances roll `φ` on `pivot` under the specific force `(f_r, f_u)`
+    /// (SPEC §4.3: `y_bal = p − h·tan(φ + θ)` with `θ = atan2(f_r, −f_u)`). Returns `None` when
+    /// no lean within `±y_max` balances, i.e. the pose is not holdable.
+    pub fn balance_lean(&self, phi: f64, pivot: Pivot, f_r: f64, f_u: f64) -> Option<f64> {
+        let p = pivot.x(self.b)?;
+        let theta = f_r.atan2(-f_u);
+        let a = phi + theta;
+        if a.abs() >= std::f64::consts::FRAC_PI_2 {
+            return None;
+        }
+        let y = p - self.h * a.tan();
+        (y.abs() <= self.y_max).then_some(y)
+    }
+
+    /// Roll angle at which the centre of mass sits over the pivot along the effective gravity,
+    /// for the current weight shift. Negative (for a right pivot) means "already past balance".
+    pub fn balance_angle(&self, y: f64, pivot_x: f64, f_r: f64, f_u: f64) -> f64 {
+        // Angles are clockwise from +y (see the module docs).
+        let dir = (-f_r).atan2(-f_u);
+        dir - (y - pivot_x).atan2(self.h)
+    }
+
+    /// Centre of mass relative to the pivot, rotated by `φ` (clockwise-positive).
+    pub fn com(&self, y: f64, pivot_x: f64, phi: f64) -> (f64, f64) {
+        let dx = y - pivot_x;
+        let (s, c) = phi.sin_cos();
+        (dx * c + self.h * s, -dx * s + self.h * c)
+    }
 }
 
 /// Player input for one step.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct CartInput {
-    /// Lean `u ∈ [-1, 1]`. Read and displayed in R1, acts from R2.
+    /// Lean `u ∈ [-1, 1]`: the target weight shift is `u · y_max`.
     pub lean: f64,
     /// Brake `β ∈ [0, 1]`.
     pub brake: f64,
@@ -51,7 +177,73 @@ pub enum Mode {
     Derailed,
 }
 
-/// Cart state. Roll state (`y`, `φ`, `pivot`) arrives in R2.
+/// Which rail(s) the cart rests on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Pivot {
+    #[default]
+    Both,
+    /// Pivoting on the left rail (`x = −b`): the right wheels are up, `φ < 0`.
+    Left,
+    /// Pivoting on the right rail (`x = +b`): the left wheels are up, `φ > 0`.
+    Right,
+}
+
+impl Pivot {
+    /// Pivot x position, `None` on four wheels.
+    pub fn x(self, b: f64) -> Option<f64> {
+        match self {
+            Pivot::Both => None,
+            Pivot::Left => Some(-b),
+            Pivot::Right => Some(b),
+        }
+    }
+
+    /// Sign of `φ` while on this pivot (+1 right, −1 left, 0 both).
+    pub fn sign(self) -> f64 {
+        match self {
+            Pivot::Both => 0.0,
+            Pivot::Left => -1.0,
+            Pivot::Right => 1.0,
+        }
+    }
+}
+
+/// Which rails exist at the cart's `s`. Both are present everywhere until R6's one-sided gaps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rails {
+    pub left: bool,
+    pub right: bool,
+}
+
+impl Rails {
+    pub const BOTH: Rails = Rails {
+        left: true,
+        right: true,
+    };
+
+    /// Is the rail on the side the lifted wheels would land on present?
+    fn landing_side(self, pivot: Pivot) -> bool {
+        match pivot {
+            Pivot::Right => self.left,
+            Pivot::Left => self.right,
+            Pivot::Both => true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DerailCause {
+    /// `|φ| > φ_fail` with the wheels above the rail plane.
+    TipOver,
+    /// Rotated into a one-sided gap past `φ_fail`.
+    FellInGap,
+    /// A gap's rail resumed with the wheels more than `rail_catch` below it.
+    RailEnd,
+    /// No rail under either side.
+    NoRails,
+}
+
+/// Cart state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CartState {
     pub mode: Mode,
@@ -61,6 +253,15 @@ pub struct CartState {
     pub v: f64,
     /// Furthest `s` reached (SPEC §11 distance score).
     pub s_max: f64,
+    /// Lateral weight shift `y` and its rate, metres (+ right).
+    pub y: f64,
+    pub y_dot: f64,
+    /// Roll `φ` (clockwise from behind, + lifts the left wheels) and its rate.
+    pub phi: f64,
+    pub phi_dot: f64,
+    pub pivot: Pivot,
+    /// Why the cart derailed, once it has.
+    pub derail_cause: Option<DerailCause>,
 }
 
 impl CartState {
@@ -70,21 +271,49 @@ impl CartState {
             s,
             v: 0.0,
             s_max: s,
+            y: 0.0,
+            y_dot: 0.0,
+            phi: 0.0,
+            phi_dot: 0.0,
+            pivot: Pivot::Both,
+            derail_cause: None,
         }
+    }
+
+    pub fn on_two_wheels(&self) -> bool {
+        self.pivot != Pivot::Both
     }
 }
 
-/// Diagnostics from one step, for the HUD and debug gizmos.
+/// Diagnostics from one step, for the HUD, camera and debug gizmos.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct StepReport {
     /// Specific force along `n_up` (negative = pressed into the track).
     pub f_u: f64,
     /// Specific force along `r`.
     pub f_r: f64,
-    /// Normal load `N = |f_u|` used for friction.
+    /// Normal load `N = max(0, −f_u)` used for friction.
     pub normal: f64,
     /// Acceleration along the track this step, m/s².
     pub accel: f64,
+    /// Where the effective-gravity line through the centre of mass meets the rail plane.
+    pub x_eff: f64,
+    /// Unbalanced moment carried by the rails on four wheels (0 on two).
+    pub m_unbalanced: f64,
+    /// Scrub deceleration this step, m/s².
+    pub scrub: f64,
+    /// Centre of mass in the cross-section (track frame, origin between the rails).
+    pub com: (f64, f64),
+    /// The balance angle for the current lean, when on two wheels.
+    pub phi_balance: Option<f64>,
+    /// Kinematic mode's current roll target.
+    pub phi_target: Option<f64>,
+    /// Wheels lifted this step.
+    pub lifted: Option<Pivot>,
+    /// Lifted wheels came down this step, with the impact angular speed (rad/s).
+    pub landed: Option<f64>,
+    /// The cart left the rails this step.
+    pub derailed: Option<DerailCause>,
     /// True when the track had no frame at the cart's `s` (the chain was not extended far enough).
     pub off_track: bool,
 }
@@ -106,7 +335,7 @@ pub fn step(
             ..StepReport::default()
         };
     };
-    let report = step_on_frame(state, input, params, &frame, dt);
+    let report = step_on_frame(state, input, params, &frame, Rails::BOTH, dt);
     // Keep s on the live chain if the end was overrun this step.
     if let Some(end) = track.s_end() {
         if state.s > end {
@@ -116,13 +345,14 @@ pub fn step(
     report
 }
 
-/// The §4.4 integration against a single track frame (useful for tests and for stepping with
-/// an analytic track).
+/// The §4.3 + §4.4 integration against a single track frame (useful for tests and for stepping
+/// with an analytic track).
 pub fn step_on_frame(
     state: &mut CartState,
     input: &CartInput,
     params: &SimParams,
     frame: &Frame,
+    rails: Rails,
     dt: f64,
 ) -> StepReport {
     let g = params.gravity_vec();
@@ -132,14 +362,87 @@ pub fn step_on_frame(
     let centripetal = v * v * frame.curvature;
     let f_u = g.dot(frame.up) - centripetal.dot(frame.up);
     let f_r = g.dot(frame.right) - centripetal.dot(frame.right);
-    // R1: lift-off ignored, clamp so the cart stays pressed onto the track.
+    // Lift-off ignored until R3: clamp so the cart stays pressed onto the track.
     let normal = (-f_u).max(0.0);
 
+    let mut report = StepReport {
+        f_u,
+        f_r,
+        normal,
+        ..StepReport::default()
+    };
+
+    // --- Weight shift (§4.3): spring-damper toward u·y_max, semi-implicit Euler.
+    let u = input.lean.clamp(-1.0, 1.0);
+    let y_target = u * params.y_max;
+    state.y_dot += (params.k_w * (y_target - state.y) - params.c_w * state.y_dot) * dt;
+    state.y += state.y_dot * dt;
+
+    // --- Roll body.
+    // Effective-gravity line through the centre of mass meets the rail plane at x_eff. With no
+    // normal load there is no moment either way.
+    let x_eff = if f_u < -1e-6 {
+        state.y - params.h * f_r / f_u
+    } else {
+        state.y
+    };
+    report.x_eff = x_eff;
+    let kin_target = kinematic_target(params, x_eff);
+    if params.roll_mode == RollMode::Kinematic {
+        report.phi_target = Some(kin_target);
+    }
+
+    if !rails.left && !rails.right {
+        derail(state, &mut report, DerailCause::NoRails);
+    } else if state.pivot == Pivot::Both {
+        // A missing rail under resting wheels: the present rail becomes the pivot at once.
+        let lift = if !rails.left {
+            Some(Pivot::Right)
+        } else if !rails.right {
+            Some(Pivot::Left)
+        } else if params.roll_mode == RollMode::Kinematic {
+            if kin_target > 0.0 {
+                Some(Pivot::Right)
+            } else if kin_target < 0.0 {
+                Some(Pivot::Left)
+            } else {
+                None
+            }
+        } else if x_eff > params.b {
+            Some(Pivot::Right)
+        } else if x_eff < -params.b {
+            Some(Pivot::Left)
+        } else {
+            None
+        };
+        if let Some(p) = lift {
+            state.pivot = p;
+            state.phi = 0.0;
+            state.phi_dot = 0.0;
+            report.lifted = Some(p);
+        }
+    }
+
+    if state.pivot != Pivot::Both {
+        step_two_wheels(state, params, f_r, f_u, kin_target, rails, dt, &mut report);
+    }
+
+    let pivot_x = state.pivot.x(params.b).unwrap_or(0.0);
+    let (cx, cy) = params.com(state.y, pivot_x, state.phi);
+    report.com = (pivot_x + cx, cy);
+
+    // --- Along-track speed (§4.4).
+    let two_wheels = state.pivot != Pivot::Both;
+    let m_unbalanced = if two_wheels { 0.0 } else { x_eff * normal };
+    report.m_unbalanced = m_unbalanced;
     let brake = input.brake.clamp(0.0, 1.0);
     let along = g.dot(frame.tangent);
     let drag = -params.c_drag * v * v.abs();
+    let k_rr = if two_wheels { params.k_2w } else { 1.0 };
+    let scrub = params.c_scrub * m_unbalanced.abs();
+    report.scrub = scrub;
     // Dissipative terms that act against motion and may never reverse it within a step.
-    let friction = (params.c_rr + params.mu_brake * brake) * normal;
+    let friction = (params.c_rr * k_rr + params.mu_brake * brake) * normal + scrub;
 
     let v1 = v + (along + drag) * dt;
     let fric_dv = friction * dt;
@@ -153,13 +456,147 @@ pub fn step_on_frame(
     if state.s > state.s_max {
         state.s_max = state.s;
     }
-    StepReport {
-        f_u,
-        f_r,
-        normal,
-        accel: (v2 - v) / dt,
-        off_track: false,
+    report.accel = (v2 - v) / dt;
+    report
+}
+
+/// Kinematic roll target: proportional to how far `x_eff` falls outside `kin_deadband`, reaching
+/// `kin_phi_max` at `y_max` and growing past it (so tip-over still happens in fast curves).
+fn kinematic_target(params: &SimParams, x_eff: f64) -> f64 {
+    let excess = x_eff.abs() - params.kin_deadband;
+    if excess <= 0.0 {
+        return 0.0;
     }
+    let span = (params.y_max - params.kin_deadband).max(1e-3);
+    x_eff.signum() * params.kin_phi_max * excess / span
+}
+
+#[allow(clippy::too_many_arguments)]
+fn step_two_wheels(
+    state: &mut CartState,
+    params: &SimParams,
+    f_r: f64,
+    f_u: f64,
+    kin_target: f64,
+    rails: Rails,
+    dt: f64,
+    report: &mut StepReport,
+) {
+    let pivot = state.pivot;
+    let sign = pivot.sign();
+    let pivot_x = pivot.x(params.b).unwrap_or(0.0);
+    let phi_bal = params.balance_angle(state.y, pivot_x, f_r, f_u);
+    report.phi_balance = Some(phi_bal);
+
+    // In the gap (wheels below the rail plane) the physics always decides, whatever the mode.
+    let in_gap = state.phi * sign < 0.0;
+    let kinematic = params.roll_mode == RollMode::Kinematic && !in_gap;
+
+    let phi_before = state.phi;
+    if kinematic {
+        // First-order lag toward the target. A target on the other side of zero is treated as
+        // zero here; landing below switches pivots next step.
+        let target = if kin_target * sign > 0.0 {
+            kin_target
+        } else {
+            0.0
+        };
+        let k = 1.0 - (-params.kin_rate * dt).exp();
+        let mut new_phi = state.phi + (target - state.phi) * k;
+        // The lag never reaches zero on its own: snap the last fraction of a degree so the
+        // wheels actually land.
+        if target == 0.0 && new_phi * sign < 0.5_f64.to_radians() {
+            new_phi = 0.0;
+        }
+        state.phi_dot = (new_phi - state.phi) / dt;
+        state.phi = new_phi;
+    } else {
+        let (cx, cy) = params.com(state.y, pivot_x, state.phi);
+        // Clockwise-positive torque of the specific force about the pivot (see module docs).
+        let torque_grav = cy * f_r - cx * f_u;
+        let assist = if params.roll_mode == RollMode::Assisted {
+            // Only pull toward balance points that exist on this pivot.
+            let target = if phi_bal * sign > 0.0 { phi_bal } else { 0.0 };
+            -params.k_assist * (state.phi - target)
+        } else {
+            0.0
+        };
+        let inertia = params.r_g * params.r_g + cx * cx + cy * cy;
+        let phi_ddot = (torque_grav - params.c_roll * state.phi_dot + assist) / inertia;
+        state.phi_dot += phi_ddot * dt;
+        state.phi += state.phi_dot * dt;
+    }
+
+    // --- Rail constraints.
+    let landing_rail = rails.landing_side(pivot);
+    let crossed_down = phi_before * sign > 0.0 && state.phi * sign <= 0.0;
+    if crossed_down && landing_rail {
+        // The lifted wheels meet the rail: land with low restitution.
+        land(state, params, report, state.phi_dot.abs());
+        return;
+    }
+    if state.phi * sign < 0.0 && landing_rail {
+        // The wheels were in a gap and the rail has resumed: catch it or hit its end.
+        let depth = 2.0 * params.b * (state.phi * sign).abs().sin();
+        if depth <= params.rail_catch {
+            land(state, params, report, state.phi_dot.abs());
+        } else {
+            derail(state, report, DerailCause::RailEnd);
+        }
+        return;
+    }
+    if state.phi.abs() > params.phi_fail {
+        let cause = if state.phi * sign < 0.0 {
+            DerailCause::FellInGap
+        } else {
+            DerailCause::TipOver
+        };
+        derail(state, report, cause);
+    }
+}
+
+/// Settle the lifted wheels onto the rail. A small bounce (`e_land`) stays on the pivot;
+/// otherwise the cart is back on four wheels.
+fn land(state: &mut CartState, params: &SimParams, report: &mut StepReport, omega_hit: f64) {
+    const OMEGA_SETTLE: f64 = 0.15;
+    state.phi = 0.0;
+    let bounce = params.e_land * omega_hit;
+    if bounce > OMEGA_SETTLE && params.roll_mode != RollMode::Kinematic {
+        state.phi_dot = state.pivot.sign() * bounce;
+    } else {
+        state.phi_dot = 0.0;
+        state.pivot = Pivot::Both;
+    }
+    report.landed = Some(omega_hit);
+}
+
+fn derail(state: &mut CartState, report: &mut StepReport, cause: DerailCause) {
+    state.mode = Mode::Derailed;
+    state.derail_cause = Some(cause);
+    report.derailed = Some(cause);
+}
+
+/// A lean controller that holds a two-wheel pose: `u` such that the weight shift sits at the
+/// balance point for `phi_target`, corrected by a PD term on the roll error. Used by tests (and
+/// later by the R6 fairness bot); it is also what a human is doing by feel.
+pub fn balance_controller(
+    params: &SimParams,
+    state: &CartState,
+    phi_target: f64,
+    f_r: f64,
+    f_u: f64,
+) -> f64 {
+    let Some(pivot_x) = state.pivot.x(params.b) else {
+        return 0.0;
+    };
+    let pivot = state.pivot;
+    let sign = pivot.sign();
+    let theta = f_r.atan2(-f_u);
+    let y_bal = pivot_x - params.h * (phi_target + theta).tan();
+    // Too far over (φ past the target) → less lean toward the pivot side brings it back.
+    let err = (state.phi - phi_target) * sign;
+    let y = y_bal - sign * (1.2 * err + 0.35 * state.phi_dot * sign);
+    (y / params.y_max).clamp(-1.0, 1.0)
 }
 
 #[cfg(test)]
@@ -177,6 +614,36 @@ mod tests {
         let mut track = Track::new();
         src.extend_to(&mut track, len);
         track
+    }
+
+    fn flat_frame() -> Frame {
+        straight(0.0, 10.0).eval(5.0).unwrap()
+    }
+
+    fn moving(s: f64, v: f64) -> CartState {
+        CartState {
+            v,
+            ..CartState::at_rest(s)
+        }
+    }
+
+    fn run_frame(
+        st: &mut CartState,
+        params: &SimParams,
+        frame: &Frame,
+        rails: Rails,
+        secs: f64,
+        mut input: impl FnMut(&CartState, &StepReport) -> CartInput,
+    ) -> StepReport {
+        let mut rep = StepReport::default();
+        for _ in 0..(secs / DT).round() as usize {
+            let inp = input(st, &rep);
+            rep = step_on_frame(st, &inp, params, frame, rails, DT);
+            if st.mode != Mode::OnRail {
+                break;
+            }
+        }
+        rep
     }
 
     #[test]
@@ -200,18 +667,14 @@ mod tests {
         );
         assert!(st.s > 500.0);
         assert_eq!(st.s_max, st.s);
+        assert_eq!(st.pivot, Pivot::Both);
     }
 
     #[test]
     fn brake_stops_the_cart_and_never_reverses_it() {
         let track = straight(0.0, 1000.0);
         let params = SimParams::default();
-        let mut st = CartState {
-            mode: Mode::OnRail,
-            s: 10.0,
-            v: 10.0,
-            s_max: 10.0,
-        };
+        let mut st = moving(10.0, 10.0);
         let input = CartInput {
             lean: 0.0,
             brake: 1.0,
@@ -222,13 +685,12 @@ mod tests {
             steps += 1;
         }
         assert_eq!(st.v, 0.0, "came to rest");
-        // Deceleration on a flat: (c_rr + μ)·g ≈ 3.55 m/s² → 10 m/s stops in ≈ 2.8 s.
+        // Deceleration on a flat: (c_rr + μ)·g ≈ 4.5 m/s² → 10 m/s stops in ≈ 2.2 s.
         let t = steps as f64 * DT;
         assert!(
-            (t - 10.0 / ((0.012 + 0.35) * 9.81)).abs() < 0.1,
+            (t - 10.0 / ((0.012 + 0.45) * 9.81)).abs() < 0.1,
             "stop time {t}"
         );
-        // And stays at rest on a flat.
         for _ in 0..240 {
             step(&mut st, &input, &params, &track, DT);
         }
@@ -237,24 +699,15 @@ mod tests {
 
     #[test]
     fn rolls_backward_up_a_climb() {
-        // A climb (positive pitch), cart launched up it slowly: it slows, stops and rolls back.
         let track = straight(10.0, 1000.0);
         let params = SimParams::default();
-        let mut st = CartState {
-            mode: Mode::OnRail,
-            s: 100.0,
-            v: 3.0,
-            s_max: 100.0,
-        };
+        let mut st = moving(100.0, 3.0);
         let input = CartInput::default();
         for _ in 0..(5.0 / DT) as usize {
             step(&mut st, &input, &params, &track, DT);
         }
         assert!(st.v < -1.0, "rolling back, v={}", st.v);
-        assert!(
-            st.s_max > 100.0 && st.s < st.s_max,
-            "furthest point is kept"
-        );
+        assert!(st.s_max > 100.0 && st.s < st.s_max);
     }
 
     #[test]
@@ -270,15 +723,8 @@ mod tests {
         let mut track = Track::new();
         src.extend_to(&mut track, 10.0);
         let params = SimParams::default();
-        // Mid-arc, flat track: f_u = −g (curvature is horizontal) and f_r = −v²/R toward the
-        // outside (right, for a left turn).
         let s_mid = track.s_end().unwrap() / 2.0;
-        let mut st = CartState {
-            mode: Mode::OnRail,
-            s: s_mid,
-            v: 10.0,
-            s_max: s_mid,
-        };
+        let mut st = moving(s_mid, 10.0);
         let rep = step(&mut st, &CartInput::default(), &params, &track, DT);
         assert!((rep.f_u + 9.81).abs() < 1e-6, "f_u={}", rep.f_u);
         assert!((rep.f_r - 100.0 / 20.0).abs() < 1e-6, "f_r={}", rep.f_r);
@@ -296,5 +742,530 @@ mod tests {
             DT,
         );
         assert!(rep.off_track);
+    }
+
+    // ---- §4.3 roll ----
+
+    #[test]
+    fn weight_shift_has_momentum_and_overshoot() {
+        let params = SimParams::default();
+        let frame = flat_frame();
+        let mut st = CartState::at_rest(0.0);
+        let mut peak = 0.0f64;
+        for _ in 0..240 {
+            step_on_frame(
+                &mut st,
+                &CartInput {
+                    lean: 0.5,
+                    brake: 0.0,
+                },
+                &params,
+                &frame,
+                Rails::BOTH,
+                DT,
+            );
+            peak = peak.max(st.y);
+        }
+        let target = 0.5 * params.y_max;
+        // ζ = c_w / (2√k_w) ≈ 0.71 → ≈ 4 % overshoot.
+        assert!(peak > target * 1.02, "overshoots: peak {peak} vs {target}");
+        assert!((st.y - target).abs() < 1e-3, "settles: {}", st.y);
+    }
+
+    /// The parked sign question: on a straight, `y > b` must lift the **left** wheels (`φ̇ > 0`,
+    /// pivot on the right rail) and, held, tip the cart over to the right.
+    #[test]
+    fn full_lean_on_a_straight_lifts_the_left_wheels_and_tips() {
+        let params = SimParams::default();
+        let frame = flat_frame();
+        let mut st = CartState::at_rest(0.0);
+        let full = |_: &CartState, _: &StepReport| CartInput {
+            lean: 1.0,
+            brake: 0.0,
+        };
+        let rep = run_frame(&mut st, &params, &frame, Rails::BOTH, 0.6, full);
+        assert_eq!(st.pivot, Pivot::Right, "{rep:?}");
+        assert!(
+            st.phi > 0.0 && st.phi_dot > 0.0,
+            "φ={} φ̇={}",
+            st.phi,
+            st.phi_dot
+        );
+        assert!(rep.m_unbalanced == 0.0);
+        run_frame(&mut st, &params, &frame, Rails::BOTH, 3.0, full);
+        assert_eq!(st.mode, Mode::Derailed);
+        assert_eq!(st.derail_cause, Some(DerailCause::TipOver));
+        assert!(st.phi > params.phi_fail);
+    }
+
+    #[test]
+    fn partial_lean_on_a_straight_stays_on_four_wheels_and_scrubs() {
+        let params = SimParams::default();
+        let frame = flat_frame();
+        let mut st = moving(0.0, 10.0);
+        let rep = run_frame(&mut st, &params, &frame, Rails::BOTH, 2.0, |_, _| {
+            CartInput {
+                lean: 0.6,
+                brake: 0.0,
+            }
+        });
+        assert_eq!(st.pivot, Pivot::Both);
+        // x_eff = y = 0.36 < b, M = x_eff·g, scrub = c_scrub·|M|.
+        assert!((rep.x_eff - 0.36).abs() < 1e-3, "x_eff={}", rep.x_eff);
+        assert!((rep.scrub - 0.05 * 0.36 * 9.81).abs() < 1e-2);
+        // Compared with no lean, the cart is slower.
+        let mut st0 = moving(0.0, 10.0);
+        run_frame(&mut st0, &params, &frame, Rails::BOTH, 2.0, |_, _| {
+            CartInput::default()
+        });
+        assert!(st.v < st0.v - 0.2, "lean {} vs neutral {}", st.v, st0.v);
+    }
+
+    /// SPEC §14: the tip threshold on a flat curve matches `v²κ·h > g·(b ∓ y)`.
+    #[test]
+    fn tip_threshold_on_a_flat_curve_is_analytic() {
+        let params = SimParams::default();
+        let radius = 30.0;
+        let mut src = RepeatingSource::new(
+            vec![Piece::Arc {
+                radius,
+                angle: 3.0,
+                bank_in: 0.0,
+            }],
+            TurtleState::new(DVec3::ZERO, 0.0, 0.0),
+        );
+        let mut track = Track::new();
+        src.extend_to(&mut track, 10.0);
+        let frame = track.eval(track.s_end().unwrap() / 2.0).unwrap();
+        for lean in [0.0, -0.5, 0.5] {
+            // Settle the weight shift first at rest.
+            let y = lean * params.y_max;
+            let v_crit = (params.gravity * (params.b - y) * radius / params.h).sqrt();
+            for (v, lifts) in [(v_crit * 0.97, false), (v_crit * 1.03, true)] {
+                let mut st = moving(0.0, v);
+                st.y = y;
+                let rep = step_on_frame(
+                    &mut st,
+                    &CartInput { lean, brake: 0.0 },
+                    &params,
+                    &frame,
+                    Rails::BOTH,
+                    DT,
+                );
+                assert_eq!(
+                    st.pivot != Pivot::Both,
+                    lifts,
+                    "lean {lean} v {v:.2} (crit {v_crit:.2}): {rep:?}"
+                );
+                if lifts {
+                    // Left turn: the inner (left) wheels lift, pivot on the right rail.
+                    assert_eq!(st.pivot, Pivot::Right);
+                }
+            }
+        }
+    }
+
+    /// The balance point `y = b − h·tan φ` is an equilibrium of the raw pendulum.
+    #[test]
+    fn balance_point_is_an_equilibrium() {
+        let params = SimParams::default();
+        let frame = flat_frame();
+        let phi = 25.0_f64.to_radians();
+        let y = params.balance_lean(phi, Pivot::Right, 0.0, -9.81).unwrap();
+        assert!((y - (params.b - params.h * phi.tan())).abs() < 1e-12);
+        let mut st = CartState::at_rest(0.0);
+        st.pivot = Pivot::Right;
+        st.phi = phi;
+        st.y = y;
+        let lean = y / params.y_max;
+        run_frame(&mut st, &params, &frame, Rails::BOTH, 1.0, |_, _| {
+            CartInput { lean, brake: 0.0 }
+        });
+        assert_eq!(st.mode, Mode::OnRail);
+        assert!((st.phi - phi).abs() < 1e-3, "drifted to {}", st.phi);
+        assert!((params.balance_angle(y, params.b, 0.0, -9.81) - phi).abs() < 1e-12);
+    }
+
+    /// Holding ≈ 25° on a straight with the PD controller works in every mode, and dropping the
+    /// lean lands the wheels with a reported impact.
+    #[test]
+    fn two_wheel_pose_is_holdable_with_a_controller_then_lands() {
+        let frame = flat_frame();
+        for mode in RollMode::ALL {
+            let params = SimParams {
+                roll_mode: mode,
+                ..SimParams::default()
+            };
+            let mut st = moving(0.0, 10.0);
+            let target = 25.0_f64.to_radians();
+            // Lift first with a full lean, then hand over to the controller.
+            run_frame(&mut st, &params, &frame, Rails::BOTH, 0.5, |_, _| {
+                CartInput {
+                    lean: 1.0,
+                    brake: 0.0,
+                }
+            });
+            assert_eq!(st.pivot, Pivot::Right, "{mode:?}");
+            let mut lean = 1.0;
+            run_frame(&mut st, &params, &frame, Rails::BOTH, 4.0, |st, rep| {
+                lean = if mode == RollMode::Kinematic {
+                    // Kinematic: x_eff = y on a straight; invert the mapping.
+                    let span = params.y_max - params.kin_deadband;
+                    (params.kin_deadband + span * target / params.kin_phi_max) / params.y_max
+                } else {
+                    balance_controller(&params, st, target, rep.f_r, rep.f_u)
+                };
+                CartInput { lean, brake: 0.0 }
+            });
+            assert_eq!(st.mode, Mode::OnRail, "{mode:?} tipped");
+            assert_eq!(st.pivot, Pivot::Right, "{mode:?}");
+            assert!(
+                (st.phi - target).abs() < 2.0_f64.to_radians(),
+                "{mode:?} holds {:.1}°",
+                st.phi.to_degrees()
+            );
+            // Two wheels roll easier: no scrub, k_2w on rolling resistance.
+            // Now drop the lean: the wheels land and the sim reports the clatter.
+            let mut landed = None;
+            run_frame(&mut st, &params, &frame, Rails::BOTH, 2.0, |_, rep| {
+                if rep.landed.is_some() && landed.is_none() {
+                    landed = rep.landed;
+                }
+                CartInput::default()
+            });
+            assert!(landed.is_some(), "{mode:?} never landed");
+            assert_eq!(st.pivot, Pivot::Both, "{mode:?}");
+            assert_eq!(st.phi, 0.0);
+        }
+    }
+
+    #[test]
+    fn two_wheels_are_faster_than_four() {
+        let params = SimParams::default();
+        let track = straight(-3.0, 3000.0);
+        // Four wheels, neutral lean.
+        let mut four = moving(0.0, 12.0);
+        for _ in 0..(10.0 / DT) as usize {
+            step(&mut four, &CartInput::default(), &params, &track, DT);
+        }
+        // Two wheels, held at 20° by the controller.
+        let mut two = moving(0.0, 12.0);
+        two.pivot = Pivot::Right;
+        two.phi = 20.0_f64.to_radians();
+        two.y = params
+            .balance_lean(two.phi, Pivot::Right, 0.0, -9.81)
+            .unwrap();
+        let mut inp = CartInput {
+            lean: two.y / params.y_max,
+            brake: 0.0,
+        };
+        for _ in 0..(10.0 / DT) as usize {
+            let rep = step(&mut two, &inp, &params, &track, DT);
+            inp.lean = balance_controller(&params, &two, 20.0_f64.to_radians(), rep.f_r, rep.f_u);
+        }
+        assert_eq!(two.mode, Mode::OnRail);
+        assert_eq!(two.pivot, Pivot::Right);
+        assert!(two.v > four.v + 0.1, "two {} vs four {}", two.v, four.v);
+    }
+
+    /// SPEC §14: removing one rail with a neutral lean makes the cart fall.
+    #[test]
+    fn missing_rail_drops_the_cart_into_the_gap() {
+        let params = SimParams::default();
+        let frame = flat_frame();
+        let mut st = moving(0.0, 10.0);
+        let gap = Rails {
+            left: false,
+            right: true,
+        };
+        let rep = run_frame(&mut st, &params, &frame, gap, 3.0, |_, _| {
+            CartInput::default()
+        });
+        assert_eq!(st.mode, Mode::Derailed, "{rep:?}");
+        assert_eq!(st.derail_cause, Some(DerailCause::FellInGap));
+        assert_eq!(st.pivot, Pivot::Right);
+        assert!(st.phi < -params.phi_fail);
+    }
+
+    /// Over a one-sided gap the two-wheel pose clears it; dropping back a little early catches
+    /// the rail, dropping deep hits the rail end.
+    #[test]
+    fn one_sided_gap_outcomes() {
+        let params = SimParams::default();
+        let frame = flat_frame();
+        let gap = Rails {
+            left: false,
+            right: true,
+        };
+        let target = 20.0_f64.to_radians();
+        let lift = |st: &mut CartState| {
+            st.pivot = Pivot::Right;
+            st.phi = target;
+            st.y = params
+                .balance_lean(target, Pivot::Right, 0.0, -9.81)
+                .unwrap();
+        };
+        // Hold the pose over the gap for 3 s: fine.
+        let mut st = moving(0.0, 10.0);
+        lift(&mut st);
+        run_frame(&mut st, &params, &frame, gap, 3.0, |st, rep| CartInput {
+            lean: balance_controller(&params, st, target, rep.f_r, rep.f_u),
+            brake: 0.0,
+        });
+        assert_eq!(st.mode, Mode::OnRail);
+        assert_eq!(st.pivot, Pivot::Right);
+        // Drop the lean over the gap: the wheels sink below the rail plane and keep going.
+        let mut steps = 0;
+        while st.phi > -0.03 && steps < 600 {
+            step_on_frame(&mut st, &CartInput::default(), &params, &frame, gap, DT);
+            steps += 1;
+        }
+        assert_eq!(st.mode, Mode::OnRail);
+        assert_eq!(st.pivot, Pivot::Right);
+        assert!(st.phi < 0.0, "wheels in the gap: φ={}", st.phi);
+        // Rail resumes while they are shallow: caught.
+        let mut shallow = st;
+        shallow.phi = -(params.rail_catch * 0.5 / (2.0 * params.b)).asin();
+        let rep = step_on_frame(
+            &mut shallow,
+            &CartInput::default(),
+            &params,
+            &frame,
+            Rails::BOTH,
+            DT,
+        );
+        assert!(rep.landed.is_some(), "{rep:?}");
+        assert_eq!(shallow.mode, Mode::OnRail);
+        // Rail resumes with the wheels deep: rail end.
+        let mut deep = st;
+        deep.phi = -(params.rail_catch * 3.0 / (2.0 * params.b)).asin();
+        step_on_frame(
+            &mut deep,
+            &CartInput::default(),
+            &params,
+            &frame,
+            Rails::BOTH,
+            DT,
+        );
+        assert_eq!(deep.mode, Mode::Derailed);
+        assert_eq!(deep.derail_cause, Some(DerailCause::RailEnd));
+    }
+
+    #[test]
+    fn kinematic_full_lean_is_stable_at_the_max_angle() {
+        let params = SimParams {
+            roll_mode: RollMode::Kinematic,
+            ..SimParams::default()
+        };
+        let frame = flat_frame();
+        let mut st = moving(0.0, 10.0);
+        run_frame(&mut st, &params, &frame, Rails::BOTH, 5.0, |_, _| {
+            CartInput {
+                lean: 1.0,
+                brake: 0.0,
+            }
+        });
+        assert_eq!(st.mode, Mode::OnRail);
+        assert_eq!(st.pivot, Pivot::Right);
+        assert!(
+            (st.phi - params.kin_phi_max).abs() < 0.5_f64.to_radians(),
+            "φ={:.1}°",
+            st.phi.to_degrees()
+        );
+        // Flip the lean: lands, then lifts the other side.
+        run_frame(&mut st, &params, &frame, Rails::BOTH, 3.0, |_, _| {
+            CartInput {
+                lean: -1.0,
+                brake: 0.0,
+            }
+        });
+        assert_eq!(st.pivot, Pivot::Left);
+        assert!((st.phi + params.kin_phi_max).abs() < 0.5_f64.to_radians());
+    }
+
+    #[test]
+    fn assisted_mode_falls_more_slowly_than_physical() {
+        let frame = flat_frame();
+        let time_to_tip = |mode: RollMode| {
+            let params = SimParams {
+                roll_mode: mode,
+                ..SimParams::default()
+            };
+            let mut st = moving(0.0, 10.0);
+            let mut t = 0.0;
+            while st.mode == Mode::OnRail && t < 20.0 {
+                step_on_frame(
+                    &mut st,
+                    &CartInput {
+                        lean: 1.0,
+                        brake: 0.0,
+                    },
+                    &params,
+                    &frame,
+                    Rails::BOTH,
+                    DT,
+                );
+                t += DT;
+            }
+            t
+        };
+        let physical = time_to_tip(RollMode::Physical);
+        let assisted = time_to_tip(RollMode::Assisted);
+        assert!(physical < 20.0 && assisted < 20.0, "both tip eventually");
+        assert!(
+            assisted > physical * 1.2,
+            "assisted {assisted} vs physical {physical}"
+        );
+    }
+
+    // ---- R2 demo audit: the hand-built loop does what its comments claim ----
+
+    fn demo_track() -> Track {
+        let mut src = RepeatingSource::r2_demo();
+        let mut track = Track::new();
+        src.extend_to(&mut track, 2000.0);
+        track
+    }
+
+    /// Lean so the effective gravity line passes between the rails (x_eff → 0): the ideal
+    /// four-wheel driver. Returns the lean that would make `x_eff = 0`, clamped.
+    fn four_wheel_bot(params: &SimParams, rep: &StepReport) -> f64 {
+        if rep.f_u >= -1e-6 {
+            return 0.0;
+        }
+        (params.h * rep.f_r / rep.f_u / params.y_max).clamp(-1.0, 1.0)
+    }
+
+    #[test]
+    fn demo_loop_survivable_with_the_right_lean_and_lethal_without() {
+        let track = demo_track();
+        let params = SimParams::default();
+        let segs: Vec<_> = track
+            .segments()
+            .map(|s| (s.s_start(), s.s_end(), s.piece))
+            .collect();
+        let piece_at = |s: f64| {
+            segs.iter()
+                .find(|(a, b, _)| s >= *a && s <= *b)
+                .map(|x| x.2)
+        };
+
+        // (a) A perfect four-wheel leaner survives two full loops.
+        let mut st = CartState::at_rest(20.0);
+        let mut inp = CartInput::default();
+        let mut speeds = Vec::new();
+        let mut t = 0.0;
+        while st.s < 1900.0 && st.mode == Mode::OnRail && t < 600.0 {
+            let rep = step(&mut st, &inp, &params, &track, DT);
+            inp.lean = four_wheel_bot(&params, &rep);
+            speeds.push((st.s, st.v));
+            t += DT;
+        }
+        assert_eq!(
+            st.mode,
+            Mode::OnRail,
+            "leaner derailed at s={:.0} in {:?}: {:?}",
+            st.s,
+            piece_at(st.s),
+            st.derail_cause
+        );
+        assert!(st.s >= 1900.0, "stalled at s={:.0}", st.s);
+
+        // Arrival speeds at the three hazard curves, for the round notes.
+        let arrival = |name: &str| -> f64 {
+            let (a, _, _) = segs
+                .iter()
+                .find(|(_, _, p)| p.name() == name)
+                .expect("piece in demo");
+            speeds
+                .iter()
+                .find(|(s, _)| *s >= *a)
+                .map(|(_, v)| *v)
+                .unwrap()
+        };
+        let v_fast = arrival("Arc");
+        let v_slow = arrival("Banked sweeper");
+        let v_adverse = arrival("Adverse bank");
+        eprintln!("arrival speeds: under-banked {v_fast:.1}, over-banked {v_slow:.1}, adverse {v_adverse:.1} m/s");
+        assert!(
+            (19.0..26.0).contains(&v_fast),
+            "under-banked arrival {v_fast}"
+        );
+        assert!(
+            (9.0..16.0).contains(&v_slow),
+            "over-banked arrival {v_slow}"
+        );
+        assert!(
+            (10.0..16.0).contains(&v_adverse),
+            "adverse arrival {v_adverse}"
+        );
+
+        // (b) No lean at all: tips over in the under-banked fast curve, the first hazard.
+        let mut st = CartState::at_rest(20.0);
+        let mut t = 0.0;
+        while st.mode == Mode::OnRail && t < 600.0 {
+            step(&mut st, &CartInput::default(), &params, &track, DT);
+            t += DT;
+        }
+        assert_eq!(st.mode, Mode::Derailed);
+        assert_eq!(st.derail_cause, Some(DerailCause::TipOver));
+        assert_eq!(
+            piece_at(st.s).map(|p| p.name()),
+            Some("Arc"),
+            "s={:.0}",
+            st.s
+        );
+        // A right turn tips outward (left): the inner right wheels lift, pivot on the left rail.
+        assert_eq!(st.pivot, Pivot::Left);
+
+        // (c) The over-banked slow curve (left turn) tips inward, i.e. left, without an outward
+        // lean; the adverse bank (right turn) tips outward, also left, without an inward lean.
+        // Start each at its arrival speed with no lean.
+        for (name, v, pivot) in [
+            ("Banked sweeper", v_slow, Pivot::Left),
+            ("Adverse bank", v_adverse, Pivot::Left),
+        ] {
+            let (a, b, _) = *segs.iter().find(|(_, _, p)| p.name() == name).unwrap();
+            let mut st = moving(a, v);
+            let mut t = 0.0;
+            while st.mode == Mode::OnRail && st.s < b && t < 60.0 {
+                step(&mut st, &CartInput::default(), &params, &track, DT);
+                t += DT;
+            }
+            assert_eq!(st.mode, Mode::Derailed, "{name} did not tip without a lean");
+            assert_eq!(st.pivot, pivot, "{name} tipped the wrong way");
+            // And with the ideal lean it is survivable.
+            let mut st = moving(a, v);
+            let mut inp = CartInput::default();
+            let mut t = 0.0;
+            while st.mode == Mode::OnRail && st.s < b && t < 60.0 {
+                let rep = step(&mut st, &inp, &params, &track, DT);
+                inp.lean = four_wheel_bot(&params, &rep);
+                t += DT;
+            }
+            assert_eq!(st.mode, Mode::OnRail, "{name} not survivable with a lean");
+        }
+    }
+
+    /// Every roll mode gets through the demo with the four-wheel bot (kinematic lifts a little
+    /// in curves but must not tip).
+    #[test]
+    fn demo_loop_is_playable_in_every_roll_mode() {
+        let track = demo_track();
+        for mode in RollMode::ALL {
+            let params = SimParams {
+                roll_mode: mode,
+                ..SimParams::default()
+            };
+            let mut st = CartState::at_rest(20.0);
+            let mut inp = CartInput::default();
+            let mut t = 0.0;
+            while st.s < 1900.0 && st.mode == Mode::OnRail && t < 600.0 {
+                let rep = step(&mut st, &inp, &params, &track, DT);
+                inp.lean = four_wheel_bot(&params, &rep);
+                t += DT;
+            }
+            assert_eq!(st.mode, Mode::OnRail, "{mode:?} derailed at s={:.0}", st.s);
+        }
     }
 }

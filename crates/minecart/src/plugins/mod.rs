@@ -1,11 +1,14 @@
 pub mod camera;
 pub mod cart;
 pub mod devtools;
+pub mod gizmos;
 pub mod hud;
 pub mod input;
 pub mod lighting;
 pub mod meshes;
+pub mod run;
 pub mod track;
+pub mod tuning;
 pub mod world;
 
 use bevy::prelude::*;
@@ -26,6 +29,9 @@ impl Plugin for GamePlugins {
             camera::CameraPlugin,
             lighting::LightingPlugin,
             hud::HudPlugin,
+            run::RunPlugin,
+            gizmos::GizmoPlugin,
+            tuning::TuningPlugin,
             devtools::DevToolsPlugin,
         ));
     }

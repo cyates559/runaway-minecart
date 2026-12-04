@@ -1,5 +1,6 @@
-//! Dev conveniences: F12 saves a screenshot, and the `--shot-at`, `--exit-at` and `--autobrake`
-//! flags let a pane smoke-test the build without a human at the keyboard.
+//! Dev conveniences: F12 saves a screenshot, and the `--shot-at`, `--exit-at`, `--autobrake`,
+//! `--autolean`, `--bot` and `--roll-mode` flags let a pane smoke-test the build without a human
+//! at the keyboard.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
@@ -27,13 +28,27 @@ impl Plugin for DevToolsPlugin {
                     sim_timing_end.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
                 ),
             )
+            .add_systems(Startup, apply_cli_startup)
             .add_systems(
                 FixedUpdate,
-                autobrake
+                scripted_input
                     .after(super::input::InputSet)
                     .before(super::track::TrackSet),
             );
     }
+}
+
+fn apply_cli_startup(
+    cli: Res<CliOptions>,
+    mut sim: ResMut<super::cart::CartSim>,
+    mut gizmos: ResMut<super::gizmos::DebugGizmos>,
+    mut panel: ResMut<super::tuning::TuningPanel>,
+) {
+    if let Some(mode) = cli.roll_mode {
+        sim.params.roll_mode = mode;
+    }
+    gizmos.0 |= cli.gizmos;
+    panel.open |= cli.panel;
 }
 
 #[derive(Resource, Default)]
@@ -186,12 +201,36 @@ fn log_hitches(
     }
 }
 
-/// `--autobrake a-b`: hold the brake fully between `a` and `b` seconds of run time.
-fn autobrake(time: Res<Time>, cli: Res<CliOptions>, mut input: ResMut<PlayerInput>) {
+/// `--autobrake a-b`: hold the brake fully between `a` and `b` seconds of run time;
+/// `--autolean a-b:u`: hold lean `u` in that window; `--bot`: the four-wheel bot leans so the
+/// effective gravity line stays between the rails (x_eff → 0) whenever no `--autolean` window
+/// is active.
+fn scripted_input(
+    time: Res<Time>,
+    cli: Res<CliOptions>,
+    sim: Res<super::cart::CartSim>,
+    mut input: ResMut<PlayerInput>,
+) {
+    let t = time.elapsed_secs_f64();
     if let Some((a, b)) = cli.autobrake {
-        let t = time.elapsed_secs_f64();
         if t >= a && t < b {
             input.cart.brake = 1.0;
         }
+    }
+    let mut leaned = false;
+    for &(a, b, u) in &cli.autolean {
+        if t >= a && t < b {
+            input.cart.lean = u.clamp(-1.0, 1.0);
+            leaned = true;
+        }
+    }
+    if cli.bot && !leaned {
+        let rep = &sim.report;
+        let p = &sim.params;
+        input.cart.lean = if rep.f_u < -1e-6 {
+            (p.h * rep.f_r / rep.f_u / p.y_max).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
     }
 }

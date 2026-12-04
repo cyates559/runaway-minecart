@@ -1,5 +1,6 @@
 //! The cart: simulation stepping in `FixedUpdate`, render interpolation in `Update`, and the
-//! low-poly tub with four spinning wheels.
+//! low-poly tub with four spinning wheels. The visual roll is `φ` about the pivot rail; the tub
+//! also sways a little with the weight shift `y` so the lean can be read (SPEC §9).
 
 use bevy::prelude::*;
 use minecart_gen::track::Frame;
@@ -39,15 +40,25 @@ pub const WHEEL_RADIUS: f32 = 0.22;
 const WHEEL_X: f32 = GAUGE_HALF as f32;
 const WHEEL_Z: f32 = 0.5;
 
+/// Extra visual tub tilt at a full weight shift, degrees (SPEC §9 "a little extra visual sway").
+pub const SWAY_DEG: f32 = 6.0;
+
 /// Simulation state: previous and current fixed steps (for render interpolation) plus the last
 /// step's diagnostics.
-#[derive(Resource, Debug, Clone, Copy)]
+#[derive(Resource, Debug, Clone)]
 pub struct CartSim {
     pub prev: CartState,
     pub cur: CartState,
     pub params: SimParams,
     pub report: StepReport,
     pub last_input: CartInput,
+    /// Landing impacts (rad/s) since the camera last looked, so none is missed when several
+    /// fixed steps run in one frame.
+    pub pending_landings: Vec<f64>,
+    /// Set when the cart derails; cleared by a restart.
+    pub derailed_at: Option<f64>,
+    /// Unpaused seconds since the last restart (keeps counting while derailed).
+    pub run_time: f64,
 }
 
 impl Default for CartSim {
@@ -59,6 +70,9 @@ impl Default for CartSim {
             params: SimParams::default(),
             report: StepReport::default(),
             last_input: CartInput::default(),
+            pending_landings: Vec::new(),
+            derailed_at: None,
+            run_time: 0.0,
         }
     }
 }
@@ -68,6 +82,27 @@ impl CartSim {
     pub fn visual_s(&self, alpha: f64) -> f64 {
         self.prev.s + (self.cur.s - self.prev.s) * alpha
     }
+
+    /// Interpolated roll and weight shift.
+    pub fn visual_roll(&self, alpha: f64) -> (f64, f64) {
+        // Don't interpolate across a pivot change (φ jumps to 0 on landing).
+        let phi = if self.prev.pivot == self.cur.pivot {
+            self.prev.phi + (self.cur.phi - self.prev.phi) * alpha
+        } else {
+            self.cur.phi
+        };
+        let y = self.prev.y + (self.cur.y - self.prev.y) * alpha;
+        (phi, y)
+    }
+
+    /// Back to the start of the run, keeping the tuning values.
+    pub fn reset(&mut self) {
+        let params = self.params;
+        *self = Self {
+            params,
+            ..Self::default()
+        };
+    }
 }
 
 #[derive(Component)]
@@ -75,6 +110,10 @@ pub struct CartBody;
 
 #[derive(Component)]
 pub struct Wheel;
+
+/// The tub mesh, which sways with the weight shift.
+#[derive(Component)]
+pub struct Tub;
 
 /// The cart's current rendered frame, for the camera and other followers.
 #[derive(Resource, Debug, Clone, Copy)]
@@ -94,21 +133,36 @@ fn step_cart(
     if paused.0 {
         return;
     }
+    let dt = time.delta_secs_f64();
     let CartSim {
         cur,
         params,
         report,
         last_input,
+        pending_landings,
+        derailed_at,
+        run_time,
         ..
     } = &mut *sim;
+    *run_time += dt;
+    if derailed_at.is_some() {
+        return;
+    }
     *last_input = input.cart;
-    *report = minecart_sim::step(
-        cur,
-        &input.cart,
-        params,
-        &track.track,
-        time.delta_secs_f64(),
-    );
+    *report = minecart_sim::step(cur, &input.cart, params, &track.track, dt);
+    if let Some(omega) = report.landed {
+        pending_landings.push(omega);
+    }
+    if let Some(cause) = report.derailed {
+        *derailed_at = Some(*run_time);
+        info!(
+            "DERAILED ({cause:?}) at s = {:.1} m, v = {:.1} m/s, φ = {:.0}°, run time {:.1} s",
+            cur.s,
+            cur.v,
+            cur.phi.to_degrees(),
+            run_time
+        );
+    }
 }
 
 fn spawn_cart(
@@ -141,7 +195,7 @@ fn spawn_cart(
             Visibility::default(),
         ))
         .with_children(|p| {
-            p.spawn((Name::new("Tub"), Mesh3d(tub), MeshMaterial3d(tub_mat)));
+            p.spawn((Name::new("Tub"), Tub, Mesh3d(tub), MeshMaterial3d(tub_mat)));
             for (i, pos) in wheels.into_iter().enumerate() {
                 p.spawn((
                     Name::new(format!("Wheel {i}")),
@@ -160,7 +214,18 @@ fn spawn_cart(
         });
 }
 
-/// Place the cart and spin its wheels at the interpolated arc length.
+/// Rotation of a roll `φ` (clockwise seen from behind, lifting the left wheels) in the cart's
+/// local frame (+X right, +Y up, −Z forward): a negative rotation about +Z.
+pub fn roll_quat(phi: f64) -> Quat {
+    Quat::from_rotation_z(-phi as f32)
+}
+
+type TubQuery<'w, 's> =
+    Single<'w, 's, &'static mut Transform, (With<Tub>, Without<CartBody>, Without<Wheel>)>;
+
+/// Place the cart at the interpolated arc length, roll it about the pivot rail, and spin its
+/// wheels.
+#[allow(clippy::too_many_arguments)]
 fn interpolate_cart(
     sim: Res<CartSim>,
     track: Res<TrackState>,
@@ -169,15 +234,30 @@ fn interpolate_cart(
     mut commands: Commands,
     body: Single<&mut Transform, With<CartBody>>,
     mut wheels: Query<&mut Transform, (With<Wheel>, Without<CartBody>)>,
+    tub: TubQuery,
 ) {
-    let s = sim.visual_s(time.overstep_fraction_f64());
+    let alpha = time.overstep_fraction_f64();
+    let s = sim.visual_s(alpha);
     let Some(frame) = track.track.eval(s) else {
         return;
     };
+    let (phi, y) = sim.visual_roll(alpha);
+    let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0) as f32;
+    let frame_rot = frame.rotation().as_quat();
+    let rot = frame_rot * roll_quat(phi);
+    // The pivot rail point stays fixed while the body rotates about it.
+    let pivot_world = offset.render(frame.pos) + frame_rot * Vec3::new(pivot_x, 0.0, 0.0);
     let mut body = body.into_inner();
-    body.translation = offset.render(frame.pos);
-    body.rotation = frame.rotation().as_quat();
+    body.rotation = rot;
+    body.translation = pivot_world - rot * Vec3::new(pivot_x, 0.0, 0.0);
     commands.insert_resource(CartPose { s, frame });
+
+    // Tub sway from the weight shift, about the tub floor.
+    let sway = (y / sim.params.y_max) as f32 * SWAY_DEG.to_radians();
+    let mut tub = tub.into_inner();
+    let floor = Vec3::new(0.0, 0.15, 0.0);
+    tub.rotation = roll_quat(sway as f64);
+    tub.translation = floor - tub.rotation * floor;
 
     // Rolling forward (−Z) with the axle along +X turns the wheel about −X.
     let spin = Quat::from_rotation_x(-(s / WHEEL_RADIUS as f64) as f32);

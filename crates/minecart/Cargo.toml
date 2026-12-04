@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 bevy = { workspace = true, features = ["3d", "ui"] }
 leafwing-input-manager = { workspace = true }
+bevy_egui = { workspace = true }
 glam = { workspace = true }
 minecart_gen = { workspace = true }
 minecart_sim = { workspace = true }

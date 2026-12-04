@@ -1,9 +1,13 @@
-//! HUD: distance, speed, lean readout, brake, gamepad state, seed, pause.
+//! HUD: distance, speed, roll mode, the balance indicator (lean target `u`, weight shift `y`
+//! with the balance point, roll `φ`), brake, gamepad state, seed, and the PAUSED / DERAILED
+//! banners.
 
 use bevy::prelude::*;
+use minecart_sim::Pivot;
 
 use super::cart::CartSim;
 use super::input::PlayerInput;
+use super::track::TrackState;
 use super::world::Paused;
 use crate::RunSeed;
 
@@ -20,11 +24,11 @@ impl Plugin for HudPlugin {
 struct HudText;
 
 #[derive(Component)]
-struct PauseText;
+struct BannerText;
 
 fn spawn_hud(mut commands: Commands) {
     let font = TextFont {
-        font_size: FontSize::Px(20.0),
+        font_size: FontSize::Px(19.0),
         ..default()
     };
     commands.spawn((
@@ -41,8 +45,8 @@ fn spawn_hud(mut commands: Commands) {
         },
     ));
     commands.spawn((
-        Name::new("Pause text"),
-        PauseText,
+        Name::new("Banner"),
+        BannerText,
         Text::new(""),
         TextFont {
             font_size: FontSize::Px(44.0),
@@ -51,8 +55,8 @@ fn spawn_hud(mut commands: Commands) {
         TextColor(Color::srgb(1.0, 0.85, 0.4)),
         Node {
             position_type: PositionType::Absolute,
-            top: px(40),
-            left: px(14),
+            top: percent(42),
+            left: percent(30),
             ..default()
         },
     ));
@@ -63,40 +67,95 @@ fn update_hud(
     input: Res<PlayerInput>,
     seed: Res<RunSeed>,
     paused: Res<Paused>,
+    track: Res<TrackState>,
     mut hud: Single<&mut Text, With<HudText>>,
-    mut pause: Single<&mut Text, (With<PauseText>, Without<HudText>)>,
+    mut banner: Single<&mut Text, (With<BannerText>, Without<HudText>)>,
 ) {
     let st = &sim.cur;
+    let p = &sim.params;
+    let rep = &sim.report;
     let distance = (st.s_max - super::cart::START_S).max(0.0);
     let kmh = st.v * 3.6;
-    let lean_bar = lean_bar(input.cart.lean);
     let gp = if input.gamepad_connected {
         "connected"
     } else {
         "none"
     };
+    let piece = track
+        .track
+        .segment_at(st.s)
+        .map(|s| s.piece.name())
+        .unwrap_or("-");
+    let wheels = match st.pivot {
+        Pivot::Both => "four wheels".to_string(),
+        Pivot::Right => "LEFT WHEELS UP".to_string(),
+        Pivot::Left => "RIGHT WHEELS UP".to_string(),
+    };
+    // Balance indicator: where the lean is (y) and where it would balance the current roll.
+    let y_bal = if st.pivot != Pivot::Both {
+        p.balance_lean(st.phi, st.pivot, rep.f_r, rep.f_u)
+    } else {
+        None
+    };
+    let lean_bar = bar(input.cart.lean, None);
+    let y_bar = bar(st.y / p.y_max, y_bal.map(|y| y / p.y_max));
+    let phi_bar = bar(st.phi / p.phi_fail, rep.phi_target.map(|t| t / p.phi_fail));
+    let tilt = rep.f_r.atan2(-rep.f_u).to_degrees();
     let text = format!(
-        "Distance {distance:7.1} m\nSpeed    {:6.1} m/s  ({kmh:5.1} km/h)\nLean     {lean_bar}  {:+.2}   (keys {:+.1}, stick {:+.2})\nBrake    {:.2}\nGamepad  {gp}\nSeed     {}\n\nA/D or arrow keys lean (no effect yet)   S / Down / Space brake   Esc pause   F12 screenshot",
-        st.v, input.cart.lean, input.keys_raw, input.stick_raw, input.cart.brake, seed.0
+        "Distance {distance:7.1} m     {piece}\n\
+         Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
+         Mode     {}   (Tab)\n\
+         Lean u   {lean_bar}  {:+.2}\n\
+         Shift y  {y_bar}  {:+.2} m{}\n\
+         Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\
+         Tilt     {tilt:+5.1} deg  (effective gravity in the track frame)\n\
+         Brake    {:.2}      Gamepad {gp}      Seed {}\n\
+         \n\
+         A/D lean   S/Space brake   Tab roll mode   Esc pause   F2 tuning   F3 gizmos   F12 shot",
+        st.v,
+        rep.scrub,
+        p.roll_mode.name(),
+        input.cart.lean,
+        st.y,
+        y_bal
+            .map(|y| format!("   balance at {y:+.2} (|)"))
+            .unwrap_or_default(),
+        st.phi.to_degrees(),
+        input.cart.brake,
+        seed.0
     );
     if ***hud != text {
         ***hud = text;
     }
-    let p = if paused.0 { "PAUSED" } else { "" };
-    if ***pause != p {
-        ***pause = p.to_string();
+    let b = if sim.derailed_at.is_some() {
+        format!(
+            "DERAILED ({})\npress R to restart",
+            st.derail_cause
+                .map(|c| format!("{c:?}"))
+                .unwrap_or_default()
+        )
+    } else if paused.0 {
+        "PAUSED".to_string()
+    } else {
+        String::new()
+    };
+    if ***banner != b {
+        ***banner = b;
     }
 }
 
-fn lean_bar(lean: f64) -> String {
+/// `[----|----#----]`: `#` at `value ∈ [-1, 1]`, `|` at the optional mark (or the centre).
+fn bar(value: f64, mark: Option<f64>) -> String {
     const W: i32 = 10;
-    let pos = (lean * W as f64).round() as i32;
+    let pos = (value.clamp(-1.2, 1.2) * W as f64).round() as i32;
+    let mark = mark.map(|m| (m.clamp(-1.2, 1.2) * W as f64).round() as i32);
     let mut s = String::from("[");
     for i in -W..=W {
-        s.push(if i == 0 && pos != 0 {
-            '|'
-        } else if i == pos {
+        let mark_here = mark.map_or(i == 0, |m| m == i);
+        s.push(if i == pos {
             '#'
+        } else if mark_here {
+            '|'
         } else {
             '-'
         });

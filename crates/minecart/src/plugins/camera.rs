@@ -1,5 +1,6 @@
 //! Spring-arm chase camera (SPEC §10): rides the tube a few metres behind the cart, looks ahead
-//! along the track, widens its field of view with speed, and stays inside the greybox tube.
+//! along the track, widens its field of view with speed, stays inside the greybox tube, rolls
+//! with the cart at ≈ 30 % (damped) and shakes when lifted wheels land.
 
 use bevy::prelude::*;
 use glam::DVec3;
@@ -35,12 +36,23 @@ const LOOK_RATE: f32 = 9.0;
 const FOV_RATE: f32 = 3.0;
 /// Keep the camera this far from the tube wall and floor.
 const WALL_MARGIN: f64 = 0.45;
+/// Fraction of the cart's roll the camera follows (SPEC §10 ≈ 30 %), and its smoothing rate.
+pub const ROLL_FOLLOW: f32 = 0.3;
+const ROLL_RATE: f32 = 6.0;
+/// Shake: metres of amplitude per rad/s of landing impact, its cap, and the decay rate.
+const SHAKE_PER_OMEGA: f32 = 0.035;
+const SHAKE_MAX: f32 = 0.22;
+const SHAKE_DECAY: f32 = 7.0;
+const SHAKE_HZ: f32 = 23.0;
 
 #[derive(Component)]
 pub struct ChaseCamera {
     look_at: Vec3,
     fov_deg: f32,
-    initialised: bool,
+    roll: f32,
+    shake_amp: f32,
+    shake_phase: f32,
+    pub initialised: bool,
 }
 
 fn spawn_camera(mut commands: Commands) {
@@ -56,6 +68,9 @@ fn spawn_camera(mut commands: Commands) {
         ChaseCamera {
             look_at: Vec3::ZERO,
             fov_deg: FOV_BASE_DEG,
+            roll: 0.0,
+            shake_amp: 0.0,
+            shake_phase: 0.0,
             initialised: false,
         },
         DistanceFog {
@@ -78,16 +93,21 @@ fn level_up(tangent: DVec3) -> DVec3 {
 
 fn follow_cart(
     pose: Option<Res<CartPose>>,
-    sim: Res<CartSim>,
+    mut sim: ResMut<CartSim>,
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
     time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
     camera: Single<(&mut Transform, &mut Projection, &mut ChaseCamera)>,
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
     let dt = time.delta_secs();
     let v = sim.cur.v.abs();
+    for omega in sim.pending_landings.drain(..) {
+        cam.shake_amp = (cam.shake_amp + SHAKE_PER_OMEGA * omega as f32).min(SHAKE_MAX);
+    }
+    let (phi, _) = sim.visual_roll(fixed.overstep_fraction_f64());
 
     // Desired eye: on the tube axis line behind the cart, raised above the rails.
     let s_eye = pose.s - ARM_BACK;
@@ -105,16 +125,22 @@ fn follow_cart(
     let fov_target =
         FOV_BASE_DEG + (FOV_MAX_DEG - FOV_BASE_DEG) * ((v / FOV_SPEED).min(1.0) as f32);
 
+    let roll_target = ROLL_FOLLOW * phi as f32;
     if !cam.initialised {
         transform.translation = desired_eye_r;
         cam.look_at = desired_look_r;
         cam.fov_deg = fov_target;
+        cam.roll = roll_target;
+        cam.shake_amp = 0.0;
         cam.initialised = true;
     } else {
         let k = |rate: f32| 1.0 - (-rate * dt).exp();
         transform.translation = transform.translation.lerp(desired_eye_r, k(POS_RATE));
         cam.look_at = cam.look_at.lerp(desired_look_r, k(LOOK_RATE));
         cam.fov_deg += (fov_target - cam.fov_deg) * k(FOV_RATE);
+        cam.roll += (roll_target - cam.roll) * k(ROLL_RATE);
+        cam.shake_amp *= (-SHAKE_DECAY * dt).exp();
+        cam.shake_phase += SHAKE_HZ * dt;
     }
 
     // Clamp inside the tube around the eye's track frame.
@@ -136,6 +162,14 @@ fn follow_cart(
     transform.translation = axis + rel + t * along;
 
     transform.look_at(cam.look_at, Vec3::Y);
+    // Roll with the cart (clockwise from behind = negative about the local forward axis).
+    transform.rotate_local_z(-cam.roll);
+    if cam.shake_amp > 1e-4 {
+        let p = cam.shake_phase * std::f32::consts::TAU;
+        let jolt = Vec3::new((p).sin() * 0.6, (p * 1.37 + 1.0).sin(), 0.0) * cam.shake_amp;
+        let local = transform.rotation * jolt;
+        transform.translation += local;
+    }
     if let Projection::Perspective(p) = &mut *projection {
         p.fov = cam.fov_deg.to_radians();
     }

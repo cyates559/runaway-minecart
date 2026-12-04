@@ -83,7 +83,11 @@ The cart's cross-section is a rigid body that pivots on whichever rail it is res
   `φ̈ = ( cross2(c(φ), (f_r, f_u)) − c_roll φ̇ + τ_assist ) / (r_g² + |c|²)`.
   `τ_assist = −k_assist · (φ − φ_balance)` is an optional balance assist (default off) for the case where the raw inverted pendulum is too twitchy. `M_unbalanced = 0` on two wheels.
 - Two-wheeling is an **unstable balance**, like holding a wheelie: the player holds it by modulating `y` around the point where the center of mass sits over the pivot along the effective-gravity direction. **Balance condition** (`c(φ) ∥ −(f_r, f_u)`), written for the right rail as pivot (mirror for the left): on a straight `y_bal(φ) = b − h·tan φ`. The lean that *starts* the lift (`y > b`) is therefore more than the lean that *holds* it, a steeper angle is held with less lean, and every angle up to `φ_fail` is holdable (at 45°, `y_bal ≈ b − h ≈ −0.1 m`). In a curve let `θ = atan(|f_r| / |f_u|)` be the tilt of the effective gravity. Lifting the **inner** wheels (pivot on the outer rail, the natural tip direction) needs `y_bal = b − h·tan(φ + θ)`: less lean, and the largest holdable angle is `atan((b + y_max)/h) − θ` (≈ 62° − θ). Lifting the **outer** wheels (pivot on the inner rail) needs `y_bal = b − h·tan(φ − θ)`: an inward lean that grows with `θ`; the lift cannot even be started once `b + h·tan θ > y_max` (θ ≳ 15°). The planner uses `y_bal` to decide which two-wheel poses a hazard may demand (7.2). Tune `r_g`, `c_roll`, `k_w`/`c_w` and `k_assist` until this is holdable and fun. That is R2's whole job (see §18).
-- **Roll mode (decision tabled by the user, 2026-12-03).** Whether two-wheeling should be this raw balance, an assisted balance, or **kinematic roll** (lean drives `φ` directly through a smoothed mapping, with the physics only deciding tip-over and gap/obstacle outcomes) is **not decided**. R2 builds all three as a live `RollMode` toggle so the user can compare them in play against the game's actual difficulty. The user may keep **two** of them as an easy/hard setting (user: *"it's possible I'll want both modes"*). Everything else in this section (the pivot/rail constraints, one-sided gaps, tip-over at `φ_fail`, the balance formulas the planner uses) holds in every mode; in kinematic mode the planner's holdability tests become trivially true and the hazard poses are limited by `φ_fail` and the lean mapping instead.
+- **Roll mode (decision tabled by the user, 2026-12-03).** Whether two-wheeling should be this raw balance, an assisted balance, or **kinematic roll** (lean drives `φ` directly through a smoothed mapping, with the physics only deciding tip-over and gap/obstacle outcomes) is **not decided**. R2 built all three as a live `RollMode` toggle so the user can compare them in play against the game's actual difficulty. The user may keep **two** of them as an easy/hard setting (user: *"it's possible I'll want both modes"*). Everything else in this section (the pivot/rail constraints, one-sided gaps, tip-over at `φ_fail`, the balance formulas the planner uses) holds in every mode; in kinematic mode the planner's holdability tests become trivially true and the hazard poses are limited by `φ_fail` and the lean mapping instead. As built in R2 (`minecart_sim`):
+  - `Physical`: the equations above with `τ_assist = 0`.
+  - `Assisted`: `τ_assist = −k_assist·(φ − φ_balance)` where `φ_balance` is the angle at which the centre of mass sits over the pivot for the *current* `y` (clamped to the pivot's side, so a lean past `b` still lifts). With `k_assist` below the pendulum's own stiffness (≈ `g·h` ≈ 5.4 at small angles with the §16 values) it only slows the fall-over; above it the pose becomes stable. Default 5.
+  - `Kinematic`: `φ_target = kin_phi_max · (|x_eff| − kin_deadband) / (y_max − kin_deadband)` on the side of `x_eff` (zero inside the deadband), followed with a first-order lag `kin_rate`. On a straight `x_eff = y`, so this is "lean drives `φ`"; in a curve `x_eff` carries the effective-gravity tilt, so the roll still grows with speed and the cart still tips (at `φ_target > φ_fail`, i.e. `|x_eff| > b_kin_fail ≈ 0.675 m`) in a curve taken too fast, just ≈ 10° later than the physical cart. Wheels that have dropped into a gap (`φ` on the wrong side of the pivot) always follow the physical equations, so one-sided gaps keep their outcomes. Defaults: 30°, 0.15 m, 8 /s.
+- **Torque sign.** `φ > 0` lifts the left wheels, which is a *clockwise* rotation seen from behind (+x right, +y up), the opposite of the usual rotation matrix. In code the two-wheel torque is `c_y·f_r − c_x·f_u` (the negative of the `cross2` written above) so that `y > b` on a straight gives `φ̇ > 0`; `minecart_sim` has a test for exactly that.
 - **Rails are one-sided constraints.** Each rail stops that side from dropping below the rail plane. When `φ` crosses 0 and the rail on the descending side is present, that side lands with low restitution `e_land` (this triggers a clatter SFX and camera shake) and the state returns to `pivot = Both`. If that rail is **missing** (one-sided gap, 7.2) the cart keeps rotating about the other rail and the wheels drop into the gap. When the rail resumes, the wheels **catch** it if they are less than `rail_catch` (≈ flange height) below the rail top; otherwise they hit the rail end and the cart derails.
 - **Tip-over:** fails when `|φ| > φ_fail` (≈ 45°, tunable). Past the balance point gravity carries the cart over, so this fail emerges naturally.
 
@@ -136,7 +140,7 @@ Tracks are generated by **integrating rate functions** (yaw rate, pitch rate, ba
 
 The planner chains pieces. Each piece sets rate functions with clothoid-style easing at both ends, so curvature is continuous:
 
-- **Straight**, **Arc** (radius, angle), **S-bend**, **Helix** (descending spiral), **Drop** (steep pitch-down), **Crest** (pitch up then down, airtime bait), **Banked sweeper**, **Adverse-bank curve** (bank against the turn, forcing a lean).
+- **Straight**, **Arc** (radius, angle), **S-bend**, **Helix** (descending spiral), **Drop** (steep pitch-down; a negative drop angle is a hump / climb), **Crest** (pitch up then down, airtime bait), **Banked sweeper** (banked into the turn, with a longer bank ease than the curvature ease), **Adverse-bank curve** (bank against the turn, forcing a lean).
 
 Parameter ranges come from the current **biome** and **difficulty**.
 
@@ -429,10 +433,11 @@ Everything is per unit mass (`m = 1`).
 | Center-of-mass height `h` | 0.55 m |
 | Roll radius of gyration `r_g` | 0.6 m |
 | Roll damping `c_roll` | 1.5 |
-| Balance assist `k_assist` | 0 (off) |
+| Balance assist `k_assist` | 5 in `Assisted` mode, ignored in `Physical` (R2) |
+| Kinematic roll `kin_phi_max` / `kin_deadband` / `kin_rate` | 30° / 0.15 m / 8 /s (R2) |
 | Max weight shift `y_max` | 0.6 m (must exceed `b`) |
 | Weight spring `k_w` / damping `c_w` | 40 / 9 |
-| Keyboard lean ramp `lean_ramp_rate` | 3 /s |
+| Keyboard lean ramp `lean_ramp_rate` | 3 /s (live from R2) |
 | Fail roll angle `φ_fail` | 45° |
 | Landing restitution `e_land` | 0.1 |
 | Rail catch depth `rail_catch` | 0.05 m |

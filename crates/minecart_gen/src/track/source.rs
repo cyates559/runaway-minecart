@@ -1,4 +1,4 @@
-//! R1 track source: a hard-coded repeating piece list, no seed, no planner (SPEC §18 R1).
+//! R1/R2 track source: a hard-coded repeating piece list, no seed, no planner (SPEC §18 R1, R2).
 //! R3 replaces this with the seeded planner; the extend-ahead / drop-behind shape stays.
 
 use glam::DVec3;
@@ -72,6 +72,77 @@ impl RepeatingSource {
             },
         ];
         Self::new(pieces, TurtleState::new(DVec3::ZERO, 0.0, START_PITCH))
+    }
+
+    /// The R2 demo loop (SPEC §18 R2): a long straight for two-wheeling, an S-bend, a drop into
+    /// an under-banked fast curve (tips without an inward lean), a climb to slow down into an
+    /// over-banked slow curve (tips inward without an outward lean), an adverse-bank curve, and
+    /// a banked sweeper home. Arrival speeds are checked by `minecart_sim`'s demo audit test.
+    pub fn r2_demo() -> Self {
+        Self::new(
+            Self::r2_demo_pieces(),
+            TurtleState::new(DVec3::ZERO, 0.0, START_PITCH),
+        )
+    }
+
+    pub fn r2_demo_pieces() -> Vec<Piece> {
+        let deg = f64::to_radians;
+        vec![
+            // 0: two-wheeling straight (terminal speed ≈ 12.6 m/s on the −3° descent).
+            Piece::Straight { len: 180.0 },
+            // 1: gentle S-bend, just to show the frame swinging both ways.
+            Piece::SBend {
+                radius: 55.0,
+                angle: deg(35.0),
+                straight_len: 16.0,
+            },
+            // 2: drop → ≈ 22 m/s.
+            Piece::Drop {
+                drop_angle: deg(20.0),
+                ramp_len: 20.0,
+                hold_len: 45.0,
+            },
+            Piece::Straight { len: 25.0 },
+            // 4: under-banked fast curve: θ ≈ 50° at 22 m/s. Tips without a lean (limit ≈ 39°),
+            // survives with an inward lean (limit ≈ 62°).
+            Piece::Arc {
+                radius: 45.0,
+                angle: deg(-90.0),
+                bank_in: 0.0,
+            },
+            Piece::Straight { len: 30.0 },
+            // 6: climb (a negative drop) to bleed speed down to ≈ 12 m/s.
+            Piece::Drop {
+                drop_angle: deg(-8.0),
+                ramp_len: 18.0,
+                hold_len: 35.0,
+            },
+            Piece::Straight { len: 20.0 },
+            // 8: over-banked slow curve: 60° of bank at ≈ 12 m/s gives θ ≈ −46°: tips inward
+            // without an outward lean (limit ≈ 39°), survives with one (limit ≈ 62°, which
+            // also leaves room for a player who brakes: at 5 m/s θ ≈ −58°).
+            Piece::BankedSweeper {
+                radius: 60.0,
+                angle: deg(80.0),
+                bank: deg(60.0),
+                bank_ease: 14.0,
+            },
+            Piece::Straight { len: 40.0 },
+            // 10: adverse bank: 20° against the turn at ≈ 13 m/s → θ ≈ 43°; brake or lean in.
+            Piece::AdverseBank {
+                radius: 40.0,
+                angle: deg(-75.0),
+                bank_out: deg(20.0),
+            },
+            Piece::Straight { len: 30.0 },
+            // 12: banked sweeper home: properly banked, four wheels, comfortable.
+            Piece::BankedSweeper {
+                radius: 60.0,
+                angle: deg(110.0),
+                bank: deg(28.0),
+                bank_ease: 12.0,
+            },
+        ]
     }
 
     /// Arc length at which the next generated segment will start.
@@ -153,10 +224,38 @@ mod tests {
     }
 
     #[test]
-    fn demo_loop_never_comes_close_to_itself() {
+    fn r2_demo_loop_is_continuous_and_descends() {
+        let mut src = RepeatingSource::r2_demo();
+        let mut track = Track::new();
+        src.extend_to(&mut track, 3000.0);
+        let segs: Vec<_> = track.segments().collect();
+        assert!(segs.len() > 13);
+        for w in segs.windows(2) {
+            let a = w[0].samples.last().unwrap().frame;
+            let b = w[1].samples[0].frame;
+            assert!(a.pos.abs_diff_eq(b.pos, 1e-9));
+            assert!(a.tangent.abs_diff_eq(b.tangent, 1e-9));
+            assert!(
+                a.up.abs_diff_eq(b.up, 1e-9),
+                "bank returns to zero at every join"
+            );
+            assert!(a.curvature.abs_diff_eq(b.curvature, 1e-9));
+        }
+        let y_start = track.eval(0.0).unwrap().pos.y;
+        let y_end = track.eval(3000.0).unwrap().pos.y;
+        assert!(y_end < y_start - 100.0);
+    }
+
+    #[test]
+    fn demo_loops_never_come_close_to_themselves() {
+        for src in [RepeatingSource::r1_demo(), RepeatingSource::r2_demo()] {
+            demo_loop_never_comes_close_to_itself(src);
+        }
+    }
+
+    fn demo_loop_never_comes_close_to_itself(mut src: RepeatingSource) {
         // The tube is 3.5 m; require every pair of samples further than 60 m apart along the
         // track to be more than 8 m apart in space.
-        let mut src = RepeatingSource::r1_demo();
         let mut track = Track::new();
         src.extend_to(&mut track, 2500.0);
         let samples: Vec<_> = track

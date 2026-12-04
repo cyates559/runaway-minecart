@@ -226,3 +226,19 @@ No user questions were asked; every item had an obvious default. The user can ve
 - **Camera feel approved** as built (6.5 m back, 2.4 m up, lookahead 6 + 0.6·v, FOV 62°→84°).
 - **Brake `μ_brake` 0.35 → 0.45.** User: *"a tad more aggressive... close enough for now."* §16 updated.
 - Two ideas parked for later (OPEN_QUESTIONS "Parked by impl-r1"): **stray-cart obstacle** and **game / map modes** including an attention-span mode (peaceful stretches, then a burst of obstacles).
+
+## 2026-12-03: Round 2 defaults (`impl-r2`)
+
+No user questions were asked before the build; every item had an obvious default. The user can veto any of them at the R2 check-in. Details in `notes/rounds/R2.md`.
+
+- **Torque sign (parked by review-3) resolved:** `φ > 0` (left wheels up) is a clockwise rotation seen from behind, so the two-wheel torque in code is `c_y·f_r − c_x·f_u`, the negative of the spec's `cross2`. Verified by the straight-line test (`y > b` → `φ̇ > 0`, then tip-over at `φ_fail`). SPEC §4.3 now says so.
+- **`Assisted` = the raw pendulum plus `τ_assist = −k_assist·(φ − φ_balance)`** with `φ_balance` computed from the *current* lean and clamped to the pivot's side (so a full lean still lifts the wheels instead of chattering at the threshold). `k_assist = 5`: below the pendulum's own stiffness (≈ 5.4), so it slows the fall-over without making the pose stable. The slider goes to 20 for a fully stable variant.
+- **`Kinematic` is defined on `x_eff`, not on `u`.** `φ_target` is proportional to how far the effective-gravity line falls outside a deadband (0.15 m), reaching 30° at `y_max`, smoothed at 8 /s. On a straight that is exactly "lean drives φ"; in a curve the tilt is included so leaning *inward* still keeps four wheels down (a pure `u → φ` mapping would have lifted the outer wheels when leaning into a curve, the one pose that is unholdable). Tip-over still happens in curves taken too fast, ≈ 10° later than the physical cart. Wheels in a gap always follow the physics.
+- **Landing restitution:** a landing whose bounce `e_land·ω` is below 0.15 rad/s settles straight to four wheels; a harder one bounces once on the pivot. Kinematic landings always settle.
+- **Rails are a per-step input (`Rails {left, right}`)**, always both present in R2; the §14 gap tests already run against it so R6 only has to supply the data.
+- **Demo loop** (`RepeatingSource::r2_demo`): 180 m straight, S-bend, 20° drop, under-banked arc R 45 (arrival ≈ 21 m/s, tilt ≈ 50°), a climb (a `Drop` with a negative angle) to ≈ 12 m/s, over-banked sweeper R 60 bank 60° (tilt ≈ −46°), adverse bank R 40 bank 20° (tilt ≈ 43° at ≈ 12 m/s), banked sweeper home. The bank on the over-banked curve was lowered from 65° to 60° so a player who brakes into it to 5 m/s (tilt −58°) can still hold it with a full outward lean (limit 62°).
+- **Tuning panel is hand-written egui**, not bevy-inspector-egui: the tunables live in the Bevy-free sim crate and cannot derive `Reflect`. F2 toggles it; Tab / gamepad Select cycles the roll mode; F3 gizmos.
+- **Restart (R / Enter / A) works only while DERAILED** (plus a button on the panel), so a stray key cannot end a run. `--restart-after` scripts it for soak tests.
+- **Camera roll follows φ at 30 % (6 /s smoothing); shake 0.035 m per rad/s of landing impact, capped 0.22 m, decaying at 7 /s.** Tub sway 6° at full weight shift.
+- **HUD uses ASCII** (`deg`, `m/s2`): Bevy's default font has no Greek or degree glyphs.
+- Wrote `notes/TESTING.md` (the testing strategy the user asked about mid-round) and `balance_controller` in the sim crate for tests and the R6 bot.

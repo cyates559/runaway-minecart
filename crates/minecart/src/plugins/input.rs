@@ -12,6 +12,7 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(InputManagerPlugin::<Action>::default())
             .init_resource::<PlayerInput>()
+            .init_resource::<InputTuning>()
             .add_systems(Startup, spawn_input_map)
             .add_systems(Update, toggle_pause)
             .add_systems(FixedUpdate, sample_input.in_set(InputSet));
@@ -33,13 +34,30 @@ pub enum Action {
     /// Analog on the right trigger, digital on keys.
     Brake,
     Pause,
+    /// R / Enter / A: restart after DERAILED (R4 moves this to the score card).
     Restart,
+    /// Tab / Select: cycle `RollMode` (SPEC R2 hotkey).
+    CycleRollMode,
 }
 
 /// Keyboard lean ramp rate `lean_ramp_rate`, per second (SPEC §16).
 pub const LEAN_RAMP_RATE: f64 = 3.0;
 /// Below this stick deflection the keyboard ramp drives the lean.
 const STICK_DEADZONE: f32 = 0.08;
+
+/// Live-tunable input constants (tuning panel).
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct InputTuning {
+    pub lean_ramp_rate: f64,
+}
+
+impl Default for InputTuning {
+    fn default() -> Self {
+        Self {
+            lean_ramp_rate: LEAN_RAMP_RATE,
+        }
+    }
+}
 
 /// Player input as the sim sees it, plus HUD facts.
 #[derive(Resource, Debug, Clone, Copy, Default)]
@@ -66,7 +84,9 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::Pause, GamepadButton::Start)
         .with(Action::Restart, KeyCode::KeyR)
         .with(Action::Restart, KeyCode::Enter)
-        .with(Action::Restart, GamepadButton::South);
+        .with(Action::Restart, GamepadButton::South)
+        .with(Action::CycleRollMode, KeyCode::Tab)
+        .with(Action::CycleRollMode, GamepadButton::Select);
     map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
     commands.spawn((
         Name::new("Player input"),
@@ -81,6 +101,7 @@ fn sample_input(
     actions: Single<&ActionState<Action>>,
     gamepads: Query<&Gamepad>,
     time: Res<Time<Fixed>>,
+    tuning: Res<InputTuning>,
     mut input: ResMut<PlayerInput>,
 ) {
     let dt = time.delta_secs_f64();
@@ -95,7 +116,7 @@ fn sample_input(
     } else {
         let target = keys as f64;
         let cur = input.cart.lean;
-        let step = LEAN_RAMP_RATE * dt;
+        let step = tuning.lean_ramp_rate * dt;
         if (target - cur).abs() <= step {
             target
         } else {

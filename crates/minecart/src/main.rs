@@ -17,6 +17,12 @@ pub struct RunSeed(pub u64);
 /// --shot-at <s,s,...>   take screenshots at these run times, seconds
 /// --exit-at <s>         quit at this run time, seconds
 /// --autobrake <a>-<b>   hold the brake fully between a and b seconds
+/// --autolean <a>-<b>:<u>  hold lean u between a and b seconds (repeatable)
+/// --bot                 the four-wheel bot leans so the effective gravity stays between the rails
+/// --roll-mode <physical|assisted|kinematic>
+/// --restart-after <s>   restart automatically this many seconds after a derail
+/// --gizmos              start with the debug gizmos on
+/// --panel               start with the tuning panel open
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -25,6 +31,12 @@ pub struct CliOptions {
     pub shot_at: Vec<f64>,
     pub exit_at: Option<f64>,
     pub autobrake: Option<(f64, f64)>,
+    pub autolean: Vec<(f64, f64, f64)>,
+    pub bot: bool,
+    pub roll_mode: Option<minecart_sim::RollMode>,
+    pub restart_after: Option<f64>,
+    pub gizmos: bool,
+    pub panel: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -60,6 +72,33 @@ fn parse_cli() -> CliOptions {
             if let (Some(a), Some(b)) = (parts.next(), parts.next()) {
                 opts.autobrake = Some((a, b));
             }
+        } else if let Some(v) = value(&mut i, "--autolean") {
+            // "a-b:u"
+            if let Some((span, u)) = v.split_once(':') {
+                let mut parts = span.split('-').filter_map(|x| x.trim().parse::<f64>().ok());
+                if let (Some(a), Some(b), Ok(u)) = (parts.next(), parts.next(), u.trim().parse()) {
+                    opts.autolean.push((a, b, u));
+                }
+            }
+        } else if let Some(v) = value(&mut i, "--restart-after") {
+            opts.restart_after = v.parse().ok();
+        } else if args[i] == "--bot" {
+            opts.bot = true;
+        } else if args[i] == "--gizmos" {
+            opts.gizmos = true;
+        } else if args[i] == "--panel" {
+            opts.panel = true;
+        } else if let Some(v) = value(&mut i, "--roll-mode") {
+            use minecart_sim::RollMode;
+            opts.roll_mode = match v.to_lowercase().as_str() {
+                "physical" => Some(RollMode::Physical),
+                "assisted" => Some(RollMode::Assisted),
+                "kinematic" => Some(RollMode::Kinematic),
+                _ => {
+                    eprintln!("unknown roll mode: {v}");
+                    None
+                }
+            };
         } else {
             eprintln!("unknown argument: {}", args[i]);
         }

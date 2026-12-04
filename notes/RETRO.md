@@ -16,9 +16,13 @@ Asked for by the user. Keep this short and append to it at later checkpoints (en
 - **Reviewers optimised for a goal the user did not hold.** Much of the planner-determinism work (sub-step timing, step-phase tests) was justified by ghosts and bit-exact replays. Nobody asked whether the user cared about bit-exactness. A single question at pass 2 ("how deterministic does this need to be?") would have saved work.
 - **The spec grew denser with every pass.** Long parenthetical derivations now live inside normative text (§5.3, §5.4, §7.2). Correct, but harder for an impl pane to scan.
 
+## The root cause (user, 2026-12-03)
+
+The user's intent was always **human contact before every new pane**. The planning pane wrote PROCESS.md with automatic spawning instead, and five panes followed it to the letter. User: *"I meant for each pane to have human contact before starting a new pane... so this kind of ran away from me a bit."* Fixed as **rule zero** in PROCESS.md. Lesson for the planning pane of any future project: have the user read the process doc before the first spawn.
+
 ## Changes to try in Phase B
 
-1. **Check in with the user at every round boundary with a short recap of defaults chosen**, not only "please test". PROCESS already requires user approval per round, which gives the cadence for free.
+1. **A human go-ahead before every spawn** (now PROCESS rule zero), with a short recap of the defaults chosen and the questions that piled up.
 2. **Batch non-blocking spec questions and ask them in bulk** at the round boundary (via `AskUserQuestion`, grill-style) instead of parking everything indefinitely in OPEN_QUESTIONS.
 3. **Ask "do you care about X?" before engineering for X.** If a rule exists only to serve a feature, name the feature in the spec so it can be cut with the feature.
 4. **If a future spec review loop is needed, cap it at 2–3 passes** and make the exit criterion "the last pass changed nothing an impl pane would build differently *in the next three rounds*", not "the spec is clean".

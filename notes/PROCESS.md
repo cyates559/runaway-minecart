@@ -1,8 +1,14 @@
 # Process: Fable pane relay
 
-This project is built by a chain of short-lived Claude panes (model `claude-fable-5-1`, auto permission mode) inside **herdr**. Each pane does one job, writes everything worth keeping into the repo, starts its successor, and closes itself. **Assume nothing survives except files in this repo.**
+This project is built by a chain of short-lived Claude panes (model `claude-fable-5-1`, auto permission mode) inside **herdr**. Each pane does one job, writes everything worth keeping into the repo, and, **once the user says so**, starts its successor and closes itself. **Assume nothing survives except files in this repo.**
 
 The user (Carsen) answers questions and play-tests. Ask them questions with `AskUserQuestion`, grill-style: give concrete options and put a recommended option first.
+
+## Rule zero: a human is in the loop at every pane boundary
+
+**No pane spawns another pane until the user has explicitly said to.** Before handing off, every pane posts a short check-in to the user: what it did, which defaults it chose on their behalf, which parked questions have piled up, and what the next pane would do. Then it waits. The user may answer questions, change decisions, redirect the next pane, or stop the relay. Only after they say "go" does the pane commit, push and run `spawn-next.sh`.
+
+This rule was added on 2026-12-03 after Phase A ran five review passes back to back with no human contact (see `notes/RETRO.md`). The user: *"I meant for each pane to have human contact before starting a new pane... so this kind of ran away from me a bit."* The one exception is a continuation pane for the *same* job when a pane runs out of context mid-task (see Handoff rules); even then, tell the user first if they are around.
 
 ## Files
 
@@ -35,25 +41,26 @@ Agent names: `review-1`, `review-2`, …
    - **Non-blocking:** park it in `OPEN_QUESTIONS.md`. Nitpicks never trigger another pass.
 4. Update `SPEC.md`, `DECISIONS.md`, `OPEN_QUESTIONS.md`, and add your entry to the log in `STATUS.md`.
 5. Commit and push (see Git below).
-6. Hand off:
-   - The pass found **any blocking issue** (questions asked or substantive spec edits): spawn `review-<N+1>`. Your own edits must be checked by a fresh reviewer.
-   - The pass was **clean** (nothing that would change what gets built): set STATUS to Phase B, round 1, and spawn `impl-r1`.
-   - **Cap:** if this is pass 5 and it is still not clean, ask the user whether to keep reviewing or start implementing.
+6. Check in with the user (rule zero): summarise the findings and the defaults you chose, recommend either another pass or starting Phase B, and **wait**.
+7. Hand off as the user directs:
+   - Another pass: spawn `review-<N+1>`. Your own edits are then checked by a fresh reviewer.
+   - Start building: set STATUS to Phase B, round 1, and spawn `impl-r1`.
+   - Recommend starting Phase B as soon as a pass changes nothing that the next three rounds would build differently; a spec this size is never "clean".
 
 ## Phase B: Implementation rounds (one pane per round)
 
 Agent names: `impl-r1`, `impl-r2`, …
 
 1. Read `CLAUDE.md`, all of `notes/`, `SPEC.md`, and the previous round's notes.
-2. **Scoped review:** check only this round's section and whatever it depends on. If something blocking is unclear, ask the user, then update SPEC/DECISIONS. Do not re-run a full spec review.
+2. **Scoped review:** check only this round's section and whatever it depends on. If something blocking is unclear, ask the user, then update SPEC/DECISIONS. Do not re-run a full spec review. Rules that exist only to serve a feature should name that feature, so they can be cut with it.
 3. Implement the round.
    - Keep `cargo build`, `cargo clippy`, and `cargo test` clean.
    - Launch the game yourself briefly to make sure it starts.
 4. Write `notes/rounds/R<N>.md`: what was built, how to run it, the test checklist, tuning values, and known issues. Commit and push.
-5. Tell the user the round is ready to test, and include the checklist.
+5. Tell the user the round is ready to test, and include the checklist **plus a short list of the defaults you chose on their behalf and any parked questions worth asking now** (ask them in bulk, grill-style).
    - Iterate on their feedback **in this same pane** until they **explicitly approve** the round.
    - Log any feedback that affects future rounds in SPEC/DECISIONS.
-6. Once the user approves:
+6. Once the user approves the round **and says to start the next one** (rule zero):
    - Finish `R<N>.md`, update `STATUS.md`, commit `Round N: <summary>`, push.
    - Spawn `impl-r<N+1>`. After the final round, spawn nothing and tell the user the spec is complete.
 
@@ -64,7 +71,7 @@ Agent names: `impl-r1`, `impl-r2`, …
 - **Running low on context mid-job:**
   1. Write a handoff section in STATUS.md (what's done, what's next, gotchas).
   2. Commit.
-  3. Spawn a continuation pane named `<your-name>-b` (then `-c`, …) for the same job.
+  3. Tell the user, then spawn a continuation pane named `<your-name>-b` (then `-c`, …) for the same job. This is the only spawn that does not wait for a "go"; it continues a job the user already approved.
 - Usage:
   ```
   notes/spawn-next.sh <agent-name> "<one-line kickoff>"

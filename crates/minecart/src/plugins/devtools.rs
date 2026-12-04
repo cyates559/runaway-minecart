@@ -3,6 +3,8 @@
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
+use bevy::window::WindowOccluded;
+use std::time::Instant;
 
 use super::input::PlayerInput;
 use crate::CliOptions;
@@ -12,7 +14,19 @@ pub struct DevToolsPlugin;
 impl Plugin for DevToolsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ShotState>()
-            .add_systems(Update, (hotkey_screenshot, scripted_run, log_hitches))
+            .init_resource::<SimTiming>()
+            .init_resource::<FrameStats>()
+            .add_systems(
+                Update,
+                (hotkey_screenshot, scripted_run, log_hitches, log_occlusion),
+            )
+            .add_systems(
+                RunFixedMainLoop,
+                (
+                    sim_timing_start.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                    sim_timing_end.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+                ),
+            )
             .add_systems(
                 FixedUpdate,
                 autobrake
@@ -76,17 +90,92 @@ fn scripted_run(
     }
 }
 
-/// Logs any frame longer than 100 ms of real time, so hitches show up in the terminal with the
-/// run time and cart position (SPEC R1: "runs for 5 minutes with no hitch").
-fn log_hitches(real: Res<Time<Real>>, virt: Res<Time>, sim: Res<super::cart::CartSim>) {
+/// Wall-clock time spent in the fixed-step loop (track maintenance + sim) this frame.
+#[derive(Resource, Default)]
+pub struct SimTiming {
+    start: Option<Instant>,
+    pub last_ms: f64,
+}
+
+fn sim_timing_start(mut t: ResMut<SimTiming>) {
+    t.start = Some(Instant::now());
+}
+
+fn sim_timing_end(mut t: ResMut<SimTiming>) {
+    if let Some(s) = t.start.take() {
+        t.last_ms = s.elapsed().as_secs_f64() * 1000.0;
+    }
+}
+
+/// Occlusion state and frame statistics, so hitches can be told apart from macOS stalling a
+/// hidden window (an occluded window gets ~1 s and later ~11 s frames from the OS; nothing the
+/// game does).
+#[derive(Resource, Default)]
+pub struct FrameStats {
+    occluded: bool,
+    frames_visible: u32,
+    worst_visible_ms: f64,
+    worst_visible_at: f64,
+    hitches_visible: u32,
+    next_summary_at: f64,
+}
+
+fn log_occlusion(mut events: MessageReader<WindowOccluded>, mut stats: ResMut<FrameStats>) {
+    for e in events.read() {
+        info!("window occluded: {}", e.occluded);
+        stats.occluded = e.occluded;
+    }
+}
+
+/// Logs any visible frame longer than 100 ms (SPEC R1: "runs for 5 minutes with no hitch") and a
+/// one-line summary every 60 s. Frames while occluded are reported separately and not counted.
+fn log_hitches(
+    real: Res<Time<Real>>,
+    virt: Res<Time>,
+    sim: Res<super::cart::CartSim>,
+    timing: Res<SimTiming>,
+    mut stats: ResMut<FrameStats>,
+) {
     let dt = real.delta_secs_f64();
-    if dt > 0.1 && virt.elapsed_secs_f64() > 1.0 {
-        warn!(
-            "frame hitch: {:.0} ms at t = {:.1} s, s = {:.0} m",
-            dt * 1000.0,
-            virt.elapsed_secs_f64(),
-            sim.cur.s
-        );
+    let t = virt.elapsed_secs_f64();
+    if t < 1.0 {
+        return;
+    }
+    if stats.occluded {
+        if dt > 0.5 {
+            info!(
+                "occluded-window stall: {:.0} ms at t = {t:.1} s (not a game hitch)",
+                dt * 1000.0
+            );
+        }
+    } else {
+        stats.frames_visible += 1;
+        if dt * 1000.0 > stats.worst_visible_ms {
+            stats.worst_visible_ms = dt * 1000.0;
+            stats.worst_visible_at = t;
+        }
+        if dt > 0.1 {
+            stats.hitches_visible += 1;
+            warn!(
+                "frame hitch: {:.0} ms (fixed loop {:.1} ms) at t = {t:.1} s, s = {:.0} m",
+                dt * 1000.0,
+                timing.last_ms,
+                sim.cur.s
+            );
+        }
+    }
+    if t >= stats.next_summary_at {
+        stats.next_summary_at = t + 60.0;
+        if stats.frames_visible > 0 {
+            info!(
+                "frame summary at t = {t:.0} s: {} visible frames, {} hitches > 100 ms, worst {:.0} ms at t = {:.1} s, s = {:.0} m",
+                stats.frames_visible,
+                stats.hitches_visible,
+                stats.worst_visible_ms,
+                stats.worst_visible_at,
+                sim.cur.s
+            );
+        }
     }
 }
 

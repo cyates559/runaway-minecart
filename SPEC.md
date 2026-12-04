@@ -488,6 +488,8 @@ Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. The us
 - **Daily seed**, **music**, **mobile/touch**.
 - Whether the **balance indicator** HUD ships on by default, or whether the cart's visible roll is enough.
 - **Ghost replay** of the best run per seed. Dropped from v1 by the user on 2026-11-27 ("it's complicating things"). If it ever returns, record transforms at 30 Hz and play them back rather than re-simulating, so it survives physics tuning.
+- **Stray-cart obstacle** (user idea, 2026-12-03): a stray cart crosses the player's track ahead (or merges in and leaves again via a dead end) and must be braked for; afterwards it leaves view or crashes itself. See `notes/OPEN_QUESTIONS.md` (impl-r1). Candidate for the R7 obstacle catalog; the merge variant depends on R12 phantom tracks.
+- **Game modes / map modes** (user idea, 2026-12-03): selectable pacing profiles. One the user definitely wants is an **attention-span mode**: long peaceful stretches that lull the player, then a sudden round of obstacles. Fits as a pacing profile over §7.3/§7.5 (lull length, burst density), picked from the menu in R14; the fairness rule (§7.1) still applies to every burst. See `notes/OPEN_QUESTIONS.md` (impl-r1).
 
 ---
 

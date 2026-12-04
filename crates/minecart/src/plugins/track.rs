@@ -107,7 +107,16 @@ fn maintain_track(
     let added = source.extend_to(track, s_cart + AHEAD);
     for id in added {
         let seg = track.segments().find(|s| s.id == id).expect("just added");
+        let t0 = std::time::Instant::now();
         let entity = spawn_segment(seg, &offset, &mats, &mut meshes, &mut commands);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if ms > 10.0 {
+            warn!(
+                "segment {} ({:.0} m) took {ms:.1} ms to build",
+                id.0,
+                seg.len()
+            );
+        }
         spawned.insert(id, entity);
     }
     for id in track.drop_before(s_cart - KEEP_BEHIND) {

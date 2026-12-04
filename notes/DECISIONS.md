@@ -199,3 +199,10 @@ The user read the recap of passes 1–5 and decided:
 ## 2026-12-03: Process correction (user, via `review-5`)
 
 - **Every pane must get the user's explicit go-ahead before spawning the next pane.** User: *"I meant for each pane to have human contact before starting a new pane... so this kind of ran away from me a bit."* The planning pane's PROCESS.md had automatic spawning; that was a transcription error of the user's intent, not a decision. PROCESS.md now has this as rule zero, Phase A step 6–7 and Phase B step 5–6 were rewritten, and `notes/RETRO.md` records the root cause. The only exception is a same-job continuation pane when context runs out.
+
+## 2026-12-03: Creative-feel review with the user (via `review-5`)
+
+The user read a summary of the feel-affecting decisions from passes 1–5 and:
+
+- **Tabled the two-wheel balance model.** User: *"maybe for two wheel balancing we can table that decision... I'll want to try the game to get a feel for which actually feels right with the difficulty of the game. it's possible I'll want both modes (easy vs hard)."* R2 now builds three `RollMode`s behind a live toggle: `Physical` (raw inverted pendulum), `Assisted` (`k_assist > 0`) and `Kinematic` (lean drives `φ` directly, rail constraints and tip-over still physical). The user decides after playing R2, possibly keeping two as an easy/hard setting. §4.3, §16 note and R2 updated. The planner's holdability tests (§7.2) are written against the physical model and are trivially satisfied in kinematic mode.
+- **Approved everything else** in the feel summary: hazard poses around 25°, the four fairness rules, trap tells from the frog, 60 m stubs, stop-for-3 s runaway, crashes in R4, fog as a gameplay constraint, furthest-point scoring, greybox tube for R1–R7. User: *"I like everything else so far."*

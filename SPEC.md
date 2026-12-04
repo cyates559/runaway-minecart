@@ -83,6 +83,7 @@ The cart's cross-section is a rigid body that pivots on whichever rail it is res
   `φ̈ = ( cross2(c(φ), (f_r, f_u)) − c_roll φ̇ + τ_assist ) / (r_g² + |c|²)`.
   `τ_assist = −k_assist · (φ − φ_balance)` is an optional balance assist (default off) for the case where the raw inverted pendulum is too twitchy. `M_unbalanced = 0` on two wheels.
 - Two-wheeling is an **unstable balance**, like holding a wheelie: the player holds it by modulating `y` around the point where the center of mass sits over the pivot along the effective-gravity direction. **Balance condition** (`c(φ) ∥ −(f_r, f_u)`), written for the right rail as pivot (mirror for the left): on a straight `y_bal(φ) = b − h·tan φ`. The lean that *starts* the lift (`y > b`) is therefore more than the lean that *holds* it, a steeper angle is held with less lean, and every angle up to `φ_fail` is holdable (at 45°, `y_bal ≈ b − h ≈ −0.1 m`). In a curve let `θ = atan(|f_r| / |f_u|)` be the tilt of the effective gravity. Lifting the **inner** wheels (pivot on the outer rail, the natural tip direction) needs `y_bal = b − h·tan(φ + θ)`: less lean, and the largest holdable angle is `atan((b + y_max)/h) − θ` (≈ 62° − θ). Lifting the **outer** wheels (pivot on the inner rail) needs `y_bal = b − h·tan(φ − θ)`: an inward lean that grows with `θ`; the lift cannot even be started once `b + h·tan θ > y_max` (θ ≳ 15°). The planner uses `y_bal` to decide which two-wheel poses a hazard may demand (7.2). Tune `r_g`, `c_roll`, `k_w`/`c_w` and `k_assist` until this is holdable and fun. That is R2's whole job (see §18).
+- **Roll mode (decision tabled by the user, 2026-12-03).** Whether two-wheeling should be this raw balance, an assisted balance, or **kinematic roll** (lean drives `φ` directly through a smoothed mapping, with the physics only deciding tip-over and gap/obstacle outcomes) is **not decided**. R2 builds all three as a live `RollMode` toggle so the user can compare them in play against the game's actual difficulty. The user may keep **two** of them as an easy/hard setting (user: *"it's possible I'll want both modes"*). Everything else in this section (the pivot/rail constraints, one-sided gaps, tip-over at `φ_fail`, the balance formulas the planner uses) holds in every mode; in kinematic mode the planner's holdability tests become trivially true and the hazard poses are limited by `φ_fail` and the lean mapping instead.
 - **Rails are one-sided constraints.** Each rail stops that side from dropping below the rail plane. When `φ` crosses 0 and the rail on the descending side is present, that side lands with low restitution `e_land` (this triggers a clatter SFX and camera shake) and the state returns to `pivot = Both`. If that rail is **missing** (one-sided gap, 7.2) the cart keeps rotating about the other rail and the wheels drop into the gap. When the rail resumes, the wheels **catch** it if they are less than `rail_catch` (≈ flange height) below the rail top; otherwise they hit the rail end and the cart derails.
 - **Tip-over:** fails when `|φ| > φ_fail` (≈ 45°, tunable). Past the balance point gravity carries the cart over, so this fail emerges naturally.
 
@@ -473,7 +474,7 @@ Everything is per unit mass (`m = 1`).
 
 **Cart cross-section** (used for the obstacle test and the tub mesh): a tub 0.9 m wide (edges at `x = ±0.45`), bottom at 0.15 m and top at 0.9 m above the rail plane, 1.4 m long. Flange height 0.05 m.
 
-Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. If R2 tuning cannot make it holdable, the fallback is a stronger `k_assist`, and the last resort is kinematic roll (lean drives `φ` directly). The last resort needs the user's decision and would weaken the "physics decides" pillar.
+Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. The user has **tabled** the choice between raw balance, assisted balance (`k_assist > 0`) and kinematic roll until they can play R2 (§4.3 "Roll mode"). R2 ships all three behind a toggle; the user may keep two as an easy/hard setting.
 
 ---
 
@@ -518,7 +519,8 @@ Exit: the cart rolls endlessly and camera and brake feel acceptable.
 ### R2 — Roll, lean, two-wheeling, tip-over (M1)
 
 Build:
-- §4.3 in full: weight shift spring-damper, cross-section rigid body with `(pivot, φ)` state, four-wheel → two-wheel transition, one-sided rail constraints with low-restitution landing (camera shake, no audio), tip-over at `φ_fail`, optional `k_assist`.
+- §4.3 in full: weight shift spring-damper, cross-section rigid body with `(pivot, φ)` state, four-wheel → two-wheel transition, one-sided rail constraints with low-restitution landing (camera shake, no audio), tip-over at `φ_fail`.
+- **`RollMode` toggle (live, on the tuning panel and a hotkey):** `Physical` (raw inverted pendulum, `k_assist = 0`), `Assisted` (`k_assist > 0`, tuned), `Kinematic` (lean drives `φ` directly: `φ_target = lean_curve(u)`, smoothed, with the rail constraints and `φ_fail` still physical). The user compares them in play; the decision is tabled until then (§4.3).
 - §4.4 couplings: scrub from `M_unbalanced`, `k_2w` on two wheels.
 - Pieces added: S-bend, Banked sweeper, Adverse-bank curve. The hard-coded piece list is replaced by one that demonstrates: a long straight for two-wheeling, an under-banked fast curve, an over-banked slow curve, an adverse-bank curve.
 - Placeholder crash: on tip-over, freeze the sim and show "DERAILED — press R". R / Enter / gamepad A restarts from the top. (Replaced in R4.)
@@ -533,9 +535,9 @@ How to test:
 - [ ] Leaning wrong in a curve visibly slows the cart (speed readout); leaning right is faster; two-wheeling on the straight is slightly faster than four wheels (lower `k_2w` if the difference is invisible on the readout).
 - [ ] Keyboard lean ramps and feels analog; gamepad lean is proportional; both show momentum and overshoot.
 - [ ] Tuning-panel changes take effect live; gizmos show the force vector tilting in curves.
-- [ ] Try `k_assist` > 0 and note whether the user prefers it.
+- [ ] Switch between `Physical`, `Assisted` and `Kinematic` roll modes mid-run; each is playable through the whole demo piece list. Note which the user prefers, and whether they want two of them kept as an easy/hard setting.
 
-Exit: **M1 criterion.** The user says leaning through curves and riding two wheels feels good, and §16 is updated to the values they settled on. If two-wheeling never feels holdable, ask the user about the fallbacks in the §16 note before approving.
+Exit: **M1 criterion.** The user says leaning through curves and riding two wheels feels good, picks the roll mode(s) to keep (or defers again, in which case all three stay until the hazards exist in R6–R7), and §16 is updated to the values they settled on.
 
 ### R3 — Seeded planner, full piece catalog, airborne (M1 → M2)
 

@@ -1,8 +1,8 @@
 # Status
 
-**Phase:** A done pending the user's go-ahead for Phase B. **PROCESS rule zero (2026-12-03): no pane spawns another without the user's explicit go-ahead.** The user has reviewed the pass 1–5 recap, dropped the ghost feature, scoped determinism to track + terrain, and approved the parked defaults. Retrospective in `notes/RETRO.md`.
-**Next step:** when the user says to start building, set Phase B round 1 and spawn `impl-r1`. If they instead want another review pass, spawn `review-6` to check review-5's edits (SPEC §5.3 curve survivability + airborne only on straights, §5.4 one Trap per switch, §12 determinism scope, ghost removal, rounds renumbered to R1–R16).
-**Review passes so far:** 5 of max 5 (cap reached; user consulted)
+**Phase:** B (implementation rounds), **round 1**
+**Next step:** `impl-r1` builds R1 (SPEC §18: workspace, turtle track, rolling cart in the greybox tube). Remember PROCESS rule zero: check in with the user and wait for their go before spawning `impl-r2`. Also bring them the R1 defaults you chose and any parked questions worth asking (OPEN_QUESTIONS "impl-r1 picks": tube frame under bank; `lateral_tol` naming is R3's).
+**Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
 ## Pane log
 
@@ -17,3 +17,4 @@
 | 5b | `review-5` (same pane) | User check-in after the cap | User dropped **ghost replay**, scoped **determinism to track + terrain**, approved all parked defaults. Spec updated (§2, §5.4, §9, §12, §14, §15, §17, §18: 16 rounds now). Wrote `notes/RETRO.md` |
 | 5c | `review-5` (same pane) | Process correction | User: panes were meant to have human contact before each spawn. Added **rule zero** to PROCESS.md, rewrote the handoff steps, logged in DECISIONS and RETRO. Waiting for the user's go before spawning anything |
 | 5d | `review-5` (same pane) | Creative-feel check-in | User tabled the two-wheel balance model → R2 builds `Physical` / `Assisted` / `Kinematic` roll modes behind a toggle, maybe kept as easy/hard. Approved every other feel decision. Still waiting for the go to spawn `impl-r1` |
+| 5e | `review-5` (same pane) | Handoff | User: "go ahead and spawn impl-r1". Set Phase B round 1, spawned `impl-r1` |

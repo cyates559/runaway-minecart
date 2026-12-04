@@ -219,3 +219,10 @@ No user questions were asked; every item had an obvious default. The user can ve
 - **Ties are one merged mesh per segment** rather than GPU instances; same look, simpler.
 - **Dev tools added beyond the R1 list:** F12 screenshot, `--shot-at`, `--exit-at`, `--autobrake`, and a frame-hitch log. Reason: panes cannot see the screen, and the user's screen-recording permission is not needed if the game screenshots itself. Keep these for every later round.
 - **Piece conventions:** yaw positive = left, pitch positive = nose up, geometric bank = right-hand rotation about the tangent (positive raises the left rail); `Piece::Arc { bank_in }` chooses the sign so positive is "into the turn".
+
+## 2026-12-03: R1 play-test feedback (user, via `impl-r1`)
+
+- **Lighting: evenly lit greybox with wall lamps at intervals; the cart light is a headlight, not a torch.** User: *"evenly lit is probably better, with lanterns placed at intervals... if the light only goes forward it should be more of a headlight on the front of the minecart, not like a torch."* Ambient brightness 420, wall lamps every 14 m alternating sides (point lights, no shadows), headlight spot on the tub's front face. The user also noted a lit cart "will be useful for different biomes", so R11 should keep a dark-biome option where the headlight carries the scene. SPEC §9 wording ("lantern" / "wall lamps") stands; the lantern is a headlight.
+- **Camera feel approved** as built (6.5 m back, 2.4 m up, lookahead 6 + 0.6·v, FOV 62°→84°).
+- **Brake `μ_brake` 0.35 → 0.45.** User: *"a tad more aggressive... close enough for now."* §16 updated.
+- Two ideas parked for later (OPEN_QUESTIONS "Parked by impl-r1"): **stray-cart obstacle** and **game / map modes** including an attention-span mode (peaceful stretches, then a burst of obstacles).

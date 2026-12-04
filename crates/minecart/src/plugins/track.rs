@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use super::cart::CartSim;
 use super::input::InputSet;
+use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
 use super::world::WorldOffset;
 
@@ -73,6 +74,7 @@ struct TrackMaterials {
     tube: Handle<StandardMaterial>,
     rail: Handle<StandardMaterial>,
     tie: Handle<StandardMaterial>,
+    lamp: Handle<StandardMaterial>,
 }
 
 /// Marker on each segment's root entity. R5 (fork culling) and R9 (floating origin) look
@@ -86,6 +88,11 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
         tube: materials.add(flat_material(0.0, 1.0)),
         rail: materials.add(flat_material(0.75, 0.45)),
         tie: materials.add(flat_material(0.0, 0.95)),
+        lamp: materials.add(StandardMaterial {
+            base_color: LAMP_COLOR,
+            emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
+            ..default()
+        }),
     });
 }
 
@@ -136,31 +143,105 @@ fn spawn_segment(
     let tube = meshes.add(build_tube(seg, offset));
     let rails = meshes.add(build_rails(seg, offset));
     let ties = meshes.add(build_ties(seg, offset));
-    commands
-        .spawn((
-            Name::new(format!("Segment {}", seg.id.0)),
-            TrackSegment(seg.id),
-            Transform::IDENTITY,
-            Visibility::default(),
-            children![
-                (
-                    Name::new("Tube"),
-                    Mesh3d(tube),
-                    MeshMaterial3d(mats.tube.clone())
-                ),
-                (
-                    Name::new("Rails"),
-                    Mesh3d(rails),
-                    MeshMaterial3d(mats.rail.clone())
-                ),
-                (
-                    Name::new("Ties"),
-                    Mesh3d(ties),
-                    MeshMaterial3d(mats.tie.clone())
-                ),
-            ],
-        ))
-        .id()
+    let (lamp_mesh, lamp_lights) = build_lamps(seg, offset);
+    let lamps = meshes.add(lamp_mesh);
+    let mut root = commands.spawn((
+        Name::new(format!("Segment {}", seg.id.0)),
+        TrackSegment(seg.id),
+        Transform::IDENTITY,
+        Visibility::default(),
+        children![
+            (
+                Name::new("Tube"),
+                Mesh3d(tube),
+                MeshMaterial3d(mats.tube.clone())
+            ),
+            (
+                Name::new("Rails"),
+                Mesh3d(rails),
+                MeshMaterial3d(mats.rail.clone())
+            ),
+            (
+                Name::new("Ties"),
+                Mesh3d(ties),
+                MeshMaterial3d(mats.tie.clone())
+            ),
+            (
+                Name::new("Lamps"),
+                Mesh3d(lamps),
+                MeshMaterial3d(mats.lamp.clone())
+            ),
+        ],
+    ));
+    root.with_children(|p| {
+        for pos in lamp_lights {
+            p.spawn((
+                Name::new("Wall lamp"),
+                PointLight {
+                    color: LAMP_COLOR,
+                    intensity: LAMP_INTENSITY,
+                    range: LAMP_RANGE,
+                    radius: 0.08,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(pos),
+            ));
+        }
+    });
+    root.id()
+}
+
+/// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
+/// `LAMP_HEIGHT`. Returns the merged housing mesh and one light position per lamp (the light sits
+/// just inside the housing so the wall around it is lit).
+fn build_lamps(seg: &Segment, offset: &WorldOffset) -> (Mesh, Vec<Vec3>) {
+    let mut m = FlatMesh::new();
+    let mut lights = Vec::new();
+    let s0 = seg.s_start();
+    let s1 = seg.s_end();
+    let mut k = (s0 / LAMP_SPACING).ceil() as i64;
+    // Lateral position of the wall at the lamp height (circle around the tube axis).
+    let dy = LAMP_HEIGHT - TUBE_AXIS_HEIGHT;
+    let wall_x = (TUBE_RADIUS * TUBE_RADIUS - dy * dy).sqrt();
+    while (k as f64) * LAMP_SPACING < s1 {
+        let s = k as f64 * LAMP_SPACING;
+        let f = seg.eval(s);
+        let (right, up) = level_basis(f.tangent);
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let inward = -right * side; // from the wall toward the axis
+        let base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
+        // Housing: a small box sticking 0.22 m out of the wall.
+        let (hw, hh, hd) = (0.13, 0.16, 0.22);
+        let corner =
+            |a: f64, b: f64, c: f64| offset.render(base + f.tangent * a + up * b + inward * c);
+        let b = [
+            corner(-hw, -hh, 0.0),
+            corner(hw, -hh, 0.0),
+            corner(hw, -hh, hd),
+            corner(-hw, -hh, hd),
+        ];
+        let t = [
+            corner(-hw, hh, 0.0),
+            corner(hw, hh, 0.0),
+            corner(hw, hh, hd),
+            corner(-hw, hh, hd),
+        ];
+        m.hexahedron(b, t, Color::WHITE, false, false);
+        lights.push(offset.render(base + inward * (hd + 0.15)));
+        k += 1;
+    }
+    if m.is_empty() {
+        let p = offset.render(seg.samples[0].frame.pos);
+        m.tri(
+            p,
+            p + Vec3::X * 1e-3,
+            p + Vec3::Y * 1e-3,
+            Color::BLACK,
+            p + Vec3::Z,
+        );
+    }
+    (m.build(), lights)
 }
 
 /// Indices of the samples used for a ring every `step` samples, always including the last.

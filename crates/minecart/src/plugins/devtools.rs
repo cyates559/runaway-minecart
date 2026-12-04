@@ -118,12 +118,17 @@ pub struct FrameStats {
     worst_visible_at: f64,
     hitches_visible: u32,
     next_summary_at: f64,
+    /// The first frame after un-occluding still carries the OS stall; skip it.
+    grace: bool,
 }
 
 fn log_occlusion(mut events: MessageReader<WindowOccluded>, mut stats: ResMut<FrameStats>) {
     for e in events.read() {
         info!("window occluded: {}", e.occluded);
         stats.occluded = e.occluded;
+        if !e.occluded {
+            stats.grace = true;
+        }
     }
 }
 
@@ -148,6 +153,8 @@ fn log_hitches(
                 dt * 1000.0
             );
         }
+    } else if stats.grace {
+        stats.grace = false;
     } else {
         stats.frames_visible += 1;
         if dt * 1000.0 > stats.worst_visible_ms {

@@ -440,7 +440,7 @@ Everything is per unit mass (`m = 1`).
 | Two-wheel multiplier `k_2w` | 0.8 |
 | Scrub `c_scrub` | 0.05 /m |
 | Drag `c_drag` | 0.0025 |
-| Brake `μ_brake` | 0.35 |
+| Brake `μ_brake` | 0.45 (0.35 felt a tad soft in R1) |
 | Max landing roll `φ_land` | 25° |
 | Landing lateral tolerance `lateral_tol` | 0.3 m |
 | Switch deadzone | 0.25 |

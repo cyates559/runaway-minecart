@@ -31,6 +31,9 @@ pub struct CartVisualSet;
 /// Where the cart starts along the track: a little in, so the camera has tube behind it.
 pub const START_S: f64 = 20.0;
 
+/// Headlight height above the rail plane, on the tub's front face.
+pub const HEADLIGHT_Y: f32 = 0.62;
+
 /// Wheel radius, metres. Axle height = radius; the tub bottom is at 0.15 m (SPEC §16).
 pub const WHEEL_RADIUS: f32 = 0.22;
 const WHEEL_X: f32 = GAUGE_HALF as f32;
@@ -149,10 +152,10 @@ fn spawn_cart(
                 ));
             }
             p.spawn((
-                Name::new("Lantern"),
+                Name::new("Headlight housing"),
                 Mesh3d(lantern),
                 MeshMaterial3d(lantern_mat),
-                Transform::from_xyz(0.0, 1.05, -0.75),
+                Transform::from_xyz(0.0, HEADLIGHT_Y, -0.70),
             ));
         });
 }
@@ -231,15 +234,6 @@ fn build_tub() -> Mesh {
             Vec3::new(0.0, 100.0, 0.0),
         );
     }
-    // Lantern mount: a post at the front.
-    let post_b = [
-        Vec3::new(-0.04, yt, -0.72),
-        Vec3::new(0.04, yt, -0.72),
-        Vec3::new(0.04, yt, -0.78),
-        Vec3::new(-0.04, yt, -0.78),
-    ];
-    let post_t = post_b.map(|p| p + Vec3::Y * 0.12);
-    m.hexahedron(post_b, post_t, rim, false, false);
     m.build()
 }
 
@@ -267,16 +261,17 @@ fn build_wheel() -> Mesh {
     m.build()
 }
 
+/// Headlight: a flat emissive lamp face in a small housing, centred on the origin, facing −Z.
 fn build_lantern() -> Mesh {
     let mut m = FlatMesh::new();
-    let h = 0.09;
+    let (w, h, d) = (0.16, 0.11, 0.08);
     let b = [
-        Vec3::new(-h, 0.0, h),
-        Vec3::new(h, 0.0, h),
-        Vec3::new(h, 0.0, -h),
-        Vec3::new(-h, 0.0, -h),
+        Vec3::new(-w, -h, 0.0),
+        Vec3::new(w, -h, 0.0),
+        Vec3::new(w, -h, -d),
+        Vec3::new(-w, -h, -d),
     ];
-    let t = b.map(|p| p + Vec3::Y * 0.2);
+    let t = b.map(|p| p + Vec3::Y * 2.0 * h);
     m.hexahedron(b, t, Color::WHITE, false, false);
     m.build()
 }

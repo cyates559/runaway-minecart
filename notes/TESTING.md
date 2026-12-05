@@ -34,7 +34,7 @@ For thousands of seeds the planner's invariants are asserted on every planned se
 
 Debug-only `debug_assert!`s that fire during the user's own play-tests: `s_max` monotone, the cart never rests on a pivot whose rail is missing, energy never increases on a flat, `|φ| ≤ φ_fail` while OnRail. Every play-test then doubles as a fuzz run.
 
-## 5. Golden-run regression (proposed for R3)
+## 5. Golden-run regression (R3; agreed 2026-12-04 as the guard for "tune as we go")
 
 Record the sim trace (`s`, `v`, `φ` every 0.5 s) for a fixed seed and scripted inputs, and diff it in a test. A tuning change that alters the trace has to be deliberate (update the golden file in the same commit). Protects the feel the user approved from drifting under later rounds.
 

@@ -18,27 +18,44 @@
 use glam::DVec3;
 use minecart_gen::track::{Frame, Track};
 
-/// How two-wheeling is controlled (SPEC §4.3 "Roll mode", decision tabled by the user).
+/// How two-wheeling is controlled (SPEC §4.3 "Roll mode"). The user settled the structure on
+/// 2026-12-04: `Kinematic` is the easy mode, `Physical` the hard mode, and `Assisted` stays in
+/// the code as a dev experiment (it is not in the player's Tab cycle). The numbers behind each
+/// mode are provisional and tuned in play through R8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum RollMode {
-    /// Raw inverted pendulum: the player balances by modulating the weight shift.
+    /// Raw inverted pendulum: the player balances by modulating the weight shift. **Hard.**
     #[default]
     Physical,
     /// The pendulum plus a torque `−k_assist·(φ − φ_balance)` that slows the fall-over.
+    /// Dev only (the user found it "too muted"); kept because `k_assist` is also the spec's
+    /// fallback knob for `Physical`.
     Assisted,
     /// Lean drives `φ` directly: `φ_target` is a smoothed function of how far the effective
     /// gravity line falls outside the rails; tip-over, landings and gap outcomes stay physical.
+    /// **Easy.**
     Kinematic,
 }
 
 impl RollMode {
     pub const ALL: [RollMode; 3] = [RollMode::Physical, RollMode::Assisted, RollMode::Kinematic];
+    /// The modes a player can pick (the Tab / Select cycle).
+    pub const PLAYER: [RollMode; 2] = [RollMode::Kinematic, RollMode::Physical];
 
+    /// The next player-facing mode; from the dev-only `Assisted` it goes to `Physical`.
     pub fn next(self) -> Self {
         match self {
-            RollMode::Physical => RollMode::Assisted,
-            RollMode::Assisted => RollMode::Kinematic,
             RollMode::Kinematic => RollMode::Physical,
+            RollMode::Physical | RollMode::Assisted => RollMode::Kinematic,
+        }
+    }
+
+    /// Name plus the difficulty it stands for, for the HUD and the panel.
+    pub fn label(self) -> &'static str {
+        match self {
+            RollMode::Physical => "Physical (hard)",
+            RollMode::Assisted => "Assisted (dev only)",
+            RollMode::Kinematic => "Kinematic (easy)",
         }
     }
 
@@ -601,6 +618,14 @@ pub fn balance_controller(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tab_cycles_only_the_two_player_modes() {
+        assert_eq!(RollMode::Kinematic.next(), RollMode::Physical);
+        assert_eq!(RollMode::Physical.next(), RollMode::Kinematic);
+        assert_eq!(RollMode::Assisted.next(), RollMode::Kinematic);
+        assert!(!RollMode::PLAYER.contains(&RollMode::Assisted));
+    }
+
     use super::*;
     use minecart_gen::track::{Piece, RepeatingSource, TurtleState};
 

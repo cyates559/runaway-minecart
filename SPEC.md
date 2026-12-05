@@ -34,10 +34,13 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
-| Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional) |
+| Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional); D-pad ←/→ (ramped like the keys) |
 | Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Right trigger |
 | Pause | Esc | Start |
 | Quick restart (score card) | R / Enter | A |
+| Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | Select |
+
+- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04). Dev tools (F2 panel, F3 gizmos, F12 screenshot) are keyboard only.
 
 - Use `leafwing-input-manager` for bindings.
 - Keyboard lean ramps toward ±1 at `lean_ramp_rate` and drifts back to 0 when released, so it feels analog.
@@ -83,7 +86,7 @@ The cart's cross-section is a rigid body that pivots on whichever rail it is res
   `φ̈ = ( cross2(c(φ), (f_r, f_u)) − c_roll φ̇ + τ_assist ) / (r_g² + |c|²)`.
   `τ_assist = −k_assist · (φ − φ_balance)` is an optional balance assist (default off) for the case where the raw inverted pendulum is too twitchy. `M_unbalanced = 0` on two wheels.
 - Two-wheeling is an **unstable balance**, like holding a wheelie: the player holds it by modulating `y` around the point where the center of mass sits over the pivot along the effective-gravity direction. **Balance condition** (`c(φ) ∥ −(f_r, f_u)`), written for the right rail as pivot (mirror for the left): on a straight `y_bal(φ) = b − h·tan φ`. The lean that *starts* the lift (`y > b`) is therefore more than the lean that *holds* it, a steeper angle is held with less lean, and every angle up to `φ_fail` is holdable (at 45°, `y_bal ≈ b − h ≈ −0.1 m`). In a curve let `θ = atan(|f_r| / |f_u|)` be the tilt of the effective gravity. Lifting the **inner** wheels (pivot on the outer rail, the natural tip direction) needs `y_bal = b − h·tan(φ + θ)`: less lean, and the largest holdable angle is `atan((b + y_max)/h) − θ` (≈ 62° − θ). Lifting the **outer** wheels (pivot on the inner rail) needs `y_bal = b − h·tan(φ − θ)`: an inward lean that grows with `θ`; the lift cannot even be started once `b + h·tan θ > y_max` (θ ≳ 15°). The planner uses `y_bal` to decide which two-wheel poses a hazard may demand (7.2). Tune `r_g`, `c_roll`, `k_w`/`c_w` and `k_assist` until this is holdable and fun. That is R2's whole job (see §18).
-- **Roll mode (decision tabled by the user, 2026-12-03).** Whether two-wheeling should be this raw balance, an assisted balance, or **kinematic roll** (lean drives `φ` directly through a smoothed mapping, with the physics only deciding tip-over and gap/obstacle outcomes) is **not decided**. R2 built all three as a live `RollMode` toggle so the user can compare them in play against the game's actual difficulty. The user may keep **two** of them as an easy/hard setting (user: *"it's possible I'll want both modes"*). Everything else in this section (the pivot/rail constraints, one-sided gaps, tip-over at `φ_fail`, the balance formulas the planner uses) holds in every mode; in kinematic mode the planner's holdability tests become trivially true and the hazard poses are limited by `φ_fail` and the lean mapping instead. As built in R2 (`minecart_sim`):
+- **Roll mode (structure decided 2026-12-04, numbers provisional).** After playing R2 the user kept **two modes**: **`Kinematic` is the easy mode** and **`Physical` (this raw balance) is the hard mode**; `Assisted` was "too muted" and stays in the code as a dev experiment only. The constants behind both modes are **provisional until R8**, when generated track and the fairness bot exist; they are tuned in play via the F2 panel and its *Copy tuning* snapshot (`notes/tuning/`). The planner (R3+) must plan survivability against `Physical`, so `Kinematic` is strictly more forgiving. Everything else in this section (the pivot/rail constraints, one-sided gaps, tip-over at `φ_fail`, the balance formulas the planner uses) holds in every mode; in kinematic mode the planner's holdability tests become trivially true and the hazard poses are limited by `φ_fail` and the lean mapping instead. As built in R2 (`minecart_sim`):
   - `Physical`: the equations above with `τ_assist = 0`.
   - `Assisted`: `τ_assist = −k_assist·(φ − φ_balance)` where `φ_balance` is the angle at which the centre of mass sits over the pivot for the *current* `y` (clamped to the pivot's side, so a lean past `b` still lifts). With `k_assist` below the pendulum's own stiffness (≈ `g·h` ≈ 5.4 at small angles with the §16 values) it only slows the fall-over; above it the pose becomes stable. Default 5.
   - `Kinematic`: `φ_target = kin_phi_max · (|x_eff| − kin_deadband) / (y_max − kin_deadband)` on the side of `x_eff` (zero inside the deadband), followed with a first-order lag `kin_rate`. On a straight `x_eff = y`, so this is "lean drives `φ`"; in a curve `x_eff` carries the effective-gravity tilt, so the roll still grows with speed and the cart still tips (at `φ_target > φ_fail`, i.e. `|x_eff| > b_kin_fail ≈ 0.675 m`) in a curve taken too fast, just ≈ 10° later than the physical cart. Wheels that have dropped into a gap (`φ` on the wrong side of the pivot) always follow the physical equations, so one-sided gaps keep their outcomes. Defaults: 30°, 0.15 m, 8 /s.
@@ -433,8 +436,8 @@ Everything is per unit mass (`m = 1`).
 | Center-of-mass height `h` | 0.55 m |
 | Roll radius of gyration `r_g` | 0.6 m |
 | Roll damping `c_roll` | 1.5 |
-| Balance assist `k_assist` | 5 in `Assisted` mode, ignored in `Physical` (R2) |
-| Kinematic roll `kin_phi_max` / `kin_deadband` / `kin_rate` | 30° / 0.15 m / 8 /s (R2) |
+| Balance assist `k_assist` | 5 in the dev-only `Assisted` mode, ignored in `Physical` (R2) |
+| Kinematic roll `kin_phi_max` / `kin_deadband` / `kin_rate` | 30° / 0.15 m / 8 /s (R2, provisional through R8) |
 | Max weight shift `y_max` | 0.6 m (must exceed `b`) |
 | Weight spring `k_w` / damping `c_w` | 40 / 9 |
 | Keyboard lean ramp `lean_ramp_rate` | 3 /s (live from R2) |
@@ -479,7 +482,7 @@ Everything is per unit mass (`m = 1`).
 
 **Cart cross-section** (used for the obstacle test and the tub mesh): a tub 0.9 m wide (edges at `x = ±0.45`), bottom at 0.15 m and top at 0.9 m above the rail plane, 1.4 m long. Flange height 0.05 m.
 
-Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. The user has **tabled** the choice between raw balance, assisted balance (`k_assist > 0`) and kinematic roll until they can play R2 (§4.3 "Roll mode"). R2 ships all three behind a toggle; the user may keep two as an easy/hard setting.
+Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. After R2 the user kept **`Kinematic` as the easy mode and `Physical` as the hard mode** (§4.3 "Roll mode"); the roll rows above (`b`, `h`, `r_g`, `c_roll`, `y_max`, `k_w`/`c_w`, `kin_*`, `lean_ramp_rate`) are **provisional through R8** and are tuned in play. The F2 panel's *Copy tuning* writes a snapshot to `notes/tuning/latest.toml`; whichever pane receives one moves the numbers into `SimParams::default()` and this table.
 
 ---
 
@@ -527,7 +530,7 @@ Exit: the cart rolls endlessly and camera and brake feel acceptable.
 
 Build:
 - §4.3 in full: weight shift spring-damper, cross-section rigid body with `(pivot, φ)` state, four-wheel → two-wheel transition, one-sided rail constraints with low-restitution landing (camera shake, no audio), tip-over at `φ_fail`.
-- **`RollMode` toggle (live, on the tuning panel and a hotkey):** `Physical` (raw inverted pendulum, `k_assist = 0`), `Assisted` (`k_assist > 0`, tuned), `Kinematic` (lean drives `φ` directly: `φ_target = lean_curve(u)`, smoothed, with the rail constraints and `φ_fail` still physical). The user compares them in play; the decision is tabled until then (§4.3).
+- **`RollMode` toggle (live, on the tuning panel and a hotkey):** `Physical` (raw inverted pendulum, `k_assist = 0`), `Assisted` (`k_assist > 0`, tuned), `Kinematic` (lean drives `φ` directly: `φ_target = lean_curve(u)`, smoothed, with the rail constraints and `φ_fail` still physical). The user compares them in play; the decision is tabled until then (§4.3). *Outcome (2026-12-04): `Kinematic` = easy, `Physical` = hard, `Assisted` dev-only; numbers provisional through R8.*
 - §4.4 couplings: scrub from `M_unbalanced`, `k_2w` on two wheels.
 - Pieces added: S-bend, Banked sweeper, Adverse-bank curve. The hard-coded piece list is replaced by one that demonstrates: a long straight for two-wheeling, an under-banked fast curve, an over-banked slow curve, an adverse-bank curve.
 - Placeholder crash: on tip-over, freeze the sim and show "DERAILED — press R". R / Enter / gamepad A restarts from the top. (Replaced in R4.)

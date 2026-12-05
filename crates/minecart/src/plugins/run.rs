@@ -63,6 +63,6 @@ fn cycle_roll_mode(actions: Single<&ActionState<Action>>, mut sim: ResMut<CartSi
     if actions.just_pressed(&Action::CycleRollMode) {
         let next = sim.params.roll_mode.next();
         sim.params.roll_mode = next;
-        info!("roll mode → {}", next.name());
+        info!("roll mode → {}", next.label());
     }
 }

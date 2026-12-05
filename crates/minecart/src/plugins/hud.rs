@@ -76,10 +76,13 @@ fn update_hud(
     let rep = &sim.report;
     let distance = (st.s_max - super::cart::START_S).max(0.0);
     let kmh = st.v * 3.6;
-    let gp = if input.gamepad_connected {
-        "connected"
+    let (gp, legend) = if input.gamepad_connected {
+        (
+            "connected",
+            "\nStick/D-pad lean   RT brake   Select roll mode   Start pause   A restart",
+        )
     } else {
-        "none"
+        ("none", "")
     };
     let piece = track
         .track
@@ -104,17 +107,17 @@ fn update_hud(
     let text = format!(
         "Distance {distance:7.1} m     {piece}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
-         Mode     {}   (Tab)\n\
+         Mode     {}   (Tab / Select)\n\
          Lean u   {lean_bar}  {:+.2}\n\
          Shift y  {y_bar}  {:+.2} m{}\n\
          Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\
          Tilt     {tilt:+5.1} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}\n\
          \n\
-         A/D lean   S/Space brake   Tab roll mode   Esc pause   F2 tuning   F3 gizmos   F12 shot",
+         A/D lean   S/Space brake   Tab roll mode   Esc pause   F2 tuning   F3 gizmos   F12 shot{legend}",
         st.v,
         rep.scrub,
-        p.roll_mode.name(),
+        p.roll_mode.label(),
         input.cart.lean,
         st.y,
         y_bal
@@ -129,7 +132,7 @@ fn update_hud(
     }
     let b = if sim.derailed_at.is_some() {
         format!(
-            "DERAILED ({})\npress R to restart",
+            "DERAILED ({})\npress R (gamepad A) to restart",
             st.derail_cause
                 .map(|c| format!("{c:?}"))
                 .unwrap_or_default()

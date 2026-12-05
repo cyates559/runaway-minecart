@@ -25,7 +25,7 @@ pub struct InputSet;
 
 #[derive(Actionlike, PartialEq, Eq, Clone, Copy, Hash, Debug, Reflect)]
 pub enum Action {
-    /// Keyboard lean: a virtual axis that is ramped to feel analog.
+    /// Digital lean (A/D, arrows, gamepad D-pad): a virtual axis that is ramped to feel analog.
     #[actionlike(Axis)]
     LeanKeys,
     /// Gamepad lean: left stick X, used proportionally.
@@ -34,9 +34,9 @@ pub enum Action {
     /// Analog on the right trigger, digital on keys.
     Brake,
     Pause,
-    /// R / Enter / A: restart after DERAILED (R4 moves this to the score card).
+    /// R / Enter / gamepad A (South): restart after DERAILED (R4 moves this to the score card).
     Restart,
-    /// Tab / Select: cycle `RollMode` (SPEC R2 hotkey).
+    /// Tab / gamepad Select: toggle `RollMode` between the two player modes.
     CycleRollMode,
 }
 
@@ -88,6 +88,9 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::CycleRollMode, KeyCode::Tab)
         .with(Action::CycleRollMode, GamepadButton::Select);
     map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
+    // Every cart control has a gamepad binding (user, 2026-12-04): the D-pad is a digital lean
+    // that goes through the same ramp as the keys.
+    map.insert_axis(Action::LeanKeys, VirtualAxis::dpad_x());
     commands.spawn((
         Name::new("Player input"),
         map,
@@ -95,7 +98,7 @@ fn spawn_input_map(mut commands: Commands) {
     ));
 }
 
-/// Keyboard lean ramps toward ±1 at `lean_ramp_rate` and drifts back to 0 when released
+/// Keyboard / D-pad lean ramps toward ±1 at `lean_ramp_rate` and drifts back to 0 when released
 /// (SPEC §3). A deflected stick overrides the ramp with its proportional value.
 fn sample_input(
     actions: Single<&ActionState<Action>>,

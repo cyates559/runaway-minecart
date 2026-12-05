@@ -110,6 +110,7 @@ fn sample_input(
     time: Res<Time<Fixed>>,
     tuning: Res<InputTuning>,
     mut input: ResMut<PlayerInput>,
+    mut axis_active: Local<[bool; 3]>,
 ) {
     let dt = time.delta_secs_f64();
     let keys = actions.clamped_value(&Action::LeanKeys);
@@ -124,15 +125,21 @@ fn sample_input(
             info!("gamepad button {button:?} ({})", input.gamepad_name);
             log_pad_event(&format!("{} button {button:?}\n", input.gamepad_name));
         }
-        for axis in [
+        // Axes are logged once when they pass half deflection, not every step.
+        for (i, axis) in [
             GamepadAxis::LeftStickX,
             GamepadAxis::RightZ,
             GamepadAxis::LeftZ,
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let v = pad.get(axis).unwrap_or(0.0);
-            if v.abs() > 0.5 {
+            let active = v.abs() > 0.5;
+            if active && !axis_active[i] {
                 log_pad_event(&format!("{} axis {axis:?} = {v:.2}\n", input.gamepad_name));
             }
+            axis_active[i] = active;
         }
     }
 

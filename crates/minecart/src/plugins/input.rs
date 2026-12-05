@@ -36,7 +36,8 @@ pub enum Action {
     Pause,
     /// R / Enter / gamepad A (South): restart after DERAILED (R4 moves this to the score card).
     Restart,
-    /// Tab / gamepad Select: toggle `RollMode` between the two player modes.
+    /// Tab: toggle `RollMode` between the two player modes (keyboard only; the user wants no
+    /// pad button spent on it, 2026-12-04).
     CycleRollMode,
 }
 
@@ -67,6 +68,10 @@ pub struct PlayerInput {
     pub keys_raw: f32,
     pub stick_raw: f32,
     pub gamepad_connected: bool,
+    /// Name of the connected pad and the last raw button Bevy reported for it, for mapping
+    /// problems (the user's Xbox 360 pad reports Start on the wrong button).
+    pub gamepad_name: String,
+    pub last_pad_button: String,
 }
 
 fn spawn_input_map(mut commands: Commands) {
@@ -85,8 +90,7 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::Restart, KeyCode::KeyR)
         .with(Action::Restart, KeyCode::Enter)
         .with(Action::Restart, GamepadButton::South)
-        .with(Action::CycleRollMode, KeyCode::Tab)
-        .with(Action::CycleRollMode, GamepadButton::Select);
+        .with(Action::CycleRollMode, KeyCode::Tab);
     map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
     // Every cart control has a gamepad binding (user, 2026-12-04): the D-pad is a digital lean
     // that goes through the same ramp as the keys.
@@ -102,7 +106,7 @@ fn spawn_input_map(mut commands: Commands) {
 /// (SPEC §3). A deflected stick overrides the ramp with its proportional value.
 fn sample_input(
     actions: Single<&ActionState<Action>>,
-    gamepads: Query<&Gamepad>,
+    gamepads: Query<(&Gamepad, Option<&Name>)>,
     time: Res<Time<Fixed>>,
     tuning: Res<InputTuning>,
     mut input: ResMut<PlayerInput>,
@@ -113,6 +117,13 @@ fn sample_input(
     input.keys_raw = keys;
     input.stick_raw = stick;
     input.gamepad_connected = !gamepads.is_empty();
+    if let Some((pad, name)) = gamepads.iter().next() {
+        input.gamepad_name = name.map(|n| n.to_string()).unwrap_or_default();
+        for button in pad.get_just_pressed() {
+            input.last_pad_button = format!("{button:?}");
+            info!("gamepad button {button:?} ({})", input.gamepad_name);
+        }
+    }
 
     let lean = if stick.abs() > STICK_DEADZONE {
         stick as f64

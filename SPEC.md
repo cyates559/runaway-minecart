@@ -38,9 +38,10 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 | Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Right trigger |
 | Pause | Esc | Start |
 | Quick restart (score card) | R / Enter | A |
-| Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | Select |
+| Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
 
-- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04). Dev tools (F2 panel, F3 gizmos, F12 screenshot) are keyboard only.
+- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04); the roll-mode hotkey is a dev shortcut and deliberately has none. Dev tools (F2 panel, F3 gizmos, F12 screenshot) are keyboard only.
+- The HUD shows the pad's name and the last raw button Bevy reported, because the user's Xbox 360 pad on macOS reports Start on the wrong button (open until the mapping is confirmed, see OPEN_QUESTIONS).
 
 - Use `leafwing-input-manager` for bindings.
 - Keyboard lean ramps toward ±1 at `lean_ramp_rate` and drifts back to 0 when released, so it feels analog.

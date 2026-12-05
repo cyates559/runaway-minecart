@@ -78,11 +78,23 @@ fn update_hud(
     let kmh = st.v * 3.6;
     let (gp, legend) = if input.gamepad_connected {
         (
-            "connected",
-            "\nStick/D-pad lean   RT brake   Select roll mode   Start pause   A restart",
+            format!(
+                "{}  (last button: {})",
+                if input.gamepad_name.is_empty() {
+                    "connected"
+                } else {
+                    input.gamepad_name.as_str()
+                },
+                if input.last_pad_button.is_empty() {
+                    "-"
+                } else {
+                    input.last_pad_button.as_str()
+                }
+            ),
+            "\nStick/D-pad lean   RT brake   Start pause   A restart",
         )
     } else {
-        ("none", "")
+        ("none".to_string(), "")
     };
     let piece = track
         .track
@@ -107,7 +119,7 @@ fn update_hud(
     let text = format!(
         "Distance {distance:7.1} m     {piece}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
-         Mode     {}   (Tab / Select)\n\
+         Mode     {}   (Tab)\n\
          Lean u   {lean_bar}  {:+.2}\n\
          Shift y  {y_bar}  {:+.2} m{}\n\
          Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\

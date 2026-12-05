@@ -137,7 +137,7 @@ fn draw_panel(
                     ui.radio_value(&mut p.roll_mode, mode, mode.label());
                 }
             });
-            ui.small("Tab / Select toggles. Kinematic: roll follows how far the effective gravity falls outside the rails. Physical: raw balance. Numbers are provisional until R8.");
+            ui.small("Tab toggles. Kinematic: roll follows how far the effective gravity falls outside the rails. Physical: raw balance. Numbers are provisional until R8.");
             ui.separator();
 
             ui.collapsing("Roll body (§4.3)", |ui| {

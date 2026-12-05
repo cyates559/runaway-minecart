@@ -122,6 +122,17 @@ fn sample_input(
         for button in pad.get_just_pressed() {
             input.last_pad_button = format!("{button:?}");
             info!("gamepad button {button:?} ({})", input.gamepad_name);
+            log_pad_event(&format!("{} button {button:?}\n", input.gamepad_name));
+        }
+        for axis in [
+            GamepadAxis::LeftStickX,
+            GamepadAxis::RightZ,
+            GamepadAxis::LeftZ,
+        ] {
+            let v = pad.get(axis).unwrap_or(0.0);
+            if v.abs() > 0.5 {
+                log_pad_event(&format!("{} axis {axis:?} = {v:.2}\n", input.gamepad_name));
+            }
         }
     }
 
@@ -139,6 +150,21 @@ fn sample_input(
     };
     input.cart.lean = lean.clamp(-1.0, 1.0);
     input.cart.brake = actions.clamped_button_value(&Action::Brake).clamp(0.0, 1.0) as f64;
+}
+
+/// Where raw pad events are appended so a pane can read them after the user's run (the pane
+/// cannot see the terminal). Dev only; the file is small and in `target/`.
+pub const PAD_LOG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/pad-events.log");
+
+fn log_pad_event(line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(PAD_LOG)
+    {
+        let _ = f.write_all(line.as_bytes());
+    }
 }
 
 fn toggle_pause(actions: Single<&ActionState<Action>>, mut paused: ResMut<Paused>) {

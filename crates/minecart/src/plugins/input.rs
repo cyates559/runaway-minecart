@@ -61,7 +61,7 @@ impl Default for InputTuning {
 }
 
 /// Player input as the sim sees it, plus HUD facts.
-#[derive(Resource, Debug, Clone, Copy, Default)]
+#[derive(Resource, Debug, Clone, Default)]
 pub struct PlayerInput {
     pub cart: CartInput,
     /// Raw keyboard axis before ramping, for the HUD.

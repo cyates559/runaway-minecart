@@ -3872,6 +3872,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_egui",
+ "gilrs",
  "glam",
  "leafwing-input-manager",
  "minecart_gen",

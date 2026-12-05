@@ -120,9 +120,45 @@ fn random_seed() -> u64 {
     z ^ (z >> 31)
 }
 
+/// Extra SDL-style gamepad mappings (one per line), produced by `cargo run --example padmap`.
+/// Loaded into `SDL_GAMECONTROLLERCONFIG` before Bevy builds gilrs, which reads that variable.
+/// Dev path for now; R17 ships the file next to the executable.
+pub const GAMEPAD_MAPPINGS_FILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/gamepad_mappings.txt"
+);
+
+fn load_gamepad_mappings() {
+    let Ok(text) = std::fs::read_to_string(GAMEPAD_MAPPINGS_FILE) else {
+        return;
+    };
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    if lines.is_empty() {
+        return;
+    }
+    let mut value = std::env::var("SDL_GAMECONTROLLERCONFIG").unwrap_or_default();
+    for line in &lines {
+        if !value.is_empty() {
+            value.push('\n');
+        }
+        value.push_str(line);
+    }
+    // Edition 2021: setting an env var is safe here, before any other thread exists.
+    std::env::set_var("SDL_GAMECONTROLLERCONFIG", value);
+    eprintln!(
+        "loaded {} gamepad mapping(s) from {GAMEPAD_MAPPINGS_FILE}",
+        lines.len()
+    );
+}
+
 fn main() {
     let cli = parse_cli();
     let seed = cli.seed.unwrap_or_else(random_seed);
+    load_gamepad_mappings();
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {

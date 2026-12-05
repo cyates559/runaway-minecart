@@ -17,3 +17,7 @@ minecart_sim = { workspace = true }
 default = []
 # Faster incremental builds for the user; dynamic linking is dev-only.
 dynamic_linking = ["bevy/dynamic_linking"]
+
+[dev-dependencies]
+# For `examples/padmap.rs`, the gamepad mapping wizard. Same version Bevy 0.20.1 links.
+gilrs = "=0.11.2"

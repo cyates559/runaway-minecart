@@ -1,0 +1,2 @@
+# SDL-style gamepad mappings loaded by the game at startup (see crates/minecart/src/main.rs).
+# Add a pad with: cargo run --example padmap

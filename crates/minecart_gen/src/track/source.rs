@@ -178,6 +178,9 @@ impl RepeatingSource {
                 friction_scale: 1.0,
                 ..SegmentInfo::default()
             },
+            parent: (id.0 > 0).then(|| SegmentId(id.0 - 1)),
+            branch: None,
+            stub: false,
         }
     }
 

@@ -85,6 +85,12 @@ pub enum Piece {
     /// A straight that changes the pitch by `pitch_delta` (eased) over `len`. The planner uses
     /// it to steer the base descent toward `pitch_base(d)` (SPEC §5.3 "Global descent bias").
     Grade { len: f64, pitch_delta: f64 },
+    /// One branch of a switch (SPEC §5.4, R5): an unbanked arc of `radius` through `angle`
+    /// yawing away from the sibling branch (`side` +1 = the left branch, −1 = the right one).
+    /// Both branches of a switch start tangent at the frog; this piece is their lateral
+    /// separation geometry (`switch_sep_len`), long enough that the two are at least `clearance`
+    /// apart when the clearance check resumes at `clearance_path_skip`.
+    Fork { side: f64, radius: f64, angle: f64 },
 }
 
 /// The three profiles of a piece, all of the same length.
@@ -125,6 +131,11 @@ impl Piece {
                 angle,
                 bank_out,
             } => arc_profiles(radius, angle, -bank_out, EASE_LEN),
+            Piece::Fork {
+                side,
+                radius,
+                angle,
+            } => arc_profiles(radius, side.signum() * angle.abs(), 0.0, EASE_LEN),
             Piece::SBend {
                 radius,
                 angle,
@@ -242,6 +253,7 @@ impl Piece {
                 | Piece::BankedSweeper { .. }
                 | Piece::AdverseBank { .. }
                 | Piece::Helix { .. }
+                | Piece::Fork { .. }
         )
     }
 
@@ -262,7 +274,8 @@ impl Piece {
             | Piece::SBend { radius, .. }
             | Piece::BankedSweeper { radius, .. }
             | Piece::AdverseBank { radius, .. }
-            | Piece::Helix { radius, .. } => Some(*radius),
+            | Piece::Helix { radius, .. }
+            | Piece::Fork { radius, .. } => Some(*radius),
             _ => None,
         }
     }
@@ -286,7 +299,14 @@ impl Piece {
             Piece::Crest { .. } => "Crest",
             Piece::Grade { pitch_delta, .. } if *pitch_delta < 0.0 => "Grade (steeper)",
             Piece::Grade { .. } => "Grade (shallower)",
+            Piece::Fork { side, .. } if *side > 0.0 => "Fork left",
+            Piece::Fork { .. } => "Fork right",
         }
+    }
+
+    /// Is this piece the first piece of a switch branch?
+    pub fn is_fork(&self) -> bool {
+        matches!(self, Piece::Fork { .. })
     }
 }
 

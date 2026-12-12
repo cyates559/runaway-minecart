@@ -2,7 +2,9 @@
 //! in cells of the clearance distance, so a candidate piece can ask "is any existing track
 //! within `clearance` of this point?" in constant time. Samples closer than
 //! `clearance_path_skip` along the path are exempt (a piece's own neighbours and the join to the
-//! previous piece); R5 adds the sibling-branch exemption.
+//! previous piece), and so are the two branches of a switch near their frog; the caller decides
+//! both through the exemption closure, because only the planner knows which path a sample is on
+//! (R5).
 
 use std::collections::HashMap;
 
@@ -92,8 +94,20 @@ impl ClearanceHash {
     }
 
     /// The nearest existing sample within `min_dist` of `pos`, ignoring samples less than
-    /// `path_skip` away along the path from `s`.
+    /// `path_skip` away along the path from `s` (the caller's `s`-difference rule for a single
+    /// chain; see [`Self::conflict_with`] for the path-aware version).
     pub fn conflict(&self, pos: DVec3, s: f64, min_dist: f64, path_skip: f64) -> Option<Conflict> {
+        self.conflict_with(pos, min_dist, |_, s_e| (s_e - s).abs() < path_skip)
+    }
+
+    /// The nearest existing sample within `min_dist` of `pos` that the `exempt(segment, s)`
+    /// closure does not exempt.
+    pub fn conflict_with(
+        &self,
+        pos: DVec3,
+        min_dist: f64,
+        exempt: impl Fn(SegmentId, f64) -> bool,
+    ) -> Option<Conflict> {
         debug_assert!(
             min_dist <= self.cell + 1e-9,
             "cell smaller than the query radius"
@@ -107,7 +121,7 @@ impl ClearanceHash {
                         continue;
                     };
                     for e in bucket {
-                        if (e.s - s).abs() < path_skip {
+                        if exempt(e.seg, e.s) {
                             continue;
                         }
                         let d = e.pos.distance(pos);

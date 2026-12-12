@@ -1,9 +1,14 @@
-//! Track graph types (SPEC §5.1) and the `Track`: the chain of live segments the cart rides.
+//! Track graph types (SPEC §5.1) and the `Track`: the live segments the cart can still ride.
 //!
-//! R1–R3 only need a linear chain (every node is `Continue`), but the segment and node types
-//! carry the ids switches (R5) will build on.
-
-use std::collections::VecDeque;
+//! R1–R3 only needed a linear chain. Since R5 the track is a small tree ahead of the cart: at a
+//! `Switch` node two branch segments start at the same arc length (the frog) and separate; both
+//! are planned to the horizon, and once the cart chooses one the other is cut to a fixed
+//! **stub** that stays in the graph (and in the renderer) but is never ridden. Arc length `s` is
+//! always measured along the path from the run start, so the two branches of a switch share the
+//! same `s` range; `segment_at` / `eval` only answer for the path the cart is committed to and
+//! fall back to the midpoint of the open branches past an unresolved frog (the camera's
+//! look-ahead target before a choice, see notes/OPEN_QUESTIONS "Camera target at an unresolved
+//! switch").
 
 use glam::DVec3;
 
@@ -18,11 +23,71 @@ pub struct Band {
     pub hi: f64,
 }
 
+/// Branch kinds (SPEC §5.4). `Trunk` is any segment that is not inside a branch's run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum BranchKind {
+    #[default]
+    Trunk,
+    /// Calm, few gems.
+    Safe,
+    /// Many gems, more hazards.
+    Rich,
+    /// Steep, tight.
+    Fast,
+    /// Dead end or collapsed track (the dead end itself arrives in R6; until then it rides like
+    /// `Fast`).
+    Trap,
+}
+
+impl BranchKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            BranchKind::Trunk => "trunk",
+            BranchKind::Safe => "Safe",
+            BranchKind::Rich => "Rich",
+            BranchKind::Fast => "Fast",
+            BranchKind::Trap => "Trap",
+        }
+    }
+}
+
+/// Which branch of a switch (seen from the cart: left = positive yaw).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    /// Yaw sign of the branch (+1 left, −1 right), the `side` of its [`Piece::Fork`].
+    pub fn sign(self) -> f64 {
+        match self {
+            Side::Left => 1.0,
+            Side::Right => -1.0,
+        }
+    }
+
+    pub fn other(self) -> Side {
+        match self {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::Left => "left",
+            Side::Right => "right",
+        }
+    }
+}
+
 /// What the planner knows about a segment (SPEC §5.3), for the HUD, the gizmos and the tests.
 /// Default (all zero / `None`) for hand-built tracks.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SegmentInfo {
-    /// Running index along the path from the run start (0 = first segment).
+    /// Running index along the path from the run start (0 = first segment). The two branches of
+    /// a switch share an index.
     pub index: u64,
     /// Difficulty `d(dist)` at the segment start.
     pub d: f64,
@@ -40,6 +105,10 @@ pub struct SegmentInfo {
     pub flight: Option<(f64, f64)>,
     /// True when the planner had to fall back to an unchecked piece (should never happen).
     pub forced: bool,
+    /// The branch kind whose parameter ranges this segment was drawn with (SPEC §5.4).
+    pub kind: BranchKind,
+    /// Richness `ρ ∈ [0, 1]` (SPEC §7.4): gem and hazard density, from R6 / R13 on.
+    pub rho: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,11 +120,11 @@ pub struct NodeId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
     Continue,
-    /// 1 → 2. Arrives in R5.
+    /// 1 → 2 (R5). The frog: the two branch segments start here.
     Switch,
     /// 2 → 1. Arrives in R12 (phantom merge-ins).
     Merge,
-    /// Rails end. Arrives in R6.
+    /// Rails end: the closed end of a stub (R5) or a Trap dead end (R6).
     DeadEnd,
 }
 
@@ -63,6 +132,17 @@ pub enum NodeKind {
 pub struct Node {
     pub id: NodeId,
     pub kind: NodeKind,
+}
+
+/// The first segment of a switch branch carries this (SPEC §5.4).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Branch {
+    /// The switch node (the frog) this branch starts at.
+    pub switch: NodeId,
+    pub side: Side,
+    /// The other branch's first segment.
+    pub sibling: SegmentId,
+    pub kind: BranchKind,
 }
 
 /// One piece of track: a sampled run of frames between two nodes.
@@ -76,6 +156,12 @@ pub struct Segment {
     pub start_node: Node,
     pub end_node: Node,
     pub info: SegmentInfo,
+    /// The segment this one continues from (`None` for the first segment of a run).
+    pub parent: Option<SegmentId>,
+    /// Set on the first segment of each switch branch.
+    pub branch: Option<Branch>,
+    /// A cut-off unchosen branch: rendered, kept in the clearance hash, never ridden.
+    pub stub: bool,
 }
 
 impl Segment {
@@ -119,6 +205,21 @@ impl Segment {
     /// linear curvature between the two bracketing samples.
     pub fn eval(&self, s: f64) -> Frame {
         eval_samples(&self.samples, s)
+    }
+
+    /// Cut the samples at the first one at or past `s_cut` (keeping at least two). Returns true
+    /// if anything was removed.
+    pub fn truncate_at(&mut self, s_cut: f64) -> bool {
+        let keep = self
+            .samples
+            .iter()
+            .position(|smp| smp.s >= s_cut - 1e-9)
+            .map_or(self.samples.len(), |i| i + 1)
+            .max(2)
+            .min(self.samples.len());
+        let changed = keep < self.samples.len();
+        self.samples.truncate(keep);
+        changed
     }
 }
 
@@ -165,10 +266,55 @@ pub fn interpolate(a: &Frame, b: &Frame, ds: f64, t: f64) -> Frame {
     Frame::from_rotation(pos, rot, curvature)
 }
 
-/// The live chain of segments: extended ahead of the cart, dropped behind it.
+/// An unresolved switch ahead of the cart (SPEC §5.4).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Switch {
+    pub id: NodeId,
+    /// Arc length of the frog (the trunk's end, both branches' start).
+    pub frog_s: f64,
+    pub trunk: SegmentId,
+    pub left: SegmentId,
+    pub right: SegmentId,
+}
+
+impl Switch {
+    pub fn branch(&self, side: Side) -> SegmentId {
+        match side {
+            Side::Left => self.left,
+            Side::Right => self.right,
+        }
+    }
+}
+
+/// What a `Track::resolve` did, so the planner can update its hash and leaves and the renderer
+/// its meshes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cut {
+    pub chosen: Option<SegmentId>,
+    pub unchosen: Option<SegmentId>,
+    /// Discarded segments (dropped entirely).
+    pub removed: Vec<SegmentId>,
+    /// Segments whose samples were shortened to end the stub.
+    pub truncated: Vec<SegmentId>,
+}
+
+/// What lies ahead of a point on the path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ahead<'a> {
+    /// The next segment on the committed path.
+    Segment(&'a Segment),
+    /// An unresolved switch: the path forks here.
+    Fork(&'a Switch),
+    /// Nothing planned past this point.
+    End,
+}
+
+/// The live segments: extended ahead of the cart (a tree past unresolved switches), dropped
+/// behind it. Kept sorted by `s_start`.
 #[derive(Clone, Debug, Default)]
 pub struct Track {
-    segments: VecDeque<Segment>,
+    segments: Vec<Segment>,
+    switches: Vec<Switch>,
 }
 
 impl Track {
@@ -176,8 +322,14 @@ impl Track {
         Self::default()
     }
 
+    /// Every live segment, stubs included, in `s_start` order.
     pub fn segments(&self) -> impl Iterator<Item = &Segment> {
         self.segments.iter()
+    }
+
+    /// Segments the cart can ride (no stubs): the committed path plus every open branch.
+    pub fn live_segments(&self) -> impl Iterator<Item = &Segment> {
+        self.segments.iter().filter(|s| !s.stub)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -186,34 +338,67 @@ impl Track {
 
     /// Global arc length where live track begins (`None` when empty).
     pub fn s_start(&self) -> Option<f64> {
-        self.segments.front().map(Segment::s_start)
+        self.segments.first().map(Segment::s_start)
     }
 
-    /// Global arc length where live track ends (`None` when empty).
+    /// Global arc length where the ridable track ends (`None` when empty): the furthest end of
+    /// any open leaf.
     pub fn s_end(&self) -> Option<f64> {
-        self.segments.back().map(Segment::s_end)
+        self.live_segments()
+            .map(Segment::s_end)
+            .fold(None, |acc: Option<f64>, e| Some(acc.map_or(e, |a| a.max(e))))
     }
 
-    /// Append a segment. It must start where the chain currently ends.
+    /// Add a segment. Its start must coincide with its parent's end (branches start at the frog).
     pub fn push(&mut self, segment: Segment) {
-        if let Some(end) = self.s_end() {
+        if let Some(parent) = segment.parent.and_then(|p| self.segment_by_id(p)) {
             debug_assert!(
-                (segment.s_start() - end).abs() < 1e-9,
-                "segment does not continue the chain"
+                (segment.s_start() - parent.s_end()).abs() < 1e-9,
+                "segment does not continue its parent"
             );
         }
-        self.segments.push_back(segment);
+        let at = self
+            .segments
+            .partition_point(|s| s.s_start() <= segment.s_start());
+        self.segments.insert(at, segment);
     }
 
-    /// Remove every segment that ends before `s_min`. Returns the removed ids, front first.
+    pub fn add_switch(&mut self, switch: Switch) {
+        self.switches.push(switch);
+        self.switches
+            .sort_by(|a, b| a.frog_s.total_cmp(&b.frog_s).then(a.id.cmp(&b.id)));
+    }
+
+    /// Unresolved switches ahead, nearest frog first.
+    pub fn switches(&self) -> &[Switch] {
+        &self.switches
+    }
+
+    /// The nearest unresolved switch (the next choice on the path).
+    pub fn next_switch(&self) -> Option<&Switch> {
+        self.switches.first()
+    }
+
+    pub fn switch(&self, id: NodeId) -> Option<&Switch> {
+        self.switches.iter().find(|s| s.id == id)
+    }
+
+    /// Remove every segment that ends before `s_min` (stubs too), except the one that ends
+    /// furthest ahead (the sim always needs a frame). Returns the removed ids.
     pub fn drop_before(&mut self, s_min: f64) -> Vec<SegmentId> {
         let mut removed = Vec::new();
-        while let Some(front) = self.segments.front() {
-            if front.s_end() < s_min && self.segments.len() > 1 {
-                removed.push(front.id);
-                self.segments.pop_front();
+        let last = self
+            .segments
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.s_end().total_cmp(&b.1.s_end()))
+            .map(|(i, _)| i);
+        let drained = std::mem::take(&mut self.segments);
+        for (i, seg) in drained.into_iter().enumerate() {
+            if seg.s_end() < s_min && Some(i) != last {
+                removed.push(seg.id);
             } else {
-                break;
+                self.segments.push(seg);
             }
         }
         removed
@@ -223,23 +408,148 @@ impl Track {
         self.segments.iter().find(|s| s.id == id)
     }
 
+    pub fn segment_by_id_mut(&mut self, id: SegmentId) -> Option<&mut Segment> {
+        self.segments.iter_mut().find(|s| s.id == id)
+    }
+
     pub fn len(&self) -> usize {
         self.segments.len()
     }
 
+    /// The ridable segment under `s`, when it is unambiguous. At a piece join the later segment
+    /// wins; at an unresolved frog the trunk wins (the choice is not made yet); past an
+    /// unresolved frog there is no single answer and `None` is returned.
     pub fn segment_at(&self, s: f64) -> Option<&Segment> {
-        // Segments are in increasing s order; a binary search on s_start finds the candidate.
-        let idx = self.segments.partition_point(|seg| seg.s_start() <= s);
-        if idx == 0 {
-            return None;
+        let mut best: Option<&Segment> = None;
+        let mut ambiguous_at = f64::NEG_INFINITY;
+        for seg in self.live_segments() {
+            if !seg.contains(s) {
+                continue;
+            }
+            match best {
+                None => best = Some(seg),
+                Some(b) if seg.s_start() > b.s_start() => best = Some(seg),
+                Some(b) if seg.s_start() == b.s_start() => ambiguous_at = seg.s_start(),
+                _ => {}
+            }
         }
-        let seg = &self.segments[idx - 1];
-        seg.contains(s).then_some(seg)
+        let best = best?;
+        if best.s_start() == ambiguous_at {
+            // Two branches start here: fall back to the trunk ending at this s, if any.
+            return self
+                .live_segments()
+                .find(|seg| seg.contains(s) && seg.s_start() < ambiguous_at);
+        }
+        Some(best)
     }
 
-    /// Frame at global arc length `s`, or `None` outside the live chain.
+    /// Frame at global arc length `s`, or `None` outside the live track. Past an unresolved
+    /// frog the open branches' frames are averaged (position mean, slerp rotation), which is
+    /// what the camera looks at until the choice is made.
     pub fn eval(&self, s: f64) -> Option<Frame> {
-        self.segment_at(s).map(|seg| seg.eval(s))
+        if let Some(seg) = self.segment_at(s) {
+            return Some(seg.eval(s));
+        }
+        let frames: Vec<Frame> = self
+            .live_segments()
+            .filter(|seg| seg.contains(s))
+            .map(|seg| seg.eval(s))
+            .collect();
+        match frames.len() {
+            0 => None,
+            1 => Some(frames[0]),
+            n => {
+                let pos = frames.iter().map(|f| f.pos).sum::<DVec3>() / n as f64;
+                let curvature = frames.iter().map(|f| f.curvature).sum::<DVec3>() / n as f64;
+                let rot = frames[0].rotation().slerp(frames[1].rotation(), 0.5);
+                Some(Frame::from_rotation(pos, rot, curvature))
+            }
+        }
+    }
+
+    /// What follows the segment under `s` on the path: the next segment, a fork, or the end.
+    pub fn ahead_of(&self, s: f64) -> Ahead<'_> {
+        let Some(cur) = self.segment_at(s) else {
+            return Ahead::End;
+        };
+        if let Some(sw) = self
+            .switches
+            .iter()
+            .find(|sw| sw.trunk == cur.id || (sw.frog_s - cur.s_end()).abs() < 1e-9)
+        {
+            return Ahead::Fork(sw);
+        }
+        match self
+            .live_segments()
+            .find(|seg| seg.parent == Some(cur.id))
+        {
+            Some(seg) => Ahead::Segment(seg),
+            None => Ahead::End,
+        }
+    }
+
+    /// `root` and every segment that descends from it (stubs included), in `s_start` order.
+    pub fn descendants_of(&self, root: SegmentId) -> Vec<SegmentId> {
+        let mut out = vec![root];
+        for seg in &self.segments {
+            if let Some(p) = seg.parent {
+                if out.contains(&p) && !out.contains(&seg.id) {
+                    out.push(seg.id);
+                }
+            }
+        }
+        out
+    }
+
+    /// Resolve a switch (SPEC §5.4): the unchosen branch is cut to a stub `stub_len` past the
+    /// frog that ends in a `DeadEnd`; everything beyond it (and every descendant) is dropped.
+    /// Switches inside the discarded subtree are dropped too.
+    pub fn resolve(&mut self, switch: NodeId, side: Side, stub_len: f64) -> Cut {
+        let Some(pos) = self.switches.iter().position(|s| s.id == switch) else {
+            return Cut::default();
+        };
+        let sw = self.switches.remove(pos);
+        let chosen = sw.branch(side);
+        let unchosen = sw.branch(side.other());
+        let stub_end = sw.frog_s + stub_len;
+        let desc = self.descendants_of(unchosen);
+        let mut cut = Cut {
+            chosen: Some(chosen),
+            unchosen: Some(unchosen),
+            ..Cut::default()
+        };
+        for id in &desc {
+            let Some(seg) = self.segment_by_id_mut(*id) else {
+                continue;
+            };
+            if seg.s_start() >= stub_end - 1e-9 {
+                cut.removed.push(*id);
+            } else {
+                seg.stub = true;
+                if seg.s_end() > stub_end + 1e-9 {
+                    seg.truncate_at(stub_end);
+                    seg.end_node.kind = NodeKind::DeadEnd;
+                    cut.truncated.push(*id);
+                } else if (seg.s_end() - stub_end).abs() <= 1e-9 {
+                    seg.end_node.kind = NodeKind::DeadEnd;
+                }
+            }
+        }
+        self.segments.retain(|s| !cut.removed.contains(&s.id));
+        self.switches.retain(|s| !desc.contains(&s.trunk));
+        // The last kept stub segment closes the tunnel even when nothing had to be truncated.
+        if let Some(last) = desc
+            .iter()
+            .filter(|id| !cut.removed.contains(id))
+            .filter_map(|id| self.segment_by_id(*id))
+            .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
+            .map(|s| s.id)
+        {
+            if let Some(seg) = self.segment_by_id_mut(last) {
+                seg.end_node.kind = NodeKind::DeadEnd;
+            }
+        }
+        cut
     }
 }
 
@@ -265,6 +575,9 @@ mod tests {
                 start_node: node(i as u64),
                 end_node: node(i as u64 + 1),
                 info: SegmentInfo::default(),
+                parent: (i > 0).then(|| SegmentId(i as u64 - 1)),
+                branch: None,
+                stub: false,
             });
             state = end;
         }
@@ -317,8 +630,15 @@ mod tests {
         assert!(track.eval(end + 0.1).is_none());
         let f = track.eval(10.0).unwrap();
         assert!(f.pos.abs_diff_eq(DVec3::new(0.0, 0.0, -10.0), 1e-9));
+        // At a join the later segment wins.
+        assert_eq!(track.segment_at(10.0).unwrap().id, SegmentId(1));
         let f = track.eval(end).unwrap();
         assert!((f.tangent.length() - 1.0).abs() < 1e-9);
+        match track.ahead_of(5.0) {
+            Ahead::Segment(seg) => assert_eq!(seg.id, SegmentId(1)),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(track.ahead_of(end - 1.0), Ahead::End);
 
         let removed = track.drop_before(12.0);
         assert_eq!(removed, vec![SegmentId(0)]);
@@ -328,5 +648,91 @@ mod tests {
         let removed = track.drop_before(1e9);
         assert_eq!(removed, vec![SegmentId(1)]);
         assert_eq!(track.segments().count(), 1);
+    }
+
+    /// A hand-built switch: trunk, two forks, a follow-on piece on each; resolving it cuts the
+    /// unchosen side to the stub and leaves the chosen side intact.
+    #[test]
+    fn switch_resolution_cuts_the_stub() {
+        let mut track = chain(&[Piece::Straight { len: 50.0 }]);
+        let trunk = track.segments().next().unwrap().clone();
+        let end = TurtleState {
+            pos: trunk.samples.last().unwrap().frame.pos,
+            yaw: 0.0,
+            pitch: 0.0,
+            bank: 0.0,
+            s: 50.0,
+        };
+        let node = |k: u64, kind: NodeKind| Node {
+            id: NodeId(k),
+            kind,
+        };
+        let mut make = |id: u64, parent: u64, piece: Piece, start: TurtleState, branch| {
+            let (samples, e) = Turtle::integrate(start, &piece);
+            track.push(Segment {
+                id: SegmentId(id),
+                piece,
+                samples,
+                start_node: node(parent, NodeKind::Continue),
+                end_node: node(id, NodeKind::Continue),
+                info: SegmentInfo::default(),
+                parent: Some(SegmentId(parent)),
+                branch,
+                stub: false,
+            });
+            e
+        };
+        let fork = |side: f64| Piece::Fork {
+            side,
+            radius: 120.0,
+            angle: 0.35,
+        };
+        let br = |side, sibling| {
+            Some(Branch {
+                switch: NodeId(0),
+                side,
+                sibling: SegmentId(sibling),
+                kind: BranchKind::Safe,
+            })
+        };
+        let el = make(10, 0, fork(1.0), end, br(Side::Left, 20));
+        let er = make(20, 0, fork(-1.0), end, br(Side::Right, 10));
+        make(11, 10, Piece::Straight { len: 100.0 }, el, None);
+        make(21, 20, Piece::Straight { len: 100.0 }, er, None);
+        track.add_switch(Switch {
+            id: NodeId(0),
+            frog_s: 50.0,
+            trunk: SegmentId(0),
+            left: SegmentId(10),
+            right: SegmentId(20),
+        });
+        // Before the choice: the trunk is unique, past the frog the two branches are averaged.
+        assert_eq!(track.segment_at(50.0).unwrap().id, SegmentId(0));
+        assert!(track.segment_at(60.0).is_none());
+        let mid = track.eval(60.0).unwrap();
+        assert!(mid.pos.x.abs() < 1e-6, "midpoint of symmetric branches");
+        assert!(matches!(track.ahead_of(40.0), Ahead::Fork(_)));
+        let fork_len = track.segment_by_id(SegmentId(10)).unwrap().len();
+        assert!(fork_len > 40.0 && fork_len < 60.0);
+
+        let cut = track.resolve(NodeId(0), Side::Right, 60.0);
+        assert_eq!(cut.chosen, Some(SegmentId(20)));
+        assert_eq!(cut.truncated, vec![SegmentId(11)]);
+        assert!(cut.removed.is_empty());
+        assert!(track.next_switch().is_none());
+        let stub_fork = track.segment_by_id(SegmentId(10)).unwrap();
+        let stub_tail = track.segment_by_id(SegmentId(11)).unwrap();
+        assert!(stub_fork.stub && stub_tail.stub);
+        assert!((stub_tail.s_end() - 110.0).abs() < 0.3);
+        assert_eq!(stub_tail.end_node.kind, NodeKind::DeadEnd);
+        assert_eq!(stub_fork.end_node.kind, NodeKind::Continue);
+        // The chosen side is now the unique path.
+        assert_eq!(track.segment_at(60.0).unwrap().id, SegmentId(20));
+        assert_eq!(track.segment_at(120.0).unwrap().id, SegmentId(21));
+        assert!(track.eval(60.0).unwrap().pos.x > 0.0, "right branch bends to +X");
+        assert!((track.s_end().unwrap() - (50.0 + fork_len + 100.0)).abs() < 1e-6);
+        // Stubs are dropped behind like everything else.
+        let removed = track.drop_before(130.0);
+        assert!(removed.contains(&SegmentId(10)) && removed.contains(&SegmentId(11)));
     }
 }

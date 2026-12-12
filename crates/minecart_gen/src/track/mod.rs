@@ -16,11 +16,12 @@ mod turtle;
 pub use clearance::ClearanceHash;
 pub use flight::{ballistic_step, first_lift_off, simulate_flight, FlightOutcome, FLIGHT_DT};
 pub use graph::{
-    eval_samples, Band, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track,
+    eval_samples, Ahead, Band, Branch, BranchKind, Cut, Node, NodeId, NodeKind, Segment,
+    SegmentId, SegmentInfo, Side, Switch, Track,
 };
 pub use los::visible_through_tube;
 pub use piece::{Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
-pub use planner::{PlanParams, PlanStats, Planner, Reject};
+pub use planner::{PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution};
 pub use profile::{Profile, Trapezoid};
 pub use source::{RepeatingSource, START_PITCH};
 pub use speed::SpeedModel;

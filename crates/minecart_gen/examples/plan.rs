@@ -43,16 +43,26 @@ fn main() {
                 *kinds.entry(seg.piece.name()).or_insert(0u64) += 1;
             }
             let st = &planner.stats;
+            if st.forced > 0 {
+                let forced: Vec<String> = track
+                    .segments()
+                    .filter(|seg| seg.info.forced)
+                    .map(|seg| format!("{:.0} m ({})", seg.s_start(), seg.info.kind.name()))
+                    .collect();
+                println!("seed {s}: {} forced at {}", st.forced, forced.join(", "));
+            }
             total.segments += st.segments;
             total.candidates += st.candidates;
             total.fallbacks += st.fallbacks;
             total.forced += st.forced;
+            total.switches += st.switches;
+            total.switch_rejects += st.switch_rejects;
             for (a, b) in total.rejections.iter_mut().zip(st.rejections) {
                 *a += b;
             }
         }
-        println!("{seeds} seeds to {dist:.0} m: {} segments from {} candidates ({:.2} per segment), {} fallbacks, {} forced",
-            total.segments, total.candidates, total.candidates as f64 / total.segments as f64, total.fallbacks, total.forced);
+        println!("{seeds} seeds to {dist:.0} m: {} segments from {} candidates ({:.2} per segment), {} fallbacks, {} forced, {} switches ({} attempts failed)",
+            total.segments, total.candidates, total.candidates as f64 / total.segments as f64, total.fallbacks, total.forced, total.switches, total.switch_rejects);
         for (r, n) in Reject::ALL.iter().zip(total.rejections) {
             println!("  rejected for {:<36} {n}", r.name());
         }
@@ -67,8 +77,8 @@ fn main() {
         params.clearance, params.horizon_min
     );
     println!(
-        "{:>3} {:>7} {:>6} {:<22} {:>5} {:>6} {:>11} {:>16} detail",
-        "#", "s", "len", "piece", "d", "fric", "v_lo/v_hi", "window"
+        "{:>3} {:>7} {:>6} {:<22} {:>5} {:>6} {:>11} {:>16} {:<9} detail",
+        "#", "s", "len", "piece", "d", "fric", "v_lo/v_hi", "window", "branch"
     );
     for seg in track.segments() {
         let info = &seg.info;
@@ -80,8 +90,17 @@ fn main() {
             .flight
             .map(|(a, b)| format!(" flight {:.0}→{:.0} m", a, b))
             .unwrap_or_default();
+        let branch = match (seg.stub, seg.branch) {
+            (true, Some(b)) => format!("STUB {}", b.kind.name()),
+            (true, None) => "STUB".to_string(),
+            (false, Some(b)) => format!("{} ρ{:.1}", b.kind.name(), info.rho),
+            (false, None) if info.kind != minecart_gen::track::BranchKind::Trunk => {
+                format!("({})", info.kind.name())
+            }
+            _ => String::new(),
+        };
         println!(
-            "{:>3} {:>7.0} {:>6.0} {:<22} {:>5.2} {:>6.2} {:>5.1}/{:<5.1} {:>16} {}{flight}{}",
+            "{:>3} {:>7.0} {:>6.0} {:<22} {:>5.2} {:>6.2} {:>5.1}/{:<5.1} {:>16} {:<9} {}{flight}{}",
             info.index,
             seg.s_start(),
             seg.len(),
@@ -91,17 +110,22 @@ fn main() {
             info.band_end.lo,
             info.band_end.hi,
             window,
+            branch,
             describe(&seg.piece),
             if info.forced { " FORCED" } else { "" }
         );
     }
     let st = &planner.stats;
     println!(
-        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} clearance samples",
+        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} switches ({} failed), {} choices ({} coin flips); {} clearance samples",
         st.segments,
         st.candidates,
         st.fallbacks,
         st.forced,
+        st.switches,
+        st.switch_rejects,
+        st.choices,
+        st.coin_flips,
         planner.clearance_samples()
     );
     for (r, n) in Reject::ALL.iter().zip(st.rejections) {
@@ -109,7 +133,10 @@ fn main() {
             println!("  rejected for {:<36} {n}", r.name());
         }
     }
-    let end = track.eval(dist).map(|f| f.pos.y).unwrap_or(0.0);
+    let end = track
+        .live_segments()
+        .map(|s| s.samples.last().unwrap().frame.pos.y)
+        .fold(0.0, f64::min);
     println!("descended {:.0} m over {dist:.0} m", -end);
 }
 
@@ -176,5 +203,6 @@ fn describe(piece: &Piece) -> String {
             deg(angle)
         ),
         Piece::Grade { len, pitch_delta } => format!("{len:.0} m, {:+.1}°", deg(pitch_delta)),
+        Piece::Fork { radius, angle, .. } => format!("R {radius:.0}, {:.0}°", deg(angle)),
     }
 }

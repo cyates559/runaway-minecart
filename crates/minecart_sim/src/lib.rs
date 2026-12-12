@@ -1847,13 +1847,18 @@ mod tests {
     }
 
     /// Drives the sim on a planner-generated track exactly like the app does: the planner runs
-    /// at segment-entry events and the friction scale comes from the segment the cart is on.
+    /// at segment-entry events, a switch is resolved from the lean just before the frog (R5),
+    /// and the friction scale comes from the segment the cart is on.
     struct Run {
         planner: Planner,
         track: Track,
         st: CartState,
         params: SimParams,
         t: f64,
+        /// Choices taken so far (side, coin flip), and an optional script to replay instead of
+        /// reading the lean.
+        choices: Vec<(minecart_gen::track::Side, bool)>,
+        replay: Option<Vec<(minecart_gen::track::Side, bool)>>,
     }
 
     impl Run {
@@ -1871,10 +1876,34 @@ mod tests {
                     ..SimParams::default()
                 },
                 t: 0.0,
+                choices: Vec::new(),
+                replay: None,
+            }
+        }
+
+        /// The app's glue (`track.rs`): resolve the next switch once the cart is within a step
+        /// or so of its frog, from `L = y / y_max`.
+        fn resolve_switches(&mut self) {
+            let reach = (3.0 * self.st.v.abs() * DT).max(0.5);
+            if let Some(sw) = self.track.next_switch().copied() {
+                if self.st.s + reach >= sw.frog_s && self.st.s <= sw.frog_s + 1e-6 {
+                    let k = self.choices.len();
+                    let res = match self.replay.as_ref().and_then(|r| r.get(k)).copied() {
+                        Some((side, coin)) => {
+                            self.planner.resolve_side(&mut self.track, sw.id, side, coin)
+                        }
+                        None => {
+                            let lean = self.st.y / self.params.y_max;
+                            self.planner.resolve(&mut self.track, sw.id, lean)
+                        }
+                    };
+                    self.choices.push((res.side, res.coin_flip));
+                }
             }
         }
 
         fn step(&mut self, input: &CartInput) -> StepReport {
+            self.resolve_switches();
             self.planner.maintain(&mut self.track, self.st.s);
             self.track.drop_before(self.st.s - 120.0);
             if let Some(seg) = self.track.segment_at(self.st.s) {
@@ -1885,21 +1914,29 @@ mod tests {
         }
     }
 
-    /// SPEC §14 determinism across fixed-step phases: the cart starts a little further along,
-    /// so segment entries happen at different sub-step positions, and the planned geometry must
-    /// be identical.
+    /// SPEC §14 determinism across fixed-step phases and choice sequences (R5): the cart starts
+    /// a little further along, so segment entries and frog crossings happen at different
+    /// sub-step positions; with the same branch choices the planned geometry (every segment the
+    /// run ever saw, stubs included) must be identical.
     #[test]
     fn planned_track_is_identical_across_step_phases() {
         let mut hashes = Vec::new();
+        let mut script: Option<Vec<(minecart_gen::track::Side, bool)>> = None;
         for offset in [0.0, 0.05, 0.1] {
             let mut run = Run::new(77, 20.0 + offset, RollMode::Physical);
+            run.replay = script.clone();
             let mut seen: Vec<(minecart_gen::track::SegmentId, u64)> = Vec::new();
             let mut inp = CartInput::default();
-            while run.st.s < 1500.0 && run.st.mode != Mode::Derailed && run.t < 400.0 {
+            while run.st.s < 2500.0 && run.st.mode != Mode::Derailed && run.t < 600.0 {
                 let rep = run.step(&inp);
                 inp.lean = four_wheel_bot(&run.params, &rep);
                 for seg in run.track.segments() {
-                    if !seen.iter().any(|(id, _)| *id == seg.id) {
+                    // The final geometry: a stub is recorded once it is cut.
+                    if let Some(e) = seen.iter_mut().find(|(id, _)| *id == seg.id) {
+                        if seg.stub {
+                            e.1 = seg.geometry_hash();
+                        }
+                    } else {
                         seen.push((seg.id, seg.geometry_hash()));
                     }
                 }
@@ -1910,11 +1947,55 @@ mod tests {
                 "offset {offset}: derailed at {}",
                 run.st.s
             );
+            assert!(run.choices.len() >= 2, "only {} switches", run.choices.len());
+            if script.is_none() {
+                script = Some(run.choices.clone());
+            } else {
+                assert_eq!(Some(&run.choices), script.as_ref());
+            }
             hashes.push(seen);
         }
         assert!(hashes[0].len() > 10);
         assert_eq!(hashes[0], hashes[1]);
         assert_eq!(hashes[0], hashes[2]);
+    }
+
+    /// R5: the lean at the frog decides the branch (`L = y / y_max` past the deadzone), the
+    /// cart rides the chosen branch, the other becomes a stub, and the choice can be read off
+    /// the geometry: leaning left turns the track left.
+    #[test]
+    fn lean_at_the_frog_picks_the_branch() {
+        for (lean, want) in [
+            (-1.0, minecart_gen::track::Side::Left),
+            (1.0, minecart_gen::track::Side::Right),
+        ] {
+            let mut run = Run::new(3, 20.0, RollMode::Kinematic);
+            let mut inp = CartInput::default();
+            let frog = loop {
+                let rep = run.step(&inp);
+                inp.lean = four_wheel_bot(&run.params, &rep);
+                if let Some(sw) = run.track.next_switch() {
+                    break sw.frog_s;
+                }
+                assert!(run.st.s < 3000.0 && run.st.mode == Mode::OnRail);
+            };
+            // Hold the lean for the last 25 m before the frog.
+            while run.st.s < frog + 5.0 && run.st.mode == Mode::OnRail {
+                let rep = run.step(&inp);
+                inp.lean = if run.st.s > frog - 25.0 {
+                    lean
+                } else {
+                    four_wheel_bot(&run.params, &rep)
+                };
+            }
+            assert_eq!(run.st.mode, Mode::OnRail, "derailed holding the lean");
+            assert_eq!(run.choices.len(), 1);
+            assert_eq!(run.choices[0], (want, false));
+            let seg = run.track.segment_at(run.st.s).expect("on the chosen branch");
+            assert_eq!(seg.branch.map(|b| b.side), Some(want));
+            assert!(run.track.segments().any(|s| s.stub), "the other branch is a stub");
+            assert!(run.track.next_switch().is_none_or(|n| n.frog_s > frog));
+        }
     }
 
     /// The planner plans survivability against `Physical` (DECISIONS 2026-12-04): a perfect

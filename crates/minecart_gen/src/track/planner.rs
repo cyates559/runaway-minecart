@@ -1,23 +1,37 @@
-//! The seeded planner (SPEC §5.3), R3 scope: one chain of pieces (switches arrive in R5), planned
-//! only at **segment-entry events** to a horizon `H = max(horizon_min, horizon_time · v_hi)`
-//! past the end of the segment just entered. Every random draw is `hash(seed, segment_id,
-//! purpose)` and the only live input is the entry event, so the plan is a pure function of the
-//! seed (and, from R5, the choice sequence): the same seed gives the same mine regardless of
-//! frame timing.
+//! The seeded planner (SPEC §5.3, §5.4): a tree of live **leaves** (one per open branch, four
+//! at most) extended only at **segment-entry events** to a horizon `H = max(horizon_min,
+//! horizon_time · v_hi)` past the end of the segment just entered. Every random draw is
+//! `hash(seed, segment_id, purpose)` and the only live inputs are the entry events and the
+//! branch choices, so the plan is a pure function of `(seed, choice sequence)`: the same seed
+//! and the same choices give the same mine regardless of frame timing.
 //!
 //! Each candidate piece is integrated with the turtle, given a predicted speed band, and then
 //! has to pass every rejection rule of §5.3: the speed floor and ceiling, "airborne only on
 //! straights" (airtime pieces land inside themselves, everything else stays pressed on at
 //! `v_hi`), curve survivability with braking and line of sight, the helix rule and the clearance
 //! hash. The first candidate that passes is committed.
+//!
+//! **Switches (R5):** when a leaf may fork (branch cap, spacing, a seeded chance) the planner
+//! commits two [`Piece::Fork`] segments from the same cursor, one yawing left and one right, each
+//! with a branch kind (Safe / Rich / Fast / Trap, at most one Trap) that colours the parameter
+//! ranges of the pieces that follow it. The clearance hash exempts the two branches from each
+//! other while both are within `clearance_path_skip` of the frog (§5.3 exemption ii); the fork
+//! radius is chosen so they are already ≥ `clearance` apart when the check resumes. At the frog
+//! [`Planner::resolve`] records the choice (lean past the deadzone, else a seeded coin flip), cuts
+//! the unchosen branch to its `stub_len` stub, drops the discarded samples from the hash and the
+//! discarded leaves from the tree, and then plans for the newly entered branch.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 use glam::DVec3;
 
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
-use super::graph::{Band, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track};
+use super::graph::{
+    Band, Branch, BranchKind, Cut, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Side,
+    Switch, Track,
+};
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
 use super::speed::SpeedModel;
@@ -75,6 +89,27 @@ pub struct PlanParams {
     pub max_candidates: usize,
     /// An airtime piece must land at least this far before its end.
     pub landing_margin: f64,
+    // ---- Switches (SPEC §5.4, R5) ----
+    /// Chance that a segment allowed to fork does so (per leaf extension).
+    pub switch_chance: f64,
+    /// No switch before this arc length (the opening stays calm).
+    pub first_switch_s: f64,
+    /// `switch_spacing_min`: consecutive frogs on one path are at least this far apart.
+    pub switch_spacing_min: f64,
+    /// `max_open_switches`: unresolved switches ahead of the cart on any path.
+    pub max_open_switches: u32,
+    /// `stub_len`: how much of the unchosen branch stays, ending in a closed wall.
+    pub stub_len: f64,
+    /// The fork piece: arc radius and length (`switch_sep_len` geometry). With 120 m and 48 m
+    /// the branches are ≈ 3 m each off the trunk line at 30 m and ≥ `clearance` apart at
+    /// `clearance_path_skip`, and still diverging; the tilt at `v_max_plan` is 41°.
+    pub fork_radius: f64,
+    pub fork_len: f64,
+    /// `L = y / y_max` beyond this picks a side at the frog; inside it the choice is a coin flip.
+    pub switch_deadzone: f64,
+    /// How long a branch keeps its kind's parameter ranges before it becomes trunk again.
+    pub branch_len_min: f64,
+    pub branch_len_max: f64,
 }
 
 impl Default for PlanParams {
@@ -110,6 +145,16 @@ impl Default for PlanParams {
             eye_up: 2.4,
             max_candidates: 16,
             landing_margin: 4.0,
+            switch_chance: 0.3,
+            first_switch_s: 220.0,
+            switch_spacing_min: 80.0,
+            max_open_switches: 2,
+            stub_len: 60.0,
+            fork_radius: 120.0,
+            fork_len: 48.0,
+            switch_deadzone: 0.25,
+            branch_len_min: 200.0,
+            branch_len_max: 350.0,
         }
     }
 }
@@ -136,6 +181,16 @@ impl PlanParams {
     pub fn horizon(&self, v_hi: f64) -> f64 {
         self.horizon_min.max(self.horizon_time * v_hi)
     }
+
+    /// The fork piece for one side of a switch.
+    pub fn fork_piece(&self, side: Side) -> Piece {
+        let ease = super::piece::EASE_LEN;
+        Piece::Fork {
+            side: side.sign(),
+            radius: self.fork_radius,
+            angle: ((self.fork_len - ease) / self.fork_radius).max(0.05),
+        }
+    }
 }
 
 /// Why a candidate piece was rejected (SPEC §5.3 rules; the stats count them).
@@ -157,10 +212,13 @@ pub enum Reject {
     LineOfSight,
     /// Within `clearance` of existing track.
     Clearance,
+    /// The piece itself is clear, but no probe from its end (a straight or a gentle arc either
+    /// way) is: committing it would box the leaf in (R5: two live branches converging).
+    DeadEnd,
 }
 
 impl Reject {
-    pub const ALL: [Reject; 8] = [
+    pub const ALL: [Reject; 9] = [
         Reject::Geometry,
         Reject::SpeedFloor,
         Reject::TooFast,
@@ -169,6 +227,7 @@ impl Reject {
         Reject::Survivability,
         Reject::LineOfSight,
         Reject::Clearance,
+        Reject::DeadEnd,
     ];
 
     pub fn name(self) -> &'static str {
@@ -181,6 +240,7 @@ impl Reject {
             Reject::LineOfSight => "line of sight",
             Reject::FlightExits => "flight exits the piece",
             Reject::Clearance => "clearance",
+            Reject::DeadEnd => "no escape past the piece",
         }
     }
 }
@@ -190,11 +250,17 @@ pub struct PlanStats {
     pub segments: u64,
     pub candidates: u64,
     /// Indexed like [`Reject::ALL`].
-    pub rejections: [u64; 8],
+    pub rejections: [u64; 9],
     /// Pieces committed from the fallback list (all checks passed, but not a drawn candidate).
     pub fallbacks: u64,
     /// Pieces committed without passing the checks. Must stay zero; the tests assert it.
     pub forced: u64,
+    /// Switches planned, and switch attempts that failed a check (no fork there).
+    pub switches: u64,
+    pub switch_rejects: u64,
+    /// Switches resolved, and how many of those were coin flips.
+    pub choices: u64,
+    pub coin_flips: u64,
 }
 
 /// The result of checking a candidate.
@@ -207,6 +273,8 @@ struct Eval {
     /// Sample index of the tightest point (where `window` is measured).
     window_at: usize,
     flight: Option<(f64, f64)>,
+    /// The escape probe from the end that was found clear (reserved after the commit).
+    escape: Piece,
 }
 
 /// What a candidate is drawn against.
@@ -217,6 +285,75 @@ struct Ctx {
     pitch: f64,
     band: Band,
     prev: Option<Piece>,
+    kind: BranchKind,
+    rho: f64,
+    /// Just past a frog the first turns bend away from the sibling branch (its yaw sign), so a
+    /// branch never curls back into the other branch's stub. 0 = free.
+    away: f64,
+}
+
+/// The branch roots (first segment of a switch branch, and the frog's arc length) a path has
+/// taken from the run start. Two samples are on the same path when one lineage is a prefix of
+/// the other; otherwise they diverged at the first differing entry's frog.
+type Lineage = Arc<Vec<(SegmentId, f64)>>;
+
+/// How two paths relate (for the clearance exemptions of SPEC §5.3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PathRelation {
+    SamePath,
+    /// Different branches of the switch whose frog is at this arc length.
+    Diverged { frog_s: f64 },
+}
+
+fn relation(a: &[(SegmentId, f64)], b: &[(SegmentId, f64)]) -> PathRelation {
+    for (x, y) in a.iter().zip(b.iter()) {
+        if x.0 != y.0 {
+            return PathRelation::Diverged { frog_s: x.1 };
+        }
+    }
+    PathRelation::SamePath
+}
+
+/// One open end of the plan: the state the next piece on that path continues from.
+#[derive(Clone, Debug)]
+struct Leaf {
+    /// Id of the last committed segment on this path; the next id is `child_id(id, 0)`.
+    id: u64,
+    cursor: TurtleState,
+    band: Band,
+    /// The speed floor applies once `v_lo` has first exceeded `v_min_plan` (the run starts at
+    /// rest).
+    floor_armed: bool,
+    index: u64,
+    prev_piece: Option<Piece>,
+    /// Recently planned samples (a few hundred metres), for the line-of-sight test.
+    recent: VecDeque<Sample>,
+    lineage: Lineage,
+    /// Unresolved switches between the cart and this leaf.
+    open: u32,
+    last_frog_s: f64,
+    /// Yaw sign of the branch this leaf is on (+1 left, −1 right, 0 before any switch).
+    side_sign: f64,
+    kind: BranchKind,
+    rho: f64,
+    /// The branch kind lasts until this arc length, then the leaf is trunk again.
+    kind_until: f64,
+    /// `DeadEnd` leaves (Trap branches, R6) are never extended.
+    dead: bool,
+    /// The clear escape probe from the cursor, reserved in the hash until the leaf extends.
+    escape: Piece,
+}
+
+/// What [`Planner::resolve`] did.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resolution {
+    pub switch: NodeId,
+    pub side: Side,
+    /// The lean was inside the deadzone, so the seeded coin decided.
+    pub coin_flip: bool,
+    pub cut: Cut,
+    /// Segments planned for the newly entered branch.
+    pub added: Vec<SegmentId>,
 }
 
 #[derive(Clone, Debug)]
@@ -225,29 +362,35 @@ pub struct Planner {
     pub params: PlanParams,
     pub model: SpeedModel,
     hash: ClearanceHash,
-    cursor: TurtleState,
-    /// Id of the last committed segment (the leaf); the next id is `child_id(leaf, 0)`.
-    leaf_id: u64,
-    leaf_band: Band,
-    /// The speed floor applies once `v_lo` has first exceeded `v_min_plan` (the run starts at
-    /// rest).
-    floor_armed: bool,
-    index: u64,
-    prev_piece: Option<Piece>,
-    /// Recently planned samples (a few hundred metres), for the line-of-sight test.
-    recent: VecDeque<Sample>,
+    leaves: Vec<Leaf>,
+    /// Lineage of every segment whose samples are in the clearance hash.
+    paths: HashMap<SegmentId, Lineage>,
     last_entered: Option<SegmentId>,
     pub stats: PlanStats,
 }
 
 /// How much planned track the line-of-sight test can look back over, metres.
 const RECENT_LEN: f64 = 400.0;
+/// Past a frog, turns keep bending away from the sibling branch for this long (metres of
+/// path), so a tight branch never curls back into the sibling's stub.
+const AWAY_LEN: f64 = 180.0;
+/// Escape probes from a candidate's end: a straight of this length and arcs of this radius.
+const PROBE_LEN: f64 = 45.0;
+const PROBE_RADIUS: f64 = 60.0;
 /// Samples kept in the clearance hash: every n-th (0.5 m).
 const HASH_STRIDE: usize = 2;
 /// Candidate purposes.
 const PURPOSE_ROOT: u64 = fnv1a("root");
 const PURPOSE_CANDIDATE: u64 = fnv1a("candidate");
 const PURPOSE_NODE: u64 = fnv1a("node");
+const PURPOSE_SWITCH: u64 = fnv1a("switch");
+const PURPOSE_KIND: u64 = fnv1a("branch kind");
+const PURPOSE_COIN: u64 = fnv1a("coin");
+const PURPOSE_RESERVE: u64 = fnv1a("reserve");
+/// Child indices of a segment: 0 = the next piece on the chain, 1 / 2 = the left / right fork.
+const CHILD_NEXT: u64 = 0;
+const CHILD_LEFT: u64 = 1;
+const CHILD_RIGHT: u64 = 2;
 
 impl Planner {
     pub fn new(seed: u64, params: PlanParams) -> Self {
@@ -256,14 +399,10 @@ impl Planner {
 
     pub fn with_model(seed: u64, params: PlanParams, model: SpeedModel) -> Self {
         let pitch0 = params.pitch_base(0.0);
-        Self {
-            seed,
-            params,
-            model,
-            hash: ClearanceHash::new(params.clearance),
+        let root = Leaf {
+            id: hash3(seed, 0, PURPOSE_ROOT),
             cursor: TurtleState::new(DVec3::ZERO, 0.0, pitch0),
-            leaf_id: hash3(seed, 0, PURPOSE_ROOT),
-            leaf_band: Band {
+            band: Band {
                 lo: params.v_start,
                 hi: params.v_start,
             },
@@ -271,6 +410,23 @@ impl Planner {
             index: 0,
             prev_piece: None,
             recent: VecDeque::new(),
+            lineage: Arc::new(Vec::new()),
+            open: 0,
+            last_frog_s: f64::NEG_INFINITY,
+            side_sign: 0.0,
+            kind: BranchKind::Trunk,
+            rho: 0.25,
+            kind_until: f64::INFINITY,
+            dead: false,
+            escape: Piece::Straight { len: PROBE_LEN },
+        };
+        Self {
+            seed,
+            params,
+            model,
+            hash: ClearanceHash::new(params.clearance),
+            leaves: vec![root],
+            paths: HashMap::new(),
             last_entered: None,
             stats: PlanStats::default(),
         }
@@ -280,24 +436,50 @@ impl Planner {
         self.seed
     }
 
-    /// Arc length at which the next segment starts.
+    /// Arc length at which the next segment starts on the shortest open path.
     pub fn cursor_s(&self) -> f64 {
-        self.cursor.s
+        self.leaves
+            .iter()
+            .map(|l| l.cursor.s)
+            .fold(f64::INFINITY, f64::min)
     }
 
-    /// Predicted band at the end of the last planned segment.
+    /// Predicted band at the end of the shortest open path.
     pub fn leaf_band(&self) -> Band {
-        self.leaf_band
+        self.leaves
+            .iter()
+            .min_by(|a, b| a.cursor.s.total_cmp(&b.cursor.s))
+            .map_or(Band::default(), |l| l.band)
+    }
+
+    /// Open ends of the plan (1 without switches ahead, up to 4 with two unresolved).
+    pub fn open_leaves(&self) -> usize {
+        self.leaves.len()
     }
 
     pub fn clearance_samples(&self) -> usize {
         self.hash.len()
     }
 
+    /// Path relation between two planned segments (tests and tools).
+    pub fn path_relation(&self, a: SegmentId, b: SegmentId) -> Option<PathRelation> {
+        Some(relation(self.paths.get(&a)?, self.paths.get(&b)?))
+    }
+
+    /// Is a pair of samples exempt from the clearance check (SPEC §5.3 exemptions i and ii)?
+    pub fn clearance_exempt(&self, a: SegmentId, s_a: f64, b: SegmentId, s_b: f64) -> bool {
+        let skip = self.params.clearance_path_skip;
+        match self.path_relation(a, b) {
+            None => false,
+            Some(PathRelation::SamePath) => (s_a - s_b).abs() < skip,
+            Some(PathRelation::Diverged { frog_s }) => s_a < frog_s + skip && s_b < frog_s + skip,
+        }
+    }
+
     /// The segment-entry rule (SPEC §5.3 "When it runs"). Call every step with the cart's arc
     /// length: plants the first segment on an empty track, and whenever the cart is on a
-    /// segment it has not been on before, extends the track to `H` past that segment's end.
-    /// Returns the ids added, in order.
+    /// segment it has not been on before, extends every open leaf to `H` past that segment's
+    /// end. Returns the ids added, in order.
     pub fn maintain(&mut self, track: &mut Track, s_cart: f64) -> Vec<SegmentId> {
         let mut added = Vec::new();
         if track.is_empty() {
@@ -315,29 +497,217 @@ impl Planner {
         }
         self.last_entered = Some(cur.id);
         let goal = cur.s_end() + self.params.horizon(cur.info.band_end.hi);
-        while self.cursor.s < goal {
-            let seg = self.next_segment();
-            added.push(seg.id);
-            track.push(seg);
+        self.extend_all(track, goal, &mut added);
+        added
+    }
+
+    /// Extend every open leaf until it reaches `goal` (the shortest first, ties by id).
+    fn extend_all(&mut self, track: &mut Track, goal: f64, added: &mut Vec<SegmentId>) {
+        loop {
+            let Some(idx) = self
+                .leaves
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| !l.dead && l.cursor.s < goal)
+                .min_by(|a, b| {
+                    a.1.cursor
+                        .s
+                        .total_cmp(&b.1.cursor.s)
+                        .then(a.1.id.cmp(&b.1.id))
+                })
+                .map(|(i, _)| i)
+            else {
+                return;
+            };
+            self.extend(idx, track, added);
+        }
+    }
+
+    /// One extension of a leaf: a switch when allowed and drawn, otherwise the next piece. The
+    /// leaf's escape reservation is lifted while its own candidates are checked and renewed
+    /// from the new end.
+    fn extend(&mut self, idx: usize, track: &mut Track, added: &mut Vec<SegmentId>) {
+        self.unreserve(idx);
+        if self.switch_allowed(&self.leaves[idx]) {
+            let next_id = child_id(self.leaves[idx].id, CHILD_NEXT);
+            let mut rng = Rng::new(self.seed, next_id, PURPOSE_SWITCH);
+            if rng.chance(self.params.switch_chance) {
+                if let Some(ids) = self.try_switch(idx, track) {
+                    added.extend(ids);
+                    return;
+                }
+                self.stats.switch_rejects += 1;
+            }
+        }
+        let seg = self.next_segment(idx);
+        added.push(seg.id);
+        track.push(seg);
+        self.reserve(idx);
+    }
+
+    fn reserve_id(leaf: &Leaf) -> SegmentId {
+        SegmentId(child_id(leaf.id, PURPOSE_RESERVE))
+    }
+
+    /// Reserve the leaf's clear escape probe (found by [`Self::escape_from`] when its last piece
+    /// was accepted) in the clearance hash, so no other live branch can plan into it and box
+    /// this leaf in (R5: two branches of nested switches converging). Lifted again by
+    /// [`Self::unreserve`] when the leaf extends.
+    fn reserve(&mut self, idx: usize) {
+        let leaf = &self.leaves[idx];
+        if leaf.dead {
+            return;
+        }
+        let id = Self::reserve_id(leaf);
+        let start = TurtleState {
+            bank: 0.0,
+            ..leaf.cursor
+        };
+        let (samples, _) = Turtle::integrate(start, &leaf.escape);
+        for smp in samples.iter().step_by(4) {
+            self.hash.insert(id, smp.s, smp.frame.pos);
+        }
+        let lineage = leaf.lineage.clone();
+        self.paths.insert(id, lineage);
+    }
+
+    fn unreserve(&mut self, idx: usize) {
+        let id = Self::reserve_id(&self.leaves[idx]);
+        if self.paths.remove(&id).is_some() {
+            self.hash.remove_segment(id);
+        }
+    }
+
+    fn switch_allowed(&self, leaf: &Leaf) -> bool {
+        let p = &self.params;
+        !leaf.dead
+            && leaf.open < p.max_open_switches
+            && leaf.cursor.s >= p.first_switch_s
+            && leaf.cursor.s - leaf.last_frog_s >= p.switch_spacing_min
+            && leaf.cursor.bank.abs() < 1e-9
+    }
+
+    /// Plan straight to `s_goal` regardless of entry events, walking the path like a cart would:
+    /// every segment entry plans to the horizon and every frog is resolved by a neutral lean
+    /// (the seeded coin flip). Tests and the `plan` example.
+    pub fn plan_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
+        self.plan_to_with(track, s_goal, |_| 0.0)
+    }
+
+    /// [`Self::plan_to`] with a lean policy: `lean(switch)` is the `L = y / y_max` the cart
+    /// arrives at the frog with.
+    pub fn plan_to_with(
+        &mut self,
+        track: &mut Track,
+        s_goal: f64,
+        mut lean: impl FnMut(&Switch) -> f64,
+    ) -> Vec<SegmentId> {
+        let mut added = Vec::new();
+        // Continue a walk that already started from the segment last entered.
+        let mut s = self
+            .last_entered
+            .and_then(|id| track.segment_by_id(id))
+            .map_or(self.params.start_s, |e| e.s_start() + 1e-6);
+        loop {
+            added.extend(self.maintain(track, s));
+            let Some(cur) = track.segment_at(s) else {
+                break;
+            };
+            let (cur_id, cur_end) = (cur.id, cur.s_end());
+            if cur_end >= s_goal {
+                break;
+            }
+            if let Some(sw) = track
+                .next_switch()
+                .filter(|sw| sw.trunk == cur_id)
+                .copied()
+            {
+                let l = lean(&sw);
+                let res = self.resolve(track, sw.id, l);
+                added.extend(res.added);
+            }
+            s = cur_end + 1e-6;
         }
         added
     }
 
-    /// Plan straight to `s_goal` regardless of entry events (tests and the `plan` example).
-    pub fn plan_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
-        let mut added = Vec::new();
-        if track.is_empty() {
-            for seg in self.opening() {
-                added.push(seg.id);
-                track.push(seg);
+    /// The choice rule of SPEC §5.4 as a pure function: `lean = y / y_max`.
+    pub fn choose(&self, switch: NodeId, lean: f64) -> (Side, bool) {
+        let dz = self.params.switch_deadzone;
+        if lean > dz {
+            (Side::Right, false)
+        } else if lean < -dz {
+            (Side::Left, false)
+        } else {
+            let coin = hash3(self.seed, switch.0, PURPOSE_COIN) & 1;
+            (if coin == 0 { Side::Left } else { Side::Right }, true)
+        }
+    }
+
+    /// Resolve a switch at its frog (SPEC §5.3 "Determinism", §5.4): record the choice, cut the
+    /// unchosen branch to its stub and drop the rest from the graph, the hash and the leaves,
+    /// then run the planner for the newly entered branch.
+    pub fn resolve(&mut self, track: &mut Track, switch: NodeId, lean: f64) -> Resolution {
+        let (side, coin_flip) = self.choose(switch, lean);
+        self.resolve_side(track, switch, side, coin_flip)
+    }
+
+    /// [`Self::resolve`] with the side already decided (replaying a recorded choice sequence).
+    pub fn resolve_side(
+        &mut self,
+        track: &mut Track,
+        switch: NodeId,
+        side: Side,
+        coin_flip: bool,
+    ) -> Resolution {
+        let cut = track.resolve(switch, side, self.params.stub_len);
+        let mut res = Resolution {
+            switch,
+            side,
+            coin_flip,
+            cut: cut.clone(),
+            added: Vec::new(),
+        };
+        let (Some(chosen), Some(unchosen)) = (cut.chosen, cut.unchosen) else {
+            return res;
+        };
+        self.stats.choices += 1;
+        if coin_flip {
+            self.stats.coin_flips += 1;
+        }
+        for id in &cut.removed {
+            self.hash.remove_segment(*id);
+            self.paths.remove(id);
+        }
+        for id in &cut.truncated {
+            self.hash.remove_segment(*id);
+            if let Some(seg) = track.segment_by_id(*id) {
+                self.hash.insert_segment(seg, HASH_STRIDE);
             }
         }
-        while self.cursor.s < s_goal {
-            let seg = self.next_segment();
-            added.push(seg.id);
-            track.push(seg);
+        for idx in 0..self.leaves.len() {
+            if self.leaves[idx]
+                .lineage
+                .iter()
+                .any(|(id, _)| *id == unchosen)
+            {
+                self.unreserve(idx);
+            }
         }
-        added
+        self.leaves
+            .retain(|l| !l.lineage.iter().any(|(id, _)| *id == unchosen));
+        for leaf in &mut self.leaves {
+            if leaf.lineage.iter().any(|(id, _)| *id == chosen) {
+                leaf.open = leaf.open.saturating_sub(1);
+            }
+        }
+        let Some(entered) = track.segment_by_id(chosen) else {
+            return res;
+        };
+        self.last_entered = Some(chosen);
+        let goal = entered.s_end() + self.params.horizon(entered.info.band_end.hi);
+        self.extend_all(track, goal, &mut res.added);
+        res
     }
 
     /// The fixed opening every seed shares: a short lead-in straight (the cart starts
@@ -357,43 +727,63 @@ impl Planner {
         pieces
             .into_iter()
             .map(|piece| {
-                let ctx = self.ctx();
+                let ctx = self.ctx(&self.leaves[0]);
                 let ev = self
-                    .evaluate(&piece, &ctx)
-                    .unwrap_or_else(|_| self.evaluate_unchecked(&piece, &ctx));
-                self.commit(piece, ev, false, false)
+                    .evaluate(&self.leaves[0], &piece, &ctx)
+                    .unwrap_or_else(|_| self.evaluate_unchecked(&self.leaves[0], &piece, &ctx));
+                let id = child_id(self.leaves[0].id, CHILD_NEXT);
+                self.commit(0, id, piece, ev, false, None)
             })
             .collect()
     }
 
-    fn ctx(&self) -> Ctx {
-        let dist = (self.cursor.s - self.params.start_s).max(0.0);
+    fn ctx(&self, leaf: &Leaf) -> Ctx {
+        let dist = (leaf.cursor.s - self.params.start_s).max(0.0);
         let d = self.params.difficulty(dist);
+        let kind = if leaf.cursor.s >= leaf.kind_until {
+            BranchKind::Trunk
+        } else {
+            leaf.kind
+        };
         Ctx {
             d,
             friction_scale: self.params.friction_scale(d),
-            pitch: self.cursor.pitch,
-            band: self.leaf_band,
-            prev: self.prev_piece,
+            pitch: leaf.cursor.pitch,
+            band: leaf.band,
+            prev: leaf.prev_piece,
+            kind,
+            rho: if kind == BranchKind::Trunk {
+                0.25 + 0.25 * d
+            } else {
+                leaf.rho
+            },
+            away: if leaf.cursor.s < leaf.last_frog_s + AWAY_LEN {
+                leaf.side_sign
+            } else {
+                0.0
+            },
         }
-    }
-
-    fn next_id(&self) -> u64 {
-        child_id(self.leaf_id, 0)
     }
 
     /// Draw candidates until one passes; fall back to a fixed list, and as a last resort force
     /// a short straight (counted, never expected).
-    fn next_segment(&mut self) -> Segment {
-        let id = self.next_id();
-        let ctx = self.ctx();
+    fn next_segment(&mut self, idx: usize) -> Segment {
+        let id = child_id(self.leaves[idx].id, CHILD_NEXT);
+        let ctx = self.ctx(&self.leaves[idx]);
+        let debug = std::env::var("MINECART_DEBUG_FORCED").is_ok();
+        let mut why: Vec<String> = Vec::new();
         for k in 0..self.params.max_candidates {
             let mut rng = Rng::new(self.seed, id, child_id(PURPOSE_CANDIDATE, k as u64));
             let piece = self.draw_candidate(&mut rng, &ctx, k);
             self.stats.candidates += 1;
-            match self.evaluate(&piece, &ctx) {
-                Ok(ev) => return self.commit(piece, ev, false, false),
-                Err(r) => self.stats.rejections[r as usize] += 1,
+            match self.evaluate(&self.leaves[idx], &piece, &ctx) {
+                Ok(ev) => return self.commit(idx, id, piece, ev, false, None),
+                Err(r) => {
+                    self.stats.rejections[r as usize] += 1;
+                    if debug {
+                        why.push(format!("{:?}: {}", piece, r.name()));
+                    }
+                }
             }
         }
         let deg = f64::to_radians;
@@ -427,30 +817,185 @@ impl Planner {
             Piece::Straight { len: 15.0 },
         ];
         for piece in fallbacks {
-            if let Ok(ev) = self.evaluate(&piece, &ctx) {
-                self.stats.fallbacks += 1;
-                return self.commit(piece, ev, true, false);
+            match self.evaluate(&self.leaves[idx], &piece, &ctx) {
+                Ok(ev) => {
+                    self.stats.fallbacks += 1;
+                    return self.commit(idx, id, piece, ev, false, None);
+                }
+                Err(r) => {
+                    if debug {
+                        why.push(format!("fallback {:?}: {}", piece, r.name()));
+                    }
+                }
             }
         }
         let piece = Piece::Straight { len: 30.0 };
-        let ev = self.evaluate_unchecked(&piece, &ctx);
+        let ev = self.evaluate_unchecked(&self.leaves[idx], &piece, &ctx);
+        if std::env::var("MINECART_DEBUG_FORCED").is_ok() {
+            let leaf = &self.leaves[idx];
+            eprintln!(
+                "forced at s = {:.0} (kind {:?}, open {}, lineage depth {}): every candidate failed",
+                leaf.cursor.s,
+                ctx.kind,
+                leaf.open,
+                leaf.lineage.len()
+            );
+            for w in &why {
+                eprintln!("  {w}");
+            }
+            // What the shortest fallback collides with.
+            let (probe, _) = Turtle::integrate(leaf.cursor, &Piece::Straight { len: 15.0 });
+            let skip = self.params.clearance_path_skip;
+            for smp in probe.iter().step_by(8) {
+                let s_c = smp.s;
+                let exempt = |seg: SegmentId, s_e: f64| -> bool {
+                    match self.paths.get(&seg) {
+                        None => false,
+                        Some(le) => match relation(&leaf.lineage, le) {
+                            PathRelation::SamePath => (s_e - s_c).abs() < skip,
+                            PathRelation::Diverged { frog_s } => {
+                                s_e < frog_s + skip && s_c < frog_s + skip
+                            }
+                        },
+                    }
+                };
+                if let Some(c) = self.hash.conflict_with(smp.frame.pos, self.params.clearance, exempt) {
+                    let reserved = self.leaves.iter().position(|l| Self::reserve_id(l) == c.seg);
+                    eprintln!(
+                        "  probe s = {:.1}: {:.1} m from {:?} at s = {:.1}; relation {:?}; reservation of leaf {:?}",
+                        s_c,
+                        c.dist,
+                        c.seg,
+                        c.s,
+                        self.paths.get(&c.seg).map(|l| relation(&leaf.lineage, l)),
+                        reserved
+                    );
+                }
+            }
+        }
         self.stats.forced += 1;
-        self.commit(piece, ev, true, true)
+        self.commit(idx, id, piece, ev, true, None)
     }
 
-    fn commit(&mut self, piece: Piece, ev: Eval, fallback: bool, forced: bool) -> Segment {
-        let id = SegmentId(self.next_id());
+    /// Try to fork leaf `idx` into two branches (SPEC §5.4). Both fork pieces must pass every
+    /// check against the existing track and against each other (beyond the sibling exemption).
+    /// On success the leaf is replaced by two and both segments are pushed to the track.
+    fn try_switch(&mut self, idx: usize, track: &mut Track) -> Option<Vec<SegmentId>> {
+        let p = self.params;
+        let trunk_id = self.leaves[idx].id;
+        let frog_s = self.leaves[idx].cursor.s;
+        let ctx = self.ctx(&self.leaves[idx]);
+        let piece_l = p.fork_piece(Side::Left);
+        let piece_r = p.fork_piece(Side::Right);
+        let ev_l = self.evaluate(&self.leaves[idx], &piece_l, &ctx).ok()?;
+        let ev_r = self.evaluate(&self.leaves[idx], &piece_r, &ctx).ok()?;
+        // Sibling check: exempt while both are within clearance_path_skip of the frog.
+        for a in ev_l.samples.iter().step_by(HASH_STRIDE) {
+            for b in ev_r.samples.iter().step_by(HASH_STRIDE) {
+                let exempt =
+                    a.s < frog_s + p.clearance_path_skip && b.s < frog_s + p.clearance_path_skip;
+                if !exempt && a.frame.pos.distance(b.frame.pos) < p.clearance {
+                    return None;
+                }
+            }
+        }
+        // Branch kinds (at most one Trap), richness and how long the kind lasts.
+        let mut rng = Rng::new(self.seed, trunk_id, PURPOSE_KIND);
+        let kind_l = draw_kind(&mut rng, ctx.d, true);
+        let kind_r = draw_kind(&mut rng, ctx.d, kind_l != BranchKind::Trap);
+        let rho_l = rho_for(&mut rng, kind_l);
+        let rho_r = rho_for(&mut rng, kind_r);
+        let len_l = rng.range(p.branch_len_min, p.branch_len_max);
+        let len_r = rng.range(p.branch_len_min, p.branch_len_max);
+        let switch_node = NodeId(child_id(trunk_id, PURPOSE_NODE));
+        let id_l = SegmentId(child_id(trunk_id, CHILD_LEFT));
+        let id_r = SegmentId(child_id(trunk_id, CHILD_RIGHT));
+        if let Some(trunk) = track.segment_by_id_mut(SegmentId(trunk_id)) {
+            trunk.end_node.kind = NodeKind::Switch;
+        }
+        // Split the leaf.
+        let base = self.leaves[idx].clone();
+        let make_leaf = |id: SegmentId, side: Side, kind: BranchKind, rho: f64, len: f64| {
+            let mut lineage = (*base.lineage).clone();
+            lineage.push((id, frog_s));
+            Leaf {
+                lineage: Arc::new(lineage),
+                open: base.open + 1,
+                last_frog_s: frog_s,
+                side_sign: side.sign(),
+                kind,
+                rho,
+                kind_until: frog_s + len,
+                ..base.clone()
+            }
+        };
+        self.leaves[idx] = make_leaf(id_l, Side::Left, kind_l, rho_l, len_l);
+        let right_idx = self.leaves.len();
+        self.leaves.push(make_leaf(id_r, Side::Right, kind_r, rho_r, len_r));
+        let branch = |side: Side, sibling: SegmentId, kind: BranchKind| Branch {
+            switch: switch_node,
+            side,
+            sibling,
+            kind,
+        };
+        let seg_l = self.commit(
+            idx,
+            id_l.0,
+            piece_l,
+            ev_l,
+            false,
+            Some(branch(Side::Left, id_r, kind_l)),
+        );
+        let seg_r = self.commit(
+            right_idx,
+            id_r.0,
+            piece_r,
+            ev_r,
+            false,
+            Some(branch(Side::Right, id_l, kind_r)),
+        );
+        track.push(seg_l);
+        track.push(seg_r);
+        track.add_switch(Switch {
+            id: switch_node,
+            frog_s,
+            trunk: SegmentId(trunk_id),
+            left: id_l,
+            right: id_r,
+        });
+        self.reserve(idx);
+        self.reserve(right_idx);
+        self.stats.switches += 1;
+        Some(vec![id_l, id_r])
+    }
+
+    /// Commit an evaluated piece as the next segment of leaf `idx` with the given id.
+    fn commit(
+        &mut self,
+        idx: usize,
+        id: u64,
+        piece: Piece,
+        ev: Eval,
+        forced: bool,
+        branch: Option<Branch>,
+    ) -> Segment {
+        let ctx = self.ctx(&self.leaves[idx]);
+        let leaf = &mut self.leaves[idx];
+        let id = SegmentId(id);
         let start_node = Node {
-            id: NodeId(child_id(self.leaf_id, PURPOSE_NODE)),
-            kind: NodeKind::Continue,
+            id: NodeId(child_id(leaf.id, PURPOSE_NODE)),
+            kind: if branch.is_some() {
+                NodeKind::Switch
+            } else {
+                NodeKind::Continue
+            },
         };
         let end_node = Node {
             id: NodeId(child_id(id.0, PURPOSE_NODE)),
             kind: NodeKind::Continue,
         };
-        let ctx = self.ctx();
         let info = SegmentInfo {
-            index: self.index,
+            index: leaf.index,
             d: ctx.d,
             friction_scale: ctx.friction_scale,
             band_start: ev.bands[0],
@@ -460,10 +1005,10 @@ impl Planner {
             window_band: ev.bands[ev.window_at],
             flight: ev.flight,
             forced,
+            kind: ctx.kind,
+            rho: ctx.rho,
         };
-        if fallback {
-            self.stats.fallbacks += 0;
-        }
+        let parent = (leaf.index > 0 || !leaf.recent.is_empty()).then_some(SegmentId(leaf.id));
         let seg = Segment {
             id,
             piece,
@@ -471,33 +1016,42 @@ impl Planner {
             start_node,
             end_node,
             info,
+            parent,
+            branch,
+            stub: false,
         };
         self.hash.insert_segment(&seg, HASH_STRIDE);
+        self.paths.insert(seg.id, leaf.lineage.clone());
         for smp in &seg.samples {
-            self.recent.push_back(*smp);
+            leaf.recent.push_back(*smp);
         }
-        while self
+        while leaf
             .recent
             .front()
             .is_some_and(|f| f.s < ev.end.s - RECENT_LEN)
         {
-            self.recent.pop_front();
+            leaf.recent.pop_front();
         }
-        self.cursor = ev.end;
-        self.leaf_band = info.band_end;
-        self.floor_armed = ev.floor_armed;
-        self.prev_piece = Some(piece);
-        self.leaf_id = id.0;
-        self.index += 1;
+        leaf.cursor = ev.end;
+        leaf.band = info.band_end;
+        leaf.floor_armed = ev.floor_armed;
+        leaf.prev_piece = Some(piece);
+        leaf.escape = ev.escape;
+        leaf.id = id.0;
+        leaf.index += 1;
+        if leaf.cursor.s >= leaf.kind_until {
+            leaf.kind = BranchKind::Trunk;
+            leaf.kind_until = f64::INFINITY;
+        }
         self.stats.segments += 1;
         seg
     }
 
     /// Integrate without checks (the first straight, the forced fallback).
-    fn evaluate_unchecked(&self, piece: &Piece, ctx: &Ctx) -> Eval {
-        let (samples, end) = Turtle::integrate(self.cursor, piece);
+    fn evaluate_unchecked(&self, leaf: &Leaf, piece: &Piece, ctx: &Ctx) -> Eval {
+        let (samples, end) = Turtle::integrate(leaf.cursor, piece);
         let bands = self.model.integrate(&samples, ctx.band, ctx.friction_scale);
-        let floor_armed = self.floor_armed || bands.iter().any(|b| b.lo >= self.params.v_min_plan);
+        let floor_armed = leaf.floor_armed || bands.iter().any(|b| b.lo >= self.params.v_min_plan);
         Eval {
             samples,
             end,
@@ -506,11 +1060,12 @@ impl Planner {
             window: None,
             window_at: 0,
             flight: None,
+            escape: Piece::Straight { len: PROBE_LEN },
         }
     }
 
     /// Every rejection rule of SPEC §5.3, cheapest first.
-    fn evaluate(&self, piece: &Piece, ctx: &Ctx) -> Result<Eval, Reject> {
+    fn evaluate(&self, leaf: &Leaf, piece: &Piece, ctx: &Ctx) -> Result<Eval, Reject> {
         let p = &self.params;
         let g = self.model.gravity;
 
@@ -536,11 +1091,11 @@ impl Planner {
             }
         }
 
-        let (samples, end) = Turtle::integrate(self.cursor, piece);
+        let (samples, end) = Turtle::integrate(leaf.cursor, piece);
         let bands = self.model.integrate(&samples, ctx.band, ctx.friction_scale);
 
         // Speed floor (armed once v_lo has exceeded it) and ceiling.
-        let mut floor_armed = self.floor_armed;
+        let mut floor_armed = leaf.floor_armed;
         for b in &bands {
             if floor_armed && b.lo < p.v_min_plan {
                 return Err(Reject::SpeedFloor);
@@ -614,28 +1169,30 @@ impl Planner {
             }
             window = Some(self.window_at(&samples[tightest.0].frame, bands[tightest.0].lo));
             window_at = tightest.0;
-            if needs_brake && !self.start_visible(&samples[0], t_react * bands[0].hi) {
+            if needs_brake && !self.start_visible(leaf, &samples[0], t_react * bands[0].hi) {
                 return Err(Reject::LineOfSight);
             }
         }
 
-        // Clearance against existing track, and against the piece itself (helices).
+        // Clearance against existing track (with the path exemptions), and against the piece
+        // itself (helices).
+        let skip = p.clearance_path_skip;
         for (i, smp) in samples.iter().enumerate().step_by(HASH_STRIDE) {
-            if self
-                .hash
-                .conflict(smp.frame.pos, smp.s, p.clearance, p.clearance_path_skip)
-                .is_some()
-            {
+            if self.blocked(leaf, smp.frame.pos, smp.s) {
                 return Err(Reject::Clearance);
             }
             for other in samples[..i].iter().step_by(HASH_STRIDE) {
-                if smp.s - other.s >= p.clearance_path_skip
-                    && smp.frame.pos.distance(other.frame.pos) < p.clearance
+                if smp.s - other.s >= skip && smp.frame.pos.distance(other.frame.pos) < p.clearance
                 {
                     return Err(Reject::Clearance);
                 }
             }
         }
+
+        // The leaf must keep an escape: at least one probe from the end stays clear.
+        let Some(escape) = self.escape_from(leaf, &end) else {
+            return Err(Reject::DeadEnd);
+        };
 
         Ok(Eval {
             samples,
@@ -645,6 +1202,58 @@ impl Planner {
             window,
             window_at,
             flight,
+            escape,
+        })
+    }
+
+    /// Is a point of a candidate on `leaf` within `clearance` of existing track that the path
+    /// exemptions of SPEC §5.3 do not cover? (i) Samples on the same path less than
+    /// `clearance_path_skip` apart along it; (ii) samples on different branches of a switch
+    /// while both are less than `clearance_path_skip` past its frog.
+    fn blocked(&self, leaf: &Leaf, pos: DVec3, s_c: f64) -> bool {
+        let skip = self.params.clearance_path_skip;
+        let lineage = &leaf.lineage;
+        let exempt = |seg: SegmentId, s_e: f64| -> bool {
+            match self.paths.get(&seg) {
+                None => false,
+                Some(le) => match relation(lineage, le) {
+                    PathRelation::SamePath => (s_e - s_c).abs() < skip,
+                    PathRelation::Diverged { frog_s } => s_e < frog_s + skip && s_c < frog_s + skip,
+                },
+            }
+        };
+        self.hash
+            .conflict_with(pos, self.params.clearance, exempt)
+            .is_some()
+    }
+
+    /// The first probe from `end` (a straight, or an arc either way) that stays clear of the
+    /// existing track, other leaves' reservations included. Without this a leaf can be left
+    /// heading at another branch with every candidate blocked (R5: nested switches whose live
+    /// branches converge). The probe found is reserved after the commit, so the corridor stays
+    /// clear until the leaf extends.
+    fn escape_from(&self, leaf: &Leaf, end: &TurtleState) -> Option<Piece> {
+        let deg = f64::to_radians;
+        let probes = [
+            Piece::Straight { len: PROBE_LEN },
+            Piece::Arc {
+                radius: PROBE_RADIUS,
+                angle: deg(55.0),
+                bank_in: 0.0,
+            },
+            Piece::Arc {
+                radius: PROBE_RADIUS,
+                angle: -deg(55.0),
+                bank_in: 0.0,
+            },
+        ];
+        let start = TurtleState { bank: 0.0, ..*end };
+        probes.into_iter().find(|probe| {
+            let (samples, _) = Turtle::integrate(start, probe);
+            !samples
+                .iter()
+                .step_by(4)
+                .any(|smp| self.blocked(leaf, smp.frame.pos, smp.s))
         })
     }
 
@@ -667,17 +1276,17 @@ impl Planner {
         (lo, hi)
     }
 
-    /// Is the start of a candidate visible from `dist` metres back along the path (plus the
-    /// camera's offset)? Early in a run the look-back is clipped to the planned track.
-    fn start_visible(&self, start: &Sample, dist: f64) -> bool {
+    /// Is the start of a candidate visible from `dist` metres back along the leaf's path (plus
+    /// the camera's offset)? Early in a run the look-back is clipped to the planned track.
+    fn start_visible(&self, leaf: &Leaf, start: &Sample, dist: f64) -> bool {
         let p = &self.params;
         let s_eye = start.s - dist - p.eye_back;
-        let Some(first) = self.recent.front() else {
+        let Some(first) = leaf.recent.front() else {
             return true;
         };
         let s_eye = s_eye.max(first.s);
-        let i0 = self.recent.partition_point(|smp| smp.s < s_eye);
-        let path: Vec<Sample> = self.recent.range(i0..).copied().collect();
+        let i0 = leaf.recent.partition_point(|smp| smp.s < s_eye);
+        let path: Vec<Sample> = leaf.recent.range(i0..).copied().collect();
         if path.len() < 2 {
             return true;
         }
@@ -688,14 +1297,21 @@ impl Planner {
     }
 
     /// Draw candidate `k` for the next segment. Weights and parameter ranges come from the
-    /// difficulty and from what the plan needs (steer the pitch toward `pitch_base(d)`, slow
-    /// down when near `v_max_plan`, speed up when near the floor).
+    /// difficulty, the branch kind (SPEC §5.4) and from what the plan needs (steer the pitch
+    /// toward `pitch_base(d)`, slow down when near `v_max_plan`, speed up when near the floor).
     fn draw_candidate(&self, rng: &mut Rng, ctx: &Ctx, k: usize) -> Piece {
         let p = &self.params;
-        let d = ctx.d;
         let deg = f64::to_radians;
+        // Branch kinds shift the effective difficulty the ranges are drawn with: Safe is calmer
+        // than the trunk, Rich and Fast / Trap are harder (Fast also descends steeper).
+        let (d, pitch_bias) = match ctx.kind {
+            BranchKind::Trunk => (ctx.d, 0.0),
+            BranchKind::Safe => (ctx.d * 0.6, deg(1.0)),
+            BranchKind::Rich => ((ctx.d + 0.25).min(1.0), 0.0),
+            BranchKind::Fast | BranchKind::Trap => ((ctx.d + 0.15).min(1.0), -deg(2.0)),
+        };
         let lerp = |a: f64, b: f64| a + (b - a) * d;
-        let pitch_err = p.pitch_base(d) - ctx.pitch;
+        let pitch_err = p.pitch_base(ctx.d) + pitch_bias - ctx.pitch;
         let too_fast = ctx.band.hi > 0.85 * p.v_max_plan;
         let slow = ctx.band.lo < p.v_climb_min.max(2.0 * p.v_min_plan);
 
@@ -706,6 +1322,8 @@ impl Planner {
             };
         }
         let same = |name: &str| ctx.prev.is_some_and(|pp| pp.name() == name);
+        // Turn direction: free, or away from the sibling branch just past a frog.
+        let turn = |rng: &mut Rng| if ctx.away != 0.0 { ctx.away } else { rng.sign() };
         // Straight, Arc, S-bend, Banked sweeper, Adverse bank, Drop, Climb, Helix, Crest, Grade.
         let mut w = [
             0.22,
@@ -719,6 +1337,27 @@ impl Planner {
             0.05 + 0.05 * d,
             0.06,
         ];
+        match ctx.kind {
+            BranchKind::Trunk => {}
+            BranchKind::Safe => {
+                w[0] *= 1.5;
+                w[4] *= 0.3;
+                w[5] *= 0.7;
+                w[7] *= 0.5;
+                w[8] *= 0.5;
+            }
+            BranchKind::Rich => {
+                w[3] *= 1.5;
+                w[4] *= 2.0;
+                w[8] *= 1.5;
+            }
+            BranchKind::Fast | BranchKind::Trap => {
+                w[0] *= 0.6;
+                w[5] *= 2.5;
+                w[6] = 0.0;
+                w[7] *= 2.0;
+            }
+        }
         if same("Helix") {
             w[7] = 0.0;
         }
@@ -744,12 +1383,12 @@ impl Planner {
             },
             1 => Piece::Arc {
                 radius: rng.range(lerp(60.0, 25.0), lerp(160.0, 70.0)),
-                angle: rng.sign() * rng.range(deg(25.0), lerp(deg(90.0), deg(130.0))),
+                angle: turn(rng) * rng.range(deg(25.0), lerp(deg(90.0), deg(130.0))),
                 bank_in: 0.0,
             },
             2 => Piece::SBend {
                 radius: rng.range(lerp(50.0, 30.0), lerp(120.0, 70.0)),
-                angle: rng.sign() * rng.range(deg(25.0), deg(50.0)),
+                angle: turn(rng) * rng.range(deg(25.0), deg(50.0)),
                 straight_len: rng.range(10.0, 30.0),
             },
             3 => {
@@ -757,14 +1396,14 @@ impl Planner {
                 let ideal = (ctx.band.lo * ctx.band.lo / radius / self.model.gravity).atan();
                 Piece::BankedSweeper {
                     radius,
-                    angle: rng.sign() * rng.range(deg(30.0), lerp(deg(100.0), deg(140.0))),
+                    angle: turn(rng) * rng.range(deg(30.0), lerp(deg(100.0), deg(140.0))),
                     bank: (ideal * rng.range(0.6, 1.3)).clamp(deg(8.0), p.bank_max),
                     bank_ease: rng.range(10.0, 16.0),
                 }
             }
             4 => Piece::AdverseBank {
                 radius: rng.range(lerp(70.0, 35.0), lerp(150.0, 80.0)),
-                angle: rng.sign() * rng.range(deg(30.0), deg(80.0)),
+                angle: turn(rng) * rng.range(deg(30.0), deg(80.0)),
                 bank_out: rng.range(deg(4.0), deg(8.0 + 10.0 * d)),
             },
             5 => Piece::Drop {
@@ -782,7 +1421,7 @@ impl Planner {
                 let pitch_target = -rng.range(deg(7.0), deg(11.0));
                 Piece::Helix {
                     radius: rng.range(lerp(30.0, 18.0), lerp(45.0, 30.0)),
-                    angle: rng.sign() * turns * std::f64::consts::TAU,
+                    angle: turn(rng) * turns * std::f64::consts::TAU,
                     pitch_delta: pitch_target - ctx.pitch,
                     bank: rng.range(deg(10.0), deg(25.0)),
                     ramp_len: 15.0,
@@ -817,6 +1456,34 @@ impl Planner {
     }
 }
 
+/// Branch kind weights by difficulty (SPEC §7.5: trap probability rises, the chance of a Safe
+/// branch falls). `allow_trap` is false for the second branch when the first is a Trap.
+fn draw_kind(rng: &mut Rng, d: f64, allow_trap: bool) -> BranchKind {
+    let w = [
+        0.40 - 0.25 * d,
+        0.25 + 0.10 * d,
+        0.25 + 0.05 * d,
+        if allow_trap { 0.10 + 0.10 * d } else { 0.0 },
+    ];
+    match rng.pick_weighted(&w) {
+        0 => BranchKind::Safe,
+        1 => BranchKind::Rich,
+        2 => BranchKind::Fast,
+        _ => BranchKind::Trap,
+    }
+}
+
+/// Richness `ρ` (SPEC §7.4) by branch kind: gems and hazards go together; a Trap is bait.
+fn rho_for(rng: &mut Rng, kind: BranchKind) -> f64 {
+    match kind {
+        BranchKind::Trunk => rng.range(0.2, 0.5),
+        BranchKind::Safe => rng.range(0.05, 0.3),
+        BranchKind::Rich => rng.range(0.65, 1.0),
+        BranchKind::Fast => rng.range(0.3, 0.6),
+        BranchKind::Trap => rng.range(0.7, 1.0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -829,8 +1496,12 @@ mod tests {
         (planner, track)
     }
 
+    /// Hashes of the path segments (no stubs), in order.
     fn hashes(track: &Track) -> Vec<u64> {
-        track.segments().map(Segment::geometry_hash).collect()
+        track
+            .live_segments()
+            .map(Segment::geometry_hash)
+            .collect()
     }
 
     #[test]
@@ -882,7 +1553,194 @@ mod tests {
         assert!(planner.maintain(&mut track, fourth_start + 2.0).is_empty());
     }
 
-    /// SPEC §14 track-continuity tests, over many seeds (TESTING.md §3).
+    /// Parameters that fork early and often, for the switch tests.
+    fn switchy() -> PlanParams {
+        PlanParams {
+            first_switch_s: 120.0,
+            switch_chance: 1.0,
+            ..PlanParams::default()
+        }
+    }
+
+    /// SPEC §5.4 / R5: both branches are planned to the horizon, the branch cap holds, the
+    /// choice cuts the unchosen branch to the stub (dropping its samples from the hash), the
+    /// chosen branch is planned on, and the fork geometry separates the branches by `clearance`
+    /// once the clearance check resumes.
+    #[test]
+    fn switches_fork_resolve_and_stub() {
+        let p = switchy();
+        let mut planner = Planner::new(3, p);
+        let mut track = Track::new();
+        // Walk until the first switch is ahead.
+        let mut s = p.start_s;
+        let sw = loop {
+            planner.maintain(&mut track, s);
+            if let Some(sw) = track.next_switch().copied() {
+                break sw;
+            }
+            let cur = track.segment_at(s).unwrap();
+            s = cur.s_end() + 1e-6;
+            assert!(s < 2000.0, "no switch planned");
+        };
+        assert!(sw.frog_s >= p.first_switch_s);
+        let left = track.segment_by_id(sw.left).unwrap().clone();
+        let right = track.segment_by_id(sw.right).unwrap().clone();
+        assert!(left.piece.is_fork() && right.piece.is_fork());
+        assert_eq!(left.branch.unwrap().sibling, right.id);
+        assert_eq!(left.start_node.kind, NodeKind::Switch);
+        assert_eq!(
+            track.segment_by_id(sw.trunk).unwrap().end_node.kind,
+            NodeKind::Switch
+        );
+        assert!(!(left.branch.unwrap().kind == BranchKind::Trap
+            && right.branch.unwrap().kind == BranchKind::Trap));
+        // Both branches start tangent at the frog and separate: ≈ 3 m each at 30 m, ≥ clearance
+        // apart from clearance_path_skip on.
+        let f0 = left.samples[0].frame;
+        assert!(f0.pos.abs_diff_eq(right.samples[0].frame.pos, 1e-9));
+        assert!(f0.tangent.abs_diff_eq(right.samples[0].frame.tangent, 1e-9));
+        let apart = |ds: f64| {
+            left.eval(sw.frog_s + ds)
+                .pos
+                .distance(right.eval(sw.frog_s + ds).pos)
+        };
+        assert!(apart(30.0) > 5.0 && apart(30.0) < 8.0, "{}", apart(30.0));
+        assert!(apart(p.clearance_path_skip) >= p.clearance, "{}", apart(40.0));
+        assert!(apart(left.len()) > apart(40.0), "still diverging");
+        // Entering the trunk plans both branches to the horizon past the trunk's end.
+        planner.maintain(&mut track, sw.frog_s - 0.5);
+        let trunk = track.segment_by_id(sw.trunk).unwrap();
+        let goal = trunk.s_end() + p.horizon(trunk.info.band_end.hi);
+        for root in [sw.left, sw.right] {
+            let desc = track.descendants_of(root);
+            let far = desc
+                .iter()
+                .map(|id| track.segment_by_id(*id).unwrap().s_end())
+                .fold(0.0, f64::max);
+            assert!(far >= goal - 1e-6, "branch planned to {far} < {goal}");
+        }
+        // Branch cap: never more than max_open_switches unresolved on one path.
+        assert!(planner.open_leaves() <= 4);
+        assert!(track.switches().len() <= 3);
+        // Past the frog the track is ambiguous: eval averages, segment_at is None.
+        assert!(track.segment_at(sw.frog_s + 10.0).is_none());
+        let mid = track.eval(sw.frog_s + 10.0).unwrap();
+        let l10 = left.eval(sw.frog_s + 10.0).pos;
+        let r10 = right.eval(sw.frog_s + 10.0).pos;
+        assert!(mid.pos.abs_diff_eq((l10 + r10) / 2.0, 1e-6));
+
+        // Resolve by leaning right.
+        let samples_before = planner.clearance_samples();
+        let res = planner.resolve(&mut track, sw.id, 0.8);
+        assert_eq!(res.side, Side::Right);
+        assert!(!res.coin_flip);
+        assert_eq!(res.cut.chosen, Some(sw.right));
+        assert!(track.next_switch().is_none_or(|n| n.frog_s > sw.frog_s));
+        assert!(planner.clearance_samples() < samples_before, "discarded samples left the hash");
+        // The stub: everything of the left side ends stub_len past the frog in a DeadEnd.
+        let stub: Vec<&Segment> = track
+            .descendants_of(sw.left)
+            .iter()
+            .map(|id| track.segment_by_id(*id).unwrap())
+            .collect();
+        assert!(!stub.is_empty() && stub.iter().all(|s| s.stub));
+        let stub_end = stub.iter().map(|s| s.s_end()).fold(0.0, f64::max);
+        assert!((stub_end - (sw.frog_s + p.stub_len)).abs() < 0.3, "{stub_end}");
+        let last = stub
+            .iter()
+            .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
+            .unwrap();
+        assert_eq!(last.end_node.kind, NodeKind::DeadEnd);
+        // The chosen branch is the unique path now and is planned to its horizon.
+        assert_eq!(track.segment_at(sw.frog_s + 10.0).unwrap().id, sw.right);
+        let chosen = track.segment_by_id(sw.right).unwrap();
+        let goal = chosen.s_end() + p.horizon(chosen.info.band_end.hi);
+        assert!(track.s_end().unwrap() >= goal - 1e-6);
+        assert!(planner.open_leaves() <= 4);
+        assert_eq!(planner.stats.choices, 1);
+        // Stub and path are different paths; the exemption covers only the first 40 m.
+        let stub_id = stub[0].id;
+        assert_eq!(
+            planner.path_relation(stub_id, sw.right),
+            Some(PathRelation::Diverged { frog_s: sw.frog_s })
+        );
+        assert!(planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 30.0));
+        assert!(!planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 50.0));
+        assert_eq!(
+            planner.path_relation(sw.trunk, sw.right),
+            Some(PathRelation::SamePath)
+        );
+    }
+
+    /// The neutral choice is a seeded coin flip: the same for the same seed and switch, and
+    /// the lean past the deadzone always wins.
+    #[test]
+    fn neutral_lean_is_a_seeded_coin_flip() {
+        let planner = Planner::new(9, PlanParams::default());
+        let n = NodeId(1234);
+        let (a, flip) = planner.choose(n, 0.0);
+        assert!(flip);
+        assert_eq!(planner.choose(n, 0.1).0, a);
+        assert_eq!(planner.choose(n, -0.2).0, a);
+        assert_eq!(planner.choose(n, 0.3), (Side::Right, false));
+        assert_eq!(planner.choose(n, -0.3), (Side::Left, false));
+        // Over many switches both sides come up.
+        let sides: std::collections::HashSet<Side> = (0..64u64)
+            .map(|k| planner.choose(NodeId(k), 0.0).0)
+            .collect();
+        assert_eq!(sides.len(), 2);
+        // A different seed can flip the same switch.
+        let flips: std::collections::HashSet<Side> = (0..64u64)
+            .map(|seed| Planner::new(seed, PlanParams::default()).choose(n, 0.0).0)
+            .collect();
+        assert_eq!(flips.len(), 2);
+    }
+
+    /// SPEC §14 / R5: the plan is a pure function of (seed, choice sequence). The same choices
+    /// give the same track; a different choice gives a different track past that frog while
+    /// everything before it (and the stub) is identical.
+    #[test]
+    fn determinism_extends_to_choice_sequences() {
+        let p = switchy();
+        let run = |choices: &[Side]| {
+            let mut planner = Planner::new(21, p);
+            let mut track = Track::new();
+            let mut k = 0;
+            let mut taken = Vec::new();
+            planner.plan_to_with(&mut track, 2500.0, |_| {
+                let side = choices.get(k).copied().unwrap_or(Side::Left);
+                k += 1;
+                taken.push(side);
+                -side.sign() // lean right for Right (positive y = right)
+            });
+            let segs: Vec<(SegmentId, u64, bool)> = track
+                .segments()
+                .map(|s| (s.id, s.geometry_hash(), s.stub))
+                .collect();
+            (segs, taken, planner.stats.choices)
+        };
+        let (a, taken_a, n_a) = run(&[Side::Left, Side::Right, Side::Left, Side::Right]);
+        let (b, taken_b, _) = run(&[Side::Left, Side::Right, Side::Left, Side::Right]);
+        assert!(n_a >= 2, "only {n_a} switches in 2.5 km");
+        assert_eq!(taken_a, taken_b);
+        assert_eq!(a, b);
+        let (c, taken_c, _) = run(&[Side::Right, Side::Right, Side::Left, Side::Right]);
+        assert_ne!(taken_a[0], taken_c[0]);
+        assert_ne!(a, c);
+        // Everything up to and including the first frog is shared.
+        let shared: Vec<_> = a.iter().filter(|x| c.contains(x)).collect();
+        assert!(shared.len() >= 3, "{}", shared.len());
+        // The first fork pieces themselves exist in both (one as a stub, one as the path).
+        let fork_ids: Vec<SegmentId> = a
+            .iter()
+            .filter(|(_, _, stub)| *stub)
+            .map(|(id, _, _)| *id)
+            .collect();
+        assert!(!fork_ids.is_empty());
+    }
+
+    /// SPEC §14 track-continuity tests, over many seeds (TESTING.md §3), now over a tree:
+    /// every live segment and every stub.
     #[test]
     fn planned_tracks_satisfy_every_invariant() {
         let seeds: u64 = std::env::var("MINECART_SEEDS")
@@ -892,7 +1750,9 @@ mod tests {
         let params = PlanParams::default();
         let model = SpeedModel::default();
         let mut total_pieces = 0;
+        let mut total_switches = 0;
         let mut kinds = std::collections::BTreeMap::new();
+        let mut branch_kinds = std::collections::BTreeMap::new();
         for seed in 1..=seeds {
             let (planner, track) = plan(seed, 4000.0);
             assert_eq!(
@@ -900,10 +1760,14 @@ mod tests {
                 "seed {seed}: forced pieces {:?}",
                 planner.stats
             );
+            total_switches += planner.stats.switches;
             let segs: Vec<_> = track.segments().collect();
             total_pieces += segs.len();
             for seg in &segs {
                 *kinds.entry(seg.piece.name()).or_insert(0usize) += 1;
+                if let Some(b) = seg.branch {
+                    *branch_kinds.entry(b.kind.name()).or_insert(0usize) += 1;
+                }
                 assert!(!seg.info.forced);
                 // R_min and the helix rule.
                 if let Some(r) = seg.piece.radius() {
@@ -931,7 +1795,8 @@ mod tests {
                                 || smp.frame.right.y.abs() < 1e-9
                         );
                     }
-                    if let Some((s_lift, s_land)) = seg.info.flight {
+                    // (A truncated stub keeps the prediction of the piece it was cut from.)
+                    if let Some((s_lift, s_land)) = seg.info.flight.filter(|_| !seg.stub) {
                         assert!(
                             s_lift >= seg.s_start()
                                 && s_land <= seg.s_end() - params.landing_margin + 1e-9
@@ -971,49 +1836,134 @@ mod tests {
                         lo <= wb.lo + 1e-9 && wb.lo <= hi + 1e-9,
                         "window holds v_lo there"
                     );
-                    assert!(seg.info.window_s >= seg.s_start() && seg.info.window_s <= seg.s_end());
+                    assert!(
+                        seg.stub
+                            || (seg.info.window_s >= seg.s_start()
+                                && seg.info.window_s <= seg.s_end())
+                    );
+                }
+                // Curvature continuity inside the piece, and position / up / curvature
+                // continuity at the join with its parent.
+                for w in seg.samples.windows(2) {
+                    let dk = (w[1].frame.curvature - w[0].frame.curvature).length();
+                    // 0.0125 per 0.25 m sample = 0.05 /m² of curvature rate. Joins are exact;
+                    // the steepest in-piece ramp is a high-difficulty crest apex (≈ 0.0101 on
+                    // seed 28 with the R4 opening), which is a smooth trapezoid by construction.
+                    assert!(
+                        dk < 0.0125,
+                        "seed {seed}: curvature jump {dk} at s={}",
+                        w[1].s
+                    );
+                }
+                if let Some(parent) = seg.parent.and_then(|p| track.segment_by_id(p)) {
+                    let a = parent.samples.last().unwrap().frame;
+                    let b = seg.samples[0].frame;
+                    assert!(a.pos.abs_diff_eq(b.pos, 1e-9));
+                    assert!(a.up.abs_diff_eq(b.up, 1e-9));
+                    assert!((a.curvature - b.curvature).length() < 0.0125);
+                }
+                // Switch structure.
+                if let Some(b) = seg.branch {
+                    assert!(seg.piece.is_fork());
+                    let sib = track.segment_by_id(b.sibling).expect("sibling present");
+                    assert_eq!(sib.branch.unwrap().sibling, seg.id);
+                    assert_ne!(sib.branch.unwrap().side, b.side);
+                    assert!(
+                        !(b.kind == BranchKind::Trap && sib.branch.unwrap().kind == BranchKind::Trap),
+                        "two Trap branches"
+                    );
+                    assert!(seg.samples[0]
+                        .frame
+                        .pos
+                        .abs_diff_eq(sib.samples[0].frame.pos, 1e-9));
+                    // Separated by clearance once the check resumes.
+                    let s = seg.s_start() + params.clearance_path_skip;
+                    if s <= seg.s_end() && s <= sib.s_end() {
+                        assert!(seg.eval(s).pos.distance(sib.eval(s).pos) >= params.clearance - 1e-6);
+                    }
+                }
+                if seg.stub {
+                    let frog = track
+                        .segment_by_id(seg.parent.unwrap())
+                        .map(|p| p.s_end())
+                        .unwrap_or(seg.s_start());
+                    let _ = frog;
                 }
             }
-            // Curvature continuity across the whole chain, and bank zero at the joins.
-            let all: Vec<&Sample> = segs.iter().flat_map(|s| s.samples.iter()).collect();
-            for w in all.windows(2) {
-                let dk = (w[1].frame.curvature - w[0].frame.curvature).length();
-                // 0.0125 per 0.25 m sample = 0.05 /m² of curvature rate. Joins are exact; the
-                // steepest in-piece ramp is a high-difficulty crest apex (≈ 0.0101 on seed 28
-                // with the R4 opening), which is a smooth trapezoid by construction.
-                assert!(
-                    dk < 0.0125,
-                    "seed {seed}: curvature jump {dk} at s={}",
-                    w[1].s
-                );
-            }
-            for w in segs.windows(2) {
-                let a = w[0].samples.last().unwrap().frame;
-                let b = w[1].samples[0].frame;
-                assert!(a.pos.abs_diff_eq(b.pos, 1e-9));
-                assert!(a.up.abs_diff_eq(b.up, 1e-9));
-            }
-            // Clearance: any two samples ≥ path_skip apart along the path are ≥ clearance apart.
-            let coarse: Vec<(f64, DVec3)> =
-                all.iter().step_by(4).map(|s| (s.s, s.frame.pos)).collect();
-            for (i, (sa, pa)) in coarse.iter().enumerate() {
-                for (sb, pb) in &coarse[i + 1..] {
-                    if sb - sa >= params.clearance_path_skip {
-                        let dist = pa.distance(*pb);
+            // Switch spacing along each path (walk the parent chain to the previous frog) and
+            // the branch cap.
+            for seg in segs.iter().filter(|s| s.end_node.kind == NodeKind::Switch) {
+                assert!(seg.s_end() >= params.first_switch_s, "seed {seed}: early switch");
+                let mut up = seg.parent.and_then(|p| track.segment_by_id(p));
+                while let Some(anc) = up {
+                    if anc.end_node.kind == NodeKind::Switch {
                         assert!(
-                            dist >= params.clearance - 1e-6,
-                            "seed {seed}: {dist:.2} m between s={sa:.0} and s={sb:.0}"
+                            seg.s_end() - anc.s_end() >= params.switch_spacing_min - 1e-6,
+                            "seed {seed}: frogs {} and {}",
+                            anc.s_end(),
+                            seg.s_end()
                         );
+                        break;
+                    }
+                    up = anc.parent.and_then(|p| track.segment_by_id(p));
+                }
+            }
+            assert!(track.switches().len() <= 3);
+            // Clearance: any two samples not exempt by the path rules are ≥ clearance apart
+            // (bucketed by clearance-sized cells so the sweep stays fast).
+            let coarse: Vec<(SegmentId, f64, DVec3)> = segs
+                .iter()
+                .flat_map(|seg| seg.samples.iter().step_by(4).map(|s| (seg.id, s.s, s.frame.pos)))
+                .collect();
+            let cell = params.clearance;
+            let key = |p: DVec3| {
+                (
+                    (p.x / cell).floor() as i64,
+                    (p.y / cell).floor() as i64,
+                    (p.z / cell).floor() as i64,
+                )
+            };
+            let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
+            for (i, (_, _, p)) in coarse.iter().enumerate() {
+                grid.entry(key(*p)).or_default().push(i);
+            }
+            for (i, (ia, sa, pa)) in coarse.iter().enumerate() {
+                let (kx, ky, kz) = key(*pa);
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        for dz in -1..=1 {
+                            let Some(bucket) = grid.get(&(kx + dx, ky + dy, kz + dz)) else {
+                                continue;
+                            };
+                            for &j in bucket {
+                                if j <= i {
+                                    continue;
+                                }
+                                let (ib, sb, pb) = &coarse[j];
+                                if planner.clearance_exempt(*ia, *sa, *ib, *sb) {
+                                    continue;
+                                }
+                                let dist = pa.distance(*pb);
+                                assert!(
+                                    dist >= params.clearance - 1e-6,
+                                    "seed {seed}: {dist:.2} m between s={sa:.0} and s={sb:.0}"
+                                );
+                            }
+                        }
                     }
                 }
             }
             // It keeps going down.
+            let far = track
+                .live_segments()
+                .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
+                .unwrap();
             assert!(
-                track.eval(3900.0).unwrap().pos.y < -150.0,
+                far.samples.last().unwrap().frame.pos.y < -150.0,
                 "seed {seed} does not descend"
             );
         }
-        eprintln!("{seeds} seeds, {total_pieces} pieces: {kinds:?}");
+        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches: {kinds:?}; branches {branch_kinds:?}");
         // The catalog is actually used.
         for kind in [
             "Straight",
@@ -1023,12 +1973,21 @@ mod tests {
             "Drop",
             "Helix",
             "Crest",
+            "Fork left",
+            "Fork right",
         ] {
             assert!(
                 kinds.contains_key(kind),
                 "no {kind} in {seeds} seeds: {kinds:?}"
             );
         }
+        for kind in ["Safe", "Rich", "Fast", "Trap"] {
+            assert!(
+                branch_kinds.contains_key(kind),
+                "no {kind} branch in {seeds} seeds: {branch_kinds:?}"
+            );
+        }
+        assert!(total_switches as usize * 8 > seeds as usize, "too few switches");
     }
 
     #[test]
@@ -1041,8 +2000,14 @@ mod tests {
         assert!(p.pitch_base(1.0) < p.pitch_base(0.0));
         // Over a long plan the base pitch steepens and the speeds rise.
         let (_, track) = plan(3, 9000.0);
-        let early: Vec<_> = track.segments().filter(|s| s.s_start() < 1500.0).collect();
-        let late: Vec<_> = track.segments().filter(|s| s.s_start() > 6000.0).collect();
+        let early: Vec<_> = track
+            .live_segments()
+            .filter(|s| s.s_start() < 1500.0)
+            .collect();
+        let late: Vec<_> = track
+            .live_segments()
+            .filter(|s| s.s_start() > 6000.0)
+            .collect();
         let mean_hi =
             |v: &[&Segment]| v.iter().map(|s| s.info.band_end.hi).sum::<f64>() / v.len() as f64;
         assert!(
@@ -1067,15 +2032,21 @@ mod tests {
     #[test]
     fn golden_seed_hashes() {
         // Regression guard for the planner (TESTING.md §5): update deliberately with
-        // UPDATE_GOLDEN=1 when a planner change is intended.
+        // UPDATE_GOLDEN=1 when a planner change is intended. Switches are resolved by the
+        // neutral coin flip; the hash covers the path and the stubs.
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/golden/planner_seeds.txt");
         let mut lines = Vec::new();
         for seed in [1u64, 2, 3, 7, 42, 1234, 99991] {
-            let (_, track) = plan(seed, 2000.0);
-            let h = hashes(&track)
-                .iter()
+            let (planner, track) = plan(seed, 2000.0);
+            let h = track
+                .segments()
+                .map(Segment::geometry_hash)
                 .fold(0u64, |acc, x| crate::rng::mix64(acc ^ x));
-            lines.push(format!("{seed} {h:016x} {}", track.segments().count()));
+            lines.push(format!(
+                "{seed} {h:016x} {} {}",
+                track.segments().count(),
+                planner.stats.choices
+            ));
         }
         let text = lines.join("\n") + "\n";
         if std::env::var("UPDATE_GOLDEN").is_ok() || !std::path::Path::new(path).exists() {

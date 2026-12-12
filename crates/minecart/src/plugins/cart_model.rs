@@ -131,7 +131,7 @@ impl CartStyle {
                 strap_thickness: 0.025,
                 rim_height: 0.05,
                 corner_len: 0.2,
-                corner_height: 0.22,
+                corner_height: 0.1,
                 corner_thickness: 0.06,
                 bands: 1,
                 rivet_radius: 0.018,
@@ -168,7 +168,7 @@ impl CartStyle {
                 strap_thickness: 0.03,
                 rim_height: 0.07,
                 corner_len: 0.2,
-                corner_height: 0.22,
+                corner_height: 0.1,
                 corner_thickness: 0.06,
                 bands: 2,
                 rivet_radius: 0.022,
@@ -205,7 +205,7 @@ impl CartStyle {
                 strap_thickness: 0.02,
                 rim_height: 0.045,
                 corner_len: 0.18,
-                corner_height: 0.19,
+                corner_height: 0.09,
                 corner_thickness: 0.055,
                 bands: 1,
                 rivet_radius: 0.016,
@@ -242,7 +242,7 @@ impl CartStyle {
                 strap_thickness: 0.03,
                 rim_height: 0.06,
                 corner_len: 0.22,
-                corner_height: 0.24,
+                corner_height: 0.12,
                 corner_thickness: 0.065,
                 bands: 3,
                 rivet_radius: 0.02,
@@ -634,12 +634,18 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         let t_top = ((cap_bottom + 0.012 - yb) / (yt - yb)).max(0.2);
         // Widens from `strap_width` at the bottom to the cap's footprint along the face at the
         // top (user, 2026-12-12), so it meets the corner piece edge to edge.
-        let cap_w = rim_in + (st.corner_thickness - st_th).max(0.004) + st.corner_len;
-        let width = |t: f32| sw + (cap_w - sw).max(0.0) * (t / t_top).clamp(0.0, 1.0);
+        // (The cap's bar is a hair wider than the strap, user reference 4.) The bar's end is
+        // measured from the corner at the cap's top; the strap's from the slanted corner edge at
+        // its own height, so the top width is corrected by the taper's shift along the face.
+        let cap_w = (st.corner_len - 0.004).max(0.02);
+        let t_cap = (cap_top - yb) / (yt - yb);
         // Each strap also wraps round the corner as far as the neighbouring face's strap outer
         // surface, so the two straps meet in a closed L and no plank end shows between them.
         let (fa, fb) = ((f + 3) % 4, (f + 1) % 4);
         for (end_b, end_t, sign, nb) in [(p0, q0, 1.0f32, fa), (p1, q1, -1.0, fb)] {
+            let corr = (end_b.lerp(end_t, t_cap) - end_b.lerp(end_t, t_top)).dot(along) * sign;
+            let w_top = cap_w + corr;
+            let width = |t: f32| sw + (w_top - sw) * (t / t_top).clamp(0.0, 1.0);
             for k in 0..n {
                 let (ta, tb) = (bound(k), bound(k + 1).min(t_top));
                 if tb <= ta {
@@ -664,13 +670,15 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             }
         }
     }
-    // Corner caps (user references, 2026-12-12): one solid L at each top corner, flush on top:
-    // a block over the corner that overhangs the rim inside and out by `corner_thickness −
-    // strap_thickness`, and a leg of `corner_len` along each outer face. All sides are vertical
-    // (a rectangle seen from the front or the side); the legs thicken toward the bottom to stay
-    // on the tapered wall, and carry two bolts each.
+    // Corner caps (user references, 2026-12-12): an L in plan at each top corner, two bars that
+    // each cover their wall's top from the inner overhang to the outer overhang (`corner_thickness
+    // − strap_thickness` proud of the rim), `corner_len` long from the corner edge, one flat top,
+    // vertical sides (a rectangle from the front or the side). The edge straps end under them.
     for c in 0..4 {
-        let (ch, cl, ct) = (st.corner_height, st.corner_len, st.corner_thickness);
+        let (cl, ct) = (st.corner_len, st.corner_thickness);
+        if cl <= 0.0 {
+            continue;
+        }
         let (fa, fb) = ((c + 3) % 4, c);
         let lvl_of = |f: usize| {
             let n = face(f).6;
@@ -678,79 +686,27 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         };
         let (na, nb) = (lvl_of(fa), lvl_of(fb));
         let e = (ct - st_th).max(0.004);
-        let (oa, ob) = (steel_off_of(fa, top_k), steel_off_of(fb, top_k));
-        let (out_a, out_b) = (oa + st_th + e, ob + st_th + e);
+        let out_a = steel_off_of(fa, top_k) + st_th + e;
+        let out_b = steel_off_of(fb, top_k) + st_th + e;
         let inn = rim_in + e;
         let top = edge_at(c, cap_top);
-        // How far the wall has receded from the top corner at height `y` (taper), per face.
-        let recede = |y: f32| {
-            let d = top - edge_at(c, y);
-            (d.dot(na), d.dot(nb))
-        };
         // A box in the corner's frame with vertical sides: `xa` / `xb` extents along the two
-        // faces' level normals (functions of height), between `y0` and `y1`.
-        let block = |m: &mut FlatMesh,
-                     xa: &dyn Fn(f32) -> (f32, f32),
-                     xb: &dyn Fn(f32) -> (f32, f32),
-                     y0: f32,
-                     y1: f32,
-                     color: Color| {
+        // faces' level normals, between `y0` and `y1`.
+        let block = |m: &mut FlatMesh, xa: (f32, f32), xb: (f32, f32), color: Color| {
             let ring = |y: f32| {
                 let o = Vec3::new(top.x, y, top.z);
-                let (a, b) = (xa(y), xb(y));
                 [
-                    o + na * a.0 + nb * b.0,
-                    o + na * a.1 + nb * b.0,
-                    o + na * a.1 + nb * b.1,
-                    o + na * a.0 + nb * b.1,
+                    o + na * xa.0 + nb * xb.0,
+                    o + na * xa.1 + nb * xb.0,
+                    o + na * xa.1 + nb * xb.1,
+                    o + na * xa.0 + nb * xb.1,
                 ]
             };
-            m.hexahedron(ring(y0), ring(y1), color, false, false);
+            m.hexahedron(ring(cap_bottom), ring(cap_top), color, false, false);
         };
-        block(
-            &mut m,
-            &|_| (-inn, out_a),
-            &|_| (-inn, out_b),
-            cap_bottom,
-            cap_top,
-            steel(108 + c as u64),
-        );
-        if cl > 0.0 {
-            // Leg along face B (away from the corner is −na), on the outside of face B's
-            // planks; its inner face follows the wall, its outer face is vertical.
-            block(
-                &mut m,
-                &|_| (-inn - cl, -inn),
-                &|y| (ob - recede(y).1, ob + ct),
-                cap_bottom,
-                cap_top,
-                steel(100 + c as u64),
-            );
-            block(
-                &mut m,
-                &|y| (oa - recede(y).0, oa + ct),
-                &|_| (-inn - cl, -inn),
-                cap_bottom,
-                cap_top,
-                steel(104 + c as u64),
-            );
-            for (i, sx) in [(0u64, 0.3f32), (1, 0.7)] {
-                let y = cap_bottom + ch * (0.35 + 0.3 * i as f32);
-                let o = Vec3::new(top.x, y, top.z);
-                rivet(
-                    &mut m,
-                    o + na * (-inn - cl * sx) + nb * (ob + ct + 0.002),
-                    nb,
-                    200 + c as u64 * 4 + i,
-                );
-                rivet(
-                    &mut m,
-                    o + nb * (-inn - cl * sx) + na * (oa + ct + 0.002),
-                    na,
-                    202 + c as u64 * 4 + i,
-                );
-            }
-        }
+        // Bar along face B (away from the corner is −na) and bar along face A (−nb).
+        block(&mut m, (-cl, out_a), (-inn, out_b), steel(108 + c as u64));
+        block(&mut m, (-inn, out_a), (-cl, out_b), steel(104 + c as u64));
     }
 
     // Lower hoops (`bands` > 1): one or two horizontal bands below the rim, each centred on a

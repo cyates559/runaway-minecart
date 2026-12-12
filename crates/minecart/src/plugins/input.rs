@@ -31,7 +31,7 @@ pub enum Action {
     /// Gamepad lean: left stick X, used proportionally.
     #[actionlike(Axis)]
     LeanStick,
-    /// Analog on the right trigger, digital on keys.
+    /// Analog on the LEFT trigger (racing convention: LT brake, RT gas; user 2026-12-11), digital on keys.
     Brake,
     Pause,
     /// R / Enter / gamepad A (South): restart after DERAILED (R4 moves this to the score card).
@@ -84,7 +84,7 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::Brake, KeyCode::KeyS)
         .with(Action::Brake, KeyCode::ArrowDown)
         .with(Action::Brake, KeyCode::Space)
-        .with(Action::Brake, GamepadButton::RightTrigger2)
+        .with(Action::Brake, GamepadButton::LeftTrigger2)
         .with(Action::Pause, KeyCode::Escape)
         .with(Action::Pause, GamepadButton::Start)
         .with(Action::Restart, KeyCode::KeyR)

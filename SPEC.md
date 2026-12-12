@@ -35,7 +35,7 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional); D-pad ←/→ (ramped like the keys) |
-| Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Right trigger |
+| Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Left trigger (racing convention; the right trigger is reserved for a gas-like input such as the §17 pump) |
 | Pause | Esc | Start |
 | Quick restart (score card) | R / Enter | A |
 | Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
@@ -519,7 +519,7 @@ Build:
 
 How to test:
 - [ ] `cargo run` opens a window with the cart on rails inside a grey tube, rolling forward under gravity.
-- [ ] Speed rises on drops and settles on flats. Brake (S / Space / right trigger) slows the cart smoothly; releasing lets it roll again.
+- [ ] Speed rises on drops and settles on flats. Brake (S / Space / left trigger) slows the cart smoothly; releasing lets it roll again.
 - [ ] Camera follows through arcs and looks ahead into the curve, without clipping through the tube.
 - [ ] Wheels spin at the right rate for the speed; ties pass at a steady rhythm.
 - [ ] Runs for 5 minutes with no hitch as track is created ahead and dropped behind.

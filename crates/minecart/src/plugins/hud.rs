@@ -91,7 +91,7 @@ fn update_hud(
                     input.last_pad_button.as_str()
                 }
             ),
-            "\nStick/D-pad lean   RT brake   Start pause   A restart",
+            "\nStick/D-pad lean   LT brake   Start pause   A restart",
         )
     } else {
         ("none".to_string(), "")

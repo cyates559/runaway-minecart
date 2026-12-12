@@ -74,7 +74,7 @@ pub fn tuning_toml(
          lean_ramp_rate = {lean_ramp_rate}\n\
          \n\
          [planner]\n\
-         v_start = {v_start}\nclearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\n\
+         v_start = {v_start}\nfirst_straight = {first_straight}\nopening_drop_angle_deg = {opening_drop_angle:.1}\nopening_drop_hold = {opening_drop_hold}\nclearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\n\
          theta_curve_max_deg = {theta_curve_max:.1}\nlift_margin = {lift_margin}\n\
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
@@ -106,6 +106,9 @@ pub fn tuning_toml(
         k_air = p.k_air,
         lean_ramp_rate = input.lean_ramp_rate,
         v_start = plan.v_start,
+        first_straight = plan.first_straight,
+        opening_drop_angle = d(plan.opening_drop_angle),
+        opening_drop_hold = plan.opening_drop_hold,
         clearance = plan.clearance,
         horizon_min = plan.horizon_min,
         v_min_plan = plan.v_min_plan,
@@ -225,6 +228,9 @@ fn draw_panel(
             ui.collapsing("Planner (§5.3, applies on restart)", |ui| {
                 let q = &mut reset.plan_settings.0;
                 slider(ui, "v_start  push-off speed m/s", &mut q.v_start, 0.0..=15.0);
+                angle_slider(ui, "opening drop angle (0 = none)", &mut q.opening_drop_angle, 0.0..=35.0);
+                slider(ui, "opening drop hold  m", &mut q.opening_drop_hold, 5.0..=80.0);
+                slider(ui, "first straight  m", &mut q.first_straight, 25.0..=150.0);
                 slider(ui, "clearance  m", &mut q.clearance, 4.0..=12.0);
                 slider(ui, "horizon_min  m", &mut q.horizon_min, 150.0..=600.0);
                 slider(ui, "v_min_plan  m/s", &mut q.v_min_plan, 1.0..=8.0);

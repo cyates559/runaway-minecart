@@ -459,7 +459,8 @@ Everything is per unit mass (`m = 1`).
 | Airborne roll authority `k_air` | 1.0 rad/s² at full lean (R3 default) |
 | Switch deadzone | 0.25 |
 | Start descent | −3° average |
-| Push-off start speed `v_start` | 6 m/s (R4; the user found the standing start very slow) |
+| Push-off start speed `v_start` | 0 (knob kept; the user preferred a standing start into an opening drop, R4) |
+| Opening: first straight / opening drop angle, ramp, hold | 26 m / 15°, 8 m, 25 m (R4; every seed starts slow and accelerates down a hill) |
 | Reaction time `T_react` | 3.0 s → 1.2 s |
 | Difficulty scale `D` | 3000 m |
 | Stall speed `v_stall` / timer `T_back` | 0.5 m/s / 3 s |

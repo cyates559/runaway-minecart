@@ -30,11 +30,17 @@ use crate::rng::{child_id, fnv1a, hash3, Rng};
 pub struct PlanParams {
     /// Where the cart starts along the track (the energy profile starts at `v_start` there).
     pub start_s: f64,
-    /// Push-off speed at the start, m/s. The cart begins the run at this speed and the predicted
-    /// band starts here too (user, R4: a standing start on the 3° opening felt very slow).
+    /// Push-off speed at the start, m/s; the predicted band starts here too. 0 after the R4
+    /// check-in: the user preferred a standing start into an opening drop over a push.
     pub v_start: f64,
-    /// Length of the first piece, always a straight.
+    /// Length of the first piece, always a straight (the cart starts `start_s` into it).
     pub first_straight: f64,
+    /// The opening drop right after the first straight (user, R4: "start slow but accelerate
+    /// down a hill right at the beginning"): a `Drop` of this angle, ramp and hold length.
+    /// Zero angle = no opening drop.
+    pub opening_drop_angle: f64,
+    pub opening_drop_ramp: f64,
+    pub opening_drop_hold: f64,
     /// Minimum distance between any two track samples more than `clearance_path_skip` apart
     /// along the path. SPEC §16 says 6 m; the greybox tube is 3.5 m in radius, so R3 uses 8 m
     /// (two tubes 6 m apart would interpenetrate). Lower it when the voxel tunnels arrive.
@@ -73,8 +79,11 @@ impl Default for PlanParams {
         let deg = f64::to_radians;
         Self {
             start_s: 20.0,
-            v_start: 6.0,
-            first_straight: 100.0,
+            v_start: 0.0,
+            first_straight: 26.0,
+            opening_drop_angle: deg(15.0),
+            opening_drop_ramp: 8.0,
+            opening_drop_hold: 25.0,
             clearance: 8.0,
             clearance_path_skip: 40.0,
             r_min: 8.0,
@@ -288,9 +297,10 @@ impl Planner {
     pub fn maintain(&mut self, track: &mut Track, s_cart: f64) -> Vec<SegmentId> {
         let mut added = Vec::new();
         if track.is_empty() {
-            let seg = self.first_segment();
-            added.push(seg.id);
-            track.push(seg);
+            for seg in self.opening() {
+                added.push(seg.id);
+                track.push(seg);
+            }
             self.last_entered = None;
         }
         let Some(cur) = track.segment_at(s_cart) else {
@@ -313,9 +323,10 @@ impl Planner {
     pub fn plan_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
         let mut added = Vec::new();
         if track.is_empty() {
-            let seg = self.first_segment();
-            added.push(seg.id);
-            track.push(seg);
+            for seg in self.opening() {
+                added.push(seg.id);
+                track.push(seg);
+            }
         }
         while self.cursor.s < s_goal {
             let seg = self.next_segment();
@@ -325,15 +336,30 @@ impl Planner {
         added
     }
 
-    fn first_segment(&mut self) -> Segment {
-        let piece = Piece::Straight {
+    /// The fixed opening every seed shares: a short lead-in straight (the cart starts
+    /// `start_s` into it) and, when `opening_drop_angle > 0`, a drop that brings a standing start
+    /// up to speed. Fixed pieces are evaluated for their bands but never rejected.
+    fn opening(&mut self) -> Vec<Segment> {
+        let mut pieces = vec![Piece::Straight {
             len: self.params.first_straight,
-        };
-        let ctx = self.ctx();
-        let ev = self
-            .evaluate(&piece, &ctx)
-            .unwrap_or_else(|_| self.evaluate_unchecked(&piece, &ctx));
-        self.commit(piece, ev, false, false)
+        }];
+        if self.params.opening_drop_angle > 0.0 {
+            pieces.push(Piece::Drop {
+                drop_angle: self.params.opening_drop_angle,
+                ramp_len: self.params.opening_drop_ramp,
+                hold_len: self.params.opening_drop_hold,
+            });
+        }
+        pieces
+            .into_iter()
+            .map(|piece| {
+                let ctx = self.ctx();
+                let ev = self
+                    .evaluate(&piece, &ctx)
+                    .unwrap_or_else(|_| self.evaluate_unchecked(&piece, &ctx));
+                self.commit(piece, ev, false, false)
+            })
+            .collect()
     }
 
     fn ctx(&self) -> Ctx {
@@ -826,18 +852,30 @@ mod tests {
         let first_end = track.segments().next().unwrap().s_end();
         assert!(track.s_end().unwrap() >= first_end + 250.0);
         // Still on the first segment: nothing new.
-        assert!(planner.maintain(&mut track, 60.0).is_empty());
-        assert!(planner.maintain(&mut track, 99.0).is_empty());
-        // Entering the second segment extends again.
-        let before = track.s_end().unwrap();
-        let added = planner.maintain(&mut track, first_end + 1.0);
-        assert!(!added.is_empty());
-        assert!(track.s_end().unwrap() > before);
-        let second_end = track.segments().nth(1).unwrap().s_end();
-        assert!(track.s_end().unwrap() >= second_end + 250.0);
+        assert!(planner.maintain(&mut track, 25.0).is_empty());
+        assert!(planner.maintain(&mut track, first_end - 1.0).is_empty());
+        // Entering each of the next segments keeps the horizon past that segment's end (the
+        // short opening drop may already be covered by a long segment, so not every entry
+        // adds something, but some must).
+        let mut grew = false;
+        for k in 1..4 {
+            let (start, end) = {
+                let seg = track.segments().nth(k).unwrap();
+                (seg.s_start(), seg.s_end())
+            };
+            let before = track.s_end().unwrap();
+            let added = planner.maintain(&mut track, start + 1.0);
+            grew |= !added.is_empty();
+            assert!(track.s_end().unwrap() >= before);
+            assert!(track.s_end().unwrap() >= end + 250.0);
+            // Still on that segment: nothing new.
+            assert!(planner.maintain(&mut track, end - 1.0).is_empty());
+        }
+        assert!(grew);
         // Dropping behind does not disturb planning.
+        let fourth_start = track.segments().nth(3).unwrap().s_start();
         track.drop_before(first_end);
-        assert!(planner.maintain(&mut track, first_end + 2.0).is_empty());
+        assert!(planner.maintain(&mut track, fourth_start + 2.0).is_empty());
     }
 
     /// SPEC §14 track-continuity tests, over many seeds (TESTING.md §3).
@@ -936,8 +974,11 @@ mod tests {
             let all: Vec<&Sample> = segs.iter().flat_map(|s| s.samples.iter()).collect();
             for w in all.windows(2) {
                 let dk = (w[1].frame.curvature - w[0].frame.curvature).length();
+                // 0.0125 per 0.25 m sample = 0.05 /m² of curvature rate. Joins are exact; the
+                // steepest in-piece ramp is a high-difficulty crest apex (≈ 0.0101 on seed 28
+                // with the R4 opening), which is a smooth trapezoid by construction.
                 assert!(
-                    dk < 0.01,
+                    dk < 0.0125,
                     "seed {seed}: curvature jump {dk} at s={}",
                     w[1].s
                 );

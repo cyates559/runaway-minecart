@@ -53,13 +53,13 @@ pub fn tuning_toml(
         "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nhub_radius = {}\nrim_depth = {}\naxle_half_spacing = {}\n\
          tub_bottom = {}\ntub_top = {}\nhalf_width_bottom = {}\nhalf_width_top = {}\nhalf_len_bottom = {}\nhalf_len_top = {}\n\
          planks = {}\nplank_gap = {}\nplank_thickness = {}\nplank_jitter = {}\n\
-         strap_width = {}\nstrap_thickness = {}\nrim_height = {}\nrivet_radius = {}\nrivet_spacing = {}\n\
+         strap_width = {}\nstrap_thickness = {}\nrim_height = {}\ncorner_len = {}\ncorner_height = {}\ncorner_thickness = {}\nbands = {}\nrivet_radius = {}\nrivet_spacing = {}\n\
          wood = [{:.2}, {:.2}, {:.2}]\nwood_jitter = {}\nsteel = [{:.2}, {:.2}, {:.2}]\nsteel_jitter = {}\nseed = {}\n",
         cart.preset_index().map_or("custom", |i| CartStyle::PRESETS[i].0),
         cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.hub_radius, cart.rim_depth, cart.axle_half_spacing,
         cart.tub_bottom, cart.tub_top, cart.half_width_bottom, cart.half_width_top, cart.half_len_bottom, cart.half_len_top,
         cart.planks, cart.plank_gap, cart.plank_thickness, cart.plank_jitter,
-        cart.strap_width, cart.strap_thickness, cart.rim_height, cart.rivet_radius, cart.rivet_spacing,
+        cart.strap_width, cart.strap_thickness, cart.rim_height, cart.corner_len, cart.corner_height, cart.corner_thickness, cart.bands, cart.rivet_radius, cart.rivet_spacing,
         cart.wood[0], cart.wood[1], cart.wood[2], cart.wood_jitter, cart.steel[0], cart.steel[1], cart.steel[2], cart.steel_jitter, cart.seed,
     );
     format!(
@@ -323,6 +323,12 @@ fn draw_panel(
                 f(ui, "strap_width", &mut c.strap_width, 0.0..=0.2);
                 f(ui, "strap_thickness", &mut c.strap_thickness, 0.0..=0.05);
                 f(ui, "rim_height", &mut c.rim_height, 0.0..=0.12);
+                f(ui, "corner_len  cap leg along each face", &mut c.corner_len, 0.0..=0.35);
+                f(ui, "corner_height", &mut c.corner_height, 0.0..=0.4);
+                f(ui, "corner_thickness", &mut c.corner_thickness, 0.0..=0.12);
+                let mut bands = c.bands as i32;
+                ui.add(egui::Slider::new(&mut bands, 0..=3).text("horizontal bands (1 = rim only)"));
+                c.bands = bands.max(0) as u32;
                 f(ui, "rivet_radius", &mut c.rivet_radius, 0.0..=0.04);
                 f(ui, "rivet_spacing", &mut c.rivet_spacing, 0.08..=0.4);
                 ui.label("Colours");

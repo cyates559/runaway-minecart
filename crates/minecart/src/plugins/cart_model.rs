@@ -38,6 +38,14 @@ pub struct CartStyle {
     pub strap_width: f32,
     pub strap_thickness: f32,
     pub rim_height: f32,
+    /// Cast corner caps at the top corners (user reference): an L-shaped block wrapping both
+    /// faces, `corner_len` along each face, `corner_height` tall, `corner_thickness` proud.
+    /// Zero length = none.
+    pub corner_len: f32,
+    pub corner_height: f32,
+    pub corner_thickness: f32,
+    /// Horizontal steel bands: 1 = the rim band only, 2 adds a mid-height band, 3 adds a low one.
+    pub bands: u32,
     pub rivet_radius: f32,
     pub rivet_spacing: f32,
     // Colours (sRGB 0..1) and brightness jitter.
@@ -57,7 +65,7 @@ impl Default for CartStyle {
 
 impl CartStyle {
     /// Named presets (F4 cycles them; the F2 panel has buttons).
-    pub const PRESETS: [(&'static str, CartStyle); 4] = [
+    pub const PRESETS: [(&'static str, CartStyle); 5] = [
         (
             "Greybox (R1)",
             CartStyle {
@@ -80,6 +88,10 @@ impl CartStyle {
                 strap_width: 0.0,
                 strap_thickness: 0.0,
                 rim_height: 0.0,
+                corner_len: 0.0,
+                corner_height: 0.0,
+                corner_thickness: 0.0,
+                bands: 0,
                 rivet_radius: 0.0,
                 rivet_spacing: 0.15,
                 wood: [0.55, 0.3, 0.18],
@@ -111,6 +123,10 @@ impl CartStyle {
                 strap_width: 0.09,
                 strap_thickness: 0.025,
                 rim_height: 0.05,
+                corner_len: 0.2,
+                corner_height: 0.22,
+                corner_thickness: 0.06,
+                bands: 1,
                 rivet_radius: 0.018,
                 rivet_spacing: 0.16,
                 wood: [0.78, 0.5, 0.28],
@@ -142,6 +158,10 @@ impl CartStyle {
                 strap_width: 0.12,
                 strap_thickness: 0.03,
                 rim_height: 0.07,
+                corner_len: 0.2,
+                corner_height: 0.22,
+                corner_thickness: 0.06,
+                bands: 2,
                 rivet_radius: 0.022,
                 rivet_spacing: 0.2,
                 wood: [0.8, 0.52, 0.3],
@@ -173,6 +193,10 @@ impl CartStyle {
                 strap_width: 0.08,
                 strap_thickness: 0.02,
                 rim_height: 0.045,
+                corner_len: 0.18,
+                corner_height: 0.19,
+                corner_thickness: 0.055,
+                bands: 1,
                 rivet_radius: 0.016,
                 rivet_spacing: 0.14,
                 wood: [0.74, 0.5, 0.3],
@@ -180,6 +204,41 @@ impl CartStyle {
                 steel: [0.42, 0.43, 0.48],
                 steel_jitter: 0.05,
                 seed: 3,
+            },
+        ),
+        (
+            "Ironbound",
+            CartStyle {
+                wheel_radius: 0.28,
+                wheel_half_thickness: 0.04,
+                spokes: 6,
+                hub_radius: 0.07,
+                rim_depth: 0.06,
+                axle_half_spacing: 0.44,
+                tub_bottom: 0.4,
+                tub_top: 1.02,
+                half_width_bottom: 0.27,
+                half_width_top: 0.52,
+                half_len_bottom: 0.56,
+                half_len_top: 0.76,
+                planks: 3,
+                plank_gap: 0.01,
+                plank_thickness: 0.045,
+                plank_jitter: 0.012,
+                strap_width: 0.11,
+                strap_thickness: 0.03,
+                rim_height: 0.06,
+                corner_len: 0.22,
+                corner_height: 0.24,
+                corner_thickness: 0.065,
+                bands: 3,
+                rivet_radius: 0.02,
+                rivet_spacing: 0.14,
+                wood: [0.7, 0.46, 0.27],
+                wood_jitter: 0.13,
+                steel: [0.33, 0.34, 0.38],
+                steel_jitter: 0.05,
+                seed: 4,
             },
         ),
     ];
@@ -248,7 +307,17 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
     let (wb, wt) = (st.half_width_bottom, st.half_width_top);
     let (lb, lt) = (st.half_len_bottom, st.half_len_top);
     let rnd = |a: u64, b: u64| jitter(st.seed, a, b);
-    let wood = |k: u64| srgb(st.wood, 1.0 + st.wood_jitter * rnd(k, 1));
+    // Wood: brightness jitter plus a smaller independent hue drift per plank (redder / greyer).
+    let wood = |k: u64| {
+        let b = 1.0 + st.wood_jitter * rnd(k, 1);
+        let r = 1.0 + st.wood_jitter * 0.5 * rnd(k, 11);
+        let g = 1.0 + st.wood_jitter * 0.35 * rnd(k, 12);
+        Color::srgb(
+            (st.wood[0] * b * r).clamp(0.0, 1.0),
+            (st.wood[1] * b * g).clamp(0.0, 1.0),
+            (st.wood[2] * b).clamp(0.0, 1.0),
+        )
+    };
     let steel = |k: u64| srgb(st.steel, 1.0 + st.steel_jitter * rnd(k, 2));
     let wood_in = srgb(st.wood, 0.72);
 
@@ -396,23 +465,23 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
     let mut rivet_k = 0u64;
     for f in 0..4 {
         let (p0, p1, q0, q1, along, up, normal) = face(f);
-        let height = (q0 - p0).length();
         let mid_t = (q0 + q1) * 0.5;
         // Corner plates: a strip at each end of the face, bottom to just above the rim.
         for (end, sign) in [(p0, 1.0f32), (p1, -1.0)] {
-            let top = if sign > 0.0 { q0 } else { q1 };
-            let centre = (end + top) * 0.5
-                + along * (sign * sw * 0.5)
-                + normal * (steel_off + st_th * 0.5)
-                + up * (st.rim_height * 0.5);
+            let top_full = if sign > 0.0 { q0 } else { q1 };
+            // Under a corner cap the plate stops where the cap begins.
+            let top = top_full + up * (st.rim_height * 0.5) - up * st.corner_height.max(0.0);
+            let plate_h = (top - end).length();
+            let centre =
+                (end + top) * 0.5 + along * (sign * sw * 0.5) + normal * (steel_off + st_th * 0.5);
             m.obb(
                 centre,
                 along * (sw * 0.5),
-                up * (height * 0.5 + st.rim_height * 0.5),
+                up * (plate_h * 0.5),
                 normal * (st_th * 0.5),
                 steel(20 + f as u64),
             );
-            let count = (height / st.rivet_spacing).floor().max(2.0) as i32;
+            let count = (plate_h / st.rivet_spacing).floor().max(2.0) as i32;
             for r in 0..count {
                 let t = (r as f32 + 0.5) / count as f32;
                 let p = end.lerp(top, t)
@@ -425,7 +494,7 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         // Rim band between the corner plates, a little under the top edge, with rivets, plus a
         // cap strip over the plank tops.
         let band_c = mid_t - up * (st.rim_height * 0.5 - 0.01) + normal * (steel_off + st_th * 0.5);
-        let band_half = ((q1 - q0).length() * 0.5 - sw).max(0.05);
+        let band_half = ((q1 - q0).length() * 0.5 - sw.max(st.corner_len)).max(0.05);
         m.obb(
             band_c,
             along * band_half,
@@ -452,23 +521,115 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             steel(34 + f as u64),
         );
     }
-    // Corner posts: a square bar along each slanted corner edge, covering the plate junction.
+    // Corner caps (user reference): at each top corner a cast L-shaped block that wraps both
+    // adjacent faces, chunkier and taller than the rim band, with a stepped flat top. The
+    // plates run down from under it. Below the cap a slimmer corner post covers the junction.
     for c in 0..4 {
         let pb = outer_b[c];
         let pt = outer_t[c];
-        let out = Vec3::new(pb.x.signum(), 0.0, pb.z.signum()).normalize();
         let dir = (pt - pb).normalize();
-        let r = steel_off + st_th;
-        let centre = (pb + pt) * 0.5 + out * (r * 0.75) + Vec3::Y * (st.rim_height * 0.5);
+        let out = Vec3::new(pb.x.signum(), 0.0, pb.z.signum()).normalize();
         let side = Vec3::new(-out.z, 0.0, out.x);
-        let half = (pt - pb).length() * 0.5 + st.rim_height * 0.5 + 0.004;
+        if st.corner_len > 0.0 || st.strap_width > 0.0 {
+            let r = steel_off + st_th;
+            let post_top = pt - dir * (st.corner_height - st.rim_height * 0.5).max(0.0);
+            let centre = (pb + post_top) * 0.5 + out * (r * 0.75);
+            let half = (post_top - pb).length() * 0.5;
+            m.obb(
+                centre,
+                side * (st_th * 1.2),
+                dir * half,
+                out * (st_th * 1.2),
+                steel(26 + c as u64),
+            );
+        }
+        if st.corner_len <= 0.0 {
+            continue;
+        }
+        let ch = st.corner_height;
+        let cl = st.corner_len;
+        let ct = st.corner_thickness;
+        // Each leg lies on one of the two faces meeting at this corner: face c-1 ends here and
+        // face c starts here.
+        for (f, sign) in [((c + 3) % 4, -1.0f32), (c, 1.0)] {
+            let (p0, p1, q0, q1, along, up, normal) = face(f);
+            let corner_t = if sign > 0.0 { q0 } else { q1 };
+            let _ = (p0, p1);
+            let top = corner_t + up * (st.rim_height * 0.5 + 0.012);
+            let centre =
+                top - up * (ch * 0.5) + along * (sign * cl * 0.5) + normal * (steel_off + ct * 0.5);
+            m.obb(
+                centre,
+                along * (cl * 0.5),
+                up * (ch * 0.5),
+                normal * (ct * 0.5),
+                steel(100 + c as u64),
+            );
+            // Stepped top: a slightly inset second layer.
+            let inset = 0.012;
+            m.obb(
+                centre + up * (ch * 0.5 + inset * 0.5) - normal * (inset * 0.5),
+                along * (cl * 0.5 - inset * 0.5),
+                up * (inset * 0.5),
+                normal * (ct * 0.5 - inset * 0.5),
+                steel(104 + c as u64),
+            );
+            // Two bolts on the leg.
+            for (bx, by) in [(0.3f32, -0.3f32), (0.7, 0.3)] {
+                let p = centre
+                    + along * (sign * (bx - 0.5) * cl)
+                    + up * (by * ch)
+                    + normal * (ct * 0.5 + 0.002);
+                rivet(&mut m, p, normal, 200 + (c * 2) as u64 + (bx > 0.5) as u64);
+            }
+        }
+        // The corner itself: a square block filling the L's outside corner, same height.
+        let r = steel_off + ct * 0.5;
+        let top = pt + Vec3::Y * (st.rim_height * 0.5 + 0.012);
+        let centre = top - dir * (ch * 0.5) + out * r;
         m.obb(
             centre,
-            side * (st_th * 1.2),
-            dir * half,
-            out * (st_th * 1.2),
-            steel(26 + c as u64),
+            side * (ct * 0.5 + 0.004),
+            dir * (ch * 0.5),
+            out * (ct * 0.5 + 0.004),
+            steel(108 + c as u64),
         );
+        m.obb(
+            centre + dir * (ch * 0.5 + 0.006) - out * 0.006,
+            side * (ct * 0.5 - 0.002),
+            dir * 0.006,
+            out * (ct * 0.5 - 0.002),
+            steel(112 + c as u64),
+        );
+    }
+
+    // Extra horizontal bands (mid and low), between the corner plates, with rivets.
+    for band in 1..st.bands.max(1) {
+        let frac = match (st.bands, band) {
+            (2, _) => 0.45,
+            (_, 1) => 0.55,
+            _ => 0.2,
+        };
+        for f in 0..4 {
+            let (p0, p1, q0, q1, along, up, normal) = face(f);
+            let c = (p0 + p1) * 0.5 + ((q0 + q1) * 0.5 - (p0 + p1) * 0.5) * frac;
+            let band_half = (((q1 - q0).length() + (p1 - p0).length()) * 0.25 - sw).max(0.05);
+            let centre = c + normal * (steel_off + st_th * 0.5);
+            m.obb(
+                centre,
+                along * band_half,
+                up * (st.rim_height * 0.4),
+                normal * (st_th * 0.5),
+                steel(120 + f as u64 + band as u64 * 4),
+            );
+            let count = (band_half * 2.0 / st.rivet_spacing).floor().max(1.0) as i32;
+            for r in 0..count {
+                let t = (r as f32 + 0.5) / count as f32 - 0.5;
+                let p = centre + along * (t * band_half * 2.0) + normal * (st_th * 0.5 + 0.002);
+                rivet(&mut m, p, normal, rivet_k);
+                rivet_k += 1;
+            }
+        }
     }
 
     // Chassis: two longitudinal beams under the floor; at each axle a round bearing housing on

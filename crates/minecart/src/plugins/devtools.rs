@@ -112,9 +112,12 @@ fn scripted_run(
 ) {
     let t = time.elapsed_secs_f64();
     // `--showroom`: freeze once the first fixed steps have built the track and placed the cart.
-    if cli.showroom && !showroom.0 && !state.showroom_applied && sim.run_time > 0.2 {
+    if cli.showroom && !showroom.on && !state.showroom_applied && sim.run_time > 0.2 {
         state.showroom_applied = true;
-        showroom.0 = true;
+        showroom.on = true;
+        if let Some(r) = cli.showroom_radius {
+            showroom.radius = r;
+        }
         paused.0 = true;
         virt.pause();
     }

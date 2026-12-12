@@ -25,7 +25,8 @@ pub struct RunSeed(pub u64);
 /// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
 /// --pause-at <s>        open the pause menu at this run time (menu smoke tests)
 /// --cart <n|name>       start with this cart preset (F4 cycles them)
-/// --showroom            start frozen with the camera orbiting the cart (F5 toggles)
+/// --showroom            start frozen with the camera orbiting the cart (F5 toggles, [ ] zoom)
+/// --showroom-radius <m> orbit radius for --showroom (default 3)
 /// --gizmos              start with the debug gizmos on
 /// --panel               start with the tuning panel open
 /// ```
@@ -44,6 +45,7 @@ pub struct CliOptions {
     pub pause_at: Option<f64>,
     pub cart: Option<String>,
     pub showroom: bool,
+    pub showroom_radius: Option<f32>,
     pub gizmos: bool,
     pub panel: bool,
 }
@@ -99,6 +101,8 @@ fn parse_cli() -> CliOptions {
             opts.cart = Some(v);
         } else if args[i] == "--bot" {
             opts.bot = true;
+        } else if let Some(v) = value(&mut i, "--showroom-radius") {
+            opts.showroom_radius = v.parse().ok();
         } else if args[i] == "--showroom" {
             opts.showroom = true;
         } else if args[i] == "--gizmos" {

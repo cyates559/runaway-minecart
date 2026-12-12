@@ -15,13 +15,15 @@ pub struct RunSeed(pub u64);
 /// ```text
 /// --seed <u64>          run seed (random if absent); the same seed gives the same track
 /// --shot-dir <dir>      where screenshots go (default: screenshots/)
-/// --shot-at <s,s,...>   take screenshots at these run times, seconds
-/// --exit-at <s>         quit at this run time, seconds
+/// --shot-at <s,s,...>   take screenshots at these real times since launch, seconds
+/// --exit-at <s>         quit at this real time since launch, seconds
 /// --autobrake <a>-<b>   hold the brake fully between a and b seconds
 /// --autolean <a>-<b>:<u>  hold lean u between a and b seconds (repeatable)
 /// --bot                 the four-wheel bot leans so the effective gravity stays between the rails
 /// --roll-mode <physical|assisted|kinematic>
-/// --restart-after <s>   restart automatically this many seconds after a derail
+/// --restart-after <s>   restart automatically this many run seconds after a derail
+/// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
+/// --pause-at <s>        open the pause menu at this run time (menu smoke tests)
 /// --gizmos              start with the debug gizmos on
 /// --panel               start with the tuning panel open
 /// ```
@@ -36,6 +38,8 @@ pub struct CliOptions {
     pub bot: bool,
     pub roll_mode: Option<minecart_sim::RollMode>,
     pub restart_after: Option<f64>,
+    pub crash_at: Option<f64>,
+    pub pause_at: Option<f64>,
     pub gizmos: bool,
     pub panel: bool,
 }
@@ -83,6 +87,10 @@ fn parse_cli() -> CliOptions {
             }
         } else if let Some(v) = value(&mut i, "--restart-after") {
             opts.restart_after = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--crash-at") {
+            opts.crash_at = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--pause-at") {
+            opts.pause_at = v.parse().ok();
         } else if args[i] == "--bot" {
             opts.bot = true;
         } else if args[i] == "--gizmos" {
@@ -108,7 +116,8 @@ fn parse_cli() -> CliOptions {
     opts
 }
 
-fn random_seed() -> u64 {
+/// A fresh random seed (launch without `--seed`, and "New seed" on the score card).
+pub fn random_seed() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -3,6 +3,7 @@
 //! also sways a little with the weight shift `y` so the lean can be read (SPEC §9).
 
 use bevy::prelude::*;
+use glam::{DQuat, DVec3};
 use minecart_gen::track::Frame;
 use minecart_sim::{CartInput, CartState, Mode, SimParams, StepReport};
 
@@ -37,8 +38,24 @@ pub const HEADLIGHT_Y: f32 = 0.62;
 
 /// Wheel radius, metres. Axle height = radius; the tub bottom is at 0.15 m (SPEC §16).
 pub const WHEEL_RADIUS: f32 = 0.22;
-const WHEEL_X: f32 = GAUGE_HALF as f32;
-const WHEEL_Z: f32 = 0.5;
+pub const WHEEL_X: f32 = GAUGE_HALF as f32;
+pub const WHEEL_Z: f32 = 0.5;
+/// Wheel disc thickness (half-length of the prism), metres.
+pub const WHEEL_HALF_THICKNESS: f32 = 0.04;
+
+/// Tub box (SPEC §16 cross-section): 0.9 m wide, bottom at 0.15 m, top at 0.9 m, 1.4 m long.
+pub const TUB_HALF_WIDTH: f32 = 0.45;
+pub const TUB_BOTTOM: f32 = 0.15;
+pub const TUB_TOP: f32 = 0.9;
+pub const TUB_HALF_LENGTH: f32 = 0.7;
+
+/// The wheels' positions in the cart's local frame.
+pub const WHEEL_OFFSETS: [Vec3; 4] = [
+    Vec3::new(-WHEEL_X, WHEEL_RADIUS, -WHEEL_Z),
+    Vec3::new(WHEEL_X, WHEEL_RADIUS, -WHEEL_Z),
+    Vec3::new(-WHEEL_X, WHEEL_RADIUS, WHEEL_Z),
+    Vec3::new(WHEEL_X, WHEEL_RADIUS, WHEEL_Z),
+];
 
 /// Extra visual tub tilt at a full weight shift, degrees (SPEC §9 "a little extra visual sway").
 pub const SWAY_DEG: f32 = 6.0;
@@ -212,12 +229,7 @@ fn spawn_cart(
         ..default()
     });
 
-    let wheels = [
-        Vec3::new(-WHEEL_X, WHEEL_RADIUS, -WHEEL_Z),
-        Vec3::new(WHEEL_X, WHEEL_RADIUS, -WHEEL_Z),
-        Vec3::new(-WHEEL_X, WHEEL_RADIUS, WHEEL_Z),
-        Vec3::new(WHEEL_X, WHEEL_RADIUS, WHEEL_Z),
-    ];
+    let wheels = WHEEL_OFFSETS;
     commands
         .spawn((
             Name::new("Cart"),
@@ -249,6 +261,71 @@ fn spawn_cart(
 /// local frame (+X right, +Y up, −Z forward): a negative rotation about +Z.
 pub fn roll_quat(phi: f64) -> Quat {
     Quat::from_rotation_z(-phi as f32)
+}
+
+fn roll_dquat(phi: f64) -> DQuat {
+    DQuat::from_rotation_z(-phi)
+}
+
+/// Where the cart's body is and how it moves, in generation coordinates: the pose of the body
+/// origin (the rail-plane point between the wheels) plus its velocity and angular velocity.
+/// The renderer draws from it and the R4 ragdoll is spawned from it.
+#[derive(Debug, Clone, Copy)]
+pub struct BodyPose {
+    pub pos: DVec3,
+    pub rot: DQuat,
+    pub vel: DVec3,
+    pub omega: DVec3,
+}
+
+impl BodyPose {
+    /// On the rails: rolled by `phi` about the pivot rail at local `x = pivot_x`, moving along
+    /// the track at `v` with the track's turning rate plus the roll rate.
+    pub fn on_rail(frame: &Frame, phi: f64, phi_dot: f64, pivot_x: f64, v: f64) -> Self {
+        let frame_rot = frame.rotation();
+        let rot = frame_rot * roll_dquat(phi);
+        let pivot_world = frame.pos + frame_rot * DVec3::new(pivot_x, 0.0, 0.0);
+        let pos = pivot_world - rot * DVec3::new(pivot_x, 0.0, 0.0);
+        // Positive φ is clockwise seen from behind = a positive rotation about the forward tangent.
+        let omega = frame.tangent * phi_dot + frame.tangent.cross(frame.curvature) * v;
+        let vel = frame.tangent * v + omega.cross(pos - pivot_world);
+        Self {
+            pos,
+            rot,
+            vel,
+            omega,
+        }
+    }
+
+    /// In the air: the point mass plus the carried pitch rate and the free roll.
+    pub fn airborne(air: &minecart_sim::AirState, phi: f64, phi_dot: f64) -> Self {
+        let unrolled = air.rotation();
+        let rot = unrolled * roll_dquat(phi);
+        let omega = air.rot0 * DVec3::new(air.pitch_rate, 0.0, 0.0)
+            + unrolled * DVec3::new(0.0, 0.0, -phi_dot);
+        Self {
+            pos: air.pos,
+            rot,
+            vel: air.vel,
+            omega,
+        }
+    }
+
+    /// The pose of the current sim state (no interpolation).
+    pub fn of_state(state: &CartState, params: &SimParams, frame: &Frame) -> Self {
+        match state.air {
+            Some(air) if matches!(state.mode, Mode::Airborne | Mode::Derailed) => {
+                Self::airborne(&air, state.phi, state.phi_dot)
+            }
+            _ => Self::on_rail(
+                frame,
+                state.phi,
+                state.phi_dot,
+                state.pivot.x(params.b).unwrap_or(0.0),
+                state.v,
+            ),
+        }
+    }
 }
 
 type TubQuery<'w, 's> =
@@ -290,13 +367,11 @@ fn interpolate_cart(
         body.rotation = rot.as_quat() * roll_quat(phi);
         body.translation = offset.render(pos);
     } else {
-        let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0) as f32;
-        let frame_rot = frame.rotation().as_quat();
-        let rot = frame_rot * roll_quat(phi);
         // The pivot rail point stays fixed while the body rotates about it.
-        let pivot_world = offset.render(frame.pos) + frame_rot * Vec3::new(pivot_x, 0.0, 0.0);
-        body.rotation = rot;
-        body.translation = pivot_world - rot * Vec3::new(pivot_x, 0.0, 0.0);
+        let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0);
+        let pose = BodyPose::on_rail(&frame, phi, sim.cur.phi_dot, pivot_x, sim.cur.v);
+        body.rotation = pose.rot.as_quat();
+        body.translation = offset.render(pose.pos);
     }
     commands.insert_resource(CartPose {
         s,
@@ -308,7 +383,7 @@ fn interpolate_cart(
     // Tub sway from the weight shift, about the tub floor.
     let sway = (y / sim.params.y_max) as f32 * SWAY_DEG.to_radians();
     let mut tub = tub.into_inner();
-    let floor = Vec3::new(0.0, 0.15, 0.0);
+    let floor = Vec3::new(0.0, TUB_BOTTOM, 0.0);
     tub.rotation = roll_quat(sway as f64);
     tub.translation = floor - tub.rotation * floor;
 
@@ -321,14 +396,14 @@ fn interpolate_cart(
 
 /// Open-top tub: 0.9 m wide, bottom at 0.15 m, top at 0.9 m, 1.4 m long (SPEC §16), with a
 /// slightly narrower floor so the sides flare.
-fn build_tub() -> Mesh {
+pub fn build_tub() -> Mesh {
     let mut m = FlatMesh::new();
     let wood = Color::srgb(0.55, 0.3, 0.18);
     let wood_in = Color::srgb(0.42, 0.24, 0.14);
     let rim = Color::srgb(0.3, 0.3, 0.32);
-    let (yb, yt) = (0.15, 0.9);
-    let (wb, wt) = (0.36, 0.45);
-    let (lb, lt) = (0.6, 0.7);
+    let (yb, yt) = (TUB_BOTTOM, TUB_TOP);
+    let (wb, wt) = (0.36, TUB_HALF_WIDTH);
+    let (lb, lt) = (0.6, TUB_HALF_LENGTH);
     let outer_b = [
         Vec3::new(-wb, yb, lb),
         Vec3::new(wb, yb, lb),
@@ -370,13 +445,13 @@ fn build_tub() -> Mesh {
     m.build()
 }
 
-fn build_wheel() -> Mesh {
+pub fn build_wheel() -> Mesh {
     let mut m = FlatMesh::new();
     m.prism(
         Vec3::ZERO,
         Vec3::X,
         WHEEL_RADIUS,
-        0.04,
+        WHEEL_HALF_THICKNESS,
         10,
         Color::srgb(0.22, 0.22, 0.24),
         Color::srgb(0.32, 0.32, 0.35),

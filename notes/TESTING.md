@@ -46,4 +46,8 @@ Three golden files, compared with small tolerances (2 cm, 2 cm/s, 0.01 rad) so f
 
 ## 6. Smoke tests of the app (in place since R1)
 
-The pane cannot see the screen, so the app scripts itself: `--shot-at`, `--exit-at`, `--autobrake`, `--autolean`, `--bot`, `--roll-mode`, `--restart-after`. Every round's notes record the command lines used. The frame-hitch log and 60 s summaries make the "runs for N minutes with no hitch" items checkable.
+The pane cannot see the screen, so the app scripts itself: `--shot-at`, `--exit-at`, `--autobrake`, `--autolean`, `--bot`, `--roll-mode`, `--restart-after`, and since R4 `--crash-at` (forced tip-over) and `--pause-at` (opens the pause menu). `--shot-at` / `--exit-at` count **real** seconds since launch (so they fire while paused or in slow-mo); the sim-side flags count run time. Every round's notes record the command lines used. The frame-hitch log and 60 s summaries make the "runs for N minutes with no hitch" items checkable.
+
+## 7. Headless Avian (in place since R4)
+
+`ragdoll_comes_to_rest_inside_the_tube` (app crate) builds a Bevy app from `MinimalPlugins + TransformPlugin + PhysicsPlugins` with `TimeUpdateStrategy::ManualDuration`, spawns the crash bodies (no meshes) and the greybox colliders on seed 1's first straight, runs 8 simulated seconds and asserts the tub is at rest, inside the tube and above its floor. It is the regression guard for the colliders (tunnelling through the trimesh or the rails would fail it) and runs in half a second. `app.finish()` / `app.cleanup()` must be called before updating; Avian registers resources there.

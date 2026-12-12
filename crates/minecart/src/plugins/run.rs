@@ -1,11 +1,12 @@
-//! Run lifecycle for the greybox rounds: the placeholder DERAILED overlay and restart (SPEC R2,
-//! replaced by R4's ragdoll and score card), and the `RollMode` hotkey.
+//! Run lifecycle: everything a restart has to touch (sim, track, ragdoll, menus, clocks), the
+//! "New seed" draw, pausing through `Time<Virtual>`, and the `RollMode` hotkey.
 
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
 use super::camera::ChaseCamera;
-use super::cart::CartSim;
+use super::cart::{CartBody, CartSim};
+use super::derail::{Crash, Ragdoll};
 use super::input::{Action, InputTuning};
 use super::track::{PlanSettings, TrackState};
 use super::world::Paused;
@@ -15,12 +16,12 @@ pub struct RunPlugin;
 
 impl Plugin for RunPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (restart_after_derail, cycle_roll_mode));
+        app.add_systems(Update, cycle_roll_mode);
     }
 }
 
-/// Everything a restart has to touch. Also used by the tuning panel's "Restart" button and the
-/// `--bot` smoke test.
+/// Everything a restart has to touch. Also used by the tuning panel's "Restart" button, the
+/// menus and the `--restart-after` smoke test.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct RunReset<'w, 's> {
     pub sim: ResMut<'w, CartSim>,
@@ -29,39 +30,53 @@ pub struct RunReset<'w, 's> {
     pub camera: Single<'w, 's, &'static mut ChaseCamera>,
     pub input_tuning: ResMut<'w, InputTuning>,
     pub plan_settings: ResMut<'w, PlanSettings>,
-    pub seed: Res<'w, RunSeed>,
+    pub seed: ResMut<'w, RunSeed>,
+    pub crash: ResMut<'w, Crash>,
+    pub virt: ResMut<'w, Time<Virtual>>,
+    pub ragdoll: Query<'w, 's, Entity, With<Ragdoll>>,
+    pub cart: Single<'w, 's, Entity, With<CartBody>>,
     pub commands: Commands<'w, 's>,
 }
 
 impl RunReset<'_, '_> {
-    /// Same seed, same mine (R4 adds "New seed"); planner settings from the panel apply here.
+    /// Start the current seed over: clears the ragdoll and the crash, shows the cart again, puts
+    /// the clock back to 1× and unpauses. Planner settings from the panel apply here.
     pub fn restart(&mut self) {
         info!(
             "restart: run time {:.1} s, s = {:.0} m, seed {}",
             self.sim.run_time, self.sim.cur.s, self.seed.0
         );
+        for e in self.ragdoll.iter() {
+            self.commands.entity(e).despawn();
+        }
+        self.commands
+            .entity(*self.cart)
+            .insert(Visibility::Inherited);
+        *self.crash = Crash::default();
+        self.virt.set_relative_speed(1.0);
         self.sim.reset();
         let seed = self.seed.0;
         let params = self.plan_settings.0;
         self.track.reset(&mut self.commands, seed, params);
-        self.paused.0 = false;
+        self.set_paused(false);
         self.camera.initialised = false;
     }
-}
 
-fn restart_after_derail(
-    actions: Single<&ActionState<Action>>,
-    cli: Res<crate::CliOptions>,
-    mut reset: RunReset,
-) {
-    let Some(derailed_at) = reset.sim.derailed_at else {
-        return;
-    };
-    let scripted = cli
-        .restart_after
-        .is_some_and(|wait| reset.sim.run_time >= derailed_at + wait);
-    if actions.just_pressed(&Action::Restart) || scripted {
-        reset.restart();
+    /// Draw a fresh random seed for the next restart ("New seed" on the score card).
+    pub fn new_seed(&mut self) {
+        let seed = crate::random_seed();
+        info!("new seed {seed}");
+        self.seed.0 = seed;
+    }
+
+    /// Pause freezes `Time<Virtual>`, so the fixed loop (sim and Avian) stops while the menu draws.
+    pub fn set_paused(&mut self, on: bool) {
+        self.paused.0 = on;
+        if on {
+            self.virt.pause();
+        } else {
+            self.virt.unpause();
+        }
     }
 }
 

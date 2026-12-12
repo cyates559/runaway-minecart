@@ -1,11 +1,13 @@
 //! Spring-arm chase camera (SPEC §10): rides the tube a few metres behind the cart, looks ahead
 //! along the track, widens its field of view with speed, stays inside the greybox tube, rolls
-//! with the cart at ≈ 30 % (damped) and shakes when lifted wheels land.
+//! with the cart at ≈ 30 % (damped) and shakes when lifted wheels land. After a crash it detaches
+//! and orbits the ragdoll slowly (R4), still inside the tube.
 
 use bevy::prelude::*;
 use glam::DVec3;
 
 use super::cart::{CartPose, CartSim, CartVisualSet};
+use super::derail::Crash;
 use super::track::{TrackState, TUBE_AXIS_HEIGHT, TUBE_FLOOR, TUBE_RADIUS};
 use super::world::WorldOffset;
 
@@ -47,6 +49,16 @@ const SHAKE_PER_IMPACT: f32 = 0.03;
 const SHAKE_MAX: f32 = 0.22;
 const SHAKE_DECAY: f32 = 7.0;
 const SHAKE_HZ: f32 = 23.0;
+/// Crash camera (SPEC §10): orbit radius and height around the tub, the orbit rate (real
+/// seconds, so it keeps moving in slow-mo), and how fast the camera eases onto the orbit.
+const ORBIT_RADIUS: f32 = 4.5;
+const ORBIT_UP: f32 = 2.0;
+const ORBIT_RATE: f32 = 0.35;
+const ORBIT_POS_RATE: f32 = 2.5;
+const ORBIT_LOOK_RATE: f32 = 4.0;
+/// A tub resting against the wall would put the clamped orbit on top of it; the camera keeps
+/// at least this far away by sliding along the tunnel.
+const ORBIT_MIN_DIST: f32 = 2.6;
 
 #[derive(Component)]
 pub struct ChaseCamera {
@@ -56,6 +68,8 @@ pub struct ChaseCamera {
     shake_amp: f32,
     shake_phase: f32,
     pub initialised: bool,
+    /// Orbit angle at the moment of the crash, so the orbit starts where the camera already is.
+    orbit_start: Option<f32>,
 }
 
 fn spawn_camera(mut commands: Commands) {
@@ -75,6 +89,7 @@ fn spawn_camera(mut commands: Commands) {
             shake_amp: 0.0,
             shake_phase: 0.0,
             initialised: false,
+            orbit_start: None,
         },
         DistanceFog {
             color: super::lighting::FOG_COLOR,
@@ -94,17 +109,55 @@ fn level_up(tangent: DVec3) -> DVec3 {
     right.cross(tangent).normalize()
 }
 
+/// Keep a point inside the greybox tube around a track frame (wall and floor margins).
+fn clamp_in_tube(point: Vec3, frame: &minecart_gen::track::Frame, offset: &WorldOffset) -> Vec3 {
+    let up_eye = level_up(frame.tangent);
+    let axis = offset.render(frame.pos + up_eye * TUBE_AXIS_HEIGHT);
+    let t = frame.tangent.as_vec3();
+    let mut rel = point - axis;
+    rel -= t * rel.dot(t);
+    let r_max = (TUBE_RADIUS - WALL_MARGIN) as f32;
+    if rel.length() > r_max {
+        rel = rel.normalize() * r_max;
+    }
+    let up = up_eye.as_vec3();
+    let floor_min = (TUBE_FLOOR - TUBE_AXIS_HEIGHT + WALL_MARGIN) as f32;
+    let h = rel.dot(up);
+    if h < floor_min {
+        rel += up * (floor_min - h);
+    }
+    let along = (point - axis).dot(t);
+    axis + rel + t * along
+}
+
+#[allow(clippy::too_many_arguments)]
 fn follow_cart(
     pose: Option<Res<CartPose>>,
     mut sim: ResMut<CartSim>,
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
+    crash: Res<Crash>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     fixed: Res<Time<Fixed>>,
     camera: Single<(&mut Transform, &mut Projection, &mut ChaseCamera)>,
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
+    if crash.active() && cam.initialised {
+        orbit_crash(
+            &mut transform,
+            &mut projection,
+            &mut cam,
+            &crash,
+            &sim,
+            &track,
+            &offset,
+            real.delta_secs(),
+        );
+        return;
+    }
+    cam.orbit_start = None;
     let dt = time.delta_secs();
     let v = sim.cur.v.abs();
     for omega in sim.pending_landings.drain(..) {
@@ -150,22 +203,7 @@ fn follow_cart(
     }
 
     // Clamp inside the tube around the eye's track frame.
-    let axis = offset.render(eye_frame.pos + up_eye * TUBE_AXIS_HEIGHT);
-    let t = eye_frame.tangent.as_vec3();
-    let mut rel = transform.translation - axis;
-    rel -= t * rel.dot(t);
-    let r_max = (TUBE_RADIUS - WALL_MARGIN) as f32;
-    if rel.length() > r_max {
-        rel = rel.normalize() * r_max;
-    }
-    let up = up_eye.as_vec3();
-    let floor_min = (TUBE_FLOOR - TUBE_AXIS_HEIGHT + WALL_MARGIN) as f32;
-    let h = rel.dot(up);
-    if h < floor_min {
-        rel += up * (floor_min - h);
-    }
-    let along = (transform.translation - axis).dot(t);
-    transform.translation = axis + rel + t * along;
+    transform.translation = clamp_in_tube(transform.translation, &eye_frame, &offset);
 
     transform.look_at(cam.look_at, Vec3::Y);
     // Roll with the cart (clockwise from behind = negative about the local forward axis).
@@ -176,6 +214,54 @@ fn follow_cart(
         let local = transform.rotation * jolt;
         transform.translation += local;
     }
+    if let Projection::Perspective(p) = &mut *projection {
+        p.fov = cam.fov_deg.to_radians();
+    }
+}
+
+/// Crash camera: detach from the track and orbit the tub slowly, easing in from wherever the
+/// chase camera was, with the roll and the field of view settling back to neutral.
+#[allow(clippy::too_many_arguments)]
+fn orbit_crash(
+    transform: &mut Transform,
+    projection: &mut Projection,
+    cam: &mut ChaseCamera,
+    crash: &Crash,
+    sim: &CartSim,
+    track: &TrackState,
+    offset: &WorldOffset,
+    dt: f32,
+) {
+    let focus = crash.focus;
+    let start = *cam.orbit_start.get_or_insert_with(|| {
+        let d = transform.translation - focus;
+        d.z.atan2(d.x)
+    });
+    let angle = start + ORBIT_RATE * crash.real_time as f32;
+    let desired = focus
+        + Vec3::new(
+            angle.cos() * ORBIT_RADIUS,
+            ORBIT_UP,
+            angle.sin() * ORBIT_RADIUS,
+        );
+    let k = |rate: f32| 1.0 - (-rate * dt).exp();
+    transform.translation = transform.translation.lerp(desired, k(ORBIT_POS_RATE));
+    if let Some(frame) = track.track.eval(sim.cur.s) {
+        let mut p = clamp_in_tube(transform.translation, &frame, offset);
+        let d = p.distance(focus);
+        if d < ORBIT_MIN_DIST {
+            let t = frame.tangent.as_vec3();
+            let side = if (p - focus).dot(t) >= 0.0 { 1.0 } else { -1.0 };
+            p += t * side * (ORBIT_MIN_DIST - d);
+        }
+        transform.translation = p;
+    }
+    cam.look_at = cam.look_at.lerp(focus + Vec3::Y * 0.4, k(ORBIT_LOOK_RATE));
+    cam.roll += (0.0 - cam.roll) * k(ROLL_RATE);
+    cam.fov_deg += (FOV_BASE_DEG - cam.fov_deg) * k(FOV_RATE);
+    cam.shake_amp *= (-SHAKE_DECAY * dt).exp();
+    transform.look_at(cam.look_at, Vec3::Y);
+    transform.rotate_local_z(-cam.roll);
     if let Projection::Perspective(p) = &mut *projection {
         p.fov = cam.fov_deg.to_radians();
     }

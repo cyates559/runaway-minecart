@@ -274,3 +274,23 @@ No user questions were asked before the build; every item had an obvious default
 - **Air roll stays "physics decides" in both modes:** a held lean over a crest can ruin the landing in either mode; `Kinematic` just reacts faster. Judge again with the real crash in R4.
 - **Airtime amount is tabled.** User: *"I think it's fine for now but table, I want to see more obstacles and other fun items mixed in before i judge the number of jumps."* Revisit the crest weight and angles once the R6–R7 hazards and the stray-cart / game-mode ideas are in play. Logged in OPEN_QUESTIONS.
 - **Helices stay as built** (5 % weight, 1–2.25 turns, R 18–45, near-full inward lean at speed in hard mode).
+
+## 2026-12-12: Round 4 defaults (`impl-r4`)
+
+No user questions were asked before the build; every item had an obvious default. The user can veto any of them at the R4 check-in. Details in `notes/rounds/R4.md`.
+
+- **Avian 3D 0.8.0 with features `3d`, `parry-f32`, `parallel` only** (no debug plugin, picking or scene). It runs in `FixedPostUpdate`, inside the game's 120 Hz fixed loop, so slow-mo and pause apply to it without special handling.
+- **The ragdoll inherits the exact rendered pose** (`cart::BodyPose`: pivot-rail roll, track turning rate, roll rate; in the air the flight velocity and carried pitch rate). A `BadLanding` ragdoll therefore starts mid-air.
+- **Bodies:** tub cuboid (density 1), four wheel cylinders (density 4) kicked outward 1.2–2.4 m/s, 5 planks + 4 rocks. **Wheels and debris carry damping** as a stand-in for rolling resistance; without it the wheels rolled down the tube for the whole 9 s and the card only ever opened on the timeout.
+- **Static colliders are built at crash time** for segments from 30 m behind to 110 m ahead: tube trimesh (same rings as the drawn tube), rail capsules every metre, tie boxes. Building them for every segment all the time would cost memory for nothing.
+- **Slow-mo 0.25× held 1.5 s, eased back over 1 s** (smoothstep), all on the real clock; the spec's "~1.5 s" made concrete.
+- **Score card timing:** when the **tub** has been still (0.3 m/s, 0.6 rad/s) for 0.6 sim seconds, never before 2.5 real seconds, at 9 real seconds regardless. The tub decides, not the wheels or debris.
+- **Crash camera:** orbit 4.5 m out, 2 m up, 0.35 rad/s on the real clock (keeps moving in slow-mo), starting from the angle the chase camera already had, still clamped inside the tube.
+- **Menus in plain Bevy UI with a focused button** (Up / Down, D-pad, stick; Enter / A; mouse hover + click), not egui: the score card is player-facing and the egui panel is a dev tool. Hotkeys R / N / Q. **Esc / Start** pause and resume; **B** backs out of the pause menu; Esc on the score card does nothing. The pause menu's default focus is *Resume*, the score card's is *Retry seed*, so A on the pad does the obvious thing on each. R14 restyles.
+- **Pause is `Time<Virtual>::pause()`**, which freezes the whole fixed loop (sim, Avian, interpolation). Pausing during the ragdoll show is allowed.
+- **R during the ragdoll show retries immediately** ("restarting is instant"); the player does not have to wait for the card.
+- **Score = floor(distance)** until R13's gems. The card shows distance, score and seed.
+- **New seed draws a random seed** with the launch generator; typed seeds arrive with R14's menus.
+- **The ragdoll's headlight is an emissive box, not a light** (the cart's spot light hides with the cart). Revisit if crashes are too dark in the voxel world.
+- **`--shot-at` / `--exit-at` count real seconds** from now on (they used `Time` before, which R4's slow-mo and pause would stall); new dev flags `--crash-at`, `--pause-at`.
+- **Testing:** a headless Avian regression test (TESTING §7) plus unit tests for the slow-mo curve, the trimesh indices and the menu defaults.

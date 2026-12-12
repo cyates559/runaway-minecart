@@ -36,8 +36,9 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 |---|---|---|
 | Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional); D-pad ←/→ (ramped like the keys) |
 | Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Left trigger (racing convention; the right trigger is reserved for a gas-like input such as the §17 pump) |
-| Pause | Esc | Start |
-| Quick restart (score card) | R / Enter | A |
+| Pause / resume | Esc | Start (B also backs out of the pause menu) |
+| Menus (score card, pause; R4): move focus / select | ↑ ↓ / Enter | D-pad or left stick / A |
+| Menu hotkeys (R4) | R retry seed, N new seed, Q quit | (A on the focused button) |
 | Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
 
 - **Every control that affects the cart has a gamepad binding** (user, 2026-12-04); the roll-mode hotkey is a dev shortcut and deliberately has none. Dev tools (F2 panel, F3 gizmos, F12 screenshot) are keyboard only.
@@ -126,7 +127,8 @@ dv/dt = g_vec · t                            // gravity along the track
 
 - Spawn a `RigidBody::Dynamic` cart with the current linear and angular velocity. Wheels detach as separate bodies, plus a small number of rock and timber debris pieces.
 - Build trimesh colliders from terrain chunk meshes, but only for chunks within ~30 m of the crash point at the moment of the crash, plus capsule colliders for the nearby rails. Before the voxel world has colliders (rounds R1–R8 in §18) the ragdoll collides with the greybox tube, its floor and the rails instead.
-- Slow-mo with `Time<Virtual>` at 0.25× for ~1.5 s, then ease back, then show the score card.
+- Slow-mo with `Time<Virtual>` at 0.25× for ~1.5 s, then ease back (1 s), then show the score card once the tub has come to rest (never before 2.5 s, at 9 s at the latest). R during the show retries at once. (Built in R4; numbers in §16.)
+- Pause (Esc / Start) is `Time<Virtual>::pause()`: the fixed loop (sim and Avian) stops; it also works during the ragdoll show.
 
 ---
 
@@ -393,6 +395,7 @@ minecart/                      (cargo workspace)
 - **Track continuity:** no curvature jumps above a threshold, the clearance invariant holds, the predicted `v_lo` never drops below `v_min_plan`, every turning piece passes the curve-survivability window and keeps `f_u ≤ −lift_margin·g` at `v_hi`, and every airborne span (Crest, Drop, full gap) lies on straight unbanked track (5.3).
 - **Physics:** the tip threshold on a flat curve matches the analytic `v²κ·h > g·(b ∓ y)`. Removing one rail with a neutral lean makes the cart fall. The two-wheel line clears a one-sided gap.
 - **Fairness bot:** a headless sim runs N seeds with a simple look-ahead AI. It reports every death where the tell was visible for less than `T_react`.
+- **Ragdoll (R4):** a headless Avian app (`MinimalPlugins` + `PhysicsPlugins`, manual clock) spawns the crash bodies and the greybox colliders on a planned track and checks the tub comes to rest inside the tube.
 
 ---
 
@@ -484,6 +487,10 @@ Everything is per unit mass (`m = 1`).
 | Sample spacing `Δs` | 0.25 m |
 | Chunk cell size | 0.8 m (32³ cells) |
 | Greybox tube radius / floor depth | 3.5 m / 1.2 m below the rails |
+| Slow-mo speed / hold / ease (R4) | 0.25× / 1.5 s real / 1 s real |
+| Ragdoll settle: tub speed / spin / for / earliest / timeout (R4) | 0.3 m/s / 0.6 rad/s / 0.6 s / 2.5 s real / 9 s real |
+| Crash camera orbit radius / height / rate (R4) | 4.5 m / 2 m / 0.35 rad/s real |
+| Crash colliders built behind / ahead (R4) | 30 m / 110 m |
 
 **Cart cross-section** (used for the obstacle test and the tub mesh): a tub 0.9 m wide (edges at `x = ±0.45`), bottom at 0.15 m and top at 0.9 m above the rail plane, 1.4 m long. Flange height 0.05 m.
 

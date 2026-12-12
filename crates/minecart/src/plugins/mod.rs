@@ -1,10 +1,12 @@
 pub mod camera;
 pub mod cart;
+pub mod derail;
 pub mod devtools;
 pub mod gizmos;
 pub mod hud;
 pub mod input;
 pub mod lighting;
+pub mod menus;
 pub mod meshes;
 pub mod run;
 pub mod track;
@@ -26,10 +28,12 @@ impl Plugin for GamePlugins {
             input::InputPlugin,
             track::TrackPlugin,
             cart::CartPlugin,
+            derail::DerailPlugin,
             camera::CameraPlugin,
             lighting::LightingPlugin,
             hud::HudPlugin,
             run::RunPlugin,
+            menus::MenusPlugin,
             gizmos::GizmoPlugin,
             tuning::TuningPlugin,
             devtools::DevToolsPlugin,

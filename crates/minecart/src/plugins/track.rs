@@ -40,19 +40,19 @@ pub const TUBE_FLOOR: f64 = -1.2;
 /// Height of the tube axis above the rail plane.
 pub const TUBE_AXIS_HEIGHT: f64 = 0.8;
 /// Rings along the tube, metres.
-const TUBE_RING_STEP: usize = 4; // samples per ring = 1 m
+pub const TUBE_RING_STEP: usize = 4; // samples per ring = 1 m
 const TUBE_ARC_POINTS: usize = 12;
 
 /// Cart gauge half-width `b` (SPEC §16).
 pub const GAUGE_HALF: f64 = 0.45;
 const RAIL_HALF_WIDTH: f64 = 0.035;
-const RAIL_HEIGHT: f64 = 0.12;
+pub const RAIL_HEIGHT: f64 = 0.12;
 const RAIL_STEP: usize = 2; // samples per extrusion ring = 0.5 m
 /// Tie spacing (SPEC §16).
 pub const TIE_SPACING: f64 = 0.6;
-const TIE_HALF_WIDTH: f64 = 0.65;
-const TIE_HALF_LEN: f64 = 0.1;
-const TIE_THICKNESS: f64 = 0.08;
+pub const TIE_HALF_WIDTH: f64 = 0.65;
+pub const TIE_HALF_LEN: f64 = 0.1;
+pub const TIE_THICKNESS: f64 = 0.08;
 
 /// Planner constants, editable on the F2 panel; a change applies at the next restart (changing
 /// them mid-run would change the mine under the cart).
@@ -294,7 +294,7 @@ fn build_lamps(seg: &Segment, offset: &WorldOffset) -> (Mesh, Vec<Vec3>) {
 }
 
 /// Indices of the samples used for a ring every `step` samples, always including the last.
-fn ring_indices(n: usize, step: usize) -> Vec<usize> {
+pub fn ring_indices(n: usize, step: usize) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..n).step_by(step).collect();
     if *idx.last().unwrap() != n - 1 {
         idx.push(n - 1);
@@ -304,7 +304,7 @@ fn ring_indices(n: usize, step: usize) -> Vec<usize> {
 
 /// Level (unbanked) basis at a sample: the tube follows yaw and pitch only, so its floor stays
 /// level through banked curves (impl-r1 pick, see notes/rounds/R1.md).
-fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
+pub fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
     let right = tangent.cross(DVec3::Y).normalize_or_zero();
     let right = if right.length_squared() < 0.5 {
         DVec3::X
@@ -317,7 +317,7 @@ fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
 
 /// Ring of tube points around a sample: an arc above the floor line plus the floor midpoint, so
 /// the loop closes with two flat floor quads.
-fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
+pub fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
     let (right, up) = level_basis(tangent);
     let centre = pos + up * TUBE_AXIS_HEIGHT;
     let floor_dy = TUBE_FLOOR - TUBE_AXIS_HEIGHT; // relative to the axis, negative

@@ -76,3 +76,12 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Helix frequency and length:** 5 % weight, 1–2.25 turns at R 18–45, 7–11° of pitch gives 200–450 m helices; two can appear within a kilometre. Lower the weight or the turn count if they feel repetitive.
 - **Planner constants are not in the golden-run guard for the sim:** the seed-1 golden run changes whenever the planner changes (expected; R5 will update it deliberately). The R2 demo-loop golden run is the pure feel guard.
 - **Restart keeps the seed**; "New seed" arrives with R4's score card. Until then a new seed means relaunching with `--seed`.
+
+## Parked by impl-r4 (2026-12-12)
+
+- **Kinematic lean in the air** (parked by impl-r3, "R4 is the round to judge it"): asked at the R4 check-in. Options: keep "physics decides" in both modes, or give the easy mode a lower in-air roll target (e.g. 60 % of `kin_phi_max` ≈ 18°, under `φ_land` 25°) so a held lean lands on one rail instead of crashing.
+- **HUD behind the score card:** the dev HUD stays visible under the card and the pause menu. R14 decides the player-facing HUD; hide it behind menus then.
+- **Ragdoll in the voxel world (R9):** `derail::spawn_environment` builds the greybox colliders; R9 replaces the tube trimesh with terrain-chunk trimeshes within ~30 m (SPEC §4.6) and keeps the rail capsules and tie boxes. `CollisionMargin` 2 cm on the trimesh helped stability; keep it.
+- **Debris that leaves the colliders' reach** (110 m ahead) would fall forever; nothing has done so in testing, and a restart despawns everything. If it ever matters, despawn ragdoll bodies that drop 10 m below the track.
+- **Crash camera in curves:** the orbit is clamped inside the tube around the frame at the cart's `s`, which is a few metres behind the tub if it slid far. Fine in the greybox; R9's terrain-aware camera should clamp against the density field instead.
+- **Score card could show more** (max speed, longest air time): cheap once R13 scoring exists.

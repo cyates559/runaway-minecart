@@ -1,6 +1,6 @@
 //! Dev conveniences: F12 saves a screenshot, and the `--shot-at`, `--exit-at`, `--autobrake`,
-//! `--autolean`, `--bot` and `--roll-mode` flags let a pane smoke-test the build without a human
-//! at the keyboard.
+//! `--autolean`, `--bot`, `--roll-mode`, `--crash-at` and `--restart-after` flags let a pane
+//! smoke-test the build without a human at the keyboard.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
@@ -78,8 +78,11 @@ fn hotkey_screenshot(
     }
 }
 
+/// `--shot-at` and `--exit-at` run on the real clock (seconds since launch), so they still fire
+/// while the game is paused or in slow-mo. The sim-side flags (`--autolean`, `--crash-at`, ...)
+/// use run time.
 fn scripted_run(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     cli: Res<CliOptions>,
     mut state: ResMut<ShotState>,
     mut commands: Commands,
@@ -208,10 +211,25 @@ fn log_hitches(
 fn scripted_input(
     time: Res<Time>,
     cli: Res<CliOptions>,
-    sim: Res<super::cart::CartSim>,
+    mut sim: ResMut<super::cart::CartSim>,
     mut input: ResMut<PlayerInput>,
 ) {
     let t = time.elapsed_secs_f64();
+    // `--crash-at`: a forced tip-over (mid-roll, so the ragdoll has something to do).
+    if let Some(at) = cli.crash_at {
+        if sim.run_time >= at && sim.derailed_at.is_none() {
+            use minecart_sim::{DerailCause, Mode, Pivot};
+            let run_time = sim.run_time;
+            let cur = &mut sim.cur;
+            cur.mode = Mode::Derailed;
+            cur.derail_cause = Some(DerailCause::TipOver);
+            cur.pivot = Pivot::Right;
+            cur.phi = 0.5;
+            cur.phi_dot = 3.0;
+            sim.derailed_at = Some(run_time);
+            info!("forced derail (--crash-at) at run time {run_time:.1} s");
+        }
+    }
     if let Some((a, b)) = cli.autobrake {
         if t >= a && t < b {
             input.cart.brake = 1.0;

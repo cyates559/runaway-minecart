@@ -12,7 +12,6 @@ use minecart_sim::{RollMode, SimParams};
 use super::gizmos::DebugGizmos;
 use super::input::InputTuning;
 use super::run::RunReset;
-use crate::RunSeed;
 
 /// Where "Copy tuning" writes, relative to the repo (dev builds run from the checkout).
 pub const TUNING_FILE: &str = concat!(
@@ -149,7 +148,6 @@ fn draw_panel(
     mut contexts: EguiContexts,
     mut panel: ResMut<TuningPanel>,
     mut gizmos: ResMut<DebugGizmos>,
-    seed: Res<RunSeed>,
     mut reset: RunReset,
 ) -> Result {
     if !panel.open {
@@ -284,7 +282,7 @@ fn draw_panel(
             &reset.sim.params,
             &reset.input_tuning,
             &reset.plan_settings.0,
-            seed.0,
+            reset.seed.0,
             reset.sim.run_time,
         );
         ctx.copy_text(toml.clone());

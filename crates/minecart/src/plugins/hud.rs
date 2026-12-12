@@ -1,7 +1,7 @@
 //! HUD: distance, speed, the current and next piece, the planner's prediction for this piece
 //! (difficulty, friction scale, speed band, survivable window), roll mode, the balance indicator
 //! (lean target `u`, weight shift `y` with the balance point, roll `φ`), AIRBORNE state, brake,
-//! gamepad state, seed, and the PAUSED / DERAILED banners.
+//! gamepad state and seed. (The R2 DERAILED / PAUSED banners became the R4 menus.)
 
 use bevy::prelude::*;
 use minecart_sim::{Mode, Pivot};
@@ -9,7 +9,6 @@ use minecart_sim::{Mode, Pivot};
 use super::cart::CartSim;
 use super::input::PlayerInput;
 use super::track::TrackState;
-use super::world::Paused;
 use crate::RunSeed;
 
 pub struct HudPlugin;
@@ -23,9 +22,6 @@ impl Plugin for HudPlugin {
 
 #[derive(Component)]
 struct HudText;
-
-#[derive(Component)]
-struct BannerText;
 
 fn spawn_hud(mut commands: Commands) {
     let font = TextFont {
@@ -45,32 +41,14 @@ fn spawn_hud(mut commands: Commands) {
             ..default()
         },
     ));
-    commands.spawn((
-        Name::new("Banner"),
-        BannerText,
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(44.0),
-            ..default()
-        },
-        TextColor(Color::srgb(1.0, 0.85, 0.4)),
-        Node {
-            position_type: PositionType::Absolute,
-            top: percent(42),
-            left: percent(30),
-            ..default()
-        },
-    ));
 }
 
 fn update_hud(
     sim: Res<CartSim>,
     input: Res<PlayerInput>,
     seed: Res<RunSeed>,
-    paused: Res<Paused>,
     track: Res<TrackState>,
     mut hud: Single<&mut Text, With<HudText>>,
-    mut banner: Single<&mut Text, (With<BannerText>, Without<HudText>)>,
 ) {
     let st = &sim.cur;
     let p = &sim.params;
@@ -92,7 +70,7 @@ fn update_hud(
                     input.last_pad_button.as_str()
                 }
             ),
-            "\nStick/D-pad lean   LT brake   Start pause   A restart",
+            "\nStick/D-pad lean   LT brake   Start pause   A select   B back",
         )
     } else {
         ("none".to_string(), "")
@@ -138,7 +116,12 @@ fn update_hud(
             air.time,
             air.height.max(0.0)
         ),
-        (Mode::Derailed, Some(_)) => "crashed from the air".to_string(),
+        (Mode::Derailed, _) => format!(
+            "CRASHED ({})",
+            st.derail_cause
+                .map(|c| format!("{c:?}"))
+                .unwrap_or_default()
+        ),
         (_, _) => match st.pivot {
             Pivot::Both => "four wheels".to_string(),
             Pivot::Right => "LEFT WHEELS UP".to_string(),
@@ -170,7 +153,7 @@ fn update_hud(
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}\n\
          \n\
-         A/D lean   S/Space brake   Tab roll mode   Esc pause   F2 tuning   F3 gizmos   F12 shot{legend}",
+         A/D lean   S/Space brake   Tab roll mode   Esc pause   R retry   F2 tuning   F3 gizmos   F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),
@@ -185,21 +168,6 @@ fn update_hud(
     );
     if ***hud != text {
         ***hud = text;
-    }
-    let b = if sim.derailed_at.is_some() {
-        format!(
-            "DERAILED ({})\npress R (gamepad A) to restart",
-            st.derail_cause
-                .map(|c| format!("{c:?}"))
-                .unwrap_or_default()
-        )
-    } else if paused.0 {
-        "PAUSED".to_string()
-    } else {
-        String::new()
-    };
-    if ***banner != b {
-        ***banner = b;
     }
 }
 

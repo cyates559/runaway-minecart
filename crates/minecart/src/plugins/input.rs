@@ -4,8 +4,6 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 use minecart_sim::CartInput;
 
-use super::world::Paused;
-
 pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
@@ -14,7 +12,6 @@ impl Plugin for InputPlugin {
             .init_resource::<PlayerInput>()
             .init_resource::<InputTuning>()
             .add_systems(Startup, spawn_input_map)
-            .add_systems(Update, toggle_pause)
             .add_systems(FixedUpdate, sample_input.in_set(InputSet));
     }
 }
@@ -33,9 +30,21 @@ pub enum Action {
     LeanStick,
     /// Analog on the LEFT trigger (racing convention: LT brake, RT gas; user 2026-12-11), digital on keys.
     Brake,
+    /// Esc / Start: pause, and resume from the pause menu.
     Pause,
-    /// R / Enter / gamepad A (South): restart after DERAILED (R4 moves this to the score card).
-    Restart,
+    /// Menus (R4): Up / Down on the arrows, D-pad and left stick move the focus.
+    #[actionlike(Axis)]
+    MenuNav,
+    /// Enter / gamepad A (South): activate the focused menu button.
+    MenuConfirm,
+    /// Gamepad B (East): back out of the pause menu.
+    MenuBack,
+    /// R: retry the seed (score card, pause menu, or during the ragdoll show).
+    Retry,
+    /// N: new seed (menus only).
+    NewSeed,
+    /// Q: quit (menus only).
+    Quit,
     /// Tab: toggle `RollMode` between the two player modes (keyboard only; the user wants no
     /// pad button spent on it, 2026-12-04).
     CycleRollMode,
@@ -87,10 +96,19 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::Brake, GamepadButton::LeftTrigger2)
         .with(Action::Pause, KeyCode::Escape)
         .with(Action::Pause, GamepadButton::Start)
-        .with(Action::Restart, KeyCode::KeyR)
-        .with(Action::Restart, KeyCode::Enter)
-        .with(Action::Restart, GamepadButton::South)
+        .with(Action::MenuConfirm, KeyCode::Enter)
+        .with(Action::MenuConfirm, GamepadButton::South)
+        .with(Action::MenuBack, GamepadButton::East)
+        .with(Action::Retry, KeyCode::KeyR)
+        .with(Action::NewSeed, KeyCode::KeyN)
+        .with(Action::Quit, KeyCode::KeyQ)
+        .with_axis(Action::MenuNav, VirtualAxis::vertical_arrow_keys())
+        .with_axis(
+            Action::MenuNav,
+            GamepadControlAxis::LEFT_Y.with_deadzone_symmetric(0.3),
+        )
         .with(Action::CycleRollMode, KeyCode::Tab);
+    map.insert_axis(Action::MenuNav, VirtualAxis::dpad_y());
     map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
     // Every cart control has a gamepad binding (user, 2026-12-04): the D-pad is a digital lean
     // that goes through the same ramp as the keys.
@@ -171,11 +189,5 @@ fn log_pad_event(line: &str) {
         .open(PAD_LOG)
     {
         let _ = f.write_all(line.as_bytes());
-    }
-}
-
-fn toggle_pause(actions: Single<&ActionState<Action>>, mut paused: ResMut<Paused>) {
-    if actions.just_pressed(&Action::Pause) {
-        paused.0 = !paused.0;
     }
 }

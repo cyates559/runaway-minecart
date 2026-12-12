@@ -10,6 +10,7 @@ bevy = { workspace = true, features = ["3d", "ui"] }
 leafwing-input-manager = { workspace = true }
 bevy_egui = { workspace = true }
 glam = { workspace = true }
+avian3d = { workspace = true }
 minecart_gen = { workspace = true }
 minecart_sim = { workspace = true }
 

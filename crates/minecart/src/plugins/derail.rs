@@ -1,0 +1,660 @@
+//! Derailed (SPEC §4.6, R4): on any failure the kinematic cart is hidden and an Avian ragdoll
+//! takes over from its exact pose and velocity (tub, four wheels, a few debris pieces), colliding
+//! with the greybox tube, floor, rails and ties of the segments around the crash. `Time<Virtual>`
+//! runs at 0.25× for a moment and eases back; once the ragdoll settles (or a timeout passes) the
+//! score card opens. Everything spawned here carries [`Ragdoll`] and is despawned by a restart.
+
+use avian3d::prelude::*;
+use bevy::prelude::*;
+use minecart_gen::track::{Segment, Track};
+use minecart_sim::DerailCause;
+
+use super::cart::{
+    build_tub, build_wheel, BodyPose, CartBody, CartSim, CartStepSet, HEADLIGHT_Y, TUB_BOTTOM,
+    TUB_HALF_LENGTH, TUB_HALF_WIDTH, TUB_TOP, WHEEL_HALF_THICKNESS, WHEEL_OFFSETS, WHEEL_RADIUS,
+};
+use super::menus::ActiveMenu;
+use super::meshes::{flat_material, jitter, FlatMesh};
+use super::track::{
+    ring_indices, tube_ring, TrackState, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH,
+    TIE_THICKNESS, TUBE_RING_STEP,
+};
+use super::world::{Paused, WorldOffset};
+
+pub struct DerailPlugin;
+
+impl Plugin for DerailPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(PhysicsPlugins::default())
+            .init_resource::<Crash>()
+            .add_systems(Startup, setup_assets)
+            .add_systems(
+                FixedUpdate,
+                spawn_ragdoll_on_derail.in_set(DerailSet).after(CartStepSet),
+            )
+            .add_systems(Update, (watch_ragdoll, slow_mo).chain());
+    }
+}
+
+/// `FixedUpdate` set that turns a derail into a ragdoll, right after the cart step.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DerailSet;
+
+/// Slow-motion (SPEC §4.6): `Time<Virtual>` speed while the crash unfolds, how long it is held
+/// (real seconds) and how long the ease back to 1× takes.
+pub const SLOWMO_SPEED: f32 = 0.25;
+pub const SLOWMO_HOLD: f64 = 1.5;
+pub const SLOWMO_EASE: f64 = 1.0;
+
+/// The ragdoll counts as settled when the tub moves slower than this (m/s, rad/s)
+/// for `SETTLE_TIME` virtual seconds; `SETTLE_TIMEOUT` real seconds end the show regardless, and
+/// the card never opens before `SETTLE_MIN` real seconds.
+const SETTLE_LIN: f32 = 0.3;
+const SETTLE_ANG: f32 = 0.6;
+const SETTLE_TIME: f64 = 0.6;
+const SETTLE_MIN: f64 = 2.5;
+pub const SETTLE_TIMEOUT: f64 = 9.0;
+
+/// Segments whose greybox gets colliders: from this far behind the crash point to this far ahead.
+const ENV_BEHIND: f64 = 30.0;
+const ENV_AHEAD: f64 = 110.0;
+
+/// Rail capsule radius, and the rail / tie colliders' sample step (metres of track).
+const RAIL_COLLIDER_RADIUS: f32 = 0.05;
+const RAIL_COLLIDER_STEP: f64 = 1.0;
+const TIE_COLLIDER_STEP: f64 = 0.6;
+
+/// Free wheels and debris get damping (Avian has no rolling resistance), so the scene settles.
+const WHEEL_LINEAR_DAMPING: f32 = 0.5;
+const WHEEL_ANGULAR_DAMPING: f32 = 1.0;
+const DEBRIS_DAMPING: f32 = 0.8;
+
+const PLANKS: usize = 5;
+const ROCKS: usize = 4;
+const PLANK_SIZE: Vec3 = Vec3::new(0.07, 0.04, 0.55);
+const ROCK_SIZE: f32 = 0.22;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CrashPhase {
+    #[default]
+    None,
+    /// The ragdoll is live; the camera orbits it.
+    Ragdoll,
+    /// The ragdoll has come to rest (or timed out); the score card is up.
+    Settled,
+}
+
+/// The current crash, if any. The camera, slow-mo and menus read it; a restart clears it.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct Crash {
+    pub phase: CrashPhase,
+    /// Real seconds since the crash: the slow-mo curve and the crash camera run on the real clock.
+    pub real_time: f64,
+    /// Virtual (slowed) seconds since the crash.
+    pub sim_time: f64,
+    settled_for: f64,
+    /// Render-space position of the tub, for the camera.
+    pub focus: Vec3,
+    pub cause: Option<DerailCause>,
+    /// Crashes so far this session; salts the debris scatter.
+    pub count: u64,
+}
+
+impl Crash {
+    pub fn active(&self) -> bool {
+        self.phase != CrashPhase::None
+    }
+}
+
+/// Everything spawned for a crash (bodies and the static colliders).
+#[derive(Component)]
+pub struct Ragdoll;
+
+/// The bodies whose rest decides "settled" (the tub; wheels and debris may still trickle).
+#[derive(Component)]
+pub struct RagdollBody;
+
+/// The tub: what the crash camera looks at.
+#[derive(Component)]
+pub struct RagdollTub;
+
+#[derive(Resource)]
+pub struct RagdollAssets {
+    tub: Handle<Mesh>,
+    wheel: Handle<Mesh>,
+    lamp: Handle<Mesh>,
+    plank: Handle<Mesh>,
+    rock: Handle<Mesh>,
+    tub_mat: Handle<StandardMaterial>,
+    wheel_mat: Handle<StandardMaterial>,
+    lamp_mat: Handle<StandardMaterial>,
+    debris_mat: Handle<StandardMaterial>,
+}
+
+fn setup_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    commands.insert_resource(RagdollAssets {
+        tub: meshes.add(build_tub()),
+        wheel: meshes.add(build_wheel()),
+        lamp: meshes.add(build_lamp_box()),
+        plank: meshes.add(build_box(PLANK_SIZE, Color::srgb(0.5, 0.28, 0.16))),
+        rock: meshes.add(build_box(
+            Vec3::splat(ROCK_SIZE),
+            Color::srgb(0.38, 0.38, 0.4),
+        )),
+        tub_mat: materials.add(flat_material(0.1, 0.8)),
+        wheel_mat: materials.add(flat_material(0.6, 0.5)),
+        lamp_mat: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.85, 0.5),
+            emissive: LinearRgba::rgb(4.0, 2.5, 1.0),
+            ..default()
+        }),
+        debris_mat: materials.add(flat_material(0.0, 0.9)),
+    });
+}
+
+fn build_box(size: Vec3, color: Color) -> Mesh {
+    let mut m = FlatMesh::new();
+    let h = size * 0.5;
+    let b = [
+        Vec3::new(-h.x, -h.y, h.z),
+        Vec3::new(h.x, -h.y, h.z),
+        Vec3::new(h.x, -h.y, -h.z),
+        Vec3::new(-h.x, -h.y, -h.z),
+    ];
+    let t = b.map(|p| p + Vec3::Y * size.y);
+    m.hexahedron(b, t, color, false, false);
+    m.build()
+}
+
+fn build_lamp_box() -> Mesh {
+    build_box(Vec3::new(0.32, 0.22, 0.08), Color::WHITE)
+}
+
+/// The slow-mo curve: `SLOWMO_SPEED` for `SLOWMO_HOLD` real seconds, then a smooth ease back
+/// to 1× over `SLOWMO_EASE`.
+pub fn slowmo_speed(real_since_crash: f64) -> f32 {
+    if real_since_crash <= SLOWMO_HOLD {
+        return SLOWMO_SPEED;
+    }
+    let t = ((real_since_crash - SLOWMO_HOLD) / SLOWMO_EASE).clamp(0.0, 1.0);
+    let smooth = t * t * (3.0 - 2.0 * t);
+    SLOWMO_SPEED + (1.0 - SLOWMO_SPEED) * smooth as f32
+}
+
+/// Player-facing wording for the score card.
+pub fn cause_phrase(cause: Option<DerailCause>) -> &'static str {
+    match cause {
+        Some(DerailCause::TipOver) => "tipped over",
+        Some(DerailCause::FellInGap) => "fell into the gap",
+        Some(DerailCause::RailEnd) => "hit the end of the rail",
+        Some(DerailCause::NoRails) => "ran out of rails",
+        Some(DerailCause::BadLanding) => "crashed on landing",
+        None => "derailed",
+    }
+}
+
+/// The step the sim reports a derail, hand the cart over to Avian from its exact pose.
+#[allow(clippy::too_many_arguments)]
+fn spawn_ragdoll_on_derail(
+    sim: Res<CartSim>,
+    track: Res<TrackState>,
+    offset: Res<WorldOffset>,
+    assets: Res<RagdollAssets>,
+    mut crash: ResMut<Crash>,
+    mut virt: ResMut<Time<Virtual>>,
+    cart: Single<Entity, With<CartBody>>,
+    mut commands: Commands,
+) {
+    if crash.active() || sim.derailed_at.is_none() {
+        return;
+    }
+    let Some(frame) = track.track.eval(sim.cur.s) else {
+        return;
+    };
+    let pose = BodyPose::of_state(&sim.cur, &sim.params, &frame);
+    let count = crash.count + 1;
+    *crash = Crash {
+        phase: CrashPhase::Ragdoll,
+        focus: offset.render(pose.pos),
+        cause: sim.cur.derail_cause,
+        count,
+        ..default()
+    };
+    virt.set_relative_speed(SLOWMO_SPEED);
+    commands.entity(*cart).insert(Visibility::Hidden);
+    commands.insert_resource(Gravity(Vec3::NEG_Y * sim.params.gravity as f32));
+    spawn_bodies(&mut commands, &pose, &offset, Some(&assets), count);
+    let colliders = spawn_environment(&mut commands, &track.track, sim.cur.s, &offset);
+    info!(
+        "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s)",
+        cause_phrase(crash.cause),
+        sim.cur.s,
+        pose.vel.length(),
+        pose.omega.length()
+    );
+}
+
+/// Spawn the dynamic bodies: tub (with the headlight housing), four wheels kicked outward, and
+/// debris. `assets` is `None` in headless tests, which spawn colliders only.
+pub fn spawn_bodies(
+    commands: &mut Commands,
+    pose: &BodyPose,
+    offset: &WorldOffset,
+    assets: Option<&RagdollAssets>,
+    salt: u64,
+) {
+    let rot = pose.rot.as_quat();
+    let origin = offset.render(pose.pos);
+    let vel = pose.vel.as_vec3();
+    let omega = pose.omega.as_vec3();
+    let world_of = |local: Vec3| origin + rot * local;
+    let vel_of = |local: Vec3| vel + omega.cross(rot * local);
+    let rnd = |i: u64, k: u64| jitter(salt, i, k);
+
+    // Tub: the body origin sits at the box centre so Avian's mass properties are right; the mesh
+    // is a child shifted back down to the rail plane.
+    let centre = Vec3::new(0.0, (TUB_BOTTOM + TUB_TOP) * 0.5, 0.0);
+    let mut tub = commands.spawn((
+        Name::new("Ragdoll tub"),
+        Ragdoll,
+        RagdollBody,
+        RagdollTub,
+        RigidBody::Dynamic,
+        Collider::cuboid(
+            2.0 * TUB_HALF_WIDTH,
+            TUB_TOP - TUB_BOTTOM,
+            2.0 * TUB_HALF_LENGTH,
+        ),
+        ColliderDensity(1.0),
+        Friction::new(0.6),
+        Restitution::new(0.15),
+        LinearVelocity(vel_of(centre)),
+        AngularVelocity(omega),
+        TransformInterpolation,
+        Transform::from_translation(world_of(centre)).with_rotation(rot),
+        Visibility::default(),
+    ));
+    if let Some(a) = assets {
+        tub.with_children(|p| {
+            p.spawn((
+                Mesh3d(a.tub.clone()),
+                MeshMaterial3d(a.tub_mat.clone()),
+                Transform::from_translation(-centre),
+            ));
+            p.spawn((
+                Mesh3d(a.lamp.clone()),
+                MeshMaterial3d(a.lamp_mat.clone()),
+                Transform::from_translation(Vec3::new(0.0, HEADLIGHT_Y, -0.70) - centre),
+            ));
+        });
+    }
+
+    // Wheels: a cylinder collider's axis is Y; the wheel's axle is the cart's X.
+    for (i, w) in WHEEL_OFFSETS.into_iter().enumerate() {
+        let i = i as u64;
+        let outward = w.x.signum() * (1.2 + 1.2 * rnd(i, 1).abs());
+        let kick = rot * Vec3::new(outward, 0.6 + 0.8 * rnd(i, 2).abs(), 0.6 * rnd(i, 3));
+        let spin = omega + rot * Vec3::new(-vel.length() / WHEEL_RADIUS, 0.0, 0.0);
+        // Damping stands in for rolling resistance: a free wheel on the flat floor would
+        // otherwise roll for a very long time.
+        let mut wheel = commands.spawn((
+            Name::new(format!("Ragdoll wheel {i}")),
+            Ragdoll,
+            RigidBody::Dynamic,
+            Collider::cylinder(WHEEL_RADIUS, 2.0 * WHEEL_HALF_THICKNESS),
+            ColliderDensity(4.0),
+            Friction::new(0.5),
+            Restitution::new(0.2),
+            LinearDamping(WHEEL_LINEAR_DAMPING),
+            AngularDamping(WHEEL_ANGULAR_DAMPING),
+            LinearVelocity(vel_of(w) + kick),
+            AngularVelocity(spin),
+            TransformInterpolation,
+            Transform::from_translation(world_of(w))
+                .with_rotation(rot * Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2)),
+            Visibility::default(),
+        ));
+        if let Some(a) = assets {
+            wheel.with_child((
+                Mesh3d(a.wheel.clone()),
+                MeshMaterial3d(a.wheel_mat.clone()),
+                Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+            ));
+        }
+    }
+
+    // Debris: planks and rocks thrown out of the tub.
+    for n in 0..(PLANKS + ROCKS) {
+        let i = 10 + n as u64;
+        let plank = n < PLANKS;
+        let local = Vec3::new(
+            0.3 * rnd(i, 1),
+            TUB_BOTTOM + 0.3 + 0.3 * rnd(i, 2).abs(),
+            0.5 * rnd(i, 3),
+        );
+        let throw = rot
+            * Vec3::new(
+                2.5 * rnd(i, 4),
+                1.5 + 2.0 * rnd(i, 5).abs(),
+                2.0 * rnd(i, 6),
+            );
+        let tumble = Vec3::new(rnd(i, 7), rnd(i, 8), rnd(i, 9)) * 7.0;
+        let collider = if plank {
+            Collider::cuboid(PLANK_SIZE.x, PLANK_SIZE.y, PLANK_SIZE.z)
+        } else {
+            Collider::cuboid(ROCK_SIZE, ROCK_SIZE, ROCK_SIZE)
+        };
+        let mut piece = commands.spawn((
+            Name::new(if plank { "Debris plank" } else { "Debris rock" }),
+            Ragdoll,
+            RigidBody::Dynamic,
+            collider,
+            ColliderDensity(if plank { 0.6 } else { 2.5 }),
+            Friction::new(0.7),
+            Restitution::new(0.1),
+            LinearDamping(DEBRIS_DAMPING),
+            AngularDamping(DEBRIS_DAMPING),
+            LinearVelocity(vel_of(local) + throw),
+            AngularVelocity(omega + tumble),
+            TransformInterpolation,
+            Transform::from_translation(world_of(local))
+                .with_rotation(rot * Quat::from_rotation_y(rnd(i, 10) * 1.5)),
+            Visibility::default(),
+        ));
+        if let Some(a) = assets {
+            piece.with_child((
+                Mesh3d(if plank {
+                    a.plank.clone()
+                } else {
+                    a.rock.clone()
+                }),
+                MeshMaterial3d(a.debris_mat.clone()),
+            ));
+        }
+    }
+}
+
+/// Static colliders for the greybox around the crash: the tube wall and floor as a triangle mesh,
+/// the rails as capsules and the ties as boxes (one compound per segment). Returns the number of
+/// collider entities spawned.
+pub fn spawn_environment(
+    commands: &mut Commands,
+    track: &Track,
+    s_crash: f64,
+    offset: &WorldOffset,
+) -> usize {
+    let mut n = 0;
+    for seg in track.segments() {
+        if seg.s_end() < s_crash - ENV_BEHIND || seg.s_start() > s_crash + ENV_AHEAD {
+            continue;
+        }
+        let (vertices, indices) = tube_trimesh(seg, offset);
+        commands.spawn((
+            Name::new(format!("Crash collider: tube {}", seg.info.index)),
+            Ragdoll,
+            RigidBody::Static,
+            Collider::trimesh(vertices, indices),
+            CollisionMargin(0.02),
+            Friction::new(0.7),
+            Restitution::new(0.1),
+            Transform::IDENTITY,
+        ));
+        n += 1;
+        let shapes = rail_and_tie_shapes(seg, offset);
+        if !shapes.is_empty() {
+            commands.spawn((
+                Name::new(format!("Crash collider: rails {}", seg.info.index)),
+                Ragdoll,
+                RigidBody::Static,
+                Collider::compound(shapes),
+                Friction::new(0.4),
+                Restitution::new(0.2),
+                Transform::IDENTITY,
+            ));
+            n += 1;
+        }
+    }
+    n
+}
+
+/// The greybox tube of one segment as shared-vertex triangles (the same rings `track.rs` draws).
+pub fn tube_trimesh(seg: &Segment, offset: &WorldOffset) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+    let idx = ring_indices(seg.samples.len(), TUBE_RING_STEP);
+    let mut vertices = Vec::new();
+    let mut n_ring = 0;
+    for &i in &idx {
+        let f = &seg.samples[i].frame;
+        let ring = tube_ring(f.pos, f.tangent);
+        n_ring = ring.len();
+        vertices.extend(ring.into_iter().map(|p| offset.render(p)));
+    }
+    let n = n_ring as u32;
+    let mut indices = Vec::new();
+    for r in 0..(idx.len() as u32).saturating_sub(1) {
+        let a = r * n;
+        let b = (r + 1) * n;
+        for k in 0..n {
+            let k2 = (k + 1) % n;
+            indices.push([a + k, a + k2, b + k2]);
+            indices.push([a + k, b + k2, b + k]);
+        }
+    }
+    (vertices, indices)
+}
+
+/// Rail capsules (every metre, per rail) and tie boxes for one segment, in world space.
+fn rail_and_tie_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider)> {
+    let mut shapes = Vec::new();
+    let s0 = seg.s_start();
+    let s1 = seg.s_end();
+    let rail_y = -(RAIL_COLLIDER_RADIUS as f64);
+    let mut s = s0;
+    while s < s1 - 1e-6 {
+        let s_next = (s + RAIL_COLLIDER_STEP).min(s1);
+        let fa = seg.eval(s);
+        let fb = seg.eval(s_next);
+        for side in [-1.0, 1.0] {
+            let a = offset.render(fa.pos + fa.right * (side * GAUGE_HALF) + fa.up * rail_y);
+            let b = offset.render(fb.pos + fb.right * (side * GAUGE_HALF) + fb.up * rail_y);
+            if a.distance_squared(b) > 1e-6 {
+                shapes.push((
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                    Collider::capsule_endpoints(RAIL_COLLIDER_RADIUS, a, b),
+                ));
+            }
+        }
+        s = s_next;
+    }
+    let mut k = (s0 / TIE_COLLIDER_STEP).ceil() as i64;
+    while (k as f64) * TIE_COLLIDER_STEP < s1 {
+        let f = seg.eval(k as f64 * TIE_COLLIDER_STEP);
+        let centre = f.pos + f.up * (-RAIL_HEIGHT - TIE_THICKNESS * 0.5);
+        shapes.push((
+            offset.render(centre),
+            f.rotation().as_quat(),
+            Collider::cuboid(
+                (2.0 * TIE_HALF_WIDTH) as f32,
+                TIE_THICKNESS as f32,
+                (2.0 * TIE_HALF_LEN) as f32,
+            ),
+        ));
+        k += 1;
+    }
+    shapes
+}
+
+/// Track the crash clocks and the tub, and decide when the ragdoll has settled.
+fn watch_ragdoll(
+    real: Res<Time<Real>>,
+    virt: Res<Time<Virtual>>,
+    paused: Res<Paused>,
+    mut crash: ResMut<Crash>,
+    mut menu: ResMut<ActiveMenu>,
+    bodies: Query<(&LinearVelocity, &AngularVelocity), With<RagdollBody>>,
+    tub: Query<&Transform, With<RagdollTub>>,
+) {
+    if !crash.active() || paused.0 {
+        return;
+    }
+    crash.real_time += real.delta_secs_f64();
+    crash.sim_time += virt.delta_secs_f64();
+    if let Ok(t) = tub.single() {
+        crash.focus = t.translation;
+    }
+    if crash.phase != CrashPhase::Ragdoll {
+        return;
+    }
+    let moving = bodies
+        .iter()
+        .any(|(l, a)| l.length() > SETTLE_LIN || a.length() > SETTLE_ANG);
+    if moving {
+        crash.settled_for = 0.0;
+    } else {
+        crash.settled_for += virt.delta_secs_f64();
+    }
+    let settled = crash.settled_for >= SETTLE_TIME && crash.real_time >= SETTLE_MIN;
+    if settled || crash.real_time >= SETTLE_TIMEOUT {
+        crash.phase = CrashPhase::Settled;
+        if *menu == ActiveMenu::None {
+            *menu = ActiveMenu::ScoreCard;
+        }
+        info!(
+            "ragdoll {} after {:.1} s real ({:.1} s sim)",
+            if settled { "settled" } else { "timed out" },
+            crash.real_time,
+            crash.sim_time
+        );
+    }
+}
+
+/// Drive `Time<Virtual>` along the slow-mo curve while a crash is live.
+fn slow_mo(crash: Res<Crash>, paused: Res<Paused>, mut virt: ResMut<Time<Virtual>>) {
+    if !crash.active() || paused.0 {
+        return;
+    }
+    let speed = slowmo_speed(crash.real_time);
+    if (virt.relative_speed() - speed).abs() > 1e-4 {
+        virt.set_relative_speed(speed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::track::level_basis;
+    use super::*;
+    use bevy::time::TimeUpdateStrategy;
+    use minecart_gen::track::{PlanParams, Planner};
+    use minecart_sim::{CartState, Mode, Pivot, SimParams};
+    use std::time::Duration;
+
+    #[test]
+    fn slowmo_holds_then_eases_back_to_full_speed() {
+        assert_eq!(slowmo_speed(0.0), SLOWMO_SPEED);
+        assert_eq!(slowmo_speed(SLOWMO_HOLD), SLOWMO_SPEED);
+        let mid = slowmo_speed(SLOWMO_HOLD + SLOWMO_EASE * 0.5);
+        assert!(mid > SLOWMO_SPEED && mid < 1.0, "{mid}");
+        assert!((slowmo_speed(SLOWMO_HOLD + SLOWMO_EASE) - 1.0).abs() < 1e-6);
+        assert_eq!(slowmo_speed(100.0), 1.0);
+        let mut last = 0.0;
+        for i in 0..=40 {
+            let v = slowmo_speed(i as f64 * 0.1);
+            assert!(v >= last - 1e-6, "slow-mo speed is monotone");
+            last = v;
+        }
+    }
+
+    #[test]
+    fn tube_trimesh_indices_are_in_range() {
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 150.0);
+        let offset = WorldOffset::default();
+        for seg in track.segments() {
+            let (v, idx) = tube_trimesh(seg, &offset);
+            assert!(!idx.is_empty());
+            for tri in &idx {
+                for &i in tri {
+                    assert!((i as usize) < v.len());
+                }
+                assert!(tri[0] != tri[1] && tri[1] != tri[2] && tri[0] != tri[2]);
+            }
+            let rings = ring_indices(seg.samples.len(), TUBE_RING_STEP).len();
+            assert_eq!(idx.len(), 2 * (rings - 1) * (v.len() / rings));
+        }
+    }
+
+    /// A headless Avian run: a tipping cart at speed on seed 1's first straight must come to rest
+    /// inside the greybox tube (not fall through the floor or the wall) within a few seconds.
+    #[test]
+    fn ragdoll_comes_to_rest_inside_the_tube() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, TransformPlugin, PhysicsPlugins::default()))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 60.0,
+            )))
+            .insert_resource(Time::<Fixed>::from_hz(120.0));
+        // `run()` would do these; Avian registers its diagnostics resources in `finish`.
+        app.finish();
+        app.cleanup();
+
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
+        let s = 60.0;
+        let frame = track.eval(s).unwrap();
+        let mut state = CartState::at_rest(s);
+        state.v = 15.0;
+        state.phi = 0.8;
+        state.phi_dot = 3.0;
+        state.pivot = Pivot::Right;
+        state.mode = Mode::Derailed;
+        let pose = BodyPose::of_state(&state, &SimParams::default(), &frame);
+        let offset = WorldOffset::default();
+        {
+            let world = app.world_mut();
+            let mut commands = world.commands();
+            spawn_bodies(&mut commands, &pose, &offset, None, 1);
+            let n = spawn_environment(&mut commands, &track, s, &offset);
+            assert!(n >= 2, "tube and rails of at least one segment");
+        }
+        app.world_mut().flush();
+        for _ in 0..(60 * 8) {
+            app.update();
+        }
+
+        let world = app.world_mut();
+        let mut q = world.query_filtered::<(&Transform, &LinearVelocity), With<RagdollTub>>();
+        let (t, v) = q.single(world).expect("the tub exists");
+        assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);
+        // Nearest track sample: the tub must be inside the tube and above its floor.
+        let mut best = (f64::MAX, None);
+        for seg in track.segments() {
+            for sample in &seg.samples {
+                let d = sample.frame.pos.distance(t.translation.as_dvec3());
+                if d < best.0 {
+                    best = (d, Some(sample.frame));
+                }
+            }
+        }
+        let f = best.1.unwrap();
+        let (right, up) = level_basis(f.tangent);
+        let rel = t.translation.as_dvec3() - f.pos;
+        let h = rel.dot(up);
+        let x = rel.dot(right);
+        assert!(
+            h > super::super::track::TUBE_FLOOR - 0.3,
+            "fell through the floor: h = {h}"
+        );
+        assert!(
+            h < super::super::track::TUBE_RADIUS * 2.0,
+            "left the tube upward: h = {h}"
+        );
+        assert!(
+            x.abs() < super::super::track::TUBE_RADIUS + 0.3,
+            "left the tube sideways: x = {x}"
+        );
+    }
+}

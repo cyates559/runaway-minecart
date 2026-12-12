@@ -543,15 +543,16 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             );
         }
     }
+    // The floor is beaten steel (user, 2026-12-12; reference 3 showed a steel floor).
     m.hewn_slab(
         [inner_b[0], inner_b[1], inner_b[3], inner_b[2]],
         Vec3::Y,
         0.015,
-        st.wood_relief,
+        st.wood_relief * 0.5,
         4,
         6,
-        wood_dark(99),
-        0.04,
+        srgb(st.steel, 0.8),
+        0.05,
         (st.seed, 99),
     );
 
@@ -765,24 +766,24 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         }
     }
 
-    // Chassis: two longitudinal beams under the floor; at each axle a round bearing housing on
-    // the axle and a plate from the beam down to it; the axle itself between the wheels.
-    let beam_y = yb - 0.05;
+    // Chassis (user, 2026-12-12: a steel bottom, no wooden beams): a steel plate under the whole
+    // floor, and at each axle a bearing bracket bolted straight to the plate with a round
+    // housing on the axle; the axle itself between the wheels.
+    let plate_t = 0.03;
+    let plate_y = yb - plate_t * 0.5;
+    m.obb(
+        Vec3::new(0.0, plate_y, 0.0),
+        Vec3::X * (wb + st.plank_thickness),
+        Vec3::Y * (plate_t * 0.5),
+        Vec3::Z * (lb + st.plank_thickness),
+        steel(70),
+    );
     let beam_x = (wb - 0.1).max(0.14);
-    for sx in [-1.0, 1.0] {
-        m.obb(
-            Vec3::new(sx * beam_x, beam_y, 0.0),
-            Vec3::X * 0.05,
-            Vec3::Y * 0.05,
-            Vec3::Z * (st.axle_half_spacing + 0.14),
-            wood(70),
-        );
-    }
     let axle_y = st.wheel_radius;
     for sz in [-1.0, 1.0] {
         let z = sz * st.axle_half_spacing;
         for sx in [-1.0, 1.0] {
-            let top = beam_y - 0.05;
+            let top = yb - plate_t;
             let cy = (top + axle_y) * 0.5;
             m.obb(
                 Vec3::new(sx * beam_x, cy, z),
@@ -791,6 +792,15 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
                 Vec3::Z * 0.06,
                 steel(80 + (sz > 0.0) as u64),
             );
+            // Two bolts through the bracket's outer face, just under the plate.
+            for bz in [-0.035f32, 0.035] {
+                rivet(
+                    &mut m,
+                    Vec3::new(sx * (beam_x + 0.032), top - 0.035, z + bz),
+                    Vec3::X * sx,
+                    300 + (sz > 0.0) as u64 * 2 + (sx > 0.0) as u64,
+                );
+            }
             m.prism(
                 Vec3::new(sx * beam_x, axle_y, z),
                 Vec3::X,

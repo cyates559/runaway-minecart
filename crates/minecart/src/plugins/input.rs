@@ -105,7 +105,12 @@ fn spawn_input_map(mut commands: Commands) {
         .with_axis(Action::MenuNav, VirtualAxis::vertical_arrow_keys())
         .with_axis(
             Action::MenuNav,
-            GamepadControlAxis::LEFT_Y.with_deadzone_symmetric(0.3),
+            // The user's pad reports the left stick's Y axis upside down on macOS (menu up/down
+            // was backwards, 2026-12-12); lean uses only the X axis, so this is the only place
+            // the sign matters. Inverted here rather than in the SDL mapping.
+            GamepadControlAxis::LEFT_Y
+                .with_deadzone_symmetric(0.3)
+                .with_processor(AxisProcessor::Inverted),
         )
         .with(Action::CycleRollMode, KeyCode::Tab);
     map.insert_axis(Action::MenuNav, VirtualAxis::dpad_y());

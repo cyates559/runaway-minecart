@@ -371,7 +371,8 @@ fn build_pending_chunks(
 /// The other branch of the switch a fork segment starts, for the chunk builders.
 pub struct Sibling<'a> {
     pub seg: &'a Segment,
-    /// This segment's own yaw sign (+1 = the left branch); the sibling lies on the other side.
+    /// This segment's own yaw sign (+1 = the left branch, which bends toward −right); the
+    /// sibling lies on the `right * side` side.
     pub side: f64,
 }
 
@@ -670,6 +671,21 @@ pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) 
             let mut pushed = vec![false; ring.len()];
             if let Some(sib) = sibling {
                 if let Some((axis_b, t_b)) = sib.axis_at(smp.s) {
+                    // Where the sibling goes, for the frog ring where the axes coincide: taken
+                    // from the axes a few metres on (never from a sign convention; a wrong
+                    // sign here fans a wall across the tunnel at the frog).
+                    let ahead = smp.s + 4.0;
+                    let sibling_dir = sib
+                        .axis_at(ahead)
+                        .filter(|_| seg.contains(ahead))
+                        .map(|(axis_b2, _)| {
+                            let f2 = seg.eval(ahead);
+                            let (_, up2) = level_basis(f2.tangent);
+                            let d = axis_b2 - (f2.pos + up2 * TUBE_AXIS_HEIGHT);
+                            (d - f.tangent * d.dot(f.tangent)).normalize_or_zero()
+                        })
+                        .filter(|d| d.length_squared() > 0.5)
+                        .unwrap_or(right * sib.side);
                     merge_ring(
                         &mut ring,
                         &mut pushed,
@@ -677,7 +693,7 @@ pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) 
                         f.tangent,
                         axis_b,
                         t_b,
-                        right * -sib.side,
+                        sibling_dir,
                     );
                 }
             }
@@ -1083,6 +1099,29 @@ mod tests {
         }
         let merged = count(&merged_a) + count(&merged_b);
         assert!(merged < whole * 9 / 10, "merged {merged} vs whole {whole}");
+        // At the frog ring (axes coincide) each tube snaps exactly the half that faces the
+        // sibling, never its own half (that fanned a wall across the tunnel, user bug 2026-12-12).
+        for (seg, sib) in [(&fork, &sib_l), (&stub_fork, &sib_r)] {
+            let rings = tube_rings(seg, &seg.samples, Some(sib));
+            let first = &rings[0];
+            let s5 = first.s + 5.0;
+            let toward = sib.seg.eval(s5).pos - seg.eval(s5).pos;
+            let f0 = seg.eval(first.s);
+            let (right, _) = level_basis(f0.tangent);
+            let orig = tube_ring(f0.pos, f0.tangent);
+            let n = orig.len();
+            let mut pushed_toward = 0;
+            let mut pushed_away = 0;
+            for k in 0..n - 1 {
+                let x = (orig[k] - f0.pos).dot(right) * toward.dot(right).signum();
+                if first.pushed[k] && x > 0.05 {
+                    pushed_toward += 1;
+                } else if first.pushed[k] && x < -0.05 {
+                    pushed_away += 1;
+                }
+            }
+            assert!(pushed_toward >= 5 && pushed_away == 0, "{pushed_toward} / {pushed_away}");
+        }
         assert!(merged > whole / 2);
         for mesh in [&merged_a, &merged_b] {
             if let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) {

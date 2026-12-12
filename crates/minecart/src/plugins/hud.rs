@@ -108,7 +108,7 @@ fn update_hud(
         .segment_at(st.s)
         .map(|seg| match seg.info.kind {
             BranchKind::Trunk => seg.piece.name().to_string(),
-            kind => format!("{} [{} branch, ρ {:.1}]", seg.piece.name(), kind.name(), seg.info.rho),
+            kind => format!("{} [{} branch, rho {:.1}]", seg.piece.name(), kind.name(), seg.info.rho),
         })
         .unwrap_or_else(|| "-".to_string());
     // What comes next on the path: the next piece, or a switch with its two branch kinds
@@ -127,7 +127,7 @@ fn update_hud(
                     .and_then(|seg| seg.branch)
                     .map_or("?".to_string(), |b| {
                         let rho = track.track.segment_by_id(id).map_or(0.0, |s| s.info.rho);
-                        format!("{} ρ{rho:.1}", b.kind.name())
+                        format!("{} rho {rho:.1}", b.kind.name())
                     })
             };
             format!(

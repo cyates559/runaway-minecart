@@ -1,9 +1,11 @@
-//! Cart simulation (SPEC §4). R2 scope: the along-track sim of §4.4 (gravity, rolling resistance
-//! with the two-wheel multiplier, scrub from the unbalanced roll moment, drag, brake) plus the
-//! §4.3 cross-section roll body: weight shift spring-damper, four-wheel → two-wheel transition,
-//! one-sided rail constraints with low-restitution landing, rail catch over gaps, tip-over at
-//! `φ_fail`, and the three [`RollMode`]s the user compares in play. Lift-off is still ignored
-//! (`N = max(0, −f_u)`); Airborne arrives in R3. Bevy-free, f64.
+//! Cart simulation (SPEC §4). The along-track sim of §4.4 (gravity, rolling resistance with the
+//! two-wheel multiplier, scrub from the unbalanced roll moment, drag, brake, all friction scaled
+//! by the planner's `friction_scale`), the §4.3 cross-section roll body (weight shift
+//! spring-damper, four-wheel → two-wheel transition, one-sided rail constraints with
+//! low-restitution landing, rail catch over gaps, tip-over at `φ_fail`, the [`RollMode`]s), and
+//! since R3 the §4.5 **Airborne** mode: lift-off when `f_u ≥ 0`, ballistic flight with free roll
+//! that the lean can still steer, and landing back onto the rails (or a `BadLanding` derail).
+//! Bevy-free, f64.
 //!
 //! # Cross-section conventions
 //!
@@ -15,8 +17,8 @@
 //! that convention (the spec's `cross2` has the other sign, see `notes/OPEN_QUESTIONS.md`):
 //! on a straight, `y > b` gives `φ̇ > 0`.
 
-use glam::DVec3;
-use minecart_gen::track::{Frame, Track};
+use glam::{DQuat, DVec3};
+use minecart_gen::track::{ballistic_step, Frame, Track};
 
 /// How two-wheeling is controlled (SPEC §4.3 "Roll mode"). The user settled the structure on
 /// 2026-12-04: `Kinematic` is the easy mode, `Physical` the hard mode, and `Assisted` stays in
@@ -104,6 +106,17 @@ pub struct SimParams {
     pub e_land: f64,
     /// Rail catch depth `rail_catch` (≈ flange height).
     pub rail_catch: f64,
+    /// Max roll at which an airborne cart may land, radians (SPEC §16 `φ_land`).
+    pub phi_land: f64,
+    /// Landing tolerance `land_tol` (SPEC §4.5; was `lateral_tol`): how far beside, or below,
+    /// the rails the cart may come down and still reattach.
+    pub land_tol: f64,
+    /// Airborne roll authority: roll acceleration at full lean, rad/s² (R3 default; the spec
+    /// only says "the weight shift keeps working so the player can fix φ before landing").
+    pub k_air: f64,
+    /// `friction_scale(d)` from the planner (SPEC §5.3); the app sets it from the segment the
+    /// cart is on. 1 on hand-built tracks.
+    pub friction_scale: f64,
 
     pub roll_mode: RollMode,
     /// Kinematic: roll at `|x_eff| = y_max`, radians.
@@ -134,6 +147,10 @@ impl Default for SimParams {
             phi_fail: 45.0_f64.to_radians(),
             e_land: 0.1,
             rail_catch: 0.05,
+            phi_land: 25.0_f64.to_radians(),
+            land_tol: 0.3,
+            k_air: 1.0,
+            friction_scale: 1.0,
             roll_mode: RollMode::Physical,
             kin_phi_max: 30.0_f64.to_radians(),
             kin_deadband: 0.15,
@@ -258,6 +275,33 @@ pub enum DerailCause {
     RailEnd,
     /// No rail under either side.
     NoRails,
+    /// Came down from a flight beside the rails, too far below them, or rolled past `φ_land`.
+    BadLanding,
+}
+
+/// The cart's state while [`Mode::Airborne`] (SPEC §4.5): a point mass (the rail-plane point
+/// between the wheels) plus the body's orientation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AirState {
+    /// World position of the rail-plane reference point.
+    pub pos: DVec3,
+    pub vel: DVec3,
+    /// Orientation of the unrolled body at lift-off (track frame there).
+    pub rot0: DQuat,
+    /// Pitch rate carried over from the track's vertical curvature at lift-off, rad/s
+    /// (negative = nose down). The body keeps rotating at it: angular momentum is conserved.
+    pub pitch_rate: f64,
+    /// Seconds in the air.
+    pub time: f64,
+    /// Height of the reference point above the track at the cart's `s`, last step.
+    pub height: f64,
+}
+
+impl AirState {
+    /// Orientation of the unrolled body now.
+    pub fn rotation(&self) -> DQuat {
+        self.rot0 * DQuat::from_rotation_x(self.pitch_rate * self.time)
+    }
 }
 
 /// Cart state.
@@ -279,6 +323,11 @@ pub struct CartState {
     pub pivot: Pivot,
     /// Why the cart derailed, once it has.
     pub derail_cause: Option<DerailCause>,
+    /// Flight state while airborne (kept after a `BadLanding` so the crash site is known).
+    pub air: Option<AirState>,
+    /// Set by a landing, cleared by the next on-rail step: the hysteresis of SPEC §4.5 (a
+    /// cart never re-enters Airborne in the step it landed).
+    pub just_landed: bool,
 }
 
 impl CartState {
@@ -294,11 +343,17 @@ impl CartState {
             phi_dot: 0.0,
             pivot: Pivot::Both,
             derail_cause: None,
+            air: None,
+            just_landed: false,
         }
     }
 
     pub fn on_two_wheels(&self) -> bool {
         self.pivot != Pivot::Both
+    }
+
+    pub fn airborne(&self) -> bool {
+        self.mode == Mode::Airborne
     }
 }
 
@@ -333,6 +388,12 @@ pub struct StepReport {
     pub derailed: Option<DerailCause>,
     /// True when the track had no frame at the cart's `s` (the chain was not extended far enough).
     pub off_track: bool,
+    /// The cart lifted off this step (SPEC §4.5).
+    pub lifted_off: bool,
+    /// The cart came down from a flight this step, with the normal impact speed (m/s).
+    pub landed_air: Option<f64>,
+    /// Height above the track while airborne, metres.
+    pub height: f64,
 }
 
 /// Advance the cart by `dt` seconds on `track`.
@@ -343,22 +404,190 @@ pub fn step(
     track: &Track,
     dt: f64,
 ) -> StepReport {
-    if state.mode != Mode::OnRail {
-        return StepReport::default();
-    }
-    let Some(frame) = track.eval(state.s) else {
-        return StepReport {
-            off_track: true,
-            ..StepReport::default()
-        };
+    let prev_s_max = state.s_max;
+    let report = match state.mode {
+        Mode::Derailed => return StepReport::default(),
+        Mode::Airborne => step_airborne(state, input, params, track, dt),
+        Mode::OnRail => {
+            let Some(frame) = track.eval(state.s) else {
+                return StepReport {
+                    off_track: true,
+                    ..StepReport::default()
+                };
+            };
+            step_on_frame(state, input, params, &frame, Rails::BOTH, dt)
+        }
     };
-    let report = step_on_frame(state, input, params, &frame, Rails::BOTH, dt);
     // Keep s on the live chain if the end was overrun this step.
     if let Some(end) = track.s_end() {
         if state.s > end {
             state.s = end;
         }
     }
+    check_invariants(state, params, Rails::BOTH, prev_s_max);
+    report
+}
+
+/// Invariants that must hold after every step (`notes/TESTING.md` §4). Debug-only, so every
+/// dev-build play-test doubles as a fuzz run; they never fire in release builds.
+fn check_invariants(state: &CartState, params: &SimParams, rails: Rails, prev_s_max: f64) {
+    debug_assert!(state.s_max >= prev_s_max, "s_max went backwards");
+    debug_assert!(
+        state.s.is_finite() && state.v.is_finite() && state.y.is_finite() && state.phi.is_finite(),
+        "non-finite state {state:?}"
+    );
+    debug_assert!(
+        state.y.abs() <= 1.5 * params.y_max,
+        "weight shift ran away: y = {}",
+        state.y
+    );
+    if state.mode == Mode::OnRail {
+        debug_assert!(
+            state.phi.abs() <= params.phi_fail + 1e-9,
+            "on the rails past φ_fail: {}°",
+            state.phi.to_degrees()
+        );
+        if state.pivot == Pivot::Both {
+            debug_assert!(state.phi == 0.0, "four wheels down with φ = {}", state.phi);
+            debug_assert!(rails.left && rails.right, "resting on a missing rail");
+        }
+    }
+    debug_assert!(
+        (state.mode == Mode::Airborne) == state.air.is_some() || state.mode == Mode::Derailed,
+        "air state does not match the mode"
+    );
+}
+
+/// Weight shift (§4.3): spring-damper toward `u·y_max`, semi-implicit Euler. Runs on the rails
+/// and in the air alike.
+fn step_weight_shift(state: &mut CartState, input: &CartInput, params: &SimParams, dt: f64) {
+    let u = input.lean.clamp(-1.0, 1.0);
+    let y_target = u * params.y_max;
+    state.y_dot += (params.k_w * (y_target - state.y) - params.c_w * state.y_dot) * dt;
+    state.y += state.y_dot * dt;
+}
+
+/// Leave the rails with the track velocity (SPEC §4.5 "Entering").
+fn lift_off(state: &mut CartState, frame: &Frame, report: &mut StepReport) {
+    let v = state.v;
+    // Pitch rate about the body's right axis = v·(κ·up): negative on a convex crest (nose down).
+    let pitch_rate = v * frame.curvature.dot(frame.up);
+    state.mode = Mode::Airborne;
+    state.air = Some(AirState {
+        pos: frame.pos,
+        vel: frame.tangent * v,
+        rot0: frame.rotation(),
+        pitch_rate,
+        time: 0.0,
+        height: 0.0,
+    });
+    // Roll continues freely about the body; no rail is a pivot any more.
+    state.pivot = Pivot::Both;
+    report.lifted_off = true;
+}
+
+/// Roll below which a landing is flat (four wheels at once), radians.
+const LAND_FLAT: f64 = 3.0 * std::f64::consts::PI / 180.0;
+
+/// One airborne step (SPEC §4.5): weight shift and free roll keep running, the point mass
+/// flies, `s` advances by the along-track velocity, and the cart reattaches (or derails) when
+/// its height above the track at that `s` drops through zero.
+fn step_airborne(
+    state: &mut CartState,
+    input: &CartInput,
+    params: &SimParams,
+    track: &Track,
+    dt: f64,
+) -> StepReport {
+    let Some(mut air) = state.air else {
+        // Inconsistent state; put the cart back on the rails where it is.
+        state.mode = Mode::OnRail;
+        return StepReport::default();
+    };
+    let Some(frame_prev) = track.eval(state.s) else {
+        return StepReport {
+            off_track: true,
+            ..StepReport::default()
+        };
+    };
+    step_weight_shift(state, input, params, dt);
+
+    // Free roll: no rail torque; the lean rolls the body (a rider throwing their weight),
+    // damped by c_roll. Kinematic mode keeps "lean drives φ" with x_eff = y (f_u = 0).
+    let kin_target = kinematic_target(params, state.y);
+    if params.roll_mode == RollMode::Kinematic {
+        let k = 1.0 - (-params.kin_rate * dt).exp();
+        let new_phi = state.phi + (kin_target - state.phi) * k;
+        state.phi_dot = (new_phi - state.phi) / dt;
+        state.phi = new_phi;
+    } else {
+        let torque = params.k_air * (state.y / params.y_max) - params.c_roll * state.phi_dot;
+        state.phi_dot += torque / (params.r_g * params.r_g) * dt;
+        state.phi += state.phi_dot * dt;
+    }
+
+    ballistic_step(
+        &mut air.pos,
+        &mut air.vel,
+        &mut state.s,
+        frame_prev.tangent,
+        params.gravity,
+        dt,
+    );
+    air.time += dt;
+    if state.s > state.s_max {
+        state.s_max = state.s;
+    }
+    let Some(frame) = track.eval(state.s) else {
+        state.air = Some(air);
+        return StepReport {
+            off_track: true,
+            ..StepReport::default()
+        };
+    };
+    let rel = air.pos - frame.pos;
+    let height = rel.dot(frame.up);
+    let lateral = rel.dot(frame.right);
+    let v_normal = air.vel.dot(frame.up);
+    state.v = air.vel.dot(frame.tangent);
+    air.height = height;
+    let mut report = StepReport {
+        x_eff: state.y,
+        com: (state.y, params.h),
+        height,
+        phi_target: (params.roll_mode == RollMode::Kinematic).then_some(kin_target),
+        ..StepReport::default()
+    };
+
+    if height <= 0.0 && v_normal < 0.0 {
+        let bad = lateral.abs() > params.land_tol
+            || height < -params.land_tol
+            || state.phi.abs() >= params.phi_land;
+        if bad {
+            state.air = Some(air);
+            derail(state, &mut report, DerailCause::BadLanding);
+            return report;
+        }
+        // Reattach: normal velocity lost, tangential kept (SPEC §4.5).
+        state.mode = Mode::OnRail;
+        state.air = None;
+        state.just_landed = true;
+        report.landed_air = Some(-v_normal);
+        if state.phi.abs() < LAND_FLAT {
+            state.phi = 0.0;
+            state.phi_dot = 0.0;
+            state.pivot = Pivot::Both;
+        } else {
+            // The low side's wheels touch first; the pendulum takes it from there.
+            state.pivot = if state.phi > 0.0 {
+                Pivot::Right
+            } else {
+                Pivot::Left
+            };
+        }
+        return report;
+    }
+    state.air = Some(air);
     report
 }
 
@@ -379,7 +608,6 @@ pub fn step_on_frame(
     let centripetal = v * v * frame.curvature;
     let f_u = g.dot(frame.up) - centripetal.dot(frame.up);
     let f_r = g.dot(frame.right) - centripetal.dot(frame.right);
-    // Lift-off ignored until R3: clamp so the cart stays pressed onto the track.
     let normal = (-f_u).max(0.0);
 
     let mut report = StepReport {
@@ -389,11 +617,15 @@ pub fn step_on_frame(
         ..StepReport::default()
     };
 
-    // --- Weight shift (§4.3): spring-damper toward u·y_max, semi-implicit Euler.
-    let u = input.lean.clamp(-1.0, 1.0);
-    let y_target = u * params.y_max;
-    state.y_dot += (params.k_w * (y_target - state.y) - params.c_w * state.y_dot) * dt;
-    state.y += state.y_dot * dt;
+    // --- Lift-off (§4.2, §4.5): nothing presses the cart into the track.
+    if f_u >= 0.0 && !state.just_landed {
+        step_weight_shift(state, input, params, dt);
+        lift_off(state, frame, &mut report);
+        return report;
+    }
+    state.just_landed = false;
+
+    step_weight_shift(state, input, params, dt);
 
     // --- Roll body.
     // Effective-gravity line through the centre of mass meets the rail plane at x_eff. With no
@@ -458,8 +690,10 @@ pub fn step_on_frame(
     let k_rr = if two_wheels { params.k_2w } else { 1.0 };
     let scrub = params.c_scrub * m_unbalanced.abs();
     report.scrub = scrub;
-    // Dissipative terms that act against motion and may never reverse it within a step.
-    let friction = (params.c_rr * k_rr + params.mu_brake * brake) * normal + scrub;
+    // Dissipative terms that act against motion and may never reverse it within a step. All
+    // of them scale with the planner's friction_scale(d) (§5.3).
+    let friction =
+        params.friction_scale * ((params.c_rr * k_rr + params.mu_brake * brake) * normal + scrub);
 
     let v1 = v + (along + drag) * dt;
     let fric_dv = friction * dt;
@@ -1292,5 +1526,513 @@ mod tests {
             }
             assert_eq!(st.mode, Mode::OnRail, "{mode:?} derailed at s={:.0}", st.s);
         }
+    }
+
+    // ---- R3: airborne (§4.5) ----
+
+    use minecart_gen::track::{PlanParams, Planner, SpeedModel};
+
+    /// A straight into a crest into a straight, at the given start pitch.
+    fn crest_track(pitch_deg: f64) -> Track {
+        let mut src = RepeatingSource::new(
+            vec![
+                Piece::Straight { len: 40.0 },
+                Piece::Crest {
+                    angle: 10.0_f64.to_radians(),
+                    up_len: 25.0,
+                    over_len: 10.0,
+                    runout_len: 60.0,
+                },
+                Piece::Straight { len: 300.0 },
+            ],
+            TurtleState::new(DVec3::ZERO, 0.0, pitch_deg.to_radians()),
+        );
+        let mut track = Track::new();
+        src.extend_to(&mut track, 400.0);
+        track
+    }
+
+    /// Run until a predicate holds or `secs` pass; returns the last report.
+    fn run_until(
+        st: &mut CartState,
+        params: &SimParams,
+        track: &Track,
+        secs: f64,
+        mut input: impl FnMut(&CartState, &StepReport) -> CartInput,
+        mut done: impl FnMut(&CartState, &StepReport) -> bool,
+    ) -> StepReport {
+        let mut rep = StepReport::default();
+        for _ in 0..(secs / DT).round() as usize {
+            let inp = input(st, &rep);
+            rep = step(st, &inp, params, track, DT);
+            if done(st, &rep) || st.mode == Mode::Derailed {
+                break;
+            }
+        }
+        rep
+    }
+
+    #[test]
+    fn fast_crest_lifts_off_flies_and_reattaches_where_the_planner_predicts() {
+        let track = crest_track(-3.0);
+        let params = SimParams::default();
+        let v0 = 22.0;
+        let mut st = moving(10.0, v0);
+        let rep = run_until(
+            &mut st,
+            &params,
+            &track,
+            10.0,
+            |_, _| CartInput::default(),
+            |_, rep| rep.lifted_off,
+        );
+        assert!(rep.lifted_off, "never lifted: {rep:?}");
+        assert_eq!(st.mode, Mode::Airborne);
+        let s_lift = st.s;
+        assert!(s_lift > 60.0 && s_lift < 80.0, "apex region, got {s_lift}");
+        let v_lift = st.v;
+        // Fly: the height grows, then the cart comes down and reattaches.
+        let mut max_h = 0.0f64;
+        let mut air_time = 0.0;
+        let rep = run_until(
+            &mut st,
+            &params,
+            &track,
+            10.0,
+            |_, _| CartInput::default(),
+            |st, rep| {
+                max_h = max_h.max(rep.height);
+                air_time += DT;
+                rep.landed_air.is_some() || st.mode != Mode::Airborne
+            },
+        );
+        let impact = rep.landed_air.expect("landed");
+        assert_eq!(st.mode, Mode::OnRail);
+        assert_eq!(st.pivot, Pivot::Both);
+        assert!(st.air.is_none());
+        assert!(max_h > 0.3, "visible airtime: max height {max_h}");
+        assert!(air_time > 0.4 && air_time < 2.0, "air time {air_time}");
+        assert!(impact > 1.0, "impact {impact}");
+        // Tangential speed kept (minus nothing: no friction in the air), normal lost.
+        assert!(
+            (st.v - v_lift).abs() < 0.08 * v_lift,
+            "v {} vs {v_lift}",
+            st.v
+        );
+        // The planner's flight check lands at the same place.
+        let seg = track.segment_at(s_lift).unwrap();
+        let model = SpeedModel::default();
+        let i = minecart_gen::track::first_lift_off(&model, &seg.samples, |_| v_lift).unwrap();
+        let out = minecart_gen::track::simulate_flight(9.81, &seg.samples, i, v_lift).unwrap();
+        assert!(
+            (out.s_land - st.s).abs() < 1.0,
+            "planner {} vs sim {}",
+            out.s_land,
+            st.s
+        );
+        // No second lift-off right after landing: the next step is a normal on-rail step.
+        let rep = step(&mut st, &CartInput::default(), &params, &track, DT);
+        assert!(!rep.lifted_off && st.mode == Mode::OnRail);
+        // Slow over the same crest: never leaves the rails.
+        let mut slow = moving(10.0, 10.0);
+        let rep = run_until(
+            &mut slow,
+            &params,
+            &track,
+            8.0,
+            |_, _| CartInput::default(),
+            |_, rep| rep.lifted_off,
+        );
+        assert!(!rep.lifted_off);
+        assert_eq!(slow.mode, Mode::OnRail);
+    }
+
+    #[test]
+    fn landing_with_too_much_roll_derails_and_a_little_roll_lands_on_one_side() {
+        let track = crest_track(-3.0);
+        let params = SimParams::default();
+        for (phi_deg, expect_derail) in [(30.0_f64, true), (10.0, false)] {
+            let mut st = moving(10.0, 22.0);
+            run_until(
+                &mut st,
+                &params,
+                &track,
+                10.0,
+                |_, _| CartInput::default(),
+                |_, rep| rep.lifted_off,
+            );
+            assert_eq!(st.mode, Mode::Airborne);
+            // Roll the flying cart (as if it lifted off on two wheels).
+            st.phi = phi_deg.to_radians();
+            st.phi_dot = 0.0;
+            let rep = run_until(
+                &mut st,
+                &params,
+                &track,
+                10.0,
+                |_, _| CartInput::default(),
+                |st, rep| rep.landed_air.is_some() || st.mode != Mode::Airborne,
+            );
+            if expect_derail {
+                assert_eq!(st.mode, Mode::Derailed, "{rep:?}");
+                assert_eq!(st.derail_cause, Some(DerailCause::BadLanding));
+                assert!(st.air.is_some(), "crash site kept");
+            } else {
+                assert_eq!(st.mode, Mode::OnRail);
+                assert_eq!(st.pivot, Pivot::Right, "left wheels still up");
+                assert!(st.phi > 0.0);
+                // And with a neutral lean the pendulum brings the wheels down with a clatter.
+                let rep = run_until(
+                    &mut st,
+                    &params,
+                    &track,
+                    3.0,
+                    |_, _| CartInput::default(),
+                    |_, rep| rep.landed.is_some(),
+                );
+                assert!(rep.landed.is_some());
+                assert_eq!(st.mode, Mode::OnRail);
+            }
+        }
+    }
+
+    #[test]
+    fn lean_rolls_the_cart_in_the_air_in_every_mode() {
+        let track = crest_track(-3.0);
+        for mode in RollMode::ALL {
+            let params = SimParams {
+                roll_mode: mode,
+                ..SimParams::default()
+            };
+            let mut st = moving(10.0, 22.0);
+            run_until(
+                &mut st,
+                &params,
+                &track,
+                10.0,
+                |_, _| CartInput::default(),
+                |_, rep| rep.lifted_off,
+            );
+            assert_eq!(st.mode, Mode::Airborne, "{mode:?}");
+            // Lean right for half a second: φ grows positive (left wheels up) while still in
+            // the air, by a few degrees but not past φ_land.
+            run_until(
+                &mut st,
+                &params,
+                &track,
+                0.5,
+                |_, _| CartInput {
+                    lean: 1.0,
+                    brake: 0.0,
+                },
+                |_, _| false,
+            );
+            assert_eq!(st.mode, Mode::Airborne, "{mode:?}");
+            assert!(
+                st.phi > 3.0_f64.to_radians(),
+                "{mode:?}: φ = {:.1}°",
+                st.phi.to_degrees()
+            );
+            assert!(
+                st.phi < params.phi_land,
+                "{mode:?}: lean authority too strong"
+            );
+        }
+    }
+
+    #[test]
+    fn friction_scale_raises_the_terminal_speed() {
+        let track = straight(-3.0, 5000.0);
+        let run = |fs: f64| {
+            let params = SimParams {
+                friction_scale: fs,
+                ..SimParams::default()
+            };
+            let mut st = CartState::at_rest(0.0);
+            for _ in 0..(120.0 / DT) as usize {
+                step(&mut st, &CartInput::default(), &params, &track, DT);
+            }
+            st.v
+        };
+        let g = 9.81;
+        let th = 3.0f64.to_radians();
+        let v_expected = ((g * th.sin() - 0.7 * 0.012 * g * th.cos()) / 0.0025).sqrt();
+        assert!((run(0.7) - v_expected).abs() < 0.05);
+        assert!(run(0.7) > run(1.0) + 0.5);
+    }
+
+    /// The planner's speed model is the sim's along-track model with the same constants.
+    #[test]
+    fn speed_model_matches_sim_params_and_the_un_leaned_cart() {
+        let p = SimParams::default();
+        let m = SpeedModel::default();
+        assert_eq!(m.gravity, p.gravity);
+        assert_eq!(m.c_rr, p.c_rr);
+        assert_eq!(m.k_2w, p.k_2w);
+        assert_eq!(m.c_scrub, p.c_scrub);
+        assert_eq!(m.c_drag, p.c_drag);
+        assert_eq!(m.mu_brake, p.mu_brake);
+        assert_eq!(m.h, p.h);
+        // Drive the real cart with no lean over a straight, a gentle S-bend and a drop, and
+        // compare the speed at each segment end with the model's v_lo.
+        let mut src = RepeatingSource::new(
+            vec![
+                Piece::Straight { len: 160.0 },
+                Piece::SBend {
+                    radius: 60.0,
+                    angle: 0.5,
+                    straight_len: 15.0,
+                },
+                Piece::Drop {
+                    drop_angle: 0.3,
+                    ramp_len: 20.0,
+                    hold_len: 40.0,
+                },
+                Piece::Straight { len: 60.0 },
+            ],
+            TurtleState::new(DVec3::ZERO, 0.0, -3.0_f64.to_radians()),
+        );
+        let mut track = Track::new();
+        src.extend_to(&mut track, 100.0);
+        let segs: Vec<_> = track.segments().take(4).collect();
+        let mut st = CartState::at_rest(0.0);
+        let mut band = minecart_gen::track::Band::default();
+        for seg in segs {
+            let bands = m.integrate(&seg.samples, band, 1.0);
+            band = *bands.last().unwrap();
+            while st.s < seg.s_end() && st.mode == Mode::OnRail {
+                step(&mut st, &CartInput::default(), &p, &track, DT);
+            }
+            assert_eq!(st.mode, Mode::OnRail);
+            assert!(
+                (st.v - band.lo).abs() < 0.02 * band.lo.max(1.0),
+                "{}: sim {} vs model lo {}",
+                seg.piece.name(),
+                st.v,
+                band.lo
+            );
+            assert!(band.hi >= band.lo);
+        }
+    }
+
+    /// Drives the sim on a planner-generated track exactly like the app does: the planner runs
+    /// at segment-entry events and the friction scale comes from the segment the cart is on.
+    struct Run {
+        planner: Planner,
+        track: Track,
+        st: CartState,
+        params: SimParams,
+        t: f64,
+    }
+
+    impl Run {
+        fn new(seed: u64, start_s: f64, mode: RollMode) -> Self {
+            let mut planner = Planner::new(seed, PlanParams::default());
+            let mut track = Track::new();
+            planner.maintain(&mut track, start_s);
+            Self {
+                planner,
+                track,
+                st: CartState::at_rest(start_s),
+                params: SimParams {
+                    roll_mode: mode,
+                    ..SimParams::default()
+                },
+                t: 0.0,
+            }
+        }
+
+        fn step(&mut self, input: &CartInput) -> StepReport {
+            self.planner.maintain(&mut self.track, self.st.s);
+            self.track.drop_before(self.st.s - 120.0);
+            if let Some(seg) = self.track.segment_at(self.st.s) {
+                self.params.friction_scale = seg.info.friction_scale;
+            }
+            self.t += DT;
+            step(&mut self.st, input, &self.params, &self.track, DT)
+        }
+    }
+
+    /// SPEC §14 determinism across fixed-step phases: the cart starts a little further along,
+    /// so segment entries happen at different sub-step positions, and the planned geometry must
+    /// be identical.
+    #[test]
+    fn planned_track_is_identical_across_step_phases() {
+        let mut hashes = Vec::new();
+        for offset in [0.0, 0.05, 0.1] {
+            let mut run = Run::new(77, 20.0 + offset, RollMode::Physical);
+            let mut seen: Vec<(minecart_gen::track::SegmentId, u64)> = Vec::new();
+            let mut inp = CartInput::default();
+            while run.st.s < 1500.0 && run.st.mode != Mode::Derailed && run.t < 400.0 {
+                let rep = run.step(&inp);
+                inp.lean = four_wheel_bot(&run.params, &rep);
+                for seg in run.track.segments() {
+                    if !seen.iter().any(|(id, _)| *id == seg.id) {
+                        seen.push((seg.id, seg.geometry_hash()));
+                    }
+                }
+            }
+            assert_eq!(
+                run.st.mode,
+                Mode::OnRail,
+                "offset {offset}: derailed at {}",
+                run.st.s
+            );
+            hashes.push(seen);
+        }
+        assert!(hashes[0].len() > 10);
+        assert_eq!(hashes[0], hashes[1]);
+        assert_eq!(hashes[0], hashes[2]);
+    }
+
+    /// The planner plans survivability against `Physical` (DECISIONS 2026-12-04): a perfect
+    /// four-wheel leaner must get through every seed, in every player mode, with the debug
+    /// invariants of `check_invariants` active the whole way.
+    #[test]
+    fn four_wheel_bot_survives_planned_tracks_in_both_player_modes() {
+        let seeds: u64 = std::env::var("MINECART_SEEDS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(10);
+        for seed in 1..=seeds {
+            for mode in RollMode::PLAYER {
+                let mut run = Run::new(seed, 20.0, mode);
+                let mut flights = 0;
+                let mut inp = CartInput::default();
+                while run.st.s < 2500.0 && run.st.mode != Mode::Derailed && run.t < 600.0 {
+                    let rep = run.step(&inp);
+                    inp.lean = four_wheel_bot(&run.params, &rep);
+                    if rep.lifted_off {
+                        flights += 1;
+                    }
+                }
+                assert_eq!(
+                    run.st.mode,
+                    Mode::OnRail,
+                    "seed {seed} {mode:?}: {:?} at s = {:.0} on {:?}",
+                    run.st.derail_cause,
+                    run.st.s,
+                    run.track.segment_at(run.st.s).map(|s| s.piece)
+                );
+                assert!(
+                    run.st.s >= 2500.0,
+                    "seed {seed} {mode:?} stalled at {}",
+                    run.st.s
+                );
+                let _ = flights;
+            }
+        }
+    }
+
+    // ---- Golden runs (notes/TESTING.md §5) ----
+
+    fn golden_compare(name: &str, lines: Vec<String>) {
+        let path = format!("{}/golden/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+        let text = lines.join("\n") + "\n";
+        if std::env::var("UPDATE_GOLDEN").is_ok() || !std::path::Path::new(&path).exists() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        let expected = std::fs::read_to_string(&path).unwrap();
+        let parse = |t: &str| -> Vec<Vec<f64>> {
+            t.lines()
+                .filter(|l| !l.starts_with('#'))
+                .map(|l| l.split_whitespace().map(|x| x.parse().unwrap()).collect())
+                .collect()
+        };
+        let (a, b) = (parse(&text), parse(&expected));
+        assert_eq!(
+            a.len(),
+            b.len(),
+            "{name}: trace length changed; UPDATE_GOLDEN=1 if intended"
+        );
+        for (x, y) in a.iter().zip(&b) {
+            // t, s, v, φ, mode: a tuning change moves these by far more than float noise.
+            assert!(
+                (x[1] - y[1]).abs() < 0.02 && (x[2] - y[2]).abs() < 0.02 && (x[3] - y[3]).abs() < 0.01 && x[4] == y[4],
+                "{name}: trace changed at t = {}: {x:?} vs golden {y:?}; UPDATE_GOLDEN=1 if intended",
+                x[0]
+            );
+        }
+    }
+
+    fn trace_line(t: f64, st: &CartState) -> String {
+        let mode = match st.mode {
+            Mode::OnRail => 0,
+            Mode::Airborne => 1,
+            Mode::Derailed => 2,
+        };
+        format!("{t:.1} {:.4} {:.4} {:.5} {mode}", st.s, st.v, st.phi)
+    }
+
+    /// The feel the user approved in R2: the demo loop with a scripted two-wheel window, then
+    /// the bot. Any change to the roll or along-track numbers shows up here.
+    #[test]
+    fn golden_run_r2_demo_loop() {
+        let track = demo_track();
+        let params = SimParams::default();
+        let mut st = CartState::at_rest(20.0);
+        let mut lines = vec![
+            "# t s v phi mode (R2 demo loop, lean 1.0 at 8-8.5 s, 25° hold to 14 s, bot from 16 s)"
+                .to_string(),
+        ];
+        let mut rep = StepReport::default();
+        let steps = (60.0 / DT).round() as usize;
+        for k in 0..=steps {
+            let t = k as f64 * DT;
+            if k % 60 == 0 {
+                lines.push(trace_line(t, &st));
+            }
+            if k == steps {
+                break;
+            }
+            let lean = if t < 8.0 {
+                0.0
+            } else if t < 8.5 {
+                1.0
+            } else if t < 14.0 {
+                balance_controller(&params, &st, 25.0_f64.to_radians(), rep.f_r, rep.f_u)
+            } else if t < 16.0 {
+                0.0
+            } else {
+                four_wheel_bot(&params, &rep)
+            };
+            rep = step(
+                &mut st,
+                &CartInput { lean, brake: 0.0 },
+                &params,
+                &track,
+                DT,
+            );
+        }
+        assert_eq!(st.mode, Mode::OnRail, "{:?} at {}", st.derail_cause, st.s);
+        golden_compare("r2_demo_loop", lines);
+    }
+
+    /// Planner + sim on seed 1 with the bot: guards the planner's output and the airborne
+    /// physics together.
+    #[test]
+    fn golden_run_seed_1() {
+        let mut run = Run::new(1, 20.0, RollMode::Physical);
+        let mut lines = vec!["# t s v phi mode (seed 1, four-wheel bot)".to_string()];
+        let mut inp = CartInput::default();
+        let steps = (90.0 / DT).round() as usize;
+        for k in 0..=steps {
+            if k % 60 == 0 {
+                lines.push(trace_line(run.t, &run.st));
+            }
+            if k == steps {
+                break;
+            }
+            let rep = run.step(&inp);
+            inp.lean = four_wheel_bot(&run.params, &rep);
+        }
+        assert_eq!(
+            run.st.mode,
+            Mode::OnRail,
+            "{:?} at {}",
+            run.st.derail_cause,
+            run.st.s
+        );
+        golden_compare("seed_1_bot", lines);
     }
 }

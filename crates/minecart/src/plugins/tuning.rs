@@ -6,6 +6,7 @@
 
 use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
+use minecart_gen::track::{PlanParams, Reject};
 use minecart_sim::{RollMode, SimParams};
 
 use super::gizmos::DebugGizmos;
@@ -39,7 +40,13 @@ pub struct TuningPanel {
 
 /// The current tuning as TOML. Hand-formatted on purpose: no serde in the sim crate, and the
 /// file is for humans and the next pane, not for loading back (the defaults live in code).
-pub fn tuning_toml(p: &SimParams, input: &InputTuning, seed: u64, run_time: f64) -> String {
+pub fn tuning_toml(
+    p: &SimParams,
+    input: &InputTuning,
+    plan: &PlanParams,
+    seed: u64,
+    run_time: f64,
+) -> String {
     let d = |r: f64| r.to_degrees();
     format!(
         "# minecart tuning snapshot (Copy tuning on the F2 panel)\n\
@@ -61,8 +68,18 @@ pub fn tuning_toml(p: &SimParams, input: &InputTuning, seed: u64, run_time: f64)
          gravity = {gravity}\nc_rr = {c_rr}\nk_2w = {k_2w}\nc_scrub = {c_scrub}\n\
          c_drag = {c_drag}\nmu_brake = {mu_brake}\n\
          \n\
+         [airborne]\n\
+         phi_land_deg = {phi_land:.1}\nland_tol = {land_tol}\nk_air = {k_air}\n\
+         \n\
          [input]\n\
-         lean_ramp_rate = {lean_ramp_rate}\n",
+         lean_ramp_rate = {lean_ramp_rate}\n\
+         \n\
+         [planner]\n\
+         clearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\n\
+         theta_curve_max_deg = {theta_curve_max:.1}\nlift_margin = {lift_margin}\n\
+         t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
+         difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
+         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -84,7 +101,23 @@ pub fn tuning_toml(p: &SimParams, input: &InputTuning, seed: u64, run_time: f64)
         c_scrub = p.c_scrub,
         c_drag = p.c_drag,
         mu_brake = p.mu_brake,
+        phi_land = d(p.phi_land),
+        land_tol = p.land_tol,
+        k_air = p.k_air,
         lean_ramp_rate = input.lean_ramp_rate,
+        clearance = plan.clearance,
+        horizon_min = plan.horizon_min,
+        v_min_plan = plan.v_min_plan,
+        v_max_plan = plan.v_max_plan,
+        theta_curve_max = d(plan.theta_curve_max),
+        lift_margin = plan.lift_margin,
+        t_react_start = plan.t_react_start,
+        t_react_end = plan.t_react_end,
+        difficulty_scale = plan.difficulty_scale,
+        friction_slope = plan.friction_slope,
+        pitch_base_start = d(plan.pitch_base_start),
+        pitch_base_end = d(plan.pitch_base_end),
+        bank_max = d(plan.bank_max),
     )
 }
 
@@ -169,6 +202,15 @@ fn draw_panel(
                 slider(ui, "c_drag", &mut p.c_drag, 0.0..=0.01);
                 slider(ui, "μ_brake", &mut p.mu_brake, 0.1..=1.0);
                 slider(ui, "g", &mut p.gravity, 1.0..=20.0);
+                ui.small(format!(
+                    "friction_scale from the planner: x{:.2} (set per segment, not editable)",
+                    p.friction_scale
+                ));
+            });
+            ui.collapsing("Airborne (§4.5)", |ui| {
+                angle_slider(ui, "φ_land  max roll to land", &mut p.phi_land, 5.0..=60.0);
+                slider(ui, "land_tol  landing tolerance", &mut p.land_tol, 0.05..=1.0);
+                slider(ui, "k_air  roll authority in the air", &mut p.k_air, 0.0..=5.0);
             });
             ui.collapsing("Input", |ui| {
                 slider(
@@ -177,6 +219,43 @@ fn draw_panel(
                     &mut reset.input_tuning.lean_ramp_rate,
                     0.5..=10.0,
                 );
+            });
+            ui.collapsing("Planner (§5.3, applies on restart)", |ui| {
+                let q = &mut reset.plan_settings.0;
+                slider(ui, "clearance  m", &mut q.clearance, 4.0..=12.0);
+                slider(ui, "horizon_min  m", &mut q.horizon_min, 150.0..=600.0);
+                slider(ui, "v_min_plan  m/s", &mut q.v_min_plan, 1.0..=8.0);
+                slider(ui, "v_max_plan  m/s", &mut q.v_max_plan, 15.0..=45.0);
+                angle_slider(ui, "θ_curve_max", &mut q.theta_curve_max, 20.0..=62.0);
+                slider(ui, "lift_margin  g", &mut q.lift_margin, 0.0..=0.6);
+                slider(ui, "T_react start  s", &mut q.t_react_start, 1.0..=5.0);
+                slider(ui, "T_react end  s", &mut q.t_react_end, 0.5..=3.0);
+                slider(ui, "D  difficulty scale  m", &mut q.difficulty_scale, 500.0..=10000.0);
+                slider(ui, "friction_scale slope", &mut q.friction_slope, 0.0..=0.6);
+                angle_slider(ui, "pitch_base at d=0", &mut q.pitch_base_start, -10.0..=0.0);
+                angle_slider(ui, "pitch_base at d=1", &mut q.pitch_base_end, -15.0..=0.0);
+                angle_slider(ui, "bank_max", &mut q.bank_max, 10.0..=60.0);
+                let st = &reset.track.planner.stats;
+                let rejected: Vec<String> = Reject::ALL
+                    .iter()
+                    .zip(st.rejections)
+                    .filter(|(_, n)| *n > 0)
+                    .map(|(r, n)| format!("{} {n}", r.name()))
+                    .collect();
+                ui.small(format!(
+                    "this run: {} segments from {} candidates, {} fallbacks, {} forced; rejected: {}",
+                    st.segments,
+                    st.candidates,
+                    st.fallbacks,
+                    st.forced,
+                    if rejected.is_empty() { "none".to_string() } else { rejected.join(", ") }
+                ));
+                if ui.button("Restart with these planner settings").clicked() {
+                    restart = true;
+                }
+                if ui.button("Reset planner settings").clicked() {
+                    *q = PlanParams::default();
+                }
             });
             ui.separator();
             ui.checkbox(&mut gizmos.0, "Debug gizmos (F3)");
@@ -204,6 +283,7 @@ fn draw_panel(
         let toml = tuning_toml(
             &reset.sim.params,
             &reset.input_tuning,
+            &reset.plan_settings.0,
             seed.0,
             reset.sim.run_time,
         );
@@ -226,7 +306,13 @@ mod tests {
 
     #[test]
     fn tuning_snapshot_lists_every_section() {
-        let s = tuning_toml(&SimParams::default(), &InputTuning::default(), 7, 12.0);
+        let s = tuning_toml(
+            &SimParams::default(),
+            &InputTuning::default(),
+            &PlanParams::default(),
+            7,
+            12.0,
+        );
         for key in [
             "roll_mode = \"Physical\"",
             "[roll_body]",
@@ -236,8 +322,12 @@ mod tests {
             "kin_phi_max_deg = 30.0",
             "[along_track]",
             "mu_brake = 0.45",
+            "[airborne]",
+            "phi_land_deg = 25.0",
             "[input]",
             "lean_ramp_rate = 3",
+            "[planner]",
+            "clearance = 8",
         ] {
             assert!(s.contains(key), "missing {key} in\n{s}");
         }

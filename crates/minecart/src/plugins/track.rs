@@ -1,23 +1,25 @@
-//! Track state and rendering: keeps the live chain extended ahead of the cart and dropped behind
-//! it, and spawns one entity (rails, ties, greybox tube) per segment.
+//! Track state and rendering: runs the seeded planner at segment-entry events (SPEC §5.3),
+//! drops the chain behind the cart, and spawns one entity (rails, ties, greybox tube, lamps)
+//! per segment.
 
 use bevy::prelude::*;
 use glam::DVec3;
-use minecart_gen::track::{RepeatingSource, Segment, SegmentId, Track};
-use std::collections::HashMap;
+use minecart_gen::track::{PlanParams, Planner, Segment, SegmentId, SegmentInfo, Track};
+use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
 use super::input::InputSet;
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
 use super::world::WorldOffset;
+use crate::RunSeed;
 
 pub struct TrackPlugin;
 
 impl Plugin for TrackPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<TrackState>()
-            .add_systems(Startup, setup_materials)
+        app.init_resource::<PlanSettings>()
+            .add_systems(Startup, (setup_materials, init_track))
             .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet));
     }
 }
@@ -26,11 +28,11 @@ impl Plugin for TrackPlugin {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TrackSet;
 
-/// How far ahead of the cart live track must exist. Must comfortably exceed the fog's
-/// visibility range so the end never shows (SPEC R1).
-pub const AHEAD: f64 = 450.0;
 /// `keep_behind` (SPEC §16): track is dropped once this far behind the cart.
 pub const KEEP_BEHIND: f64 = 120.0;
+/// Segments whose meshes are built per fixed step once the run is going (the planner keeps
+/// ≥ 250 m ahead, so there is no hurry; building several in one frame would hitch).
+const SPAWN_PER_STEP: usize = 1;
 
 /// Greybox tube (SPEC §16): radius 3.5 m, floor 1.2 m below the rails.
 pub const TUBE_RADIUS: f64 = 3.5;
@@ -52,32 +54,48 @@ const TIE_HALF_WIDTH: f64 = 0.65;
 const TIE_HALF_LEN: f64 = 0.1;
 const TIE_THICKNESS: f64 = 0.08;
 
+/// Planner constants, editable on the F2 panel; a change applies at the next restart (changing
+/// them mid-run would change the mine under the cart).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct PlanSettings(pub PlanParams);
+
 #[derive(Resource)]
 pub struct TrackState {
     pub track: Track,
-    pub source: RepeatingSource,
+    pub planner: Planner,
     spawned: HashMap<SegmentId, Entity>,
-}
-
-impl Default for TrackState {
-    fn default() -> Self {
-        Self {
-            track: Track::new(),
-            source: RepeatingSource::r2_demo(),
-            spawned: HashMap::new(),
-        }
-    }
+    /// Planned segments whose meshes are not built yet.
+    pending: VecDeque<SegmentId>,
 }
 
 impl TrackState {
-    /// Despawn every segment and start the demo loop over (restart after DERAILED).
-    pub fn reset(&mut self, commands: &mut Commands) {
+    pub fn new(seed: u64, params: PlanParams) -> Self {
+        Self {
+            track: Track::new(),
+            planner: Planner::new(seed, params),
+            spawned: HashMap::new(),
+            pending: VecDeque::new(),
+        }
+    }
+
+    /// Despawn every segment and start the same seed over (restart after DERAILED).
+    pub fn reset(&mut self, commands: &mut Commands, seed: u64, params: PlanParams) {
         for (_, e) in self.spawned.drain() {
             commands.entity(e).despawn();
         }
+        self.pending.clear();
         self.track = Track::new();
-        self.source = RepeatingSource::r2_demo();
+        self.planner = Planner::new(seed, params);
     }
+
+    /// Planner metadata for the segment under `s`.
+    pub fn info_at(&self, s: f64) -> Option<&SegmentInfo> {
+        self.track.segment_at(s).map(|seg| &seg.info)
+    }
+}
+
+fn init_track(mut commands: Commands, seed: Res<RunSeed>, settings: Res<PlanSettings>) {
+    commands.insert_resource(TrackState::new(seed.0, settings.0));
 }
 
 #[derive(Resource)]
@@ -107,7 +125,8 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
     });
 }
 
-/// Extend ahead of the cart, drop behind it, and keep the spawned meshes in sync.
+/// Run the planner's segment-entry rule, drop behind the cart, and keep the spawned meshes in
+/// sync (at most one new segment mesh per step once the run is going).
 fn maintain_track(
     mut state: ResMut<TrackState>,
     cart: Res<CartSim>,
@@ -119,19 +138,37 @@ fn maintain_track(
     let s_cart = cart.cur.s;
     let TrackState {
         track,
-        source,
+        planner,
         spawned,
+        pending,
     } = &mut *state;
-    let added = source.extend_to(track, s_cart + AHEAD);
-    for id in added {
-        let seg = track.segments().find(|s| s.id == id).expect("just added");
+    let t0 = std::time::Instant::now();
+    let added = planner.maintain(track, s_cart);
+    if !added.is_empty() {
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if ms > 5.0 {
+            warn!("planner took {ms:.1} ms for {} segment(s)", added.len());
+        }
+        pending.extend(added);
+    }
+    let budget = if spawned.is_empty() {
+        pending.len()
+    } else {
+        SPAWN_PER_STEP
+    };
+    for _ in 0..budget {
+        let Some(id) = pending.pop_front() else { break };
+        let Some(seg) = track.segment_by_id(id) else {
+            continue;
+        };
         let t0 = std::time::Instant::now();
         let entity = spawn_segment(seg, &offset, &mats, &mut meshes, &mut commands);
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         if ms > 10.0 {
             warn!(
-                "segment {} ({:.0} m) took {ms:.1} ms to build",
-                id.0,
+                "segment {} ({}, {:.0} m) took {ms:.1} ms to build",
+                seg.info.index,
+                seg.piece.name(),
                 seg.len()
             );
         }
@@ -141,6 +178,7 @@ fn maintain_track(
         if let Some(e) = spawned.remove(&id) {
             commands.entity(e).despawn();
         }
+        pending.retain(|p| *p != id);
     }
 }
 
@@ -157,7 +195,7 @@ fn spawn_segment(
     let (lamp_mesh, lamp_lights) = build_lamps(seg, offset);
     let lamps = meshes.add(lamp_mesh);
     let mut root = commands.spawn((
-        Name::new(format!("Segment {}", seg.id.0)),
+        Name::new(format!("Segment {} {}", seg.info.index, seg.piece.name())),
         TrackSegment(seg.id),
         Transform::IDENTITY,
         Visibility::default(),

@@ -1,5 +1,7 @@
-//! Debug gizmos (SPEC §14, R2), toggled with **F3**: track frame axes, the specific-force vector,
-//! the centre of mass, the pivot rail, the `φ` arc and the `M_unbalanced` bar.
+//! Debug gizmos (SPEC §14), toggled with **F3**: track frame axes, the specific-force vector,
+//! the centre of mass, the pivot rail, the `φ` arc and the `M_unbalanced` bar (R2); the
+//! planner's survivable speed window and predicted band at every turning piece ahead, the
+//! predicted lift-off / landing of airtime pieces, and the flight velocity (R3).
 
 use bevy::color::palettes::css;
 use bevy::prelude::*;
@@ -60,6 +62,63 @@ fn draw_gizmos(
     let rep = &sim.report;
     let st = &sim.cur;
     let b = sim.params.b as f32;
+
+    // Planner (R3 checklist): at every turning piece ahead a speed ruler 2.2 m above the rails
+    // at the piece start: white 0–45 m/s baseline, green = survivable window at the piece's
+    // tightest point, yellow = predicted band there, tick = the cart's speed now (red when
+    // outside the window). A magenta dot marks the tightest point itself. Airtime pieces show
+    // the predicted lift-off (orange) and landing (green) points.
+    const RULER_SCALE: f32 = 0.06;
+    let v_now = st.v as f32;
+    for seg in track.track.segments() {
+        if seg.s_start() < pose.s - 30.0 || seg.s_start() > pose.s + 250.0 {
+            continue;
+        }
+        let info = &seg.info;
+        if let Some((lo, hi)) = info.window {
+            let f0 = seg.samples[0].frame;
+            let r = f0.right.as_vec3();
+            let u = f0.up.as_vec3();
+            let o = offset.render(f0.pos) + u * 2.2;
+            gizmos.line(o, o + r * (45.0 * RULER_SCALE), css::WHITE.with_alpha(0.4));
+            gizmos.line(
+                o + r * (lo as f32 * RULER_SCALE) + u * 0.08,
+                o + r * (hi as f32 * RULER_SCALE) + u * 0.08,
+                css::LIME,
+            );
+            let band = info.window_band;
+            gizmos.line(
+                o + r * (band.lo as f32 * RULER_SCALE) - u * 0.08,
+                o + r * (band.hi as f32 * RULER_SCALE) - u * 0.08,
+                css::YELLOW,
+            );
+            let ft = seg.eval(info.window_s);
+            gizmos.sphere(
+                Isometry3d::from_translation(offset.render(ft.pos) + ft.up.as_vec3() * 2.2),
+                0.15,
+                css::MAGENTA,
+            );
+            let ok = v_now >= lo as f32 && v_now <= hi as f32;
+            let tick = o + r * (v_now * RULER_SCALE);
+            gizmos.line(
+                tick - u * 0.25,
+                tick + u * 0.25,
+                if ok { css::WHITE } else { css::RED },
+            );
+        }
+        if let Some((s_lift, s_land)) = info.flight {
+            for (s, color) in [(s_lift, css::ORANGE), (s_land, css::LIME)] {
+                let f = seg.eval(s);
+                let p = offset.render(f.pos) + f.up.as_vec3() * 0.3;
+                gizmos.sphere(Isometry3d::from_translation(p), 0.25, color);
+            }
+        }
+    }
+    if let (true, Some(air)) = (pose.airborne, st.air) {
+        let p = pose.body_pos;
+        gizmos.arrow(p, p + air.vel.as_vec3() * 0.15, css::DEEP_SKY_BLUE);
+        return;
+    }
 
     // Centre of mass (cross-section coordinates → world) and the specific force acting on it.
     let com = origin + right * rep.com.0 as f32 + up * rep.com.1 as f32;

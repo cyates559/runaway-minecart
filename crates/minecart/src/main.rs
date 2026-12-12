@@ -5,14 +5,15 @@ mod plugins;
 
 use bevy::prelude::*;
 
-/// `--seed <u64>` from the command line. Parsed and shown from R1, used by the planner from R3.
+/// `--seed <u64>` from the command line (random if absent). The planner's seed: the same seed
+/// gives the same mine (SPEC §12).
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct RunSeed(pub u64);
 
 /// Command-line options.
 ///
 /// ```text
-/// --seed <u64>          run seed (random if absent; unused by generation until R3)
+/// --seed <u64>          run seed (random if absent); the same seed gives the same track
 /// --shot-dir <dir>      where screenshots go (default: screenshots/)
 /// --shot-at <s,s,...>   take screenshots at these run times, seconds
 /// --exit-at <s>         quit at this run time, seconds

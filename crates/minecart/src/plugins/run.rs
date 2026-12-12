@@ -7,8 +7,9 @@ use leafwing_input_manager::prelude::*;
 use super::camera::ChaseCamera;
 use super::cart::CartSim;
 use super::input::{Action, InputTuning};
-use super::track::TrackState;
+use super::track::{PlanSettings, TrackState};
 use super::world::Paused;
+use crate::RunSeed;
 
 pub struct RunPlugin;
 
@@ -27,17 +28,22 @@ pub struct RunReset<'w, 's> {
     pub paused: ResMut<'w, Paused>,
     pub camera: Single<'w, 's, &'static mut ChaseCamera>,
     pub input_tuning: ResMut<'w, InputTuning>,
+    pub plan_settings: ResMut<'w, PlanSettings>,
+    pub seed: Res<'w, RunSeed>,
     pub commands: Commands<'w, 's>,
 }
 
 impl RunReset<'_, '_> {
+    /// Same seed, same mine (R4 adds "New seed"); planner settings from the panel apply here.
     pub fn restart(&mut self) {
         info!(
-            "restart: run time {:.1} s, s = {:.0} m",
-            self.sim.run_time, self.sim.cur.s
+            "restart: run time {:.1} s, s = {:.0} m, seed {}",
+            self.sim.run_time, self.sim.cur.s, self.seed.0
         );
         self.sim.reset();
-        self.track.reset(&mut self.commands);
+        let seed = self.seed.0;
+        let params = self.plan_settings.0;
+        self.track.reset(&mut self.commands, seed, params);
         self.paused.0 = false;
         self.camera.initialised = false;
     }

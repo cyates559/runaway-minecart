@@ -4,6 +4,7 @@
 //! This crate is **Bevy-free** and uses **f64** throughout (SPEC §6.4, §14, R1), so it can be
 //! unit-tested headlessly and the floating origin (R9) only has to touch the Bevy crate.
 
+pub mod rng;
 pub mod track;
 
 /// Sample spacing along the track, in metres (SPEC §5.1).

@@ -22,7 +22,7 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Steep banks:** tipping inward on an over-banked curve needs a bank of ~50°+ at low speed with the current `h/b`. Either accept that over-banked tips are rare and velodrome-like (fits the "weird infinity mine"), or lower `h`. Tuning, not spec.
 - **Cross-platform seed sharing:** `sin`/`cos`/`exp` in generation can differ in the last ulp across OSes and CPUs, which could flip a clearance decision and give a different mine for the same seed on Windows vs macOS. If sharing seeds across platforms matters, use a deterministic math crate (`libm`) in `minecart_gen`. Accept for v1.
 - **Chunk-hash determinism test (§14):** chunk contents depend on which segments existed when the chunk was meshed. The test should hash chunks in their final (fully remeshed) state, or mesh them after planning to a fixed distance.
-- **`lateral_tol` name:** §4.5 uses it for both the lateral miss and the "below the rails" miss on landing. Rename to `land_tol` or split it when R3 implements landing.
+- ~~**`lateral_tol` name:**~~ *(resolved by impl-r3: renamed `land_tol`, used for both.)*
 - **Tube frame under bank:** ~~should the greybox tube follow the banked frame or only yaw/pitch (level floor)?~~ *Decided by impl-r1: level frame (yaw/pitch only). See DECISIONS 2026-12-03 R1.*
 
 ## Parked by review-3 (2026-11-27)
@@ -40,7 +40,7 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Trap tell visibility past the fork in voxel rounds (R9+):** the §5.4 argument used the 3.5 m greybox tube. Once tunnels have per-biome radii, the fork could be carved wider ("one widening cave") so the pile itself is visible too. Cosmetic as long as the broken-track tell starts at the frog.
 - **Greybox LOS budget:** in a 3.5 m tube the sight line through a curve of radius `R` is about `4·√(R·3.5)` m (53 m at R = 50, 92 m at R = 150), so with `T_react = 3 s` at 20–25 m/s the planner can only place hazards after straights or gentle curves early in a run. Expected; R6 should check that hazards are not starved at `d ≈ 0`.
 - **Camera eye vs. cart for line of sight:** the fairness ray should start from roughly the chase camera's position (a few metres behind and above the cart), not the cart itself. impl-r6 picks; the camera position is a worse case so using it is the safe default.
-- **`v_min_plan` vs. the start:** the run starts at rest, so the speed floor applies from the first piece where `v_lo` has exceeded `v_min_plan`, not from `s = 0`. impl-r3 should make the planner's energy profile start at `v = 0` and skip the floor until then.
+- ~~**`v_min_plan` vs. the start:**~~ *(done by impl-r3: the floor arms once `v_lo` first exceeds it.)*
 
 ## Parked by review-5 (2026-11-27)
 
@@ -48,7 +48,7 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Fog in biome blends (§7.1):** during the 60 m blend the fog density is interpolated; the planner should use the denser of the two biomes' `vis_range` for tells planned inside the blend. impl-r11.
 - **Two-wheel balance is quick:** with the §16 values the roll inertia about the pivot is ≈ 0.87 m² and the inverted-pendulum time constant `√(I/(g·h))` ≈ 0.4 s, while the weight-shift spring (`k_w` 40, `c_w` 9) lags ≈ 0.16 s. Humans balance ~0.4 s pendulums with visual feedback, but on a stick through a lagging spring it may be twitchy. R2 knobs in order: raise `r_g` (slower pendulum), raise `c_roll`, raise `k_w` (faster weight shift), then `k_assist`. Already covered by the §16 fallback note; the numbers are here so R2 doesn't rederive them.
 - **R2 tuning panel scope:** "every constant in §16" means every constant that exists in the code by R2; planner constants arrive with R3+.
-- **`v_brk` and the start:** like `v_min_plan`, the curve-survivability window only matters once the plan's speed is above walking pace; impl-r3 should apply the same "after `v_lo` first exceeds `v_min_plan`" rule to both.
+- ~~**`v_brk` and the start:**~~ *(impl-r3: checked from the first piece; at a standing start the tilt is near zero so no arming rule was needed.)*
 - **Clearance hash memory estimate (§5.3):** 100 km at `Δs` 0.25 m is 400 k samples, ~13 MB at 32 B each. "A few MB" is slightly optimistic but the conclusion (no pruning) holds.
 
 ## Parked by impl-r1 (2026-12-03)
@@ -62,5 +62,17 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - ~~**Kinematic mode is more forgiving in curves than the physical cart**~~ *(resolved 2026-12-04: Kinematic is the easy mode, so the ≈ 10° extra margin is a feature. The planner plans against Physical.)*
 - **Xbox 360 pad mapping on macOS (2026-12-04/05):** the user's 360 pad fired Pause on D-pad up, nothing on Start, and no brake. Cause (from the pane log): `gilrs: No mapping found for UUID 03000000-5e04-0000-8e02-000014010000`, so gilrs used a fallback mapping (Start → LeftTrigger2, D-pad up → Start, right trigger dropped as an unknown axis). Fix: `cargo run --example padmap` (mapping wizard) → `assets/gamepad_mappings.txt` → `SDL_GAMECONTROLLERCONFIG` at startup. *2026-12-11: the user ran the wizard twice; impl-r2 merged the runs (left stick click b6 and D-pad left b13 came from the SDL database layout, which the rest matched exactly) into `assets/gamepad_mappings.txt`. Verified on the user's machine: no gilrs warning, pad named, brake 0 at rest. The user confirmed Start / LT (brake moved to the left trigger) / A in game on 2026-12-11.* Follow-ups: R17 must ship the mappings file beside the executable; a stick that reads inverted cannot be fixed by a gilrs mapping (would need a sign flip in `input.rs`).
 - **Roll feel pass at R8:** the user said both player modes "might need a bit of tuning to be perfect". Deferred on purpose until generated track exists; the knobs and their order are in `notes/rounds/R2.md`. Whoever runs R8 should budget a play-test round for it and ask for `Copy tuning` snapshots.
-- **Over-banked curves punish braking** (a slow cart on a 60° bank falls inward). The demo curve leaves room down to ≈ 5 m/s; R3's curve-survivability window (§5.3) handles the generated ones, but it only bounds the un-braked speeds. Consider a lower bound on the braked speed for steeply banked pieces, or cap bank at what is survivable at `v_stall`.
+- ~~**Over-banked curves punish braking**~~ *(impl-r3: generated banks are capped at `bank_max` 40°, see DECISIONS 2026-12-11; the 60° demo curve stays in the R2 loop only.)*
 - **Landing bounce** (`e_land` 0.1) produces a second, tiny clatter on hard landings. Camera shake ignores it; once SFX exist (R15) the second impact should probably be dropped below a threshold.
+
+## Parked by impl-r3 (2026-12-11)
+
+- **Clearance 8 m vs the spec's 6 m:** 8 m is only there because the greybox tube is 3.5 m in radius. When R8/R9 give tunnels per-biome radii, decide whether `clearance` goes back to 6 m or becomes `2·tunnel_radius + margin` per biome. Helices at 8 m per turn look like stacked tubes; the voxel world may want more.
+- **Airborne orientation:** the body keeps its lift-off pitch rate (nose-down over a crest). On a long flight it can land visibly nose-down and then snap to the track frame. If it reads wrong, blend the pitch toward the velocity direction, or damp the pitch rate; both are visual only.
+- **Kinematic lean in the air** follows the lean directly (30° at full lean within ~0.3 s), so an easy-mode player who holds a full lean over a crest lands past `φ_land` and crashes. Physical mode needs ~1 s of full lean for the same. It is "physics decides", but the easy mode may want a lower in-air target. R4 (real crash) is the round to judge it.
+- **Drops rarely produce airtime** at generated speeds (a 15–20° ramp lifts off above ≈ 20–23 m/s), so crests carry most of the "visible airtime" test. If the user wants more airtime, raise the Crest weight or steepen Drop ramps; both are planner ranges.
+- **Line of sight model:** the planner's ray only checks the tube wall around the track axis (the floor, lamps and the cart itself are ignored) and only for bends that need braking. R6 will reuse it for hazard tells and may want the eye to follow the camera's actual height/arm.
+- **`v_max_plan` 32 m/s and `pitch_base` −3° → −7°** set the long-run speed (≈ 17–25 m/s past 2 km). Both are on the panel (apply on restart). The user's play-test decides whether the late game is too fast or too tame.
+- **Helix frequency and length:** 5 % weight, 1–2.25 turns at R 18–45, 7–11° of pitch gives 200–450 m helices; two can appear within a kilometre. Lower the weight or the turn count if they feel repetitive.
+- **Planner constants are not in the golden-run guard for the sim:** the seed-1 golden run changes whenever the planner changes (expected; R5 will update it deliberately). The R2 demo-loop golden run is the pure feel guard.
+- **Restart keeps the seed**; "New seed" arrives with R4's score card. Until then a new seed means relaunching with `--seed`.

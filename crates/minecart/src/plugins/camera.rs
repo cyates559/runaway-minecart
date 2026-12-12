@@ -41,6 +41,9 @@ pub const ROLL_FOLLOW: f32 = 0.3;
 const ROLL_RATE: f32 = 6.0;
 /// Shake: metres of amplitude per rad/s of landing impact, its cap, and the decay rate.
 const SHAKE_PER_OMEGA: f32 = 0.035;
+/// Shake per m/s of normal impact when a flight ends (SPEC §4.5 "the impact is reported to
+/// SFX and camera").
+const SHAKE_PER_IMPACT: f32 = 0.03;
 const SHAKE_MAX: f32 = 0.22;
 const SHAKE_DECAY: f32 = 7.0;
 const SHAKE_HZ: f32 = 23.0;
@@ -106,6 +109,9 @@ fn follow_cart(
     let v = sim.cur.v.abs();
     for omega in sim.pending_landings.drain(..) {
         cam.shake_amp = (cam.shake_amp + SHAKE_PER_OMEGA * omega as f32).min(SHAKE_MAX);
+    }
+    for impact in sim.pending_impacts.drain(..) {
+        cam.shake_amp = (cam.shake_amp + SHAKE_PER_IMPACT * impact as f32).min(SHAKE_MAX);
     }
     let (phi, _) = sim.visual_roll(fixed.overstep_fraction_f64());
 

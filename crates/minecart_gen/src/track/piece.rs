@@ -2,8 +2,9 @@
 //! pitch rate (both rad/m) and bank angle (rad). Every rate eases to zero at both ends, so any two
 //! pieces chain with continuous curvature.
 //!
-//! R1 shipped Straight, Arc and Drop. R2 adds S-bend, Banked sweeper and Adverse-bank curve; R3 adds
-//! Helix and Crest.
+//! R1 shipped Straight, Arc and Drop. R2 added S-bend, Banked sweeper and Adverse-bank curve. R3
+//! adds Helix and Crest (the §5.2 catalog) plus Grade, a straight that changes the base pitch so
+//! the planner can steer the global descent bias (§5.3).
 
 use super::profile::{Profile, Trapezoid};
 
@@ -59,6 +60,31 @@ pub enum Piece {
         angle: f64,
         bank_out: f64,
     },
+    /// Descending spiral (SPEC §5.2): a constant-radius arc through `angle` (several turns,
+    /// positive = left) that pitches down by an extra `pitch_delta` (negative = steeper) over
+    /// `ramp_len` at the start, holds, and pitches back over `ramp_len` at the end, banked into
+    /// the turn by `bank`. The planner checks the helix rule (`2πR·tan(pitch) ≥ clearance`)
+    /// against the resulting absolute pitch.
+    Helix {
+        radius: f64,
+        angle: f64,
+        pitch_delta: f64,
+        bank: f64,
+        ramp_len: f64,
+    },
+    /// Airtime bait (SPEC §5.2, §7.2): pitch up by `angle` over `up_len`, pitch down by
+    /// `2·angle` over the short `over_len` (the convex apex where `f_u ≥ 0` at speed), pitch
+    /// back up by `angle` over `up_len`, then run out straight for `runout_len` (the landing
+    /// zone). Net pitch change is zero. Straight and unbanked throughout.
+    Crest {
+        angle: f64,
+        up_len: f64,
+        over_len: f64,
+        runout_len: f64,
+    },
+    /// A straight that changes the pitch by `pitch_delta` (eased) over `len`. The planner uses
+    /// it to steer the base descent toward `pitch_base(d)` (SPEC §5.3 "Global descent bias").
+    Grade { len: f64, pitch_delta: f64 },
 }
 
 /// The three profiles of a piece, all of the same length.
@@ -139,6 +165,105 @@ impl Piece {
                     bank: Profile::constant(len, 0.0),
                 }
             }
+            Piece::Helix {
+                radius,
+                angle,
+                pitch_delta,
+                bank,
+                ramp_len,
+            } => {
+                assert!(radius > 0.0 && angle != 0.0 && ramp_len > 0.0);
+                let ease = EASE_LEN.min(radius * angle.abs() / 2.0);
+                let len = radius * angle.abs() + ease;
+                let kappa = angle.signum() / radius;
+                let ramp = ramp_len.min(len / 2.0);
+                let pease = EASE_LEN.min(ramp / 2.0);
+                let rate = Trapezoid::peak_for_total(ramp, pease, pitch_delta);
+                let mut pitch = vec![Trapezoid::new(ramp, rate, pease)];
+                let hold = len - 2.0 * ramp;
+                if hold > 1e-9 {
+                    pitch.push(Trapezoid::flat(hold, 0.0));
+                }
+                pitch.push(Trapezoid::new(ramp, -rate, pease));
+                let bank_geom = -angle.signum() * bank;
+                let bank_ease = (2.0 * EASE_LEN).min(len / 2.0);
+                PieceProfiles {
+                    yaw_rate: Profile::new(vec![Trapezoid::new(len, kappa, ease)]),
+                    pitch_rate: Profile::new(pitch),
+                    bank: Profile::new(vec![Trapezoid::new(len, bank_geom, bank_ease)]),
+                }
+            }
+            Piece::Crest {
+                angle,
+                up_len,
+                over_len,
+                runout_len,
+            } => {
+                assert!(angle > 0.0 && up_len > 0.0 && over_len > 0.0 && runout_len >= 0.0);
+                let ease_up = EASE_LEN.min(up_len / 2.0);
+                let ease_over = CREST_APEX_EASE.min(over_len / 2.0);
+                let rate_up = Trapezoid::peak_for_total(up_len, ease_up, angle);
+                let rate_over = Trapezoid::peak_for_total(over_len, ease_over, -2.0 * angle);
+                let mut pitch = vec![
+                    Trapezoid::new(up_len, rate_up, ease_up),
+                    Trapezoid::new(over_len, rate_over, ease_over),
+                    Trapezoid::new(up_len, rate_up, ease_up),
+                ];
+                if runout_len > 1e-9 {
+                    pitch.push(Trapezoid::flat(runout_len, 0.0));
+                }
+                let len = 2.0 * up_len + over_len + runout_len;
+                PieceProfiles {
+                    yaw_rate: Profile::constant(len, 0.0),
+                    pitch_rate: Profile::new(pitch),
+                    bank: Profile::constant(len, 0.0),
+                }
+            }
+            Piece::Grade { len, pitch_delta } => {
+                assert!(len > 0.0);
+                let ease = EASE_LEN.min(len / 2.0);
+                let rate = Trapezoid::peak_for_total(len, ease, pitch_delta);
+                PieceProfiles {
+                    yaw_rate: Profile::constant(len, 0.0),
+                    pitch_rate: Profile::new(vec![Trapezoid::new(len, rate, ease)]),
+                    bank: Profile::constant(len, 0.0),
+                }
+            }
+        }
+    }
+
+    /// Does the piece turn (non-zero yaw rate somewhere)? Turning pieces must never lift off
+    /// (SPEC §5.3 "Airborne only on straights").
+    pub fn turns(&self) -> bool {
+        matches!(
+            self,
+            Piece::Arc { .. }
+                | Piece::SBend { .. }
+                | Piece::BankedSweeper { .. }
+                | Piece::AdverseBank { .. }
+                | Piece::Helix { .. }
+        )
+    }
+
+    /// Pieces that are allowed to produce airtime (SPEC §5.3): Crest and a descending Drop.
+    /// Everything else must keep the cart pressed onto the rails at `v_hi`.
+    pub fn is_airtime(&self) -> bool {
+        match self {
+            Piece::Crest { .. } => true,
+            Piece::Drop { drop_angle, .. } => *drop_angle > 0.0,
+            _ => false,
+        }
+    }
+
+    /// Steady curve radius for turning pieces (`None` for straights).
+    pub fn radius(&self) -> Option<f64> {
+        match self {
+            Piece::Arc { radius, .. }
+            | Piece::SBend { radius, .. }
+            | Piece::BankedSweeper { radius, .. }
+            | Piece::AdverseBank { radius, .. }
+            | Piece::Helix { radius, .. } => Some(*radius),
+            _ => None,
         }
     }
 
@@ -157,9 +282,16 @@ impl Piece {
             Piece::SBend { .. } => "S-bend",
             Piece::BankedSweeper { .. } => "Banked sweeper",
             Piece::AdverseBank { .. } => "Adverse bank",
+            Piece::Helix { .. } => "Helix",
+            Piece::Crest { .. } => "Crest",
+            Piece::Grade { pitch_delta, .. } if *pitch_delta < 0.0 => "Grade (steeper)",
+            Piece::Grade { .. } => "Grade (shallower)",
         }
     }
 }
+
+/// Easing at each end of a crest's apex ramp, metres: short, so the apex is a real hump.
+pub const CREST_APEX_EASE: f64 = 3.0;
 
 /// Constant-radius arc with eased entry/exit, banked by `bank_in` into the turn over `bank_ease`
 /// metres at each end. The piece is `radius * |angle| + EASE_LEN` long so that the steady part
@@ -264,8 +396,111 @@ mod tests {
     }
 
     #[test]
+    fn helix_pitches_down_and_back_and_turns_by_its_angle() {
+        let p = Piece::Helix {
+            radius: 20.0,
+            angle: 2.0 * std::f64::consts::PI,
+            pitch_delta: -0.1,
+            bank: 0.3,
+            ramp_len: 15.0,
+        }
+        .profiles();
+        assert!((p.yaw_rate.total() - 2.0 * std::f64::consts::PI).abs() < 1e-12);
+        assert!(
+            (p.pitch_rate.integral(15.0) + 0.1).abs() < 1e-12,
+            "steeper by 0.1"
+        );
+        assert!((p.pitch_rate.integral(p.len() / 2.0) + 0.1).abs() < 1e-12);
+        assert!(p.pitch_rate.total().abs() < 1e-12, "pitch restored");
+        // Left turn banked into the turn: right rail higher = negative geometric bank.
+        assert!((p.bank.value(p.len() / 2.0) + 0.3).abs() < 1e-12);
+    }
+
+    #[test]
+    fn crest_is_a_hump_with_net_zero_pitch() {
+        let angle = 0.2;
+        let p = Piece::Crest {
+            angle,
+            up_len: 25.0,
+            over_len: 10.0,
+            runout_len: 30.0,
+        }
+        .profiles();
+        assert!((p.pitch_rate.integral(25.0) - angle).abs() < 1e-12, "up");
+        assert!(
+            (p.pitch_rate.integral(35.0) + angle).abs() < 1e-12,
+            "over the top"
+        );
+        assert!(p.pitch_rate.integral(60.0).abs() < 1e-12, "pulled out");
+        assert!(p.pitch_rate.total().abs() < 1e-12);
+        assert_eq!(p.pitch_rate.value(70.0), 0.0, "run-out is straight");
+        // The apex pitch rate (the convex curvature that lifts the cart) is 2·angle over the
+        // over_len minus its ease.
+        let apex = p.pitch_rate.value(30.0);
+        assert!((apex + 2.0 * angle / (10.0 - CREST_APEX_EASE)).abs() < 1e-12);
+        assert!(p.yaw_rate.total() == 0.0 && p.bank.total() == 0.0);
+        assert!(Piece::Crest {
+            angle,
+            up_len: 25.0,
+            over_len: 10.0,
+            runout_len: 30.0
+        }
+        .is_airtime());
+    }
+
+    #[test]
+    fn grade_changes_the_pitch_by_its_delta() {
+        let p = Piece::Grade {
+            len: 40.0,
+            pitch_delta: -0.05,
+        }
+        .profiles();
+        assert!((p.pitch_rate.total() + 0.05).abs() < 1e-12);
+        assert_eq!(p.len(), 40.0);
+        assert!(!Piece::Grade {
+            len: 40.0,
+            pitch_delta: -0.05
+        }
+        .turns());
+        assert!(Piece::Helix {
+            radius: 20.0,
+            angle: 6.0,
+            pitch_delta: -0.1,
+            bank: 0.2,
+            ramp_len: 15.0
+        }
+        .turns());
+        assert!(
+            !Piece::Drop {
+                drop_angle: -0.1,
+                ramp_len: 15.0,
+                hold_len: 20.0
+            }
+            .is_airtime(),
+            "a climb is not an airtime piece"
+        );
+    }
+
+    #[test]
     fn all_profiles_share_a_length() {
         for piece in [
+            Piece::Helix {
+                radius: 25.0,
+                angle: -7.0,
+                pitch_delta: -0.12,
+                bank: 0.25,
+                ramp_len: 15.0,
+            },
+            Piece::Crest {
+                angle: 0.15,
+                up_len: 20.0,
+                over_len: 8.0,
+                runout_len: 25.0,
+            },
+            Piece::Grade {
+                len: 35.0,
+                pitch_delta: 0.03,
+            },
             Piece::SBend {
                 radius: 50.0,
                 angle: 0.6,

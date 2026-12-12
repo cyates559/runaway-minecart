@@ -1,0 +1,180 @@
+//! Print the planner's output for a seed without opening a window:
+//!
+//! ```text
+//! cargo run -p minecart_gen --example plan -- --seed 1 --dist 3000
+//! cargo run -p minecart_gen --example plan -- --seeds 50        # rejection statistics only
+//! ```
+
+use minecart_gen::track::{Piece, PlanParams, Planner, Reject, Track};
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut seed = 1u64;
+    let mut dist = 3000.0;
+    let mut seeds = 0u64;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--seed" => {
+                seed = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(seed);
+                i += 1;
+            }
+            "--dist" => {
+                dist = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(dist);
+                i += 1;
+            }
+            "--seeds" => {
+                seeds = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(20);
+                i += 1;
+            }
+            other => eprintln!("unknown argument {other}"),
+        }
+        i += 1;
+    }
+    let params = PlanParams::default();
+    if seeds > 0 {
+        let mut total = minecart_gen::track::PlanStats::default();
+        let mut kinds = std::collections::BTreeMap::new();
+        for s in 1..=seeds {
+            let mut planner = Planner::new(s, params);
+            let mut track = Track::new();
+            planner.plan_to(&mut track, dist);
+            for seg in track.segments() {
+                *kinds.entry(seg.piece.name()).or_insert(0u64) += 1;
+            }
+            let st = &planner.stats;
+            total.segments += st.segments;
+            total.candidates += st.candidates;
+            total.fallbacks += st.fallbacks;
+            total.forced += st.forced;
+            for (a, b) in total.rejections.iter_mut().zip(st.rejections) {
+                *a += b;
+            }
+        }
+        println!("{seeds} seeds to {dist:.0} m: {} segments from {} candidates ({:.2} per segment), {} fallbacks, {} forced",
+            total.segments, total.candidates, total.candidates as f64 / total.segments as f64, total.fallbacks, total.forced);
+        for (r, n) in Reject::ALL.iter().zip(total.rejections) {
+            println!("  rejected for {:<36} {n}", r.name());
+        }
+        println!("pieces: {kinds:?}");
+        return;
+    }
+    let mut planner = Planner::new(seed, params);
+    let mut track = Track::new();
+    planner.plan_to(&mut track, dist);
+    println!(
+        "seed {seed}, planned to {dist:.0} m, clearance {} m, horizon ≥ {} m",
+        params.clearance, params.horizon_min
+    );
+    println!(
+        "{:>3} {:>7} {:>6} {:<22} {:>5} {:>6} {:>11} {:>16} detail",
+        "#", "s", "len", "piece", "d", "fric", "v_lo/v_hi", "window"
+    );
+    for seg in track.segments() {
+        let info = &seg.info;
+        let window = info
+            .window
+            .map(|(a, b)| format!("{a:4.1}-{b:4.1}@{:.0}", info.window_s))
+            .unwrap_or_else(|| "-".into());
+        let flight = info
+            .flight
+            .map(|(a, b)| format!(" flight {:.0}→{:.0} m", a, b))
+            .unwrap_or_default();
+        println!(
+            "{:>3} {:>7.0} {:>6.0} {:<22} {:>5.2} {:>6.2} {:>5.1}/{:<5.1} {:>16} {}{flight}{}",
+            info.index,
+            seg.s_start(),
+            seg.len(),
+            seg.piece.name(),
+            info.d,
+            info.friction_scale,
+            info.band_end.lo,
+            info.band_end.hi,
+            window,
+            describe(&seg.piece),
+            if info.forced { " FORCED" } else { "" }
+        );
+    }
+    let st = &planner.stats;
+    println!(
+        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} clearance samples",
+        st.segments,
+        st.candidates,
+        st.fallbacks,
+        st.forced,
+        planner.clearance_samples()
+    );
+    for (r, n) in Reject::ALL.iter().zip(st.rejections) {
+        if n > 0 {
+            println!("  rejected for {:<36} {n}", r.name());
+        }
+    }
+    let end = track.eval(dist).map(|f| f.pos.y).unwrap_or(0.0);
+    println!("descended {:.0} m over {dist:.0} m", -end);
+}
+
+fn describe(piece: &Piece) -> String {
+    let deg = f64::to_degrees;
+    match *piece {
+        Piece::Straight { len } => format!("{len:.0} m"),
+        Piece::Arc {
+            radius,
+            angle,
+            bank_in,
+        } => format!(
+            "R {radius:.0}, {:+.0}°, bank {:.0}°",
+            deg(angle),
+            deg(bank_in)
+        ),
+        Piece::Drop {
+            drop_angle,
+            ramp_len,
+            hold_len,
+        } => format!(
+            "{:.0}°, ramp {ramp_len:.0}, hold {hold_len:.0}",
+            deg(drop_angle)
+        ),
+        Piece::SBend {
+            radius,
+            angle,
+            straight_len,
+        } => format!("R {radius:.0}, {:+.0}°, mid {straight_len:.0}", deg(angle)),
+        Piece::BankedSweeper {
+            radius,
+            angle,
+            bank,
+            ..
+        } => format!("R {radius:.0}, {:+.0}°, bank {:.0}°", deg(angle), deg(bank)),
+        Piece::AdverseBank {
+            radius,
+            angle,
+            bank_out,
+        } => format!(
+            "R {radius:.0}, {:+.0}°, adverse {:.0}°",
+            deg(angle),
+            deg(bank_out)
+        ),
+        Piece::Helix {
+            radius,
+            angle,
+            pitch_delta,
+            bank,
+            ..
+        } => format!(
+            "R {radius:.0}, {:+.2} turns, pitch {:+.1}°, bank {:.0}°",
+            angle / std::f64::consts::TAU,
+            deg(pitch_delta),
+            deg(bank)
+        ),
+        Piece::Crest {
+            angle,
+            up_len,
+            over_len,
+            runout_len,
+        } => format!(
+            "{:.0}°, up {up_len:.0}, over {over_len:.0}, runout {runout_len:.0}",
+            deg(angle)
+        ),
+        Piece::Grade { len, pitch_delta } => format!("{len:.0} m, {:+.1}°", deg(pitch_delta)),
+    }
+}

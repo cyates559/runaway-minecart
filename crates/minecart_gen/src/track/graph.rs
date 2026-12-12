@@ -1,7 +1,7 @@
 //! Track graph types (SPEC §5.1) and the `Track`: the chain of live segments the cart rides.
 //!
-//! R1 only needs a linear chain (every node is `Continue`), but the segment and node types carry
-//! the ids the planner (R3) and switches (R5) will build on.
+//! R1–R3 only need a linear chain (every node is `Continue`), but the segment and node types
+//! carry the ids switches (R5) will build on.
 
 use std::collections::VecDeque;
 
@@ -9,6 +9,38 @@ use glam::DVec3;
 
 use super::piece::Piece;
 use super::turtle::{Frame, Sample};
+
+/// Predicted speed band at a point of the plan (SPEC §5.3): `lo` is an un-braked cart on four
+/// wheels with no lean, `hi` a cart on two wheels with zero scrub.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Band {
+    pub lo: f64,
+    pub hi: f64,
+}
+
+/// What the planner knows about a segment (SPEC §5.3), for the HUD, the gizmos and the tests.
+/// Default (all zero / `None`) for hand-built tracks.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct SegmentInfo {
+    /// Running index along the path from the run start (0 = first segment).
+    pub index: u64,
+    /// Difficulty `d(dist)` at the segment start.
+    pub d: f64,
+    /// `friction_scale(d)` the sim applies on this segment.
+    pub friction_scale: f64,
+    pub band_start: Band,
+    pub band_end: Band,
+    /// Survivable speed window `[v_min, v_max]` at the tightest point of a turning piece
+    /// (the sample with the largest curvature, at arc length `window_s`, where the predicted
+    /// band is `window_band`).
+    pub window: Option<(f64, f64)>,
+    pub window_s: f64,
+    pub window_band: Band,
+    /// Predicted lift-off and landing arc lengths at `v_hi` on an airtime piece.
+    pub flight: Option<(f64, f64)>,
+    /// True when the planner had to fall back to an unchecked piece (should never happen).
+    pub forced: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SegmentId(pub u64);
@@ -43,9 +75,30 @@ pub struct Segment {
     pub samples: Vec<Sample>,
     pub start_node: Node,
     pub end_node: Node,
+    pub info: SegmentInfo,
 }
 
 impl Segment {
+    /// A hash of the geometry (piece and quantised sample positions), for the determinism tests
+    /// (SPEC §14) and the golden seed list.
+    pub fn geometry_hash(&self) -> u64 {
+        let mut h = crate::rng::fnv1a(self.piece.name());
+        let mut mix = |x: f64| {
+            let q = (x * 1e5).round() as i64;
+            h = crate::rng::mix64(h ^ q as u64);
+        };
+        for smp in &self.samples {
+            mix(smp.s);
+            mix(smp.frame.pos.x);
+            mix(smp.frame.pos.y);
+            mix(smp.frame.pos.z);
+            mix(smp.frame.up.x);
+            mix(smp.frame.up.y);
+            mix(smp.frame.up.z);
+        }
+        h
+    }
+
     pub fn s_start(&self) -> f64 {
         self.samples[0].s
     }
@@ -65,28 +118,37 @@ impl Segment {
     /// Frame at global arc length `s` (clamped to the segment). Hermite position, slerp rotation,
     /// linear curvature between the two bracketing samples.
     pub fn eval(&self, s: f64) -> Frame {
-        let n = self.samples.len();
-        if n == 1 {
-            return self.samples[0].frame;
-        }
-        let local = (s - self.s_start()).clamp(0.0, self.len());
-        let mut i = (local / crate::SAMPLE_SPACING).floor() as usize;
-        i = i.min(n - 2);
-        // The last interval may be shorter than SAMPLE_SPACING; the index math above can only
-        // land one too high in that case, which the min() fixes.
-        while i > 0 && self.samples[i].s > s {
-            i -= 1;
-        }
-        let a = &self.samples[i];
-        let b = &self.samples[i + 1];
-        let ds = b.s - a.s;
-        let t = if ds > 0.0 {
-            ((s - a.s) / ds).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        interpolate(&a.frame, &b.frame, ds, t)
+        eval_samples(&self.samples, s)
     }
+}
+
+/// Frame at arc length `s` on a run of samples spaced [`crate::SAMPLE_SPACING`] apart (except a
+/// possibly shorter last interval), clamped to the run. Hermite position, slerp rotation, linear
+/// curvature between the two bracketing samples.
+pub fn eval_samples(samples: &[Sample], s: f64) -> Frame {
+    let n = samples.len();
+    if n == 1 {
+        return samples[0].frame;
+    }
+    let s0 = samples[0].s;
+    let len = samples[n - 1].s - s0;
+    let local = (s - s0).clamp(0.0, len);
+    let mut i = (local / crate::SAMPLE_SPACING).floor() as usize;
+    i = i.min(n - 2);
+    // The last interval may be shorter than SAMPLE_SPACING; the index math above can only
+    // land one too high in that case, which the min() fixes.
+    while i > 0 && samples[i].s > s {
+        i -= 1;
+    }
+    let a = &samples[i];
+    let b = &samples[i + 1];
+    let ds = b.s - a.s;
+    let t = if ds > 0.0 {
+        ((s - a.s) / ds).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    interpolate(&a.frame, &b.frame, ds, t)
 }
 
 /// Cubic Hermite position (tangents are unit, scaled by the interval length) and slerp frame.
@@ -157,6 +219,14 @@ impl Track {
         removed
     }
 
+    pub fn segment_by_id(&self, id: SegmentId) -> Option<&Segment> {
+        self.segments.iter().find(|s| s.id == id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.segments.len()
+    }
+
     pub fn segment_at(&self, s: f64) -> Option<&Segment> {
         // Segments are in increasing s order; a binary search on s_start finds the candidate.
         let idx = self.segments.partition_point(|seg| seg.s_start() <= s);
@@ -194,6 +264,7 @@ mod tests {
                 samples,
                 start_node: node(i as u64),
                 end_node: node(i as u64 + 1),
+                info: SegmentInfo::default(),
             });
             state = end;
         }

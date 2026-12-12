@@ -26,17 +26,23 @@ A **four-wheel bot** leans so the effective-gravity line stays between the rails
 
 The same bots are also available in the app (`--bot`) for soak tests without a human.
 
-## 3. Property tests over seeds (R3 on)
+## 3. Property tests over seeds (in place since R3)
 
-For thousands of seeds the planner's invariants are asserted on every planned segment: curvature never jumps, the clearance hash holds, `v_lo` never falls below `v_min_plan`, every turning piece has a survivable speed window, nothing airborne is on a curve, same seed gives identical segment hashes across fixed-step phases (SPEC §14). They fuzz the planner for free and should run in CI.
+`planned_tracks_satisfy_every_invariant` (gen) plans 4 km for 40 seeds (`MINECART_SEEDS=N` for more) and asserts on every segment: `R_min`, the helix rule, airtime pieces straight with the flight landing inside them, every other piece pressed on at `v_hi` (`lift_margin`), the speed floor and ceiling, curve survivability at `v_lo`, curvature continuity, bank zero at joins, the clearance invariant beyond `clearance_path_skip`, descent, and zero forced pieces. `planned_track_is_identical_across_step_phases` (sim) drives the real app loop with the cart started 0 / 5 / 10 cm further along and compares segment hashes (SPEC §14). `four_wheel_bot_survives_planned_tracks_in_both_player_modes` (sim) is the playability proof against `Physical` and `Kinematic` over 10 seeds × 2.5 km. `cargo run -p minecart_gen --example plan -- --seeds 40` prints rejection statistics.
 
-## 4. Invariant assertions inside the sim (proposed for R3)
+## 4. Invariant assertions inside the sim (in place since R3)
 
-Debug-only `debug_assert!`s that fire during the user's own play-tests: `s_max` monotone, the cart never rests on a pivot whose rail is missing, energy never increases on a flat, `|φ| ≤ φ_fail` while OnRail. Every play-test then doubles as a fuzz run.
+`minecart_sim::check_invariants` runs after every `step` in debug builds (which is what `cargo run` builds): `s_max` monotone, finite state, `|y| ≤ 1.5·y_max`, `|φ| ≤ φ_fail` while OnRail, four wheels down only with `φ = 0` and both rails present, air state present exactly while Airborne. Every play-test and every bot test doubles as a fuzz run; a failed assert prints the full state. (Energy monotonicity was left out: scrub and the brake make it fiddly to state exactly.)
 
-## 5. Golden-run regression (R3; agreed 2026-12-04 as the guard for "tune as we go")
+## 5. Golden-run regression (in place since R3; agreed 2026-12-04 as the guard for "tune as we go")
 
-Record the sim trace (`s`, `v`, `φ` every 0.5 s) for a fixed seed and scripted inputs, and diff it in a test. A tuning change that alters the trace has to be deliberate (update the golden file in the same commit). Protects the feel the user approved from drifting under later rounds.
+Three golden files, compared with small tolerances (2 cm, 2 cm/s, 0.01 rad) so float noise never trips them but any tuning change does:
+
+- `crates/minecart_sim/golden/r2_demo_loop.txt`: the R2 demo loop with a scripted two-wheel window (lean 1.0 at 8–8.5 s, the balance controller holding 25° to 14 s, then the four-wheel bot), 60 s at 0.5 s. **This is the feel guard**: it only depends on `SimParams` and the demo pieces.
+- `crates/minecart_sim/golden/seed_1_bot.txt`: planner + sim on seed 1 with the bot, 90 s. Changes whenever the planner or the sim changes.
+- `crates/minecart_gen/golden/planner_seeds.txt`: a hash of the planned geometry for seven seeds.
+
+`UPDATE_GOLDEN=1 cargo test` rewrites them; do it in the same commit as the deliberate change and say so in the message.
 
 ## 6. Smoke tests of the app (in place since R1)
 

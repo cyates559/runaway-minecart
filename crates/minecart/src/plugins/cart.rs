@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use minecart_gen::track::Frame;
-use minecart_sim::{CartInput, CartState, SimParams, StepReport};
+use minecart_sim::{CartInput, CartState, Mode, SimParams, StepReport};
 
 use super::input::PlayerInput;
 use super::meshes::{flat_material, FlatMesh};
@@ -55,6 +55,8 @@ pub struct CartSim {
     /// Landing impacts (rad/s) since the camera last looked, so none is missed when several
     /// fixed steps run in one frame.
     pub pending_landings: Vec<f64>,
+    /// Touchdowns from flights (normal impact speed, m/s) since the camera last looked.
+    pub pending_impacts: Vec<f64>,
     /// Set when the cart derails; cleared by a restart.
     pub derailed_at: Option<f64>,
     /// Unpaused seconds since the last restart (keeps counting while derailed).
@@ -71,6 +73,7 @@ impl Default for CartSim {
             report: StepReport::default(),
             last_input: CartInput::default(),
             pending_landings: Vec::new(),
+            pending_impacts: Vec::new(),
             derailed_at: None,
             run_time: 0.0,
         }
@@ -119,7 +122,11 @@ pub struct Tub;
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct CartPose {
     pub s: f64,
+    /// Track frame at `s` (the camera follows the track even while the cart flies).
     pub frame: Frame,
+    /// Where the body is drawn (render space).
+    pub body_pos: Vec3,
+    pub airborne: bool,
 }
 
 fn step_cart(
@@ -140,6 +147,7 @@ fn step_cart(
         report,
         last_input,
         pending_landings,
+        pending_impacts,
         derailed_at,
         run_time,
         ..
@@ -149,9 +157,32 @@ fn step_cart(
         return;
     }
     *last_input = input.cart;
+    // The planner's friction_scale(d) for the segment the cart is on (SPEC §5.3).
+    params.friction_scale = track.info_at(cur.s).map_or(1.0, |i| i.friction_scale);
     *report = minecart_sim::step(cur, &input.cart, params, &track.track, dt);
     if let Some(omega) = report.landed {
         pending_landings.push(omega);
+    }
+    if report.lifted_off {
+        info!(
+            "lift-off at s = {:.1} m, v = {:.1} m/s ({}), run time {:.1} s",
+            cur.s,
+            cur.v,
+            track
+                .track
+                .segment_at(cur.s)
+                .map_or("-", |seg| seg.piece.name()),
+            run_time
+        );
+    }
+    if let Some(impact) = report.landed_air {
+        pending_impacts.push(impact);
+        info!(
+            "landed at s = {:.1} m, impact {impact:.1} m/s, v = {:.1} m/s, roll {:.0}°",
+            cur.s,
+            cur.v,
+            cur.phi.to_degrees()
+        );
     }
     if let Some(cause) = report.derailed {
         *derailed_at = Some(*run_time);
@@ -242,15 +273,37 @@ fn interpolate_cart(
         return;
     };
     let (phi, y) = sim.visual_roll(alpha);
-    let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0) as f32;
-    let frame_rot = frame.rotation().as_quat();
-    let rot = frame_rot * roll_quat(phi);
-    // The pivot rail point stays fixed while the body rotates about it.
-    let pivot_world = offset.render(frame.pos) + frame_rot * Vec3::new(pivot_x, 0.0, 0.0);
     let mut body = body.into_inner();
-    body.rotation = rot;
-    body.translation = pivot_world - rot * Vec3::new(pivot_x, 0.0, 0.0);
-    commands.insert_resource(CartPose { s, frame });
+    // In flight (and after a crash landing) the body is the free point mass, rolled about its
+    // own origin; on the rails it rolls about the pivot rail.
+    let in_air = sim.cur.air.is_some() && matches!(sim.cur.mode, Mode::Airborne | Mode::Derailed);
+    if let (true, Some(cur_air)) = (in_air, sim.cur.air) {
+        let (pos, rot) = match sim.prev.air {
+            Some(prev_air) if sim.prev.mode == Mode::Airborne && sim.cur.mode == Mode::Airborne => {
+                (
+                    prev_air.pos.lerp(cur_air.pos, alpha),
+                    prev_air.rotation().slerp(cur_air.rotation(), alpha),
+                )
+            }
+            _ => (cur_air.pos, cur_air.rotation()),
+        };
+        body.rotation = rot.as_quat() * roll_quat(phi);
+        body.translation = offset.render(pos);
+    } else {
+        let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0) as f32;
+        let frame_rot = frame.rotation().as_quat();
+        let rot = frame_rot * roll_quat(phi);
+        // The pivot rail point stays fixed while the body rotates about it.
+        let pivot_world = offset.render(frame.pos) + frame_rot * Vec3::new(pivot_x, 0.0, 0.0);
+        body.rotation = rot;
+        body.translation = pivot_world - rot * Vec3::new(pivot_x, 0.0, 0.0);
+    }
+    commands.insert_resource(CartPose {
+        s,
+        frame,
+        body_pos: body.translation,
+        airborne: in_air,
+    });
 
     // Tub sway from the weight shift, about the tub floor.
     let sway = (y / sim.params.y_max) as f32 * SWAY_DEG.to_radians();

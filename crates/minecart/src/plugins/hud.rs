@@ -1,9 +1,10 @@
-//! HUD: distance, speed, roll mode, the balance indicator (lean target `u`, weight shift `y`
-//! with the balance point, roll `φ`), brake, gamepad state, seed, and the PAUSED / DERAILED
-//! banners.
+//! HUD: distance, speed, the current and next piece, the planner's prediction for this piece
+//! (difficulty, friction scale, speed band, survivable window), roll mode, the balance indicator
+//! (lean target `u`, weight shift `y` with the balance point, roll `φ`), AIRBORNE state, brake,
+//! gamepad state, seed, and the PAUSED / DERAILED banners.
 
 use bevy::prelude::*;
-use minecart_sim::Pivot;
+use minecart_sim::{Mode, Pivot};
 
 use super::cart::CartSim;
 use super::input::PlayerInput;
@@ -101,10 +102,48 @@ fn update_hud(
         .segment_at(st.s)
         .map(|s| s.piece.name())
         .unwrap_or("-");
-    let wheels = match st.pivot {
-        Pivot::Both => "four wheels".to_string(),
-        Pivot::Right => "LEFT WHEELS UP".to_string(),
-        Pivot::Left => "RIGHT WHEELS UP".to_string(),
+    let next = track
+        .track
+        .segments()
+        .find(|seg| seg.s_start() > st.s)
+        .map(|seg| {
+            format!(
+                "next: {} in {:.0} m",
+                seg.piece.name(),
+                seg.s_start() - st.s
+            )
+        })
+        .unwrap_or_default();
+    let plan = match track.info_at(st.s) {
+        Some(i) => format!(
+            "d {:.2}   friction x{:.2}   predicted {:.1}-{:.1} m/s at piece end{}",
+            i.d,
+            i.friction_scale,
+            i.band_end.lo,
+            i.band_end.hi,
+            i.window
+                .map(|(a, b)| format!(
+                    "   tightest point {:+.0} m: survivable {a:.0}-{b:.0}, predicted {:.1}-{:.1} m/s",
+                    i.window_s - st.s,
+                    i.window_band.lo,
+                    i.window_band.hi
+                ))
+                .unwrap_or_default()
+        ),
+        None => "-".to_string(),
+    };
+    let wheels = match (st.mode, st.air) {
+        (Mode::Airborne, Some(air)) => format!(
+            "AIRBORNE {:.1} s, {:.1} m up",
+            air.time,
+            air.height.max(0.0)
+        ),
+        (Mode::Derailed, Some(_)) => "crashed from the air".to_string(),
+        (_, _) => match st.pivot {
+            Pivot::Both => "four wheels".to_string(),
+            Pivot::Right => "LEFT WHEELS UP".to_string(),
+            Pivot::Left => "RIGHT WHEELS UP".to_string(),
+        },
     };
     // Balance indicator: where the lean is (y) and where it would balance the current roll.
     let y_bal = if st.pivot != Pivot::Both {
@@ -115,15 +154,20 @@ fn update_hud(
     let lean_bar = bar(input.cart.lean, None);
     let y_bar = bar(st.y / p.y_max, y_bal.map(|y| y / p.y_max));
     let phi_bar = bar(st.phi / p.phi_fail, rep.phi_target.map(|t| t / p.phi_fail));
-    let tilt = rep.f_r.atan2(-rep.f_u).to_degrees();
+    let tilt = if st.mode == Mode::Airborne {
+        "    -".to_string()
+    } else {
+        format!("{:+5.1}", rep.f_r.atan2(-rep.f_u).to_degrees())
+    };
     let text = format!(
-        "Distance {distance:7.1} m     {piece}\n\
+        "Distance {distance:7.1} m     {piece}   {next}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
+         Plan     {plan}\n\
          Mode     {}   (Tab)\n\
          Lean u   {lean_bar}  {:+.2}\n\
          Shift y  {y_bar}  {:+.2} m{}\n\
          Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\
-         Tilt     {tilt:+5.1} deg  (effective gravity in the track frame)\n\
+         Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}\n\
          \n\
          A/D lean   S/Space brake   Tab roll mode   Esc pause   F2 tuning   F3 gizmos   F12 shot{legend}",

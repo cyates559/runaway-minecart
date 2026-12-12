@@ -2,14 +2,26 @@
 //! length with a turtle, sampled every [`crate::SAMPLE_SPACING`] metres, and evaluated at any
 //! arc length with Hermite position / slerp frame interpolation.
 
+mod clearance;
+mod flight;
 mod graph;
+mod los;
 mod piece;
+mod planner;
 mod profile;
 mod source;
+mod speed;
 mod turtle;
 
-pub use graph::{Node, NodeId, NodeKind, Segment, SegmentId, Track};
-pub use piece::{Piece, PieceProfiles, EASE_LEN};
+pub use clearance::ClearanceHash;
+pub use flight::{ballistic_step, first_lift_off, simulate_flight, FlightOutcome, FLIGHT_DT};
+pub use graph::{
+    eval_samples, Band, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track,
+};
+pub use los::visible_through_tube;
+pub use piece::{Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
+pub use planner::{PlanParams, PlanStats, Planner, Reject};
 pub use profile::{Profile, Trapezoid};
-pub use source::RepeatingSource;
+pub use source::{RepeatingSource, START_PITCH};
+pub use speed::SpeedModel;
 pub use turtle::{Frame, Sample, Turtle, TurtleState};

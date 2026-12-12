@@ -3,7 +3,7 @@
 
 use glam::DVec3;
 
-use super::graph::{Node, NodeId, NodeKind, Segment, SegmentId, Track};
+use super::graph::{Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track};
 use super::piece::Piece;
 use super::turtle::{Turtle, TurtleState};
 
@@ -173,6 +173,11 @@ impl RepeatingSource {
             samples,
             start_node,
             end_node,
+            info: SegmentInfo {
+                index: id.0,
+                friction_scale: 1.0,
+                ..SegmentInfo::default()
+            },
         }
     }
 

@@ -96,3 +96,4 @@ These are parked here so they don't hold up the current phase. Promote one to th
 
 - **Landing shake weight (user, 2026-12-12):** the 9 Hz / 0.12 m shake "feels really good but a bit heavier than the cart actually feels". Tune later (`camera.rs` `SHAKE_*`); candidate: scale amplitude by impact more steeply so small rail catches are subtle and only real landings thump. Expose on F2 when tuned.
 - **More camera options (user, 2026-12-12):** arm length / height, free-look range, maybe a close and a far preset. Later round.
+- **Headlight (user, 2026-12-12):** "I'll want to change the light on the front eventually." No brief yet; ask when the user raises it (shape, colour, beam).

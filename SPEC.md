@@ -498,7 +498,7 @@ Everything is per unit mass (`m = 1`).
 | Crash camera orbit radius / height / rate (R4) | 4.5 m / 2 m / 0.35 rad/s real |
 | Crash colliders built behind / ahead (R4) | 30 m / 110 m |
 
-**Cart cross-section** (used for the obstacle test and the tub mesh): a tub 0.9 m wide (edges at `x = ±0.45`), bottom at 0.15 m and top at 0.9 m above the rail plane, 1.4 m long. Flange height 0.05 m.
+**Cart cross-section** (used for the obstacle test and the tub mesh; L1 Planked preset, user-tuned 2026-12-12): a tapered tub, edges at `x = ±0.28` at the bottom (0.38 m above the rail plane) widening to `x = ±0.50` at the top (1.02 m), plus about 0.07 m of planks and steel outside that; 1.04 m long at the bottom, 1.30 m at the top; corner caps 0.09 m above the rim. Wheels 0.27 m radius, flange height 0.05 m. `CartStyle::tub_box()` is the live source.
 
 Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. After R2 the user kept **`Kinematic` as the easy mode and `Physical` as the hard mode** (§4.3 "Roll mode"); the roll rows above (`b`, `h`, `r_g`, `c_roll`, `y_max`, `k_w`/`c_w`, `kin_*`, `lean_ramp_rate`) are **provisional through R8** and are tuned in play. The F2 panel's *Copy tuning* writes a snapshot to `notes/tuning/latest.toml`; whichever pane receives one moves the numbers into `SimParams::default()` and this table.
 
@@ -601,7 +601,7 @@ How to test:
 
 Exit: crashes are fun to watch and restarting is instant.
 
-### L1 — Cart and track look, pace tuning (inserted by the user after R4)
+### L1 — Cart and track look, pace tuning (inserted by the user after R4) — approved 2026-12-12
 
 Build (a short pane between R4 and R5; user, 2026-12-12):
 - **Cart model**, procedural in `FlatMesh`, no image textures: a tapered planked tub (separate slats with small offsets, slight plank colour jitter), steel corner straps with rivet rows, **bigger spoked wheels** with hubs on axle blocks, brighter colours than the greybox cart. The user wants to see a few variants and will help work through the design (the brief is in OPEN_QUESTIONS "Cart look pass"). Keep the §16 cross-section honest: if the tub's box changes, update §16 (it feeds R7's obstacle test and the clearance envelope); `b` and `h` stay physics knobs. The R4 ragdoll reuses the meshes and wheel radius.

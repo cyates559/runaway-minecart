@@ -13,7 +13,7 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 bevy = { version = "=0.20.1", default-features = false }
 leafwing-input-manager = "=0.22.0"
-bevy_egui = { version = "=0.43.1", default-features = false, features = ["render", "default_fonts"] }
+bevy_egui = { version = "=0.43.1", default-features = false, features = ["render", "default_fonts", "manage_clipboard"] }
 avian3d = { version = "=0.8.0", default-features = false, features = ["3d", "parry-f32", "parallel"] }
 # bevy-inspector-egui
 # (0.38.0) was recorded for R2 but not used: the tuning panel is hand-written egui (see R2 notes).

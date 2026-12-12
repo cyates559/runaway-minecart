@@ -1,0 +1,96 @@
+# minecart tuning snapshot (Copy tuning on the F2 panel)
+# seed 1, 29 s into the run; angles in degrees
+roll_mode = "Physical"
+
+[roll_body]
+b = 0.45
+h = 0.55
+r_g = 0.6
+c_roll = 1.5
+y_max = 0.6
+k_w = 40
+c_w = 9
+phi_fail_deg = 45.0
+e_land = 0.1
+rail_catch = 0.05
+
+[kinematic]
+kin_phi_max_deg = 30.0
+kin_deadband = 0.15
+kin_rate = 8
+kin_air_phi_max_deg = 18.0
+
+[assisted]
+k_assist = 5
+
+[along_track]
+gravity = 9.81
+c_rr = 0.012
+k_2w = 0.8
+c_scrub = 0.05
+c_tilt = 0.0024
+c_drag = 0.0025
+mu_brake = 0.45
+
+[airborne]
+phi_land_deg = 25.0
+land_tol = 0.3
+k_air = 1
+
+[input]
+lean_ramp_rate = 3
+
+[planner]
+v_start = 0
+first_straight = 26
+opening_drop_angle_deg = 15.0
+opening_drop_hold = 25
+clearance = 8
+horizon_min = 250
+v_min_plan = 4
+v_max_plan = 32
+v_climb_min = 14
+theta_curve_max_deg = 50.0
+lift_margin = 0.2
+t_react_start = 3
+t_react_end = 1.2
+difficulty_scale = 3000
+friction_slope = 0.3
+pitch_base_start_deg = -4.0
+pitch_base_end_deg = -7.0
+bank_max_deg = 40.0
+
+[cart]
+preset = "custom"
+wheel_radius = 0.27
+wheel_half_thickness = 0.045
+spokes = 6
+wheel_holes = 4
+hub_radius = 0.08
+rim_depth = 0.07
+axle_half_spacing = 0.42
+tub_bottom = 0.38
+tub_top = 1.02
+half_width_bottom = 0.28
+half_width_top = 0.5
+half_len_bottom = 0.52
+half_len_top = 0.65
+planks = 4
+plank_gap = 0.012
+plank_thickness = 0.035
+plank_jitter = 0.014
+strap_width = 0.083
+strap_thickness = 0.025
+rim_height = 0.066
+corner_len = 0.145
+corner_height = 0.09
+corner_thickness = 0
+bands = 0
+rivet_radius = 0.018
+rivet_spacing = 0.16
+wood = [0.78, 0.50, 0.28]
+wood_jitter = 0.14
+wood_relief = 0.012
+steel = [0.40, 0.41, 0.46]
+steel_jitter = 0.06
+seed = 1

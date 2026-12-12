@@ -113,27 +113,27 @@ impl CartStyle {
                 wheel_radius: 0.27,
                 wheel_half_thickness: 0.045,
                 spokes: 6,
-                wheel_holes: 0,
+                wheel_holes: 4,
                 hub_radius: 0.08,
                 rim_depth: 0.07,
                 axle_half_spacing: 0.42,
                 tub_bottom: 0.38,
-                tub_top: 1.0,
+                tub_top: 1.02,
                 half_width_bottom: 0.28,
                 half_width_top: 0.5,
                 half_len_bottom: 0.52,
-                half_len_top: 0.72,
+                half_len_top: 0.65,
                 planks: 4,
                 plank_gap: 0.012,
                 plank_thickness: 0.035,
                 plank_jitter: 0.014,
-                strap_width: 0.09,
+                strap_width: 0.083,
                 strap_thickness: 0.025,
-                rim_height: 0.05,
-                corner_len: 0.2,
-                corner_height: 0.1,
-                corner_thickness: 0.06,
-                bands: 1,
+                rim_height: 0.066,
+                corner_len: 0.145,
+                corner_height: 0.09,
+                corner_thickness: 0.0,
+                bands: 0,
                 rivet_radius: 0.018,
                 rivet_spacing: 0.16,
                 wood: [0.78, 0.5, 0.28],
@@ -875,25 +875,64 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
         let hole_r = (rho * sector * 0.5 * 0.62).min((r1 - r0) * 0.36);
         let web = srgb(st.steel, 0.95 + st.steel_jitter * rnd(110, 0));
         let web_dark = srgb(st.steel, 0.7);
-        let pt = |rad: f32, a: f32| Vec3::new(0.0, rad * a.cos(), rad * a.sin());
+        let pt = |v: Vec2| Vec3::new(0.0, v.x, v.y);
+        let polar = |rad: f32, a: f32| Vec2::new(rad * a.cos(), rad * a.sin());
         for i in 0..holes {
             let a0 = i as f32 * sector;
             let a1 = a0 + sector;
-            let centre = pt(rho, a0 + sector * 0.5);
-            let mut ring = Vec::with_capacity(12);
-            for j in 0..4 {
-                ring.push(pt(r0, a0 + sector * j as f32 / 3.0));
+            let centre = polar(rho, a0 + sector * 0.5);
+            // The sector's boundary as a dense closed polyline: inner arc, radial edge, outer
+            // arc, radial edge.
+            let mut boundary = Vec::with_capacity(40);
+            for j in 0..12 {
+                boundary.push(polar(r0, a0 + sector * j as f32 / 12.0));
             }
-            ring.push(pt(r0 + (r1 - r0) / 3.0, a1));
-            ring.push(pt(r0 + (r1 - r0) * 2.0 / 3.0, a1));
-            for j in 0..4 {
-                ring.push(pt(r1, a1 - sector * j as f32 / 3.0));
+            for j in 0..8 {
+                boundary.push(polar(r0 + (r1 - r0) * j as f32 / 8.0, a1));
             }
-            ring.push(pt(r0 + (r1 - r0) * 2.0 / 3.0, a0));
-            ring.push(pt(r0 + (r1 - r0) / 3.0, a0));
-            let hole: Vec<Vec3> = ring
+            for j in 0..12 {
+                boundary.push(polar(r1, a1 - sector * j as f32 / 12.0));
+            }
+            for j in 0..8 {
+                boundary.push(polar(r1 - (r1 - r0) * j as f32 / 8.0, a0));
+            }
+            // Ray directions: 16 even steps round the hole (a round hole, user 2026-12-12) plus
+            // the four corner directions so the sector corners are kept exactly.
+            let mut angles: Vec<f32> = (0..16)
+                .map(|j| j as f32 / 16.0 * std::f32::consts::TAU)
+                .collect();
+            for corner in [polar(r0, a0), polar(r0, a1), polar(r1, a1), polar(r1, a0)] {
+                let d = corner - centre;
+                angles.push(d.y.atan2(d.x).rem_euclid(std::f32::consts::TAU));
+            }
+            angles.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            angles.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+            let hit = |dir: Vec2| {
+                let mut best = f32::MAX;
+                let count = boundary.len();
+                for j in 0..count {
+                    let (p, q) = (boundary[j], boundary[(j + 1) % count]);
+                    let e = q - p;
+                    let denom = dir.perp_dot(e);
+                    if denom.abs() < 1e-9 {
+                        continue;
+                    }
+                    let pc = p - centre;
+                    let t = pc.perp_dot(e) / denom;
+                    let u = pc.perp_dot(dir) / denom;
+                    if t > 0.0 && (-1e-4..=1.0 + 1e-4).contains(&u) && t < best {
+                        best = t;
+                    }
+                }
+                centre + dir * best
+            };
+            let ring: Vec<Vec2> = angles
                 .iter()
-                .map(|&b| centre + (b - centre).normalize() * hole_r)
+                .map(|&a| hit(Vec2::new(a.cos(), a.sin())))
+                .collect();
+            let hole: Vec<Vec2> = angles
+                .iter()
+                .map(|&a| centre + Vec2::new(a.cos(), a.sin()) * hole_r)
                 .collect();
             let count = ring.len();
             for j in 0..count {
@@ -901,21 +940,21 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
                 for x in [w, -w] {
                     let off = Vec3::X * x;
                     m.quad(
-                        ring[j] + off,
-                        ring[k] + off,
-                        hole[k] + off,
-                        hole[j] + off,
+                        pt(ring[j]) + off,
+                        pt(ring[k]) + off,
+                        pt(hole[k]) + off,
+                        pt(hole[j]) + off,
                         web,
                         Vec3::X * (x * 1e3),
                     );
                 }
                 m.quad(
-                    hole[j] + Vec3::X * w,
-                    hole[k] + Vec3::X * w,
-                    hole[k] - Vec3::X * w,
-                    hole[j] - Vec3::X * w,
+                    pt(hole[j]) + Vec3::X * w,
+                    pt(hole[k]) + Vec3::X * w,
+                    pt(hole[k]) - Vec3::X * w,
+                    pt(hole[j]) - Vec3::X * w,
                     web_dark,
-                    centre,
+                    pt(centre),
                 );
             }
         }

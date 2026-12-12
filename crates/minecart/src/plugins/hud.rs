@@ -178,7 +178,7 @@ fn update_hud(
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
          \n\
-         A/D lean  S/Space brake  Tab roll mode  Esc pause  R retry  F2 tuning  F3 gizmos  F5 showroom  IJKL look  F12 shot{legend}",
+         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F2 tune  F3 gizmos  F5 showroom  IJKL look  F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),

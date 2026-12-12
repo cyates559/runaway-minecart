@@ -86,13 +86,15 @@ fn toggle_showroom(
 }
 
 /// Distance behind the cart along the track, metres.
-const ARM_BACK: f64 = 6.5;
+const ARM_BACK: f64 = 5.8;
 /// Height above the rail plane, metres.
-const ARM_UP: f64 = 2.4;
+const ARM_UP: f64 = 2.0;
 /// Lookahead `s + lookahead(v)`: base plus a speed term, clamped.
 const LOOK_BASE: f64 = 6.0;
 const LOOK_PER_MPS: f64 = 0.6;
 const LOOK_MAX: f64 = 28.0;
+/// How far from the cart toward the look-ahead point the camera aims (0 = dead centre).
+const LOOK_AHEAD_BLEND: f64 = 0.25;
 /// Field of view: base at rest, widening to the max at `FOV_SPEED` m/s.
 const FOV_BASE_DEG: f32 = 62.0;
 const FOV_MAX_DEG: f32 = 84.0;
@@ -267,10 +269,14 @@ fn follow_cart(
     let up_eye = level_up(eye_frame.tangent);
     let desired_eye = eye_frame.pos + up_eye * ARM_UP;
 
-    // Look target ahead along the track.
+    // Look target: the cart itself, pulled a little toward a point ahead along the track so
+    // bends read early, but never far enough to lose the cart (user, 2026-12-12: it must stay
+    // centred, not feel first-person).
     let look = (LOOK_BASE + LOOK_PER_MPS * v).min(LOOK_MAX);
     let look_frame = track.track.eval(pose.s + look).unwrap_or(pose.frame);
-    let desired_look = look_frame.pos + level_up(look_frame.tangent) * 1.0;
+    let ahead = look_frame.pos + level_up(look_frame.tangent) * 1.0;
+    let cart = pose.frame.pos + level_up(pose.frame.tangent) * 0.8;
+    let desired_look = cart + (ahead - cart) * LOOK_AHEAD_BLEND;
 
     let desired_eye_r = offset.render(desired_eye);
     let desired_look_r = offset.render(desired_look);

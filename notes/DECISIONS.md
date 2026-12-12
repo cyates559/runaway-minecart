@@ -267,3 +267,10 @@ No user questions were asked before the build; every item had an obvious default
 - **Segment meshes are built one per fixed step** after the first frame (the plan is ≥ 250 m ahead, the fog 180 m), so an entry event that plans several segments cannot hitch.
 - **Testing (notes/TESTING.md §3–5 delivered):** property tests over seeds (`MINECART_SEEDS=N` raises the count), debug-only invariant asserts in `minecart_sim::step`, golden runs for the R2 demo loop and seed 1 plus a golden planner hash list (`UPDATE_GOLDEN=1 cargo test` refreshes them deliberately).
 - `cargo run -p minecart_gen --example plan -- --seed N` prints a seed's plan; `--seeds N` prints rejection statistics.
+
+## 2026-12-11: R3 check-in answers (user, via `impl-r3`, before the play-test)
+
+- **Pace stays as built:** calm 8–12 m/s start, 17–25 m/s past 2 km, 32 m/s ceiling. Tune later with the fairness bot (R8).
+- **Air roll stays "physics decides" in both modes:** a held lean over a crest can ruin the landing in either mode; `Kinematic` just reacts faster. Judge again with the real crash in R4.
+- **Airtime amount is tabled.** User: *"I think it's fine for now but table, I want to see more obstacles and other fun items mixed in before i judge the number of jumps."* Revisit the crest weight and angles once the R6–R7 hazards and the stray-cart / game-mode ideas are in play. Logged in OPEN_QUESTIONS.
+- **Helices stay as built** (5 % weight, 1–2.25 turns, R 18–45, near-full inward lean at speed in hard mode).

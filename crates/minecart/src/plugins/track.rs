@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use glam::DVec3;
-use minecart_gen::track::{PlanParams, Planner, Segment, SegmentId, SegmentInfo, Track};
+use minecart_gen::track::{PlanParams, Planner, Sample, Segment, SegmentId, SegmentInfo, Track};
 use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
@@ -20,7 +20,8 @@ impl Plugin for TrackPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlanSettings>()
             .add_systems(Startup, (setup_materials, init_track))
-            .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet));
+            .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet))
+            .add_systems(Update, build_pending_chunks);
     }
 }
 
@@ -30,9 +31,36 @@ pub struct TrackSet;
 
 /// `keep_behind` (SPEC §16): track is dropped once this far behind the cart.
 pub const KEEP_BEHIND: f64 = 120.0;
-/// Segments whose meshes are built per fixed step once the run is going (the planner keeps
-/// ≥ 250 m ahead, so there is no hurry; building several in one frame would hitch).
-const SPAWN_PER_STEP: usize = 1;
+/// Mesh chunks built per rendered frame once the run is going (the planner keeps ≥ 250 m
+/// ahead, so there is no hurry). Building runs in `Update`, not in the fixed loop: a slow frame
+/// must not run several chunk builds while catching up on fixed steps (L1 found that spiral).
+const SPAWN_PER_FRAME: usize = 1;
+/// A segment's meshes are built in chunks of this many samples (30 m at `Δs` = 0.25 m), one
+/// chunk per fixed step, so a 480 m helix with plated ties never lands in one frame (L1).
+const CHUNK_SAMPLES: usize = 120;
+
+/// One mesh chunk of a segment: the sample range `[first, last]` (chunks share their boundary
+/// sample so rings join) and the chunk's index within the segment.
+#[derive(Debug, Clone, Copy)]
+struct Chunk {
+    seg: SegmentId,
+    first: usize,
+    last: usize,
+    index: usize,
+}
+
+fn chunks_of(seg: &Segment) -> Vec<Chunk> {
+    let n = seg.samples.len();
+    let count = (n - 1).div_ceil(CHUNK_SAMPLES);
+    (0..count.max(1))
+        .map(|i| Chunk {
+            seg: seg.id,
+            first: i * CHUNK_SAMPLES,
+            last: ((i + 1) * CHUNK_SAMPLES).min(n - 1),
+            index: i,
+        })
+        .collect()
+}
 
 /// Greybox tube (SPEC §16): radius 3.5 m, floor 1.2 m below the rails.
 pub const TUBE_RADIUS: f64 = 3.5;
@@ -91,8 +119,8 @@ pub struct TrackState {
     pub track: Track,
     pub planner: Planner,
     spawned: HashMap<SegmentId, Entity>,
-    /// Planned segments whose meshes are not built yet.
-    pending: VecDeque<SegmentId>,
+    /// Mesh chunks of planned segments that are not built yet.
+    pending: VecDeque<Chunk>,
 }
 
 impl TrackState {
@@ -152,16 +180,9 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
     });
 }
 
-/// Run the planner's segment-entry rule, drop behind the cart, and keep the spawned meshes in
-/// sync (at most one new segment mesh per step once the run is going).
-fn maintain_track(
-    mut state: ResMut<TrackState>,
-    cart: Res<CartSim>,
-    offset: Res<WorldOffset>,
-    mats: Res<TrackMaterials>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut commands: Commands,
-) {
+/// Run the planner's segment-entry rule (fixed step, deterministic) and drop the chain behind
+/// the cart; the meshes are built by [`build_pending_chunks`] in `Update`.
+fn maintain_track(mut state: ResMut<TrackState>, cart: Res<CartSim>, mut commands: Commands) {
     let s_cart = cart.cur.s;
     let TrackState {
         track,
@@ -176,80 +197,133 @@ fn maintain_track(
         if ms > 5.0 {
             warn!("planner took {ms:.1} ms for {} segment(s)", added.len());
         }
-        pending.extend(added);
-    }
-    let budget = if spawned.is_empty() {
-        pending.len()
-    } else {
-        SPAWN_PER_STEP
-    };
-    for _ in 0..budget {
-        let Some(id) = pending.pop_front() else { break };
-        let Some(seg) = track.segment_by_id(id) else {
-            continue;
-        };
-        let t0 = std::time::Instant::now();
-        let entity = spawn_segment(seg, &offset, &mats, &mut meshes, &mut commands);
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        if ms > 10.0 {
-            warn!(
-                "segment {} ({}, {:.0} m) took {ms:.1} ms to build",
-                seg.info.index,
-                seg.piece.name(),
-                seg.len()
-            );
+        for id in added {
+            if let Some(seg) = track.segment_by_id(id) {
+                pending.extend(chunks_of(seg));
+            }
         }
-        spawned.insert(id, entity);
     }
     for id in track.drop_before(s_cart - KEEP_BEHIND) {
         if let Some(e) = spawned.remove(&id) {
             commands.entity(e).despawn();
         }
-        pending.retain(|p| *p != id);
+        pending.retain(|c| c.seg != id);
     }
 }
 
-fn spawn_segment(
+/// Build at most `SPAWN_PER_FRAME` pending chunks per rendered frame (all of them on the first
+/// frame, so the run starts with track).
+fn build_pending_chunks(
+    mut state: ResMut<TrackState>,
+    offset: Res<WorldOffset>,
+    mats: Res<TrackMaterials>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut commands: Commands,
+) {
+    let TrackState {
+        track,
+        spawned,
+        pending,
+        ..
+    } = &mut *state;
+    let budget = if spawned.is_empty() {
+        pending.len()
+    } else {
+        SPAWN_PER_FRAME
+    };
+    for _ in 0..budget {
+        let Some(chunk) = pending.pop_front() else {
+            break;
+        };
+        let Some(seg) = track.segment_by_id(chunk.seg) else {
+            continue;
+        };
+        let t0 = std::time::Instant::now();
+        let root = spawned.get(&chunk.seg).copied();
+        let root = spawn_chunk(seg, chunk, root, &offset, &mats, &mut meshes, &mut commands);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if ms > 10.0 {
+            warn!(
+                "segment {} ({}, {:.0} m) chunk {} took {ms:.1} ms to build",
+                seg.info.index,
+                seg.piece.name(),
+                seg.len(),
+                chunk.index
+            );
+        }
+        spawned.insert(chunk.seg, root);
+    }
+}
+
+/// Build one chunk's meshes (tube, rails, ties, lamps) as children of the segment's root entity,
+/// creating the root for the first chunk. Returns the root.
+#[allow(clippy::too_many_arguments)]
+fn spawn_chunk(
     seg: &Segment,
+    chunk: Chunk,
+    root: Option<Entity>,
     offset: &WorldOffset,
     mats: &TrackMaterials,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
-    let tube = meshes.add(build_tube(seg, offset));
-    let rails = meshes.add(build_rails(seg, offset));
-    let ties = meshes.add(build_ties(seg, offset));
-    let (lamp_mesh, lamp_lights) = build_lamps(seg, offset);
+    let samples = &seg.samples[chunk.first..=chunk.last];
+    let s_lo = samples[0].s;
+    let s_hi = samples[samples.len() - 1].s;
+    let t = std::time::Instant::now();
+    let tube_mesh = build_tube(seg, samples, offset);
+    let t_tube = t.elapsed();
+    let rails_mesh = build_rails(seg, samples, offset);
+    let t_rails = t.elapsed() - t_tube;
+    let ties_mesh = build_ties(seg, s_lo, s_hi, offset);
+    let t_ties = t.elapsed() - t_tube - t_rails;
+    let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, offset);
+    let t_build = t.elapsed();
+    let tube = meshes.add(tube_mesh);
+    let rails = meshes.add(rails_mesh);
+    let ties = meshes.add(ties_mesh);
     let lamps = meshes.add(lamp_mesh);
-    let mut root = commands.spawn((
-        Name::new(format!("Segment {} {}", seg.info.index, seg.piece.name())),
-        TrackSegment(seg.id),
-        Transform::IDENTITY,
-        Visibility::default(),
-        children![
-            (
-                Name::new("Tube"),
-                Mesh3d(tube),
-                MeshMaterial3d(mats.tube.clone())
-            ),
-            (
-                Name::new("Rails"),
-                Mesh3d(rails),
-                MeshMaterial3d(mats.rail.clone())
-            ),
-            (
-                Name::new("Ties"),
-                Mesh3d(ties),
-                MeshMaterial3d(mats.tie.clone())
-            ),
-            (
-                Name::new("Lamps"),
-                Mesh3d(lamps),
-                MeshMaterial3d(mats.lamp.clone())
-            ),
-        ],
-    ));
-    root.with_children(|p| {
+    if t.elapsed().as_secs_f64() > 0.010 {
+        warn!(
+            "chunk timing: tube {:.1} rails {:.1} ties {:.1} total {:.1} ms ({} samples)",
+            t_tube.as_secs_f64() * 1e3,
+            t_rails.as_secs_f64() * 1e3,
+            t_ties.as_secs_f64() * 1e3,
+            t_build.as_secs_f64() * 1e3,
+            samples.len()
+        );
+    }
+    let root = root.unwrap_or_else(|| {
+        commands
+            .spawn((
+                Name::new(format!("Segment {} {}", seg.info.index, seg.piece.name())),
+                TrackSegment(seg.id),
+                Transform::IDENTITY,
+                Visibility::default(),
+            ))
+            .id()
+    });
+    commands.entity(root).with_children(|p| {
+        p.spawn((
+            Name::new(format!("Tube {}", chunk.index)),
+            Mesh3d(tube),
+            MeshMaterial3d(mats.tube.clone()),
+        ));
+        p.spawn((
+            Name::new(format!("Rails {}", chunk.index)),
+            Mesh3d(rails),
+            MeshMaterial3d(mats.rail.clone()),
+        ));
+        p.spawn((
+            Name::new(format!("Ties {}", chunk.index)),
+            Mesh3d(ties),
+            MeshMaterial3d(mats.tie.clone()),
+        ));
+        p.spawn((
+            Name::new(format!("Lamps {}", chunk.index)),
+            Mesh3d(lamps),
+            MeshMaterial3d(mats.lamp.clone()),
+        ));
         for pos in lamp_lights {
             p.spawn((
                 Name::new("Wall lamp"),
@@ -265,17 +339,15 @@ fn spawn_segment(
             ));
         }
     });
-    root.id()
+    root
 }
 
 /// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
 /// `LAMP_HEIGHT`. Returns the merged housing mesh and one light position per lamp (the light sits
 /// just inside the housing so the wall around it is lit).
-fn build_lamps(seg: &Segment, offset: &WorldOffset) -> (Mesh, Vec<Vec3>) {
+fn build_lamps(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> (Mesh, Vec<Vec3>) {
     let mut m = FlatMesh::new();
     let mut lights = Vec::new();
-    let s0 = seg.s_start();
-    let s1 = seg.s_end();
     let mut k = (s0 / LAMP_SPACING).ceil() as i64;
     // Lateral position of the wall at the lamp height (circle around the tube axis).
     let dy = LAMP_HEIGHT - TUBE_AXIS_HEIGHT;
@@ -360,13 +432,13 @@ pub fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
     pts
 }
 
-fn build_tube(seg: &Segment, offset: &WorldOffset) -> Mesh {
+fn build_tube(seg: &Segment, samples: &[Sample], offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
-    let idx = ring_indices(seg.samples.len(), TUBE_RING_STEP);
+    let idx = ring_indices(samples.len(), TUBE_RING_STEP);
     let rings: Vec<(Vec<Vec3>, Vec3)> = idx
         .iter()
         .map(|&i| {
-            let f = &seg.samples[i].frame;
+            let f = &samples[i].frame;
             let ring = tube_ring(f.pos, f.tangent);
             let (_, up) = level_basis(f.tangent);
             let axis = offset.render(f.pos + up * TUBE_AXIS_HEIGHT);
@@ -402,9 +474,9 @@ fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
     Color::srgb(g, g, g * 1.06)
 }
 
-fn build_rails(seg: &Segment, offset: &WorldOffset) -> Mesh {
+fn build_rails(seg: &Segment, samples: &[Sample], offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
-    let idx = ring_indices(seg.samples.len(), RAIL_STEP);
+    let idx = ring_indices(samples.len(), RAIL_STEP);
     // The I-profile as a closed loop of (lateral offset from the rail centre, height, shade of
     // the face that starts at this point). Winding is the same for both rails; `outward` for
     // each face is taken from the profile's own 2-D normal so the web and undersides face the
@@ -449,7 +521,7 @@ fn build_rails(seg: &Segment, offset: &WorldOffset) -> Mesh {
             .iter()
             .enumerate()
             .map(|(r, &i)| {
-                let smp = &seg.samples[i];
+                let smp = &samples[i];
                 let f = &smp.frame;
                 let (dx, dy) = rail_wobble(smp.s, side);
                 let nick =
@@ -491,15 +563,13 @@ fn build_rails(seg: &Segment, offset: &WorldOffset) -> Mesh {
     m.build()
 }
 
-fn build_ties(seg: &Segment, offset: &WorldOffset) -> Mesh {
+fn build_ties(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
-    let s0 = seg.s_start();
-    let s1 = seg.s_end();
     let mut k = (s0 / TIE_SPACING).ceil() as i64;
     while (k as f64) * TIE_SPACING < s1 {
         let kk = k as u64;
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
-        let s = (k as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(s0, s1);
+        let s = (k as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
         let f = seg.eval(s);
         // Yaw the tie a little in the rail plane.
         let yaw = TIE_YAW_JITTER * rnd(2);
@@ -557,7 +627,7 @@ fn build_ties(seg: &Segment, offset: &WorldOffset) -> Mesh {
                     up,
                     SPIKE_RADIUS,
                     SPIKE_HALF_LEN,
-                    6,
+                    4,
                     steel_shade(0.28, seg.id.0, kk, 40 + (si * 2 + ni) as u64),
                     steel_shade(0.4, seg.id.0, kk, 44 + (si * 2 + ni) as u64),
                 );
@@ -578,4 +648,52 @@ fn build_ties(seg: &Segment, offset: &WorldOffset) -> Mesh {
         );
     }
     m.build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::render::mesh::VertexAttributeValues;
+
+    /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).
+    #[test]
+    fn chunk_meshes_are_finite_and_bounded() {
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 700.0);
+        let offset = WorldOffset::default();
+        let mut total = 0usize;
+        for seg in track.segments() {
+            let chunks = chunks_of(seg);
+            assert!(!chunks.is_empty());
+            for chunk in chunks {
+                let samples = &seg.samples[chunk.first..=chunk.last];
+                let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
+                let meshes = [
+                    ("tube", build_tube(seg, samples, &offset)),
+                    ("rails", build_rails(seg, samples, &offset)),
+                    ("ties", build_ties(seg, s_lo, s_hi, &offset)),
+                    ("lamps", build_lamps(seg, s_lo, s_hi, &offset).0),
+                ];
+                for (name, mesh) in meshes {
+                    let Some(VertexAttributeValues::Float32x3(pos)) =
+                        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                    else {
+                        panic!("{name}: no positions");
+                    };
+                    assert!(pos.len() < 400_000, "{name}: {} vertices", pos.len());
+                    for p in pos {
+                        assert!(
+                            p.iter().all(|v| v.is_finite() && v.abs() < 1.0e4),
+                            "{name} chunk {} of segment {}: bad vertex {p:?}",
+                            chunk.index,
+                            seg.info.index
+                        );
+                    }
+                    total += pos.len();
+                }
+            }
+        }
+        println!("{total} vertices over 700 m");
+        assert!(total > 0);
+    }
 }

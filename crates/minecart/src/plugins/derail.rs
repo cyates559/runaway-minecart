@@ -28,7 +28,10 @@ impl Plugin for DerailPlugin {
             .add_systems(Startup, setup_assets)
             .add_systems(
                 FixedUpdate,
-                spawn_ragdoll_on_derail.in_set(DerailSet).after(CartStepSet),
+                (spawn_ragdoll_on_derail, gate_physics)
+                    .chain()
+                    .in_set(DerailSet)
+                    .after(CartStepSet),
             )
             .add_systems(Update, (watch_ragdoll, slow_mo, refresh_assets).chain());
     }
@@ -493,6 +496,19 @@ fn rail_and_tie_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, 
         k += 1;
     }
     shapes
+}
+
+/// Avian only has work while a crash is live; keep `Time<Physics>` paused otherwise so the
+/// physics schedule costs nothing per fixed step (L1 found ≈ 4 ms per step with it running).
+fn gate_physics(crash: Res<Crash>, mut physics: ResMut<Time<Physics>>) {
+    let want_running = crash.active();
+    if want_running == physics.is_paused() {
+        if want_running {
+            physics.unpause();
+        } else {
+            physics.pause();
+        }
+    }
 }
 
 /// Track the crash clocks and the tub, and decide when the ragdoll has settled.

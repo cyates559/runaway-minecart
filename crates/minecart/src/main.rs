@@ -182,16 +182,38 @@ fn main() {
     let seed = cli.seed.unwrap_or_else(random_seed);
     load_gamepad_mappings();
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Minecart".into(),
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Minecart".into(),
+                        ..default()
+                    }),
+                    ..default()
+                })
+                // Leave cores for the main and render threads: with a task pool on every
+                // hardware thread the main thread was descheduled for ≈ 40 ms at a time (L1).
+                .set(bevy::app::TaskPoolPlugin {
+                    task_pool_options: bevy::app::TaskPoolOptions::with_num_threads(6),
+                }),
+        )
+        // Keep updating when the window is unfocused. Bevy's game default drops to a
+        // timer-driven low-power mode there, which macOS throttles into multi-second frames
+        // (seen as 20 s stalls in scripted runs launched from a terminal); a continuous loop
+        // keeps the sim and the smoke tests honest whatever has focus.
+        .insert_resource(bevy::winit::WinitSettings {
+            focused_mode: bevy::winit::UpdateMode::Continuous,
+            unfocused_mode: bevy::winit::UpdateMode::Continuous,
+        })
         .insert_resource(RunSeed(seed))
         .insert_resource(cli)
         .insert_resource(Time::<Fixed>::from_hz(plugins::FIXED_HZ))
+        // Cap the fixed-step catch-up after a slow frame: with 120 Hz steps a 100 ms frame
+        // would otherwise run 12 steps and stay slow (a catch-up spiral seen in L1). 50 ms =
+        // at most 6 steps per frame; the sim dilates briefly instead.
+        .insert_resource(Time::<Virtual>::from_max_delta(
+            std::time::Duration::from_millis(50),
+        ))
         .add_plugins(plugins::GamePlugins)
         .run();
 }

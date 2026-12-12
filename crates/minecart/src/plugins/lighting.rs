@@ -42,6 +42,9 @@ fn spawn_lights(
     // Cart headlight: a forward beam from the lamp on the tub's front face (SPEC §9 "lantern",
     // user R1 feedback: "more of a headlight on the front of the minecart, not like a torch").
     commands.entity(*cart).with_children(|p| {
+        // No shadow map on the headlight: with the L1 track detail its shadow pass re-rendered
+        // every chunk in range each frame and the helix's stacked turns pushed frames past
+        // 100 ms (121 fps without it). R11 can revisit with a short shadow distance.
         p.spawn((
             Name::new("Headlight"),
             super::cart::Headlight,
@@ -50,7 +53,7 @@ fn spawn_lights(
                 intensity: 3_000_000.0,
                 range: 120.0,
                 radius: 0.05,
-                shadow_maps_enabled: true,
+                shadow_maps_enabled: false,
                 inner_angle: 0.35,
                 outer_angle: 0.6,
                 ..default()

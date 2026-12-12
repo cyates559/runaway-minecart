@@ -29,11 +29,18 @@ impl Plugin for DevToolsPlugin {
                 ),
             )
             .add_systems(Startup, apply_cli_startup)
+            .init_resource::<StepPhases>()
+            .add_systems(FixedFirst, phase_first)
+            .add_systems(FixedLast, phase_last)
             .add_systems(
                 FixedUpdate,
-                scripted_input
-                    .after(super::input::InputSet)
-                    .before(super::track::TrackSet),
+                (
+                    count_fixed_step,
+                    scripted_input
+                        .after(super::input::InputSet)
+                        .before(super::track::TrackSet),
+                    phase_after_update.after(super::derail::DerailSet),
+                ),
             );
     }
 }
@@ -140,20 +147,62 @@ fn scripted_run(
     }
 }
 
-/// Wall-clock time spent in the fixed-step loop (track maintenance + sim) this frame.
+/// Wall-clock time spent in the fixed-step loop (track maintenance + sim) this frame, and how
+/// many fixed steps ran in it (a slow render frame makes the loop catch up with several).
 #[derive(Resource, Default)]
 pub struct SimTiming {
     start: Option<Instant>,
     pub last_ms: f64,
+    pub steps: u32,
+    steps_acc: u32,
 }
 
 fn sim_timing_start(mut t: ResMut<SimTiming>) {
     t.start = Some(Instant::now());
+    t.steps_acc = 0;
 }
 
 fn sim_timing_end(mut t: ResMut<SimTiming>) {
     if let Some(s) = t.start.take() {
         t.last_ms = s.elapsed().as_secs_f64() * 1000.0;
+        t.steps = t.steps_acc;
+    }
+}
+
+fn count_fixed_step(mut t: ResMut<SimTiming>) {
+    t.steps_acc += 1;
+}
+
+/// Per-step phase timing (dev diagnosis of slow fixed steps): wall time from `FixedFirst` to
+/// the end of `FixedUpdate`, and from there to the end of `FixedLast` (Avian and friends).
+#[derive(Resource, Default)]
+pub struct StepPhases {
+    t0: Option<Instant>,
+    t1: Option<Instant>,
+    pub worst_update_ms: f64,
+    pub worst_post_ms: f64,
+}
+
+fn phase_first(mut p: ResMut<StepPhases>) {
+    p.t0 = Some(Instant::now());
+}
+
+fn phase_after_update(mut p: ResMut<StepPhases>) {
+    p.t1 = Some(Instant::now());
+    if let Some(t0) = p.t0 {
+        let ms = t0.elapsed().as_secs_f64() * 1e3;
+        if ms > p.worst_update_ms {
+            p.worst_update_ms = ms;
+        }
+    }
+}
+
+fn phase_last(mut p: ResMut<StepPhases>) {
+    if let Some(t1) = p.t1 {
+        let ms = t1.elapsed().as_secs_f64() * 1e3;
+        if ms > p.worst_post_ms {
+            p.worst_post_ms = ms;
+        }
     }
 }
 
@@ -172,13 +221,20 @@ pub struct FrameStats {
     grace: bool,
 }
 
-fn log_occlusion(mut events: MessageReader<WindowOccluded>, mut stats: ResMut<FrameStats>) {
+fn log_occlusion(
+    mut events: MessageReader<WindowOccluded>,
+    mut focus: MessageReader<bevy::window::WindowFocused>,
+    mut stats: ResMut<FrameStats>,
+) {
     for e in events.read() {
         info!("window occluded: {}", e.occluded);
         stats.occluded = e.occluded;
         if !e.occluded {
             stats.grace = true;
         }
+    }
+    for e in focus.read() {
+        info!("window focused: {}", e.focused);
     }
 }
 
@@ -189,6 +245,7 @@ fn log_hitches(
     virt: Res<Time>,
     sim: Res<super::cart::CartSim>,
     timing: Res<SimTiming>,
+    mut phases: ResMut<StepPhases>,
     mut stats: ResMut<FrameStats>,
 ) {
     let dt = real.delta_secs_f64();
@@ -214,13 +271,18 @@ fn log_hitches(
         if dt > 0.1 {
             stats.hitches_visible += 1;
             warn!(
-                "frame hitch: {:.0} ms (fixed loop {:.1} ms) at t = {t:.1} s, s = {:.0} m",
+                "frame hitch: {:.0} ms (fixed loop {:.1} ms over {} steps; worst step: update {:.1} ms, post {:.1} ms) at t = {t:.1} s, s = {:.0} m",
                 dt * 1000.0,
                 timing.last_ms,
+                timing.steps,
+                phases.worst_update_ms,
+                phases.worst_post_ms,
                 sim.cur.s
             );
         }
     }
+    phases.worst_update_ms = 0.0;
+    phases.worst_post_ms = 0.0;
     if t >= stats.next_summary_at {
         stats.next_summary_at = t + 60.0;
         if stats.frames_visible > 0 {

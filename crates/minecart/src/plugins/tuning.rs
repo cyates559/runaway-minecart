@@ -330,7 +330,7 @@ fn draw_panel(
                 f(ui, "rim_height", &mut c.rim_height, 0.0..=0.12);
                 f(ui, "corner_len  cap leg along each face", &mut c.corner_len, 0.0..=0.35);
                 f(ui, "corner_height", &mut c.corner_height, 0.0..=0.4);
-                f(ui, "corner_thickness", &mut c.corner_thickness, 0.0..=0.12);
+                f(ui, "corner_thickness  cap proud of the rim by this minus strap_thickness", &mut c.corner_thickness, 0.0..=0.12);
                 let mut bands = c.bands as i32;
                 ui.add(egui::Slider::new(&mut bands, 0..=3).text("horizontal bands (1 = rim only)"));
                 c.bands = bands.max(0) as u32;

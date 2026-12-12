@@ -582,36 +582,56 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
     };
     let mut rivet_k = 0u64;
     let top_k = n - 1;
+    // The tub's corner edge `c` at height `y` (extrapolates above the top).
+    let edge_at = |c: usize, y: f32| outer_b[c].lerp(outer_t[c], (y - yb) / (yt - yb));
+    // Rim and cap extents from the outer ring: outward past the planks, inward past the inner
+    // planks, each by the strap thickness (user reference, 2026-12-12: the steel on top comes
+    // inside the cart as well).
+    let rim_in = shell_in + 0.032 + st_th;
+    let cap_top = yt + st.rim_height * 0.5 + 0.012;
+    let cap_bottom = cap_top - st.corner_height;
     for f in 0..4 {
-        let (p0, p1, q0, q1, along, up, normal) = face(f);
-        let mid_t = (q0 + q1) * 0.5;
+        let (p0, p1, q0, q1, along, _up, normal) = face(f);
         let off = steel_off_of(f, top_k);
-        let half_len = (q1 - q0).length() * 0.5;
-        // Rim band on the top plank, a little under the top edge, with rivets.
-        let band_c = mid_t - up * (st.rim_height * 0.5 - 0.01) + normal * (off + st_th * 0.5);
-        let band_half = (half_len - st.corner_len.max(sw).max(0.02)).max(0.05);
-        m.obb(
-            band_c,
-            along * band_half,
-            up * (st.rim_height * 0.5),
-            normal * (st_th * 0.5),
+        // Flat rim (user reference, 2026-12-12): a horizontal steel frame on top of the wall,
+        // flat on top, overhanging it outside and inside; its sides follow the wall's taper. The
+        // corners are covered by the caps.
+        let lvl = Vec3::new(normal.x, 0.0, normal.z).normalize();
+        let r_out = off + st_th;
+        let c0 = |y: f32| edge_at(f, y);
+        let c1 = |y: f32| edge_at((f + 1) % 4, y);
+        let rim_ring = |y: f32| {
+            [
+                c0(y) + lvl * r_out,
+                c1(y) + lvl * r_out,
+                c1(y) - lvl * rim_in,
+                c0(y) - lvl * rim_in,
+            ]
+        };
+        m.hexahedron(
+            rim_ring(yt - st.rim_height * 0.5),
+            rim_ring(yt + st.rim_height * 0.5),
             steel(30 + f as u64),
+            false,
+            false,
         );
-        let count = (band_half * 2.0 / st.rivet_spacing).floor().max(1.0) as i32;
+        // Rivets along the rim's outer face, between the caps.
+        let span = ((c1(yt) - c0(yt)).length() - 2.0 * (rim_in + st.corner_len)).max(0.1);
+        let count = (span / st.rivet_spacing).floor().max(1.0) as i32;
         for r in 0..count {
             let t = (r as f32 + 0.5) / count as f32 - 0.5;
-            let p = band_c
-                + along * (t * band_half * 2.0)
-                + up * (0.004 * rnd(50 + f as u64, r as u64))
-                + normal * (st_th * 0.5 + 0.002);
-            rivet(&mut m, p, normal, rivet_k);
+            let p = (c0(yt) + c1(yt)) * 0.5
+                + along * (t * span)
+                + lvl * (r_out + 0.002)
+                + Vec3::Y * (0.004 * rnd(50 + f as u64, r as u64));
+            rivet(&mut m, p, lvl, rivet_k);
             rivet_k += 1;
         }
         // Vertical corner straps (user reference): a plate at each end of the face from the
         // bottom to just under the cap, widening toward the top, one segment per plank row so
         // it follows the planks, with a rivet through every plank along its inner edge.
-        let edge_len = (q0 - p0).length();
-        let t_top = (1.0 + (st.rim_height * 0.5 - st.corner_height) / edge_len).max(0.2);
+
+        let t_top = ((cap_bottom + 0.012 - yb) / (yt - yb)).max(0.2);
         let width = |t: f32| sw * (0.65 + 0.35 * (t / t_top).clamp(0.0, 1.0));
         // Each strap also wraps round the corner as far as the neighbouring face's strap outer
         // surface, so the two straps meet in a closed L and no plank end shows between them.
@@ -640,90 +660,100 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
                 rivet_k += 1;
             }
         }
-        // Cap strip over the plank tops.
-        let cap_depth = off + st_th + 0.03;
-        m.obb(
-            mid_t + Vec3::Y * 0.008 + normal * (cap_depth * 0.5 - 0.03),
-            along * half_len,
-            Vec3::Y * 0.008,
-            normal * (cap_depth * 0.5),
-            steel(34 + f as u64),
-        );
     }
-    // Corner caps (user reference): at each top corner a cast L-shaped block that wraps both
-    // adjacent faces, chunkier and taller than the rim band, with a stepped flat top, sitting
-    // on the top plank of each face. Nothing else runs down the corner (user, 2026-12-12).
+    // Corner caps (user references, 2026-12-12): a solid block at each top corner, flat on top,
+    // overhanging the rim inside and out by `corner_thickness − strap_thickness`, its sides
+    // following the wall's taper, with a lip round the top; legs of `corner_len` run along each
+    // outer face below the lip, with two bolts each.
     for c in 0..4 {
-        let pb = outer_b[c];
-        let pt = outer_t[c];
-        let dir = (pt - pb).normalize();
-        if st.corner_len <= 0.0 {
-            continue;
-        }
-        let ch = st.corner_height;
-        let cl = st.corner_len;
-        let ct = st.corner_thickness;
-        // Each leg lies on one of the two faces meeting at this corner: face c-1 ends here and
-        // face c starts here.
-        for (f, sign) in [((c + 3) % 4, -1.0f32), (c, 1.0)] {
-            let (p0, p1, q0, q1, along, up, normal) = face(f);
-            let corner_t = if sign > 0.0 { q0 } else { q1 };
-            let _ = (p0, p1);
-            let top = corner_t + up * (st.rim_height * 0.5 + 0.012);
-            let centre = top - up * (ch * 0.5)
-                + along * (sign * cl * 0.5)
-                + normal * (steel_off_of(f, top_k) + ct * 0.5);
-            m.obb(
-                centre,
-                along * (cl * 0.5),
-                up * (ch * 0.5),
-                normal * (ct * 0.5),
-                steel(100 + c as u64),
-            );
-            // Overhanging lip along the top of the cap (user reference).
-            let lip_h = ch * 0.22;
-            let lip = 0.012;
-            m.obb(
-                centre + up * (ch * 0.5 - lip_h * 0.5) + normal * (lip * 0.5),
-                along * (cl * 0.5),
-                up * (lip_h * 0.5),
-                normal * (ct * 0.5 + lip * 0.5),
-                steel(104 + c as u64),
-            );
-            // Two bolts on the leg.
-            for (bx, by) in [(0.3f32, -0.3f32), (0.7, 0.3)] {
-                let p = centre
-                    + along * (sign * (bx - 0.5) * cl)
-                    + up * (by * ch)
-                    + normal * (ct * 0.5 + 0.002);
-                rivet(&mut m, p, normal, 200 + (c * 2) as u64 + (bx > 0.5) as u64);
-            }
-        }
-        // The corner itself: a square block from the tub's edge out to both legs' outer faces
-        // (axis-aligned with the faces, so the cap has a square corner), same height, with the
-        // same lip.
-        let fa = (c + 3) % 4;
-        let (na, nb) = (face(fa).6, face(c).6);
-        let ha = (steel_off_of(fa, top_k) + ct) * 0.5;
-        let hb = (steel_off_of(c, top_k) + ct) * 0.5;
-        let top = pt + Vec3::Y * (st.rim_height * 0.5 + 0.012);
-        let centre = top - dir * (ch * 0.5) + na * ha + nb * hb;
-        m.obb(
-            centre,
-            na * (ha + 0.002),
-            dir * (ch * 0.5),
-            nb * (hb + 0.002),
+        let (ch, cl, ct) = (st.corner_height, st.corner_len, st.corner_thickness);
+        let (fa, fb) = ((c + 3) % 4, c);
+        let lvl_of = |f: usize| {
+            let n = face(f).6;
+            Vec3::new(n.x, 0.0, n.z).normalize()
+        };
+        let (na, nb) = (lvl_of(fa), lvl_of(fb));
+        let e = (ct - st_th).max(0.004);
+        let (oa, ob) = (steel_off_of(fa, top_k), steel_off_of(fb, top_k));
+        let (out_a, out_b) = (oa + st_th + e, ob + st_th + e);
+        let inn = rim_in + e;
+        // A box in the corner's frame: `xa` / `xb` extents along the two faces' level normals,
+        // between heights `y0` and `y1`, grown by `grow` on all four sides.
+        let block = |m: &mut FlatMesh,
+                     xa: (f32, f32),
+                     xb: (f32, f32),
+                     y0: f32,
+                     y1: f32,
+                     grow: f32,
+                     color: Color| {
+            let ring = |y: f32| {
+                let o = edge_at(c, y);
+                [
+                    o + na * (xa.0 - grow) + nb * (xb.0 - grow),
+                    o + na * (xa.1 + grow) + nb * (xb.0 - grow),
+                    o + na * (xa.1 + grow) + nb * (xb.1 + grow),
+                    o + na * (xa.0 - grow) + nb * (xb.1 + grow),
+                ]
+            };
+            m.hexahedron(ring(y0), ring(y1), color, false, false);
+        };
+        let lip_h = ch * 0.22;
+        block(
+            &mut m,
+            (-inn, out_a),
+            (-inn, out_b),
+            cap_bottom,
+            cap_top,
+            0.0,
             steel(108 + c as u64),
         );
-        let lip_h = ch * 0.22;
-        let lip = 0.012;
-        m.obb(
-            centre + dir * (ch * 0.5 - lip_h * 0.5) + (na + nb) * (lip * 0.5),
-            na * (ha + lip * 0.5 + 0.002),
-            dir * (lip_h * 0.5),
-            nb * (hb + lip * 0.5 + 0.002),
+        block(
+            &mut m,
+            (-inn, out_a),
+            (-inn, out_b),
+            cap_top - lip_h,
+            cap_top + 0.004,
+            0.012,
             steel(112 + c as u64),
         );
+        if cl > 0.0 {
+            // Legs: along face B (away from the corner is −na) and along face A (−nb), on the
+            // outside of the planks, `ct` thick, up to the lip.
+            block(
+                &mut m,
+                (-inn - cl, -inn),
+                (ob, ob + ct),
+                cap_bottom,
+                cap_top - lip_h,
+                0.0,
+                steel(100 + c as u64),
+            );
+            block(
+                &mut m,
+                (oa, oa + ct),
+                (-inn - cl, -inn),
+                cap_bottom,
+                cap_top - lip_h,
+                0.0,
+                steel(104 + c as u64),
+            );
+            for (i, sx) in [(0u64, 0.3f32), (1, 0.7)] {
+                let y = cap_bottom + (ch - lip_h) * (0.35 + 0.3 * i as f32);
+                let o = edge_at(c, y);
+                rivet(
+                    &mut m,
+                    o + na * (-inn - cl * sx) + nb * (ob + ct + 0.002),
+                    nb,
+                    200 + c as u64 * 4 + i,
+                );
+                rivet(
+                    &mut m,
+                    o + nb * (-inn - cl * sx) + na * (oa + ct + 0.002),
+                    na,
+                    202 + c as u64 * 4 + i,
+                );
+            }
+        }
     }
 
     // Lower hoops (`bands` > 1): one or two horizontal bands below the rim, each centred on a

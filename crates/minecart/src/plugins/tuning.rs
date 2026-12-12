@@ -9,6 +9,7 @@ use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use minecart_gen::track::{PlanParams, Reject};
 use minecart_sim::{RollMode, SimParams};
 
+use super::cart_model::CartStyle;
 use super::gizmos::DebugGizmos;
 use super::input::InputTuning;
 use super::run::RunReset;
@@ -43,10 +44,24 @@ pub fn tuning_toml(
     p: &SimParams,
     input: &InputTuning,
     plan: &PlanParams,
+    cart: &CartStyle,
     seed: u64,
     run_time: f64,
 ) -> String {
     let d = |r: f64| r.to_degrees();
+    let cart_toml = format!(
+        "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nhub_radius = {}\nrim_depth = {}\naxle_half_spacing = {}\n\
+         tub_bottom = {}\ntub_top = {}\nhalf_width_bottom = {}\nhalf_width_top = {}\nhalf_len_bottom = {}\nhalf_len_top = {}\n\
+         planks = {}\nplank_gap = {}\nplank_thickness = {}\nplank_jitter = {}\n\
+         strap_width = {}\nstrap_thickness = {}\nrim_height = {}\nrivet_radius = {}\nrivet_spacing = {}\n\
+         wood = [{:.2}, {:.2}, {:.2}]\nwood_jitter = {}\nsteel = [{:.2}, {:.2}, {:.2}]\nsteel_jitter = {}\nseed = {}\n",
+        cart.preset_index().map_or("custom", |i| CartStyle::PRESETS[i].0),
+        cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.hub_radius, cart.rim_depth, cart.axle_half_spacing,
+        cart.tub_bottom, cart.tub_top, cart.half_width_bottom, cart.half_width_top, cart.half_len_bottom, cart.half_len_top,
+        cart.planks, cart.plank_gap, cart.plank_thickness, cart.plank_jitter,
+        cart.strap_width, cart.strap_thickness, cart.rim_height, cart.rivet_radius, cart.rivet_spacing,
+        cart.wood[0], cart.wood[1], cart.wood[2], cart.wood_jitter, cart.steel[0], cart.steel[1], cart.steel[2], cart.steel_jitter, cart.seed,
+    );
     format!(
         "# minecart tuning snapshot (Copy tuning on the F2 panel)\n\
          # seed {seed}, {run_time:.0} s into the run; angles in degrees\n\
@@ -74,11 +89,11 @@ pub fn tuning_toml(
          lean_ramp_rate = {lean_ramp_rate}\n\
          \n\
          [planner]\n\
-         v_start = {v_start}\nfirst_straight = {first_straight}\nopening_drop_angle_deg = {opening_drop_angle:.1}\nopening_drop_hold = {opening_drop_hold}\nclearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\n\
+         v_start = {v_start}\nfirst_straight = {first_straight}\nopening_drop_angle_deg = {opening_drop_angle:.1}\nopening_drop_hold = {opening_drop_hold}\nclearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\nv_climb_min = {v_climb_min}\n\
          theta_curve_max_deg = {theta_curve_max:.1}\nlift_margin = {lift_margin}\n\
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
-         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n",
+         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n{cart_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -113,6 +128,7 @@ pub fn tuning_toml(
         horizon_min = plan.horizon_min,
         v_min_plan = plan.v_min_plan,
         v_max_plan = plan.v_max_plan,
+        v_climb_min = plan.v_climb_min,
         theta_curve_max = d(plan.theta_curve_max),
         lift_margin = plan.lift_margin,
         t_react_start = plan.t_react_start,
@@ -153,6 +169,7 @@ fn draw_panel(
     mut contexts: EguiContexts,
     mut panel: ResMut<TuningPanel>,
     mut gizmos: ResMut<DebugGizmos>,
+    mut cart: ResMut<CartStyle>,
     mut reset: RunReset,
 ) -> Result {
     if !panel.open {
@@ -235,6 +252,7 @@ fn draw_panel(
                 slider(ui, "horizon_min  m", &mut q.horizon_min, 150.0..=600.0);
                 slider(ui, "v_min_plan  m/s", &mut q.v_min_plan, 1.0..=8.0);
                 slider(ui, "v_max_plan  m/s", &mut q.v_max_plan, 15.0..=45.0);
+                slider(ui, "v_climb_min  no climbs below  m/s", &mut q.v_climb_min, 4.0..=25.0);
                 angle_slider(ui, "θ_curve_max", &mut q.theta_curve_max, 20.0..=62.0);
                 slider(ui, "lift_margin  g", &mut q.lift_margin, 0.0..=0.6);
                 slider(ui, "T_react start  s", &mut q.t_react_start, 1.0..=5.0);
@@ -266,6 +284,64 @@ fn draw_panel(
                     *q = PlanParams::default();
                 }
             });
+            ui.collapsing("Cart look (L1, live; F4 cycles presets)", |ui| {
+                let c = cart.bypass_change_detection();
+                let before = *c;
+                ui.horizontal_wrapped(|ui| {
+                    for (i, (name, preset)) in CartStyle::PRESETS.iter().enumerate() {
+                        if ui.selectable_label(c.preset_index() == Some(i), *name).clicked() {
+                            *c = *preset;
+                        }
+                    }
+                });
+                let f = |ui: &mut egui::Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>| {
+                    ui.add(egui::Slider::new(v, range).text(label));
+                };
+                ui.label("Wheels");
+                f(ui, "wheel_radius", &mut c.wheel_radius, 0.15..=0.45);
+                f(ui, "wheel_half_thickness", &mut c.wheel_half_thickness, 0.02..=0.08);
+                let mut spokes = c.spokes as i32;
+                ui.add(egui::Slider::new(&mut spokes, 0..=12).text("spokes (0 = disc)"));
+                c.spokes = spokes.max(0) as u32;
+                f(ui, "hub_radius", &mut c.hub_radius, 0.04..=0.15);
+                f(ui, "rim_depth", &mut c.rim_depth, 0.03..=0.15);
+                f(ui, "axle_half_spacing", &mut c.axle_half_spacing, 0.3..=0.9);
+                ui.label("Tub");
+                f(ui, "tub_bottom", &mut c.tub_bottom, 0.1..=0.6);
+                f(ui, "tub_top", &mut c.tub_top, 0.6..=1.4);
+                f(ui, "half_width_bottom", &mut c.half_width_bottom, 0.2..=0.6);
+                f(ui, "half_width_top", &mut c.half_width_top, 0.3..=0.8);
+                f(ui, "half_len_bottom", &mut c.half_len_bottom, 0.3..=1.0);
+                f(ui, "half_len_top", &mut c.half_len_top, 0.4..=1.2);
+                let mut planks = c.planks as i32;
+                ui.add(egui::Slider::new(&mut planks, 0..=8).text("planks per side (0 = greybox)"));
+                c.planks = planks.max(0) as u32;
+                f(ui, "plank_gap", &mut c.plank_gap, 0.0..=0.04);
+                f(ui, "plank_thickness", &mut c.plank_thickness, 0.0..=0.08);
+                f(ui, "plank_jitter", &mut c.plank_jitter, 0.0..=0.03);
+                ui.label("Steel");
+                f(ui, "strap_width", &mut c.strap_width, 0.0..=0.2);
+                f(ui, "strap_thickness", &mut c.strap_thickness, 0.0..=0.05);
+                f(ui, "rim_height", &mut c.rim_height, 0.0..=0.12);
+                f(ui, "rivet_radius", &mut c.rivet_radius, 0.0..=0.04);
+                f(ui, "rivet_spacing", &mut c.rivet_spacing, 0.08..=0.4);
+                ui.label("Colours");
+                ui.horizontal(|ui| {
+                    ui.label("wood");
+                    ui.color_edit_button_rgb(&mut c.wood);
+                    ui.label("steel");
+                    ui.color_edit_button_rgb(&mut c.steel);
+                });
+                f(ui, "wood_jitter", &mut c.wood_jitter, 0.0..=0.2);
+                f(ui, "steel_jitter", &mut c.steel_jitter, 0.0..=0.2);
+                let mut seed = c.seed as i32;
+                ui.add(egui::Slider::new(&mut seed, 1..=99).text("imperfection seed"));
+                c.seed = seed.max(1) as u64;
+                ui.small("Copy tuning writes a [cart] section; tell the pane which numbers to bake in.");
+                if *c != before {
+                    cart.set_changed();
+                }
+            });
             ui.separator();
             ui.checkbox(&mut gizmos.0, "Debug gizmos (F3)");
             ui.horizontal(|ui| {
@@ -293,6 +369,7 @@ fn draw_panel(
             &reset.sim.params,
             &reset.input_tuning,
             &reset.plan_settings.0,
+            &cart,
             reset.seed.0,
             reset.sim.run_time,
         );
@@ -319,6 +396,7 @@ mod tests {
             &SimParams::default(),
             &InputTuning::default(),
             &PlanParams::default(),
+            &CartStyle::default(),
             7,
             12.0,
         );
@@ -337,6 +415,8 @@ mod tests {
             "lean_ramp_rate = 3",
             "[planner]",
             "clearance = 8",
+            "[cart]",
+            "preset = \"Planked\"",
         ] {
             assert!(s.contains(key), "missing {key} in\n{s}");
         }

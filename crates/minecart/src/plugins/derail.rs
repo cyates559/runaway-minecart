@@ -9,10 +9,8 @@ use bevy::prelude::*;
 use minecart_gen::track::{Segment, Track};
 use minecart_sim::DerailCause;
 
-use super::cart::{
-    build_tub, build_wheel, BodyPose, CartBody, CartSim, CartStepSet, HEADLIGHT_Y, TUB_BOTTOM,
-    TUB_HALF_LENGTH, TUB_HALF_WIDTH, TUB_TOP, WHEEL_HALF_THICKNESS, WHEEL_OFFSETS, WHEEL_RADIUS,
-};
+use super::cart::{BodyPose, CartBody, CartSim, CartStepSet};
+use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::menus::ActiveMenu;
 use super::meshes::{flat_material, jitter, FlatMesh};
 use super::track::{
@@ -32,7 +30,7 @@ impl Plugin for DerailPlugin {
                 FixedUpdate,
                 spawn_ragdoll_on_derail.in_set(DerailSet).after(CartStepSet),
             )
-            .add_systems(Update, (watch_ragdoll, slow_mo).chain());
+            .add_systems(Update, (watch_ragdoll, slow_mo, refresh_assets).chain());
     }
 }
 
@@ -133,13 +131,14 @@ pub struct RagdollAssets {
 
 fn setup_assets(
     mut commands: Commands,
+    style: Res<CartStyle>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(RagdollAssets {
-        tub: meshes.add(build_tub()),
-        wheel: meshes.add(build_wheel()),
-        lamp: meshes.add(build_lamp_box()),
+        tub: meshes.add(build_tub(&style)),
+        wheel: meshes.add(build_wheel(&style)),
+        lamp: meshes.add(build_lantern()),
         plank: meshes.add(build_box(PLANK_SIZE, Color::srgb(0.5, 0.28, 0.16))),
         rock: meshes.add(build_box(
             Vec3::splat(ROCK_SIZE),
@@ -170,8 +169,16 @@ fn build_box(size: Vec3, color: Color) -> Mesh {
     m.build()
 }
 
-fn build_lamp_box() -> Mesh {
-    build_box(Vec3::new(0.32, 0.22, 0.08), Color::WHITE)
+/// The ragdoll's tub and wheel meshes follow the live cart style.
+fn refresh_assets(
+    style: Res<CartStyle>,
+    mut assets: ResMut<RagdollAssets>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    if style.is_changed() {
+        assets.tub = meshes.add(build_tub(&style));
+        assets.wheel = meshes.add(build_wheel(&style));
+    }
 }
 
 /// The slow-mo curve: `SLOWMO_SPEED` for `SLOWMO_HOLD` real seconds, then a smooth ease back
@@ -204,6 +211,7 @@ fn spawn_ragdoll_on_derail(
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
     assets: Res<RagdollAssets>,
+    style: Res<CartStyle>,
     mut crash: ResMut<Crash>,
     mut virt: ResMut<Time<Virtual>>,
     cart: Single<Entity, With<CartBody>>,
@@ -227,7 +235,7 @@ fn spawn_ragdoll_on_derail(
     virt.set_relative_speed(SLOWMO_SPEED);
     commands.entity(*cart).insert(Visibility::Hidden);
     commands.insert_resource(Gravity(Vec3::NEG_Y * sim.params.gravity as f32));
-    spawn_bodies(&mut commands, &pose, &offset, Some(&assets), count);
+    spawn_bodies(&mut commands, &pose, &offset, &style, Some(&assets), count);
     let colliders = spawn_environment(&mut commands, &track.track, sim.cur.s, &offset);
     info!(
         "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s)",
@@ -244,9 +252,12 @@ pub fn spawn_bodies(
     commands: &mut Commands,
     pose: &BodyPose,
     offset: &WorldOffset,
+    style: &CartStyle,
     assets: Option<&RagdollAssets>,
     salt: u64,
 ) {
+    let (tub_half_w, tub_bottom, tub_top, tub_half_l) = style.tub_box();
+    let wheel_radius = style.wheel_radius;
     let rot = pose.rot.as_quat();
     let origin = offset.render(pose.pos);
     let vel = pose.vel.as_vec3();
@@ -257,18 +268,14 @@ pub fn spawn_bodies(
 
     // Tub: the body origin sits at the box centre so Avian's mass properties are right; the mesh
     // is a child shifted back down to the rail plane.
-    let centre = Vec3::new(0.0, (TUB_BOTTOM + TUB_TOP) * 0.5, 0.0);
+    let centre = Vec3::new(0.0, (tub_bottom + tub_top) * 0.5, 0.0);
     let mut tub = commands.spawn((
         Name::new("Ragdoll tub"),
         Ragdoll,
         RagdollBody,
         RagdollTub,
         RigidBody::Dynamic,
-        Collider::cuboid(
-            2.0 * TUB_HALF_WIDTH,
-            TUB_TOP - TUB_BOTTOM,
-            2.0 * TUB_HALF_LENGTH,
-        ),
+        Collider::cuboid(2.0 * tub_half_w, tub_top - tub_bottom, 2.0 * tub_half_l),
         ColliderDensity(1.0),
         Friction::new(0.6),
         Restitution::new(0.15),
@@ -288,24 +295,24 @@ pub fn spawn_bodies(
             p.spawn((
                 Mesh3d(a.lamp.clone()),
                 MeshMaterial3d(a.lamp_mat.clone()),
-                Transform::from_translation(Vec3::new(0.0, HEADLIGHT_Y, -0.70) - centre),
+                Transform::from_translation(style.headlight_pos() - centre),
             ));
         });
     }
 
     // Wheels: a cylinder collider's axis is Y; the wheel's axle is the cart's X.
-    for (i, w) in WHEEL_OFFSETS.into_iter().enumerate() {
+    for (i, w) in style.wheel_offsets().into_iter().enumerate() {
         let i = i as u64;
         let outward = w.x.signum() * (1.2 + 1.2 * rnd(i, 1).abs());
         let kick = rot * Vec3::new(outward, 0.6 + 0.8 * rnd(i, 2).abs(), 0.6 * rnd(i, 3));
-        let spin = omega + rot * Vec3::new(-vel.length() / WHEEL_RADIUS, 0.0, 0.0);
+        let spin = omega + rot * Vec3::new(-vel.length() / wheel_radius, 0.0, 0.0);
         // Damping stands in for rolling resistance: a free wheel on the flat floor would
         // otherwise roll for a very long time.
         let mut wheel = commands.spawn((
             Name::new(format!("Ragdoll wheel {i}")),
             Ragdoll,
             RigidBody::Dynamic,
-            Collider::cylinder(WHEEL_RADIUS, 2.0 * WHEEL_HALF_THICKNESS),
+            Collider::cylinder(wheel_radius, 2.0 * style.wheel_half_thickness),
             ColliderDensity(4.0),
             Friction::new(0.5),
             Restitution::new(0.2),
@@ -333,7 +340,7 @@ pub fn spawn_bodies(
         let plank = n < PLANKS;
         let local = Vec3::new(
             0.3 * rnd(i, 1),
-            TUB_BOTTOM + 0.3 + 0.3 * rnd(i, 2).abs(),
+            tub_bottom + 0.3 + 0.3 * rnd(i, 2).abs(),
             0.5 * rnd(i, 3),
         );
         let throw = rot
@@ -616,7 +623,14 @@ mod tests {
         {
             let world = app.world_mut();
             let mut commands = world.commands();
-            spawn_bodies(&mut commands, &pose, &offset, None, 1);
+            spawn_bodies(
+                &mut commands,
+                &pose,
+                &offset,
+                &CartStyle::default(),
+                None,
+                1,
+            );
             let n = spawn_environment(&mut commands, &track, s, &offset);
             assert!(n >= 2, "tube and rails of at least one segment");
         }

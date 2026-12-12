@@ -24,6 +24,8 @@ pub struct RunSeed(pub u64);
 /// --restart-after <s>   restart automatically this many run seconds after a derail
 /// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
 /// --pause-at <s>        open the pause menu at this run time (menu smoke tests)
+/// --cart <n|name>       start with this cart preset (F4 cycles them)
+/// --showroom            start frozen with the camera orbiting the cart (F5 toggles)
 /// --gizmos              start with the debug gizmos on
 /// --panel               start with the tuning panel open
 /// ```
@@ -40,6 +42,8 @@ pub struct CliOptions {
     pub restart_after: Option<f64>,
     pub crash_at: Option<f64>,
     pub pause_at: Option<f64>,
+    pub cart: Option<String>,
+    pub showroom: bool,
     pub gizmos: bool,
     pub panel: bool,
 }
@@ -91,8 +95,12 @@ fn parse_cli() -> CliOptions {
             opts.crash_at = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--pause-at") {
             opts.pause_at = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--cart") {
+            opts.cart = Some(v);
         } else if args[i] == "--bot" {
             opts.bot = true;
+        } else if args[i] == "--showroom" {
+            opts.showroom = true;
         } else if args[i] == "--gizmos" {
             opts.gizmos = true;
         } else if args[i] == "--panel" {

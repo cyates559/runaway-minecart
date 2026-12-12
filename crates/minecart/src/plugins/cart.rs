@@ -1,5 +1,5 @@
 //! The cart: simulation stepping in `FixedUpdate`, render interpolation in `Update`, and the
-//! low-poly tub with four spinning wheels. The visual roll is `φ` about the pivot rail; the tub
+//! cart entity (meshes from `cart_model`, rebuilt live when the `CartStyle` changes). The visual roll is `φ` about the pivot rail; the tub
 //! also sways a little with the weight shift `y` so the lean can be read (SPEC §9).
 
 use bevy::prelude::*;
@@ -7,9 +7,10 @@ use glam::{DQuat, DVec3};
 use minecart_gen::track::Frame;
 use minecart_sim::{CartInput, CartState, Mode, SimParams, StepReport};
 
+use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::input::PlayerInput;
-use super::meshes::{flat_material, FlatMesh};
-use super::track::{TrackSet, TrackState, GAUGE_HALF};
+use super::meshes::flat_material;
+use super::track::{TrackSet, TrackState};
 use super::world::{Paused, WorldOffset};
 
 pub struct CartPlugin;
@@ -17,9 +18,18 @@ pub struct CartPlugin;
 impl Plugin for CartPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CartSim>()
+            .init_resource::<CartStyle>()
             .add_systems(Startup, (spawn_cart, apply_start_speed))
             .add_systems(FixedUpdate, step_cart.in_set(CartStepSet).after(TrackSet))
-            .add_systems(Update, interpolate_cart.in_set(CartVisualSet));
+            .add_systems(
+                Update,
+                (
+                    cycle_cart_style,
+                    rebuild_cart_on_style_change,
+                    interpolate_cart.in_set(CartVisualSet),
+                )
+                    .chain(),
+            );
     }
 }
 
@@ -32,30 +42,6 @@ pub struct CartVisualSet;
 
 /// Where the cart starts along the track: a little in, so the camera has tube behind it.
 pub const START_S: f64 = 20.0;
-
-/// Headlight height above the rail plane, on the tub's front face.
-pub const HEADLIGHT_Y: f32 = 0.62;
-
-/// Wheel radius, metres. Axle height = radius; the tub bottom is at 0.15 m (SPEC §16).
-pub const WHEEL_RADIUS: f32 = 0.22;
-pub const WHEEL_X: f32 = GAUGE_HALF as f32;
-pub const WHEEL_Z: f32 = 0.5;
-/// Wheel disc thickness (half-length of the prism), metres.
-pub const WHEEL_HALF_THICKNESS: f32 = 0.04;
-
-/// Tub box (SPEC §16 cross-section): 0.9 m wide, bottom at 0.15 m, top at 0.9 m, 1.4 m long.
-pub const TUB_HALF_WIDTH: f32 = 0.45;
-pub const TUB_BOTTOM: f32 = 0.15;
-pub const TUB_TOP: f32 = 0.9;
-pub const TUB_HALF_LENGTH: f32 = 0.7;
-
-/// The wheels' positions in the cart's local frame.
-pub const WHEEL_OFFSETS: [Vec3; 4] = [
-    Vec3::new(-WHEEL_X, WHEEL_RADIUS, -WHEEL_Z),
-    Vec3::new(WHEEL_X, WHEEL_RADIUS, -WHEEL_Z),
-    Vec3::new(-WHEEL_X, WHEEL_RADIUS, WHEEL_Z),
-    Vec3::new(WHEEL_X, WHEEL_RADIUS, WHEEL_Z),
-];
 
 /// Extra visual tub tilt at a full weight shift, degrees (SPEC §9 "a little extra visual sway").
 pub const SWAY_DEG: f32 = 6.0;
@@ -226,11 +212,12 @@ fn step_cart(
 
 fn spawn_cart(
     mut commands: Commands,
+    style: Res<CartStyle>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let tub = meshes.add(build_tub());
-    let wheel = meshes.add(build_wheel());
+    let tub = meshes.add(build_tub(&style));
+    let wheel = meshes.add(build_wheel(&style));
     let lantern = meshes.add(build_lantern());
     let tub_mat = materials.add(flat_material(0.1, 0.8));
     let wheel_mat = materials.add(flat_material(0.6, 0.5));
@@ -240,7 +227,7 @@ fn spawn_cart(
         ..default()
     });
 
-    let wheels = WHEEL_OFFSETS;
+    let wheels = style.wheel_offsets();
     commands
         .spawn((
             Name::new("Cart"),
@@ -261,11 +248,64 @@ fn spawn_cart(
             }
             p.spawn((
                 Name::new("Headlight housing"),
+                HeadlightHousing,
                 Mesh3d(lantern),
                 MeshMaterial3d(lantern_mat),
-                Transform::from_xyz(0.0, HEADLIGHT_Y, -0.70),
+                Transform::from_translation(style.headlight_pos()),
             ));
         });
+}
+
+/// The lamp housing on the tub's front; the spot light (`lighting.rs`) sits just ahead of it.
+#[derive(Component)]
+pub struct HeadlightHousing;
+
+/// The headlight spot light, so a style change can move it with the housing.
+#[derive(Component)]
+pub struct Headlight;
+
+/// F4 cycles the cart presets (L1 dev hotkey; the F2 panel has the sliders).
+fn cycle_cart_style(keys: Res<ButtonInput<KeyCode>>, mut style: ResMut<CartStyle>) {
+    if keys.just_pressed(KeyCode::F4) {
+        let next = style
+            .preset_index()
+            .map_or(1, |i| (i + 1) % CartStyle::PRESETS.len());
+        *style = CartStyle::PRESETS[next].1;
+        info!("cart style → {}", CartStyle::PRESETS[next].0);
+    }
+}
+
+/// Rebuild the cart's meshes and move its parts when the style changes (panel or F4).
+#[allow(clippy::type_complexity)]
+fn rebuild_cart_on_style_change(
+    style: Res<CartStyle>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut tub: Query<&mut Mesh3d, (With<Tub>, Without<Wheel>)>,
+    mut wheels: Query<(&mut Mesh3d, &mut Transform), (With<Wheel>, Without<Tub>)>,
+    mut housing: Query<
+        &mut Transform,
+        (With<HeadlightHousing>, Without<Wheel>, Without<Headlight>),
+    >,
+    mut lamp: Query<&mut Transform, (With<Headlight>, Without<Wheel>, Without<HeadlightHousing>)>,
+) {
+    if !style.is_changed() {
+        return;
+    }
+    let tub_mesh = meshes.add(build_tub(&style));
+    let wheel_mesh = meshes.add(build_wheel(&style));
+    for mut m in &mut tub {
+        m.0 = tub_mesh.clone();
+    }
+    for ((mut m, mut t), pos) in wheels.iter_mut().zip(style.wheel_offsets()) {
+        m.0 = wheel_mesh.clone();
+        t.translation = pos;
+    }
+    for mut t in &mut housing {
+        t.translation = style.headlight_pos();
+    }
+    for mut t in &mut lamp {
+        t.translation = style.headlight_pos() - Vec3::Z * 0.08;
+    }
 }
 
 /// Rotation of a roll `φ` (clockwise seen from behind, lifting the left wheels) in the cart's
@@ -347,6 +387,7 @@ type TubQuery<'w, 's> =
 #[allow(clippy::too_many_arguments)]
 fn interpolate_cart(
     sim: Res<CartSim>,
+    style: Res<CartStyle>,
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
     time: Res<Time<Fixed>>,
@@ -394,103 +435,13 @@ fn interpolate_cart(
     // Tub sway from the weight shift, about the tub floor.
     let sway = (y / sim.params.y_max) as f32 * SWAY_DEG.to_radians();
     let mut tub = tub.into_inner();
-    let floor = Vec3::new(0.0, TUB_BOTTOM, 0.0);
+    let floor = Vec3::new(0.0, style.tub_bottom, 0.0);
     tub.rotation = roll_quat(sway as f64);
     tub.translation = floor - tub.rotation * floor;
 
     // Rolling forward (−Z) with the axle along +X turns the wheel about −X.
-    let spin = Quat::from_rotation_x(-(s / WHEEL_RADIUS as f64) as f32);
+    let spin = Quat::from_rotation_x(-(s / style.wheel_radius as f64) as f32);
     for mut w in &mut wheels {
         w.rotation = spin;
     }
-}
-
-/// Open-top tub: 0.9 m wide, bottom at 0.15 m, top at 0.9 m, 1.4 m long (SPEC §16), with a
-/// slightly narrower floor so the sides flare.
-pub fn build_tub() -> Mesh {
-    let mut m = FlatMesh::new();
-    let wood = Color::srgb(0.55, 0.3, 0.18);
-    let wood_in = Color::srgb(0.42, 0.24, 0.14);
-    let rim = Color::srgb(0.3, 0.3, 0.32);
-    let (yb, yt) = (TUB_BOTTOM, TUB_TOP);
-    let (wb, wt) = (0.36, TUB_HALF_WIDTH);
-    let (lb, lt) = (0.6, TUB_HALF_LENGTH);
-    let outer_b = [
-        Vec3::new(-wb, yb, lb),
-        Vec3::new(wb, yb, lb),
-        Vec3::new(wb, yb, -lb),
-        Vec3::new(-wb, yb, -lb),
-    ];
-    let outer_t = [
-        Vec3::new(-wt, yt, lt),
-        Vec3::new(wt, yt, lt),
-        Vec3::new(wt, yt, -lt),
-        Vec3::new(-wt, yt, -lt),
-    ];
-    m.hexahedron(outer_b, outer_t, wood, true, false);
-    let t = 0.06;
-    let inner_b = [
-        Vec3::new(-wb + t, yb + t, lb - t),
-        Vec3::new(wb - t, yb + t, lb - t),
-        Vec3::new(wb - t, yb + t, -lb + t),
-        Vec3::new(-wb + t, yb + t, -lb + t),
-    ];
-    let inner_t = [
-        Vec3::new(-wt + t, yt, lt - t),
-        Vec3::new(wt - t, yt, lt - t),
-        Vec3::new(wt - t, yt, -lt + t),
-        Vec3::new(-wt + t, yt, -lt + t),
-    ];
-    m.hexahedron(inner_b, inner_t, wood_in, true, true);
-    for i in 0..4 {
-        let j = (i + 1) % 4;
-        m.quad(
-            outer_t[i],
-            outer_t[j],
-            inner_t[j],
-            inner_t[i],
-            rim,
-            Vec3::new(0.0, 100.0, 0.0),
-        );
-    }
-    m.build()
-}
-
-pub fn build_wheel() -> Mesh {
-    let mut m = FlatMesh::new();
-    m.prism(
-        Vec3::ZERO,
-        Vec3::X,
-        WHEEL_RADIUS,
-        WHEEL_HALF_THICKNESS,
-        10,
-        Color::srgb(0.22, 0.22, 0.24),
-        Color::srgb(0.32, 0.32, 0.35),
-    );
-    // Hub.
-    m.prism(
-        Vec3::ZERO,
-        Vec3::X,
-        0.07,
-        0.07,
-        6,
-        Color::srgb(0.45, 0.45, 0.48),
-        Color::srgb(0.5, 0.5, 0.52),
-    );
-    m.build()
-}
-
-/// Headlight: a flat emissive lamp face in a small housing, centred on the origin, facing −Z.
-fn build_lantern() -> Mesh {
-    let mut m = FlatMesh::new();
-    let (w, h, d) = (0.16, 0.11, 0.08);
-    let b = [
-        Vec3::new(-w, -h, 0.0),
-        Vec3::new(w, -h, 0.0),
-        Vec3::new(w, -h, -d),
-        Vec3::new(-w, -h, -d),
-    ];
-    let t = b.map(|p| p + Vec3::Y * 2.0 * h);
-    m.hexahedron(b, t, Color::WHITE, false, false);
-    m.build()
 }

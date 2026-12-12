@@ -50,6 +50,9 @@ pub struct PlanParams {
     pub horizon_min: f64,
     pub horizon_time: f64,
     pub v_min_plan: f64,
+    /// No climbs are drawn while `v_lo` is below this (L1 pace tuning, user: dips to ≈ 10 m/s
+    /// felt slow; climbs were the main cause after the opening).
+    pub v_climb_min: f64,
     /// Ceiling on `v_hi` (the spec expects 5–30 m/s; the planner inserts climbs above this).
     pub v_max_plan: f64,
     pub theta_curve_max: f64,
@@ -90,6 +93,7 @@ impl Default for PlanParams {
             horizon_min: 250.0,
             horizon_time: 8.0,
             v_min_plan: 4.0,
+            v_climb_min: 14.0,
             v_max_plan: 32.0,
             theta_curve_max: deg(50.0),
             lift_margin: 0.2,
@@ -97,7 +101,7 @@ impl Default for PlanParams {
             t_react_end: 1.2,
             difficulty_scale: 3000.0,
             friction_slope: 0.3,
-            pitch_base_start: deg(-3.0),
+            pitch_base_start: deg(-4.0),
             pitch_base_end: deg(-7.0),
             bank_max: deg(40.0),
             tube_radius: 3.5,
@@ -693,7 +697,7 @@ impl Planner {
         let lerp = |a: f64, b: f64| a + (b - a) * d;
         let pitch_err = p.pitch_base(d) - ctx.pitch;
         let too_fast = ctx.band.hi > 0.85 * p.v_max_plan;
-        let slow = ctx.band.lo < 2.0 * p.v_min_plan;
+        let slow = ctx.band.lo < p.v_climb_min.max(2.0 * p.v_min_plan);
 
         if pitch_err.abs() > deg(1.0) && (k == 0 || k % 3 == 2) {
             return Piece::Grade {

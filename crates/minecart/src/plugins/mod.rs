@@ -1,5 +1,6 @@
 pub mod camera;
 pub mod cart;
+pub mod cart_model;
 pub mod derail;
 pub mod devtools;
 pub mod gizmos;

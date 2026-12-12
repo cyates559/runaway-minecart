@@ -51,6 +51,26 @@ const RAIL_STEP: usize = 2; // samples per extrusion ring = 0.5 m
 /// Tie spacing (SPEC §16).
 pub const TIE_SPACING: f64 = 0.6;
 pub const TIE_HALF_WIDTH: f64 = 0.65;
+/// L1 imperfections (no textures, SPEC pillar 5): ties are nudged along the track, yawed,
+/// vary in width and thickness and sink a little; rails wobble by a few millimetres on two
+/// wavelengths (continuous in `s`, so joins stay seamless) and carry an occasional nick; every
+/// steel face gets a brightness jitter. All deterministic from segment ids.
+const TIE_S_JITTER: f64 = 0.05;
+const TIE_YAW_JITTER: f64 = 0.035;
+const TIE_WIDTH_JITTER: f64 = 0.05;
+const TIE_THICKNESS_JITTER: f64 = 0.012;
+const TIE_SINK: f64 = 0.012;
+const RAIL_WOBBLE_Y: f64 = 0.006;
+const RAIL_WOBBLE_X: f64 = 0.004;
+const RAIL_NICK_CHANCE: f32 = 0.05;
+const RAIL_NICK_DEPTH: f64 = 0.012;
+const STEEL_JITTER: f32 = 0.05;
+/// Spike plates on every tie under each rail: plate size and the two spikes.
+const PLATE_HALF_X: f64 = 0.09;
+const PLATE_HALF_Z: f64 = 0.06;
+const PLATE_THICKNESS: f64 = 0.012;
+const SPIKE_RADIUS: f32 = 0.012;
+const SPIKE_HALF_LEN: f32 = 0.02;
 pub const TIE_HALF_LEN: f64 = 0.1;
 pub const TIE_THICKNESS: f64 = 0.08;
 
@@ -360,40 +380,66 @@ fn build_tube(seg: &Segment, offset: &WorldOffset) -> Mesh {
     m.build()
 }
 
+/// Rail wobble (metres, lateral and vertical) at arc length `s` for one rail: two incommensurate
+/// wavelengths, continuous across segments because it only depends on the global `s`.
+fn rail_wobble(s: f64, side: f64) -> (f64, f64) {
+    use std::f64::consts::TAU;
+    let dy = RAIL_WOBBLE_Y * (s / 2.3 * TAU + side * 0.8).sin()
+        + RAIL_WOBBLE_Y * 0.6 * (s / 5.7 * TAU + 1.3 - side * 0.5).sin();
+    let dx = RAIL_WOBBLE_X * (s / 3.1 * TAU + side * 2.0).sin();
+    (dx, dy)
+}
+
+fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
+    let g = (base + STEEL_JITTER * jitter(a, b, c)).clamp(0.0, 1.0);
+    Color::srgb(g, g, g * 1.06)
+}
+
 fn build_rails(seg: &Segment, offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
     let idx = ring_indices(seg.samples.len(), RAIL_STEP);
-    let steel = Color::srgb(0.42, 0.43, 0.46);
-    let steel_top = Color::srgb(0.7, 0.7, 0.72);
-    let steel_dark = Color::srgb(0.3, 0.3, 0.33);
-    for side in [-1.0, 1.0] {
+    // Face brightness per profile face: bottom, outer side, top, inner side.
+    let face_base = [0.3, 0.42, 0.7, 0.42];
+    for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
         let x0 = side * GAUGE_HALF;
-        let profile: [(f64, f64, Color); 4] = [
-            (x0 - RAIL_HALF_WIDTH, -RAIL_HEIGHT, steel_dark),
-            (x0 + RAIL_HALF_WIDTH, -RAIL_HEIGHT, steel),
-            (x0 + RAIL_HALF_WIDTH, 0.0, steel_top),
-            (x0 - RAIL_HALF_WIDTH, 0.0, steel),
-        ];
-        let rings: Vec<(Vec<Vec3>, Vec3)> = idx
+        let rings: Vec<(Vec<Vec3>, Vec3, u64)> = idx
             .iter()
-            .map(|&i| {
-                let f = &seg.samples[i].frame;
+            .enumerate()
+            .map(|(r, &i)| {
+                let smp = &seg.samples[i];
+                let f = &smp.frame;
+                let (dx, dy) = rail_wobble(smp.s, side);
+                let nick =
+                    jitter(seg.id.0, r as u64, 11 + si as u64) > 1.0 - 2.0 * RAIL_NICK_CHANCE;
+                // Profile: bottom-outer, bottom-inner, top-inner, top-outer (outer = away from
+                // the track centre). A nick pushes the top-outer corner down and in.
+                let mut profile = [
+                    (x0 + side * RAIL_HALF_WIDTH, -RAIL_HEIGHT),
+                    (x0 - side * RAIL_HALF_WIDTH, -RAIL_HEIGHT),
+                    (x0 - side * RAIL_HALF_WIDTH, 0.0),
+                    (x0 + side * RAIL_HALF_WIDTH, 0.0),
+                ];
+                if nick {
+                    profile[3].1 -= RAIL_NICK_DEPTH;
+                    profile[3].0 -= side * RAIL_NICK_DEPTH * 0.6;
+                }
                 let pts = profile
                     .iter()
-                    .map(|&(x, y, _)| offset.render(f.pos + f.right * x + f.up * y))
+                    .map(|&(x, y)| offset.render(f.pos + f.right * (x + dx) + f.up * (y + dy)))
                     .collect();
-                let centre = offset.render(f.pos + f.right * x0 + f.up * (-RAIL_HEIGHT / 2.0));
-                (pts, centre)
+                let centre =
+                    offset.render(f.pos + f.right * (x0 + dx) + f.up * (-RAIL_HEIGHT / 2.0 + dy));
+                (pts, centre, r as u64)
             })
             .collect();
         for w in rings.windows(2) {
-            let (a, ca) = &w[0];
-            let (b, cb) = &w[1];
+            let (a, ca, r) = &w[0];
+            let (b, cb, _) = &w[1];
             let centre = (*ca + *cb) * 0.5;
             // Face k runs from profile point k to k+1; it faces away from the rail centre.
             for k in 0..4 {
                 let k2 = (k + 1) % 4;
-                let color = profile[k2].2;
+                let color = steel_shade(face_base[k], seg.id.0, *r * 4 + k as u64, 3 + si as u64);
                 let face_c = (a[k] + a[k2] + b[k2] + b[k]) / 4.0;
                 let toward = centre + (face_c - centre) * 1e3;
                 m.quad(a[k], a[k2], b[k2], b[k], color, toward);
@@ -409,28 +455,69 @@ fn build_ties(seg: &Segment, offset: &WorldOffset) -> Mesh {
     let s1 = seg.s_end();
     let mut k = (s0 / TIE_SPACING).ceil() as i64;
     while (k as f64) * TIE_SPACING < s1 {
-        let s = k as f64 * TIE_SPACING;
+        let kk = k as u64;
+        let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
+        let s = (k as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(s0, s1);
         let f = seg.eval(s);
-        let j = jitter(seg.id.0, k as u64, 7);
+        // Yaw the tie a little in the rail plane.
+        let yaw = TIE_YAW_JITTER * rnd(2);
+        let right = f.right * yaw.cos() + f.tangent * yaw.sin();
+        let along = -f.right * yaw.sin() + f.tangent * yaw.cos();
+        let j = jitter(seg.id.0, kk, 7);
         let base = 0.36 + 0.04 * j;
         let color = Color::srgb(base, base * 0.72, base * 0.5);
+        let half_w = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3);
+        let thick = TIE_THICKNESS + TIE_THICKNESS_JITTER * rnd(4);
+        let sink = TIE_SINK * rnd(5).abs();
         let corner =
-            |x: f64, y: f64, z: f64| offset.render(f.pos + f.right * x + f.up * y - f.tangent * z);
-        let yb = -RAIL_HEIGHT - TIE_THICKNESS;
-        let yt = -RAIL_HEIGHT;
+            |x: f64, y: f64, z: f64| offset.render(f.pos + right * x + f.up * y - along * z);
+        let yt = -RAIL_HEIGHT - sink;
+        let yb = yt - thick;
         let b = [
-            corner(-TIE_HALF_WIDTH, yb, -TIE_HALF_LEN),
-            corner(TIE_HALF_WIDTH, yb, -TIE_HALF_LEN),
-            corner(TIE_HALF_WIDTH, yb, TIE_HALF_LEN),
-            corner(-TIE_HALF_WIDTH, yb, TIE_HALF_LEN),
+            corner(-half_w, yb, -TIE_HALF_LEN),
+            corner(half_w, yb, -TIE_HALF_LEN),
+            corner(half_w, yb, TIE_HALF_LEN),
+            corner(-half_w, yb, TIE_HALF_LEN),
         ];
         let t = [
-            corner(-TIE_HALF_WIDTH, yt, -TIE_HALF_LEN),
-            corner(TIE_HALF_WIDTH, yt, -TIE_HALF_LEN),
-            corner(TIE_HALF_WIDTH, yt, TIE_HALF_LEN),
-            corner(-TIE_HALF_WIDTH, yt, TIE_HALF_LEN),
+            corner(-half_w, yt, -TIE_HALF_LEN),
+            corner(half_w, yt, -TIE_HALF_LEN),
+            corner(half_w, yt, TIE_HALF_LEN),
+            corner(-half_w, yt, TIE_HALF_LEN),
         ];
         m.hexahedron(b, t, color, false, false);
+        // Spike plates under each rail, with two spikes.
+        for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
+            let x0 = side * GAUGE_HALF;
+            let plate = steel_shade(0.3, seg.id.0, kk, 20 + si as u64);
+            let pb = [
+                corner(x0 - PLATE_HALF_X, yt, -PLATE_HALF_Z),
+                corner(x0 + PLATE_HALF_X, yt, -PLATE_HALF_Z),
+                corner(x0 + PLATE_HALF_X, yt, PLATE_HALF_Z),
+                corner(x0 - PLATE_HALF_X, yt, PLATE_HALF_Z),
+            ];
+            let pt = [
+                corner(x0 - PLATE_HALF_X, yt + PLATE_THICKNESS, -PLATE_HALF_Z),
+                corner(x0 + PLATE_HALF_X, yt + PLATE_THICKNESS, -PLATE_HALF_Z),
+                corner(x0 + PLATE_HALF_X, yt + PLATE_THICKNESS, PLATE_HALF_Z),
+                corner(x0 - PLATE_HALF_X, yt + PLATE_THICKNESS, PLATE_HALF_Z),
+            ];
+            m.hexahedron(pb, pt, plate, false, false);
+            for (ni, sx) in [-1.0, 1.0].into_iter().enumerate() {
+                let x = x0 + sx * (RAIL_HALF_WIDTH + 0.03) + 0.004 * rnd(30 + (si * 2 + ni) as u64);
+                let centre = corner(x, yt + PLATE_THICKNESS + SPIKE_HALF_LEN as f64 * 0.9, 0.0);
+                let up = f.up.as_vec3();
+                m.prism(
+                    centre,
+                    up,
+                    SPIKE_RADIUS,
+                    SPIKE_HALF_LEN,
+                    6,
+                    steel_shade(0.28, seg.id.0, kk, 40 + (si * 2 + ni) as u64),
+                    steel_shade(0.4, seg.id.0, kk, 44 + (si * 2 + ni) as u64),
+                );
+            }
+        }
         k += 1;
     }
     if m.is_empty() {

@@ -15,8 +15,33 @@ pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_camera)
-            .add_systems(Update, follow_cart.after(CartVisualSet));
+        app.init_resource::<Showroom>()
+            .add_systems(Startup, spawn_camera)
+            .add_systems(
+                Update,
+                (toggle_showroom, follow_cart.after(CartVisualSet)).chain(),
+            );
+    }
+}
+
+/// F5 (L1 dev tool): freeze the sim and orbit the camera close around the cart to look at it.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct Showroom(pub bool);
+
+const SHOWROOM_RADIUS: f32 = 3.0;
+const SHOWROOM_UP: f32 = 1.3;
+const SHOWROOM_RATE: f32 = 0.4;
+
+fn toggle_showroom(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut showroom: ResMut<Showroom>,
+    menu: Res<super::menus::ActiveMenu>,
+    mut reset: super::run::RunReset,
+) {
+    if keys.just_pressed(KeyCode::F5) && *menu == super::menus::ActiveMenu::None {
+        showroom.0 = !showroom.0;
+        reset.set_paused(showroom.0);
+        info!("showroom {}", if showroom.0 { "on" } else { "off" });
     }
 }
 
@@ -137,6 +162,7 @@ fn follow_cart(
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
     crash: Res<Crash>,
+    showroom: Res<Showroom>,
     time: Res<Time>,
     real: Res<Time<Real>>,
     fixed: Res<Time<Fixed>>,
@@ -144,6 +170,27 @@ fn follow_cart(
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
+    if showroom.0 && cam.initialised {
+        let focus = pose.body_pos + Vec3::Y * 0.5;
+        let start = *cam.orbit_start.get_or_insert_with(|| {
+            let d = transform.translation - focus;
+            d.z.atan2(d.x)
+        });
+        let angle = start + SHOWROOM_RATE * real.elapsed_secs();
+        let desired = focus
+            + Vec3::new(
+                angle.cos() * SHOWROOM_RADIUS,
+                SHOWROOM_UP,
+                angle.sin() * SHOWROOM_RADIUS,
+            );
+        let k = 1.0 - (-3.0 * real.delta_secs()).exp();
+        transform.translation =
+            clamp_in_tube(transform.translation.lerp(desired, k), &pose.frame, &offset);
+        cam.look_at = cam.look_at.lerp(focus, k);
+        cam.roll = 0.0;
+        transform.look_at(cam.look_at, Vec3::Y);
+        return;
+    }
     if crash.active() && cam.initialised {
         orbit_crash(
             &mut transform,

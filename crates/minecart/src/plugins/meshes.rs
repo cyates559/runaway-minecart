@@ -90,6 +90,66 @@ impl FlatMesh {
         }
     }
 
+    /// An oriented box: `centre ± hx ± hy ± hz`, where the three vectors are half-extents along
+    /// the box's own axes (not necessarily orthogonal to the world axes).
+    pub fn obb(&mut self, centre: Vec3, hx: Vec3, hy: Vec3, hz: Vec3, color: Color) {
+        let b = [
+            centre - hy - hx - hz,
+            centre - hy + hx - hz,
+            centre - hy + hx + hz,
+            centre - hy - hx + hz,
+        ];
+        let t = b.map(|p| p + hy * 2.0);
+        self.hexahedron(b, t, color, false, false);
+    }
+
+    /// A flat ring (annulus) between `r_in` and `r_out` around `axis`, `half_len` thick: the two
+    /// annular faces plus the inner and outer cylinder walls. Used for spoked wheels.
+    #[allow(clippy::too_many_arguments)]
+    pub fn annulus(
+        &mut self,
+        centre: Vec3,
+        axis: Vec3,
+        r_in: f32,
+        r_out: f32,
+        half_len: f32,
+        sides: usize,
+        color: Color,
+        face_color: Color,
+    ) {
+        let axis = axis.normalize();
+        let u = axis.any_orthonormal_vector();
+        let v = axis.cross(u);
+        let ring = |off: f32, r: f32| -> Vec<Vec3> {
+            (0..sides)
+                .map(|i| {
+                    let a = i as f32 / sides as f32 * std::f32::consts::TAU;
+                    centre + axis * off + (u * a.cos() + v * a.sin()) * r
+                })
+                .collect()
+        };
+        let (o0, o1) = (ring(-half_len, r_out), ring(half_len, r_out));
+        let (i0, i1) = (ring(-half_len, r_in), ring(half_len, r_in));
+        let far = 1e3;
+        for i in 0..sides {
+            let j = (i + 1) % sides;
+            let c = (o0[i] + o0[j] + o1[j] + o1[i]) / 4.0;
+            self.quad(
+                o0[i],
+                o0[j],
+                o1[j],
+                o1[i],
+                color,
+                centre + (c - centre) * far,
+            );
+            // Inner wall faces the axis.
+            self.quad(i0[i], i0[j], i1[j], i1[i], color, centre);
+            // Annular faces.
+            self.quad(o0[i], o0[j], i0[j], i0[i], face_color, centre - axis * far);
+            self.quad(o1[i], o1[j], i1[j], i1[i], face_color, centre + axis * far);
+        }
+    }
+
     /// A regular prism (low-poly wheel) around `axis` through `centre`.
     #[allow(clippy::too_many_arguments)]
     pub fn prism(

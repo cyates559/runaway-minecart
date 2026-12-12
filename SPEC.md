@@ -470,7 +470,8 @@ Everything is per unit mass (`m = 1`).
 | Friction scale `friction_scale(d)` | `1 − 0.3·d` |
 | Planner speed floor `v_min_plan` | 4 m/s (on `v_lo`, from the first point where `v_lo` has exceeded it) |
 | Planner speed ceiling `v_max_plan` | 32 m/s (on `v_hi`; R3 default) |
-| Base descent `pitch_base(d)` | −3° at `d = 0` → −7° at `d = 1` (R3 default) |
+| Base descent `pitch_base(d)` | −4° at `d = 0` → −7° at `d = 1` (R3 default −3° at the start; L1 pace tuning: terminal speed on the base pitch ≈ 15 m/s instead of 12.6) |
+| No-climb floor `v_climb_min` | 14 m/s (L1: the planner draws no climb while `v_lo` is below it; was 2·`v_min_plan` = 8) |
 | Max generated bank `bank_max` | 40° (R3 default) |
 | Curve tilt limit `θ_curve_max` | 50° (inner wheels lift under a full inward lean at ≈ 62°) |
 | Lift-off margin in turns `lift_margin` | 0.2 g (`f_u ≤ −0.2 g` at `v_hi` on turning pieces) |

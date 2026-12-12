@@ -43,9 +43,25 @@ fn apply_cli_startup(
     mut sim: ResMut<super::cart::CartSim>,
     mut gizmos: ResMut<super::gizmos::DebugGizmos>,
     mut panel: ResMut<super::tuning::TuningPanel>,
+    mut style: ResMut<super::cart_model::CartStyle>,
 ) {
+    // `--showroom` is applied by `scripted_run` once the track and the camera exist.
     if let Some(mode) = cli.roll_mode {
         sim.params.roll_mode = mode;
+    }
+    if let Some(want) = &cli.cart {
+        use super::cart_model::CartStyle;
+        let found = CartStyle::PRESETS
+            .iter()
+            .enumerate()
+            .find(|(i, (name, _))| want == &i.to_string() || name.eq_ignore_ascii_case(want));
+        match found {
+            Some((_, (name, preset))) => {
+                *style = *preset;
+                info!("cart preset: {name}");
+            }
+            None => eprintln!("unknown cart preset: {want}"),
+        }
     }
     gizmos.0 |= cli.gizmos;
     panel.open |= cli.panel;
@@ -55,6 +71,7 @@ fn apply_cli_startup(
 struct ShotState {
     next_scripted: usize,
     counter: u32,
+    showroom_applied: bool,
 }
 
 fn shot_path(dir: &str, counter: u32) -> String {
@@ -81,14 +98,26 @@ fn hotkey_screenshot(
 /// `--shot-at` and `--exit-at` run on the real clock (seconds since launch), so they still fire
 /// while the game is paused or in slow-mo. The sim-side flags (`--autolean`, `--crash-at`, ...)
 /// use run time.
+#[allow(clippy::too_many_arguments)]
 fn scripted_run(
     time: Res<Time<Real>>,
     cli: Res<CliOptions>,
     mut state: ResMut<ShotState>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
+    sim: Res<super::cart::CartSim>,
+    mut showroom: ResMut<super::camera::Showroom>,
+    mut paused: ResMut<super::world::Paused>,
+    mut virt: ResMut<Time<Virtual>>,
 ) {
     let t = time.elapsed_secs_f64();
+    // `--showroom`: freeze once the first fixed steps have built the track and placed the cart.
+    if cli.showroom && !showroom.0 && !state.showroom_applied && sim.run_time > 0.2 {
+        state.showroom_applied = true;
+        showroom.0 = true;
+        paused.0 = true;
+        virt.pause();
+    }
     if let Some(&at) = cli.shot_at.get(state.next_scripted) {
         if t >= at {
             state.next_scripted += 1;

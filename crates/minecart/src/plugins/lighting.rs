@@ -34,12 +34,17 @@ pub const LAMP_RANGE: f32 = 16.0;
 /// is hidden; from R6 the planner also treats this as the line-of-sight budget (SPEC §7.1).
 pub const FOG_VIS_RANGE: f32 = 180.0;
 
-fn spawn_lights(mut commands: Commands, cart: Single<Entity, With<CartBody>>) {
+fn spawn_lights(
+    mut commands: Commands,
+    style: Res<super::cart_model::CartStyle>,
+    cart: Single<Entity, With<CartBody>>,
+) {
     // Cart headlight: a forward beam from the lamp on the tub's front face (SPEC §9 "lantern",
     // user R1 feedback: "more of a headlight on the front of the minecart, not like a torch").
     commands.entity(*cart).with_children(|p| {
         p.spawn((
             Name::new("Headlight"),
+            super::cart::Headlight,
             SpotLight {
                 color: Color::srgb(1.0, 0.92, 0.75),
                 intensity: 3_000_000.0,
@@ -50,7 +55,7 @@ fn spawn_lights(mut commands: Commands, cart: Single<Entity, With<CartBody>>) {
                 outer_angle: 0.6,
                 ..default()
             },
-            Transform::from_xyz(0.0, super::cart::HEADLIGHT_Y, -0.78)
+            Transform::from_translation(style.headlight_pos() - Vec3::Z * 0.08)
                 .looking_to(Vec3::new(0.0, -0.08, -1.0), Vec3::Y),
         ));
         // Soft fill from above the cart so the tub itself reads.

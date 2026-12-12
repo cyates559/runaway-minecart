@@ -36,7 +36,7 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 |---|---|---|
 | Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional); D-pad ←/→ (ramped like the keys) |
 | Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Left trigger (racing convention; the right trigger is reserved for a gas-like input such as the §17 pump) |
-| Pause / resume | Esc | Start (B also backs out of the pause menu) |
+| Pause / resume (Esc on the score card = quick retry) | Esc | Start (B also backs out of the pause menu) |
 | Menus (score card, pause; R4): move focus / select | ↑ ↓ / Enter | D-pad or left stick / A |
 | Menu hotkeys (R4) | R retry seed, N new seed, Q quit | (A on the focused button) |
 | Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
@@ -119,7 +119,7 @@ dv/dt = g_vec · t                            // gravity along the track
 ### 4.5 Airborne
 
 - **Entering:** when `f_u ≥ 0` (crest), or when the track has no rails at the cart's `s` (full gap). The cart leaves with its track velocity.
-- Point-mass ballistic motion plus free roll, with `ω` carried over. The weight shift keeps working so the player can fix `φ` before landing: in the air the lean applies a roll torque `k_air · u` (no rail to pivot on, damped by `c_roll`; in `Kinematic` mode `φ` simply follows the lean). The body also keeps the pitch rate it had at lift-off (angular momentum), so a cart that leaves a crest noses down a little as it flies. *(As built in R3; `k_air` is a §16 tunable.)*
+- Point-mass ballistic motion plus free roll, with `ω` carried over. The weight shift keeps working so the player can fix `φ` before landing: in the air the lean applies a roll torque `k_air · u` (no rail to pivot on, damped by `c_roll`; in `Kinematic` mode `φ` simply follows the lean, **capped at `kin_air_phi_max` < `φ_land`** so a held lean in the easy mode lands on one rail rather than crashing; user decision, R4). The body also keeps the pitch rate it had at lift-off (angular momentum), so a cart that leaves a crest noses down a little as it flies. *(As built in R3; `k_air` is a §16 tunable.)*
 - **Landing:** while airborne the cart's `s` keeps advancing along its branch by the along-track component of its velocity. It reattaches when its height above the track at that `s` drops to ≤ 0 with a downward relative velocity, provided **rails exist at that `s`**, it is within `land_tol` of the rails and `|φ| < φ_land`. Normal velocity is lost, tangential velocity is kept, and the impact is reported to SFX and camera. A roll under ≈ 3° lands flat on four wheels; a larger one lands on the low side's rail and the §4.3 pendulum takes over (the wheels clatter down, or the cart tips if the player keeps leaning). If it misses (beside or below the rails by more than `land_tol`, or too much roll) it goes to **Derailed**. A flying cart never re-enters Airborne in the same step it landed (small hysteresis on `f_u`).
 - **Running off the end of the rails** (a `DeadEnd` node, 5.4) goes straight to **Derailed** with the current velocity; Avian does the falling. There is no track continuation to land on, so no landing test is needed.
 
@@ -442,6 +442,7 @@ Everything is per unit mass (`m = 1`).
 | Roll damping `c_roll` | 1.5 |
 | Balance assist `k_assist` | 5 in the dev-only `Assisted` mode, ignored in `Physical` (R2) |
 | Kinematic roll `kin_phi_max` / `kin_deadband` / `kin_rate` | 30° / 0.15 m / 8 /s (R2, provisional through R8) |
+| Kinematic roll cap in the air `kin_air_phi_max` | 18° (< `φ_land`; user decision, R4) |
 | Max weight shift `y_max` | 0.6 m (must exceed `b`) |
 | Weight spring `k_w` / damping `c_w` | 40 / 9 |
 | Keyboard lean ramp `lean_ramp_rate` | 3 /s (live from R2) |
@@ -458,6 +459,7 @@ Everything is per unit mass (`m = 1`).
 | Airborne roll authority `k_air` | 1.0 rad/s² at full lean (R3 default) |
 | Switch deadzone | 0.25 |
 | Start descent | −3° average |
+| Push-off start speed `v_start` | 6 m/s (R4; the user found the standing start very slow) |
 | Reaction time `T_react` | 3.0 s → 1.2 s |
 | Difficulty scale `D` | 3000 m |
 | Stall speed `v_stall` / timer `T_back` | 0.5 m/s / 3 s |

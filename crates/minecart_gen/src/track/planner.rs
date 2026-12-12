@@ -28,8 +28,11 @@ use crate::rng::{child_id, fnv1a, hash3, Rng};
 /// edits at the next restart.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlanParams {
-    /// Where the cart starts along the track (the energy profile starts at rest there).
+    /// Where the cart starts along the track (the energy profile starts at `v_start` there).
     pub start_s: f64,
+    /// Push-off speed at the start, m/s. The cart begins the run at this speed and the predicted
+    /// band starts here too (user, R4: a standing start on the 3° opening felt very slow).
+    pub v_start: f64,
     /// Length of the first piece, always a straight.
     pub first_straight: f64,
     /// Minimum distance between any two track samples more than `clearance_path_skip` apart
@@ -70,6 +73,7 @@ impl Default for PlanParams {
         let deg = f64::to_radians;
         Self {
             start_s: 20.0,
+            v_start: 6.0,
             first_straight: 100.0,
             clearance: 8.0,
             clearance_path_skip: 40.0,
@@ -246,7 +250,10 @@ impl Planner {
             hash: ClearanceHash::new(params.clearance),
             cursor: TurtleState::new(DVec3::ZERO, 0.0, pitch0),
             leaf_id: hash3(seed, 0, PURPOSE_ROOT),
-            leaf_band: Band::default(),
+            leaf_band: Band {
+                lo: params.v_start,
+                hi: params.v_start,
+            },
             floor_armed: false,
             index: 0,
             prev_piece: None,

@@ -54,9 +54,9 @@ impl RunReset<'_, '_> {
             .insert(Visibility::Inherited);
         *self.crash = Crash::default();
         self.virt.set_relative_speed(1.0);
-        self.sim.reset();
         let seed = self.seed.0;
         let params = self.plan_settings.0;
+        self.sim.reset(params.v_start);
         self.track.reset(&mut self.commands, seed, params);
         self.set_paused(false);
         self.camera.initialised = false;

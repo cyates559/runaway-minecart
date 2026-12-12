@@ -79,8 +79,9 @@ These are parked here so they don't hold up the current phase. Promote one to th
 
 ## Parked by impl-r4 (2026-12-12)
 
-- **Kinematic lean in the air** (parked by impl-r3, "R4 is the round to judge it"): asked at the R4 check-in. Options: keep "physics decides" in both modes, or give the easy mode a lower in-air roll target (e.g. 60 % of `kin_phi_max` ≈ 18°, under `φ_land` 25°) so a held lean lands on one rail instead of crashing.
-- **HUD behind the score card:** the dev HUD stays visible under the card and the pause menu. R14 decides the player-facing HUD; hide it behind menus then.
+- ~~**Kinematic lean in the air**~~ *(resolved 2026-12-12: the user chose the cap; `kin_air_phi_max` = 18°, see DECISIONS.)*
+- **Opening pace:** the user found the standing start very slow; R4 added a 6 m/s push-off. If the first few hundred metres still feel slow, the next knobs are a steeper first straight (`pitch_base(0)` is −3°) or a shorter `first_straight`; both change every seed's plan (golden refresh). The "top of a shaft" start of SPEC §2 would make the push natural.
+- ~~**HUD behind the score card**~~ *(done 2026-12-12 at the user's request: the HUD hides behind the menus.)*
 - **Ragdoll in the voxel world (R9):** `derail::spawn_environment` builds the greybox colliders; R9 replaces the tube trimesh with terrain-chunk trimeshes within ~30 m (SPEC §4.6) and keeps the rail capsules and tie boxes. `CollisionMargin` 2 cm on the trimesh helped stability; keep it.
 - **Debris that leaves the colliders' reach** (110 m ahead) would fall forever; nothing has done so in testing, and a restart despawns everything. If it ever matters, despawn ragdoll bodies that drop 10 m below the track.
 - **Crash camera in curves:** the orbit is clamped inside the tube around the frame at the cart's `s`, which is a few metres behind the tub if it slid far. Fine in the greybox; R9's terrain-aware camera should clamp against the density field instead.

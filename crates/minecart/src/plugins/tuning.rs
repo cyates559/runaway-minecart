@@ -58,7 +58,7 @@ pub fn tuning_toml(
          phi_fail_deg = {phi_fail:.1}\ne_land = {e_land}\nrail_catch = {rail_catch}\n\
          \n\
          [kinematic]\n\
-         kin_phi_max_deg = {kin_phi_max:.1}\nkin_deadband = {kin_deadband}\nkin_rate = {kin_rate}\n\
+         kin_phi_max_deg = {kin_phi_max:.1}\nkin_deadband = {kin_deadband}\nkin_rate = {kin_rate}\nkin_air_phi_max_deg = {kin_air_phi_max:.1}\n\
          \n\
          [assisted]\n\
          k_assist = {k_assist}\n\
@@ -74,7 +74,7 @@ pub fn tuning_toml(
          lean_ramp_rate = {lean_ramp_rate}\n\
          \n\
          [planner]\n\
-         clearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\n\
+         v_start = {v_start}\nclearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\n\
          theta_curve_max_deg = {theta_curve_max:.1}\nlift_margin = {lift_margin}\n\
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
@@ -93,6 +93,7 @@ pub fn tuning_toml(
         kin_phi_max = d(p.kin_phi_max),
         kin_deadband = p.kin_deadband,
         kin_rate = p.kin_rate,
+        kin_air_phi_max = d(p.kin_air_phi_max),
         k_assist = p.k_assist,
         gravity = p.gravity,
         c_rr = p.c_rr,
@@ -104,6 +105,7 @@ pub fn tuning_toml(
         land_tol = p.land_tol,
         k_air = p.k_air,
         lean_ramp_rate = input.lean_ramp_rate,
+        v_start = plan.v_start,
         clearance = plan.clearance,
         horizon_min = plan.horizon_min,
         v_min_plan = plan.v_min_plan,
@@ -192,6 +194,8 @@ fn draw_panel(
                 angle_slider(ui, "kin_phi_max  roll at full lean", &mut p.kin_phi_max, 5.0..=60.0);
                 slider(ui, "kin_deadband  x_eff with no roll", &mut p.kin_deadband, 0.0..=0.45);
                 slider(ui, "kin_rate  smoothing /s", &mut p.kin_rate, 1.0..=30.0);
+                angle_slider(ui, "kin_air_phi_max  roll cap in the air", &mut p.kin_air_phi_max, 0.0..=60.0);
+                ui.small("Easy mode's in-air roll is capped under φ_land (user, R4), so a held lean lands on one rail instead of crashing.");
             });
             ui.collapsing("Along-track (§4.4)", |ui| {
                 slider(ui, "c_rr  rolling resistance", &mut p.c_rr, 0.0..=0.05);
@@ -220,6 +224,7 @@ fn draw_panel(
             });
             ui.collapsing("Planner (§5.3, applies on restart)", |ui| {
                 let q = &mut reset.plan_settings.0;
+                slider(ui, "v_start  push-off speed m/s", &mut q.v_start, 0.0..=15.0);
                 slider(ui, "clearance  m", &mut q.clearance, 4.0..=12.0);
                 slider(ui, "horizon_min  m", &mut q.horizon_min, 150.0..=600.0);
                 slider(ui, "v_min_plan  m/s", &mut q.v_min_plan, 1.0..=8.0);

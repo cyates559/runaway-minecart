@@ -255,7 +255,11 @@ fn menu_input(
                 perform(MenuAction::Resume, &mut reset, &mut menu, &mut exit);
                 return;
             }
-            ActiveMenu::ScoreCard => {}
+            ActiveMenu::ScoreCard => {
+                // User (R4 check-in): Esc on the score card is a quick retry.
+                perform(MenuAction::Retry, &mut reset, &mut menu, &mut exit);
+                return;
+            }
         }
     }
     if current == ActiveMenu::Pause && actions.just_pressed(&Action::MenuBack) {
@@ -418,7 +422,7 @@ fn sync_menus(
             if paused.0 { "" } else { "   (not paused?)" }
         ),
         _ => format!(
-            "Distance  {distance:.0} m\nScore  {score:.0}\nSeed  {}\n\nA new seed means a new mine; a retry replays this one.",
+            "Distance  {distance:.0} m\nScore  {score:.0}\nSeed  {}\n\nA new seed means a new mine; a retry replays this one (R or Esc).",
             seed.0
         ),
     };

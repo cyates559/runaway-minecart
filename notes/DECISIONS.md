@@ -294,3 +294,10 @@ No user questions were asked before the build; every item had an obvious default
 - **The ragdoll's headlight is an emissive box, not a light** (the cart's spot light hides with the cart). Revisit if crashes are too dark in the voxel world.
 - **`--shot-at` / `--exit-at` count real seconds** from now on (they used `Time` before, which R4's slow-mo and pause would stall); new dev flags `--crash-at`, `--pause-at`.
 - **Testing:** a headless Avian regression test (TESTING §7) plus unit tests for the slow-mo curve, the trimesh indices and the menu defaults.
+
+## 2026-12-12: R4 check-in answers (user, via `impl-r4`)
+
+- **Easy-mode lean in the air is capped:** `kin_air_phi_max` = 18°, under `φ_land` 25°, so a held lean in `Kinematic` lands on one rail and the pendulum takes over. Hard mode stays "physics decides" (≈ 1 s of full lean still crashes). Resolves the question parked by impl-r3.
+- **Slow-mo stays as built** (0.25× for 1.5 s, 1 s ease). **The score card waits for the tub to rest** (9 s cap, R skips).
+- **Menus:** fine for now (R14 restyles); **Esc on the score card = quick retry**; **the HUD hides behind the menus**.
+- **Push-off start `v_start` = 6 m/s.** User, mid-round: *"the game start always feels very slow."* Cause: a standing start on the 3° opening straight needs ≈ 15 s to reach 7 m/s. The cart now starts at 6 m/s and the planner's band starts there too (a `PlanParams` field, on the F2 panel, applies on restart). The planner goldens were refreshed deliberately. A steeper opening is the next knob if 6 m/s is not enough; the "top of a shaft" start (SPEC §2) is still to come.

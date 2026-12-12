@@ -17,7 +17,7 @@ pub struct CartPlugin;
 impl Plugin for CartPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CartSim>()
-            .add_systems(Startup, spawn_cart)
+            .add_systems(Startup, (spawn_cart, apply_start_speed))
             .add_systems(FixedUpdate, step_cart.in_set(CartStepSet).after(TrackSet))
             .add_systems(Update, interpolate_cart.in_set(CartVisualSet));
     }
@@ -115,14 +115,25 @@ impl CartSim {
         (phi, y)
     }
 
-    /// Back to the start of the run, keeping the tuning values.
-    pub fn reset(&mut self) {
+    /// Back to the start of the run at the push-off speed, keeping the tuning values.
+    pub fn reset(&mut self, v_start: f64) {
         let params = self.params;
         *self = Self {
             params,
             ..Self::default()
         };
+        self.set_start_speed(v_start);
     }
+
+    /// Put the (fresh) cart at the push-off speed (`PlanParams::v_start`).
+    pub fn set_start_speed(&mut self, v_start: f64) {
+        self.cur.v = v_start;
+        self.prev = self.cur;
+    }
+}
+
+fn apply_start_speed(mut sim: ResMut<CartSim>, settings: Res<super::track::PlanSettings>) {
+    sim.set_start_speed(settings.0.v_start);
 }
 
 #[derive(Component)]

@@ -125,6 +125,9 @@ pub struct SimParams {
     pub kin_deadband: f64,
     /// Kinematic: first-order smoothing rate toward `φ_target`, per second.
     pub kin_rate: f64,
+    /// `Kinematic` only: the roll a full lean reaches **in the air**, radians. Kept under
+    /// `phi_land` so a held lean lands on one rail instead of crashing (user, R4 check-in).
+    pub kin_air_phi_max: f64,
 }
 
 impl Default for SimParams {
@@ -155,6 +158,7 @@ impl Default for SimParams {
             kin_phi_max: 30.0_f64.to_radians(),
             kin_deadband: 0.15,
             kin_rate: 8.0,
+            kin_air_phi_max: 18.0_f64.to_radians(),
         }
     }
 }
@@ -331,6 +335,14 @@ pub struct CartState {
 }
 
 impl CartState {
+    /// On the rails at `s`, rolling at `v` (the run's push-off start).
+    pub fn at_speed(s: f64, v: f64) -> Self {
+        Self {
+            v,
+            ..Self::at_rest(s)
+        }
+    }
+
     pub fn at_rest(s: f64) -> Self {
         Self {
             mode: Mode::OnRail,
@@ -514,7 +526,10 @@ fn step_airborne(
 
     // Free roll: no rail torque; the lean rolls the body (a rider throwing their weight),
     // damped by c_roll. Kinematic mode keeps "lean drives φ" with x_eff = y (f_u = 0).
-    let kin_target = kinematic_target(params, state.y);
+    // In the air the easy mode's target is capped under φ_land (user decision, R4): a held
+    // lean lands on one rail and the pendulum takes over instead of a guaranteed crash.
+    let kin_target =
+        kinematic_target(params, state.y).clamp(-params.kin_air_phi_max, params.kin_air_phi_max);
     if params.roll_mode == RollMode::Kinematic {
         let k = 1.0 - (-params.kin_rate * dt).exp();
         let new_phi = state.phi + (kin_target - state.phi) * k;
@@ -1827,13 +1842,14 @@ mod tests {
 
     impl Run {
         fn new(seed: u64, start_s: f64, mode: RollMode) -> Self {
-            let mut planner = Planner::new(seed, PlanParams::default());
+            let plan = PlanParams::default();
+            let mut planner = Planner::new(seed, plan);
             let mut track = Track::new();
             planner.maintain(&mut track, start_s);
             Self {
                 planner,
                 track,
-                st: CartState::at_rest(start_s),
+                st: CartState::at_speed(start_s, plan.v_start),
                 params: SimParams {
                     roll_mode: mode,
                     ..SimParams::default()

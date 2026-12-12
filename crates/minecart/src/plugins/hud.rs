@@ -48,8 +48,19 @@ fn update_hud(
     input: Res<PlayerInput>,
     seed: Res<RunSeed>,
     track: Res<TrackState>,
-    mut hud: Single<&mut Text, With<HudText>>,
+    menu: Res<super::menus::ActiveMenu>,
+    hud: Single<(&mut Text, &mut Node), With<HudText>>,
 ) {
+    let (mut hud, mut node) = hud.into_inner();
+    // The dev HUD hides behind the menus (user, R4 check-in).
+    let want = if *menu == super::menus::ActiveMenu::None {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if node.display != want {
+        node.display = want;
+    }
     let st = &sim.cur;
     let p = &sim.params;
     let rep = &sim.report;
@@ -166,8 +177,8 @@ fn update_hud(
         input.cart.brake,
         seed.0
     );
-    if ***hud != text {
-        ***hud = text;
+    if hud.0 != text {
+        hud.0 = text;
     }
 }
 

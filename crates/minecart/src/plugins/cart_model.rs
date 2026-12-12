@@ -92,29 +92,29 @@ impl CartStyle {
         (
             "Planked",
             CartStyle {
-                wheel_radius: 0.3,
+                wheel_radius: 0.27,
                 wheel_half_thickness: 0.045,
                 spokes: 6,
                 hub_radius: 0.08,
                 rim_depth: 0.07,
-                axle_half_spacing: 0.52,
-                tub_bottom: 0.32,
+                axle_half_spacing: 0.42,
+                tub_bottom: 0.38,
                 tub_top: 1.0,
-                half_width_bottom: 0.32,
+                half_width_bottom: 0.28,
                 half_width_top: 0.5,
                 half_len_bottom: 0.52,
                 half_len_top: 0.72,
                 planks: 4,
                 plank_gap: 0.012,
                 plank_thickness: 0.035,
-                plank_jitter: 0.008,
+                plank_jitter: 0.014,
                 strap_width: 0.09,
                 strap_thickness: 0.025,
                 rim_height: 0.05,
                 rivet_radius: 0.018,
                 rivet_spacing: 0.16,
                 wood: [0.78, 0.5, 0.28],
-                wood_jitter: 0.07,
+                wood_jitter: 0.14,
                 steel: [0.4, 0.41, 0.46],
                 steel_jitter: 0.06,
                 seed: 1,
@@ -123,29 +123,29 @@ impl CartStyle {
         (
             "Chunky",
             CartStyle {
-                wheel_radius: 0.34,
+                wheel_radius: 0.28,
                 wheel_half_thickness: 0.05,
                 spokes: 5,
                 hub_radius: 0.1,
                 rim_depth: 0.09,
-                axle_half_spacing: 0.55,
-                tub_bottom: 0.36,
+                axle_half_spacing: 0.36,
+                tub_bottom: 0.42,
                 tub_top: 1.08,
-                half_width_bottom: 0.34,
+                half_width_bottom: 0.26,
                 half_width_top: 0.56,
                 half_len_bottom: 0.55,
                 half_len_top: 0.8,
                 planks: 3,
                 plank_gap: 0.015,
-                plank_thickness: 0.05,
-                plank_jitter: 0.012,
+                plank_thickness: 0.04,
+                plank_jitter: 0.016,
                 strap_width: 0.12,
                 strap_thickness: 0.03,
                 rim_height: 0.07,
                 rivet_radius: 0.022,
                 rivet_spacing: 0.2,
                 wood: [0.8, 0.52, 0.3],
-                wood_jitter: 0.08,
+                wood_jitter: 0.15,
                 steel: [0.36, 0.37, 0.42],
                 steel_jitter: 0.07,
                 seed: 2,
@@ -154,29 +154,29 @@ impl CartStyle {
         (
             "Low & long",
             CartStyle {
-                wheel_radius: 0.27,
+                wheel_radius: 0.25,
                 wheel_half_thickness: 0.04,
                 spokes: 8,
                 hub_radius: 0.07,
                 rim_depth: 0.06,
-                axle_half_spacing: 0.62,
-                tub_bottom: 0.3,
+                axle_half_spacing: 0.5,
+                tub_bottom: 0.34,
                 tub_top: 0.85,
-                half_width_bottom: 0.34,
+                half_width_bottom: 0.28,
                 half_width_top: 0.48,
                 half_len_bottom: 0.7,
                 half_len_top: 0.88,
                 planks: 5,
                 plank_gap: 0.01,
                 plank_thickness: 0.03,
-                plank_jitter: 0.006,
+                plank_jitter: 0.012,
                 strap_width: 0.08,
                 strap_thickness: 0.02,
                 rim_height: 0.045,
                 rivet_radius: 0.016,
                 rivet_spacing: 0.14,
                 wood: [0.74, 0.5, 0.3],
-                wood_jitter: 0.06,
+                wood_jitter: 0.13,
                 steel: [0.42, 0.43, 0.48],
                 steel_jitter: 0.05,
                 seed: 3,
@@ -206,6 +206,20 @@ impl CartStyle {
         let t = (y - self.tub_bottom) / (self.tub_top - self.tub_bottom);
         let z = self.half_len_bottom + (self.half_len_top - self.half_len_bottom) * t;
         Vec3::new(0.0, y, -(z + self.strap_thickness + 0.02))
+    }
+
+    /// How far the wheels' inner faces clear the tub's outer surface (planks and, when a wheel
+    /// sits under a corner, the bracket), metres. Negative = the wheels clip into the tub.
+    pub fn wheel_clearance(&self) -> f32 {
+        let top = self.wheel_radius * 2.0;
+        let t = ((top - self.tub_bottom) / (self.tub_top - self.tub_bottom)).clamp(0.0, 1.0);
+        let half_w = self.half_width_bottom + (self.half_width_top - self.half_width_bottom) * t;
+        let mut outer = half_w + self.plank_thickness + self.plank_jitter;
+        let corner_z = self.half_len_bottom + (self.half_len_top - self.half_len_bottom) * t;
+        if self.axle_half_spacing + self.wheel_half_thickness > corner_z - self.strap_width {
+            outer += self.strap_thickness * 2.0;
+        }
+        (GAUGE_HALF as f32 - self.wheel_half_thickness) - outer
     }
 
     /// The tub's bounding box for the ragdoll collider: (half width, bottom, top, half length).
@@ -335,120 +349,138 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             let (t0, t1) = (t0 + gap * 0.5, t1 - gap * 0.5);
             let id = (face * 16 + k) as u64;
             let proud = st.plank_thickness + st.plank_jitter * rnd(id, 3);
-            // Plank ends overhang the corners a little so the straps have something to grip.
-            let ext = 0.015;
-            let a0 = p0.lerp(q0, t0) - along * ext;
-            let b0 = p1.lerp(q1, t0) + along * ext;
-            let a1 = p0.lerp(q0, t1) - along * ext;
-            let b1 = p1.lerp(q1, t1) + along * ext;
+            // Plank ends overhang the corners a little (unevenly) so the brackets have
+            // something to grip, and each plank sits a hair higher or lower than its neighbour.
+            let ext_a = 0.012 + 0.012 * rnd(id, 4);
+            let ext_b = 0.012 + 0.012 * rnd(id, 5);
+            let dy = (st.plank_jitter * 0.6 * rnd(id, 6)) / (yt - yb);
+            let (t0, t1) = (t0 + dy, t1 + dy);
+            let a0 = p0.lerp(q0, t0) - along * ext_a;
+            let b0 = p1.lerp(q1, t0) + along * ext_b;
+            let a1 = p0.lerp(q0, t1) - along * ext_a;
+            let b1 = p1.lerp(q1, t1) + along * ext_b;
             let bottom = [a0, b0, b0 + normal * proud, a0 + normal * proud];
             let top = [a1, b1, b1 + normal * proud, a1 + normal * proud];
             m.hexahedron(bottom, top, wood(10 + id), false, false);
         }
     }
 
-    // Corner straps: a steel bar following each slanted corner edge, from the floor to a hair
-    // above the rim, square in cross-section.
-    let sw = st.strap_width * 0.5;
+    // Steel sits on the proudest plank, in each face's own (tilted) plane.
+    let steel_off = st.plank_thickness + st.plank_jitter;
     let st_th = st.strap_thickness;
+    let sw = st.strap_width;
+    // Per face: start corner (bottom p0 / top q0), end corner (p1 / q1), unit `along` the bottom
+    // edge, unit `up` along the slanted side and the outward `normal`.
+    let face = |f: usize| {
+        let (p0, p1) = (outer_b[f], outer_b[(f + 1) % 4]);
+        let (q0, q1) = (outer_t[f], outer_t[(f + 1) % 4]);
+        let along = (p1 - p0).normalize();
+        let up = ((q0 - p0) + (q1 - p1)).normalize();
+        let mut normal = along.cross(up).normalize();
+        if normal.dot((p0 + p1) * 0.5) < 0.0 {
+            normal = -normal;
+        }
+        (p0, p1, q0, q1, along, up, normal)
+    };
+    let rivet = |m: &mut FlatMesh, p: Vec3, n: Vec3, k: u64| {
+        m.prism(
+            p,
+            n,
+            st.rivet_radius,
+            st.rivet_radius * 0.5,
+            8,
+            steel(60 + k % 4),
+            steel(64),
+        );
+    };
+    let mut rivet_k = 0u64;
+    for f in 0..4 {
+        let (p0, p1, q0, q1, along, up, normal) = face(f);
+        let height = (q0 - p0).length();
+        let mid_t = (q0 + q1) * 0.5;
+        // Corner plates: a strip at each end of the face, bottom to just above the rim.
+        for (end, sign) in [(p0, 1.0f32), (p1, -1.0)] {
+            let top = if sign > 0.0 { q0 } else { q1 };
+            let centre = (end + top) * 0.5
+                + along * (sign * sw * 0.5)
+                + normal * (steel_off + st_th * 0.5)
+                + up * (st.rim_height * 0.5);
+            m.obb(
+                centre,
+                along * (sw * 0.5),
+                up * (height * 0.5 + st.rim_height * 0.5),
+                normal * (st_th * 0.5),
+                steel(20 + f as u64),
+            );
+            let count = (height / st.rivet_spacing).floor().max(2.0) as i32;
+            for r in 0..count {
+                let t = (r as f32 + 0.5) / count as f32;
+                let p = end.lerp(top, t)
+                    + along * (sign * sw * 0.5 + 0.004 * rnd(40 + f as u64, r as u64))
+                    + normal * (steel_off + st_th + 0.002);
+                rivet(&mut m, p, normal, rivet_k);
+                rivet_k += 1;
+            }
+        }
+        // Rim band between the corner plates, a little under the top edge, with rivets, plus a
+        // cap strip over the plank tops.
+        let band_c = mid_t - up * (st.rim_height * 0.5 - 0.01) + normal * (steel_off + st_th * 0.5);
+        let band_half = ((q1 - q0).length() * 0.5 - sw).max(0.05);
+        m.obb(
+            band_c,
+            along * band_half,
+            up * (st.rim_height * 0.5),
+            normal * (st_th * 0.5),
+            steel(30 + f as u64),
+        );
+        let count = (band_half * 2.0 / st.rivet_spacing).floor().max(1.0) as i32;
+        for r in 0..count {
+            let t = (r as f32 + 0.5) / count as f32 - 0.5;
+            let p = band_c
+                + along * (t * band_half * 2.0)
+                + up * (0.004 * rnd(50 + f as u64, r as u64))
+                + normal * (st_th * 0.5 + 0.002);
+            rivet(&mut m, p, normal, rivet_k);
+            rivet_k += 1;
+        }
+        let cap_depth = steel_off + st_th + 0.03;
+        m.obb(
+            mid_t + Vec3::Y * 0.008 + normal * (cap_depth * 0.5 - 0.03),
+            along * (band_half + sw),
+            Vec3::Y * 0.008,
+            normal * (cap_depth * 0.5),
+            steel(34 + f as u64),
+        );
+    }
+    // Corner posts: a square bar along each slanted corner edge, covering the plate junction.
     for c in 0..4 {
         let pb = outer_b[c];
         let pt = outer_t[c];
-        let dir = (pt - pb).normalize();
         let out = Vec3::new(pb.x.signum(), 0.0, pb.z.signum()).normalize();
-        let centre_b = pb + out * (st.plank_thickness + st_th * 0.5) - Vec3::Y * 0.02;
-        let centre_t =
-            pt + out * (st.plank_thickness + st_th * 0.5) + Vec3::Y * (st.rim_height + 0.01);
+        let dir = (pt - pb).normalize();
+        let r = steel_off + st_th;
+        let centre = (pb + pt) * 0.5 + out * (r * 0.75) + Vec3::Y * (st.rim_height * 0.5);
         let side = Vec3::new(-out.z, 0.0, out.x);
-        let hx = side * sw;
-        let hz = out * (st_th * 0.5 + 0.005);
-        let mid = (centre_b + centre_t) * 0.5;
-        let hy = dir * (centre_t - centre_b).length() * 0.5;
-        m.obb(mid, hx, hy, hz, steel(20 + c as u64));
-        // Rivets up the strap, alternating sides of the corner.
-        let len = (centre_t - centre_b).length();
-        let count = (len / st.rivet_spacing).floor() as i32;
-        for r in 0..count {
-            let f = (r as f32 + 0.5) / count as f32;
-            let p = centre_b.lerp(centre_t, f)
-                + out * (st_th * 0.5 + 0.004)
-                + side * (st.rivet_radius * 1.5 * if r % 2 == 0 { 1.0 } else { -1.0 });
-            let p = p + side * (0.004 * rnd(40 + c as u64, r as u64));
-            m.prism(
-                p,
-                out,
-                st.rivet_radius,
-                st.rivet_radius * 0.5,
-                6,
-                steel(60),
-                steel(61),
-            );
-        }
-    }
-
-    // Rim band around the top edge, with rivets along it.
-    for i in 0..4 {
-        let j = (i + 1) % 4;
-        let (a, b) = (outer_t[i], outer_t[j]);
-        let along = (b - a).normalize();
-        let out = Vec3::new(along.z, 0.0, -along.x);
-        let out = if out.dot((a + b) * 0.5) < 0.0 {
-            -out
-        } else {
-            out
-        };
-        let centre = (a + b) * 0.5
-            + out * (st.plank_thickness + st_th * 0.5)
-            + Vec3::Y * (st.rim_height * 0.5 - 0.01);
-        let hx = along * ((b - a).length() * 0.5 + st.plank_thickness + st_th);
+        let half = (pt - pb).length() * 0.5 + st.rim_height * 0.5 + 0.004;
         m.obb(
             centre,
-            hx,
-            Vec3::Y * (st.rim_height * 0.5),
-            out * (st_th * 0.5 + 0.004),
-            steel(30 + i as u64),
-        );
-        let count = ((b - a).length() / st.rivet_spacing).floor() as i32;
-        for r in 0..count {
-            let f = (r as f32 + 0.5) / count as f32;
-            let p = a.lerp(b, f)
-                + out * (st.plank_thickness + st_th + 0.006)
-                + Vec3::Y * (st.rim_height * 0.5 - 0.01 + 0.003 * rnd(50 + i as u64, r as u64));
-            m.prism(
-                p,
-                out,
-                st.rivet_radius,
-                st.rivet_radius * 0.5,
-                6,
-                steel(62),
-                steel(63),
-            );
-        }
-    }
-
-    // Headlight housing: a steel box on the front face around the emissive lamp face.
-    {
-        let lamp = st.headlight_pos();
-        let (w, h, d) = (0.095, 0.075, 0.05);
-        m.obb(
-            lamp + Vec3::Z * (d * 0.5 + 0.01),
-            Vec3::X * w,
-            Vec3::Y * h,
-            Vec3::Z * (d * 0.5),
-            steel(95),
+            side * (st_th * 1.2),
+            dir * half,
+            out * (st_th * 1.2),
+            steel(26 + c as u64),
         );
     }
 
-    // Chassis: two longitudinal beams under the floor and an axle block over each axle, with the
-    // axle itself between the wheels.
+    // Chassis: two longitudinal beams under the floor; at each axle a round bearing housing on
+    // the axle and a plate from the beam down to it; the axle itself between the wheels.
     let beam_y = yb - 0.05;
-    let beam_x = (wb - 0.12).max(0.15);
+    let beam_x = (wb - 0.1).max(0.14);
     for sx in [-1.0, 1.0] {
         m.obb(
             Vec3::new(sx * beam_x, beam_y, 0.0),
             Vec3::X * 0.05,
             Vec3::Y * 0.05,
-            Vec3::Z * (st.axle_half_spacing + 0.12),
+            Vec3::Z * (st.axle_half_spacing + 0.14),
             wood(70),
         );
     }
@@ -456,16 +488,23 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
     for sz in [-1.0, 1.0] {
         let z = sz * st.axle_half_spacing;
         for sx in [-1.0, 1.0] {
-            // Bearing block from the beam down to the axle.
             let top = beam_y - 0.05;
-            let bottom = axle_y - 0.04;
-            let cy = (top + bottom) * 0.5;
+            let cy = (top + axle_y) * 0.5;
             m.obb(
                 Vec3::new(sx * beam_x, cy, z),
-                Vec3::X * 0.07,
-                Vec3::Y * ((top - bottom) * 0.5).max(0.02),
-                Vec3::Z * 0.08,
+                Vec3::X * 0.03,
+                Vec3::Y * ((top - axle_y) * 0.5).max(0.02),
+                Vec3::Z * 0.06,
                 steel(80 + (sz > 0.0) as u64),
+            );
+            m.prism(
+                Vec3::new(sx * beam_x, axle_y, z),
+                Vec3::X,
+                0.065,
+                0.045,
+                14,
+                steel(84 + (sx > 0.0) as u64),
+                steel(86),
             );
         }
         m.prism(
@@ -473,7 +512,7 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             Vec3::X,
             0.03,
             GAUGE_HALF as f32 - st.wheel_half_thickness,
-            8,
+            10,
             steel(90),
             steel(91),
         );
@@ -507,14 +546,14 @@ pub fn build_wheel(st: &CartStyle) -> Mesh {
     }
     let r_in = r - st.rim_depth;
     // Tread with a flange: the rim ring is a touch wider on the inner (flange) side.
-    m.annulus(Vec3::ZERO, Vec3::X, r_in, r, h, 14, dark, rim_face);
+    m.annulus(Vec3::ZERO, Vec3::X, r_in, r, h, 24, dark, rim_face);
     m.annulus(
         Vec3::new(h * 0.6, 0.0, 0.0),
         Vec3::X,
         r - 0.02,
         r + 0.03,
         h * 0.4,
-        14,
+        24,
         dark,
         rim_face,
     );
@@ -523,7 +562,7 @@ pub fn build_wheel(st: &CartStyle) -> Mesh {
         Vec3::X,
         st.hub_radius,
         h * 1.5,
-        8,
+        12,
         hub,
         hub_face,
     );
@@ -574,10 +613,14 @@ mod tests {
             assert!(wheel.count_vertices() > 0, "{name}");
             // The wheel's inner face must clear the tub's bottom half-width, and the axle must
             // sit below the tub floor.
-            assert!(
-                GAUGE_HALF as f32 - st.wheel_half_thickness >= st.half_width_bottom - 0.05,
-                "{name}: wheels inside the tub"
-            );
+            if st.planks > 0 {
+                let c = st.wheel_clearance();
+                assert!(
+                    c >= 0.01,
+                    "{name}: wheels clip the tub by {:.0} mm",
+                    -c * 1000.0
+                );
+            }
             assert!(
                 st.wheel_radius < st.tub_bottom + 0.35,
                 "{name}: wheels poke through the floor"

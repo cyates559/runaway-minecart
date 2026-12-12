@@ -337,6 +337,15 @@ fn draw_panel(
                 let mut seed = c.seed as i32;
                 ui.add(egui::Slider::new(&mut seed, 1..=99).text("imperfection seed"));
                 c.seed = seed.max(1) as u64;
+                let clearance = c.wheel_clearance();
+                if clearance < 0.005 {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(255, 120, 80),
+                        format!("wheels clip the tub by {:.0} mm (smaller wheels, narrower bottom or axles further in)", -clearance * 1000.0),
+                    );
+                } else {
+                    ui.small(format!("wheel clearance {:.0} mm", clearance * 1000.0));
+                }
                 ui.small("Copy tuning writes a [cart] section; tell the pane which numbers to bake in.");
                 if *c != before {
                     cart.set_changed();

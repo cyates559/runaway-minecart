@@ -1,6 +1,6 @@
 # Status
 
-**Phase:** B (implementation rounds), **round 3 built, awaiting the user's play-test (2026-12-11)**
+**Phase:** B (implementation rounds), **round 3 built and play-tested by the user on 2026-12-11 ("all good", same seed gives the same track); approval and the go for `impl-r4` are still pending by the user's choice ("not yet")**
 **Next step:** the user play-tests R3 (`notes/rounds/R3.md` has the checklist, the defaults to veto and the parked questions). `impl-r3` iterates on feedback in its own pane until the user approves R3 **and says to spawn `impl-r4`** (Phase B round 4: Avian ragdoll, slow-mo, score card, pause; SPEC §18 R4). Rule zero applies.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

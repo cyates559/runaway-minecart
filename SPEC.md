@@ -598,6 +598,21 @@ How to test:
 
 Exit: crashes are fun to watch and restarting is instant.
 
+### L1 — Cart and track look, pace tuning (inserted by the user after R4)
+
+Build (a short pane between R4 and R5; user, 2026-12-12):
+- **Cart model**, procedural in `FlatMesh`, no image textures: a tapered planked tub (separate slats with small offsets, slight plank colour jitter), steel corner straps with rivet rows, **bigger spoked wheels** with hubs on axle blocks, brighter colours than the greybox cart. The user wants to see a few variants and will help work through the design (the brief is in OPEN_QUESTIONS "Cart look pass"). Keep the §16 cross-section honest: if the tub's box changes, update §16 (it feeds R7's obstacle test and the clearance envelope); `b` and `h` stay physics knobs. The R4 ragdoll reuses the meshes and wheel radius.
+- **Track and steel imperfections** without textures: ties jittered in position, rotation and length, slight rail sag between supports, nicks by vertex displacement on steel parts, per-face brightness jitter extended to rails, ties and the cart's steel.
+- **Pace fine-tuning**: the user found the run dropping to ≈ 10 m/s at points even with the opening drop, which "felt a bit slow". Knobs: `pitch_base(d)`, `v_min_plan`, the climb / grade weights, `friction_scale`, the opening drop. Change numbers, not rules; record the chosen values in §16 and refresh the goldens deliberately.
+
+How to test:
+- [ ] The cart reads as a wooden mine cart with steel straps and big spoked wheels from the chase camera; the ragdoll breaks into the same parts.
+- [ ] Ties, rails and steel show small irregularities up close and read clean from the camera; no visible seams at piece joins.
+- [ ] Over a 3 km run the speed rarely drops below the pace the user calls comfortable (they test; record the number).
+- [ ] `cargo test --workspace` passes; goldens refreshed only for the deliberate pace change.
+
+Exit: the user likes the cart and the pace.
+
 ### R5 — Switches and branches (M2)
 
 Build:

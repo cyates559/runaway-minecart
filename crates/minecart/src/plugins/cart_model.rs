@@ -632,7 +632,10 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         // it follows the planks, with a rivet through every plank along its inner edge.
 
         let t_top = ((cap_bottom + 0.012 - yb) / (yt - yb)).max(0.2);
-        let width = |t: f32| sw * (0.65 + 0.35 * (t / t_top).clamp(0.0, 1.0));
+        // Widens from `strap_width` at the bottom to the cap's footprint along the face at the
+        // top (user, 2026-12-12), so it meets the corner piece edge to edge.
+        let cap_w = rim_in + (st.corner_thickness - st_th).max(0.004) + st.corner_len;
+        let width = |t: f32| sw + (cap_w - sw).max(0.0) * (t / t_top).clamp(0.0, 1.0);
         // Each strap also wraps round the corner as far as the neighbouring face's strap outer
         // surface, so the two straps meet in a closed L and no plank end shows between them.
         let (fa, fb) = ((f + 3) % 4, (f + 1) % 4);
@@ -661,10 +664,11 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             }
         }
     }
-    // Corner caps (user references, 2026-12-12): a solid block at each top corner, flat on top,
-    // overhanging the rim inside and out by `corner_thickness − strap_thickness`, its sides
-    // following the wall's taper, with a lip round the top; legs of `corner_len` run along each
-    // outer face below the lip, with two bolts each.
+    // Corner caps (user references, 2026-12-12): one solid L at each top corner, flush on top:
+    // a block over the corner that overhangs the rim inside and out by `corner_thickness −
+    // strap_thickness`, and a leg of `corner_len` along each outer face. All sides are vertical
+    // (a rectangle seen from the front or the side); the legs thicken toward the bottom to stay
+    // on the tapered wall, and carry two bolts each.
     for c in 0..4 {
         let (ch, cl, ct) = (st.corner_height, st.corner_len, st.corner_thickness);
         let (fa, fb) = ((c + 3) % 4, c);
@@ -677,69 +681,62 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         let (oa, ob) = (steel_off_of(fa, top_k), steel_off_of(fb, top_k));
         let (out_a, out_b) = (oa + st_th + e, ob + st_th + e);
         let inn = rim_in + e;
-        // A box in the corner's frame: `xa` / `xb` extents along the two faces' level normals,
-        // between heights `y0` and `y1`, grown by `grow` on all four sides.
+        let top = edge_at(c, cap_top);
+        // How far the wall has receded from the top corner at height `y` (taper), per face.
+        let recede = |y: f32| {
+            let d = top - edge_at(c, y);
+            (d.dot(na), d.dot(nb))
+        };
+        // A box in the corner's frame with vertical sides: `xa` / `xb` extents along the two
+        // faces' level normals (functions of height), between `y0` and `y1`.
         let block = |m: &mut FlatMesh,
-                     xa: (f32, f32),
-                     xb: (f32, f32),
+                     xa: &dyn Fn(f32) -> (f32, f32),
+                     xb: &dyn Fn(f32) -> (f32, f32),
                      y0: f32,
                      y1: f32,
-                     grow: f32,
                      color: Color| {
             let ring = |y: f32| {
-                let o = edge_at(c, y);
+                let o = Vec3::new(top.x, y, top.z);
+                let (a, b) = (xa(y), xb(y));
                 [
-                    o + na * (xa.0 - grow) + nb * (xb.0 - grow),
-                    o + na * (xa.1 + grow) + nb * (xb.0 - grow),
-                    o + na * (xa.1 + grow) + nb * (xb.1 + grow),
-                    o + na * (xa.0 - grow) + nb * (xb.1 + grow),
+                    o + na * a.0 + nb * b.0,
+                    o + na * a.1 + nb * b.0,
+                    o + na * a.1 + nb * b.1,
+                    o + na * a.0 + nb * b.1,
                 ]
             };
             m.hexahedron(ring(y0), ring(y1), color, false, false);
         };
-        let lip_h = ch * 0.22;
         block(
             &mut m,
-            (-inn, out_a),
-            (-inn, out_b),
+            &|_| (-inn, out_a),
+            &|_| (-inn, out_b),
             cap_bottom,
             cap_top,
-            0.0,
             steel(108 + c as u64),
         );
-        block(
-            &mut m,
-            (-inn, out_a),
-            (-inn, out_b),
-            cap_top - lip_h,
-            cap_top + 0.004,
-            0.012,
-            steel(112 + c as u64),
-        );
         if cl > 0.0 {
-            // Legs: along face B (away from the corner is −na) and along face A (−nb), on the
-            // outside of the planks, `ct` thick, up to the lip.
+            // Leg along face B (away from the corner is −na), on the outside of face B's
+            // planks; its inner face follows the wall, its outer face is vertical.
             block(
                 &mut m,
-                (-inn - cl, -inn),
-                (ob, ob + ct),
+                &|_| (-inn - cl, -inn),
+                &|y| (ob - recede(y).1, ob + ct),
                 cap_bottom,
-                cap_top - lip_h,
-                0.0,
+                cap_top,
                 steel(100 + c as u64),
             );
             block(
                 &mut m,
-                (oa, oa + ct),
-                (-inn - cl, -inn),
+                &|y| (oa - recede(y).0, oa + ct),
+                &|_| (-inn - cl, -inn),
                 cap_bottom,
-                cap_top - lip_h,
-                0.0,
+                cap_top,
                 steel(104 + c as u64),
             );
             for (i, sx) in [(0u64, 0.3f32), (1, 0.7)] {
-                let y = cap_bottom + (ch - lip_h) * (0.35 + 0.3 * i as f32);
-                let o = edge_at(c, y);
+                let y = cap_bottom + ch * (0.35 + 0.3 * i as f32);
+                let o = Vec3::new(top.x, y, top.z);
                 rivet(
                     &mut m,
                     o + na * (-inn - cl * sx) + nb * (ob + ct + 0.002),

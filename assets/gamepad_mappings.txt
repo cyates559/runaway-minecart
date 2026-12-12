@@ -1,2 +1,5 @@
 # SDL-style gamepad mappings loaded by the game at startup (see crates/minecart/src/main.rs).
 # Add a pad with: cargo run --example padmap
+# Xbox 360 wired pad on macOS (user's pad, 2026-12-11), merged from two padmap runs; matches the
+# SDL_GameControllerDB "X360 Controller" macOS layout. Triggers are axes a2/a5 (rest -1, pulled +1).
+030000005e0400008e02000014010000,Xbox 360 Controller (minecart),a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,leftstick:b6,rightstick:b7,start:b8,back:b9,guide:b10,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,leftx:a0,lefty:a1,lefttrigger:a2,rightx:a3,righty:a4,righttrigger:a5,

@@ -48,6 +48,10 @@ pub enum Action {
     /// Tab: toggle `RollMode` between the two player modes (keyboard only; the user wants no
     /// pad button spent on it, 2026-12-04).
     CycleRollMode,
+    /// Free look (user, 2026-12-12): right stick, or I / J / K / L. In play it swings the chase
+    /// camera and springs back; in the F5 showroom it orbits the cart.
+    #[actionlike(DualAxis)]
+    Look,
 }
 
 /// Keyboard lean ramp rate `lean_ramp_rate`, per second (SPEC §16).
@@ -112,7 +116,18 @@ fn spawn_input_map(mut commands: Commands) {
                 .with_deadzone_symmetric(0.3)
                 .with_processor(AxisProcessor::Inverted),
         )
-        .with(Action::CycleRollMode, KeyCode::Tab);
+        .with(Action::CycleRollMode, KeyCode::Tab)
+        // Same upside-down Y as the left stick on the user's pad (assumed; say if it is wrong).
+        .with_dual_axis(
+            Action::Look,
+            GamepadStick::RIGHT
+                .with_deadzone_symmetric(0.15)
+                .inverted_y(),
+        )
+        .with_dual_axis(
+            Action::Look,
+            VirtualDPad::new(KeyCode::KeyI, KeyCode::KeyK, KeyCode::KeyJ, KeyCode::KeyL),
+        );
     map.insert_axis(Action::MenuNav, VirtualAxis::dpad_y());
     map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
     // Every cart control has a gamepad binding (user, 2026-12-04): the D-pad is a digital lean

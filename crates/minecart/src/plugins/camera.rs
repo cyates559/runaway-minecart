@@ -4,6 +4,9 @@
 //! and orbits the ragdoll slowly (R4), still inside the tube.
 
 use bevy::prelude::*;
+use leafwing_input_manager::prelude::*;
+
+use super::input::Action;
 use glam::DVec3;
 
 use super::cart::{CartPose, CartSim, CartVisualSet};
@@ -24,12 +27,17 @@ impl Plugin for CameraPlugin {
     }
 }
 
-/// F5 (L1 dev tool): freeze the sim and orbit the camera close around the cart to look at it.
-/// `[` / `]` zoom the orbit in and out.
+/// F5 (L1 dev tool): freeze the sim and put the camera on an orbit close around the cart,
+/// driven by the right stick / I J K L (user, 2026-12-12: no automatic spinning). `[` / `]`
+/// zoom. `--showroom` sets `spin` so scripted screenshots still sweep round.
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct Showroom {
     pub on: bool,
     pub radius: f32,
+    pub spin: bool,
+    /// Orbit angle; taken from the camera's current bearing when the showroom opens.
+    pub yaw: Option<f32>,
+    pub pitch: f32,
 }
 
 impl Default for Showroom {
@@ -37,12 +45,22 @@ impl Default for Showroom {
         Self {
             on: false,
             radius: SHOWROOM_RADIUS,
+            spin: false,
+            yaw: None,
+            pitch: SHOWROOM_PITCH,
         }
     }
 }
 
 const SHOWROOM_RADIUS: f32 = 3.0;
 const SHOWROOM_RATE: f32 = 0.4;
+const SHOWROOM_PITCH: f32 = 0.35;
+/// Orbit speed on a full stick deflection, rad/s.
+const SHOWROOM_LOOK_RATE: f32 = 1.6;
+/// Free look in play: swing on a full deflection (rad) and how fast it follows the stick.
+const FREE_LOOK_YAW: f32 = 2.1;
+const FREE_LOOK_PITCH: f32 = 0.9;
+const FREE_LOOK_RATE: f32 = 10.0;
 
 fn toggle_showroom(
     keys: Res<ButtonInput<KeyCode>>,
@@ -52,6 +70,8 @@ fn toggle_showroom(
 ) {
     if keys.just_pressed(KeyCode::F5) && *menu == super::menus::ActiveMenu::None {
         showroom.on = !showroom.on;
+        showroom.yaw = None;
+        showroom.spin = false;
         reset.set_paused(showroom.on);
         info!("showroom {}", if showroom.on { "on" } else { "off" });
     }
@@ -115,6 +135,9 @@ pub struct ChaseCamera {
     pub initialised: bool,
     /// Orbit angle at the moment of the crash, so the orbit starts where the camera already is.
     orbit_start: Option<f32>,
+    /// Free-look swing in play (rad), springing back to zero.
+    look_yaw: f32,
+    look_pitch: f32,
 }
 
 fn spawn_camera(mut commands: Commands) {
@@ -135,6 +158,8 @@ fn spawn_camera(mut commands: Commands) {
             shake_phase: 0.0,
             initialised: false,
             orbit_start: None,
+            look_yaw: 0.0,
+            look_pitch: 0.0,
         },
         DistanceFog {
             color: super::lighting::FOG_COLOR,
@@ -182,24 +207,29 @@ fn follow_cart(
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
     crash: Res<Crash>,
-    showroom: Res<Showroom>,
+    mut showroom: ResMut<Showroom>,
     time: Res<Time>,
     real: Res<Time<Real>>,
     fixed: Res<Time<Fixed>>,
+    actions: Single<&ActionState<Action>>,
     camera: Single<(&mut Transform, &mut Projection, &mut ChaseCamera)>,
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
+    let stick = actions.axis_pair(&Action::Look);
     if showroom.on && cam.initialised {
         let focus = pose.body_pos + Vec3::Y * 0.5;
-        let start = *cam.orbit_start.get_or_insert_with(|| {
-            let d = transform.translation - focus;
-            d.z.atan2(d.x)
-        });
-        let angle = start + SHOWROOM_RATE * real.elapsed_secs();
+        let rdt = real.delta_secs();
+        let spin = if showroom.spin { SHOWROOM_RATE } else { 0.0 };
+        let d = transform.translation - focus;
+        let yaw = showroom.yaw.get_or_insert(d.z.atan2(d.x));
+        *yaw += (stick.x * SHOWROOM_LOOK_RATE + spin) * rdt;
+        let angle = *yaw;
+        showroom.pitch = (showroom.pitch + stick.y * SHOWROOM_LOOK_RATE * rdt).clamp(-0.25, 1.35);
+        let (sp, cp) = showroom.pitch.sin_cos();
         let r = showroom.radius;
-        let desired = focus + Vec3::new(angle.cos() * r, 0.25 + r * 0.35, angle.sin() * r);
-        let k = 1.0 - (-3.0 * real.delta_secs()).exp();
+        let desired = focus + Vec3::new(angle.cos() * cp * r, 0.1 + sp * r, angle.sin() * cp * r);
+        let k = 1.0 - (-3.0 * rdt).exp();
         transform.translation =
             clamp_in_tube(transform.translation.lerp(desired, k), &pose.frame, &offset);
         cam.look_at = cam.look_at.lerp(focus, k);
@@ -269,6 +299,12 @@ fn follow_cart(
     transform.translation = clamp_in_tube(transform.translation, &eye_frame, &offset);
 
     transform.look_at(cam.look_at, Vec3::Y);
+    // Free look (user, 2026-12-12): swing with the right stick / I J K L, spring back.
+    let kl = 1.0 - (-FREE_LOOK_RATE * dt).exp();
+    cam.look_yaw += (stick.x * FREE_LOOK_YAW - cam.look_yaw) * kl;
+    cam.look_pitch += (stick.y * FREE_LOOK_PITCH - cam.look_pitch) * kl;
+    transform.rotate_y(-cam.look_yaw);
+    transform.rotate_local_x(cam.look_pitch);
     // Roll with the cart (clockwise from behind = negative about the local forward axis).
     transform.rotate_local_z(-cam.roll);
     if cam.shake_amp > 1e-4 {

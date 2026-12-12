@@ -43,15 +43,29 @@ fn spawn_hud(mut commands: Commands) {
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_hud(
     sim: Res<CartSim>,
     input: Res<PlayerInput>,
     seed: Res<RunSeed>,
     track: Res<TrackState>,
     menu: Res<super::menus::ActiveMenu>,
+    real: Res<Time<Real>>,
+    mut fps: Local<f32>,
     hud: Single<(&mut Text, &mut Node), With<HudText>>,
 ) {
     let (mut hud, mut node) = hud.into_inner();
+    // Frame rate (user, 2026-12-12): smoothed over about a second.
+    let dt = real.delta_secs();
+    if dt > 0.0 {
+        let inst = 1.0 / dt;
+        *fps = if *fps == 0.0 {
+            inst
+        } else {
+            *fps + (inst - *fps) * (dt * 1.5).min(1.0)
+        };
+    }
+    let fps = *fps;
     // The dev HUD hides behind the menus (user, R4 check-in).
     let want = if *menu == super::menus::ActiveMenu::None {
         Display::Flex
@@ -162,9 +176,9 @@ fn update_hud(
          Shift y  {y_bar}  {:+.2} m{}\n\
          Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
-         Brake    {:.2}      Gamepad {gp}      Seed {}\n\
+         Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
          \n\
-         A/D lean   S/Space brake   Tab roll mode   Esc pause   R retry   F2 tuning   F3 gizmos   F12 shot{legend}",
+         A/D lean  S/Space brake  Tab roll mode  Esc pause  R retry  F2 tuning  F3 gizmos  F5 showroom  IJKL look  F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),

@@ -122,6 +122,7 @@ fn scripted_run(
     if cli.showroom && !showroom.on && !state.showroom_applied && sim.run_time > 0.2 {
         state.showroom_applied = true;
         showroom.on = true;
+        showroom.spin = true;
         if let Some(r) = cli.showroom_radius {
             showroom.radius = r;
         }

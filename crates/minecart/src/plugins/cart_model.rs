@@ -442,6 +442,12 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
     };
     // Steel offset from the outer ring so that a strap sits on the plank it crosses.
     let steel_off_of = |face: usize, k: usize| proud_of(face, k) - shell_in;
+    // The proudest plank of a face: where one-piece steel (edge straps, caps) sits.
+    let off_max = |face: usize| {
+        (0..st.planks.max(1) as usize)
+            .map(|k| steel_off_of(face, k))
+            .fold(f32::MIN, f32::max)
+    };
     let gap = st.plank_gap / (yt - yb);
     let row_dy = |k: usize| (st.plank_jitter * 0.6 * rnd(k as u64, 6)) / (yt - yb);
     let row = |k: usize| {
@@ -646,19 +652,39 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             let corr = (end_b.lerp(end_t, t_cap) - end_b.lerp(end_t, t_top)).dot(along) * sign;
             let w_top = cap_w + corr;
             let width = |t: f32| sw + (w_top - sw) * (t / t_top).clamp(0.0, 1.0);
+            // One continuous plate (user, 2026-12-12: it must read as a single piece of steel),
+            // sitting on the proudest plank it crosses; thinner planks get a wooden packing
+            // piece under it so nothing floats.
+            let off = off_max(f);
+            let wrap = off_max(nb) + st_th;
+            let ring = |t: f32, o0: f32, o1: f32, wrapped: bool| {
+                let wr = if wrapped { wrap } else { 0.0 };
+                let o = end_b.lerp(end_t, t) + normal * o0 - along * (sign * wr);
+                let w = along * (sign * (width(t) + wr));
+                [o, o + w, o + w + normal * (o1 - o0), o + normal * (o1 - o0)]
+            };
+            m.hexahedron(
+                ring(0.0, off, off + st_th, true),
+                ring(t_top, off, off + st_th, true),
+                steel(20 + f as u64),
+                false,
+                false,
+            );
             for k in 0..n {
                 let (ta, tb) = (bound(k), bound(k + 1).min(t_top));
                 if tb <= ta {
                     continue;
                 }
-                let off = steel_off_of(f, k);
-                let wrap = steel_off_of(nb, k) + st_th;
-                let ring = |t: f32| {
-                    let o = end_b.lerp(end_t, t) + normal * off - along * (sign * wrap);
-                    let w = along * (sign * (width(t) + wrap));
-                    [o, o + w, o + w + normal * st_th, o + normal * st_th]
-                };
-                m.hexahedron(ring(ta), ring(tb), steel(20 + f as u64), false, false);
+                let under = steel_off_of(f, k);
+                if off - under > 0.002 {
+                    m.hexahedron(
+                        ring(ta, under, off + 0.001, false),
+                        ring(tb, under, off + 0.001, false),
+                        wood(10 + (f * 16 + k) as u64),
+                        false,
+                        false,
+                    );
+                }
                 let tc = (ta + tb) * 0.5;
                 let p = end_b.lerp(end_t, tc)
                     + along
@@ -686,8 +712,8 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         };
         let (na, nb) = (lvl_of(fa), lvl_of(fb));
         let e = (ct - st_th).max(0.004);
-        let out_a = steel_off_of(fa, top_k) + st_th + e;
-        let out_b = steel_off_of(fb, top_k) + st_th + e;
+        let out_a = off_max(fa) + st_th + e;
+        let out_b = off_max(fb) + st_th + e;
         let inn = rim_in + e;
         let top = edge_at(c, cap_top);
         // A box in the corner's frame with vertical sides: `xa` / `xb` extents along the two
@@ -706,7 +732,8 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         };
         // Bar along face B (away from the corner is −na) and bar along face A (−nb).
         block(&mut m, (-cl, out_a), (-inn, out_b), steel(108 + c as u64));
-        block(&mut m, (-inn, out_a), (-cl, out_b), steel(104 + c as u64));
+        // (The second bar stops at the first so no faces coincide: no z-fighting.)
+        block(&mut m, (-inn, out_a), (-cl, -inn), steel(104 + c as u64));
     }
 
     // Lower hoops (`bands` > 1): one or two horizontal bands below the rim, each centred on a

@@ -93,8 +93,6 @@ const ARM_UP: f64 = 2.0;
 const LOOK_BASE: f64 = 6.0;
 const LOOK_PER_MPS: f64 = 0.6;
 const LOOK_MAX: f64 = 28.0;
-/// How far from the cart toward the look-ahead point the camera aims (0 = dead centre).
-const LOOK_AHEAD_BLEND: f64 = 0.25;
 /// Field of view: base at rest, widening to the max at `FOV_SPEED` m/s.
 const FOV_BASE_DEG: f32 = 62.0;
 const FOV_MAX_DEG: f32 = 84.0;
@@ -113,9 +111,9 @@ const SHAKE_PER_OMEGA: f32 = 0.035;
 /// Shake per m/s of normal impact when a flight ends (SPEC §4.5 "the impact is reported to
 /// SFX and camera").
 const SHAKE_PER_IMPACT: f32 = 0.03;
-const SHAKE_MAX: f32 = 0.22;
+const SHAKE_MAX: f32 = 0.12;
 const SHAKE_DECAY: f32 = 7.0;
-const SHAKE_HZ: f32 = 23.0;
+const SHAKE_HZ: f32 = 9.0;
 /// Crash camera (SPEC §10): orbit radius and height around the tub, the orbit rate (real
 /// seconds, so it keeps moving in slow-mo), and how fast the camera eases onto the orbit.
 const ORBIT_RADIUS: f32 = 4.5;
@@ -263,23 +261,28 @@ fn follow_cart(
     }
     let (phi, _) = sim.visual_roll(fixed.overstep_fraction_f64());
 
-    // Desired eye: on the tube axis line behind the cart, raised above the rails.
-    let s_eye = pose.s - ARM_BACK;
-    let eye_frame = track.track.eval(s_eye).unwrap_or(pose.frame);
-    let up_eye = level_up(eye_frame.tangent);
-    let desired_eye = eye_frame.pos + up_eye * ARM_UP;
-
-    // Look target: the cart itself, pulled a little toward a point ahead along the track so
-    // bends read early, but never far enough to lose the cart (user, 2026-12-12: it must stay
-    // centred, not feel first-person).
+    // Third-person camera (user, 2026-12-12): always aimed at the cart. The look-ahead point
+    // decides the angle the camera sits at (behind the cart as seen from the upcoming track), so
+    // in a bend the camera swings round the cart instead of turning its aim away from it. Free
+    // look orbits the eye round the cart the same way and springs back.
+    let up = level_up(pose.frame.tangent);
+    let cart = pose.frame.pos + up * 0.8;
     let look = (LOOK_BASE + LOOK_PER_MPS * v).min(LOOK_MAX);
     let look_frame = track.track.eval(pose.s + look).unwrap_or(pose.frame);
-    let ahead = look_frame.pos + level_up(look_frame.tangent) * 1.0;
-    let cart = pose.frame.pos + level_up(pose.frame.tangent) * 0.8;
-    let desired_look = cart + (ahead - cart) * LOOK_AHEAD_BLEND;
+    let mut dir = look_frame.pos - cart;
+    dir -= up * dir.dot(up);
+    let dir = dir.try_normalize().unwrap_or(pose.frame.tangent);
+    let desired_eye = cart - dir * ARM_BACK + up * ARM_UP;
+    let eye_frame = track.track.eval(pose.s - ARM_BACK).unwrap_or(pose.frame);
 
-    let desired_eye_r = offset.render(desired_eye);
-    let desired_look_r = offset.render(desired_look);
+    let desired_look_r = offset.render(cart);
+    let kl = 1.0 - (-FREE_LOOK_RATE * dt).exp();
+    cam.look_yaw += (stick.x * FREE_LOOK_YAW - cam.look_yaw) * kl;
+    cam.look_pitch += (stick.y * FREE_LOOK_PITCH - cam.look_pitch) * kl;
+    let arm = Quat::from_rotation_y(-cam.look_yaw) * (offset.render(desired_eye) - desired_look_r);
+    let right = Vec3::Y.cross(arm).normalize_or_zero();
+    let arm = Quat::from_axis_angle(right, -cam.look_pitch) * arm;
+    let desired_eye_r = desired_look_r + arm;
     let fov_target =
         FOV_BASE_DEG + (FOV_MAX_DEG - FOV_BASE_DEG) * ((v / FOV_SPEED).min(1.0) as f32);
 
@@ -305,12 +308,6 @@ fn follow_cart(
     transform.translation = clamp_in_tube(transform.translation, &eye_frame, &offset);
 
     transform.look_at(cam.look_at, Vec3::Y);
-    // Free look (user, 2026-12-12): swing with the right stick / I J K L, spring back.
-    let kl = 1.0 - (-FREE_LOOK_RATE * dt).exp();
-    cam.look_yaw += (stick.x * FREE_LOOK_YAW - cam.look_yaw) * kl;
-    cam.look_pitch += (stick.y * FREE_LOOK_PITCH - cam.look_pitch) * kl;
-    transform.rotate_y(-cam.look_yaw);
-    transform.rotate_local_x(cam.look_pitch);
     // Roll with the cart (clockwise from behind = negative about the local forward axis).
     transform.rotate_local_z(-cam.roll);
     if cam.shake_amp > 1e-4 {

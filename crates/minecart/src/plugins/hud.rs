@@ -6,9 +6,11 @@
 use bevy::prelude::*;
 use minecart_sim::{Mode, Pivot};
 
+use minecart_gen::track::{Ahead, BranchKind};
+
 use super::cart::CartSim;
 use super::input::PlayerInput;
-use super::track::TrackState;
+use super::track::{SwitchFlash, TrackState};
 use crate::RunSeed;
 
 pub struct HudPlugin;
@@ -49,6 +51,7 @@ fn update_hud(
     input: Res<PlayerInput>,
     seed: Res<RunSeed>,
     track: Res<TrackState>,
+    flash: Res<SwitchFlash>,
     menu: Res<super::menus::ActiveMenu>,
     real: Res<Time<Real>>,
     mut fps: Local<f32>,
@@ -103,20 +106,44 @@ fn update_hud(
     let piece = track
         .track
         .segment_at(st.s)
-        .map(|s| s.piece.name())
-        .unwrap_or("-");
-    let next = track
-        .track
-        .segments()
-        .find(|seg| seg.s_start() > st.s)
-        .map(|seg| {
-            format!(
-                "next: {} in {:.0} m",
-                seg.piece.name(),
-                seg.s_start() - st.s
-            )
+        .map(|seg| match seg.info.kind {
+            BranchKind::Trunk => seg.piece.name().to_string(),
+            kind => format!("{} [{} branch, ρ {:.1}]", seg.piece.name(), kind.name(), seg.info.rho),
         })
-        .unwrap_or_default();
+        .unwrap_or_else(|| "-".to_string());
+    // What comes next on the path: the next piece, or a switch with its two branch kinds
+    // (SPEC R5: "branch kind and ρ floating over each branch start"; the text version).
+    let next = match track.track.ahead_of(st.s) {
+        Ahead::Segment(seg) => format!(
+            "next: {} in {:.0} m",
+            seg.piece.name(),
+            seg.s_start() - st.s
+        ),
+        Ahead::Fork(sw) => {
+            let kind = |id| {
+                track
+                    .track
+                    .segment_by_id(id)
+                    .and_then(|seg| seg.branch)
+                    .map_or("?".to_string(), |b| {
+                        let rho = track.track.segment_by_id(id).map_or(0.0, |s| s.info.rho);
+                        format!("{} ρ{rho:.1}", b.kind.name())
+                    })
+            };
+            format!(
+                "SWITCH in {:.0} m:  <<< {}  |  {} >>>   (lean to choose; no lean = coin flip)",
+                sw.frog_s - st.s,
+                kind(sw.left),
+                kind(sw.right)
+            )
+        }
+        Ahead::End => String::new(),
+    };
+    let switch_line = if sim.run_time < flash.until && !flash.text.is_empty() {
+        format!("\nSwitch   {}", flash.text)
+    } else {
+        String::new()
+    };
     let plan = match track.info_at(st.s) {
         Some(i) => format!(
             "d {:.2}   friction x{:.2}   predicted {:.1}-{:.1} m/s at piece end{}",
@@ -168,7 +195,7 @@ fn update_hud(
         format!("{:+5.1}", rep.f_r.atan2(-rep.f_u).to_degrees())
     };
     let text = format!(
-        "Distance {distance:7.1} m     {piece}   {next}\n\
+        "Distance {distance:7.1} m     {piece}   {next}{switch_line}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
          Plan     {plan}\n\
          Mode     {}   (Tab)\n\

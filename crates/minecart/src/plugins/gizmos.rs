@@ -1,10 +1,12 @@
 //! Debug gizmos (SPEC §14), toggled with **F3**: track frame axes, the specific-force vector,
 //! the centre of mass, the pivot rail, the `φ` arc and the `M_unbalanced` bar (R2); the
 //! planner's survivable speed window and predicted band at every turning piece ahead, the
-//! predicted lift-off / landing of airtime pieces, and the flight velocity (R3).
+//! predicted lift-off / landing of airtime pieces, and the flight velocity (R3); the branch kind
+//! and `ρ` floating over each branch start of the switches ahead (R5).
 
 use bevy::color::palettes::css;
 use bevy::prelude::*;
+use minecart_gen::track::{BranchKind, SegmentId};
 
 use super::cart::{CartPose, CartSim, CartVisualSet};
 use super::track::TrackState;
@@ -14,8 +16,115 @@ pub struct GizmoPlugin;
 
 impl Plugin for GizmoPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<DebugGizmos>()
-            .add_systems(Update, (toggle_gizmos, draw_gizmos.after(CartVisualSet)));
+        app.init_resource::<DebugGizmos>().add_systems(
+            Update,
+            (
+                toggle_gizmos,
+                draw_gizmos.after(CartVisualSet),
+                branch_labels.after(super::camera::CameraSet),
+            ),
+        );
+    }
+}
+
+/// Where a branch's marker floats: this far past the frog along the branch (the two have
+/// parted by a few metres there) and this high above the rails.
+const BRANCH_MARK_ALONG: f64 = 28.0;
+const BRANCH_MARK_UP: f64 = 2.6;
+const BRANCH_MARK_RANGE: f64 = 320.0;
+
+fn kind_color(kind: BranchKind) -> Srgba {
+    match kind {
+        BranchKind::Trunk => css::WHITE,
+        BranchKind::Safe => css::LIMEGREEN,
+        BranchKind::Rich => css::GOLD,
+        BranchKind::Fast => css::ORANGE_RED,
+        BranchKind::Trap => css::MEDIUM_PURPLE,
+    }
+}
+
+/// A screen-space label over a branch start (one UI text node per live branch ahead).
+#[derive(Component)]
+struct BranchLabel(SegmentId);
+
+/// Branch kind and `ρ` floating over each open branch start ahead (R5 debug gizmo): a sphere
+/// and a `ρ` bar in the kind's colour, plus a projected text label.
+#[allow(clippy::too_many_arguments)]
+fn branch_labels(
+    on: Res<DebugGizmos>,
+    pose: Option<Res<CartPose>>,
+    track: Res<TrackState>,
+    offset: Res<WorldOffset>,
+    camera: Single<(&Camera, &GlobalTransform), With<super::camera::ChaseCamera>>,
+    mut labels: Query<(Entity, &BranchLabel, &mut Node, &mut Text, &mut TextColor)>,
+    mut commands: Commands,
+    mut gizmos: Gizmos,
+) {
+    let (camera, cam_transform) = camera.into_inner();
+    let s_cart = pose.as_ref().map_or(0.0, |p| p.s);
+    let mut wanted: Vec<(SegmentId, Vec3, String, Srgba)> = Vec::new();
+    if on.0 {
+        for seg in track.track.live_segments() {
+            let Some(b) = seg.branch else { continue };
+            if seg.s_start() < s_cart - 20.0 || seg.s_start() > s_cart + BRANCH_MARK_RANGE {
+                continue;
+            }
+            let s = (seg.s_start() + BRANCH_MARK_ALONG).min(seg.s_end());
+            let f = seg.eval(s);
+            let base = offset.render(f.pos + f.up * BRANCH_MARK_UP);
+            let color = kind_color(b.kind);
+            gizmos.sphere(Isometry3d::from_translation(base), 0.3, color);
+            gizmos.line(base, base + Vec3::Y * (1.5 * seg.info.rho as f32), color);
+            // A line down to the rails so the marker reads as "this branch".
+            gizmos.line(base, offset.render(f.pos + f.up * 0.3), color.with_alpha(0.4));
+            wanted.push((
+                seg.id,
+                base + Vec3::Y * 0.5,
+                format!("{} ρ {:.1}", b.kind.name(), seg.info.rho),
+                color,
+            ));
+        }
+    }
+    // Reuse label nodes by segment id; spawn missing ones; hide the rest.
+    let mut used = Vec::new();
+    for (entity, label, mut node, mut text, mut color) in &mut labels {
+        match wanted.iter().find(|(id, ..)| *id == label.0) {
+            Some((_, world, txt, col)) => {
+                used.push(label.0);
+                match camera.world_to_viewport(cam_transform, *world) {
+                    Ok(p) => {
+                        node.display = Display::Flex;
+                        node.left = px(p.x - 40.0);
+                        node.top = px(p.y - 12.0);
+                        if text.0 != *txt {
+                            text.0 = txt.clone();
+                        }
+                        color.0 = Color::from(*col);
+                    }
+                    Err(_) => node.display = Display::None,
+                }
+            }
+            None => {
+                commands.entity(entity).despawn();
+            }
+        }
+    }
+    for (id, _, txt, col) in wanted.iter().filter(|(id, ..)| !used.contains(id)) {
+        commands.spawn((
+            Name::new("Branch label"),
+            BranchLabel(*id),
+            Text::new(txt.clone()),
+            TextFont {
+                font_size: FontSize::Px(16.0),
+                ..default()
+            },
+            TextColor(Color::from(*col)),
+            Node {
+                position_type: PositionType::Absolute,
+                display: Display::None,
+                ..default()
+            },
+        ));
     }
 }
 

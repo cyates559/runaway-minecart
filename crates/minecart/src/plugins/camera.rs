@@ -22,10 +22,16 @@ impl Plugin for CameraPlugin {
             .add_systems(Startup, spawn_camera)
             .add_systems(
                 Update,
-                (toggle_showroom, follow_cart.after(CartVisualSet)).chain(),
+                (toggle_showroom, follow_cart.after(CartVisualSet))
+                    .chain()
+                    .in_set(CameraSet),
             );
     }
 }
+
+/// `Update` set that moves the camera; things projected to the screen run after it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CameraSet;
 
 /// F5 (L1 dev tool): freeze the sim and put the camera on an orbit close around the cart,
 /// driven by the right stick / I J K L (user, 2026-12-12: no automatic spinning). `[` / `]`

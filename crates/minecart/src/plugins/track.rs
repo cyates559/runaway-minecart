@@ -1,10 +1,13 @@
 //! Track state and rendering: runs the seeded planner at segment-entry events (SPEC §5.3),
-//! drops the chain behind the cart, and spawns one entity (rails, ties, greybox tube, lamps)
-//! per segment.
+//! resolves switches from the lean at the frog (SPEC §5.4, R5), drops the track behind the
+//! cart, and spawns one entity (rails, ties, greybox tube, lamps) per segment. At a fork the two
+//! branches' tubes are merged into one widening cave; a stub narrows and ends in a closed wall.
 
 use bevy::prelude::*;
 use glam::DVec3;
-use minecart_gen::track::{PlanParams, Planner, Sample, Segment, SegmentId, SegmentInfo, Track};
+use minecart_gen::track::{
+    NodeKind, PlanParams, Planner, Sample, Segment, SegmentId, SegmentInfo, Side, Track,
+};
 use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
@@ -19,6 +22,7 @@ pub struct TrackPlugin;
 impl Plugin for TrackPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlanSettings>()
+            .init_resource::<SwitchFlash>()
             .add_systems(Startup, (setup_materials, init_track))
             .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet))
             .add_systems(Update, build_pending_chunks);
@@ -69,7 +73,25 @@ pub const TUBE_FLOOR: f64 = -1.2;
 pub const TUBE_AXIS_HEIGHT: f64 = 0.8;
 /// Rings along the tube, metres.
 pub const TUBE_RING_STEP: usize = 4; // samples per ring = 1 m
-const TUBE_ARC_POINTS: usize = 12;
+/// Odd, so a ring point sits exactly on top: the two tubes of a fork share it where they
+/// coincide at the frog (see `merge_ring`).
+const TUBE_ARC_POINTS: usize = 13;
+/// A fork's two tubes are one cave while their axes are closer than this; the ring points of
+/// each tube that fall inside the other are snapped to the union outline (SPEC R5 "the fork reads
+/// as one widening cave"). A stub's last metres narrow to this fraction before the closing wall.
+const STUB_TAPER_LEN: f64 = 12.0;
+const STUB_TAPER_SCALE: f64 = 0.55;
+/// The left branch's rails and ties start once the two centrelines are this far apart (before
+/// that they would sit inside the right branch's); the right branch's ties reach across to the
+/// left branch's rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
+const RAIL_SPLIT_SEP: f64 = 0.12;
+const TIE_SHARE_SEP: f64 = 1.6;
+/// How soon before the frog the choice is evaluated: within a few fixed steps of travel (SPEC
+/// §5.4 says "at the frog"; this keeps the sim from ever stepping onto an unresolved fork).
+const CHOICE_REACH_STEPS: f64 = 3.0;
+const CHOICE_REACH_MIN: f64 = 0.5;
+/// How long the HUD shows which branch was taken, seconds of run time.
+pub const FLASH_SECS: f64 = 2.5;
 
 /// Cart gauge half-width `b` (SPEC §16).
 pub const GAUGE_HALF: f64 = 0.45;
@@ -123,6 +145,16 @@ pub struct TrackState {
     spawned: HashMap<SegmentId, Entity>,
     /// Mesh chunks of planned segments that are not built yet.
     pending: VecDeque<Chunk>,
+    /// Switches resolved this run (indexes `--choose`).
+    pub switches_taken: usize,
+}
+
+/// The last switch choice, for the HUD: "← LEFT (lean)" / "coin flip → RIGHT" (SPEC R5).
+#[derive(Resource, Debug, Clone, Default)]
+pub struct SwitchFlash {
+    pub text: String,
+    /// Run time until which it shows.
+    pub until: f64,
 }
 
 impl TrackState {
@@ -132,6 +164,7 @@ impl TrackState {
             planner: Planner::new(seed, params),
             spawned: HashMap::new(),
             pending: VecDeque::new(),
+            switches_taken: 0,
         }
     }
 
@@ -143,6 +176,7 @@ impl TrackState {
         self.pending.clear();
         self.track = Track::new();
         self.planner = Planner::new(seed, params);
+        self.switches_taken = 0;
     }
 
     /// Planner metadata for the segment under `s`.
@@ -182,16 +216,75 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
     });
 }
 
-/// Run the planner's segment-entry rule (fixed step, deterministic) and drop the chain behind
-/// the cart; the meshes are built by [`build_pending_chunks`] in `Update`.
-fn maintain_track(mut state: ResMut<TrackState>, cart: Res<CartSim>, mut commands: Commands) {
+/// Resolve the next switch once the cart is within a few steps of its frog (SPEC §5.4: the lean
+/// `L = y / y_max` past the deadzone picks the side, else the seeded coin), then run the
+/// planner's segment-entry rule (fixed step, deterministic) and drop the track behind the cart;
+/// the meshes are built by [`build_pending_chunks`] in `Update`.
+fn maintain_track(
+    mut state: ResMut<TrackState>,
+    cart: Res<CartSim>,
+    cli: Res<crate::CliOptions>,
+    mut flash: ResMut<SwitchFlash>,
+    time: Res<Time<Fixed>>,
+    mut commands: Commands,
+) {
     let s_cart = cart.cur.s;
     let TrackState {
         track,
         planner,
         spawned,
         pending,
+        switches_taken,
     } = &mut *state;
+    if cart.derailed_at.is_none() {
+        if let Some(sw) = track.next_switch().copied() {
+            let reach =
+                (CHOICE_REACH_STEPS * cart.cur.v.abs() * time.delta_secs_f64()).max(CHOICE_REACH_MIN);
+            if s_cart + reach >= sw.frog_s && s_cart <= sw.frog_s + 1e-6 {
+                // `--choose LRC...` scripts the k-th choice (L / R lean, C neutral).
+                let lean = match cli.choose.get(*switches_taken) {
+                    Some('L') | Some('l') => -1.0,
+                    Some('R') | Some('r') => 1.0,
+                    Some(_) => 0.0,
+                    None => cart.cur.y / cart.params.y_max,
+                };
+                let res = planner.resolve(track, sw.id, lean);
+                *switches_taken += 1;
+                for id in res.cut.removed.iter().chain(res.cut.truncated.iter()) {
+                    if let Some(e) = spawned.remove(id) {
+                        commands.entity(e).despawn();
+                    }
+                    pending.retain(|c| c.seg != *id);
+                }
+                for id in res.cut.truncated.iter().chain(res.added.iter()) {
+                    if let Some(seg) = track.segment_by_id(*id) {
+                        pending.extend(chunks_of(seg));
+                    }
+                }
+                let kind = track
+                    .segment_by_id(sw.branch(res.side))
+                    .and_then(|seg| seg.branch)
+                    .map_or("", |b| b.kind.name());
+                flash.text = match (res.side, res.coin_flip) {
+                    (Side::Left, false) => format!("<<<  LEFT branch ({kind}), by lean"),
+                    (Side::Right, false) => format!("RIGHT branch ({kind}), by lean  >>>"),
+                    (Side::Left, true) => format!("<<<  LEFT branch ({kind}), COIN FLIP"),
+                    (Side::Right, true) => format!("COIN FLIP, RIGHT branch ({kind})  >>>"),
+                };
+                flash.until = cart.run_time + FLASH_SECS;
+                info!(
+                    "switch at s = {:.0} m (run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
+                    sw.frog_s,
+                    cart.run_time,
+                    res.side.name(),
+                    if res.coin_flip { " by coin flip" } else { "" },
+                    res.cut.removed.len(),
+                    res.cut.truncated.len(),
+                    res.added.len()
+                );
+            }
+        }
+    }
     let t0 = std::time::Instant::now();
     let added = planner.maintain(track, s_cart);
     if !added.is_empty() {
@@ -242,7 +335,23 @@ fn build_pending_chunks(
         };
         let t0 = std::time::Instant::now();
         let root = spawned.get(&chunk.seg).copied();
-        let root = spawn_chunk(seg, chunk, root, &offset, &mats, &mut meshes, &mut commands);
+        let sibling = seg
+            .branch
+            .and_then(|b| track.segment_by_id(b.sibling))
+            .map(|sib| Sibling {
+                seg: sib,
+                side: seg.branch.map_or(0.0, |b| b.side.sign()),
+            });
+        let root = spawn_chunk(
+            seg,
+            chunk,
+            sibling.as_ref(),
+            root,
+            &offset,
+            &mats,
+            &mut meshes,
+            &mut commands,
+        );
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         if ms > 10.0 {
             warn!(
@@ -259,10 +368,47 @@ fn build_pending_chunks(
 
 /// Build one chunk's meshes (tube, rails, ties, lamps) as children of the segment's root entity,
 /// creating the root for the first chunk. Returns the root.
+/// The other branch of the switch a fork segment starts, for the chunk builders.
+pub struct Sibling<'a> {
+    pub seg: &'a Segment,
+    /// This segment's own yaw sign (+1 = the left branch); the sibling lies on the other side.
+    pub side: f64,
+}
+
+impl Sibling<'_> {
+    /// The sibling's tube axis and tangent at arc length `s` (both branches share `s` from the
+    /// frog), while the sibling covers it.
+    fn axis_at(&self, s: f64) -> Option<(DVec3, DVec3)> {
+        if !self.seg.contains(s) {
+            return None;
+        }
+        let f = self.seg.eval(s);
+        let (_, up) = level_basis(f.tangent);
+        Some((f.pos + up * TUBE_AXIS_HEIGHT, f.tangent))
+    }
+
+    /// Distance between the two centrelines at `s`.
+    fn separation(&self, seg: &Segment, s: f64) -> f64 {
+        if !self.seg.contains(s) || !seg.contains(s) {
+            return f64::INFINITY;
+        }
+        self.seg.eval(s).pos.distance(seg.eval(s).pos)
+    }
+
+    /// Is a world point inside the sibling's tube (cylinder test around its axis at `s`)?
+    fn contains(&self, p: DVec3, s: f64) -> bool {
+        self.axis_at(s).is_some_and(|(axis, t)| {
+            let rel = p - axis;
+            (rel - t * rel.dot(t)).length() < TUBE_RADIUS
+        })
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_chunk(
     seg: &Segment,
     chunk: Chunk,
+    sibling: Option<&Sibling>,
     root: Option<Entity>,
     offset: &WorldOffset,
     mats: &TrackMaterials,
@@ -273,13 +419,13 @@ fn spawn_chunk(
     let s_lo = samples[0].s;
     let s_hi = samples[samples.len() - 1].s;
     let t = std::time::Instant::now();
-    let tube_mesh = build_tube(seg, samples, offset);
+    let tube_mesh = build_tube(seg, samples, sibling, offset);
     let t_tube = t.elapsed();
-    let rails_mesh = build_rails(seg, samples, offset);
+    let rails_mesh = build_rails(seg, samples, sibling, offset);
     let t_rails = t.elapsed() - t_tube;
-    let ties_mesh = build_ties(seg, s_lo, s_hi, offset);
+    let ties_mesh = build_ties(seg, s_lo, s_hi, sibling, offset);
     let t_ties = t.elapsed() - t_tube - t_rails;
-    let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, offset);
+    let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, sibling, offset);
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);
@@ -347,7 +493,13 @@ fn spawn_chunk(
 /// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
 /// `LAMP_HEIGHT`. Returns the merged housing mesh and one light position per lamp (the light sits
 /// just inside the housing so the wall around it is lit).
-fn build_lamps(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> (Mesh, Vec<Vec3>) {
+fn build_lamps(
+    seg: &Segment,
+    s0: f64,
+    s1: f64,
+    sibling: Option<&Sibling>,
+    offset: &WorldOffset,
+) -> (Mesh, Vec<Vec3>) {
     let mut m = FlatMesh::new();
     let mut lights = Vec::new();
     let mut k = (s0 / LAMP_SPACING).ceil() as i64;
@@ -356,11 +508,16 @@ fn build_lamps(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> (Mesh, 
     let wall_x = (TUBE_RADIUS * TUBE_RADIUS - dy * dy).sqrt();
     while (k as f64) * LAMP_SPACING < s1 {
         let s = k as f64 * LAMP_SPACING;
+        k += 1;
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
         let inward = -right * side; // from the wall toward the axis
         let base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
+        // No lamp on a wall that the fork merged away (it would float inside the other tube).
+        if sibling.is_some_and(|sib| sib.contains(base, s)) {
+            continue;
+        }
         // Housing: a small box sticking 0.22 m out of the wall.
         let (hw, hh, hd) = (0.13, 0.16, 0.22);
         let corner =
@@ -379,7 +536,6 @@ fn build_lamps(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> (Mesh, 
         ];
         m.hexahedron(b, t, Color::WHITE, false, false);
         lights.push(offset.render(base + inward * (hd + 0.15)));
-        k += 1;
     }
     if m.is_empty() {
         let p = offset.render(seg.samples[0].frame.pos);
@@ -434,29 +590,156 @@ pub fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
     pts
 }
 
-fn build_tube(seg: &Segment, samples: &[Sample], offset: &WorldOffset) -> Mesh {
-    let mut m = FlatMesh::new();
+/// Merge one ring of tube A with the sibling tube B at the same arc length (SPEC R5 "the fork
+/// reads as one widening cave"): every ring point of A that lies inside B is snapped to the
+/// nearer of the two points where the circles intersect (the pinch in the ceiling, and the one
+/// below, clamped to the floor, which is the shared floor's midpoint), and flagged. Quads whose
+/// four corners are all flagged are dropped (B draws that surface). Both tubes compute the same
+/// intersection points from the same two axes, so their bridging quads meet. Where the tubes
+/// coincide exactly (the frog ring) a point on B's boundary counts as inside when it is on the
+/// sibling's side, so each tube keeps its own half and the shared top point.
+fn merge_ring(
+    ring: &mut [DVec3],
+    pushed: &mut [bool],
+    axis_a: DVec3,
+    t_a: DVec3,
+    axis_b: DVec3,
+    t_b: DVec3,
+    sibling_dir: DVec3,
+) {
+    let t_avg = (t_a + t_b).normalize_or_zero();
+    let mut d = axis_b - axis_a;
+    d -= t_avg * d.dot(t_avg);
+    let sep = d.length();
+    if sep >= 2.0 * TUBE_RADIUS {
+        return;
+    }
+    let (_, up) = level_basis(t_avg);
+    let mid = axis_a + d * 0.5;
+    let half = sep * 0.5;
+    let h = (TUBE_RADIUS * TUBE_RADIUS - half * half).max(0.0).sqrt();
+    let floor_dy = TUBE_FLOOR - TUBE_AXIS_HEIGHT;
+    let upper = mid + up * h;
+    let lower = mid + up * (-h).max(floor_dy);
+    let sib_dir = if sep > 1e-6 { d / sep } else { sibling_dir };
+    for (q, flag) in ring.iter_mut().zip(pushed.iter_mut()) {
+        let rel = *q - axis_b;
+        let dist = (rel - t_b * rel.dot(t_b)).length();
+        let inside = dist < TUBE_RADIUS - 1e-6
+            || (dist < TUBE_RADIUS + 1e-6 && (*q - axis_a).dot(sib_dir) > 1e-6);
+        if inside {
+            *flag = true;
+            *q = if q.distance_squared(upper) <= q.distance_squared(lower) {
+                upper
+            } else {
+                lower
+            };
+        }
+    }
+}
+
+fn smoothstep(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// One ring of a segment's tube in generation space: arc length, the points, the axis point
+/// and, per point, whether a fork merge snapped it onto the sibling's outline.
+pub struct TubeRing {
+    /// Arc length of the ring (read by the ring dump in the tests).
+    #[allow(dead_code)]
+    pub s: f64,
+    pub points: Vec<DVec3>,
+    pub axis: DVec3,
+    pub pushed: Vec<bool>,
+}
+
+/// The tube rings of a chunk, merged with the sibling tube at a fork and tapered toward a stub's
+/// closing wall.
+pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) -> Vec<TubeRing> {
     let idx = ring_indices(samples.len(), TUBE_RING_STEP);
-    let rings: Vec<(Vec<Vec3>, Vec3)> = idx
-        .iter()
+    let closes = seg.stub && seg.end_node.kind == NodeKind::DeadEnd;
+    let s_end = seg.s_end();
+    idx.iter()
         .map(|&i| {
-            let f = &samples[i].frame;
-            let ring = tube_ring(f.pos, f.tangent);
-            let (_, up) = level_basis(f.tangent);
-            let axis = offset.render(f.pos + up * TUBE_AXIS_HEIGHT);
-            (ring.into_iter().map(|p| offset.render(p)).collect(), axis)
+            let smp = &samples[i];
+            let f = &smp.frame;
+            let mut ring = tube_ring(f.pos, f.tangent);
+            let (right, up) = level_basis(f.tangent);
+            let axis = f.pos + up * TUBE_AXIS_HEIGHT;
+            let mut pushed = vec![false; ring.len()];
+            if let Some(sib) = sibling {
+                if let Some((axis_b, t_b)) = sib.axis_at(smp.s) {
+                    merge_ring(
+                        &mut ring,
+                        &mut pushed,
+                        axis,
+                        f.tangent,
+                        axis_b,
+                        t_b,
+                        right * -sib.side,
+                    );
+                }
+            }
+            if closes && smp.s > s_end - STUB_TAPER_LEN {
+                // The tunnel narrows toward the closing wall (about a point just above the
+                // rails, so the floor rises a little too).
+                let t = smoothstep((smp.s - (s_end - STUB_TAPER_LEN)) / STUB_TAPER_LEN);
+                let scale = 1.0 - (1.0 - STUB_TAPER_SCALE) * t;
+                let about = f.pos + up * 0.3;
+                for q in &mut ring {
+                    *q = about + (*q - about) * scale;
+                }
+            }
+            TubeRing {
+                s: smp.s,
+                points: ring,
+                axis,
+                pushed,
+            }
+        })
+        .collect()
+}
+
+fn build_tube(
+    seg: &Segment,
+    samples: &[Sample],
+    sibling: Option<&Sibling>,
+    offset: &WorldOffset,
+) -> Mesh {
+    let mut m = FlatMesh::new();
+    let closes = seg.stub && seg.end_node.kind == NodeKind::DeadEnd;
+    let s_end = seg.s_end();
+    let rings: Vec<(Vec<Vec3>, Vec3, Vec<bool>)> = tube_rings(seg, samples, sibling)
+        .into_iter()
+        .map(|r| {
+            (
+                r.points.into_iter().map(|p| offset.render(p)).collect(),
+                offset.render(r.axis),
+                r.pushed,
+            )
         })
         .collect();
     let n = rings[0].0.len();
     for (r, w) in rings.windows(2).enumerate() {
-        let (a, axis_a) = &w[0];
-        let (b, axis_b) = &w[1];
+        let (a, axis_a, pa) = &w[0];
+        let (b, axis_b, pb) = &w[1];
         let toward = (*axis_a + *axis_b) * 0.5;
         for k in 0..n {
             let k2 = (k + 1) % n;
+            if pa[k] && pa[k2] && pb[k] && pb[k2] {
+                continue;
+            }
             let color = jittered_grey(0.5, 0.06, seg.id.0, r as u64, k as u64);
             m.quad(a[k], a[k2], b[k2], b[k], color, toward);
         }
+    }
+    if closes && (samples[samples.len() - 1].s - s_end).abs() < 1e-6 {
+        // The closed wall: a fan over the last ring, facing back down the tunnel.
+        let (last, axis, _) = &rings[rings.len() - 1];
+        let f = &samples[samples.len() - 1].frame;
+        let toward = *axis - f.tangent.as_vec3() * 2.0;
+        m.polygon(last, jittered_grey(0.36, 0.05, seg.id.0, 99, 1), toward);
     }
     m.build()
 }
@@ -476,9 +759,21 @@ fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
     Color::srgb(g, g, g * 1.06)
 }
 
-fn build_rails(seg: &Segment, samples: &[Sample], offset: &WorldOffset) -> Mesh {
+fn build_rails(
+    seg: &Segment,
+    samples: &[Sample],
+    sibling: Option<&Sibling>,
+    offset: &WorldOffset,
+) -> Mesh {
     let mut m = FlatMesh::new();
-    let idx = ring_indices(samples.len(), RAIL_STEP);
+    let mut idx = ring_indices(samples.len(), RAIL_STEP);
+    // The left branch's rails peel off the right branch's once the centrelines have parted.
+    if let Some(sib) = sibling.filter(|sib| sib.side > 0.0) {
+        idx.retain(|&i| sib.separation(seg, samples[i].s) >= RAIL_SPLIT_SEP);
+    }
+    if idx.len() < 2 {
+        return empty_mesh(seg, offset);
+    }
     // The I-profile as a closed loop of (lateral offset from the rail centre, height, shade of
     // the face that starts at this point). Winding is the same for both rails; `outward` for
     // each face is taken from the profile's own 2-D normal so the web and undersides face the
@@ -565,13 +860,31 @@ fn build_rails(seg: &Segment, samples: &[Sample], offset: &WorldOffset) -> Mesh 
     m.build()
 }
 
-fn build_ties(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> Mesh {
+fn build_ties(
+    seg: &Segment,
+    s0: f64,
+    s1: f64,
+    sibling: Option<&Sibling>,
+    offset: &WorldOffset,
+) -> Mesh {
     let mut m = FlatMesh::new();
     let mut k = (s0 / TIE_SPACING).ceil() as i64;
     while (k as f64) * TIE_SPACING < s1 {
         let kk = k as u64;
+        k += 1;
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
-        let s = (k as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
+        let s = (kk as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
+        // Switch timbers: while the two branches are close, the right branch's ties reach
+        // across under the left branch's rails and the left branch draws none.
+        let sep = sibling.map_or(f64::INFINITY, |sib| sib.separation(seg, s));
+        let mut reach_left = 0.0;
+        if sep < TIE_SHARE_SEP {
+            match sibling.map(|sib| sib.side) {
+                Some(side) if side > 0.0 => continue,
+                Some(_) => reach_left = sep,
+                None => {}
+            }
+        }
         let f = seg.eval(s);
         // Yaw the tie a little in the rail plane.
         let yaw = TIE_YAW_JITTER * rnd(2);
@@ -582,7 +895,7 @@ fn build_ties(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> Mesh {
         let warm = (0.72 + 0.06 * rnd(8)) as f32;
         let color = Color::srgb(base, base * warm, base * 0.5);
         // Each end of the tie has its own overhang.
-        let half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3);
+        let half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3) + reach_left;
         let half_w_r = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(9);
         let thick = TIE_THICKNESS + TIE_THICKNESS_JITTER * rnd(4);
         let sink = TIE_SINK * rnd(5).abs();
@@ -640,20 +953,25 @@ fn build_ties(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> Mesh {
                 );
             }
         }
-        k += 1;
     }
     if m.is_empty() {
         // A segment shorter than a tie spacing still needs a valid (empty) mesh.
-        let f = seg.samples[0].frame;
-        let p = offset.render(f.pos);
-        m.tri(
-            p,
-            p + Vec3::X * 1e-3,
-            p + Vec3::Y * 1e-3,
-            Color::BLACK,
-            p + Vec3::Z,
-        );
+        return empty_mesh(seg, offset);
     }
+    m.build()
+}
+
+/// A valid mesh with (almost) nothing in it, for chunks that draw no geometry.
+fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
+    let mut m = FlatMesh::new();
+    let p = offset.render(seg.samples[0].frame.pos);
+    m.tri(
+        p,
+        p + Vec3::X * 1e-3,
+        p + Vec3::Y * 1e-3,
+        Color::BLACK,
+        p + Vec3::Z,
+    );
     m.build()
 }
 
@@ -676,10 +994,10 @@ mod tests {
                 let samples = &seg.samples[chunk.first..=chunk.last];
                 let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
                 let meshes = [
-                    ("tube", build_tube(seg, samples, &offset)),
-                    ("rails", build_rails(seg, samples, &offset)),
-                    ("ties", build_ties(seg, s_lo, s_hi, &offset)),
-                    ("lamps", build_lamps(seg, s_lo, s_hi, &offset).0),
+                    ("tube", build_tube(seg, samples, None, &offset)),
+                    ("rails", build_rails(seg, samples, None, &offset)),
+                    ("ties", build_ties(seg, s_lo, s_hi, None, &offset)),
+                    ("lamps", build_lamps(seg, s_lo, s_hi, None, &offset).0),
                 ];
                 for (name, mesh) in meshes {
                     let Some(VertexAttributeValues::Float32x3(pos)) =
@@ -702,5 +1020,95 @@ mod tests {
         }
         println!("{total} vertices over 700 m");
         assert!(total > 0);
+    }
+
+    /// R5: the two fork tubes share the frog ring, drop the walls that face each other, and
+    /// together draw fewer quads than two whole tubes; a stub's closing wall is a real mesh.
+    #[test]
+    fn fork_tubes_merge_and_stubs_close() {
+        let params = PlanParams {
+            first_switch_s: 120.0,
+            switch_chance: 1.0,
+            ..PlanParams::default()
+        };
+        let mut planner = Planner::new(3, params);
+        let mut track = Track::new();
+        planner.plan_to(&mut track, 600.0);
+        let fork = track
+            .segments()
+            .find(|seg| seg.branch.is_some() && !seg.stub)
+            .expect("a fork on the path")
+            .clone();
+        let stub_fork = track
+            .segment_by_id(fork.branch.unwrap().sibling)
+            .unwrap()
+            .clone();
+        assert!(stub_fork.stub);
+        let offset = WorldOffset::default();
+        let count = |mesh: &Mesh| match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+            Some(VertexAttributeValues::Float32x3(p)) => p.len(),
+            _ => 0,
+        };
+        let whole = count(&build_tube(&fork, &fork.samples, None, &offset))
+            + count(&build_tube(&stub_fork, &stub_fork.samples, None, &offset));
+        let sib_l = Sibling {
+            seg: &stub_fork,
+            side: fork.branch.unwrap().side.sign(),
+        };
+        let sib_r = Sibling {
+            seg: &fork,
+            side: stub_fork.branch.unwrap().side.sign(),
+        };
+        let merged_a = build_tube(&fork, &fork.samples, Some(&sib_l), &offset);
+        let merged_b = build_tube(&stub_fork, &stub_fork.samples, Some(&sib_r), &offset);
+        // MINECART_DUMP_RINGS=<path>: write both tubes' merged rings as text (one line per
+        // ring: tube, s, right/up basis, then x y z pushed per point) for an offline plot.
+        if let Ok(path) = std::env::var("MINECART_DUMP_RINGS") {
+            let mut out = String::new();
+            for (name, seg, sib) in [("A", &fork, &sib_l), ("B", &stub_fork, &sib_r)] {
+                for r in tube_rings(seg, &seg.samples, Some(sib)) {
+                    let f = seg.eval(r.s);
+                    let (right, up) = level_basis(f.tangent);
+                    out.push_str(&format!(
+                        "{name} {:.3} {:.6} {:.6} {:.6} {:.6} {:.6} {:.6} {:.6} {:.6} {:.6}",
+                        r.s, f.pos.x, f.pos.y, f.pos.z, right.x, right.y, right.z, up.x, up.y, up.z
+                    ));
+                    for (p, pushed) in r.points.iter().zip(&r.pushed) {
+                        out.push_str(&format!(" {:.4} {:.4} {:.4} {}", p.x, p.y, p.z, u8::from(*pushed)));
+                    }
+                    out.push('\n');
+                }
+            }
+            std::fs::write(path, out).unwrap();
+        }
+        let merged = count(&merged_a) + count(&merged_b);
+        assert!(merged < whole * 9 / 10, "merged {merged} vs whole {whole}");
+        assert!(merged > whole / 2);
+        for mesh in [&merged_a, &merged_b] {
+            if let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+                assert!(pos.iter().all(|p| p.iter().all(|v| v.is_finite())));
+            }
+        }
+        // Rails and ties of the left branch start later than the right branch's.
+        let left = if fork.branch.unwrap().side == Side::Left { &fork } else { &stub_fork };
+        let right = if fork.branch.unwrap().side == Side::Left { &stub_fork } else { &fork };
+        let sib_of_left = Sibling { seg: right, side: 1.0 };
+        let sib_of_right = Sibling { seg: left, side: -1.0 };
+        let rails_l = count(&build_rails(left, &left.samples, Some(&sib_of_left), &offset));
+        let rails_r = count(&build_rails(right, &right.samples, Some(&sib_of_right), &offset));
+        assert!(rails_l < rails_r, "{rails_l} vs {rails_r}");
+        let ties_l = count(&build_ties(left, left.s_start(), left.s_end(), Some(&sib_of_left), &offset));
+        let ties_r = count(&build_ties(right, right.s_start(), right.s_end(), Some(&sib_of_right), &offset));
+        assert!(ties_l < ties_r, "{ties_l} vs {ties_r}");
+        // The stub's last segment closes with a wall.
+        let end = track
+            .segments()
+            .find(|seg| seg.stub && seg.end_node.kind == NodeKind::DeadEnd)
+            .expect("a closed stub");
+        let closed = count(&build_tube(end, &end.samples, None, &offset));
+        let mut open = end.clone();
+        open.stub = false;
+        let open_count = count(&build_tube(&open, &open.samples, None, &offset));
+        assert!(closed > open_count, "cap adds triangles: {closed} vs {open_count}");
     }
 }

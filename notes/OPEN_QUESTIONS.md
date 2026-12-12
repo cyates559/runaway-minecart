@@ -6,7 +6,7 @@ These are parked here so they don't hold up the current phase. Promote one to th
 
 ## Parked by review-1 (2026-11-27)
 
-- **Camera target at an unresolved switch:** §10 looks ahead along "the track"; before the choice there are two. Default: continue along the trunk tangent (or the midpoint of the two branches) until the frog. impl-r5 picks.
+- ~~**Camera target at an unresolved switch:**~~ *(impl-r5: `Track::eval` returns the midpoint of the two branches past an unresolved frog, so the camera needs no special case. See DECISIONS 2026-12-12 R5.)*
 - **Audio wording:** §13 says "small samples modulated in real time" while DECISIONS says "procedural SFX only". Decide at R16 whether SFX are synthesized or sample-based; both are "no music".
 - **Rolling backward edge cases:** rolling back through a frog puts the cart on the trunk (fine); rolling back over a gap does whatever the physics does. Accept until a play-test says otherwise.
 - **Two-wheel angle on straights:** ~~with `h = 0.55`, the steady two-wheel roll is small on straights~~ *(corrected by review-3: there is no steady angle; the pose is an inverted pendulum and any angle up to `φ_fail` is a balance point with `y = b − h·tan φ`. The angle is whatever the player holds.)* If the typical held angle reads as too subtle, raise the visual sway. R2 tuning.
@@ -31,7 +31,7 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Phantom tracks and the clearance hash (R12):** phantoms should be planned by the same planner at segment-entry events and go into the clearance hash, otherwise a later player piece could cross one. §5.5 doesn't say so; impl-r12 should assume yes.
 - **Rail catch window:** with `rail_catch` = 5 cm the dipped wheel catches only while `|φ| ≲ 3°` (`2b·sin φ ≤ 0.05`). The R6 test expects "drop back a little early → catch" to be observable; raise `rail_catch` to ~0.1 m if it never happens.
 - **Side obstacles need curves or straights:** with the corrected balance, dodging by lifting the *outer* wheels in a curve is impossible past `θ ≈ 15°`, so the planner will mostly place beams on the inner wall of curves (lift the inner wheels) or on straights. Expected, not a problem; noted so R7 isn't surprised.
-- **Airborne through a frog:** §4.5 advances `s` along the branch while airborne; if the frog is crossed in the air the choice rule still applies (`y` keeps simulating). Fine, but impl-r5/r6 should make sure the sim handles a node change while Airborne.
+- ~~**Airborne through a frog:**~~ *(impl-r5: cannot happen; airtime pieces must land ≥ 4 m before their own end (§5.3) and a fork is a separate piece, so the cart is on the rails at every frog. The app resolves the choice from `y` regardless of mode anyway.)*
 - **Torque sign in §4.3:** ~~the written `cross2(c, (f_r, f_u))` gives the wrong sign for the stated `φ` convention if `R(φ)` is a standard counter-clockwise rotation.~~ *Resolved by impl-r2: the code uses the negated cross product and the straight-line test passes. See DECISIONS 2026-12-03 R2.*
 
 ## Parked by review-4 (2026-11-27)
@@ -97,3 +97,12 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Landing shake weight (user, 2026-12-12):** the 9 Hz / 0.12 m shake "feels really good but a bit heavier than the cart actually feels". Tune later (`camera.rs` `SHAKE_*`); candidate: scale amplitude by impact more steeply so small rail catches are subtle and only real landings thump. Expose on F2 when tuned.
 - **More camera options (user, 2026-12-12):** arm length / height, free-look range, maybe a close and a far preset. Later round.
 - **Headlight (user, 2026-12-12):** "I'll want to change the light on the front eventually." No brief yet; ask when the user raises it (shape, colour, beam).
+
+## Parked by impl-r5 (2026-12-12)
+
+- **Pop at the frog (R5 → R6/R9):** the discarded branch beyond the 60 m stub is despawned the instant the choice is made (the planner must forget it before planning on). From the frog the other tunnel is visible ≈ 80 m down its 120 m curve, so the far part vanishing and the wall appearing can be caught in the corner of the eye. If the play-test sees it: keep the discarded meshes for ~1 s before despawning (visual only), or draw the stub's closing wall as rubble from the start. Related to "Stub plug pop-in (R9+)" above.
+- **Switch timbers are a greybox stand-in:** real switches have a frog casting, check rails and a points blade. The L1-style detail pass for switches (and the Trap tell: broken ties, bent rails, no lamps) belongs with R6's track dressing.
+- **Lean-to-choose vs lean-to-balance:** the lean that chooses the branch is also a lean into the fork's own 120 m curve, which is what the bot does anyway; but a player balancing on two wheels through a frog chooses with whatever `y` they happen to hold. Fine for now (the deadzone is 0.25); revisit if the play-test finds accidental choices.
+- **Two identical branch kinds** (Safe | Safe happens twice on seed 1) are allowed. If the user wants every switch to be a real decision, force the kinds to differ (one `rng` draw instead of two).
+- **Branch kind length** (200–350 m) ends in the middle of nowhere: a Fast run simply becomes trunk again. The biome system (R11) is the natural owner of "where a branch's character ends".
+- **Fork meshes rebuild nothing on the chosen side**, but the truncated stub segment is rebuilt from scratch as one chunk (≤ 12 m, cheap). If R8's voxel chunks make a truncation expensive, truncate at a chunk boundary instead.

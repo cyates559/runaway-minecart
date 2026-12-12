@@ -29,6 +29,8 @@ pub struct RunSeed(pub u64);
 /// --showroom-radius <m> orbit radius for --showroom (default 3)
 /// --gizmos              start with the debug gizmos on
 /// --panel               start with the tuning panel open
+/// --choose <LRC...>     script the branch choices: the k-th letter decides the k-th switch
+///                       (L / R = lean that way, C = neutral, so the seeded coin decides)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -48,6 +50,7 @@ pub struct CliOptions {
     pub showroom_radius: Option<f32>,
     pub gizmos: bool,
     pub panel: bool,
+    pub choose: Vec<char>,
 }
 
 fn parse_cli() -> CliOptions {
@@ -109,6 +112,8 @@ fn parse_cli() -> CliOptions {
             opts.gizmos = true;
         } else if args[i] == "--panel" {
             opts.panel = true;
+        } else if let Some(v) = value(&mut i, "--choose") {
+            opts.choose = v.chars().filter(|c| !c.is_whitespace()).collect();
         } else if let Some(v) = value(&mut i, "--roll-mode") {
             use minecart_sim::RollMode;
             opts.roll_mode = match v.to_lowercase().as_str() {

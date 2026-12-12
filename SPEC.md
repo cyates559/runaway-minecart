@@ -165,6 +165,7 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
 - **Airborne only on straights:** an airborne cart flies in a straight line, so it can only land within `land_tol` if the track under it is straight and unbanked. Crest and Drop pieces and full gaps (7.2) therefore have zero yaw rate and zero bank from lift-off to beyond the landing point, and turning pieces (Arc, S-bend, Helix, Banked sweeper, Adverse-bank curve) must keep `f_u ≤ −lift_margin·g` (≈ 0.2 g) at `v_hi`, so a cart never leaves the rails in a turn. A piece that violates either is rejected.
 - **Determinism:** the planner is a pure function of `(seed, choice sequence)`. The only live input it has is the segment-entry events above (the predicted speed comes only from the plan), and every random draw is `hash(seed, segment_id, purpose)`. At a frog the order is fixed: record the choice, cut the unchosen branch to its stub and drop the rest of it (and every descendant segment) from the track graph and the clearance hash, then run the planner for the newly entered segment. The clearance hash keeps every kept sample for the whole run (a few MB per 100 km, so no pruning is needed).
 - **Branch cap:** at most `max_open_switches` (2) unresolved switches ahead of the cart on any path, so at most 4 live leaves are planned at once. Consecutive switches are at least `switch_spacing_min` apart.
+- **Escape probes and reservations (R5):** a candidate is also rejected (`DeadEnd`) when no probe from its end (a 45 m straight, or a 55° arc of radius 60 m either way) stays clear of the existing track, and the probe that passed is **reserved** in the clearance hash until that leaf extends again, so no other live branch can plan into it. Without this two live branches of nested switches could converge until one leaf had no legal continuation at all (the forced-piece counter, which must stay zero, caught it). For the first 180 m past a frog a branch's turns bend away from its sibling, so a tight branch never curls back into the other branch's stub.
 - **Helix rule:** a helix of radius `R` must descend at least `clearance` per turn (`2πR·tan(pitch) ≥ clearance`). This is checked explicitly because a tight helix's consecutive turns can be closer than `clearance_path_skip` along the path, where the clearance hash does not look.
 
 ### 5.4 Switches and branches
@@ -182,6 +183,7 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
 - Both branches are planned to the horizon (a `Trap` branch only to its dead end). After the choice, the unchosen branch is cut to a fixed **stub** of `stub_len` (≈ 60 m) past the frog that ends inside the rock (the tunnel narrows to a closed wall behind fog). The stub stays in the clearance hash; the rest is discarded. The fixed length keeps generation independent of where the player looked.
 - For a `Trap` branch, the point where the player must act is the **frog**, so its tell has to satisfy the fairness rule (7.1) measured from the approach to the frog. The dead end sits `trap_len` (40–80 m) past the frog, always beyond `switch_sep_len` so the rubble pile is clear of the other branch. **The tell starts at the frog, not at the dead end:** from the frog onward the Trap branch has broken and missing ties, bent or sagging rails and no wall lamps, and the rubble pile or buffer stop only closes it off. (Seen from `T_react·v_hi` ≈ 60–75 m before the frog, a pile 40 m past it on a branch yawing away at ~150 m radius is already ≈ 5 m lateral of the trunk, at the edge of a 3.5 m tube; at 60–80 m it is 12–20 m out and well behind the wall. A tell at the dead end alone would fail the line-of-sight check for almost every trap.) The fairness ray therefore targets the first metres of the branch past the frog. Reaching it means running off the broken end of the rails (§4.5) or, once obstacles exist (R7), hitting a buffer stop or center block.
 - **Stable IDs:** `segment_id = hash(parent_id, branch_index)`. The same seed and the same choices always produce the same **track and terrain**. That is the determinism the game promises (§12); the simulation, scoring and effects do not need to be bit-reproducible.
+- **As built in R5:** the fork piece is an unbanked arc of `fork_radius` (120 m) and `fork_len` (48 m) per branch: ≈ 3 m of lateral offset each at 30 m, ≥ `clearance` apart at `clearance_path_skip`, tilt 41° at `v_max_plan` so it never needs braking. A leaf may fork once it is past `first_switch_s` (220 m), `switch_spacing_min` past its last frog and under the branch cap, with probability `switch_chance` (0.3) per extension; a switch is skipped (not forced) when either fork fails a check. A branch keeps its kind's parameter ranges for `branch_len` (200–350 m), then it is trunk again. Kind weights by difficulty: Safe 0.40 − 0.25·d, Rich 0.25 + 0.10·d, Fast 0.25 + 0.05·d, Trap 0.10 + 0.10·d (zero for the second branch when the first is a Trap). Safe draws with `0.6·d` (calmer, fewer adverse banks / helices / crests), Rich with `d + 0.25` (tighter, more adverse banks and crests), Fast and Trap with `d + 0.15` and a 2° steeper pitch target, more drops and helices, no climbs. The choice is evaluated within a few fixed steps of the frog (≤ 0.5 m early at any speed) so the sim never steps onto an unresolved fork; the camera looks at the midpoint of the two branches until then.
 
 ### 5.5 Phantom tracks (connectivity)
 
@@ -481,6 +483,11 @@ Everything is per unit mass (`m = 1`).
 | Clearance | 6 m in the voxel world; **8 m while the greybox tube (3.5 m radius) stands in for it** (R3), so tubes never interpenetrate |
 | Stub length `stub_len` | 60 m |
 | Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m |
+| Switch chance per extension `switch_chance` / first switch `first_switch_s` (R5) | 0.3 / 220 m |
+| Fork piece `fork_radius` / `fork_len` (R5, = `switch_sep_len` geometry) | 120 m / 48 m |
+| Branch kind length `branch_len` (R5) | 200–350 m |
+| Escape probe straight / arc radius and angle; reservation (R5) | 45 m / 60 m, 55°; the probe that passed |
+| Post-frog turn-away length (R5) | 180 m |
 | Obstacle min depth `obstacle_min_depth` | 0.15 m |
 | Obstacle margin `obstacle_margin` | 0.1 m |
 | Dodge roll `φ_dodge` / `φ_dodge_min` | 25° / 10° |
@@ -616,7 +623,7 @@ How to test:
 
 Exit: the user likes the cart and the pace.
 
-### R5 — Switches and branches (M2)
+### R5 — Switches and branches (M2) — built 2026-12-12, awaiting play-test
 
 Build:
 - `Switch(1→2)` node, two branches planned to the horizon, lateral separation geometry at the frog; choice rule with `L = y / y_max`, deadzone and seeded coin flip; stable segment IDs; unchosen branch kept as a fixed stub ending in a closed wall, its discarded samples removed from the clearance hash; branch cap and switch spacing (§5.3); `switch_sep_len` geometry (§5.4).

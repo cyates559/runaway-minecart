@@ -217,7 +217,10 @@ fn spawn_cart(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let tub = meshes.add(build_tub(&style));
-    let wheel = meshes.add(build_wheel(&style));
+    let wheel_meshes = [
+        meshes.add(build_wheel(&style, 1.0)),
+        meshes.add(build_wheel(&style, -1.0)),
+    ];
     let lantern = meshes.add(build_lantern());
     let tub_mat = materials.add(flat_material(0.1, 0.8));
     let wheel_mat = materials.add(flat_material(0.6, 0.5));
@@ -241,7 +244,7 @@ fn spawn_cart(
                 p.spawn((
                     Name::new(format!("Wheel {i}")),
                     Wheel,
-                    Mesh3d(wheel.clone()),
+                    Mesh3d(wheel_meshes[(pos.x > 0.0) as usize].clone()),
                     MeshMaterial3d(wheel_mat.clone()),
                     Transform::from_translation(pos),
                 ));
@@ -292,12 +295,15 @@ fn rebuild_cart_on_style_change(
         return;
     }
     let tub_mesh = meshes.add(build_tub(&style));
-    let wheel_mesh = meshes.add(build_wheel(&style));
+    let wheel_meshes = [
+        meshes.add(build_wheel(&style, 1.0)),
+        meshes.add(build_wheel(&style, -1.0)),
+    ];
     for mut m in &mut tub {
         m.0 = tub_mesh.clone();
     }
     for ((mut m, mut t), pos) in wheels.iter_mut().zip(style.wheel_offsets()) {
-        m.0 = wheel_mesh.clone();
+        m.0 = wheel_meshes[(pos.x > 0.0) as usize].clone();
         t.translation = pos;
     }
     for mut t in &mut housing {

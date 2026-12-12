@@ -50,13 +50,13 @@ pub fn tuning_toml(
 ) -> String {
     let d = |r: f64| r.to_degrees();
     let cart_toml = format!(
-        "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nhub_radius = {}\nrim_depth = {}\naxle_half_spacing = {}\n\
+        "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nwheel_holes = {}\nhub_radius = {}\nrim_depth = {}\naxle_half_spacing = {}\n\
          tub_bottom = {}\ntub_top = {}\nhalf_width_bottom = {}\nhalf_width_top = {}\nhalf_len_bottom = {}\nhalf_len_top = {}\n\
          planks = {}\nplank_gap = {}\nplank_thickness = {}\nplank_jitter = {}\n\
          strap_width = {}\nstrap_thickness = {}\nrim_height = {}\ncorner_len = {}\ncorner_height = {}\ncorner_thickness = {}\nbands = {}\nrivet_radius = {}\nrivet_spacing = {}\n\
          wood = [{:.2}, {:.2}, {:.2}]\nwood_jitter = {}\nwood_relief = {}\nsteel = [{:.2}, {:.2}, {:.2}]\nsteel_jitter = {}\nseed = {}\n",
         cart.preset_index().map_or("custom", |i| CartStyle::PRESETS[i].0),
-        cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.hub_radius, cart.rim_depth, cart.axle_half_spacing,
+        cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.wheel_holes, cart.hub_radius, cart.rim_depth, cart.axle_half_spacing,
         cart.tub_bottom, cart.tub_top, cart.half_width_bottom, cart.half_width_top, cart.half_len_bottom, cart.half_len_top,
         cart.planks, cart.plank_gap, cart.plank_thickness, cart.plank_jitter,
         cart.strap_width, cart.strap_thickness, cart.rim_height, cart.corner_len, cart.corner_height, cart.corner_thickness, cart.bands, cart.rivet_radius, cart.rivet_spacing,
@@ -305,6 +305,9 @@ fn draw_panel(
                 let mut spokes = c.spokes as i32;
                 ui.add(egui::Slider::new(&mut spokes, 0..=12).text("spokes (0 = disc)"));
                 c.spokes = spokes.max(0) as u32;
+                let mut holes = c.wheel_holes as i32;
+                ui.add(egui::Slider::new(&mut holes, 0..=10).text("wheel_holes (0 = spokes)"));
+                c.wheel_holes = holes.max(0) as u32;
                 f(ui, "hub_radius", &mut c.hub_radius, 0.04..=0.15);
                 f(ui, "rim_depth", &mut c.rim_depth, 0.03..=0.15);
                 f(ui, "axle_half_spacing", &mut c.axle_half_spacing, 0.3..=0.9);

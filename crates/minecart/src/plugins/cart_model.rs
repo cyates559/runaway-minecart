@@ -17,6 +17,8 @@ pub struct CartStyle {
     pub wheel_radius: f32,
     pub wheel_half_thickness: f32,
     pub spokes: u32,
+    /// Round openings through a solid cast web instead of spokes (0 = spoked wheel).
+    pub wheel_holes: u32,
     pub hub_radius: f32,
     pub rim_depth: f32,
     /// Half the distance between the two axles.
@@ -74,6 +76,7 @@ impl CartStyle {
                 wheel_radius: 0.22,
                 wheel_half_thickness: 0.04,
                 spokes: 0,
+                wheel_holes: 0,
                 hub_radius: 0.07,
                 rim_depth: 0.06,
                 axle_half_spacing: 0.5,
@@ -110,6 +113,7 @@ impl CartStyle {
                 wheel_radius: 0.27,
                 wheel_half_thickness: 0.045,
                 spokes: 6,
+                wheel_holes: 0,
                 hub_radius: 0.08,
                 rim_depth: 0.07,
                 axle_half_spacing: 0.42,
@@ -146,6 +150,7 @@ impl CartStyle {
                 wheel_radius: 0.28,
                 wheel_half_thickness: 0.05,
                 spokes: 5,
+                wheel_holes: 5,
                 hub_radius: 0.1,
                 rim_depth: 0.09,
                 axle_half_spacing: 0.36,
@@ -182,6 +187,7 @@ impl CartStyle {
                 wheel_radius: 0.25,
                 wheel_half_thickness: 0.04,
                 spokes: 8,
+                wheel_holes: 0,
                 hub_radius: 0.07,
                 rim_depth: 0.06,
                 axle_half_spacing: 0.5,
@@ -218,6 +224,7 @@ impl CartStyle {
                 wheel_radius: 0.28,
                 wheel_half_thickness: 0.04,
                 spokes: 6,
+                wheel_holes: 6,
                 hub_radius: 0.07,
                 rim_depth: 0.06,
                 axle_half_spacing: 0.44,
@@ -493,6 +500,55 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         }
     }
 
+    // Inside: the same rows of hewn planks on the inner walls (darker wood) and a hewn floor, so
+    // the inside matches the outside (user, 2026-12-12).
+    let wood_dark = |k: u64| {
+        let c = wood(k).to_srgba();
+        Color::srgb(c.red * 0.72, c.green * 0.72, c.blue * 0.72)
+    };
+    for face in 0..4 {
+        let (p0, p1) = (inner_b[face], inner_b[(face + 1) % 4]);
+        let (q0, q1) = (inner_t[face], inner_t[(face + 1) % 4]);
+        let along = (p1 - p0).normalize();
+        let normal = Vec3::new(along.z, 0.0, -along.x);
+        let normal = if normal.dot((p0 + p1) * 0.5) > 0.0 {
+            -normal
+        } else {
+            normal
+        };
+        for k in 0..n {
+            let id = (64 + face * 16 + k) as u64;
+            let (t0, t1) = row(k);
+            let a0 = p0.lerp(q0, t0);
+            let b0 = p1.lerp(q1, t0);
+            let a1 = p0.lerp(q0, t1);
+            let b1 = p1.lerp(q1, t1);
+            let cols = ((b0 - a0).length() / 0.11).ceil().max(2.0) as usize;
+            m.hewn_slab(
+                [a0, b0, a1, b1],
+                normal,
+                0.012,
+                st.wood_relief * 0.8,
+                cols,
+                3,
+                wood_dark(id),
+                0.04,
+                (st.seed, id),
+            );
+        }
+    }
+    m.hewn_slab(
+        [inner_b[0], inner_b[1], inner_b[3], inner_b[2]],
+        Vec3::Y,
+        0.015,
+        st.wood_relief,
+        4,
+        6,
+        wood_dark(99),
+        0.04,
+        (st.seed, 99),
+    );
+
     // Steel: vertical corner straps down each edge, a rim band around the top plank that ends
     // where the corner caps begin, a thin cap strip over the plank tops, the cast corner caps
     // (user, 2026-12-12: last night's steel plus the caps, nothing else), and optional lower
@@ -557,16 +613,20 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         let edge_len = (q0 - p0).length();
         let t_top = (1.0 + (st.rim_height * 0.5 - st.corner_height) / edge_len).max(0.2);
         let width = |t: f32| sw * (0.65 + 0.35 * (t / t_top).clamp(0.0, 1.0));
-        for (end_b, end_t, sign) in [(p0, q0, 1.0f32), (p1, q1, -1.0)] {
+        // Each strap also wraps round the corner as far as the neighbouring face's strap outer
+        // surface, so the two straps meet in a closed L and no plank end shows between them.
+        let (fa, fb) = ((f + 3) % 4, (f + 1) % 4);
+        for (end_b, end_t, sign, nb) in [(p0, q0, 1.0f32, fa), (p1, q1, -1.0, fb)] {
             for k in 0..n {
                 let (ta, tb) = (bound(k), bound(k + 1).min(t_top));
                 if tb <= ta {
                     continue;
                 }
                 let off = steel_off_of(f, k);
+                let wrap = steel_off_of(nb, k) + st_th;
                 let ring = |t: f32| {
-                    let o = end_b.lerp(end_t, t) + normal * off;
-                    let w = along * (sign * width(t));
+                    let o = end_b.lerp(end_t, t) + normal * off - along * (sign * wrap);
+                    let w = along * (sign * (width(t) + wrap));
                     [o, o + w, o + w + normal * st_th, o + normal * st_th]
                 };
                 m.hexahedron(ring(ta), ring(tb), steel(20 + f as u64), false, false);
@@ -597,8 +657,6 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         let pb = outer_b[c];
         let pt = outer_t[c];
         let dir = (pt - pb).normalize();
-        let out = Vec3::new(pb.x.signum(), 0.0, pb.z.signum()).normalize();
-        let side = Vec3::new(-out.z, 0.0, out.x);
         if st.corner_len <= 0.0 {
             continue;
         }
@@ -641,23 +699,29 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
                 rivet(&mut m, p, normal, 200 + (c * 2) as u64 + (bx > 0.5) as u64);
             }
         }
-        // The corner itself: a square block filling the L's outside corner, same height.
-        let r = steel_off_of(c, top_k).max(steel_off_of((c + 3) % 4, top_k)) + ct * 0.5;
+        // The corner itself: a square block from the tub's edge out to both legs' outer faces
+        // (axis-aligned with the faces, so the cap has a square corner), same height, with the
+        // same lip.
+        let fa = (c + 3) % 4;
+        let (na, nb) = (face(fa).6, face(c).6);
+        let ha = (steel_off_of(fa, top_k) + ct) * 0.5;
+        let hb = (steel_off_of(c, top_k) + ct) * 0.5;
         let top = pt + Vec3::Y * (st.rim_height * 0.5 + 0.012);
-        let centre = top - dir * (ch * 0.5) + out * r;
+        let centre = top - dir * (ch * 0.5) + na * ha + nb * hb;
         m.obb(
             centre,
-            side * (ct * 0.5 + 0.004),
+            na * (ha + 0.002),
             dir * (ch * 0.5),
-            out * (ct * 0.5 + 0.004),
+            nb * (hb + 0.002),
             steel(108 + c as u64),
         );
         let lip_h = ch * 0.22;
+        let lip = 0.012;
         m.obb(
-            centre + dir * (ch * 0.5 - lip_h * 0.5) + out * 0.006,
-            side * (ct * 0.5 + 0.016),
+            centre + dir * (ch * 0.5 - lip_h * 0.5) + (na + nb) * (lip * 0.5),
+            na * (ha + lip * 0.5 + 0.002),
             dir * (lip_h * 0.5),
-            out * (ct * 0.5 + 0.016),
+            nb * (hb + lip * 0.5 + 0.002),
             steel(112 + c as u64),
         );
     }
@@ -742,7 +806,9 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
 
 /// One wheel, centred on the origin with its axle along +X: a rim ring, spokes and a hub (or a
 /// plain disc when `spokes == 0`).
-pub fn build_wheel(st: &CartStyle) -> Mesh {
+/// `inner` is +1 for a wheel on the cart's left (its flange faces +X, toward the centre) and −1
+/// on the right, so the flange is always inside the rails.
+pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
     let mut m = FlatMesh::new();
     let rnd = |a: u64, b: u64| jitter(st.seed, a, b);
     let dark = srgb(st.steel, 0.55 + st.steel_jitter * rnd(100, 1));
@@ -768,7 +834,7 @@ pub fn build_wheel(st: &CartStyle) -> Mesh {
     // Tread with a flange: the rim ring is a touch wider on the inner (flange) side.
     m.annulus(Vec3::ZERO, Vec3::X, r_in, r, h, 24, dark, rim_face);
     m.annulus(
-        Vec3::new(h * 0.6, 0.0, 0.0),
+        Vec3::new(inner.signum() * h * 0.6, 0.0, 0.0),
         Vec3::X,
         r - 0.02,
         r + 0.03,
@@ -786,6 +852,65 @@ pub fn build_wheel(st: &CartStyle) -> Mesh {
         hub,
         hub_face,
     );
+    if st.wheel_holes > 0 {
+        // Cast web (user, 2026-12-12: a variant with holes instead of spokes): a solid disc
+        // between hub and rim with `wheel_holes` round openings. Each sector is a 12-point loop
+        // (inner arc, radial edge, outer arc, radial edge) bridged to a 12-point hole loop.
+        let holes = st.wheel_holes as usize;
+        let w = h * 0.45;
+        let r0 = st.hub_radius * 0.9;
+        let r1 = r_in + 0.01;
+        let rho = (r0 + r1) * 0.5;
+        let sector = std::f32::consts::TAU / holes as f32;
+        let hole_r = (rho * sector * 0.5 * 0.62).min((r1 - r0) * 0.36);
+        let web = srgb(st.steel, 0.95 + st.steel_jitter * rnd(110, 0));
+        let web_dark = srgb(st.steel, 0.7);
+        let pt = |rad: f32, a: f32| Vec3::new(0.0, rad * a.cos(), rad * a.sin());
+        for i in 0..holes {
+            let a0 = i as f32 * sector;
+            let a1 = a0 + sector;
+            let centre = pt(rho, a0 + sector * 0.5);
+            let mut ring = Vec::with_capacity(12);
+            for j in 0..4 {
+                ring.push(pt(r0, a0 + sector * j as f32 / 3.0));
+            }
+            ring.push(pt(r0 + (r1 - r0) / 3.0, a1));
+            ring.push(pt(r0 + (r1 - r0) * 2.0 / 3.0, a1));
+            for j in 0..4 {
+                ring.push(pt(r1, a1 - sector * j as f32 / 3.0));
+            }
+            ring.push(pt(r0 + (r1 - r0) * 2.0 / 3.0, a0));
+            ring.push(pt(r0 + (r1 - r0) / 3.0, a0));
+            let hole: Vec<Vec3> = ring
+                .iter()
+                .map(|&b| centre + (b - centre).normalize() * hole_r)
+                .collect();
+            let count = ring.len();
+            for j in 0..count {
+                let k = (j + 1) % count;
+                for x in [w, -w] {
+                    let off = Vec3::X * x;
+                    m.quad(
+                        ring[j] + off,
+                        ring[k] + off,
+                        hole[k] + off,
+                        hole[j] + off,
+                        web,
+                        Vec3::X * (x * 1e3),
+                    );
+                }
+                m.quad(
+                    hole[j] + Vec3::X * w,
+                    hole[k] + Vec3::X * w,
+                    hole[k] - Vec3::X * w,
+                    hole[j] - Vec3::X * w,
+                    web_dark,
+                    centre,
+                );
+            }
+        }
+        return m.build();
+    }
     let n = st.spokes as usize;
     for i in 0..n {
         let a = i as f32 / n as f32 * std::f32::consts::TAU;
@@ -828,9 +953,17 @@ mod tests {
     fn every_preset_builds_and_the_wheels_fit_under_the_tub() {
         for (name, st) in CartStyle::PRESETS {
             let tub = build_tub(&st);
-            let wheel = build_wheel(&st);
+            let wheel = build_wheel(&st, 1.0);
+            assert!(build_wheel(&st, -1.0).count_vertices() > 0, "{name}");
             assert!(tub.count_vertices() > 0, "{name}");
             assert!(wheel.count_vertices() > 0, "{name}");
+            for mesh in [&tub, &wheel] {
+                let finite = mesh
+                    .attribute(Mesh::ATTRIBUTE_POSITION)
+                    .and_then(|a| a.as_float3())
+                    .is_some_and(|p| p.iter().all(|v| v.iter().all(|x| x.is_finite())));
+                assert!(finite, "{name}: non-finite vertex");
+            }
             // The wheel's inner face must clear the tub's bottom half-width, and the axle must
             // sit below the tub floor.
             if st.planks > 0 {

@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
 use super::cart::{CartSim, START_S};
-use super::derail::{cause_phrase, Crash};
+use super::derail::{cause_phrase, Crash, CrashPhase};
 use super::input::Action;
 use super::run::RunReset;
 use super::world::Paused;
@@ -264,6 +264,13 @@ fn menu_input(
     }
     if current == ActiveMenu::Pause && actions.just_pressed(&Action::MenuBack) {
         perform(MenuAction::Resume, &mut reset, &mut menu, &mut exit);
+        return;
+    }
+    // Enter / A during the ragdoll show skips the wait and opens the score card (user: for
+    // power users).
+    if crashed && current == ActiveMenu::None && actions.just_pressed(&Action::MenuConfirm) {
+        reset.crash.phase = CrashPhase::Settled;
+        open_menu(&mut menu, &mut focus, ActiveMenu::ScoreCard);
         return;
     }
     // R during the ragdoll show skips straight to a retry ("restarting is instant").

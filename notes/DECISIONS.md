@@ -335,3 +335,13 @@ No user questions were asked before the build; every item had an obvious default
 - **Lower hoops only on rows that clear the wheels** (`CartStyle::hoop_rows`); Ironbound gets 4 planks so its two hoops fit. The wheel-clearance test caught Ironbound's low hoop clipping the wheels.
 - **Two wheels are not faster (user):** "I don't want a speed boost from being on two wheels." New `c_tilt` flange scrub on two wheels, default `c_rr · (1 − k_2w)` = 0.0024, cancels the lighter rolling resistance exactly (sim and planner `v_hi`); two wheels still avoid the moment scrub of a mis-leaned cart, so leaning right in a curve is still the fast line. Goldens refreshed (R2 feel-guard run included; this is a deliberate tuning decision). SPEC §4.4 / §16 updated.
 - **Performance with the screen awake:** `--seed 1 --bot --exit-at 70` gave 3593 visible frames in 61 s, 0 hitches over 100 ms, worst 38 ms (at the first helix) with the headlight shadow on. The chunked builds alone fixed it; the shadow stays.
+
+## 2026-12-12 play-test, continued (`impl-r4`, L1 round 4)
+
+- **Wheel flanges inside the rails (user, "as a train nerd"):** the one wheel mesh put the flange on +X for all four wheels, so the right pair had it outside. `build_wheel(style, inner)` now builds a left and a right mesh (cart and ragdoll).
+- **Inside of the tub textured like the outside:** the same hewn plank rows on the inner walls (darker wood) and a hewn floor.
+- **Wheel variant with holes (user):** `wheel_holes` (0 = spokes) builds a solid cast web with round openings; Chunky 5, Ironbound 6, F2 slider, `[cart]` toml.
+- **Enter / A during the ragdoll opens the score card at once** (user: for power users); R still retries directly.
+- **Corner straps wrap the corner** as far as the neighbouring strap's outer face so the two straps close into an L, and the cap's corner block is axis-aligned with the faces (square corner, lip all round) instead of a diamond. Checked numerically at a corner: the straps, the through plank and the butt plank overlap as intended; a wood band that looked like a gap in showroom shots was the far face seen edge-on.
+- **One-piece crash with break-up on impact (user idea):** the cart should stay whole when it derails and break into pieces as it hits the environment. Parked in OPEN_QUESTIONS until the environment rounds (R7/R8) exist to collide with.
+- **Cap dimensions are the user's to tune:** F2 → Cart look → `corner_len` / `corner_height` / `corner_thickness` / `strap_width` / `rim_height`, then *Copy tuning* puts a `[cart]` block on the clipboard for the pane to bake in.

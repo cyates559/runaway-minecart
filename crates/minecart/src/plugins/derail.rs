@@ -122,7 +122,8 @@ pub struct RagdollTub;
 #[derive(Resource)]
 pub struct RagdollAssets {
     tub: Handle<Mesh>,
-    wheel: Handle<Mesh>,
+    /// Left (flange toward +X) and right wheel meshes.
+    wheels: [Handle<Mesh>; 2],
     lamp: Handle<Mesh>,
     plank: Handle<Mesh>,
     rock: Handle<Mesh>,
@@ -140,7 +141,10 @@ fn setup_assets(
 ) {
     commands.insert_resource(RagdollAssets {
         tub: meshes.add(build_tub(&style)),
-        wheel: meshes.add(build_wheel(&style)),
+        wheels: [
+            meshes.add(build_wheel(&style, 1.0)),
+            meshes.add(build_wheel(&style, -1.0)),
+        ],
         lamp: meshes.add(build_lantern()),
         plank: meshes.add(build_box(PLANK_SIZE, Color::srgb(0.5, 0.28, 0.16))),
         rock: meshes.add(build_box(
@@ -180,7 +184,10 @@ fn refresh_assets(
 ) {
     if style.is_changed() {
         assets.tub = meshes.add(build_tub(&style));
-        assets.wheel = meshes.add(build_wheel(&style));
+        assets.wheels = [
+            meshes.add(build_wheel(&style, 1.0)),
+            meshes.add(build_wheel(&style, -1.0)),
+        ];
     }
 }
 
@@ -330,7 +337,7 @@ pub fn spawn_bodies(
         ));
         if let Some(a) = assets {
             wheel.with_child((
-                Mesh3d(a.wheel.clone()),
+                Mesh3d(a.wheels[(w.x > 0.0) as usize].clone()),
                 MeshMaterial3d(a.wheel_mat.clone()),
                 Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
             ));

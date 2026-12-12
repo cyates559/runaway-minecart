@@ -88,6 +88,8 @@ const TIE_YAW_JITTER: f64 = 0.045;
 const TIE_WIDTH_JITTER: f64 = 0.06;
 const TIE_THICKNESS_JITTER: f64 = 0.012;
 const TIE_SINK: f64 = 0.012;
+/// Hewn relief of the tie tops and sides (facets sunk into the wood), metres.
+const TIE_RELIEF: f32 = 0.012;
 const RAIL_WOBBLE_Y: f64 = 0.006;
 const RAIL_WOBBLE_X: f64 = 0.004;
 const RAIL_NICK_CHANCE: f32 = 0.05;
@@ -594,13 +596,18 @@ fn build_ties(seg: &Segment, s0: f64, s1: f64, offset: &WorldOffset) -> Mesh {
             corner(half_w_r, yb, TIE_HALF_LEN),
             corner(-half_w_l, yb, TIE_HALF_LEN),
         ];
-        let t = [
-            corner(-half_w_l, yt, -TIE_HALF_LEN),
-            corner(half_w_r, yt, -TIE_HALF_LEN),
-            corner(half_w_r, yt, TIE_HALF_LEN),
-            corner(-half_w_l, yt, TIE_HALF_LEN),
-        ];
-        m.hexahedron(b, t, color, false, false);
+        // Rough-hewn top and sides; the bottom is never seen.
+        m.hewn_slab(
+            [b[0], b[1], b[3], b[2]],
+            f.up.as_vec3(),
+            thick as f32,
+            TIE_RELIEF,
+            2,
+            6,
+            color,
+            0.04,
+            (seg.id.0, kk),
+        );
         // Spike plates under each rail, with two spikes.
         for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
             let x0 = side * GAUGE_HALF;

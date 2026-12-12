@@ -51,6 +51,8 @@ pub struct CartStyle {
     // Colours (sRGB 0..1) and brightness jitter.
     pub wood: [f32; 3],
     pub wood_jitter: f32,
+    /// Hewn relief of the plank faces: facets sunk up to this far into the wood, metres.
+    pub wood_relief: f32,
     pub steel: [f32; 3],
     pub steel_jitter: f32,
     /// Salt for the deterministic imperfections.
@@ -96,6 +98,7 @@ impl CartStyle {
                 rivet_spacing: 0.15,
                 wood: [0.55, 0.3, 0.18],
                 wood_jitter: 0.0,
+                wood_relief: 0.0,
                 steel: [0.3, 0.3, 0.32],
                 steel_jitter: 0.0,
                 seed: 1,
@@ -131,6 +134,7 @@ impl CartStyle {
                 rivet_spacing: 0.16,
                 wood: [0.78, 0.5, 0.28],
                 wood_jitter: 0.14,
+                wood_relief: 0.012,
                 steel: [0.4, 0.41, 0.46],
                 steel_jitter: 0.06,
                 seed: 1,
@@ -166,6 +170,7 @@ impl CartStyle {
                 rivet_spacing: 0.2,
                 wood: [0.8, 0.52, 0.3],
                 wood_jitter: 0.15,
+                wood_relief: 0.014,
                 steel: [0.36, 0.37, 0.42],
                 steel_jitter: 0.07,
                 seed: 2,
@@ -201,6 +206,7 @@ impl CartStyle {
                 rivet_spacing: 0.14,
                 wood: [0.74, 0.5, 0.3],
                 wood_jitter: 0.13,
+                wood_relief: 0.01,
                 steel: [0.42, 0.43, 0.48],
                 steel_jitter: 0.05,
                 seed: 3,
@@ -221,7 +227,7 @@ impl CartStyle {
                 half_width_top: 0.52,
                 half_len_bottom: 0.56,
                 half_len_top: 0.76,
-                planks: 3,
+                planks: 4,
                 plank_gap: 0.01,
                 plank_thickness: 0.045,
                 plank_jitter: 0.012,
@@ -236,6 +242,7 @@ impl CartStyle {
                 rivet_spacing: 0.14,
                 wood: [0.7, 0.46, 0.27],
                 wood_jitter: 0.13,
+                wood_relief: 0.012,
                 steel: [0.33, 0.34, 0.38],
                 steel_jitter: 0.05,
                 seed: 4,
@@ -268,17 +275,36 @@ impl CartStyle {
     }
 
     /// How far the wheels' inner faces clear the tub's outer surface (planks and, when a wheel
-    /// sits under a corner, the bracket), metres. Negative = the wheels clip into the tub.
+    /// sits under a corner strap or a lower hoop, the steel), metres. Negative = clipping.
     pub fn wheel_clearance(&self) -> f32 {
         let top = self.wheel_radius * 2.0;
         let t = ((top - self.tub_bottom) / (self.tub_top - self.tub_bottom)).clamp(0.0, 1.0);
         let half_w = self.half_width_bottom + (self.half_width_top - self.half_width_bottom) * t;
         let mut outer = half_w + self.plank_thickness + self.plank_jitter;
         let corner_z = self.half_len_bottom + (self.half_len_top - self.half_len_bottom) * t;
-        if self.axle_half_spacing + self.wheel_half_thickness > corner_z - self.strap_width {
-            outer += self.strap_thickness * 2.0;
+        // Hoops never sit at wheel height (`hoop_rows`); a corner strap may.
+        let under_strap =
+            self.axle_half_spacing + self.wheel_half_thickness > corner_z - self.strap_width;
+        if under_strap {
+            outer += self.strap_thickness + self.rivet_radius * 0.5;
         }
         (GAUGE_HALF as f32 - self.wheel_half_thickness) - outer
+    }
+
+    /// Plank rows that carry a lower hoop (`bands` − 1 of them, from the row under the rim
+    /// down), skipping any row whose hoop would reach down to the wheels.
+    pub fn hoop_rows(&self) -> Vec<usize> {
+        let n = self.planks.max(1) as usize;
+        let wheel_top = self.wheel_radius * 2.0;
+        (1..self.bands.max(1) as usize)
+            .filter_map(|i| {
+                let k = (n - 1).checked_sub(i)?;
+                let centre = self.tub_bottom
+                    + (self.tub_top - self.tub_bottom) * ((k as f32 + 0.5) / n as f32);
+                let y_low = centre - self.rim_height * 0.4 - self.plank_jitter;
+                (y_low > wheel_top + 0.01).then_some(k)
+            })
+            .collect()
     }
 
     /// The tub's bounding box for the ragdoll collider: (half width, bottom, top, half length).
@@ -397,9 +423,28 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         );
     }
 
-    // Planks on each of the four faces: horizontal slats from bottom to top, each a box whose
-    // inner face lies on the shell and whose outer face is `plank_thickness` out (± jitter).
+    // Planks on each of the four faces: horizontal slats from bottom to top. Rows line up around
+    // the tub (one height jitter per row); each plank has its own thickness and a rough-hewn
+    // outer face. At every corner the rows alternate: one plank runs through to the outer face of
+    // its neighbour and the other butts into it (log-cabin style), so wood meets wood and no steel
+    // is needed to hide the joint.
     let n = st.planks.max(1) as usize;
+    let shell_in = t - 0.01;
+    let proud_of = |face: usize, k: usize| {
+        st.plank_thickness + st.plank_jitter * rnd((face * 16 + k) as u64, 3)
+    };
+    // Steel offset from the outer ring so that a strap sits on the plank it crosses.
+    let steel_off_of = |face: usize, k: usize| proud_of(face, k) - shell_in;
+    let gap = st.plank_gap / (yt - yb);
+    let row_dy = |k: usize| (st.plank_jitter * 0.6 * rnd(k as u64, 6)) / (yt - yb);
+    let row = |k: usize| {
+        let dy = row_dy(k);
+        let t0 = k as f32 / n as f32 + gap * 0.5 + dy;
+        let t1 = (k + 1) as f32 / n as f32 - gap * 0.5 + dy;
+        (t0, t1)
+    };
+    // Row boundaries shared by neighbouring rows (for the straps that follow the planks).
+    let bound = |j: usize| (j as f32 / n as f32 + row_dy(j.min(n - 1))).clamp(0.0, 1.0);
     for face in 0..4 {
         let (p0, p1) = (shell_b[face], shell_b[(face + 1) % 4]);
         let (q0, q1) = (shell_t[face], shell_t[(face + 1) % 4]);
@@ -411,31 +456,48 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         } else {
             normal
         };
+        let prev = (face + 3) % 4;
+        let next = (face + 1) % 4;
         for k in 0..n {
-            let t0 = k as f32 / n as f32;
-            let t1 = (k + 1) as f32 / n as f32;
-            let gap = st.plank_gap / (yt - yb);
-            let (t0, t1) = (t0 + gap * 0.5, t1 - gap * 0.5);
             let id = (face * 16 + k) as u64;
-            let proud = st.plank_thickness + st.plank_jitter * rnd(id, 3);
-            // Plank ends overhang the corners a little (unevenly) so the brackets have
-            // something to grip, and each plank sits a hair higher or lower than its neighbour.
-            let ext_a = 0.012 + 0.012 * rnd(id, 4);
-            let ext_b = 0.012 + 0.012 * rnd(id, 5);
-            let dy = (st.plank_jitter * 0.6 * rnd(id, 6)) / (yt - yb);
-            let (t0, t1) = (t0 + dy, t1 + dy);
+            let proud = proud_of(face, k);
+            let (t0, t1) = row(k);
+            // A plank runs through at both corners when face + row is even and butts at both
+            // when odd; its neighbours have the opposite parity, so every corner has exactly one
+            // through plank per row.
+            let through = (face + k) % 2 == 0;
+            let (ext_a, ext_b) = if through {
+                (
+                    proud_of(prev, k) + 0.003 * rnd(id, 4).abs(),
+                    proud_of(next, k) + 0.003 * rnd(id, 5).abs(),
+                )
+            } else {
+                (0.0, 0.0)
+            };
             let a0 = p0.lerp(q0, t0) - along * ext_a;
             let b0 = p1.lerp(q1, t0) + along * ext_b;
             let a1 = p0.lerp(q0, t1) - along * ext_a;
             let b1 = p1.lerp(q1, t1) + along * ext_b;
-            let bottom = [a0, b0, b0 + normal * proud, a0 + normal * proud];
-            let top = [a1, b1, b1 + normal * proud, a1 + normal * proud];
-            m.hexahedron(bottom, top, wood(10 + id), false, false);
+            let cols = ((b0 - a0).length() / 0.11).ceil().max(2.0) as usize;
+            m.hewn_slab(
+                [a0, b0, a1, b1],
+                normal,
+                proud,
+                st.wood_relief,
+                cols,
+                3,
+                wood(10 + id),
+                0.035,
+                (st.seed, id),
+            );
         }
     }
 
-    // Steel sits on the proudest plank, in each face's own (tilted) plane.
-    let steel_off = st.plank_thickness + st.plank_jitter;
+    // Steel: vertical corner straps down each edge, a rim band around the top plank that ends
+    // where the corner caps begin, a thin cap strip over the plank tops, the cast corner caps
+    // (user, 2026-12-12: last night's steel plus the caps, nothing else), and optional lower
+    // hoops. Every piece sits on the plank it crosses (that plank's own thickness), so the steel
+    // touches the wood; the vertical straps step from plank to plank.
     let st_th = st.strap_thickness;
     let sw = st.strap_width;
     // Per face: start corner (bottom p0 / top q0), end corner (p1 / q1), unit `along` the bottom
@@ -463,38 +525,15 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
         );
     };
     let mut rivet_k = 0u64;
+    let top_k = n - 1;
     for f in 0..4 {
         let (p0, p1, q0, q1, along, up, normal) = face(f);
         let mid_t = (q0 + q1) * 0.5;
-        // Corner plates: a strip at each end of the face, bottom to just above the rim.
-        for (end, sign) in [(p0, 1.0f32), (p1, -1.0)] {
-            let top_full = if sign > 0.0 { q0 } else { q1 };
-            // Under a corner cap the plate stops where the cap begins.
-            let top = top_full + up * (st.rim_height * 0.5) - up * st.corner_height.max(0.0);
-            let plate_h = (top - end).length();
-            let centre =
-                (end + top) * 0.5 + along * (sign * sw * 0.5) + normal * (steel_off + st_th * 0.5);
-            m.obb(
-                centre,
-                along * (sw * 0.5),
-                up * (plate_h * 0.5),
-                normal * (st_th * 0.5),
-                steel(20 + f as u64),
-            );
-            let count = (plate_h / st.rivet_spacing).floor().max(2.0) as i32;
-            for r in 0..count {
-                let t = (r as f32 + 0.5) / count as f32;
-                let p = end.lerp(top, t)
-                    + along * (sign * sw * 0.5 + 0.004 * rnd(40 + f as u64, r as u64))
-                    + normal * (steel_off + st_th + 0.002);
-                rivet(&mut m, p, normal, rivet_k);
-                rivet_k += 1;
-            }
-        }
-        // Rim band between the corner plates, a little under the top edge, with rivets, plus a
-        // cap strip over the plank tops.
-        let band_c = mid_t - up * (st.rim_height * 0.5 - 0.01) + normal * (steel_off + st_th * 0.5);
-        let band_half = ((q1 - q0).length() * 0.5 - sw.max(st.corner_len)).max(0.05);
+        let off = steel_off_of(f, top_k);
+        let half_len = (q1 - q0).length() * 0.5;
+        // Rim band on the top plank, a little under the top edge, with rivets.
+        let band_c = mid_t - up * (st.rim_height * 0.5 - 0.01) + normal * (off + st_th * 0.5);
+        let band_half = (half_len - st.corner_len.max(sw).max(0.02)).max(0.05);
         m.obb(
             band_c,
             along * band_half,
@@ -512,37 +551,54 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             rivet(&mut m, p, normal, rivet_k);
             rivet_k += 1;
         }
-        let cap_depth = steel_off + st_th + 0.03;
+        // Vertical corner straps (user reference): a plate at each end of the face from the
+        // bottom to just under the cap, widening toward the top, one segment per plank row so
+        // it follows the planks, with a rivet through every plank along its inner edge.
+        let edge_len = (q0 - p0).length();
+        let t_top = (1.0 + (st.rim_height * 0.5 - st.corner_height) / edge_len).max(0.2);
+        let width = |t: f32| sw * (0.65 + 0.35 * (t / t_top).clamp(0.0, 1.0));
+        for (end_b, end_t, sign) in [(p0, q0, 1.0f32), (p1, q1, -1.0)] {
+            for k in 0..n {
+                let (ta, tb) = (bound(k), bound(k + 1).min(t_top));
+                if tb <= ta {
+                    continue;
+                }
+                let off = steel_off_of(f, k);
+                let ring = |t: f32| {
+                    let o = end_b.lerp(end_t, t) + normal * off;
+                    let w = along * (sign * width(t));
+                    [o, o + w, o + w + normal * st_th, o + normal * st_th]
+                };
+                m.hexahedron(ring(ta), ring(tb), steel(20 + f as u64), false, false);
+                let tc = (ta + tb) * 0.5;
+                let p = end_b.lerp(end_t, tc)
+                    + along
+                        * (sign * (width(tc) - st.rivet_radius * 1.7)
+                            + 0.003 * rnd(40 + f as u64, k as u64))
+                    + normal * (off + st_th + 0.002);
+                rivet(&mut m, p, normal, rivet_k);
+                rivet_k += 1;
+            }
+        }
+        // Cap strip over the plank tops.
+        let cap_depth = off + st_th + 0.03;
         m.obb(
             mid_t + Vec3::Y * 0.008 + normal * (cap_depth * 0.5 - 0.03),
-            along * (band_half + sw),
+            along * half_len,
             Vec3::Y * 0.008,
             normal * (cap_depth * 0.5),
             steel(34 + f as u64),
         );
     }
     // Corner caps (user reference): at each top corner a cast L-shaped block that wraps both
-    // adjacent faces, chunkier and taller than the rim band, with a stepped flat top. The
-    // plates run down from under it. Below the cap a slimmer corner post covers the junction.
+    // adjacent faces, chunkier and taller than the rim band, with a stepped flat top, sitting
+    // on the top plank of each face. Nothing else runs down the corner (user, 2026-12-12).
     for c in 0..4 {
         let pb = outer_b[c];
         let pt = outer_t[c];
         let dir = (pt - pb).normalize();
         let out = Vec3::new(pb.x.signum(), 0.0, pb.z.signum()).normalize();
         let side = Vec3::new(-out.z, 0.0, out.x);
-        if st.corner_len > 0.0 || st.strap_width > 0.0 {
-            let r = steel_off + st_th;
-            let post_top = pt - dir * (st.corner_height - st.rim_height * 0.5).max(0.0);
-            let centre = (pb + post_top) * 0.5 + out * (r * 0.75);
-            let half = (post_top - pb).length() * 0.5;
-            m.obb(
-                centre,
-                side * (st_th * 1.2),
-                dir * half,
-                out * (st_th * 1.2),
-                steel(26 + c as u64),
-            );
-        }
         if st.corner_len <= 0.0 {
             continue;
         }
@@ -556,8 +612,9 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             let corner_t = if sign > 0.0 { q0 } else { q1 };
             let _ = (p0, p1);
             let top = corner_t + up * (st.rim_height * 0.5 + 0.012);
-            let centre =
-                top - up * (ch * 0.5) + along * (sign * cl * 0.5) + normal * (steel_off + ct * 0.5);
+            let centre = top - up * (ch * 0.5)
+                + along * (sign * cl * 0.5)
+                + normal * (steel_off_of(f, top_k) + ct * 0.5);
             m.obb(
                 centre,
                 along * (cl * 0.5),
@@ -565,13 +622,14 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
                 normal * (ct * 0.5),
                 steel(100 + c as u64),
             );
-            // Stepped top: a slightly inset second layer.
-            let inset = 0.012;
+            // Overhanging lip along the top of the cap (user reference).
+            let lip_h = ch * 0.22;
+            let lip = 0.012;
             m.obb(
-                centre + up * (ch * 0.5 + inset * 0.5) - normal * (inset * 0.5),
-                along * (cl * 0.5 - inset * 0.5),
-                up * (inset * 0.5),
-                normal * (ct * 0.5 - inset * 0.5),
+                centre + up * (ch * 0.5 - lip_h * 0.5) + normal * (lip * 0.5),
+                along * (cl * 0.5),
+                up * (lip_h * 0.5),
+                normal * (ct * 0.5 + lip * 0.5),
                 steel(104 + c as u64),
             );
             // Two bolts on the leg.
@@ -584,7 +642,7 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             }
         }
         // The corner itself: a square block filling the L's outside corner, same height.
-        let r = steel_off + ct * 0.5;
+        let r = steel_off_of(c, top_k).max(steel_off_of((c + 3) % 4, top_k)) + ct * 0.5;
         let top = pt + Vec3::Y * (st.rim_height * 0.5 + 0.012);
         let centre = top - dir * (ch * 0.5) + out * r;
         m.obb(
@@ -594,38 +652,39 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             out * (ct * 0.5 + 0.004),
             steel(108 + c as u64),
         );
+        let lip_h = ch * 0.22;
         m.obb(
-            centre + dir * (ch * 0.5 + 0.006) - out * 0.006,
-            side * (ct * 0.5 - 0.002),
-            dir * 0.006,
-            out * (ct * 0.5 - 0.002),
+            centre + dir * (ch * 0.5 - lip_h * 0.5) + out * 0.006,
+            side * (ct * 0.5 + 0.016),
+            dir * (lip_h * 0.5),
+            out * (ct * 0.5 + 0.016),
             steel(112 + c as u64),
         );
     }
 
-    // Extra horizontal bands (mid and low), between the corner plates, with rivets.
-    for band in 1..st.bands.max(1) {
-        let frac = match (st.bands, band) {
-            (2, _) => 0.45,
-            (_, 1) => 0.55,
-            _ => 0.2,
-        };
+    // Lower hoops (`bands` > 1): one or two horizontal bands below the rim, each centred on a
+    // plank row and sitting on that plank, running between the corner straps.
+    for (band, &k) in st.hoop_rows().iter().enumerate() {
+        let (t0, t1) = row(k);
+        let tc = (t0 + t1) * 0.5;
         for f in 0..4 {
             let (p0, p1, q0, q1, along, up, normal) = face(f);
-            let c = (p0 + p1) * 0.5 + ((q0 + q1) * 0.5 - (p0 + p1) * 0.5) * frac;
-            let band_half = (((q1 - q0).length() + (p1 - p0).length()) * 0.25 - sw).max(0.05);
-            let centre = c + normal * (steel_off + st_th * 0.5);
+            let c0 = p0.lerp(q0, tc);
+            let c1 = p1.lerp(q1, tc);
+            let off = steel_off_of(f, k);
+            let face_half = ((c1 - c0).length() * 0.5 - sw).max(0.05);
+            let centre = (c0 + c1) * 0.5 + normal * (off + st_th * 0.5);
             m.obb(
                 centre,
-                along * band_half,
+                along * face_half,
                 up * (st.rim_height * 0.4),
                 normal * (st_th * 0.5),
                 steel(120 + f as u64 + band as u64 * 4),
             );
-            let count = (band_half * 2.0 / st.rivet_spacing).floor().max(1.0) as i32;
+            let count = (face_half * 2.0 / st.rivet_spacing).floor().max(1.0) as i32;
             for r in 0..count {
                 let t = (r as f32 + 0.5) / count as f32 - 0.5;
-                let p = centre + along * (t * band_half * 2.0) + normal * (st_th * 0.5 + 0.002);
+                let p = centre + along * (t * face_half * 2.0) + normal * (st_th * 0.5 + 0.002);
                 rivet(&mut m, p, normal, rivet_k);
                 rivet_k += 1;
             }

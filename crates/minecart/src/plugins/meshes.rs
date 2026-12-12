@@ -103,6 +103,92 @@ impl FlatMesh {
         self.hexahedron(b, t, color, false, false);
     }
 
+    /// A slab with a rough-hewn outer surface. `a0 → b0` is the inner face's bottom edge and
+    /// `a1 → b1` its top edge; `normal` points out of the slab and `thick` is the nominal
+    /// thickness. The outer face is `cols × rows` facets whose shared vertices sink into the
+    /// wood by up to `relief` (never out of it, so a strap laid at `thick` touches the ridges);
+    /// every facet also gets a small brightness jitter on top of its own flat-shaded normal. The
+    /// inner face is skipped (it sits on something). Deterministic from `seed`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hewn_slab(
+        &mut self,
+        [a0, b0, a1, b1]: [Vec3; 4],
+        normal: Vec3,
+        thick: f32,
+        relief: f32,
+        cols: usize,
+        rows: usize,
+        color: Color,
+        color_jitter: f32,
+        seed: (u64, u64),
+    ) {
+        let cols = cols.max(1);
+        let rows = rows.max(1);
+        let inner = |i: usize, j: usize| {
+            let u = i as f32 / cols as f32;
+            let v = j as f32 / rows as f32;
+            a0.lerp(b0, u).lerp(a1.lerp(b1, u), v)
+        };
+        let mut outer = Vec::with_capacity((cols + 1) * (rows + 1));
+        for j in 0..=rows {
+            for i in 0..=cols {
+                let sink =
+                    relief * 0.5 * (1.0 + jitter(seed.0, seed.1 * 97 + j as u64, 300 + i as u64));
+                outer.push(inner(i, j) + normal * (thick - sink));
+            }
+        }
+        let o = |i: usize, j: usize| outer[j * (cols + 1) + i];
+        let centre = (a0 + b0 + a1 + b1) * 0.25 + normal * (thick * 0.5);
+        let along = (b0 - a0).normalize_or_zero();
+        let up = ((a1 - a0) + (b1 - b0)).normalize_or_zero();
+        let base = color.to_srgba();
+        for j in 0..rows {
+            for i in 0..cols {
+                let f = 1.0
+                    + color_jitter * jitter(seed.0, seed.1 * 97 + 50 + j as u64, 400 + i as u64);
+                let c = Color::srgb(
+                    (base.red * f).clamp(0.0, 1.0),
+                    (base.green * f).clamp(0.0, 1.0),
+                    (base.blue * f).clamp(0.0, 1.0),
+                );
+                self.quad(
+                    o(i, j),
+                    o(i + 1, j),
+                    o(i + 1, j + 1),
+                    o(i, j + 1),
+                    c,
+                    centre + normal * 1e3,
+                );
+            }
+        }
+        for i in 0..cols {
+            self.quad(
+                inner(i, 0),
+                inner(i + 1, 0),
+                o(i + 1, 0),
+                o(i, 0),
+                color,
+                centre - up * 1e3,
+            );
+            self.quad(
+                inner(i, rows),
+                inner(i + 1, rows),
+                o(i + 1, rows),
+                o(i, rows),
+                color,
+                centre + up * 1e3,
+            );
+        }
+        let mut end = vec![a0];
+        end.extend((0..=rows).map(|j| o(0, j)));
+        end.push(a1);
+        self.polygon(&end, color, centre - along * 1e3);
+        let mut end = vec![b0];
+        end.extend((0..=rows).map(|j| o(cols, j)));
+        end.push(b1);
+        self.polygon(&end, color, centre + along * 1e3);
+    }
+
     /// A flat ring (annulus) between `r_in` and `r_out` around `axis`, `half_len` thick: the two
     /// annular faces plus the inner and outer cylinder walls. Used for spoked wheels.
     #[allow(clippy::too_many_arguments)]

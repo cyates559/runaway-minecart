@@ -80,6 +80,10 @@ pub struct SimParams {
     pub k_2w: f64,
     /// Scrub `c_scrub` per unit of unbalanced moment.
     pub c_scrub: f64,
+    /// Two-wheel flange scrub `c_tilt` per unit normal load: the tilted pair grinds its flanges
+    /// along the rail. Default `c_rr · (1 − k_2w)`, so two wheels roll exactly as fast as a
+    /// balanced four-wheel cart (user, 2026-12-12: no speed boost from two-wheeling).
+    pub c_tilt: f64,
     /// Air drag `c_drag`.
     pub c_drag: f64,
     /// Brake shoe `μ_brake`.
@@ -137,6 +141,7 @@ impl Default for SimParams {
             c_rr: 0.012,
             k_2w: 0.8,
             c_scrub: 0.05,
+            c_tilt: 0.0024,
             c_drag: 0.0025,
             mu_brake: 0.45,
             b: 0.45,
@@ -703,7 +708,11 @@ pub fn step_on_frame(
     let along = g.dot(frame.tangent);
     let drag = -params.c_drag * v * v.abs();
     let k_rr = if two_wheels { params.k_2w } else { 1.0 };
-    let scrub = params.c_scrub * m_unbalanced.abs();
+    let scrub = if two_wheels {
+        params.c_tilt * normal
+    } else {
+        params.c_scrub * m_unbalanced.abs()
+    };
     report.scrub = scrub;
     // Dissipative terms that act against motion and may never reverse it within a step. All
     // of them scale with the planner's friction_scale(d) (§5.3).
@@ -1198,7 +1207,7 @@ mod tests {
                 "{mode:?} holds {:.1}°",
                 st.phi.to_degrees()
             );
-            // Two wheels roll easier: no scrub, k_2w on rolling resistance.
+            // Two wheels: k_2w on rolling resistance plus the c_tilt flange scrub (net equal).
             // Now drop the lean: the wheels land and the sim reports the clatter.
             let mut landed = None;
             run_frame(&mut st, &params, &frame, Rails::BOTH, 2.0, |_, rep| {
@@ -1214,7 +1223,7 @@ mod tests {
     }
 
     #[test]
-    fn two_wheels_are_faster_than_four() {
+    fn two_wheels_roll_as_fast_as_four() {
         let params = SimParams::default();
         let track = straight(-3.0, 3000.0);
         // Four wheels, neutral lean.
@@ -1239,7 +1248,13 @@ mod tests {
         }
         assert_eq!(two.mode, Mode::OnRail);
         assert_eq!(two.pivot, Pivot::Right);
-        assert!(two.v > four.v + 0.1, "two {} vs four {}", two.v, four.v);
+        // c_tilt = c_rr·(1 − k_2w) by default: no boost, no penalty.
+        assert!(
+            (two.v - four.v).abs() < 0.05,
+            "two {} vs four {}",
+            two.v,
+            four.v
+        );
     }
 
     /// SPEC §14: removing one rail with a neutral lean makes the cart fall.
@@ -1785,6 +1800,7 @@ mod tests {
         assert_eq!(m.c_rr, p.c_rr);
         assert_eq!(m.k_2w, p.k_2w);
         assert_eq!(m.c_scrub, p.c_scrub);
+        assert_eq!(m.c_tilt, p.c_tilt);
         assert_eq!(m.c_drag, p.c_drag);
         assert_eq!(m.mu_brake, p.mu_brake);
         assert_eq!(m.h, p.h);

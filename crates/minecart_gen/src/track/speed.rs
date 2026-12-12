@@ -1,6 +1,6 @@
 //! The planner's predicted speed band (SPEC §5.3): energy conservation along the planned profile
 //! with the §4.4 losses and no brake. `lo` is a cart on four wheels with no lean (full rolling
-//! resistance plus the scrub of an un-leaned cart), `hi` a cart on two wheels with zero scrub.
+//! resistance plus the scrub of an un-leaned cart), `hi` a cart on two wheels (the §4.4 two-wheel losses, no moment scrub).
 //! The constants mirror `minecart_sim::SimParams::default()` (a test in that crate asserts it);
 //! the planner must use fixed constants, not the live-tuned ones, or the plan would depend on
 //! the tuning panel and the same seed would give a different mine.
@@ -17,6 +17,8 @@ pub struct SpeedModel {
     pub c_rr: f64,
     pub k_2w: f64,
     pub c_scrub: f64,
+    /// Two-wheel flange scrub per unit normal load (§4.4 `c_tilt`).
+    pub c_tilt: f64,
     pub c_drag: f64,
     pub mu_brake: f64,
     /// Centre-of-mass height, for the un-leaned cart's scrub (`x_eff = −h·f_r/f_u`).
@@ -30,6 +32,7 @@ impl Default for SpeedModel {
             c_rr: 0.012,
             k_2w: 0.8,
             c_scrub: 0.05,
+            c_tilt: 0.0024,
             c_drag: 0.0025,
             mu_brake: 0.45,
             h: 0.55,
@@ -42,7 +45,8 @@ impl Default for SpeedModel {
 pub enum Rider {
     /// Four wheels, no lean, no brake (`v_lo`).
     Lo,
-    /// Two wheels, zero scrub, no brake (`v_hi`).
+    /// Two wheels (`k_2w` rolling resistance plus the `c_tilt` flange scrub, no moment scrub),
+    /// no brake (`v_hi`).
     Hi,
     /// Four wheels, no lean, full brake (`v_brk`).
     Brake,
@@ -87,7 +91,7 @@ impl SpeedModel {
         };
         let friction = match rider {
             Rider::Lo => self.c_rr * n + scrub,
-            Rider::Hi => self.c_rr * self.k_2w * n,
+            Rider::Hi => (self.c_rr * self.k_2w + self.c_tilt) * n,
             Rider::Brake => (self.c_rr + self.mu_brake) * n + scrub,
         };
         along + drag - friction_scale * friction
@@ -159,11 +163,12 @@ mod tests {
         let th = 3.0f64.to_radians();
         let g = m.gravity;
         let v_lo = ((g * th.sin() - m.c_rr * g * th.cos()) / m.c_drag).sqrt();
-        let v_hi = ((g * th.sin() - m.c_rr * m.k_2w * g * th.cos()) / m.c_drag).sqrt();
+        let v_hi = ((g * th.sin() - (m.c_rr * m.k_2w + m.c_tilt) * g * th.cos()) / m.c_drag).sqrt();
         let last = bands.last().unwrap();
         assert!((last.lo - v_lo).abs() < 0.02, "lo {} vs {v_lo}", last.lo);
         assert!((last.hi - v_hi).abs() < 0.02, "hi {} vs {v_hi}", last.hi);
-        assert!(last.hi > last.lo);
+        // With the default c_tilt the two riders tie on a straight (no moment scrub there).
+        assert!(last.hi >= last.lo - 1e-9);
         // From rest the speed grows monotonically on a constant slope.
         assert!(bands.windows(2).all(|w| w[1].lo >= w[0].lo - 1e-9));
     }

@@ -104,15 +104,16 @@ Per unit mass, with normal load `N = |f_u|` (zero when airborne):
 
 ```
 dv/dt = g_vec · t                            // gravity along the track
-      − c_rr · N · k_2w · sign(v)            // rolling resistance; k_2w < 1 on two wheels (risk/reward), 1 on four
-      − c_scrub · |M_unbalanced| · sign(v)   // flange/wheel-load scrub from the unbalanced roll moment (4.3); 0 on two wheels
+      − c_rr · N · k_2w · sign(v)            // rolling resistance; k_2w < 1 on two wheels, 1 on four
+      − c_scrub · |M_unbalanced| · sign(v)   // four wheels: flange/wheel-load scrub from the unbalanced roll moment (4.3)
+      − c_tilt · N · sign(v)                 // two wheels instead: the tilted pair grinds its flanges along the rail
       − c_drag · v|v|                        // air drag
       − μ_brake · β · N · sign(v)            // brake shoe, β = brake input
 ```
 
 - The three friction terms are multiplied by `friction_scale(d)` (5.3). Friction never reverses `v` within a step (clamp to zero, to avoid chatter around a stall).
 - **Leaning correctly in a curve → less scrub → faster.** Leaning wrong, or leaning on a straight, → slower. This is how leaning affects speed.
-- Riding on two wheels slightly reduces rolling resistance and removes scrub. It's faster, but riskier.
+- Riding on two wheels reduces rolling resistance (`k_2w`) but adds flange scrub (`c_tilt`). With the §16 defaults (`c_tilt = c_rr · (1 − k_2w)`) the two cancel exactly: two-wheeling is as fast as a balanced four-wheel cart, never faster. It still avoids the moment scrub of a mis-leaned cart, so leaning right stays the fast line (user, 2026-12-12; R2 had two wheels faster as risk/reward).
 - Braking has no effect while airborne, because there is no normal load.
 - `v` may go negative, which means the cart rolls backward (see 7.6).
 
@@ -451,6 +452,7 @@ Everything is per unit mass (`m = 1`).
 | Rail catch depth `rail_catch` | 0.05 m |
 | Rolling resistance `c_rr` | 0.012 |
 | Two-wheel multiplier `k_2w` | 0.8 |
+| Two-wheel flange scrub `c_tilt` | 0.0024 (= `c_rr · (1 − k_2w)`) |
 | Scrub `c_scrub` | 0.05 /m |
 | Drag `c_drag` | 0.0025 |
 | Brake `μ_brake` | 0.45 (0.35 felt a tad soft in R1) |

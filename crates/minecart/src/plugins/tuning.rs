@@ -54,13 +54,13 @@ pub fn tuning_toml(
          tub_bottom = {}\ntub_top = {}\nhalf_width_bottom = {}\nhalf_width_top = {}\nhalf_len_bottom = {}\nhalf_len_top = {}\n\
          planks = {}\nplank_gap = {}\nplank_thickness = {}\nplank_jitter = {}\n\
          strap_width = {}\nstrap_thickness = {}\nrim_height = {}\ncorner_len = {}\ncorner_height = {}\ncorner_thickness = {}\nbands = {}\nrivet_radius = {}\nrivet_spacing = {}\n\
-         wood = [{:.2}, {:.2}, {:.2}]\nwood_jitter = {}\nsteel = [{:.2}, {:.2}, {:.2}]\nsteel_jitter = {}\nseed = {}\n",
+         wood = [{:.2}, {:.2}, {:.2}]\nwood_jitter = {}\nwood_relief = {}\nsteel = [{:.2}, {:.2}, {:.2}]\nsteel_jitter = {}\nseed = {}\n",
         cart.preset_index().map_or("custom", |i| CartStyle::PRESETS[i].0),
         cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.hub_radius, cart.rim_depth, cart.axle_half_spacing,
         cart.tub_bottom, cart.tub_top, cart.half_width_bottom, cart.half_width_top, cart.half_len_bottom, cart.half_len_top,
         cart.planks, cart.plank_gap, cart.plank_thickness, cart.plank_jitter,
         cart.strap_width, cart.strap_thickness, cart.rim_height, cart.corner_len, cart.corner_height, cart.corner_thickness, cart.bands, cart.rivet_radius, cart.rivet_spacing,
-        cart.wood[0], cart.wood[1], cart.wood[2], cart.wood_jitter, cart.steel[0], cart.steel[1], cart.steel[2], cart.steel_jitter, cart.seed,
+        cart.wood[0], cart.wood[1], cart.wood[2], cart.wood_jitter, cart.wood_relief, cart.steel[0], cart.steel[1], cart.steel[2], cart.steel_jitter, cart.seed,
     );
     format!(
         "# minecart tuning snapshot (Copy tuning on the F2 panel)\n\
@@ -79,7 +79,7 @@ pub fn tuning_toml(
          k_assist = {k_assist}\n\
          \n\
          [along_track]\n\
-         gravity = {gravity}\nc_rr = {c_rr}\nk_2w = {k_2w}\nc_scrub = {c_scrub}\n\
+         gravity = {gravity}\nc_rr = {c_rr}\nk_2w = {k_2w}\nc_scrub = {c_scrub}\nc_tilt = {c_tilt}\n\
          c_drag = {c_drag}\nmu_brake = {mu_brake}\n\
          \n\
          [airborne]\n\
@@ -114,6 +114,7 @@ pub fn tuning_toml(
         c_rr = p.c_rr,
         k_2w = p.k_2w,
         c_scrub = p.c_scrub,
+        c_tilt = p.c_tilt,
         c_drag = p.c_drag,
         mu_brake = p.mu_brake,
         phi_land = d(p.phi_land),
@@ -221,6 +222,7 @@ fn draw_panel(
                 slider(ui, "c_rr  rolling resistance", &mut p.c_rr, 0.0..=0.05);
                 slider(ui, "k_2w  two-wheel multiplier", &mut p.k_2w, 0.3..=1.0);
                 slider(ui, "c_scrub", &mut p.c_scrub, 0.0..=0.3);
+                slider(ui, "c_tilt  two-wheel flange scrub", &mut p.c_tilt, 0.0..=0.02);
                 slider(ui, "c_drag", &mut p.c_drag, 0.0..=0.01);
                 slider(ui, "μ_brake", &mut p.mu_brake, 0.1..=1.0);
                 slider(ui, "g", &mut p.gravity, 1.0..=20.0);
@@ -339,6 +341,7 @@ fn draw_panel(
                     ui.color_edit_button_rgb(&mut c.steel);
                 });
                 f(ui, "wood_jitter", &mut c.wood_jitter, 0.0..=0.2);
+                f(ui, "wood_relief  hewn facets", &mut c.wood_relief, 0.0..=0.02);
                 f(ui, "steel_jitter", &mut c.steel_jitter, 0.0..=0.2);
                 let mut seed = c.seed as i32;
                 ui.add(egui::Slider::new(&mut seed, 1..=99).text("imperfection seed"));

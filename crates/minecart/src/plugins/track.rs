@@ -201,6 +201,28 @@ pub struct SwitchFlash {
     pub text: String,
     /// Run time until which it shows.
     pub until: f64,
+    /// The visual snap the lock caused (the midpoint the cart rode before it minus the chosen
+    /// branch, world metres) and the run time of the lock: the cart's drawn position blends
+    /// this away over `SNAP_BLEND` seconds instead of jumping sideways (user, R6: "the camera
+    /// sort of hitches at the decision point").
+    pub snap: DVec3,
+    pub snap_at: f64,
+}
+
+/// Seconds over which the lock's sideways snap is blended out of the cart's drawn position.
+pub const SNAP_BLEND: f64 = 0.35;
+
+impl SwitchFlash {
+    /// The remaining visual offset at `run_time`.
+    pub fn snap_offset(&self, run_time: f64) -> DVec3 {
+        let t = run_time - self.snap_at;
+        if t < 0.0 || t > SNAP_BLEND {
+            return DVec3::ZERO;
+        }
+        // Smoothstep from the full snap at the lock to zero.
+        let u = 1.0 - t / SNAP_BLEND;
+        self.snap * (u * u * (3.0 - 2.0 * u))
+    }
 }
 
 impl TrackState {
@@ -297,7 +319,18 @@ fn maintain_track(
                     Some(_) => 0.0,
                     None => minecart_sim::choice_signal(&cart.cur, &cart.report, &cart.params),
                 };
+                let before = track.eval(s_cart);
+                let t0 = std::time::Instant::now();
                 let res = planner.resolve(track, sw.id, lean);
+                let resolve_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                if resolve_ms > 5.0 {
+                    warn!("resolve took {resolve_ms:.1} ms ({} segment(s) planned)", res.added.len());
+                }
+                // The drawn cart blends from the midpoint it rode onto the chosen branch.
+                if let (Some(b), Some(a)) = (before, track.eval(s_cart)) {
+                    flash.snap = b.pos - a.pos;
+                    flash.snap_at = cart.run_time;
+                }
                 *switches_taken += 1;
                 for id in res.cut.removed.iter().chain(res.cut.truncated.iter()) {
                     if let Some(e) = spawned.remove(id) {

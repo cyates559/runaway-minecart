@@ -395,6 +395,7 @@ fn interpolate_cart(
     sim: Res<CartSim>,
     style: Res<CartStyle>,
     track: Res<TrackState>,
+    flash: Res<super::track::SwitchFlash>,
     offset: Res<WorldOffset>,
     time: Res<Time<Fixed>>,
     mut commands: Commands,
@@ -441,7 +442,7 @@ fn interpolate_cart(
         };
         let pose = BodyPose::on_rail(&ride_frame, phi + droll, sim.cur.phi_dot, pivot_x, sim.cur.v);
         body.rotation = pose.rot.as_quat();
-        body.translation = offset.render(pose.pos);
+        body.translation = offset.render(pose.pos + flash.snap_offset(sim.run_time));
     }
     commands.insert_resource(CartPose {
         s,

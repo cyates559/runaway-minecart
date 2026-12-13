@@ -118,7 +118,7 @@ fn update_hud(
             BranchKind::Trunk => seg.piece.name().to_string(),
             kind => format!("{} [{} branch, rho {:.1}]", seg.piece.name(), kind.name(), seg.info.rho),
         })
-        .unwrap_or_else(|| "-".to_string());
+        .unwrap_or_else(|| "at the points".to_string());
     // What comes next on the path: the next piece, or a switch with its two branch kinds
     // (SPEC R5: "branch kind and ρ floating over each branch start"; the text version).
     let next = match track.track.ahead_of(st.s) {
@@ -155,10 +155,11 @@ fn update_hud(
                     route.name().to_uppercase()
                 )
             };
+            let decide = super::track::decision_s(&track.track, sw);
             format!(
-                "{} SWITCH in {:.0} m:  {}   {choosing} (locks at the frog)",
+                "{} SWITCH in {:.0} m:  {}   {choosing} (locks where the rails part)",
                 sw.kind.name(),
-                sw.frog_s - st.s,
+                decide - st.s,
                 routes.join("  |  ")
             )
         }

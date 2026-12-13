@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::track::{
-    PlanParams, Planner, Route, Sample, Segment, SegmentId, SegmentInfo, Track,
+    PlanParams, Planner, Route, Sample, Segment, SegmentId, SegmentInfo, Switch, Track,
 };
 use std::collections::{HashMap, VecDeque};
 
@@ -91,10 +91,37 @@ const TUBE_ARC_POINTS: usize = 13;
 /// left branch's rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
 const RAIL_SPLIT_SEP: f64 = 0.12;
 const TIE_SHARE_SEP: f64 = 1.6;
-/// How soon before the frog the choice is evaluated: within a few fixed steps of travel (SPEC
-/// §5.4 says "at the frog"; this keeps the sim from ever stepping onto an unresolved fork).
+/// How soon before the decision point the choice is evaluated: within a few fixed steps of
+/// travel, so the sim never steps past it unresolved.
 const CHOICE_REACH_STEPS: f64 = 3.0;
 const CHOICE_REACH_MIN: f64 = 0.5;
+/// The decision point sits past the frog node, where the branches' rails visibly part (user,
+/// R6 check-in: "I was having a hard time knowing where the frog is and I always react too
+/// late"): the choice is made at the thing the player can see. Searched up to this far past
+/// the frog.
+const DECISION_SEARCH: f64 = 20.0;
+
+/// Where the choice at `sw` is made: the first arc length past the frog at which two of its
+/// branches' centrelines are `RAIL_SPLIT_SEP` apart (where the rails are drawn parting), or
+/// the frog itself when the branches are not planned.
+pub fn decision_s(track: &Track, sw: &Switch) -> f64 {
+    let segs: Vec<&Segment> = sw
+        .routes()
+        .filter_map(|(_, id)| track.segment_by_id(id))
+        .collect();
+    let mut s = sw.frog_s;
+    while s < sw.frog_s + DECISION_SEARCH {
+        for i in 0..segs.len() {
+            for j in i + 1..segs.len() {
+                if separation(segs[i], segs[j], s) >= RAIL_SPLIT_SEP {
+                    return s;
+                }
+            }
+        }
+        s += minecart_gen::SAMPLE_SPACING;
+    }
+    sw.frog_s
+}
 /// How long the HUD shows which branch was taken, seconds of run time.
 pub const FLASH_SECS: f64 = 2.5;
 /// Track meshes are only built this far ahead of the cart (the fog hides 180 m; the planner
@@ -261,7 +288,8 @@ fn maintain_track(
         if let Some(sw) = track.next_switch().copied() {
             let reach =
                 (CHOICE_REACH_STEPS * cart.cur.v.abs() * time.delta_secs_f64()).max(CHOICE_REACH_MIN);
-            if s_cart + reach >= sw.frog_s && s_cart <= sw.frog_s + 1e-6 {
+            let decide = decision_s(track, &sw);
+            if s_cart + reach >= decide && s_cart <= decide + 1e-6 {
                 // `--choose LRC...` scripts the k-th choice (L / R lean, C neutral = default).
                 let lean = match cli.choose.get(*switches_taken) {
                     Some('L') | Some('l') => -1.0,
@@ -299,7 +327,7 @@ fn maintain_track(
                 };
                 flash.until = cart.run_time + FLASH_SECS;
                 info!(
-                    "switch at s = {:.0} m (run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
+                    "switch at s = {:.0} m (decided at {decide:.1} m, run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
                     sw.frog_s,
                     cart.run_time,
                     res.route.name(),
@@ -1225,9 +1253,50 @@ pub fn chunk_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
     rocks
 }
 
-/// The hazard dressing of a chunk (R6): rocks as flat-shaded boxes.
+/// A railway switch stand beside the points (R6, user: "hard to know where the frog is"): a
+/// steel post with a round target plate on top, on the default route's left at the frog. Real
+/// switch furniture, static: a landmark, not a game cue (the lamps and blades of R5 were
+/// dropped for being one).
+fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, offset: &WorldOffset) {
+    let f = seg.eval(seg.s_start());
+    let (right, up) = level_basis(f.tangent);
+    let base = f.pos - right * (TIE_HALF_WIDTH + 0.55) + up * (-RAIL_HEIGHT - TIE_THICKNESS);
+    let steel = steel_shade(0.38, seg.id.0, 7001, 1);
+    let post_h = 1.35;
+    m.obb(
+        offset.render(base + up * (post_h * 0.5)),
+        right.as_vec3() * 0.045,
+        up.as_vec3() * (post_h as f32 * 0.5),
+        f.tangent.as_vec3() * 0.045,
+        steel,
+    );
+    // A square base plate and the round target: a 12-gon disc facing along the track.
+    m.obb(
+        offset.render(base + up * 0.03),
+        right.as_vec3() * 0.18,
+        up.as_vec3() * 0.03,
+        f.tangent.as_vec3() * 0.18,
+        steel,
+    );
+    let centre = base + up * (post_h + 0.22);
+    m.prism(
+        offset.render(centre),
+        f.tangent.as_vec3(),
+        0.22,
+        0.015,
+        12,
+        steel,
+        Color::srgb(0.85, 0.82, 0.74),
+    );
+}
+
+/// The hazard dressing of a chunk (R6): rocks as flat-shaded boxes, and the switch stand at a
+/// switch's points.
 fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
+    if s_lo <= seg.s_start() + 1e-9 && seg.branch.is_some_and(|b| b.default) {
+        build_switch_stand(&mut m, seg, offset);
+    }
     for (i, rock) in chunk_rocks(seg, s_lo, s_hi).iter().enumerate() {
         let (c, hx, hy, hz) = rock_world(seg, rock);
         let g = (0.5 + 0.08 * rock.shade).clamp(0.1, 0.8);

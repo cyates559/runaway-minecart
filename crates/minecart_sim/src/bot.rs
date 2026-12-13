@@ -175,9 +175,11 @@ pub fn drive(
     // The next frog, when it is close: a Trap default is leaned away from; otherwise the bot
     // makes sure it arrives on four wheels, so an incidental two-wheel pose (the pivot side is
     // the choice signal there) cannot pick a Trap by accident.
+    // (The app decides a few metres past the frog node, where the rails part, so the switch
+    // stays "near" until it is resolved and gone.)
     let frog_near = track
         .next_switch()
-        .filter(|sw| sw.frog_s >= state.s && sw.frog_s - state.s < bp.switch_lead);
+        .filter(|sw| sw.frog_s - state.s < bp.switch_lead);
     // Well past the deadzone (the lean that balanced the curve before the frog lags its easing
     // by a fraction of a second, and the choice must win against that), but short of the lift
     // threshold `b`: a lean held exactly at `b` for a few seconds is the unstable equilibrium

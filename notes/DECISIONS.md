@@ -416,3 +416,9 @@ SPEC §18 R6 built as specified; these are the choices the spec left open. No us
 - **HUD / gizmos:** a `Hazard` line (what, how long, what to do, how far, how long the tell has been in sight) and the rails under the cart; F3 draws the reaction window per hazard. Dev readouts, like the switch line.
 - **Dev flags:** `--shot-s` (screenshots by arc length), `--cam-back` / `--cam-up`.
 - **Goldens refreshed deliberately** (hazards change every seed past 300 m; the seed-1 run now drives the bot).
+
+## 2026-12-13: R6 check-in answers (user, via `impl-r6`, before the full play-test)
+
+- **Hazard density stays as built** for now; the user judges in play (F2 knobs apply on restart).
+- **Trap rules stay** (Traps only where the frog is in sight `T_react` ahead, never on the inside of the curve the trunk arrives on).
+- **The Trap is readable before the frog, but the frog itself is not.** User: *"on my last play (physical/hard) I was having a hard time knowing where the frog is and I always react too late. I'll keep testing this but a note for this round for sure (even though switches were last round)."* And on the lean lag: *"Yeah I think this was the problem I just described, I'll test more and see what ideas we can come up with."* impl-r6's response in this round: the choice is now evaluated where the rails **visibly** part (the decision point moves from the frog node to the arc length where the branches' centrelines are `RAIL_SPLIT_SEP` apart, ≈ 5 m further, so the player decides at the thing they can see), the HUD counts down to that point, and a static railway **switch stand** (a post with a target plate beside the track at the points) marks every switch from a distance without being a game cue. Both vetoable; the user keeps testing.

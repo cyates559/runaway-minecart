@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::track::{
-    NodeKind, PlanParams, Planner, Sample, Segment, SegmentId, SegmentInfo, Side, Track,
+    PlanParams, Planner, Sample, Segment, SegmentId, SegmentInfo, Side, Track,
 };
 use std::collections::{HashMap, VecDeque};
 
@@ -77,11 +77,6 @@ pub const TUBE_RING_STEP: usize = 4; // samples per ring = 1 m
 /// Odd, so a ring point sits exactly on top: the two tubes of a fork share it where they
 /// coincide at the frog (see `merge_ring`).
 const TUBE_ARC_POINTS: usize = 13;
-/// A fork's two tubes are one cave while their axes are closer than this; the ring points of
-/// each tube that fall inside the other are snapped to the union outline (SPEC R5 "the fork reads
-/// as one widening cave"). A stub's last metres narrow to this fraction before the closing wall.
-const STUB_TAPER_LEN: f64 = 12.0;
-const STUB_TAPER_SCALE: f64 = 0.55;
 /// The left branch's rails and ties start once the two centrelines are this far apart (before
 /// that they would sit inside the right branch's); the right branch's ties reach across to the
 /// left branch's rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
@@ -170,6 +165,9 @@ pub struct SwitchFlash {
     pub text: String,
     /// Run time until which it shows.
     pub until: f64,
+    /// Resolved switches this run: node, the side taken, the frog's arc length (the switch
+    /// cues keep their blades and lamp locked on that side until the frog is behind).
+    pub locked: Vec<(minecart_gen::track::NodeId, Side, f64)>,
 }
 
 impl TrackState {
@@ -281,12 +279,14 @@ fn maintain_track(
                     .and_then(|seg| seg.branch)
                     .map_or("", |b| b.kind.name());
                 flash.text = match (res.side, res.coin_flip) {
-                    (Side::Left, false) => format!("<<<  LEFT branch ({kind}), by lean"),
-                    (Side::Right, false) => format!("RIGHT branch ({kind}), by lean  >>>"),
-                    (Side::Left, true) => format!("<<<  LEFT branch ({kind}), COIN FLIP"),
-                    (Side::Right, true) => format!("COIN FLIP, RIGHT branch ({kind})  >>>"),
+                    (Side::Left, false) => format!("LOCKED <<<  LEFT branch ({kind}), by lean"),
+                    (Side::Right, false) => format!("LOCKED  RIGHT branch ({kind}), by lean  >>>"),
+                    (Side::Left, true) => format!("LOCKED <<<  LEFT branch ({kind}), COIN FLIP"),
+                    (Side::Right, true) => format!("LOCKED  COIN FLIP, RIGHT branch ({kind})  >>>"),
                 };
                 flash.until = cart.run_time + FLASH_SECS;
+                flash.locked.push((sw.id, res.side, sw.frog_s));
+                flash.locked.retain(|(_, _, frog)| *frog > s_cart - KEEP_BEHIND);
                 info!(
                     "switch at s = {:.0} m (run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
                     sw.frog_s,
@@ -690,11 +690,6 @@ fn merge_ring(
     }
 }
 
-fn smoothstep(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// One ring of a segment's tube in generation space: arc length, the points, the axis point
 /// and, per point, whether a fork merge snapped it onto the sibling's outline.
 pub struct TubeRing {
@@ -710,8 +705,6 @@ pub struct TubeRing {
 /// closing wall.
 pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) -> Vec<TubeRing> {
     let idx = ring_indices(samples.len(), TUBE_RING_STEP);
-    let closes = seg.stub && seg.end_node.kind == NodeKind::DeadEnd;
-    let s_end = seg.s_end();
     idx.iter()
         .map(|&i| {
             let smp = &samples[i];
@@ -748,16 +741,6 @@ pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) 
                     );
                 }
             }
-            if closes && smp.s > s_end - STUB_TAPER_LEN {
-                // The tunnel narrows toward the closing wall (about a point just above the
-                // rails, so the floor rises a little too).
-                let t = smoothstep((smp.s - (s_end - STUB_TAPER_LEN)) / STUB_TAPER_LEN);
-                let scale = 1.0 - (1.0 - STUB_TAPER_SCALE) * t;
-                let about = f.pos + up * 0.3;
-                for q in &mut ring {
-                    *q = about + (*q - about) * scale;
-                }
-            }
             TubeRing {
                 s: smp.s,
                 points: ring,
@@ -775,8 +758,6 @@ fn build_tube(
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
-    let closes = seg.stub && seg.end_node.kind == NodeKind::DeadEnd;
-    let s_end = seg.s_end();
     let rings: Vec<(Vec<Vec3>, Vec3, Vec<bool>)> = tube_rings(seg, samples, sibling)
         .into_iter()
         .map(|r| {
@@ -801,13 +782,7 @@ fn build_tube(
             m.quad(a[k], a[k2], b[k2], b[k], color, toward);
         }
     }
-    if closes && (samples[samples.len() - 1].s - s_end).abs() < 1e-6 {
-        // The closed wall: a fan over the last ring, facing back down the tunnel.
-        let (last, axis, _) = &rings[rings.len() - 1];
-        let f = &samples[samples.len() - 1].frame;
-        let toward = *axis - f.tangent.as_vec3() * 2.0;
-        m.polygon(last, jittered_grey(0.36, 0.05, seg.id.0, 99, 1), toward);
-    }
+    // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall).
     m.build()
 }
 
@@ -1046,6 +1021,7 @@ fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
 mod tests {
     use super::*;
     use bevy::render::mesh::VertexAttributeValues;
+    use minecart_gen::track::NodeKind;
 
     /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).
     #[test]
@@ -1190,15 +1166,14 @@ mod tests {
         let ties_l = count(&build_ties(left, left.s_start(), left.s_end(), Some(&sib_of_left), &offset));
         let ties_r = count(&build_ties(right, right.s_start(), right.s_end(), Some(&sib_of_right), &offset));
         assert!(ties_l < ties_r, "{ties_l} vs {ties_r}");
-        // The stub's last segment closes with a wall.
+        // A stub's last segment draws like any other (it runs off into the dark, no wall).
         let end = track
             .segments()
             .find(|seg| seg.stub && seg.end_node.kind == NodeKind::DeadEnd)
-            .expect("a closed stub");
-        let closed = count(&build_tube(end, &end.samples, None, &offset));
+            .expect("a stub end");
+        let stub_count = count(&build_tube(end, &end.samples, None, &offset));
         let mut open = end.clone();
         open.stub = false;
-        let open_count = count(&build_tube(&open, &open.samples, None, &offset));
-        assert!(closed > open_count, "cap adds triangles: {closed} vs {open_count}");
+        assert_eq!(stub_count, count(&build_tube(&open, &open.samples, None, &offset)));
     }
 }

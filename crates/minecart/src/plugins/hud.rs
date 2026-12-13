@@ -138,8 +138,17 @@ fn update_hud(
                         format!("{} rho {rho:.1}", b.kind.name())
                     })
             };
+            let lean = st.y / p.y_max;
+            let dz = track.planner.params.switch_deadzone;
+            let choosing = if lean > dz {
+                "choosing RIGHT >>>"
+            } else if lean < -dz {
+                "<<< choosing LEFT"
+            } else {
+                "no lean: COIN FLIP"
+            };
             format!(
-                "SWITCH in {:.0} m:  <<< {}  |  {} >>>   (lean to choose; no lean = coin flip)",
+                "SWITCH in {:.0} m:  <<< {}  |  {} >>>   {choosing} (locks at the frog)",
                 sw.frog_s - st.s,
                 kind(sw.left),
                 kind(sw.right)

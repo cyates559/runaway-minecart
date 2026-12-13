@@ -632,10 +632,11 @@ Build:
 - Determinism test extended to choice sequences.
 
 How to test:
-- [ ] Approaching a switch, both branches are visible early. Leaning left before the frog takes the left branch; right takes right.
+- [ ] Approaching a switch, both branches are visible early. Leaning left before the frog takes the left branch; right takes right. *(2026-12-12, user: "I don't really see far enough ahead"; judged again in R6, where the hazard on a branch is what has to be visible, `T_react` before the frog.)*
 - [ ] No lean: the choice looks random but is identical for the same seed and the same prior choices.
 - [ ] Leaning after the frog does nothing.
-- [ ] The unchosen branch visibly continues into the dark and ends in rock; nothing pops in or out in view.
+- [ ] The unchosen branch visibly continues into the dark; nothing pops in or out in view. *(2026-12-12: "ends in rock" dropped at the user's request; a stub just runs on into the dark.)*
+- [ ] Switch feedback (added by the user, 2026-12-12): on the approach the point blades and the signal lamps at the frog follow the lean (green = the route you will take, red = the other, amber = no lean / coin flip), the HUD says what is being chosen, and both lock when the frog is passed.
 - [ ] Never more than two unresolved switches ahead; frame rate stable.
 
 Exit: switch choice reads clearly and the neutral gamble is understood.

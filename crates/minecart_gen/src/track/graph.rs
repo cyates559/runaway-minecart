@@ -143,6 +143,19 @@ pub struct Branch {
     /// The other branch's first segment.
     pub sibling: SegmentId,
     pub kind: BranchKind,
+    /// The route taken with no lean: readable from the track (continuous rails, lamps).
+    pub default: bool,
+}
+
+/// The shape of a switch (user, 2026-12-12: "as much variety as possible").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwitchKind {
+    /// Both branches curve away from the trunk's heading (symmetric Y); the default side is
+    /// drawn by hash and readable from the track dressing.
+    Wye,
+    /// The main line runs straight through the frog and one branch diverges; straight is the
+    /// default.
+    Turnout { diverging: Side },
 }
 
 /// One piece of track: a sampled run of frames between two nodes.
@@ -275,6 +288,9 @@ pub struct Switch {
     pub trunk: SegmentId,
     pub left: SegmentId,
     pub right: SegmentId,
+    pub kind: SwitchKind,
+    /// The side taken with no lean past the deadzone.
+    pub default_side: Side,
 }
 
 impl Switch {
@@ -282,6 +298,24 @@ impl Switch {
         match side {
             Side::Left => self.left,
             Side::Right => self.right,
+        }
+    }
+
+    /// The choice rule (SPEC §5.4, as rebuilt 2026-12-12): `lean` is the lean past balance
+    /// (+ right), see `minecart_sim::choice_signal`. A lean beyond `deadzone` toward a branch
+    /// takes it; otherwise the default. Returns the side and whether the lean decided it.
+    pub fn choose(&self, lean: f64, deadzone: f64) -> (Side, bool) {
+        let toward = if lean > deadzone {
+            Some(Side::Right)
+        } else if lean < -deadzone {
+            Some(Side::Left)
+        } else {
+            None
+        };
+        match (self.kind, toward) {
+            (SwitchKind::Turnout { diverging }, Some(side)) if side == diverging => (side, true),
+            (SwitchKind::Wye, Some(side)) => (side, side != self.default_side),
+            _ => (self.default_side, false),
         }
     }
 }
@@ -511,8 +545,17 @@ impl Track {
         let sw = self.switches.remove(pos);
         let chosen = sw.branch(side);
         let unchosen = sw.branch(side.other());
-        let stub_end = sw.frog_s + stub_len;
         let desc = self.descendants_of(unchosen);
+        // A nested switch inside the stub (its frog less than `stub_len` past ours) would leave
+        // two cut-off forks in the dark: the stub ends at that frog instead.
+        let nested_frog = desc
+            .iter()
+            .filter(|id| **id != unchosen)
+            .filter_map(|id| self.segment_by_id(*id))
+            .filter(|seg| seg.branch.is_some())
+            .map(|seg| seg.s_start())
+            .fold(f64::INFINITY, f64::min);
+        let stub_end = (sw.frog_s + stub_len).min(nested_frog);
         let mut cut = Cut {
             chosen: Some(chosen),
             unchosen: Some(unchosen),
@@ -693,6 +736,7 @@ mod tests {
                 side,
                 sibling: SegmentId(sibling),
                 kind: BranchKind::Safe,
+                default: side == Side::Left,
             })
         };
         let el = make(10, 0, fork(1.0), end, br(Side::Left, 20));
@@ -705,7 +749,23 @@ mod tests {
             trunk: SegmentId(0),
             left: SegmentId(10),
             right: SegmentId(20),
+            kind: SwitchKind::Wye,
+            default_side: Side::Left,
         });
+        let sw = *track.next_switch().unwrap();
+        assert_eq!(sw.choose(0.0, 0.25), (Side::Left, false));
+        assert_eq!(sw.choose(0.5, 0.25), (Side::Right, true));
+        assert_eq!(sw.choose(-0.5, 0.25), (Side::Left, false));
+        let turnout = Switch {
+            kind: SwitchKind::Turnout {
+                diverging: Side::Right,
+            },
+            default_side: Side::Left,
+            ..sw
+        };
+        assert_eq!(turnout.choose(0.0, 0.25), (Side::Left, false));
+        assert_eq!(turnout.choose(-0.9, 0.25), (Side::Left, false));
+        assert_eq!(turnout.choose(0.3, 0.25), (Side::Right, true));
         // Before the choice: the trunk is unique, past the frog the two branches are averaged.
         assert_eq!(track.segment_at(50.0).unwrap().id, SegmentId(0));
         assert!(track.segment_at(60.0).is_none());

@@ -10,6 +10,7 @@ pub mod lighting;
 pub mod menus;
 pub mod meshes;
 pub mod run;
+pub mod sparks;
 pub mod track;
 pub mod tuning;
 pub mod world;
@@ -42,6 +43,7 @@ impl Plugin for GamePlugins {
             hud::HudPlugin,
             run::RunPlugin,
             menus::MenusPlugin,
+            sparks::SparksPlugin,
             gizmos::GizmoPlugin,
             devtools::DevToolsPlugin,
         ));

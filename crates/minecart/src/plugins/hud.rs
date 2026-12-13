@@ -135,20 +135,27 @@ fn update_hud(
                     .and_then(|seg| seg.branch)
                     .map_or("?".to_string(), |b| {
                         let rho = track.track.segment_by_id(id).map_or(0.0, |s| s.info.rho);
-                        format!("{} rho {rho:.1}", b.kind.name())
+                        format!(
+                            "{} rho {rho:.1}{}",
+                            b.kind.name(),
+                            if b.default { " [default]" } else { "" }
+                        )
                     })
             };
-            let lean = st.y / p.y_max;
+            let lean = minecart_sim::choice_signal(st, rep, p);
             let dz = track.planner.params.switch_deadzone;
-            let choosing = if lean > dz {
-                "choosing RIGHT >>>"
-            } else if lean < -dz {
-                "<<< choosing LEFT"
-            } else {
-                "no lean: COIN FLIP"
+            let (side, by_lean) = sw.choose(lean, dz);
+            let choosing = match (side, by_lean) {
+                (minecart_gen::track::Side::Left, true) => "<<< choosing LEFT by lean".to_string(),
+                (minecart_gen::track::Side::Right, true) => "choosing RIGHT by lean >>>".to_string(),
+                (s, false) => format!("default route: {} (lean past balance {lean:+.2})", s.name().to_uppercase()),
+            };
+            let shape = match sw.kind {
+                minecart_gen::track::SwitchKind::Wye => "wye",
+                minecart_gen::track::SwitchKind::Turnout { .. } => "turnout",
             };
             format!(
-                "SWITCH in {:.0} m:  <<< {}  |  {} >>>   {choosing} (locks at the frog)",
+                "{shape} SWITCH in {:.0} m:  <<< {}  |  {} >>>   {choosing} (locks at the frog)",
                 sw.frog_s - st.s,
                 kind(sw.left),
                 kind(sw.right)

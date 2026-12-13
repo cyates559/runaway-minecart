@@ -91,9 +91,14 @@ fn main() {
             .map(|(a, b)| format!(" flight {:.0}→{:.0} m", a, b))
             .unwrap_or_default();
         let branch = match (seg.stub, seg.branch) {
-            (true, Some(b)) => format!("STUB {}", b.kind.name()),
+            (true, Some(b)) => format!("STUB {}{}", b.kind.name(), if b.default { " *" } else { "" }),
             (true, None) => "STUB".to_string(),
-            (false, Some(b)) => format!("{} ρ{:.1}", b.kind.name(), info.rho),
+            (false, Some(b)) => format!(
+                "{} ρ{:.1}{}",
+                b.kind.name(),
+                info.rho,
+                if b.default { " *" } else { "" }
+            ),
             (false, None) if info.kind != minecart_gen::track::BranchKind::Trunk => {
                 format!("({})", info.kind.name())
             }
@@ -117,7 +122,7 @@ fn main() {
     }
     let st = &planner.stats;
     println!(
-        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} switches ({} failed), {} choices ({} coin flips); {} clearance samples",
+        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} switches ({} failed), {} choices ({} by default, * = default route); {} clearance samples",
         st.segments,
         st.candidates,
         st.fallbacks,
@@ -125,7 +130,7 @@ fn main() {
         st.switches,
         st.switch_rejects,
         st.choices,
-        st.coin_flips,
+        st.defaults,
         planner.clearance_samples()
     );
     for (r, n) in Reject::ALL.iter().zip(st.rejections) {

@@ -413,6 +413,20 @@ pub struct StepReport {
     pub height: f64,
 }
 
+/// The lean that chooses a branch at a switch (SPEC §5.4 as rebuilt 2026-12-12): the lean
+/// **past the balance point**, positive = right, as a fraction of `y_max`. On four wheels it is
+/// where the effective-gravity line meets the rail plane (`x_eff`): on a straight that is the
+/// weight shift itself, in a curve it is zero for a lean that exactly balances the curve. On
+/// two wheels it is the pivot side (±1): lifting wheels is as committed as a lean gets. The
+/// same quantity drives the scrub sparks, so "sparks fly" and "this lean counts" coincide.
+pub fn choice_signal(state: &CartState, report: &StepReport, params: &SimParams) -> f64 {
+    match state.pivot {
+        Pivot::Right => 1.0,
+        Pivot::Left => -1.0,
+        Pivot::Both => (report.x_eff / params.y_max).clamp(-1.5, 1.5),
+    }
+}
+
 /// Advance the cart by `dt` seconds on `track`.
 pub fn step(
     state: &mut CartState,
@@ -1855,10 +1869,11 @@ mod tests {
         st: CartState,
         params: SimParams,
         t: f64,
-        /// Choices taken so far (side, coin flip), and an optional script to replay instead of
+        /// Choices taken so far (side, by default), and an optional script to replay instead of
         /// reading the lean.
         choices: Vec<(minecart_gen::track::Side, bool)>,
         replay: Option<Vec<(minecart_gen::track::Side, bool)>>,
+        last: StepReport,
     }
 
     impl Run {
@@ -1878,26 +1893,28 @@ mod tests {
                 t: 0.0,
                 choices: Vec::new(),
                 replay: None,
+                last: StepReport::default(),
             }
         }
 
         /// The app's glue (`track.rs`): resolve the next switch once the cart is within a step
-        /// or so of its frog, from `L = y / y_max`.
+        /// or so of its frog, from the lean past balance (`choice_signal`).
         fn resolve_switches(&mut self) {
             let reach = (3.0 * self.st.v.abs() * DT).max(0.5);
             if let Some(sw) = self.track.next_switch().copied() {
                 if self.st.s + reach >= sw.frog_s && self.st.s <= sw.frog_s + 1e-6 {
                     let k = self.choices.len();
                     let res = match self.replay.as_ref().and_then(|r| r.get(k)).copied() {
-                        Some((side, coin)) => {
-                            self.planner.resolve_side(&mut self.track, sw.id, side, coin)
+                        Some((side, by_default)) => {
+                            self.planner
+                                .resolve_side(&mut self.track, sw.id, side, by_default)
                         }
                         None => {
-                            let lean = self.st.y / self.params.y_max;
+                            let lean = choice_signal(&self.st, &self.last, &self.params);
                             self.planner.resolve(&mut self.track, sw.id, lean)
                         }
                     };
-                    self.choices.push((res.side, res.coin_flip));
+                    self.choices.push((res.side, res.by_default));
                 }
             }
         }
@@ -1910,7 +1927,9 @@ mod tests {
                 self.params.friction_scale = seg.info.friction_scale;
             }
             self.t += DT;
-            step(&mut self.st, input, &self.params, &self.track, DT)
+            let rep = step(&mut self.st, input, &self.params, &self.track, DT);
+            self.last = rep;
+            rep
         }
     }
 
@@ -1960,26 +1979,26 @@ mod tests {
         assert_eq!(hashes[0], hashes[2]);
     }
 
-    /// R5: the lean at the frog decides the branch (`L = y / y_max` past the deadzone), the
-    /// cart rides the chosen branch, the other becomes a stub, and the choice can be read off
-    /// the geometry: leaning left turns the track left.
+    /// R5: the lean past balance at the frog decides the branch (deadzone 0.25), no lean takes
+    /// the switch's default route, the cart rides the chosen branch and the other becomes a
+    /// stub. Checked for a held left lean, a held right lean and no lean on the first switch.
     #[test]
     fn lean_at_the_frog_picks_the_branch() {
-        for (lean, want) in [
-            (-1.0, minecart_gen::track::Side::Left),
-            (1.0, minecart_gen::track::Side::Right),
-        ] {
+        for lean in [-0.6, 0.6, 0.0] {
             let mut run = Run::new(3, 20.0, RollMode::Kinematic);
             let mut inp = CartInput::default();
-            let frog = loop {
+            let sw = loop {
                 let rep = run.step(&inp);
                 inp.lean = four_wheel_bot(&run.params, &rep);
                 if let Some(sw) = run.track.next_switch() {
-                    break sw.frog_s;
+                    break *sw;
                 }
                 assert!(run.st.s < 3000.0 && run.st.mode == Mode::OnRail);
             };
-            // Hold the lean for the last 25 m before the frog.
+            let frog = sw.frog_s;
+            let dz = run.planner.params.switch_deadzone;
+            let (want, by_lean) = sw.choose(lean, dz);
+            // Hold the lean for the last 25 m before the frog (the bot balances before that).
             while run.st.s < frog + 5.0 && run.st.mode == Mode::OnRail {
                 let rep = run.step(&inp);
                 inp.lean = if run.st.s > frog - 25.0 {
@@ -1990,11 +2009,14 @@ mod tests {
             }
             assert_eq!(run.st.mode, Mode::OnRail, "derailed holding the lean");
             assert_eq!(run.choices.len(), 1);
-            assert_eq!(run.choices[0], (want, false));
+            assert_eq!(run.choices[0], (want, !by_lean), "lean {lean} on {:?}", sw.kind);
             let seg = run.track.segment_at(run.st.s).expect("on the chosen branch");
             assert_eq!(seg.branch.map(|b| b.side), Some(want));
             assert!(run.track.segments().any(|s| s.stub), "the other branch is a stub");
             assert!(run.track.next_switch().is_none_or(|n| n.frog_s > frog));
+            if lean == 0.0 {
+                assert_eq!(want, sw.default_side);
+            }
         }
     }
 

@@ -80,7 +80,12 @@ fn branch_labels(
             wanted.push((
                 seg.id,
                 base + Vec3::Y * 0.5,
-                format!("{} rho {:.1}", b.kind.name(), seg.info.rho),
+                format!(
+                    "{} rho {:.1}{}",
+                    b.kind.name(),
+                    seg.info.rho,
+                    if b.default { " (default)" } else { "" }
+                ),
                 color,
             ));
         }

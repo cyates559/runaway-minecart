@@ -17,7 +17,7 @@ pub use clearance::ClearanceHash;
 pub use flight::{ballistic_step, first_lift_off, simulate_flight, FlightOutcome, FLIGHT_DT};
 pub use graph::{
     eval_samples, Ahead, Band, Branch, BranchKind, Cut, Node, NodeId, NodeKind, Segment,
-    SegmentId, SegmentInfo, Side, Switch, Track,
+    SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
 };
 pub use los::visible_through_tube;
 pub use piece::{Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};

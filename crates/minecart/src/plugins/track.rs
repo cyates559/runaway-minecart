@@ -159,7 +159,7 @@ pub struct TrackState {
     pub switches_taken: usize,
 }
 
-/// The last switch choice, for the HUD: "← LEFT (lean)" / "coin flip → RIGHT" (SPEC R5).
+/// The last switch choice, for the HUD: "LOCKED <<< LEFT branch, by lean" (SPEC R5).
 #[derive(Resource, Debug, Clone, Default)]
 pub struct SwitchFlash {
     pub text: String,
@@ -254,12 +254,12 @@ fn maintain_track(
             let reach =
                 (CHOICE_REACH_STEPS * cart.cur.v.abs() * time.delta_secs_f64()).max(CHOICE_REACH_MIN);
             if s_cart + reach >= sw.frog_s && s_cart <= sw.frog_s + 1e-6 {
-                // `--choose LRC...` scripts the k-th choice (L / R lean, C neutral).
+                // `--choose LRC...` scripts the k-th choice (L / R lean, C neutral = default).
                 let lean = match cli.choose.get(*switches_taken) {
                     Some('L') | Some('l') => -1.0,
                     Some('R') | Some('r') => 1.0,
                     Some(_) => 0.0,
-                    None => cart.cur.y / cart.params.y_max,
+                    None => minecart_sim::choice_signal(&cart.cur, &cart.report, &cart.params),
                 };
                 let res = planner.resolve(track, sw.id, lean);
                 *switches_taken += 1;
@@ -278,11 +278,11 @@ fn maintain_track(
                     .segment_by_id(sw.branch(res.side))
                     .and_then(|seg| seg.branch)
                     .map_or("", |b| b.kind.name());
-                flash.text = match (res.side, res.coin_flip) {
+                flash.text = match (res.side, res.by_default) {
                     (Side::Left, false) => format!("LOCKED <<<  LEFT branch ({kind}), by lean"),
                     (Side::Right, false) => format!("LOCKED  RIGHT branch ({kind}), by lean  >>>"),
-                    (Side::Left, true) => format!("LOCKED <<<  LEFT branch ({kind}), COIN FLIP"),
-                    (Side::Right, true) => format!("LOCKED  COIN FLIP, RIGHT branch ({kind})  >>>"),
+                    (Side::Left, true) => format!("LOCKED <<<  LEFT, the default route ({kind})"),
+                    (Side::Right, true) => format!("LOCKED  the default route, RIGHT ({kind})  >>>"),
                 };
                 flash.until = cart.run_time + FLASH_SECS;
                 flash.locked.push((sw.id, res.side, sw.frog_s));
@@ -292,7 +292,7 @@ fn maintain_track(
                     sw.frog_s,
                     cart.run_time,
                     res.side.name(),
-                    if res.coin_flip { " by coin flip" } else { "" },
+                    if res.by_default { " by default" } else { "" },
                     res.cut.removed.len(),
                     res.cut.truncated.len(),
                     res.added.len()
@@ -383,6 +383,7 @@ fn build_pending_chunks(
             .map(|sib| Sibling {
                 seg: sib,
                 side: seg.branch.map_or(0.0, |b| b.side.sign()),
+                is_default: seg.branch.is_some_and(|b| b.default),
             });
         let root = spawn_chunk(
             seg,
@@ -418,8 +419,12 @@ fn build_pending_chunks(
 pub struct Sibling<'a> {
     pub seg: &'a Segment,
     /// This segment's own yaw sign (+1 = the left branch, which bends toward −right); the
-    /// sibling lies on the `right * side` side.
+    /// sibling lies on the `right * side` side. 0 for a turnout's straight branch.
     pub side: f64,
+    /// Is this segment the switch's default route? The default's rails and lamps run through
+    /// the frog unbroken; the other branch's rails peel off where there is room and it has no
+    /// lamps on its fork piece, so the default route reads from the track (user, R5).
+    pub is_default: bool,
 }
 
 impl Sibling<'_> {
@@ -440,6 +445,18 @@ impl Sibling<'_> {
             return f64::INFINITY;
         }
         self.seg.eval(s).pos.distance(seg.eval(s).pos)
+    }
+
+    /// Which side of this segment the sibling lies on at `s` (+1 = `right`), from the axes.
+    fn sibling_dir_sign(&self, seg: &Segment, s: f64) -> f64 {
+        let s2 = (s + 4.0).min(self.seg.s_end()).min(seg.s_end());
+        let f = seg.eval(s2);
+        let d = self.seg.eval(s2).pos - f.pos;
+        if d.dot(f.right).abs() > 1e-6 {
+            d.dot(f.right).signum()
+        } else {
+            -self.side
+        }
     }
 
     /// Is a world point inside the sibling's tube (cylinder test around its axis at `s`)?
@@ -566,8 +583,9 @@ fn build_lamps(
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
         let inward = -right * side; // from the wall toward the axis
         let base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
-        // No lamp on a wall that the fork merged away (it would float inside the other tube).
-        if sibling.is_some_and(|sib| sib.contains(base, s)) {
+        // No lamp on a wall that the fork merged away (it would float inside the other tube),
+        // and none at all on the non-default branch's fork piece: the lit way is the default.
+        if sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
             continue;
         }
         // Housing: a small box sticking 0.22 m out of the wall.
@@ -809,8 +827,9 @@ fn build_rails(
 ) -> Mesh {
     let mut m = FlatMesh::new();
     let mut idx = ring_indices(samples.len(), RAIL_STEP);
-    // The left branch's rails peel off the right branch's once the centrelines have parted.
-    if let Some(sib) = sibling.filter(|sib| sib.side > 0.0) {
+    // The non-default branch's rails peel off the default route's once the centrelines have
+    // parted (the default route's rails run through the frog unbroken).
+    if let Some(sib) = sibling.filter(|sib| !sib.is_default) {
         idx.retain(|&i| sib.separation(seg, samples[i].s) >= RAIL_SPLIT_SEP);
     }
     if idx.len() < 2 {
@@ -916,14 +935,22 @@ fn build_ties(
         k += 1;
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
         let s = (kk as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
-        // Switch timbers: while the two branches are close, the right branch's ties reach
-        // across under the left branch's rails and the left branch draws none.
+        // Switch timbers: while the two branches are close, the default route's ties reach
+        // across under the other branch's rails and the other branch draws none.
         let sep = sibling.map_or(f64::INFINITY, |sib| sib.separation(seg, s));
-        let mut reach_left = 0.0;
+        let (mut reach_left, mut reach_right) = (0.0, 0.0);
         if sep < TIE_SHARE_SEP {
-            match sibling.map(|sib| sib.side) {
-                Some(side) if side > 0.0 => continue,
-                Some(_) => reach_left = sep,
+            match sibling {
+                Some(sib) if !sib.is_default => continue,
+                Some(sib) => {
+                    // The sibling lies toward `right * side` of this segment.
+                    let toward_right = sib.sibling_dir_sign(seg, s) > 0.0;
+                    if toward_right {
+                        reach_right = sep;
+                    } else {
+                        reach_left = sep;
+                    }
+                }
                 None => {}
             }
         }
@@ -938,7 +965,7 @@ fn build_ties(
         let color = Color::srgb(base, base * warm, base * 0.5);
         // Each end of the tie has its own overhang.
         let half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3) + reach_left;
-        let half_w_r = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(9);
+        let half_w_r = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(9) + reach_right;
         let thick = TIE_THICKNESS + TIE_THICKNESS_JITTER * rnd(4);
         let sink = TIE_SINK * rnd(5).abs();
         let corner =
@@ -1097,10 +1124,12 @@ mod tests {
         let sib_l = Sibling {
             seg: &stub_fork,
             side: fork.branch.unwrap().side.sign(),
+            is_default: fork.branch.unwrap().default,
         };
         let sib_r = Sibling {
             seg: &fork,
             side: stub_fork.branch.unwrap().side.sign(),
+            is_default: stub_fork.branch.unwrap().default,
         };
         let merged_a = build_tube(&fork, &fork.samples, Some(&sib_l), &offset);
         let merged_b = build_tube(&stub_fork, &stub_fork.samples, Some(&sib_r), &offset);
@@ -1155,17 +1184,19 @@ mod tests {
                 assert!(pos.iter().all(|p| p.iter().all(|v| v.is_finite())));
             }
         }
-        // Rails and ties of the left branch start later than the right branch's.
-        let left = if fork.branch.unwrap().side == Side::Left { &fork } else { &stub_fork };
-        let right = if fork.branch.unwrap().side == Side::Left { &stub_fork } else { &fork };
-        let sib_of_left = Sibling { seg: right, side: 1.0 };
-        let sib_of_right = Sibling { seg: left, side: -1.0 };
-        let rails_l = count(&build_rails(left, &left.samples, Some(&sib_of_left), &offset));
-        let rails_r = count(&build_rails(right, &right.samples, Some(&sib_of_right), &offset));
-        assert!(rails_l < rails_r, "{rails_l} vs {rails_r}");
-        let ties_l = count(&build_ties(left, left.s_start(), left.s_end(), Some(&sib_of_left), &offset));
-        let ties_r = count(&build_ties(right, right.s_start(), right.s_end(), Some(&sib_of_right), &offset));
-        assert!(ties_l < ties_r, "{ties_l} vs {ties_r}");
+        // Rails, ties and lamps of the non-default branch start later / are fewer than the
+        // default route's (the default reads from the track).
+        let (def, other) = if fork.branch.unwrap().default { (&fork, &stub_fork) } else { (&stub_fork, &fork) };
+        let sib_of_def = Sibling { seg: other, side: def.branch.unwrap().side.sign(), is_default: true };
+        let sib_of_other = Sibling { seg: def, side: other.branch.unwrap().side.sign(), is_default: false };
+        let rails_o = count(&build_rails(other, &other.samples, Some(&sib_of_other), &offset));
+        let rails_d = count(&build_rails(def, &def.samples, Some(&sib_of_def), &offset));
+        assert!(rails_o < rails_d, "{rails_o} vs {rails_d}");
+        let ties_o = count(&build_ties(other, other.s_start(), other.s_end(), Some(&sib_of_other), &offset));
+        let ties_d = count(&build_ties(def, def.s_start(), def.s_end(), Some(&sib_of_def), &offset));
+        assert!(ties_o < ties_d, "{ties_o} vs {ties_d}");
+        let lamps_o = build_lamps(other, other.s_start(), other.s_end(), Some(&sib_of_other), &offset).1.len();
+        assert_eq!(lamps_o, 0, "no lamps on the non-default fork piece");
         // A stub's last segment draws like any other (it runs off into the dark, no wall).
         let end = track
             .segments()

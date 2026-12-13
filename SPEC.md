@@ -171,19 +171,21 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
 ### 5.4 Switches and branches
 
 - At a switch, the two branches start tangent to each other and separate laterally (one goes left, the other right). The **frog** is the point where the two rail pairs part; the choice is evaluated there. Over the next `switch_sep_len` (≈ 30 m) each branch yaws away from the other so that they are at least `clearance` apart by the end of it (≈ 3 m of lateral offset each, a gentle curve), and they keep diverging until the clearance check resumes at `clearance_path_skip` (5.3). **Neither branch is marked as the default.**
-- **Choice rule:** at the frog, the lean signal is `L = y / y_max`.
-  - If `|L| > deadzone`, the cart takes the branch on that side.
-  - Otherwise it's a **seeded coin flip**: `hash(seed, switch_id) & 1`. Not leaning is a gamble.
+- **Switch shapes (user, 2026-12-12: "as much variety as possible"):** a **wye** (both branches curve away from the trunk's heading) or a **turnout** (the main line runs straight through the frog and one branch diverges). Every switch has a **default route**, readable from the track: a turnout's straight, a wye's drawn side. The default route's rails and wall lamps run through the frog unbroken; the other branch's rails peel off where there is room and its fork piece has no lamps.
+- **Choice rule (rebuilt 2026-12-12):** the lean signal is the lean **past the balance point**, `L = x_eff / y_max` on four wheels (where the effective-gravity line meets the rail plane: on a straight the weight shift itself, in a curve zero for a lean that exactly balances the curve) and the pivot side (±1) on two wheels (`minecart_sim::choice_signal`).
+  - If `|L| > deadzone` toward a branch, the cart takes that branch (a turnout only diverges toward its diverging side).
+  - Otherwise it takes the default route. *(The earlier seeded coin flip is gone: the user wants the default readable, not a gamble.)*
+  - The same signal drives the **sparks** from the wheel flanges (§9), so sparks flying means the lean counts.
 - **Branch kinds** are chosen by the planner, weighted by difficulty:
   - `Safe`: calm, few gems.
   - `Rich`: many gems, more hazards.
   - `Fast`: steep, tight.
   - `Trap`: dead end or collapsed track, ending in a crash.
-- **At most one branch of a switch is a `Trap`**, so every switch has a survivable choice (the other branch may still be `Rich` or `Fast`). The neutral coin flip may still pick the trap: that is the gamble the user asked for.
+- **At most one branch of a switch is a `Trap`**, so every switch has a survivable choice (the other branch may still be `Rich` or `Fast`). A Trap may be the default route (user, 2026-12-12: "yes, anywhere"); its tell (R6) is visible before the frog, so leaning away is always possible.
 - Both branches are planned to the horizon (a `Trap` branch only to its dead end). After the choice, the unchosen branch is cut to a fixed **stub** of `stub_len` (≈ 60 m) past the frog that ends inside the rock (the tunnel narrows to a closed wall behind fog). The stub stays in the clearance hash; the rest is discarded. The fixed length keeps generation independent of where the player looked.
 - For a `Trap` branch, the point where the player must act is the **frog**, so its tell has to satisfy the fairness rule (7.1) measured from the approach to the frog. The dead end sits `trap_len` (40–80 m) past the frog, always beyond `switch_sep_len` so the rubble pile is clear of the other branch. **The tell starts at the frog, not at the dead end:** from the frog onward the Trap branch has broken and missing ties, bent or sagging rails and no wall lamps, and the rubble pile or buffer stop only closes it off. (Seen from `T_react·v_hi` ≈ 60–75 m before the frog, a pile 40 m past it on a branch yawing away at ~150 m radius is already ≈ 5 m lateral of the trunk, at the edge of a 3.5 m tube; at 60–80 m it is 12–20 m out and well behind the wall. A tell at the dead end alone would fail the line-of-sight check for almost every trap.) The fairness ray therefore targets the first metres of the branch past the frog. Reaching it means running off the broken end of the rails (§4.5) or, once obstacles exist (R7), hitting a buffer stop or center block.
 - **Stable IDs:** `segment_id = hash(parent_id, branch_index)`. The same seed and the same choices always produce the same **track and terrain**. That is the determinism the game promises (§12); the simulation, scoring and effects do not need to be bit-reproducible.
-- **As built in R5:** the fork piece is an unbanked arc of `fork_radius` (120 m) and `fork_len` (48 m) per branch: ≈ 3 m of lateral offset each at 30 m, ≥ `clearance` apart at `clearance_path_skip`, tilt 41° at `v_max_plan` so it never needs braking. A leaf may fork once it is past `first_switch_s` (220 m), `switch_spacing_min` past its last frog and under the branch cap, with probability `switch_chance` (0.3) per extension; a switch is skipped (not forced) when either fork fails a check. A branch keeps its kind's parameter ranges for `branch_len` (200–350 m), then it is trunk again. Kind weights by difficulty: Safe 0.40 − 0.25·d, Rich 0.25 + 0.10·d, Fast 0.25 + 0.05·d, Trap 0.10 + 0.10·d (zero for the second branch when the first is a Trap). Safe draws with `0.6·d` (calmer, fewer adverse banks / helices / crests), Rich with `d + 0.25` (tighter, more adverse banks and crests), Fast and Trap with `d + 0.15` and a 2° steeper pitch target, more drops and helices, no climbs. The choice is evaluated within a few fixed steps of the frog (≤ 0.5 m early at any speed) so the sim never steps onto an unresolved fork; the camera looks at the midpoint of the two branches until then.
+- **As built in R5:** a diverging fork piece is an unbanked arc of `fork_radius` (120 m) and `fork_len` (60 m); a turnout's straight branch is a straight of the same length. The two branches are exempt from the clearance check against each other while both are within `switch_sep_len` (= `fork_len`, 60 m) of the frog, by which point they are ≥ `clearance` apart (13.5 m for a turnout, 27 m for a wye); tilt 41° at `v_max_plan` so a fork never needs braking. A leaf may fork once it is past `first_switch_s` (220 m), `switch_spacing_min` past its last frog and under the branch cap, with probability `switch_chance` (0.3) per extension; a switch is skipped (not forced) when either fork fails a check. A branch keeps its kind's parameter ranges for `branch_len` (200–350 m), then it is trunk again. Kind weights by difficulty: Safe 0.40 − 0.25·d, Rich 0.25 + 0.10·d, Fast 0.25 + 0.05·d, Trap 0.10 + 0.10·d (zero for the second branch when the first is a Trap). Safe draws with `0.6·d` (calmer, fewer adverse banks / helices / crests), Rich with `d + 0.25` (tighter, more adverse banks and crests), Fast and Trap with `d + 0.15` and a 2° steeper pitch target, more drops and helices, no climbs. The choice is evaluated within a few fixed steps of the frog (≤ 0.5 m early at any speed) so the sim never steps onto an unresolved fork; the camera looks at the midpoint of the two branches until then.
 
 ### 5.5 Phantom tracks (connectivity)
 
@@ -326,6 +328,8 @@ Starter set:
 - **Cart:** a low-poly flat-shaded tub with 4 visibly spinning wheels and a lantern mount. The visual roll is `φ`. Add a little extra visual sway from `y` so the weight shift can be read.
 
 ---
+
+**Sparks (R5, user):** a plain CPU particle system draws streaks from the wheel flanges when the lean is past the balance point (the switch's choice signal: sparks mean "this lean counts"), from the pivot wheels on two wheels, and from all four wheels under the brake. Polished in R16 (bloom, audio in R15).
 
 ## 10. Camera
 
@@ -484,7 +488,8 @@ Everything is per unit mass (`m = 1`).
 | Stub length `stub_len` | 120 m (was 60; R5 play-test: the sight line down the fork's curve is ≈ 80 m, so the wall must sit beyond it) |
 | Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m |
 | Switch chance per extension `switch_chance` / first switch `first_switch_s` (R5) | 0.3 / 220 m |
-| Fork piece `fork_radius` / `fork_len` (R5, = `switch_sep_len` geometry) | 120 m / 48 m |
+| Fork piece `fork_radius` / `fork_len` (R5) | 120 m / 60 m |
+| Switch separation `switch_sep_len` (R5: the sibling clearance exemption; = `fork_len`) | 60 m |
 | Branch kind length `branch_len` (R5) | 200–350 m |
 | Escape probe straight / arc radius and angle; reservation (R5) | 45 m / 60 m, 55°; the probe that passed |
 | Post-frog turn-away length (R5) | 180 m |
@@ -493,7 +498,6 @@ Everything is per unit mass (`m = 1`).
 | Dodge roll `φ_dodge` / `φ_dodge_min` | 25° / 10° |
 | One-sided gap length `gap_len` | 5 m → 20 m with difficulty |
 | Trap dead-end distance `trap_len` | 40–80 m past the frog (> `switch_sep_len`) |
-| Switch separation `switch_sep_len` | 30 m (< `clearance_path_skip`) |
 | Minimum arc radius `R_min` | 8 m |
 | Clearance path skip `clearance_path_skip` | 40 m |
 | Tie spacing | 0.6 m |
@@ -636,7 +640,7 @@ How to test:
 - [ ] No lean: the choice looks random but is identical for the same seed and the same prior choices.
 - [ ] Leaning after the frog does nothing.
 - [ ] The unchosen branch visibly continues into the dark; nothing pops in or out in view. *(2026-12-12: "ends in rock" dropped at the user's request; a stub just runs on into the dark.)*
-- [ ] Switch feedback (added by the user, 2026-12-12): on the approach the point blades and the signal lamps at the frog follow the lean (green = the route you will take, red = the other, amber = no lean / coin flip), the HUD says what is being chosen, and both lock when the frog is passed.
+- [ ] Switch feedback (user, 2026-12-12): the default route is readable from the track (continuous rails and lamps; a turnout's straight); sparks fly from the wheels as soon as the lean is past balance (the same signal that chooses), on two wheels, and under the brake; the HUD says what is being chosen and when it is locked. *(Point blades and signal lamps were built and dropped the same night: "too gamey".)*
 - [ ] Never more than two unresolved switches ahead; frame rate stable.
 
 Exit: switch choice reads clearly and the neutral gamble is understood.

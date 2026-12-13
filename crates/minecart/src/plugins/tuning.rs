@@ -94,7 +94,7 @@ pub fn tuning_toml(
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
          pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n\
-         switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n{cart_toml}",
+         switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_sep_len = {switch_sep_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n{cart_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -146,6 +146,7 @@ pub fn tuning_toml(
         stub_len = plan.stub_len,
         fork_radius = plan.fork_radius,
         fork_len = plan.fork_len,
+        switch_sep_len = plan.switch_sep_len,
         switch_deadzone = plan.switch_deadzone,
         branch_len_min = plan.branch_len_min,
         branch_len_max = plan.branch_len_max,
@@ -284,7 +285,7 @@ fn draw_panel(
                 slider(ui, "stub_len  m", &mut q.stub_len, 20.0..=150.0);
                 slider(ui, "fork_radius  m", &mut q.fork_radius, 60.0..=250.0);
                 slider(ui, "fork_len  m", &mut q.fork_len, 30.0..=80.0);
-                slider(ui, "switch_deadzone  |y/y_max| below = coin flip", &mut q.switch_deadzone, 0.0..=0.8);
+                slider(ui, "switch_deadzone  lean past balance below = default route", &mut q.switch_deadzone, 0.0..=0.8);
                 slider(ui, "branch_len_min  m", &mut q.branch_len_min, 50.0..=600.0);
                 slider(ui, "branch_len_max  m", &mut q.branch_len_max, 50.0..=800.0);
                 let st = &reset.track.planner.stats;
@@ -295,14 +296,14 @@ fn draw_panel(
                     .map(|(r, n)| format!("{} {n}", r.name()))
                     .collect();
                 ui.small(format!(
-                    "this run: {} segments from {} candidates, {} fallbacks, {} forced; {} switches, {} choices ({} coin flips), {} open leaves; rejected: {}",
+                    "this run: {} segments from {} candidates, {} fallbacks, {} forced; {} switches, {} choices ({} by default), {} open leaves; rejected: {}",
                     st.segments,
                     st.candidates,
                     st.fallbacks,
                     st.forced,
                     st.switches,
                     st.choices,
-                    st.coin_flips,
+                    st.defaults,
                     reset.track.planner.open_leaves(),
                     if rejected.is_empty() { "none".to_string() } else { rejected.join(", ") }
                 ));

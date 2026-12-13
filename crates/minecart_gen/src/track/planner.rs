@@ -30,7 +30,7 @@ use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
     Band, Branch, BranchKind, Cut, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Side,
-    Switch, Track,
+    Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
@@ -103,12 +103,17 @@ pub struct PlanParams {
     /// curve is ≈ 80 m and a wall inside it read as the world being cut off (user: "an
     /// overoptimization"). Beyond the bend and in the fog the end is out of sight.
     pub stub_len: f64,
-    /// The fork piece: arc radius and length (`switch_sep_len` geometry). With 120 m and 48 m
-    /// the branches are ≈ 3 m each off the trunk line at 30 m and ≥ `clearance` apart at
-    /// `clearance_path_skip`, and still diverging; the tilt at `v_max_plan` is 41°.
+    /// The diverging fork piece: arc radius and length. With 120 m and 60 m a diverging branch
+    /// is 13.5 m off the trunk line at its end (a wye's two branches 27 m apart); the tilt at
+    /// `v_max_plan` is 41°. The straight branch of a turnout is a straight of the same length.
     pub fork_radius: f64,
     pub fork_len: f64,
-    /// `L = y / y_max` beyond this picks a side at the frog; inside it the choice is a coin flip.
+    /// `switch_sep_len`: the two branches of a switch are exempt from the clearance check
+    /// against each other while both are within this of the frog (= `fork_len`: the fork
+    /// pieces end ≥ `clearance` apart).
+    pub switch_sep_len: f64,
+    /// Lean past balance (`minecart_sim::choice_signal`, ± of `y_max`) beyond this takes a
+    /// branch at the frog; inside it the switch's default route is taken.
     pub switch_deadzone: f64,
     /// How long a branch keeps its kind's parameter ranges before it becomes trunk again.
     pub branch_len_min: f64,
@@ -154,7 +159,8 @@ impl Default for PlanParams {
             max_open_switches: 2,
             stub_len: 120.0,
             fork_radius: 120.0,
-            fork_len: 48.0,
+            fork_len: 60.0,
+            switch_sep_len: 60.0,
             switch_deadzone: 0.25,
             branch_len_min: 200.0,
             branch_len_max: 350.0,
@@ -261,9 +267,9 @@ pub struct PlanStats {
     /// Switches planned, and switch attempts that failed a check (no fork there).
     pub switches: u64,
     pub switch_rejects: u64,
-    /// Switches resolved, and how many of those were coin flips.
+    /// Switches resolved, and how many of those took the default (no lean past the deadzone).
     pub choices: u64,
-    pub coin_flips: u64,
+    pub defaults: u64,
 }
 
 /// The result of checking a candidate.
@@ -352,8 +358,8 @@ struct Leaf {
 pub struct Resolution {
     pub switch: NodeId,
     pub side: Side,
-    /// The lean was inside the deadzone, so the seeded coin decided.
-    pub coin_flip: bool,
+    /// The lean did not pick a branch, so the switch's default route was taken.
+    pub by_default: bool,
     pub cut: Cut,
     /// Segments planned for the newly entered branch.
     pub added: Vec<SegmentId>,
@@ -388,7 +394,7 @@ const PURPOSE_CANDIDATE: u64 = fnv1a("candidate");
 const PURPOSE_NODE: u64 = fnv1a("node");
 const PURPOSE_SWITCH: u64 = fnv1a("switch");
 const PURPOSE_KIND: u64 = fnv1a("branch kind");
-const PURPOSE_COIN: u64 = fnv1a("coin");
+const PURPOSE_SHAPE: u64 = fnv1a("switch shape");
 const PURPOSE_RESERVE: u64 = fnv1a("reserve");
 /// Child indices of a segment: 0 = the next piece on the chain, 1 / 2 = the left / right fork.
 const CHILD_NEXT: u64 = 0;
@@ -472,10 +478,11 @@ impl Planner {
     /// Is a pair of samples exempt from the clearance check (SPEC §5.3 exemptions i and ii)?
     pub fn clearance_exempt(&self, a: SegmentId, s_a: f64, b: SegmentId, s_b: f64) -> bool {
         let skip = self.params.clearance_path_skip;
+        let sep = self.params.switch_sep_len;
         match self.path_relation(a, b) {
             None => false,
             Some(PathRelation::SamePath) => (s_a - s_b).abs() < skip,
-            Some(PathRelation::Diverged { frog_s }) => s_a < frog_s + skip && s_b < frog_s + skip,
+            Some(PathRelation::Diverged { frog_s }) => s_a < frog_s + sep && s_b < frog_s + sep,
         }
     }
 
@@ -592,7 +599,7 @@ impl Planner {
 
     /// Plan straight to `s_goal` regardless of entry events, walking the path like a cart would:
     /// every segment entry plans to the horizon and every frog is resolved by a neutral lean
-    /// (the seeded coin flip). Tests and the `plan` example.
+    /// (the switch's default route). Tests and the `plan` example.
     pub fn plan_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
         self.plan_to_with(track, s_goal, |_| 0.0)
     }
@@ -634,25 +641,29 @@ impl Planner {
         added
     }
 
-    /// The choice rule of SPEC §5.4 as a pure function: `lean = y / y_max`.
-    pub fn choose(&self, switch: NodeId, lean: f64) -> (Side, bool) {
-        let dz = self.params.switch_deadzone;
-        if lean > dz {
-            (Side::Right, false)
-        } else if lean < -dz {
-            (Side::Left, false)
-        } else {
-            let coin = hash3(self.seed, switch.0, PURPOSE_COIN) & 1;
-            (if coin == 0 { Side::Left } else { Side::Right }, true)
-        }
+    /// The choice rule of SPEC §5.4 for the switch `switch`: `lean` is the lean past balance
+    /// (`minecart_sim::choice_signal`). Returns the side and whether the lean decided it (else
+    /// the switch's default route).
+    pub fn choose(&self, track: &Track, switch: NodeId, lean: f64) -> Option<(Side, bool)> {
+        track
+            .switch(switch)
+            .map(|sw| sw.choose(lean, self.params.switch_deadzone))
     }
 
     /// Resolve a switch at its frog (SPEC §5.3 "Determinism", §5.4): record the choice, cut the
     /// unchosen branch to its stub and drop the rest from the graph, the hash and the leaves,
     /// then run the planner for the newly entered branch.
     pub fn resolve(&mut self, track: &mut Track, switch: NodeId, lean: f64) -> Resolution {
-        let (side, coin_flip) = self.choose(switch, lean);
-        self.resolve_side(track, switch, side, coin_flip)
+        let Some((side, by_lean)) = self.choose(track, switch, lean) else {
+            return Resolution {
+                switch,
+                side: Side::Left,
+                by_default: true,
+                cut: Cut::default(),
+                added: Vec::new(),
+            };
+        };
+        self.resolve_side(track, switch, side, !by_lean)
     }
 
     /// [`Self::resolve`] with the side already decided (replaying a recorded choice sequence).
@@ -661,13 +672,13 @@ impl Planner {
         track: &mut Track,
         switch: NodeId,
         side: Side,
-        coin_flip: bool,
+        by_default: bool,
     ) -> Resolution {
         let cut = track.resolve(switch, side, self.params.stub_len);
         let mut res = Resolution {
             switch,
             side,
-            coin_flip,
+            by_default,
             cut: cut.clone(),
             added: Vec::new(),
         };
@@ -675,8 +686,8 @@ impl Planner {
             return res;
         };
         self.stats.choices += 1;
-        if coin_flip {
-            self.stats.coin_flips += 1;
+        if by_default {
+            self.stats.defaults += 1;
         }
         for id in &cut.removed {
             self.hash.remove_segment(*id);
@@ -888,15 +899,35 @@ impl Planner {
         let trunk_id = self.leaves[idx].id;
         let frog_s = self.leaves[idx].cursor.s;
         let ctx = self.ctx(&self.leaves[idx]);
-        let piece_l = p.fork_piece(Side::Left);
-        let piece_r = p.fork_piece(Side::Right);
+        // The shape: a symmetric wye or a turnout with one diverging side; and the default
+        // route (straight for a turnout, drawn for a wye).
+        let mut srng = Rng::new(self.seed, trunk_id, PURPOSE_SHAPE);
+        let pick_side = |r: &mut Rng| if r.chance(0.5) { Side::Left } else { Side::Right };
+        let shape = if srng.chance(0.5) {
+            SwitchKind::Wye
+        } else {
+            SwitchKind::Turnout {
+                diverging: pick_side(&mut srng),
+            }
+        };
+        let default_side = match shape {
+            SwitchKind::Wye => pick_side(&mut srng),
+            SwitchKind::Turnout { diverging } => diverging.other(),
+        };
+        let piece_for = |side: Side| match shape {
+            SwitchKind::Turnout { diverging } if side != diverging => {
+                Piece::Straight { len: p.fork_len }
+            }
+            _ => p.fork_piece(side),
+        };
+        let piece_l = piece_for(Side::Left);
+        let piece_r = piece_for(Side::Right);
         let ev_l = self.evaluate(&self.leaves[idx], &piece_l, &ctx).ok()?;
         let ev_r = self.evaluate(&self.leaves[idx], &piece_r, &ctx).ok()?;
-        // Sibling check: exempt while both are within clearance_path_skip of the frog.
+        // Sibling check: exempt while both are within switch_sep_len of the frog.
         for a in ev_l.samples.iter().step_by(HASH_STRIDE) {
             for b in ev_r.samples.iter().step_by(HASH_STRIDE) {
-                let exempt =
-                    a.s < frog_s + p.clearance_path_skip && b.s < frog_s + p.clearance_path_skip;
+                let exempt = a.s < frog_s + p.switch_sep_len && b.s < frog_s + p.switch_sep_len;
                 if !exempt && a.frame.pos.distance(b.frame.pos) < p.clearance {
                     return None;
                 }
@@ -918,6 +949,11 @@ impl Planner {
         }
         // Split the leaf.
         let base = self.leaves[idx].clone();
+        // A turnout's straight branch bends away from the diverging one for AWAY_LEN too.
+        let away_sign = |side: Side| match shape {
+            SwitchKind::Turnout { diverging } if side != diverging => -diverging.sign(),
+            _ => side.sign(),
+        };
         let make_leaf = |id: SegmentId, side: Side, kind: BranchKind, rho: f64, len: f64| {
             let mut lineage = (*base.lineage).clone();
             lineage.push((id, frog_s));
@@ -925,7 +961,7 @@ impl Planner {
                 lineage: Arc::new(lineage),
                 open: base.open + 1,
                 last_frog_s: frog_s,
-                side_sign: side.sign(),
+                side_sign: away_sign(side),
                 kind,
                 rho,
                 kind_until: frog_s + len,
@@ -940,6 +976,7 @@ impl Planner {
             side,
             sibling,
             kind,
+            default: side == default_side,
         };
         let seg_l = self.commit(
             idx,
@@ -965,6 +1002,8 @@ impl Planner {
             trunk: SegmentId(trunk_id),
             left: id_l,
             right: id_r,
+            kind: shape,
+            default_side,
         });
         self.reserve(idx);
         self.reserve(right_idx);
@@ -1215,13 +1254,14 @@ impl Planner {
     /// while both are less than `clearance_path_skip` past its frog.
     fn blocked(&self, leaf: &Leaf, pos: DVec3, s_c: f64) -> bool {
         let skip = self.params.clearance_path_skip;
+        let sep = self.params.switch_sep_len;
         let lineage = &leaf.lineage;
         let exempt = |seg: SegmentId, s_e: f64| -> bool {
             match self.paths.get(&seg) {
                 None => false,
                 Some(le) => match relation(lineage, le) {
                     PathRelation::SamePath => (s_e - s_c).abs() < skip,
-                    PathRelation::Diverged { frog_s } => s_e < frog_s + skip && s_c < frog_s + skip,
+                    PathRelation::Diverged { frog_s } => s_e < frog_s + sep && s_c < frog_s + sep,
                 },
             }
         };
@@ -1597,8 +1637,8 @@ mod tests {
         );
         assert!(!(left.branch.unwrap().kind == BranchKind::Trap
             && right.branch.unwrap().kind == BranchKind::Trap));
-        // Both branches start tangent at the frog and separate: ≈ 3 m each at 30 m, ≥ clearance
-        // apart from clearance_path_skip on.
+        // Both branches start tangent at the frog and separate, ≥ clearance apart by the end
+        // of the fork pieces (where the clearance check between them resumes), still diverging.
         let f0 = left.samples[0].frame;
         assert!(f0.pos.abs_diff_eq(right.samples[0].frame.pos, 1e-9));
         assert!(f0.tangent.abs_diff_eq(right.samples[0].frame.tangent, 1e-9));
@@ -1607,9 +1647,18 @@ mod tests {
                 .pos
                 .distance(right.eval(sw.frog_s + ds).pos)
         };
-        assert!(apart(30.0) > 5.0 && apart(30.0) < 8.0, "{}", apart(30.0));
-        assert!(apart(p.clearance_path_skip) >= p.clearance, "{}", apart(40.0));
-        assert!(apart(left.len()) > apart(40.0), "still diverging");
+        assert!(apart(30.0) > 2.5 && apart(30.0) < 8.0, "{}", apart(30.0));
+        assert!(apart(p.switch_sep_len) >= p.clearance, "{}", apart(p.switch_sep_len));
+        assert!(apart(p.switch_sep_len) > apart(40.0), "still diverging");
+        // One branch is the default; a turnout's default is its straight branch.
+        let defaults = [left.branch.unwrap().default, right.branch.unwrap().default];
+        assert_eq!(defaults.iter().filter(|d| **d).count(), 1);
+        if let SwitchKind::Turnout { diverging } = sw.kind {
+            let straight = track.segment_by_id(sw.branch(diverging.other())).unwrap();
+            assert!(matches!(straight.piece, Piece::Straight { .. }));
+            assert!(straight.branch.unwrap().default);
+            assert_eq!(sw.default_side, diverging.other());
+        }
         // Entering the trunk plans both branches to the horizon past the trunk's end.
         planner.maintain(&mut track, sw.frog_s - 0.5);
         let trunk = track.segment_by_id(sw.trunk).unwrap();
@@ -1632,11 +1681,12 @@ mod tests {
         let r10 = right.eval(sw.frog_s + 10.0).pos;
         assert!(mid.pos.abs_diff_eq((l10 + r10) / 2.0, 1e-6));
 
-        // Resolve by leaning right.
+        // Resolve by leaning right (a turnout whose straight is the right side takes it by
+        // default; either way the right branch is chosen).
         let samples_before = planner.clearance_samples();
         let res = planner.resolve(&mut track, sw.id, 0.8);
         assert_eq!(res.side, Side::Right);
-        assert!(!res.coin_flip);
+        assert_eq!(res.by_default, sw.default_side == Side::Right);
         assert_eq!(res.cut.chosen, Some(sw.right));
         assert!(track.next_switch().is_none_or(|n| n.frog_s > sw.frog_s));
         assert!(planner.clearance_samples() < samples_before, "discarded samples left the hash");
@@ -1668,35 +1718,44 @@ mod tests {
             Some(PathRelation::Diverged { frog_s: sw.frog_s })
         );
         assert!(planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 30.0));
-        assert!(!planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 50.0));
+        assert!(!planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 70.0));
         assert_eq!(
             planner.path_relation(sw.trunk, sw.right),
             Some(PathRelation::SamePath)
         );
     }
 
-    /// The neutral choice is a seeded coin flip: the same for the same seed and switch, and
-    /// the lean past the deadzone always wins.
+    /// No lean past the deadzone takes the switch's default route; both shapes and both
+    /// default sides occur across seeds.
     #[test]
-    fn neutral_lean_is_a_seeded_coin_flip() {
-        let planner = Planner::new(9, PlanParams::default());
-        let n = NodeId(1234);
-        let (a, flip) = planner.choose(n, 0.0);
-        assert!(flip);
-        assert_eq!(planner.choose(n, 0.1).0, a);
-        assert_eq!(planner.choose(n, -0.2).0, a);
-        assert_eq!(planner.choose(n, 0.3), (Side::Right, false));
-        assert_eq!(planner.choose(n, -0.3), (Side::Left, false));
-        // Over many switches both sides come up.
-        let sides: std::collections::HashSet<Side> = (0..64u64)
-            .map(|k| planner.choose(NodeId(k), 0.0).0)
-            .collect();
-        assert_eq!(sides.len(), 2);
-        // A different seed can flip the same switch.
-        let flips: std::collections::HashSet<Side> = (0..64u64)
-            .map(|seed| Planner::new(seed, PlanParams::default()).choose(n, 0.0).0)
-            .collect();
-        assert_eq!(flips.len(), 2);
+    fn no_lean_takes_the_default_route() {
+        let p = switchy();
+        let mut shapes = std::collections::HashSet::new();
+        let mut defaults = std::collections::HashSet::new();
+        for seed in 1..=12u64 {
+            let mut planner = Planner::new(seed, p);
+            let mut track = Track::new();
+            let mut s = p.start_s;
+            let sw = loop {
+                planner.maintain(&mut track, s);
+                if let Some(sw) = track.next_switch().copied() {
+                    break sw;
+                }
+                s = track.segment_at(s).unwrap().s_end() + 1e-6;
+            };
+            shapes.insert(std::mem::discriminant(&sw.kind));
+            defaults.insert(sw.default_side);
+            assert_eq!(
+                planner.choose(&track, sw.id, 0.1),
+                Some((sw.default_side, false))
+            );
+            let res = planner.resolve(&mut track, sw.id, -0.05);
+            assert_eq!(res.side, sw.default_side);
+            assert!(res.by_default);
+            assert_eq!(planner.stats.defaults, 1);
+        }
+        assert_eq!(shapes.len(), 2, "both switch shapes");
+        assert_eq!(defaults.len(), 2, "both default sides");
     }
 
     /// SPEC §14 / R5: the plan is a pure function of (seed, choice sequence). The same choices
@@ -1867,7 +1926,7 @@ mod tests {
                 }
                 // Switch structure.
                 if let Some(b) = seg.branch {
-                    assert!(seg.piece.is_fork());
+                    assert!(seg.piece.is_fork() || matches!(seg.piece, Piece::Straight { .. }));
                     let sib = track.segment_by_id(b.sibling).expect("sibling present");
                     assert_eq!(sib.branch.unwrap().sibling, seg.id);
                     assert_ne!(sib.branch.unwrap().side, b.side);
@@ -1879,18 +1938,24 @@ mod tests {
                         .frame
                         .pos
                         .abs_diff_eq(sib.samples[0].frame.pos, 1e-9));
-                    // Separated by clearance once the check resumes.
-                    let s = seg.s_start() + params.clearance_path_skip;
+                    // Separated by clearance once the check resumes, and exactly one default.
+                    let s = seg.s_start() + params.switch_sep_len;
                     if s <= seg.s_end() && s <= sib.s_end() {
                         assert!(seg.eval(s).pos.distance(sib.eval(s).pos) >= params.clearance - 1e-6);
                     }
+                    assert_ne!(b.default, sib.branch.unwrap().default, "one default per switch");
                 }
                 if seg.stub {
-                    let frog = track
-                        .segment_by_id(seg.parent.unwrap())
-                        .map(|p| p.s_end())
-                        .unwrap_or(seg.s_start());
-                    let _ = frog;
+                    // No switch inside a stub: a nested fork is cut away with the branch.
+                    let parent_is_stub = seg
+                        .parent
+                        .and_then(|p| track.segment_by_id(p))
+                        .is_some_and(|p| p.stub);
+                    assert!(
+                        !(seg.branch.is_some() && parent_is_stub),
+                        "seed {seed}: a switch inside a stub at {}",
+                        seg.s_start()
+                    );
                 }
             }
             // Switch spacing along each path (walk the parent chain to the previous frog) and

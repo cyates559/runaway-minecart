@@ -81,7 +81,8 @@ fn branch_labels(
                 seg.id,
                 base + Vec3::Y * 0.5,
                 format!(
-                    "{} rho {:.1}{}",
+                    "{} {} rho {:.1}{}",
+                    b.route.name(),
                     b.kind.name(),
                     seg.info.rho,
                     if b.default { " (default)" } else { "" }

@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::track::{
-    PlanParams, Planner, Sample, Segment, SegmentId, SegmentInfo, Side, Track,
+    PlanParams, Planner, Route, Sample, Segment, SegmentId, SegmentInfo, Track,
 };
 use std::collections::{HashMap, VecDeque};
 
@@ -165,9 +165,6 @@ pub struct SwitchFlash {
     pub text: String,
     /// Run time until which it shows.
     pub until: f64,
-    /// Resolved switches this run: node, the side taken, the frog's arc length (the switch
-    /// cues keep their blades and lamp locked on that side until the frog is behind).
-    pub locked: Vec<(minecart_gen::track::NodeId, Side, f64)>,
 }
 
 impl TrackState {
@@ -274,24 +271,27 @@ fn maintain_track(
                         pending.extend(chunks_of(seg));
                     }
                 }
-                let kind = track
-                    .segment_by_id(sw.branch(res.side))
+                let kind = sw
+                    .branch(res.route)
+                    .and_then(|id| track.segment_by_id(id))
                     .and_then(|seg| seg.branch)
                     .map_or("", |b| b.kind.name());
-                flash.text = match (res.side, res.by_default) {
-                    (Side::Left, false) => format!("LOCKED <<<  LEFT branch ({kind}), by lean"),
-                    (Side::Right, false) => format!("LOCKED  RIGHT branch ({kind}), by lean  >>>"),
-                    (Side::Left, true) => format!("LOCKED <<<  LEFT, the default route ({kind})"),
-                    (Side::Right, true) => format!("LOCKED  the default route, RIGHT ({kind})  >>>"),
+                let arrow = match res.route {
+                    Route::Left => "<<< ",
+                    Route::Straight => "^^^ ",
+                    Route::Right => ">>> ",
+                };
+                flash.text = if res.by_default {
+                    format!("LOCKED {arrow}{} , the default route ({kind})", res.route.name().to_uppercase())
+                } else {
+                    format!("LOCKED {arrow}{} by lean ({kind})", res.route.name().to_uppercase())
                 };
                 flash.until = cart.run_time + FLASH_SECS;
-                flash.locked.push((sw.id, res.side, sw.frog_s));
-                flash.locked.retain(|(_, _, frog)| *frog > s_cart - KEEP_BEHIND);
                 info!(
                     "switch at s = {:.0} m (run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
                     sw.frog_s,
                     cart.run_time,
-                    res.side.name(),
+                    res.route.name(),
                     if res.by_default { " by default" } else { "" },
                     res.cut.removed.len(),
                     res.cut.truncated.len(),
@@ -377,14 +377,14 @@ fn build_pending_chunks(
         };
         let t0 = std::time::Instant::now();
         let root = spawned.get(&chunk.seg).copied();
-        let sibling = seg
-            .branch
-            .and_then(|b| track.segment_by_id(b.sibling))
-            .map(|sib| Sibling {
-                seg: sib,
-                side: seg.branch.map_or(0.0, |b| b.side.sign()),
-                is_default: seg.branch.is_some_and(|b| b.default),
-            });
+        let sibling = seg.branch.map(|b| Siblings {
+            segs: b
+                .siblings()
+                .filter_map(|id| track.segment_by_id(id))
+                .collect(),
+            side: b.route.sign(),
+            is_default: b.default,
+        });
         let root = spawn_chunk(
             seg,
             chunk,
@@ -415,43 +415,60 @@ fn build_pending_chunks(
 
 /// Build one chunk's meshes (tube, rails, ties, lamps) as children of the segment's root entity,
 /// creating the root for the first chunk. Returns the root.
-/// The other branch of the switch a fork segment starts, for the chunk builders.
-pub struct Sibling<'a> {
-    pub seg: &'a Segment,
-    /// This segment's own yaw sign (+1 = the left branch, which bends toward −right); the
-    /// sibling lies on the `right * side` side. 0 for a turnout's straight branch.
+/// The other branches of the switch a fork segment starts (one or two), for the chunk builders.
+pub struct Siblings<'a> {
+    pub segs: Vec<&'a Segment>,
+    /// This segment's own yaw sign (+1 = the left branch, which bends toward −right, 0 =
+    /// straight), used only where the axes coincide.
     pub side: f64,
     /// Is this segment the switch's default route? The default's rails and lamps run through
-    /// the frog unbroken; the other branch's rails peel off where there is room and it has no
-    /// lamps on its fork piece, so the default route reads from the track (user, R5).
+    /// the frog unbroken; the other branches' rails peel off where there is room and they have
+    /// no lamps on their fork piece, so the default route reads from the track (user, R5).
     pub is_default: bool,
 }
 
-impl Sibling<'_> {
-    /// The sibling's tube axis and tangent at arc length `s` (both branches share `s` from the
-    /// frog), while the sibling covers it.
-    fn axis_at(&self, s: f64) -> Option<(DVec3, DVec3)> {
-        if !self.seg.contains(s) {
-            return None;
-        }
-        let f = self.seg.eval(s);
-        let (_, up) = level_basis(f.tangent);
-        Some((f.pos + up * TUBE_AXIS_HEIGHT, f.tangent))
+/// One sibling's tube axis and tangent at arc length `s` (all branches share `s` from the
+/// frog), while it covers that `s`.
+fn axis_at(sib: &Segment, s: f64) -> Option<(DVec3, DVec3)> {
+    if !sib.contains(s) {
+        return None;
+    }
+    let f = sib.eval(s);
+    let (_, up) = level_basis(f.tangent);
+    Some((f.pos + up * TUBE_AXIS_HEIGHT, f.tangent))
+}
+
+/// Distance between two centrelines at `s`.
+fn separation(a: &Segment, b: &Segment, s: f64) -> f64 {
+    if !a.contains(s) || !b.contains(s) {
+        return f64::INFINITY;
+    }
+    a.eval(s).pos.distance(b.eval(s).pos)
+}
+
+impl Siblings<'_> {
+    /// The sibling that is the switch's default route, if this segment is not.
+    fn default_sibling(&self) -> Option<&Segment> {
+        self.segs
+            .iter()
+            .copied()
+            .find(|s| s.branch.is_some_and(|b| b.default))
     }
 
-    /// Distance between the two centrelines at `s`.
-    fn separation(&self, seg: &Segment, s: f64) -> f64 {
-        if !self.seg.contains(s) || !seg.contains(s) {
-            return f64::INFINITY;
-        }
-        self.seg.eval(s).pos.distance(seg.eval(s).pos)
+    /// The smallest centreline separation to any sibling at `s`.
+    fn min_separation(&self, seg: &Segment, s: f64) -> f64 {
+        self.segs
+            .iter()
+            .map(|sib| separation(sib, seg, s))
+            .fold(f64::INFINITY, f64::min)
     }
 
-    /// Which side of this segment the sibling lies on at `s` (+1 = `right`), from the axes.
-    fn sibling_dir_sign(&self, seg: &Segment, s: f64) -> f64 {
-        let s2 = (s + 4.0).min(self.seg.s_end()).min(seg.s_end());
+    /// Which side of `seg` a sibling lies on at `s` (+1 = `right`), from the axes a few metres
+    /// on (never from a sign convention).
+    fn dir_sign(&self, sib: &Segment, seg: &Segment, s: f64) -> f64 {
+        let s2 = (s + 4.0).min(sib.s_end()).min(seg.s_end());
         let f = seg.eval(s2);
-        let d = self.seg.eval(s2).pos - f.pos;
+        let d = sib.eval(s2).pos - f.pos;
         if d.dot(f.right).abs() > 1e-6 {
             d.dot(f.right).signum()
         } else {
@@ -459,11 +476,13 @@ impl Sibling<'_> {
         }
     }
 
-    /// Is a world point inside the sibling's tube (cylinder test around its axis at `s`)?
+    /// Is a world point inside any sibling's tube (cylinder test around its axis at `s`)?
     fn contains(&self, p: DVec3, s: f64) -> bool {
-        self.axis_at(s).is_some_and(|(axis, t)| {
-            let rel = p - axis;
-            (rel - t * rel.dot(t)).length() < TUBE_RADIUS
+        self.segs.iter().any(|sib| {
+            axis_at(sib, s).is_some_and(|(axis, t)| {
+                let rel = p - axis;
+                (rel - t * rel.dot(t)).length() < TUBE_RADIUS
+            })
         })
     }
 }
@@ -472,7 +491,7 @@ impl Sibling<'_> {
 fn spawn_chunk(
     seg: &Segment,
     chunk: Chunk,
-    sibling: Option<&Sibling>,
+    sibling: Option<&Siblings>,
     root: Option<Entity>,
     lamp_lights_on: bool,
     tube_casts_shadow: bool,
@@ -566,7 +585,7 @@ fn build_lamps(
     seg: &Segment,
     s0: f64,
     s1: f64,
-    sibling: Option<&Sibling>,
+    sibling: Option<&Siblings>,
     offset: &WorldOffset,
 ) -> (Mesh, Vec<Vec3>) {
     let mut m = FlatMesh::new();
@@ -721,7 +740,7 @@ pub struct TubeRing {
 
 /// The tube rings of a chunk, merged with the sibling tube at a fork and tapered toward a stub's
 /// closing wall.
-pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) -> Vec<TubeRing> {
+pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Siblings>) -> Vec<TubeRing> {
     let idx = ring_indices(samples.len(), TUBE_RING_STEP);
     idx.iter()
         .map(|&i| {
@@ -731,32 +750,34 @@ pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) 
             let (right, up) = level_basis(f.tangent);
             let axis = f.pos + up * TUBE_AXIS_HEIGHT;
             let mut pushed = vec![false; ring.len()];
-            if let Some(sib) = sibling {
-                if let Some((axis_b, t_b)) = sib.axis_at(smp.s) {
-                    // Where the sibling goes, for the frog ring where the axes coincide: taken
-                    // from the axes a few metres on (never from a sign convention; a wrong
-                    // sign here fans a wall across the tunnel at the frog).
-                    let ahead = smp.s + 4.0;
-                    let sibling_dir = sib
-                        .axis_at(ahead)
-                        .filter(|_| seg.contains(ahead))
-                        .map(|(axis_b2, _)| {
-                            let f2 = seg.eval(ahead);
-                            let (_, up2) = level_basis(f2.tangent);
-                            let d = axis_b2 - (f2.pos + up2 * TUBE_AXIS_HEIGHT);
-                            (d - f.tangent * d.dot(f.tangent)).normalize_or_zero()
-                        })
-                        .filter(|d| d.length_squared() > 0.5)
-                        .unwrap_or(right * sib.side);
-                    merge_ring(
-                        &mut ring,
-                        &mut pushed,
-                        axis,
-                        f.tangent,
-                        axis_b,
-                        t_b,
-                        sibling_dir,
-                    );
+            if let Some(sibs) = sibling {
+                // Merge with every sibling tube, nearest axis first (a three-way's straight
+                // sits between its two sides).
+                let mut others: Vec<(f64, DVec3, DVec3, DVec3)> = sibs
+                    .segs
+                    .iter()
+                    .filter_map(|sib| {
+                        let (axis_b, t_b) = axis_at(sib, smp.s)?;
+                        // Where the sibling goes, for the frog ring where the axes coincide:
+                        // taken from the axes a few metres on (never from a sign convention;
+                        // a wrong sign here fans a wall across the tunnel at the frog).
+                        let ahead = smp.s + 4.0;
+                        let dir = axis_at(sib, ahead)
+                            .filter(|_| seg.contains(ahead))
+                            .map(|(axis_b2, _)| {
+                                let f2 = seg.eval(ahead);
+                                let (_, up2) = level_basis(f2.tangent);
+                                let d = axis_b2 - (f2.pos + up2 * TUBE_AXIS_HEIGHT);
+                                (d - f.tangent * d.dot(f.tangent)).normalize_or_zero()
+                            })
+                            .filter(|d| d.length_squared() > 0.5)
+                            .unwrap_or(right * sibs.dir_sign(sib, seg, smp.s));
+                        Some((axis.distance(axis_b), axis_b, t_b, dir))
+                    })
+                    .collect();
+                others.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for (_, axis_b, t_b, dir) in others {
+                    merge_ring(&mut ring, &mut pushed, axis, f.tangent, axis_b, t_b, dir);
                 }
             }
             TubeRing {
@@ -772,7 +793,7 @@ pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Sibling>) 
 fn build_tube(
     seg: &Segment,
     samples: &[Sample],
-    sibling: Option<&Sibling>,
+    sibling: Option<&Siblings>,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
@@ -822,15 +843,15 @@ fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
 fn build_rails(
     seg: &Segment,
     samples: &[Sample],
-    sibling: Option<&Sibling>,
+    sibling: Option<&Siblings>,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
     let mut idx = ring_indices(samples.len(), RAIL_STEP);
-    // The non-default branch's rails peel off the default route's once the centrelines have
+    // A non-default branch's rails peel off the default route's once the centrelines have
     // parted (the default route's rails run through the frog unbroken).
-    if let Some(sib) = sibling.filter(|sib| !sib.is_default) {
-        idx.retain(|&i| sib.separation(seg, samples[i].s) >= RAIL_SPLIT_SEP);
+    if let Some(def) = sibling.filter(|sib| !sib.is_default).and_then(|sib| sib.default_sibling()) {
+        idx.retain(|&i| separation(def, seg, samples[i].s) >= RAIL_SPLIT_SEP);
     }
     if idx.len() < 2 {
         return empty_mesh(seg, offset);
@@ -925,7 +946,7 @@ fn build_ties(
     seg: &Segment,
     s0: f64,
     s1: f64,
-    sibling: Option<&Sibling>,
+    sibling: Option<&Siblings>,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
@@ -935,23 +956,24 @@ fn build_ties(
         k += 1;
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
         let s = (kk as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
-        // Switch timbers: while the two branches are close, the default route's ties reach
-        // across under the other branch's rails and the other branch draws none.
-        let sep = sibling.map_or(f64::INFINITY, |sib| sib.separation(seg, s));
-        let (mut reach_left, mut reach_right) = (0.0, 0.0);
-        if sep < TIE_SHARE_SEP {
-            match sibling {
-                Some(sib) if !sib.is_default => continue,
-                Some(sib) => {
-                    // The sibling lies toward `right * side` of this segment.
-                    let toward_right = sib.sibling_dir_sign(seg, s) > 0.0;
-                    if toward_right {
-                        reach_right = sep;
-                    } else {
-                        reach_left = sep;
+        // Switch timbers: while the branches are close, the default route's ties reach
+        // across under the other branches' rails and the other branches draw none.
+        let (mut reach_left, mut reach_right) = (0.0f64, 0.0f64);
+        if let Some(sibs) = sibling {
+            if !sibs.is_default && sibs.min_separation(seg, s) < TIE_SHARE_SEP {
+                continue;
+            }
+            if sibs.is_default {
+                for sib in &sibs.segs {
+                    let sep = separation(sib, seg, s);
+                    if sep < TIE_SHARE_SEP {
+                        if sibs.dir_sign(sib, seg, s) > 0.0 {
+                            reach_right = reach_right.max(sep);
+                        } else {
+                            reach_left = reach_left.max(sep);
+                        }
                     }
                 }
-                None => {}
             }
         }
         let f = seg.eval(s);
@@ -1110,7 +1132,7 @@ mod tests {
             .expect("a fork on the path")
             .clone();
         let stub_fork = track
-            .segment_by_id(fork.branch.unwrap().sibling)
+            .segment_by_id(fork.branch.unwrap().siblings().next().unwrap())
             .unwrap()
             .clone();
         assert!(stub_fork.stub);
@@ -1121,14 +1143,14 @@ mod tests {
         };
         let whole = count(&build_tube(&fork, &fork.samples, None, &offset))
             + count(&build_tube(&stub_fork, &stub_fork.samples, None, &offset));
-        let sib_l = Sibling {
-            seg: &stub_fork,
-            side: fork.branch.unwrap().side.sign(),
+        let sib_l = Siblings {
+            segs: vec![&stub_fork],
+            side: fork.branch.unwrap().route.sign(),
             is_default: fork.branch.unwrap().default,
         };
-        let sib_r = Sibling {
-            seg: &fork,
-            side: stub_fork.branch.unwrap().side.sign(),
+        let sib_r = Siblings {
+            segs: vec![&fork],
+            side: stub_fork.branch.unwrap().route.sign(),
             is_default: stub_fork.branch.unwrap().default,
         };
         let merged_a = build_tube(&fork, &fork.samples, Some(&sib_l), &offset);
@@ -1161,7 +1183,7 @@ mod tests {
             let rings = tube_rings(seg, &seg.samples, Some(sib));
             let first = &rings[0];
             let s5 = first.s + 5.0;
-            let toward = sib.seg.eval(s5).pos - seg.eval(s5).pos;
+            let toward = sib.segs[0].eval(s5).pos - seg.eval(s5).pos;
             let f0 = seg.eval(first.s);
             let (right, _) = level_basis(f0.tangent);
             let orig = tube_ring(f0.pos, f0.tangent);
@@ -1187,8 +1209,8 @@ mod tests {
         // Rails, ties and lamps of the non-default branch start later / are fewer than the
         // default route's (the default reads from the track).
         let (def, other) = if fork.branch.unwrap().default { (&fork, &stub_fork) } else { (&stub_fork, &fork) };
-        let sib_of_def = Sibling { seg: other, side: def.branch.unwrap().side.sign(), is_default: true };
-        let sib_of_other = Sibling { seg: def, side: other.branch.unwrap().side.sign(), is_default: false };
+        let sib_of_def = Siblings { segs: vec![other], side: def.branch.unwrap().route.sign(), is_default: true };
+        let sib_of_other = Siblings { segs: vec![def], side: other.branch.unwrap().route.sign(), is_default: false };
         let rails_o = count(&build_rails(other, &other.samples, Some(&sib_of_other), &offset));
         let rails_d = count(&build_rails(def, &def.samples, Some(&sib_of_def), &offset));
         assert!(rails_o < rails_d, "{rails_o} vs {rails_d}");

@@ -1869,10 +1869,10 @@ mod tests {
         st: CartState,
         params: SimParams,
         t: f64,
-        /// Choices taken so far (side, by default), and an optional script to replay instead of
-        /// reading the lean.
-        choices: Vec<(minecart_gen::track::Side, bool)>,
-        replay: Option<Vec<(minecart_gen::track::Side, bool)>>,
+        /// Choices taken so far (route, by default), and an optional script to replay instead
+        /// of reading the lean.
+        choices: Vec<(minecart_gen::track::Route, bool)>,
+        replay: Option<Vec<(minecart_gen::track::Route, bool)>>,
         last: StepReport,
     }
 
@@ -1905,16 +1905,16 @@ mod tests {
                 if self.st.s + reach >= sw.frog_s && self.st.s <= sw.frog_s + 1e-6 {
                     let k = self.choices.len();
                     let res = match self.replay.as_ref().and_then(|r| r.get(k)).copied() {
-                        Some((side, by_default)) => {
+                        Some((route, by_default)) => {
                             self.planner
-                                .resolve_side(&mut self.track, sw.id, side, by_default)
+                                .resolve_route(&mut self.track, sw.id, route, by_default)
                         }
                         None => {
                             let lean = choice_signal(&self.st, &self.last, &self.params);
                             self.planner.resolve(&mut self.track, sw.id, lean)
                         }
                     };
-                    self.choices.push((res.side, res.by_default));
+                    self.choices.push((res.route, res.by_default));
                 }
             }
         }
@@ -1940,7 +1940,7 @@ mod tests {
     #[test]
     fn planned_track_is_identical_across_step_phases() {
         let mut hashes = Vec::new();
-        let mut script: Option<Vec<(minecart_gen::track::Side, bool)>> = None;
+        let mut script: Option<Vec<(minecart_gen::track::Route, bool)>> = None;
         for offset in [0.0, 0.05, 0.1] {
             let mut run = Run::new(77, 20.0 + offset, RollMode::Physical);
             run.replay = script.clone();
@@ -2011,11 +2011,11 @@ mod tests {
             assert_eq!(run.choices.len(), 1);
             assert_eq!(run.choices[0], (want, !by_lean), "lean {lean} on {:?}", sw.kind);
             let seg = run.track.segment_at(run.st.s).expect("on the chosen branch");
-            assert_eq!(seg.branch.map(|b| b.side), Some(want));
+            assert_eq!(seg.branch.map(|b| b.route), Some(want));
             assert!(run.track.segments().any(|s| s.stub), "the other branch is a stub");
             assert!(run.track.next_switch().is_none_or(|n| n.frog_s > frog));
             if lean == 0.0 {
-                assert_eq!(want, sw.default_side);
+                assert_eq!(want, sw.default_route);
             }
         }
     }
@@ -2034,7 +2034,11 @@ mod tests {
                 let mut run = Run::new(seed, 20.0, mode);
                 let mut flights = 0;
                 let mut inp = CartInput::default();
-                while run.st.s < 2500.0 && run.st.mode != Mode::Derailed && run.t < 600.0 {
+                // Past 2.5 km, but never stopping mid-flight (a crest may straddle the mark).
+                while (run.st.s < 2500.0 || run.st.mode == Mode::Airborne)
+                    && run.st.mode != Mode::Derailed
+                    && run.t < 600.0
+                {
                     let rep = run.step(&inp);
                     inp.lean = four_wheel_bot(&run.params, &rep);
                     if rep.lifted_off {

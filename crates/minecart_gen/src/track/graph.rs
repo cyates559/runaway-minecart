@@ -134,17 +134,69 @@ pub struct Node {
     pub kind: NodeKind,
 }
 
+/// A route out of a switch: every switch offers a subset of these (SPEC §5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Route {
+    Left,
+    Straight,
+    Right,
+}
+
+impl Route {
+    pub const ALL: [Route; 3] = [Route::Left, Route::Straight, Route::Right];
+
+    /// Yaw sign of the route's fork piece (+1 left, −1 right, 0 straight).
+    pub fn sign(self) -> f64 {
+        match self {
+            Route::Left => 1.0,
+            Route::Straight => 0.0,
+            Route::Right => -1.0,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Route::Left => "left",
+            Route::Straight => "straight",
+            Route::Right => "right",
+        }
+    }
+
+    /// The route a lean to `side` asks for.
+    pub fn of(side: Side) -> Route {
+        match side {
+            Side::Left => Route::Left,
+            Side::Right => Route::Right,
+        }
+    }
+
+    /// Stable child index of a route's first segment (`child_id(trunk, index)`).
+    pub fn child_index(self) -> u64 {
+        match self {
+            Route::Left => 1,
+            Route::Right => 2,
+            Route::Straight => 3,
+        }
+    }
+}
+
 /// The first segment of a switch branch carries this (SPEC §5.4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Branch {
     /// The switch node (the frog) this branch starts at.
     pub switch: NodeId,
-    pub side: Side,
-    /// The other branch's first segment.
-    pub sibling: SegmentId,
+    pub route: Route,
+    /// The other branches' first segments (one for a two-way switch, two for a three-way).
+    pub siblings: [Option<SegmentId>; 2],
     pub kind: BranchKind,
     /// The route taken with no lean: readable from the track (continuous rails, lamps).
     pub default: bool,
+}
+
+impl Branch {
+    pub fn siblings(&self) -> impl Iterator<Item = SegmentId> + '_ {
+        self.siblings.iter().flatten().copied()
+    }
 }
 
 /// The shape of a switch (user, 2026-12-12: "as much variety as possible").
@@ -156,6 +208,27 @@ pub enum SwitchKind {
     /// The main line runs straight through the frog and one branch diverges; straight is the
     /// default.
     Turnout { diverging: Side },
+    /// Straight through plus a branch to each side; straight is the default.
+    ThreeWay,
+}
+
+impl SwitchKind {
+    /// The routes this shape offers.
+    pub fn routes(self) -> Vec<Route> {
+        match self {
+            SwitchKind::Wye => vec![Route::Left, Route::Right],
+            SwitchKind::Turnout { diverging } => vec![Route::Straight, Route::of(diverging)],
+            SwitchKind::ThreeWay => vec![Route::Left, Route::Straight, Route::Right],
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            SwitchKind::Wye => "wye",
+            SwitchKind::Turnout { .. } => "turnout",
+            SwitchKind::ThreeWay => "three-way",
+        }
+    }
 }
 
 /// One piece of track: a sampled run of frames between two nodes.
@@ -283,39 +356,46 @@ pub fn interpolate(a: &Frame, b: &Frame, ds: f64, t: f64) -> Frame {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Switch {
     pub id: NodeId,
-    /// Arc length of the frog (the trunk's end, both branches' start).
+    /// Arc length of the frog (the trunk's end, every branch's start).
     pub frog_s: f64,
     pub trunk: SegmentId,
-    pub left: SegmentId,
-    pub right: SegmentId,
+    /// The branches' first segments by route (indexed like [`Route::ALL`]).
+    pub branches: [Option<SegmentId>; 3],
     pub kind: SwitchKind,
-    /// The side taken with no lean past the deadzone.
-    pub default_side: Side,
+    /// The route taken with no lean past the deadzone.
+    pub default_route: Route,
 }
 
 impl Switch {
-    pub fn branch(&self, side: Side) -> SegmentId {
-        match side {
-            Side::Left => self.left,
-            Side::Right => self.right,
-        }
+    pub fn branch(&self, route: Route) -> Option<SegmentId> {
+        self.branches[Route::ALL.iter().position(|r| *r == route).unwrap()]
+    }
+
+    /// The routes offered, with their first segments.
+    pub fn routes(&self) -> impl Iterator<Item = (Route, SegmentId)> + '_ {
+        Route::ALL
+            .iter()
+            .zip(self.branches.iter())
+            .filter_map(|(r, b)| b.map(|id| (*r, id)))
     }
 
     /// The choice rule (SPEC §5.4, as rebuilt 2026-12-12): `lean` is the lean past balance
-    /// (+ right), see `minecart_sim::choice_signal`. A lean beyond `deadzone` toward a branch
-    /// takes it; otherwise the default. Returns the side and whether the lean decided it.
-    pub fn choose(&self, lean: f64, deadzone: f64) -> (Side, bool) {
+    /// (+ right), see `minecart_sim::choice_signal`. A lean beyond `deadzone` toward a route
+    /// the switch offers takes it; otherwise the default. Returns the route and whether the
+    /// lean decided it.
+    pub fn choose(&self, lean: f64, deadzone: f64) -> (Route, bool) {
         let toward = if lean > deadzone {
-            Some(Side::Right)
+            Some(Route::Right)
         } else if lean < -deadzone {
-            Some(Side::Left)
+            Some(Route::Left)
         } else {
             None
         };
-        match (self.kind, toward) {
-            (SwitchKind::Turnout { diverging }, Some(side)) if side == diverging => (side, true),
-            (SwitchKind::Wye, Some(side)) => (side, side != self.default_side),
-            _ => (self.default_side, false),
+        match toward {
+            Some(route) if self.branch(route).is_some() && route != self.default_route => {
+                (route, true)
+            }
+            _ => (self.default_route, false),
         }
     }
 }
@@ -325,7 +405,8 @@ impl Switch {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cut {
     pub chosen: Option<SegmentId>,
-    pub unchosen: Option<SegmentId>,
+    /// The first segments of the branches not taken (one or two).
+    pub unchosen: Vec<SegmentId>,
     /// Discarded segments (dropped entirely).
     pub removed: Vec<SegmentId>,
     /// Segments whose samples were shortened to end the stub.
@@ -535,61 +616,67 @@ impl Track {
         out
     }
 
-    /// Resolve a switch (SPEC §5.4): the unchosen branch is cut to a stub `stub_len` past the
-    /// frog that ends in a `DeadEnd`; everything beyond it (and every descendant) is dropped.
-    /// Switches inside the discarded subtree are dropped too.
-    pub fn resolve(&mut self, switch: NodeId, side: Side, stub_len: f64) -> Cut {
+    /// Resolve a switch (SPEC §5.4): every branch not taken is cut to a stub `stub_len` past
+    /// the frog that ends in a `DeadEnd`; everything beyond it (and every descendant) is
+    /// dropped. Switches inside a discarded subtree are dropped too; a nested switch inside the
+    /// stub ends the stub at its frog.
+    pub fn resolve(&mut self, switch: NodeId, route: Route, stub_len: f64) -> Cut {
         let Some(pos) = self.switches.iter().position(|s| s.id == switch) else {
             return Cut::default();
         };
         let sw = self.switches.remove(pos);
-        let chosen = sw.branch(side);
-        let unchosen = sw.branch(side.other());
-        let desc = self.descendants_of(unchosen);
-        // A nested switch inside the stub (its frog less than `stub_len` past ours) would leave
-        // two cut-off forks in the dark: the stub ends at that frog instead.
-        let nested_frog = desc
-            .iter()
-            .filter(|id| **id != unchosen)
-            .filter_map(|id| self.segment_by_id(*id))
-            .filter(|seg| seg.branch.is_some())
-            .map(|seg| seg.s_start())
-            .fold(f64::INFINITY, f64::min);
-        let stub_end = (sw.frog_s + stub_len).min(nested_frog);
+        let Some(chosen) = sw.branch(route) else {
+            return Cut::default();
+        };
         let mut cut = Cut {
             chosen: Some(chosen),
-            unchosen: Some(unchosen),
             ..Cut::default()
         };
-        for id in &desc {
-            let Some(seg) = self.segment_by_id_mut(*id) else {
+        for (r, root) in sw.routes() {
+            if r == route {
                 continue;
-            };
-            if seg.s_start() >= stub_end - 1e-9 {
-                cut.removed.push(*id);
-            } else {
-                seg.stub = true;
-                if seg.s_end() > stub_end + 1e-9 {
-                    seg.truncate_at(stub_end);
-                    seg.end_node.kind = NodeKind::DeadEnd;
-                    cut.truncated.push(*id);
-                } else if (seg.s_end() - stub_end).abs() <= 1e-9 {
-                    seg.end_node.kind = NodeKind::DeadEnd;
+            }
+            cut.unchosen.push(root);
+            let desc = self.descendants_of(root);
+            let nested_frog = desc
+                .iter()
+                .filter(|id| **id != root)
+                .filter_map(|id| self.segment_by_id(*id))
+                .filter(|seg| seg.branch.is_some())
+                .map(|seg| seg.s_start())
+                .fold(f64::INFINITY, f64::min);
+            let stub_end = (sw.frog_s + stub_len).min(nested_frog);
+            for id in &desc {
+                let Some(seg) = self.segment_by_id_mut(*id) else {
+                    continue;
+                };
+                if seg.s_start() >= stub_end - 1e-9 {
+                    cut.removed.push(*id);
+                } else {
+                    seg.stub = true;
+                    if seg.s_end() > stub_end + 1e-9 {
+                        seg.truncate_at(stub_end);
+                        seg.end_node.kind = NodeKind::DeadEnd;
+                        cut.truncated.push(*id);
+                    } else if (seg.s_end() - stub_end).abs() <= 1e-9 {
+                        seg.end_node.kind = NodeKind::DeadEnd;
+                    }
                 }
             }
-        }
-        self.segments.retain(|s| !cut.removed.contains(&s.id));
-        self.switches.retain(|s| !desc.contains(&s.trunk));
-        // The last kept stub segment closes the tunnel even when nothing had to be truncated.
-        if let Some(last) = desc
-            .iter()
-            .filter(|id| !cut.removed.contains(id))
-            .filter_map(|id| self.segment_by_id(*id))
-            .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
-            .map(|s| s.id)
-        {
-            if let Some(seg) = self.segment_by_id_mut(last) {
-                seg.end_node.kind = NodeKind::DeadEnd;
+            self.segments.retain(|s| !cut.removed.contains(&s.id));
+            self.switches.retain(|s| !desc.contains(&s.trunk));
+            // The last kept stub segment closes the tunnel even when nothing had to be
+            // truncated.
+            if let Some(last) = desc
+                .iter()
+                .filter(|id| !cut.removed.contains(id))
+                .filter_map(|id| self.segment_by_id(*id))
+                .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
+                .map(|s| s.id)
+            {
+                if let Some(seg) = self.segment_by_id_mut(last) {
+                    seg.end_node.kind = NodeKind::DeadEnd;
+                }
             }
         }
         cut
@@ -730,42 +817,53 @@ mod tests {
             radius: 120.0,
             angle: 0.35,
         };
-        let br = |side, sibling| {
+        let br = |route, sibling| {
             Some(Branch {
                 switch: NodeId(0),
-                side,
-                sibling: SegmentId(sibling),
+                route,
+                siblings: [Some(SegmentId(sibling)), None],
                 kind: BranchKind::Safe,
-                default: side == Side::Left,
+                default: route == Route::Left,
             })
         };
-        let el = make(10, 0, fork(1.0), end, br(Side::Left, 20));
-        let er = make(20, 0, fork(-1.0), end, br(Side::Right, 10));
+        let el = make(10, 0, fork(1.0), end, br(Route::Left, 20));
+        let er = make(20, 0, fork(-1.0), end, br(Route::Right, 10));
         make(11, 10, Piece::Straight { len: 100.0 }, el, None);
         make(21, 20, Piece::Straight { len: 100.0 }, er, None);
         track.add_switch(Switch {
             id: NodeId(0),
             frog_s: 50.0,
             trunk: SegmentId(0),
-            left: SegmentId(10),
-            right: SegmentId(20),
+            branches: [Some(SegmentId(10)), None, Some(SegmentId(20))],
             kind: SwitchKind::Wye,
-            default_side: Side::Left,
+            default_route: Route::Left,
         });
         let sw = *track.next_switch().unwrap();
-        assert_eq!(sw.choose(0.0, 0.25), (Side::Left, false));
-        assert_eq!(sw.choose(0.5, 0.25), (Side::Right, true));
-        assert_eq!(sw.choose(-0.5, 0.25), (Side::Left, false));
+        assert_eq!(sw.choose(0.0, 0.25), (Route::Left, false));
+        assert_eq!(sw.choose(0.5, 0.25), (Route::Right, true));
+        assert_eq!(sw.choose(-0.5, 0.25), (Route::Left, false));
+        // A turnout only diverges toward its diverging side; a three-way answers both leans.
         let turnout = Switch {
             kind: SwitchKind::Turnout {
                 diverging: Side::Right,
             },
-            default_side: Side::Left,
+            branches: [None, Some(SegmentId(10)), Some(SegmentId(20))],
+            default_route: Route::Straight,
             ..sw
         };
-        assert_eq!(turnout.choose(0.0, 0.25), (Side::Left, false));
-        assert_eq!(turnout.choose(-0.9, 0.25), (Side::Left, false));
-        assert_eq!(turnout.choose(0.3, 0.25), (Side::Right, true));
+        assert_eq!(turnout.choose(0.0, 0.25), (Route::Straight, false));
+        assert_eq!(turnout.choose(-0.9, 0.25), (Route::Straight, false));
+        assert_eq!(turnout.choose(0.3, 0.25), (Route::Right, true));
+        let three = Switch {
+            kind: SwitchKind::ThreeWay,
+            branches: [Some(SegmentId(10)), Some(SegmentId(30)), Some(SegmentId(20))],
+            default_route: Route::Straight,
+            ..sw
+        };
+        assert_eq!(three.choose(0.0, 0.25), (Route::Straight, false));
+        assert_eq!(three.choose(-0.9, 0.25), (Route::Left, true));
+        assert_eq!(three.choose(0.3, 0.25), (Route::Right, true));
+        assert_eq!(three.routes().count(), 3);
         // Before the choice: the trunk is unique, past the frog the two branches are averaged.
         assert_eq!(track.segment_at(50.0).unwrap().id, SegmentId(0));
         assert!(track.segment_at(60.0).is_none());
@@ -775,8 +873,9 @@ mod tests {
         let fork_len = track.segment_by_id(SegmentId(10)).unwrap().len();
         assert!(fork_len > 40.0 && fork_len < 60.0);
 
-        let cut = track.resolve(NodeId(0), Side::Right, 60.0);
+        let cut = track.resolve(NodeId(0), Route::Right, 60.0);
         assert_eq!(cut.chosen, Some(SegmentId(20)));
+        assert_eq!(cut.unchosen, vec![SegmentId(10)]);
         assert_eq!(cut.truncated, vec![SegmentId(11)]);
         assert!(cut.removed.is_empty());
         assert!(track.next_switch().is_none());

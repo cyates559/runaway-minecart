@@ -128,37 +128,38 @@ fn update_hud(
             seg.s_start() - st.s
         ),
         Ahead::Fork(sw) => {
-            let kind = |id| {
-                track
-                    .track
-                    .segment_by_id(id)
-                    .and_then(|seg| seg.branch)
-                    .map_or("?".to_string(), |b| {
-                        let rho = track.track.segment_by_id(id).map_or(0.0, |s| s.info.rho);
-                        format!(
-                            "{} rho {rho:.1}{}",
-                            b.kind.name(),
-                            if b.default { " [default]" } else { "" }
-                        )
-                    })
-            };
+            let routes: Vec<String> = sw
+                .routes()
+                .map(|(route, id)| {
+                    let seg = track.track.segment_by_id(id);
+                    let kind = seg
+                        .and_then(|seg| seg.branch)
+                        .map_or("?", |b| b.kind.name());
+                    let rho = seg.map_or(0.0, |s| s.info.rho);
+                    let default = seg.and_then(|s| s.branch).is_some_and(|b| b.default);
+                    format!(
+                        "{} {kind} rho {rho:.1}{}",
+                        route.name(),
+                        if default { " [default]" } else { "" }
+                    )
+                })
+                .collect();
             let lean = minecart_sim::choice_signal(st, rep, p);
             let dz = track.planner.params.switch_deadzone;
-            let (side, by_lean) = sw.choose(lean, dz);
-            let choosing = match (side, by_lean) {
-                (minecart_gen::track::Side::Left, true) => "<<< choosing LEFT by lean".to_string(),
-                (minecart_gen::track::Side::Right, true) => "choosing RIGHT by lean >>>".to_string(),
-                (s, false) => format!("default route: {} (lean past balance {lean:+.2})", s.name().to_uppercase()),
-            };
-            let shape = match sw.kind {
-                minecart_gen::track::SwitchKind::Wye => "wye",
-                minecart_gen::track::SwitchKind::Turnout { .. } => "turnout",
+            let (route, by_lean) = sw.choose(lean, dz);
+            let choosing = if by_lean {
+                format!("choosing {} by lean", route.name().to_uppercase())
+            } else {
+                format!(
+                    "default route: {} (lean past balance {lean:+.2})",
+                    route.name().to_uppercase()
+                )
             };
             format!(
-                "{shape} SWITCH in {:.0} m:  <<< {}  |  {} >>>   {choosing} (locks at the frog)",
+                "{} SWITCH in {:.0} m:  {}   {choosing} (locks at the frog)",
+                sw.kind.name(),
                 sw.frog_s - st.s,
-                kind(sw.left),
-                kind(sw.right)
+                routes.join("  |  ")
             )
         }
         Ahead::End => String::new(),

@@ -171,9 +171,9 @@ The planner runs ahead of the cart to a **horizon** `H = max(250 m, 8 s · v_hi)
 ### 5.4 Switches and branches
 
 - At a switch, the two branches start tangent to each other and separate laterally (one goes left, the other right). The **frog** is the point where the two rail pairs part; the choice is evaluated there. Over the next `switch_sep_len` (≈ 30 m) each branch yaws away from the other so that they are at least `clearance` apart by the end of it (≈ 3 m of lateral offset each, a gentle curve), and they keep diverging until the clearance check resumes at `clearance_path_skip` (5.3). **Neither branch is marked as the default.**
-- **Switch shapes (user, 2026-12-12: "as much variety as possible"):** a **wye** (both branches curve away from the trunk's heading) or a **turnout** (the main line runs straight through the frog and one branch diverges). Every switch has a **default route**, readable from the track: a turnout's straight, a wye's drawn side. The default route's rails and wall lamps run through the frog unbroken; the other branch's rails peel off where there is room and its fork piece has no lamps.
+- **Switch shapes (user, 2026-12-12: "as much variety as possible"):** every switch offers a subset of the routes {left, straight, right}: a **wye** (left and right curve away from the trunk's heading), a **turnout** (straight through plus one diverging branch) or a **three-way** (straight plus a branch each side; only where no other switch is open ahead, so at most 6 live leaves). Every switch has a **default route**, readable from the track: the straight when there is one, a wye's drawn side. The default route's rails and wall lamps run through the frog unbroken; the other branch's rails peel off where there is room and its fork piece has no lamps.
 - **Choice rule (rebuilt 2026-12-12):** the lean signal is the lean **past the balance point**, `L = x_eff / y_max` on four wheels (where the effective-gravity line meets the rail plane: on a straight the weight shift itself, in a curve zero for a lean that exactly balances the curve) and the pivot side (±1) on two wheels (`minecart_sim::choice_signal`).
-  - If `|L| > deadzone` toward a branch, the cart takes that branch (a turnout only diverges toward its diverging side).
+  - If `|L| > deadzone` toward a route the switch offers, the cart takes it (a turnout only diverges toward its diverging side; a three-way answers both leans).
   - Otherwise it takes the default route. *(The earlier seeded coin flip is gone: the user wants the default readable, not a gamble.)*
   - The same signal drives the **sparks** from the wheel flanges (§9), so sparks flying means the lean counts.
 - **Branch kinds** are chosen by the planner, weighted by difficulty:
@@ -486,7 +486,7 @@ Everything is per unit mass (`m = 1`).
 | Fog visibility threshold `fog_vis_min` | 0.5 transmittance |
 | Clearance | 6 m in the voxel world; **8 m while the greybox tube (3.5 m radius) stands in for it** (R3), so tubes never interpenetrate |
 | Stub length `stub_len` | 120 m (was 60; R5 play-test: the sight line down the fork's curve is ≈ 80 m, so the wall must sit beyond it) |
-| Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m |
+| Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m (a three-way only opens when nothing else is open: ≤ 6 live leaves) |
 | Switch chance per extension `switch_chance` / first switch `first_switch_s` (R5) | 0.3 / 220 m |
 | Fork piece `fork_radius` / `fork_len` (R5) | 120 m / 60 m |
 | Switch separation `switch_sep_len` (R5: the sibling clearance exemption; = `fork_len`) | 60 m |

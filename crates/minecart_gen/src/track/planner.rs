@@ -29,8 +29,8 @@ use glam::DVec3;
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
-    Band, Branch, BranchKind, Cut, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Side,
-    Switch, SwitchKind, Track,
+    Band, Branch, BranchKind, Cut, Node, NodeId, NodeKind, Route, Segment, SegmentId,
+    SegmentInfo, Side, Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
@@ -357,7 +357,7 @@ struct Leaf {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolution {
     pub switch: NodeId,
-    pub side: Side,
+    pub route: Route,
     /// The lean did not pick a branch, so the switch's default route was taken.
     pub by_default: bool,
     pub cut: Cut,
@@ -396,10 +396,8 @@ const PURPOSE_SWITCH: u64 = fnv1a("switch");
 const PURPOSE_KIND: u64 = fnv1a("branch kind");
 const PURPOSE_SHAPE: u64 = fnv1a("switch shape");
 const PURPOSE_RESERVE: u64 = fnv1a("reserve");
-/// Child indices of a segment: 0 = the next piece on the chain, 1 / 2 = the left / right fork.
+/// Child index of the next piece on a chain; a fork's is `Route::child_index` (1 / 2 / 3).
 const CHILD_NEXT: u64 = 0;
-const CHILD_LEFT: u64 = 1;
-const CHILD_RIGHT: u64 = 2;
 
 impl Planner {
     pub fn new(seed: u64, params: PlanParams) -> Self {
@@ -644,7 +642,7 @@ impl Planner {
     /// The choice rule of SPEC §5.4 for the switch `switch`: `lean` is the lean past balance
     /// (`minecart_sim::choice_signal`). Returns the side and whether the lean decided it (else
     /// the switch's default route).
-    pub fn choose(&self, track: &Track, switch: NodeId, lean: f64) -> Option<(Side, bool)> {
+    pub fn choose(&self, track: &Track, switch: NodeId, lean: f64) -> Option<(Route, bool)> {
         track
             .switch(switch)
             .map(|sw| sw.choose(lean, self.params.switch_deadzone))
@@ -654,37 +652,38 @@ impl Planner {
     /// unchosen branch to its stub and drop the rest from the graph, the hash and the leaves,
     /// then run the planner for the newly entered branch.
     pub fn resolve(&mut self, track: &mut Track, switch: NodeId, lean: f64) -> Resolution {
-        let Some((side, by_lean)) = self.choose(track, switch, lean) else {
+        let Some((route, by_lean)) = self.choose(track, switch, lean) else {
             return Resolution {
                 switch,
-                side: Side::Left,
+                route: Route::Straight,
                 by_default: true,
                 cut: Cut::default(),
                 added: Vec::new(),
             };
         };
-        self.resolve_side(track, switch, side, !by_lean)
+        self.resolve_route(track, switch, route, !by_lean)
     }
 
-    /// [`Self::resolve`] with the side already decided (replaying a recorded choice sequence).
-    pub fn resolve_side(
+    /// [`Self::resolve`] with the route already decided (replaying a recorded choice sequence).
+    pub fn resolve_route(
         &mut self,
         track: &mut Track,
         switch: NodeId,
-        side: Side,
+        route: Route,
         by_default: bool,
     ) -> Resolution {
-        let cut = track.resolve(switch, side, self.params.stub_len);
+        let cut = track.resolve(switch, route, self.params.stub_len);
         let mut res = Resolution {
             switch,
-            side,
+            route,
             by_default,
             cut: cut.clone(),
             added: Vec::new(),
         };
-        let (Some(chosen), Some(unchosen)) = (cut.chosen, cut.unchosen) else {
+        let Some(chosen) = cut.chosen else {
             return res;
         };
+        let unchosen = cut.unchosen.clone();
         self.stats.choices += 1;
         if by_default {
             self.stats.defaults += 1;
@@ -703,13 +702,13 @@ impl Planner {
             if self.leaves[idx]
                 .lineage
                 .iter()
-                .any(|(id, _)| *id == unchosen)
+                .any(|(id, _)| unchosen.contains(id))
             {
                 self.unreserve(idx);
             }
         }
         self.leaves
-            .retain(|l| !l.lineage.iter().any(|(id, _)| *id == unchosen));
+            .retain(|l| !l.lineage.iter().any(|(id, _)| unchosen.contains(id)));
         for leaf in &mut self.leaves {
             if leaf.lineage.iter().any(|(id, _)| *id == chosen) {
                 leaf.open = leaf.open.saturating_sub(1);
@@ -891,124 +890,142 @@ impl Planner {
         self.commit(idx, id, piece, ev, true, None)
     }
 
-    /// Try to fork leaf `idx` into two branches (SPEC §5.4). Both fork pieces must pass every
-    /// check against the existing track and against each other (beyond the sibling exemption).
-    /// On success the leaf is replaced by two and both segments are pushed to the track.
+    /// Try to fork leaf `idx` (SPEC §5.4): a wye, a turnout or (when no other switch is open on
+    /// this path) a three-way. Every fork piece must pass every check against the existing
+    /// track and against its siblings beyond the sibling exemption. On success the leaf is
+    /// replaced by one per route and the segments are pushed to the track.
     fn try_switch(&mut self, idx: usize, track: &mut Track) -> Option<Vec<SegmentId>> {
         let p = self.params;
         let trunk_id = self.leaves[idx].id;
         let frog_s = self.leaves[idx].cursor.s;
         let ctx = self.ctx(&self.leaves[idx]);
-        // The shape: a symmetric wye or a turnout with one diverging side; and the default
-        // route (straight for a turnout, drawn for a wye).
+        // The shape and the default route (straight when there is one, drawn for a wye).
         let mut srng = Rng::new(self.seed, trunk_id, PURPOSE_SHAPE);
         let pick_side = |r: &mut Rng| if r.chance(0.5) { Side::Left } else { Side::Right };
-        let shape = if srng.chance(0.5) {
-            SwitchKind::Wye
-        } else {
-            SwitchKind::Turnout {
+        let three_way_ok = self.leaves[idx].open == 0;
+        let shape = match srng.below(3) {
+            0 => SwitchKind::Wye,
+            1 => SwitchKind::Turnout {
                 diverging: pick_side(&mut srng),
-            }
+            },
+            _ if three_way_ok => SwitchKind::ThreeWay,
+            _ => SwitchKind::Turnout {
+                diverging: pick_side(&mut srng),
+            },
         };
-        let default_side = match shape {
-            SwitchKind::Wye => pick_side(&mut srng),
-            SwitchKind::Turnout { diverging } => diverging.other(),
+        let default_route = match shape {
+            SwitchKind::Wye => Route::of(pick_side(&mut srng)),
+            _ => Route::Straight,
         };
-        let piece_for = |side: Side| match shape {
-            SwitchKind::Turnout { diverging } if side != diverging => {
-                Piece::Straight { len: p.fork_len }
-            }
-            _ => p.fork_piece(side),
+        let routes = shape.routes();
+        let piece_for = |route: Route| match route {
+            Route::Straight => Piece::Straight { len: p.fork_len },
+            Route::Left => p.fork_piece(Side::Left),
+            Route::Right => p.fork_piece(Side::Right),
         };
-        let piece_l = piece_for(Side::Left);
-        let piece_r = piece_for(Side::Right);
-        let ev_l = self.evaluate(&self.leaves[idx], &piece_l, &ctx).ok()?;
-        let ev_r = self.evaluate(&self.leaves[idx], &piece_r, &ctx).ok()?;
+        let mut evals = Vec::with_capacity(routes.len());
+        for route in &routes {
+            let piece = piece_for(*route);
+            let ev = self.evaluate(&self.leaves[idx], &piece, &ctx).ok()?;
+            evals.push((piece, ev));
+        }
         // Sibling check: exempt while both are within switch_sep_len of the frog.
-        for a in ev_l.samples.iter().step_by(HASH_STRIDE) {
-            for b in ev_r.samples.iter().step_by(HASH_STRIDE) {
-                let exempt = a.s < frog_s + p.switch_sep_len && b.s < frog_s + p.switch_sep_len;
-                if !exempt && a.frame.pos.distance(b.frame.pos) < p.clearance {
-                    return None;
+        for i in 0..evals.len() {
+            for j in i + 1..evals.len() {
+                for a in evals[i].1.samples.iter().step_by(HASH_STRIDE) {
+                    for b in evals[j].1.samples.iter().step_by(HASH_STRIDE) {
+                        let exempt =
+                            a.s < frog_s + p.switch_sep_len && b.s < frog_s + p.switch_sep_len;
+                        if !exempt && a.frame.pos.distance(b.frame.pos) < p.clearance {
+                            return None;
+                        }
+                    }
                 }
             }
         }
-        // Branch kinds (at most one Trap), richness and how long the kind lasts.
+        // Branch kinds (at most one Trap), richness and how long each kind lasts.
         let mut rng = Rng::new(self.seed, trunk_id, PURPOSE_KIND);
-        let kind_l = draw_kind(&mut rng, ctx.d, true);
-        let kind_r = draw_kind(&mut rng, ctx.d, kind_l != BranchKind::Trap);
-        let rho_l = rho_for(&mut rng, kind_l);
-        let rho_r = rho_for(&mut rng, kind_r);
-        let len_l = rng.range(p.branch_len_min, p.branch_len_max);
-        let len_r = rng.range(p.branch_len_min, p.branch_len_max);
+        let mut kinds = Vec::with_capacity(routes.len());
+        let mut trap_taken = false;
+        for _ in &routes {
+            let kind = draw_kind(&mut rng, ctx.d, !trap_taken);
+            trap_taken |= kind == BranchKind::Trap;
+            let rho = rho_for(&mut rng, kind);
+            let len = rng.range(p.branch_len_min, p.branch_len_max);
+            kinds.push((kind, rho, len));
+        }
         let switch_node = NodeId(child_id(trunk_id, PURPOSE_NODE));
-        let id_l = SegmentId(child_id(trunk_id, CHILD_LEFT));
-        let id_r = SegmentId(child_id(trunk_id, CHILD_RIGHT));
+        let ids: Vec<SegmentId> = routes
+            .iter()
+            .map(|r| SegmentId(child_id(trunk_id, r.child_index())))
+            .collect();
         if let Some(trunk) = track.segment_by_id_mut(SegmentId(trunk_id)) {
             trunk.end_node.kind = NodeKind::Switch;
         }
-        // Split the leaf.
+        // Split the leaf. A turnout's straight bends away from its diverging branch for
+        // AWAY_LEN; a three-way's straight is free (its probes keep it clear).
         let base = self.leaves[idx].clone();
-        // A turnout's straight branch bends away from the diverging one for AWAY_LEN too.
-        let away_sign = |side: Side| match shape {
-            SwitchKind::Turnout { diverging } if side != diverging => -diverging.sign(),
-            _ => side.sign(),
+        let away_sign = |route: Route| match (shape, route) {
+            (SwitchKind::Turnout { diverging }, Route::Straight) => -diverging.sign(),
+            (_, r) => r.sign(),
         };
-        let make_leaf = |id: SegmentId, side: Side, kind: BranchKind, rho: f64, len: f64| {
+        let make_leaf = |id: SegmentId, route: Route, kind: BranchKind, rho: f64, len: f64| {
             let mut lineage = (*base.lineage).clone();
             lineage.push((id, frog_s));
             Leaf {
                 lineage: Arc::new(lineage),
                 open: base.open + 1,
                 last_frog_s: frog_s,
-                side_sign: away_sign(side),
+                side_sign: away_sign(route),
                 kind,
                 rho,
                 kind_until: frog_s + len,
                 ..base.clone()
             }
         };
-        self.leaves[idx] = make_leaf(id_l, Side::Left, kind_l, rho_l, len_l);
-        let right_idx = self.leaves.len();
-        self.leaves.push(make_leaf(id_r, Side::Right, kind_r, rho_r, len_r));
-        let branch = |side: Side, sibling: SegmentId, kind: BranchKind| Branch {
-            switch: switch_node,
-            side,
-            sibling,
-            kind,
-            default: side == default_side,
-        };
-        let seg_l = self.commit(
-            idx,
-            id_l.0,
-            piece_l,
-            ev_l,
-            false,
-            Some(branch(Side::Left, id_r, kind_l)),
-        );
-        let seg_r = self.commit(
-            right_idx,
-            id_r.0,
-            piece_r,
-            ev_r,
-            false,
-            Some(branch(Side::Right, id_l, kind_r)),
-        );
-        track.push(seg_l);
-        track.push(seg_r);
+        let mut leaf_idx = Vec::with_capacity(routes.len());
+        for (k, route) in routes.iter().enumerate() {
+            let (kind, rho, len) = kinds[k];
+            let leaf = make_leaf(ids[k], *route, kind, rho, len);
+            if k == 0 {
+                self.leaves[idx] = leaf;
+                leaf_idx.push(idx);
+            } else {
+                leaf_idx.push(self.leaves.len());
+                self.leaves.push(leaf);
+            }
+        }
+        let mut branches = [None; 3];
+        for (k, (piece, ev)) in evals.into_iter().enumerate() {
+            let route = routes[k];
+            let mut siblings = [None; 2];
+            for (n, other) in ids.iter().enumerate().filter(|(n, _)| *n != k).map(|(_, id)| id).enumerate() {
+                siblings[n] = Some(*other);
+            }
+            let branch = Branch {
+                switch: switch_node,
+                route,
+                siblings,
+                kind: kinds[k].0,
+                default: route == default_route,
+            };
+            let seg = self.commit(leaf_idx[k], ids[k].0, piece, ev, false, Some(branch));
+            track.push(seg);
+            branches[Route::ALL.iter().position(|r| *r == route).unwrap()] = Some(ids[k]);
+        }
         track.add_switch(Switch {
             id: switch_node,
             frog_s,
             trunk: SegmentId(trunk_id),
-            left: id_l,
-            right: id_r,
+            branches,
             kind: shape,
-            default_side,
+            default_route,
         });
-        self.reserve(idx);
-        self.reserve(right_idx);
+        for i in &leaf_idx {
+            self.reserve(*i);
+        }
         self.stats.switches += 1;
-        Some(vec![id_l, id_r])
+        Some(ids)
     }
 
     /// Commit an evaluated piece as the next segment of leaf `idx` with the given id.
@@ -1626,10 +1643,11 @@ mod tests {
             assert!(s < 2000.0, "no switch planned");
         };
         assert!(sw.frog_s >= p.first_switch_s);
-        let left = track.segment_by_id(sw.left).unwrap().clone();
-        let right = track.segment_by_id(sw.right).unwrap().clone();
-        assert!(left.piece.is_fork() && right.piece.is_fork());
-        assert_eq!(left.branch.unwrap().sibling, right.id);
+        let routes: Vec<(Route, SegmentId)> = sw.routes().collect();
+        assert!(routes.len() >= 2);
+        let left = track.segment_by_id(routes[0].1).unwrap().clone();
+        let right = track.segment_by_id(routes[routes.len() - 1].1).unwrap().clone();
+        assert!(left.branch.unwrap().siblings().any(|id| id == right.id));
         assert_eq!(left.start_node.kind, NodeKind::Switch);
         assert_eq!(
             track.segment_by_id(sw.trunk).unwrap().end_node.kind,
@@ -1650,20 +1668,23 @@ mod tests {
         assert!(apart(30.0) > 2.5 && apart(30.0) < 8.0, "{}", apart(30.0));
         assert!(apart(p.switch_sep_len) >= p.clearance, "{}", apart(p.switch_sep_len));
         assert!(apart(p.switch_sep_len) > apart(40.0), "still diverging");
-        // One branch is the default; a turnout's default is its straight branch.
-        let defaults = [left.branch.unwrap().default, right.branch.unwrap().default];
-        assert_eq!(defaults.iter().filter(|d| **d).count(), 1);
-        if let SwitchKind::Turnout { diverging } = sw.kind {
-            let straight = track.segment_by_id(sw.branch(diverging.other())).unwrap();
-            assert!(matches!(straight.piece, Piece::Straight { .. }));
-            assert!(straight.branch.unwrap().default);
-            assert_eq!(sw.default_side, diverging.other());
+        // Exactly one route is the default; a straight route is always the default.
+        let defaults = routes
+            .iter()
+            .filter(|(_, id)| track.segment_by_id(*id).unwrap().branch.unwrap().default)
+            .count();
+        assert_eq!(defaults, 1);
+        if let Some(straight) = sw.branch(Route::Straight) {
+            let seg = track.segment_by_id(straight).unwrap();
+            assert!(matches!(seg.piece, Piece::Straight { .. }));
+            assert!(seg.branch.unwrap().default);
+            assert_eq!(sw.default_route, Route::Straight);
         }
-        // Entering the trunk plans both branches to the horizon past the trunk's end.
+        // Entering the trunk plans every branch to the horizon past the trunk's end.
         planner.maintain(&mut track, sw.frog_s - 0.5);
         let trunk = track.segment_by_id(sw.trunk).unwrap();
         let goal = trunk.s_end() + p.horizon(trunk.info.band_end.hi);
-        for root in [sw.left, sw.right] {
+        for (_, root) in sw.routes() {
             let desc = track.descendants_of(root);
             let far = desc
                 .iter()
@@ -1671,28 +1692,33 @@ mod tests {
                 .fold(0.0, f64::max);
             assert!(far >= goal - 1e-6, "branch planned to {far} < {goal}");
         }
-        // Branch cap: never more than max_open_switches unresolved on one path.
-        assert!(planner.open_leaves() <= 4);
-        assert!(track.switches().len() <= 3);
+        // Branch cap: a three-way only opens when nothing else is open, so ≤ 6 live leaves.
+        assert!(planner.open_leaves() <= 6);
+        assert!(track.switches().len() <= 4);
         // Past the frog the track is ambiguous: eval averages, segment_at is None.
         assert!(track.segment_at(sw.frog_s + 10.0).is_none());
         let mid = track.eval(sw.frog_s + 10.0).unwrap();
-        let l10 = left.eval(sw.frog_s + 10.0).pos;
-        let r10 = right.eval(sw.frog_s + 10.0).pos;
-        assert!(mid.pos.abs_diff_eq((l10 + r10) / 2.0, 1e-6));
+        let mean = routes
+            .iter()
+            .map(|(_, id)| track.segment_by_id(*id).unwrap().eval(sw.frog_s + 10.0).pos)
+            .sum::<DVec3>()
+            / routes.len() as f64;
+        assert!(mid.pos.abs_diff_eq(mean, 1e-6));
 
-        // Resolve by leaning right (a turnout whose straight is the right side takes it by
-        // default; either way the right branch is chosen).
+        // Resolve by leaning right: the right route when the switch has one, else the default.
         let samples_before = planner.clearance_samples();
+        let (want, by_lean) = sw.choose(0.8, p.switch_deadzone);
         let res = planner.resolve(&mut track, sw.id, 0.8);
-        assert_eq!(res.side, Side::Right);
-        assert_eq!(res.by_default, sw.default_side == Side::Right);
-        assert_eq!(res.cut.chosen, Some(sw.right));
+        assert_eq!(res.route, want);
+        assert_eq!(res.by_default, !by_lean);
+        assert_eq!(res.cut.chosen, sw.branch(want));
+        assert_eq!(res.cut.unchosen.len(), routes.len() - 1);
         assert!(track.next_switch().is_none_or(|n| n.frog_s > sw.frog_s));
         assert!(planner.clearance_samples() < samples_before, "discarded samples left the hash");
-        // The stub: everything of the left side ends stub_len past the frog in a DeadEnd.
+        // The stubs: every unchosen branch ends stub_len past the frog in a DeadEnd.
+        let stub_root = res.cut.unchosen[0];
         let stub: Vec<&Segment> = track
-            .descendants_of(sw.left)
+            .descendants_of(stub_root)
             .iter()
             .map(|id| track.segment_by_id(*id).unwrap())
             .collect();
@@ -1705,34 +1731,35 @@ mod tests {
             .unwrap();
         assert_eq!(last.end_node.kind, NodeKind::DeadEnd);
         // The chosen branch is the unique path now and is planned to its horizon.
-        assert_eq!(track.segment_at(sw.frog_s + 10.0).unwrap().id, sw.right);
-        let chosen = track.segment_by_id(sw.right).unwrap();
+        let chosen_id = sw.branch(want).unwrap();
+        assert_eq!(track.segment_at(sw.frog_s + 10.0).unwrap().id, chosen_id);
+        let chosen = track.segment_by_id(chosen_id).unwrap();
         let goal = chosen.s_end() + p.horizon(chosen.info.band_end.hi);
         assert!(track.s_end().unwrap() >= goal - 1e-6);
-        assert!(planner.open_leaves() <= 4);
+        assert!(planner.open_leaves() <= 6);
         assert_eq!(planner.stats.choices, 1);
-        // Stub and path are different paths; the exemption covers only the first 40 m.
+        // Stub and path are different paths; the exemption covers only switch_sep_len.
         let stub_id = stub[0].id;
         assert_eq!(
-            planner.path_relation(stub_id, sw.right),
+            planner.path_relation(stub_id, chosen_id),
             Some(PathRelation::Diverged { frog_s: sw.frog_s })
         );
-        assert!(planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 30.0));
-        assert!(!planner.clearance_exempt(stub_id, sw.frog_s + 20.0, sw.right, sw.frog_s + 70.0));
+        assert!(planner.clearance_exempt(stub_id, sw.frog_s + 20.0, chosen_id, sw.frog_s + 30.0));
+        assert!(!planner.clearance_exempt(stub_id, sw.frog_s + 20.0, chosen_id, sw.frog_s + 70.0));
         assert_eq!(
-            planner.path_relation(sw.trunk, sw.right),
+            planner.path_relation(sw.trunk, chosen_id),
             Some(PathRelation::SamePath)
         );
     }
 
-    /// No lean past the deadzone takes the switch's default route; both shapes and both
-    /// default sides occur across seeds.
+    /// No lean past the deadzone takes the switch's default route; all three shapes and both
+    /// wye default sides occur across seeds.
     #[test]
     fn no_lean_takes_the_default_route() {
         let p = switchy();
         let mut shapes = std::collections::HashSet::new();
         let mut defaults = std::collections::HashSet::new();
-        for seed in 1..=12u64 {
+        for seed in 1..=24u64 {
             let mut planner = Planner::new(seed, p);
             let mut track = Track::new();
             let mut s = p.start_s;
@@ -1744,18 +1771,26 @@ mod tests {
                 s = track.segment_at(s).unwrap().s_end() + 1e-6;
             };
             shapes.insert(std::mem::discriminant(&sw.kind));
-            defaults.insert(sw.default_side);
+            if sw.kind == SwitchKind::Wye {
+                defaults.insert(sw.default_route);
+            }
+            if sw.kind == SwitchKind::ThreeWay {
+                assert_eq!(sw.routes().count(), 3);
+                assert_eq!(sw.choose(-0.5, p.switch_deadzone), (Route::Left, true));
+                assert_eq!(sw.choose(0.5, p.switch_deadzone), (Route::Right, true));
+            }
             assert_eq!(
                 planner.choose(&track, sw.id, 0.1),
-                Some((sw.default_side, false))
+                Some((sw.default_route, false))
             );
             let res = planner.resolve(&mut track, sw.id, -0.05);
-            assert_eq!(res.side, sw.default_side);
+            assert_eq!(res.route, sw.default_route);
             assert!(res.by_default);
             assert_eq!(planner.stats.defaults, 1);
+            assert_eq!(res.cut.unchosen.len(), sw.kind.routes().len() - 1);
         }
-        assert_eq!(shapes.len(), 2, "both switch shapes");
-        assert_eq!(defaults.len(), 2, "both default sides");
+        assert_eq!(shapes.len(), 3, "all three switch shapes");
+        assert_eq!(defaults.len(), 2, "both wye default sides");
     }
 
     /// SPEC §14 / R5: the plan is a pure function of (seed, choice sequence). The same choices
@@ -1769,11 +1804,12 @@ mod tests {
             let mut track = Track::new();
             let mut k = 0;
             let mut taken = Vec::new();
-            planner.plan_to_with(&mut track, 2500.0, |_| {
+            planner.plan_to_with(&mut track, 2500.0, |sw| {
                 let side = choices.get(k).copied().unwrap_or(Side::Left);
                 k += 1;
-                taken.push(side);
-                -side.sign() // lean right for Right (positive y = right)
+                let lean = -side.sign(); // lean right for Right (positive = right)
+                taken.push(sw.choose(lean, p.switch_deadzone).0);
+                lean
             });
             let segs: Vec<(SegmentId, u64, bool)> = track
                 .segments()
@@ -1787,7 +1823,7 @@ mod tests {
         assert_eq!(taken_a, taken_b);
         assert_eq!(a, b);
         let (c, taken_c, _) = run(&[Side::Right, Side::Right, Side::Left, Side::Right]);
-        assert_ne!(taken_a[0], taken_c[0]);
+        assert_ne!(taken_a, taken_c, "a different lean takes a different route somewhere");
         assert_ne!(a, c);
         // Everything up to and including the first frog is shared.
         let shared: Vec<_> = a.iter().filter(|x| c.contains(x)).collect();
@@ -1927,23 +1963,30 @@ mod tests {
                 // Switch structure.
                 if let Some(b) = seg.branch {
                     assert!(seg.piece.is_fork() || matches!(seg.piece, Piece::Straight { .. }));
-                    let sib = track.segment_by_id(b.sibling).expect("sibling present");
-                    assert_eq!(sib.branch.unwrap().sibling, seg.id);
-                    assert_ne!(sib.branch.unwrap().side, b.side);
-                    assert!(
-                        !(b.kind == BranchKind::Trap && sib.branch.unwrap().kind == BranchKind::Trap),
-                        "two Trap branches"
-                    );
-                    assert!(seg.samples[0]
-                        .frame
-                        .pos
-                        .abs_diff_eq(sib.samples[0].frame.pos, 1e-9));
-                    // Separated by clearance once the check resumes, and exactly one default.
-                    let s = seg.s_start() + params.switch_sep_len;
-                    if s <= seg.s_end() && s <= sib.s_end() {
-                        assert!(seg.eval(s).pos.distance(sib.eval(s).pos) >= params.clearance - 1e-6);
+                    let mut defaults = usize::from(b.default);
+                    for sib_id in b.siblings() {
+                        let sib = track.segment_by_id(sib_id).expect("sibling present");
+                        let sb = sib.branch.unwrap();
+                        assert!(sb.siblings().any(|id| id == seg.id));
+                        assert_ne!(sb.route, b.route);
+                        assert!(
+                            !(b.kind == BranchKind::Trap && sb.kind == BranchKind::Trap),
+                            "two Trap branches"
+                        );
+                        assert!(seg.samples[0]
+                            .frame
+                            .pos
+                            .abs_diff_eq(sib.samples[0].frame.pos, 1e-9));
+                        // Separated by clearance once the check resumes.
+                        let s = seg.s_start() + params.switch_sep_len;
+                        if s <= seg.s_end() && s <= sib.s_end() {
+                            assert!(
+                                seg.eval(s).pos.distance(sib.eval(s).pos) >= params.clearance - 1e-6
+                            );
+                        }
+                        defaults += usize::from(sb.default);
                     }
-                    assert_ne!(b.default, sib.branch.unwrap().default, "one default per switch");
+                    assert_eq!(defaults, 1, "one default per switch");
                 }
                 if seg.stub {
                     // No switch inside a stub: a nested fork is cut away with the branch.
@@ -1976,7 +2019,7 @@ mod tests {
                     up = anc.parent.and_then(|p| track.segment_by_id(p));
                 }
             }
-            assert!(track.switches().len() <= 3);
+            assert!(track.switches().len() <= 4);
             // Clearance: any two samples not exempt by the path rules are ≥ clearance apart
             // (bucketed by clearance-sized cells so the sweep stays fast).
             let coarse: Vec<(SegmentId, f64, DVec3)> = segs

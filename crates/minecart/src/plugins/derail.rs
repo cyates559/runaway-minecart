@@ -70,8 +70,15 @@ const WHEEL_LINEAR_DAMPING: f32 = 0.5;
 const WHEEL_ANGULAR_DAMPING: f32 = 1.0;
 const DEBRIS_DAMPING: f32 = 0.8;
 
-const PLANKS: usize = 5;
-const ROCKS: usize = 4;
+/// Debris thrown out of the tub at the crash: ore rocks only. The R4 placeholder also threw
+/// five loose planks, which read as parts of a cart that is visibly still whole (user, R5
+/// play-test: "4 extra pieces of wood"); the one-piece break-up is parked until R8.
+const PLANKS: usize = 0;
+const ROCKS: usize = 7;
+#[allow(clippy::absurd_extreme_comparisons)]
+const fn is_plank(n: usize) -> bool {
+    n < PLANKS
+}
 const PLANK_SIZE: Vec3 = Vec3::new(0.07, 0.04, 0.55);
 const ROCK_SIZE: f32 = 0.22;
 
@@ -347,7 +354,7 @@ pub fn spawn_bodies(
     // Debris: planks and rocks thrown out of the tub.
     for n in 0..(PLANKS + ROCKS) {
         let i = 10 + n as u64;
-        let plank = n < PLANKS;
+        let plank = is_plank(n);
         let local = Vec3::new(
             0.3 * rnd(i, 1),
             tub_bottom + 0.3 + 0.3 * rnd(i, 2).abs(),

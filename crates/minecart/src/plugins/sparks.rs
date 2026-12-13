@@ -1,7 +1,7 @@
 //! Sparks (user, R5 play-test): the cart's friction penalties made visible. Sparks fly from
-//! the wheel flanges when the lean is past the balance point (the scrub, which is also the
-//! switch's choice signal, so sparks mean "this lean counts"), from the pivot wheels while on
-//! two wheels (flange scrub), and from all four wheels under the brake. A deliberately plain
+//! the wheel flanges once the lean is past the balance point by the switch deadzone (the
+//! switch's choice signal, so sparks mean exactly "this lean counts"), from the pivot wheels
+//! while on two wheels (flange scrub), and from all four wheels under the brake. A deliberately plain
 //! CPU particle system: one mesh of camera-facing streaks rebuilt every frame; R16 polishes.
 
 use bevy::prelude::*;
@@ -111,8 +111,16 @@ fn update_sparks(
         let speed = (v / 20.0).clamp(0.2, 2.0);
         let lean = choice_signal(st, rep, &sim.params) as f32;
         let dz = track.planner.params.switch_deadzone as f32;
+        // Scrub sparks start exactly where the lean starts to count for a switch (user, R5:
+        // sparks below the switch threshold made it look like the lean already counted), then
+        // grow with how far past balance it is and with the actual scrub.
         let past = (lean.abs() - dz).max(0.0);
-        let scrub_rate = (RATE_LEAN * past + RATE_SCRUB * rep.scrub as f32) * speed;
+        let counts = lean.abs() > dz;
+        let scrub_rate = if counts {
+            (RATE_LEAN * (0.5 + past * 2.0) + RATE_SCRUB * rep.scrub as f32) * speed
+        } else {
+            0.0
+        };
         let brake_rate = RATE_BRAKE * sim.last_input.brake as f32 * speed;
         let two_rate = if st.pivot != Pivot::Both { RATE_TWO_WHEELS * speed } else { 0.0 };
         // Which wheels: the side the lean pushes against (flanges on that rail), the pivot

@@ -2383,7 +2383,7 @@ mod tests {
 
     #[test]
     #[ignore]
-    fn debug_seed_2() {
+    fn debug_bot_run() {
         let bp = crate::bot::BotParams::default();
         let seed: u64 = std::env::var("DBG_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
         let mode = if std::env::var("DBG_KIN").is_ok() { RollMode::Kinematic } else { RollMode::Physical };

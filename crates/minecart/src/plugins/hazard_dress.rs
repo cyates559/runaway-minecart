@@ -18,6 +18,9 @@ pub const PILE_OFFSET: f64 = 1.2;
 pub const PILE_DEPTH: f64 = 3.5;
 /// Spacing of the loose rocks along a Trap branch, metres.
 const TRAP_ROCK_SPACING: f64 = 4.0;
+/// Loose rocks keep their nearest corner this far from the track centre line: outside the
+/// rails and the cart's overhang (the tub is 0.5 m to the side, the ties 0.65 m).
+const GAUGE_CLEAR: f64 = 0.8;
 
 /// Depth of the pit under the tube floor at arc length `s` (zero outside full gaps).
 pub fn pit_depth(seg: &Segment, s: f64) -> f64 {
@@ -131,14 +134,12 @@ pub fn trap_rubble(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
         if !near_frog && rnd(seg, kk, 61) > 0.3 + 0.5 * along {
             continue;
         }
+        // Never where the cart passes: a rock the cart rolls through breaks the illusion more
+        // than a rock beside the rails sells it (user, R6). R7's center blocks collide.
         let side = if rnd(seg, kk, 62) > 0.0 { 1.0 } else { -1.0 };
-        let x = side * (0.2 + 1.9 * rnd(seg, kk, 63).abs());
         let size = 0.14 + 0.22 * rnd(seg, kk, 64).abs() * (0.6 + along) + if near_frog { 0.22 } else { 0.0 };
-        let y = if x.abs() < 0.6 {
-            size - 0.1 // between the rails, on the ties
-        } else {
-            TUBE_FLOOR + size * 0.8
-        };
+        let x = side * (GAUGE_CLEAR + size * 1.7 + 1.6 * rnd(seg, kk, 63).abs());
+        let y = TUBE_FLOOR + size * 0.8;
         rocks.push(Rock {
             s,
             x,
@@ -169,7 +170,7 @@ pub fn gap_debris(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
             let size = 0.12 + 0.12 * rnd(seg, key, 2).abs();
             rocks.push(Rock {
                 s,
-                x: sign * (0.9 + 1.4 * rnd(seg, key, 3).abs()),
+                x: sign * (GAUGE_CLEAR + size * 1.7 + 1.2 * rnd(seg, key, 3).abs()),
                 y: TUBE_FLOOR + size * 0.7,
                 half: DVec3::new(size, size * 0.6, size * 1.6),
                 yaw: 1.2 * rnd(seg, key, 4),
@@ -178,6 +179,18 @@ pub fn gap_debris(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
         }
     }
     rocks
+}
+
+/// How the cart sits on a Trap's ruined rails at `s`: lateral and vertical offset of the
+/// rail-plane point between the wheels and the roll the two rails' sag difference gives
+/// (radians, positive lifts the left side like the sim's φ). Zero off a Trap. The cart's
+/// visual pose adds this so it rides the drawn rails instead of floating above the planned
+/// centreline (user, R6: "it slowly starts to feel like it's not on the track anymore").
+pub fn rail_ride_offset(seg: &Segment, s: f64, gauge_half: f64) -> (f64, f64, f64) {
+    let (lx, ly) = trap_rail_offset(seg, s, -1.0);
+    let (rx, ry) = trap_rail_offset(seg, s, 1.0);
+    let roll = ((ry - ly) / (2.0 * gauge_half)).atan();
+    ((lx + rx) * 0.5, (ly + ry) * 0.5, roll)
 }
 
 /// Vertical sag and lateral kink of a Trap branch's rail at `s` (zero elsewhere): the track

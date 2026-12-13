@@ -427,7 +427,19 @@ fn interpolate_cart(
     } else {
         // The pivot rail point stays fixed while the body rotates about it.
         let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0);
-        let pose = BodyPose::on_rail(&frame, phi, sim.cur.phi_dot, pivot_x, sim.cur.v);
+        // On a Trap's sagging, kinked rails the cart rides the drawn rails: the planned
+        // centreline is where the sim lives, the drawn offset is purely visual.
+        let (dx, dy, droll) = track
+            .track
+            .segment_at(s)
+            .map_or((0.0, 0.0, 0.0), |seg| {
+                super::hazard_dress::rail_ride_offset(seg, s, sim.params.b)
+            });
+        let ride_frame = Frame {
+            pos: frame.pos + frame.right * dx + frame.up * dy,
+            ..frame
+        };
+        let pose = BodyPose::on_rail(&ride_frame, phi + droll, sim.cur.phi_dot, pivot_x, sim.cur.v);
         body.rotation = pose.rot.as_quat();
         body.translation = offset.render(pose.pos);
     }

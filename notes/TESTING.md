@@ -59,3 +59,5 @@ The pane cannot see the screen, so the app scripts itself: `--shot-at`, `--exit-
 ## 7. Headless Avian (in place since R4)
 
 `ragdoll_comes_to_rest_inside_the_tube` (app crate) builds a Bevy app from `MinimalPlugins + TransformPlugin + PhysicsPlugins` with `TimeUpdateStrategy::ManualDuration`, spawns the crash bodies (no meshes) and the greybox colliders on seed 1's first straight, runs 8 simulated seconds and asserts the tub is at rest, inside the tube and above its floor. It is the regression guard for the colliders (tunnelling through the trimesh or the rails would fail it) and runs in half a second. `app.finish()` / `app.cleanup()` must be called before updating; Avian registers resources there.
+
+**Performance changes need a screenshot (R5, the hard way):** a render setting that breaks the 3-D view still reports a healthy, even *better*, fps. Every performance experiment and every default change gets a `--shot-at` screenshot read back by the pane before the number is believed.

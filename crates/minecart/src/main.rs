@@ -41,9 +41,6 @@ pub struct RunSeed(pub u64);
 /// --fixed-hz <n>        fixed-step rate for performance experiments only (default 120)
 /// --no-egui             do not add the egui tuning panel (performance experiments)
 /// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it)
-/// --gpu-instancing      PbrPlugin with Bevy's GPU instance-buffer builder and prepass (the
-///                       default is off: fewer per-frame GPU buffer uploads, +13 % on the
-///                       user's MacBook Pro; see notes/rounds/R5.md)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -74,7 +71,6 @@ pub struct CliOptions {
     pub fixed_hz: Option<f64>,
     pub no_egui: bool,
     pub window: Option<(u32, u32)>,
-    pub gpu_instancing: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -156,8 +152,6 @@ fn parse_cli() -> CliOptions {
             opts.fixed_hz = v.parse().ok();
         } else if args[i] == "--no-egui" {
             opts.no_egui = true;
-        } else if args[i] == "--gpu-instancing" {
-            opts.gpu_instancing = true;
         } else if let Some(v) = value(&mut i, "--window") {
             if let Some((w, h)) = v.split_once('x') {
                 if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
@@ -236,16 +230,11 @@ fn main() {
     let cli = parse_cli();
     let seed = cli.seed.unwrap_or_else(random_seed);
     load_gamepad_mappings();
-    // Every per-frame GPU buffer upload costs a staging-buffer allocation and a page mapping
-    // on the Metal/AMD driver (R5 performance trace: ≈ 40 of them, ≈ 4 ms per frame). Bevy's
-    // GPU instance-buffer builder and the prepass add several; neither is needed here.
-    let pbr = bevy::pbr::PbrPlugin {
-        prepass_enabled: cli.gpu_instancing,
-        use_gpu_instance_buffer_builder: cli.gpu_instancing,
-        ..default()
-    };
+    // (R5 performance pass: `PbrPlugin { use_gpu_instance_buffer_builder: false }` was tried to
+    // cut per-frame GPU uploads; on this Metal/AMD machine it rendered nothing at all, so the
+    // PBR plugin stays at Bevy's defaults. See notes/rounds/R5.md.)
     App::new()
-        .add_plugins(DefaultPlugins.set(pbr).set(WindowPlugin {
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Minecart".into(),
                 resolution: cli

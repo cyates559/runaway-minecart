@@ -128,3 +128,11 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Hazard density** is tuned by eye: ≈ one gap or jump per 300–400 m of ridden path early on, more later. `gap_chance`, `jump_weight` and the spacing are on F2 (apply on restart). The attention-span mode (user idea) would modulate the spacing.
 - **Full gaps in the easy mode:** the kinematic air roll is capped at 18° and the bot levels out, but a kinematic player holding a lean over a jump lands on one rail like any crest. Same as R4's decision; noted because jumps are now common.
 - **`hazards_ahead` stops at an unresolved frog:** the HUD and the bot see a branch's hazards only after the choice; the branch markers (F3) already show the Trap. If a one-sided gap sits early on a branch (it cannot: hazards start ≥ 70 m past a frog), the bot would read it late.
+
+## Parked by impl-r6 (2026-12-13, user's cosmetic notes from the R6 play-test)
+
+The user: *"most of my complaints now are cosmetic... I really want a lot more of everything, because it's so good, more variety will be a big thing we focus on in later rounds."* Collected for the look rounds (R8–R11 voxel world, biomes, dressing) and the variety round parked after R7:
+
+- **Trap routes ("dark routes") are too long most of the time.** `trap_len` cut from 80–110 m to 68–90 m in R6 (the floor is `fork_len` 60 m plus a few metres of tail). Longer-term: a Trap could end in many different ways, *"a lot of different comic endings we could add later when we do more detailing"*: a collapsed roof, a flooded shaft, a buffer stop into rock (R7's buffer stops are one), a cart graveyard, a drop into nothing.
+- **Mangled, bent rails wherever the track ends or breaks:** at a one-sided gap's rail ends, at a jump's lip and far rails, at a dead end. Today rails stop with a flat cut cap. Candidates: rail ends curling down / outward (a bent extrusion past the cap), a torn-up tie or two, splinters.
+- **"A lot more of everything":** more hazard kinds (R7 obstacles, the stray cart), more piece shapes (the variety round), more world (caverns, sky, biomes), more endings.

@@ -677,8 +677,8 @@ fn build_lamps(
         let p = offset.render(seg.samples[0].frame.pos);
         m.tri(
             p,
-            p + Vec3::X * 1e-3,
-            p + Vec3::Y * 1e-3,
+            p + Vec3::X * 1e-2,
+            p + Vec3::Y * 1e-2,
             Color::BLACK,
             p + Vec3::Z,
         );
@@ -1316,14 +1316,16 @@ fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> 
     m.build()
 }
 
-/// A valid mesh with (almost) nothing in it, for chunks that draw no geometry.
+/// A valid mesh with (almost) nothing in it, for chunks that draw no geometry: one centimetre
+/// sliver (a 1 mm one rounded to a zero-area triangle in f32, which `FlatMesh::tri` drops,
+/// leaving a mesh with no vertices that Bevy warns about every frame; seen on Gaia, R6).
 fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
     let p = offset.render(seg.samples[0].frame.pos);
     m.tri(
         p,
-        p + Vec3::X * 1e-3,
-        p + Vec3::Y * 1e-3,
+        p + Vec3::X * 1e-2,
+        p + Vec3::Y * 1e-2,
         Color::BLACK,
         p + Vec3::Z,
     );

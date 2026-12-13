@@ -82,6 +82,16 @@ Agent names: `impl-r1`, `impl-r2`, …
   ```
 - Only close panes you or your predecessors created for this relay. Never touch other herdr workspaces.
 
+## Play-testing on Gaia (the user's desktop; added 2026-12-13)
+
+The user play-tests on **Gaia**, a Windows desktop (`fatbu@10.0.0.102`, saved in herdr as the machine `Gaia`; `herdr --machine Gaia pane list` / `pane read` reach its panes), with the repo checked out at `X:\Games\minecart` (its `origin` is the zeus bare repo over SMB). Panes run on Cronus (this Mac) and deliver updates themselves:
+
+1. Commit and `git push zeus main` as usual.
+2. `scripts/gaia-update.sh`: pulls and builds on Gaia over SSH (dev profile, ≈ 1–3 minutes for a full rebuild, seconds when nothing changed) and prints the last build lines and the new HEAD. Tell the user when it is done; they relaunch.
+3. The user launches with `.\scripts\play.ps1 <args>` from `X:\Games\minecart`, which runs a **copy** of `target\debug\minecart.exe` (Windows locks a running executable, so a plain `cargo run` could not be rebuilt underneath; the copy keeps the build target free). A game started with `cargo run` must be closed before a build can link.
+4. Screenshots the user takes land on Gaia (`X:\Games\minecart\screenshots`); a tuning snapshot from *Copy tuning* lands in `X:\Games\minecart\notes\tuning\latest.toml`. Fetch them with `scp fatbu@10.0.0.102:X:/Games/minecart/<path> .` when the user offers one.
+5. The pane's own smoke tests and screenshots still run on Cronus; Gaia is the user's machine, do not launch windows there unless asked.
+
 ## Git
 
 - Remote: `zeus` → `10.0.0.1:Documents/minecart` (bare repo). Branch: `main`.

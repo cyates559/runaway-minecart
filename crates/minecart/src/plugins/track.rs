@@ -23,6 +23,7 @@ impl Plugin for TrackPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlanSettings>()
             .init_resource::<SwitchFlash>()
+            .init_resource::<BuildStats>()
             .add_systems(Startup, (setup_materials, init_track))
             .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet))
             .add_systems(Update, build_pending_chunks);
@@ -92,6 +93,10 @@ const CHOICE_REACH_STEPS: f64 = 3.0;
 const CHOICE_REACH_MIN: f64 = 0.5;
 /// How long the HUD shows which branch was taken, seconds of run time.
 pub const FLASH_SECS: f64 = 2.5;
+/// Track meshes are only built this far ahead of the cart (the fog hides 180 m; the planner
+/// keeps ≥ 250 m per open branch, which with four open leaves is a lot of geometry to light and
+/// shadow for nothing). `--mesh-ahead` overrides.
+pub const MESH_AHEAD: f64 = 260.0;
 
 /// Cart gauge half-width `b` (SPEC §16).
 pub const GAUGE_HALF: f64 = 0.45;
@@ -132,6 +137,16 @@ const SPIKE_RADIUS: f32 = 0.012;
 const SPIKE_HALF_LEN: f32 = 0.02;
 pub const TIE_HALF_LEN: f64 = 0.1;
 pub const TIE_THICKNESS: f64 = 0.08;
+
+/// Mesh-build cost since the last fps window (dev diagnostics): chunks built and their total
+/// wall time, plus what is currently spawned.
+#[derive(Resource, Default, Debug, Clone, Copy)]
+pub struct BuildStats {
+    pub chunks: u32,
+    pub ms: f64,
+    pub segments_spawned: usize,
+    pub pending: usize,
+}
 
 /// Planner constants, editable on the F2 panel; a change applies at the next restart (changing
 /// them mid-run would change the mine under the cart).
@@ -310,9 +325,13 @@ fn maintain_track(
 /// frame, so the run starts with track).
 fn build_pending_chunks(
     mut state: ResMut<TrackState>,
+    cart: Res<CartSim>,
+    cli: Res<crate::CliOptions>,
+    graphics: Res<super::lighting::GraphicsSettings>,
     offset: Res<WorldOffset>,
     mats: Res<TrackMaterials>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut build_stats: ResMut<BuildStats>,
     mut commands: Commands,
 ) {
     let TrackState {
@@ -321,13 +340,35 @@ fn build_pending_chunks(
         pending,
         ..
     } = &mut *state;
+    build_stats.segments_spawned = spawned.len();
+    build_stats.pending = pending.len();
     let budget = if spawned.is_empty() {
         pending.len()
     } else {
         SPAWN_PER_FRAME
     };
+    let ahead = cli.mesh_ahead.unwrap_or(MESH_AHEAD);
+    let s_limit = cart.cur.s + ahead;
     for _ in 0..budget {
-        let Some(chunk) = pending.pop_front() else {
+        // The nearest pending chunk that is within reach; farther ones wait.
+        let Some(at) = pending
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                track
+                    .segment_by_id(c.seg)
+                    .is_some_and(|seg| seg.samples[c.first].s <= s_limit)
+            })
+            .min_by(|a, b| {
+                let sa = track.segment_by_id(a.1.seg).map_or(0.0, |s| s.samples[a.1.first].s);
+                let sb = track.segment_by_id(b.1.seg).map_or(0.0, |s| s.samples[b.1.first].s);
+                sa.total_cmp(&sb)
+            })
+            .map(|(i, _)| i)
+        else {
+            break;
+        };
+        let Some(chunk) = pending.remove(at) else {
             break;
         };
         let Some(seg) = track.segment_by_id(chunk.seg) else {
@@ -347,12 +388,16 @@ fn build_pending_chunks(
             chunk,
             sibling.as_ref(),
             root,
+            !cli.no_lamps,
+            graphics.tube_casts_shadow,
             &offset,
             &mats,
             &mut meshes,
             &mut commands,
         );
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        build_stats.chunks += 1;
+        build_stats.ms += ms;
         if ms > 10.0 {
             warn!(
                 "segment {} ({}, {:.0} m) chunk {} took {ms:.1} ms to build",
@@ -411,6 +456,8 @@ fn spawn_chunk(
     chunk: Chunk,
     sibling: Option<&Sibling>,
     root: Option<Entity>,
+    lamp_lights_on: bool,
+    tube_casts_shadow: bool,
     offset: &WorldOffset,
     mats: &TrackMaterials,
     meshes: &mut Assets<Mesh>,
@@ -453,11 +500,14 @@ fn spawn_chunk(
             .id()
     });
     commands.entity(root).with_children(|p| {
-        p.spawn((
+        let mut tube_entity = p.spawn((
             Name::new(format!("Tube {}", chunk.index)),
             Mesh3d(tube),
             MeshMaterial3d(mats.tube.clone()),
         ));
+        if !tube_casts_shadow {
+            tube_entity.insert(bevy::light::NotShadowCaster);
+        }
         p.spawn((
             Name::new(format!("Rails {}", chunk.index)),
             Mesh3d(rails),
@@ -473,7 +523,7 @@ fn spawn_chunk(
             Mesh3d(lamps),
             MeshMaterial3d(mats.lamp.clone()),
         ));
-        for pos in lamp_lights {
+        for pos in lamp_lights.into_iter().filter(|_| lamp_lights_on) {
             p.spawn((
                 Name::new("Wall lamp"),
                 PointLight {

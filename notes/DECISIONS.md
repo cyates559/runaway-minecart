@@ -374,3 +374,9 @@ SPEC §18 R5 built as specified; these are the choices the spec left open. Vetoa
 - **Drop at the frog:** the discarded branch beyond the stub is despawned at the choice, as §5.4 orders; the possible pop down the other tunnel is noted in R5.md for the play-test.
 - **HUD / dev:** a 2.5 s flash saying which branch was taken and why; the "next" field announces a switch with both kinds and ρ; F3 markers + labels over each open branch; `--choose LRC...` scripts choices for smoke tests; `MINECART_DEBUG_FORCED=1` explains forced pieces in the `plan` example.
 - **Goldens refreshed deliberately** (the planner changed every seed past 220 m): `planner_seeds.txt` now hashes the path and the stubs and records the choice count; `seed_1_bot.txt` re-recorded.
+
+## 2026-12-12: R5 play-test, first fixes (user, via `impl-r5`)
+
+- **Frog wall:** a wall across the junction (sign error in the merged tube's frog ring) was fixed the same evening; see R5.md.
+- **Camera look-ahead cut to 3 m, not speed-scaled (user):** *"the camera is moving too far in advance of a turn, and this isn't really desired in the first place."* The camera now sits behind the cart along the cart's own heading; the arm and look-ahead are live on F2 "Camera" (the parked "more camera options" item is now partly done).
+- **Performance:** measured rather than guessed (R5.md "performance and camera"): the laptop's thermal throttling, not the game's content, explains the drop; the headlight shadow is the largest single render cost; nothing accumulates. Live graphics knobs (shadow, headlight range, MSAA, render scale, vsync) added on F2 for the user to judge on their machines; meshes built only within 260 m; HUD text at 10 Hz. User: *"I love an optimized game"* and has a desktop available.

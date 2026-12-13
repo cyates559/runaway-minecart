@@ -31,6 +31,15 @@ pub struct RunSeed(pub u64);
 /// --panel               start with the tuning panel open
 /// --choose <LRC...>     script the branch choices: the k-th letter decides the k-th switch
 ///                       (L / R = lean that way, C = neutral, so the seeded coin decides)
+/// --no-shadow           headlight without its shadow map (performance experiments)
+/// --no-lamps            wall lamps without their point lights (performance experiments)
+/// --msaa <0|2|4|8>      MSAA samples (default 4)
+/// --render-scale <f>    render the 3-D view at this fraction of the native resolution (0.5 = a
+///                       quarter of the pixels; the UI keeps its size)
+/// --mesh-ahead <m>      only build track meshes this far ahead of the cart (default 260)
+/// --no-vsync            uncapped frame rate, so the fps log shows the real headroom
+/// --shadow-range <m>    headlight range (= its shadow frustum), default 120
+/// --tube-no-cast        tube meshes do not cast shadows
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -51,6 +60,14 @@ pub struct CliOptions {
     pub gizmos: bool,
     pub panel: bool,
     pub choose: Vec<char>,
+    pub no_shadow: bool,
+    pub no_lamps: bool,
+    pub msaa: Option<u32>,
+    pub render_scale: Option<f32>,
+    pub mesh_ahead: Option<f64>,
+    pub no_vsync: bool,
+    pub shadow_range: Option<f32>,
+    pub tube_no_cast: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -114,6 +131,22 @@ fn parse_cli() -> CliOptions {
             opts.panel = true;
         } else if let Some(v) = value(&mut i, "--choose") {
             opts.choose = v.chars().filter(|c| !c.is_whitespace()).collect();
+        } else if args[i] == "--no-shadow" {
+            opts.no_shadow = true;
+        } else if args[i] == "--no-lamps" {
+            opts.no_lamps = true;
+        } else if let Some(v) = value(&mut i, "--msaa") {
+            opts.msaa = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--render-scale") {
+            opts.render_scale = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--mesh-ahead") {
+            opts.mesh_ahead = v.parse().ok();
+        } else if args[i] == "--no-vsync" {
+            opts.no_vsync = true;
+        } else if let Some(v) = value(&mut i, "--shadow-range") {
+            opts.shadow_range = v.parse().ok();
+        } else if args[i] == "--tube-no-cast" {
+            opts.tube_no_cast = true;
         } else if let Some(v) = value(&mut i, "--roll-mode") {
             use minecart_sim::RollMode;
             opts.roll_mode = match v.to_lowercase().as_str() {
@@ -190,6 +223,7 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Minecart".into(),
+                // Render scale and vsync are applied from `GraphicsSettings` at startup.
                 ..default()
             }),
             ..default()

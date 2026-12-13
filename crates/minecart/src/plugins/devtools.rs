@@ -220,6 +220,10 @@ pub struct FrameStats {
     next_summary_at: f64,
     /// The first frame after un-occluding still carries the OS stall; skip it.
     grace: bool,
+    /// Ten-second window: frames and their total time, for an average fps line.
+    win_frames: u32,
+    win_secs: f64,
+    win_next_at: f64,
 }
 
 fn log_occlusion(
@@ -241,6 +245,7 @@ fn log_occlusion(
 
 /// Logs any visible frame longer than 100 ms (SPEC R1: "runs for 5 minutes with no hitch") and a
 /// one-line summary every 60 s. Frames while occluded are reported separately and not counted.
+#[allow(clippy::too_many_arguments)]
 fn log_hitches(
     real: Res<Time<Real>>,
     virt: Res<Time>,
@@ -248,6 +253,9 @@ fn log_hitches(
     timing: Res<SimTiming>,
     mut phases: ResMut<StepPhases>,
     mut stats: ResMut<FrameStats>,
+    mut build: ResMut<super::track::BuildStats>,
+    lights: Query<&PointLight>,
+    meshes: Query<&Mesh3d>,
 ) {
     let dt = real.delta_secs_f64();
     let t = virt.elapsed_secs_f64();
@@ -265,6 +273,29 @@ fn log_hitches(
         stats.grace = false;
     } else {
         stats.frames_visible += 1;
+        stats.win_frames += 1;
+        stats.win_secs += dt;
+        if t >= stats.win_next_at {
+            if stats.win_frames > 0 && stats.win_secs > 0.0 {
+                info!(
+                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes",
+                    stats.win_frames as f64 / stats.win_secs,
+                    sim.cur.v,
+                    sim.cur.s,
+                    build.chunks,
+                    build.ms,
+                    build.segments_spawned,
+                    build.pending,
+                    lights.iter().count(),
+                    meshes.iter().count()
+                );
+            }
+            build.chunks = 0;
+            build.ms = 0.0;
+            stats.win_frames = 0;
+            stats.win_secs = 0.0;
+            stats.win_next_at = t + 10.0;
+        }
         if dt * 1000.0 > stats.worst_visible_ms {
             stats.worst_visible_ms = dt * 1000.0;
             stats.worst_visible_at = t;

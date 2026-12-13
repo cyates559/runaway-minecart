@@ -181,12 +181,19 @@ fn draw_panel(
     mut panel: ResMut<TuningPanel>,
     mut gizmos: ResMut<DebugGizmos>,
     mut cart: ResMut<CartStyle>,
+    mut camera_tuning: ResMut<super::camera::CameraTuning>,
+    mut graphics: ResMut<super::lighting::GraphicsSettings>,
     mut reset: RunReset,
 ) -> Result {
     if !panel.open {
         return Ok(());
     }
     let ctx = contexts.ctx_mut()?;
+    // Keep the panel the same size on screen when the 3-D view renders at a lower scale.
+    let zoom = 1.0 / graphics.render_scale.clamp(0.25, 1.0);
+    if (ctx.zoom_factor() - zoom).abs() > 1e-3 {
+        ctx.set_zoom_factor(zoom);
+    }
     let mut restart = false;
     let mut copy = false;
     egui::Window::new("Tuning (F2)")
@@ -309,6 +316,42 @@ fn draw_panel(
                 }
                 if ui.button("Reset planner settings").clicked() {
                     *q = PlanParams::default();
+                }
+            });
+            ui.collapsing("Graphics (live)", |ui| {
+                let g = &mut *graphics;
+                ui.checkbox(&mut g.shadow, "headlight shadow");
+                let mut r = g.headlight_range as f64;
+                slider(ui, "headlight range  m (= shadow reach)", &mut r, 20.0..=160.0);
+                g.headlight_range = r as f32;
+                ui.horizontal(|ui| {
+                    ui.label("MSAA:");
+                    for m in [1u32, 2, 4, 8] {
+                        ui.radio_value(&mut g.msaa, m, if m == 1 { "off".to_string() } else { format!("{m}x") });
+                    }
+                });
+                ui.checkbox(&mut g.tube_casts_shadow, "tube casts shadows (new chunks)");
+                ui.horizontal(|ui| {
+                    ui.label("render scale:");
+                    for r in [1.0f32, 0.75, 0.5] {
+                        ui.radio_value(&mut g.render_scale, r, format!("{r}"));
+                    }
+                });
+                ui.checkbox(&mut g.vsync, "vsync (off: the fps counter shows the real headroom)");
+                ui.small("R5 performance pass: the 16-inch MacBook Pro throttles under GPU + CPU load; less GPU work per frame = later throttling. Render scale 0.5 draws a quarter of the Retina pixels.");
+            });
+            ui.collapsing("Camera (live)", |ui| {
+                let c = &mut *camera_tuning;
+                slider(ui, "arm_back  m behind the cart", &mut c.arm_back, 2.0..=14.0);
+                slider(ui, "arm_up  m above the rails", &mut c.arm_up, 0.5..=6.0);
+                slider(ui, "look_base  m ahead (sets the angle only)", &mut c.look_base, 0.0..=30.0);
+                slider(ui, "look_per_mps  m per m/s", &mut c.look_per_mps, 0.0..=1.5);
+                let mut rate = c.pos_rate as f64;
+                slider(ui, "pos_rate  eye smoothing /s", &mut rate, 2.0..=30.0);
+                c.pos_rate = rate as f32;
+                ui.small("The camera always aims at the cart; the look-ahead point only decides where behind it the camera sits. User (R5): a long look-ahead swung the camera ahead of bends and through junctions.");
+                if ui.button("Reset camera").clicked() {
+                    *c = super::camera::CameraTuning::default();
                 }
             });
             ui.collapsing("Cart look (L1, live; F4 cycles presets)", |ui| {

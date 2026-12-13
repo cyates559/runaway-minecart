@@ -55,6 +55,7 @@ fn update_hud(
     menu: Res<super::menus::ActiveMenu>,
     real: Res<Time<Real>>,
     mut fps: Local<f32>,
+    mut next_update: Local<f64>,
     hud: Single<(&mut Text, &mut Node), With<HudText>>,
 ) {
     let (mut hud, mut node) = hud.into_inner();
@@ -69,6 +70,8 @@ fn update_hud(
         };
     }
     let fps = *fps;
+    // The text is re-laid out whenever it changes; 10 Hz is plenty for a readout and saves a
+    // text layout on most frames (R5 performance pass).
     // The dev HUD hides behind the menus (user, R4 check-in).
     let want = if *menu == super::menus::ActiveMenu::None {
         Display::Flex
@@ -78,6 +81,11 @@ fn update_hud(
     if node.display != want {
         node.display = want;
     }
+    let now = real.elapsed_secs_f64();
+    if now < *next_update {
+        return;
+    }
+    *next_update = now + 0.1;
     let st = &sim.cur;
     let p = &sim.params;
     let rep = &sim.report;

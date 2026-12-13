@@ -19,6 +19,7 @@ pub struct CameraPlugin;
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Showroom>()
+            .init_resource::<CameraTuning>()
             .add_systems(Startup, spawn_camera)
             .add_systems(
                 Update,
@@ -91,20 +92,41 @@ fn toggle_showroom(
     }
 }
 
-/// Distance behind the cart along the track, metres.
-const ARM_BACK: f64 = 5.8;
-/// Height above the rail plane, metres.
-const ARM_UP: f64 = 2.0;
-/// Lookahead `s + lookahead(v)`: base plus a speed term, clamped.
-const LOOK_BASE: f64 = 6.0;
-const LOOK_PER_MPS: f64 = 0.6;
-const LOOK_MAX: f64 = 28.0;
+/// Live camera numbers (F2 "Camera"): the spring arm and the look-ahead that sets its angle.
+/// User, R5: the camera swung ahead of bends and through junctions, so the look-ahead is now
+/// short and does not grow with speed; the camera sits behind the cart along its own heading.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct CameraTuning {
+    /// Distance behind the cart along the track, metres.
+    pub arm_back: f64,
+    /// Height above the rail plane, metres.
+    pub arm_up: f64,
+    /// Lookahead `s + look_base + look_per_mps · v`, clamped to `look_max`, decides the angle
+    /// the camera sits at behind the cart (it always aims at the cart).
+    pub look_base: f64,
+    pub look_per_mps: f64,
+    pub look_max: f64,
+    /// Smoothing rate of the eye position, per second.
+    pub pos_rate: f32,
+}
+
+impl Default for CameraTuning {
+    fn default() -> Self {
+        Self {
+            arm_back: 5.8,
+            arm_up: 2.0,
+            look_base: 3.0,
+            look_per_mps: 0.0,
+            look_max: 28.0,
+            pos_rate: 12.0,
+        }
+    }
+}
 /// Field of view: base at rest, widening to the max at `FOV_SPEED` m/s.
 const FOV_BASE_DEG: f32 = 62.0;
 const FOV_MAX_DEG: f32 = 84.0;
 const FOV_SPEED: f64 = 30.0;
-/// Smoothing rates (per second) for position, look target and FOV.
-const POS_RATE: f32 = 12.0;
+/// Smoothing rates (per second) for the look target and FOV (the eye's is `CameraTuning`).
 const LOOK_RATE: f32 = 9.0;
 const FOV_RATE: f32 = 3.0;
 /// Keep the camera this far from the tube wall and floor.
@@ -150,6 +172,8 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Name::new("Chase camera"),
         Camera3d::default(),
+        // Set from `GraphicsSettings` by `lighting::apply_graphics`.
+        Msaa::Sample4,
         Projection::Perspective(PerspectiveProjection {
             fov: FOV_BASE_DEG.to_radians(),
             near: 0.05,
@@ -213,6 +237,7 @@ fn follow_cart(
     track: Res<TrackState>,
     offset: Res<WorldOffset>,
     crash: Res<Crash>,
+    tune: Res<CameraTuning>,
     mut showroom: ResMut<Showroom>,
     time: Res<Time>,
     real: Res<Time<Real>>,
@@ -273,13 +298,13 @@ fn follow_cart(
     // look orbits the eye round the cart the same way and springs back.
     let up = level_up(pose.frame.tangent);
     let cart = pose.frame.pos + up * 0.8;
-    let look = (LOOK_BASE + LOOK_PER_MPS * v).min(LOOK_MAX);
+    let look = (tune.look_base + tune.look_per_mps * v).min(tune.look_max);
     let look_frame = track.track.eval(pose.s + look).unwrap_or(pose.frame);
     let mut dir = look_frame.pos - cart;
     dir -= up * dir.dot(up);
     let dir = dir.try_normalize().unwrap_or(pose.frame.tangent);
-    let desired_eye = cart - dir * ARM_BACK + up * ARM_UP;
-    let eye_frame = track.track.eval(pose.s - ARM_BACK).unwrap_or(pose.frame);
+    let desired_eye = cart - dir * tune.arm_back + up * tune.arm_up;
+    let eye_frame = track.track.eval(pose.s - tune.arm_back).unwrap_or(pose.frame);
 
     let desired_look_r = offset.render(cart);
     let kl = 1.0 - (-FREE_LOOK_RATE * dt).exp();
@@ -302,7 +327,7 @@ fn follow_cart(
         cam.initialised = true;
     } else {
         let k = |rate: f32| 1.0 - (-rate * dt).exp();
-        transform.translation = transform.translation.lerp(desired_eye_r, k(POS_RATE));
+        transform.translation = transform.translation.lerp(desired_eye_r, k(tune.pos_rate));
         cam.look_at = cam.look_at.lerp(desired_look_r, k(LOOK_RATE));
         cam.fov_deg += (fov_target - cam.fov_deg) * k(FOV_RATE);
         cam.roll += (roll_target - cam.roll) * k(ROLL_RATE);

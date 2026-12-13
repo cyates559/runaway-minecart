@@ -109,18 +109,23 @@ impl CartStyle {
         ),
         (
             "Planked",
+            // The user's tuning of 2026-12-12 (evening, R5): smaller, thicker wheels with a
+            // small hub, a tub that is a touch wider at the bottom and narrower at the top.
             CartStyle {
-                wheel_radius: 0.27,
-                wheel_half_thickness: 0.045,
+                wheel_radius: 0.195,
+                wheel_half_thickness: 0.05,
                 spokes: 6,
                 wheel_holes: 4,
-                hub_radius: 0.08,
+                hub_radius: 0.04,
                 rim_depth: 0.07,
-                axle_half_spacing: 0.42,
-                tub_bottom: 0.38,
-                tub_top: 1.02,
-                half_width_bottom: 0.28,
-                half_width_top: 0.5,
+                // 0.42 in the user's snapshot; with the wider wheels that put the wheel's edge
+                // under the corner strap (8 mm of clipping), so the axles sit 3.5 cm further in
+                // (the L1 rule: nothing clips).
+                axle_half_spacing: 0.385,
+                tub_bottom: 0.355,
+                tub_top: 1.01,
+                half_width_bottom: 0.295,
+                half_width_top: 0.43,
                 half_len_bottom: 0.52,
                 half_len_top: 0.65,
                 planks: 4,
@@ -136,7 +141,8 @@ impl CartStyle {
                 bands: 0,
                 rivet_radius: 0.018,
                 rivet_spacing: 0.16,
-                wood: [0.78, 0.5, 0.28],
+                // Close to the ties' wood (user, R5), a touch lighter so the cart still reads.
+                wood: [0.5, 0.36, 0.23],
                 wood_jitter: 0.14,
                 wood_relief: 0.012,
                 steel: [0.4, 0.41, 0.46],

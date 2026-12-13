@@ -505,7 +505,7 @@ Everything is per unit mass (`m = 1`).
 | Crash camera orbit radius / height / rate (R4) | 4.5 m / 2 m / 0.35 rad/s real |
 | Crash colliders built behind / ahead (R4) | 30 m / 110 m |
 
-**Cart cross-section** (used for the obstacle test and the tub mesh; L1 Planked preset, user-tuned 2026-12-12): a tapered tub, edges at `x = ±0.28` at the bottom (0.38 m above the rail plane) widening to `x = ±0.50` at the top (1.02 m), plus about 0.07 m of planks and steel outside that; 1.04 m long at the bottom, 1.30 m at the top; corner caps 0.09 m above the rim. Wheels 0.27 m radius, flange height 0.05 m. `CartStyle::tub_box()` is the live source.
+**Cart cross-section** (used for the obstacle test and the tub mesh; L1 Planked preset, user-tuned 2026-12-12 and again that evening in R5): a tapered tub, edges at `x = ±0.295` at the bottom (0.355 m above the rail plane) widening to `x = ±0.43` at the top (1.01 m), plus about 0.07 m of planks and steel outside that; 1.04 m long at the bottom, 1.30 m at the top; corner caps 0.09 m above the rim. Wheels 0.195 m radius, 0.10 m wide, flange height 0.05 m. `CartStyle::tub_box()` is the live source.
 
 Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. After R2 the user kept **`Kinematic` as the easy mode and `Physical` as the hard mode** (§4.3 "Roll mode"); the roll rows above (`b`, `h`, `r_g`, `c_roll`, `y_max`, `k_w`/`c_w`, `kin_*`, `lean_ramp_rate`) are **provisional through R8** and are tuned in play. The F2 panel's *Copy tuning* writes a snapshot to `notes/tuning/latest.toml`; whichever pane receives one moves the numbers into `SimParams::default()` and this table.
 

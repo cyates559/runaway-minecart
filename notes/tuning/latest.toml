@@ -1,5 +1,5 @@
 # minecart tuning snapshot (Copy tuning on the F2 panel)
-# seed 1, 29 s into the run; angles in degrees
+# seed 1, 1 s into the run; angles in degrees
 roll_mode = "Physical"
 
 [roll_body]
@@ -59,20 +59,29 @@ friction_slope = 0.3
 pitch_base_start_deg = -4.0
 pitch_base_end_deg = -7.0
 bank_max_deg = 40.0
+switch_chance = 0.3
+first_switch_s = 220
+switch_spacing_min = 80
+stub_len = 60
+fork_radius = 120
+fork_len = 48
+switch_deadzone = 0.25
+branch_len_min = 200
+branch_len_max = 350
 
 [cart]
 preset = "custom"
-wheel_radius = 0.27
-wheel_half_thickness = 0.045
+wheel_radius = 0.195
+wheel_half_thickness = 0.057
 spokes = 6
 wheel_holes = 4
-hub_radius = 0.08
+hub_radius = 0.04
 rim_depth = 0.07
 axle_half_spacing = 0.42
-tub_bottom = 0.38
-tub_top = 1.02
-half_width_bottom = 0.28
-half_width_top = 0.5
+tub_bottom = 0.355
+tub_top = 1.01
+half_width_bottom = 0.295
+half_width_top = 0.43
 half_len_bottom = 0.52
 half_len_top = 0.65
 planks = 4

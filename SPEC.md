@@ -627,7 +627,7 @@ How to test:
 
 Exit: the user likes the cart and the pace.
 
-### R5 — Switches and branches (M2) — built 2026-12-12, awaiting play-test
+### R5 — Switches and branches (M2) — approved 2026-12-13
 
 Build:
 - `Switch(1→2)` node, two branches planned to the horizon, lateral separation geometry at the frog; choice rule with `L = y / y_max`, deadzone and seeded coin flip; stable segment IDs; unchosen branch kept as a fixed stub ending in a closed wall, its discarded samples removed from the clearance hash; branch cap and switch spacing (§5.3); `switch_sep_len` geometry (§5.4).

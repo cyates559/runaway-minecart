@@ -189,11 +189,6 @@ fn draw_panel(
         return Ok(());
     }
     let ctx = contexts.ctx_mut()?;
-    // Keep the panel the same size on screen when the 3-D view renders at a lower scale.
-    let zoom = 1.0 / graphics.render_scale.clamp(0.25, 1.0);
-    if (ctx.zoom_factor() - zoom).abs() > 1e-3 {
-        ctx.set_zoom_factor(zoom);
-    }
     let mut restart = false;
     let mut copy = false;
     egui::Window::new("Tuning (F2)")
@@ -331,14 +326,8 @@ fn draw_panel(
                     }
                 });
                 ui.checkbox(&mut g.tube_casts_shadow, "tube casts shadows (new chunks)");
-                ui.horizontal(|ui| {
-                    ui.label("render scale:");
-                    for r in [1.0f32, 0.75, 0.5] {
-                        ui.radio_value(&mut g.render_scale, r, format!("{r}"));
-                    }
-                });
                 ui.checkbox(&mut g.vsync, "vsync (off: the fps counter shows the real headroom)");
-                ui.small("R5 performance pass: the 16-inch MacBook Pro throttles under GPU + CPU load; less GPU work per frame = later throttling. Render scale 0.5 draws a quarter of the Retina pixels.");
+                ui.small("R5 performance pass: on the 16-inch MacBook Pro the frame cost is driver overhead plus the laptop's power states, not the scene; these knobs are for checking that on other machines.");
             });
             ui.collapsing("Camera (live)", |ui| {
                 let c = &mut *camera_tuning;

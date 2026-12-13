@@ -33,9 +33,6 @@ pub struct GraphicsSettings {
     pub msaa: u32,
     /// Whether tube meshes spawned from now on cast shadows (rails, ties and the cart always do).
     pub tube_casts_shadow: bool,
-    /// Fraction of the native (Retina) resolution the 3-D view is rendered at; the UI is scaled
-    /// back up so it stays the same size. 0.5 = a quarter of the pixels.
-    pub render_scale: f32,
     /// Vsync off shows the real headroom on the HUD's fps counter.
     pub vsync: bool,
 }
@@ -47,7 +44,6 @@ impl Default for GraphicsSettings {
             headlight_range: 120.0,
             msaa: 4,
             tube_casts_shadow: true,
-            render_scale: 1.0,
             vsync: true,
         }
     }
@@ -66,30 +62,22 @@ fn init_graphics(mut commands: Commands, cli: Res<crate::CliOptions>) {
     if let Some(m) = cli.msaa {
         g.msaa = m.max(1);
     }
-    if let Some(r) = cli.render_scale {
-        g.render_scale = r.clamp(0.25, 1.0);
-    }
     commands.insert_resource(g);
 }
 
-/// Push changed graphics settings to the headlight, the camera, the window and the UI scale.
+/// Push changed graphics settings to the headlight, the camera and the window.
 fn apply_graphics(
     g: Res<GraphicsSettings>,
     mut lights: Query<&mut SpotLight, With<super::cart::Headlight>>,
     mut cameras: Query<&mut Msaa, With<Camera3d>>,
     mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
-    mut ui_scale: ResMut<UiScale>,
 ) {
     if !g.is_changed() {
         return;
     }
+    // (A window scale-factor override does not change the Metal drawable size on macOS, so
+    // there is no render-scale option; R5 performance notes.)
     for mut w in &mut windows {
-        let scale = g.render_scale.clamp(0.25, 1.0);
-        let base = w.resolution.base_scale_factor();
-        let want = (scale < 0.999).then_some(base * scale);
-        if w.resolution.scale_factor_override() != want {
-            w.resolution.set_scale_factor_override(want);
-        }
         let mode = if g.vsync {
             bevy::window::PresentMode::AutoVsync
         } else {
@@ -97,10 +85,6 @@ fn apply_graphics(
         };
         if w.present_mode != mode {
             w.present_mode = mode;
-        }
-        let ui = 1.0 / scale;
-        if (ui_scale.0 - ui).abs() > 1e-4 {
-            ui_scale.0 = ui;
         }
     }
     for mut l in &mut lights {

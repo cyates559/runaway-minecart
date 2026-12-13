@@ -34,12 +34,16 @@ pub struct RunSeed(pub u64);
 /// --no-shadow           headlight without its shadow map (performance experiments)
 /// --no-lamps            wall lamps without their point lights (performance experiments)
 /// --msaa <0|2|4|8>      MSAA samples (default 4)
-/// --render-scale <f>    render the 3-D view at this fraction of the native resolution (0.5 = a
-///                       quarter of the pixels; the UI keeps its size)
 /// --mesh-ahead <m>      only build track meshes this far ahead of the cart (default 260)
 /// --no-vsync            uncapped frame rate, so the fps log shows the real headroom
 /// --shadow-range <m>    headlight range (= its shadow frustum), default 120
 /// --tube-no-cast        tube meshes do not cast shadows
+/// --fixed-hz <n>        fixed-step rate for performance experiments only (default 120)
+/// --no-egui             do not add the egui tuning panel (performance experiments)
+/// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it)
+/// --gpu-instancing      PbrPlugin with Bevy's GPU instance-buffer builder and prepass (the
+///                       default is off: fewer per-frame GPU buffer uploads, +13 % on the
+///                       user's MacBook Pro; see notes/rounds/R5.md)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -63,11 +67,14 @@ pub struct CliOptions {
     pub no_shadow: bool,
     pub no_lamps: bool,
     pub msaa: Option<u32>,
-    pub render_scale: Option<f32>,
     pub mesh_ahead: Option<f64>,
     pub no_vsync: bool,
     pub shadow_range: Option<f32>,
     pub tube_no_cast: bool,
+    pub fixed_hz: Option<f64>,
+    pub no_egui: bool,
+    pub window: Option<(u32, u32)>,
+    pub gpu_instancing: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -137,8 +144,6 @@ fn parse_cli() -> CliOptions {
             opts.no_lamps = true;
         } else if let Some(v) = value(&mut i, "--msaa") {
             opts.msaa = v.parse().ok();
-        } else if let Some(v) = value(&mut i, "--render-scale") {
-            opts.render_scale = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--mesh-ahead") {
             opts.mesh_ahead = v.parse().ok();
         } else if args[i] == "--no-vsync" {
@@ -147,6 +152,18 @@ fn parse_cli() -> CliOptions {
             opts.shadow_range = v.parse().ok();
         } else if args[i] == "--tube-no-cast" {
             opts.tube_no_cast = true;
+        } else if let Some(v) = value(&mut i, "--fixed-hz") {
+            opts.fixed_hz = v.parse().ok();
+        } else if args[i] == "--no-egui" {
+            opts.no_egui = true;
+        } else if args[i] == "--gpu-instancing" {
+            opts.gpu_instancing = true;
+        } else if let Some(v) = value(&mut i, "--window") {
+            if let Some((w, h)) = v.split_once('x') {
+                if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
+                    opts.window = Some((w, h));
+                }
+            }
         } else if let Some(v) = value(&mut i, "--roll-mode") {
             use minecart_sim::RollMode;
             opts.roll_mode = match v.to_lowercase().as_str() {
@@ -219,10 +236,22 @@ fn main() {
     let cli = parse_cli();
     let seed = cli.seed.unwrap_or_else(random_seed);
     load_gamepad_mappings();
+    // Every per-frame GPU buffer upload costs a staging-buffer allocation and a page mapping
+    // on the Metal/AMD driver (R5 performance trace: ≈ 40 of them, ≈ 4 ms per frame). Bevy's
+    // GPU instance-buffer builder and the prepass add several; neither is needed here.
+    let pbr = bevy::pbr::PbrPlugin {
+        prepass_enabled: cli.gpu_instancing,
+        use_gpu_instance_buffer_builder: cli.gpu_instancing,
+        ..default()
+    };
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(DefaultPlugins.set(pbr).set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Minecart".into(),
+                resolution: cli
+                    .window
+                    .map(|(w, h)| bevy::window::WindowResolution::new(w, h))
+                    .unwrap_or_default(),
                 // Render scale and vsync are applied from `GraphicsSettings` at startup.
                 ..default()
             }),
@@ -236,8 +265,10 @@ fn main() {
             unfocused_mode: bevy::winit::UpdateMode::Continuous,
         })
         .insert_resource(RunSeed(seed))
-        .insert_resource(cli)
-        .insert_resource(Time::<Fixed>::from_hz(plugins::FIXED_HZ))
+        .insert_resource(Time::<Fixed>::from_hz(
+            cli.fixed_hz.unwrap_or(plugins::FIXED_HZ),
+        ))
+        .insert_resource(cli.clone())
         // Cap the fixed-step catch-up after a slow frame: with 120 Hz steps a 100 ms frame
         // would otherwise run 12 steps and stay slow. 50 ms = at most 6 steps per frame; the
         // sim dilates briefly instead.

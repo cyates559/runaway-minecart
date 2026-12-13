@@ -49,7 +49,7 @@ fn apply_cli_startup(
     cli: Res<CliOptions>,
     mut sim: ResMut<super::cart::CartSim>,
     mut gizmos: ResMut<super::gizmos::DebugGizmos>,
-    mut panel: ResMut<super::tuning::TuningPanel>,
+    panel: Option<ResMut<super::tuning::TuningPanel>>,
     mut style: ResMut<super::cart_model::CartStyle>,
 ) {
     // `--showroom` is applied by `scripted_run` once the track and the camera exist.
@@ -71,7 +71,9 @@ fn apply_cli_startup(
         }
     }
     gizmos.0 |= cli.gizmos;
-    panel.open |= cli.panel;
+    if let Some(mut panel) = panel {
+        panel.open |= cli.panel;
+    }
 }
 
 #[derive(Resource, Default)]

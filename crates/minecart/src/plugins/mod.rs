@@ -10,7 +10,6 @@ pub mod lighting;
 pub mod menus;
 pub mod meshes;
 pub mod run;
-pub mod switch_cues;
 pub mod track;
 pub mod tuning;
 pub mod world;
@@ -43,7 +42,6 @@ impl Plugin for GamePlugins {
             hud::HudPlugin,
             run::RunPlugin,
             menus::MenusPlugin,
-            switch_cues::SwitchCuesPlugin,
             gizmos::GizmoPlugin,
             devtools::DevToolsPlugin,
         ));

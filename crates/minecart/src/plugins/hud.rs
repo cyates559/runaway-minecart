@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use minecart_sim::{Mode, Pivot};
 
-use minecart_gen::track::{Ahead, BranchKind};
+use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
 
 use super::cart::CartSim;
 use super::input::PlayerInput;
@@ -169,6 +169,48 @@ fn update_hud(
     } else {
         String::new()
     };
+    // The nearest hazard on the path (R6 dev readout): what it is, how far, what to do.
+    let hazard_line = track
+        .track
+        .hazards_ahead(st.s)
+        .into_iter()
+        .map(|(_, h)| h)
+        .find(|h| h.s1 + 2.0 >= st.s)
+        .map(|h| {
+            let dist = h.s0 - st.s;
+            let what = match h.kind {
+                HazardKind::OneSidedGap { side } => {
+                    let (lean, up) = match side {
+                        Side::Left => ("RIGHT", "left"),
+                        Side::Right => ("LEFT", "right"),
+                    };
+                    format!(
+                        "GAP on the {} rail, {:.0} m long: lean {lean}, {up} wheels up, hold to the far end",
+                        side.name(),
+                        h.s1 - h.s0
+                    )
+                }
+                HazardKind::FullGap => format!(
+                    "JUMP: {:.1} m gap, keep your speed (no brake)",
+                    h.s1 - h.s0
+                ),
+                HazardKind::DeadEnd => "DEAD END: this branch collapses, rails end at the rubble".to_string(),
+            };
+            let when = if dist > 0.0 {
+                format!("in {dist:.0} m")
+            } else if st.s < h.s1 {
+                "NOW".to_string()
+            } else {
+                "passed".to_string()
+            };
+            format!(
+                "\nHazard   {what}   {when}   (tell in sight from {:.0} m before = {:.1} s at {:.0} m/s)",
+                h.tell_dist(),
+                h.tell_dist() / h.v_hi.max(0.1),
+                h.v_hi
+            )
+        })
+        .unwrap_or_default();
     let plan = match track.info_at(st.s) {
         Some(i) => format!(
             "d {:.2}   friction x{:.2}   predicted {:.1}-{:.1} m/s at piece end{}",
@@ -195,15 +237,21 @@ fn update_hud(
         ),
         (Mode::Derailed, _) => format!(
             "CRASHED ({})",
-            st.derail_cause
-                .map(|c| format!("{c:?}"))
-                .unwrap_or_default()
+            st.derail_cause.map(|c| c.phrase()).unwrap_or_default()
         ),
-        (_, _) => match st.pivot {
-            Pivot::Both => "four wheels".to_string(),
-            Pivot::Right => "LEFT WHEELS UP".to_string(),
-            Pivot::Left => "RIGHT WHEELS UP".to_string(),
-        },
+        (_, _) => {
+            let rails = match (rep.rails.left, rep.rails.right) {
+                (true, true) => "",
+                (false, true) => "   NO LEFT RAIL",
+                (true, false) => "   NO RIGHT RAIL",
+                (false, false) => "   NO RAILS",
+            };
+            match st.pivot {
+                Pivot::Both => format!("four wheels{rails}"),
+                Pivot::Right => format!("LEFT WHEELS UP{rails}"),
+                Pivot::Left => format!("RIGHT WHEELS UP{rails}"),
+            }
+        }
     };
     // Balance indicator: where the lean is (y) and where it would balance the current roll.
     let y_bal = if st.pivot != Pivot::Both {
@@ -220,7 +268,7 @@ fn update_hud(
         format!("{:+5.1}", rep.f_r.atan2(-rep.f_u).to_degrees())
     };
     let text = format!(
-        "Distance {distance:7.1} m     {piece}   {next}{switch_line}\n\
+        "Distance {distance:7.1} m     {piece}   {next}{switch_line}{hazard_line}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
          Plan     {plan}\n\
          Mode     {}   (Tab)\n\

@@ -57,12 +57,20 @@ fn main() {
             total.forced += st.forced;
             total.switches += st.switches;
             total.switch_rejects += st.switch_rejects;
+            total.frog_hidden += st.frog_hidden;
+            total.gaps += st.gaps;
+            total.jumps += st.jumps;
+            total.dead_ends += st.dead_ends;
+            total.gap_rejects += st.gap_rejects;
+            total.tail_forced += st.tail_forced;
             for (a, b) in total.rejections.iter_mut().zip(st.rejections) {
                 *a += b;
             }
         }
-        println!("{seeds} seeds to {dist:.0} m: {} segments from {} candidates ({:.2} per segment), {} fallbacks, {} forced, {} switches ({} attempts failed)",
-            total.segments, total.candidates, total.candidates as f64 / total.segments as f64, total.fallbacks, total.forced, total.switches, total.switch_rejects);
+        println!("{seeds} seeds to {dist:.0} m: {} segments from {} candidates ({:.2} per segment), {} fallbacks, {} forced, {} switches ({} attempts failed, {} with the frog out of sight so no Trap)",
+            total.segments, total.candidates, total.candidates as f64 / total.segments as f64, total.fallbacks, total.forced, total.switches, total.switch_rejects, total.frog_hidden);
+        println!("hazards: {} one-sided gaps ({} draws unplaceable), {} full gaps, {} dead ends ({} tails forced)",
+            total.gaps, total.gap_rejects, total.jumps, total.dead_ends, total.tail_forced);
         for (r, n) in Reject::ALL.iter().zip(total.rejections) {
             println!("  rejected for {:<36} {n}", r.name());
         }
@@ -105,8 +113,23 @@ fn main() {
             }
             _ => String::new(),
         };
+        let hazards: String = seg
+            .hazards
+            .iter()
+            .map(|h| {
+                format!(
+                    " [{} {:.0}-{:.0} m, tell from {:.0} m = {:.1} s at {:.0} m/s]",
+                    h.name(),
+                    h.s0,
+                    h.s1,
+                    h.see_from_s,
+                    h.tell_dist() / h.v_hi.max(0.1),
+                    h.v_hi
+                )
+            })
+            .collect();
         println!(
-            "{:>3} {:>7.0} {:>6.0} {:<22} {:>5.2} {:>6.2} {:>5.1}/{:<5.1} {:>16} {:<9} {}{flight}{}",
+            "{:>3} {:>7.0} {:>6.0} {:<22} {:>5.2} {:>6.2} {:>5.1}/{:<5.1} {:>16} {:<9} {}{flight}{}{hazards}{}",
             info.index,
             seg.s_start(),
             seg.len(),
@@ -118,20 +141,25 @@ fn main() {
             window,
             branch,
             describe(&seg.piece),
-            if info.forced { " FORCED" } else { "" }
+            if info.forced { " FORCED" } else { "" },
+            if seg.ends_dead() && !seg.stub { " DEAD END" } else { "" }
         );
     }
     let st = &planner.stats;
     println!(
-        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} switches ({} failed), {} choices ({} by default, * = default route); {} clearance samples",
+        "\n{} segments from {} candidates, {} fallbacks, {} forced; {} switches ({} failed, {} without a Trap: frog hidden), {} choices ({} by default, * = default route); {} gaps, {} jumps, {} dead ends; {} clearance samples",
         st.segments,
         st.candidates,
         st.fallbacks,
         st.forced,
         st.switches,
         st.switch_rejects,
+        st.frog_hidden,
         st.choices,
         st.defaults,
+        st.gaps,
+        st.jumps,
+        st.dead_ends,
         planner.clearance_samples()
     );
     for (r, n) in Reject::ALL.iter().zip(st.rejections) {
@@ -210,5 +238,14 @@ fn describe(piece: &Piece) -> String {
         ),
         Piece::Grade { len, pitch_delta } => format!("{len:.0} m, {:+.1}°", deg(pitch_delta)),
         Piece::Fork { radius, angle, .. } => format!("R {radius:.0}, {:.0}°", deg(angle)),
+        Piece::Jump {
+            lip_angle,
+            lip_len,
+            gap_len,
+            runout_len,
+        } => format!(
+            "lip {:.0}° over {lip_len:.0}, gap {gap_len:.1} m, runout {runout_len:.0}",
+            deg(lip_angle)
+        ),
     }
 }

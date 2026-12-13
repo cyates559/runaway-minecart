@@ -94,7 +94,8 @@ pub fn tuning_toml(
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
          pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n\
-         switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_sep_len = {switch_sep_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n{cart_toml}",
+         switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_sep_len = {switch_sep_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n\
+         first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n{cart_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -150,6 +151,18 @@ pub fn tuning_toml(
         switch_deadzone = plan.switch_deadzone,
         branch_len_min = plan.branch_len_min,
         branch_len_max = plan.branch_len_max,
+        first_hazard_s = plan.first_hazard_s,
+        hazard_spacing_start = plan.hazard_spacing_start,
+        hazard_spacing_end = plan.hazard_spacing_end,
+        gap_chance = plan.gap_chance,
+        gap_len_min = plan.gap_len_min,
+        gap_len_start = plan.gap_len_start,
+        gap_len_end = plan.gap_len_end,
+        gap_phi = d(plan.gap_phi),
+        jump_weight = plan.jump_weight,
+        jump_gap_max = plan.jump_gap_max,
+        trap_len_min = plan.trap_len_min,
+        trap_len_max = plan.trap_len_max,
     )
 }
 
@@ -288,6 +301,27 @@ fn draw_panel(
                 slider(ui, "switch_deadzone  lean past balance below = default route", &mut q.switch_deadzone, 0.0..=0.8);
                 slider(ui, "branch_len_min  m", &mut q.branch_len_min, 50.0..=600.0);
                 slider(ui, "branch_len_max  m", &mut q.branch_len_max, 50.0..=800.0);
+                ui.separator();
+                ui.small("Hazards (§7, R6)");
+                slider(ui, "first_hazard_s  m", &mut q.first_hazard_s, 50.0..=1000.0);
+                slider(ui, "hazard_spacing at d=0  m", &mut q.hazard_spacing_start, 40.0..=600.0);
+                slider(ui, "hazard_spacing at d=1  m", &mut q.hazard_spacing_end, 30.0..=400.0);
+                slider(ui, "gap_chance  per eligible piece (x 0.5+rho)", &mut q.gap_chance, 0.0..=1.0);
+                slider(ui, "gap_len_min  m", &mut q.gap_len_min, 3.0..=15.0);
+                slider(ui, "gap_len max at d=0  m", &mut q.gap_len_start, 4.0..=25.0);
+                slider(ui, "gap_len max at d=1  m", &mut q.gap_len_end, 4.0..=30.0);
+                angle_slider(ui, "gap_phi  two-wheel pose demanded", &mut q.gap_phi, 5.0..=30.0);
+                slider(ui, "jump_weight  candidate weight at d=0", &mut q.jump_weight, 0.0..=0.4);
+                slider(ui, "jump_gap_max  m", &mut q.jump_gap_max, 4.0..=25.0);
+                slider(ui, "jump_margin  v_lo landing / gap length", &mut q.jump_margin, 1.0..=2.5);
+                slider(ui, "trap_len_min  m past the frog", &mut q.trap_len_min, 65.0..=200.0);
+                slider(ui, "trap_len_max  m past the frog", &mut q.trap_len_max, 70.0..=250.0);
+                ui.checkbox(&mut q.frog_visible, "Traps only where the frog is in sight T_react ahead");
+                let st = &reset.track.planner.stats;
+                ui.small(format!(
+                    "this run: {} one-sided gaps ({} draws unplaceable), {} full gaps, {} dead ends; {} switches without a Trap (frog hidden)",
+                    st.gaps, st.gap_rejects, st.jumps, st.dead_ends, st.frog_hidden
+                ));
                 let st = &reset.track.planner.stats;
                 let rejected: Vec<String> = Reject::ALL
                     .iter()

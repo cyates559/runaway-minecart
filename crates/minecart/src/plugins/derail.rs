@@ -13,10 +13,13 @@ use super::cart::{BodyPose, CartBody, CartSim, CartStepSet};
 use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::menus::ActiveMenu;
 use super::meshes::{flat_material, jitter, FlatMesh};
+use super::hazard_dress::{pit_depth, tie_state, TieState, PILE_DEPTH, PILE_OFFSET};
 use super::track::{
-    ring_indices, tube_ring, TrackState, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH,
-    TIE_THICKNESS, TUBE_RING_STEP,
+    chunk_rocks, ring_indices, rock_world, tube_ring_pit, TrackState, GAUGE_HALF,
+    RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS,
+    TUBE_RING_STEP,
 };
+use minecart_gen::track::HazardKind;
 use super::world::{Paused, WorldOffset};
 
 pub struct DerailPlugin;
@@ -211,14 +214,7 @@ pub fn slowmo_speed(real_since_crash: f64) -> f32 {
 
 /// Player-facing wording for the score card.
 pub fn cause_phrase(cause: Option<DerailCause>) -> &'static str {
-    match cause {
-        Some(DerailCause::TipOver) => "tipped over",
-        Some(DerailCause::FellInGap) => "fell into the gap",
-        Some(DerailCause::RailEnd) => "hit the end of the rail",
-        Some(DerailCause::NoRails) => "ran out of rails",
-        Some(DerailCause::BadLanding) => "crashed on landing",
-        None => "derailed",
-    }
+    cause.map_or("derailed", DerailCause::phrase)
 }
 
 /// The step the sim reports a derail, hand the cart over to Avian from its exact pose.
@@ -441,8 +437,58 @@ pub fn spawn_environment(
             ));
             n += 1;
         }
+        // Hazard dressing (R6): the rocks along a Trap, beside a gap and in the dead-end pile,
+        // plus the wall that closes a dead end behind its pile.
+        let rocks = rock_shapes(seg, offset);
+        if !rocks.is_empty() {
+            commands.spawn((
+                Name::new(format!("Crash collider: rocks {}", seg.info.index)),
+                Ragdoll,
+                RigidBody::Static,
+                Collider::compound(rocks),
+                Friction::new(0.8),
+                Restitution::new(0.05),
+                Transform::IDENTITY,
+            ));
+            n += 1;
+        }
     }
     n
+}
+
+/// The rocks of a whole segment and, at a dead end, the closing wall, as oriented boxes.
+fn rock_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider)> {
+    let mut shapes = Vec::new();
+    for rock in chunk_rocks(seg, seg.s_start(), seg.s_end()) {
+        let (c, hx, hy, hz) = rock_world(seg, &rock);
+        let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
+            hx.normalize(),
+            hy.normalize(),
+            -hz.normalize(),
+        ))
+        .normalize();
+        shapes.push((
+            offset.render(c),
+            rot.as_quat(),
+            Collider::cuboid(
+                2.0 * hx.length() as f32,
+                2.0 * hy.length() as f32,
+                2.0 * hz.length() as f32,
+            ),
+        ));
+    }
+    if seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
+        let f = seg.eval(seg.s_end());
+        let (_, up) = super::track::level_basis(f.tangent);
+        let wall_s = PILE_OFFSET + PILE_DEPTH + 1.0;
+        let centre = f.pos + f.tangent * (wall_s + 0.25) + up * TUBE_AXIS_HEIGHT;
+        shapes.push((
+            offset.render(centre),
+            f.rotation().as_quat(),
+            Collider::cuboid(2.0 * TUBE_RADIUS as f32, 2.0 * TUBE_RADIUS as f32, 0.5),
+        ));
+    }
+    shapes
 }
 
 /// The greybox tube of one segment as shared-vertex triangles (the same rings `track.rs` draws).
@@ -451,8 +497,9 @@ pub fn tube_trimesh(seg: &Segment, offset: &WorldOffset) -> (Vec<Vec3>, Vec<[u32
     let mut vertices = Vec::new();
     let mut n_ring = 0;
     for &i in &idx {
-        let f = &seg.samples[i].frame;
-        let ring = tube_ring(f.pos, f.tangent);
+        let smp = &seg.samples[i];
+        let f = &smp.frame;
+        let ring = tube_ring_pit(f.pos, f.tangent, pit_depth(seg, smp.s));
         n_ring = ring.len();
         vertices.extend(ring.into_iter().map(|p| offset.render(p)));
     }
@@ -481,7 +528,12 @@ fn rail_and_tie_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, 
         let s_next = (s + RAIL_COLLIDER_STEP).min(s1);
         let fa = seg.eval(s);
         let fb = seg.eval(s_next);
+        // No capsule where the rail is missing (R6 gaps).
+        let rails = seg.rails_at((s + s_next) * 0.5);
         for side in [-1.0, 1.0] {
+            if (side < 0.0 && !rails.left) || (side > 0.0 && !rails.right) {
+                continue;
+            }
             let a = offset.render(fa.pos + fa.right * (side * GAUGE_HALF) + fa.up * rail_y);
             let b = offset.render(fb.pos + fb.right * (side * GAUGE_HALF) + fb.up * rail_y);
             if a.distance_squared(b) > 1e-6 {
@@ -496,7 +548,12 @@ fn rail_and_tie_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, 
     }
     let mut k = (s0 / TIE_COLLIDER_STEP).ceil() as i64;
     while (k as f64) * TIE_COLLIDER_STEP < s1 {
-        let f = seg.eval(k as f64 * TIE_COLLIDER_STEP);
+        let s_tie = k as f64 * TIE_COLLIDER_STEP;
+        if tie_state(seg, s_tie, k as u64) == TieState::Missing {
+            k += 1;
+            continue;
+        }
+        let f = seg.eval(s_tie);
         let centre = f.pos + f.up * (-RAIL_HEIGHT - TIE_THICKNESS * 0.5);
         shapes.push((
             offset.render(centre),

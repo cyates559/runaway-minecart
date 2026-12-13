@@ -231,6 +231,78 @@ impl SwitchKind {
     }
 }
 
+/// A hazard placed on a segment (SPEC §7.2, R6). `s0..s1` is the span the hazard occupies
+/// along the path; `tell_s` is where its tell begins (missing ties before a gap, the frog for a
+/// dead end); `see_from_s` is the arc length from which the planner verified the tell is in line
+/// of sight, `t_react(d)` before the point where the player must act at the predicted `v_hi`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hazard {
+    pub kind: HazardKind,
+    pub s0: f64,
+    pub s1: f64,
+    pub tell_s: f64,
+    pub see_from_s: f64,
+    /// `T_react(d)` the fairness rule used, seconds, and the predicted `v_hi` at the action point.
+    pub t_react: f64,
+    pub v_hi: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HazardKind {
+    /// One rail is missing over `s0..s1`; cross it on two wheels on the other rail (the wheels
+    /// on `side` lifted). The tell is the ties going missing from `tell_s`.
+    OneSidedGap { side: Side },
+    /// Both rails are missing over `s0..s1` (a [`Piece::Jump`]): the cart flies from the lip at
+    /// `s0` and lands past `s1`; braking hard beforehand drops it into the gap.
+    FullGap,
+    /// A Trap branch's collapsed end: the rails stop at `s1` under a rubble pile. The tell is
+    /// the broken track from the frog (`tell_s = s0`, the branch start) onward.
+    DeadEnd,
+}
+
+impl Hazard {
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            HazardKind::OneSidedGap { side: Side::Left } => "gap left",
+            HazardKind::OneSidedGap { side: Side::Right } => "gap right",
+            HazardKind::FullGap => "full gap",
+            HazardKind::DeadEnd => "dead end",
+        }
+    }
+
+    /// Where the player must have acted: the start of the gap, or the frog for a dead end.
+    pub fn act_s(&self) -> f64 {
+        self.s0
+    }
+
+    /// How far before the action point the tell was in view, metres.
+    pub fn tell_dist(&self) -> f64 {
+        self.act_s() - self.see_from_s
+    }
+
+    pub fn contains(&self, s: f64) -> bool {
+        s >= self.s0 && s < self.s1
+    }
+}
+
+/// Which rails exist at a point of the track (R6). Both are present everywhere there is no gap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RailsAt {
+    pub left: bool,
+    pub right: bool,
+}
+
+impl RailsAt {
+    pub const BOTH: RailsAt = RailsAt {
+        left: true,
+        right: true,
+    };
+    pub const NONE: RailsAt = RailsAt {
+        left: false,
+        right: false,
+    };
+}
+
 /// One piece of track: a sampled run of frames between two nodes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
@@ -248,6 +320,8 @@ pub struct Segment {
     pub branch: Option<Branch>,
     /// A cut-off unchosen branch: rendered, kept in the clearance hash, never ridden.
     pub stub: bool,
+    /// Hazards on this segment (SPEC §7.2, R6), in `s0` order.
+    pub hazards: Vec<Hazard>,
 }
 
 impl Segment {
@@ -268,7 +342,34 @@ impl Segment {
             mix(smp.frame.up.y);
             mix(smp.frame.up.z);
         }
+        for hz in &self.hazards {
+            mix(crate::rng::fnv1a(hz.name()) as f64 / 1e9);
+            mix(hz.s0);
+            mix(hz.s1);
+        }
         h
+    }
+
+    /// Which rails exist at `s` on this segment (R6 gaps). Past a `DeadEnd` end there are none.
+    pub fn rails_at(&self, s: f64) -> RailsAt {
+        let mut rails = RailsAt::BOTH;
+        for hz in &self.hazards {
+            if !hz.contains(s) {
+                continue;
+            }
+            match hz.kind {
+                HazardKind::OneSidedGap { side: Side::Left } => rails.left = false,
+                HazardKind::OneSidedGap { side: Side::Right } => rails.right = false,
+                HazardKind::FullGap => rails = RailsAt::NONE,
+                HazardKind::DeadEnd => {}
+            }
+        }
+        rails
+    }
+
+    /// The rails stop at this segment's end (a Trap's collapsed end, or a cut stub).
+    pub fn ends_dead(&self) -> bool {
+        self.end_node.kind == NodeKind::DeadEnd
     }
 
     pub fn s_start(&self) -> f64 {
@@ -305,6 +406,13 @@ impl Segment {
             .min(self.samples.len());
         let changed = keep < self.samples.len();
         self.samples.truncate(keep);
+        if changed {
+            let end = self.s_end();
+            self.hazards.retain(|h| h.s0 < end);
+            for h in &mut self.hazards {
+                h.s1 = h.s1.min(end);
+            }
+        }
         changed
     }
 }
@@ -582,6 +690,39 @@ impl Track {
         }
     }
 
+    /// Which rails exist under `s` on the committed path (R6). `None` when there is no track
+    /// there: past the collapsed end of a dead-end branch, or off the planned track.
+    pub fn rails_at(&self, s: f64) -> Option<RailsAt> {
+        if let Some(seg) = self.segment_at(s) {
+            return Some(seg.rails_at(s));
+        }
+        // Past an unresolved frog there is track (two of them); past a dead end there is none.
+        if self.live_segments().any(|seg| seg.contains(s)) {
+            return Some(RailsAt::BOTH);
+        }
+        None
+    }
+
+    /// The hazards on the committed path from `s` on (the current segment's and every
+    /// following segment's up to the next unresolved frog), nearest first, with the segment
+    /// they sit on.
+    pub fn hazards_ahead(&self, s: f64) -> Vec<(&Segment, Hazard)> {
+        let mut out = Vec::new();
+        let mut cur = self.segment_at(s);
+        while let Some(seg) = cur {
+            for hz in &seg.hazards {
+                if hz.s1 >= s {
+                    out.push((seg, *hz));
+                }
+            }
+            cur = match self.ahead_of(seg.s_start() + 1e-6) {
+                Ahead::Segment(next) => Some(next),
+                _ => None,
+            };
+        }
+        out
+    }
+
     /// What follows the segment under `s` on the path: the next segment, a fork, or the end.
     pub fn ahead_of(&self, s: f64) -> Ahead<'_> {
         let Some(cur) = self.segment_at(s) else {
@@ -708,6 +849,7 @@ mod tests {
                 parent: (i > 0).then(|| SegmentId(i as u64 - 1)),
                 branch: None,
                 stub: false,
+                hazards: Vec::new(),
             });
             state = end;
         }
@@ -809,6 +951,7 @@ mod tests {
                 parent: Some(SegmentId(parent)),
                 branch,
                 stub: false,
+                hazards: Vec::new(),
             });
             e
         };

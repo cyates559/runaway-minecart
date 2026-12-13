@@ -3,7 +3,7 @@
 
 use glam::DVec3;
 
-use super::graph::{Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track};
+use super::graph::{Hazard, HazardKind, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track};
 use super::piece::Piece;
 use super::turtle::{Turtle, TurtleState};
 
@@ -155,6 +155,7 @@ impl RepeatingSource {
         let piece = self.pieces[self.next_piece];
         self.next_piece = (self.next_piece + 1) % self.pieces.len();
         let (samples, end) = Turtle::integrate(self.cursor, &piece);
+        let s_piece = samples[0].s;
         let start_node = Node {
             id: NodeId(self.next_node),
             kind: NodeKind::Continue,
@@ -181,6 +182,21 @@ impl RepeatingSource {
             parent: (id.0 > 0).then(|| SegmentId(id.0 - 1)),
             branch: None,
             stub: false,
+            // A hand-built Jump carries its full-gap record (the sim reads the rails from it);
+            // the fairness fields are nominal, nothing checks them on a demo track.
+            hazards: piece
+                .gap_span()
+                .map(|(a, b)| Hazard {
+                    kind: HazardKind::FullGap,
+                    s0: s_piece + a,
+                    s1: s_piece + b,
+                    tell_s: s_piece,
+                    see_from_s: s_piece - 60.0,
+                    t_react: 3.0,
+                    v_hi: 20.0,
+                })
+                .into_iter()
+                .collect(),
         }
     }
 

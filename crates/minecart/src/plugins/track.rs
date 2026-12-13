@@ -1,7 +1,11 @@
 //! Track state and rendering: runs the seeded planner at segment-entry events (SPEC §5.3),
 //! resolves switches from the lean at the frog (SPEC §5.4, R5), drops the track behind the
-//! cart, and spawns one entity (rails, ties, greybox tube, lamps) per segment. At a fork the two
-//! branches' tubes are merged into one widening cave; a stub narrows and ends in a closed wall.
+//! cart, and spawns one entity (rails, ties, greybox tube, lamps, dressing) per segment. At a
+//! fork the branches' tubes are merged into one widening cave. Hazards (R6) are drawn from the
+//! planner's records: a one-sided gap is a rail that stops (ties going missing before it, only
+//! the kept rail's half-ties inside it), a full gap is a lip where both rails end over a pit in
+//! the floor, and a Trap branch has sagging rails, ties askew, loose rocks, no lamps and a
+//! rubble pile closing its end.
 
 use bevy::prelude::*;
 use glam::DVec3;
@@ -12,8 +16,13 @@ use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
 use super::input::InputSet;
+use super::hazard_dress::{
+    dead_end_pile, gap_debris, is_trap, pit_depth, tie_state, trap_rail_offset, trap_rubble,
+    Rock, TieState,
+};
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
+use minecart_gen::track::{HazardKind, Side};
 use super::world::WorldOffset;
 use crate::RunSeed;
 
@@ -205,6 +214,7 @@ struct TrackMaterials {
     rail: Handle<StandardMaterial>,
     tie: Handle<StandardMaterial>,
     lamp: Handle<StandardMaterial>,
+    rock: Handle<StandardMaterial>,
 }
 
 /// Marker on each segment's root entity. R5 (fork culling) and R9 (floating origin) look
@@ -223,6 +233,7 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
             emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
             ..default()
         }),
+        rock: materials.add(flat_material(0.0, 1.0)),
     });
 }
 
@@ -511,11 +522,13 @@ fn spawn_chunk(
     let ties_mesh = build_ties(seg, s_lo, s_hi, sibling, offset);
     let t_ties = t.elapsed() - t_tube - t_rails;
     let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, sibling, offset);
+    let dressing_mesh = build_dressing(seg, s_lo, s_hi, offset);
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);
     let ties = meshes.add(ties_mesh);
     let lamps = meshes.add(lamp_mesh);
+    let dressing = meshes.add(dressing_mesh);
     if t.elapsed().as_secs_f64() > 0.010 {
         warn!(
             "chunk timing: tube {:.1} rails {:.1} ties {:.1} total {:.1} ms ({} samples)",
@@ -560,6 +573,11 @@ fn spawn_chunk(
             Mesh3d(lamps),
             MeshMaterial3d(mats.lamp.clone()),
         ));
+        p.spawn((
+            Name::new(format!("Dressing {}", chunk.index)),
+            Mesh3d(dressing),
+            MeshMaterial3d(mats.rock.clone()),
+        ));
         for pos in lamp_lights.into_iter().filter(|_| lamp_lights_on) {
             p.spawn((
                 Name::new("Wall lamp"),
@@ -603,8 +621,9 @@ fn build_lamps(
         let inward = -right * side; // from the wall toward the axis
         let base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
-        // and none at all on the non-default branch's fork piece: the lit way is the default.
-        if sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
+        // none at all on the non-default branch's fork piece (the lit way is the default), and
+        // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
+        if is_trap(seg) || sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
             continue;
         }
         // Housing: a small box sticking 0.22 m out of the wall.
@@ -664,6 +683,13 @@ pub fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
 /// Ring of tube points around a sample: an arc above the floor line plus the floor midpoint, so
 /// the loop closes with two flat floor quads.
 pub fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
+    tube_ring_pit(pos, tangent, 0.0)
+}
+
+/// [`tube_ring`] with the floor dropped by `pit` metres (the chasm under a full gap, R6): the
+/// floor midpoint and the two floor-chord ends sink by the full depth, their neighbours by
+/// half, so the pit reads as a trench the width of the floor.
+pub fn tube_ring_pit(pos: DVec3, tangent: DVec3, pit: f64) -> Vec<DVec3> {
     let (right, up) = level_basis(tangent);
     let centre = pos + up * TUBE_AXIS_HEIGHT;
     let floor_dy = TUBE_FLOOR - TUBE_AXIS_HEIGHT; // relative to the axis, negative
@@ -673,9 +699,17 @@ pub fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
     for i in 0..TUBE_ARC_POINTS {
         let t = i as f64 / (TUBE_ARC_POINTS - 1) as f64;
         let a = theta_f + (theta_l - theta_f) * t;
-        pts.push(centre + (right * a.cos() + up * a.sin()) * TUBE_RADIUS);
+        let mut p = centre + (right * a.cos() + up * a.sin()) * TUBE_RADIUS;
+        if pit > 0.0 {
+            if i == 0 || i == TUBE_ARC_POINTS - 1 {
+                p -= up * pit;
+            } else if i == 1 || i == TUBE_ARC_POINTS - 2 {
+                p -= up * (pit * 0.5);
+            }
+        }
+        pts.push(p);
     }
-    pts.push(centre + up * floor_dy);
+    pts.push(centre + up * (floor_dy - pit));
     pts
 }
 
@@ -746,7 +780,7 @@ pub fn tube_rings(seg: &Segment, samples: &[Sample], sibling: Option<&Siblings>)
         .map(|&i| {
             let smp = &samples[i];
             let f = &smp.frame;
-            let mut ring = tube_ring(f.pos, f.tangent);
+            let mut ring = tube_ring_pit(f.pos, f.tangent, pit_depth(seg, smp.s));
             let (right, up) = level_basis(f.tangent);
             let axis = f.pos + up * TUBE_AXIS_HEIGHT;
             let mut pushed = vec![false; ring.len()];
@@ -817,11 +851,40 @@ fn build_tube(
             if pa[k] && pa[k2] && pb[k] && pb[k2] {
                 continue;
             }
-            let color = jittered_grey(0.5, 0.06, seg.id.0, r as u64, k as u64);
+            // A Trap's tunnel is darker and browner from the frog on: the collapse is
+            // visible in the rock itself, not only in the track (R6 tell).
+            let color = if is_trap(seg) {
+                let g = (0.34 + 0.05 * jitter(seg.id.0, r as u64, k as u64)).clamp(0.0, 1.0);
+                Color::srgb(g * 1.04, g * 0.96, g * 0.88)
+            } else {
+                jittered_grey(0.5, 0.06, seg.id.0, r as u64, k as u64)
+            };
             m.quad(a[k], a[k2], b[k2], b[k], color, toward);
         }
     }
-    // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall).
+    // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall). A
+    // Trap's collapsed end is closed by a dark wall behind its rubble pile (R6).
+    let is_end_chunk = samples[samples.len() - 1].s >= seg.s_end() - 1e-9;
+    if is_end_chunk && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
+        let f = seg.eval(seg.s_end());
+        let wall_s = super::hazard_dress::PILE_OFFSET + super::hazard_dress::PILE_DEPTH + 1.0;
+        let ring: Vec<Vec3> = tube_ring(f.pos + f.tangent * wall_s, f.tangent)
+            .into_iter()
+            .map(|p| offset.render(p))
+            .collect();
+        let last: Vec<Vec3> = rings[rings.len() - 1].0.clone();
+        let (_, up) = level_basis(f.tangent);
+        let axis_w = offset.render(f.pos + f.tangent * wall_s + up * TUBE_AXIS_HEIGHT);
+        let toward = (rings[rings.len() - 1].1 + axis_w) * 0.5;
+        let n = ring.len();
+        for k in 0..n {
+            let k2 = (k + 1) % n;
+            let color = jittered_grey(0.42, 0.06, seg.id.0, 9000 + k as u64, 1);
+            m.quad(last[k], last[k2], ring[k2], ring[k], color, toward);
+        }
+        let dark = jittered_grey(0.16, 0.04, seg.id.0, 9001, 2);
+        m.polygon(&ring, dark, axis_w - f.tangent.as_vec3() * 10.0);
+    }
     m.build()
 }
 
@@ -856,6 +919,7 @@ fn build_rails(
     if idx.len() < 2 {
         return empty_mesh(seg, offset);
     }
+    let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
     // The I-profile as a closed loop of (lateral offset from the rail centre, height, shade of
     // the face that starts at this point). Winding is the same for both rails; `outward` for
     // each face is taken from the profile's own 2-D normal so the web and undersides face the
@@ -893,51 +957,116 @@ fn build_rails(
         let len = (dx * dx + dy * dy).sqrt().max(1e-9);
         (dy / len, -dx / len)
     };
+    let dead_end = seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
     for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
         let x0 = side * GAUGE_HALF;
-        // Mirror the profile's x for the left rail so "outer" stays away from the track centre.
-        let rings: Vec<(Vec<Vec3>, Vec3, Vec3, u64)> = idx
+        // Where this rail is missing (R6 gaps): the ring arc lengths, with every gap boundary
+        // inside the chunk inserted exactly, split into runs where the rail exists.
+        let gaps: Vec<(f64, f64)> = seg
+            .hazards
             .iter()
-            .enumerate()
-            .map(|(r, &i)| {
-                let smp = &samples[i];
-                let f = &smp.frame;
-                let (dx, dy) = rail_wobble(smp.s, side);
-                let nick =
-                    jitter(seg.id.0, r as u64, 11 + si as u64) > 1.0 - 2.0 * RAIL_NICK_CHANCE;
-                let pts = profile
-                    .iter()
-                    .enumerate()
-                    .map(|(k, &(px, py, _))| {
-                        let (mut x, mut y) = (x0 + side * px, py);
-                        // A nick pushes the head's top outer corner down and in.
-                        if nick && k == 6 {
-                            y -= RAIL_NICK_DEPTH;
-                            x -= side * RAIL_NICK_DEPTH * 0.6;
-                        }
-                        offset.render(f.pos + f.right * (x + dx) + f.up * (y + dy))
-                    })
-                    .collect();
-                (
-                    pts,
-                    f.right.as_vec3() * side as f32,
-                    f.up.as_vec3(),
-                    r as u64,
-                )
+            .filter_map(|h| match h.kind {
+                HazardKind::OneSidedGap { side: gs } if (gs == Side::Left) == (side < 0.0) => {
+                    Some((h.s0, h.s1))
+                }
+                HazardKind::FullGap => Some((h.s0, h.s1)),
+                _ => None,
             })
             .collect();
-        for w in rings.windows(2) {
-            let (a, right, up, r) = &w[0];
-            let (b, _, _, _) = &w[1];
-            for k in 0..n {
-                let k2 = (k + 1) % n;
-                let color = steel_shade(profile[k].2, seg.id.0, *r * 16 + k as u64, 3 + si as u64);
-                let (nx, ny) = normal2(k);
-                let outward = *right * nx as f32 + *up * ny as f32;
-                let face_c = (a[k] + a[k2] + b[k2] + b[k]) / 4.0;
-                m.quad(a[k], a[k2], b[k2], b[k], color, face_c + outward);
+        let mut ring_s: Vec<f64> = idx.iter().map(|&i| samples[i].s).collect();
+        for &(a, b) in &gaps {
+            for s in [a, b] {
+                if s > s_lo + 1e-6 && s < s_hi - 1e-6 {
+                    ring_s.push(s);
+                }
             }
         }
+        ring_s.sort_by(f64::total_cmp);
+        ring_s.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        let present = |s: f64| !gaps.iter().any(|&(a, b)| s > a && s < b);
+        let mut runs: Vec<Vec<f64>> = Vec::new();
+        let mut cur: Vec<f64> = Vec::new();
+        for w in ring_s.windows(2) {
+            if present((w[0] + w[1]) * 0.5) {
+                if cur.is_empty() {
+                    cur.push(w[0]);
+                }
+                cur.push(w[1]);
+            } else if cur.len() >= 2 {
+                runs.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        }
+        if cur.len() >= 2 {
+            runs.push(cur);
+        }
+        for run in runs {
+            let rings: Vec<(Vec<Vec3>, Vec3, Vec3, u64)> = run
+                .iter()
+                .enumerate()
+                .map(|(r, &s)| {
+                    let f = seg.eval(s);
+                    let (mut dx, mut dy) = rail_wobble(s, side);
+                    let (kx, ky) = trap_rail_offset(seg, s, side);
+                    dx += kx;
+                    dy += ky;
+                    let rr = (s * 2.0).round() as u64;
+                    let nick = jitter(seg.id.0, rr, 11 + si as u64) > 1.0 - 2.0 * RAIL_NICK_CHANCE;
+                    let pts = profile
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &(px, py, _))| {
+                            let (mut x, mut y) = (x0 + side * px, py);
+                            // A nick pushes the head's top outer corner down and in.
+                            if nick && k == 6 {
+                                y -= RAIL_NICK_DEPTH;
+                                x -= side * RAIL_NICK_DEPTH * 0.6;
+                            }
+                            offset.render(f.pos + f.right * (x + dx) + f.up * (y + dy))
+                        })
+                        .collect();
+                    (
+                        pts,
+                        f.right.as_vec3() * side as f32,
+                        f.up.as_vec3(),
+                        r as u64,
+                    )
+                })
+                .collect();
+            for w in rings.windows(2) {
+                let (a, right, up, r) = &w[0];
+                let (b, _, _, _) = &w[1];
+                for k in 0..n {
+                    let k2 = (k + 1) % n;
+                    let color = steel_shade(profile[k].2, seg.id.0, *r * 16 + k as u64, 3 + si as u64);
+                    let (nx, ny) = normal2(k);
+                    let outward = *right * nx as f32 + *up * ny as f32;
+                    let face_c = (a[k] + a[k2] + b[k2] + b[k]) / 4.0;
+                    m.quad(a[k], a[k2], b[k2], b[k], color, face_c + outward);
+                }
+            }
+            // Cap the rail where it stops at a gap or at a dead end (a rusty cut face).
+            let s_first = run[0];
+            let s_last = run[run.len() - 1];
+            let cap = |m: &mut FlatMesh, pts: &[Vec3], s: f64, forward: bool| {
+                let f = seg.eval(s);
+                let c = pts.iter().sum::<Vec3>() / pts.len() as f32;
+                let dir = f.tangent.as_vec3() * if forward { 1.0 } else { -1.0 };
+                m.polygon(pts, steel_shade(0.3, seg.id.0, (s * 4.0) as u64, 7), c + dir);
+            };
+            if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6) {
+                cap(&mut m, &rings[0].0, s_first, false);
+            }
+            if gaps.iter().any(|&(a, _)| (s_last - a).abs() < 1e-6)
+                || (dead_end && (s_last - seg.s_end()).abs() < 1e-6)
+            {
+                cap(&mut m, &rings[rings.len() - 1].0, s_last, true);
+            }
+        }
+    }
+    if m.is_empty() {
+        return empty_mesh(seg, offset);
     }
     m.build()
 }
@@ -956,6 +1085,17 @@ fn build_ties(
         k += 1;
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
         let s = (kk as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
+        // Hazard tells (R6): ties go missing before a one-sided gap, only the kept rail's half
+        // remains inside it, and a Trap branch's ties are gone or askew.
+        let state = tie_state(seg, s, kk);
+        if state == TieState::Missing {
+            continue;
+        }
+        let (extra_yaw, extra_sink, half_only) = match state {
+            TieState::Askew { yaw, sink } => (yaw, sink, None),
+            TieState::Half(side) => (0.25 * rnd(77), 0.02, Some(side)),
+            _ => (0.0, 0.0, None),
+        };
         // Switch timbers: while the branches are close, the default route's ties reach
         // across under the other branches' rails and the other branches draw none.
         let (mut reach_left, mut reach_right) = (0.0f64, 0.0f64);
@@ -978,18 +1118,24 @@ fn build_ties(
         }
         let f = seg.eval(s);
         // Yaw the tie a little in the rail plane.
-        let yaw = TIE_YAW_JITTER * rnd(2);
+        let yaw = TIE_YAW_JITTER * rnd(2) + extra_yaw;
         let right = f.right * yaw.cos() + f.tangent * yaw.sin();
         let along = -f.right * yaw.sin() + f.tangent * yaw.cos();
         let j = jitter(seg.id.0, kk, 7);
         let base = 0.38 + 0.09 * j;
         let warm = (0.72 + 0.06 * rnd(8)) as f32;
         let color = Color::srgb(base, base * warm, base * 0.5);
-        // Each end of the tie has its own overhang.
-        let half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3) + reach_left;
-        let half_w_r = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(9) + reach_right;
+        // Each end of the tie has its own overhang; a broken tie keeps one half (a splintered
+        // stub just past the centre line).
+        let mut half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3) + reach_left;
+        let mut half_w_r = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(9) + reach_right;
+        match half_only {
+            Some(Side::Left) => half_w_r = 0.1 + 0.08 * rnd(78).abs(),
+            Some(Side::Right) => half_w_l = 0.1 + 0.08 * rnd(78).abs(),
+            None => {}
+        }
         let thick = TIE_THICKNESS + TIE_THICKNESS_JITTER * rnd(4);
-        let sink = TIE_SINK * rnd(5).abs();
+        let sink = TIE_SINK * rnd(5).abs() + extra_sink;
         let corner =
             |x: f64, y: f64, z: f64| offset.render(f.pos + right * x + f.up * y - along * z);
         let yt = -RAIL_HEIGHT - sink;
@@ -1012,8 +1158,11 @@ fn build_ties(
             0.04,
             (seg.id.0, kk),
         );
-        // Spike plates under each rail, with two spikes.
+        // Spike plates under each rail, with two spikes (none on a missing half).
         for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
+            if matches!((half_only, side < 0.0), (Some(Side::Left), false) | (Some(Side::Right), true)) {
+                continue;
+            }
             let x0 = side * GAUGE_HALF;
             let plate = steel_shade(0.3, seg.id.0, kk, 20 + si as u64);
             let pb = [
@@ -1047,6 +1196,52 @@ fn build_ties(
     }
     if m.is_empty() {
         // A segment shorter than a tie spacing still needs a valid (empty) mesh.
+        return empty_mesh(seg, offset);
+    }
+    m.build()
+}
+
+/// World placement of a [`Rock`]: centre, half-extent vectors and a flat-shaded colour. Rocks
+/// past the segment's end (the dead-end pile) extrapolate along the end tangent.
+pub fn rock_world(seg: &Segment, rock: &Rock) -> (DVec3, DVec3, DVec3, DVec3) {
+    let s = rock.s.clamp(seg.s_start(), seg.s_end());
+    let f = seg.eval(s);
+    let (right, up) = level_basis(f.tangent);
+    let centre = f.pos + f.tangent * (rock.s - s) + right * rock.x + up * rock.y;
+    let (sy, cy) = rock.yaw.sin_cos();
+    let hx = (right * cy + f.tangent * sy) * rock.half.x;
+    let hz = (-right * sy + f.tangent * cy) * rock.half.z;
+    let hy = up * rock.half.y;
+    (centre, hx, hy, hz)
+}
+
+/// Every rock of a chunk: the Trap's loose rocks and end pile, debris beside one-sided gaps.
+pub fn chunk_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
+    let mut rocks = trap_rubble(seg, s_lo, s_hi);
+    rocks.extend(gap_debris(seg, s_lo, s_hi));
+    if s_hi >= seg.s_end() - 1e-9 {
+        rocks.extend(dead_end_pile(seg));
+    }
+    rocks
+}
+
+/// The hazard dressing of a chunk (R6): rocks as flat-shaded boxes.
+fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> Mesh {
+    let mut m = FlatMesh::new();
+    for (i, rock) in chunk_rocks(seg, s_lo, s_hi).iter().enumerate() {
+        let (c, hx, hy, hz) = rock_world(seg, rock);
+        let g = (0.5 + 0.08 * rock.shade).clamp(0.1, 0.8);
+        let color = Color::srgb(g * 1.02, g * 0.97, g * 0.9);
+        let _ = i;
+        m.obb(
+            offset.render(c),
+            hx.as_vec3(),
+            hy.as_vec3(),
+            hz.as_vec3(),
+            color,
+        );
+    }
+    if m.is_empty() {
         return empty_mesh(seg, offset);
     }
     m.build()
@@ -1228,5 +1423,74 @@ mod tests {
         let mut open = end.clone();
         open.stub = false;
         assert_eq!(stub_count, count(&build_tube(&open, &open.samples, None, &offset)));
+    }
+}
+
+#[cfg(test)]
+mod hazard_tests {
+    use super::*;
+    use bevy::render::mesh::VertexAttributeValues;
+    use minecart_gen::track::Piece;
+
+    /// R6: a Jump's rails stop at the lip and resume past the gap in every chunk that covers
+    /// it; nothing is drawn inside the gap, ties included.
+    #[test]
+    fn jump_rails_and_ties_stop_at_the_gap() {
+        let mut track = Track::new();
+        Planner::new(18, PlanParams::default()).plan_to(&mut track, 700.0);
+        let seg = track
+            .live_segments()
+            .find(|s| matches!(s.piece, Piece::Jump { .. }))
+            .expect("seed 18 has a jump on the path")
+            .clone();
+        let hz = seg.hazards.iter().find(|h| h.kind == HazardKind::FullGap).unwrap();
+        let offset = WorldOffset::default();
+        let positions = |mesh: &Mesh| -> Vec<Vec3> {
+            match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+                Some(VertexAttributeValues::Float32x3(p)) => p.iter().map(|v| Vec3::from(*v)).collect(),
+                _ => Vec::new(),
+            }
+        };
+        // Arc length of a world point: the nearest sample.
+        let s_of = |p: Vec3| -> f64 {
+            seg.samples
+                .iter()
+                .min_by(|a, b| {
+                    a.frame.pos.as_vec3().distance_squared(p).total_cmp(&b.frame.pos.as_vec3().distance_squared(p))
+                })
+                .unwrap()
+                .s
+        };
+        for (name, which) in [("rails", 0), ("ties", 1)] {
+            let (mut before, mut inside, mut after) = (0, 0, 0);
+            for chunk in chunks_of(&seg) {
+                let samples = &seg.samples[chunk.first..=chunk.last];
+                let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
+                let mesh = if which == 0 {
+                    build_rails(&seg, samples, None, &offset)
+                } else {
+                    build_ties(&seg, s_lo, s_hi, None, &offset)
+                };
+                for p in positions(&mesh) {
+                    let s = s_of(p);
+                    if s < hz.s0 - 0.6 {
+                        before += 1;
+                    } else if s > hz.s1 + 0.6 {
+                        after += 1;
+                    } else if s > hz.s0 + 0.6 && s < hz.s1 - 0.6 {
+                        inside += 1;
+                    }
+                }
+            }
+            assert!(before > 0 && after > 0, "{name} before {before} and after {after}");
+            assert_eq!(inside, 0, "{name}: {inside} vertices inside the gap");
+        }
+        // The pit is in the tube rings inside the gap and not outside it.
+        let mid = (hz.s0 + hz.s1) * 0.5;
+        let f = seg.eval(mid);
+        let ring = tube_ring_pit(f.pos, f.tangent, pit_depth(&seg, mid));
+        let plain = tube_ring(f.pos, f.tangent);
+        assert!(ring[ring.len() - 1].y < plain[plain.len() - 1].y - 2.0);
+        assert_eq!(pit_depth(&seg, hz.s0 - 5.0), 0.0);
     }
 }

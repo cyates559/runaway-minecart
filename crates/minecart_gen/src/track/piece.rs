@@ -91,6 +91,18 @@ pub enum Piece {
     /// separation geometry (`switch_sep_len`), long enough that the two are at least `clearance`
     /// apart when the clearance check resumes at `clearance_path_skip`.
     Fork { side: f64, radius: f64, angle: f64 },
+    /// A full gap (SPEC §7.2, R6): straight and unbanked. The track pitches up by `lip_angle`
+    /// over `lip_len` into a lip where both rails end; across the next `gap_len` the reference
+    /// line pitches back down by `lip_angle` (nobody rides it: the cart flies from the lip and
+    /// the far rails resume lower than the lip's tangent), then `runout_len` of straight at the
+    /// original pitch catches the landing. The gap span is `[lip_len, lip_len + gap_len]` from
+    /// the piece start.
+    Jump {
+        lip_angle: f64,
+        lip_len: f64,
+        gap_len: f64,
+        runout_len: f64,
+    },
 }
 
 /// The three profiles of a piece, all of the same length.
@@ -240,6 +252,44 @@ impl Piece {
                     bank: Profile::constant(len, 0.0),
                 }
             }
+            Piece::Jump {
+                lip_angle,
+                lip_len,
+                gap_len,
+                runout_len,
+            } => {
+                assert!(lip_angle > 0.0 && lip_len > 0.0 && gap_len > 0.0 && runout_len >= 0.0);
+                let ease_lip = EASE_LEN.min(lip_len / 2.0);
+                let rate_lip = Trapezoid::peak_for_total(lip_len, ease_lip, lip_angle);
+                // The reference across the gap pitches down at a constant rate from the lip
+                // on (a step, no easing): the cart leaves along the lip's tangent, so the
+                // track must fall away from the first metre or the flight would read as
+                // "below the track" inside the gap. Nobody rides this part.
+                let rate_gap = -lip_angle / gap_len;
+                let mut pitch = vec![
+                    Trapezoid::new(lip_len, rate_lip, ease_lip),
+                    Trapezoid::new(gap_len, rate_gap, 0.0),
+                ];
+                if runout_len > 1e-9 {
+                    pitch.push(Trapezoid::flat(runout_len, 0.0));
+                }
+                let len = lip_len + gap_len + runout_len;
+                PieceProfiles {
+                    yaw_rate: Profile::constant(len, 0.0),
+                    pitch_rate: Profile::new(pitch),
+                    bank: Profile::constant(len, 0.0),
+                }
+            }
+        }
+    }
+
+    /// The span of a [`Piece::Jump`]'s gap, relative to the piece start: `(lip end, far rails)`.
+    pub fn gap_span(&self) -> Option<(f64, f64)> {
+        match *self {
+            Piece::Jump {
+                lip_len, gap_len, ..
+            } => Some((lip_len, lip_len + gap_len)),
+            _ => None,
         }
     }
 
@@ -261,7 +311,7 @@ impl Piece {
     /// Everything else must keep the cart pressed onto the rails at `v_hi`.
     pub fn is_airtime(&self) -> bool {
         match self {
-            Piece::Crest { .. } => true,
+            Piece::Crest { .. } | Piece::Jump { .. } => true,
             Piece::Drop { drop_angle, .. } => *drop_angle > 0.0,
             _ => false,
         }
@@ -301,6 +351,7 @@ impl Piece {
             Piece::Grade { .. } => "Grade (shallower)",
             Piece::Fork { side, .. } if *side > 0.0 => "Fork left",
             Piece::Fork { .. } => "Fork right",
+            Piece::Jump { .. } => "Jump",
         }
     }
 
@@ -499,6 +550,25 @@ mod tests {
             .is_airtime(),
             "a climb is not an airtime piece"
         );
+    }
+
+    #[test]
+    fn jump_lips_up_and_the_reference_comes_back_down_across_the_gap() {
+        let a = 0.25;
+        let piece = Piece::Jump {
+            lip_angle: a,
+            lip_len: 15.0,
+            gap_len: 8.0,
+            runout_len: 40.0,
+        };
+        let p = piece.profiles();
+        assert!((p.pitch_rate.integral(15.0) - a).abs() < 1e-12, "lip");
+        assert!(p.pitch_rate.integral(23.0).abs() < 1e-12, "back to the base pitch");
+        assert!(p.pitch_rate.total().abs() < 1e-12);
+        assert_eq!(p.pitch_rate.value(40.0), 0.0, "runout is straight");
+        assert_eq!(piece.gap_span(), Some((15.0, 23.0)));
+        assert!(piece.is_airtime() && !piece.turns());
+        assert!((p.len() - 63.0).abs() < 1e-12);
     }
 
     #[test]

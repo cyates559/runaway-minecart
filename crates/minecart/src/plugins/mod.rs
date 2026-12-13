@@ -4,6 +4,7 @@ pub mod cart_model;
 pub mod derail;
 pub mod devtools;
 pub mod gizmos;
+pub mod hazard_dress;
 pub mod hud;
 pub mod input;
 pub mod lighting;

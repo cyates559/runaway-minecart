@@ -2,11 +2,13 @@
 //! the centre of mass, the pivot rail, the `φ` arc and the `M_unbalanced` bar (R2); the
 //! planner's survivable speed window and predicted band at every turning piece ahead, the
 //! predicted lift-off / landing of airtime pieces, and the flight velocity (R3); the branch kind
-//! and `ρ` floating over each branch start of the switches ahead (R5).
+//! and `ρ` floating over each branch start of the switches ahead (R5); every hazard ahead with
+//! its reaction-time line: from where the planner verified its tell is in sight to the point
+//! where the player must act (R6, SPEC §14 "hazard tells with reaction-time lines").
 
 use bevy::color::palettes::css;
 use bevy::prelude::*;
-use minecart_gen::track::{BranchKind, SegmentId};
+use minecart_gen::track::{BranchKind, HazardKind};
 
 use super::cart::{CartPose, CartSim, CartVisualSet};
 use super::track::TrackState;
@@ -43,9 +45,17 @@ fn kind_color(kind: BranchKind) -> Srgba {
     }
 }
 
-/// A screen-space label over a branch start (one UI text node per live branch ahead).
+/// A screen-space label over a world point (one UI text node per branch start / hazard ahead).
 #[derive(Component)]
-struct BranchLabel(SegmentId);
+struct BranchLabel(u64);
+
+fn hazard_color(kind: HazardKind) -> Srgba {
+    match kind {
+        HazardKind::OneSidedGap { .. } => css::DEEP_SKY_BLUE,
+        HazardKind::FullGap => css::ORANGE,
+        HazardKind::DeadEnd => css::MEDIUM_PURPLE,
+    }
+}
 
 /// Branch kind and `ρ` floating over each open branch start ahead (R5 debug gizmo): a sphere
 /// and a `ρ` bar in the kind's colour, plus a projected text label.
@@ -62,8 +72,55 @@ fn branch_labels(
 ) {
     let (camera, cam_transform) = camera.into_inner();
     let s_cart = pose.as_ref().map_or(0.0, |p| p.s);
-    let mut wanted: Vec<(SegmentId, Vec3, String, Srgba)> = Vec::new();
+    let mut wanted: Vec<(u64, Vec3, String, Srgba)> = Vec::new();
     if on.0 {
+        // Hazards (R6): a line along the rails from where the tell is first in sight to the
+        // action point (the reaction-time window), spheres at the hazard's ends, a bar where
+        // the tell itself starts, and a label.
+        for seg in track.track.live_segments() {
+            for hz in &seg.hazards {
+                if hz.s1 < s_cart - 20.0 || hz.s0 > s_cart + BRANCH_MARK_RANGE {
+                    continue;
+                }
+                let color = hazard_color(hz.kind);
+                let at = |s: f64, up: f64| {
+                    let f = track.track.eval(s.clamp(seg.s_start(), seg.s_end())).unwrap_or_else(|| seg.eval(s));
+                    offset.render(f.pos + f.up * up)
+                };
+                // The reaction window runs back onto earlier segments: evaluate along the path.
+                let mut s = hz.see_from_s.max(s_cart - 20.0);
+                let mut prev = track.track.eval(s).map(|f| offset.render(f.pos + f.up * 0.45));
+                while s < hz.act_s() {
+                    s = (s + 2.0).min(hz.act_s());
+                    if let Some(f) = track.track.eval(s) {
+                        let p = offset.render(f.pos + f.up * 0.45);
+                        if let Some(q) = prev {
+                            gizmos.line(q, p, color.with_alpha(0.7));
+                        }
+                        prev = Some(p);
+                    }
+                }
+                let a = at(hz.s0, 0.4);
+                let b = at(hz.s1.min(seg.s_end()), 0.4);
+                gizmos.sphere(Isometry3d::from_translation(a), 0.35, color);
+                gizmos.sphere(Isometry3d::from_translation(b), 0.25, color.with_alpha(0.6));
+                gizmos.line(a + Vec3::Y * 0.4, b + Vec3::Y * 0.4, color.with_alpha(0.5));
+                let tell = at(hz.tell_s, 0.3);
+                gizmos.line(tell, tell + Vec3::Y * 1.2, css::WHITE.with_alpha(0.8));
+                wanted.push((
+                    seg.id.0 ^ (hz.s0.to_bits().rotate_left(7)),
+                    a + Vec3::Y * 1.0,
+                    format!(
+                        "{} {:.0} m, tell {:.1} s ahead (T {:.1} s)",
+                        hz.name(),
+                        hz.s1 - hz.s0,
+                        hz.tell_dist() / hz.v_hi.max(0.1),
+                        hz.t_react
+                    ),
+                    color,
+                ));
+            }
+        }
         for seg in track.track.live_segments() {
             let Some(b) = seg.branch else { continue };
             if seg.s_start() < s_cart - 20.0 || seg.s_start() > s_cart + BRANCH_MARK_RANGE {
@@ -78,7 +135,7 @@ fn branch_labels(
             // A line down to the rails so the marker reads as "this branch".
             gizmos.line(base, offset.render(f.pos + f.up * 0.3), color.with_alpha(0.4));
             wanted.push((
-                seg.id,
+                seg.id.0,
                 base + Vec3::Y * 0.5,
                 format!(
                     "{} {} rho {:.1}{}",

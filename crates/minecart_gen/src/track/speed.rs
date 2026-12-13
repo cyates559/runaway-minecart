@@ -23,6 +23,10 @@ pub struct SpeedModel {
     pub mu_brake: f64,
     /// Centre-of-mass height, for the un-leaned cart's scrub (`x_eff = −h·f_r/f_u`).
     pub h: f64,
+    /// Gauge half-width `b` and max weight shift `y_max`, for the two-wheel holdability test
+    /// the hazard placement needs (SPEC §7.2, R6).
+    pub b: f64,
+    pub y_max: f64,
 }
 
 impl Default for SpeedModel {
@@ -36,6 +40,8 @@ impl Default for SpeedModel {
             c_drag: 0.0025,
             mu_brake: 0.45,
             h: 0.55,
+            b: 0.45,
+            y_max: 0.6,
         }
     }
 }
@@ -75,6 +81,37 @@ impl SpeedModel {
     pub fn tilt(&self, frame: &Frame, v: f64) -> f64 {
         let (f_r, f_u) = self.specific_force(frame, v);
         f_r.abs().atan2((-f_u).max(0.0))
+    }
+
+    /// The weight shift that balances roll `phi` (unsigned, toward the lifted side) with the
+    /// wheels on `lift_side` (+1 = the right wheels up, pivot on the left rail; −1 = the left
+    /// wheels up, pivot on the right rail) at speed `v` on `frame` (SPEC §4.3: `y_bal = p −
+    /// h·tan(φ + θ)`, signed). `None` when no lean within `±y_max` balances it.
+    pub fn balance_lean(&self, frame: &Frame, v: f64, lift_side: f64, phi: f64) -> Option<f64> {
+        let (f_r, f_u) = self.specific_force(frame, v);
+        if f_u >= -1e-6 {
+            return None;
+        }
+        // Pivot on the rail opposite the lifted wheels; φ is signed like the sim's (positive
+        // lifts the left wheels, i.e. lift_side = −1).
+        let pivot_x = -lift_side * self.b;
+        let phi_signed = -lift_side * phi;
+        let theta = f_r.atan2(-f_u);
+        let a = phi_signed + theta;
+        if a.abs() >= std::f64::consts::FRAC_PI_2 {
+            return None;
+        }
+        let y = pivot_x - self.h * a.tan();
+        (y.abs() <= self.y_max).then_some(y)
+    }
+
+    /// SPEC §7.2's startable-and-holdable test for lifting the wheels on `lift_side` to a roll
+    /// of `phi` at speed `v`: the lift can be started (`|y_bal(0⁺)| ≤ 0.8·y_max`) and the pose
+    /// held (`|y_bal(φ)| ≤ 0.8·y_max`).
+    pub fn pose_holdable(&self, frame: &Frame, v: f64, lift_side: f64, phi: f64) -> bool {
+        let limit = 0.8 * self.y_max;
+        let ok = |y: Option<f64>| y.is_some_and(|y| y.abs() <= limit);
+        ok(self.balance_lean(frame, v, lift_side, 0.0)) && ok(self.balance_lean(frame, v, lift_side, phi))
     }
 
     /// Along-track acceleration for a forward-moving cart (m/s²), with the friction terms
@@ -191,6 +228,31 @@ mod tests {
         assert_eq!(m.brake_from(10.0, 0.0, 5.0, 1.0), 0.0);
         // Reduced friction brakes less.
         assert!(m.brake_from(10.0, 0.0, 1.0, 0.7) > v);
+    }
+
+    /// In a left curve lifting the inner (left) wheels takes less lean than on a straight and
+    /// lifting the outer wheels cannot be started once the tilt passes a few degrees (SPEC
+    /// §4.3, review-4's note on the gap rail choice).
+    #[test]
+    fn holdability_prefers_the_inner_rail_in_curves() {
+        let m = SpeedModel::default();
+        let flat = frame_at(DVec3::ZERO, 0.0, 0.0, 0.0, 0.0, 0.0);
+        let phi = 15.0_f64.to_radians();
+        // Straight: both sides holdable; the start needs y = b = 0.45 ≤ 0.48.
+        assert!(m.pose_holdable(&flat, 15.0, -1.0, phi));
+        assert!(m.pose_holdable(&flat, 15.0, 1.0, phi));
+        let y0 = m.balance_lean(&flat, 15.0, -1.0, 0.0).unwrap();
+        assert!((y0 - m.b).abs() < 1e-9);
+        let y1 = m.balance_lean(&flat, 15.0, -1.0, phi).unwrap();
+        assert!((y1 - (m.b - m.h * phi.tan())).abs() < 1e-9);
+        // Left turn (curvature toward −X) at a tilt of ≈ 25°.
+        let v: f64 = 15.0;
+        let radius = v * v / (9.81 * 25.0_f64.to_radians().tan());
+        let left = frame_at(DVec3::ZERO, 0.0, 0.0, 0.0, 1.0 / radius, 0.0);
+        assert!(m.pose_holdable(&left, v, -1.0, phi), "inner wheels lift easily");
+        assert!(!m.pose_holdable(&left, v, 1.0, phi), "outer wheels cannot be started");
+        let y_in = m.balance_lean(&left, v, -1.0, 0.0).unwrap();
+        assert!(y_in < y0, "less lean than on the straight: {y_in} vs {y0}");
     }
 
     #[test]

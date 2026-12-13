@@ -16,10 +16,12 @@ pub struct RunSeed(pub u64);
 /// --seed <u64>          run seed (random if absent); the same seed gives the same track
 /// --shot-dir <dir>      where screenshots go (default: screenshots/)
 /// --shot-at <s,s,...>   take screenshots at these real times since launch, seconds
+/// --shot-s <m,m,...>    take screenshots when the cart passes these arc lengths, metres
+/// --cam-back <m>, --cam-up <m>   chase camera arm (default 5.8 / 2.0), for wide screenshots
 /// --exit-at <s>         quit at this real time since launch, seconds
 /// --autobrake <a>-<b>   hold the brake fully between a and b seconds
 /// --autolean <a>-<b>:<u>  hold lean u between a and b seconds (repeatable)
-/// --bot                 the four-wheel bot leans so the effective gravity stays between the rails
+/// --bot                 the fairness bot drives (balances curves, lifts for gaps, flies jumps, avoids Trap defaults)
 /// --roll-mode <physical|assisted|kinematic>
 /// --restart-after <s>   restart automatically this many run seconds after a derail
 /// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
@@ -30,7 +32,7 @@ pub struct RunSeed(pub u64);
 /// --gizmos              start with the debug gizmos on
 /// --panel               start with the tuning panel open
 /// --choose <LRC...>     script the branch choices: the k-th letter decides the k-th switch
-///                       (L / R = lean that way, C = neutral, so the seeded coin decides)
+///                       (L / R = lean that way, C = neutral, so the default route is taken)
 /// --no-shadow           headlight without its shadow map (performance experiments)
 /// --no-lamps            wall lamps without their point lights (performance experiments)
 /// --msaa <0|2|4|8>      MSAA samples (default 4)
@@ -47,6 +49,9 @@ pub struct CliOptions {
     pub seed: Option<u64>,
     pub shot_dir: String,
     pub shot_at: Vec<f64>,
+    pub shot_s: Vec<f64>,
+    pub cam_back: Option<f64>,
+    pub cam_up: Option<f64>,
     pub exit_at: Option<f64>,
     pub autobrake: Option<(f64, f64)>,
     pub autolean: Vec<(f64, f64, f64)>,
@@ -99,6 +104,13 @@ fn parse_cli() -> CliOptions {
         } else if let Some(v) = value(&mut i, "--shot-at") {
             opts.shot_at = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             opts.shot_at.sort_by(f64::total_cmp);
+        } else if let Some(v) = value(&mut i, "--shot-s") {
+            opts.shot_s = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            opts.shot_s.sort_by(f64::total_cmp);
+        } else if let Some(v) = value(&mut i, "--cam-back") {
+            opts.cam_back = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--cam-up") {
+            opts.cam_up = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--exit-at") {
             opts.exit_at = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--autobrake") {

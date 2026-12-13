@@ -18,7 +18,9 @@
 //! on a straight, `y > b` gives `φ̇ > 0`.
 
 use glam::{DQuat, DVec3};
-use minecart_gen::track::{ballistic_step, Frame, Track};
+use minecart_gen::track::{ballistic_step, Frame, RailsAt, Track};
+
+pub mod bot;
 
 /// How two-wheeling is controlled (SPEC §4.3 "Roll mode"). The user settled the structure on
 /// 2026-12-04: `Kinematic` is the easy mode, `Physical` the hard mode, and `Assisted` stays in
@@ -251,11 +253,20 @@ impl Pivot {
     }
 }
 
-/// Which rails exist at the cart's `s`. Both are present everywhere until R6's one-sided gaps.
+/// Which rails exist at the cart's `s` (R6 gaps remove one or both).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rails {
     pub left: bool,
     pub right: bool,
+}
+
+impl From<RailsAt> for Rails {
+    fn from(r: RailsAt) -> Self {
+        Rails {
+            left: r.left,
+            right: r.right,
+        }
+    }
 }
 
 impl Rails {
@@ -263,6 +274,19 @@ impl Rails {
         left: true,
         right: true,
     };
+    pub const NONE: Rails = Rails {
+        left: false,
+        right: false,
+    };
+
+    /// Is the rail the cart pivots on present?
+    fn pivot_side(self, pivot: Pivot) -> bool {
+        match pivot {
+            Pivot::Right => self.right,
+            Pivot::Left => self.left,
+            Pivot::Both => self.left && self.right,
+        }
+    }
 
     /// Is the rail on the side the lifted wheels would land on present?
     fn landing_side(self, pivot: Pivot) -> bool {
@@ -282,10 +306,26 @@ pub enum DerailCause {
     FellInGap,
     /// A gap's rail resumed with the wheels more than `rail_catch` below it.
     RailEnd,
-    /// No rail under either side.
-    NoRails,
     /// Came down from a flight beside the rails, too far below them, or rolled past `φ_land`.
     BadLanding,
+    /// Came down inside a full gap (too slow to clear it, SPEC §7.2).
+    MissedGap,
+    /// Ran off the end of the rails at a dead end (SPEC §4.5, §5.4: a Trap's collapsed end).
+    RanOffEnd,
+}
+
+impl DerailCause {
+    /// Player-facing wording.
+    pub fn phrase(self) -> &'static str {
+        match self {
+            DerailCause::TipOver => "tipped over",
+            DerailCause::FellInGap => "fell into the gap",
+            DerailCause::RailEnd => "hit the end of the rail",
+            DerailCause::BadLanding => "crashed on landing",
+            DerailCause::MissedGap => "fell short of the far rails",
+            DerailCause::RanOffEnd => "ran off the end of the track",
+        }
+    }
 }
 
 /// The cart's state while [`Mode::Airborne`] (SPEC §4.5): a point mass (the rail-plane point
@@ -375,7 +415,7 @@ impl CartState {
 }
 
 /// Diagnostics from one step, for the HUD, camera and debug gizmos.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StepReport {
     /// Specific force along `n_up` (negative = pressed into the track).
     pub f_u: f64,
@@ -411,6 +451,33 @@ pub struct StepReport {
     pub landed_air: Option<f64>,
     /// Height above the track while airborne, metres.
     pub height: f64,
+    /// The rails under the cart this step (R6 gaps).
+    pub rails: Rails,
+}
+
+impl Default for StepReport {
+    fn default() -> Self {
+        Self {
+            f_u: 0.0,
+            f_r: 0.0,
+            normal: 0.0,
+            accel: 0.0,
+            x_eff: 0.0,
+            m_unbalanced: 0.0,
+            scrub: 0.0,
+            com: (0.0, 0.0),
+            phi_balance: None,
+            phi_target: None,
+            lifted: None,
+            landed: None,
+            derailed: None,
+            off_track: false,
+            lifted_off: false,
+            landed_air: None,
+            height: 0.0,
+            rails: Rails::BOTH,
+        }
+    }
 }
 
 /// The lean that chooses a branch at a switch (SPEC §5.4 as rebuilt 2026-12-12): the lean
@@ -436,7 +503,8 @@ pub fn step(
     dt: f64,
 ) -> StepReport {
     let prev_s_max = state.s_max;
-    let report = match state.mode {
+    let mut rails = Rails::BOTH;
+    let mut report = match state.mode {
         Mode::Derailed => return StepReport::default(),
         Mode::Airborne => step_airborne(state, input, params, track, dt),
         Mode::OnRail => {
@@ -446,7 +514,24 @@ pub fn step(
                     ..StepReport::default()
                 };
             };
-            step_on_frame(state, input, params, &frame, Rails::BOTH, dt)
+            // The rails under the cart (R6 gaps), and where they end if this segment is a
+            // dead end (SPEC §4.5: running off the end goes straight to Derailed).
+            rails = track.rails_at(state.s).map_or(Rails::BOTH, Rails::from);
+            let dead_end = track
+                .segment_at(state.s)
+                .filter(|seg| seg.ends_dead() && !seg.stub)
+                .map(|seg| seg.s_end());
+            let rep = step_on_frame(state, input, params, &frame, rails, dt);
+            if let Some(end) = dead_end {
+                if state.mode == Mode::OnRail && state.s >= end - 1e-9 && state.v > 0.0 {
+                    state.s = end;
+                    state.s_max = state.s_max.max(end);
+                    let mut rep = rep;
+                    derail(state, &mut rep, DerailCause::RanOffEnd);
+                    return rep;
+                }
+            }
+            rep
         }
     };
     // Keep s on the live chain if the end was overrun this step.
@@ -455,7 +540,10 @@ pub fn step(
             state.s = end;
         }
     }
-    check_invariants(state, params, Rails::BOTH, prev_s_max);
+    // (The invariants see the rails the step used: a cart that has just rolled onto a gap on
+    // four wheels lifts or pivots on the next step.)
+    report.rails = rails;
+    check_invariants(state, params, rails, prev_s_max);
     report
 }
 
@@ -480,7 +568,10 @@ fn check_invariants(state: &CartState, params: &SimParams, rails: Rails, prev_s_
         );
         if state.pivot == Pivot::Both {
             debug_assert!(state.phi == 0.0, "four wheels down with φ = {}", state.phi);
-            debug_assert!(rails.left && rails.right, "resting on a missing rail");
+            debug_assert!(
+                rails.left && rails.right || state.v == 0.0,
+                "resting on a missing rail"
+            );
         }
     }
     debug_assert!(
@@ -594,6 +685,18 @@ fn step_airborne(
     };
 
     if height <= 0.0 && v_normal < 0.0 {
+        // Rails must exist at the landing `s` (SPEC §4.5): inside a full gap the cart keeps
+        // falling until it is below the rail plane by more than `land_tol`.
+        let rails = track.rails_at(state.s).map_or(Rails::BOTH, Rails::from);
+        if rails == Rails::NONE {
+            if height < -params.land_tol {
+                state.air = Some(air);
+                derail(state, &mut report, DerailCause::MissedGap);
+                return report;
+            }
+            state.air = Some(air);
+            return report;
+        }
         let bad = lateral.abs() > params.land_tol
             || height < -params.land_tol
             || state.phi.abs() >= params.phi_land;
@@ -651,8 +754,10 @@ pub fn step_on_frame(
         ..StepReport::default()
     };
 
-    // --- Lift-off (§4.2, §4.5): nothing presses the cart into the track.
-    if f_u >= 0.0 && !state.just_landed {
+    // --- Lift-off (§4.2, §4.5): nothing presses the cart into the track, or there is no track
+    // under the wheels at all (a full gap, R6): the cart leaves with its track velocity.
+    let no_rails = !rails.left && !rails.right;
+    if (f_u >= 0.0 || no_rails) && !state.just_landed {
         step_weight_shift(state, input, params, dt);
         lift_off(state, frame, &mut report);
         return report;
@@ -675,8 +780,10 @@ pub fn step_on_frame(
         report.phi_target = Some(kin_target);
     }
 
-    if !rails.left && !rails.right {
-        derail(state, &mut report, DerailCause::NoRails);
+    if state.pivot != Pivot::Both && !rails.pivot_side(state.pivot) {
+        // On two wheels with the pivot rail gone (a gap on the side the cart rests on): the
+        // cart drops straight into it.
+        derail(state, &mut report, DerailCause::FellInGap);
     } else if state.pivot == Pivot::Both {
         // A missing rail under resting wheels: the present rail becomes the pivot at once.
         let lift = if !rails.left {
@@ -777,8 +884,11 @@ fn step_two_wheels(
     let phi_bal = params.balance_angle(state.y, pivot_x, f_r, f_u);
     report.phi_balance = Some(phi_bal);
 
-    // In the gap (wheels below the rail plane) the physics always decides, whatever the mode.
-    let in_gap = state.phi * sign < 0.0;
+    // In the gap (wheels below the rail plane, or at the plane with no rail to rest on) the
+    // physics always decides, whatever the mode.
+    let landing_rail = rails.landing_side(pivot);
+    let in_gap = state.phi * sign < 0.0
+        || (!landing_rail && state.phi * sign <= 0.0 && kin_target * sign <= 0.0);
     let kinematic = params.roll_mode == RollMode::Kinematic && !in_gap;
 
     let phi_before = state.phi;
@@ -817,7 +927,6 @@ fn step_two_wheels(
     }
 
     // --- Rail constraints.
-    let landing_rail = rails.landing_side(pivot);
     let crossed_down = phi_before * sign > 0.0 && state.phi * sign <= 0.0;
     if crossed_down && landing_rail {
         // The lifted wheels meet the rail: land with low restitution.
@@ -881,10 +990,19 @@ pub fn balance_controller(
     let pivot = state.pivot;
     let sign = pivot.sign();
     let theta = f_r.atan2(-f_u);
-    let y_bal = pivot_x - params.h * (phi_target + theta).tan();
-    // Too far over (φ past the target) → less lean toward the pivot side brings it back.
+    let a = phi_target + theta;
+    let y_bal = pivot_x - params.h * a.tan();
+    // Too far over (φ past the target) → less lean toward the pivot side brings it back. The
+    // gains follow the balance curve's local slope `dy_bal/dφ = −h·sec²(φ + θ)`: in a curve
+    // the pose is far steeper than on a straight (R6: a gap on the inner rail of a 36° tilt
+    // ran away from fixed gains), so the proportional gain must stay above that slope.
+    // Gains are the R2 ones up to the slope of a 25° pose on a straight (so the R2 golden run
+    // is untouched) and grow with the slope beyond it, the damping fastest.
+    let slope = params.h / a.cos().powi(2).max(0.05);
+    let r = (slope / 0.67).max(1.0);
+    let (kp, kd) = (1.2 * r, 0.35 * r * r);
     let err = (state.phi - phi_target) * sign;
-    let y = y_bal - sign * (1.2 * err + 0.35 * state.phi_dot * sign);
+    let y = y_bal - sign * (kp * err + kd * state.phi_dot * sign);
     (y / params.y_max).clamp(-1.0, 1.0)
 }
 
@@ -1433,10 +1551,7 @@ mod tests {
     /// Lean so the effective gravity line passes between the rails (x_eff → 0): the ideal
     /// four-wheel driver. Returns the lean that would make `x_eff = 0`, clamped.
     fn four_wheel_bot(params: &SimParams, rep: &StepReport) -> f64 {
-        if rep.f_u >= -1e-6 {
-            return 0.0;
-        }
-        (params.h * rep.f_r / rep.f_u / params.y_max).clamp(-1.0, 1.0)
+        crate::bot::four_wheel_lean(params, rep)
     }
 
     #[test]
@@ -1931,6 +2046,13 @@ mod tests {
             self.last = rep;
             rep
         }
+
+        /// One step driven by the fairness bot (R6): returns what it did.
+        fn step_bot(&mut self, bp: &crate::bot::BotParams) -> (StepReport, crate::bot::BotAction) {
+            let (input, action) =
+                crate::bot::drive(&self.track, &self.st, &self.last, &self.params, bp);
+            (self.step(&input), action)
+        }
     }
 
     /// SPEC §14 determinism across fixed-step phases and choice sequences (R5): the cart starts
@@ -1945,10 +2067,9 @@ mod tests {
             let mut run = Run::new(77, 20.0 + offset, RollMode::Physical);
             run.replay = script.clone();
             let mut seen: Vec<(minecart_gen::track::SegmentId, u64)> = Vec::new();
-            let mut inp = CartInput::default();
+            let bp = crate::bot::BotParams::default();
             while run.st.s < 2500.0 && run.st.mode != Mode::Derailed && run.t < 600.0 {
-                let rep = run.step(&inp);
-                inp.lean = four_wheel_bot(&run.params, &rep);
+                run.step_bot(&bp);
                 for seg in run.track.segments() {
                     // The final geometry: a stub is recorded once it is cut.
                     if let Some(e) = seen.iter_mut().find(|(id, _)| *id == seg.id) {
@@ -1986,15 +2107,17 @@ mod tests {
     fn lean_at_the_frog_picks_the_branch() {
         for lean in [-0.6, 0.6, 0.0] {
             let mut run = Run::new(3, 20.0, RollMode::Kinematic);
+            let bp = crate::bot::BotParams::default();
             let mut inp = CartInput::default();
             let sw = loop {
-                let rep = run.step(&inp);
+                let (rep, _) = run.step_bot(&bp);
                 inp.lean = four_wheel_bot(&run.params, &rep);
                 if let Some(sw) = run.track.next_switch() {
                     break *sw;
                 }
                 assert!(run.st.s < 3000.0 && run.st.mode == Mode::OnRail);
             };
+            // (The approach below is driven by hand so the lean is exactly the test's.)
             let frog = sw.frog_s;
             let dz = run.planner.params.switch_deadzone;
             let (want, by_lean) = sw.choose(lean, dz);
@@ -2020,47 +2143,263 @@ mod tests {
         }
     }
 
-    /// The planner plans survivability against `Physical` (DECISIONS 2026-12-04): a perfect
-    /// four-wheel leaner must get through every seed, in every player mode, with the debug
-    /// invariants of `check_invariants` active the whole way.
+    /// The fairness bot (SPEC §14, R6): a driver that reads every hazard's tell no earlier than
+    /// the planner promised it is visible, lifts for one-sided gaps `lift_lead` before them,
+    /// flies full gaps un-braked and leans away from Trap defaults must get through every seed
+    /// in both player modes with zero deaths; every death would be an unfair one. The planner
+    /// plans survivability against `Physical` (DECISIONS 2026-12-04), so `Kinematic` must pass
+    /// too. Also checks that the bot had at least 0.4 s between the tell coming into view and
+    /// the moment it had to start its lift, and that gaps and jumps were actually met.
     #[test]
-    fn four_wheel_bot_survives_planned_tracks_in_both_player_modes() {
+    fn fairness_bot_survives_planned_tracks_with_zero_unfair_deaths() {
+        use crate::bot::{BotAction, BotParams};
+        use minecart_gen::track::HazardKind;
         let seeds: u64 = std::env::var("MINECART_SEEDS")
             .ok()
             .and_then(|s| s.parse().ok())
-            .unwrap_or(10);
+            .unwrap_or(20);
+        let bp = BotParams::default();
+        let (mut holds, mut flights, mut gaps_crossed, mut traps_avoided) = (0, 0, 0, 0);
         for seed in 1..=seeds {
             for mode in RollMode::PLAYER {
                 let mut run = Run::new(seed, 20.0, mode);
-                let mut flights = 0;
-                let mut inp = CartInput::default();
-                // Past 2.5 km, but never stopping mid-flight (a crest may straddle the mark).
-                while (run.st.s < 2500.0 || run.st.mode == Mode::Airborne)
+                let mut last_action = BotAction::Cruise;
+                let mut lifting_for: Option<f64> = None;
+                while (run.st.s < 3000.0 || run.st.mode == Mode::Airborne)
                     && run.st.mode != Mode::Derailed
                     && run.t < 600.0
                 {
-                    let rep = run.step(&inp);
-                    inp.lean = four_wheel_bot(&run.params, &rep);
+                    let (rep, action) = run.step_bot(&bp);
                     if rep.lifted_off {
                         flights += 1;
                     }
+                    match action {
+                        BotAction::Lift(side) if !matches!(last_action, BotAction::Lift(_)) => {
+                            // The lift starts: the tell must already have been in view for a
+                            // human reaction's worth of travel.
+                            let v = run.st.v.max(1.0);
+                            let hz = run
+                                .track
+                                .hazards_ahead(run.st.s)
+                                .into_iter()
+                                .map(|(_, h)| h)
+                                .find(|h| h.kind == HazardKind::OneSidedGap { side })
+                                .expect("the gap the bot lifts for");
+                            assert!(
+                                run.st.s - hz.see_from_s >= 0.4 * v,
+                                "seed {seed} {mode:?}: gap at {:.0} m seen from {:.0} m, lift at {:.0} m ({:.1} m/s)",
+                                hz.s0,
+                                hz.see_from_s,
+                                run.st.s,
+                                v
+                            );
+                            lifting_for = Some(hz.s0);
+                        }
+                        BotAction::Hold(_) => holds += 1,
+                        BotAction::Choose(_) => traps_avoided += 1,
+                        _ => {}
+                    }
+                    if let (Some(s0), BotAction::Cruise | BotAction::Land) = (lifting_for, action) {
+                        if run.st.s > s0 {
+                            gaps_crossed += 1;
+                            lifting_for = None;
+                        }
+                    }
+                    last_action = action;
                 }
                 assert_eq!(
                     run.st.mode,
                     Mode::OnRail,
-                    "seed {seed} {mode:?}: {:?} at s = {:.0} on {:?}",
+                    "seed {seed} {mode:?}: UNFAIR DEATH {:?} at s = {:.0} on {:?} (choices {:?})",
                     run.st.derail_cause,
                     run.st.s,
-                    run.track.segment_at(run.st.s).map(|s| s.piece)
+                    run.track.segment_at(run.st.s).map(|s| s.piece),
+                    run.choices
                 );
                 assert!(
-                    run.st.s >= 2500.0,
+                    run.st.s >= 3000.0,
                     "seed {seed} {mode:?} stalled at {}",
                     run.st.s
                 );
-                let _ = flights;
             }
         }
+        eprintln!("{seeds} seeds × 2 modes: {gaps_crossed} one-sided gaps crossed ({holds} hold steps), {flights} flights, {traps_avoided} steps leaning away from a Trap default");
+        assert!(gaps_crossed >= seeds as usize, "{gaps_crossed} gaps crossed");
+        assert!(flights > 0);
+    }
+
+    /// R6: a full gap on a hand-built track. At speed the cart leaves at the lip, flies and
+    /// reattaches past the far rails; crawling into it (as after heavy braking) it comes down
+    /// inside the gap and derails there.
+    #[test]
+    fn full_gap_is_flown_at_speed_and_missed_when_slow() {
+        // λ = L·g/(a·v²) ≈ 0.65 at the lip speed: the far rails are cleared by a few metres.
+        let jump = Piece::Jump {
+            lip_angle: 16.0_f64.to_radians(),
+            lip_len: 14.0,
+            gap_len: 6.0,
+            runout_len: 60.0,
+        };
+        let mut src = RepeatingSource::new(
+            vec![Piece::Straight { len: 60.0 }, jump, Piece::Straight { len: 300.0 }],
+            TurtleState::new(DVec3::ZERO, 0.0, -4.0_f64.to_radians()),
+        );
+        let mut track = Track::new();
+        src.extend_to(&mut track, 400.0);
+        let (s0, s1) = (60.0 + 14.0, 60.0 + 20.0);
+        assert_eq!(track.rails_at(s0 + 1.0), Some(minecart_gen::track::RailsAt::NONE));
+        assert_eq!(track.rails_at(s0 - 1.0), Some(minecart_gen::track::RailsAt::BOTH));
+        let params = SimParams::default();
+        // Fast: launched at the lip (not before), lands on rails past the gap.
+        let mut st = moving(10.0, 18.0);
+        let rep = run_until(
+            &mut st,
+            &params,
+            &track,
+            10.0,
+            |_, _| CartInput::default(),
+            |_, rep| rep.lifted_off,
+        );
+        assert!(rep.lifted_off);
+        assert!((st.s - s0).abs() < 0.3, "launched at the lip: {}", st.s);
+        let rep = run_until(
+            &mut st,
+            &params,
+            &track,
+            10.0,
+            |_, _| CartInput::default(),
+            |st, rep| rep.landed_air.is_some() || st.mode != Mode::Airborne,
+        );
+        assert!(rep.landed_air.is_some(), "{:?}", st.derail_cause);
+        assert_eq!(st.mode, Mode::OnRail);
+        assert!(st.s > s1 + 1.0, "landed past the far rails: {}", st.s);
+        assert!(st.s - s0 < 40.0, "but not absurdly far: {}", st.s - s0);
+        // Slow: drops into the gap.
+        let mut st = moving(s0 - 5.0, 5.0);
+        let rep = run_until(
+            &mut st,
+            &params,
+            &track,
+            10.0,
+            |_, _| CartInput::default(),
+            |st, _| st.mode != Mode::OnRail && st.mode != Mode::Airborne,
+        );
+        assert_eq!(st.mode, Mode::Derailed, "{rep:?}");
+        assert_eq!(st.derail_cause, Some(DerailCause::MissedGap));
+        assert!(st.s > s0 && st.s < s1, "fell inside the gap at {}", st.s);
+        assert!(st.air.is_some(), "crash site kept");
+    }
+
+    /// R6: a Trap branch ends at its rubble pile. Riding onto it (replaying the Trap route at
+    /// the frog) the cart runs off the end of the rails and derails exactly there; the four
+    /// wheel bot alone dies in the first one-sided gap it meets.
+    #[test]
+    fn dead_ends_derail_and_gaps_kill_a_four_wheel_cart() {
+        use minecart_gen::track::HazardKind;
+        // Find a seed whose first switch has a Trap route, drive the bot to the frog, then
+        // replay that route.
+        let mut found = false;
+        for seed in 1..=40u64 {
+            let mut probe = Run::new(seed, 20.0, RollMode::Physical);
+            let bp = crate::bot::BotParams::default();
+            let sw = loop {
+                probe.step_bot(&bp);
+                if let Some(sw) = probe.track.next_switch() {
+                    break Some(*sw);
+                }
+                if probe.st.s > 3000.0 || probe.st.mode != Mode::OnRail {
+                    break None;
+                }
+            };
+            let Some(sw) = sw else { continue };
+            let Some(trap_route) = sw.routes().find_map(|(r, id)| {
+                probe
+                    .track
+                    .segment_by_id(id)
+                    .and_then(|seg| seg.branch)
+                    .filter(|b| b.kind == minecart_gen::track::BranchKind::Trap)
+                    .map(|_| r)
+            }) else {
+                continue;
+            };
+            found = true;
+            let mut run = Run::new(seed, 20.0, RollMode::Physical);
+            run.replay = Some(vec![(trap_route, false)]);
+            let mut end = None;
+            while run.st.mode != Mode::Derailed && run.t < 300.0 {
+                run.step_bot(&bp);
+                if end.is_none() {
+                    if let Some(seg) = run.track.segment_at(run.st.s) {
+                        if seg.ends_dead() {
+                            end = Some(seg.s_end());
+                            let hz = seg.hazards.iter().find(|h| h.kind == HazardKind::DeadEnd).unwrap();
+                            assert!((hz.s1 - seg.s_end()).abs() < 1e-6);
+                            assert!((hz.s0 - sw.frog_s).abs() < 1e-6, "tell from the frog");
+                        }
+                    }
+                }
+            }
+            assert_eq!(run.st.mode, Mode::Derailed, "seed {seed}: rode past the dead end?");
+            assert_eq!(run.st.derail_cause, Some(DerailCause::RanOffEnd), "seed {seed}");
+            let end = end.expect("was on the dead-end segment");
+            assert!((run.st.s - end).abs() < 1e-6, "derailed at {} not at the end {end}", run.st.s);
+            assert!(run.st.s > sw.frog_s + 60.0);
+            break;
+        }
+        assert!(found, "no Trap in the first switch of 40 seeds");
+
+        // A four-wheel cart that never lifts dies at the first one-sided gap.
+        let mut died = false;
+        for seed in 1..=40u64 {
+            let mut run = Run::new(seed, 20.0, RollMode::Physical);
+            let mut inp = CartInput::default();
+            let mut gap_ahead = None;
+            while run.st.mode != Mode::Derailed && run.st.s < 3000.0 && run.t < 400.0 {
+                let rep = run.step(&inp);
+                inp.lean = four_wheel_bot(&run.params, &rep);
+                if gap_ahead.is_none() {
+                    gap_ahead = run
+                        .track
+                        .hazards_ahead(run.st.s)
+                        .into_iter()
+                        .find(|(_, h)| matches!(h.kind, HazardKind::OneSidedGap { .. }))
+                        .map(|(_, h)| h);
+                }
+            }
+            if let (Some(hz), Mode::Derailed) = (gap_ahead, run.st.mode) {
+                if run.st.s >= hz.s0 - 0.5 && run.st.s <= hz.s1 + 0.5 {
+                    assert!(
+                        matches!(run.st.derail_cause, Some(DerailCause::FellInGap | DerailCause::RailEnd)),
+                        "{:?}",
+                        run.st.derail_cause
+                    );
+                    died = true;
+                    break;
+                }
+            }
+        }
+        assert!(died, "no four-wheel cart died in a one-sided gap over 40 seeds");
+    }
+
+    #[test]
+    #[ignore]
+    fn debug_seed_2() {
+        let bp = crate::bot::BotParams::default();
+        let seed: u64 = std::env::var("DBG_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
+        let mode = if std::env::var("DBG_KIN").is_ok() { RollMode::Kinematic } else { RollMode::Physical };
+        let mut run = Run::new(seed, 20.0, mode);
+        let mut log: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+        while run.st.mode != Mode::Derailed && run.st.s < 3000.0 && run.t < 600.0 {
+            let (rep, action) = run.step_bot(&bp);
+            log.push_back(format!(
+                "t {:.2} s {:.1} v {:.1} phi {:.1} pivot {:?} y {:+.2} xeff {:+.2} rails {:?} {:?}",
+                run.t, run.st.s, run.st.v, run.st.phi.to_degrees(), run.st.pivot, run.st.y, rep.x_eff, rep.rails, action
+            ));
+            if log.len() > 1500 { log.pop_front(); }
+        }
+        for l in &log { eprintln!("{l}"); }
+        eprintln!("{:?} at {}", run.st.derail_cause, run.st.s);
+        for (seg, hz) in run.track.hazards_ahead(run.st.s - 150.0) { eprintln!("hazard {:?} on {}", hz, seg.piece.name()); }
     }
 
     // ---- Golden runs (notes/TESTING.md §5) ----
@@ -2152,8 +2491,8 @@ mod tests {
     #[test]
     fn golden_run_seed_1() {
         let mut run = Run::new(1, 20.0, RollMode::Physical);
-        let mut lines = vec!["# t s v phi mode (seed 1, four-wheel bot)".to_string()];
-        let mut inp = CartInput::default();
+        let mut lines = vec!["# t s v phi mode (seed 1, fairness bot)".to_string()];
+        let bp = crate::bot::BotParams::default();
         let steps = (90.0 / DT).round() as usize;
         for k in 0..=steps {
             if k % 60 == 0 {
@@ -2162,8 +2501,7 @@ mod tests {
             if k == steps {
                 break;
             }
-            let rep = run.step(&inp);
-            inp.lean = four_wheel_bot(&run.params, &rep);
+            run.step_bot(&bp);
         }
         assert_eq!(
             run.st.mode,

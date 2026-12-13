@@ -51,10 +51,17 @@ fn apply_cli_startup(
     mut gizmos: ResMut<super::gizmos::DebugGizmos>,
     panel: Option<ResMut<super::tuning::TuningPanel>>,
     mut style: ResMut<super::cart_model::CartStyle>,
+    mut camera: ResMut<super::camera::CameraTuning>,
 ) {
     // `--showroom` is applied by `scripted_run` once the track and the camera exist.
     if let Some(mode) = cli.roll_mode {
         sim.params.roll_mode = mode;
+    }
+    if let Some(b) = cli.cam_back {
+        camera.arm_back = b;
+    }
+    if let Some(u) = cli.cam_up {
+        camera.arm_up = u;
     }
     if let Some(want) = &cli.cart {
         use super::cart_model::CartStyle;
@@ -79,6 +86,7 @@ fn apply_cli_startup(
 #[derive(Resource, Default)]
 struct ShotState {
     next_scripted: usize,
+    next_scripted_s: usize,
     counter: u32,
     showroom_applied: bool,
 }
@@ -137,6 +145,18 @@ fn scripted_run(
             state.counter += 1;
             let path = shot_path(&cli.shot_dir, state.counter);
             info!("scripted screenshot at {t:.1}s → {path}");
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
+        }
+    }
+    // `--shot-s`: a screenshot as the cart passes an arc length (hazards sit at known `s`).
+    if let Some(&at_s) = cli.shot_s.get(state.next_scripted_s) {
+        if sim.cur.s >= at_s {
+            state.next_scripted_s += 1;
+            state.counter += 1;
+            let path = shot_path(&cli.shot_dir, state.counter);
+            info!("scripted screenshot at s = {:.0} m (t = {t:.1} s) → {path}", sim.cur.s);
             commands
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(path));
@@ -333,12 +353,13 @@ fn log_hitches(
 }
 
 /// `--autobrake a-b`: hold the brake fully between `a` and `b` seconds of run time;
-/// `--autolean a-b:u`: hold lean `u` in that window; `--bot`: the four-wheel bot leans so the
-/// effective gravity line stays between the rails (x_eff → 0) whenever no `--autolean` window
-/// is active.
+/// `--autolean a-b:u`: hold lean `u` in that window; `--bot`: the fairness bot (R6,
+/// `minecart_sim::bot`) drives whenever no `--autolean` window is active: it balances curves,
+/// lifts for one-sided gaps, flies full gaps and leans away from Trap defaults.
 fn scripted_input(
     time: Res<Time>,
     cli: Res<CliOptions>,
+    track: Res<super::track::TrackState>,
     mut sim: ResMut<super::cart::CartSim>,
     mut input: ResMut<PlayerInput>,
 ) {
@@ -371,12 +392,12 @@ fn scripted_input(
         }
     }
     if cli.bot && !leaned {
-        let rep = &sim.report;
-        let p = &sim.params;
-        input.cart.lean = if rep.f_u < -1e-6 {
-            (p.h * rep.f_r / rep.f_u / p.y_max).clamp(-1.0, 1.0)
-        } else {
-            0.0
+        let bp = minecart_sim::bot::BotParams {
+            deadzone: track.planner.params.switch_deadzone,
+            ..Default::default()
         };
+        let (bot_input, _) =
+            minecart_sim::bot::drive(&track.track, &sim.cur, &sim.report, &sim.params, &bp);
+        input.cart.lean = bot_input.lean;
     }
 }

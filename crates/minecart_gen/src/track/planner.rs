@@ -98,7 +98,10 @@ pub struct PlanParams {
     pub switch_spacing_min: f64,
     /// `max_open_switches`: unresolved switches ahead of the cart on any path.
     pub max_open_switches: u32,
-    /// `stub_len`: how much of the unchosen branch stays, ending in a closed wall.
+    /// `stub_len`: how much of the unchosen branch stays, ending in a closed wall. SPEC §16
+    /// says ≈ 60 m; 120 m since the R5 play-test, because the sight line down the fork's 120 m
+    /// curve is ≈ 80 m and a wall inside it read as the world being cut off (user: "an
+    /// overoptimization"). Beyond the bend and in the fog the end is out of sight.
     pub stub_len: f64,
     /// The fork piece: arc radius and length (`switch_sep_len` geometry). With 120 m and 48 m
     /// the branches are ≈ 3 m each off the trunk line at 30 m and ≥ `clearance` apart at
@@ -149,7 +152,7 @@ impl Default for PlanParams {
             first_switch_s: 220.0,
             switch_spacing_min: 80.0,
             max_open_switches: 2,
-            stub_len: 60.0,
+            stub_len: 120.0,
             fork_radius: 120.0,
             fork_len: 48.0,
             switch_deadzone: 0.25,

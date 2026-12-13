@@ -481,7 +481,7 @@ Everything is per unit mass (`m = 1`).
 | Lift-off margin in turns `lift_margin` | 0.2 g (`f_u ≤ −0.2 g` at `v_hi` on turning pieces) |
 | Fog visibility threshold `fog_vis_min` | 0.5 transmittance |
 | Clearance | 6 m in the voxel world; **8 m while the greybox tube (3.5 m radius) stands in for it** (R3), so tubes never interpenetrate |
-| Stub length `stub_len` | 60 m |
+| Stub length `stub_len` | 120 m (was 60; R5 play-test: the sight line down the fork's curve is ≈ 80 m, so the wall must sit beyond it) |
 | Open switches `max_open_switches` / `switch_spacing_min` | 2 / 80 m |
 | Switch chance per extension `switch_chance` / first switch `first_switch_s` (R5) | 0.3 / 220 m |
 | Fork piece `fork_radius` / `fork_len` (R5, = `switch_sep_len` geometry) | 120 m / 48 m |

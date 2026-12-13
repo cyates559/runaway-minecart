@@ -323,6 +323,7 @@ fn maintain_track(
 
 /// Build at most `SPAWN_PER_FRAME` pending chunks per rendered frame (all of them on the first
 /// frame, so the run starts with track).
+#[allow(clippy::too_many_arguments)]
 fn build_pending_chunks(
     mut state: ResMut<TrackState>,
     cart: Res<CartSim>,

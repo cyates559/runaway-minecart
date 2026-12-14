@@ -22,6 +22,7 @@ fn main() {
     let mut obj: Option<String> = None;
     let mut render: Option<String> = None;
     let mut ats: Vec<f64> = Vec::new();
+    let mut end_views: Vec<f64> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -53,6 +54,10 @@ fn main() {
                 i += 1;
                 ats.push(args[i].parse().unwrap());
             }
+            "--end-view" => {
+                i += 1;
+                end_views.push(args[i].parse().unwrap());
+            }
             other => eprintln!("unknown argument {other}"),
         }
         i += 1;
@@ -64,6 +69,21 @@ fn main() {
     planner.extend_to(&mut track, PlanParams::default().start_s + dist);
     let plan_ms = t0.elapsed().as_secs_f64() * 1e3;
     let t1 = std::time::Instant::now();
+    for seg in track.segments() {
+        if seg.ends_dead() {
+            println!(
+                "dead end: segment {:?} {} ends at s = {:.0} m ({})",
+                seg.id,
+                seg.piece.name(),
+                seg.s_end(),
+                if seg.info.kind == minecart_gen::track::BranchKind::Trap {
+                    "trap"
+                } else {
+                    "not a trap"
+                }
+            );
+        }
+    }
     let field = DensityField::new(&track, seed, params);
     let ends = leaf_ends(&track);
     let chunks = field.chunks(&ends);
@@ -196,21 +216,33 @@ fn main() {
         println!("wrote {path}");
     }
     if let Some(path) = render {
-        if ats.is_empty() {
+        if ats.is_empty() && end_views.is_empty() {
             ats.push(60.0);
         }
+        let dead: Vec<_> = track.segments().filter(|sg| sg.ends_dead()).collect();
+        let mut views: Vec<(String, &minecart_gen::track::Segment, f64)> = Vec::new();
         for at in ats {
+            views.push((
+                format!("{at:.0}"),
+                track.segment_at(at).expect("s on the track"),
+                at,
+            ));
+        }
+        for back in end_views {
+            let sg = dead.first().expect("a dead end in the plan");
+            views.push((format!("end{back:.0}"), sg, sg.s_end() - back));
+        }
+        for (tag, seg, at) in views {
             let path = if path.contains("{}") {
-                path.replace("{}", &format!("{at:.0}"))
+                path.replace("{}", &tag)
             } else {
                 path.clone()
             };
-            let seg = track.segment_at(at).expect("s on the track");
             let f = seg.eval(at);
             let (_, up) = level_basis(f.tangent);
             // The chase camera: 5.8 m back, 2 m up, looking at a point 12 m ahead at axis height.
             let eye = f.pos - f.tangent * 5.8 + up * 2.0;
-            let look = seg.eval(at + 12.0).pos + up * 0.8;
+            let look = seg.eval((at + 12.0).min(seg.s_end())).pos + up * 0.8;
             let img = raster::render(&all_tris, eye, look, 960, 540, 70.0, &track);
             std::fs::write(&path, raster::png(&img, 960, 540)).unwrap();
             println!(

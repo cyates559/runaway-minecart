@@ -1,6 +1,6 @@
 # Status
 
-**Phase:** B (implementation rounds), **round 7 (side obstacles, Trap endings, chaining, the runaway cart) built 2026-12-13 on Gaia, awaiting the user's play-test**
+**Phase:** B (implementation rounds), **round 7 approved 2026-12-13; round 8 (marching tetrahedra, static chunks) in progress on Gaia, overnight**
 **Next step:** `impl-r8` builds SPEC §18 R8 (marching tetrahedra, static chunks) on Gaia **overnight 2026-12-13 → 14** with no play-test until the morning: build, smoke-test (short windowed runs, screenshots; the monitor may be off), self-review, polish, and have the check-in ready. R7 was approved on 2026-12-13 (one change: the runaway spawns the instant the cart stops). A new round **T1 (track variety)** sits after R10 in SPEC §18; the voxel rounds should propose how R7's obstacles become terrain rather than decide (the user wants to be hands-on there). **Read the user's tester notes first** (`notes\playtest\<session>\notes.md` on Gaia; PROCESS item 6) whenever they report a feel problem.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

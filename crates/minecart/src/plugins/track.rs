@@ -23,8 +23,10 @@ use super::hazard_dress::{wall_s, chunk_props, rockfall_rocks,
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
 use minecart_gen::track::{HazardKind, Side};
+use super::terrain::{TerrainState, TubeMesh};
 use super::world::WorldOffset;
 use crate::RunSeed;
+use minecart_gen::density::DensityField;
 
 pub struct TrackPlugin;
 
@@ -258,6 +260,15 @@ impl TrackState {
     pub fn info_at(&self, s: f64) -> Option<&SegmentInfo> {
         self.track.segment_at(s).map(|seg| &seg.info)
     }
+
+    /// Queue the mesh chunks of segments planned outside `maintain_track` (R8's pre-extension).
+    pub fn queue_segments(&mut self, ids: &[SegmentId]) {
+        for id in ids {
+            if let Some(seg) = self.track.segment_by_id(*id) {
+                self.pending.extend(chunks_of(seg));
+            }
+        }
+    }
 }
 
 fn init_track(mut commands: Commands, seed: Res<RunSeed>, settings: Res<PlanSettings>) {
@@ -443,6 +454,7 @@ fn build_pending_chunks(
     graphics: Res<super::lighting::GraphicsSettings>,
     offset: Res<WorldOffset>,
     mats: Res<TrackMaterials>,
+    terrain: Res<TerrainState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut build_stats: ResMut<BuildStats>,
     mut commands: Commands,
@@ -506,6 +518,7 @@ fn build_pending_chunks(
             graphics.tube_casts_shadow,
             &offset,
             &mats,
+            &terrain,
             &mut meshes,
             &mut commands,
         );
@@ -609,6 +622,7 @@ fn spawn_chunk(
     tube_casts_shadow: bool,
     offset: &WorldOffset,
     mats: &TrackMaterials,
+    terrain: &TerrainState,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
@@ -617,12 +631,24 @@ fn spawn_chunk(
     let s_hi = samples[samples.len() - 1].s;
     let t = std::time::Instant::now();
     let tube_mesh = build_tube(seg, samples, sibling, offset);
+    // R8: the terrain chunks this tube chunk waits for before it hides (its rings' axis points,
+    // the dead-end wall included), and the field the lamps hang their housings on.
+    let field = terrain.field.as_deref();
+    let needs = terrain.chunks_needed(
+        ring_indices(samples.len(), TUBE_RING_STEP)
+            .into_iter()
+            .map(|i| samples[i].frame.pos)
+            .chain((samples[samples.len() - 1].s >= seg.s_end() - 1e-9 && seg.ends_dead()).then(|| {
+                let f = seg.eval(seg.s_end());
+                f.pos + f.tangent * wall_s(seg)
+            })),
+    );
     let t_tube = t.elapsed();
     let rails_mesh = build_rails(seg, samples, sibling, offset);
     let t_rails = t.elapsed() - t_tube;
     let ties_mesh = build_ties(seg, s_lo, s_hi, sibling, offset);
     let t_ties = t.elapsed() - t_tube - t_rails;
-    let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, sibling, offset);
+    let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, sibling, field, offset);
     let dressing_mesh = build_dressing(seg, s_lo, s_hi, offset);
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
@@ -655,6 +681,7 @@ fn spawn_chunk(
             Name::new(format!("Tube {}", chunk.index)),
             Mesh3d(tube),
             MeshMaterial3d(mats.tube.clone()),
+            TubeMesh { needs },
         ));
         if !tube_casts_shadow {
             tube_entity.insert(bevy::light::NotShadowCaster);
@@ -698,13 +725,16 @@ fn spawn_chunk(
 }
 
 /// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
-/// `LAMP_HEIGHT`. Returns the merged housing mesh and one light position per lamp (the light sits
-/// just inside the housing so the wall around it is lit).
+/// `LAMP_HEIGHT`, or on the rock where the terrain field has a wall there (R8: a ray from the
+/// axis finds the surface, so the housing neither floats nor sinks into the roughness).
+/// Returns the merged housing mesh and one light position per lamp (the light sits just inside
+/// the housing so the wall around it is lit).
 fn build_lamps(
     seg: &Segment,
     s0: f64,
     s1: f64,
     sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
     offset: &WorldOffset,
 ) -> (Mesh, Vec<Vec3>) {
     let mut m = FlatMesh::new();
@@ -720,7 +750,12 @@ fn build_lamps(
         let (right, up) = level_basis(f.tangent);
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
         let inward = -right * side; // from the wall toward the axis
-        let base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
+        let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
+        if let Some(hit) = field.and_then(|fd| {
+            fd.wall_hit(f.pos + up * LAMP_HEIGHT, right * side, fd.carve.reach + 1.0)
+        }) {
+            base = hit + inward * 0.03;
+        }
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
         // none at all on the non-default branch's fork piece (the lit way is the default), and
         // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
@@ -1441,7 +1476,7 @@ mod tests {
                     ("tube", build_tube(seg, samples, None, &offset)),
                     ("rails", build_rails(seg, samples, None, &offset)),
                     ("ties", build_ties(seg, s_lo, s_hi, None, &offset)),
-                    ("lamps", build_lamps(seg, s_lo, s_hi, None, &offset).0),
+                    ("lamps", build_lamps(seg, s_lo, s_hi, None, None, &offset).0),
                 ];
                 for (name, mesh) in meshes {
                     let Some(VertexAttributeValues::Float32x3(pos)) =
@@ -1569,7 +1604,7 @@ mod tests {
         let ties_o = count(&build_ties(other, other.s_start(), other.s_end(), Some(&sib_of_other), &offset));
         let ties_d = count(&build_ties(def, def.s_start(), def.s_end(), Some(&sib_of_def), &offset));
         assert!(ties_o < ties_d, "{ties_o} vs {ties_d}");
-        let lamps_o = build_lamps(other, other.s_start(), other.s_end(), Some(&sib_of_other), &offset).1.len();
+        let lamps_o = build_lamps(other, other.s_start(), other.s_end(), Some(&sib_of_other), None, &offset).1.len();
         assert_eq!(lamps_o, 0, "no lamps on the non-default fork piece");
         // A stub's last segment draws like any other (it runs off into the dark, no wall).
         let end = track

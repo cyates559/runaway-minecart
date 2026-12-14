@@ -45,6 +45,9 @@ pub struct RunSeed(pub u64);
 /// --fixed-hz <n>        fixed-step rate for performance experiments only (default 120)
 /// --no-egui             do not add the egui tuning panel (performance experiments)
 /// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it)
+/// --no-terrain          R7 greybox only: no voxel terrain (R8)
+/// --show-tube           draw the greybox tube inside the rock too (F6 toggles)
+/// --terrain-ahead <m>   metres of track pre-planned and meshed at run start (default 800; 0 = the planner's horizon)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -80,6 +83,9 @@ pub struct CliOptions {
     pub fixed_hz: Option<f64>,
     pub no_egui: bool,
     pub window: Option<(u32, u32)>,
+    pub no_terrain: bool,
+    pub show_tube: bool,
+    pub terrain_ahead: Option<f64>,
 }
 
 fn parse_cli() -> CliOptions {
@@ -179,6 +185,12 @@ fn parse_cli() -> CliOptions {
                     opts.window = Some((w, h));
                 }
             }
+        } else if args[i] == "--no-terrain" {
+            opts.no_terrain = true;
+        } else if args[i] == "--show-tube" {
+            opts.show_tube = true;
+        } else if let Some(v) = value(&mut i, "--terrain-ahead") {
+            opts.terrain_ahead = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--roll-mode") {
             use minecart_sim::RollMode;
             opts.roll_mode = match v.to_lowercase().as_str() {

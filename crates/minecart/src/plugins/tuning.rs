@@ -47,10 +47,18 @@ pub fn tuning_toml(
     plan: &PlanParams,
     runaway: &minecart_sim::RunawayParams,
     cart: &CartStyle,
+    terrain: &super::terrain::TerrainSettings,
     seed: u64,
     run_time: f64,
 ) -> String {
     let d = |r: f64| r.to_degrees();
+    let t = &terrain.density;
+    let terrain_toml = format!(
+        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n",
+        terrain.enabled, terrain.terrain_ahead, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
+        t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast,
+        t.rock[0], t.rock[1], t.rock[2], t.dirt[0], t.dirt[1], t.dirt[2],
+    );
     let cart_toml = format!(
         "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nwheel_holes = {}\nhub_radius = {}\nrim_depth = {}\naxle_half_spacing = {}\n\
          tub_bottom = {}\ntub_top = {}\nhalf_width_bottom = {}\nhalf_width_top = {}\nhalf_len_bottom = {}\nhalf_len_top = {}\n\
@@ -100,7 +108,7 @@ pub fn tuning_toml(
          first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n\
          obstacle_chance = {obstacle_chance}\nobstacle_len_min = {obstacle_len_min}\nobstacle_len_start = {obstacle_len_start}\nobstacle_len_end = {obstacle_len_end}\nphi_dodge_deg = {phi_dodge:.1}\nphi_dodge_min_deg = {phi_dodge_min:.1}\nobstacle_margin = {obstacle_margin}\nobstacle_min_depth = {obstacle_min_depth}\nobstacle_extra_react = {obstacle_extra_react}\n\
          chain_d_start = {chain_d_start}\nchain_chance_max = {chain_chance_max}\nchain_flip_start = {chain_flip_start}\nchain_flip_end = {chain_flip_end}\nending_weights = [{ew0}, {ew1}, {ew2}]\n\
-         \n[runaway]\nv_stall = {v_stall}\nt_back = {t_back}\nspawn_behind = {spawn_behind}\nv_runaway = {v_runaway}\ngive_up_behind = {give_up_behind}\n{cart_toml}",
+         \n[runaway]\nv_stall = {v_stall}\nt_back = {t_back}\nspawn_behind = {spawn_behind}\nv_runaway = {v_runaway}\ngive_up_behind = {give_up_behind}\n{cart_toml}{terrain_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -216,6 +224,7 @@ fn angle_slider(ui: &mut egui::Ui, label: &str, v: &mut f64, range: std::ops::Ra
     *v = deg.to_radians();
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_panel(
     mut contexts: EguiContexts,
     mut panel: ResMut<TuningPanel>,
@@ -223,6 +232,7 @@ fn draw_panel(
     mut cart: ResMut<CartStyle>,
     mut camera_tuning: ResMut<super::camera::CameraTuning>,
     mut graphics: ResMut<super::lighting::GraphicsSettings>,
+    mut terrain_settings: ResMut<super::terrain::TerrainSettings>,
     mut reset: RunReset,
 ) -> Result {
     if !panel.open {
@@ -519,6 +529,70 @@ fn draw_panel(
                     cart.set_changed();
                 }
             });
+            ui.collapsing("Terrain (§6, R8)", |ui| {
+                let t = &mut *terrain_settings;
+                ui.checkbox(&mut t.enabled, "Voxel terrain (off: the R7 greybox; applies on rebuild)");
+                ui.checkbox(&mut t.show_tube, "Show the greybox tube inside the rock (F6)");
+                ui.checkbox(&mut t.cast_shadows, "Chunks cast the headlight shadow (new chunks)");
+                slider(ui, "terrain_ahead  m pre-planned at start (restart)", &mut t.terrain_ahead, 0.0..=3000.0);
+                let mut n = t.chunks_per_frame as i32;
+                ui.add(egui::Slider::new(&mut n, 1..=16).text("chunk uploads per frame"));
+                t.chunks_per_frame = n.max(1) as usize;
+                slider(ui, "upload budget  ms per frame", &mut t.upload_budget_ms, 0.5..=16.0);
+                ui.separator();
+                ui.small("Field knobs apply with Rebuild terrain (the whole static region re-meshes).");
+                let dp = &mut t.density;
+                slider(ui, "tunnel_radius  m", &mut dp.tunnel_radius, 2.5..=6.0);
+                slider(ui, "axis_height  m above the rails", &mut dp.axis_height, 0.0..=2.0);
+                slider(ui, "floor  m (below the rails)", &mut dp.floor, -3.0..=-0.3);
+                slider(ui, "pit_half_width  m", &mut dp.pit_half_width, 1.0..=3.5);
+                slider(ui, "wall_noise  m", &mut dp.wall_noise, 0.0..=1.0);
+                slider(ui, "noise_scale  m wavelength", &mut dp.noise_scale, 1.5..=20.0);
+                let mut oct = dp.noise_octaves as i32;
+                ui.add(egui::Slider::new(&mut oct, 1..=5).text("noise_octaves"));
+                dp.noise_octaves = oct.max(1) as u32;
+                slider(ui, "noise_gain", &mut dp.noise_gain, 0.2..=0.8);
+                slider(ui, "floor_noise  m", &mut dp.floor_noise, 0.0..=0.3);
+                slider(ui, "radius_wobble  m", &mut dp.radius_wobble, 0.0..=1.0);
+                slider(ui, "radius_wobble_len  m", &mut dp.radius_wobble_len, 10.0..=120.0);
+                slider(ui, "envelope_margin  m", &mut dp.envelope_margin, 0.1..=2.0);
+                slider(ui, "cell_size  m", &mut dp.cell_size, 0.4..=1.5);
+                slider(ui, "ao_strength", &mut dp.ao_strength, 0.0..=1.0);
+                slider(ui, "ao_reach  m", &mut dp.ao_reach, 0.3..=3.0);
+                slider(ui, "color_jitter", &mut dp.color_jitter, 0.0..=0.3);
+                slider(ui, "strata_height  m", &mut dp.strata_height, 0.5..=10.0);
+                slider(ui, "strata_contrast", &mut dp.strata_contrast, 0.0..=0.5);
+                ui.horizontal(|ui| {
+                    ui.label("rock");
+                    ui.color_edit_button_rgb(&mut dp.rock);
+                    ui.label("floor dirt");
+                    ui.color_edit_button_rgb(&mut dp.dirt);
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Rebuild terrain").on_hover_text("Re-mesh everything planned so far with these knobs").clicked() {
+                        reset.terrain.rebuild();
+                    }
+                    if ui.button("Reset terrain knobs").clicked() {
+                        let keep = (t.enabled, t.show_tube, t.terrain_ahead);
+                        *t = super::terrain::TerrainSettings::default();
+                        (t.enabled, t.show_tube, t.terrain_ahead) = keep;
+                    }
+                });
+                let st = reset.terrain.stats;
+                ui.small(format!(
+                    "{}/{} chunks up ({} empty), {} triangles, {} pills; plan {:.0} ms, field {:.0} ms, meshing {:.0} ms pooled, uploads {:.0} ms{}",
+                    st.chunks_done,
+                    st.chunks_total,
+                    st.chunks_empty,
+                    st.triangles,
+                    st.pills,
+                    st.plan_ms,
+                    st.field_ms,
+                    st.mesh_ms,
+                    st.upload_ms,
+                    st.wall_secs.map_or(String::new(), |w| format!(", done in {w:.2} s"))
+                ));
+            });
             ui.separator();
             ui.checkbox(&mut gizmos.0, "Debug gizmos (F3)");
             ui.horizontal(|ui| {
@@ -548,6 +622,7 @@ fn draw_panel(
             &reset.plan_settings.0,
             &reset.sim.runaway_params,
             &cart,
+            &terrain_settings,
             reset.seed.0,
             reset.sim.run_time,
         );
@@ -576,6 +651,7 @@ mod tests {
             &PlanParams::default(),
             &minecart_sim::RunawayParams::default(),
             &CartStyle::default(),
+            &crate::plugins::terrain::TerrainSettings::default(),
             7,
             12.0,
         );
@@ -596,6 +672,8 @@ mod tests {
             "clearance = 8",
             "[cart]",
             "preset = \"Planked\"",
+            "[terrain]",
+            "cell_size = 0.8",
         ] {
             assert!(s.contains(key), "missing {key} in\n{s}");
         }

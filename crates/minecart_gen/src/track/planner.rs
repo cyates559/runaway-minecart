@@ -936,6 +936,24 @@ impl Planner {
     /// every segment entry plans to the horizon and every frog is resolved by a neutral lean
     /// (the switch's default route), except that a Trap default is leaned away from (a neutral
     /// cart would die there, R6; see [`Self::safe_lean`]). Tests and the `plan` example.
+    /// Extend every open leaf until it reaches `s_goal`, resolving nothing (R8: the terrain is
+    /// meshed once at run start, so the app plans further ahead than the horizon before it
+    /// builds the field; the segment-entry rule then finds its goals already met until the
+    /// cart catches up). Generation is hashed by segment id, so the geometry is the same as
+    /// the horizon rule would have produced later.
+    pub fn extend_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
+        let mut added = Vec::new();
+        if track.is_empty() {
+            for seg in self.opening() {
+                added.push(seg.id);
+                track.push(seg);
+            }
+            self.last_entered = None;
+        }
+        self.extend_all(track, s_goal, &mut added);
+        added
+    }
+
     pub fn plan_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
         let dz = self.params.switch_deadzone;
         self.plan_to_with(track, s_goal, |sw, track| {

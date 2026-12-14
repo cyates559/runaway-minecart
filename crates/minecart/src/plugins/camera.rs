@@ -213,19 +213,20 @@ fn level_up(tangent: DVec3) -> DVec3 {
     right.cross(tangent).normalize()
 }
 
-/// Keep a point inside the greybox tube around a track frame (wall and floor margins).
-fn clamp_in_tube(point: Vec3, frame: &minecart_gen::track::Frame, offset: &WorldOffset) -> Vec3 {
+/// Keep a point inside the greybox tube around a track frame (wall and floor margins), pulled
+/// in by `extra` more where the voxel rock is rougher than the tube (R8; R9 samples the density).
+fn clamp_in_tube(point: Vec3, frame: &minecart_gen::track::Frame, offset: &WorldOffset, extra: f32) -> Vec3 {
     let up_eye = level_up(frame.tangent);
     let axis = offset.render(frame.pos + up_eye * TUBE_AXIS_HEIGHT);
     let t = frame.tangent.as_vec3();
     let mut rel = point - axis;
     rel -= t * rel.dot(t);
-    let r_max = (TUBE_RADIUS - WALL_MARGIN) as f32;
+    let r_max = (TUBE_RADIUS - WALL_MARGIN) as f32 - extra;
     if rel.length() > r_max {
         rel = rel.normalize() * r_max;
     }
     let up = up_eye.as_vec3();
-    let floor_min = (TUBE_FLOOR - TUBE_AXIS_HEIGHT + WALL_MARGIN) as f32;
+    let floor_min = (TUBE_FLOOR - TUBE_AXIS_HEIGHT + WALL_MARGIN) as f32 + extra * 0.3;
     let h = rel.dot(up);
     if h < floor_min {
         rel += up * (floor_min - h);
@@ -248,9 +249,17 @@ fn follow_cart(
     fixed: Res<Time<Fixed>>,
     actions: Single<&ActionState<Action>>,
     camera: Single<(&mut Transform, &mut Projection, &mut ChaseCamera)>,
+    terrain_settings: Res<super::terrain::TerrainSettings>,
+    terrain: Res<super::terrain::TerrainState>,
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
+    // R8: the rock wall sits up to the roughness inside the tube wall; stay clear of it.
+    let extra = if terrain_settings.enabled && terrain.field.is_some() {
+        (terrain_settings.density.wall_noise + terrain_settings.density.radius_wobble) as f32
+    } else {
+        0.0
+    };
     let stick = actions.axis_pair(&Action::Look);
     if showroom.on && cam.initialised {
         let focus = pose.body_pos + Vec3::Y * 0.5;
@@ -266,7 +275,7 @@ fn follow_cart(
         let desired = focus + Vec3::new(angle.cos() * cp * r, 0.1 + sp * r, angle.sin() * cp * r);
         let k = 1.0 - (-3.0 * rdt).exp();
         transform.translation =
-            clamp_in_tube(transform.translation.lerp(desired, k), &pose.frame, &offset);
+            clamp_in_tube(transform.translation.lerp(desired, k), &pose.frame, &offset, extra);
         cam.look_at = cam.look_at.lerp(focus, k);
         cam.roll = 0.0;
         transform.look_at(cam.look_at, Vec3::Y);
@@ -282,6 +291,7 @@ fn follow_cart(
             &track,
             &offset,
             real.delta_secs(),
+            extra,
         );
         return;
     }
@@ -342,7 +352,7 @@ fn follow_cart(
     }
 
     // Clamp inside the tube around the eye's track frame.
-    transform.translation = clamp_in_tube(transform.translation, &eye_frame, &offset);
+    transform.translation = clamp_in_tube(transform.translation, &eye_frame, &offset, extra);
 
     transform.look_at(cam.look_at, Vec3::Y);
     // Roll with the cart (clockwise from behind = negative about the local forward axis).
@@ -370,6 +380,7 @@ fn orbit_crash(
     track: &TrackState,
     offset: &WorldOffset,
     dt: f32,
+    extra: f32,
 ) {
     let focus = crash.focus;
     let start = *cam.orbit_start.get_or_insert_with(|| {
@@ -386,7 +397,7 @@ fn orbit_crash(
     let k = |rate: f32| 1.0 - (-rate * dt).exp();
     transform.translation = transform.translation.lerp(desired, k(ORBIT_POS_RATE));
     if let Some(frame) = track.track.eval(sim.cur.s) {
-        let mut p = clamp_in_tube(transform.translation, &frame, offset);
+        let mut p = clamp_in_tube(transform.translation, &frame, offset, extra);
         let d = p.distance(focus);
         if d < ORBIT_MIN_DIST {
             let t = frame.tangent.as_vec3();

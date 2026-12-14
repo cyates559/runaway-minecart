@@ -278,6 +278,7 @@ fn log_hitches(
     mut build: ResMut<super::track::BuildStats>,
     lights: Query<&PointLight>,
     meshes: Query<&Mesh3d>,
+    terrain: Res<super::terrain::TerrainState>,
 ) {
     let dt = real.delta_secs_f64();
     let t = virt.elapsed_secs_f64();
@@ -300,7 +301,7 @@ fn log_hitches(
         if t >= stats.win_next_at {
             if stats.win_frames > 0 && stats.win_secs > 0.0 {
                 info!(
-                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes",
+                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {}/{} chunks, {} tris",
                     stats.win_frames as f64 / stats.win_secs,
                     sim.cur.v,
                     sim.cur.s,
@@ -309,7 +310,10 @@ fn log_hitches(
                     build.segments_spawned,
                     build.pending,
                     lights.iter().count(),
-                    meshes.iter().count()
+                    meshes.iter().count(),
+                    terrain.stats.chunks_done,
+                    terrain.stats.chunks_total,
+                    terrain.stats.triangles
                 );
             }
             build.chunks = 0;

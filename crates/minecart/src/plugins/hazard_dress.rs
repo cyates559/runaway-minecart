@@ -10,12 +10,9 @@ use minecart_gen::track::{BlockKind, BranchKind, HazardKind, Segment, Side, SECT
 use super::meshes::jitter;
 use super::track::TUBE_FLOOR;
 
-/// Depth of the pit under a full gap, metres below the tube floor, and the ramp at each end.
-pub const GAP_PIT_DEPTH: f64 = 3.0;
-pub const GAP_PIT_RAMP: f64 = 1.5;
-/// How far past the last rail the rubble pile starts, and how deep it is.
-pub const PILE_OFFSET: f64 = 1.2;
-pub const PILE_DEPTH: f64 = 3.5;
+/// The pit under a full gap and the rubble pile's place past a dead end live in the gen crate
+/// since R8, so the voxel floor and the drawn tube agree.
+pub use minecart_gen::density::{PILE_DEPTH, PILE_OFFSET};
 /// Spacing of the loose rocks along a Trap branch, metres.
 const TRAP_ROCK_SPACING: f64 = 4.0;
 /// Loose rocks keep their nearest corner this far from the track centre line: outside the
@@ -24,16 +21,7 @@ const GAUGE_CLEAR: f64 = 0.8;
 
 /// Depth of the pit under the tube floor at arc length `s` (zero outside full gaps).
 pub fn pit_depth(seg: &Segment, s: f64) -> f64 {
-    seg.hazards
-        .iter()
-        .filter(|h| h.kind == HazardKind::FullGap)
-        .map(|h| {
-            let a = (s - (h.s0 - 0.3)) / GAP_PIT_RAMP;
-            let b = ((h.s1 + 0.3) - s) / GAP_PIT_RAMP;
-            let t = a.min(b).clamp(0.0, 1.0);
-            GAP_PIT_DEPTH * t * t * (3.0 - 2.0 * t)
-        })
-        .fold(0.0, f64::max)
+    minecart_gen::density::gap_pit_depth(seg, s)
 }
 
 pub fn is_trap(seg: &Segment) -> bool {
@@ -331,8 +319,10 @@ pub struct Prop {
     pub color: (f32, f32, f32),
 }
 
-/// How far from the centre line a side obstacle is drawn (into the tube wall).
-const OBSTACLE_DRAW_OUTER: f64 = 3.4;
+/// How far from the centre line a side obstacle is drawn: into the wall, past the voxel
+/// rock's roughest excursion (R8; the tube wall is at 3.5 m, the rock at 3.5 ± 0.6), so the
+/// outer end is always buried. The hazard rectangle (what kills) ends at 3.5 m regardless.
+const OBSTACLE_DRAW_OUTER: f64 = 4.4;
 /// A beam or rock is drawn in pieces this long, so it follows a curve.
 const OBSTACLE_PIECE: f64 = 1.5;
 /// Side obstacles below this height are rocks on the rail side, above it beams on the wall.
@@ -456,7 +446,7 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                 while s < hz.s1 - 0.3 {
                     let f = seg.eval(s);
                     let a = f.pos + f.right * (sign * (inner + 0.55)) + f.up * (y_lo - 0.02);
-                    let b = f.pos + f.right * (sign * 3.1) + f.up * (y_lo - 1.5);
+                    let b = f.pos + f.right * (sign * 4.0) + f.up * (y_lo - 2.0);
                     props.push(bar(a, b, f.tangent, 0.07, shade(TIMBER, seg, 795 + n as u64, k)));
                     s += 3.0;
                     k += 1;

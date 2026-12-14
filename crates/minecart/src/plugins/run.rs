@@ -8,6 +8,7 @@ use super::camera::ChaseCamera;
 use super::cart::{CartBody, CartSim};
 use super::derail::{Crash, Ragdoll};
 use super::input::{Action, InputTuning};
+use super::terrain::TerrainState;
 use super::track::{PlanSettings, SwitchFlash, TrackState};
 use super::world::Paused;
 use crate::RunSeed;
@@ -31,6 +32,7 @@ pub struct RunReset<'w, 's> {
     pub input_tuning: ResMut<'w, InputTuning>,
     pub plan_settings: ResMut<'w, PlanSettings>,
     pub flash: ResMut<'w, SwitchFlash>,
+    pub terrain: ResMut<'w, TerrainState>,
     pub seed: ResMut<'w, RunSeed>,
     pub crash: ResMut<'w, Crash>,
     pub virt: ResMut<'w, Time<Virtual>>,
@@ -59,6 +61,7 @@ impl RunReset<'_, '_> {
         let params = self.plan_settings.0;
         self.sim.reset(params.v_start);
         self.track.reset(&mut self.commands, seed, params);
+        self.terrain.on_restart();
         *self.flash = SwitchFlash::default();
         self.set_paused(false);
         self.camera.initialised = false;

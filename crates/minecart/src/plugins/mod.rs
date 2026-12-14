@@ -13,6 +13,7 @@ pub mod meshes;
 pub mod run;
 pub mod runaway;
 pub mod sparks;
+pub mod terrain;
 pub mod tester_notes;
 pub mod track;
 pub mod tuning;
@@ -39,9 +40,12 @@ impl Plugin for GamePlugins {
             world::WorldPlugin,
             input::InputPlugin,
             track::TrackPlugin,
+            terrain::TerrainPlugin,
             cart::CartPlugin,
             derail::DerailPlugin,
             runaway::RunawayPlugin,
+        ));
+        app.add_plugins((
             camera::CameraPlugin,
             lighting::LightingPlugin,
             hud::HudPlugin,

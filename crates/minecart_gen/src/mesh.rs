@@ -1,0 +1,345 @@
+//! Marching tetrahedra (SPEC §6.2): a 32³-cell chunk of a density field becomes a flat-shaded
+//! triangle list. Each cube is split into the six Kuhn tetrahedra that share its main diagonal,
+//! so there is no cubic grain; every triangle has its own three vertices, its face normal and
+//! one colour from the field. Grid points are addressed by global integer indices, so two
+//! chunks compute bitwise-identical densities and edge vertices on their shared face and the
+//! surface has no cracks. Bevy-free, f64 inside, f32 buffers out.
+
+use glam::DVec3;
+
+use crate::rng::mix64;
+
+/// Cells per chunk edge (SPEC §6.2: 32³).
+pub const CHUNK_CELLS: usize = 32;
+
+/// A density field the mesher can sample: `density > 0` is solid; `shade` gives a face's sRGB
+/// colour from its centroid and outward normal.
+pub trait Field: Sync {
+    fn density(&self, p: DVec3) -> f64;
+    fn shade(&self, centroid: DVec3, normal: DVec3) -> [f32; 3];
+}
+
+/// Chunk coordinates: the chunk covers `[coord · 32 · cell, (coord + 1) · 32 · cell)` per axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChunkCoord(pub i32, pub i32, pub i32);
+
+impl ChunkCoord {
+    pub fn of_point(p: DVec3, cell: f64) -> Self {
+        let size = CHUNK_CELLS as f64 * cell;
+        Self(
+            (p.x / size).floor() as i32,
+            (p.y / size).floor() as i32,
+            (p.z / size).floor() as i32,
+        )
+    }
+
+    /// The chunk's minimum corner in world space.
+    pub fn origin(self, cell: f64) -> DVec3 {
+        let n = CHUNK_CELLS as f64 * cell;
+        DVec3::new(self.0 as f64 * n, self.1 as f64 * n, self.2 as f64 * n)
+    }
+
+    pub fn size(cell: f64) -> f64 {
+        CHUNK_CELLS as f64 * cell
+    }
+
+    pub fn centre(self, cell: f64) -> DVec3 {
+        self.origin(cell) + DVec3::splat(Self::size(cell) * 0.5)
+    }
+}
+
+/// Every chunk a world-space box touches.
+pub fn chunks_touching(min: DVec3, max: DVec3, cell: f64) -> impl Iterator<Item = ChunkCoord> {
+    let lo = ChunkCoord::of_point(min, cell);
+    let hi = ChunkCoord::of_point(max, cell);
+    (lo.0..=hi.0).flat_map(move |x| {
+        (lo.1..=hi.1).flat_map(move |y| (lo.2..=hi.2).map(move |z| ChunkCoord(x, y, z)))
+    })
+}
+
+/// One chunk's surface: flat-shaded triangles with positions relative to the chunk origin.
+#[derive(Clone, Debug, Default)]
+pub struct ChunkMesh {
+    pub coord: Option<ChunkCoord>,
+    /// World position of the chunk's minimum corner; vertex positions are relative to it.
+    pub origin: DVec3,
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+    /// sRGB.
+    pub colors: Vec<[f32; 3]>,
+    /// A hash of the quantised geometry and colours (SPEC §14 chunk-hash determinism).
+    pub hash: u64,
+}
+
+impl ChunkMesh {
+    pub fn triangles(&self) -> usize {
+        self.positions.len() / 3
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+}
+
+/// The six tetrahedra of the Kuhn split, as local cube-corner indices (bit 0 = +x, bit 1 = +y,
+/// bit 2 = +z). All share the diagonal 0 → 7; each is one monotone path along the cube's
+/// edges, so the six tile the cube and neighbouring cubes' faces are split the same way.
+const TETS: [[usize; 4]; 6] = [
+    [0, 1, 3, 7],
+    [0, 1, 5, 7],
+    [0, 2, 3, 7],
+    [0, 2, 6, 7],
+    [0, 4, 5, 7],
+    [0, 4, 6, 7],
+];
+
+/// Mesh the chunk at `coord` of `field` with cells of `cell` metres.
+pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
+    let n = CHUNK_CELLS + 1;
+    let base = [
+        coord.0 as i64 * CHUNK_CELLS as i64,
+        coord.1 as i64 * CHUNK_CELLS as i64,
+        coord.2 as i64 * CHUNK_CELLS as i64,
+    ];
+    let point = |gi: i64, gj: i64, gk: i64| -> DVec3 {
+        DVec3::new(gi as f64 * cell, gj as f64 * cell, gk as f64 * cell)
+    };
+    // Sample the 33³ grid once.
+    let mut values = vec![0.0f64; n * n * n];
+    let at = |i: usize, j: usize, k: usize| (i * n + j) * n + k;
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                values[at(i, j, k)] =
+                    field.density(point(base[0] + i as i64, base[1] + j as i64, base[2] + k as i64));
+            }
+        }
+    }
+    let origin = coord.origin(cell);
+    let mut out = ChunkMesh {
+        coord: Some(coord),
+        origin,
+        ..Default::default()
+    };
+    let mut hash = 0x6D45_u64;
+    let mut emit = |a: DVec3, b: DVec3, c: DVec3, toward: DVec3| {
+        let mut nrm = (b - a).cross(c - a);
+        if nrm.length_squared() < 1e-20 {
+            return;
+        }
+        let (b, c) = if nrm.dot(toward) < 0.0 {
+            nrm = -nrm;
+            (c, b)
+        } else {
+            (b, c)
+        };
+        let nrm = nrm.normalize();
+        let centroid = (a + b + c) / 3.0;
+        let color = field.shade(centroid, nrm);
+        let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
+        for p in [a, b, c] {
+            let rel = p - origin;
+            out.positions.push([rel.x as f32, rel.y as f32, rel.z as f32]);
+            out.normals.push(nf);
+            out.colors.push(color);
+            for v in [rel.x, rel.y, rel.z] {
+                hash = mix64(hash ^ ((v * 1e4).round() as i64 as u64));
+            }
+        }
+        for v in color {
+            hash = mix64(hash ^ ((v * 1e3).round() as i64 as u64));
+        }
+    };
+    let corner_pos = |i: usize, j: usize, k: usize, c: usize| -> DVec3 {
+        point(
+            base[0] + (i + (c & 1)) as i64,
+            base[1] + (j + ((c >> 1) & 1)) as i64,
+            base[2] + (k + ((c >> 2) & 1)) as i64,
+        )
+    };
+    for i in 0..CHUNK_CELLS {
+        for j in 0..CHUNK_CELLS {
+            for k in 0..CHUNK_CELLS {
+                let mut d = [0.0f64; 8];
+                let mut any_solid = false;
+                let mut any_air = false;
+                for (c, v) in d.iter_mut().enumerate() {
+                    *v = values[at(i + (c & 1), j + ((c >> 1) & 1), k + ((c >> 2) & 1))];
+                    if *v > 0.0 {
+                        any_solid = true;
+                    } else {
+                        any_air = true;
+                    }
+                }
+                if !(any_solid && any_air) {
+                    continue;
+                }
+                let p = |c: usize| corner_pos(i, j, k, c);
+                // The crossing on the edge between two corners, computed from the lower corner
+                // index first so both chunks sharing a face get the same point.
+                let cross = |a: usize, b: usize| -> DVec3 {
+                    let (a, b) = if a < b { (a, b) } else { (b, a) };
+                    let (da, db) = (d[a], d[b]);
+                    let t = if (da - db).abs() < 1e-12 {
+                        0.5
+                    } else {
+                        (da / (da - db)).clamp(0.0, 1.0)
+                    };
+                    let (pa, pb) = (p(a), p(b));
+                    pa + (pb - pa) * t
+                };
+                for tet in &TETS {
+                    let solid: Vec<usize> = tet.iter().copied().filter(|&c| d[c] > 0.0).collect();
+                    let air: Vec<usize> = tet.iter().copied().filter(|&c| d[c] <= 0.0).collect();
+                    if solid.is_empty() || air.is_empty() {
+                        continue;
+                    }
+                    let mean = |cs: &[usize]| -> DVec3 {
+                        cs.iter().map(|&c| p(c)).sum::<DVec3>() / cs.len() as f64
+                    };
+                    // Outward: from the solid corners toward the air corners.
+                    let toward = mean(&air) - mean(&solid);
+                    match (solid.len(), air.len()) {
+                        (1, 3) => {
+                            let s = solid[0];
+                            emit(cross(s, air[0]), cross(s, air[1]), cross(s, air[2]), toward);
+                        }
+                        (3, 1) => {
+                            let a = air[0];
+                            emit(cross(a, solid[0]), cross(a, solid[1]), cross(a, solid[2]), toward);
+                        }
+                        (2, 2) => {
+                            let (s0, s1) = (solid[0], solid[1]);
+                            let (a0, a1) = (air[0], air[1]);
+                            // The quad's loop: s0a0, s0a1, s1a1, s1a0 (consecutive edges share a
+                            // corner), as two triangles.
+                            let q0 = cross(s0, a0);
+                            let q1 = cross(s0, a1);
+                            let q2 = cross(s1, a1);
+                            let q3 = cross(s1, a0);
+                            emit(q0, q1, q2, toward);
+                            emit(q0, q2, q3, toward);
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+        }
+    }
+    out.hash = hash;
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    /// A solid ball: `density = r − |p − c|`.
+    struct Ball {
+        centre: DVec3,
+        radius: f64,
+    }
+
+    impl Field for Ball {
+        fn density(&self, p: DVec3) -> f64 {
+            self.radius - (p - self.centre).length()
+        }
+        fn shade(&self, _c: DVec3, _n: DVec3) -> [f32; 3] {
+            [0.5, 0.5, 0.5]
+        }
+    }
+
+    fn vertex_key(p: [f32; 3]) -> [i64; 3] {
+        [
+            (p[0] * 1e4).round() as i64,
+            (p[1] * 1e4).round() as i64,
+            (p[2] * 1e4).round() as i64,
+        ]
+    }
+
+    /// SPEC R8 test: a sphere meshes closed (every edge is shared by exactly two triangles,
+    /// with opposite directions), its normals point out of the rock, and the enclosed volume
+    /// (divergence theorem) is the ball's to a few per cent at this cell size.
+    #[test]
+    fn a_sphere_meshes_closed_outward_and_with_the_right_volume() {
+        let cell = 0.8;
+        let ball = Ball {
+            centre: DVec3::new(12.3, 11.9, 13.1),
+            radius: 7.0,
+        };
+        let mesh = mesh_chunk(&ball, ChunkCoord(0, 0, 0), cell);
+        assert!(mesh.triangles() > 500, "{} triangles", mesh.triangles());
+        let mut edges: HashMap<([i64; 3], [i64; 3]), i32> = HashMap::new();
+        let mut volume = 0.0f64;
+        let mut outward = 0usize;
+        for t in 0..mesh.triangles() {
+            let v: Vec<DVec3> = (0..3)
+                .map(|k| {
+                    let p = mesh.positions[t * 3 + k];
+                    DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + mesh.origin
+                })
+                .collect();
+            let n = (v[1] - v[0]).cross(v[2] - v[0]);
+            let centroid = (v[0] + v[1] + v[2]) / 3.0;
+            if n.dot(centroid - ball.centre) > 0.0 {
+                outward += 1;
+            }
+            let stored = mesh.normals[t * 3];
+            let stored = DVec3::new(stored[0] as f64, stored[1] as f64, stored[2] as f64);
+            assert!(stored.dot(n) > 0.0, "stored normal disagrees with the winding");
+            // Signed volume of the tetrahedron from the origin.
+            volume += v[0].dot(v[1].cross(v[2])) / 6.0;
+            for k in 0..3 {
+                let a = vertex_key(mesh.positions[t * 3 + k]);
+                let b = vertex_key(mesh.positions[t * 3 + (k + 1) % 3]);
+                *edges.entry((a, b)).or_default() += 1;
+                *edges.entry((b, a)).or_default() -= 1;
+            }
+        }
+        assert_eq!(outward, mesh.triangles(), "every face points out of the ball");
+        // Closed and consistently wound: every directed edge is cancelled by its reverse.
+        let open: Vec<_> = edges.iter().filter(|(_, c)| **c != 0).collect();
+        assert!(open.is_empty(), "{} unmatched edges", open.len());
+        let expect = 4.0 / 3.0 * std::f64::consts::PI * ball.radius.powi(3);
+        let err = (volume - expect).abs() / expect;
+        assert!(err < 0.04, "volume {volume:.1} vs {expect:.1} ({:.1} %)", err * 100.0);
+    }
+
+    /// Two chunks sharing a face produce identical vertices on it (no cracks), and the same
+    /// chunk meshes to the same hash every time.
+    #[test]
+    fn neighbouring_chunks_share_their_face_exactly_and_hash_deterministically() {
+        let cell = 0.8;
+        let ball = Ball {
+            centre: DVec3::new(25.6, 10.0, 10.0),
+            radius: 6.0,
+        };
+        let a = mesh_chunk(&ball, ChunkCoord(0, 0, 0), cell);
+        let b = mesh_chunk(&ball, ChunkCoord(1, 0, 0), cell);
+        assert_eq!(a.hash, mesh_chunk(&ball, ChunkCoord(0, 0, 0), cell).hash);
+        assert_ne!(a.hash, b.hash);
+        let on_face = |m: &ChunkMesh, x: f32| -> Vec<[i64; 3]> {
+            let mut v: Vec<[i64; 3]> = m
+                .positions
+                .iter()
+                .filter(|p| (p[0] - x).abs() < 1e-5)
+                .map(|p| {
+                    let w = [
+                        p[0] as f64 + m.origin.x,
+                        p[1] as f64 + m.origin.y,
+                        p[2] as f64 + m.origin.z,
+                    ];
+                    [(w[0] * 1e3).round() as i64, (w[1] * 1e3).round() as i64, (w[2] * 1e3).round() as i64]
+                })
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        let fa = on_face(&a, 25.6);
+        let fb = on_face(&b, 0.0);
+        assert!(fa.len() > 10, "{} shared vertices", fa.len());
+        assert_eq!(fa, fb);
+    }
+}

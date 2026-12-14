@@ -54,8 +54,8 @@ Asked for by the user at the R6 approval. Evidence: the commit log (≈ 110 comm
 
 ## Changes to try from R7
 
-1. **A "flag this moment" key in the game (F8):** writes `notes/flags/<seed>-<distance>.toml` with the seed, mode, arc length, the last 2 s of stick input, the planner's view of the next switch and hazard, and takes a screenshot. The user hits it whenever something felt wrong and says so later; the pane fetches the flags with `scp`. Replaces guessing. Half a day; the lock diagnostic already produces most of the data.
-2. **`scripts/gaia-report.sh`:** fetch flags, screenshots, `notes/tuning/latest.toml` and the game terminal's log from Gaia in one command after a session.
+1. **A "flag this moment" key in the game (F8):** *(built the same evening, with a note box and the pad's Back button; see R6.md)* writes `notes/flags/<seed>-<distance>.toml` with the seed, mode, arc length, the last 2 s of stick input, the planner's view of the next switch and hazard, and takes a screenshot. The user hits it whenever something felt wrong and says so later; the pane fetches the flags with `scp`. Replaces guessing. Half a day; the lock diagnostic already produces most of the data.
+2. **`scripts/gaia-report.sh`:** *(built)* fetch flags, screenshots, `notes/tuning/latest.toml` and the game terminal's log from Gaia in one command after a session.
 3. **Play-test protocol:** the user plays a fixed seed set once per build (say 1, 4, 18) plus one fresh seed, states the mode up front, flags moments with F8, and sends one batched message per session. Fixed seeds make before/after comparable; the batch halves the build cycles.
 4. **Bots before features for anything that claims fairness:** R7's obstacles get their `hazard_ok` gate and a bot run in the first commit, not the last.
 5. **Instrument before guessing on feel.** If a complaint cannot be reproduced from a flag, add the readout that would have reproduced it before changing anything.

@@ -45,6 +45,11 @@ pub enum Action {
     NewSeed,
     /// Q: quit (menus only).
     Quit,
+    /// Menus: Left / Right (arrows, D-pad, left stick) adjust the seed row.
+    #[actionlike(Axis)]
+    MenuNavX,
+    /// F8 / pad Back (View): flag a moment for the tester notes (freeze, screenshot, note box).
+    Flag,
     /// Tab: toggle `RollMode` between the two player modes (keyboard only; the user wants no
     /// pad button spent on it, 2026-12-04).
     CycleRollMode,
@@ -100,7 +105,11 @@ fn spawn_input_map(mut commands: Commands) {
         menu_stick_y
     };
     let look_stick = GamepadStick::RIGHT.with_deadzone_symmetric(0.15);
-    let look_stick = if macos { look_stick.inverted_y() } else { look_stick };
+    let look_stick = if macos {
+        look_stick.inverted_y()
+    } else {
+        look_stick
+    };
     let mut map = InputMap::default()
         .with_axis(Action::LeanKeys, VirtualAxis::ad())
         .with_axis(
@@ -119,6 +128,13 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::Retry, KeyCode::KeyR)
         .with(Action::NewSeed, KeyCode::KeyN)
         .with(Action::Quit, KeyCode::KeyQ)
+        .with(Action::Flag, KeyCode::F8)
+        .with(Action::Flag, GamepadButton::Select)
+        .with_axis(Action::MenuNavX, VirtualAxis::horizontal_arrow_keys())
+        .with_axis(
+            Action::MenuNavX,
+            GamepadControlAxis::LEFT_X.with_deadzone_symmetric(0.5),
+        )
         .with_axis(Action::MenuNav, VirtualAxis::vertical_arrow_keys())
         .with_axis(Action::MenuNav, menu_stick_y)
         .with(Action::CycleRollMode, KeyCode::Tab)
@@ -128,6 +144,7 @@ fn spawn_input_map(mut commands: Commands) {
             VirtualDPad::new(KeyCode::KeyI, KeyCode::KeyK, KeyCode::KeyJ, KeyCode::KeyL),
         );
     map.insert_axis(Action::MenuNav, VirtualAxis::dpad_y());
+    map.insert_axis(Action::MenuNavX, VirtualAxis::dpad_x());
     map.insert_axis(Action::LeanKeys, VirtualAxis::horizontal_arrow_keys());
     // Every cart control has a gamepad binding (user, 2026-12-04): the D-pad is a digital lean
     // that goes through the same ramp as the keys.

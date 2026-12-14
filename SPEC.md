@@ -40,8 +40,10 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 | Menus (score card, pause; R4): move focus / select | ↑ ↓ / Enter | D-pad or left stick / A |
 | Menu hotkeys (R4) | R retry seed, N new seed, Q quit | (A on the focused button) |
 | Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
+| Menus: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→, A |
+| **Flag a moment** for the tester notes (dev; user, after R6): freeze, screenshot, note box | F8 | Back / View |
 
-- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04); the roll-mode hotkey is a dev shortcut and deliberately has none. Dev tools (F2 panel, F3 gizmos, F12 screenshot) are keyboard only.
+- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04); the roll-mode hotkey is a dev shortcut and deliberately has none. Dev tools (F2 panel, F3 gizmos, F12 screenshot) are keyboard only, except the tester-notes flag (F8 **and** the pad's Back button, by the user's request: a play-test on the pad must be able to flag a moment without reaching for the keyboard).
 - **Pad mappings:** gilrs' SDL database misses some pads (the user's Xbox 360 on macOS had Start on D-pad up and no right trigger). `cargo run --example padmap` is a wizard that writes an SDL mapping line for the connected pad to `assets/gamepad_mappings.txt`; the game loads that file into `SDL_GAMECONTROLLERCONFIG` at startup. The HUD shows the pad name and the last raw button for diagnosing the rest. R17 ships the file next to the executable.
 
 - Use `leafwing-input-manager` for bindings.

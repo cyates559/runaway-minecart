@@ -15,6 +15,8 @@ pub struct RunSeed(pub u64);
 /// ```text
 /// --seed <u64>          run seed (random if absent); the same seed gives the same track
 /// --shot-dir <dir>      where screenshots go (default: screenshots/)
+/// --notes-dir <dir>     where tester-note sessions go (default: notes/playtest/); F8 / pad Back flags a moment
+/// --note-at <s,s,...>   flag a moment at these real times (smoke tests; the note saves itself a second later)
 /// --shot-at <s,s,...>   take screenshots at these real times since launch, seconds
 /// --shot-s <m,m,...>    take screenshots when the cart passes these arc lengths, metres
 /// --cam-back <m>, --cam-up <m>   chase camera arm (default 5.8 / 2.0), for wide screenshots
@@ -48,6 +50,8 @@ pub struct RunSeed(pub u64);
 pub struct CliOptions {
     pub seed: Option<u64>,
     pub shot_dir: String,
+    pub notes_dir: Option<String>,
+    pub note_at: Vec<f64>,
     pub shot_at: Vec<f64>,
     pub shot_s: Vec<f64>,
     pub cam_back: Option<f64>,
@@ -101,6 +105,11 @@ fn parse_cli() -> CliOptions {
             opts.seed = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--shot-dir") {
             opts.shot_dir = v;
+        } else if let Some(v) = value(&mut i, "--notes-dir") {
+            opts.notes_dir = Some(v);
+        } else if let Some(v) = value(&mut i, "--note-at") {
+            opts.note_at = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            opts.note_at.sort_by(f64::total_cmp);
         } else if let Some(v) = value(&mut i, "--shot-at") {
             opts.shot_at = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             opts.shot_at.sort_by(f64::total_cmp);
@@ -246,18 +255,26 @@ fn main() {
     // cut per-frame GPU uploads; on this Metal/AMD machine it rendered nothing at all, so the
     // PBR plugin stays at Bevy's defaults. See notes/rounds/R5.md.)
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Minecart".into(),
-                resolution: cli
-                    .window
-                    .map(|(w, h)| bevy::window::WindowResolution::new(w, h))
-                    .unwrap_or_default(),
-                // Render scale and vsync are applied from `GraphicsSettings` at startup.
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Minecart".into(),
+                        resolution: cli
+                            .window
+                            .map(|(w, h)| bevy::window::WindowResolution::new(w, h))
+                            .unwrap_or_default(),
+                        // Render scale and vsync are applied from `GraphicsSettings` at startup.
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .set(bevy::log::LogPlugin {
+                    // Every log line also goes to the tester notes' session log (game.log).
+                    custom_layer: plugins::tester_notes::log_layer,
+                    ..default()
+                }),
+        )
         // Keep updating when the window is unfocused, so scripted runs launched from a
         // terminal (never focused) behave like a focused game. Note: a *locked* screen still
         // throttles the app and blanks screenshots; see notes/TESTING.md §6.

@@ -434,3 +434,10 @@ SPEC §18 R6 built as specified; these are the choices the spec left open. No us
 ## 2026-12-13: R6 approved (user, via `impl-r6`)
 
 - *"At this point, I think I can approve this round. The turns felt more fair, and I think we can fine tune anything else some more later if needed."* Deadzone 0.12 and the hazard density stay as built, tunable on F2. The user asked for a retrospective of the process so far → appended to `notes/RETRO.md` (Phase B checkpoint after R6). No go for `impl-r7` yet.
+
+## 2026-12-13: Tester notes, seed picker, panes on Gaia (user, via `impl-r6`)
+
+- After approving R6 and reading the retrospective, the user asked for the "flag this moment" key **now**, on the Xbox pad too, as a **freeze + bottom-of-screen note box** like the HP2 workbench's (whose manager pane described its implementation on request), with everything about the game captured and **all of a round's notes readable as one text file** afterwards. Built as F8 / pad Back → `notes/playtest/<session>/notes.md` + screenshots + `game.log` (R6.md "Built after the approval"; PROCESS item 6; TESTING §8).
+- **In-game seed picking** did not exist → the Seed row on the pause menu and score card.
+- **The next round may run on Gaia** ("we could also spawn the next round over here too if that helps speed things up"), with the MacBook as the fallback "if there's issues" → `notes/spawn-on-gaia.sh`, PROCESS "Panes on Gaia". The user gave the pane access to the Gaia PC for the night.
+- Retrospective proposals adopted so far: the flag key (built), `scripts/gaia-report.sh` (built), the play-test protocol (fixed seeds + batched notes; for the user to try), bot-first for R7's obstacles (in STATUS for impl-r7).

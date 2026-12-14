@@ -54,7 +54,9 @@ fn setup_sparks(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let handle = meshes.add(super::meshes::FlatMesh::new().build());
+    // A mesh with no vertices makes Bevy's allocator warn every frame (the R6 Gaia log flood;
+    // 0.1 mm slivers are rounded away too), so the idle mesh is a 1 cm black sliver.
+    let handle = meshes.add(sliver());
     sparks.mesh = Some(handle.clone());
     sparks.rng = 0x9E37_79B9_7F4A_7C15;
     commands.spawn((
@@ -98,7 +100,9 @@ fn update_sparks(
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let dt = time.delta_secs();
-    let Some(handle) = sparks.mesh.clone() else { return };
+    let Some(handle) = sparks.mesh.clone() else {
+        return;
+    };
     let Ok(cart_tf) = cart.single() else { return };
     let cam = camera.single().map(|t| t.translation).unwrap_or(Vec3::ZERO);
 
@@ -122,7 +126,11 @@ fn update_sparks(
             0.0
         };
         let brake_rate = RATE_BRAKE * sim.last_input.brake as f32 * speed;
-        let two_rate = if st.pivot != Pivot::Both { RATE_TWO_WHEELS * speed } else { 0.0 };
+        let two_rate = if st.pivot != Pivot::Both {
+            RATE_TWO_WHEELS * speed
+        } else {
+            0.0
+        };
         // Which wheels: the side the lean pushes against (flanges on that rail), the pivot
         // side on two wheels, all four under the brake.
         let wheels = style.wheel_offsets();
@@ -198,9 +206,19 @@ fn update_sparks(
         let color = Color::srgb(1.0, 0.45 + 0.5 * t, 0.1 + 0.6 * t * t);
         m.quad(a - side, a + side, b + side, b - side, color, cam);
     }
-    if m.is_empty() {
-        // Keep a valid (empty) mesh.
-        m.tri(Vec3::ZERO, Vec3::X * 1e-4, Vec3::Y * 1e-4, Color::BLACK, Vec3::Z);
-    }
-    let _ = meshes.insert(&handle, m.build());
+    let built = if m.is_empty() { sliver() } else { m.build() };
+    let _ = meshes.insert(&handle, built);
+}
+
+/// A valid, practically invisible mesh for frames with no sparks.
+fn sliver() -> Mesh {
+    let mut m = super::meshes::FlatMesh::new();
+    m.tri(
+        Vec3::ZERO,
+        Vec3::X * 1e-2,
+        Vec3::Y * 1e-2,
+        Color::BLACK,
+        Vec3::Z,
+    );
+    m.build()
 }

@@ -1,7 +1,9 @@
 //! The score card and the pause menu (SPEC §2, R4), in Bevy UI. Both are small panels with a
 //! focused button: Up / Down (arrows, D-pad, stick) move the focus, Enter / A activate it, the
 //! mouse hovers and clicks, and R / N / Q are hotkeys for Retry / New seed / Quit. Esc / Start
-//! pause and resume; B also backs out of the pause menu. R14 replaces these with the real menus.
+//! pause and resume; B also backs out of the pause menu. The **Seed** row (user, after R6) picks
+//! a seed in-game: Left / Right step it, digits type it, Enter / A restarts with it. R14 replaces
+//! these with the real menus.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -11,6 +13,7 @@ use super::cart::{CartSim, START_S};
 use super::derail::{cause_phrase, Crash, CrashPhase};
 use super::input::Action;
 use super::run::RunReset;
+use super::tester_notes::NoteBox;
 use super::world::Paused;
 use crate::RunSeed;
 
@@ -21,10 +24,18 @@ impl Plugin for MenusPlugin {
         app.init_resource::<ActiveMenu>()
             .init_resource::<MenuFocus>()
             .init_resource::<PendingClick>()
+            .init_resource::<SeedEntry>()
             .add_systems(Startup, spawn_menus)
             .add_systems(
                 Update,
-                (menu_input, menu_mouse, scripted_restart, sync_menus).chain(),
+                (
+                    menu_input,
+                    seed_row_input,
+                    menu_mouse,
+                    scripted_restart,
+                    sync_menus,
+                )
+                    .chain(),
             );
     }
 }
@@ -46,11 +57,51 @@ pub struct MenuFocus(pub usize);
 #[derive(Resource, Debug, Default)]
 struct PendingClick(Option<Entity>);
 
+/// The seed shown on the menus' Seed row: starts at the run's seed whenever a menu opens,
+/// Left / Right step it, typed digits replace it (Backspace deletes), Enter / A restarts with it.
+#[derive(Resource, Debug, Default)]
+pub struct SeedEntry {
+    pub value: u64,
+    pub typed: String,
+}
+
+impl SeedEntry {
+    fn reset_to(&mut self, seed: u64) {
+        self.value = seed;
+        self.typed.clear();
+    }
+
+    /// A typed digit replaces the stepped value (at most 20 digits, a `u64`).
+    pub fn push_digit(&mut self, d: char) {
+        if self.typed.len() >= 20 {
+            return;
+        }
+        self.typed.push(d);
+        if let Ok(v) = self.typed.parse() {
+            self.value = v;
+        } else {
+            self.typed.pop();
+        }
+    }
+
+    pub fn backspace(&mut self) {
+        self.typed.pop();
+        self.value = self.typed.parse().unwrap_or(0);
+    }
+
+    pub fn step(&mut self, by: i64) {
+        self.typed.clear();
+        self.value = self.value.saturating_add_signed(by);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuAction {
     Resume,
     Retry,
     NewSeed,
+    /// Restart with the seed on the Seed row.
+    Seed,
     Quit,
 }
 
@@ -60,18 +111,25 @@ impl MenuAction {
             MenuAction::Resume => "Resume  (Esc)",
             MenuAction::Retry => "Retry seed  (R)",
             MenuAction::NewSeed => "New seed  (N)",
+            MenuAction::Seed => "Seed",
             MenuAction::Quit => "Quit  (Q)",
         }
     }
 }
 
-const PAUSE_ACTIONS: [MenuAction; 4] = [
+const PAUSE_ACTIONS: [MenuAction; 5] = [
     MenuAction::Resume,
     MenuAction::Retry,
     MenuAction::NewSeed,
+    MenuAction::Seed,
     MenuAction::Quit,
 ];
-const SCORE_ACTIONS: [MenuAction; 3] = [MenuAction::Retry, MenuAction::NewSeed, MenuAction::Quit];
+const SCORE_ACTIONS: [MenuAction; 4] = [
+    MenuAction::Retry,
+    MenuAction::NewSeed,
+    MenuAction::Seed,
+    MenuAction::Quit,
+];
 
 fn actions_of(menu: ActiveMenu) -> &'static [MenuAction] {
     match menu {
@@ -214,7 +272,7 @@ fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
                     });
                 panel.spawn((
                     Text::new(
-                        "Up / Down or D-pad: choose    Enter / A: select    Esc / Start / B: back",
+                        "Up / Down: choose    Enter / A: select    Esc / Start / B: back    Seed row: Left / Right or type digits",
                     ),
                     TextFont {
                         font_size: FontSize::Px(14.0),
@@ -233,14 +291,23 @@ pub fn open_menu(menu: &mut ActiveMenu, focus: &mut MenuFocus, which: ActiveMenu
 }
 
 /// Pause (`Esc` / Start), menu navigation and hotkeys.
+#[allow(clippy::too_many_arguments)]
 fn menu_input(
     actions: Single<&ActionState<Action>>,
+    note: Res<NoteBox>,
+    real: Res<Time<Real>>,
+    entry: Res<SeedEntry>,
     mut menu: ResMut<ActiveMenu>,
     mut focus: ResMut<MenuFocus>,
     mut nav_prev: Local<f32>,
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
 ) {
+    // The tester's note box owns Esc / Enter / A / B while it is up, and for a moment after.
+    if note.blocks_menus(real.elapsed_secs_f64()) {
+        return;
+    }
+    let entry = &*entry;
     let current = *menu;
     let crashed = reset.crash.active();
     // Esc / Start: pause from gameplay (also during the ragdoll show), resume from the pause menu.
@@ -252,18 +319,18 @@ fn menu_input(
                 return;
             }
             ActiveMenu::Pause => {
-                perform(MenuAction::Resume, &mut reset, &mut menu, &mut exit);
+                perform(MenuAction::Resume, entry, &mut reset, &mut menu, &mut exit);
                 return;
             }
             ActiveMenu::ScoreCard => {
                 // User (R4 check-in): Esc on the score card is a quick retry.
-                perform(MenuAction::Retry, &mut reset, &mut menu, &mut exit);
+                perform(MenuAction::Retry, entry, &mut reset, &mut menu, &mut exit);
                 return;
             }
         }
     }
     if current == ActiveMenu::Pause && actions.just_pressed(&Action::MenuBack) {
-        perform(MenuAction::Resume, &mut reset, &mut menu, &mut exit);
+        perform(MenuAction::Resume, entry, &mut reset, &mut menu, &mut exit);
         return;
     }
     // Enter / A during the ragdoll show skips the wait and opens the score card (user: for
@@ -275,18 +342,18 @@ fn menu_input(
     }
     // R during the ragdoll show skips straight to a retry ("restarting is instant").
     if actions.just_pressed(&Action::Retry) && (current != ActiveMenu::None || crashed) {
-        perform(MenuAction::Retry, &mut reset, &mut menu, &mut exit);
+        perform(MenuAction::Retry, entry, &mut reset, &mut menu, &mut exit);
         return;
     }
     if current == ActiveMenu::None {
         return;
     }
     if actions.just_pressed(&Action::NewSeed) {
-        perform(MenuAction::NewSeed, &mut reset, &mut menu, &mut exit);
+        perform(MenuAction::NewSeed, entry, &mut reset, &mut menu, &mut exit);
         return;
     }
     if actions.just_pressed(&Action::Quit) {
-        perform(MenuAction::Quit, &mut reset, &mut menu, &mut exit);
+        perform(MenuAction::Quit, entry, &mut reset, &mut menu, &mut exit);
         return;
     }
     let items = actions_of(current);
@@ -301,8 +368,65 @@ fn menu_input(
     }
     if actions.just_pressed(&Action::MenuConfirm) {
         if let Some(&action) = items.get(focus.0) {
-            perform(action, &mut reset, &mut menu, &mut exit);
+            perform(action, entry, &mut reset, &mut menu, &mut exit);
         }
+    }
+}
+
+/// The Seed row: Left / Right step the seed, digits type it, Backspace deletes. The entry
+/// resets to the run's seed whenever a menu opens.
+#[allow(clippy::too_many_arguments)]
+fn seed_row_input(
+    actions: Single<&ActionState<Action>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    menu: Res<ActiveMenu>,
+    focus: Res<MenuFocus>,
+    seed: Res<RunSeed>,
+    mut entry: ResMut<SeedEntry>,
+    mut prev_menu: Local<ActiveMenu>,
+    mut nav_prev: Local<f32>,
+) {
+    let current = *menu;
+    if current != *prev_menu {
+        *prev_menu = current;
+        entry.reset_to(seed.0);
+        *nav_prev = 0.0;
+    }
+    if current == ActiveMenu::None {
+        return;
+    }
+    let on_seed_row = actions_of(current).get(focus.0) == Some(&MenuAction::Seed);
+    if !on_seed_row {
+        return;
+    }
+    let nav = actions.clamped_value(&Action::MenuNavX);
+    let right = nav > 0.5 && *nav_prev <= 0.5;
+    let left = nav < -0.5 && *nav_prev >= -0.5;
+    *nav_prev = nav;
+    if right {
+        entry.step(1);
+    } else if left {
+        entry.step(-1);
+    }
+    const DIGITS: [(KeyCode, KeyCode, char); 10] = [
+        (KeyCode::Digit0, KeyCode::Numpad0, '0'),
+        (KeyCode::Digit1, KeyCode::Numpad1, '1'),
+        (KeyCode::Digit2, KeyCode::Numpad2, '2'),
+        (KeyCode::Digit3, KeyCode::Numpad3, '3'),
+        (KeyCode::Digit4, KeyCode::Numpad4, '4'),
+        (KeyCode::Digit5, KeyCode::Numpad5, '5'),
+        (KeyCode::Digit6, KeyCode::Numpad6, '6'),
+        (KeyCode::Digit7, KeyCode::Numpad7, '7'),
+        (KeyCode::Digit8, KeyCode::Numpad8, '8'),
+        (KeyCode::Digit9, KeyCode::Numpad9, '9'),
+    ];
+    for (a, b, d) in DIGITS {
+        if keys.just_pressed(a) || keys.just_pressed(b) {
+            entry.push_digit(d);
+        }
+    }
+    if keys.just_pressed(KeyCode::Backspace) {
+        entry.backspace();
     }
 }
 
@@ -311,10 +435,12 @@ fn on_click(click: On<PointerClick>, mut pending: ResMut<PendingClick>) {
 }
 
 /// Mouse: hovering focuses a button, clicking activates it.
+#[allow(clippy::too_many_arguments)]
 fn menu_mouse(
     hovered: Query<(&Hovered, &MenuButton), Changed<Hovered>>,
     buttons: Query<&MenuButton>,
     mut pending: ResMut<PendingClick>,
+    entry: Res<SeedEntry>,
     mut menu: ResMut<ActiveMenu>,
     mut focus: ResMut<MenuFocus>,
     mut reset: RunReset,
@@ -329,7 +455,7 @@ fn menu_mouse(
     if let Some(entity) = pending.0.take() {
         if let Ok(button) = buttons.get(entity) {
             if button.menu == current {
-                perform(button.action, &mut reset, &mut menu, &mut exit);
+                perform(button.action, &entry, &mut reset, &mut menu, &mut exit);
             }
         }
     }
@@ -342,6 +468,7 @@ fn scripted_restart(
     mut menu: ResMut<ActiveMenu>,
     mut focus: ResMut<MenuFocus>,
     mut paused_once: Local<bool>,
+    entry: Res<SeedEntry>,
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -357,12 +484,13 @@ fn scripted_restart(
         return;
     };
     if reset.sim.run_time >= at + wait {
-        perform(MenuAction::Retry, &mut reset, &mut menu, &mut exit);
+        perform(MenuAction::Retry, &entry, &mut reset, &mut menu, &mut exit);
     }
 }
 
 fn perform(
     action: MenuAction,
+    entry: &SeedEntry,
     reset: &mut RunReset,
     menu: &mut ActiveMenu,
     exit: &mut MessageWriter<AppExit>,
@@ -379,6 +507,12 @@ fn perform(
         MenuAction::NewSeed => {
             *menu = ActiveMenu::None;
             reset.new_seed();
+            reset.restart();
+        }
+        MenuAction::Seed => {
+            *menu = ActiveMenu::None;
+            info!("seed picked on the menu: {}", entry.value);
+            reset.seed.0 = entry.value;
             reset.restart();
         }
         MenuAction::Quit => {
@@ -401,6 +535,8 @@ fn sync_menus(
     mut bodies: Query<(&MenuBody, &mut Text), Without<MenuTitle>>,
     mut buttons: Query<(&MenuButton, &mut BackgroundColor, &Children)>,
     mut texts: Query<&mut TextColor>,
+    mut labels: Query<&mut Text, (Without<MenuTitle>, Without<MenuBody>)>,
+    entry: Res<SeedEntry>,
 ) {
     let current = *menu;
     for (root, mut node) in &mut roots {
@@ -449,6 +585,20 @@ fn sync_menus(
         }
         let focused = button.index == focus.0;
         bg.0 = if focused { BUTTON_FOCUS_BG } else { BUTTON_BG };
+        if button.action == MenuAction::Seed {
+            let label = if focused {
+                format!("Seed  {}   ◀ ▶ or type, Enter restarts", entry.value)
+            } else {
+                format!("Seed  {}", entry.value)
+            };
+            for child in children.iter() {
+                if let Ok(mut text) = labels.get_mut(child) {
+                    if text.0 != label {
+                        text.0 = label.clone();
+                    }
+                }
+            }
+        }
         for child in children.iter() {
             if let Ok(mut color) = texts.get_mut(child) {
                 color.0 = if focused {
@@ -470,5 +620,32 @@ mod tests {
         assert_eq!(SCORE_ACTIONS[0], MenuAction::Retry);
         assert_eq!(PAUSE_ACTIONS[0], MenuAction::Resume);
         assert!(actions_of(ActiveMenu::None).is_empty());
+        assert!(SCORE_ACTIONS.contains(&MenuAction::Seed));
+        assert!(PAUSE_ACTIONS.contains(&MenuAction::Seed));
+    }
+
+    #[test]
+    fn seed_entry_types_steps_and_deletes() {
+        let mut e = SeedEntry::default();
+        e.reset_to(42);
+        e.step(1);
+        assert_eq!(e.value, 43);
+        e.push_digit('7');
+        assert_eq!(
+            e.value, 7,
+            "the first typed digit replaces the stepped value"
+        );
+        e.push_digit('0');
+        assert_eq!(e.value, 70);
+        e.backspace();
+        assert_eq!(e.value, 7);
+        e.backspace();
+        assert_eq!(e.value, 0);
+        e.step(-1);
+        assert_eq!(e.value, 0, "saturates at zero");
+        for _ in 0..25 {
+            e.push_digit('9');
+        }
+        assert_eq!(e.typed.len(), 19, "stops at what fits a u64");
     }
 }

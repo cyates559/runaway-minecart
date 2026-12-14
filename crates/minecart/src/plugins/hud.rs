@@ -116,7 +116,12 @@ fn update_hud(
         .segment_at(st.s)
         .map(|seg| match seg.info.kind {
             BranchKind::Trunk => seg.piece.name().to_string(),
-            kind => format!("{} [{} branch, rho {:.1}]", seg.piece.name(), kind.name(), seg.info.rho),
+            kind => format!(
+                "{} [{} branch, rho {:.1}]",
+                seg.piece.name(),
+                kind.name(),
+                seg.info.rho
+            ),
         })
         .unwrap_or_else(|| "at the points".to_string());
     // What comes next on the path: the next piece, or a switch with its two branch kinds
@@ -279,7 +284,7 @@ fn update_hud(
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
          \n\
-         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F2 tune  F3 gizmos  F5 showroom  IJKL look  F12 shot{legend}",
+         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F2 tune  F3 gizmos  F5 showroom  IJKL look  F8 note  F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),

@@ -74,6 +74,11 @@ impl Side {
         }
     }
 
+    /// Lateral sign in the track frame (+1 right, −1 left), the opposite of [`Self::sign`].
+    pub fn x_sign(self) -> f64 {
+        -self.sign()
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Side::Left => "left",
@@ -258,6 +263,40 @@ pub enum HazardKind {
     /// A Trap branch's collapsed end: the rails stop at `s1` under a rubble pile. The tell is
     /// the broken track from the frog (`tell_s = s0`, the branch start) onward.
     DeadEnd,
+    /// A beam or rock spur on `side`'s wall over `s0..s1` (R7, SPEC §7.2): the rectangle from
+    /// `inner` (unsigned distance from the centre line to its inner face) out to the wall,
+    /// between `y_lo` and `y_hi` above the rail plane. The resting cart hits it; rolled by at
+    /// least `phi` about the far rail (the wheels on `side` lifted) it clears it. The tell is
+    /// the obstacle itself (`tell_s = s0`).
+    SideObstacle {
+        side: Side,
+        inner: f64,
+        y_lo: f64,
+        y_hi: f64,
+        phi: f64,
+    },
+    /// Something across the rails at `s0` (= `s1`) that stops the cart dead (R7): a Trap
+    /// branch's buffer stop or rockfall, a few metres before its collapsed end. The tell is the
+    /// Trap's broken track from the frog.
+    Block { kind: BlockKind },
+}
+
+/// What blocks the rails at a [`HazardKind::Block`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockKind {
+    /// A timber-and-steel buffer stop where the rails end.
+    BufferStop,
+    /// Boulders spilled across the track from the collapse behind.
+    Rockfall,
+}
+
+impl BlockKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            BlockKind::BufferStop => "buffer stop",
+            BlockKind::Rockfall => "rockfall",
+        }
+    }
 }
 
 impl Hazard {
@@ -267,7 +306,45 @@ impl Hazard {
             HazardKind::OneSidedGap { side: Side::Right } => "gap right",
             HazardKind::FullGap => "full gap",
             HazardKind::DeadEnd => "dead end",
+            HazardKind::SideObstacle { side: Side::Left, .. } => "beam left",
+            HazardKind::SideObstacle { side: Side::Right, .. } => "beam right",
+            HazardKind::Block {
+                kind: BlockKind::BufferStop,
+            } => "buffer stop",
+            HazardKind::Block {
+                kind: BlockKind::Rockfall,
+            } => "rockfall",
         }
+    }
+
+    /// The obstacle rectangle of a side obstacle in the cross-section (SPEC §7.2), `None` for
+    /// every other kind. It reaches `outer` metres from the centre line, into the wall.
+    pub fn obstacle_rect(&self, outer: f64) -> Option<super::section::Rect> {
+        match self.kind {
+            HazardKind::SideObstacle {
+                side,
+                inner,
+                y_lo,
+                y_hi,
+                ..
+            } => Some(super::section::obstacle_rect(side.x_sign(), inner, outer, y_lo, y_hi)),
+            _ => None,
+        }
+    }
+
+    /// The side a one-sided gap or side obstacle is on (`None` for the others).
+    pub fn side(&self) -> Option<Side> {
+        match self.kind {
+            HazardKind::OneSidedGap { side } | HazardKind::SideObstacle { side, .. } => Some(side),
+            _ => None,
+        }
+    }
+
+    /// Is `s` within the span where a side obstacle or a block can touch the cart (the span
+    /// plus half a cart length each way)?
+    pub fn touches(&self, s: f64) -> bool {
+        let half = super::section::CART_LENGTH * 0.5;
+        s >= self.s0 - half && s <= self.s1 + half
     }
 
     /// Where the player must have acted: the start of the gap, or the frog for a dead end.
@@ -346,6 +423,15 @@ impl Segment {
             mix(crate::rng::fnv1a(hz.name()) as f64 / 1e9);
             mix(hz.s0);
             mix(hz.s1);
+            if let HazardKind::SideObstacle {
+                inner, y_lo, y_hi, phi, ..
+            } = hz.kind
+            {
+                mix(inner);
+                mix(y_lo);
+                mix(y_hi);
+                mix(phi);
+            }
         }
         h
     }
@@ -361,7 +447,7 @@ impl Segment {
                 HazardKind::OneSidedGap { side: Side::Left } => rails.left = false,
                 HazardKind::OneSidedGap { side: Side::Right } => rails.right = false,
                 HazardKind::FullGap => rails = RailsAt::NONE,
-                HazardKind::DeadEnd => {}
+                HazardKind::DeadEnd | HazardKind::SideObstacle { .. } | HazardKind::Block { .. } => {}
             }
         }
         rails

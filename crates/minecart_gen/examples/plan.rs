@@ -63,14 +63,20 @@ fn main() {
             total.dead_ends += st.dead_ends;
             total.gap_rejects += st.gap_rejects;
             total.tail_forced += st.tail_forced;
+            total.obstacles += st.obstacles;
+            total.obstacle_rejects += st.obstacle_rejects;
+            total.chains += st.chains;
+            total.chain_misses += st.chain_misses;
+            total.buffer_stops += st.buffer_stops;
+            total.rockfalls += st.rockfalls;
             for (a, b) in total.rejections.iter_mut().zip(st.rejections) {
                 *a += b;
             }
         }
         println!("{seeds} seeds to {dist:.0} m: {} segments from {} candidates ({:.2} per segment), {} fallbacks, {} forced, {} switches ({} attempts failed, {} with the frog out of sight so no Trap)",
             total.segments, total.candidates, total.candidates as f64 / total.segments as f64, total.fallbacks, total.forced, total.switches, total.switch_rejects, total.frog_hidden);
-        println!("hazards: {} one-sided gaps ({} draws unplaceable), {} full gaps, {} dead ends ({} tails forced)",
-            total.gaps, total.gap_rejects, total.jumps, total.dead_ends, total.tail_forced);
+        println!("hazards: {} one-sided gaps ({} draws unplaceable), {} side obstacles ({} unplaceable), {} full gaps, {} dead ends ({} tails forced; {} buffer stops, {} rockfalls), {} chained pairs ({} chain requests without room)",
+            total.gaps, total.gap_rejects, total.obstacles, total.obstacle_rejects, total.jumps, total.dead_ends, total.tail_forced, total.buffer_stops, total.rockfalls, total.chains, total.chain_misses);
         for (r, n) in Reject::ALL.iter().zip(total.rejections) {
             println!("  rejected for {:<36} {n}", r.name());
         }

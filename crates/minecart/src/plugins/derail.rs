@@ -13,7 +13,7 @@ use super::cart::{BodyPose, CartBody, CartSim, CartStepSet};
 use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::menus::ActiveMenu;
 use super::meshes::{flat_material, jitter, FlatMesh};
-use super::hazard_dress::{pit_depth, tie_state, TieState, PILE_DEPTH, PILE_OFFSET};
+use super::hazard_dress::{pit_depth, tie_state, TieState};
 use super::track::{
     chunk_rocks, ring_indices, rock_world, tube_ring_pit, TrackState, GAUGE_HALF,
     RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS,
@@ -248,7 +248,7 @@ fn spawn_ragdoll_on_derail(
     virt.set_relative_speed(SLOWMO_SPEED);
     commands.entity(*cart).insert(Visibility::Hidden);
     commands.insert_resource(Gravity(Vec3::NEG_Y * sim.params.gravity as f32));
-    spawn_bodies(&mut commands, &pose, &offset, &style, Some(&assets), count);
+    spawn_bodies(&mut commands, &pose, &offset, &style, Some(&assets), count, true);
     let colliders = spawn_environment(&mut commands, &track.track, sim.cur.s, &offset);
     info!(
         "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s)",
@@ -261,6 +261,7 @@ fn spawn_ragdoll_on_derail(
 
 /// Spawn the dynamic bodies: tub (with the headlight housing), four wheels kicked outward, and
 /// debris. `assets` is `None` in headless tests, which spawn colliders only.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_bodies(
     commands: &mut Commands,
     pose: &BodyPose,
@@ -268,6 +269,7 @@ pub fn spawn_bodies(
     style: &CartStyle,
     assets: Option<&RagdollAssets>,
     salt: u64,
+    is_player: bool,
 ) {
     let (tub_half_w, tub_bottom, tub_top, tub_half_l) = style.tub_box();
     let wheel_radius = style.wheel_radius;
@@ -286,7 +288,6 @@ pub fn spawn_bodies(
         Name::new("Ragdoll tub"),
         Ragdoll,
         RagdollBody,
-        RagdollTub,
         RigidBody::Dynamic,
         Collider::cuboid(2.0 * tub_half_w, tub_top - tub_bottom, 2.0 * tub_half_l),
         ColliderDensity(1.0),
@@ -298,6 +299,11 @@ pub fn spawn_bodies(
         Transform::from_translation(world_of(centre)).with_rotation(rot),
         Visibility::default(),
     ));
+    // The camera and the settle watch follow the player's tub only (the runaway cart's
+    // bodies are plain ragdoll bodies).
+    if is_player {
+        tub.insert(RagdollTub);
+    }
     if let Some(a) = assets {
         tub.with_children(|p| {
             p.spawn((
@@ -477,10 +483,27 @@ fn rock_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider
             ),
         ));
     }
+    for prop in super::hazard_dress::chunk_props(seg, seg.s_start(), seg.s_end()) {
+        let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
+            prop.hx.normalize(),
+            prop.hy.normalize(),
+            prop.hz.normalize(),
+        ))
+        .normalize();
+        shapes.push((
+            offset.render(prop.centre),
+            rot.as_quat(),
+            Collider::cuboid(
+                2.0 * prop.hx.length() as f32,
+                2.0 * prop.hy.length() as f32,
+                2.0 * prop.hz.length() as f32,
+            ),
+        ));
+    }
     if seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
         let f = seg.eval(seg.s_end());
         let (_, up) = super::track::level_basis(f.tangent);
-        let wall_s = PILE_OFFSET + PILE_DEPTH + 1.0;
+        let wall_s = super::hazard_dress::wall_s(seg);
         let centre = f.pos + f.tangent * (wall_s + 0.25) + up * TUBE_AXIS_HEIGHT;
         shapes.push((
             offset.render(centre),
@@ -717,6 +740,7 @@ mod tests {
                 &CartStyle::default(),
                 None,
                 1,
+                true,
             );
             let n = spawn_environment(&mut commands, &track, s, &offset);
             assert!(n >= 2, "tube and rails of at least one segment");

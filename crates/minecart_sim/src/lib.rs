@@ -18,9 +18,15 @@
 //! on a straight, `y > b` gives `φ̇ > 0`.
 
 use glam::{DQuat, DVec3};
-use minecart_gen::track::{ballistic_step, Frame, RailsAt, Track};
+use minecart_gen::track::{ballistic_step, cart_hits_rect, BlockKind, Frame, HazardKind, RailsAt, Track};
 
 pub mod bot;
+pub mod runaway;
+
+pub use runaway::{Runaway, RunawayEvent, RunawayParams, RunawayPhase};
+
+/// How far from the centre line a side obstacle's rectangle reaches (into the tunnel wall).
+pub const OBSTACLE_OUTER: f64 = 3.5;
 
 /// How two-wheeling is controlled (SPEC §4.3 "Roll mode"). The user settled the structure on
 /// 2026-12-04: `Kinematic` is the easy mode, `Physical` the hard mode, and `Assisted` stays in
@@ -312,6 +318,14 @@ pub enum DerailCause {
     MissedGap,
     /// Ran off the end of the rails at a dead end (SPEC §4.5, §5.4: a Trap's collapsed end).
     RanOffEnd,
+    /// The cart's section met a side obstacle (SPEC §7.2, R7): not dodged, or not far enough.
+    HitObstacle,
+    /// Ran into a Trap's buffer stop (R7).
+    HitBufferStop,
+    /// Ran into a Trap's rockfall across the rails (R7).
+    HitRockfall,
+    /// A runaway cart caught up from behind (SPEC §7.6, R7).
+    Rammed,
 }
 
 impl DerailCause {
@@ -324,6 +338,10 @@ impl DerailCause {
             DerailCause::BadLanding => "crashed on landing",
             DerailCause::MissedGap => "fell short of the far rails",
             DerailCause::RanOffEnd => "ran off the end of the track",
+            DerailCause::HitObstacle => "hit the beam",
+            DerailCause::HitBufferStop => "hit the buffer stop",
+            DerailCause::HitRockfall => "ran into the rockfall",
+            DerailCause::Rammed => "rammed by a runaway cart",
         }
     }
 }
@@ -532,14 +550,45 @@ pub fn step(
                 .segment_at(state.s)
                 .filter(|seg| seg.ends_dead() && !seg.stub)
                 .map(|seg| seg.s_end());
-            let rep = step_on_frame(state, input, params, &frame, rails, dt);
+            let mut rep = step_on_frame(state, input, params, &frame, rails, dt);
             if let Some(end) = dead_end {
                 if state.mode == Mode::OnRail && state.s >= end - 1e-9 && state.v > 0.0 {
                     state.s = end;
                     state.s_max = state.s_max.max(end);
-                    let mut rep = rep;
                     derail(state, &mut rep, DerailCause::RanOffEnd);
                     return rep;
+                }
+            }
+            // Side obstacles and blocks (SPEC §7.2, R7): the cart's section, rolled as it is,
+            // against every obstacle rectangle within reach; a block stops the cart where its
+            // front meets it.
+            if state.mode == Mode::OnRail {
+                if let Some(seg) = track.segment_at(state.s) {
+                    for hz in &seg.hazards {
+                        if !hz.touches(state.s) {
+                            continue;
+                        }
+                        match hz.kind {
+                            HazardKind::SideObstacle { .. } => {
+                                let rect = hz.obstacle_rect(OBSTACLE_OUTER).unwrap();
+                                let pivot_x = state.pivot.x(params.b).unwrap_or(0.0);
+                                if cart_hits_rect(state.phi, pivot_x, &rect) {
+                                    derail(state, &mut rep, DerailCause::HitObstacle);
+                                    break;
+                                }
+                            }
+                            HazardKind::Block { kind } if state.s >= hz.s0 && state.v > 0.0 => {
+                                state.s = hz.s0;
+                                let cause = match kind {
+                                    BlockKind::BufferStop => DerailCause::HitBufferStop,
+                                    BlockKind::Rockfall => DerailCause::HitRockfall,
+                                };
+                                derail(state, &mut rep, cause);
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
                 }
             }
             rep
@@ -983,6 +1032,12 @@ fn derail(state: &mut CartState, report: &mut StepReport, cause: DerailCause) {
     state.mode = Mode::Derailed;
     state.derail_cause = Some(cause);
     report.derailed = Some(cause);
+}
+
+/// Derail the cart from outside the step (the runaway's contact, SPEC §7.6).
+pub fn derail_now(state: &mut CartState, cause: DerailCause) {
+    state.mode = Mode::Derailed;
+    state.derail_cause = Some(cause);
 }
 
 /// A lean controller that holds a two-wheel pose: `u` such that the weight shift sits at the
@@ -2001,6 +2056,9 @@ mod tests {
         replay: Option<Vec<(minecart_gen::track::Route, bool)>>,
         last: StepReport,
         last_input: CartInput,
+        /// The stall timer and runaway cart (R7), stepped alongside; every event it raised.
+        runaway: Runaway,
+        runaway_events: Vec<RunawayEvent>,
     }
 
     impl Run {
@@ -2022,6 +2080,8 @@ mod tests {
                 replay: None,
                 last: StepReport::default(),
                 last_input: CartInput::default(),
+                runaway: Runaway::default(),
+                runaway_events: Vec::new(),
             }
         }
 
@@ -2056,6 +2116,12 @@ mod tests {
             }
             self.t += DT;
             let rep = step(&mut self.st, input, &self.params, &self.track, DT);
+            let ev = self
+                .runaway
+                .step(&mut self.st, &self.track, &RunawayParams::default(), DT);
+            if ev != RunawayEvent::None {
+                self.runaway_events.push(ev);
+            }
             self.last = rep;
             self.last_input = *input;
             rep
@@ -2173,7 +2239,7 @@ mod tests {
             .and_then(|s| s.parse().ok())
             .unwrap_or(20);
         let bp = BotParams::default();
-        let (mut holds, mut flights, mut gaps_crossed, mut traps_avoided) = (0, 0, 0, 0);
+        let (mut holds, mut flights, mut gaps_crossed, mut traps_avoided, mut dodges) = (0, 0, 0, 0, 0);
         for seed in 1..=seeds {
             for mode in RollMode::PLAYER {
                 let mut run = Run::new(seed, 20.0, mode);
@@ -2197,16 +2263,20 @@ mod tests {
                                 .hazards_ahead(run.st.s)
                                 .into_iter()
                                 .map(|(_, h)| h)
-                                .find(|h| h.kind == HazardKind::OneSidedGap { side })
-                                .expect("the gap the bot lifts for");
+                                .find(|h| h.side() == Some(side) && h.s1 + bp.settle >= run.st.s)
+                                .expect("the gap or beam the bot lifts for");
                             assert!(
                                 run.st.s - hz.see_from_s >= 0.4 * v,
-                                "seed {seed} {mode:?}: gap at {:.0} m seen from {:.0} m, lift at {:.0} m ({:.1} m/s)",
+                                "seed {seed} {mode:?}: {} at {:.0} m seen from {:.0} m, lift at {:.0} m ({:.1} m/s)",
+                                hz.name(),
                                 hz.s0,
                                 hz.see_from_s,
                                 run.st.s,
                                 v
                             );
+                            if matches!(hz.kind, HazardKind::SideObstacle { .. }) {
+                                dodges += 1;
+                            }
                             lifting_for = Some(hz.s0);
                         }
                         BotAction::Hold(_) => holds += 1,
@@ -2235,10 +2305,18 @@ mod tests {
                     "seed {seed} {mode:?} stalled at {}",
                     run.st.s
                 );
+                // An un-braked cart never stalls on a planned track (the speed floor, SPEC
+                // §5.3), so the runaway cart (§7.6) never appears for it.
+                assert!(
+                    run.runaway_events.is_empty(),
+                    "seed {seed} {mode:?}: runaway events {:?}",
+                    run.runaway_events
+                );
             }
         }
-        eprintln!("{seeds} seeds × 2 modes: {gaps_crossed} one-sided gaps crossed ({holds} hold steps), {flights} flights, {traps_avoided} steps leaning away from a Trap default");
+        eprintln!("{seeds} seeds × 2 modes: {gaps_crossed} one-sided gaps and beams passed ({holds} hold steps, {dodges} dodges), {flights} flights, {traps_avoided} steps leaning away from a Trap default");
         assert!(gaps_crossed >= seeds as usize, "{gaps_crossed} gaps crossed");
+        assert!(dodges >= seeds as usize / 4, "{dodges} dodges");
         assert!(flights > 0);
     }
 
@@ -2393,6 +2471,208 @@ mod tests {
             }
         }
         assert!(died, "no four-wheel cart died in a one-sided gap over 40 seeds");
+    }
+
+    /// Put a hazard record on the first segment of a hand-built track.
+    fn with_hazard(track: &mut Track, hz: minecart_gen::track::Hazard) {
+        let id = track.segments().next().unwrap().id;
+        track.segment_by_id_mut(id).unwrap().hazards.push(hz);
+    }
+
+    /// R7, SPEC §7.2 side obstacle: a beam high on the right wall kills a cart on four
+    /// wheels, and one that lifts the wrong (left) wheels; the bot's dodge (right wheels up,
+    /// past the beam's angle) clears it in both player modes.
+    #[test]
+    fn side_obstacle_hits_a_flat_cart_and_is_dodged_on_two_wheels() {
+        use minecart_gen::track::{obstacle_inner, Hazard, HazardKind, Side};
+        let phi = 25.0_f64.to_radians();
+        let slack = 15.0_f64.to_radians();
+        let (y_lo, y_hi) = (0.9, 1.1);
+        let inner = obstacle_inner(1.0, 0.45, phi, slack, y_lo, y_hi, 0.1, 0.15).unwrap();
+        let hz = Hazard {
+            kind: HazardKind::SideObstacle {
+                side: Side::Right,
+                inner,
+                y_lo,
+                y_hi,
+                phi,
+            },
+            s0: 150.0,
+            s1: 156.0,
+            tell_s: 150.0,
+            see_from_s: 100.0,
+            t_react: 3.0,
+            v_hi: 15.0,
+        };
+        let make = || {
+            let mut t = straight(-3.0, 300.0);
+            with_hazard(&mut t, hz);
+            t
+        };
+        type Driver = Box<dyn FnMut(&CartState, &StepReport) -> CartInput>;
+        let drive_until = |st: &mut CartState, params: &SimParams, track: &Track, mut input: Driver| {
+            let mut rep = StepReport::default();
+            let mut max_roll: f64 = 0.0;
+            while st.s < 175.0 && st.mode == Mode::OnRail {
+                let inp = input(st, &rep);
+                rep = step(st, &inp, params, track, DT);
+                if st.s >= 150.0 - 0.65 && st.s <= 156.0 + 0.65 {
+                    max_roll = max_roll.max(st.phi.abs());
+                }
+            }
+            max_roll
+        };
+        // Four wheels: the section meets the beam as the cart's front reaches it.
+        let track = make();
+        let params = SimParams::default();
+        let mut st = moving(100.0, 15.0);
+        drive_until(&mut st, &params, &track, Box::new(|_, _| CartInput::default()));
+        assert_eq!(st.derail_cause, Some(DerailCause::HitObstacle));
+        assert!((st.s - (150.0 - 0.65)).abs() < 0.3, "hit at {}", st.s);
+        // The wrong wheels up (left wheels, the cart leaning over the right rail) still hits.
+        let mut st = moving(100.0, 15.0);
+        drive_until(
+            &mut st,
+            &params,
+            &track,
+            Box::new(|st, _| CartInput {
+                lean: if st.s > 135.0 { 1.0 } else { 0.0 },
+                brake: 0.0,
+            }),
+        );
+        assert_eq!(st.derail_cause, Some(DerailCause::HitObstacle));
+        // The bot dodges: right wheels up past 25°, in both modes.
+        for mode in RollMode::PLAYER {
+            let params = SimParams {
+                roll_mode: mode,
+                ..SimParams::default()
+            };
+            let bp = crate::bot::BotParams::default();
+            let mut st = moving(100.0, 15.0);
+            let track2 = make();
+            let max_roll = drive_until(
+                &mut st,
+                &params,
+                &track,
+                Box::new(move |st, rep| crate::bot::drive(&track2, st, rep, &params, &bp).0),
+            );
+            assert_eq!(st.mode, Mode::OnRail, "{mode:?}: {:?} at {:.1}", st.derail_cause, st.s);
+            assert!(
+                max_roll >= phi - 1e-6,
+                "{mode:?}: dodged with only {:.1}°",
+                max_roll.to_degrees()
+            );
+        }
+    }
+
+    /// R7: a Trap's buffer stop or rockfall stops the cart dead where its front meets it.
+    #[test]
+    fn a_block_stops_the_cart_where_its_front_meets_it() {
+        use minecart_gen::track::{BlockKind, Hazard, HazardKind};
+        for (kind, cause) in [
+            (BlockKind::BufferStop, DerailCause::HitBufferStop),
+            (BlockKind::Rockfall, DerailCause::HitRockfall),
+        ] {
+            let mut track = straight(-3.0, 300.0);
+            with_hazard(
+                &mut track,
+                Hazard {
+                    kind: HazardKind::Block { kind },
+                    s0: 200.0,
+                    s1: 200.0,
+                    tell_s: 100.0,
+                    see_from_s: 50.0,
+                    t_react: 3.0,
+                    v_hi: 15.0,
+                },
+            );
+            let params = SimParams::default();
+            let mut st = moving(150.0, 12.0);
+            while st.s < 250.0 && st.mode == Mode::OnRail {
+                step(&mut st, &CartInput::default(), &params, &track, DT);
+            }
+            assert_eq!(st.derail_cause, Some(cause));
+            assert!((st.s - 200.0).abs() < 1e-6, "stopped at {}", st.s);
+        }
+    }
+
+    /// SPEC §7.6 (R7): braking to a stop on a flat, or stalling on a climb and rolling back,
+    /// brings a runaway cart from 40 m behind after 3 s, and it rams the player; a cart that
+    /// keeps rolling never sees one, and the standing start does not arm the timer.
+    #[test]
+    fn runaway_cart_rams_a_stalled_cart() {
+        let rp = RunawayParams::default();
+        let params = SimParams::default();
+        // Flat, braked to a stop at 100 m.
+        let track = straight(0.0, 400.0);
+        let mut st = moving(100.0, 10.0);
+        let mut runaway = Runaway::default();
+        let mut t = 0.0;
+        let mut spawned_at = None;
+        let mut spawned_t = None;
+        let mut hit_t = None;
+        while t < 30.0 && st.mode != Mode::Derailed {
+            let inp = CartInput {
+                lean: 0.0,
+                brake: 1.0,
+            };
+            step(&mut st, &inp, &params, &track, DT);
+            match runaway.step(&mut st, &track, &rp, DT) {
+                RunawayEvent::Spawned { s } => {
+                    spawned_at = Some(s);
+                    spawned_t = Some(t);
+                }
+                RunawayEvent::Hit { .. } => hit_t = Some(t),
+                _ => {}
+            }
+            t += DT;
+        }
+        let stop_t = 10.0 / (params.mu_brake * params.gravity);
+        let spawned_t = spawned_t.expect("a runaway appeared");
+        assert!(
+            (spawned_t - (stop_t + rp.t_back)).abs() < 0.3,
+            "spawned at {spawned_t:.1} s, stopped at {stop_t:.1} s"
+        );
+        let s_stop = st.s;
+        assert!((spawned_at.unwrap() - (s_stop - rp.spawn_behind)).abs() < 0.5);
+        assert_eq!(st.derail_cause, Some(DerailCause::Rammed));
+        let chase = (rp.spawn_behind - rp.cart_len) / rp.v_runaway;
+        assert!((hit_t.unwrap() - spawned_t - chase).abs() < 0.2, "hit at {:.1}", hit_t.unwrap());
+        // A climb: the cart stalls, rolls back and is rammed on the way down.
+        let track = straight(8.0, 400.0);
+        let mut st = moving(100.0, 6.0);
+        let mut runaway = Runaway::default();
+        let mut t = 0.0;
+        let mut rolled_back = false;
+        while t < 40.0 && st.mode != Mode::Derailed {
+            step(&mut st, &CartInput::default(), &params, &track, DT);
+            runaway.step(&mut st, &track, &rp, DT);
+            rolled_back |= st.v < -1.0;
+            t += DT;
+        }
+        assert!(rolled_back, "never rolled back");
+        assert_eq!(st.derail_cause, Some(DerailCause::Rammed));
+        assert!(st.s < 100.0, "rammed at {:.1} m, below the start", st.s);
+        // A rolling cart: no runaway in 30 s; a standing start does not arm the timer.
+        let track = straight(-5.0, 600.0);
+        let mut st = CartState::at_rest(20.0);
+        let mut runaway = Runaway::default();
+        let mut t = 0.0;
+        let mut events = 0;
+        while t < 30.0 && st.mode == Mode::OnRail && st.s < 580.0 {
+            step(&mut st, &CartInput::default(), &params, &track, DT);
+            if runaway.step(&mut st, &track, &rp, DT) != RunawayEvent::None {
+                events += 1;
+            }
+            t += DT;
+        }
+        assert_eq!(events, 0);
+        let mut st = CartState::at_rest(20.0);
+        let mut runaway = Runaway::default();
+        for _ in 0..(10.0 / DT) as usize {
+            assert_eq!(runaway.step(&mut st, &track, &rp, DT), RunawayEvent::None);
+        }
+        assert!(!runaway.armed);
     }
 
     #[test]

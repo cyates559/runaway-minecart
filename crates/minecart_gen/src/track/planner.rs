@@ -37,7 +37,7 @@ use glam::DVec3;
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
-    Band, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Route, Segment,
+    Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Route, Segment,
     SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
@@ -171,6 +171,47 @@ pub struct PlanParams {
     pub frog_visible: bool,
     /// A frog comes no sooner than this after a hazard's end on the same path.
     pub hazard_switch_gap: f64,
+    // ---- Side obstacles, blocks and chaining (SPEC §7.2, §7.3, R7) ----
+    /// Chance that an eligible piece without a gap gets a side obstacle, scaled by `0.5 + ρ`.
+    pub obstacle_chance: f64,
+    /// Side obstacle length along the track: the minimum, and the maximum at `d = 0` / `d = 1`.
+    pub obstacle_len_min: f64,
+    pub obstacle_len_start: f64,
+    pub obstacle_len_end: f64,
+    /// `φ_dodge`: the roll about the far rail the dodge demands; lowered in 5° steps to
+    /// `φ_dodge_min` where that pose is not holdable (SPEC §7.2). Keep it under the easy mode's
+    /// `kin_phi_max` (30°) or a full lean cannot clear the beam there.
+    pub phi_dodge: f64,
+    pub phi_dodge_min: f64,
+    /// `obstacle_margin`: the dodging cart clears the obstacle by this; `obstacle_min_depth`:
+    /// the obstacle must reach this far into the resting cart or it is not placed.
+    pub obstacle_margin: f64,
+    pub obstacle_min_depth: f64,
+    /// Heights (above the rail plane) between which an obstacle's band is drawn (a low band is
+    /// a rock on the rail side that the lifted wheels fly over, a high one a beam the tub swings
+    /// under), and the band's thickness range.
+    pub obstacle_y_min: f64,
+    pub obstacle_y_max: f64,
+    pub obstacle_thickness_min: f64,
+    pub obstacle_thickness_max: f64,
+    /// A dodge is a steeper pose than a gap's and takes longer to set up: its tell must be in
+    /// sight this much longer than `T_react(d)`.
+    pub obstacle_extra_react: f64,
+    /// Seconds before an obstacle (at `v_hi`) over which the player is already getting up
+    /// onto two wheels: the tilt must be steady from there to past the obstacle (a bank ease
+    /// under the approach rolled the bot over, seed 51).
+    pub obstacle_approach: f64,
+    /// Chaining (SPEC §7.3): from difficulty `chain_d_start` on, a placed gap or obstacle is
+    /// followed, with a chance rising to `chain_chance_max` at `d = 1`, by another on the other
+    /// side; the second starts `chain_flip_time(d)·v_hi` after the first ends (the time to come
+    /// down and lift the other wheels), `chain_flip_start` → `chain_flip_end` seconds.
+    pub chain_d_start: f64,
+    pub chain_chance_max: f64,
+    pub chain_flip_start: f64,
+    pub chain_flip_end: f64,
+    /// How a Trap's dead end is closed (R7): weights of a collapse (the rails run off into the
+    /// rubble, R6), a buffer stop and a rockfall across the rails.
+    pub ending_weights: [f64; 3],
 }
 
 impl Default for PlanParams {
@@ -237,6 +278,25 @@ impl Default for PlanParams {
             tell_max_dist: 150.0,
             frog_visible: true,
             hazard_switch_gap: 40.0,
+            obstacle_chance: 0.45,
+            obstacle_len_min: 3.0,
+            obstacle_len_start: 6.0,
+            obstacle_len_end: 10.0,
+            phi_dodge: deg(25.0),
+            phi_dodge_min: deg(10.0),
+            obstacle_margin: 0.1,
+            obstacle_min_depth: 0.15,
+            obstacle_y_min: 0.08,
+            obstacle_y_max: 1.25,
+            obstacle_thickness_min: 0.16,
+            obstacle_thickness_max: 0.34,
+            obstacle_extra_react: 0.8,
+            obstacle_approach: 1.5,
+            chain_d_start: 0.25,
+            chain_chance_max: 0.75,
+            chain_flip_start: 1.8,
+            chain_flip_end: 1.2,
+            ending_weights: [0.4, 0.3, 0.3],
         }
     }
 }
@@ -270,6 +330,24 @@ impl PlanParams {
     }
 
     /// Longest one-sided gap at difficulty `d` (SPEC §16 `gap_len`).
+    pub fn obstacle_len_max(&self, d: f64) -> f64 {
+        self.obstacle_len_start + (self.obstacle_len_end - self.obstacle_len_start) * d
+    }
+
+    /// Chance that a placed hazard is chained with a second one (SPEC §7.3): zero below
+    /// `chain_d_start`, rising linearly to `chain_chance_max` at `d = 1`.
+    pub fn chain_chance(&self, d: f64) -> f64 {
+        if d <= self.chain_d_start {
+            return 0.0;
+        }
+        self.chain_chance_max * (d - self.chain_d_start) / (1.0 - self.chain_d_start).max(1e-6)
+    }
+
+    /// Seconds between a chained pair: coming down from one pose and lifting the other wheels.
+    pub fn chain_flip_time(&self, d: f64) -> f64 {
+        self.chain_flip_start + (self.chain_flip_end - self.chain_flip_start) * d
+    }
+
     pub fn gap_len_max(&self, d: f64) -> f64 {
         self.gap_len_start + (self.gap_len_end - self.gap_len_start) * d
     }
@@ -368,6 +446,14 @@ pub struct PlanStats {
     pub gap_rejects: u64,
     /// Dead-end tails committed without passing every check (must stay zero, like `forced`).
     pub tail_forced: u64,
+    /// Side obstacles placed, and drawn but not placeable (R7); chained pairs (SPEC §7.3) and
+    /// chain requests that found no room; Trap endings that are a buffer stop / a rockfall.
+    pub obstacles: u64,
+    pub obstacle_rejects: u64,
+    pub chains: u64,
+    pub chain_misses: u64,
+    pub buffer_stops: u64,
+    pub rockfalls: u64,
 }
 
 /// The result of checking a candidate.
@@ -402,6 +488,8 @@ struct Ctx {
     /// May this piece carry a hazard (past `first_hazard_s`, the spacing since the last one,
     /// clear of the last frog, not on a Trap branch)?
     hazard_ok: bool,
+    /// The same without the spacing rule: may a chained hazard (R7) go here?
+    chain_ok: bool,
 }
 
 /// The branch roots (first segment of a switch branch, and the frog's arc length) a path has
@@ -461,6 +549,24 @@ struct Leaf {
     /// Start and end of the last hazard on this path (spacing, and the switch gap).
     last_hazard_s: f64,
     last_hazard_end: f64,
+    /// A chained hazard (SPEC §7.3) that did not fit on the piece of its partner: the next
+    /// piece tries to place it (R7).
+    chain: Option<ChainReq>,
+}
+
+/// The second half of a chained pair (SPEC §7.3, R7): what to place, on which side, and no
+/// earlier than `s_min` (the first hazard's end plus the flip time).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ChainReq {
+    want: ChainWant,
+    side: Side,
+    s_min: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ChainWant {
+    Gap,
+    Obstacle,
 }
 
 /// What [`Planner::resolve`] did.
@@ -515,6 +621,19 @@ const PURPOSE_SHAPE: u64 = fnv1a("switch shape");
 const PURPOSE_RESERVE: u64 = fnv1a("reserve");
 const PURPOSE_HAZARD: u64 = fnv1a("hazard");
 const PURPOSE_TRAP: u64 = fnv1a("trap");
+const PURPOSE_ENDING: u64 = fnv1a("trap ending");
+/// A side obstacle must also be holdable this much steeper than its `phi` (the player's room
+/// above the dodge angle; below it the beam is hit anyway).
+pub const OBSTACLE_PHI_SLACK: f64 = 15.0 * std::f64::consts::PI / 180.0;
+/// Where a Trap's buffer stop's face sits before the end of its rails, and where a rockfall's
+/// first boulder sits before the collapsed end, metres.
+pub const BUFFER_STOP_BACK: f64 = 1.5;
+/// Side obstacles are drawn low (a rock, below `OBSTACLE_LOW_TOP`) with this chance, else high
+/// (a beam, above `OBSTACLE_HIGH_BOTTOM`).
+const OBSTACLE_LOW_CHANCE: f64 = 0.35;
+const OBSTACLE_LOW_TOP: f64 = 0.34;
+const OBSTACLE_HIGH_BOTTOM: f64 = 0.78;
+pub const ROCKFALL_BACK: f64 = 6.0;
 /// Child index of the next piece on a chain; a fork's is `Route::child_index` (1 / 2 / 3).
 const CHILD_NEXT: u64 = 0;
 
@@ -549,6 +668,7 @@ impl Planner {
             trap_record: None,
             last_hazard_s: f64::NEG_INFINITY,
             last_hazard_end: f64::NEG_INFINITY,
+            chain: None,
         };
         Self {
             seed,
@@ -777,6 +897,34 @@ impl Planner {
         });
         if let Some(hz) = self.leaves[idx].trap_hazard() {
             ev.hazards.push(hz);
+            // How the dead end is closed (R7): a collapse (R6: the rails run off into the
+            // rubble), a buffer stop at the end of the rails, or a rockfall across them a few
+            // metres before. The block derails the cart where its front meets it.
+            let mut erng = Rng::new(self.seed, id, PURPOSE_ENDING);
+            let block = match erng.pick_weighted(&self.params.ending_weights) {
+                0 => None,
+                1 => Some((BlockKind::BufferStop, BUFFER_STOP_BACK)),
+                _ => Some((BlockKind::Rockfall, ROCKFALL_BACK)),
+            };
+            if let Some((kind, back)) = block {
+                let face = ev.end.s - back;
+                let at = face - super::section::CART_LENGTH * 0.5;
+                if at > ev.samples[0].s + 1.0 {
+                    ev.hazards.push(Hazard {
+                        kind: HazardKind::Block { kind },
+                        s0: at,
+                        s1: at,
+                        tell_s: hz.tell_s,
+                        see_from_s: hz.see_from_s,
+                        t_react: hz.t_react,
+                        v_hi: hz.v_hi,
+                    });
+                    match kind {
+                        BlockKind::BufferStop => self.stats.buffer_stops += 1,
+                        BlockKind::Rockfall => self.stats.rockfalls += 1,
+                    }
+                }
+            }
         }
         let mut seg = self.commit(idx, id, piece, ev, false, None);
         seg.end_node.kind = NodeKind::DeadEnd;
@@ -1017,6 +1165,8 @@ impl Planner {
                 && leaf.cursor.s >= self.params.first_hazard_s
                 && leaf.cursor.s - leaf.last_hazard_s >= self.params.hazard_spacing(d)
                 && leaf.cursor.s - leaf.last_frog_s >= self.params.switch_sep_len + 10.0,
+            chain_ok: leaf.trap_end.is_none()
+                && leaf.cursor.s - leaf.last_frog_s >= self.params.switch_sep_len + 10.0,
         }
     }
 
@@ -1034,7 +1184,8 @@ impl Planner {
             match self.evaluate(&self.leaves[idx], &piece, &ctx) {
                 Ok(mut ev) => {
                     let leaf = self.leaves[idx].clone();
-                    self.try_one_sided_gap(&leaf, id, &piece, &mut ev, &ctx);
+                    let chain = self.try_hazards(&leaf, id, &piece, &mut ev, &ctx);
+                    self.leaves[idx].chain = chain;
                     return self.commit(idx, id, piece, ev, false, None);
                 }
                 Err(r) => {
@@ -1252,6 +1403,7 @@ impl Planner {
                 rho,
                 kind_until: frog_s + len,
                 trap_end: (kind == BranchKind::Trap).then_some(frog_s + trap_len),
+                chain: None,
                 ..base.clone()
             }
         };
@@ -1609,36 +1761,153 @@ impl Planner {
         })
     }
 
-    /// Try to put a one-sided gap on a passing candidate (SPEC §7.2, R6): a rail is removed
-    /// over `gap_len` only where lifting that side's wheels to `gap_phi` is startable and
-    /// holdable at both ends of the predicted band along the whole gap (so in a curve it is
-    /// nearly always the inner rail), and the tell (ties missing from `gap_tell_lead` before
-    /// the gap) is in line of sight `T_react·v_hi` before the gap starts.
-    fn try_one_sided_gap(&mut self, leaf: &Leaf, id: u64, piece: &Piece, ev: &mut Eval, ctx: &Ctx) {
+    /// The hazards of a passing candidate (SPEC §7.2–7.3): a pending chained hazard from the
+    /// previous piece first (R7), else a one-sided gap (R6) or a side obstacle (R7), and at
+    /// higher difficulty a chained partner on the other side after the flip time. Returns the
+    /// chain request to carry to the next piece when the partner did not fit on this one.
+    fn try_hazards(
+        &mut self,
+        leaf: &Leaf,
+        id: u64,
+        piece: &Piece,
+        ev: &mut Eval,
+        ctx: &Ctx,
+    ) -> Option<ChainReq> {
         let p = self.params;
-        if !ctx.hazard_ok || piece.is_airtime() || piece.is_fork() || matches!(piece, Piece::Helix { .. }) {
-            return;
+        if piece.is_airtime() || piece.is_fork() || matches!(piece, Piece::Helix { .. }) {
+            // A chain request does not survive an ineligible piece: the flip room is gone.
+            if leaf.chain.is_some() {
+                self.stats.chain_misses += 1;
+            }
+            return None;
         }
         let mut rng = Rng::new(self.seed, id, PURPOSE_HAZARD);
-        if !rng.chance(p.gap_chance * (0.5 + ctx.rho)) {
-            return;
+        // The second half of a chain from the previous piece.
+        if let Some(req) = leaf.chain {
+            if ctx.chain_ok {
+                let placed = match req.want {
+                    ChainWant::Gap => self.place_gap(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min)),
+                    ChainWant::Obstacle => {
+                        self.place_obstacle(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min))
+                    }
+                };
+                if placed {
+                    self.stats.chains += 1;
+                } else {
+                    self.stats.chain_misses += 1;
+                }
+            } else {
+                self.stats.chain_misses += 1;
+            }
+            return None;
         }
-        let len = ev.end.s - ev.samples[0].s;
+        if !ctx.hazard_ok {
+            return None;
+        }
+        // The primary hazard: a gap, else an obstacle.
+        let primary = if rng.chance(p.gap_chance * (0.5 + ctx.rho)) {
+            if self.place_gap(leaf, &mut rng, ev, ctx, None, None) {
+                Some(ChainWant::Gap)
+            } else {
+                None
+            }
+        } else if rng.chance(p.obstacle_chance * (0.5 + ctx.rho)) {
+            if self.place_obstacle(leaf, &mut rng, ev, ctx, None, None) {
+                Some(ChainWant::Obstacle)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let first = primary?;
+        let hz = *ev.hazards.last()?;
+        let first_side = match hz.kind {
+            HazardKind::OneSidedGap { side } | HazardKind::SideObstacle { side, .. } => side,
+            _ => return None,
+        };
+        // Chaining (SPEC §7.3): a second hazard on the other side, after the flip time.
+        if !rng.chance(p.chain_chance(ctx.d)) {
+            return None;
+        }
+        let i1 = ev.samples.partition_point(|smp| smp.s < hz.s1).min(ev.bands.len() - 1);
+        let flip = p.chain_flip_time(ctx.d) * ev.bands[i1].hi;
+        let want = match (first, rng.chance(0.5)) {
+            // After a gap: a beam (the lean flips) or another gap on the other rail.
+            (ChainWant::Gap, true) => ChainWant::Obstacle,
+            (ChainWant::Gap, false) => ChainWant::Gap,
+            // After a beam: a gap on the other side (two beams in a row read as clutter).
+            (ChainWant::Obstacle, _) => ChainWant::Gap,
+        };
+        let req = ChainReq {
+            want,
+            side: first_side.other(),
+            s_min: hz.s1 + flip,
+        };
+        let placed = match want {
+            ChainWant::Gap => self.place_gap(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min)),
+            ChainWant::Obstacle => self.place_obstacle(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min)),
+        };
+        if placed {
+            self.stats.chains += 1;
+            return None;
+        }
+        // No room on this piece: the next piece tries, from its start.
+        Some(req)
+    }
+
+    /// The span of a candidate where a hazard may start: `lead` into it, and `tail` metres (the
+    /// settle time at `v_hi`) before its end, so the pose can be ended before the track
+    /// changes. `s_min` (a chain's earliest start) narrows it.
+    fn hazard_window(&self, ev: &Eval, lead: f64, s_min: Option<f64>) -> Option<(f64, f64)> {
+        let p = self.params;
+        let tail = p.gap_settle_time * ev.bands.last().map_or(0.0, |b| b.hi);
+        let lo = (ev.samples[0].s + lead).max(s_min.unwrap_or(f64::NEG_INFINITY));
+        let hi = ev.end.s - tail;
+        (hi > lo).then_some((lo, hi))
+    }
+
+    /// Put a one-sided gap on a passing candidate (SPEC §7.2, R6): a rail is removed over
+    /// `gap_len` only where lifting that side's wheels to `gap_phi` is startable and holdable at
+    /// both ends of the predicted band along the whole gap (so in a curve it is nearly always
+    /// the inner rail), and the tell (ties missing from `gap_tell_lead` before the gap) is in
+    /// line of sight `T_react·v_hi` before the gap starts. A chained gap (R7) has its side and
+    /// earliest start given. Returns whether a gap was placed.
+    fn place_gap(
+        &mut self,
+        leaf: &Leaf,
+        rng: &mut Rng,
+        ev: &mut Eval,
+        ctx: &Ctx,
+        side: Option<Side>,
+        s_min: Option<f64>,
+    ) -> bool {
+        let p = self.params;
         let gap_len = rng.range(p.gap_len_min, p.gap_len_max(ctx.d).max(p.gap_len_min));
         let lead = p.gap_tell_lead + 4.0;
-        // Room to come down after the gap before the piece (and so the curve) changes: a
-        // two-wheel pose takes about a second to end (R6 fairness bot, seed 6: a gap right
-        // before a tight bend left the cart up on the outer rail into it).
-        let tail = p.gap_settle_time * ev.bands.last().map_or(ctx.band.hi, |b| b.hi);
-        let usable = len - lead - gap_len - tail;
+        let Some((lo, hi)) = self.hazard_window(ev, lead, s_min) else {
+            return false;
+        };
+        let usable = hi - lo - gap_len;
         if usable <= 0.0 {
-            return;
+            return false;
         }
-        let first_side = if rng.chance(0.5) { Side::Left } else { Side::Right };
+        let first_side = side.unwrap_or(if rng.chance(0.5) { Side::Left } else { Side::Right });
+        let sides: &[Side] = if side.is_some() {
+            std::slice::from_ref(&first_side)
+        } else {
+            &[Side::Left, Side::Right]
+        };
         let t_react = p.t_react(ctx.d);
         for attempt in 0..3 {
-            let f = rng.range(0.15, 0.85);
-            let s0 = ev.samples[0].s + lead + f * usable;
+            // A chained gap starts as early as it may (the flip room is the point); a free
+            // one anywhere in the window.
+            let f = if s_min.is_some() {
+                rng.range(0.0, (10.0 / usable).min(1.0))
+            } else {
+                rng.range(0.15, 0.85)
+            };
+            let s0 = lo + f * usable;
             let s1 = s0 + gap_len;
             let i0 = ev.samples.partition_point(|smp| smp.s < s0 - 1e-9);
             let i1 = ev.samples.partition_point(|smp| smp.s < s1 + 1e-9);
@@ -1651,32 +1920,16 @@ impl Planner {
                 }
                 continue;
             }
-            // The tilt must be steady across the gap and its lead-in: a two-wheel pose cannot
-            // follow a bank or a curve ramping in under it (the bot lost one on a banked
-            // sweeper's bank ease, R6), so the effective gravity may swing at most
-            // `GAP_TILT_SWING` over the window at either end of the band.
-            let window = i0.saturating_sub(32)..(i1 + 16).min(ev.samples.len());
-            let steady = [0usize, 1].iter().all(|which| {
-                let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
-                for i in window.clone() {
-                    let b = ev.bands[i];
-                    let v = if *which == 0 { b.lo } else { b.hi };
-                    let (f_r, f_u) = self.model.specific_force(&ev.samples[i].frame, v);
-                    let t = f_r.atan2(-f_u);
-                    lo_t = lo_t.min(t);
-                    hi_t = hi_t.max(t);
-                }
-                hi_t - lo_t <= GAP_TILT_SWING
-            });
-            if !steady {
+            if !self.tilt_steady(ev, i0.saturating_sub(32), i1) {
                 if attempt == 2 {
                     self.stats.gap_rejects += 1;
                 }
                 continue;
             }
-            for side in [first_side, first_side.other()] {
+            let order = [first_side, first_side.other()];
+            for side in order.iter().filter(|s| sides.contains(s)) {
                 // Lifting the wheels on the gap's side: pivot on the other rail.
-                let lift_side = -side.sign();
+                let lift_side = side.x_sign();
                 // Holdable with room on both sides of the demanded roll: a two-wheel pose
                 // in a curve has a narrow window (the balance lean runs out at
                 // `φ + θ ≈ 62°`), so the gap also needs the pose a dozen degrees steeper and
@@ -1693,7 +1946,7 @@ impl Planner {
                 });
                 if holdable {
                     ev.hazards.push(Hazard {
-                        kind: HazardKind::OneSidedGap { side },
+                        kind: HazardKind::OneSidedGap { side: *side },
                         s0,
                         s1,
                         tell_s: s0 - p.gap_tell_lead,
@@ -1702,13 +1955,163 @@ impl Planner {
                         v_hi,
                     });
                     self.stats.gaps += 1;
-                    return;
+                    return true;
                 }
             }
             if attempt == 2 {
                 self.stats.gap_rejects += 1;
             }
         }
+        false
+    }
+
+    /// Put a side obstacle on a passing candidate (SPEC §7.2, R7): a beam on one wall over
+    /// `obstacle_len`, its rectangle inside the resting cart's section but clear of the cart
+    /// rolled `φ_dodge` about the far rail (lowered in 5° steps to `φ_dodge_min` until that
+    /// pose, and the pose `OBSTACLE_PHI_SLACK` steeper, are startable and holdable at both ends
+    /// of the band along the obstacle), at least `obstacle_min_depth` deep, with the beam itself
+    /// in line of sight `(T_react + obstacle_extra_react)·v_hi` before it. Dodging means lifting
+    /// the wheels on the obstacle's side, so in a curve a beam goes on the inner wall.
+    /// The tilt must be steady across a two-wheel hazard and its lead-in: a two-wheel pose
+    /// cannot follow a bank or a curve ramping in under it (the bot lost a gap on a banked
+    /// sweeper's bank ease, R6), so the effective gravity may swing at most `GAP_TILT_SWING`
+    /// from 8 m before `i0` to 4 m past `i1` at either end of the band.
+    fn tilt_steady(&self, ev: &Eval, i_from: usize, i1: usize) -> bool {
+        let window = i_from..(i1 + 16).min(ev.samples.len());
+        [0usize, 1].iter().all(|which| {
+            let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in window.clone() {
+                let b = ev.bands[i];
+                let v = if *which == 0 { b.lo } else { b.hi };
+                let (f_r, f_u) = self.model.specific_force(&ev.samples[i].frame, v);
+                let t = f_r.atan2(-f_u);
+                lo_t = lo_t.min(t);
+                hi_t = hi_t.max(t);
+            }
+            hi_t - lo_t <= GAP_TILT_SWING
+        })
+    }
+
+    fn place_obstacle(
+        &mut self,
+        leaf: &Leaf,
+        rng: &mut Rng,
+        ev: &mut Eval,
+        ctx: &Ctx,
+        side: Option<Side>,
+        s_min: Option<f64>,
+    ) -> bool {
+        let p = self.params;
+        let len = rng.range(p.obstacle_len_min, p.obstacle_len_max(ctx.d).max(p.obstacle_len_min));
+        let Some((lo, hi)) = self.hazard_window(ev, 6.0, s_min) else {
+            return false;
+        };
+        let usable = hi - lo - len;
+        if usable <= 0.0 {
+            return false;
+        }
+        let first_side = side.unwrap_or(if rng.chance(0.5) { Side::Left } else { Side::Right });
+        let sides: &[Side] = if side.is_some() {
+            std::slice::from_ref(&first_side)
+        } else {
+            &[Side::Left, Side::Right]
+        };
+        let t_react = p.t_react(ctx.d) + p.obstacle_extra_react;
+        let deg5 = 5.0_f64.to_radians();
+        for attempt in 0..3 {
+            let f = if s_min.is_some() {
+                rng.range(0.0, (10.0 / usable).min(1.0))
+            } else {
+                rng.range(0.15, 0.85)
+            };
+            let s0 = lo + f * usable;
+            let s1 = s0 + len;
+            // Low (a rock on the rail side the lifted wheels fly over) or high (a beam the tub
+            // swings under); the tub's waist between them is too narrow to be hit by anything
+            // the dodge clears.
+            let thickness = rng.range(p.obstacle_thickness_min, p.obstacle_thickness_max);
+            let y_lo = if rng.chance(OBSTACLE_LOW_CHANCE) {
+                rng.range(p.obstacle_y_min, (OBSTACLE_LOW_TOP - thickness).max(p.obstacle_y_min))
+            } else {
+                rng.range(OBSTACLE_HIGH_BOTTOM, (p.obstacle_y_max - thickness).max(OBSTACLE_HIGH_BOTTOM))
+            };
+            let y_hi = y_lo + thickness;
+            let i0 = ev.samples.partition_point(|smp| smp.s < s0 - 1e-9);
+            let i1 = ev.samples.partition_point(|smp| smp.s < s1 + 1e-9);
+            let v_hi = ev.bands[i0.min(ev.bands.len() - 1)].hi;
+            let see_from = s0 - t_react * v_hi;
+            let i_app = ev
+                .samples
+                .partition_point(|smp| smp.s < s0 - p.obstacle_approach * v_hi)
+                .min(i0.saturating_sub(32));
+            if t_react * v_hi > p.tell_max_dist
+                || !self.visible_from(leaf, &ev.samples, i0.min(ev.samples.len() - 1), see_from)
+                || !self.tilt_steady(ev, i_app, i1)
+            {
+                if attempt == 2 {
+                    self.stats.obstacle_rejects += 1;
+                }
+                continue;
+            }
+            let order = [first_side, first_side.other()];
+            for side in order.iter().filter(|s| sides.contains(s)) {
+                let lift_side = side.x_sign();
+                let span = i0.saturating_sub(8)..(i1 + 8).min(ev.samples.len());
+                let holdable = |phi: f64| {
+                    span.clone().all(|i| {
+                        let fr = &ev.samples[i].frame;
+                        let b = ev.bands[i];
+                        [phi, phi + OBSTACLE_PHI_SLACK].iter().all(|phi| {
+                            self.model.pose_holdable(fr, b.lo, lift_side, *phi)
+                                && self.model.pose_holdable(fr, b.hi, lift_side, *phi)
+                        })
+                    })
+                };
+                let mut phi = p.phi_dodge;
+                let mut chosen = None;
+                while phi >= p.phi_dodge_min - 1e-9 {
+                    if holdable(phi) {
+                        chosen = Some(phi);
+                        break;
+                    }
+                    phi -= deg5;
+                }
+                let Some(phi) = chosen else { continue };
+                let Some(inner) = super::section::obstacle_inner(
+                    side.x_sign(),
+                    self.model.b,
+                    phi,
+                    OBSTACLE_PHI_SLACK,
+                    y_lo,
+                    y_hi,
+                    p.obstacle_margin,
+                    p.obstacle_min_depth,
+                ) else {
+                    continue;
+                };
+                ev.hazards.push(Hazard {
+                    kind: HazardKind::SideObstacle {
+                        side: *side,
+                        inner,
+                        y_lo,
+                        y_hi,
+                        phi,
+                    },
+                    s0,
+                    s1,
+                    tell_s: s0,
+                    see_from_s: see_from,
+                    t_react,
+                    v_hi,
+                });
+                self.stats.obstacles += 1;
+                return true;
+            }
+            if attempt == 2 {
+                self.stats.obstacle_rejects += 1;
+            }
+        }
+        false
     }
 
     /// Is a point of a candidate on `leaf` within `clearance` of existing track that the path
@@ -2399,6 +2802,7 @@ mod tests {
         let mut kinds = std::collections::BTreeMap::new();
         let mut branch_kinds = std::collections::BTreeMap::new();
         let (mut total_gaps, mut total_jumps, mut total_dead_ends, mut early_hazards) = (0, 0, 0, 0);
+        let (mut total_obstacles, mut total_blocks, mut total_chains) = (0, 0, 0);
         for seed in 1..=seeds {
             let (planner, track) = plan(seed, 4000.0);
             assert_eq!(
@@ -2568,7 +2972,13 @@ mod tests {
                         hz.tell_dist()
                     );
                     assert!(hz.tell_dist() <= params.tell_max_dist + 1e-6);
-                    assert!((hz.t_react - params.t_react(seg.info.d)).abs() < 1e-9 || hz.kind == HazardKind::DeadEnd);
+                    match hz.kind {
+                        HazardKind::DeadEnd | HazardKind::Block { .. } => {}
+                        HazardKind::SideObstacle { .. } => assert!(
+                            (hz.t_react - params.t_react(seg.info.d) - params.obstacle_extra_react).abs() < 1e-9
+                        ),
+                        _ => assert!((hz.t_react - params.t_react(seg.info.d)).abs() < 1e-9),
+                    }
                     match hz.kind {
                         HazardKind::OneSidedGap { side } => {
                             total_gaps += 1;
@@ -2631,13 +3041,76 @@ mod tests {
                             assert!(len >= params.trap_len_min - 1e-6 && len <= params.trap_len_max + 1e-6, "{len}");
                             assert!(len > params.fork_len);
                         }
+                        HazardKind::SideObstacle { side, inner, y_lo, y_hi, phi } => {
+                            // R7: the resting cart hits the beam, the cart rolled `phi` (and
+                            // `OBSTACLE_PHI_SLACK` steeper) about the far rail clears it by the
+                            // margin, both poses are holdable at both ends of the band along it,
+                            // it is deep enough, and it sits inside its piece with settle room.
+                            total_obstacles += 1;
+                            let len = hz.s1 - hz.s0;
+                            assert!(len >= params.obstacle_len_min - 1e-6 && len <= params.obstacle_len_max(seg.info.d) + 1e-6);
+                            // The tilt is steady from the approach (the player is getting up
+                            // onto two wheels) to past the obstacle, within this piece.
+                            for v_sel in 0..2 {
+                                let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
+                                let from = (hz.s0 - params.obstacle_approach * hz.v_hi).min(hz.s0 - 8.0);
+                                for (i, smp) in seg.samples.iter().enumerate() {
+                                    if smp.s < from || smp.s > hz.s1 + 4.0 {
+                                        continue;
+                                    }
+                                    let v = if v_sel == 0 { bands[i].lo } else { bands[i].hi };
+                                    let (f_r, f_u) = model.specific_force(&smp.frame, v);
+                                    let t = f_r.atan2(-f_u);
+                                    lo_t = lo_t.min(t);
+                                    hi_t = hi_t.max(t);
+                                }
+                                assert!(hi_t - lo_t <= GAP_TILT_SWING + 1e-9, "seed {seed}: tilt swings {:.1}° across the obstacle approach at {:.0}", (hi_t - lo_t).to_degrees(), hz.s0);
+                            }
+                            assert!(hz.s0 > seg.s_start() && hz.s1 < seg.s_end());
+                            assert!(phi >= params.phi_dodge_min - 1e-9 && phi <= params.phi_dodge + 1e-9);
+                            assert!(y_lo >= params.obstacle_y_min - 1e-9 && y_hi <= params.obstacle_y_max + 1e-9);
+                            assert!(crate::track::SECTION_HALF_WIDTH - inner >= params.obstacle_min_depth - 1e-9, "seed {seed}: shallow beam at {:.0}", hz.s0);
+                            let rect = hz.obstacle_rect(3.5).unwrap();
+                            let clear = hz.obstacle_rect(3.5).map(|r| crate::track::Rect {
+                                x0: if side.x_sign() > 0.0 { r.x0 - params.obstacle_margin + 1e-6 } else { r.x0 },
+                                x1: if side.x_sign() > 0.0 { r.x1 } else { r.x1 + params.obstacle_margin - 1e-6 },
+                                ..r
+                            }).unwrap();
+                            let pivot_x = -side.x_sign() * model.b;
+                            assert!(crate::track::cart_hits_rect(0.0, 0.0, &rect), "seed {seed}: the resting cart misses the beam at {:.0}", hz.s0);
+                            assert!(!crate::track::cart_hits_rect(-side.x_sign() * phi, pivot_x, &clear), "seed {seed}: the dodge hits the beam at {:.0}", hz.s0);
+                            assert!(!crate::track::cart_hits_rect(-side.x_sign() * (phi + OBSTACLE_PHI_SLACK), pivot_x, &clear));
+                            for (i, smp) in seg.samples.iter().enumerate() {
+                                if smp.s < hz.s0 - 1.0 || smp.s > hz.s1 + 1.0 {
+                                    continue;
+                                }
+                                for v in [bands[i].lo, bands[i].hi] {
+                                    assert!(
+                                        model.pose_holdable(&smp.frame, v, side.x_sign(), phi)
+                                            && model.pose_holdable(&smp.frame, v, side.x_sign(), phi + OBSTACLE_PHI_SLACK),
+                                        "seed {seed}: beam {} at {:.0} m not holdable at {v:.1} m/s",
+                                        side.name(),
+                                        hz.s0
+                                    );
+                                }
+                            }
+                        }
+                        HazardKind::Block { .. } => {
+                            // R7: a Trap tail's buffer stop or rockfall, just before its collapsed end.
+                            total_blocks += 1;
+                            assert_eq!(seg.info.kind, BranchKind::Trap);
+                            assert!(seg.ends_dead(), "seed {seed}: a block off a dead end at {:.0}", hz.s0);
+                            assert_eq!(hz.s0, hz.s1);
+                            assert!(seg.s_end() - hz.s0 <= ROCKFALL_BACK + crate::track::CART_LENGTH + 1e-6);
+                            assert!(hz.s0 > seg.s_start());
+                        }
                     }
                 }
                 if seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
                     // A Trap's collapsed end (ridden, or cut to a stub with the rest of the branch).
                     total_dead_ends += 1;
                     assert_eq!(seg.info.kind, BranchKind::Trap, "seed {seed}: a dead end off a Trap at {:.0}", seg.s_end());
-                    assert!(seg.hazards.iter().all(|h| h.kind == HazardKind::DeadEnd), "no gaps on a Trap tail");
+                    assert!(seg.hazards.iter().all(|h| matches!(h.kind, HazardKind::DeadEnd | HazardKind::Block { .. })), "no gaps on a Trap tail");
                     assert!(!segs.iter().any(|o| o.parent == Some(seg.id)), "nothing continues from a dead end");
                 } else if seg.ends_dead() && !seg.stub {
                     panic!("seed {seed}: a live dead end that is not a Trap's at {:.0}", seg.s_end());
@@ -2671,34 +3144,38 @@ mod tests {
             }
             // Hazard spacing along each path (start to start, walking the parent chain).
             for seg in segs.iter().filter(|s| !s.stub) {
-                for hz in seg.hazards.iter().filter(|h| h.kind != HazardKind::DeadEnd) {
+                for hz in seg.hazards.iter().filter(|h| !matches!(h.kind, HazardKind::DeadEnd | HazardKind::Block { .. })) {
                     assert!(hz.s0 >= params.first_hazard_s, "seed {seed}: early hazard at {:.0}", hz.s0);
                     let spacing = params.hazard_spacing(seg.info.d);
-                    let mut prev: Option<f64> = seg
+                    let latest = |a: Option<Hazard>, x: Hazard| Some(a.map_or(x, |a| if x.s0 > a.s0 { x } else { a }));
+                    let mut prev: Option<Hazard> = seg
                         .hazards
                         .iter()
-                        .filter(|o| o.kind != HazardKind::DeadEnd && o.s0 < hz.s0)
-                        .map(|o| o.s0)
-                        .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |a| a.max(x))));
+                        .filter(|o| !matches!(o.kind, HazardKind::DeadEnd | HazardKind::Block { .. }) && o.s0 < hz.s0)
+                        .copied()
+                        .fold(None, latest);
                     let mut up = seg.parent.and_then(|p| track.segment_by_id(p));
                     while prev.is_none() {
                         let Some(anc) = up else { break };
                         prev = anc
                             .hazards
                             .iter()
-                            .filter(|o| o.kind != HazardKind::DeadEnd)
-                            .map(|o| o.s0)
-                            .fold(None, |a: Option<f64>, x| Some(a.map_or(x, |a| a.max(x))));
+                            .filter(|o| !matches!(o.kind, HazardKind::DeadEnd | HazardKind::Block { .. }))
+                            .copied()
+                            .fold(None, latest);
                         up = anc.parent.and_then(|p| track.segment_by_id(p));
                     }
                     if let Some(prev) = prev {
                         // Spacing is measured from the piece start at planning time, so allow
-                        // the hazard's offset into its piece.
-                        assert!(
-                            seg.s_start() - prev >= spacing - 1e-6,
-                            "seed {seed}: hazards at {prev:.0} and {:.0} m closer than {spacing:.0} m",
-                            hz.s0
-                        );
+                        // the hazard's offset into its piece. A chained pair (R7, SPEC §7.3)
+                        // is closer: on opposite sides, with the flip time between them.
+                        if seg.s_start() - prev.s0 < spacing - 1e-6 {
+                            total_chains += 1;
+                            let (side_a, side_b) = (prev.side(), hz.side());
+                            assert!(side_a.is_some() && side_b.is_some() && side_a != side_b, "seed {seed}: a chain at {:.0} m not on opposite sides", hz.s0);
+                            let flip = params.chain_flip_time(seg.info.d) * prev.v_hi.min(hz.v_hi) * 0.9;
+                            assert!(hz.s0 - prev.s1 >= flip - 1e-6, "seed {seed}: chained hazards at {:.0} and {:.0} m only {:.1} m apart (flip {flip:.1} m)", prev.s0, hz.s0, hz.s0 - prev.s1);
+                        }
                     }
                 }
             }
@@ -2775,7 +3252,11 @@ mod tests {
                 "seed {seed} does not descend"
             );
         }
-        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps, {total_jumps} jumps, {total_dead_ends} dead ends ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
+        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps, {total_obstacles} side obstacles, {total_jumps} jumps, {total_dead_ends} dead ends ({total_blocks} blocked), {total_chains} chained pairs ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
+        // R7: side obstacles and blocked endings exist, and chains appear past the start.
+        assert!(total_obstacles as u64 * 2 >= seeds, "{total_obstacles} side obstacles");
+        assert!(total_blocks as u64 * 8 >= seeds, "{total_blocks} blocks");
+        assert!(total_chains >= 1, "no chained pair in {seeds} seeds");
         // Hazards exist, and are not starved early in the run (OPEN_QUESTIONS "greybox LOS budget").
         assert!(total_gaps as u64 * 2 >= seeds && total_jumps as u64 * 2 >= seeds, "{total_gaps} gaps, {total_jumps} jumps");
         assert!(total_dead_ends as u64 * 4 >= seeds, "{total_dead_ends} dead ends");

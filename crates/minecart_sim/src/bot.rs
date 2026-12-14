@@ -12,8 +12,12 @@ use minecart_gen::track::{BranchKind, HazardKind, Route, Side, Switch, Track};
 
 use crate::{balance_controller, CartInput, CartState, Mode, Pivot, RollMode, SimParams, StepReport};
 
-/// How far past the pivot rail the effective-gravity line is put to start a lift, metres.
+/// How far past the pivot rail the effective-gravity line is put to start a lift, metres: a
+/// little for a gap's shallow pose, a little more for a dodge's steeper one. An inverted
+/// pendulum gains roll rate fast; a lift started with a full lean reached 40° before the hold
+/// could catch it and tipped over in a curve (seed 34), so a dodge starts earlier instead.
 const LIFT_MARGIN: f64 = 0.12;
+const DODGE_LIFT_MARGIN: f64 = 0.16;
 /// Roll target (radians, through the rail plane) used to bring lifted wheels down for good.
 const LAND_THROUGH: f64 = 6.0 * std::f64::consts::PI / 180.0;
 /// Above this roll the landing lean is simply full toward the rail, radians.
@@ -28,6 +32,10 @@ pub struct BotParams {
     pub phi_gap: f64,
     /// Metres past the gap's end before the wheels are let down.
     pub settle: f64,
+    /// Seconds before a side obstacle at which the dodge lift starts (R7), and how much steeper
+    /// than the obstacle's demanded roll the dodge is held.
+    pub dodge_lead: f64,
+    pub dodge_extra: f64,
     /// Metres before a frog at which a Trap default is leaned away from.
     pub switch_lead: f64,
     /// The switch deadzone (`PlanParams::switch_deadzone`), so the lean counts.
@@ -40,6 +48,8 @@ impl Default for BotParams {
             lift_lead: 0.9,
             phi_gap: 15.0_f64.to_radians(),
             settle: 1.5,
+            dodge_lead: 1.6,
+            dodge_extra: 7.0_f64.to_radians(),
             switch_lead: 40.0,
             deadzone: 0.12,
         }
@@ -51,9 +61,9 @@ impl Default for BotParams {
 pub enum BotAction {
     /// Four wheels, balancing the curve.
     Cruise,
-    /// Leaning to lift the wheels on this side before a gap there.
+    /// Leaning to lift the wheels on this side before a gap or a side obstacle there.
     Lift(Side),
-    /// Holding the two-wheel pose over the gap on this side.
+    /// Holding the two-wheel pose over the gap, or past the obstacle, on this side.
     Hold(Side),
     /// Levelling the roll in the air.
     Air,
@@ -77,6 +87,10 @@ fn hold_lean(params: &SimParams, state: &CartState, rep: &StepReport, pivot: Piv
     let sign = pivot.sign();
     if params.roll_mode == RollMode::Kinematic {
         // Invert the kinematic mapping: x_eff for the target roll, then the y that gives it.
+        // The roll a lean can ask for ends at `kin_phi_max`; a target past it saturates the
+        // lean, and a bank ramping in under a saturated lean then rolls the cart on to
+        // `phi_fail` (seed 51, R7), so the target is capped a little under the maximum.
+        let phi = phi.min(0.93 * params.kin_phi_max);
         let span = (params.y_max - params.kin_deadband).max(1e-3);
         let x_t = sign * (params.kin_deadband + span * phi / params.kin_phi_max);
         let shift = if rep.f_u < -1e-6 {
@@ -140,22 +154,28 @@ pub fn drive(
     }
     let v = state.v.max(1.0);
     for (_, hz) in track.hazards_ahead(state.s) {
-        let HazardKind::OneSidedGap { side } = hz.kind else {
-            continue;
+        // A one-sided gap wants a shallow pose on the far rail; a side obstacle (R7) a roll
+        // past its dodge angle on the far rail, started earlier and with a full lean.
+        let (side, phi_hold, lead, margin) = match hz.kind {
+            HazardKind::OneSidedGap { side } => (side, bp.phi_gap, bp.lift_lead, LIFT_MARGIN),
+            HazardKind::SideObstacle { side, phi, .. } => {
+                (side, phi + bp.dodge_extra, bp.dodge_lead, DODGE_LIFT_MARGIN)
+            }
+            _ => continue,
         };
-        if state.s < hz.s0 - bp.lift_lead * v {
+        if state.s < hz.s0 - lead * v {
             break;
         }
         if state.s > hz.s1 + bp.settle {
             continue;
         }
-        // Lift the wheels on the gap's side: pivot on the other rail.
+        // Lift the wheels on the hazard's side: pivot on the other rail.
         let want = match side {
             Side::Left => Pivot::Right,
             Side::Right => Pivot::Left,
         };
         return if state.pivot == want {
-            (input(hold_lean(params, state, rep, want, bp.phi_gap)), BotAction::Hold(side))
+            (input(hold_lean(params, state, rep, want, phi_hold)), BotAction::Hold(side))
         } else if state.pivot == Pivot::Both {
             // Start the lift with the effective-gravity line a little past the pivot rail,
             // not a full lean: in a curve that already tilts toward the lift a full lean
@@ -165,11 +185,12 @@ pub fn drive(
             } else {
                 0.0
             };
-            let y = want.sign() * (params.b + LIFT_MARGIN) + shift;
+            let y = want.sign() * (params.b + margin) + shift;
             (input((y / params.y_max).clamp(-1.0, 1.0)), BotAction::Lift(side))
         } else {
-            // On the wrong rail: all the bot can do is level out.
-            (input(four_wheel_lean(params, rep)), BotAction::Lift(side))
+            // On the wrong rail (the other half of a chained pair, SPEC §7.3): bring the
+            // wheels down fast, a full lean toward the rail, and lift again next.
+            (input(-state.pivot.sign()), BotAction::Land)
         };
     }
     // The next frog, when it is close: a Trap default is leaned away from; otherwise the bot

@@ -64,6 +64,11 @@ pub struct CartSim {
     pub derailed_at: Option<f64>,
     /// Unpaused seconds since the last restart (keeps counting while derailed).
     pub run_time: f64,
+    /// The stall timer and runaway cart (SPEC §7.6, R7), its constants, and the events it
+    /// raised this step (drained by `runaway.rs`).
+    pub runaway: minecart_sim::Runaway,
+    pub runaway_params: minecart_sim::RunawayParams,
+    pub runaway_events: Vec<minecart_sim::RunawayEvent>,
 }
 
 impl Default for CartSim {
@@ -79,6 +84,9 @@ impl Default for CartSim {
             pending_impacts: Vec::new(),
             derailed_at: None,
             run_time: 0.0,
+            runaway: minecart_sim::Runaway::default(),
+            runaway_params: minecart_sim::RunawayParams::default(),
+            runaway_events: Vec::new(),
         }
     }
 }
@@ -104,8 +112,10 @@ impl CartSim {
     /// Back to the start of the run at the push-off speed, keeping the tuning values.
     pub fn reset(&mut self, v_start: f64) {
         let params = self.params;
+        let runaway_params = self.runaway_params;
         *self = Self {
             params,
+            runaway_params,
             ..Self::default()
         };
         self.set_start_speed(v_start);
@@ -164,6 +174,9 @@ fn step_cart(
         pending_impacts,
         derailed_at,
         run_time,
+        runaway,
+        runaway_params,
+        runaway_events,
         ..
     } = &mut *sim;
     *run_time += dt;
@@ -174,6 +187,14 @@ fn step_cart(
     // The planner's friction_scale(d) for the segment the cart is on (SPEC §5.3).
     params.friction_scale = track.info_at(cur.s).map_or(1.0, |i| i.friction_scale);
     *report = minecart_sim::step(cur, &input.cart, params, &track.track, dt);
+    // The stall timer and the runaway cart (SPEC §7.6, R7); a ram derails the player.
+    let ev = runaway.step(cur, &track.track, runaway_params, dt);
+    if ev != minecart_sim::RunawayEvent::None {
+        runaway_events.push(ev);
+    }
+    if matches!(ev, minecart_sim::RunawayEvent::Hit { .. }) {
+        report.derailed = cur.derail_cause;
+    }
     if let Some(omega) = report.landed {
         pending_landings.push(omega);
     }

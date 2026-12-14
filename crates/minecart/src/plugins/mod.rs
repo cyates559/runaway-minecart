@@ -11,6 +11,7 @@ pub mod lighting;
 pub mod menus;
 pub mod meshes;
 pub mod run;
+pub mod runaway;
 pub mod sparks;
 pub mod tester_notes;
 pub mod track;
@@ -40,6 +41,7 @@ impl Plugin for GamePlugins {
             track::TrackPlugin,
             cart::CartPlugin,
             derail::DerailPlugin,
+            runaway::RunawayPlugin,
             camera::CameraPlugin,
             lighting::LightingPlugin,
             hud::HudPlugin,

@@ -9,6 +9,7 @@ mod los;
 mod piece;
 mod planner;
 mod profile;
+mod section;
 mod source;
 mod speed;
 mod turtle;
@@ -16,13 +17,20 @@ mod turtle;
 pub use clearance::ClearanceHash;
 pub use flight::{ballistic_step, first_lift_off, simulate_flight, FlightOutcome, FLIGHT_DT};
 pub use graph::{
-    eval_samples, Ahead, Band, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId,
-    NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
+    eval_samples, Ahead, Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node,
+    NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind,
+    Track,
 };
 pub use los::visible_through_tube;
 pub use piece::{Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
-pub use planner::{PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution};
+pub use planner::{
+    PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution, BUFFER_STOP_BACK, ROCKFALL_BACK,
+};
 pub use profile::{Profile, Trapezoid};
+pub use section::{
+    cart_hits_rect, cart_polygons, cart_section, obstacle_inner, obstacle_rect, polygons_hit_rect,
+    Rect, CART_LENGTH, SECTION_HALF_WIDTH, SECTION_HEIGHT,
+};
 pub use source::{RepeatingSource, START_PITCH};
 pub use speed::SpeedModel;
 pub use turtle::{Frame, Sample, Turtle, TurtleState};

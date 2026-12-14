@@ -40,10 +40,12 @@ pub struct TuningPanel {
 
 /// The current tuning as TOML. Hand-formatted on purpose: no serde in the sim crate, and the
 /// file is for humans and the next pane, not for loading back (the defaults live in code).
+#[allow(clippy::too_many_arguments)]
 pub fn tuning_toml(
     p: &SimParams,
     input: &InputTuning,
     plan: &PlanParams,
+    runaway: &minecart_sim::RunawayParams,
     cart: &CartStyle,
     seed: u64,
     run_time: f64,
@@ -95,7 +97,10 @@ pub fn tuning_toml(
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
          pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n\
          switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_sep_len = {switch_sep_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n\
-         first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n{cart_toml}",
+         first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n\
+         obstacle_chance = {obstacle_chance}\nobstacle_len_min = {obstacle_len_min}\nobstacle_len_start = {obstacle_len_start}\nobstacle_len_end = {obstacle_len_end}\nphi_dodge_deg = {phi_dodge:.1}\nphi_dodge_min_deg = {phi_dodge_min:.1}\nobstacle_margin = {obstacle_margin}\nobstacle_min_depth = {obstacle_min_depth}\nobstacle_extra_react = {obstacle_extra_react}\n\
+         chain_d_start = {chain_d_start}\nchain_chance_max = {chain_chance_max}\nchain_flip_start = {chain_flip_start}\nchain_flip_end = {chain_flip_end}\nending_weights = [{ew0}, {ew1}, {ew2}]\n\
+         \n[runaway]\nv_stall = {v_stall}\nt_back = {t_back}\nspawn_behind = {spawn_behind}\nv_runaway = {v_runaway}\ngive_up_behind = {give_up_behind}\n{cart_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -163,6 +168,27 @@ pub fn tuning_toml(
         jump_gap_max = plan.jump_gap_max,
         trap_len_min = plan.trap_len_min,
         trap_len_max = plan.trap_len_max,
+        obstacle_chance = plan.obstacle_chance,
+        obstacle_len_min = plan.obstacle_len_min,
+        obstacle_len_start = plan.obstacle_len_start,
+        obstacle_len_end = plan.obstacle_len_end,
+        phi_dodge = d(plan.phi_dodge),
+        phi_dodge_min = d(plan.phi_dodge_min),
+        obstacle_margin = plan.obstacle_margin,
+        obstacle_min_depth = plan.obstacle_min_depth,
+        obstacle_extra_react = plan.obstacle_extra_react,
+        chain_d_start = plan.chain_d_start,
+        chain_chance_max = plan.chain_chance_max,
+        chain_flip_start = plan.chain_flip_start,
+        chain_flip_end = plan.chain_flip_end,
+        ew0 = plan.ending_weights[0],
+        ew1 = plan.ending_weights[1],
+        ew2 = plan.ending_weights[2],
+        v_stall = runaway.v_stall,
+        t_back = runaway.t_back,
+        spawn_behind = runaway.spawn_behind,
+        v_runaway = runaway.v_runaway,
+        give_up_behind = runaway.give_up_behind,
     )
 }
 
@@ -270,6 +296,23 @@ fn draw_panel(
                     0.5..=10.0,
                 );
             });
+            ui.collapsing("Runaway cart (§7.6, R7, live)", |ui| {
+                let r = &mut reset.sim.runaway_params;
+                slider(ui, "v_stall  m/s below which the cart counts as stalled", &mut r.v_stall, 0.0..=3.0);
+                slider(ui, "T_back  s of stall before it appears", &mut r.t_back, 0.5..=10.0);
+                slider(ui, "spawn_behind  m", &mut r.spawn_behind, 10.0..=100.0);
+                slider(ui, "v_runaway  m/s", &mut r.v_runaway, 3.0..=30.0);
+                slider(ui, "give_up_behind  m", &mut r.give_up_behind, 50.0..=400.0);
+                let rw = &reset.sim.runaway;
+                ui.small(format!(
+                    "now: {}{}",
+                    match rw.s() {
+                        Some(s) => format!("chasing, {:.0} m behind", reset.sim.cur.s - s),
+                        None => "none".to_string(),
+                    },
+                    if rw.stalled_for > 0.0 { format!(", stalled {:.1} s", rw.stalled_for) } else { String::new() }
+                ));
+            });
             ui.collapsing("Planner (§5.3, applies on restart)", |ui| {
                 let q = &mut reset.plan_settings.0;
                 slider(ui, "v_start  push-off speed m/s", &mut q.v_start, 0.0..=15.0);
@@ -317,10 +360,28 @@ fn draw_panel(
                 slider(ui, "trap_len_min  m past the frog", &mut q.trap_len_min, 65.0..=200.0);
                 slider(ui, "trap_len_max  m past the frog", &mut q.trap_len_max, 70.0..=250.0);
                 ui.checkbox(&mut q.frog_visible, "Traps only where the frog is in sight T_react ahead");
+                ui.separator();
+                ui.small("Side obstacles, blocks, chaining (§7.2-7.3, R7)");
+                slider(ui, "obstacle_chance  per eligible piece without a gap (x 0.5+rho)", &mut q.obstacle_chance, 0.0..=1.0);
+                slider(ui, "obstacle_len_min  m", &mut q.obstacle_len_min, 1.0..=10.0);
+                slider(ui, "obstacle_len max at d=0  m", &mut q.obstacle_len_start, 2.0..=20.0);
+                slider(ui, "obstacle_len max at d=1  m", &mut q.obstacle_len_end, 2.0..=25.0);
+                angle_slider(ui, "phi_dodge  roll the dodge demands (keep < kin_phi_max 30)", &mut q.phi_dodge, 10.0..=35.0);
+                angle_slider(ui, "phi_dodge_min  lowered to this where not holdable", &mut q.phi_dodge_min, 5.0..=30.0);
+                slider(ui, "obstacle_margin  m the dodge clears by", &mut q.obstacle_margin, 0.0..=0.3);
+                slider(ui, "obstacle_min_depth  m into the resting cart", &mut q.obstacle_min_depth, 0.05..=0.4);
+                slider(ui, "obstacle_extra_react  s on top of T_react", &mut q.obstacle_extra_react, 0.0..=2.0);
+                slider(ui, "chain_d_start  difficulty where chains begin", &mut q.chain_d_start, 0.0..=1.0);
+                slider(ui, "chain_chance_max  at d=1", &mut q.chain_chance_max, 0.0..=1.0);
+                slider(ui, "chain_flip at d=0  s between a chained pair", &mut q.chain_flip_start, 0.5..=4.0);
+                slider(ui, "chain_flip at d=1  s", &mut q.chain_flip_end, 0.5..=4.0);
+                slider(ui, "ending weight: collapse", &mut q.ending_weights[0], 0.0..=1.0);
+                slider(ui, "ending weight: buffer stop", &mut q.ending_weights[1], 0.0..=1.0);
+                slider(ui, "ending weight: rockfall", &mut q.ending_weights[2], 0.0..=1.0);
                 let st = &reset.track.planner.stats;
                 ui.small(format!(
-                    "this run: {} one-sided gaps ({} draws unplaceable), {} full gaps, {} dead ends; {} switches without a Trap (frog hidden)",
-                    st.gaps, st.gap_rejects, st.jumps, st.dead_ends, st.frog_hidden
+                    "this run: {} one-sided gaps ({} draws unplaceable), {} side obstacles ({} unplaceable), {} full gaps, {} dead ends ({} buffer stops, {} rockfalls), {} chained pairs ({} without room); {} switches without a Trap (frog hidden)",
+                    st.gaps, st.gap_rejects, st.obstacles, st.obstacle_rejects, st.jumps, st.dead_ends, st.buffer_stops, st.rockfalls, st.chains, st.chain_misses, st.frog_hidden
                 ));
                 let st = &reset.track.planner.stats;
                 let rejected: Vec<String> = Reject::ALL
@@ -485,6 +546,7 @@ fn draw_panel(
             &reset.sim.params,
             &reset.input_tuning,
             &reset.plan_settings.0,
+            &reset.sim.runaway_params,
             &cart,
             reset.seed.0,
             reset.sim.run_time,
@@ -512,6 +574,7 @@ mod tests {
             &SimParams::default(),
             &InputTuning::default(),
             &PlanParams::default(),
+            &minecart_sim::RunawayParams::default(),
             &CartStyle::default(),
             7,
             12.0,

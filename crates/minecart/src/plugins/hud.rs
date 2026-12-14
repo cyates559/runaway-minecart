@@ -175,14 +175,26 @@ fn update_hud(
     } else {
         String::new()
     };
+    // The runaway cart (SPEC §7.6, R7): the stall timer, then the chase from behind.
+    let runaway_line = match sim.runaway.s() {
+        Some(rs) => format!(
+            "\nRUNAWAY  cart {:.0} m behind, closing at {:.0} m/s",
+            st.s - rs,
+            sim.runaway_params.v_runaway - st.v
+        ),
+        None if sim.runaway.stalled_for > 0.3 => format!(
+            "\nSTALLED  {:.1} s: a runaway cart comes from behind at {:.0} s",
+            sim.runaway.stalled_for, sim.runaway_params.t_back
+        ),
+        None => String::new(),
+    };
     // The nearest hazard on the path (R6 dev readout): what it is, how far, what to do.
     let hazard_line = track
         .track
         .hazards_ahead(st.s)
         .into_iter()
-        .map(|(_, h)| h)
-        .find(|h| h.s1 + 2.0 >= st.s)
-        .map(|h| {
+        .find(|(_, h)| h.s1 + 2.0 >= st.s)
+        .map(|(seg, h)| {
             let dist = h.s0 - st.s;
             let what = match h.kind {
                 HazardKind::OneSidedGap { side } => {
@@ -200,7 +212,26 @@ fn update_hud(
                     "JUMP: {:.1} m gap, keep your speed (no brake)",
                     h.s1 - h.s0
                 ),
-                HazardKind::DeadEnd => "DEAD END: this branch collapses, rails end at the rubble".to_string(),
+                HazardKind::DeadEnd => match super::hazard_dress::ending(seg) {
+                    Some(super::hazard_dress::Ending::BufferStop) => "DEAD END: this branch ends at a buffer stop",
+                    Some(super::hazard_dress::Ending::Rockfall) => "DEAD END: this branch ends under a rockfall",
+                    _ => "DEAD END: this branch collapses, rails end at the rubble",
+                }
+                .to_string(),
+                HazardKind::SideObstacle { side, y_lo, phi, .. } => {
+                    let (lean, up) = match side {
+                        Side::Left => ("RIGHT", "left"),
+                        Side::Right => ("LEFT", "right"),
+                    };
+                    let what = if y_lo < super::hazard_dress::OBSTACLE_ROCK_BELOW { "ROCK on the" } else { "BEAM on the" };
+                    format!(
+                        "{what} {} wall, {:.0} m long: lean {lean}, {up} wheels up past {:.0} deg, hold to the far end",
+                        side.name(),
+                        h.s1 - h.s0,
+                        phi.to_degrees()
+                    )
+                }
+                HazardKind::Block { kind } => format!("{} across the rails: this branch is a dead end", kind.name().to_uppercase()),
             };
             let when = if dist > 0.0 {
                 format!("in {dist:.0} m")
@@ -274,7 +305,7 @@ fn update_hud(
         format!("{:+5.1}", rep.f_r.atan2(-rep.f_u).to_degrees())
     };
     let text = format!(
-        "Distance {distance:7.1} m     {piece}   {next}{switch_line}{hazard_line}\n\
+        "Distance {distance:7.1} m     {piece}   {next}{switch_line}{hazard_line}{runaway_line}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
          Plan     {plan}\n\
          Mode     {}   (Tab)\n\

@@ -271,9 +271,13 @@ Each hazard has a **tell**: a visible cue such as a missing rail, a buffer stop,
 
 **As built in R6.** *One-sided gap:* placed on a passing non-airtime piece (not a fork or helix) with chance `gap_chance·(0.5 + ρ)`, length `gap_len_min`–`gap_len_max(d)` (6–9 → 20 m), at least `gap_tell_lead` + 4 m into the piece and `gap_settle_time·v_hi` (1.2 s) before its end so the two-wheel pose can be ended before the track changes. The rail removed is the first (drawn) side for which lifting that side's wheels is startable and holdable (`|y_bal| ≤ 0.8·y_max`) at both band ends over the whole gap for a roll of `gap_phi` (15°) **and** 8° shallower **and** 15° steeper (the wobble room a player needs; the bot ran away from a 36° tilt without it), and the tilt of the effective gravity may swing at most 6° from 8 m before the gap to 4 m after it at both band ends (no gaps where a bank or a curve is still ramping in). Ties go missing and break from `gap_tell_lead` (8 m) before the gap; inside it only the kept rail's half-ties remain, with debris beside. *Full gap:* a dedicated `Jump` piece: a lip of 16–26° (+3°·d) over 12–18 m where both rails end, a gap sized at `0.7·a·v_lip²/g` (clamped 4–16 m) whose reference line pitches back down at a constant rate (nobody rides it; the cart leaves along the lip's tangent so the track must fall away from the first metre), then a straight run-out. The planner flies it at `v_lo`, mid, `v_hi` and `1.1·v_hi`: every flight must land past the far rails and inside the piece, and the `v_lo` landing must be `jump_margin` (1.2) gap lengths past the lip. The tube floor drops 3 m under the gap. *Dead end:* see §5.4.
 
+**As built in R7.** *Side obstacle:* the cross-section of §16 lives in `minecart_gen::track::section` (the wheel box and the tub trapezoid as two convex polygons; `cart_polygons(φ, pivot_x)` rolls them about a rail as the sim does; a separating-axis test against the obstacle's rectangle). Placed by the same gate and spacing as a gap, on an eligible piece that did not get a gap, chance `obstacle_chance·(0.5 + ρ)` (0.45 × …), 3 – `obstacle_len_max(d)` m (6 → 10). Only two height bands are placeable: **low** (`y` < 0.34, a rock spur on the rail side that the lifted wheels fly over) and **high** (`y` > 0.78, a beam the tub's rim swings under); the tub's waist between them leaves no dodgeable depth. The demanded roll is `φ_dodge` 25°, lowered in 5° steps to `φ_dodge_min` 10° until the pose **and the pose 15° steeper** (the player's wobble room; a steeper roll lifts the wheel corner *into* a low beam, so the whole range must clear) are startable and holdable at both band ends from 2 m before to 2 m past the obstacle; the rectangle's inner edge is the furthest the resting cart still hits with the rolled range clearing by `obstacle_margin`, and the depth must reach `obstacle_min_depth`. The tilt of the effective gravity must swing ≤ 6° from `obstacle_approach` 1.5 s · `v_hi` before the obstacle to 4 m past it (R6's steady-tilt rule, widened to the approach the player is getting up onto two wheels on). The beam itself is the tell: in sight `(T_react(d) + obstacle_extra_react 0.8 s)·v_hi` before it. The sim tests the rolled polygons against every obstacle whose span touches the cart's length each tick (`HitObstacle`). *Center block / buffer stop:* a Trap tail ends with weights `ending_weights` [0.4, 0.3, 0.3] in the R6 collapse, a **buffer stop** 1.5 m before the end of the rails, or a **rockfall** of boulders across the gauge from 6 m before it; the block record's `s0` is where the cart's front (`CART_LENGTH`/2 ahead of `s`) meets the face, the sim snaps the cart there and derails it (`HitBufferStop` / `HitRockfall`), so the ragdoll piles into the obstacle. The "choose the other branch" avoidance is the Trap's own tell (§5.4).
+
 ### 7.3 Composition
 
 Hazards are planned as **features** on segments. At higher difficulty they chain together: for example a one-sided gap on the left immediately followed by a side beam on the right, so the player has to flip their lean in time.
+
+**As built in R7.** From `d ≥ chain_d_start` (0.25) a placed gap or obstacle draws a partner with chance `chain_chance(d)` rising to `chain_chance_max` 0.75 at `d` = 1: a hazard on the **other** side whose start is `chain_flip_time(d)·v_hi` (1.8 → 1.2 s) past the first one's end, a beam or a gap after a gap and a gap after a beam, placed by the normal rules within the first 10 m of that window. If the piece has no room, the request is carried to the leaf's next piece and dropped at a fork. The hazard-spacing invariant treats such a pair as one hazard (opposite sides, flip room ≥ 0.9 × the flip time).
 
 ### 7.4 Gem coupling
 
@@ -292,6 +296,7 @@ Difficulty controls: descent bias (speed creep), `friction_scale` (decreasing), 
 
 - If `v < v_stall` (≈ 0.5 m/s, which includes rolling backward) for more than `T_back` (≈ 3 s), a **runaway cart** spawns `runaway_spawn` (≈ 40 m) behind the player along the path they came from, out of view, and runs forward along the track at `v_runaway` as a scripted along-track mover (no physics of its own). Contact derails the player, and the runaway cart becomes an Avian body too. Track and terrain are kept at least `keep_behind` (≈ 120 m) behind the cart so it has somewhere to come from.
 - Gives a reason not to stall, and fits the theme. Counting near-zero speed, not only `v < 0`, matters because a cart braked to a stop on a flat piece would otherwise sit there forever with no fail state. The timer is armed once the cart has exceeded `v_stall` for the first time, so the standing start at the top of the shaft does not trigger it.
+- **As built in R7** (`minecart_sim::runaway`): the timer counts while the signed `v ≤ v_stall` and the cart is not airborne; the runaway is a scripted mover at `v_runaway` 12 m/s that rams the player when its front reaches them (`Rammed`), is handed to Avian on the hit or when the player crashes while it chases (`Released`), and is **gone** when it falls `give_up_behind` 160 m behind, leaves the track, or would have to cross a gap, obstacle or block (it does not fly or crash on its own). Drawn as a darker copy of the player's cart with an orange lamp. The HUD shows the stall timer and the distance behind.
 
 ---
 
@@ -506,6 +511,11 @@ Everything is per unit mass (`m = 1`).
 | Trap dead-end distance `trap_len` | 68–90 m past the frog (> `fork_len`; R6: 80–110 felt too long, user) |
 | First hazard / spacing `hazard_spacing(d)` (R6) | 300 m / 200 → 90 m |
 | One-sided gap chance `gap_chance` / pose `gap_phi` / tell lead / settle (R6) | 0.5 per eligible piece × (0.5 + ρ) / 15° (+15° −8° slack) / 8 m / 1.2 s |
+| Side obstacle chance `obstacle_chance` / length / `φ_dodge` → `φ_dodge_min` (+15° slack) / margin / min depth (R7) | 0.45 × (0.5 + ρ) / 3 – (6 → 10) m / 25° → 10° / 0.10 m / 0.15 m |
+| Obstacle bands / thickness / extra reaction / approach (R7) | low `y` < 0.34 (35 %), high `y` > 0.78, up to 1.25 / 0.16–0.34 m / +0.8 s / 1.5 s |
+| Chaining `chain_d_start` / `chain_chance_max` / flip time (R7) | 0.25 / 0.75 / 1.8 → 1.2 s |
+| Trap endings `ending_weights` (collapse, buffer stop, rockfall) / faces (R7) | [0.4, 0.3, 0.3] / 1.5 m and 6 m before the end |
+| Runaway `v_stall` / `T_back` / `spawn_behind` / `v_runaway` / `give_up_behind` (R7) | 0.5 m/s / 3 s / 40 m / 12 m/s / 160 m |
 | Jump weight / gap bounds / margin / min `v_lo` (R6) | 0.09 + 0.05·d (× 0.5 + ρ) / 4–16 m / 1.2 / 12 m/s |
 | Tell distance cap `tell_max_dist` (R6, the grey fog) | 150 m |
 | Hazard → frog gap `hazard_switch_gap` (R6) | 40 m |
@@ -687,6 +697,8 @@ How to test:
 - [ ] Fairness bot still reports zero unfair deaths.
 
 Exit: **M2 complete.** Every hazard type is in play on the greybox.
+
+*As built (2026-12-13, `impl-r7`): everything above; see §7.2 / §7.3 / §7.6 "As built in R7", §16's new rows and `notes/rounds/R7.md`. Trap probability and Safe-branch probability by difficulty were already R5's `draw_kind`. The section polygons, the obstacle gate and the 60-seed bot run came first, the drawing after (the R6 retrospective's rule).*
 
 ### R8 — Marching tetrahedra, static chunks (M3)
 

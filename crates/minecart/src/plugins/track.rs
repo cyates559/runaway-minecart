@@ -16,7 +16,7 @@ use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
 use super::input::InputSet;
-use super::hazard_dress::{
+use super::hazard_dress::{wall_s, chunk_props, rockfall_rocks, 
     dead_end_pile, gap_debris, is_trap, pit_depth, tie_state, trap_rail_offset, trap_rubble,
     Rock, TieState,
 };
@@ -968,7 +968,7 @@ fn build_tube(
     let is_end_chunk = samples[samples.len() - 1].s >= seg.s_end() - 1e-9;
     if is_end_chunk && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
         let f = seg.eval(seg.s_end());
-        let wall_s = super::hazard_dress::PILE_OFFSET + super::hazard_dress::PILE_DEPTH + 1.0;
+        let wall_s = wall_s(seg);
         let ring: Vec<Vec3> = tube_ring(f.pos + f.tangent * wall_s, f.tangent)
             .into_iter()
             .map(|p| offset.render(p))
@@ -1320,6 +1320,7 @@ pub fn rock_world(seg: &Segment, rock: &Rock) -> (DVec3, DVec3, DVec3, DVec3) {
 pub fn chunk_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
     let mut rocks = trap_rubble(seg, s_lo, s_hi);
     rocks.extend(gap_debris(seg, s_lo, s_hi));
+    rocks.extend(rockfall_rocks(seg, s_lo, s_hi));
     if s_hi >= seg.s_end() - 1e-9 {
         rocks.extend(dead_end_pile(seg));
     }
@@ -1381,6 +1382,18 @@ fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> 
             hy.as_vec3(),
             hz.as_vec3(),
             color,
+        );
+    }
+    // R7: side obstacles (beams and rock spurs on the wall) and a Trap's buffer stop, as
+    // oriented boxes in world space (the same boxes become the crash colliders).
+    for prop in chunk_props(seg, s_lo, s_hi) {
+        let (r, g, b) = prop.color;
+        m.obb(
+            offset.render(prop.centre),
+            prop.hx.as_vec3(),
+            prop.hy.as_vec3(),
+            prop.hz.as_vec3(),
+            Color::srgb(r, g, b),
         );
     }
     if m.is_empty() {

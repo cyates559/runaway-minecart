@@ -54,6 +54,8 @@ fn hazard_color(kind: HazardKind) -> Srgba {
         HazardKind::OneSidedGap { .. } => css::DEEP_SKY_BLUE,
         HazardKind::FullGap => css::ORANGE,
         HazardKind::DeadEnd => css::MEDIUM_PURPLE,
+        HazardKind::SideObstacle { .. } => css::GOLD,
+        HazardKind::Block { .. } => css::RED,
     }
 }
 
@@ -107,6 +109,22 @@ fn branch_labels(
                 gizmos.line(a + Vec3::Y * 0.4, b + Vec3::Y * 0.4, color.with_alpha(0.5));
                 let tell = at(hz.tell_s, 0.3);
                 gizmos.line(tell, tell + Vec3::Y * 1.2, css::WHITE.with_alpha(0.8));
+                // A side obstacle's killing rectangle in the cross-section at both ends (R7).
+                if let Some(rect) = hz.obstacle_rect(1.2) {
+                    for s in [hz.s0, hz.s1.min(seg.s_end())] {
+                        let f = seg.eval(s);
+                        let corner = |x: f64, y: f64| offset.render(f.pos + f.right * x + f.up * y);
+                        let c = [
+                            corner(rect.x0, rect.y0),
+                            corner(rect.x1, rect.y0),
+                            corner(rect.x1, rect.y1),
+                            corner(rect.x0, rect.y1),
+                        ];
+                        for k in 0..4 {
+                            gizmos.line(c[k], c[(k + 1) % 4], color);
+                        }
+                    }
+                }
                 wanted.push((
                     seg.id.0 ^ (hz.s0.to_bits().rotate_left(7)),
                     a + Vec3::Y * 1.0,

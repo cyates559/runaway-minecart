@@ -225,7 +225,7 @@ fn main() {
 /// ambient term, grey fog) and a PNG writer with stored deflate blocks: the pane cannot see
 /// the screen, this can.
 mod raster {
-    use glam::{DVec3, Vec3};
+    use glam::DVec3;
     use minecart_gen::track::Track;
 
     pub fn render(

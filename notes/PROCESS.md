@@ -102,6 +102,7 @@ The user may ask for the next pane to run **on Gaia** itself (herdr machine `Gai
 - **The user plays on the same machine:** they launch with `.\scripts\play.ps1 <args>` (a copy of the exe, so `cargo build` keeps working while they play); tell them when a build is done and they relaunch. The tester notes are local: `notes\playtest\<session>\notes.md`.
 - **Smoke tests open a window on the user's desktop.** Keep them short (`--exit-at`), use `--window 960x540`, and do not run them while the user is mid-run; screenshots land in `screenshots\` and the pane reads them as usual.
 - **First launch in a folder:** Claude Code asks "Is this a project you trust?" and `spawn-on-gaia.sh` then fails at `agent start` with `agent_not_ready` (impl-r7, 2026-12-13). Answer it from Cronus with `herdr --machine Gaia pane send-keys <pane> down enter`, wait for `herdr --machine Gaia agent get <name>` to say `idle`, then send the kickoff with `herdr --machine Gaia agent prompt <name> "<kickoff>"`.
+- **Git identity on Gaia:** the checkout had no `user.name` / `user.email` and the first commit failed with "Author identity unknown". impl-r7 set them **repo-locally** (`git config user.name` / `user.email`, the same author as every commit in the log); a fresh clone on another machine needs the same.
 - **Cronus stays the fallback:** if anything about Gaia blocks a pane (SMB push, toolchain), spawn the next pane on Cronus with `notes/spawn-next.sh` from there, or ask the user.
 
 ## Git

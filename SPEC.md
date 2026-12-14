@@ -666,7 +666,7 @@ How to test:
 
 Exit: switch choice reads clearly and the neutral gamble is understood.
 
-### R6 — Gaps, dead ends, fairness (M2) — built 2026-12-13, awaiting the play-test
+### R6 — Gaps, dead ends, fairness (M2) — approved 2026-12-13
 
 Build:
 - Hazard features on segments (§7.2): one-sided gap (rail removed over `[s0, s1]`, missing ties as the tell, rail-catch rule from §4.3), full gap on straight unbanked track with lip and the 20 % sizing margin against `v_lo`, dead end on Trap branches (broken and missing ties from the frog onward as the tell, §5.4; the rails stop at a rubble pile `trap_len` past the frog and the cart runs off the end into Avian, §4.5; buffer stops arrive with the obstacle test in R7).
@@ -683,7 +683,7 @@ How to test:
 
 Exit: gaps are readable and the two-wheel line works reliably.
 
-### R7 — Obstacles, composition, rolling backward (M2 done)
+### R7 — Obstacles, composition, rolling backward (M2 done) — approved 2026-12-13
 
 Build:
 - Side obstacle (beam / rock spur rectangle, cross-section polygon test, placement rule from §7.2) and center block / buffer stop (on Trap branches, in addition to broken-end dead ends).
@@ -743,6 +743,26 @@ How to test:
 - [ ] Lamps and timbers appear in tunnels; frame rate holds.
 
 Exit: **M3 complete.**
+
+### T1 — Track variety (inserted by the user after R7; runs after R10, before R11)
+
+The user, 2026-12-13, after approving R7: *"I like all your ideas for new track pieces, but I mostly see them as experiments... except the variety of switch tracks, that's exactly what I was thinking. We'll want those and also a variety or at least more variation amongst the track pieces we already have, tighter curves... and combination track pieces if you can come up with any. I also think that we should attempt to work the obstacles more into the voxel system as we go, but that can be something I am more hands on with."* Slotted after R10 so new shapes read against real rock and caverns; the switch and parameter work does not depend on terrain and can be pulled earlier if the user asks.
+
+Build, in priority order:
+- **Switch variety (the user's main ask).** Beyond R5's wye and left / right turnouts: a **three-way** (left, straight, right off one frog, or two frogs a few metres apart), a **switch inside a curve** (one branch keeps the arc, the other tightens or opens it), a **crossover**: a second line runs beside yours for 60–150 m and the switch swaps you onto it before the lines split, a **switch on a grade** (the fork at the top or bottom of a drop), tight forks (≈ 60 m radius) next to the 120 m ones, and varied spacing between switches. Every form keeps the R5 / R6 rules: ≤ 1 Trap per switch, no Trap on the lagging-lean side, the tell from the frog, fair `T_react`. Banked switches need a carry-the-bank piece family first (OPEN_QUESTIONS, impl-r5); do them only if that family lands.
+- **More variation among the existing pieces.** Today every piece draws its parameters independently from ranges that scale with `d` (an arc's radius is 60–160 m at the start and 25–70 m at `d` = 1, `D` = 3 km, so curves already tighten with distance). Add a **stretch character** drawn per 200–400 m (tight-and-twisty, long sweepers, steep-and-fast, flat-and-switchy) that biases the piece weights and shrinks the ranges, so stretches feel different from each other rather than being an even mix; widen the angle, length and bank ranges; let `R_min` and the tightest radius be real `d`-driven knobs on F2 (today the planner's floor is 8 m and the draws never approach it). Biome `track` ranges (R11) then layer on top.
+- **Combination pieces.** Candidates, each a single piece with its own rates so the existing invariants (clearance, `R_min`, helix rule, speed band, curve survivability, airborne-only-on-straights) apply: a **drop into a tight curve**, a **banked helix with a drop inside it**, a **crest with yaw** (S-bend over a hump, no airtime), a **switchback** (two 180° arcs in opposite directions with a grade between, down a shaft), an **adverse-bank exit** off a sweeper (the bank flips sign over the ease), a **helix that ends at a switch**. Keep the ones that pass the fairness bot and read well; drop the rest.
+- **Experiments (not promised; prototype one at a time, keep only if it reads):** vertical pieces (a sheer drop with a lift or chain hill, switchback shafts), landing on a lower track off a crest or broken bridge, the **stray cart at a level crossing** (§17), rickety or collapsing trestles, a turntable, **pacing profiles** (the lull-then-burst attention-span mode of §17, a pure speed-run profile).
+- **Obstacles into the voxel system (the user hands-on).** R7's beams, rock spurs, rockfall boulders and buffer stops are flat boxes. As the voxel world arrives (R8–R10), move them toward the terrain: rock spurs as density features that bulge from the wall, rockfall boulders as carved debris with the dead-end rubble, beams as the biome's timber frames, so the obstacle reads as part of the mine rather than a prop on a tube. The R7 collision rectangle stays the truth; the mesh follows it. Propose options and screenshots to the user before choosing; they want to steer this one.
+
+How to test:
+- [ ] Every new switch form appears in a 60-seed plan with the right route labels and ≤ 1 Trap; the fairness bot (60 seeds × 2 modes) is still clean through them.
+- [ ] Two runs of the same length feel different stretch by stretch (character changes are visible: a twisty stretch, then sweepers, then a steep one).
+- [ ] Curves are visibly tighter by 3 km than at the start; the tightest radius is an F2 knob.
+- [ ] Each kept combination piece passes the invariant sweep and the bot; the gen golden refreshes deliberately.
+- [ ] The user names at least one stretch they would not have seen before T1.
+
+Exit: the user says the track has variety.
 
 ### R11 — Biomes, lighting, post-processing (M4)
 

@@ -296,7 +296,7 @@ Difficulty controls: descent bias (speed creep), `friction_scale` (decreasing), 
 
 - If `v < v_stall` (≈ 0.5 m/s, which includes rolling backward) for more than `T_back` (≈ 3 s), a **runaway cart** spawns `runaway_spawn` (≈ 40 m) behind the player along the path they came from, out of view, and runs forward along the track at `v_runaway` as a scripted along-track mover (no physics of its own). Contact derails the player, and the runaway cart becomes an Avian body too. Track and terrain are kept at least `keep_behind` (≈ 120 m) behind the cart so it has somewhere to come from.
 - Gives a reason not to stall, and fits the theme. Counting near-zero speed, not only `v < 0`, matters because a cart braked to a stop on a flat piece would otherwise sit there forever with no fail state. The timer is armed once the cart has exceeded `v_stall` for the first time, so the standing start at the top of the shaft does not trigger it.
-- **As built in R7** (`minecart_sim::runaway`): the timer counts while the signed `v ≤ v_stall` and the cart is not airborne; the runaway is a scripted mover at `v_runaway` 12 m/s that rams the player when its front reaches them (`Rammed`), is handed to Avian on the hit or when the player crashes while it chases (`Released`), and is **gone** when it falls `give_up_behind` 160 m behind, leaves the track, or would have to cross a gap, obstacle or block (it does not fly or crash on its own). Drawn as a darker copy of the player's cart with an orange lamp. The HUD shows the stall timer and the distance behind.
+- **As built in R7** (`minecart_sim::runaway`): the timer counts while the signed `v ≤ v_stall` and the cart is not airborne, and **`T_back` is 0** after the R7 play-test (user: *"If a player comes to a complete stop at all I think the runaway cart should spawn behind it... no stopping in this railway"*), so the runaway appears the moment the cart drops to `v_stall`; the runaway is a scripted mover at `v_runaway` 12 m/s that rams the player when its front reaches them (`Rammed`), is handed to Avian on the hit or when the player crashes while it chases (`Released`), and is **gone** when it falls `give_up_behind` 160 m behind, leaves the track, or would have to cross a gap, obstacle or block (it does not fly or crash on its own). Drawn as a darker copy of the player's cart with an orange lamp. The HUD shows the stall timer and the distance behind.
 
 ---
 
@@ -482,7 +482,7 @@ Everything is per unit mass (`m = 1`).
 | Opening: first straight / opening drop angle, ramp, hold | 26 m / 15°, 8 m, 25 m (R4; every seed starts slow and accelerates down a hill) |
 | Reaction time `T_react` | 3.0 s → 1.2 s |
 | Difficulty scale `D` | 3000 m |
-| Stall speed `v_stall` / timer `T_back` | 0.5 m/s / 3 s |
+| Stall speed `v_stall` / timer `T_back` | 0.5 m/s / 0 s (3 s until the R7 play-test) |
 | Runaway spawn / speed | 40 m behind / `v_runaway` = 12 m/s |
 | Keep-behind distance `keep_behind` | 120 m |
 | Planner horizon `H` | max(250 m, 8 s · `v_hi`) past the current segment's end |
@@ -515,7 +515,7 @@ Everything is per unit mass (`m = 1`).
 | Obstacle bands / thickness / extra reaction / approach (R7) | low `y` < 0.34 (35 %), high `y` > 0.78, up to 1.25 / 0.16–0.34 m / +0.8 s / 1.5 s |
 | Chaining `chain_d_start` / `chain_chance_max` / flip time (R7) | 0.25 / 0.75 / 1.8 → 1.2 s |
 | Trap endings `ending_weights` (collapse, buffer stop, rockfall) / faces (R7) | [0.4, 0.3, 0.3] / 1.5 m and 6 m before the end |
-| Runaway `v_stall` / `T_back` / `spawn_behind` / `v_runaway` / `give_up_behind` (R7) | 0.5 m/s / 3 s / 40 m / 12 m/s / 160 m |
+| Runaway `v_stall` / `T_back` / `spawn_behind` / `v_runaway` / `give_up_behind` (R7) | 0.5 m/s / 0 s / 40 m / 12 m/s / 160 m |
 | Jump weight / gap bounds / margin / min `v_lo` (R6) | 0.09 + 0.05·d (× 0.5 + ρ) / 4–16 m / 1.2 / 12 m/s |
 | Tell distance cap `tell_max_dist` (R6, the grey fog) | 150 m |
 | Hazard → frog gap `hazard_switch_gap` (R6) | 40 m |
@@ -693,7 +693,7 @@ Build:
 How to test:
 - [ ] Side obstacle on the right: four wheels → hit → ragdoll. Lean left onto two wheels (right wheels up) → clears it.
 - [ ] A chained gap-then-beam requires flipping the lean; doable early, tight past 3 km.
-- [ ] Stall on a climb and roll back for 3 s: a runaway cart appears from behind and hits you → ragdoll. Braking to a stop on a flat does the same after 3 s.
+- [ ] Stall on a climb and roll back: a runaway cart appears from behind at once and hits you → ragdoll. Braking to a stop on a flat does the same the moment you stop.
 - [ ] Fairness bot still reports zero unfair deaths.
 
 Exit: **M2 complete.** Every hazard type is in play on the greybox.

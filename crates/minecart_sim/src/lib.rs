@@ -2597,7 +2597,8 @@ mod tests {
     }
 
     /// SPEC §7.6 (R7): braking to a stop on a flat, or stalling on a climb and rolling back,
-    /// brings a runaway cart from 40 m behind after 3 s, and it rams the player; a cart that
+    /// brings a runaway cart from 40 m behind after `T_back` (0 s: the moment the cart stops),
+    /// and it rams the player; a cart that
     /// keeps rolling never sees one, and the standing start does not arm the timer.
     #[test]
     fn runaway_cart_rams_a_stalled_cart() {
@@ -2652,7 +2653,9 @@ mod tests {
         }
         assert!(rolled_back, "never rolled back");
         assert_eq!(st.derail_cause, Some(DerailCause::Rammed));
-        assert!(st.s < 100.0, "rammed at {:.1} m, below the start", st.s);
+        // With `T_back` 0 the runaway spawns as the cart stalls near its peak (≈ 113 m) and
+        // meets it on the way back down.
+        assert!(st.s < 113.0, "rammed at {:.1} m, on the way down", st.s);
         // A rolling cart: no runaway in 30 s; a standing start does not arm the timer.
         let track = straight(-5.0, 600.0);
         let mut st = CartState::at_rest(20.0);

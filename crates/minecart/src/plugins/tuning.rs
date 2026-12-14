@@ -299,7 +299,7 @@ fn draw_panel(
             ui.collapsing("Runaway cart (§7.6, R7, live)", |ui| {
                 let r = &mut reset.sim.runaway_params;
                 slider(ui, "v_stall  m/s below which the cart counts as stalled", &mut r.v_stall, 0.0..=3.0);
-                slider(ui, "T_back  s of stall before it appears", &mut r.t_back, 0.5..=10.0);
+                slider(ui, "T_back  s of stall before it appears (0: the moment you stop)", &mut r.t_back, 0.0..=10.0);
                 slider(ui, "spawn_behind  m", &mut r.spawn_behind, 10.0..=100.0);
                 slider(ui, "v_runaway  m/s", &mut r.v_runaway, 3.0..=30.0);
                 slider(ui, "give_up_behind  m", &mut r.give_up_behind, 50.0..=400.0);

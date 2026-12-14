@@ -1,5 +1,6 @@
-//! Rolling backward and the runaway cart (SPEC §7.6, R7). A cart that sits below `v_stall`
-//! (stopped, crawling or rolling backward) for `T_back` seconds has a **runaway cart** spawned
+//! Rolling backward and the runaway cart (SPEC §7.6, R7). A cart that drops below `v_stall`
+//! (stopped, crawling or rolling backward) for `T_back` seconds (0 by the user's R7 decision:
+//! the moment it stops, "no stopping in this railway") has a **runaway cart** spawned
 //! `spawn_behind` metres behind it on the path it came from; the runaway is a scripted
 //! along-track mover at `v_runaway` with no physics of its own. Contact derails the player
 //! (`Rammed`), and the app turns the runaway into an Avian body at that moment. The timer is
@@ -15,7 +16,8 @@ use crate::{derail_now, CartState, DerailCause, Mode};
 pub struct RunawayParams {
     /// `v_stall`: below this speed (either way) the cart counts as stalled, m/s.
     pub v_stall: f64,
-    /// `T_back`: seconds of stall before the runaway appears.
+    /// `T_back`: seconds of stall before the runaway appears. 0 (the default since R7's
+    /// play-test): the first tick at or below `v_stall` spawns it.
     pub t_back: f64,
     /// `runaway_spawn`: how far behind the player it appears, metres.
     pub spawn_behind: f64,
@@ -31,7 +33,7 @@ impl Default for RunawayParams {
     fn default() -> Self {
         Self {
             v_stall: 0.5,
-            t_back: 3.0,
+            t_back: 0.0,
             spawn_behind: 40.0,
             v_runaway: 12.0,
             cart_len: minecart_gen::track::CART_LENGTH,

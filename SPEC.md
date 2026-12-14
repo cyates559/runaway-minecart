@@ -218,6 +218,8 @@ density = base_solid
 - Each chunk stores the list of segments that touch it. When a new segment is added (for example a branch extension or a crossover), the chunks it touches are marked dirty and remeshed.
 - **Discarding never un-carves.** When the unchosen branch is cut to its stub (5.4), its rails, ties and hazards beyond the stub are removed, but the tunnel it carved stays in the density field, so no terrain visibly fills in after a choice. The stub's closing wall is an added rock plug at the stub end, not a reversal of the carve. Discarded segments therefore stay in the density field's carve list for the rest of the run even though they leave the track graph and the clearance hash; a chunk's contents must not depend on whether it was meshed before or after the choice (§14 chunk-hash determinism).
 
+*As built in R8 (`minecart_gen::density`, 2026-12-13):* the carve is a **pill** every 0.5 m of every segment with the greybox tube's section (a circle of `tunnel_radius` 3.5 m about an axis 0.8 m above the rails, cut flat by a floor 1.2 m below them; biome radii wait for R11), a trench under a full gap (the R6 pit, `gap_pit_depth`), a pocket past a dead end closed by the last pill's hemisphere (the rock plug), and 10 m of tunnel behind the start. Roughness is a 3-octave gradient-noise fbm (`noise.rs`), 0.35 m on walls and ceiling and 0.05 m on the floor so the dressing sits on it, faded out within 0.6 m of the clearance envelope (±1.1 m, −0.3 … 1.3 m), which is forced to air besides. Trap branches tint their rock. The whole field is a function of world position, seed and the carve list, so a chunk hashes the same whenever it is built (tested).
+
 ### 6.2 Meshing: marching tetrahedra, flat-shaded
 
 - **Chunks:** 32³ cells with `cell_size ≈ 0.75–1.0 m` (tunable). Large facets are the look.
@@ -227,6 +229,8 @@ density = base_solid
 - Material: `StandardMaterial` using vertex colors, high roughness, no textures.
 - Meshing runs on `AsyncComputeTaskPool`, with a per-frame budget for uploading results.
 - **Streaming:** only chunks inside the track corridor (and inside cavern bounds) are generated. Everything else is never visible, so it is never generated. Chunks are freed once they are well behind the cart.
+
+*As built in R8 (`minecart_gen::mesh`, `plugins/terrain.rs`):* 32³ cells of 0.8 m, the six Kuhn tetrahedra per cube, grid points addressed by global integer indices so neighbouring chunks share their face vertices bitwise (no cracks); per-face colour = strata bands by height with a per-band tint + floor dirt where the face points up + a hash jitter, darkened by a seven-probe ambient-occlusion estimate from the density; `ChunkMesh::hash` is the §14 chunk hash. Chunks are meshed on `AsyncComputeTaskPool` (24 in flight) and uploaded 3 per frame / 3 ms. R8 is **static**: the planner is extended 800 m at run start (`Planner::extend_to`, which produces the same segments the horizon rule would), everything it produced is meshed once, chunks near an open leaf end are left for the continuation, and a chunk a later segment touches is dropped (the tube shows there). The greybox tube hides chunk by chunk once its rock is up (F6 shows it); its colliders stay until R9.
 
 ### 6.3 Track dressing
 
@@ -394,8 +398,9 @@ minecart/                      (cargo workspace)
 │   │   ├── track/             pieces, turtle integrator, graph, planner, clearance hash
 │   │   ├── hazards.rs         feature placement + fairness checks
 │   │   ├── biome.rs           BiomeDef, Markov chain
-│   │   ├── density.rs         density + material field
-│   │   └── mesh/              marching tetrahedra, flat-shaded mesh buffers
+│   │   ├── density.rs         density + material field (R8: the track carve, roughness, shading)
+│   │   ├── noise.rs           hash-based gradient noise / fbm (R8)
+│   │   └── mesh.rs            marching tetrahedra, flat-shaded mesh buffers (R8)
 │   ├── minecart_sim/          pure Rust — cart OnRail/Airborne sim, deterministic, testable
 │   └── minecart/              Bevy app
 │       ├── plugins/ track_render, terrain_stream, cart, derail (avian), camera,
@@ -523,7 +528,13 @@ Everything is per unit mass (`m = 1`).
 | Clearance path skip `clearance_path_skip` | 40 m |
 | Tie spacing | 0.6 m |
 | Sample spacing `Δs` | 0.25 m |
-| Chunk cell size | 0.8 m (32³ cells) |
+| Chunk cell size | 0.8 m (32³ cells, 25.6 m chunks; R8 as planned) |
+| Tunnel section (R8) | radius 3.5 m about an axis 0.8 m above the rails, floor 1.2 m below them (the greybox's; biome radii in R11) |
+| Wall roughness `wall_noise` / `noise_scale` / octaves / gain, `floor_noise` (R8) | 0.35 m / 6 m / 3 / 0.5, 0.05 m |
+| Tunnel radius wobble / wavelength (R8) | 0.25 m / 35 m |
+| Envelope margin for the roughness (R8) | 0.6 m (the envelope itself is always air) |
+| Terrain shading: AO strength / reach, face jitter, strata height / contrast (R8) | 0.55 / 1.2 m, 6 %, 2.6 m / 12 % |
+| Static terrain pre-plan `terrain_ahead` (R8 only) | 800 m at run start; upload 3 chunks or 3 ms per frame |
 | Greybox tube radius / floor depth | 3.5 m / 1.2 m below the rails |
 | Slow-mo speed / hold / ease (R4) | 0.25× / 1.5 s real / 1 s real |
 | Ragdoll settle: tub speed / spin / for / earliest / timeout (R4) | 0.3 m/s / 0.6 rad/s / 0.6 s / 2.5 s real / 9 s real |
@@ -712,6 +723,8 @@ How to test:
 - [ ] Startup meshing does not freeze the window.
 
 Exit: the look is right.
+
+*As built (2026-12-13 → 14, `impl-r8`, overnight on Gaia): everything above, see §6.1 / §6.2 "As built in R8", §16's new rows and `notes/rounds/R8.md`. Differences from the text: the planner is pre-extended to 800 m at run start (`terrain_ahead`, 0 restores "what the planner produced"), F6 toggles the tube (F4 is the cart presets since L1), lamps hang on the rock by ray cast, beams and spurs reach 4.4 m into the wall, and a later segment that touches a meshed chunk drops it rather than running through rock.*
 
 ### R9 — Streaming, branch carving, derail colliders, floating origin (M3)
 

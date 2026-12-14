@@ -109,7 +109,7 @@ fn update_sparks(
     let on_rails = st.mode == minecart_sim::Mode::OnRail && sim.derailed_at.is_none();
     if on_rails && !paused.0 && v > 0.5 {
         let speed = (v / 20.0).clamp(0.2, 2.0);
-        let lean = choice_signal(st, rep, &sim.params) as f32;
+        let lean = choice_signal(st, rep, &sim.params, sim.last_input.lean) as f32;
         let dz = track.planner.params.switch_deadzone as f32;
         // Scrub sparks start exactly where the lean starts to count for a switch (user, R5:
         // sparks below the switch threshold made it look like the lean already counted), then

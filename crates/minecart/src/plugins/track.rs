@@ -308,7 +308,8 @@ fn maintain_track(
 ) {
     let s_cart = cart.cur.s;
     if cart.derailed_at.is_none() {
-        let signal = minecart_sim::choice_signal(&cart.cur, &cart.report, &cart.params);
+        let signal =
+            minecart_sim::choice_signal(&cart.cur, &cart.report, &cart.params, input.cart.lean);
         flash
             .trace
             .push_back((input.cart.lean, signal, cart.cur.phi.to_degrees()));
@@ -334,7 +335,12 @@ fn maintain_track(
                     Some('L') | Some('l') => -1.0,
                     Some('R') | Some('r') => 1.0,
                     Some(_) => 0.0,
-                    None => minecart_sim::choice_signal(&cart.cur, &cart.report, &cart.params),
+                    None => minecart_sim::choice_signal(
+                        &cart.cur,
+                        &cart.report,
+                        &cart.params,
+                        input.cart.lean,
+                    ),
                 };
                 let before = track.eval(s_cart);
                 let t0 = std::time::Instant::now();

@@ -41,7 +41,7 @@ impl Default for BotParams {
             phi_gap: 15.0_f64.to_radians(),
             settle: 1.5,
             switch_lead: 40.0,
-            deadzone: 0.25,
+            deadzone: 0.12,
         }
     }
 }

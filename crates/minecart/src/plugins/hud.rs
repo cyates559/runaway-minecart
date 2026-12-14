@@ -144,7 +144,7 @@ fn update_hud(
                     )
                 })
                 .collect();
-            let lean = minecart_sim::choice_signal(st, rep, p);
+            let lean = minecart_sim::choice_signal(st, rep, p, input.cart.lean);
             let dz = track.planner.params.switch_deadzone;
             let (route, by_lean) = sw.choose(lean, dz);
             let choosing = if by_lean {

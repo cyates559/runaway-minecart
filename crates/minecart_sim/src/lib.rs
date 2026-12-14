@@ -480,17 +480,28 @@ impl Default for StepReport {
     }
 }
 
-/// The lean that chooses a branch at a switch (SPEC §5.4 as rebuilt 2026-12-12): the lean
-/// **past the balance point**, positive = right, as a fraction of `y_max`. On four wheels it is
-/// where the effective-gravity line meets the rail plane (`x_eff`): on a straight that is the
-/// weight shift itself, in a curve it is zero for a lean that exactly balances the curve. On
+/// The lean that chooses a branch at a switch (SPEC §5.4 as rebuilt 2026-12-12, re-based on
+/// the input in R6): the lean **past the balance point**, positive = right, as a fraction of
+/// `y_max`, read from the player's input `u` rather than from the weight shift. On four wheels
+/// it is where the effective-gravity line *would* meet the rail plane once the weight shift
+/// has followed the stick (`u·y_max − h·f_r/f_u`): on a straight that is the stick itself, in
+/// a curve it is zero for a lean that exactly balances the curve. Reading the input instead of
+/// `x_eff` removes the weight-shift spring's ≈ 0.2 s lag, which made a lean held out of a curve
+/// read as a choice toward the inside and a late lean not register at all (R6 play-test). On
 /// two wheels it is the pivot side (±1): lifting wheels is as committed as a lean gets. The
 /// same quantity drives the scrub sparks, so "sparks fly" and "this lean counts" coincide.
-pub fn choice_signal(state: &CartState, report: &StepReport, params: &SimParams) -> f64 {
+pub fn choice_signal(state: &CartState, report: &StepReport, params: &SimParams, u: f64) -> f64 {
     match state.pivot {
         Pivot::Right => 1.0,
         Pivot::Left => -1.0,
-        Pivot::Both => (report.x_eff / params.y_max).clamp(-1.5, 1.5),
+        Pivot::Both => {
+            let shift = if report.f_u < -1e-6 {
+                params.h * report.f_r / report.f_u
+            } else {
+                0.0
+            };
+            ((u.clamp(-1.0, 1.0) * params.y_max - shift) / params.y_max).clamp(-1.5, 1.5)
+        }
     }
 }
 
@@ -1989,6 +2000,7 @@ mod tests {
         choices: Vec<(minecart_gen::track::Route, bool)>,
         replay: Option<Vec<(minecart_gen::track::Route, bool)>>,
         last: StepReport,
+        last_input: CartInput,
     }
 
     impl Run {
@@ -2009,6 +2021,7 @@ mod tests {
                 choices: Vec::new(),
                 replay: None,
                 last: StepReport::default(),
+                last_input: CartInput::default(),
             }
         }
 
@@ -2025,7 +2038,7 @@ mod tests {
                                 .resolve_route(&mut self.track, sw.id, route, by_default)
                         }
                         None => {
-                            let lean = choice_signal(&self.st, &self.last, &self.params);
+                            let lean = choice_signal(&self.st, &self.last, &self.params, self.last_input.lean);
                             self.planner.resolve(&mut self.track, sw.id, lean)
                         }
                     };
@@ -2044,6 +2057,7 @@ mod tests {
             self.t += DT;
             let rep = step(&mut self.st, input, &self.params, &self.track, DT);
             self.last = rep;
+            self.last_input = *input;
             rep
         }
 

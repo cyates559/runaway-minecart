@@ -120,8 +120,9 @@ pub struct PlanParams {
     /// against each other while both are within this of the frog (= `fork_len`: the fork
     /// pieces end ≥ `clearance` apart).
     pub switch_sep_len: f64,
-    /// Lean past balance (`minecart_sim::choice_signal`, ± of `y_max`) beyond this takes a
-    /// branch at the frog; inside it the switch's default route is taken.
+    /// Lean past balance (`minecart_sim::choice_signal`, ± of `y_max`, read from the stick)
+    /// beyond this takes a branch at the frog; inside it the switch's default route is taken.
+    /// 0.12 since the R6 play-test (user: "basically any lean at all should change routes").
     pub switch_deadzone: f64,
     /// How long a branch keeps its kind's parameter ranges before it becomes trunk again.
     pub branch_len_min: f64,
@@ -213,7 +214,7 @@ impl Default for PlanParams {
             fork_radius: 120.0,
             fork_len: 60.0,
             switch_sep_len: 60.0,
-            switch_deadzone: 0.25,
+            switch_deadzone: 0.12,
             branch_len_min: 200.0,
             branch_len_max: 350.0,
             first_hazard_s: 300.0,
@@ -501,6 +502,9 @@ const HASH_STRIDE: usize = 2;
 /// than `gap_phi` (radians): the player's wobble room.
 const GAP_PHI_SLACK_DOWN: f64 = 8.0 * std::f64::consts::PI / 180.0;
 const GAP_PHI_SLACK_UP: f64 = 15.0 * std::f64::consts::PI / 180.0;
+/// The effective gravity's tilt may swing at most this much (radians) from 8 m before a
+/// one-sided gap to 4 m after it, at either end of the band.
+const GAP_TILT_SWING: f64 = 6.0 * std::f64::consts::PI / 180.0;
 /// Candidate purposes.
 const PURPOSE_ROOT: u64 = fnv1a("root");
 const PURPOSE_CANDIDATE: u64 = fnv1a("candidate");
@@ -1647,6 +1651,29 @@ impl Planner {
                 }
                 continue;
             }
+            // The tilt must be steady across the gap and its lead-in: a two-wheel pose cannot
+            // follow a bank or a curve ramping in under it (the bot lost one on a banked
+            // sweeper's bank ease, R6), so the effective gravity may swing at most
+            // `GAP_TILT_SWING` over the window at either end of the band.
+            let window = i0.saturating_sub(32)..(i1 + 16).min(ev.samples.len());
+            let steady = [0usize, 1].iter().all(|which| {
+                let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
+                for i in window.clone() {
+                    let b = ev.bands[i];
+                    let v = if *which == 0 { b.lo } else { b.hi };
+                    let (f_r, f_u) = self.model.specific_force(&ev.samples[i].frame, v);
+                    let t = f_r.atan2(-f_u);
+                    lo_t = lo_t.min(t);
+                    hi_t = hi_t.max(t);
+                }
+                hi_t - lo_t <= GAP_TILT_SWING
+            });
+            if !steady {
+                if attempt == 2 {
+                    self.stats.gap_rejects += 1;
+                }
+                continue;
+            }
             for side in [first_side, first_side.other()] {
                 // Lifting the wheels on the gap's side: pivot on the other rail.
                 let lift_side = -side.sign();
@@ -2549,6 +2576,20 @@ mod tests {
                             assert!(len >= params.gap_len_min - 1e-6 && len <= params.gap_len_max(seg.info.d) + 1e-6);
                             assert!(hz.s0 > seg.s_start() && hz.s1 < seg.s_end());
                             assert!(seg.rails_at(hz.s0 + 0.1) != crate::track::RailsAt::BOTH);
+                            for v_sel in 0..2 {
+                                let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
+                                for (i, smp) in seg.samples.iter().enumerate() {
+                                    if smp.s < hz.s0 - 8.0 || smp.s > hz.s1 + 4.0 {
+                                        continue;
+                                    }
+                                    let v = if v_sel == 0 { bands[i].lo } else { bands[i].hi };
+                                    let (f_r, f_u) = model.specific_force(&smp.frame, v);
+                                    let t = f_r.atan2(-f_u);
+                                    lo_t = lo_t.min(t);
+                                    hi_t = hi_t.max(t);
+                                }
+                                assert!(hi_t - lo_t <= GAP_TILT_SWING + 1e-9, "seed {seed}: tilt swings {:.1}° across the gap at {:.0}", (hi_t - lo_t).to_degrees(), hz.s0);
+                            }
                             for (i, smp) in seg.samples.iter().enumerate() {
                                 if smp.s < hz.s0 - 1.0 || smp.s > hz.s1 + 1.0 {
                                     continue;

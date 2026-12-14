@@ -108,6 +108,9 @@ pub struct CameraTuning {
     pub look_max: f64,
     /// Smoothing rate of the eye position, per second.
     pub pos_rate: f32,
+    /// Scale of the shake when lifted wheels land or a flight touches down (0 = none; the user
+    /// wants to feel the game without it, R6; the crash camera is separate).
+    pub landing_shake: f32,
 }
 
 impl Default for CameraTuning {
@@ -119,6 +122,7 @@ impl Default for CameraTuning {
             look_per_mps: 0.0,
             look_max: 28.0,
             pos_rate: 12.0,
+            landing_shake: 0.0,
         }
     }
 }
@@ -285,10 +289,12 @@ fn follow_cart(
     let dt = time.delta_secs();
     let v = sim.cur.v.abs();
     for omega in sim.pending_landings.drain(..) {
-        cam.shake_amp = (cam.shake_amp + SHAKE_PER_OMEGA * omega as f32).min(SHAKE_MAX);
+        cam.shake_amp =
+            (cam.shake_amp + tune.landing_shake * SHAKE_PER_OMEGA * omega as f32).min(SHAKE_MAX);
     }
     for impact in sim.pending_impacts.drain(..) {
-        cam.shake_amp = (cam.shake_amp + SHAKE_PER_IMPACT * impact as f32).min(SHAKE_MAX);
+        cam.shake_amp =
+            (cam.shake_amp + tune.landing_shake * SHAKE_PER_IMPACT * impact as f32).min(SHAKE_MAX);
     }
     let (phi, _) = sim.visual_roll(fixed.overstep_fraction_f64());
 

@@ -373,6 +373,9 @@ fn draw_panel(
                 let mut rate = c.pos_rate as f64;
                 slider(ui, "pos_rate  eye smoothing /s", &mut rate, 2.0..=30.0);
                 c.pos_rate = rate as f32;
+                let mut shake = c.landing_shake as f64;
+                slider(ui, "landing_shake  0 = off (user, R6)", &mut shake, 0.0..=2.0);
+                c.landing_shake = shake as f32;
                 ui.small("The camera always aims at the cart; the look-ahead point only decides where behind it the camera sits. User (R5): a long look-ahead swung the camera ahead of bends and through junctions.");
                 if ui.button("Reset camera").clicked() {
                     *c = super::camera::CameraTuning::default();

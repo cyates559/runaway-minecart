@@ -88,6 +88,19 @@ pub struct PlayerInput {
 }
 
 fn spawn_input_map(mut commands: Commands) {
+    // The user's pad reports the sticks' Y axes upside down on macOS through the SDL mapping
+    // (menu up/down was backwards, 2026-12-12); on Windows the pad is read through XInput with
+    // the normal sign, and the same inversion made it backwards there (R6). Lean uses only the
+    // X axis, so these are the only places the sign matters.
+    let macos = cfg!(target_os = "macos");
+    let menu_stick_y = GamepadControlAxis::LEFT_Y.with_deadzone_symmetric(0.3);
+    let menu_stick_y = if macos {
+        menu_stick_y.with_processor(AxisProcessor::Inverted)
+    } else {
+        menu_stick_y
+    };
+    let look_stick = GamepadStick::RIGHT.with_deadzone_symmetric(0.15);
+    let look_stick = if macos { look_stick.inverted_y() } else { look_stick };
     let mut map = InputMap::default()
         .with_axis(Action::LeanKeys, VirtualAxis::ad())
         .with_axis(
@@ -107,23 +120,9 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::NewSeed, KeyCode::KeyN)
         .with(Action::Quit, KeyCode::KeyQ)
         .with_axis(Action::MenuNav, VirtualAxis::vertical_arrow_keys())
-        .with_axis(
-            Action::MenuNav,
-            // The user's pad reports the left stick's Y axis upside down on macOS (menu up/down
-            // was backwards, 2026-12-12); lean uses only the X axis, so this is the only place
-            // the sign matters. Inverted here rather than in the SDL mapping.
-            GamepadControlAxis::LEFT_Y
-                .with_deadzone_symmetric(0.3)
-                .with_processor(AxisProcessor::Inverted),
-        )
+        .with_axis(Action::MenuNav, menu_stick_y)
         .with(Action::CycleRollMode, KeyCode::Tab)
-        // Same upside-down Y as the left stick on the user's pad (assumed; say if it is wrong).
-        .with_dual_axis(
-            Action::Look,
-            GamepadStick::RIGHT
-                .with_deadzone_symmetric(0.15)
-                .inverted_y(),
-        )
+        .with_dual_axis(Action::Look, look_stick)
         .with_dual_axis(
             Action::Look,
             VirtualDPad::new(KeyCode::KeyI, KeyCode::KeyK, KeyCode::KeyJ, KeyCode::KeyL),

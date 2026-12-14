@@ -27,3 +27,37 @@ The user's intent was always **human contact before every new pane**. The planni
 3. **Ask "do you care about X?" before engineering for X.** If a rule exists only to serve a feature, name the feature in the spec so it can be cut with the feature.
 4. **If a future spec review loop is needed, cap it at 2–3 passes** and make the exit criterion "the last pass changed nothing an impl pane would build differently *in the next three rounds*", not "the spec is clean".
 5. **Keep derivations out of normative text.** Put them in a "Why" sub-bullet or in `notes/`, keep the rule itself one sentence.
+
+# Checkpoint: Phase B after round 6 (R1–R6 + L1), written by `impl-r6` on 2026-12-13
+
+Asked for by the user at the R6 approval. Evidence: the commit log (≈ 110 commits over 2026-12-11 → 13, most of them play-test iterations), the pane log in STATUS.md, the round notes.
+
+## What worked
+
+- **Rule zero.** Every round had human contact and the user redirected cheaply and early: Assisted mode dropped (R2), blades and lamps dropped the same evening they were built (R5), a camera round inserted into L1, switch readability pulled forward into R6. Nothing ran away.
+- **Checklists through `AskUserQuestion`.** The R6 checklist gave a pass/fail per spec item and isolated the one open item (choice direction) in a single exchange. Free-text feedback never did that.
+- **The fairness bot.** It found seven unfair or unholdable placements (lean lag at frogs, gap before a bend, gap on a bank ease, …) before the user saw any of them, and it turned "the turns felt unfair" into a test that runs on 60 seeds in seconds. The user's own verdict after the fixes: "the turns felt more fair."
+- **Scripted smoke tests** (`--shot-s`, `--exit-at`, `--bot`, screenshots read back by the pane). Panes verified their own builds without the user; the one round without them (R5, locked screen) shipped a wall across the junction that the first play-test hit.
+- **The Gaia loop** (push → bundle → build → "relaunch"): about a minute from commit to playable once it existed, and the user never touched git.
+- **Notes as the only memory.** This pane was compacted mid-round and continued from the repo plus the transcript without losing a decision.
+
+## Time sinks, biggest first
+
+1. **Debugging the fairness bot one death at a time.** The largest share of R6's build time. Each death needed a `debug_bot_run` trace, a diagnosis, and then a decision: planner rule (a real unfairness) or bot skill (the bot's controller, not the game). About half were bot skill (controller unstable in curves, lift overshoot, not landing after a gap, Choose fighting Land) and still had to be fixed before the bot was a usable oracle. **Lesson:** build the bot's trace harness and a death classifier (planner rule vs bot skill vs sim bug) first, and keep the bot's controller as simple as the game allows; a clever bot hides unfair tracks, a dumb bot makes false alarms, and both cost hours.
+2. **Feel complaints without data.** "I chose a different direction than where I ended up" took two guesses (decision point where the rails part, switch stand; then the snap blend) before the cause was found by instrumenting the lock (stick, lean past balance, roll over the last 0.5 s). The fix (read the choice from the stick, no spring lag) was then a one-liner. **Lesson:** instrument first, guess second. Every "felt wrong" needs seed, distance and the last two seconds of input to be debuggable.
+3. **Setting up Gaia.** Three iterations in about an hour: the SMB `origin` is unreadable from a non-interactive SSH session, git-over-ssh dies in Windows cmd.exe, and a running exe blocks the build. Paid once; it is now a script and a PROCESS section.
+4. **Streaming feedback, one item per rebuild.** On 2026-12-13 single feedback items drove separate build cycles at 10:15, 10:20, 14:15, 14:33, 17:21 and 18:06. Each cycle is a Gaia build plus a relaunch for the user. Small deltas are easier to judge, so this is a trade-off, not a mistake, but a 15-minute session that ends in one batched message would have halved the cycles.
+5. **Building the question instead of asking it.** Blades and lamps (R5), plank debris (R4), Assisted mode (R2), the 60 m stub wall (R5) were built and then cut on sight. Each cost an hour or two. Often the user genuinely needed to see it ("I'll judge in play"), so the fix is not "always ask" but "a sentence or a screenshot before a feature that is mostly look".
+6. **Measuring on a locked screen.** R5 had no screenshots and L1's performance night was void (macOS throttles a locked screen). Now a rule in TESTING.md; a cheap check at the start of any perf work.
+7. **Pane length.** Long play-test loops fill a pane with build output. This pane compacted once with no loss, and R5 and L1 ran many iterations too, so compaction is working; the cost is small but the handoff section in STATUS has to stay current for when it is not.
+8. **API guesswork** (leafwing's processor API, Bevy 0.20 renames) and auto-mode denials (`rm` of screenshots): compile-fix cycles and a changed habit (fresh screenshot dirs). Minor.
+
+## Changes to try from R7
+
+1. **A "flag this moment" key in the game (F8):** writes `notes/flags/<seed>-<distance>.toml` with the seed, mode, arc length, the last 2 s of stick input, the planner's view of the next switch and hazard, and takes a screenshot. The user hits it whenever something felt wrong and says so later; the pane fetches the flags with `scp`. Replaces guessing. Half a day; the lock diagnostic already produces most of the data.
+2. **`scripts/gaia-report.sh`:** fetch flags, screenshots, `notes/tuning/latest.toml` and the game terminal's log from Gaia in one command after a session.
+3. **Play-test protocol:** the user plays a fixed seed set once per build (say 1, 4, 18) plus one fresh seed, states the mode up front, flags moments with F8, and sends one batched message per session. Fixed seeds make before/after comparable; the batch halves the build cycles.
+4. **Bots before features for anything that claims fairness:** R7's obstacles get their `hazard_ok` gate and a bot run in the first commit, not the last.
+5. **Instrument before guessing on feel.** If a complaint cannot be reproduced from a flag, add the readout that would have reproduced it before changing anything.
+6. **For look-only features, a screenshot or a sentence first.** The user judges in a minute what takes an hour to build.
+7. **Tuning snapshots as the default answer to "tune this".** F2 + *Copy tuning* + the pane baking the TOML worked well for the cart look in L1; use it for hazard density and deadzone instead of rebuilds.

@@ -430,3 +430,7 @@ SPEC §18 R6 built as specified; these are the choices the spec left open. No us
 - **Landing camera shake off by default** (`CameraTuning::landing_shake` 0, F2 slider to bring it back): the user wants to feel the game without it. The crash camera is unchanged.
 - **Stick Y inversion is macOS-only:** the R2/L1 inversion (menus, free look) came from the user's SDL mapping on the Mac; on Windows the pad reads through XInput with the normal sign, so the same inversion had made up/down backwards there.
 - **Cosmetics parked** (Trap length cut to 68–90 m now; comic Trap endings, bent rails at every break, "more of everything" in OPEN_QUESTIONS).
+
+## 2026-12-13: R6 approved (user, via `impl-r6`)
+
+- *"At this point, I think I can approve this round. The turns felt more fair, and I think we can fine tune anything else some more later if needed."* Deadzone 0.12 and the hazard density stay as built, tunable on F2. The user asked for a retrospective of the process so far → appended to `notes/RETRO.md` (Phase B checkpoint after R6). No go for `impl-r7` yet.

@@ -110,8 +110,11 @@ pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMes
     for i in 0..n {
         for j in 0..n {
             for k in 0..n {
-                values[at(i, j, k)] =
-                    field.density(point(base[0] + i as i64, base[1] + j as i64, base[2] + k as i64));
+                values[at(i, j, k)] = field.density(point(
+                    base[0] + i as i64,
+                    base[1] + j as i64,
+                    base[2] + k as i64,
+                ));
             }
         }
     }
@@ -139,7 +142,8 @@ pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMes
         let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
         for p in [a, b, c] {
             let rel = p - origin;
-            out.positions.push([rel.x as f32, rel.y as f32, rel.z as f32]);
+            out.positions
+                .push([rel.x as f32, rel.y as f32, rel.z as f32]);
             out.normals.push(nf);
             out.colors.push(color);
             for v in [rel.x, rel.y, rel.z] {
@@ -206,7 +210,12 @@ pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMes
                         }
                         (3, 1) => {
                             let a = air[0];
-                            emit(cross(a, solid[0]), cross(a, solid[1]), cross(a, solid[2]), toward);
+                            emit(
+                                cross(a, solid[0]),
+                                cross(a, solid[1]),
+                                cross(a, solid[2]),
+                                toward,
+                            );
                         }
                         (2, 2) => {
                             let (s0, s1) = (solid[0], solid[1]);
@@ -287,7 +296,10 @@ mod tests {
             }
             let stored = mesh.normals[t * 3];
             let stored = DVec3::new(stored[0] as f64, stored[1] as f64, stored[2] as f64);
-            assert!(stored.dot(n) > 0.0, "stored normal disagrees with the winding");
+            assert!(
+                stored.dot(n) > 0.0,
+                "stored normal disagrees with the winding"
+            );
             // Signed volume of the tetrahedron from the origin.
             volume += v[0].dot(v[1].cross(v[2])) / 6.0;
             for k in 0..3 {
@@ -297,13 +309,21 @@ mod tests {
                 *edges.entry((b, a)).or_default() -= 1;
             }
         }
-        assert_eq!(outward, mesh.triangles(), "every face points out of the ball");
+        assert_eq!(
+            outward,
+            mesh.triangles(),
+            "every face points out of the ball"
+        );
         // Closed and consistently wound: every directed edge is cancelled by its reverse.
         let open: Vec<_> = edges.iter().filter(|(_, c)| **c != 0).collect();
         assert!(open.is_empty(), "{} unmatched edges", open.len());
         let expect = 4.0 / 3.0 * std::f64::consts::PI * ball.radius.powi(3);
         let err = (volume - expect).abs() / expect;
-        assert!(err < 0.04, "volume {volume:.1} vs {expect:.1} ({:.1} %)", err * 100.0);
+        assert!(
+            err < 0.04,
+            "volume {volume:.1} vs {expect:.1} ({:.1} %)",
+            err * 100.0
+        );
     }
 
     /// Two chunks sharing a face produce identical vertices on it (no cracks), and the same
@@ -330,7 +350,11 @@ mod tests {
                         p[1] as f64 + m.origin.y,
                         p[2] as f64 + m.origin.z,
                     ];
-                    [(w[0] * 1e3).round() as i64, (w[1] * 1e3).round() as i64, (w[2] * 1e3).round() as i64]
+                    [
+                        (w[0] * 1e3).round() as i64,
+                        (w[1] * 1e3).round() as i64,
+                        (w[2] * 1e3).round() as i64,
+                    ]
                 })
                 .collect();
             v.sort();

@@ -3,7 +3,10 @@
 
 use glam::DVec3;
 
-use crate::density::{leaf_ends, level_basis, DensityField, DensityParams, ENVELOPE_ABOVE, ENVELOPE_BELOW, ENVELOPE_HALF_WIDTH};
+use crate::density::{
+    leaf_ends, level_basis, DensityField, DensityParams, ENVELOPE_ABOVE, ENVELOPE_BELOW,
+    ENVELOPE_HALF_WIDTH,
+};
 use crate::mesh::{mesh_chunk, ChunkCoord};
 use crate::track::{PlanParams, Planner, Track};
 
@@ -31,7 +34,10 @@ fn chunk_hashes_do_not_depend_on_build_order_or_plan_length() {
         let a = mesh_chunk(&f_short.chunk_field(c), c, params.cell_size);
         let b = mesh_chunk(&f_long.chunk_field(c), c, params.cell_size);
         assert!(!a.is_empty());
-        assert_eq!(a.hash, b.hash, "chunk {c:?} differs between the 500 m and 900 m plans");
+        assert_eq!(
+            a.hash, b.hash,
+            "chunk {c:?} differs between the 500 m and 900 m plans"
+        );
         hashes.push(a.hash);
     }
     for (k, &c) in chunks.iter().take(12).enumerate().rev() {
@@ -110,14 +116,26 @@ fn no_rock_inside_the_clearance_envelope() {
                     && l.x.abs() < ENVELOPE_HALF_WIDTH - 1e-3
                     && l.y > -ENVELOPE_BELOW + 1e-3
                     && l.y < ENVELOPE_ABOVE - 1e-3;
-                assert!(!inside, "seed {seed}: vertex {w:?} inside the envelope at s = {:.1} ({:.2}, {:.2})", l.s, l.x, l.y);
+                assert!(
+                    !inside,
+                    "seed {seed}: vertex {w:?} inside the envelope at s = {:.1} ({:.2}, {:.2})",
+                    l.s, l.x, l.y
+                );
             }
         }
         assert!(tris > 5000, "seed {seed}: {tris} triangles");
     }
     // The envelope corners themselves are air (a direct check of the hard clamp).
     let track = seed_track(1, 300.0);
-    let field = DensityField::new(&track, 1, DensityParams { tunnel_radius: 1.6, floor: -0.35, ..params });
+    let field = DensityField::new(
+        &track,
+        1,
+        DensityParams {
+            tunnel_radius: 1.6,
+            floor: -0.35,
+            ..params
+        },
+    );
     for seg in track.segments().take(3) {
         let f = seg.eval(seg.s_start() + 5.0);
         let (right, up) = level_basis(f.tangent);

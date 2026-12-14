@@ -24,7 +24,8 @@ pub use graph::{
 pub use los::visible_through_tube;
 pub use piece::{Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
 pub use planner::{
-    PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution, BUFFER_STOP_BACK, ROCKFALL_BACK,
+    PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution, BUFFER_STOP_BACK,
+    ROCKFALL_BACK,
 };
 pub use profile::{Profile, Trapezoid};
 pub use section::{

@@ -111,7 +111,8 @@ impl SpeedModel {
     pub fn pose_holdable(&self, frame: &Frame, v: f64, lift_side: f64, phi: f64) -> bool {
         let limit = 0.8 * self.y_max;
         let ok = |y: Option<f64>| y.is_some_and(|y| y.abs() <= limit);
-        ok(self.balance_lean(frame, v, lift_side, 0.0)) && ok(self.balance_lean(frame, v, lift_side, phi))
+        ok(self.balance_lean(frame, v, lift_side, 0.0))
+            && ok(self.balance_lean(frame, v, lift_side, phi))
     }
 
     /// Along-track acceleration for a forward-moving cart (m/s²), with the friction terms
@@ -249,8 +250,14 @@ mod tests {
         let v: f64 = 15.0;
         let radius = v * v / (9.81 * 25.0_f64.to_radians().tan());
         let left = frame_at(DVec3::ZERO, 0.0, 0.0, 0.0, 1.0 / radius, 0.0);
-        assert!(m.pose_holdable(&left, v, -1.0, phi), "inner wheels lift easily");
-        assert!(!m.pose_holdable(&left, v, 1.0, phi), "outer wheels cannot be started");
+        assert!(
+            m.pose_holdable(&left, v, -1.0, phi),
+            "inner wheels lift easily"
+        );
+        assert!(
+            !m.pose_holdable(&left, v, 1.0, phi),
+            "outer wheels cannot be started"
+        );
         let y_in = m.balance_lean(&left, v, -1.0, 0.0).unwrap();
         assert!(y_in < y0, "less lean than on the straight: {y_in} vs {y0}");
     }

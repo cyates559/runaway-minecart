@@ -63,10 +63,14 @@ pub fn end_extension(seg: &Segment) -> f64 {
     if !trap_end {
         return 1.0;
     }
-    let buffer = seg
-        .hazards
-        .iter()
-        .any(|h| matches!(h.kind, HazardKind::Block { kind: BlockKind::BufferStop }));
+    let buffer = seg.hazards.iter().any(|h| {
+        matches!(
+            h.kind,
+            HazardKind::Block {
+                kind: BlockKind::BufferStop
+            }
+        )
+    });
     if buffer {
         3.0
     } else {
@@ -189,8 +193,15 @@ impl DensityParams {
     }
 
     /// How far from a carve sample's position rock can still be affected by it.
+    /// How far from a pill's rail point its carve can reach: the top of the section (the axis
+    /// height plus the radius) or the bottom of the deepest pocket (the rubble pile's floor),
+    /// whichever is farther, plus the wobble, the roughness and a margin. A point farther than
+    /// this from every pill is solid without looking (so the figure must cover every carved
+    /// point, else the surface snaps to the grid there).
     pub fn reach(&self) -> f64 {
-        self.tunnel_radius + self.radius_wobble + self.wall_noise + 0.6
+        let top = self.axis_height + self.tunnel_radius;
+        let bottom = -(self.floor - PILE_DEPTH.max(GAP_PIT_DEPTH));
+        top.max(bottom) + self.radius_wobble + self.wall_noise + 0.6
     }
 }
 
@@ -270,7 +281,12 @@ impl TrackCarve {
             let mut i = 0;
             while i < n {
                 let smp = &seg.samples[i];
-                push(smp.frame.pos, smp.frame.tangent, smp.s, gap_pit_depth(seg, smp.s));
+                push(
+                    smp.frame.pos,
+                    smp.frame.tangent,
+                    smp.s,
+                    gap_pit_depth(seg, smp.s),
+                );
                 if i == n - 1 {
                     break;
                 }
@@ -293,7 +309,9 @@ impl TrackCarve {
         let mut min = DVec3::splat(f64::INFINITY);
         let mut max = DVec3::splat(f64::NEG_INFINITY);
         for (i, smp) in samples.iter().enumerate() {
-            grid.entry(Self::key(smp.pos, cell)).or_default().push(i as u32);
+            grid.entry(Self::key(smp.pos, cell))
+                .or_default()
+                .push(i as u32);
             min = min.min(smp.pos - DVec3::splat(reach));
             max = max.max(smp.pos + DVec3::splat(reach));
         }
@@ -434,7 +452,8 @@ impl DensityField {
         let w_env = smoothstep((env - 0.1) / self.params.envelope_margin.max(1e-3));
         // Walls and ceiling are rough; the floor nearly flat.
         let t_floor = (l.y - l.floor).clamp(0.0, 1.0);
-        let amp = self.params.floor_noise + (self.params.wall_noise - self.params.floor_noise) * t_floor;
+        let amp =
+            self.params.floor_noise + (self.params.wall_noise - self.params.floor_noise) * t_floor;
         let n = fbm(
             self.seed,
             p,
@@ -567,11 +586,18 @@ impl DensityField {
     /// Face colour (sRGB) at a surface point with the given outward normal and occlusion in
     /// `[0, 1]`: rock strata by height with a per-band tint, floor dirt where the face points
     /// up, the Trap's darker brown, a per-face jitter, and the occlusion darkening.
-    pub fn shade_at(&self, p: DVec3, normal: DVec3, occlusion: f64, local: Option<Local>) -> [f32; 3] {
+    pub fn shade_at(
+        &self,
+        p: DVec3,
+        normal: DVec3,
+        occlusion: f64,
+        local: Option<Local>,
+    ) -> [f32; 3] {
         let pr = &self.params;
         // Strata: bands of `strata_height`, each with its own brightness and warmth, with the
         // band boundaries wavy so they do not read as a ruler.
-        let wave = 0.6 * gradient_noise(self.seed ^ 0x57A7, DVec3::new(p.x * 0.05, 0.3, p.z * 0.05));
+        let wave =
+            0.6 * gradient_noise(self.seed ^ 0x57A7, DVec3::new(p.x * 0.05, 0.3, p.z * 0.05));
         let band = ((p.y + wave) / pr.strata_height.max(0.1)).floor() as i64;
         let bh = mix64(self.seed ^ (band as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xB4D5);
         let bright = 1.0 + pr.strata_contrast * unit_signed(bh);
@@ -724,7 +750,11 @@ mod tests {
                     ] {
                         let p = f.pos + right * x + up * y;
                         let d = field.density(p);
-                        assert!(d < 0.0, "seed {seed} s = {:.1}: ({x}, {y}) has density {d}", smp.s);
+                        assert!(
+                            d < 0.0,
+                            "seed {seed} s = {:.1}: ({x}, {y}) has density {d}",
+                            smp.s
+                        );
                         checked += 1;
                     }
                 }
@@ -743,7 +773,11 @@ mod tests {
             .live_segments()
             .find(|s| s.hazards.iter().any(|h| h.kind == HazardKind::FullGap))
             .expect("seed 18 has a jump");
-        let hz = jump.hazards.iter().find(|h| h.kind == HazardKind::FullGap).unwrap();
+        let hz = jump
+            .hazards
+            .iter()
+            .find(|h| h.kind == HazardKind::FullGap)
+            .unwrap();
         let mid = (hz.s0 + hz.s1) * 0.5;
         let f = jump.eval(mid);
         let (_, up) = level_basis(f.tangent);
@@ -783,7 +817,9 @@ mod tests {
         let f = seg.eval(seg.s_start() + 10.0);
         let (right, up) = level_basis(f.tangent);
         let from = f.pos + up * 2.1;
-        let hit = field.wall_hit(from, right, 6.0).expect("a wall to the right");
+        let hit = field
+            .wall_hit(from, right, 6.0)
+            .expect("a wall to the right");
         let dist = (hit - from).length();
         assert!((2.6..=4.3).contains(&dist), "wall at {dist} m");
         assert!(field.density(hit + right * 0.05) > 0.0 && field.density(hit - right * 0.05) < 0.0);

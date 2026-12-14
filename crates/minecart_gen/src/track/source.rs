@@ -3,7 +3,9 @@
 
 use glam::DVec3;
 
-use super::graph::{Hazard, HazardKind, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track};
+use super::graph::{
+    Hazard, HazardKind, Node, NodeId, NodeKind, Segment, SegmentId, SegmentInfo, Track,
+};
 use super::piece::Piece;
 use super::turtle::{Turtle, TurtleState};
 

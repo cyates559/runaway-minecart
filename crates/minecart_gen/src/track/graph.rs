@@ -306,8 +306,12 @@ impl Hazard {
             HazardKind::OneSidedGap { side: Side::Right } => "gap right",
             HazardKind::FullGap => "full gap",
             HazardKind::DeadEnd => "dead end",
-            HazardKind::SideObstacle { side: Side::Left, .. } => "beam left",
-            HazardKind::SideObstacle { side: Side::Right, .. } => "beam right",
+            HazardKind::SideObstacle {
+                side: Side::Left, ..
+            } => "beam left",
+            HazardKind::SideObstacle {
+                side: Side::Right, ..
+            } => "beam right",
             HazardKind::Block {
                 kind: BlockKind::BufferStop,
             } => "buffer stop",
@@ -327,7 +331,13 @@ impl Hazard {
                 y_lo,
                 y_hi,
                 ..
-            } => Some(super::section::obstacle_rect(side.x_sign(), inner, outer, y_lo, y_hi)),
+            } => Some(super::section::obstacle_rect(
+                side.x_sign(),
+                inner,
+                outer,
+                y_lo,
+                y_hi,
+            )),
             _ => None,
         }
     }
@@ -424,7 +434,11 @@ impl Segment {
             mix(hz.s0);
             mix(hz.s1);
             if let HazardKind::SideObstacle {
-                inner, y_lo, y_hi, phi, ..
+                inner,
+                y_lo,
+                y_hi,
+                phi,
+                ..
             } = hz.kind
             {
                 mix(inner);
@@ -447,7 +461,9 @@ impl Segment {
                 HazardKind::OneSidedGap { side: Side::Left } => rails.left = false,
                 HazardKind::OneSidedGap { side: Side::Right } => rails.right = false,
                 HazardKind::FullGap => rails = RailsAt::NONE,
-                HazardKind::DeadEnd | HazardKind::SideObstacle { .. } | HazardKind::Block { .. } => {}
+                HazardKind::DeadEnd
+                | HazardKind::SideObstacle { .. }
+                | HazardKind::Block { .. } => {}
             }
         }
         rails
@@ -655,7 +671,9 @@ impl Track {
     pub fn s_end(&self) -> Option<f64> {
         self.live_segments()
             .map(Segment::s_end)
-            .fold(None, |acc: Option<f64>, e| Some(acc.map_or(e, |a| a.max(e))))
+            .fold(None, |acc: Option<f64>, e| {
+                Some(acc.map_or(e, |a| a.max(e)))
+            })
     }
 
     /// Add a segment. Its start must coincide with its parent's end (branches start at the frog).
@@ -821,10 +839,7 @@ impl Track {
         {
             return Ahead::Fork(sw);
         }
-        match self
-            .live_segments()
-            .find(|seg| seg.parent == Some(cur.id))
-        {
+        match self.live_segments().find(|seg| seg.parent == Some(cur.id)) {
             Some(seg) => Ahead::Segment(seg),
             None => Ahead::End,
         }
@@ -1085,7 +1100,11 @@ mod tests {
         assert_eq!(turnout.choose(0.3, 0.25), (Route::Right, true));
         let three = Switch {
             kind: SwitchKind::ThreeWay,
-            branches: [Some(SegmentId(10)), Some(SegmentId(30)), Some(SegmentId(20))],
+            branches: [
+                Some(SegmentId(10)),
+                Some(SegmentId(30)),
+                Some(SegmentId(20)),
+            ],
             default_route: Route::Straight,
             ..sw
         };
@@ -1117,7 +1136,10 @@ mod tests {
         // The chosen side is now the unique path.
         assert_eq!(track.segment_at(60.0).unwrap().id, SegmentId(20));
         assert_eq!(track.segment_at(120.0).unwrap().id, SegmentId(21));
-        assert!(track.eval(60.0).unwrap().pos.x > 0.0, "right branch bends to +X");
+        assert!(
+            track.eval(60.0).unwrap().pos.x > 0.0,
+            "right branch bends to +X"
+        );
         assert!((track.s_end().unwrap() - (50.0 + fork_len + 100.0)).abs() < 1e-6);
         // Stubs are dropped behind like everything else.
         let removed = track.drop_before(130.0);

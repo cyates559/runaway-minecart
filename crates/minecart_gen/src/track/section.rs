@@ -150,7 +150,12 @@ pub fn obstacle_inner(
     let pivot_x = -side_sign * b;
     let steps = (slack / 2.5_f64.to_radians()).ceil().max(1.0) as usize;
     let dodged: Vec<[Vec<(f64, f64)>; 2]> = (0..=steps)
-        .map(|k| cart_polygons(-side_sign * (phi_dodge + slack * k as f64 / steps as f64), pivot_x))
+        .map(|k| {
+            cart_polygons(
+                -side_sign * (phi_dodge + slack * k as f64 / steps as f64),
+                pivot_x,
+            )
+        })
         .collect();
     let outer = SECTION_HALF_WIDTH + 3.0;
     let mut inner = 0.0;
@@ -180,13 +185,53 @@ mod tests {
     #[test]
     fn sat_overlap_and_separation() {
         let sq = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-        assert!(polygon_hits_rect(&sq, &Rect { x0: 0.5, x1: 2.0, y0: 0.5, y1: 2.0 }));
-        assert!(!polygon_hits_rect(&sq, &Rect { x0: 1.1, x1: 2.0, y0: 0.0, y1: 1.0 }));
-        assert!(!polygon_hits_rect(&sq, &Rect { x0: 0.0, x1: 1.0, y0: 1.1, y1: 2.0 }));
+        assert!(polygon_hits_rect(
+            &sq,
+            &Rect {
+                x0: 0.5,
+                x1: 2.0,
+                y0: 0.5,
+                y1: 2.0
+            }
+        ));
+        assert!(!polygon_hits_rect(
+            &sq,
+            &Rect {
+                x0: 1.1,
+                x1: 2.0,
+                y0: 0.0,
+                y1: 1.0
+            }
+        ));
+        assert!(!polygon_hits_rect(
+            &sq,
+            &Rect {
+                x0: 0.0,
+                x1: 1.0,
+                y0: 1.1,
+                y1: 2.0
+            }
+        ));
         // A diamond misses a rectangle that its bounding box would hit.
         let diamond = vec![(1.0, 0.0), (2.0, 1.0), (1.0, 2.0), (0.0, 1.0)];
-        assert!(!polygon_hits_rect(&diamond, &Rect { x0: 1.7, x1: 2.5, y0: 1.7, y1: 2.5 }));
-        assert!(polygon_hits_rect(&diamond, &Rect { x0: 1.4, x1: 2.5, y0: 1.4, y1: 2.5 }));
+        assert!(!polygon_hits_rect(
+            &diamond,
+            &Rect {
+                x0: 1.7,
+                x1: 2.5,
+                y0: 1.7,
+                y1: 2.5
+            }
+        ));
+        assert!(polygon_hits_rect(
+            &diamond,
+            &Rect {
+                x0: 1.4,
+                x1: 2.5,
+                y0: 1.4,
+                y1: 2.5
+            }
+        ));
     }
 
     /// A positive roll lifts the left side: the left top corner rises, the right one dips.
@@ -216,9 +261,18 @@ mod tests {
         assert!(inner > 0.05 && inner < 0.30, "inner {inner}");
         let rect = obstacle_rect(1.0, inner, 3.0, 0.9, 1.1);
         assert!(cart_hits_rect(0.0, 0.0, &rect), "the resting cart hits it");
-        assert!(!cart_hits_rect(-phi, -b, &rect), "the dodging cart clears it");
-        assert!(cart_hits_rect(-10.0_f64.to_radians(), -b, &rect), "a shallow dodge still hits");
-        assert!(!cart_hits_rect(-40.0_f64.to_radians(), -b, &rect), "a deeper dodge clears too");
+        assert!(
+            !cart_hits_rect(-phi, -b, &rect),
+            "the dodging cart clears it"
+        );
+        assert!(
+            cart_hits_rect(-10.0_f64.to_radians(), -b, &rect),
+            "a shallow dodge still hits"
+        );
+        assert!(
+            !cart_hits_rect(-40.0_f64.to_radians(), -b, &rect),
+            "a deeper dodge clears too"
+        );
         // Lifting the wrong wheels (pivot on the right rail) tilts the cart into the beam.
         assert!(cart_hits_rect(phi, b, &rect));
         // Mirror.
@@ -229,7 +283,8 @@ mod tests {
         assert!(cart_hits_rect(0.0, 0.0, &rect_l));
         // A low rock on the rail side is cleared because the lifted wheels fly over it; it
         // has to start further out than a high beam, since the wheels rise before they move in.
-        let inner_low = obstacle_inner(1.0, b, phi, slack, 0.08, 0.30, 0.1, 0.15).expect("placeable");
+        let inner_low =
+            obstacle_inner(1.0, b, phi, slack, 0.08, 0.30, 0.1, 0.15).expect("placeable");
         assert!(inner_low > inner, "low {inner_low} vs high {inner}");
         let low = obstacle_rect(1.0, inner_low, 3.0, 0.08, 0.30);
         assert!(cart_hits_rect(0.0, 0.0, &low));
@@ -239,7 +294,10 @@ mod tests {
         // steepens); a band at wheel-top height is too thin to place at all.
         let narrow = obstacle_inner(1.0, b, phi, 0.0, 0.85, 1.05, 0.1, 0.0).expect("placeable");
         let ranged = obstacle_inner(1.0, b, phi, slack, 0.85, 1.05, 0.1, 0.0).expect("placeable");
-        assert!(ranged >= narrow - 1e-9, "ranged {ranged} vs narrow {narrow}");
+        assert!(
+            ranged >= narrow - 1e-9,
+            "ranged {ranged} vs narrow {narrow}"
+        );
         // At the tub's waist the resting cart is too narrow to be hit by what the dodge leaves.
         assert!(obstacle_inner(1.0, b, phi, slack, 0.55, 0.75, 0.1, 0.15).is_none());
     }

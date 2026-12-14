@@ -91,7 +91,11 @@ mod tests {
         for i in 0..n {
             for j in 0..n {
                 for k in 0..n {
-                    let p = DVec3::new(i as f64 * 0.37 + 0.11, j as f64 * 0.29 - 3.3, k as f64 * 0.41 + 100.0);
+                    let p = DVec3::new(
+                        i as f64 * 0.37 + 0.11,
+                        j as f64 * 0.29 - 3.3,
+                        k as f64 * 0.41 + 100.0,
+                    );
                     let v = gradient_noise(7, p);
                     assert_eq!(v, gradient_noise(7, p));
                     lo = lo.min(v);
@@ -102,7 +106,11 @@ mod tests {
         }
         assert!(lo >= -1.0 && hi <= 1.0, "{lo} .. {hi}");
         assert!(hi > 0.4 && lo < -0.4, "{lo} .. {hi}: too flat");
-        assert!((sum / (n * n * n) as f64).abs() < 0.05, "mean {}", sum / (n * n * n) as f64);
+        assert!(
+            (sum / (n * n * n) as f64).abs() < 0.05,
+            "mean {}",
+            sum / (n * n * n) as f64
+        );
         // Zero at every lattice point (the gradient dotted with a zero offset).
         assert_eq!(gradient_noise(7, DVec3::new(3.0, -2.0, 11.0)), 0.0);
         let f = fbm(3, DVec3::new(1.2, 3.4, 5.6), 6.0, 3, 0.5);

@@ -563,7 +563,10 @@ mod tests {
         };
         let p = piece.profiles();
         assert!((p.pitch_rate.integral(15.0) - a).abs() < 1e-12, "lip");
-        assert!(p.pitch_rate.integral(23.0).abs() < 1e-12, "back to the base pitch");
+        assert!(
+            p.pitch_rate.integral(23.0).abs() < 1e-12,
+            "back to the base pitch"
+        );
         assert!(p.pitch_rate.total().abs() < 1e-12);
         assert_eq!(p.pitch_rate.value(40.0), 0.0, "runout is straight");
         assert_eq!(piece.gap_span(), Some((15.0, 23.0)));

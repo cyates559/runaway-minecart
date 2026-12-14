@@ -105,7 +105,12 @@ fn main() {
             .map(|(a, b)| format!(" flight {:.0}→{:.0} m", a, b))
             .unwrap_or_default();
         let branch = match (seg.stub, seg.branch) {
-            (true, Some(b)) => format!("STUB {} {}{}", b.route.name(), b.kind.name(), if b.default { " *" } else { "" }),
+            (true, Some(b)) => format!(
+                "STUB {} {}{}",
+                b.route.name(),
+                b.kind.name(),
+                if b.default { " *" } else { "" }
+            ),
             (true, None) => "STUB".to_string(),
             (false, Some(b)) => format!(
                 "{} {} ρ{:.1}{}",

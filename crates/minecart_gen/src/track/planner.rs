@@ -37,8 +37,8 @@ use glam::DVec3;
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
-    Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Route, Segment,
-    SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
+    Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Route,
+    Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
@@ -502,7 +502,9 @@ type Lineage = Arc<Vec<(SegmentId, f64)>>;
 pub enum PathRelation {
     SamePath,
     /// Different branches of the switch whose frog is at this arc length.
-    Diverged { frog_s: f64 },
+    Diverged {
+        frog_s: f64,
+    },
 }
 
 fn relation(a: &[(SegmentId, f64)], b: &[(SegmentId, f64)]) -> PathRelation {
@@ -893,7 +895,10 @@ impl Planner {
         let (piece, mut ev) = chosen.unwrap_or_else(|| {
             self.stats.tail_forced += 1;
             let piece = Piece::Straight { len };
-            (piece, self.evaluate_unchecked(&self.leaves[idx], &piece, &ctx))
+            (
+                piece,
+                self.evaluate_unchecked(&self.leaves[idx], &piece, &ctx),
+            )
         });
         if let Some(hz) = self.leaves[idx].trap_hazard() {
             ev.hazards.push(hz);
@@ -959,7 +964,12 @@ impl Planner {
         self.plan_to_with(track, s_goal, |sw, track| {
             Self::safe_lean_from(
                 sw,
-                |id| track.segment_by_id(id).and_then(|seg| seg.branch).map(|b| b.kind),
+                |id| {
+                    track
+                        .segment_by_id(id)
+                        .and_then(|seg| seg.branch)
+                        .map(|b| b.kind)
+                },
                 dz,
             )
         })
@@ -971,7 +981,12 @@ impl Planner {
     pub fn safe_lean(&self, track: &Track, sw: &Switch) -> f64 {
         Self::safe_lean_from(
             sw,
-            |id| track.segment_by_id(id).and_then(|seg| seg.branch).map(|b| b.kind),
+            |id| {
+                track
+                    .segment_by_id(id)
+                    .and_then(|seg| seg.branch)
+                    .map(|b| b.kind)
+            },
             self.params.switch_deadzone,
         )
     }
@@ -1029,11 +1044,7 @@ impl Planner {
             if cur_end >= s_goal {
                 break;
             }
-            if let Some(sw) = track
-                .next_switch()
-                .filter(|sw| sw.trunk == cur_id)
-                .copied()
-            {
+            if let Some(sw) = track.next_switch().filter(|sw| sw.trunk == cur_id).copied() {
                 let l = lean(&sw, track);
                 let res = self.resolve(track, sw.id, l);
                 added.extend(res.added);
@@ -1287,8 +1298,14 @@ impl Planner {
                         },
                     }
                 };
-                if let Some(c) = self.hash.conflict_with(smp.frame.pos, self.params.clearance, exempt) {
-                    let reserved = self.leaves.iter().position(|l| Self::reserve_id(l) == c.seg);
+                if let Some(c) =
+                    self.hash
+                        .conflict_with(smp.frame.pos, self.params.clearance, exempt)
+                {
+                    let reserved = self
+                        .leaves
+                        .iter()
+                        .position(|l| Self::reserve_id(l) == c.seg);
                     eprintln!(
                         "  probe s = {:.1}: {:.1} m from {:?} at s = {:.1}; relation {:?}; reservation of leaf {:?}",
                         s_c,
@@ -1322,14 +1339,21 @@ impl Planner {
         let frog_in_sight = !p.frog_visible || {
             let frog_sample = self.leaves[idx].recent.back().copied();
             see_dist <= p.tell_max_dist
-                && frog_sample.is_some_and(|fs| self.start_visible(&self.leaves[idx], &fs, see_dist))
+                && frog_sample
+                    .is_some_and(|fs| self.start_visible(&self.leaves[idx], &fs, see_dist))
         };
         if !frog_in_sight {
             self.stats.frog_hidden += 1;
         }
         // The shape and the default route (straight when there is one, drawn for a wye).
         let mut srng = Rng::new(self.seed, trunk_id, PURPOSE_SHAPE);
-        let pick_side = |r: &mut Rng| if r.chance(0.5) { Side::Left } else { Side::Right };
+        let pick_side = |r: &mut Rng| {
+            if r.chance(0.5) {
+                Side::Left
+            } else {
+                Side::Right
+            }
+        };
         let three_way_ok = self.leaves[idx].open == 0;
         let shape = match srng.below(3) {
             0 => SwitchKind::Wye,
@@ -1391,7 +1415,9 @@ impl Planner {
             trap_taken |= kind == BranchKind::Trap;
             let rho = rho_for(&mut rng, kind);
             let len = rng.range(p.branch_len_min, p.branch_len_max);
-            let trap_len = trng.range(p.trap_len_min, p.trap_len_max).max(p.fork_len + 10.0);
+            let trap_len = trng
+                .range(p.trap_len_min, p.trap_len_max)
+                .max(p.fork_len + 10.0);
             kinds.push((kind, rho, len, trap_len));
         }
         let switch_node = NodeId(child_id(trunk_id, PURPOSE_NODE));
@@ -1409,22 +1435,23 @@ impl Planner {
             (SwitchKind::Turnout { diverging }, Route::Straight) => -diverging.sign(),
             (_, r) => r.sign(),
         };
-        let make_leaf = |id: SegmentId, route: Route, kind: BranchKind, rho: f64, len: f64, trap_len: f64| {
-            let mut lineage = (*base.lineage).clone();
-            lineage.push((id, frog_s));
-            Leaf {
-                lineage: Arc::new(lineage),
-                open: base.open + 1,
-                last_frog_s: frog_s,
-                side_sign: away_sign(route),
-                kind,
-                rho,
-                kind_until: frog_s + len,
-                trap_end: (kind == BranchKind::Trap).then_some(frog_s + trap_len),
-                chain: None,
-                ..base.clone()
-            }
-        };
+        let make_leaf =
+            |id: SegmentId, route: Route, kind: BranchKind, rho: f64, len: f64, trap_len: f64| {
+                let mut lineage = (*base.lineage).clone();
+                lineage.push((id, frog_s));
+                Leaf {
+                    lineage: Arc::new(lineage),
+                    open: base.open + 1,
+                    last_frog_s: frog_s,
+                    side_sign: away_sign(route),
+                    kind,
+                    rho,
+                    kind_until: frog_s + len,
+                    trap_end: (kind == BranchKind::Trap).then_some(frog_s + trap_len),
+                    chain: None,
+                    ..base.clone()
+                }
+            };
         let mut leaf_idx = Vec::with_capacity(routes.len());
         for (k, route) in routes.iter().enumerate() {
             let (kind, rho, len, trap_len) = kinds[k];
@@ -1442,11 +1469,19 @@ impl Planner {
             let route = routes[k];
             // A Trap's dead-end record sits on its fork piece too: the tell is the broken
             // track from the frog on, verified in sight `see_dist` before the frog.
-            if let Some(hz) = self.leaves[leaf_idx[k]].trap_hazard_from(frog_s - see_dist, t_react, ctx.band.hi) {
+            if let Some(hz) =
+                self.leaves[leaf_idx[k]].trap_hazard_from(frog_s - see_dist, t_react, ctx.band.hi)
+            {
                 ev.hazards.push(hz);
             }
             let mut siblings = [None; 2];
-            for (n, other) in ids.iter().enumerate().filter(|(n, _)| *n != k).map(|(_, id)| id).enumerate() {
+            for (n, other) in ids
+                .iter()
+                .enumerate()
+                .filter(|(n, _)| *n != k)
+                .map(|(_, id)| id)
+                .enumerate()
+            {
                 siblings[n] = Some(*other);
             }
             let branch = Branch {
@@ -1644,9 +1679,7 @@ impl Planner {
         if piece.is_airtime() {
             let s_end = samples.last().unwrap().s;
             let s_piece = samples[0].s;
-            let gap = piece
-                .gap_span()
-                .map(|(a, b)| (s_piece + a, s_piece + b));
+            let gap = piece.gap_span().map(|(a, b)| (s_piece + a, s_piece + b));
             let gap_idx = gap.map(|(a, _)| samples.partition_point(|smp| smp.s < a - 1e-9));
             for (t, scale) in [(0.0, 1.0), (0.5, 1.0), (1.0, 1.0), (1.0, 1.1)] {
                 let v_at = |i: usize| (bands[i].lo + (bands[i].hi - bands[i].lo) * t) * scale;
@@ -1804,10 +1837,17 @@ impl Planner {
         if let Some(req) = leaf.chain {
             if ctx.chain_ok {
                 let placed = match req.want {
-                    ChainWant::Gap => self.place_gap(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min)),
-                    ChainWant::Obstacle => {
-                        self.place_obstacle(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min))
+                    ChainWant::Gap => {
+                        self.place_gap(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min))
                     }
+                    ChainWant::Obstacle => self.place_obstacle(
+                        leaf,
+                        &mut rng,
+                        ev,
+                        ctx,
+                        Some(req.side),
+                        Some(req.s_min),
+                    ),
                 };
                 if placed {
                     self.stats.chains += 1;
@@ -1848,7 +1888,10 @@ impl Planner {
         if !rng.chance(p.chain_chance(ctx.d)) {
             return None;
         }
-        let i1 = ev.samples.partition_point(|smp| smp.s < hz.s1).min(ev.bands.len() - 1);
+        let i1 = ev
+            .samples
+            .partition_point(|smp| smp.s < hz.s1)
+            .min(ev.bands.len() - 1);
         let flip = p.chain_flip_time(ctx.d) * ev.bands[i1].hi;
         let want = match (first, rng.chance(0.5)) {
             // After a gap: a beam (the lean flips) or another gap on the other rail.
@@ -1863,8 +1906,12 @@ impl Planner {
             s_min: hz.s1 + flip,
         };
         let placed = match want {
-            ChainWant::Gap => self.place_gap(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min)),
-            ChainWant::Obstacle => self.place_obstacle(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min)),
+            ChainWant::Gap => {
+                self.place_gap(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min))
+            }
+            ChainWant::Obstacle => {
+                self.place_obstacle(leaf, &mut rng, ev, ctx, Some(req.side), Some(req.s_min))
+            }
         };
         if placed {
             self.stats.chains += 1;
@@ -1910,7 +1957,11 @@ impl Planner {
         if usable <= 0.0 {
             return false;
         }
-        let first_side = side.unwrap_or(if rng.chance(0.5) { Side::Left } else { Side::Right });
+        let first_side = side.unwrap_or(if rng.chance(0.5) {
+            Side::Left
+        } else {
+            Side::Right
+        });
         let sides: &[Side] = if side.is_some() {
             std::slice::from_ref(&first_side)
         } else {
@@ -1929,10 +1980,14 @@ impl Planner {
             let s1 = s0 + gap_len;
             let i0 = ev.samples.partition_point(|smp| smp.s < s0 - 1e-9);
             let i1 = ev.samples.partition_point(|smp| smp.s < s1 + 1e-9);
-            let i_tell = ev.samples.partition_point(|smp| smp.s < s0 - p.gap_tell_lead);
+            let i_tell = ev
+                .samples
+                .partition_point(|smp| smp.s < s0 - p.gap_tell_lead);
             let v_hi = ev.bands[i0.min(ev.bands.len() - 1)].hi;
             let see_from = s0 - t_react * v_hi;
-            if t_react * v_hi > p.tell_max_dist || !self.visible_from(leaf, &ev.samples, i_tell, see_from) {
+            if t_react * v_hi > p.tell_max_dist
+                || !self.visible_from(leaf, &ev.samples, i_tell, see_from)
+            {
                 if attempt == 2 {
                     self.stats.gap_rejects += 1;
                 }
@@ -1955,12 +2010,16 @@ impl Planner {
                 let holdable = (i0.saturating_sub(8)..(i1 + 8).min(ev.samples.len())).all(|i| {
                     let fr = &ev.samples[i].frame;
                     let b = ev.bands[i];
-                    [p.gap_phi - GAP_PHI_SLACK_DOWN, p.gap_phi, p.gap_phi + GAP_PHI_SLACK_UP]
-                        .iter()
-                        .all(|phi| {
-                            self.model.pose_holdable(fr, b.lo, lift_side, *phi)
-                                && self.model.pose_holdable(fr, b.hi, lift_side, *phi)
-                        })
+                    [
+                        p.gap_phi - GAP_PHI_SLACK_DOWN,
+                        p.gap_phi,
+                        p.gap_phi + GAP_PHI_SLACK_UP,
+                    ]
+                    .iter()
+                    .all(|phi| {
+                        self.model.pose_holdable(fr, b.lo, lift_side, *phi)
+                            && self.model.pose_holdable(fr, b.hi, lift_side, *phi)
+                    })
                 });
                 if holdable {
                     ev.hazards.push(Hazard {
@@ -2020,7 +2079,10 @@ impl Planner {
         s_min: Option<f64>,
     ) -> bool {
         let p = self.params;
-        let len = rng.range(p.obstacle_len_min, p.obstacle_len_max(ctx.d).max(p.obstacle_len_min));
+        let len = rng.range(
+            p.obstacle_len_min,
+            p.obstacle_len_max(ctx.d).max(p.obstacle_len_min),
+        );
         let Some((lo, hi)) = self.hazard_window(ev, 6.0, s_min) else {
             return false;
         };
@@ -2028,7 +2090,11 @@ impl Planner {
         if usable <= 0.0 {
             return false;
         }
-        let first_side = side.unwrap_or(if rng.chance(0.5) { Side::Left } else { Side::Right });
+        let first_side = side.unwrap_or(if rng.chance(0.5) {
+            Side::Left
+        } else {
+            Side::Right
+        });
         let sides: &[Side] = if side.is_some() {
             std::slice::from_ref(&first_side)
         } else {
@@ -2049,9 +2115,15 @@ impl Planner {
             // the dodge clears.
             let thickness = rng.range(p.obstacle_thickness_min, p.obstacle_thickness_max);
             let y_lo = if rng.chance(OBSTACLE_LOW_CHANCE) {
-                rng.range(p.obstacle_y_min, (OBSTACLE_LOW_TOP - thickness).max(p.obstacle_y_min))
+                rng.range(
+                    p.obstacle_y_min,
+                    (OBSTACLE_LOW_TOP - thickness).max(p.obstacle_y_min),
+                )
             } else {
-                rng.range(OBSTACLE_HIGH_BOTTOM, (p.obstacle_y_max - thickness).max(OBSTACLE_HIGH_BOTTOM))
+                rng.range(
+                    OBSTACLE_HIGH_BOTTOM,
+                    (p.obstacle_y_max - thickness).max(OBSTACLE_HIGH_BOTTOM),
+                )
             };
             let y_hi = y_lo + thickness;
             let i0 = ev.samples.partition_point(|smp| smp.s < s0 - 1e-9);
@@ -2231,7 +2303,14 @@ impl Planner {
         let eye = eye_frame.pos + level_up(eye_frame.tangent) * p.eye_up;
         let t = &samples[target];
         let target_pos = t.frame.pos + level_up(t.frame.tangent) * 1.0;
-        visible_through_tube(&path, eye, target_pos, p.tube_radius, p.tube_axis_height, 0.3)
+        visible_through_tube(
+            &path,
+            eye,
+            target_pos,
+            p.tube_radius,
+            p.tube_axis_height,
+            0.3,
+        )
     }
 
     /// Draw candidate `k` for the next segment. Weights and parameter ranges come from the
@@ -2261,7 +2340,13 @@ impl Planner {
         }
         let same = |name: &str| ctx.prev.is_some_and(|pp| pp.name() == name);
         // Turn direction: free, or away from the sibling branch just past a frog.
-        let turn = |rng: &mut Rng| if ctx.away != 0.0 { ctx.away } else { rng.sign() };
+        let turn = |rng: &mut Rng| {
+            if ctx.away != 0.0 {
+                ctx.away
+            } else {
+                rng.sign()
+            }
+        };
         // Straight, Arc, S-bend, Banked sweeper, Adverse bank, Drop, Climb, Helix, Crest,
         // Grade, Jump (full gap, R6).
         let jump_ok = ctx.hazard_ok && ctx.band.lo >= p.jump_v_min;
@@ -2508,10 +2593,7 @@ mod tests {
 
     /// Hashes of the path segments (no stubs), in order.
     fn hashes(track: &Track) -> Vec<u64> {
-        track
-            .live_segments()
-            .map(Segment::geometry_hash)
-            .collect()
+        track.live_segments().map(Segment::geometry_hash).collect()
     }
 
     #[test]
@@ -2596,15 +2678,20 @@ mod tests {
         let routes: Vec<(Route, SegmentId)> = sw.routes().collect();
         assert!(routes.len() >= 2);
         let left = track.segment_by_id(routes[0].1).unwrap().clone();
-        let right = track.segment_by_id(routes[routes.len() - 1].1).unwrap().clone();
+        let right = track
+            .segment_by_id(routes[routes.len() - 1].1)
+            .unwrap()
+            .clone();
         assert!(left.branch.unwrap().siblings().any(|id| id == right.id));
         assert_eq!(left.start_node.kind, NodeKind::Switch);
         assert_eq!(
             track.segment_by_id(sw.trunk).unwrap().end_node.kind,
             NodeKind::Switch
         );
-        assert!(!(left.branch.unwrap().kind == BranchKind::Trap
-            && right.branch.unwrap().kind == BranchKind::Trap));
+        assert!(
+            !(left.branch.unwrap().kind == BranchKind::Trap
+                && right.branch.unwrap().kind == BranchKind::Trap)
+        );
         // Both branches start tangent at the frog and separate, ≥ clearance apart by the end
         // of the fork pieces (where the clearance check between them resumes), still diverging.
         let f0 = left.samples[0].frame;
@@ -2616,7 +2703,11 @@ mod tests {
                 .distance(right.eval(sw.frog_s + ds).pos)
         };
         assert!(apart(30.0) > 2.5 && apart(30.0) < 8.0, "{}", apart(30.0));
-        assert!(apart(p.switch_sep_len) >= p.clearance, "{}", apart(p.switch_sep_len));
+        assert!(
+            apart(p.switch_sep_len) >= p.clearance,
+            "{}",
+            apart(p.switch_sep_len)
+        );
         assert!(apart(p.switch_sep_len) > apart(40.0), "still diverging");
         // Exactly one route is the default; a straight route is always the default.
         let defaults = routes
@@ -2649,7 +2740,10 @@ mod tests {
                     .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
                     .unwrap();
                 assert!(last.ends_dead());
-                assert!(far >= sw.frog_s + p.trap_len_min - 1e-6 && far <= sw.frog_s + p.trap_len_max + 1e-6);
+                assert!(
+                    far >= sw.frog_s + p.trap_len_min - 1e-6
+                        && far <= sw.frog_s + p.trap_len_max + 1e-6
+                );
             } else {
                 assert!(far >= goal - 1e-6, "branch planned to {far} < {goal}");
             }
@@ -2676,7 +2770,10 @@ mod tests {
         assert_eq!(res.cut.chosen, sw.branch(want));
         assert_eq!(res.cut.unchosen.len(), routes.len() - 1);
         assert!(track.next_switch().is_none_or(|n| n.frog_s > sw.frog_s));
-        assert!(planner.clearance_samples() < samples_before, "discarded samples left the hash");
+        assert!(
+            planner.clearance_samples() < samples_before,
+            "discarded samples left the hash"
+        );
         // The stubs: every unchosen branch ends stub_len past the frog in a DeadEnd.
         let stub_root = res.cut.unchosen[0];
         let stub: Vec<&Segment> = track
@@ -2686,7 +2783,10 @@ mod tests {
             .collect();
         assert!(!stub.is_empty() && stub.iter().all(|s| s.stub));
         let stub_end = stub.iter().map(|s| s.s_end()).fold(0.0, f64::max);
-        assert!((stub_end - (sw.frog_s + p.stub_len)).abs() < 0.3, "{stub_end}");
+        assert!(
+            (stub_end - (sw.frog_s + p.stub_len)).abs() < 0.3,
+            "{stub_end}"
+        );
         let last = stub
             .iter()
             .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
@@ -2791,7 +2891,10 @@ mod tests {
         assert_eq!(taken_a, taken_b);
         assert_eq!(a, b);
         let (c, taken_c, _) = run(&[Side::Right, Side::Right, Side::Left, Side::Right]);
-        assert_ne!(taken_a, taken_c, "a different lean takes a different route somewhere");
+        assert_ne!(
+            taken_a, taken_c,
+            "a different lean takes a different route somewhere"
+        );
         assert_ne!(a, c);
         // Everything up to and including the first frog is shared.
         let shared: Vec<_> = a.iter().filter(|x| c.contains(x)).collect();
@@ -2819,7 +2922,8 @@ mod tests {
         let mut total_switches = 0;
         let mut kinds = std::collections::BTreeMap::new();
         let mut branch_kinds = std::collections::BTreeMap::new();
-        let (mut total_gaps, mut total_jumps, mut total_dead_ends, mut early_hazards) = (0, 0, 0, 0);
+        let (mut total_gaps, mut total_jumps, mut total_dead_ends, mut early_hazards) =
+            (0, 0, 0, 0);
         let (mut total_obstacles, mut total_blocks, mut total_chains) = (0, 0, 0);
         for seed in 1..=seeds {
             let (planner, track) = plan(seed, 4000.0);
@@ -2828,7 +2932,10 @@ mod tests {
                 "seed {seed}: forced pieces {:?}",
                 planner.stats
             );
-            assert_eq!(planner.stats.tail_forced, 0, "seed {seed}: forced dead-end tail");
+            assert_eq!(
+                planner.stats.tail_forced, 0,
+                "seed {seed}: forced dead-end tail"
+            );
             early_hazards += track
                 .live_segments()
                 .flat_map(|seg| seg.hazards.iter())
@@ -2968,7 +3075,8 @@ mod tests {
                         let s = seg.s_start() + params.switch_sep_len;
                         if s <= seg.s_end() && s <= sib.s_end() {
                             assert!(
-                                seg.eval(s).pos.distance(sib.eval(s).pos) >= params.clearance - 1e-6
+                                seg.eval(s).pos.distance(sib.eval(s).pos)
+                                    >= params.clearance - 1e-6
                             );
                         }
                         defaults += usize::from(sb.default);
@@ -2993,7 +3101,9 @@ mod tests {
                     match hz.kind {
                         HazardKind::DeadEnd | HazardKind::Block { .. } => {}
                         HazardKind::SideObstacle { .. } => assert!(
-                            (hz.t_react - params.t_react(seg.info.d) - params.obstacle_extra_react).abs() < 1e-9
+                            (hz.t_react - params.t_react(seg.info.d) - params.obstacle_extra_react)
+                                .abs()
+                                < 1e-9
                         ),
                         _ => assert!((hz.t_react - params.t_react(seg.info.d)).abs() < 1e-9),
                     }
@@ -3001,7 +3111,10 @@ mod tests {
                         HazardKind::OneSidedGap { side } => {
                             total_gaps += 1;
                             let len = hz.s1 - hz.s0;
-                            assert!(len >= params.gap_len_min - 1e-6 && len <= params.gap_len_max(seg.info.d) + 1e-6);
+                            assert!(
+                                len >= params.gap_len_min - 1e-6
+                                    && len <= params.gap_len_max(seg.info.d) + 1e-6
+                            );
                             assert!(hz.s0 > seg.s_start() && hz.s1 < seg.s_end());
                             assert!(seg.rails_at(hz.s0 + 0.1) != crate::track::RailsAt::BOTH);
                             for v_sel in 0..2 {
@@ -3016,7 +3129,12 @@ mod tests {
                                     lo_t = lo_t.min(t);
                                     hi_t = hi_t.max(t);
                                 }
-                                assert!(hi_t - lo_t <= GAP_TILT_SWING + 1e-9, "seed {seed}: tilt swings {:.1}° across the gap at {:.0}", (hi_t - lo_t).to_degrees(), hz.s0);
+                                assert!(
+                                    hi_t - lo_t <= GAP_TILT_SWING + 1e-9,
+                                    "seed {seed}: tilt swings {:.1}° across the gap at {:.0}",
+                                    (hi_t - lo_t).to_degrees(),
+                                    hz.s0
+                                );
                             }
                             for (i, smp) in seg.samples.iter().enumerate() {
                                 if smp.s < hz.s0 - 1.0 || smp.s > hz.s1 + 1.0 {
@@ -3024,9 +3142,22 @@ mod tests {
                                 }
                                 for v in [bands[i].lo, bands[i].hi] {
                                     assert!(
-                                        model.pose_holdable(&smp.frame, v, -side.sign(), params.gap_phi + GAP_PHI_SLACK_UP)
-                                            && model.pose_holdable(&smp.frame, v, -side.sign(), params.gap_phi - GAP_PHI_SLACK_DOWN)
-                                            && model.pose_holdable(&smp.frame, v, -side.sign(), params.gap_phi),
+                                        model.pose_holdable(
+                                            &smp.frame,
+                                            v,
+                                            -side.sign(),
+                                            params.gap_phi + GAP_PHI_SLACK_UP
+                                        ) && model.pose_holdable(
+                                            &smp.frame,
+                                            v,
+                                            -side.sign(),
+                                            params.gap_phi - GAP_PHI_SLACK_DOWN
+                                        ) && model.pose_holdable(
+                                            &smp.frame,
+                                            v,
+                                            -side.sign(),
+                                            params.gap_phi
+                                        ),
                                         "seed {seed}: gap {} at {:.0} m not holdable at {v:.1} m/s",
                                         side.name(),
                                         hz.s0
@@ -3039,8 +3170,13 @@ mod tests {
                             assert!(matches!(seg.piece, Piece::Jump { .. }));
                             assert_eq!(seg.rails_at(hz.s0 + 0.1), crate::track::RailsAt::NONE);
                             let j = seg.samples.partition_point(|smp| smp.s < hz.s0 - 1e-9);
-                            let out = crate::track::simulate_flight(model.gravity, &seg.samples, j, bands[j].lo)
-                                .expect("v_lo flight lands in the piece");
+                            let out = crate::track::simulate_flight(
+                                model.gravity,
+                                &seg.samples,
+                                j,
+                                bands[j].lo,
+                            )
+                            .expect("v_lo flight lands in the piece");
                             assert!(
                                 out.s_land - hz.s0 >= params.jump_margin * (hz.s1 - hz.s0) - 1e-6,
                                 "seed {seed}: jump at {:.0} m lands {:.1} m past the lip for a {:.1} m gap",
@@ -3049,29 +3185,48 @@ mod tests {
                                 hz.s1 - hz.s0
                             );
                             assert!(out.max_height > 0.0);
-                            let fast = crate::track::simulate_flight(model.gravity, &seg.samples, j, 1.1 * bands[j].hi)
-                                .expect("fast flight lands in the piece");
+                            let fast = crate::track::simulate_flight(
+                                model.gravity,
+                                &seg.samples,
+                                j,
+                                1.1 * bands[j].hi,
+                            )
+                            .expect("fast flight lands in the piece");
                             assert!(fast.s_land <= seg.s_end() - params.landing_margin + 1e-6);
                         }
                         HazardKind::DeadEnd => {
                             assert_eq!(seg.info.kind, BranchKind::Trap);
                             let len = hz.s1 - hz.s0;
-                            assert!(len >= params.trap_len_min - 1e-6 && len <= params.trap_len_max + 1e-6, "{len}");
+                            assert!(
+                                len >= params.trap_len_min - 1e-6
+                                    && len <= params.trap_len_max + 1e-6,
+                                "{len}"
+                            );
                             assert!(len > params.fork_len);
                         }
-                        HazardKind::SideObstacle { side, inner, y_lo, y_hi, phi } => {
+                        HazardKind::SideObstacle {
+                            side,
+                            inner,
+                            y_lo,
+                            y_hi,
+                            phi,
+                        } => {
                             // R7: the resting cart hits the beam, the cart rolled `phi` (and
                             // `OBSTACLE_PHI_SLACK` steeper) about the far rail clears it by the
                             // margin, both poses are holdable at both ends of the band along it,
                             // it is deep enough, and it sits inside its piece with settle room.
                             total_obstacles += 1;
                             let len = hz.s1 - hz.s0;
-                            assert!(len >= params.obstacle_len_min - 1e-6 && len <= params.obstacle_len_max(seg.info.d) + 1e-6);
+                            assert!(
+                                len >= params.obstacle_len_min - 1e-6
+                                    && len <= params.obstacle_len_max(seg.info.d) + 1e-6
+                            );
                             // The tilt is steady from the approach (the player is getting up
                             // onto two wheels) to past the obstacle, within this piece.
                             for v_sel in 0..2 {
                                 let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
-                                let from = (hz.s0 - params.obstacle_approach * hz.v_hi).min(hz.s0 - 8.0);
+                                let from =
+                                    (hz.s0 - params.obstacle_approach * hz.v_hi).min(hz.s0 - 8.0);
                                 for (i, smp) in seg.samples.iter().enumerate() {
                                     if smp.s < from || smp.s > hz.s1 + 4.0 {
                                         continue;
@@ -3085,19 +3240,57 @@ mod tests {
                                 assert!(hi_t - lo_t <= GAP_TILT_SWING + 1e-9, "seed {seed}: tilt swings {:.1}° across the obstacle approach at {:.0}", (hi_t - lo_t).to_degrees(), hz.s0);
                             }
                             assert!(hz.s0 > seg.s_start() && hz.s1 < seg.s_end());
-                            assert!(phi >= params.phi_dodge_min - 1e-9 && phi <= params.phi_dodge + 1e-9);
-                            assert!(y_lo >= params.obstacle_y_min - 1e-9 && y_hi <= params.obstacle_y_max + 1e-9);
-                            assert!(crate::track::SECTION_HALF_WIDTH - inner >= params.obstacle_min_depth - 1e-9, "seed {seed}: shallow beam at {:.0}", hz.s0);
+                            assert!(
+                                phi >= params.phi_dodge_min - 1e-9
+                                    && phi <= params.phi_dodge + 1e-9
+                            );
+                            assert!(
+                                y_lo >= params.obstacle_y_min - 1e-9
+                                    && y_hi <= params.obstacle_y_max + 1e-9
+                            );
+                            assert!(
+                                crate::track::SECTION_HALF_WIDTH - inner
+                                    >= params.obstacle_min_depth - 1e-9,
+                                "seed {seed}: shallow beam at {:.0}",
+                                hz.s0
+                            );
                             let rect = hz.obstacle_rect(3.5).unwrap();
-                            let clear = hz.obstacle_rect(3.5).map(|r| crate::track::Rect {
-                                x0: if side.x_sign() > 0.0 { r.x0 - params.obstacle_margin + 1e-6 } else { r.x0 },
-                                x1: if side.x_sign() > 0.0 { r.x1 } else { r.x1 + params.obstacle_margin - 1e-6 },
-                                ..r
-                            }).unwrap();
+                            let clear = hz
+                                .obstacle_rect(3.5)
+                                .map(|r| crate::track::Rect {
+                                    x0: if side.x_sign() > 0.0 {
+                                        r.x0 - params.obstacle_margin + 1e-6
+                                    } else {
+                                        r.x0
+                                    },
+                                    x1: if side.x_sign() > 0.0 {
+                                        r.x1
+                                    } else {
+                                        r.x1 + params.obstacle_margin - 1e-6
+                                    },
+                                    ..r
+                                })
+                                .unwrap();
                             let pivot_x = -side.x_sign() * model.b;
-                            assert!(crate::track::cart_hits_rect(0.0, 0.0, &rect), "seed {seed}: the resting cart misses the beam at {:.0}", hz.s0);
-                            assert!(!crate::track::cart_hits_rect(-side.x_sign() * phi, pivot_x, &clear), "seed {seed}: the dodge hits the beam at {:.0}", hz.s0);
-                            assert!(!crate::track::cart_hits_rect(-side.x_sign() * (phi + OBSTACLE_PHI_SLACK), pivot_x, &clear));
+                            assert!(
+                                crate::track::cart_hits_rect(0.0, 0.0, &rect),
+                                "seed {seed}: the resting cart misses the beam at {:.0}",
+                                hz.s0
+                            );
+                            assert!(
+                                !crate::track::cart_hits_rect(
+                                    -side.x_sign() * phi,
+                                    pivot_x,
+                                    &clear
+                                ),
+                                "seed {seed}: the dodge hits the beam at {:.0}",
+                                hz.s0
+                            );
+                            assert!(!crate::track::cart_hits_rect(
+                                -side.x_sign() * (phi + OBSTACLE_PHI_SLACK),
+                                pivot_x,
+                                &clear
+                            ));
                             for (i, smp) in seg.samples.iter().enumerate() {
                                 if smp.s < hz.s0 - 1.0 || smp.s > hz.s1 + 1.0 {
                                     continue;
@@ -3117,9 +3310,16 @@ mod tests {
                             // R7: a Trap tail's buffer stop or rockfall, just before its collapsed end.
                             total_blocks += 1;
                             assert_eq!(seg.info.kind, BranchKind::Trap);
-                            assert!(seg.ends_dead(), "seed {seed}: a block off a dead end at {:.0}", hz.s0);
+                            assert!(
+                                seg.ends_dead(),
+                                "seed {seed}: a block off a dead end at {:.0}",
+                                hz.s0
+                            );
                             assert_eq!(hz.s0, hz.s1);
-                            assert!(seg.s_end() - hz.s0 <= ROCKFALL_BACK + crate::track::CART_LENGTH + 1e-6);
+                            assert!(
+                                seg.s_end() - hz.s0
+                                    <= ROCKFALL_BACK + crate::track::CART_LENGTH + 1e-6
+                            );
                             assert!(hz.s0 > seg.s_start());
                         }
                     }
@@ -3127,17 +3327,38 @@ mod tests {
                 if seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
                     // A Trap's collapsed end (ridden, or cut to a stub with the rest of the branch).
                     total_dead_ends += 1;
-                    assert_eq!(seg.info.kind, BranchKind::Trap, "seed {seed}: a dead end off a Trap at {:.0}", seg.s_end());
-                    assert!(seg.hazards.iter().all(|h| matches!(h.kind, HazardKind::DeadEnd | HazardKind::Block { .. })), "no gaps on a Trap tail");
-                    assert!(!segs.iter().any(|o| o.parent == Some(seg.id)), "nothing continues from a dead end");
+                    assert_eq!(
+                        seg.info.kind,
+                        BranchKind::Trap,
+                        "seed {seed}: a dead end off a Trap at {:.0}",
+                        seg.s_end()
+                    );
+                    assert!(
+                        seg.hazards.iter().all(|h| matches!(
+                            h.kind,
+                            HazardKind::DeadEnd | HazardKind::Block { .. }
+                        )),
+                        "no gaps on a Trap tail"
+                    );
+                    assert!(
+                        !segs.iter().any(|o| o.parent == Some(seg.id)),
+                        "nothing continues from a dead end"
+                    );
                 } else if seg.ends_dead() && !seg.stub {
-                    panic!("seed {seed}: a live dead end that is not a Trap's at {:.0}", seg.s_end());
+                    panic!(
+                        "seed {seed}: a live dead end that is not a Trap's at {:.0}",
+                        seg.s_end()
+                    );
                 }
                 if let Some(b) = seg.branch {
                     if b.kind == BranchKind::Trap {
                         // Every live Trap branch ends dead within trap_len.
                         let desc = track.descendants_of(seg.id);
-                        let last = desc.iter().map(|id| track.segment_by_id(*id).unwrap()).max_by(|a, b| a.s_end().total_cmp(&b.s_end())).unwrap();
+                        let last = desc
+                            .iter()
+                            .map(|id| track.segment_by_id(*id).unwrap())
+                            .max_by(|a, b| a.s_end().total_cmp(&b.s_end()))
+                            .unwrap();
                         // (A Trap forked at the very end of the plan has no tail yet.)
                         assert!(
                             last.ends_dead() || last.s_end() >= 4000.0,
@@ -3162,14 +3383,27 @@ mod tests {
             }
             // Hazard spacing along each path (start to start, walking the parent chain).
             for seg in segs.iter().filter(|s| !s.stub) {
-                for hz in seg.hazards.iter().filter(|h| !matches!(h.kind, HazardKind::DeadEnd | HazardKind::Block { .. })) {
-                    assert!(hz.s0 >= params.first_hazard_s, "seed {seed}: early hazard at {:.0}", hz.s0);
+                for hz in seg
+                    .hazards
+                    .iter()
+                    .filter(|h| !matches!(h.kind, HazardKind::DeadEnd | HazardKind::Block { .. }))
+                {
+                    assert!(
+                        hz.s0 >= params.first_hazard_s,
+                        "seed {seed}: early hazard at {:.0}",
+                        hz.s0
+                    );
                     let spacing = params.hazard_spacing(seg.info.d);
-                    let latest = |a: Option<Hazard>, x: Hazard| Some(a.map_or(x, |a| if x.s0 > a.s0 { x } else { a }));
+                    let latest = |a: Option<Hazard>, x: Hazard| {
+                        Some(a.map_or(x, |a| if x.s0 > a.s0 { x } else { a }))
+                    };
                     let mut prev: Option<Hazard> = seg
                         .hazards
                         .iter()
-                        .filter(|o| !matches!(o.kind, HazardKind::DeadEnd | HazardKind::Block { .. }) && o.s0 < hz.s0)
+                        .filter(|o| {
+                            !matches!(o.kind, HazardKind::DeadEnd | HazardKind::Block { .. })
+                                && o.s0 < hz.s0
+                        })
                         .copied()
                         .fold(None, latest);
                     let mut up = seg.parent.and_then(|p| track.segment_by_id(p));
@@ -3178,7 +3412,9 @@ mod tests {
                         prev = anc
                             .hazards
                             .iter()
-                            .filter(|o| !matches!(o.kind, HazardKind::DeadEnd | HazardKind::Block { .. }))
+                            .filter(|o| {
+                                !matches!(o.kind, HazardKind::DeadEnd | HazardKind::Block { .. })
+                            })
                             .copied()
                             .fold(None, latest);
                         up = anc.parent.and_then(|p| track.segment_by_id(p));
@@ -3190,8 +3426,13 @@ mod tests {
                         if seg.s_start() - prev.s0 < spacing - 1e-6 {
                             total_chains += 1;
                             let (side_a, side_b) = (prev.side(), hz.side());
-                            assert!(side_a.is_some() && side_b.is_some() && side_a != side_b, "seed {seed}: a chain at {:.0} m not on opposite sides", hz.s0);
-                            let flip = params.chain_flip_time(seg.info.d) * prev.v_hi.min(hz.v_hi) * 0.9;
+                            assert!(
+                                side_a.is_some() && side_b.is_some() && side_a != side_b,
+                                "seed {seed}: a chain at {:.0} m not on opposite sides",
+                                hz.s0
+                            );
+                            let flip =
+                                params.chain_flip_time(seg.info.d) * prev.v_hi.min(hz.v_hi) * 0.9;
                             assert!(hz.s0 - prev.s1 >= flip - 1e-6, "seed {seed}: chained hazards at {:.0} and {:.0} m only {:.1} m apart (flip {flip:.1} m)", prev.s0, hz.s0, hz.s0 - prev.s1);
                         }
                     }
@@ -3200,7 +3441,10 @@ mod tests {
             // Switch spacing along each path (walk the parent chain to the previous frog) and
             // the branch cap.
             for seg in segs.iter().filter(|s| s.end_node.kind == NodeKind::Switch) {
-                assert!(seg.s_end() >= params.first_switch_s, "seed {seed}: early switch");
+                assert!(
+                    seg.s_end() >= params.first_switch_s,
+                    "seed {seed}: early switch"
+                );
                 let mut up = seg.parent.and_then(|p| track.segment_by_id(p));
                 while let Some(anc) = up {
                     if anc.end_node.kind == NodeKind::Switch {
@@ -3220,7 +3464,12 @@ mod tests {
             // (bucketed by clearance-sized cells so the sweep stays fast).
             let coarse: Vec<(SegmentId, f64, DVec3)> = segs
                 .iter()
-                .flat_map(|seg| seg.samples.iter().step_by(4).map(|s| (seg.id, s.s, s.frame.pos)))
+                .flat_map(|seg| {
+                    seg.samples
+                        .iter()
+                        .step_by(4)
+                        .map(|s| (seg.id, s.s, s.frame.pos))
+                })
                 .collect();
             let cell = params.clearance;
             let key = |p: DVec3| {
@@ -3272,13 +3521,25 @@ mod tests {
         }
         eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps, {total_obstacles} side obstacles, {total_jumps} jumps, {total_dead_ends} dead ends ({total_blocks} blocked), {total_chains} chained pairs ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
         // R7: side obstacles and blocked endings exist, and chains appear past the start.
-        assert!(total_obstacles as u64 * 2 >= seeds, "{total_obstacles} side obstacles");
+        assert!(
+            total_obstacles as u64 * 2 >= seeds,
+            "{total_obstacles} side obstacles"
+        );
         assert!(total_blocks as u64 * 8 >= seeds, "{total_blocks} blocks");
         assert!(total_chains >= 1, "no chained pair in {seeds} seeds");
         // Hazards exist, and are not starved early in the run (OPEN_QUESTIONS "greybox LOS budget").
-        assert!(total_gaps as u64 * 2 >= seeds && total_jumps as u64 * 2 >= seeds, "{total_gaps} gaps, {total_jumps} jumps");
-        assert!(total_dead_ends as u64 * 4 >= seeds, "{total_dead_ends} dead ends");
-        assert!(early_hazards as u64 >= seeds, "{early_hazards} hazards before 1.5 km in {seeds} seeds");
+        assert!(
+            total_gaps as u64 * 2 >= seeds && total_jumps as u64 * 2 >= seeds,
+            "{total_gaps} gaps, {total_jumps} jumps"
+        );
+        assert!(
+            total_dead_ends as u64 * 4 >= seeds,
+            "{total_dead_ends} dead ends"
+        );
+        assert!(
+            early_hazards as u64 >= seeds,
+            "{early_hazards} hazards before 1.5 km in {seeds} seeds"
+        );
         // The catalog is actually used.
         for kind in [
             "Straight",
@@ -3302,7 +3563,10 @@ mod tests {
                 "no {kind} branch in {seeds} seeds: {branch_kinds:?}"
             );
         }
-        assert!(total_switches as usize * 8 > seeds as usize, "too few switches");
+        assert!(
+            total_switches as usize * 8 > seeds as usize,
+            "too few switches"
+        );
     }
 
     #[test]

@@ -207,7 +207,14 @@ pub struct SwitchFlash {
     /// sort of hitches at the decision point").
     pub snap: DVec3,
     pub snap_at: f64,
+    /// The last 60 fixed steps (0.5 s) of (stick / key lean `u`, lean past balance `L`,
+    /// roll φ in degrees), newest last: the lock logs them so a "I chose the other way" can
+    /// be diagnosed from the terminal (user, R6 play-test).
+    pub trace: VecDeque<(f64, f64, f64)>,
 }
+
+/// Steps of lean history kept for the lock diagnostic.
+const TRACE_STEPS: usize = 60;
 
 /// Seconds over which the lock's sideways snap is blended out of the cart's drawn position.
 pub const SNAP_BLEND: f64 = 0.35;
@@ -294,11 +301,21 @@ fn maintain_track(
     mut state: ResMut<TrackState>,
     cart: Res<CartSim>,
     cli: Res<crate::CliOptions>,
+    input: Res<super::input::PlayerInput>,
     mut flash: ResMut<SwitchFlash>,
     time: Res<Time<Fixed>>,
     mut commands: Commands,
 ) {
     let s_cart = cart.cur.s;
+    if cart.derailed_at.is_none() {
+        let signal = minecart_sim::choice_signal(&cart.cur, &cart.report, &cart.params);
+        flash
+            .trace
+            .push_back((input.cart.lean, signal, cart.cur.phi.to_degrees()));
+        while flash.trace.len() > TRACE_STEPS {
+            flash.trace.pop_front();
+        }
+    }
     let TrackState {
         track,
         planner,
@@ -359,6 +376,23 @@ fn maintain_track(
                     format!("LOCKED {arrow}{} by lean ({kind})", res.route.name().to_uppercase())
                 };
                 flash.until = cart.run_time + FLASH_SECS;
+                // The lock diagnostic: what the stick and the lean past balance were doing
+                // over the last half second, oldest first (every 6th step = 50 ms).
+                let hist: Vec<String> = flash
+                    .trace
+                    .iter()
+                    .step_by(6)
+                    .map(|(u, l, phi)| format!("u{u:+.2}/L{l:+.2}/phi{phi:+.0}"))
+                    .collect();
+                info!(
+                    "lock diagnostic: stick {:+.2}, lean past balance {lean:+.2}, phi {:+.1} deg, pivot {:?}, tilt {:+.1} deg, {} mode; last 0.5 s (u/L/phi): {}",
+                    input.cart.lean,
+                    cart.cur.phi.to_degrees(),
+                    cart.cur.pivot,
+                    cart.report.f_r.atan2(-cart.report.f_u).to_degrees(),
+                    cart.params.roll_mode.name(),
+                    hist.join(" ")
+                );
                 info!(
                     "switch at s = {:.0} m (decided at {decide:.1} m, run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
                     sw.frog_s,

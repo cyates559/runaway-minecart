@@ -48,10 +48,11 @@ pub fn tuning_toml(
     let d = |r: f64| r.to_degrees();
     let t = &terrain.density;
     let terrain_toml = format!(
-        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n",
+        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder = {}\njitter = {}\n",
         terrain.enabled, terrain.terrain_ahead, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
         t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast, t.grid_yaw_deg, t.grid_pitch_deg, t.grid_yaw_seeded_deg, t.dither,
         t.rock[0], t.rock[1], t.rock[2], t.dirt[0], t.dirt[1], t.dirt[2],
+        terrain.ballast.enabled, terrain.ballast.color[0], terrain.ballast.color[1], terrain.ballast.color[2], terrain.ballast.top_half_width, terrain.ballast.top_below_rail, terrain.ballast.foot_below_rail, terrain.ballast.shoulder, terrain.ballast.jitter,
     );
     let cart_toml = format!(
         "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nwheel_holes = {}\nhub_radius = {}\nrim_depth = {}\naxle_half_spacing = {}\n\
@@ -522,6 +523,21 @@ fn draw_panel(
                 if *c != before {
                     cart.set_changed();
                 }
+            });
+            ui.collapsing("Ballast bed (applies on restart)", |ui| {
+                let b = &mut terrain_settings.ballast;
+                ui.checkbox(&mut b.enabled, "enabled");
+                ui.horizontal(|ui| {
+                    ui.label("colour");
+                    ui.color_edit_button_rgb(&mut b.color);
+                });
+                slider(ui, "top_half_width  m", &mut b.top_half_width, 0.8..=2.0);
+                slider(ui, "top_below_rail  m", &mut b.top_below_rail, 0.15..=0.6);
+                slider(ui, "foot_below_rail  m", &mut b.foot_below_rail, 1.0..=2.5);
+                slider(ui, "shoulder  m", &mut b.shoulder, 0.3..=2.0);
+                let mut jit = b.jitter as f64;
+                slider(ui, "jitter", &mut jit, 0.0..=0.3);
+                b.jitter = jit as f32;
             });
             ui.collapsing("Terrain (§6, R8)", |ui| {
                 let t = &mut *terrain_settings;

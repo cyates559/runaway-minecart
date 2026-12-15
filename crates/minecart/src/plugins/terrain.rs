@@ -63,6 +63,44 @@ pub struct TerrainSettings {
     /// Terrain chunks cast the headlight's shadow (as the tube did).
     pub cast_shadows: bool,
     pub density: DensityParams,
+    /// The ballast bed under the ties (applies to chunks built after the change: restart).
+    pub ballast: BallastLook,
+}
+
+/// The graded bed of crushed stone the ties sit in: a trapezoid strip extruded along the track,
+/// its top just under the ties and its shoulders sloping down into the floor. A colour of its
+/// own so the ties read against it (user, 2026-12-14: ties and floor dirt were one colour and
+/// hid the Trap's askew-tie tell).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BallastLook {
+    pub enabled: bool,
+    /// sRGB.
+    pub color: [f32; 3],
+    /// Half-width of the flat top, metres (the ties are 0.65 + overhang).
+    pub top_half_width: f64,
+    /// Height of the top below the rail plane (the tie undersides are at −0.20), metres.
+    pub top_below_rail: f64,
+    /// Height of the shoulders' foot below the rail plane, metres: past the lowest the lattice
+    /// floor can sit (floor −1.2 ± 0.4 of cell quantisation), so the shoulders always enter rock.
+    pub foot_below_rail: f64,
+    /// Horizontal run of each shoulder, metres.
+    pub shoulder: f64,
+    /// Per-face brightness jitter (crushed stone).
+    pub jitter: f32,
+}
+
+impl Default for BallastLook {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            color: [0.36, 0.38, 0.43],
+            top_half_width: 1.25,
+            top_below_rail: 0.22,
+            foot_below_rail: 1.7,
+            shoulder: 1.1,
+            jitter: 0.1,
+        }
+    }
 }
 
 impl Default for TerrainSettings {
@@ -76,6 +114,7 @@ impl Default for TerrainSettings {
             max_in_flight: 24,
             cast_shadows: true,
             density: DensityParams::default(),
+            ballast: BallastLook::default(),
         }
     }
 }

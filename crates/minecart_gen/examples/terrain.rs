@@ -10,7 +10,7 @@
 
 use glam::DVec3;
 use minecart_gen::density::{leaf_ends, level_basis, DensityField, DensityParams};
-use minecart_gen::mesh::{mesh_chunk, ChunkCoord};
+use minecart_gen::mesh::{mesh_chunk_styled, ChunkCoord, MeshStyle};
 use minecart_gen::track::{PlanParams, Planner, Track};
 
 fn main() {
@@ -23,6 +23,8 @@ fn main() {
     let mut render: Option<String> = None;
     let mut ats: Vec<f64> = Vec::new();
     let mut end_views: Vec<f64> = Vec::new();
+    let mut cell: Option<f64> = None;
+    let mut style = MeshStyle::Smooth;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -54,6 +56,11 @@ fn main() {
                 i += 1;
                 ats.push(args[i].parse().unwrap());
             }
+            "--cell" => {
+                i += 1;
+                cell = Some(args[i].parse().unwrap());
+            }
+            "--lattice" => style = MeshStyle::Lattice,
             "--end-view" => {
                 i += 1;
                 end_views.push(args[i].parse().unwrap());
@@ -62,7 +69,10 @@ fn main() {
         }
         i += 1;
     }
-    let params = DensityParams::default();
+    let mut params = DensityParams::default();
+    if let Some(c) = cell {
+        params.cell_size = c;
+    }
     let t0 = std::time::Instant::now();
     let mut track = Track::new();
     let mut planner = Planner::new(seed, PlanParams::default());
@@ -171,7 +181,7 @@ fn main() {
     let mut all_tris: Vec<([DVec3; 3], [f32; 3])> = Vec::new();
     for &c in &chunks {
         let tc = std::time::Instant::now();
-        let m = mesh_chunk(&field.chunk_field(c), c, params.cell_size);
+        let m = mesh_chunk_styled(&field.chunk_field(c), c, params.cell_size, style);
         let ms = tc.elapsed().as_secs_f64() * 1e3;
         if ms > worst.0 {
             worst = (ms, c);
@@ -203,9 +213,12 @@ fn main() {
     }
     let mesh_ms = t2.elapsed().as_secs_f64() * 1e3;
     println!(
-        "meshed {} chunks ({empty} empty) = {tris} triangles ({} per chunk) in {mesh_ms:.0} ms single-threaded ({:.1} ms per chunk, worst {:.1} ms at {:?}); ~{:.0} MB of vertex data",
+        "meshed {} chunks of {:.2} m cells ({:?}, {empty} empty) = {tris} triangles ({} per chunk, {:.0} per metre of plan) in {mesh_ms:.0} ms single-threaded ({:.1} ms per chunk, worst {:.1} ms at {:?}); ~{:.0} MB of vertex data",
         chunks.len(),
+        params.cell_size,
+        style,
         tris / chunks.len().max(1),
+        tris as f64 / dist,
         mesh_ms / chunks.len().max(1) as f64,
         worst.0,
         worst.1,

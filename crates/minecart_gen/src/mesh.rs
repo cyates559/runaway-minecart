@@ -94,7 +94,29 @@ const TETS: [[usize; 4]; 6] = [
 ];
 
 /// Mesh the chunk at `coord` of `field` with cells of `cell` metres.
+/// How a chunk's surface is placed on the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum MeshStyle {
+    /// Marching tetrahedra: every crossing interpolated along its edge, so the surface follows
+    /// the field smoothly (R8 as built).
+    #[default]
+    Smooth,
+    /// Tetrahedral lattice voxels: only the sign of the field at the grid vertices counts and
+    /// every crossing sits at the edge midpoint, so each tetrahedron is empty, full, a corner
+    /// cut off or a wedge: a blocky world with triangular faces (the R8 follow-up experiment).
+    Lattice,
+}
+
 pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
+    mesh_chunk_styled(field, coord, cell, MeshStyle::Smooth)
+}
+
+pub fn mesh_chunk_styled<F: Field>(
+    field: &F,
+    coord: ChunkCoord,
+    cell: f64,
+    style: MeshStyle,
+) -> ChunkMesh {
     let n = CHUNK_CELLS + 1;
     let base = [
         coord.0 as i64 * CHUNK_CELLS as i64,
@@ -184,7 +206,7 @@ pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMes
                 let cross = |a: usize, b: usize| -> DVec3 {
                     let (a, b) = if a < b { (a, b) } else { (b, a) };
                     let (da, db) = (d[a], d[b]);
-                    let t = if (da - db).abs() < 1e-12 {
+                    let t = if style == MeshStyle::Lattice || (da - db).abs() < 1e-12 {
                         0.5
                     } else {
                         (da / (da - db)).clamp(0.0, 1.0)

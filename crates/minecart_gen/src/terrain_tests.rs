@@ -30,16 +30,18 @@ fn chunk_hashes_do_not_depend_on_build_order_or_plan_length() {
     assert!(chunks.len() > 20, "{} chunks", chunks.len());
     // The first dozen chunks (near the start) are settled in both plans.
     let mut hashes = Vec::new();
+    let mut non_empty = 0;
     for &c in chunks.iter().take(12) {
         let a = mesh_chunk(&f_short.chunk_field(c), c, params.cell_size);
         let b = mesh_chunk(&f_long.chunk_field(c), c, params.cell_size);
-        assert!(!a.is_empty());
+        non_empty += usize::from(!a.is_empty());
         assert_eq!(
             a.hash, b.hash,
             "chunk {c:?} differs between the 500 m and 900 m plans"
         );
         hashes.push(a.hash);
     }
+    assert!(non_empty >= 6, "{non_empty} of the first 12 chunks have a surface");
     for (k, &c) in chunks.iter().take(12).enumerate().rev() {
         let again = mesh_chunk(&f_long.chunk_field(c), c, params.cell_size);
         assert_eq!(again.hash, hashes[k]);

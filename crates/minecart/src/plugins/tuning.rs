@@ -54,9 +54,9 @@ pub fn tuning_toml(
     let d = |r: f64| r.to_degrees();
     let t = &terrain.density;
     let terrain_toml = format!(
-        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n",
+        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n",
         terrain.enabled, terrain.terrain_ahead, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
-        t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast, t.grid_yaw_deg, t.grid_pitch_deg, t.dither,
+        t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast, t.grid_yaw_deg, t.grid_pitch_deg, t.grid_yaw_seeded_deg, t.dither,
         t.rock[0], t.rock[1], t.rock[2], t.dirt[0], t.dirt[1], t.dirt[2],
     );
     let cart_toml = format!(
@@ -585,6 +585,12 @@ fn draw_panel(
                 slider(ui, "cell_size  m", &mut dp.cell_size, 0.4..=1.5);
                 slider(ui, "grid_yaw_deg  (grid rotation about up)", &mut dp.grid_yaw_deg, 0.0..=45.0);
                 slider(ui, "grid_pitch_deg  (tilts the floor layers: terraces)", &mut dp.grid_pitch_deg, 0.0..=20.0);
+                slider(
+                    ui,
+                    "grid_yaw_seeded_deg  (± per-seed yaw added)",
+                    &mut dp.grid_yaw_seeded_deg,
+                    0.0..=45.0,
+                );
                 slider(ui, "dither  m (breaks repeating facets)", &mut dp.dither, 0.0..=0.3);
                 slider(ui, "ao_strength", &mut dp.ao_strength, 0.0..=1.0);
                 slider(ui, "ao_reach  m", &mut dp.ao_reach, 0.3..=3.0);

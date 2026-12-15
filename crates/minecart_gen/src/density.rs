@@ -131,6 +131,9 @@ pub struct DensityParams {
     /// then never lines up with the grid, so its facets do not repeat slice after slice.
     pub grid_yaw_deg: f64,
     pub grid_pitch_deg: f64,
+    /// Add a per-seed yaw of up to ±`grid_yaw_seeded_deg` to `grid_yaw_deg`, so runs differ in
+    /// how the grid meets the track (pitch stays as set: any pitch terraces level floors).
+    pub grid_yaw_seeded_deg: f64,
     /// A per-sample-point hash offset of the density, metres, that breaks exact periodicity.
     pub dither: f64,
     /// Rock and floor-dirt colours, sRGB.
@@ -142,7 +145,7 @@ impl Default for DensityParams {
     fn default() -> Self {
         Self {
             mesh_style: MeshStyle::Lattice,
-            tunnel_radius: 3.5,
+            tunnel_radius: 3.25,
             axis_height: 0.8,
             floor: -1.2,
             pit_half_width: 2.2,
@@ -162,6 +165,7 @@ impl Default for DensityParams {
             strata_contrast: 0.12,
             grid_yaw_deg: 0.0,
             grid_pitch_deg: 0.0,
+            grid_yaw_seeded_deg: 20.0,
             dither: 0.25,
             rock: [0.46, 0.44, 0.41],
             dirt: [0.42, 0.35, 0.27],
@@ -198,6 +202,7 @@ impl DensityParams {
             self.mesh_style as u8 as f64,
             self.grid_yaw_deg,
             self.grid_pitch_deg,
+            self.grid_yaw_seeded_deg,
             self.dither,
         ] {
             mix(v);
@@ -397,7 +402,8 @@ pub struct DensityField {
 
 impl DensityField {
     pub fn new(track: &Track, seed: u64, params: DensityParams) -> Self {
-        let rot = DQuat::from_rotation_y(params.grid_yaw_deg.to_radians())
+        let seeded = params.grid_yaw_seeded_deg * unit_signed(mix64(seed ^ 0x9A4D_7A77));
+        let rot = DQuat::from_rotation_y((params.grid_yaw_deg + seeded).to_radians())
             * DQuat::from_rotation_x(params.grid_pitch_deg.to_radians());
         Self {
             carve: TrackCarve::from_track(track, seed, &params),

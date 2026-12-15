@@ -95,6 +95,7 @@ fn main() {
     }
     if let Some(v) = yaw {
         params.grid_yaw_deg = v;
+        params.grid_yaw_seeded_deg = 0.0;
     }
     if let Some(v) = pitch {
         params.grid_pitch_deg = v;

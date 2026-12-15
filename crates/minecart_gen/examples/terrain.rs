@@ -61,6 +61,7 @@ fn main() {
                 cell = Some(args[i].parse().unwrap());
             }
             "--lattice" => style = MeshStyle::Lattice,
+            "--honeycomb" => style = MeshStyle::Honeycomb,
             "--end-view" => {
                 i += 1;
                 end_views.push(args[i].parse().unwrap());

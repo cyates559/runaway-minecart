@@ -105,6 +105,11 @@ pub enum MeshStyle {
     /// every crossing sits at the edge midpoint, so each tetrahedron is empty, full, a corner
     /// cut off or a wedge: a blocky world with triangular faces (the R8 follow-up experiment).
     Lattice,
+    /// The tetrahedral-octahedral honeycomb: the grid's even corners are the vertices, each
+    /// cube holds one regular tetrahedron (its four even corners) and each odd corner is the
+    /// centre of a regular octahedron; every cell is solid or air by the field at its centre
+    /// and every exposed face is an equilateral triangle of side `cell * sqrt(2)`.
+    Honeycomb,
 }
 
 pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
@@ -117,6 +122,9 @@ pub fn mesh_chunk_styled<F: Field>(
     cell: f64,
     style: MeshStyle,
 ) -> ChunkMesh {
+    if style == MeshStyle::Honeycomb {
+        return mesh_chunk_honeycomb(field, coord, cell);
+    }
     let n = CHUNK_CELLS + 1;
     let base = [
         coord.0 as i64 * CHUNK_CELLS as i64,
@@ -252,6 +260,126 @@ pub fn mesh_chunk_styled<F: Field>(
                             emit(q0, q2, q3, toward);
                         }
                         _ => unreachable!(),
+                    }
+                }
+            }
+        }
+    }
+    out.hash = hash;
+    out
+}
+
+/// See [`MeshStyle::Honeycomb`]. Every tetrahedron face borders exactly one octahedron (the
+/// one centred at the cube corner opposite the face), so walking the cubes and their four faces
+/// visits every face of the honeycomb once; a face is emitted when the cells on its two sides
+/// differ, wound toward the air side. Cells are sampled at their centres on the global grid, so
+/// neighbouring chunks agree on the octahedra centred on their shared plane.
+fn mesh_chunk_honeycomb<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
+    let n = CHUNK_CELLS;
+    let base = [
+        coord.0 as i64 * n as i64,
+        coord.1 as i64 * n as i64,
+        coord.2 as i64 * n as i64,
+    ];
+    let point =
+        |g: [i64; 3]| DVec3::new(g[0] as f64 * cell, g[1] as f64 * cell, g[2] as f64 * cell);
+    // Tetrahedra: one per cube, solid by the cube centre.
+    let mut tet = vec![false; n * n * n];
+    let at = |i: usize, j: usize, k: usize| (i * n + j) * n + k;
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let c = point([base[0] + i as i64, base[1] + j as i64, base[2] + k as i64])
+                    + DVec3::splat(0.5 * cell);
+                tet[at(i, j, k)] = field.density(c) > 0.0;
+            }
+        }
+    }
+    // Octahedra: one per odd corner of the 33³ corner grid, solid by the corner point.
+    let m = n + 1;
+    let oat = |i: usize, j: usize, k: usize| (i * m + j) * m + k;
+    let mut oct = vec![false; m * m * m];
+    for i in 0..m {
+        for j in 0..m {
+            for k in 0..m {
+                let g = [base[0] + i as i64, base[1] + j as i64, base[2] + k as i64];
+                if (g[0] + g[1] + g[2]).rem_euclid(2) == 1 {
+                    oct[oat(i, j, k)] = field.density(point(g)) > 0.0;
+                }
+            }
+        }
+    }
+    let origin = coord.origin(cell);
+    let mut out = ChunkMesh {
+        coord: Some(coord),
+        origin,
+        ..Default::default()
+    };
+    let mut hash = 0x7E7A_u64;
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let solid_tet = tet[at(i, j, k)];
+                let g0 = [base[0] + i as i64, base[1] + j as i64, base[2] + k as i64];
+                // The cube's even corners (the tetrahedron) and, opposite each, its odd corner
+                // (the centre of the octahedron across that face).
+                for c in 0..8usize {
+                    let d = [(c & 1) as i64, ((c >> 1) & 1) as i64, ((c >> 2) & 1) as i64];
+                    let g = [g0[0] + d[0], g0[1] + d[1], g0[2] + d[2]];
+                    if (g[0] + g[1] + g[2]).rem_euclid(2) != 0 {
+                        continue;
+                    }
+                    let od = [1 - d[0], 1 - d[1], 1 - d[2]];
+                    let solid_oct =
+                        oct[oat(i + od[0] as usize, j + od[1] as usize, k + od[2] as usize)];
+                    if solid_tet == solid_oct {
+                        continue;
+                    }
+                    // The face: the other three even corners of the cube.
+                    let mut tri = [DVec3::ZERO; 3];
+                    let mut t = 0;
+                    for c2 in 0..8usize {
+                        if c2 == c {
+                            continue;
+                        }
+                        let d2 = [
+                            (c2 & 1) as i64,
+                            ((c2 >> 1) & 1) as i64,
+                            ((c2 >> 2) & 1) as i64,
+                        ];
+                        let g2 = [g0[0] + d2[0], g0[1] + d2[1], g0[2] + d2[2]];
+                        if (g2[0] + g2[1] + g2[2]).rem_euclid(2) == 0 {
+                            tri[t] = point(g2);
+                            t += 1;
+                        }
+                    }
+                    let v = point(g);
+                    let oc = point([g0[0] + od[0], g0[1] + od[1], g0[2] + od[2]]);
+                    // Outward: from the solid cell's centre toward the air cell's.
+                    let toward = if solid_tet { oc - v } else { v - oc };
+                    let mut nrm = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                    let (b, cc) = if nrm.dot(toward) < 0.0 {
+                        nrm = -nrm;
+                        (tri[2], tri[1])
+                    } else {
+                        (tri[1], tri[2])
+                    };
+                    let nrm = nrm.normalize();
+                    let centroid = (tri[0] + b + cc) / 3.0;
+                    let color = field.shade(centroid, nrm);
+                    let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
+                    for p in [tri[0], b, cc] {
+                        let rel = p - origin;
+                        out.positions
+                            .push([rel.x as f32, rel.y as f32, rel.z as f32]);
+                        out.normals.push(nf);
+                        out.colors.push(color);
+                        for val in [rel.x, rel.y, rel.z] {
+                            hash = mix64(hash ^ ((val * 1e4).round() as i64 as u64));
+                        }
+                    }
+                    for val in color {
+                        hash = mix64(hash ^ ((val * 1e3).round() as i64 as u64));
                     }
                 }
             }

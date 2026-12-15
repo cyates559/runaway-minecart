@@ -110,6 +110,10 @@ pub enum MeshStyle {
     /// centre of a regular octahedron; every cell is solid or air by the field at its centre
     /// and every exposed face is an equilateral triangle of side `cell * sqrt(2)`.
     Honeycomb,
+    /// Whole wedge cells: each of the cube's six tetrahedra is solid or air by the field at its
+    /// centre and the surface is made of complete tetrahedron faces (half cube faces, 45°
+    /// diagonals and the long diagonal plane): the cube-split cousin of the honeycomb.
+    Wedges,
 }
 
 pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
@@ -124,6 +128,9 @@ pub fn mesh_chunk_styled<F: Field>(
 ) -> ChunkMesh {
     if style == MeshStyle::Honeycomb {
         return mesh_chunk_honeycomb(field, coord, cell);
+    }
+    if style == MeshStyle::Wedges {
+        return mesh_chunk_wedges(field, coord, cell);
     }
     let n = CHUNK_CELLS + 1;
     let base = [
@@ -380,6 +387,135 @@ fn mesh_chunk_honeycomb<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> Ch
                     }
                     for val in color {
                         hash = mix64(hash ^ ((val * 1e3).round() as i64 as u64));
+                    }
+                }
+            }
+        }
+    }
+    out.hash = hash;
+    out
+}
+
+/// Which of [`TETS`] contains a point with these fractional cube coordinates: the one whose
+/// corner path adds the axes in descending order of the coordinates.
+fn tet_index(f: DVec3) -> usize {
+    let (x, y, z) = (f.x, f.y, f.z);
+    if x >= y && y >= z {
+        0
+    } else if x >= z && z >= y {
+        1
+    } else if y >= x && x >= z {
+        2
+    } else if y >= z && z >= x {
+        3
+    } else if z >= x && x >= y {
+        4
+    } else {
+        5
+    }
+}
+
+/// See [`MeshStyle::Wedges`]. A solid tetrahedron emits each of its faces whose neighbour
+/// (found by probing just across the face) is air, so every face is emitted once, by its solid
+/// side, whichever chunk that side lies in.
+fn mesh_chunk_wedges<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
+    let n = CHUNK_CELLS;
+    let base = [
+        coord.0 as i64 * n as i64,
+        coord.1 as i64 * n as i64,
+        coord.2 as i64 * n as i64,
+    ];
+    let corner = |g: [i64; 3], c: usize| {
+        DVec3::new(
+            (g[0] + (c & 1) as i64) as f64 * cell,
+            (g[1] + ((c >> 1) & 1) as i64) as f64 * cell,
+            (g[2] + ((c >> 2) & 1) as i64) as f64 * cell,
+        )
+    };
+    let centroid =
+        |g: [i64; 3], t: usize| TETS[t].iter().map(|&c| corner(g, c)).sum::<DVec3>() / 4.0;
+    let solid_at = |g: [i64; 3], t: usize| field.density(centroid(g, t)) > 0.0;
+    let at = |i: usize, j: usize, k: usize| ((i * n + j) * n + k) * 6;
+    let mut flags = vec![false; n * n * n * 6];
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let g = [base[0] + i as i64, base[1] + j as i64, base[2] + k as i64];
+                for t in 0..6 {
+                    flags[at(i, j, k) + t] = solid_at(g, t);
+                }
+            }
+        }
+    }
+    let solid = |g: [i64; 3], t: usize| -> bool {
+        let l = [g[0] - base[0], g[1] - base[1], g[2] - base[2]];
+        if l.iter().all(|v| (0..n as i64).contains(v)) {
+            flags[at(l[0] as usize, l[1] as usize, l[2] as usize) + t]
+        } else {
+            solid_at(g, t)
+        }
+    };
+    let origin = coord.origin(cell);
+    let mut out = ChunkMesh {
+        coord: Some(coord),
+        origin,
+        ..Default::default()
+    };
+    let mut hash = 0x3ED6_u64;
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let g = [base[0] + i as i64, base[1] + j as i64, base[2] + k as i64];
+                for t in 0..6 {
+                    if !flags[at(i, j, k) + t] {
+                        continue;
+                    }
+                    for omit in 0..4 {
+                        let face: Vec<DVec3> = (0..4)
+                            .filter(|&q| q != omit)
+                            .map(|q| corner(g, TETS[t][q]))
+                            .collect();
+                        let apex = corner(g, TETS[t][omit]);
+                        let fc = (face[0] + face[1] + face[2]) / 3.0;
+                        let outward = (fc - apex).normalize();
+                        // The cell just across the face.
+                        let probe = fc + outward * (cell * 0.05);
+                        let pg = [
+                            (probe.x / cell).floor() as i64,
+                            (probe.y / cell).floor() as i64,
+                            (probe.z / cell).floor() as i64,
+                        ];
+                        let frac = DVec3::new(
+                            probe.x / cell - pg[0] as f64,
+                            probe.y / cell - pg[1] as f64,
+                            probe.z / cell - pg[2] as f64,
+                        );
+                        if solid(pg, tet_index(frac)) {
+                            continue;
+                        }
+                        let mut nrm = (face[1] - face[0]).cross(face[2] - face[0]);
+                        let (b, c) = if nrm.dot(outward) < 0.0 {
+                            nrm = -nrm;
+                            (face[2], face[1])
+                        } else {
+                            (face[1], face[2])
+                        };
+                        let nrm = nrm.normalize();
+                        let color = field.shade(fc, nrm);
+                        let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
+                        for p in [face[0], b, c] {
+                            let rel = p - origin;
+                            out.positions
+                                .push([rel.x as f32, rel.y as f32, rel.z as f32]);
+                            out.normals.push(nf);
+                            out.colors.push(color);
+                            for val in [rel.x, rel.y, rel.z] {
+                                hash = mix64(hash ^ ((val * 1e4).round() as i64 as u64));
+                            }
+                        }
+                        for val in color {
+                            hash = mix64(hash ^ ((val * 1e3).round() as i64 as u64));
+                        }
                     }
                 }
             }

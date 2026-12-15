@@ -62,6 +62,7 @@ fn main() {
             }
             "--lattice" => style = MeshStyle::Lattice,
             "--honeycomb" => style = MeshStyle::Honeycomb,
+            "--wedges" => style = MeshStyle::Wedges,
             "--end-view" => {
                 i += 1;
                 end_views.push(args[i].parse().unwrap());

@@ -548,6 +548,7 @@ fn draw_panel(
                         (minecart_gen::mesh::MeshStyle::Lattice, "lattice", "tetrahedral lattice voxels: vertex bits, midpoint cuts (the pick)"),
                         (minecart_gen::mesh::MeshStyle::Smooth, "smooth", "marching tetrahedra, interpolated (R8 as first built)"),
                         (minecart_gen::mesh::MeshStyle::Honeycomb, "honeycomb", "tetrahedral-octahedral cells, equilateral faces only"),
+                        (minecart_gen::mesh::MeshStyle::Wedges, "wedges", "whole wedge cells on the cube split, no midpoint cuts"),
                     ] {
                         ui.selectable_value(&mut dp.mesh_style, style, name).on_hover_text(hint);
                     }

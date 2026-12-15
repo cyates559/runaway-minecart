@@ -61,10 +61,6 @@ impl Plugin for TesterNotesPlugin {
     }
 }
 
-/// Where sessions go unless `--notes-dir` says otherwise: `notes/playtest/<launch time>/`
-/// in the checkout (gitignored; a pane fetches them from the tester's machine).
-pub const DEFAULT_NOTES_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../notes/playtest");
-
 /// Seconds the frame settles after the freeze before the screenshot (HP2: a shot at the key
 /// press showed an earlier pose than the frozen one).
 const SETTLE_SECS: f64 = 0.15;
@@ -702,7 +698,7 @@ fn session_dir(cli: &crate::CliOptions) -> PathBuf {
     let root = cli
         .notes_dir
         .clone()
-        .unwrap_or_else(|| DEFAULT_NOTES_ROOT.to_string());
+        .unwrap_or_else(|| crate::paths::notes_root().to_string_lossy().into_owned());
     Path::new(&root).join(local_stamp("%Y-%m-%d_%H-%M-%S"))
 }
 

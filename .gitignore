@@ -3,3 +3,4 @@
 screenshots/
 # Play-test sessions (tester notes, screenshots, game logs) live on the tester's machine.
 notes/playtest/
+dist/

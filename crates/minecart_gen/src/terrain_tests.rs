@@ -41,7 +41,10 @@ fn chunk_hashes_do_not_depend_on_build_order_or_plan_length() {
         );
         hashes.push(a.hash);
     }
-    assert!(non_empty >= 6, "{non_empty} of the first 12 chunks have a surface");
+    assert!(
+        non_empty >= 6,
+        "{non_empty} of the first 12 chunks have a surface"
+    );
     for (k, &c) in chunks.iter().take(12).enumerate().rev() {
         let again = mesh_chunk(&f_long.chunk_field(c), c, params.cell_size);
         assert_eq!(again.hash, hashes[k]);

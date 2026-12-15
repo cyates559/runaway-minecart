@@ -1,6 +1,7 @@
 //! Minecart: the Bevy app. Generation and simulation live in the Bevy-free crates
 //! `minecart_gen` and `minecart_sim`; this crate renders them and reads input.
 
+mod paths;
 mod plugins;
 
 use bevy::prelude::*;
@@ -226,14 +227,10 @@ pub fn random_seed() -> u64 {
 
 /// Extra SDL-style gamepad mappings (one per line), produced by `cargo run --example padmap`.
 /// Loaded into `SDL_GAMECONTROLLERCONFIG` before Bevy builds gilrs, which reads that variable.
-/// Dev path for now; R17 ships the file next to the executable.
-pub const GAMEPAD_MAPPINGS_FILE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../assets/gamepad_mappings.txt"
-);
-
+/// Next to the checkout in a dev build, next to the exe when shipped (`paths::root`).
 fn load_gamepad_mappings() {
-    let Ok(text) = std::fs::read_to_string(GAMEPAD_MAPPINGS_FILE) else {
+    let file = paths::gamepad_mappings();
+    let Ok(text) = std::fs::read_to_string(&file) else {
         return;
     };
     let lines: Vec<&str> = text
@@ -254,8 +251,9 @@ fn load_gamepad_mappings() {
     // Edition 2021: setting an env var is safe here, before any other thread exists.
     std::env::set_var("SDL_GAMECONTROLLERCONFIG", value);
     eprintln!(
-        "loaded {} gamepad mapping(s) from {GAMEPAD_MAPPINGS_FILE}",
-        lines.len()
+        "loaded {} gamepad mapping(s) from {}",
+        lines.len(),
+        file.display()
     );
 }
 

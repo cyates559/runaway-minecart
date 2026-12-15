@@ -213,16 +213,18 @@ fn sample_input(
     input.cart.brake = actions.clamped_button_value(&Action::Brake).clamp(0.0, 1.0) as f64;
 }
 
-/// Where raw pad events are appended so a pane can read them after the user's run (the pane
-/// cannot see the terminal). Dev only; the file is small and in `target/`.
-pub const PAD_LOG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/pad-events.log");
-
+/// Raw pad events are appended so a pane can read them after the user's run (the pane cannot
+/// see the terminal). The file is small, under `target/` (see `paths::pad_log`).
 fn log_pad_event(line: &str) {
     use std::io::Write;
+    let path = crate::paths::pad_log();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(PAD_LOG)
+        .open(&path)
     {
         let _ = f.write_all(line.as_bytes());
     }

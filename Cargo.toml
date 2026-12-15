@@ -5,7 +5,7 @@ members = ["crates/minecart_gen", "crates/minecart_sim", "crates/minecart"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "0BSD"
 
 # Version pins (SPEC top, "Version pin"): the newest Bevy that Avian, leafwing-input-manager and
 # bevy_egui / bevy-inspector-egui all support. Chosen by impl-r1 on 2026-12-03; see notes/rounds/R1.md.

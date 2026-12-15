@@ -14,12 +14,6 @@ use super::gizmos::DebugGizmos;
 use super::input::InputTuning;
 use super::run::RunReset;
 
-/// Where "Copy tuning" writes, relative to the repo (dev builds run from the checkout).
-pub const TUNING_FILE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../notes/tuning/latest.toml"
-);
-
 pub struct TuningPlugin;
 
 impl Plugin for TuningPlugin {
@@ -201,7 +195,7 @@ pub fn tuning_toml(
 }
 
 fn save_tuning(toml: &str) -> std::io::Result<()> {
-    let path = std::path::Path::new(TUNING_FILE);
+    let path = crate::paths::tuning_file();
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -663,7 +657,10 @@ fn draw_panel(
         );
         ctx.copy_text(toml.clone());
         panel.status = match save_tuning(&toml) {
-            Ok(()) => format!("copied to clipboard and {TUNING_FILE}"),
+            Ok(()) => format!(
+                "copied to clipboard and {}",
+                crate::paths::tuning_file().display()
+            ),
             Err(e) => format!("copied to clipboard; file write failed: {e}"),
         };
         info!("{}", panel.status);

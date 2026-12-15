@@ -110,7 +110,8 @@ fn no_rock_inside_the_clearance_envelope() {
             let m = mesh_chunk(&field.chunk_field(c), c, params.cell_size);
             tris += m.triangles();
             for p in &m.positions {
-                let w = DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin;
+                let w =
+                    field.to_world(DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin);
                 let Some(l) = field.local_at(w) else { continue };
                 let inside = l.z_pen < 1e-6
                     && l.x.abs() < ENVELOPE_HALF_WIDTH - 1e-3

@@ -368,7 +368,11 @@ fn poll_chunks(
             TerrainChunk(coord),
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.0.clone()),
-            Transform::from_translation(offset.render(chunk.origin)),
+            Transform {
+                translation: offset.render(field.to_world(chunk.origin)),
+                rotation: field.grid_rotation().as_quat(),
+                ..default()
+            },
         ));
         if !settings.cast_shadows {
             e.insert(bevy::light::NotShadowCaster);

@@ -24,6 +24,9 @@ fn main() {
     let mut ats: Vec<f64> = Vec::new();
     let mut end_views: Vec<f64> = Vec::new();
     let mut cell: Option<f64> = None;
+    let mut yaw: Option<f64> = None;
+    let mut pitch: Option<f64> = None;
+    let mut dither: Option<f64> = None;
     let mut style = MeshStyle::Smooth;
     let mut i = 0;
     while i < args.len() {
@@ -66,6 +69,18 @@ fn main() {
             "--pyramids" => style = MeshStyle::Pyramids,
             "--bcc" => style = MeshStyle::Bcc,
             "--bcc-lattice" => style = MeshStyle::BccLattice,
+            "--yaw" => {
+                i += 1;
+                yaw = Some(args[i].parse().unwrap());
+            }
+            "--pitch" => {
+                i += 1;
+                pitch = Some(args[i].parse().unwrap());
+            }
+            "--dither" => {
+                i += 1;
+                dither = Some(args[i].parse().unwrap());
+            }
             "--end-view" => {
                 i += 1;
                 end_views.push(args[i].parse().unwrap());
@@ -78,6 +93,16 @@ fn main() {
     if let Some(c) = cell {
         params.cell_size = c;
     }
+    if let Some(v) = yaw {
+        params.grid_yaw_deg = v;
+    }
+    if let Some(v) = pitch {
+        params.grid_pitch_deg = v;
+    }
+    if let Some(v) = dither {
+        params.dither = v;
+    }
+    params.mesh_style = style;
     let t0 = std::time::Instant::now();
     let mut track = Track::new();
     let mut planner = Planner::new(seed, PlanParams::default());
@@ -199,14 +224,15 @@ fn main() {
             for t in 0..m.triangles() {
                 let v = |k: usize| {
                     let p = m.positions[t * 3 + k];
-                    DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin
+                    field.to_world(DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin)
                 };
                 all_tris.push(([v(0), v(1), v(2)], m.colors[t * 3]));
             }
         }
         if obj.is_some() {
             for p in &m.positions {
-                let w = DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin;
+                let w =
+                    field.to_world(DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin);
                 obj_text.push_str(&format!("v {:.3} {:.3} {:.3}\n", w.x, w.y, w.z));
             }
             for t in 0..m.triangles() {

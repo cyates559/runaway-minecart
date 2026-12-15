@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 
 use crate::mesh::{ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
@@ -127,6 +127,12 @@ pub struct DensityParams {
     /// Strata: band height, metres, and brightness contrast between bands (fraction).
     pub strata_height: f64,
     pub strata_contrast: f64,
+    /// The lattice grid's rotation relative to the world, degrees: a straight along a world axis
+    /// then never lines up with the grid, so its facets do not repeat slice after slice.
+    pub grid_yaw_deg: f64,
+    pub grid_pitch_deg: f64,
+    /// A per-sample-point hash offset of the density, metres, that breaks exact periodicity.
+    pub dither: f64,
     /// Rock and floor-dirt colours, sRGB.
     pub rock: [f32; 3],
     pub dirt: [f32; 3],
@@ -154,6 +160,9 @@ impl Default for DensityParams {
             color_jitter: 0.06,
             strata_height: 2.6,
             strata_contrast: 0.12,
+            grid_yaw_deg: 0.0,
+            grid_pitch_deg: 0.0,
+            dither: 0.25,
             rock: [0.46, 0.44, 0.41],
             dirt: [0.42, 0.35, 0.27],
         }
@@ -187,6 +196,9 @@ impl DensityParams {
             self.strata_height,
             self.strata_contrast,
             self.mesh_style as u8 as f64,
+            self.grid_yaw_deg,
+            self.grid_pitch_deg,
+            self.dither,
         ] {
             mix(v);
         }
@@ -379,15 +391,34 @@ pub struct DensityField {
     pub params: DensityParams,
     pub seed: u64,
     pub carve: TrackCarve,
+    /// Grid space → world space (the grid's rotation).
+    rot: DQuat,
 }
 
 impl DensityField {
     pub fn new(track: &Track, seed: u64, params: DensityParams) -> Self {
+        let rot = DQuat::from_rotation_y(params.grid_yaw_deg.to_radians())
+            * DQuat::from_rotation_x(params.grid_pitch_deg.to_radians());
         Self {
             carve: TrackCarve::from_track(track, seed, &params),
             params,
             seed,
+            rot,
         }
+    }
+
+    /// The grid's rotation (grid space → world space). Chunk meshes are in grid space,
+    /// relative to their grid-space origin.
+    pub fn grid_rotation(&self) -> DQuat {
+        self.rot
+    }
+
+    pub fn to_world(&self, grid: DVec3) -> DVec3 {
+        self.rot * grid
+    }
+
+    pub fn to_grid(&self, world: DVec3) -> DVec3 {
+        self.rot.inverse() * world
     }
 
     /// Density at `p` (positive = solid), searching the whole carve.
@@ -465,7 +496,22 @@ impl DensityField {
             self.params.noise_octaves,
             self.params.noise_gain,
         );
-        sd + amp * w_env * n
+        let d = if self.params.dither > 0.0 {
+            let q = |v: f64| (v * 100.0).round() as i64 as u64;
+            self.params.dither
+                * unit_signed(mix64(
+                    self.seed
+                        ^ 0xD17E
+                        ^ q(p.x).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                        ^ q(p.y).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+                        ^ q(p.z).wrapping_mul(0x1656_67B1_9E37_79F9),
+                ))
+        } else {
+            0.0
+        };
+        // The dither follows the roughness profile, so the floor stays nearly clean.
+        let d_weight = amp / self.params.wall_noise.max(1e-6);
+        sd + amp * w_env * n + w_env * d_weight * d
     }
 
     /// The nearest pill's local coordinates at `p`, if within reach.
@@ -488,7 +534,7 @@ impl DensityField {
         let cell = self.params.cell_size;
         let solid = |p: DVec3| {
             let q = if self.params.mesh_style == MeshStyle::Lattice {
-                (p / cell).round() * cell
+                self.to_world((self.to_grid(p) / cell).round() * cell)
             } else {
                 p
             };
@@ -527,9 +573,20 @@ impl DensityField {
         let origin = coord.origin(cell);
         let size = CHUNK_CELLS as f64 * cell;
         let pad = DVec3::splat(self.params.ao_reach + 1.0);
-        let idx = self
-            .carve
-            .candidates(origin - pad, origin + DVec3::splat(size) + pad);
+        let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+        for k in 0..8 {
+            let c = self.to_world(
+                origin
+                    + DVec3::new(
+                        if k & 1 != 0 { size } else { 0.0 },
+                        if k & 2 != 0 { size } else { 0.0 },
+                        if k & 4 != 0 { size } else { 0.0 },
+                    ),
+            );
+            lo = lo.min(c);
+            hi = hi.max(c);
+        }
+        let idx = self.carve.candidates(lo - pad, hi + pad);
         ChunkField { field: self, idx }
     }
 
@@ -541,11 +598,10 @@ impl DensityField {
         let reach = self.carve.reach;
         let mut first_s: HashMap<ChunkCoord, f64> = HashMap::new();
         for smp in &self.carve.samples {
-            for c in crate::mesh::chunks_touching(
-                smp.pos - DVec3::splat(reach),
-                smp.pos + DVec3::splat(reach),
-                cell,
-            ) {
+            let g = self.to_grid(smp.pos);
+            for c in
+                crate::mesh::chunks_touching(g - DVec3::splat(reach), g + DVec3::splat(reach), cell)
+            {
                 let e = first_s.entry(c).or_insert(f64::INFINITY);
                 *e = e.min(smp.s);
             }
@@ -566,17 +622,19 @@ impl DensityField {
         let cell = self.params.cell_size;
         let o = coord.origin(cell);
         let size = CHUNK_CELLS as f64 * cell;
-        let centre = o + DVec3::splat(size * 0.5);
+        let centre = self.to_world(o + DVec3::splat(size * 0.5));
         let half_diag = size * 0.5 * 3f64.sqrt();
         leaf_ends.iter().all(|leaf| {
             if centre.distance(leaf.pos) > LEAF_EXCLUDE_RADIUS + half_diag {
                 return true;
             }
             (0..8).all(|k| {
-                let c = o + DVec3::new(
-                    if k & 1 != 0 { size } else { 0.0 },
-                    if k & 2 != 0 { size } else { 0.0 },
-                    if k & 4 != 0 { size } else { 0.0 },
+                let c = self.to_world(
+                    o + DVec3::new(
+                        if k & 1 != 0 { size } else { 0.0 },
+                        if k & 2 != 0 { size } else { 0.0 },
+                        if k & 4 != 0 { size } else { 0.0 },
+                    ),
                 );
                 leaf.tangent.dot(c - leaf.pos) <= -self.carve.reach
             })
@@ -591,7 +649,8 @@ impl DensityField {
         let mut out: Vec<ChunkCoord> = points
             .into_iter()
             .flat_map(|p| {
-                crate::mesh::chunks_touching(p - DVec3::splat(reach), p + DVec3::splat(reach), cell)
+                let g = self.to_grid(p);
+                crate::mesh::chunks_touching(g - DVec3::splat(reach), g + DVec3::splat(reach), cell)
             })
             .collect();
         out.sort();
@@ -696,8 +755,9 @@ impl ChunkField<'_> {
 }
 
 impl Field for ChunkField<'_> {
+    /// `p` is in grid space (the mesher's frame).
     fn density(&self, p: DVec3) -> f64 {
-        self.field.density_among(&self.idx, p)
+        self.field.density_among(&self.idx, self.field.to_world(p))
     }
 
     fn shade(&self, centroid: DVec3, normal: DVec3) -> [f32; 3] {
@@ -718,14 +778,20 @@ impl Field for ChunkField<'_> {
             ];
             let solid = probes
                 .iter()
-                .filter(|d| self.field.density_among(&self.idx, centroid + **d) > 0.0)
+                .filter(|d| {
+                    self.field
+                        .density_among(&self.idx, self.field.to_world(centroid + **d))
+                        > 0.0
+                })
                 .count();
             solid as f64 / probes.len() as f64
         } else {
             0.0
         };
-        let local = self.field.carve_sd(&self.idx, centroid).1;
-        self.field.shade_at(centroid, normal, occlusion, local)
+        let centroid_w = self.field.to_world(centroid);
+        let normal_w = self.field.rot * normal;
+        let local = self.field.carve_sd(&self.idx, centroid_w).1;
+        self.field.shade_at(centroid_w, normal_w, occlusion, local)
     }
 }
 
@@ -830,6 +896,7 @@ mod tests {
         let track = seed_track(1, 400.0);
         let params = DensityParams {
             mesh_style: MeshStyle::Smooth,
+            dither: 0.0,
             ..DensityParams::default()
         };
         let field = DensityField::new(&track, 1, params);

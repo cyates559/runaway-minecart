@@ -108,6 +108,18 @@ The user may ask for the next pane to run **on Gaia** itself (herdr machine `Gai
 
 ## Git
 
-- Remote: `zeus` → `10.0.0.1:Documents/minecart` (bare repo). Branch: `main`.
-- Commit at every handoff and at every approved round, and push with `git push zeus main`.
+- Remotes: `origin` is the zeus share (`\\10.0.0.1\carsen\Documents\minecart`, bare repo, the private working remote; from macOS panes it is `zeus` → `10.0.0.1:Documents/minecart`); **`github` is the public repo `git@github.com:cyates559/runaway-minecart.git`** (SSH; Gaia's `~/.ssh/id_ed25519` is registered with the user's account). Branch: `main`.
+- Commit at every handoff and at every approved round, and push to **both**: `git pull --rebase origin main && git push origin main && git push github main`. The GitHub push runs CI (tests + clippy `-D warnings` on windows-latest), so keep clippy clean before pushing there.
 - Commit messages end with the attribution line given in the session's system reminder.
+- **The repo is public** (0BSD). Nothing private goes into tracked files: no play-test sessions (`notes/playtest/` is ignored), no credentials, and keep machine details to what PROCESS already has (LAN addresses and the `fatbu` login are there; the user accepted that on 2026-12-14).
+
+## Public release and the website (set up 2026-12-14 by impl-r8)
+
+- **Repo:** https://github.com/cyates559/runaway-minecart (public, 0BSD, `LICENSE`, `README.md` with the player controls). The Cargo manifest's `license` field is `0BSD`.
+- **A release = a tag.** `git tag vX.Y.Z && git push github vX.Y.Z` runs `.github/workflows/release.yml`: it calls `scripts\package.ps1 -Version vX.Y.Z` on windows-latest and attaches `dist/runaway-minecart-vX.Y.Z-windows-x64.zip` (release exe, `assets/gamepad_mappings.txt`, `LICENSE`, `README.txt` for players) to a GitHub release with generated notes. A cold build takes 20–30 min; later ones use the cache. If a tag push right after another push starts no run, delete and re-push the tag (`git push github :refs/tags/vX.Y.Z && git push github vX.Y.Z`). Bump `version` in `Cargo.toml` for a new release; the zip name takes the tag.
+- **Local packaging:** `.\scripts\package.ps1` writes the same zip into `dist\` (ignored).
+- **Shipped-exe paths (`crates/minecart/src/paths.rs`):** when the checkout the exe was built from no longer exists (a friend's machine), the gamepad mappings, F8 notes (`notes\playtest\`), `Copy tuning` (`notes\tuning\latest.toml`) and the pad log all resolve next to the exe; `MINECART_ROOT` overrides. Dev builds run from the checkout keep using the repo. A tester sends back their `notes\playtest\<session>` folder.
+- **Website:** `site/` is deployed by `.github/workflows/pages.yml` (GitHub Actions source) on every push that touches `site/**`; `site/CNAME` holds `runawayminecart.com`. The landing page's download button points at `releases/latest`, so a new tag updates it with no site change. The screenshot is `site/screenshot.png`; replace it when the look moves on.
+- **DNS (GoDaddy, done 2026-12-14):** `@` A → 185.199.108/109/110/111.153, `www` CNAME → `cyates559.github.io`, TXT `_github-pages-challenge-cyates559` for the Pages domain verification. Enforce HTTPS is ticked in Settings → Pages once GitHub's DNS check passes.
+- **Unsigned exe:** Windows SmartScreen warns; players click *More info → Run anyway*. The player README and the site say so. Code signing is a later decision.
+- **Status checks without `gh`:** the anonymous GitHub API allows 60 requests an hour per address; poll the release page HTML (`/releases/expanded_assets/<tag>`) or read the Actions page in Chrome instead of hammering the API.

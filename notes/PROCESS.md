@@ -110,7 +110,7 @@ The user may ask for the next pane to run **on Gaia** itself (herdr machine `Gai
 ## Git
 
 - Remotes: `origin` is the zeus share (`\\10.0.0.1\carsen\Documents\minecart`, bare repo, the private working remote; from macOS panes it is `zeus` → `10.0.0.1:Documents/minecart`); **`github` is the public repo `git@github.com:cyates559/runaway-minecart.git`** (SSH; Gaia's `~/.ssh/id_ed25519` is registered with the user's account). Branch: `main`.
-- Commit at every handoff and at every approved round, and push to **both**: `git pull --rebase origin main && git push origin main && git push github main`. The GitHub push runs CI (tests + clippy `-D warnings` on windows-latest), so keep clippy clean before pushing there.
+- Commit at every handoff and at every approved round, and push to **both**: `git pull --rebase origin main && git push origin main && git push github main`. The GitHub push runs CI (tests + clippy `-D warnings` on windows-latest), so keep clippy clean before pushing there. CI had been red since it was set up (impl-r8): the runner checks files out with CRLF, and the planner golden compared raw text; fixed by impl-r9 (the test normalises line endings, `.gitattributes` keeps `golden/*.txt` LF). Job logs need admin rights through the API; the job page in Chrome shows them without signing in.
 - Commit messages end with the attribution line given in the session's system reminder.
 - **The repo is public** (0BSD). Nothing private goes into tracked files: no play-test sessions (`notes/playtest/` is ignored), no credentials, and keep machine details to what PROCESS already has (LAN addresses and the `fatbu` login are there; the user accepted that on 2026-12-14).
 

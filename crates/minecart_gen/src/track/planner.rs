@@ -3647,7 +3647,8 @@ mod tests {
         if std::env::var("UPDATE_GOLDEN").is_ok() || !std::path::Path::new(path).exists() {
             std::fs::write(path, &text).unwrap();
         }
-        let expected = std::fs::read_to_string(path).unwrap();
+        // A checkout with CRLF endings (GitHub's Windows runners) must compare equal.
+        let expected = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
         assert_eq!(
             text, expected,
             "planner output changed; UPDATE_GOLDEN=1 if intended"

@@ -488,3 +488,7 @@ The user wanted "Minecraft-style voxels but with triangular faces". Offline rend
 ## 2026-12-14 (user, R8 evening): terrain radius 3.25 m, dither on, per-seed grid yaw
 
 After playing the lattice with many F2 settings: **`tunnel_radius` default 3.25 m** (was the greybox's 3.5; the hidden tube and its colliders stay 3.5 until R9 swaps them, so a ragdoll can rest 0.25 m inside the rock wall until then). **`dither` 0.25 m** stays on (the user's F8 note at 20:41 flagged the repeating ledges on straights; the offline renders in `screenshots/r8/pattern/` showed the dither breaking them while a rotated grid only slanted them and a pitched grid terraced the floor). **The grid yaw is seeded**: `grid_yaw_seeded_deg` 20 adds a per-seed yaw in ±20° so runs differ in how the grid meets the track (the user's idea); pitch stays 0 by default because any pitch terraces level floors.
+
+## 2026-12-14 (user, R8 evening): easy mode is the default
+
+**`Kinematic` (easy) is the player's starting roll mode**; Tab still switches to `Physical` (hard). The sim library's `SimParams::default()` stays `Physical` because the planner's holdability tests and the goldens are written against it; the app applies `cart::player_params()` at start and on *Reset tuning to defaults*.

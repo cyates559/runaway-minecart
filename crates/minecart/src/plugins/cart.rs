@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use glam::{DQuat, DVec3};
 use minecart_gen::track::Frame;
-use minecart_sim::{CartInput, CartState, Mode, SimParams, StepReport};
+use minecart_sim::{CartInput, CartState, Mode, RollMode, SimParams, StepReport};
 
 use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::input::PlayerInput;
@@ -77,7 +77,7 @@ impl Default for CartSim {
         Self {
             prev: st,
             cur: st,
-            params: SimParams::default(),
+            params: player_params(),
             report: StepReport::default(),
             last_input: CartInput::default(),
             pending_landings: Vec::new(),
@@ -88,6 +88,15 @@ impl Default for CartSim {
             runaway_params: minecart_sim::RunawayParams::default(),
             runaway_events: Vec::new(),
         }
+    }
+}
+
+/// The player's starting sim parameters: the library default (which the planner and the
+/// goldens are written against) with the easy roll mode, by user decision on 2026-12-14.
+pub fn player_params() -> SimParams {
+    SimParams {
+        roll_mode: RollMode::Kinematic,
+        ..SimParams::default()
     }
 }
 

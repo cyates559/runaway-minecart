@@ -629,7 +629,7 @@ fn draw_panel(
                     restart = true;
                 }
                 if ui.button("Reset tuning to defaults").clicked() {
-                    reset.sim.params = SimParams::default();
+                    reset.sim.params = super::cart::player_params();
                     *reset.input_tuning = InputTuning::default();
                 }
                 if ui

@@ -501,6 +501,10 @@ User: the ties and the floor dirt were one colour, which hid the Trap's askew-ti
 
 User on the bed: "perfect except it should be shorter and the tracks should be closer to the dirt". **`floor` −0.8 m** (was −1.2; the lattice puts the surface within ±0.4 of it) and the bed's shoulders 0.8 m wide down to 1.3 m under the rails (were 1.1 / 1.7). The greybox tube and its colliders keep their −1.2 m floor until R9, so a ragdoll sinks up to 0.4 m into the visible floor until then.
 
+## 2026-12-15 (user, R9 play-test): chase camera clamps to the tube again, the rock is a safety net
+
+The user found extreme camera jitter under the ceiling, then a visible bob after the first fix, and asked for the cause before any change: R8 clamped the eye to the tube's fixed 2.85 m limit, which the 2.8 m eye sits under, so it hardly ever fired; R9's density clamp (1.14 m margin under a 3.45–4.3 m rough ceiling) held the eye nearly all the time and moved with the rock. Offered: (1) back to the R8 tube clamp with the rock as a rare safety net, (2) the density clamp with the facet allowance dropped, (3) tune the bob. **The user chose option 1.** As built: `clamp_in_tube` with R8's allowance (`wall_noise + radius_wobble + 0.5 · cell`) is the chase camera's limit; the dither-free density at `WALL_MARGIN` 0.45 m is a smoothed pull-in net (`settle_eye`); the crash orbit and the showroom keep the full-margin rock clamp.
+
 ## 2026-12-14 → 15 (impl-r9, on Gaia): R9 defaults chosen without the user
 
 The user was away from the machine for the build (idle since 22:44); every default is vetoable at the check-in, see `notes/rounds/R9.md` "Defaults chosen on the user's behalf".

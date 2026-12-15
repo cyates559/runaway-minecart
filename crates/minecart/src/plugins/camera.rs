@@ -186,11 +186,10 @@ pub struct ChaseCamera {
     /// The smoothed eye before the wall clamp (render space): the spring arm's own state, so
     /// the clamp never feeds back into the smoothing.
     eye: Vec3,
-    /// How far along the arm from the look target the eye may sit, metres (R9 wall clamp):
-    /// pulled in at once when the rock is in the way now, eased in ahead of rock the arm is
-    /// about to meet, and eased back out, so the eye rides the ceiling's lower envelope
-    /// instead of every bump of the roughness.
-    reach: f32,
+    /// How far the rock safety net pulls the eye in along the arm, metres (R9): at once for
+    /// rock in the way now, at a bounded rate ahead of rock the arm is about to meet, and
+    /// eased back out to zero, so a hit never pops and a clear arm is never held short.
+    pull: f32,
 }
 
 impl ChaseCamera {
@@ -226,7 +225,7 @@ fn spawn_camera(mut commands: Commands) {
             look_yaw: 0.0,
             look_pitch: 0.0,
             eye: Vec3::ZERO,
-            reach: f32::MAX,
+            pull: 0.0,
         },
         DistanceFog {
             color: super::lighting::FOG_COLOR,
@@ -371,29 +370,31 @@ fn chase_arm(
     (anchor, anchor + arm)
 }
 
-/// The chase eye for this frame: `cam.eye` (the smoothed, unclamped eye) pulled in along the
-/// arm from `anchor` by the smoothed reach. The arm is tested where it is now and where
-/// `arm_ahead` puts it over the next half second of track, so rock the camera is about to
-/// pass under shortens the reach before it arrives, at a bounded rate; rock in the way now
-/// shortens it at once. With the tube walls, the R1 clamp of the smoothed eye.
+/// The rock safety net of the chase eye (user, 2026-12-15, option 1): `eye` (already clamped
+/// to the tube, which is the camera's real limit) pulled in along the arm from `anchor` by a
+/// smoothed reach wherever the rock itself comes within the margin, which the tube does not
+/// describe (plugs, dead ends, the odd deep bulge). The arm is tested where it is now and
+/// where `arm_ahead` puts it over the next half second of track, so rock ahead shortens the
+/// reach before it arrives, at a bounded rate; rock in the way now shortens it at once; the
+/// reach eases back out. Without a field, `eye` as it is.
 #[allow(clippy::too_many_arguments)]
 fn settle_eye(
     cam: &mut ChaseCamera,
+    eye: Vec3,
     anchor: Vec3,
-    frame: &minecart_gen::track::Frame,
     v: f64,
     dt: f32,
     offset: &WorldOffset,
     walls: &Walls,
     arm_ahead: impl Fn(f64) -> Option<(Vec3, Vec3)>,
 ) -> Vec3 {
-    let arm = cam.eye - anchor;
+    let arm = eye - anchor;
     let len = arm.length();
     if !matches!(walls, Walls::Rock { .. }) || len < 1e-4 {
-        cam.reach = f32::MAX;
-        return clamp_eye(cam.eye, anchor, frame, offset, walls);
+        cam.pull = 0.0;
+        return eye;
     }
-    let now = wall_reach(cam.eye, anchor, offset, walls).unwrap_or(len);
+    let now = wall_reach(eye, anchor, offset, walls).unwrap_or(len);
     let ahead = (v * CLAMP_AHEAD_SECS).clamp(CLAMP_AHEAD_MIN, CLAMP_AHEAD_MAX);
     let mut soon = len;
     for i in 1..=CLAMP_AHEAD_SAMPLES {
@@ -404,15 +405,15 @@ fn settle_eye(
         }
     }
     let k = 1.0 - (-CLAMP_RELEASE_RATE * dt).exp();
-    let target = now.min(soon);
-    if target < cam.reach {
-        cam.reach = (cam.reach - CLAMP_SNAP_RATE * dt).max(target);
+    let target = (len - now.min(soon)).max(0.0);
+    if target > cam.pull {
+        cam.pull = (cam.pull + CLAMP_SNAP_RATE * dt).min(target);
     } else {
-        cam.reach += (target - cam.reach) * k;
+        cam.pull += (target - cam.pull) * k;
     }
     // Never in the rock now, whatever the rate limit says.
-    cam.reach = cam.reach.min(now);
-    anchor + arm * (cam.reach.min(len) / len)
+    cam.pull = cam.pull.max(len - now).min(len);
+    anchor + arm * ((len - cam.pull) / len)
 }
 
 /// Keep a point inside the greybox tube around a track frame (wall and floor margins), pulled
@@ -461,22 +462,34 @@ fn follow_cart(
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
-    // R9: the walls are the density field where there is one (the rock itself, so bends and
-    // bulges count), the greybox tube otherwise.
-    let walls = match terrain.field.as_deref() {
+    // The crash orbit and the showroom keep clear of the rock itself (the density field, with
+    // the full lattice allowance) where there is one, the greybox tube otherwise. The chase
+    // camera is clamped to the tube pulled in by the R8 allowance (`tube_extra`: a fixed limit
+    // along the tunnel, so the eye never bobs with the ceiling), with the rock as a safety net
+    // at the bare wall margin (`net`); user, 2026-12-15.
+    let (walls, tube_extra, net) = match terrain.field.as_deref() {
         Some(field) if terrain_settings.enabled => {
             let d = &terrain_settings.density;
-            let facet = if d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice {
+            let lattice = d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice;
+            let facet = if lattice {
                 0.5 * d.cell_size * 3f64.sqrt()
             } else {
                 0.0
             };
-            Walls::Rock {
-                field,
-                margin: WALL_MARGIN + facet,
-            }
+            let half_cell = if lattice { 0.5 * d.cell_size } else { 0.0 };
+            (
+                Walls::Rock {
+                    field,
+                    margin: WALL_MARGIN + facet,
+                },
+                (d.wall_noise + d.radius_wobble + half_cell) as f32,
+                Some(Walls::Rock {
+                    field,
+                    margin: WALL_MARGIN,
+                }),
+            )
         }
-        _ => Walls::Tube { extra: 0.0 },
+        _ => (Walls::Tube { extra: 0.0 }, 0.0, None),
     };
     let stick = actions.axis_pair(&Action::Look);
     if showroom.on && cam.initialised {
@@ -503,7 +516,7 @@ fn follow_cart(
         cam.roll = 0.0;
         transform.look_at(cam.look_at, Vec3::Y);
         cam.eye = transform.translation;
-        cam.reach = f32::MAX;
+        cam.pull = 0.0;
         return;
     }
     if crash.active() && cam.initialised {
@@ -519,7 +532,7 @@ fn follow_cart(
             &walls,
         );
         cam.eye = transform.translation;
-        cam.reach = f32::MAX;
+        cam.pull = 0.0;
         return;
     }
     cam.orbit_start = None;
@@ -562,7 +575,7 @@ fn follow_cart(
     let roll_target = ROLL_FOLLOW * phi as f32;
     if !cam.initialised {
         cam.eye = desired_eye_r;
-        cam.reach = f32::MAX;
+        cam.pull = 0.0;
         cam.look_at = desired_look_r;
         cam.fov_deg = fov_target;
         cam.roll = roll_target;
@@ -578,32 +591,26 @@ fn follow_cart(
         cam.shake_phase += SHAKE_HZ * dt;
     }
 
-    // Keep the eye out of the rock, sliding toward the cart along the arm (smoothed, and
-    // ahead of rock the arm is about to meet).
-    transform.translation = match walls {
-        Walls::Tube { .. } => clamp_eye(cam.eye, desired_look_r, &eye_frame, &offset, &walls),
-        Walls::Rock { .. } => {
+    // Keep the eye inside the tube (R8's limit), then out of any rock the tube does not know.
+    let in_tube = clamp_in_tube(cam.eye, &eye_frame, &offset, tube_extra);
+    transform.translation = match &net {
+        None => in_tube,
+        Some(net) => {
             let (yaw, pitch) = (cam.look_yaw, cam.look_pitch);
             settle_eye(
                 &mut cam,
+                in_tube,
                 desired_look_r,
-                &pose.frame,
                 v,
                 dt,
                 &offset,
-                &walls,
+                net,
                 |d| {
                     let f = track.track.eval(pose.s + d)?;
-                    Some(chase_arm(
-                        &track.track,
-                        &f,
-                        pose.s + d,
-                        v,
-                        &tune,
-                        yaw,
-                        pitch,
-                        &offset,
-                    ))
+                    let (a, e) =
+                        chase_arm(&track.track, &f, pose.s + d, v, &tune, yaw, pitch, &offset);
+                    let ef = track.track.eval(pose.s + d - tune.arm_back).unwrap_or(f);
+                    Some((a, clamp_in_tube(e, &ef, &offset, tube_extra)))
                 },
             )
         }
@@ -680,20 +687,22 @@ mod tests {
     use minecart_gen::density::{DensityField, DensityParams};
     use minecart_gen::track::{PlanParams, Planner, Track};
 
-    /// Rides the default chase eye (2.8 m above the rails, close under the rough ceiling) along a
-    /// seeded tunnel at speed, clamped against the rock either by the smoothed reach or by the
-    /// bare per-frame clamp, and reports the worst per-frame move of the eye relative to the cart
-    /// (jitter, metres) and the worst intrusion past the margin (metres, 0 when none).
-    fn ride(smoothed: bool) -> (f32, f64, f32) {
+    /// Rides the default chase eye (2.8 m above the rails) along a seeded tunnel at speed, clamped
+    /// to the tube with the R8 allowance either alone or with the rock safety net on top, and
+    /// reports the worst per-frame move of the eye relative to the cart (jitter, metres), the
+    /// worst intrusion past the net's margin (metres, 0 when none), the total acceleration
+    /// (metres, a shake measure) and how many frames each clamp actually moved the eye.
+    fn ride(with_net: bool) -> (f32, f64, f32, usize, usize) {
+        let net_margin = WALL_MARGIN;
         let mut track = Track::new();
         Planner::new(3, PlanParams::default()).plan_to(&mut track, 400.0);
         let params = DensityParams::default();
         let field = DensityField::new(&track, 3, params);
-        let margin = WALL_MARGIN + 0.5 * params.cell_size * 3f64.sqrt();
-        let walls = Walls::Rock {
+        let net = Walls::Rock {
             field: &field,
-            margin,
+            margin: net_margin,
         };
+        let tube_extra = (params.wall_noise + params.radius_wobble + 0.5 * params.cell_size) as f32;
         let offset = WorldOffset::default();
         let tune = CameraTuning::default();
         let mut cam = ChaseCamera {
@@ -707,18 +716,18 @@ mod tests {
             look_yaw: 0.0,
             look_pitch: 0.0,
             eye: Vec3::ZERO,
-            reach: f32::MAX,
+            pull: 0.0,
         };
         let dt = 1.0 / 144.0;
         let v = 13.0;
         let mut s = 30.0;
-        let mut eye = Vec3::ZERO;
         let mut last_rel: Option<Vec3> = None;
         let mut last_step: Option<Vec3> = None;
         let mut worst_step = 0.0f32;
         let mut worst_in = 0.0f64;
         let mut accel = 0.0f32;
-        let mut reversals = 0usize;
+        let mut tube_frames = 0usize;
+        let mut net_frames = 0usize;
         let t0 = std::time::Instant::now();
         for _ in 0..1200 {
             s += v * dt as f64;
@@ -727,40 +736,45 @@ mod tests {
             let k = 1.0 - (-tune.pos_rate * dt).exp();
             if !cam.initialised {
                 cam.eye = desired;
-                eye = desired;
                 cam.initialised = true;
             }
-            let pos = if smoothed {
-                cam.eye = cam.eye.lerp(desired, k);
-                settle_eye(&mut cam, anchor, &frame, v, dt, &offset, &walls, |d| {
+            cam.eye = cam.eye.lerp(desired, k);
+            let eye_frame = track.eval(s - tune.arm_back).unwrap_or(frame);
+            let in_tube = clamp_in_tube(cam.eye, &eye_frame, &offset, tube_extra);
+            if (in_tube - cam.eye).length() > 0.01 {
+                tube_frames += 1;
+            }
+            let pos = if with_net {
+                settle_eye(&mut cam, in_tube, anchor, v, dt, &offset, &net, |d| {
                     let f = track.eval(s + d)?;
-                    Some(chase_arm(&track, &f, s + d, v, &tune, 0.0, 0.0, &offset))
+                    let (a, e) = chase_arm(&track, &f, s + d, v, &tune, 0.0, 0.0, &offset);
+                    let ef = track.eval(s + d - tune.arm_back).unwrap_or(f);
+                    Some((a, clamp_in_tube(e, &ef, &offset, tube_extra)))
                 })
             } else {
-                eye = clamp_eye(eye.lerp(desired, k), anchor, &frame, &offset, &walls);
-                eye
+                in_tube
             };
+            if (pos - in_tube).length() > 0.01 {
+                net_frames += 1;
+            }
             let rel = pos - anchor;
             if let Some(prev) = last_rel {
                 let step = rel - prev;
                 worst_step = worst_step.max(step.length());
                 if let Some(ps) = last_step {
                     accel += (step - ps).length();
-                    if step.dot(ps) < 0.0 && step.length() > 1e-3 && ps.length() > 1e-3 {
-                        reversals += 1;
-                    }
                 }
                 last_step = Some(step);
             }
             let d = field.density_smooth(offset.0 + pos.as_dvec3());
-            worst_in = worst_in.max(d + margin);
+            worst_in = worst_in.max(d + net_margin);
             last_rel = Some(rel);
         }
         eprintln!(
-            "smoothed {smoothed}: worst step {worst_step:.3} m/frame, total acceleration {accel:.2} m, {reversals} reversals, intrusion {worst_in:.3} m, {:.1} us per frame",
+            "net {with_net} at {net_margin}: worst step {worst_step:.3} m/frame, total acceleration {accel:.2} m, intrusion {worst_in:.3} m, tube moved the eye on {tube_frames} frames, the net on {net_frames}, {:.1} us per frame",
             t0.elapsed().as_secs_f64() * 1e6 / 1200.0
         );
-        (worst_step, worst_in, accel)
+        (worst_step, worst_in, accel, tube_frames, net_frames)
     }
 
     /// How far the lattice mesh bulges into the air past the smooth (dither-free) surface the
@@ -811,28 +825,30 @@ mod tests {
         );
     }
 
-    /// The user's report of 2026-12-15: with the eye clamped against the rough ceiling the bare
-    /// clamp shook the camera at speed. The smoothed reach must move the eye no faster than a
-    /// few metres a second relative to the cart and still keep it out of the rock.
+    /// The user's report of 2026-12-15 (extreme jitter under the ceiling, then a visible bob):
+    /// the chase eye is clamped to the tube's fixed limit as in R8, which the default arm sits
+    /// just under, and the rock is only a safety net. The net must add no shake and the eye
+    /// must stay out of the rock.
     #[test]
-    fn ceiling_clamp_is_smooth_at_speed() {
-        let (raw_step, _, raw_accel) = ride(false);
-        let (step, intrusion, accel) = ride(true);
-        assert!(
-            step < 0.07,
-            "eye moved {step:.3} m in one frame relative to the cart"
-        );
+    fn chase_eye_rides_the_tube_and_the_rock_net_adds_no_shake() {
+        let (raw_step, _, raw_accel, tube_frames, _) = ride(false);
+        let (step, intrusion, accel, _, net_frames) = ride(true);
         assert!(
             intrusion < 0.05,
             "eye came {intrusion:.3} m past the wall margin"
         );
         assert!(
-            step < raw_step,
-            "smoothing made the worst step worse: {step:.3} vs {raw_step:.3}"
+            accel <= raw_accel + 0.05 && step <= raw_step + 0.01,
+            "the net added shake: {accel:.2} vs {raw_accel:.2} m of acceleration, worst step {step:.3} vs {raw_step:.3}"
+        );
+        // The tuned arm rides free of both clamps nearly all the way (the R8 feel).
+        assert!(
+            tube_frames < 120,
+            "the tube held the eye on {tube_frames} of 1200 frames"
         );
         assert!(
-            accel < raw_accel,
-            "smoothing added shake: {accel:.2} vs {raw_accel:.2} m of acceleration"
+            net_frames < 120,
+            "the rock net held the eye on {net_frames} of 1200 frames"
         );
     }
 }

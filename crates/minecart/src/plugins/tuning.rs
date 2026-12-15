@@ -549,6 +549,16 @@ fn draw_panel(
                         (minecart_gen::mesh::MeshStyle::Smooth, "smooth", "marching tetrahedra, interpolated (R8 as first built)"),
                         (minecart_gen::mesh::MeshStyle::Honeycomb, "honeycomb", "tetrahedral-octahedral cells, equilateral faces only"),
                         (minecart_gen::mesh::MeshStyle::Wedges, "wedges", "whole wedge cells on the cube split, no midpoint cuts"),
+                        (
+                            minecart_gen::mesh::MeshStyle::Pyramids,
+                            "pyramids",
+                            "six square pyramids per cube, whole cells",
+                        ),
+                        (
+                            minecart_gen::mesh::MeshStyle::Bcc,
+                            "bcc",
+                            "body-centred tetrahedra, twelve per cube, whole cells",
+                        ),
                     ] {
                         ui.selectable_value(&mut dp.mesh_style, style, name).on_hover_text(hint);
                     }

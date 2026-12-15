@@ -114,6 +114,13 @@ pub enum MeshStyle {
     /// centre and the surface is made of complete tetrahedron faces (half cube faces, 45°
     /// diagonals and the long diagonal plane): the cube-split cousin of the honeycomb.
     Wedges,
+    /// Six square pyramids per cube, apex at the cube centre, base on each face: whole cells,
+    /// fully symmetric (no diagonal bias), faces are squares and 45° triangles.
+    Pyramids,
+    /// The body-centred tetrahedral lattice: every pyramid of [`MeshStyle::Pyramids`] split
+    /// into four tetrahedra with the facing pyramid of the next cube (corners: two cube centres
+    /// and one cube edge), twelve per cube, every face a triangle, the same symmetry.
+    Bcc,
 }
 
 pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
@@ -131,6 +138,9 @@ pub fn mesh_chunk_styled<F: Field>(
     }
     if style == MeshStyle::Wedges {
         return mesh_chunk_wedges(field, coord, cell);
+    }
+    if matches!(style, MeshStyle::Pyramids | MeshStyle::Bcc) {
+        return mesh_chunk_cells(field, coord, cell, style);
     }
     let n = CHUNK_CELLS + 1;
     let base = [
@@ -511,6 +521,201 @@ fn mesh_chunk_wedges<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> Chunk
                             out.colors.push(color);
                             for val in [rel.x, rel.y, rel.z] {
                                 hash = mix64(hash ^ ((val * 1e4).round() as i64 as u64));
+                            }
+                        }
+                        for val in color {
+                            hash = mix64(hash ^ ((val * 1e3).round() as i64 as u64));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.hash = hash;
+    out
+}
+
+/// A cell of the pyramid or body-centred schemes: its home cube and a kind within it.
+/// Pyramids: kind = 2·axis + (positive side). Bcc: kind = 4·axis + 2·(edge along the second
+/// in-plane axis) + (edge on the positive side); the home cube is the one on the negative side
+/// of the face the cell's octahedron sits on.
+type CellId = ([i64; 3], u8);
+
+fn axes_other(i: usize) -> (usize, usize) {
+    ((i + 1) % 3, (i + 2) % 3)
+}
+
+fn unit(i: usize) -> DVec3 {
+    match i {
+        0 => DVec3::X,
+        1 => DVec3::Y,
+        _ => DVec3::Z,
+    }
+}
+
+/// The cell's faces (as polygons) and its centroid.
+fn cell_geometry(id: CellId, cell: f64, style: MeshStyle) -> (Vec<Vec<DVec3>>, DVec3) {
+    let (g, kind) = id;
+    let a = cell;
+    let centre = DVec3::new(g[0] as f64 + 0.5, g[1] as f64 + 0.5, g[2] as f64 + 0.5) * a;
+    match style {
+        MeshStyle::Pyramids => {
+            let i = (kind / 2) as usize;
+            let s = if kind % 2 == 1 { 1.0 } else { -1.0 };
+            let (j, k) = axes_other(i);
+            let n = unit(i) * s;
+            let m = centre + n * (0.5 * a);
+            let (ej, ek) = (unit(j) * (0.5 * a), unit(k) * (0.5 * a));
+            let q = [m - ej - ek, m + ej - ek, m + ej + ek, m - ej + ek];
+            let mut faces = vec![q.to_vec()];
+            for e in 0..4 {
+                faces.push(vec![centre, q[e], q[(e + 1) % 4]]);
+            }
+            (faces, centre + n * (0.375 * a))
+        }
+        _ => {
+            let i = (kind / 4) as usize;
+            let (j, k) = axes_other(i);
+            let (edge_axis, perp) = if (kind / 2) % 2 == 0 { (j, k) } else { (k, j) };
+            let s = if kind % 2 == 1 { 1.0 } else { -1.0 };
+            let c2 = centre + unit(i) * a;
+            let m = centre + unit(i) * (0.5 * a);
+            let e1 = m + unit(edge_axis) * (s * 0.5 * a) - unit(perp) * (0.5 * a);
+            let e2 = m + unit(edge_axis) * (s * 0.5 * a) + unit(perp) * (0.5 * a);
+            let v = [centre, c2, e1, e2];
+            let faces = vec![
+                vec![v[0], v[2], v[3]],
+                vec![v[1], v[2], v[3]],
+                vec![v[0], v[1], v[2]],
+                vec![v[0], v[1], v[3]],
+            ];
+            (faces, (v[0] + v[1] + v[2] + v[3]) / 4.0)
+        }
+    }
+}
+
+/// Which cell contains `p`.
+fn locate_cell(p: DVec3, cell: f64, style: MeshStyle) -> CellId {
+    let q = p / cell;
+    let g = [q.x.floor() as i64, q.y.floor() as i64, q.z.floor() as i64];
+    let u = [
+        q.x - g[0] as f64 - 0.5,
+        q.y - g[1] as f64 - 0.5,
+        q.z - g[2] as f64 - 0.5,
+    ];
+    let mut i = 0;
+    for ax in 1..3 {
+        if u[ax].abs() > u[i].abs() {
+            i = ax;
+        }
+    }
+    let pos = u[i] >= 0.0;
+    match style {
+        MeshStyle::Pyramids => (g, (2 * i + usize::from(pos)) as u8),
+        _ => {
+            let (j, k) = axes_other(i);
+            let (sel, ax) = if u[j].abs() >= u[k].abs() {
+                (0, j)
+            } else {
+                (1, k)
+            };
+            let s = usize::from(u[ax] >= 0.0);
+            let mut home = g;
+            if !pos {
+                home[i] -= 1;
+            }
+            (home, (4 * i + 2 * sel + s) as u8)
+        }
+    }
+}
+
+/// Whole-cell meshing for the pyramid and body-centred schemes: a solid cell emits each face
+/// whose neighbour (found by probing just across it) is air, wound outward.
+fn mesh_chunk_cells<F: Field>(
+    field: &F,
+    coord: ChunkCoord,
+    cell: f64,
+    style: MeshStyle,
+) -> ChunkMesh {
+    use std::collections::HashMap;
+    let n = CHUNK_CELLS;
+    let base = [
+        coord.0 as i64 * n as i64,
+        coord.1 as i64 * n as i64,
+        coord.2 as i64 * n as i64,
+    ];
+    let kinds: u8 = if style == MeshStyle::Pyramids { 6 } else { 12 };
+    let kn = kinds as usize;
+    let solid_of = |id: CellId| field.density(cell_geometry(id, cell, style).1) > 0.0;
+    let at = |l: [i64; 3], kind: u8| {
+        (((l[0] as usize) * n + l[1] as usize) * n + l[2] as usize) * kn + kind as usize
+    };
+    let mut flags = vec![false; n * n * n * kn];
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let g = [base[0] + i as i64, base[1] + j as i64, base[2] + k as i64];
+                for kind in 0..kinds {
+                    flags[at([i as i64, j as i64, k as i64], kind)] = solid_of((g, kind));
+                }
+            }
+        }
+    }
+    let mut outside: HashMap<CellId, bool> = HashMap::new();
+    let mut solid = |id: CellId| -> bool {
+        let l = [id.0[0] - base[0], id.0[1] - base[1], id.0[2] - base[2]];
+        if l.iter().all(|v| (0..n as i64).contains(v)) {
+            flags[at(l, id.1)]
+        } else {
+            *outside.entry(id).or_insert_with(|| solid_of(id))
+        }
+    };
+    let origin = coord.origin(cell);
+    let mut out = ChunkMesh {
+        coord: Some(coord),
+        origin,
+        ..Default::default()
+    };
+    let mut hash = 0xCE11_u64;
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let g = [base[0] + i as i64, base[1] + j as i64, base[2] + k as i64];
+                for kind in 0..kinds {
+                    if !flags[at([i as i64, j as i64, k as i64], kind)] {
+                        continue;
+                    }
+                    let (faces, centroid) = cell_geometry((g, kind), cell, style);
+                    for poly in faces {
+                        let fc = poly.iter().copied().sum::<DVec3>() / poly.len() as f64;
+                        let mut nrm = (poly[1] - poly[0]).cross(poly[2] - poly[0]);
+                        if nrm.dot(fc - centroid) < 0.0 {
+                            nrm = -nrm;
+                        }
+                        let nrm = nrm.normalize();
+                        let probe = fc + nrm * (cell * 0.05);
+                        if solid(locate_cell(probe, cell, style)) {
+                            continue;
+                        }
+                        // One colour for the whole polygon, so a square reads as one face.
+                        let color = field.shade(fc, nrm);
+                        let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
+                        let ordered: Vec<DVec3> =
+                            if (poly[1] - poly[0]).cross(poly[2] - poly[0]).dot(nrm) < 0.0 {
+                                poly.iter().rev().copied().collect()
+                            } else {
+                                poly.clone()
+                            };
+                        for t in 1..ordered.len() - 1 {
+                            for p in [ordered[0], ordered[t], ordered[t + 1]] {
+                                let rel = p - origin;
+                                out.positions
+                                    .push([rel.x as f32, rel.y as f32, rel.z as f32]);
+                                out.normals.push(nf);
+                                out.colors.push(color);
+                                for val in [rel.x, rel.y, rel.z] {
+                                    hash = mix64(hash ^ ((val * 1e4).round() as i64 as u64));
+                                }
                             }
                         }
                         for val in color {

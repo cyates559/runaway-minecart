@@ -470,12 +470,12 @@ fn mesh_chunk_wedges<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> Chunk
                     if !flags[at(i, j, k) + t] {
                         continue;
                     }
-                    for omit in 0..4 {
+                    for (omit, &apex_corner) in TETS[t].iter().enumerate() {
                         let face: Vec<DVec3> = (0..4)
                             .filter(|&q| q != omit)
                             .map(|q| corner(g, TETS[t][q]))
                             .collect();
-                        let apex = corner(g, TETS[t][omit]);
+                        let apex = corner(g, apex_corner);
                         let fc = (face[0] + face[1] + face[2]) / 3.0;
                         let outward = (fc - apex).normalize();
                         // The cell just across the face.

@@ -294,15 +294,18 @@ impl Plug {
     }
 
     pub fn bound_radius(&self) -> f64 {
-        (self.half_len.powi(2) + self.half_width.powi(2) + self.y_lo.max(self.y_hi).powi(2))
-            .sqrt()
+        (self.half_len.powi(2) + self.half_width.powi(2) + self.y_lo.max(self.y_hi).powi(2)).sqrt()
     }
 
     /// The box's eight corners.
     pub fn corners(&self) -> [DVec3; 8] {
         let mut out = [DVec3::ZERO; 8];
         for (k, c) in out.iter_mut().enumerate() {
-            let z = if k & 1 != 0 { self.half_len } else { -self.half_len };
+            let z = if k & 1 != 0 {
+                self.half_len
+            } else {
+                -self.half_len
+            };
             let x = if k & 2 != 0 {
                 self.half_width
             } else {
@@ -514,7 +517,10 @@ impl TrackCarve {
 
     /// Pills still in the grid.
     pub fn pill_count(&self) -> usize {
-        self.by_seg.values().map(|sp| (sp.end - sp.first) as usize).sum()
+        self.by_seg
+            .values()
+            .map(|sp| (sp.end - sp.first) as usize)
+            .sum()
     }
 
     /// The pills of a segment (live or not), if it is in the list.
@@ -696,6 +702,15 @@ impl DensityField {
         self.density_among(&idx, p)
     }
 
+    /// The density without the per-point dither: the carve, the roughness and the plugs. The
+    /// dither is white noise at the centimetre scale (it breaks the lattice's repeating
+    /// facets), so a point query that must vary smoothly with its argument, like the camera's
+    /// wall clamp, reads this one; the mesher reads [`Self::density`].
+    pub fn density_smooth(&self, p: DVec3) -> f64 {
+        let idx = self.carve.candidates(p, p);
+        self.density_among_opts(&idx, p, false)
+    }
+
     /// One pill's signed distance at the offset `rel` from its rail point (positive outside
     /// the tunnel section), with the local lateral, height and overshoot coordinates.
     #[inline]
@@ -745,8 +760,13 @@ impl DensityField {
         (best, local)
     }
 
-    /// Density at `p` over the given pills (a chunk's candidates), roughness included.
+    /// Density at `p` over the given pills (a chunk's candidates), roughness and dither included.
     pub fn density_among(&self, idx: &[u32], p: DVec3) -> f64 {
+        self.density_among_opts(idx, p, true)
+    }
+
+    /// [`Self::density_among`], with or without the dither.
+    pub fn density_among_opts(&self, idx: &[u32], p: DVec3, with_dither: bool) -> f64 {
         let (sd, local) = self.carve_sd(idx, p);
         let Some(l) = local else {
             return sd;
@@ -772,7 +792,7 @@ impl DensityField {
             self.params.noise_octaves,
             self.params.noise_gain,
         );
-        let d = if self.params.dither > 0.0 {
+        let d = if with_dither && self.params.dither > 0.0 {
             let q = |v: f64| (v * 100.0).round() as i64 as u64;
             self.params.dither
                 * unit_signed(mix64(

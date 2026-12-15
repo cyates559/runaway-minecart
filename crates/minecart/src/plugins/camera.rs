@@ -137,6 +137,17 @@ const LOOK_RATE: f32 = 9.0;
 const FOV_RATE: f32 = 3.0;
 /// Keep the camera this far from the tube wall and floor.
 const WALL_MARGIN: f64 = 0.45;
+/// Wall clamp smoothing (R9, after the user's jitter report of 2026-12-15): how far ahead
+/// along the track the arm is tested for rock, as a time at the cart's speed with bounds in
+/// metres, how many samples cover that distance, how fast the reach may shorten for rock
+/// that is only ahead (m/s along the arm; rock in the way now pulls it in at once) and the
+/// rate it eases back out (1/s).
+const CLAMP_AHEAD_SECS: f64 = 0.5;
+const CLAMP_AHEAD_MIN: f64 = 2.0;
+const CLAMP_AHEAD_MAX: f64 = 10.0;
+const CLAMP_AHEAD_SAMPLES: usize = 6;
+const CLAMP_SNAP_RATE: f32 = 8.0;
+const CLAMP_RELEASE_RATE: f32 = 2.5;
 /// Fraction of the cart's roll the camera follows (SPEC §10 ≈ 30 %), and its smoothing rate.
 pub const ROLL_FOLLOW: f32 = 0.3;
 const ROLL_RATE: f32 = 6.0;
@@ -172,6 +183,14 @@ pub struct ChaseCamera {
     /// Free-look swing in play (rad), springing back to zero.
     look_yaw: f32,
     look_pitch: f32,
+    /// The smoothed eye before the wall clamp (render space): the spring arm's own state, so
+    /// the clamp never feeds back into the smoothing.
+    eye: Vec3,
+    /// How far along the arm from the look target the eye may sit, metres (R9 wall clamp):
+    /// pulled in at once when the rock is in the way now, eased in ahead of rock the arm is
+    /// about to meet, and eased back out, so the eye rides the ceiling's lower envelope
+    /// instead of every bump of the roughness.
+    reach: f32,
 }
 
 impl ChaseCamera {
@@ -179,6 +198,7 @@ impl ChaseCamera {
     /// space (the eye is the entity's `Transform`, shifted with every other `Rebase` entity).
     pub fn shift(&mut self, delta: Vec3) {
         self.look_at -= delta;
+        self.eye -= delta;
     }
 }
 
@@ -205,6 +225,8 @@ fn spawn_camera(mut commands: Commands) {
             orbit_start: None,
             look_yaw: 0.0,
             look_pitch: 0.0,
+            eye: Vec3::ZERO,
+            reach: f32::MAX,
         },
         DistanceFog {
             color: super::lighting::FOG_COLOR,
@@ -239,8 +261,8 @@ enum Walls<'a> {
 }
 
 /// Keep `point` out of the walls: with a field, march from `anchor` (a point in air near the
-/// cart) toward it and stop where the rock comes within the margin (bisected to a few
-/// centimetres, so the clamp moves smoothly as the arm swings); with the tube, the R1 clamp.
+/// cart) toward it and stop where the rock comes within the margin; with the tube, the R1
+/// clamp.
 fn clamp_eye(
     point: Vec3,
     anchor: Vec3,
@@ -250,42 +272,147 @@ fn clamp_eye(
 ) -> Vec3 {
     match walls {
         Walls::Tube { extra } => clamp_in_tube(point, frame, offset, *extra),
-        Walls::Rock { field, margin } => {
-            let a = offset.0 + anchor.as_dvec3();
-            let b = offset.0 + point.as_dvec3();
-            let len = a.distance(b);
-            if len < 1e-3 {
-                return point;
+        Walls::Rock { .. } => match wall_reach(point, anchor, offset, walls) {
+            Some(t) => {
+                let arm = point - anchor;
+                anchor + arm * (t / arm.length().max(1e-4))
             }
-            let dir = (b - a) / len;
-            let clear = |t: f64| field.density(a + dir * t) <= -margin;
-            let step = 0.25;
-            let mut ok = 0.0;
-            let mut t = 0.0;
-            let mut hit = None;
-            while t < len {
-                t = (t + step).min(len);
-                if clear(t) {
-                    ok = t;
-                } else {
-                    hit = Some(t);
-                    break;
-                }
-            }
-            let Some(mut bad) = hit else {
-                return point;
-            };
-            for _ in 0..4 {
-                let m = (ok + bad) * 0.5;
-                if clear(m) {
-                    ok = m;
-                } else {
-                    bad = m;
-                }
-            }
-            offset.render(a + dir * ok)
+            None => point,
+        },
+    }
+}
+
+/// How far along the arm from `anchor` toward `point` the eye may go before the rock comes
+/// within the margin, metres; `None` when the whole arm is clear. Marched in steps no longer
+/// than the margin (rock within the margin spans at least twice that along any line, so no
+/// step can skip it), bisected, then refined with the density's slope, so the result moves
+/// continuously as the arm swings instead of in bisection quanta.
+fn wall_reach(point: Vec3, anchor: Vec3, offset: &WorldOffset, walls: &Walls) -> Option<f32> {
+    let Walls::Rock { field, margin } = walls else {
+        return None;
+    };
+    let a = offset.0 + anchor.as_dvec3();
+    let b = offset.0 + point.as_dvec3();
+    let len = a.distance(b);
+    if len < 1e-3 {
+        return None;
+    }
+    let dir = (b - a) / len;
+    let level = -margin;
+    let idx = field.carve.candidates(a.min(b), a.max(b));
+    let sd = |t: f64| field.density_among_opts(&idx, a + dir * t, false);
+    let step = margin.min(0.5);
+    let mut ok = 0.0;
+    let mut d_ok = sd(0.0);
+    if d_ok > level {
+        return Some(0.0);
+    }
+    let mut t = 0.0;
+    let mut hit = None;
+    while t < len {
+        t = (t + step).min(len);
+        let d = sd(t);
+        if d <= level {
+            ok = t;
+            d_ok = d;
+        } else {
+            hit = Some((t, d));
+            break;
         }
     }
+    let (mut bad, mut d_bad) = hit?;
+    for _ in 0..4 {
+        let m = (ok + bad) * 0.5;
+        let d = sd(m);
+        if d <= level {
+            ok = m;
+            d_ok = d;
+        } else {
+            bad = m;
+            d_bad = d;
+        }
+    }
+    // Secant step inside the bracket: the density is close to a signed distance there.
+    let span = d_bad - d_ok;
+    let f = if span > 1e-9 {
+        ((level - d_ok) / span).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    Some((ok + (bad - ok) * f) as f32)
+}
+
+/// The spring arm the tuning asks for at track distance `s` (render space): the look target
+/// over the cart and the eye behind it as seen from the upcoming track, swung by the free
+/// look. Shared by the frame's own arm and the wall clamp's look ahead along the track.
+#[allow(clippy::too_many_arguments)]
+fn chase_arm(
+    track: &minecart_gen::track::Track,
+    frame: &minecart_gen::track::Frame,
+    s: f64,
+    v: f64,
+    tune: &CameraTuning,
+    look_yaw: f32,
+    look_pitch: f32,
+    offset: &WorldOffset,
+) -> (Vec3, Vec3) {
+    let up = level_up(frame.tangent);
+    let cart = frame.pos + up * 0.8;
+    let look = (tune.look_base + tune.look_per_mps * v).min(tune.look_max);
+    let look_frame = track.eval(s + look).unwrap_or(*frame);
+    let mut dir = look_frame.pos - cart;
+    dir -= up * dir.dot(up);
+    let dir = dir.try_normalize().unwrap_or(frame.tangent);
+    let desired_eye = cart - dir * tune.arm_back + up * tune.arm_up;
+    let anchor = offset.render(cart);
+    let arm = Quat::from_rotation_y(-look_yaw) * (offset.render(desired_eye) - anchor);
+    let right = Vec3::Y.cross(arm).normalize_or_zero();
+    let arm = Quat::from_axis_angle(right, -look_pitch) * arm;
+    (anchor, anchor + arm)
+}
+
+/// The chase eye for this frame: `cam.eye` (the smoothed, unclamped eye) pulled in along the
+/// arm from `anchor` by the smoothed reach. The arm is tested where it is now and where
+/// `arm_ahead` puts it over the next half second of track, so rock the camera is about to
+/// pass under shortens the reach before it arrives, at a bounded rate; rock in the way now
+/// shortens it at once. With the tube walls, the R1 clamp of the smoothed eye.
+#[allow(clippy::too_many_arguments)]
+fn settle_eye(
+    cam: &mut ChaseCamera,
+    anchor: Vec3,
+    frame: &minecart_gen::track::Frame,
+    v: f64,
+    dt: f32,
+    offset: &WorldOffset,
+    walls: &Walls,
+    arm_ahead: impl Fn(f64) -> Option<(Vec3, Vec3)>,
+) -> Vec3 {
+    let arm = cam.eye - anchor;
+    let len = arm.length();
+    if !matches!(walls, Walls::Rock { .. }) || len < 1e-4 {
+        cam.reach = f32::MAX;
+        return clamp_eye(cam.eye, anchor, frame, offset, walls);
+    }
+    let now = wall_reach(cam.eye, anchor, offset, walls).unwrap_or(len);
+    let ahead = (v * CLAMP_AHEAD_SECS).clamp(CLAMP_AHEAD_MIN, CLAMP_AHEAD_MAX);
+    let mut soon = len;
+    for i in 1..=CLAMP_AHEAD_SAMPLES {
+        let d = ahead * i as f64 / CLAMP_AHEAD_SAMPLES as f64;
+        let Some((a, e)) = arm_ahead(d) else { break };
+        if let Some(t) = wall_reach(e, a, offset, walls) {
+            soon = soon.min(t);
+        }
+    }
+    let k = 1.0 - (-CLAMP_RELEASE_RATE * dt).exp();
+    let target = now.min(soon);
+    if target < cam.reach {
+        cam.reach = (cam.reach - CLAMP_SNAP_RATE * dt).max(target);
+    } else {
+        cam.reach += (target - cam.reach) * k;
+    }
+    // Never in the rock now, whatever the rate limit says.
+    cam.reach = cam.reach.min(now);
+    anchor + arm * (cam.reach.min(len) / len)
 }
 
 /// Keep a point inside the greybox tube around a track frame (wall and floor margins), pulled
@@ -375,6 +502,8 @@ fn follow_cart(
         cam.look_at = cam.look_at.lerp(focus, k);
         cam.roll = 0.0;
         transform.look_at(cam.look_at, Vec3::Y);
+        cam.eye = transform.translation;
+        cam.reach = f32::MAX;
         return;
     }
     if crash.active() && cam.initialised {
@@ -389,6 +518,8 @@ fn follow_cart(
             real.delta_secs(),
             &walls,
         );
+        cam.eye = transform.translation;
+        cam.reach = f32::MAX;
         return;
     }
     cam.orbit_start = None;
@@ -408,33 +539,30 @@ fn follow_cart(
     // decides the angle the camera sits at (behind the cart as seen from the upcoming track), so
     // in a bend the camera swings round the cart instead of turning its aim away from it. Free
     // look orbits the eye round the cart the same way and springs back.
-    let up = level_up(pose.frame.tangent);
-    let cart = pose.frame.pos + up * 0.8;
-    let look = (tune.look_base + tune.look_per_mps * v).min(tune.look_max);
-    let look_frame = track.track.eval(pose.s + look).unwrap_or(pose.frame);
-    let mut dir = look_frame.pos - cart;
-    dir -= up * dir.dot(up);
-    let dir = dir.try_normalize().unwrap_or(pose.frame.tangent);
-    let desired_eye = cart - dir * tune.arm_back + up * tune.arm_up;
     let eye_frame = track
         .track
         .eval(pose.s - tune.arm_back)
         .unwrap_or(pose.frame);
-
-    let desired_look_r = offset.render(cart);
     let kl = 1.0 - (-FREE_LOOK_RATE * dt).exp();
     cam.look_yaw += (stick.x * FREE_LOOK_YAW - cam.look_yaw) * kl;
     cam.look_pitch += (stick.y * FREE_LOOK_PITCH - cam.look_pitch) * kl;
-    let arm = Quat::from_rotation_y(-cam.look_yaw) * (offset.render(desired_eye) - desired_look_r);
-    let right = Vec3::Y.cross(arm).normalize_or_zero();
-    let arm = Quat::from_axis_angle(right, -cam.look_pitch) * arm;
-    let desired_eye_r = desired_look_r + arm;
+    let (desired_look_r, desired_eye_r) = chase_arm(
+        &track.track,
+        &pose.frame,
+        pose.s,
+        v,
+        &tune,
+        cam.look_yaw,
+        cam.look_pitch,
+        &offset,
+    );
     let fov_target =
         FOV_BASE_DEG + (FOV_MAX_DEG - FOV_BASE_DEG) * ((v / FOV_SPEED).min(1.0) as f32);
 
     let roll_target = ROLL_FOLLOW * phi as f32;
     if !cam.initialised {
-        transform.translation = desired_eye_r;
+        cam.eye = desired_eye_r;
+        cam.reach = f32::MAX;
         cam.look_at = desired_look_r;
         cam.fov_deg = fov_target;
         cam.roll = roll_target;
@@ -442,7 +570,7 @@ fn follow_cart(
         cam.initialised = true;
     } else {
         let k = |rate: f32| 1.0 - (-rate * dt).exp();
-        transform.translation = transform.translation.lerp(desired_eye_r, k(tune.pos_rate));
+        cam.eye = cam.eye.lerp(desired_eye_r, k(tune.pos_rate));
         cam.look_at = cam.look_at.lerp(desired_look_r, k(LOOK_RATE));
         cam.fov_deg += (fov_target - cam.fov_deg) * k(FOV_RATE);
         cam.roll += (roll_target - cam.roll) * k(ROLL_RATE);
@@ -450,14 +578,36 @@ fn follow_cart(
         cam.shake_phase += SHAKE_HZ * dt;
     }
 
-    // Keep the eye out of the rock, sliding toward the cart along the arm.
-    transform.translation = clamp_eye(
-        transform.translation,
-        desired_look_r,
-        &eye_frame,
-        &offset,
-        &walls,
-    );
+    // Keep the eye out of the rock, sliding toward the cart along the arm (smoothed, and
+    // ahead of rock the arm is about to meet).
+    transform.translation = match walls {
+        Walls::Tube { .. } => clamp_eye(cam.eye, desired_look_r, &eye_frame, &offset, &walls),
+        Walls::Rock { .. } => {
+            let (yaw, pitch) = (cam.look_yaw, cam.look_pitch);
+            settle_eye(
+                &mut cam,
+                desired_look_r,
+                &pose.frame,
+                v,
+                dt,
+                &offset,
+                &walls,
+                |d| {
+                    let f = track.track.eval(pose.s + d)?;
+                    Some(chase_arm(
+                        &track.track,
+                        &f,
+                        pose.s + d,
+                        v,
+                        &tune,
+                        yaw,
+                        pitch,
+                        &offset,
+                    ))
+                },
+            )
+        }
+    };
 
     transform.look_at(cam.look_at, Vec3::Y);
     // Roll with the cart (clockwise from behind = negative about the local forward axis).
@@ -521,5 +671,168 @@ fn orbit_crash(
     transform.rotate_local_z(-cam.roll);
     if let Projection::Perspective(p) = &mut *projection {
         p.fov = cam.fov_deg.to_radians();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use minecart_gen::density::{DensityField, DensityParams};
+    use minecart_gen::track::{PlanParams, Planner, Track};
+
+    /// Rides the default chase eye (2.8 m above the rails, close under the rough ceiling) along a
+    /// seeded tunnel at speed, clamped against the rock either by the smoothed reach or by the
+    /// bare per-frame clamp, and reports the worst per-frame move of the eye relative to the cart
+    /// (jitter, metres) and the worst intrusion past the margin (metres, 0 when none).
+    fn ride(smoothed: bool) -> (f32, f64, f32) {
+        let mut track = Track::new();
+        Planner::new(3, PlanParams::default()).plan_to(&mut track, 400.0);
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, 3, params);
+        let margin = WALL_MARGIN + 0.5 * params.cell_size * 3f64.sqrt();
+        let walls = Walls::Rock {
+            field: &field,
+            margin,
+        };
+        let offset = WorldOffset::default();
+        let tune = CameraTuning::default();
+        let mut cam = ChaseCamera {
+            look_at: Vec3::ZERO,
+            fov_deg: 0.0,
+            roll: 0.0,
+            shake_amp: 0.0,
+            shake_phase: 0.0,
+            initialised: false,
+            orbit_start: None,
+            look_yaw: 0.0,
+            look_pitch: 0.0,
+            eye: Vec3::ZERO,
+            reach: f32::MAX,
+        };
+        let dt = 1.0 / 144.0;
+        let v = 13.0;
+        let mut s = 30.0;
+        let mut eye = Vec3::ZERO;
+        let mut last_rel: Option<Vec3> = None;
+        let mut last_step: Option<Vec3> = None;
+        let mut worst_step = 0.0f32;
+        let mut worst_in = 0.0f64;
+        let mut accel = 0.0f32;
+        let mut reversals = 0usize;
+        let t0 = std::time::Instant::now();
+        for _ in 0..1200 {
+            s += v * dt as f64;
+            let frame = track.eval(s).expect("on the track");
+            let (anchor, desired) = chase_arm(&track, &frame, s, v, &tune, 0.0, 0.0, &offset);
+            let k = 1.0 - (-tune.pos_rate * dt).exp();
+            if !cam.initialised {
+                cam.eye = desired;
+                eye = desired;
+                cam.initialised = true;
+            }
+            let pos = if smoothed {
+                cam.eye = cam.eye.lerp(desired, k);
+                settle_eye(&mut cam, anchor, &frame, v, dt, &offset, &walls, |d| {
+                    let f = track.eval(s + d)?;
+                    Some(chase_arm(&track, &f, s + d, v, &tune, 0.0, 0.0, &offset))
+                })
+            } else {
+                eye = clamp_eye(eye.lerp(desired, k), anchor, &frame, &offset, &walls);
+                eye
+            };
+            let rel = pos - anchor;
+            if let Some(prev) = last_rel {
+                let step = rel - prev;
+                worst_step = worst_step.max(step.length());
+                if let Some(ps) = last_step {
+                    accel += (step - ps).length();
+                    if step.dot(ps) < 0.0 && step.length() > 1e-3 && ps.length() > 1e-3 {
+                        reversals += 1;
+                    }
+                }
+                last_step = Some(step);
+            }
+            let d = field.density_smooth(offset.0 + pos.as_dvec3());
+            worst_in = worst_in.max(d + margin);
+            last_rel = Some(rel);
+        }
+        eprintln!(
+            "smoothed {smoothed}: worst step {worst_step:.3} m/frame, total acceleration {accel:.2} m, {reversals} reversals, intrusion {worst_in:.3} m, {:.1} us per frame",
+            t0.elapsed().as_secs_f64() * 1e6 / 1200.0
+        );
+        (worst_step, worst_in, accel)
+    }
+
+    /// How far the lattice mesh bulges into the air past the smooth (dither-free) surface the
+    /// camera clamp reads: the worst and the 99.9th-percentile vertex over the first 400 m of
+    /// a seeded tunnel. The camera's facet allowance must cover it.
+    #[test]
+    fn lattice_mesh_stays_within_the_camera_allowance() {
+        use minecart_gen::density::leaf_ends;
+        use minecart_gen::mesh::mesh_chunk_styled;
+        let mut track = Track::new();
+        Planner::new(3, PlanParams::default()).plan_to(&mut track, 400.0);
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, 3, params);
+        let mut bulge = Vec::new();
+        for c in field.chunks(&leaf_ends(&track)) {
+            let chunk = mesh_chunk_styled(
+                &field.chunk_field(c),
+                c,
+                params.cell_size,
+                params.mesh_style,
+            );
+            for p in &chunk.positions {
+                let w = field
+                    .to_world(chunk.origin + DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
+                bulge.push(-field.density_smooth(w));
+            }
+        }
+        bulge.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let n = bulge.len();
+        let pct = |q: f64| bulge[((n as f64 * q) as usize).min(n - 1)];
+        eprintln!(
+            "{n} vertices: bulge into air p50 {:.3} p99 {:.3} p99.9 {:.3} max {:.3} m",
+            pct(0.5),
+            pct(0.99),
+            pct(0.999),
+            bulge[n - 1]
+        );
+        let facet = 0.5 * params.cell_size * 3f64.sqrt();
+        assert!(
+            pct(0.999) <= facet + 0.1,
+            "p99.9 bulge {:.3} m past the facet allowance {facet:.3} m",
+            pct(0.999)
+        );
+        assert!(
+            bulge[n - 1] <= facet + WALL_MARGIN - 0.1,
+            "worst bulge {:.3} m would come within 10 cm of the eye",
+            bulge[n - 1]
+        );
+    }
+
+    /// The user's report of 2026-12-15: with the eye clamped against the rough ceiling the bare
+    /// clamp shook the camera at speed. The smoothed reach must move the eye no faster than a
+    /// few metres a second relative to the cart and still keep it out of the rock.
+    #[test]
+    fn ceiling_clamp_is_smooth_at_speed() {
+        let (raw_step, _, raw_accel) = ride(false);
+        let (step, intrusion, accel) = ride(true);
+        assert!(
+            step < 0.07,
+            "eye moved {step:.3} m in one frame relative to the cart"
+        );
+        assert!(
+            intrusion < 0.05,
+            "eye came {intrusion:.3} m past the wall margin"
+        );
+        assert!(
+            step < raw_step,
+            "smoothing made the worst step worse: {step:.3} vs {raw_step:.3}"
+        );
+        assert!(
+            accel < raw_accel,
+            "smoothing added shake: {accel:.2} vs {raw_accel:.2} m of acceleration"
+        );
     }
 }

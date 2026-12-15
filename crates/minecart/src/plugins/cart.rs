@@ -451,17 +451,20 @@ fn interpolate_cart(
         let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0);
         // On a Trap's sagging, kinked rails the cart rides the drawn rails: the planned
         // centreline is where the sim lives, the drawn offset is purely visual.
-        let (dx, dy, droll) = track
-            .track
-            .segment_at(s)
-            .map_or((0.0, 0.0, 0.0), |seg| {
-                super::hazard_dress::rail_ride_offset(seg, s, sim.params.b)
-            });
+        let (dx, dy, droll) = track.track.segment_at(s).map_or((0.0, 0.0, 0.0), |seg| {
+            super::hazard_dress::rail_ride_offset(seg, s, sim.params.b)
+        });
         let ride_frame = Frame {
             pos: frame.pos + frame.right * dx + frame.up * dy,
             ..frame
         };
-        let pose = BodyPose::on_rail(&ride_frame, phi + droll, sim.cur.phi_dot, pivot_x, sim.cur.v);
+        let pose = BodyPose::on_rail(
+            &ride_frame,
+            phi + droll,
+            sim.cur.phi_dot,
+            pivot_x,
+            sim.cur.v,
+        );
         body.rotation = pose.rot.as_quat();
         body.translation = offset.render(pose.pos + flash.snap_offset(sim.run_time));
     }

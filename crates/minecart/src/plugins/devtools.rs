@@ -156,7 +156,10 @@ fn scripted_run(
             state.next_scripted_s += 1;
             state.counter += 1;
             let path = shot_path(&cli.shot_dir, state.counter);
-            info!("scripted screenshot at s = {:.0} m (t = {t:.1} s) → {path}", sim.cur.s);
+            info!(
+                "scripted screenshot at s = {:.0} m (t = {t:.1} s) → {path}",
+                sim.cur.s
+            );
             commands
                 .spawn(Screenshot::primary_window())
                 .observe(save_to_disk(path));

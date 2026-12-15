@@ -39,8 +39,16 @@ struct RunawayVisual {
 /// The runaway's look: the player's cart, weathered dark, with a dim red-shaded lamp.
 fn runaway_style(style: &CartStyle) -> CartStyle {
     let mut st = *style;
-    st.wood = [style.wood[0] * 0.55, style.wood[1] * 0.5, style.wood[2] * 0.45];
-    st.steel = [style.steel[0] * 0.7, style.steel[1] * 0.6, style.steel[2] * 0.55];
+    st.wood = [
+        style.wood[0] * 0.55,
+        style.wood[1] * 0.5,
+        style.wood[2] * 0.45,
+    ];
+    st.steel = [
+        style.steel[0] * 0.7,
+        style.steel[1] * 0.6,
+        style.steel[2] * 0.55,
+    ];
     st
 }
 
@@ -68,7 +76,8 @@ fn place_runaway(
         return;
     };
     let pose = BodyPose::on_rail(&frame, 0.0, 0.0, 0.0, sim.runaway_params.v_runaway);
-    let transform = Transform::from_translation(offset.render(pose.pos)).with_rotation(pose.rot.as_quat());
+    let transform =
+        Transform::from_translation(offset.render(pose.pos)).with_rotation(pose.rot.as_quat());
     let spin = Quat::from_rotation_x(-(s / style.wheel_radius as f64) as f32);
     match visual.entity {
         Some(e) => {
@@ -82,7 +91,10 @@ fn place_runaway(
         None => {
             let st = runaway_style(&style);
             let tub = meshes.add(build_tub(&st));
-            let wheel_meshes = [meshes.add(build_wheel(&st, 1.0)), meshes.add(build_wheel(&st, -1.0))];
+            let wheel_meshes = [
+                meshes.add(build_wheel(&st, 1.0)),
+                meshes.add(build_wheel(&st, -1.0)),
+            ];
             let lantern = meshes.add(build_lantern());
             let tub_mat = materials.add(flat_material(0.1, 0.9));
             let wheel_mat = materials.add(flat_material(0.5, 0.6));
@@ -92,9 +104,18 @@ fn place_runaway(
                 ..default()
             });
             let e = commands
-                .spawn((Name::new("Runaway cart"), RunawayCart, transform, Visibility::default()))
+                .spawn((
+                    Name::new("Runaway cart"),
+                    RunawayCart,
+                    transform,
+                    Visibility::default(),
+                ))
                 .with_children(|p| {
-                    p.spawn((Name::new("Runaway tub"), Mesh3d(tub), MeshMaterial3d(tub_mat)));
+                    p.spawn((
+                        Name::new("Runaway tub"),
+                        Mesh3d(tub),
+                        MeshMaterial3d(tub_mat),
+                    ));
                     for pos in st.wheel_offsets() {
                         p.spawn((
                             Name::new("Runaway wheel"),
@@ -150,19 +171,35 @@ fn runaway_events(
     for ev in events {
         match ev {
             RunawayEvent::Spawned { s } => {
-                info!("runaway cart spawned at s = {s:.1} m ({:.0} m behind), after a stall", sim.cur.s - s);
+                info!(
+                    "runaway cart spawned at s = {s:.1} m ({:.0} m behind), after a stall",
+                    sim.cur.s - s
+                );
             }
             RunawayEvent::Hit { s } | RunawayEvent::Released { s } => {
                 let hit = matches!(ev, RunawayEvent::Hit { .. });
                 info!(
                     "runaway cart {} at s = {s:.1} m, {:.0} m/s",
-                    if hit { "rammed the player" } else { "released into the crash" },
+                    if hit {
+                        "rammed the player"
+                    } else {
+                        "released into the crash"
+                    },
                     sim.runaway_params.v_runaway
                 );
                 if let Some(frame) = track.track.eval(s) {
-                    let pose = BodyPose::on_rail(&frame, 0.0, 0.0, 0.0, sim.runaway_params.v_runaway);
+                    let pose =
+                        BodyPose::on_rail(&frame, 0.0, 0.0, 0.0, sim.runaway_params.v_runaway);
                     let st = runaway_style(&style);
-                    spawn_bodies(&mut commands, &pose, &offset, &st, Some(&assets), 7_000, false);
+                    spawn_bodies(
+                        &mut commands,
+                        &pose,
+                        &offset,
+                        &st,
+                        Some(&assets),
+                        7_000,
+                        false,
+                    );
                 }
                 if let Some(e) = visual.entity.take() {
                     commands.entity(e).despawn();
@@ -177,5 +214,8 @@ fn runaway_events(
             RunawayEvent::None => {}
         }
     }
-    debug_assert!(matches!(sim.runaway.phase, RunawayPhase::Idle | RunawayPhase::Chasing { .. }));
+    debug_assert!(matches!(
+        sim.runaway.phase,
+        RunawayPhase::Idle | RunawayPhase::Chasing { .. }
+    ));
 }

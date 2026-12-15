@@ -18,7 +18,9 @@
 //! on a straight, `y > b` gives `φ̇ > 0`.
 
 use glam::{DQuat, DVec3};
-use minecart_gen::track::{ballistic_step, cart_hits_rect, BlockKind, Frame, HazardKind, RailsAt, Track};
+use minecart_gen::track::{
+    ballistic_step, cart_hits_rect, BlockKind, Frame, HazardKind, RailsAt, Track,
+};
 
 pub mod bot;
 pub mod runaway;
@@ -2098,7 +2100,12 @@ mod tests {
                                 .resolve_route(&mut self.track, sw.id, route, by_default)
                         }
                         None => {
-                            let lean = choice_signal(&self.st, &self.last, &self.params, self.last_input.lean);
+                            let lean = choice_signal(
+                                &self.st,
+                                &self.last,
+                                &self.params,
+                                self.last_input.lean,
+                            );
                             self.planner.resolve(&mut self.track, sw.id, lean)
                         }
                     };
@@ -2167,7 +2174,11 @@ mod tests {
                 "offset {offset}: derailed at {}",
                 run.st.s
             );
-            assert!(run.choices.len() >= 2, "only {} switches", run.choices.len());
+            assert!(
+                run.choices.len() >= 2,
+                "only {} switches",
+                run.choices.len()
+            );
             if script.is_none() {
                 script = Some(run.choices.clone());
             } else {
@@ -2212,10 +2223,21 @@ mod tests {
             }
             assert_eq!(run.st.mode, Mode::OnRail, "derailed holding the lean");
             assert_eq!(run.choices.len(), 1);
-            assert_eq!(run.choices[0], (want, !by_lean), "lean {lean} on {:?}", sw.kind);
-            let seg = run.track.segment_at(run.st.s).expect("on the chosen branch");
+            assert_eq!(
+                run.choices[0],
+                (want, !by_lean),
+                "lean {lean} on {:?}",
+                sw.kind
+            );
+            let seg = run
+                .track
+                .segment_at(run.st.s)
+                .expect("on the chosen branch");
             assert_eq!(seg.branch.map(|b| b.route), Some(want));
-            assert!(run.track.segments().any(|s| s.stub), "the other branch is a stub");
+            assert!(
+                run.track.segments().any(|s| s.stub),
+                "the other branch is a stub"
+            );
             assert!(run.track.next_switch().is_none_or(|n| n.frog_s > frog));
             if lean == 0.0 {
                 assert_eq!(want, sw.default_route);
@@ -2239,7 +2261,8 @@ mod tests {
             .and_then(|s| s.parse().ok())
             .unwrap_or(20);
         let bp = BotParams::default();
-        let (mut holds, mut flights, mut gaps_crossed, mut traps_avoided, mut dodges) = (0, 0, 0, 0, 0);
+        let (mut holds, mut flights, mut gaps_crossed, mut traps_avoided, mut dodges) =
+            (0, 0, 0, 0, 0);
         for seed in 1..=seeds {
             for mode in RollMode::PLAYER {
                 let mut run = Run::new(seed, 20.0, mode);
@@ -2315,7 +2338,10 @@ mod tests {
             }
         }
         eprintln!("{seeds} seeds × 2 modes: {gaps_crossed} one-sided gaps and beams passed ({holds} hold steps, {dodges} dodges), {flights} flights, {traps_avoided} steps leaning away from a Trap default");
-        assert!(gaps_crossed >= seeds as usize, "{gaps_crossed} gaps crossed");
+        assert!(
+            gaps_crossed >= seeds as usize,
+            "{gaps_crossed} gaps crossed"
+        );
         assert!(dodges >= seeds as usize / 4, "{dodges} dodges");
         assert!(flights > 0);
     }
@@ -2333,14 +2359,24 @@ mod tests {
             runout_len: 60.0,
         };
         let mut src = RepeatingSource::new(
-            vec![Piece::Straight { len: 60.0 }, jump, Piece::Straight { len: 300.0 }],
+            vec![
+                Piece::Straight { len: 60.0 },
+                jump,
+                Piece::Straight { len: 300.0 },
+            ],
             TurtleState::new(DVec3::ZERO, 0.0, -4.0_f64.to_radians()),
         );
         let mut track = Track::new();
         src.extend_to(&mut track, 400.0);
         let (s0, s1) = (60.0 + 14.0, 60.0 + 20.0);
-        assert_eq!(track.rails_at(s0 + 1.0), Some(minecart_gen::track::RailsAt::NONE));
-        assert_eq!(track.rails_at(s0 - 1.0), Some(minecart_gen::track::RailsAt::BOTH));
+        assert_eq!(
+            track.rails_at(s0 + 1.0),
+            Some(minecart_gen::track::RailsAt::NONE)
+        );
+        assert_eq!(
+            track.rails_at(s0 - 1.0),
+            Some(minecart_gen::track::RailsAt::BOTH)
+        );
         let params = SimParams::default();
         // Fast: launched at the lip (not before), lands on rails past the gap.
         let mut st = moving(10.0, 18.0);
@@ -2424,17 +2460,33 @@ mod tests {
                     if let Some(seg) = run.track.segment_at(run.st.s) {
                         if seg.ends_dead() {
                             end = Some(seg.s_end());
-                            let hz = seg.hazards.iter().find(|h| h.kind == HazardKind::DeadEnd).unwrap();
+                            let hz = seg
+                                .hazards
+                                .iter()
+                                .find(|h| h.kind == HazardKind::DeadEnd)
+                                .unwrap();
                             assert!((hz.s1 - seg.s_end()).abs() < 1e-6);
                             assert!((hz.s0 - sw.frog_s).abs() < 1e-6, "tell from the frog");
                         }
                     }
                 }
             }
-            assert_eq!(run.st.mode, Mode::Derailed, "seed {seed}: rode past the dead end?");
-            assert_eq!(run.st.derail_cause, Some(DerailCause::RanOffEnd), "seed {seed}");
+            assert_eq!(
+                run.st.mode,
+                Mode::Derailed,
+                "seed {seed}: rode past the dead end?"
+            );
+            assert_eq!(
+                run.st.derail_cause,
+                Some(DerailCause::RanOffEnd),
+                "seed {seed}"
+            );
             let end = end.expect("was on the dead-end segment");
-            assert!((run.st.s - end).abs() < 1e-6, "derailed at {} not at the end {end}", run.st.s);
+            assert!(
+                (run.st.s - end).abs() < 1e-6,
+                "derailed at {} not at the end {end}",
+                run.st.s
+            );
             assert!(run.st.s > sw.frog_s + 60.0);
             break;
         }
@@ -2461,7 +2513,10 @@ mod tests {
             if let (Some(hz), Mode::Derailed) = (gap_ahead, run.st.mode) {
                 if run.st.s >= hz.s0 - 0.5 && run.st.s <= hz.s1 + 0.5 {
                     assert!(
-                        matches!(run.st.derail_cause, Some(DerailCause::FellInGap | DerailCause::RailEnd)),
+                        matches!(
+                            run.st.derail_cause,
+                            Some(DerailCause::FellInGap | DerailCause::RailEnd)
+                        ),
                         "{:?}",
                         run.st.derail_cause
                     );
@@ -2470,7 +2525,10 @@ mod tests {
                 }
             }
         }
-        assert!(died, "no four-wheel cart died in a one-sided gap over 40 seeds");
+        assert!(
+            died,
+            "no four-wheel cart died in a one-sided gap over 40 seeds"
+        );
     }
 
     /// Put a hazard record on the first segment of a hand-built track.
@@ -2510,23 +2568,29 @@ mod tests {
             t
         };
         type Driver = Box<dyn FnMut(&CartState, &StepReport) -> CartInput>;
-        let drive_until = |st: &mut CartState, params: &SimParams, track: &Track, mut input: Driver| {
-            let mut rep = StepReport::default();
-            let mut max_roll: f64 = 0.0;
-            while st.s < 175.0 && st.mode == Mode::OnRail {
-                let inp = input(st, &rep);
-                rep = step(st, &inp, params, track, DT);
-                if st.s >= 150.0 - 0.65 && st.s <= 156.0 + 0.65 {
-                    max_roll = max_roll.max(st.phi.abs());
+        let drive_until =
+            |st: &mut CartState, params: &SimParams, track: &Track, mut input: Driver| {
+                let mut rep = StepReport::default();
+                let mut max_roll: f64 = 0.0;
+                while st.s < 175.0 && st.mode == Mode::OnRail {
+                    let inp = input(st, &rep);
+                    rep = step(st, &inp, params, track, DT);
+                    if st.s >= 150.0 - 0.65 && st.s <= 156.0 + 0.65 {
+                        max_roll = max_roll.max(st.phi.abs());
+                    }
                 }
-            }
-            max_roll
-        };
+                max_roll
+            };
         // Four wheels: the section meets the beam as the cart's front reaches it.
         let track = make();
         let params = SimParams::default();
         let mut st = moving(100.0, 15.0);
-        drive_until(&mut st, &params, &track, Box::new(|_, _| CartInput::default()));
+        drive_until(
+            &mut st,
+            &params,
+            &track,
+            Box::new(|_, _| CartInput::default()),
+        );
         assert_eq!(st.derail_cause, Some(DerailCause::HitObstacle));
         assert!((st.s - (150.0 - 0.65)).abs() < 0.3, "hit at {}", st.s);
         // The wrong wheels up (left wheels, the cart leaning over the right rail) still hits.
@@ -2556,7 +2620,13 @@ mod tests {
                 &track,
                 Box::new(move |st, rep| crate::bot::drive(&track2, st, rep, &params, &bp).0),
             );
-            assert_eq!(st.mode, Mode::OnRail, "{mode:?}: {:?} at {:.1}", st.derail_cause, st.s);
+            assert_eq!(
+                st.mode,
+                Mode::OnRail,
+                "{mode:?}: {:?} at {:.1}",
+                st.derail_cause,
+                st.s
+            );
             assert!(
                 max_roll >= phi - 1e-6,
                 "{mode:?}: dodged with only {:.1}°",
@@ -2638,7 +2708,11 @@ mod tests {
         assert!((spawned_at.unwrap() - (s_stop - rp.spawn_behind)).abs() < 0.5);
         assert_eq!(st.derail_cause, Some(DerailCause::Rammed));
         let chase = (rp.spawn_behind - rp.cart_len) / rp.v_runaway;
-        assert!((hit_t.unwrap() - spawned_t - chase).abs() < 0.2, "hit at {:.1}", hit_t.unwrap());
+        assert!(
+            (hit_t.unwrap() - spawned_t - chase).abs() < 0.2,
+            "hit at {:.1}",
+            hit_t.unwrap()
+        );
         // A climb: the cart stalls, rolls back and is rammed on the way down.
         let track = straight(8.0, 400.0);
         let mut st = moving(100.0, 6.0);
@@ -2682,21 +2756,42 @@ mod tests {
     #[ignore]
     fn debug_bot_run() {
         let bp = crate::bot::BotParams::default();
-        let seed: u64 = std::env::var("DBG_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
-        let mode = if std::env::var("DBG_KIN").is_ok() { RollMode::Kinematic } else { RollMode::Physical };
+        let seed: u64 = std::env::var("DBG_SEED")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(2);
+        let mode = if std::env::var("DBG_KIN").is_ok() {
+            RollMode::Kinematic
+        } else {
+            RollMode::Physical
+        };
         let mut run = Run::new(seed, 20.0, mode);
         let mut log: std::collections::VecDeque<String> = std::collections::VecDeque::new();
         while run.st.mode != Mode::Derailed && run.st.s < 3000.0 && run.t < 600.0 {
             let (rep, action) = run.step_bot(&bp);
             log.push_back(format!(
                 "t {:.2} s {:.1} v {:.1} phi {:.1} pivot {:?} y {:+.2} xeff {:+.2} rails {:?} {:?}",
-                run.t, run.st.s, run.st.v, run.st.phi.to_degrees(), run.st.pivot, run.st.y, rep.x_eff, rep.rails, action
+                run.t,
+                run.st.s,
+                run.st.v,
+                run.st.phi.to_degrees(),
+                run.st.pivot,
+                run.st.y,
+                rep.x_eff,
+                rep.rails,
+                action
             ));
-            if log.len() > 1500 { log.pop_front(); }
+            if log.len() > 1500 {
+                log.pop_front();
+            }
         }
-        for l in &log { eprintln!("{l}"); }
+        for l in &log {
+            eprintln!("{l}");
+        }
         eprintln!("{:?} at {}", run.st.derail_cause, run.st.s);
-        for (seg, hz) in run.track.hazards_ahead(run.st.s - 150.0) { eprintln!("hazard {:?} on {}", hz, seg.piece.name()); }
+        for (seg, hz) in run.track.hazards_ahead(run.st.s - 150.0) {
+            eprintln!("hazard {:?} on {}", hz, seg.piece.name());
+        }
     }
 
     // ---- Golden runs (notes/TESTING.md §5) ----

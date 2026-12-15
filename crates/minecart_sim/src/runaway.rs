@@ -55,14 +55,22 @@ pub enum RunawayPhase {
 pub enum RunawayEvent {
     None,
     /// A runaway appeared at this arc length.
-    Spawned { s: f64 },
+    Spawned {
+        s: f64,
+    },
     /// It hit the player, who is now derailed (`Rammed`); the runaway at `s` becomes a body.
-    Hit { s: f64 },
+    Hit {
+        s: f64,
+    },
     /// The player derailed otherwise (or flew over it) while it was chasing: it is released
     /// into the physics at `s`, still rolling.
-    Released { s: f64 },
+    Released {
+        s: f64,
+    },
     /// It fell too far behind, ran out of track or reached a hazard it cannot cross: gone.
-    Gone { s: f64 },
+    Gone {
+        s: f64,
+    },
 }
 
 /// The stall timer and the runaway mover.
@@ -121,8 +129,10 @@ impl Runaway {
             let blocked = track.rails_at(s) != Some(RailsAt::BOTH)
                 || track.segment_at(s).is_some_and(|seg| {
                     seg.hazards.iter().any(|h| {
-                        matches!(h.kind, HazardKind::SideObstacle { .. } | HazardKind::Block { .. })
-                            && h.touches(s)
+                        matches!(
+                            h.kind,
+                            HazardKind::SideObstacle { .. } | HazardKind::Block { .. }
+                        ) && h.touches(s)
                     })
                 });
             if blocked {

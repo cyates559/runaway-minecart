@@ -10,7 +10,9 @@
 
 use minecart_gen::track::{BranchKind, HazardKind, Route, Side, Switch, Track};
 
-use crate::{balance_controller, CartInput, CartState, Mode, Pivot, RollMode, SimParams, StepReport};
+use crate::{
+    balance_controller, CartInput, CartState, Mode, Pivot, RollMode, SimParams, StepReport,
+};
 
 /// How far past the pivot rail the effective-gravity line is put to start a lift, metres: a
 /// little for a gap's shallow pose, a little more for a dodge's steeper one. An inverted
@@ -83,7 +85,13 @@ pub fn four_wheel_lean(params: &SimParams, rep: &StepReport) -> f64 {
 }
 
 /// The lean that holds roll `phi` (unsigned) on `pivot` in the current mode.
-fn hold_lean(params: &SimParams, state: &CartState, rep: &StepReport, pivot: Pivot, phi: f64) -> f64 {
+fn hold_lean(
+    params: &SimParams,
+    state: &CartState,
+    rep: &StepReport,
+    pivot: Pivot,
+    phi: f64,
+) -> f64 {
     let sign = pivot.sign();
     if params.roll_mode == RollMode::Kinematic {
         // Invert the kinematic mapping: x_eff for the target roll, then the y that gives it.
@@ -175,7 +183,10 @@ pub fn drive(
             Side::Right => Pivot::Left,
         };
         return if state.pivot == want {
-            (input(hold_lean(params, state, rep, want, phi_hold)), BotAction::Hold(side))
+            (
+                input(hold_lean(params, state, rep, want, phi_hold)),
+                BotAction::Hold(side),
+            )
         } else if state.pivot == Pivot::Both {
             // Start the lift with the effective-gravity line a little past the pivot rail,
             // not a full lean: in a curve that already tilts toward the lift a full lean
@@ -186,7 +197,10 @@ pub fn drive(
                 0.0
             };
             let y = want.sign() * (params.b + margin) + shift;
-            (input((y / params.y_max).clamp(-1.0, 1.0)), BotAction::Lift(side))
+            (
+                input((y / params.y_max).clamp(-1.0, 1.0)),
+                BotAction::Lift(side),
+            )
         } else {
             // On the wrong rail (the other half of a chained pair, SPEC §7.3): bring the
             // wheels down fast, a full lean toward the rail, and lift again next.
@@ -213,11 +227,18 @@ pub fn drive(
         // cart is up on the wrong rail, else keep the choosing lean (the easy mode lifts at
         // exactly the deadzone, so letting the wheels down here would undo the choice).
         if let Some((route, lean)) = choice {
-            let want = if lean > 0.0 { Pivot::Right } else { Pivot::Left };
+            let want = if lean > 0.0 {
+                Pivot::Right
+            } else {
+                Pivot::Left
+            };
             if state.pivot != want {
                 return (input(lean.signum()), BotAction::Choose(route));
             }
-            return (input((cruise + lean).clamp(-1.0, 1.0)), BotAction::Choose(route));
+            return (
+                input((cruise + lean).clamp(-1.0, 1.0)),
+                BotAction::Choose(route),
+            );
         }
         // Still on two wheels with nothing to hold for: bring the wheels down. In a curve the
         // four-wheel lean (`x_eff → 0`) is not enough for that once the cart is up on the
@@ -235,7 +256,10 @@ pub fn drive(
     if let Some((route, lean)) = choice {
         // The choice signal is the lean *past balance* (`choice_signal`), so the route's lean
         // goes on top of the lean that balances the curve.
-        return (input((cruise + lean).clamp(-1.0, 1.0)), BotAction::Choose(route));
+        return (
+            input((cruise + lean).clamp(-1.0, 1.0)),
+            BotAction::Choose(route),
+        );
     }
     (input(cruise), BotAction::Cruise)
 }

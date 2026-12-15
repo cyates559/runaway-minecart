@@ -86,12 +86,18 @@ fn branch_labels(
                 }
                 let color = hazard_color(hz.kind);
                 let at = |s: f64, up: f64| {
-                    let f = track.track.eval(s.clamp(seg.s_start(), seg.s_end())).unwrap_or_else(|| seg.eval(s));
+                    let f = track
+                        .track
+                        .eval(s.clamp(seg.s_start(), seg.s_end()))
+                        .unwrap_or_else(|| seg.eval(s));
                     offset.render(f.pos + f.up * up)
                 };
                 // The reaction window runs back onto earlier segments: evaluate along the path.
                 let mut s = hz.see_from_s.max(s_cart - 20.0);
-                let mut prev = track.track.eval(s).map(|f| offset.render(f.pos + f.up * 0.45));
+                let mut prev = track
+                    .track
+                    .eval(s)
+                    .map(|f| offset.render(f.pos + f.up * 0.45));
                 while s < hz.act_s() {
                     s = (s + 2.0).min(hz.act_s());
                     if let Some(f) = track.track.eval(s) {
@@ -151,7 +157,11 @@ fn branch_labels(
             gizmos.sphere(Isometry3d::from_translation(base), 0.3, color);
             gizmos.line(base, base + Vec3::Y * (1.5 * seg.info.rho as f32), color);
             // A line down to the rails so the marker reads as "this branch".
-            gizmos.line(base, offset.render(f.pos + f.up * 0.3), color.with_alpha(0.4));
+            gizmos.line(
+                base,
+                offset.render(f.pos + f.up * 0.3),
+                color.with_alpha(0.4),
+            );
             wanted.push((
                 seg.id.0,
                 base + Vec3::Y * 0.5,

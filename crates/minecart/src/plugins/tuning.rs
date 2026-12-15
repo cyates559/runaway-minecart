@@ -54,8 +54,8 @@ pub fn tuning_toml(
     let d = |r: f64| r.to_degrees();
     let t = &terrain.density;
     let terrain_toml = format!(
-        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n",
-        terrain.enabled, terrain.terrain_ahead, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
+        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n",
+        terrain.enabled, terrain.terrain_ahead, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
         t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast,
         t.rock[0], t.rock[1], t.rock[2], t.dirt[0], t.dirt[1], t.dirt[2],
     );
@@ -542,6 +542,16 @@ fn draw_panel(
                 ui.separator();
                 ui.small("Field knobs apply with Rebuild terrain (the whole static region re-meshes).");
                 let dp = &mut t.density;
+                ui.horizontal(|ui| {
+                    ui.label("mesh_style");
+                    for (style, name, hint) in [
+                        (minecart_gen::mesh::MeshStyle::Lattice, "lattice", "tetrahedral lattice voxels: vertex bits, midpoint cuts (the pick)"),
+                        (minecart_gen::mesh::MeshStyle::Smooth, "smooth", "marching tetrahedra, interpolated (R8 as first built)"),
+                        (minecart_gen::mesh::MeshStyle::Honeycomb, "honeycomb", "tetrahedral-octahedral cells, equilateral faces only"),
+                    ] {
+                        ui.selectable_value(&mut dp.mesh_style, style, name).on_hover_text(hint);
+                    }
+                });
                 slider(ui, "tunnel_radius  m", &mut dp.tunnel_radius, 2.5..=6.0);
                 slider(ui, "axis_height  m above the rails", &mut dp.axis_height, 0.0..=2.0);
                 slider(ui, "floor  m (below the rails)", &mut dp.floor, -3.0..=-0.3);

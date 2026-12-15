@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use glam::DVec3;
 
-use crate::mesh::{ChunkCoord, Field, CHUNK_CELLS};
+use crate::mesh::{ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
 use crate::track::{BlockKind, BranchKind, HazardKind, Segment, SegmentId, Track};
@@ -94,6 +94,8 @@ pub fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
 /// The field's knobs (SPEC §16 "Chunk cell size" and friends; F2 "Terrain", applied by a rebuild).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DensityParams {
+    /// How the surface is placed on the grid (the user's pick after R8: the lattice).
+    pub mesh_style: MeshStyle,
     /// Tunnel radius about the axis, metres (the greybox tube's 3.5 m, so R1–R7's dressing fits).
     pub tunnel_radius: f64,
     /// Height of the tunnel axis above the rail plane.
@@ -133,6 +135,7 @@ pub struct DensityParams {
 impl Default for DensityParams {
     fn default() -> Self {
         Self {
+            mesh_style: MeshStyle::Lattice,
             tunnel_radius: 3.5,
             axis_height: 0.8,
             floor: -1.2,
@@ -183,6 +186,7 @@ impl DensityParams {
             self.color_jitter,
             self.strata_height,
             self.strata_contrast,
+            self.mesh_style as u8 as f64,
         ] {
             mix(v);
         }
@@ -479,18 +483,30 @@ impl DensityField {
         }
         let to = from + dir * max_dist;
         let idx = self.carve.candidates(from.min(to), from.max(to));
-        if self.density_among(&idx, from) > 0.0 {
-            return Some(from);
+        // In the lattice style the surface is the boundary between the grid vertices' cells
+        // (solid or air by the vertex), so sample the nearest vertex instead of the point.
+        let cell = self.params.cell_size;
+        let solid = |p: DVec3| {
+            let q = if self.params.mesh_style == MeshStyle::Lattice {
+                (p / cell).round() * cell
+            } else {
+                p
+            };
+            self.density_among(&idx, q) > 0.0
+        };
+        // Starting inside rock (or outside the carve, past the planned region): no surface.
+        if solid(from) {
+            return None;
         }
-        let step = 0.2;
+        let step = 0.1;
         let mut t0 = 0.0;
         let mut t = step;
         while t <= max_dist {
-            if self.density_among(&idx, from + dir * t) > 0.0 {
+            if solid(from + dir * t) {
                 let (mut a, mut b) = (t0, t);
                 for _ in 0..8 {
                     let m = (a + b) * 0.5;
-                    if self.density_among(&idx, from + dir * m) > 0.0 {
+                    if solid(from + dir * m) {
                         b = m;
                     } else {
                         a = m;
@@ -812,7 +828,11 @@ mod tests {
     #[test]
     fn wall_hit_lands_on_the_surface() {
         let track = seed_track(1, 400.0);
-        let field = DensityField::new(&track, 1, DensityParams::default());
+        let params = DensityParams {
+            mesh_style: MeshStyle::Smooth,
+            ..DensityParams::default()
+        };
+        let field = DensityField::new(&track, 1, params);
         let seg = track.segments().nth(2).unwrap();
         let f = seg.eval(seg.s_start() + 10.0);
         let (right, up) = level_basis(f.tangent);
@@ -824,5 +844,9 @@ mod tests {
         assert!((2.6..=4.3).contains(&dist), "wall at {dist} m");
         assert!(field.density(hit + right * 0.05) > 0.0 && field.density(hit - right * 0.05) < 0.0);
         assert!(field.wall_hit(from, f.tangent, 3.0).is_none());
+        // Outside the carve (far behind the start) there is no surface to hang anything on.
+        let far =
+            track.segments().next().unwrap().samples[0].frame.pos - DVec3::new(0.0, 0.0, 200.0);
+        assert!(field.wall_hit(far, right, 6.0).is_none());
     }
 }

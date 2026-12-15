@@ -290,10 +290,18 @@ fn snapshot(
                 }
                 HazardKind::FullGap => "full gap (jump)",
                 HazardKind::DeadEnd => "dead end (Trap)",
-                HazardKind::SideObstacle { side: Side::Left, .. } => "side obstacle on the left wall",
-                HazardKind::SideObstacle { side: Side::Right, .. } => "side obstacle on the right wall",
-                HazardKind::Block { kind: minecart_gen::track::BlockKind::BufferStop } => "buffer stop (Trap)",
-                HazardKind::Block { kind: minecart_gen::track::BlockKind::Rockfall } => "rockfall (Trap)",
+                HazardKind::SideObstacle {
+                    side: Side::Left, ..
+                } => "side obstacle on the left wall",
+                HazardKind::SideObstacle {
+                    side: Side::Right, ..
+                } => "side obstacle on the right wall",
+                HazardKind::Block {
+                    kind: minecart_gen::track::BlockKind::BufferStop,
+                } => "buffer stop (Trap)",
+                HazardKind::Block {
+                    kind: minecart_gen::track::BlockKind::Rockfall,
+                } => "rockfall (Trap)",
             };
             format!(
                 "{what} {:.0}–{:.0} m ({:+.0} m), tell from {:.0} m, in sight from {:.0} m",

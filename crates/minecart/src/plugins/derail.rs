@@ -11,16 +11,15 @@ use minecart_sim::DerailCause;
 
 use super::cart::{BodyPose, CartBody, CartSim, CartStepSet};
 use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
+use super::hazard_dress::{pit_depth, tie_state, TieState};
 use super::menus::ActiveMenu;
 use super::meshes::{flat_material, jitter, FlatMesh};
-use super::hazard_dress::{pit_depth, tie_state, TieState};
 use super::track::{
-    chunk_rocks, ring_indices, rock_world, tube_ring_pit, TrackState, GAUGE_HALF,
-    RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS,
-    TUBE_RING_STEP,
+    chunk_rocks, ring_indices, rock_world, tube_ring_pit, TrackState, GAUGE_HALF, RAIL_HEIGHT,
+    TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS, TUBE_RING_STEP,
 };
-use minecart_gen::track::HazardKind;
 use super::world::{Paused, WorldOffset};
+use minecart_gen::track::HazardKind;
 
 pub struct DerailPlugin;
 
@@ -248,7 +247,15 @@ fn spawn_ragdoll_on_derail(
     virt.set_relative_speed(SLOWMO_SPEED);
     commands.entity(*cart).insert(Visibility::Hidden);
     commands.insert_resource(Gravity(Vec3::NEG_Y * sim.params.gravity as f32));
-    spawn_bodies(&mut commands, &pose, &offset, &style, Some(&assets), count, true);
+    spawn_bodies(
+        &mut commands,
+        &pose,
+        &offset,
+        &style,
+        Some(&assets),
+        count,
+        true,
+    );
     let colliders = spawn_environment(&mut commands, &track.track, sim.cur.s, &offset);
     info!(
         "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s)",

@@ -15,18 +15,18 @@ use minecart_gen::track::{
 use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
-use super::input::InputSet;
-use super::hazard_dress::{wall_s, chunk_props, rockfall_rocks, 
-    dead_end_pile, gap_debris, is_trap, pit_depth, tie_state, trap_rail_offset, trap_rubble,
-    Rock, TieState,
+use super::hazard_dress::{
+    chunk_props, dead_end_pile, gap_debris, is_trap, pit_depth, rockfall_rocks, tie_state,
+    trap_rail_offset, trap_rubble, wall_s, Rock, TieState,
 };
+use super::input::InputSet;
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
-use minecart_gen::track::{HazardKind, Side};
 use super::terrain::{TerrainState, TubeMesh};
 use super::world::WorldOffset;
 use crate::RunSeed;
 use minecart_gen::density::DensityField;
+use minecart_gen::track::{HazardKind, Side};
 
 pub struct TrackPlugin;
 
@@ -337,8 +337,8 @@ fn maintain_track(
     } = &mut *state;
     if cart.derailed_at.is_none() {
         if let Some(sw) = track.next_switch().copied() {
-            let reach =
-                (CHOICE_REACH_STEPS * cart.cur.v.abs() * time.delta_secs_f64()).max(CHOICE_REACH_MIN);
+            let reach = (CHOICE_REACH_STEPS * cart.cur.v.abs() * time.delta_secs_f64())
+                .max(CHOICE_REACH_MIN);
             let decide = decision_s(track, &sw);
             if s_cart + reach >= decide && s_cart <= decide + 1e-6 {
                 // `--choose LRC...` scripts the k-th choice (L / R lean, C neutral = default).
@@ -358,7 +358,10 @@ fn maintain_track(
                 let res = planner.resolve(track, sw.id, lean);
                 let resolve_ms = t0.elapsed().as_secs_f64() * 1000.0;
                 if resolve_ms > 5.0 {
-                    warn!("resolve took {resolve_ms:.1} ms ({} segment(s) planned)", res.added.len());
+                    warn!(
+                        "resolve took {resolve_ms:.1} ms ({} segment(s) planned)",
+                        res.added.len()
+                    );
                 }
                 // The drawn cart blends from the midpoint it rode onto the chosen branch.
                 if let (Some(b), Some(a)) = (before, track.eval(s_cart)) {
@@ -388,9 +391,15 @@ fn maintain_track(
                     Route::Right => ">>> ",
                 };
                 flash.text = if res.by_default {
-                    format!("LOCKED {arrow}{} , the default route ({kind})", res.route.name().to_uppercase())
+                    format!(
+                        "LOCKED {arrow}{} , the default route ({kind})",
+                        res.route.name().to_uppercase()
+                    )
                 } else {
-                    format!("LOCKED {arrow}{} by lean ({kind})", res.route.name().to_uppercase())
+                    format!(
+                        "LOCKED {arrow}{} by lean ({kind})",
+                        res.route.name().to_uppercase()
+                    )
                 };
                 flash.until = cart.run_time + FLASH_SECS;
                 // The lock diagnostic: what the stick and the lean past balance were doing
@@ -485,8 +494,12 @@ fn build_pending_chunks(
                     .is_some_and(|seg| seg.samples[c.first].s <= s_limit)
             })
             .min_by(|a, b| {
-                let sa = track.segment_by_id(a.1.seg).map_or(0.0, |s| s.samples[a.1.first].s);
-                let sb = track.segment_by_id(b.1.seg).map_or(0.0, |s| s.samples[b.1.first].s);
+                let sa = track
+                    .segment_by_id(a.1.seg)
+                    .map_or(0.0, |s| s.samples[a.1.first].s);
+                let sb = track
+                    .segment_by_id(b.1.seg)
+                    .map_or(0.0, |s| s.samples[b.1.first].s);
                 sa.total_cmp(&sb)
             })
             .map(|(i, _)| i)
@@ -638,10 +651,14 @@ fn spawn_chunk(
         ring_indices(samples.len(), TUBE_RING_STEP)
             .into_iter()
             .map(|i| samples[i].frame.pos)
-            .chain((samples[samples.len() - 1].s >= seg.s_end() - 1e-9 && seg.ends_dead()).then(|| {
-                let f = seg.eval(seg.s_end());
-                f.pos + f.tangent * wall_s(seg)
-            })),
+            .chain(
+                (samples[samples.len() - 1].s >= seg.s_end() - 1e-9 && seg.ends_dead()).then(
+                    || {
+                        let f = seg.eval(seg.s_end());
+                        f.pos + f.tangent * wall_s(seg)
+                    },
+                ),
+            ),
     );
     let t_tube = t.elapsed();
     let rails_mesh = build_rails(seg, samples, sibling, offset);
@@ -1001,7 +1018,8 @@ fn build_tube(
     // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall). A
     // Trap's collapsed end is closed by a dark wall behind its rubble pile (R6).
     let is_end_chunk = samples[samples.len() - 1].s >= seg.s_end() - 1e-9;
-    if is_end_chunk && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
+    if is_end_chunk && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd)
+    {
         let f = seg.eval(seg.s_end());
         let wall_s = wall_s(seg);
         let ring: Vec<Vec3> = tube_ring(f.pos + f.tangent * wall_s, f.tangent)
@@ -1049,7 +1067,10 @@ fn build_rails(
     let mut idx = ring_indices(samples.len(), RAIL_STEP);
     // A non-default branch's rails peel off the default route's once the centrelines have
     // parted (the default route's rails run through the frog unbroken).
-    if let Some(def) = sibling.filter(|sib| !sib.is_default).and_then(|sib| sib.default_sibling()) {
+    if let Some(def) = sibling
+        .filter(|sib| !sib.is_default)
+        .and_then(|sib| sib.default_sibling())
+    {
         idx.retain(|&i| separation(def, seg, samples[i].s) >= RAIL_SPLIT_SEP);
     }
     if idx.len() < 2 {
@@ -1175,7 +1196,8 @@ fn build_rails(
                 let (b, _, _, _) = &w[1];
                 for k in 0..n {
                     let k2 = (k + 1) % n;
-                    let color = steel_shade(profile[k].2, seg.id.0, *r * 16 + k as u64, 3 + si as u64);
+                    let color =
+                        steel_shade(profile[k].2, seg.id.0, *r * 16 + k as u64, 3 + si as u64);
                     let (nx, ny) = normal2(k);
                     let outward = *right * nx as f32 + *up * ny as f32;
                     let face_c = (a[k] + a[k2] + b[k2] + b[k]) / 4.0;
@@ -1189,7 +1211,11 @@ fn build_rails(
                 let f = seg.eval(s);
                 let c = pts.iter().sum::<Vec3>() / pts.len() as f32;
                 let dir = f.tangent.as_vec3() * if forward { 1.0 } else { -1.0 };
-                m.polygon(pts, steel_shade(0.3, seg.id.0, (s * 4.0) as u64, 7), c + dir);
+                m.polygon(
+                    pts,
+                    steel_shade(0.3, seg.id.0, (s * 4.0) as u64, 7),
+                    c + dir,
+                );
             };
             if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6) {
                 cap(&mut m, &rings[0].0, s_first, false);
@@ -1296,7 +1322,10 @@ fn build_ties(
         );
         // Spike plates under each rail, with two spikes (none on a missing half).
         for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
-            if matches!((half_only, side < 0.0), (Some(Side::Left), false) | (Some(Side::Right), true)) {
+            if matches!(
+                (half_only, side < 0.0),
+                (Some(Side::Left), false) | (Some(Side::Right), true)
+            ) {
                 continue;
             }
             let x0 = side * GAUGE_HALF;
@@ -1555,7 +1584,13 @@ mod tests {
                         r.s, f.pos.x, f.pos.y, f.pos.z, right.x, right.y, right.z, up.x, up.y, up.z
                     ));
                     for (p, pushed) in r.points.iter().zip(&r.pushed) {
-                        out.push_str(&format!(" {:.4} {:.4} {:.4} {}", p.x, p.y, p.z, u8::from(*pushed)));
+                        out.push_str(&format!(
+                            " {:.4} {:.4} {:.4} {}",
+                            p.x,
+                            p.y,
+                            p.z,
+                            u8::from(*pushed)
+                        ));
                     }
                     out.push('\n');
                 }
@@ -1585,26 +1620,69 @@ mod tests {
                     pushed_away += 1;
                 }
             }
-            assert!(pushed_toward >= 5 && pushed_away == 0, "{pushed_toward} / {pushed_away}");
+            assert!(
+                pushed_toward >= 5 && pushed_away == 0,
+                "{pushed_toward} / {pushed_away}"
+            );
         }
         assert!(merged > whole / 2);
         for mesh in [&merged_a, &merged_b] {
-            if let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+            if let Some(VertexAttributeValues::Float32x3(pos)) =
+                mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+            {
                 assert!(pos.iter().all(|p| p.iter().all(|v| v.is_finite())));
             }
         }
         // Rails, ties and lamps of the non-default branch start later / are fewer than the
         // default route's (the default reads from the track).
-        let (def, other) = if fork.branch.unwrap().default { (&fork, &stub_fork) } else { (&stub_fork, &fork) };
-        let sib_of_def = Siblings { segs: vec![other], side: def.branch.unwrap().route.sign(), is_default: true };
-        let sib_of_other = Siblings { segs: vec![def], side: other.branch.unwrap().route.sign(), is_default: false };
-        let rails_o = count(&build_rails(other, &other.samples, Some(&sib_of_other), &offset));
+        let (def, other) = if fork.branch.unwrap().default {
+            (&fork, &stub_fork)
+        } else {
+            (&stub_fork, &fork)
+        };
+        let sib_of_def = Siblings {
+            segs: vec![other],
+            side: def.branch.unwrap().route.sign(),
+            is_default: true,
+        };
+        let sib_of_other = Siblings {
+            segs: vec![def],
+            side: other.branch.unwrap().route.sign(),
+            is_default: false,
+        };
+        let rails_o = count(&build_rails(
+            other,
+            &other.samples,
+            Some(&sib_of_other),
+            &offset,
+        ));
         let rails_d = count(&build_rails(def, &def.samples, Some(&sib_of_def), &offset));
         assert!(rails_o < rails_d, "{rails_o} vs {rails_d}");
-        let ties_o = count(&build_ties(other, other.s_start(), other.s_end(), Some(&sib_of_other), &offset));
-        let ties_d = count(&build_ties(def, def.s_start(), def.s_end(), Some(&sib_of_def), &offset));
+        let ties_o = count(&build_ties(
+            other,
+            other.s_start(),
+            other.s_end(),
+            Some(&sib_of_other),
+            &offset,
+        ));
+        let ties_d = count(&build_ties(
+            def,
+            def.s_start(),
+            def.s_end(),
+            Some(&sib_of_def),
+            &offset,
+        ));
         assert!(ties_o < ties_d, "{ties_o} vs {ties_d}");
-        let lamps_o = build_lamps(other, other.s_start(), other.s_end(), Some(&sib_of_other), None, &offset).1.len();
+        let lamps_o = build_lamps(
+            other,
+            other.s_start(),
+            other.s_end(),
+            Some(&sib_of_other),
+            None,
+            &offset,
+        )
+        .1
+        .len();
         assert_eq!(lamps_o, 0, "no lamps on the non-default fork piece");
         // A stub's last segment draws like any other (it runs off into the dark, no wall).
         let end = track
@@ -1614,7 +1692,10 @@ mod tests {
         let stub_count = count(&build_tube(end, &end.samples, None, &offset));
         let mut open = end.clone();
         open.stub = false;
-        assert_eq!(stub_count, count(&build_tube(&open, &open.samples, None, &offset)));
+        assert_eq!(
+            stub_count,
+            count(&build_tube(&open, &open.samples, None, &offset))
+        );
     }
 }
 
@@ -1635,11 +1716,17 @@ mod hazard_tests {
             .find(|s| matches!(s.piece, Piece::Jump { .. }))
             .expect("seed 18 has a jump on the path")
             .clone();
-        let hz = seg.hazards.iter().find(|h| h.kind == HazardKind::FullGap).unwrap();
+        let hz = seg
+            .hazards
+            .iter()
+            .find(|h| h.kind == HazardKind::FullGap)
+            .unwrap();
         let offset = WorldOffset::default();
         let positions = |mesh: &Mesh| -> Vec<Vec3> {
             match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
-                Some(VertexAttributeValues::Float32x3(p)) => p.iter().map(|v| Vec3::from(*v)).collect(),
+                Some(VertexAttributeValues::Float32x3(p)) => {
+                    p.iter().map(|v| Vec3::from(*v)).collect()
+                }
                 _ => Vec::new(),
             }
         };
@@ -1648,7 +1735,11 @@ mod hazard_tests {
             seg.samples
                 .iter()
                 .min_by(|a, b| {
-                    a.frame.pos.as_vec3().distance_squared(p).total_cmp(&b.frame.pos.as_vec3().distance_squared(p))
+                    a.frame
+                        .pos
+                        .as_vec3()
+                        .distance_squared(p)
+                        .total_cmp(&b.frame.pos.as_vec3().distance_squared(p))
                 })
                 .unwrap()
                 .s
@@ -1674,7 +1765,10 @@ mod hazard_tests {
                     }
                 }
             }
-            assert!(before > 0 && after > 0, "{name} before {before} and after {after}");
+            assert!(
+                before > 0 && after > 0,
+                "{name} before {before} and after {after}"
+            );
             assert_eq!(inside, 0, "{name}: {inside} vertices inside the gap");
         }
         // The pit is in the tube rings inside the gap and not outside it.

@@ -125,7 +125,9 @@ pub fn trap_rubble(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
         // Never where the cart passes: a rock the cart rolls through breaks the illusion more
         // than a rock beside the rails sells it (user, R6). R7's center blocks collide.
         let side = if rnd(seg, kk, 62) > 0.0 { 1.0 } else { -1.0 };
-        let size = 0.14 + 0.22 * rnd(seg, kk, 64).abs() * (0.6 + along) + if near_frog { 0.22 } else { 0.0 };
+        let size = 0.14
+            + 0.22 * rnd(seg, kk, 64).abs() * (0.6 + along)
+            + if near_frog { 0.22 } else { 0.0 };
         let x = side * (GAUGE_CLEAR + size * 1.7 + 1.6 * rnd(seg, kk, 63).abs());
         let y = TUBE_FLOOR + size * 0.8;
         rocks.push(Rock {
@@ -212,7 +214,10 @@ pub enum TieState {
     /// Only the half on this side of the centre line remains.
     Half(Side),
     /// Shoved out of line: extra yaw (radians) and extra sink (metres).
-    Askew { yaw: f64, sink: f64 },
+    Askew {
+        yaw: f64,
+        sink: f64,
+    },
 }
 
 pub fn tie_state(seg: &Segment, s: f64, k: u64) -> TieState {
@@ -261,7 +266,11 @@ pub fn tie_state(seg: &Segment, s: f64, k: u64) -> TieState {
                 return TieState::Missing;
             }
             if r < 0.55 {
-                return TieState::Half(if rnd(seg, k, 74) > 0.0 { Side::Left } else { Side::Right });
+                return TieState::Half(if rnd(seg, k, 74) > 0.0 {
+                    Side::Left
+                } else {
+                    Side::Right
+                });
             }
             return TieState::Askew {
                 yaw: 0.16 * rnd(seg, k, 75),
@@ -331,7 +340,16 @@ pub const OBSTACLE_ROCK_BELOW: f64 = 0.4;
 /// A box in the track frame at `s_mid` (banked `right` / `up`, like the sim's cross-section),
 /// spanning `x0..x1` right, `y0..y1` up and `sa..sb` along the track.
 #[allow(clippy::too_many_arguments)]
-fn frame_box(seg: &Segment, sa: f64, sb: f64, x0: f64, x1: f64, y0: f64, y1: f64, color: (f32, f32, f32)) -> Prop {
+fn frame_box(
+    seg: &Segment,
+    sa: f64,
+    sb: f64,
+    x0: f64,
+    x1: f64,
+    y0: f64,
+    y1: f64,
+    color: (f32, f32, f32),
+) -> Prop {
     let s_mid = (sa + sb) * 0.5;
     let f = seg.eval(s_mid.clamp(seg.s_start(), seg.s_end()));
     let centre = f.pos
@@ -365,7 +383,11 @@ fn bar(a: DVec3, b: DVec3, along: DVec3, half: f64, color: (f32, f32, f32)) -> P
 
 fn shade(base: (f32, f32, f32), seg: &Segment, a: u64, b: u64) -> (f32, f32, f32) {
     let j = 1.0 + 0.12 * jitter(seg.id.0, a, b);
-    ((base.0 * j).clamp(0.0, 1.0), (base.1 * j).clamp(0.0, 1.0), (base.2 * j).clamp(0.0, 1.0))
+    (
+        (base.0 * j).clamp(0.0, 1.0),
+        (base.1 * j).clamp(0.0, 1.0),
+        (base.2 * j).clamp(0.0, 1.0),
+    )
 }
 
 const TIMBER: (f32, f32, f32) = (0.36, 0.26, 0.16);
@@ -409,7 +431,16 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                 // A spur of rock from the wall, sitting on the floor, a little taller and
                 // wider toward the wall so it reads as rock rather than a block.
                 let bump = 0.05 * rnd(seg, key, 1).abs();
-                props.push(frame_box(seg, sa, sb, x0, x1, TUBE_FLOOR + 0.05, y_hi + bump, shade(STONE, seg, key, 2)));
+                props.push(frame_box(
+                    seg,
+                    sa,
+                    sb,
+                    x0,
+                    x1,
+                    TUBE_FLOOR + 0.05,
+                    y_hi + bump,
+                    shade(STONE, seg, key, 2),
+                ));
                 let x_back = sign * (inner + 0.6 + 0.4 * rnd(seg, key, 3).abs());
                 props.push(frame_box(
                     seg,
@@ -422,7 +453,16 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                     shade(STONE, seg, key, 5),
                 ));
             } else {
-                props.push(frame_box(seg, sa, sb, x0, x1, y_lo, y_hi, shade(TIMBER, seg, key, 2)));
+                props.push(frame_box(
+                    seg,
+                    sa,
+                    sb,
+                    x0,
+                    x1,
+                    y_lo,
+                    y_hi,
+                    shade(TIMBER, seg, key, 2),
+                ));
             }
         }
         if !rock {
@@ -440,14 +480,20 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                     shade(TIMBER_END, seg, 790 + n as u64, 1),
                 );
                 let _ = cap; // (drawn as part of the beam below, flush with the rectangle)
-                // A strut from under the beam down to the wall, every few metres.
+                             // A strut from under the beam down to the wall, every few metres.
                 let mut s = hz.s0 + 0.8;
                 let mut k = 0u64;
                 while s < hz.s1 - 0.3 {
                     let f = seg.eval(s);
                     let a = f.pos + f.right * (sign * (inner + 0.55)) + f.up * (y_lo - 0.02);
                     let b = f.pos + f.right * (sign * 4.0) + f.up * (y_lo - 2.0);
-                    props.push(bar(a, b, f.tangent, 0.07, shade(TIMBER, seg, 795 + n as u64, k)));
+                    props.push(bar(
+                        a,
+                        b,
+                        f.tangent,
+                        0.07,
+                        shade(TIMBER, seg, 795 + n as u64, k),
+                    ));
                     s += 3.0;
                     k += 1;
                 }
@@ -472,18 +518,60 @@ pub fn buffer_stop_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
     let floor = TUBE_FLOOR + 0.05;
     for side in [-1.0f64, 1.0] {
         let (x0, x1) = (side * 0.44, side * 0.60);
-        props.push(frame_box(seg, face, face + 0.18, x0.min(x1), x0.max(x1), floor, 1.0, shade(TIMBER, seg, 801, (side > 0.0) as u64 + 5)));
+        props.push(frame_box(
+            seg,
+            face,
+            face + 0.18,
+            x0.min(x1),
+            x0.max(x1),
+            floor,
+            1.0,
+            shade(TIMBER, seg, 801, (side > 0.0) as u64 + 5),
+        ));
         // Brace from the post top back down to the floor.
         let f_top = seg.eval(face + 0.18);
         let f_foot = seg.eval((face + 1.7).min(seg.s_end()));
         let a = f_top.pos + f_top.right * (side * 0.52) + f_top.up * 0.95;
         let b = f_foot.pos + f_foot.right * (side * 0.52) + f_foot.up * floor;
-        props.push(bar(a, b, f_top.right, 0.07, shade(TIMBER, seg, 802, (side > 0.0) as u64 + 5)));
+        props.push(bar(
+            a,
+            b,
+            f_top.right,
+            0.07,
+            shade(TIMBER, seg, 802, (side > 0.0) as u64 + 5),
+        ));
     }
-    props.push(frame_box(seg, face - 0.02, face + 0.20, -0.68, 0.68, 0.45, 0.80, shade(TIMBER, seg, 803, 1)));
-    props.push(frame_box(seg, face - 0.06, face - 0.02, -0.50, 0.50, 0.48, 0.77, shade(STEEL, seg, 804, 1)));
+    props.push(frame_box(
+        seg,
+        face - 0.02,
+        face + 0.20,
+        -0.68,
+        0.68,
+        0.45,
+        0.80,
+        shade(TIMBER, seg, 803, 1),
+    ));
+    props.push(frame_box(
+        seg,
+        face - 0.06,
+        face - 0.02,
+        -0.50,
+        0.50,
+        0.48,
+        0.77,
+        shade(STEEL, seg, 804, 1),
+    ));
     // A sleeper across the rails at the foot, between the posts.
-    props.push(frame_box(seg, face + 0.02, face + 0.16, -0.60, 0.60, -0.2, 0.0, shade(TIMBER, seg, 805, 1)));
+    props.push(frame_box(
+        seg,
+        face + 0.02,
+        face + 0.16,
+        -0.60,
+        0.60,
+        -0.2,
+        0.0,
+        shade(TIMBER, seg, 805, 1),
+    ));
     props
 }
 
@@ -500,7 +588,11 @@ pub fn rockfall_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
     if ending(seg) != Some(Ending::Rockfall) {
         return Vec::new();
     }
-    let Some(block) = seg.hazards.iter().find(|h| matches!(h.kind, HazardKind::Block { .. })) else {
+    let Some(block) = seg
+        .hazards
+        .iter()
+        .find(|h| matches!(h.kind, HazardKind::Block { .. }))
+    else {
         return Vec::new();
     };
     let face = block.s0 + minecart_gen::track::CART_LENGTH * 0.5;
@@ -538,6 +630,8 @@ pub fn rockfall_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
     }
     // Nothing of the rockfall reaches the cart's section before the block: the first boulder
     // starts at the face.
-    debug_assert!(rocks.iter().all(|r| r.s - r.half.z >= face - 1e-6 || r.y > SECTION_HALF_WIDTH * 2.0));
+    debug_assert!(rocks
+        .iter()
+        .all(|r| r.s - r.half.z >= face - 1e-6 || r.y > SECTION_HALF_WIDTH * 2.0));
     rocks
 }

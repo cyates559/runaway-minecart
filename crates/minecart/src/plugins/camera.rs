@@ -215,7 +215,12 @@ fn level_up(tangent: DVec3) -> DVec3 {
 
 /// Keep a point inside the greybox tube around a track frame (wall and floor margins), pulled
 /// in by `extra` more where the voxel rock is rougher than the tube (R8; R9 samples the density).
-fn clamp_in_tube(point: Vec3, frame: &minecart_gen::track::Frame, offset: &WorldOffset, extra: f32) -> Vec3 {
+fn clamp_in_tube(
+    point: Vec3,
+    frame: &minecart_gen::track::Frame,
+    offset: &WorldOffset,
+    extra: f32,
+) -> Vec3 {
     let up_eye = level_up(frame.tangent);
     let axis = offset.render(frame.pos + up_eye * TUBE_AXIS_HEIGHT);
     let t = frame.tangent.as_vec3();
@@ -256,7 +261,14 @@ fn follow_cart(
     let (mut transform, mut projection, mut cam) = camera.into_inner();
     // R8: the rock wall sits up to the roughness inside the tube wall; stay clear of it.
     let extra = if terrain_settings.enabled && terrain.field.is_some() {
-        (terrain_settings.density.wall_noise + terrain_settings.density.radius_wobble) as f32
+        let d = &terrain_settings.density;
+        // Lattice facets sit up to half a cell inside the smooth surface.
+        let facet = if d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice {
+            0.5 * d.cell_size
+        } else {
+            0.0
+        };
+        (d.wall_noise + d.radius_wobble + facet) as f32
     } else {
         0.0
     };
@@ -274,8 +286,12 @@ fn follow_cart(
         let r = showroom.radius;
         let desired = focus + Vec3::new(angle.cos() * cp * r, 0.1 + sp * r, angle.sin() * cp * r);
         let k = 1.0 - (-3.0 * rdt).exp();
-        transform.translation =
-            clamp_in_tube(transform.translation.lerp(desired, k), &pose.frame, &offset, extra);
+        transform.translation = clamp_in_tube(
+            transform.translation.lerp(desired, k),
+            &pose.frame,
+            &offset,
+            extra,
+        );
         cam.look_at = cam.look_at.lerp(focus, k);
         cam.roll = 0.0;
         transform.look_at(cam.look_at, Vec3::Y);
@@ -320,7 +336,10 @@ fn follow_cart(
     dir -= up * dir.dot(up);
     let dir = dir.try_normalize().unwrap_or(pose.frame.tangent);
     let desired_eye = cart - dir * tune.arm_back + up * tune.arm_up;
-    let eye_frame = track.track.eval(pose.s - tune.arm_back).unwrap_or(pose.frame);
+    let eye_frame = track
+        .track
+        .eval(pose.s - tune.arm_back)
+        .unwrap_or(pose.frame);
 
     let desired_look_r = offset.render(cart);
     let kl = 1.0 - (-FREE_LOOK_RATE * dt).exp();

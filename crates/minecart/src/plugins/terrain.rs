@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use bevy::render::mesh::PrimitiveTopology;
 use bevy::tasks::{block_on, poll_once, AsyncComputeTaskPool, Task};
 use minecart_gen::density::{leaf_ends, DensityField, DensityParams};
-use minecart_gen::mesh::{mesh_chunk, ChunkCoord, ChunkMesh};
+use minecart_gen::mesh::{mesh_chunk_styled, ChunkCoord, ChunkMesh};
 
 use super::meshes::flat_material;
 use super::track::{TrackSet, TrackState};
@@ -31,7 +31,10 @@ impl Plugin for TerrainPlugin {
             .add_systems(Startup, (setup_material, apply_cli))
             .add_systems(
                 FixedUpdate,
-                (begin_terrain, uncover_new_segments).chain().in_set(TerrainSet).after(TrackSet),
+                (begin_terrain, uncover_new_segments)
+                    .chain()
+                    .in_set(TerrainSet)
+                    .after(TrackSet),
             )
             .add_systems(Update, (poll_chunks, hide_covered_tubes, toggle_tube_key));
     }
@@ -133,7 +136,10 @@ impl TerrainState {
 
     /// Chunks a tube chunk over these track points waits for before it hides: those its rock
     /// could touch, if the field exists (`None`: the tube stays).
-    pub fn chunks_needed(&self, points: impl IntoIterator<Item = glam::DVec3>) -> Option<Vec<ChunkCoord>> {
+    pub fn chunks_needed(
+        &self,
+        points: impl IntoIterator<Item = glam::DVec3>,
+    ) -> Option<Vec<ChunkCoord>> {
         let field = self.field.as_ref()?;
         if !self.started {
             return None;
@@ -207,7 +213,9 @@ fn begin_terrain(
     if settings.terrain_ahead > 0.0 {
         let goal = track.track.s_start().unwrap_or(0.0) + settings.terrain_ahead;
         let t0 = Instant::now();
-        let TrackState { track: tr, planner, .. } = &mut *track;
+        let TrackState {
+            track: tr, planner, ..
+        } = &mut *track;
         let added = planner.extend_to(tr, goal);
         let ms = t0.elapsed().as_secs_f64() * 1e3;
         state.stats.plan_ms = ms;
@@ -222,7 +230,11 @@ fn begin_terrain(
     state.started = true;
     let key = (seed.0, settings.density.hash());
     if state.built_for == Some(key) && state.field.is_some() {
-        info!("terrain: kept {} chunk(s) from the previous run of seed {}", state.chunks.len(), seed.0);
+        info!(
+            "terrain: kept {} chunk(s) from the previous run of seed {}",
+            state.chunks.len(),
+            seed.0
+        );
         return;
     }
     state.clear(&mut commands);
@@ -322,7 +334,7 @@ fn poll_chunks(
         let f = Arc::clone(&field);
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let t0 = Instant::now();
-            let m = mesh_chunk(&f.chunk_field(coord), coord, cell);
+            let m = mesh_chunk_styled(&f.chunk_field(coord), coord, cell, f.params.mesh_style);
             (m, t0.elapsed().as_secs_f64() * 1e3)
         });
         state.pending.push((coord, task));
@@ -392,10 +404,13 @@ pub fn to_bevy_mesh(chunk: &ChunkMesh) -> Mesh {
         .iter()
         .map(|c| Color::srgb(c[0], c[1], c[2]).to_linear().to_f32_array())
         .collect();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, chunk.positions.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, chunk.normals.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, chunk.positions.clone())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, chunk.normals.clone())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
 }
 
 /// Hide each tube chunk once every terrain chunk it waits for is up; show it again on F6 or
@@ -428,7 +443,14 @@ fn hide_covered_tubes(
 fn toggle_tube_key(keys: Res<ButtonInput<KeyCode>>, mut settings: ResMut<TerrainSettings>) {
     if keys.just_pressed(KeyCode::F6) {
         settings.show_tube = !settings.show_tube;
-        info!("greybox tube {}", if settings.show_tube { "shown" } else { "hidden where rock is up" });
+        info!(
+            "greybox tube {}",
+            if settings.show_tube {
+                "shown"
+            } else {
+                "hidden where rock is up"
+            }
+        );
     }
 }
 
@@ -446,17 +468,28 @@ mod tests {
         let field = DensityField::new(&track, 1, DensityParams::default());
         let chunks = field.chunks(&leaf_ends(&track));
         let c = chunks[0];
-        let chunk = mesh_chunk(&field.chunk_field(c), c, field.params.cell_size);
+        let chunk = mesh_chunk_styled(
+            &field.chunk_field(c),
+            c,
+            field.params.cell_size,
+            field.params.mesh_style,
+        );
         assert!(chunk.triangles() > 100);
         let mesh = to_bevy_mesh(&chunk);
-        let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+        let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
             panic!("no positions");
         };
-        let Some(VertexAttributeValues::Float32x4(col)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR) else {
+        let Some(VertexAttributeValues::Float32x4(col)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
             panic!("no colours");
         };
         assert_eq!(pos.len(), col.len());
-        assert!(pos.iter().all(|p| p.iter().all(|v| v.is_finite() && v.abs() <= 26.0)));
-        assert!(col.iter().all(|c| c.iter().all(|v| (0.0..=1.0).contains(v))));
+        assert!(pos
+            .iter()
+            .all(|p| p.iter().all(|v| v.is_finite() && v.abs() <= 26.0)));
+        assert!(col
+            .iter()
+            .all(|c| c.iter().all(|v| (0.0..=1.0).contains(v))));
     }
 }

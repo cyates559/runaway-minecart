@@ -82,6 +82,10 @@ Agent names: `impl-r1`, `impl-r2`, …
   ```
 - Only close panes you or your predecessors created for this relay. Never touch other herdr workspaces.
 
+## Grilling before a change (user, 2026-12-15)
+
+Every change the user asks for, in a round or between rounds, starts with a **grilling session** (`.claude/skills/grill/SKILL.md`, adapted from Matt Pocock's `grilling`): the pane looks the facts up (tester notes, SPEC, DECISIONS, the code), then asks the user rounds of numbered questions with a recommended answer each, until nothing is left assumed. The decisions go into `notes/DECISIONS.md` before any code is written. The user can skip it with "just do it". A pane that starts a round from a brief still grills the user on the round's open choices before building, instead of choosing defaults on their behalf (the "defaults chosen without the user" sections of DECISIONS are the thing this replaces).
+
 ## Play-testing on Gaia (the user's desktop; added 2026-12-13)
 
 The user play-tests on **Gaia**, a Windows desktop (`fatbu@10.0.0.102`, saved in herdr as the machine `Gaia`; `herdr --machine Gaia pane list` / `pane read` reach its panes), with the repo checked out at `X:\Games\minecart` (its `origin` is the zeus bare repo over SMB). Panes run on Cronus (this Mac) and deliver updates themselves:

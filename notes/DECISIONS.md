@@ -496,3 +496,7 @@ After playing the lattice with many F2 settings: **`tunnel_radius` default 3.25 
 ## 2026-12-14 (user, R8 evening): a ballast bed under the ties, in its own colour
 
 User: the ties and the floor dirt were one colour, which hid the Trap's askew-tie tell. **A graded ballast bed** (`BallastLook` in `TerrainSettings`, built by `track::build_ballast` as an extruded trapezoid strip per track chunk: top 2.5 m wide at 0.22 m under the rail plane, shoulders down 1.7 m into the floor, slate grey `[0.36, 0.38, 0.43]` with per-face jitter) connects the track to the ground now rather than in R10; R10's trestles take over where the floor drops away. It stops at full gaps, peels off the default route at a fork like the rails, and a non-default branch's bed sits 12 mm lower so the two never z-fight. F2 → "Ballast bed" (applies on restart); in the TOML as `[ballast]`.
+
+## 2026-12-14 (user, R8 evening): the floor closer to the rails, a shorter bed
+
+User on the bed: "perfect except it should be shorter and the tracks should be closer to the dirt". **`floor` −0.8 m** (was −1.2; the lattice puts the surface within ±0.4 of it) and the bed's shoulders 0.8 m wide down to 1.3 m under the rails (were 1.1 / 1.7). The greybox tube and its colliders keep their −1.2 m floor until R9, so a ragdoll sinks up to 0.4 m into the visible floor until then.

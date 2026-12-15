@@ -81,7 +81,7 @@ pub struct BallastLook {
     /// Height of the top below the rail plane (the tie undersides are at −0.20), metres.
     pub top_below_rail: f64,
     /// Height of the shoulders' foot below the rail plane, metres: past the lowest the lattice
-    /// floor can sit (floor −1.2 ± 0.4 of cell quantisation), so the shoulders always enter rock.
+    /// floor can sit (floor −0.8 ± 0.4 of cell quantisation), so the shoulders always enter rock.
     pub foot_below_rail: f64,
     /// Horizontal run of each shoulder, metres.
     pub shoulder: f64,
@@ -96,8 +96,8 @@ impl Default for BallastLook {
             color: [0.36, 0.38, 0.43],
             top_half_width: 1.25,
             top_below_rail: 0.22,
-            foot_below_rail: 1.7,
-            shoulder: 1.1,
+            foot_below_rail: 1.3,
+            shoulder: 0.8,
             jitter: 0.1,
         }
     }

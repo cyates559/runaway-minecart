@@ -147,7 +147,7 @@ impl Default for DensityParams {
             mesh_style: MeshStyle::Lattice,
             tunnel_radius: 3.25,
             axis_height: 0.8,
-            floor: -1.2,
+            floor: -0.8,
             pit_half_width: 2.2,
             wall_noise: 0.35,
             noise_scale: 6.0,

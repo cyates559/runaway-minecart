@@ -251,7 +251,9 @@ impl ChunkRec {
                 *live && *s_min <= gate.get(seg).copied().unwrap_or(f64::INFINITY) + branch_lead
             })
             .map(|(_, s_min, _, _)| *s_min)
-            .fold(None, |acc: Option<f64>, s| Some(acc.map_or(s, |a| a.min(s))))
+            .fold(None, |acc: Option<f64>, s| {
+                Some(acc.map_or(s, |a| a.min(s)))
+            })
     }
 
     /// The first arc length of any live touch.
@@ -260,7 +262,9 @@ impl ChunkRec {
             .iter()
             .filter(|t| t.3)
             .map(|t| t.1)
-            .fold(None, |acc: Option<f64>, s| Some(acc.map_or(s, |a| a.min(s))))
+            .fold(None, |acc: Option<f64>, s| {
+                Some(acc.map_or(s, |a| a.min(s)))
+            })
     }
 
     fn has_live_touch(&self) -> bool {
@@ -341,10 +345,7 @@ impl TerrainState {
     /// The meshed rock around these track points for the crash colliders (`derail.rs`): each
     /// chunk's world origin, the grid rotation and its triangle positions relative to the
     /// origin; plus how many needed chunks there are not up yet (the tube stands in).
-    pub fn rock_near(
-        &self,
-        points: impl IntoIterator<Item = DVec3>,
-    ) -> (Vec<RockChunk>, usize) {
+    pub fn rock_near(&self, points: impl IntoIterator<Item = DVec3>) -> (Vec<RockChunk>, usize) {
         let Some(field) = self.field.as_ref() else {
             return (Vec::new(), 0);
         };
@@ -563,8 +564,7 @@ fn stream_terrain(
             }
             // A meshed chunk the cut pills carved is remeshed if the cart can still reach
             // it; one nobody can reach keeps its mesh (a tunnel sealed inside the rock).
-            if cut && (rec.meshed || rec.in_flight) && !rec.needs_mesh && rec.has_live_touch()
-            {
+            if cut && (rec.meshed || rec.in_flight) && !rec.needs_mesh && rec.has_live_touch() {
                 rec.needs_mesh = true;
                 dirtied += 1;
             }
@@ -1102,7 +1102,9 @@ mod tests {
         let mut track = Track::new();
         let mut planner = Planner::new(1, PlanParams::default());
         planner.extend_to(&mut track, 900.0);
-        let sw = *track.next_switch().expect("seed 1 has a switch within 900 m");
+        let sw = *track
+            .next_switch()
+            .expect("seed 1 has a switch within 900 m");
         let g = gates(&track);
         let trunk = track.segment_by_id(sw.trunk).unwrap();
         assert_eq!(g[&trunk.id], f64::INFINITY);
@@ -1126,7 +1128,11 @@ mod tests {
         gate.insert(b, 300.0);
         let mut rec = ChunkRec::new();
         rec.touches.push((b, 560.0, 580.0, true));
-        assert_eq!(rec.needed_s(&gate, 200.0), None, "held past the frog + lead");
+        assert_eq!(
+            rec.needed_s(&gate, 200.0),
+            None,
+            "held past the frog + lead"
+        );
         rec.touches.push((a, 420.0, 440.0, true));
         assert_eq!(rec.needed_s(&gate, 200.0), Some(420.0));
         rec.touches[1].3 = false;

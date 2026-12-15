@@ -890,7 +890,12 @@ mod tests {
             .collect();
         let mut chunks = Vec::new();
         for c in field.chunks_near(points) {
-            let m = mesh_chunk_styled(&field.chunk_field(c), c, params.cell_size, params.mesh_style);
+            let m = mesh_chunk_styled(
+                &field.chunk_field(c),
+                c,
+                params.cell_size,
+                params.mesh_style,
+            );
             if m.is_empty() {
                 continue;
             }
@@ -900,7 +905,11 @@ mod tests {
                 std::sync::Arc::new(m.positions),
             ));
         }
-        assert!(chunks.len() >= 6, "{} rock chunks around the crash", chunks.len());
+        assert!(
+            chunks.len() >= 6,
+            "{} rock chunks around the crash",
+            chunks.len()
+        );
         let rock = RockColliders { chunks, missing: 0 };
         let (t, v) = settle(&track, s, Some(&rock));
         assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);

@@ -104,7 +104,11 @@ pub fn sample_grid<F: Field>(
         let class = field.classify(centre, half_diag);
         match class {
             BlockClass::Solid | BlockClass::Air => {
-                let v = if class == BlockClass::Solid { 1.0 } else { -1.0 };
+                let v = if class == BlockClass::Solid {
+                    1.0
+                } else {
+                    -1.0
+                };
                 for i in o[0]..=o[0] + size {
                     for j in o[1]..=o[1] + size {
                         for k in o[2]..=o[2] + size {

@@ -212,7 +212,10 @@ fn coarse_first_sampling_matches_sampling_every_point() {
     }
     assert!(checked >= 100);
     let full = checked * 33 * 33 * 33;
-    println!("coarse-first sampled {sampled} of {full} points ({:.1} %)", 100.0 * sampled as f64 / full as f64);
+    println!(
+        "coarse-first sampled {sampled} of {full} points ({:.1} %)",
+        100.0 * sampled as f64 / full as f64
+    );
     assert!(sampled * 4 < full, "coarse-first saves less than 4×");
 }
 
@@ -298,12 +301,27 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
     let f = stub.eval(stub.s_end());
     let (_, up) = level_basis(f.tangent);
     let axis = f.pos + up * params.axis_height;
-    assert!(field.density(axis - f.tangent * 2.0) < 0.0, "air before the stub end");
-    assert!(field.density(axis + f.tangent * 0.5) < 0.0, "the pocket past the last rail");
+    assert!(
+        field.density(axis - f.tangent * 2.0) < 0.0,
+        "air before the stub end"
+    );
+    assert!(
+        field.density(axis + f.tangent * 0.5) < 0.0,
+        "the pocket past the last rail"
+    );
     for z in [1.5, 2.5, 3.5] {
-        assert!(field.density(axis + f.tangent * z) > 0.0, "rock in the plug at {z} m");
-        assert!(field.density(f.pos + f.tangent * z + up * (-0.5)) > 0.0, "rock at the floor");
-        assert!(field.density(f.pos + f.tangent * z + up * 3.0) > 0.0, "rock up high");
+        assert!(
+            field.density(axis + f.tangent * z) > 0.0,
+            "rock in the plug at {z} m"
+        );
+        assert!(
+            field.density(f.pos + f.tangent * z + up * (-0.5)) > 0.0,
+            "rock at the floor"
+        );
+        assert!(
+            field.density(f.pos + f.tangent * z + up * 3.0) > 0.0,
+            "rock up high"
+        );
     }
     // Beyond the plug the discarded tunnel is still carved (discarding never un-carves).
     assert!(field.density(axis + f.tangent * 8.0) < 0.0);

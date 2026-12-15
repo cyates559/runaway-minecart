@@ -3694,6 +3694,10 @@ mod tests {
         let extended = walk(Some((400.0, true)));
         assert!(plain.len() > 10);
         assert_eq!(plain, extended);
-        assert_ne!(plain, walk(Some((400.0, false))), "the cap is what keeps the mine");
+        assert_ne!(
+            plain,
+            walk(Some((400.0, false))),
+            "the cap is what keeps the mine"
+        );
     }
 }

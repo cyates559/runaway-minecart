@@ -65,6 +65,7 @@ fn main() {
             "--wedges" => style = MeshStyle::Wedges,
             "--pyramids" => style = MeshStyle::Pyramids,
             "--bcc" => style = MeshStyle::Bcc,
+            "--bcc-lattice" => style = MeshStyle::BccLattice,
             "--end-view" => {
                 i += 1;
                 end_views.push(args[i].parse().unwrap());

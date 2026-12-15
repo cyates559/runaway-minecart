@@ -121,6 +121,10 @@ pub enum MeshStyle {
     /// into four tetrahedra with the facing pyramid of the next cube (corners: two cube centres
     /// and one cube edge), twelve per cube, every face a triangle, the same symmetry.
     Bcc,
+    /// The lattice style on the body-centred points: solid/air at the cube corners *and* the
+    /// cube centres, the twelve body-centred tetrahedra per cube cut at their edge midpoints.
+    /// No cube diagonal is special, so the lattice's faint grain is gone.
+    BccLattice,
 }
 
 pub fn mesh_chunk<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
@@ -141,6 +145,9 @@ pub fn mesh_chunk_styled<F: Field>(
     }
     if matches!(style, MeshStyle::Pyramids | MeshStyle::Bcc) {
         return mesh_chunk_cells(field, coord, cell, style);
+    }
+    if style == MeshStyle::BccLattice {
+        return mesh_chunk_bcc_lattice(field, coord, cell);
     }
     let n = CHUNK_CELLS + 1;
     let base = [
@@ -720,6 +727,139 @@ fn mesh_chunk_cells<F: Field>(
                         }
                         for val in color {
                             hash = mix64(hash ^ ((val * 1e3).round() as i64 as u64));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.hash = hash;
+    out
+}
+
+/// See [`MeshStyle::BccLattice`]: marching tetrahedra with midpoint cuts on the body-centred
+/// lattice. Each cube owns the three octahedra on its positive faces (two cube centres and a
+/// face), each split into four tetrahedra around the face's edges.
+fn mesh_chunk_bcc_lattice<F: Field>(field: &F, coord: ChunkCoord, cell: f64) -> ChunkMesh {
+    let n = CHUNK_CELLS;
+    let m = n + 1;
+    let base = [
+        coord.0 as i64 * n as i64,
+        coord.1 as i64 * n as i64,
+        coord.2 as i64 * n as i64,
+    ];
+    let corner_pt = |l: [usize; 3]| {
+        DVec3::new(
+            (base[0] + l[0] as i64) as f64,
+            (base[1] + l[1] as i64) as f64,
+            (base[2] + l[2] as i64) as f64,
+        ) * cell
+    };
+    let centre_pt = |l: [usize; 3]| corner_pt(l) + DVec3::splat(0.5 * cell);
+    let idx = |l: [usize; 3]| (l[0] * m + l[1]) * m + l[2];
+    let mut corner = vec![false; m * m * m];
+    let mut centre = vec![false; m * m * m];
+    for i in 0..m {
+        for j in 0..m {
+            for k in 0..m {
+                corner[idx([i, j, k])] = field.density(corner_pt([i, j, k])) > 0.0;
+                centre[idx([i, j, k])] = field.density(centre_pt([i, j, k])) > 0.0;
+            }
+        }
+    }
+    let origin = coord.origin(cell);
+    let mut out = ChunkMesh {
+        coord: Some(coord),
+        origin,
+        ..Default::default()
+    };
+    let mut hash = 0xBCC1_u64;
+    let mut emit = |a: DVec3, b: DVec3, c: DVec3, toward: DVec3| {
+        let mut nrm = (b - a).cross(c - a);
+        if nrm.length_squared() < 1e-20 {
+            return;
+        }
+        let (b, c) = if nrm.dot(toward) < 0.0 {
+            nrm = -nrm;
+            (c, b)
+        } else {
+            (b, c)
+        };
+        let nrm = nrm.normalize();
+        let color = field.shade((a + b + c) / 3.0, nrm);
+        let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
+        for p in [a, b, c] {
+            let rel = p - origin;
+            out.positions
+                .push([rel.x as f32, rel.y as f32, rel.z as f32]);
+            out.normals.push(nf);
+            out.colors.push(color);
+            for v in [rel.x, rel.y, rel.z] {
+                hash = mix64(hash ^ ((v * 1e4).round() as i64 as u64));
+            }
+        }
+        for v in color {
+            hash = mix64(hash ^ ((v * 1e3).round() as i64 as u64));
+        }
+    };
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                let l0 = [i, j, k];
+                for axis in 0..3 {
+                    let mut l1 = l0;
+                    l1[axis] += 1;
+                    let (ja, ka) = axes_other(axis);
+                    let apex = [
+                        (centre_pt(l0), centre[idx(l0)]),
+                        (centre_pt(l1), centre[idx(l1)]),
+                    ];
+                    // The four edges of the face at +axis: two along `ka` (fixed `ja`), two
+                    // along `ja` (fixed `ka`).
+                    for (fixed, along) in [(ja, ka), (ka, ja)] {
+                        for s in 0..2usize {
+                            let mut e1 = l1;
+                            e1[fixed] += s;
+                            let mut e2 = e1;
+                            e2[along] += 1;
+                            let verts = [apex[0].0, apex[1].0, corner_pt(e1), corner_pt(e2)];
+                            let bits = [apex[0].1, apex[1].1, corner[idx(e1)], corner[idx(e2)]];
+                            let solid: Vec<usize> = (0..4).filter(|&q| bits[q]).collect();
+                            let air: Vec<usize> = (0..4).filter(|&q| !bits[q]).collect();
+                            if solid.is_empty() || air.is_empty() {
+                                continue;
+                            }
+                            let mid = |a: usize, b: usize| (verts[a] + verts[b]) * 0.5;
+                            let mean = |cs: &[usize]| -> DVec3 {
+                                cs.iter().map(|&c| verts[c]).sum::<DVec3>() / cs.len() as f64
+                            };
+                            let toward = mean(&air) - mean(&solid);
+                            match (solid.len(), air.len()) {
+                                (1, 3) => {
+                                    let s0 = solid[0];
+                                    emit(mid(s0, air[0]), mid(s0, air[1]), mid(s0, air[2]), toward);
+                                }
+                                (3, 1) => {
+                                    let a0 = air[0];
+                                    emit(
+                                        mid(a0, solid[0]),
+                                        mid(a0, solid[1]),
+                                        mid(a0, solid[2]),
+                                        toward,
+                                    );
+                                }
+                                (2, 2) => {
+                                    let (s0, s1) = (solid[0], solid[1]);
+                                    let (a0, a1) = (air[0], air[1]);
+                                    let q0 = mid(s0, a0);
+                                    let q1 = mid(s0, a1);
+                                    let q2 = mid(s1, a1);
+                                    let q3 = mid(s1, a0);
+                                    emit(q0, q1, q2, toward);
+                                    emit(q0, q2, q3, toward);
+                                }
+                                _ => unreachable!(),
+                            }
                         }
                     }
                 }

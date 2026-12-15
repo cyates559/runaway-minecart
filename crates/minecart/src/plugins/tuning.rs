@@ -559,6 +559,11 @@ fn draw_panel(
                             "bcc",
                             "body-centred tetrahedra, twelve per cube, whole cells",
                         ),
+                        (
+                            minecart_gen::mesh::MeshStyle::BccLattice,
+                            "bcc lattice",
+                            "lattice slicing on corners + cube centres (symmetric, but axis-aligned planes corrugate)",
+                        ),
                     ] {
                         ui.selectable_value(&mut dp.mesh_style, style, name).on_hover_text(hint);
                     }

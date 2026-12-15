@@ -13,6 +13,22 @@ use minecart_gen::density::{leaf_ends, level_basis, DensityField, DensityParams}
 use minecart_gen::mesh::{mesh_chunk_styled, ChunkCoord, MeshStyle};
 use minecart_gen::track::{PlanParams, Planner, Track};
 
+/// `--exact-ao`: the R8 occlusion probes (the field re-evaluated at every probe) instead of
+/// the R9 grid probes, for look comparisons.
+struct ExactAo<'a>(minecart_gen::density::ChunkField<'a>);
+
+impl minecart_gen::mesh::Field for ExactAo<'_> {
+    fn density(&self, p: DVec3) -> f64 {
+        self.0.density(p)
+    }
+    fn shade(&self, c: DVec3, n: DVec3) -> [f32; 3] {
+        self.0.shade(c, n)
+    }
+    fn classify(&self, c: DVec3, h: f64) -> minecart_gen::mesh::BlockClass {
+        self.0.classify(c, h)
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut seed = 1u64;
@@ -28,6 +44,7 @@ fn main() {
     let mut pitch: Option<f64> = None;
     let mut dither: Option<f64> = None;
     let mut style = MeshStyle::Smooth;
+    let mut exact_ao = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -64,6 +81,7 @@ fn main() {
                 cell = Some(args[i].parse().unwrap());
             }
             "--lattice" => style = MeshStyle::Lattice,
+            "--exact-ao" => exact_ao = true,
             "--honeycomb" => style = MeshStyle::Honeycomb,
             "--wedges" => style = MeshStyle::Wedges,
             "--pyramids" => style = MeshStyle::Pyramids,
@@ -212,7 +230,12 @@ fn main() {
     let mut all_tris: Vec<([DVec3; 3], [f32; 3])> = Vec::new();
     for &c in &chunks {
         let tc = std::time::Instant::now();
-        let m = mesh_chunk_styled(&field.chunk_field(c), c, params.cell_size, style);
+        let cf = field.chunk_field(c);
+        let m = if exact_ao {
+            mesh_chunk_styled(&ExactAo(cf), c, params.cell_size, style)
+        } else {
+            mesh_chunk_styled(&cf, c, params.cell_size, style)
+        };
         let ms = tc.elapsed().as_secs_f64() * 1e3;
         if ms > worst.0 {
             worst = (ms, c);

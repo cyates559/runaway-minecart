@@ -48,8 +48,8 @@ pub fn tuning_toml(
     let d = |r: f64| r.to_degrees();
     let t = &terrain.density;
     let terrain_toml = format!(
-        "\n[terrain]\nenabled = {}\nterrain_ahead = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder = {}\njitter = {}\n",
-        terrain.enabled, terrain.terrain_ahead, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
+        "\n[terrain]\nenabled = {}\nplan_ahead = {}\nbranch_lead = {}\nfree_behind = {}\ncull_beyond = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder = {}\njitter = {}\n",
+        terrain.enabled, terrain.plan_ahead, terrain.branch_lead, terrain.free_behind, terrain.cull_beyond, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
         t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast, t.grid_yaw_deg, t.grid_pitch_deg, t.grid_yaw_seeded_deg, t.dither,
         t.rock[0], t.rock[1], t.rock[2], t.dirt[0], t.dirt[1], t.dirt[2],
         terrain.ballast.enabled, terrain.ballast.color[0], terrain.ballast.color[1], terrain.ballast.color[2], terrain.ballast.top_half_width, terrain.ballast.top_below_rail, terrain.ballast.foot_below_rail, terrain.ballast.shoulder, terrain.ballast.jitter,
@@ -539,18 +539,34 @@ fn draw_panel(
                 slider(ui, "jitter", &mut jit, 0.0..=0.3);
                 b.jitter = jit as f32;
             });
-            ui.collapsing("Terrain (§6, R8)", |ui| {
+            ui.collapsing("Terrain (§6, R8–R9)", |ui| {
                 let t = &mut *terrain_settings;
                 ui.checkbox(&mut t.enabled, "Voxel terrain (off: the R7 greybox; applies on rebuild)");
                 ui.checkbox(&mut t.show_tube, "Show the greybox tube inside the rock (F6)");
                 ui.checkbox(&mut t.cast_shadows, "Chunks cast the headlight shadow (new chunks)");
-                slider(ui, "terrain_ahead  m pre-planned at start (restart)", &mut t.terrain_ahead, 0.0..=3000.0);
+                ui.small("Streaming (R9; live):");
+                slider(ui, "plan_ahead  m the plan is kept extended past the cart", &mut t.plan_ahead, 250.0..=1500.0);
+                slider(ui, "branch_lead  m past an unresolved frog meshed before the choice", &mut t.branch_lead, 60.0..=600.0);
+                slider(ui, "free_behind  m behind the cart chunks are freed", &mut t.free_behind, 40.0..=400.0);
+                let mut cull = t.cull_beyond as f64;
+                slider(ui, "cull_beyond  m (chunks farther than this are not drawn; 0 = all; new chunks)", &mut cull, 0.0..=600.0);
+                t.cull_beyond = cull as f32;
                 let mut n = t.chunks_per_frame as i32;
                 ui.add(egui::Slider::new(&mut n, 1..=16).text("chunk uploads per frame"));
                 t.chunks_per_frame = n.max(1) as usize;
                 slider(ui, "upload budget  ms per frame", &mut t.upload_budget_ms, 0.5..=16.0);
+                let mut f = t.max_in_flight as i32;
+                ui.add(egui::Slider::new(&mut f, 1..=48).text("mesh tasks in flight"));
+                t.max_in_flight = f.max(1) as usize;
+                ui.small("Budget (breaches are logged once per fps window):");
+                let mut tris = t.budget.live_tris_max as f64;
+                slider(ui, "live triangles max", &mut tris, 100_000.0..=3_000_000.0);
+                t.budget.live_tris_max = tris as usize;
+                slider(ui, "frontier min  m ahead the next needed chunk must be meshed", &mut t.budget.frontier_min, 30.0..=400.0);
+                slider(ui, "chunk mesh time max  ms", &mut t.budget.chunk_ms_max, 2.0..=100.0);
+                slider(ui, "upload time max  ms per frame", &mut t.budget.upload_ms_max, 0.5..=16.0);
                 ui.separator();
-                ui.small("Field knobs apply with Rebuild terrain (the whole static region re-meshes).");
+                ui.small("Field knobs apply with Rebuild terrain (everything meshed so far re-meshes).");
                 let dp = &mut t.density;
                 ui.horizontal(|ui| {
                     ui.label("mesh_style");
@@ -618,25 +634,38 @@ fn draw_panel(
                         reset.terrain.rebuild();
                     }
                     if ui.button("Reset terrain knobs").clicked() {
-                        let keep = (t.enabled, t.show_tube, t.terrain_ahead);
+                        let keep = (t.enabled, t.show_tube, t.plan_ahead);
                         *t = super::terrain::TerrainSettings::default();
-                        (t.enabled, t.show_tube, t.terrain_ahead) = keep;
+                        (t.enabled, t.show_tube, t.plan_ahead) = keep;
                     }
                 });
-                let st = reset.terrain.stats;
+                let st = &reset.terrain.stats;
                 ui.small(format!(
-                    "{}/{} chunks up ({} empty), {} triangles, {} pills; plan {:.0} ms, field {:.0} ms, meshing {:.0} ms pooled, uploads {:.0} ms{}",
-                    st.chunks_done,
-                    st.chunks_total,
-                    st.chunks_empty,
-                    st.triangles,
+                    "{} chunks live, {} triangles live; solid {} m ahead; {} in flight, {} waiting, {} held; {} pills, {} plugs; this window: {} meshed at {:.1} ms each (worst {:.1}), uploads {:.1} ms (worst frame {:.1}); run: {} meshed, {} remeshed, {} from cache, {} freed",
+                    st.chunks_live,
+                    st.tris_live,
+                    if st.solid_ahead.is_finite() { format!("{:.0}", st.solid_ahead) } else { "∞".into() },
+                    st.in_flight,
+                    st.waiting,
+                    st.held,
                     st.pills,
-                    st.plan_ms,
-                    st.field_ms,
-                    st.mesh_ms,
-                    st.upload_ms,
-                    st.wall_secs.map_or(String::new(), |w| format!(", done in {w:.2} s"))
+                    st.plugs,
+                    st.win_meshed,
+                    st.mesh_ms_per_chunk(),
+                    st.win_worst_ms,
+                    st.win_upload_ms,
+                    st.win_worst_upload_ms,
+                    st.meshed_total,
+                    st.remeshed_total,
+                    st.cached_total,
+                    st.freed_total
                 ));
+                for b in &st.win_breaches {
+                    ui.colored_label(egui::Color32::from_rgb(255, 120, 80), format!("budget: {b}"));
+                }
+                if let Some(origin) = reset.offset_origin() {
+                    ui.small(format!("floating origin at {:?} ({} rebase(s))", origin.0, origin.1));
+                }
             });
             ui.separator();
             ui.checkbox(&mut gizmos.0, "Debug gizmos (F3)");

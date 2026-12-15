@@ -1,7 +1,8 @@
-//! Spring-arm chase camera (SPEC §10): rides the tube a few metres behind the cart, looks ahead
-//! along the track, widens its field of view with speed, stays inside the greybox tube, rolls
-//! with the cart at ≈ 30 % (damped) and shakes when lifted wheels land. After a crash it detaches
-//! and orbits the ragdoll slowly (R4), still inside the tube.
+//! Spring-arm chase camera (SPEC §10): rides a few metres behind the cart, looks ahead along
+//! the track, widens its field of view with speed, stays out of the rock (R9: the density
+//! field sampled along the arm; the greybox tube where there is no field), rolls with the
+//! cart at ≈ 30 % (damped) and shakes when lifted wheels land. After a crash it detaches and
+//! orbits the ragdoll slowly (R4), still out of the rock.
 
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
@@ -12,7 +13,8 @@ use glam::DVec3;
 use super::cart::{CartPose, CartSim, CartVisualSet};
 use super::derail::Crash;
 use super::track::{TrackState, TUBE_AXIS_HEIGHT, TUBE_FLOOR, TUBE_RADIUS};
-use super::world::WorldOffset;
+use super::world::{Rebase, WorldOffset};
+use minecart_gen::density::DensityField;
 
 pub struct CameraPlugin;
 
@@ -172,9 +174,18 @@ pub struct ChaseCamera {
     look_pitch: f32,
 }
 
+impl ChaseCamera {
+    /// The render origin moved (R9 floating origin): the smoothed look target is in render
+    /// space (the eye is the entity's `Transform`, shifted with every other `Rebase` entity).
+    pub fn shift(&mut self, delta: Vec3) {
+        self.look_at -= delta;
+    }
+}
+
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Name::new("Chase camera"),
+        Rebase,
         Camera3d::default(),
         // Set from `GraphicsSettings` by `lighting::apply_graphics`.
         Msaa::Sample4,
@@ -213,8 +224,72 @@ fn level_up(tangent: DVec3) -> DVec3 {
     right.cross(tangent).normalize()
 }
 
+/// How the camera stays out of the walls: the density field, marched along the arm (R9), or
+/// the greybox tube around a track frame where there is no field.
+enum Walls<'a> {
+    Rock {
+        field: &'a DensityField,
+        /// Clearance kept from the field's zero level, metres: the wall margin plus how far
+        /// a lattice facet can sit inside the smooth surface (half the cube diagonal).
+        margin: f64,
+    },
+    Tube {
+        extra: f32,
+    },
+}
+
+/// Keep `point` out of the walls: with a field, march from `anchor` (a point in air near the
+/// cart) toward it and stop where the rock comes within the margin (bisected to a few
+/// centimetres, so the clamp moves smoothly as the arm swings); with the tube, the R1 clamp.
+fn clamp_eye(
+    point: Vec3,
+    anchor: Vec3,
+    frame: &minecart_gen::track::Frame,
+    offset: &WorldOffset,
+    walls: &Walls,
+) -> Vec3 {
+    match walls {
+        Walls::Tube { extra } => clamp_in_tube(point, frame, offset, *extra),
+        Walls::Rock { field, margin } => {
+            let a = offset.0 + anchor.as_dvec3();
+            let b = offset.0 + point.as_dvec3();
+            let len = a.distance(b);
+            if len < 1e-3 {
+                return point;
+            }
+            let dir = (b - a) / len;
+            let clear = |t: f64| field.density(a + dir * t) <= -margin;
+            let step = 0.25;
+            let mut ok = 0.0;
+            let mut t = 0.0;
+            let mut hit = None;
+            while t < len {
+                t = (t + step).min(len);
+                if clear(t) {
+                    ok = t;
+                } else {
+                    hit = Some(t);
+                    break;
+                }
+            }
+            let Some(mut bad) = hit else {
+                return point;
+            };
+            for _ in 0..4 {
+                let m = (ok + bad) * 0.5;
+                if clear(m) {
+                    ok = m;
+                } else {
+                    bad = m;
+                }
+            }
+            offset.render(a + dir * ok)
+        }
+    }
+}
+
 /// Keep a point inside the greybox tube around a track frame (wall and floor margins), pulled
-/// in by `extra` more where the voxel rock is rougher than the tube (R8; R9 samples the density).
+/// in by `extra` more where the voxel rock is rougher than the tube (R8).
 fn clamp_in_tube(
     point: Vec3,
     frame: &minecart_gen::track::Frame,
@@ -259,18 +334,22 @@ fn follow_cart(
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
-    // R8: the rock wall sits up to the roughness inside the tube wall; stay clear of it.
-    let extra = if terrain_settings.enabled && terrain.field.is_some() {
-        let d = &terrain_settings.density;
-        // Lattice facets sit up to half a cell inside the smooth surface.
-        let facet = if d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice {
-            0.5 * d.cell_size
-        } else {
-            0.0
-        };
-        (d.wall_noise + d.radius_wobble + facet) as f32
-    } else {
-        0.0
+    // R9: the walls are the density field where there is one (the rock itself, so bends and
+    // bulges count), the greybox tube otherwise.
+    let walls = match terrain.field.as_deref() {
+        Some(field) if terrain_settings.enabled => {
+            let d = &terrain_settings.density;
+            let facet = if d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice {
+                0.5 * d.cell_size * 3f64.sqrt()
+            } else {
+                0.0
+            };
+            Walls::Rock {
+                field,
+                margin: WALL_MARGIN + facet,
+            }
+        }
+        _ => Walls::Tube { extra: 0.0 },
     };
     let stick = actions.axis_pair(&Action::Look);
     if showroom.on && cam.initialised {
@@ -286,11 +365,12 @@ fn follow_cart(
         let r = showroom.radius;
         let desired = focus + Vec3::new(angle.cos() * cp * r, 0.1 + sp * r, angle.sin() * cp * r);
         let k = 1.0 - (-3.0 * rdt).exp();
-        transform.translation = clamp_in_tube(
+        transform.translation = clamp_eye(
             transform.translation.lerp(desired, k),
+            focus,
             &pose.frame,
             &offset,
-            extra,
+            &walls,
         );
         cam.look_at = cam.look_at.lerp(focus, k);
         cam.roll = 0.0;
@@ -307,7 +387,7 @@ fn follow_cart(
             &track,
             &offset,
             real.delta_secs(),
-            extra,
+            &walls,
         );
         return;
     }
@@ -370,8 +450,14 @@ fn follow_cart(
         cam.shake_phase += SHAKE_HZ * dt;
     }
 
-    // Clamp inside the tube around the eye's track frame.
-    transform.translation = clamp_in_tube(transform.translation, &eye_frame, &offset, extra);
+    // Keep the eye out of the rock, sliding toward the cart along the arm.
+    transform.translation = clamp_eye(
+        transform.translation,
+        desired_look_r,
+        &eye_frame,
+        &offset,
+        &walls,
+    );
 
     transform.look_at(cam.look_at, Vec3::Y);
     // Roll with the cart (clockwise from behind = negative about the local forward axis).
@@ -399,7 +485,7 @@ fn orbit_crash(
     track: &TrackState,
     offset: &WorldOffset,
     dt: f32,
-    extra: f32,
+    walls: &Walls,
 ) {
     let focus = crash.focus;
     let start = *cam.orbit_start.get_or_insert_with(|| {
@@ -416,7 +502,9 @@ fn orbit_crash(
     let k = |rate: f32| 1.0 - (-rate * dt).exp();
     transform.translation = transform.translation.lerp(desired, k(ORBIT_POS_RATE));
     if let Some(frame) = track.track.eval(sim.cur.s) {
-        let mut p = clamp_in_tube(transform.translation, &frame, offset, extra);
+        // Marched from the tunnel axis (always air; the tub itself may rest against a wall).
+        let axis = offset.render(frame.pos + level_up(frame.tangent) * TUBE_AXIS_HEIGHT);
+        let mut p = clamp_eye(transform.translation, axis, &frame, offset, walls);
         let d = p.distance(focus);
         if d < ORBIT_MIN_DIST {
             let t = frame.tangent.as_vec3();

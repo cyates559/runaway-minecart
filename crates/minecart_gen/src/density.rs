@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use glam::{DQuat, DVec3};
 
-use crate::mesh::{ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
+use crate::mesh::{BlockClass, ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
 use crate::track::{BlockKind, BranchKind, HazardKind, Segment, SegmentId, Track};
@@ -244,10 +244,82 @@ pub struct CarveSample {
     pub trap: bool,
     pub s: f64,
     pub seg: SegmentId,
+    /// The pill belongs to track the cart can still reach (R9 streaming: only live pills ask
+    /// for their chunks to be meshed; a discarded branch's pills still carve, §6.1).
+    pub live: bool,
+}
+
+/// The pills of one segment in the carve list: a contiguous index range, and where its rails
+/// end (the pocket past a dead end extends further).
+#[derive(Clone, Copy, Debug)]
+struct SegPills {
+    first: u32,
+    end: u32,
+    s_end: f64,
+}
+
+/// The rock plug that closes a cut stub (SPEC §6.1: "discarding never un-carves; the stub's
+/// closing wall is an added rock plug at the stub end"): a box across the tunnel in the stub's
+/// end frame, solid whatever the carve says, placed [`PLUG_GAP`] past the last rail.
+#[derive(Clone, Copy, Debug)]
+pub struct Plug {
+    /// Centre of the box.
+    pub pos: DVec3,
+    pub tangent: DVec3,
+    pub right: DVec3,
+    pub up: DVec3,
+    pub half_len: f64,
+    pub half_width: f64,
+    /// Vertical extent relative to the centre (level frame).
+    pub y_lo: f64,
+    pub y_hi: f64,
+    pub seg: SegmentId,
+}
+
+/// The plug starts this far past the stub's last rail and is this thick, metres.
+pub const PLUG_GAP: f64 = 1.0;
+pub const PLUG_THICKNESS: f64 = 3.0;
+
+impl Plug {
+    /// Solid density of the plug at `p` (positive inside the box), and its sphere of influence.
+    pub fn sd(&self, p: DVec3) -> f64 {
+        let rel = p - self.pos;
+        let z = rel.dot(self.tangent);
+        let x = rel.dot(self.right);
+        let y = rel.dot(self.up);
+        (self.half_len - z.abs())
+            .min(self.half_width - x.abs())
+            .min(y - self.y_lo)
+            .min(self.y_hi - y)
+    }
+
+    pub fn bound_radius(&self) -> f64 {
+        (self.half_len.powi(2) + self.half_width.powi(2) + self.y_lo.max(self.y_hi).powi(2))
+            .sqrt()
+    }
+
+    /// The box's eight corners.
+    pub fn corners(&self) -> [DVec3; 8] {
+        let mut out = [DVec3::ZERO; 8];
+        for (k, c) in out.iter_mut().enumerate() {
+            let z = if k & 1 != 0 { self.half_len } else { -self.half_len };
+            let x = if k & 2 != 0 {
+                self.half_width
+            } else {
+                -self.half_width
+            };
+            let y = if k & 4 != 0 { self.y_hi } else { self.y_lo };
+            *c = self.pos + self.tangent * z + self.right * x + self.up * y;
+        }
+        out
+    }
 }
 
 /// The carve list: every pill of every segment (stubs and discarded branches included, §6.1),
-/// bucketed in a uniform grid for the nearest-pill search.
+/// bucketed in a uniform grid for the nearest-pill search. Grows a segment at a time as the
+/// planner adds them (R9 streaming) and forgets segments far behind the cart; a forgotten
+/// pill stays in `samples` as a tombstone (not in the grid, so never visited).
+#[derive(Clone)]
 pub struct TrackCarve {
     pub samples: Vec<CarveSample>,
     grid: HashMap<(i32, i32, i32), Vec<u32>>,
@@ -256,12 +328,46 @@ pub struct TrackCarve {
     pub reach: f64,
     pub min: DVec3,
     pub max: DVec3,
+    by_seg: HashMap<SegmentId, SegPills>,
+    /// Plugs closing cut stubs, by the stub segment.
+    pub plugs: Vec<Plug>,
+    seed: u64,
+    params: DensityParams,
 }
 
 impl TrackCarve {
-    pub fn from_track(track: &Track, seed: u64, params: &DensityParams) -> Self {
+    pub fn new(seed: u64, params: &DensityParams) -> Self {
         let reach = params.reach();
-        let mut samples = Vec::new();
+        Self {
+            samples: Vec::new(),
+            grid: HashMap::new(),
+            cell: reach.max(1.0),
+            reach,
+            min: DVec3::splat(f64::INFINITY),
+            max: DVec3::splat(f64::NEG_INFINITY),
+            by_seg: HashMap::new(),
+            plugs: Vec::new(),
+            seed,
+            params: *params,
+        }
+    }
+
+    pub fn from_track(track: &Track, seed: u64, params: &DensityParams) -> Self {
+        let mut carve = Self::new(seed, params);
+        for seg in track.segments() {
+            carve.add_segment(seg);
+        }
+        carve
+    }
+
+    /// Add a segment's pills (nothing if the segment is already in the list).
+    pub fn add_segment(&mut self, seg: &Segment) {
+        if self.by_seg.contains_key(&seg.id) {
+            return;
+        }
+        let params = &self.params;
+        let seed = self.seed;
+        let first = self.samples.len() as u32;
         let step = CARVE_STEP as f64 * crate::SAMPLE_SPACING;
         let radius_at = |s: f64| -> f64 {
             params.tunnel_radius
@@ -271,79 +377,178 @@ impl TrackCarve {
                         DVec3::new(s / params.radius_wobble_len.max(1.0), 0.37, 0.61),
                     )
         };
-        for seg in track.segments() {
-            let trap = seg.info.kind == BranchKind::Trap;
-            let n = seg.samples.len();
-            let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64| {
-                let (right, up) = level_basis(tangent);
-                samples.push(CarveSample {
-                    pos,
-                    tangent,
-                    right,
-                    up,
-                    radius: radius_at(s),
-                    floor: params.floor - pit,
-                    half_len: step * 0.5,
-                    trap,
-                    s,
-                    seg: seg.id,
-                });
-            };
-            // Behind the first sample of the run: a short tunnel that then closes.
-            if seg.parent.is_none() {
-                let f = &seg.samples[0].frame;
-                let s0 = seg.s_start();
-                let mut back = step;
-                while back <= START_CARVE_BACK {
-                    push(f.pos - f.tangent * back, f.tangent, s0 - back, 0.0);
-                    back += step;
-                }
-            }
-            let mut i = 0;
-            while i < n {
-                let smp = &seg.samples[i];
-                push(
-                    smp.frame.pos,
-                    smp.frame.tangent,
-                    smp.s,
-                    gap_pit_depth(seg, smp.s),
-                );
-                if i == n - 1 {
-                    break;
-                }
-                i = (i + CARVE_STEP).min(n - 1);
-            }
-            // The pocket past a dead end, along the end tangent.
-            let ext = end_extension(seg);
-            if ext > 0.0 {
-                let f = &seg.samples[n - 1].frame;
-                let s_end = seg.s_end();
-                let mut d = step;
-                while d <= ext {
-                    push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0);
-                    d += step;
-                }
+        let trap = seg.info.kind == BranchKind::Trap;
+        let n = seg.samples.len();
+        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64| {
+            let (right, up) = level_basis(tangent);
+            self.samples.push(CarveSample {
+                pos,
+                tangent,
+                right,
+                up,
+                radius: radius_at(s),
+                floor: params.floor - pit,
+                half_len: step * 0.5,
+                trap,
+                s,
+                seg: seg.id,
+                live: true,
+            });
+        };
+        // Behind the first sample of the run: a short tunnel that then closes.
+        if seg.parent.is_none() {
+            let f = &seg.samples[0].frame;
+            let s0 = seg.s_start();
+            let mut back = step;
+            while back <= START_CARVE_BACK {
+                push(f.pos - f.tangent * back, f.tangent, s0 - back, 0.0);
+                back += step;
             }
         }
-        let cell = reach.max(1.0);
-        let mut grid: HashMap<(i32, i32, i32), Vec<u32>> = HashMap::new();
-        let mut min = DVec3::splat(f64::INFINITY);
-        let mut max = DVec3::splat(f64::NEG_INFINITY);
-        for (i, smp) in samples.iter().enumerate() {
-            grid.entry(Self::key(smp.pos, cell))
+        let mut i = 0;
+        while i < n {
+            let smp = &seg.samples[i];
+            push(
+                smp.frame.pos,
+                smp.frame.tangent,
+                smp.s,
+                gap_pit_depth(seg, smp.s),
+            );
+            if i == n - 1 {
+                break;
+            }
+            i = (i + CARVE_STEP).min(n - 1);
+        }
+        // The pocket past a dead end, along the end tangent.
+        let ext = end_extension(seg);
+        if ext > 0.0 {
+            let f = &seg.samples[n - 1].frame;
+            let s_end = seg.s_end();
+            let mut d = step;
+            while d <= ext {
+                push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0);
+                d += step;
+            }
+        }
+        let end = self.samples.len() as u32;
+        let reach = self.reach;
+        for i in first..end {
+            let pos = self.samples[i as usize].pos;
+            self.grid
+                .entry(Self::key(pos, self.cell))
                 .or_default()
-                .push(i as u32);
-            min = min.min(smp.pos - DVec3::splat(reach));
-            max = max.max(smp.pos + DVec3::splat(reach));
+                .push(i);
+            self.min = self.min.min(pos - DVec3::splat(reach));
+            self.max = self.max.max(pos + DVec3::splat(reach));
         }
-        Self {
-            samples,
-            grid,
-            cell,
-            reach,
-            min,
-            max,
+        self.by_seg.insert(
+            seg.id,
+            SegPills {
+                first,
+                end,
+                s_end: seg.s_end(),
+            },
+        );
+    }
+
+    /// The segment's rails now end at `s_end` (a stub cut, R5): its pills past there keep
+    /// carving but no longer ask for their chunks.
+    pub fn truncate_segment(&mut self, id: SegmentId, s_end: f64) {
+        let Some(sp) = self.by_seg.get_mut(&id) else {
+            return;
+        };
+        if s_end >= sp.s_end - 1e-9 {
+            return;
         }
+        sp.s_end = s_end;
+        for i in sp.first..sp.end {
+            let smp = &mut self.samples[i as usize];
+            if smp.s > s_end + 1e-9 {
+                smp.live = false;
+            }
+        }
+    }
+
+    /// The segment left the track graph (discarded at a choice, or dropped behind the cart):
+    /// its pills keep carving but no longer ask for their chunks.
+    pub fn discard_segment(&mut self, id: SegmentId) {
+        let Some(sp) = self.by_seg.get(&id).copied() else {
+            return;
+        };
+        for i in sp.first..sp.end {
+            self.samples[i as usize].live = false;
+        }
+    }
+
+    /// Forget every segment whose rails end before `s` (tombstoned: out of the grid, never
+    /// visited again). Returns the segments forgotten.
+    pub fn forget_before(&mut self, s: f64) -> Vec<SegmentId> {
+        let gone: Vec<SegmentId> = self
+            .by_seg
+            .iter()
+            .filter(|(_, sp)| sp.s_end < s)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &gone {
+            let sp = self.by_seg.remove(id).unwrap();
+            for i in sp.first..sp.end {
+                let pos = self.samples[i as usize].pos;
+                if let Some(bucket) = self.grid.get_mut(&Self::key(pos, self.cell)) {
+                    bucket.retain(|j| *j != i);
+                }
+                self.samples[i as usize].live = false;
+            }
+        }
+        self.plugs.retain(|p| self.by_seg.contains_key(&p.seg));
+        gone
+    }
+
+    pub fn has_segment(&self, id: SegmentId) -> bool {
+        self.by_seg.contains_key(&id)
+    }
+
+    /// Segments in the list.
+    pub fn segment_count(&self) -> usize {
+        self.by_seg.len()
+    }
+
+    /// Pills still in the grid.
+    pub fn pill_count(&self) -> usize {
+        self.by_seg.values().map(|sp| (sp.end - sp.first) as usize).sum()
+    }
+
+    /// The pills of a segment (live or not), if it is in the list.
+    pub fn segment_pills(&self, id: SegmentId) -> Option<&[CarveSample]> {
+        self.by_seg
+            .get(&id)
+            .map(|sp| &self.samples[sp.first as usize..sp.end as usize])
+    }
+
+    /// Close a cut stub with a rock plug past its last rail (idempotent per segment). Returns
+    /// the plug, or `None` if the segment is unknown or already plugged.
+    pub fn add_plug(&mut self, seg: &Segment) -> Option<Plug> {
+        if !self.by_seg.contains_key(&seg.id) || self.plugs.iter().any(|p| p.seg == seg.id) {
+            return None;
+        }
+        let f = &seg.samples[seg.samples.len() - 1].frame;
+        let (right, up) = level_basis(f.tangent);
+        let pr = &self.params;
+        let section = pr.tunnel_radius + pr.radius_wobble + pr.wall_noise;
+        let plug = Plug {
+            pos: f.pos + f.tangent * (PLUG_GAP + PLUG_THICKNESS * 0.5),
+            tangent: f.tangent,
+            right,
+            up,
+            half_len: PLUG_THICKNESS * 0.5,
+            // Narrower than the clearance leaves room for: a sibling tunnel 8 m away has its
+            // wall 4.75 m out.
+            half_width: section + 0.2,
+            y_lo: pr.floor - 1.5,
+            y_hi: pr.axis_height + section + 0.2,
+            seg: seg.id,
+        };
+        self.plugs.push(plug);
+        Some(plug)
     }
 
     fn key(p: DVec3, cell: f64) -> (i32, i32, i32) {
@@ -355,7 +560,7 @@ impl TrackCarve {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.samples.is_empty()
+        self.by_seg.is_empty()
     }
 
     /// Indices of every pill that can affect a point inside `[min, max]`.
@@ -391,7 +596,10 @@ pub struct Local {
     pub s: f64,
 }
 
-/// The density field of one run: the carve list plus the seed and knobs.
+/// The density field of one run: the carve list plus the seed and knobs. Cloned cheaply
+/// enough (R9: the app keeps it in an `Arc` and copies on write while mesh tasks hold the
+/// previous version).
+#[derive(Clone)]
 pub struct DensityField {
     pub params: DensityParams,
     pub seed: u64,
@@ -402,15 +610,70 @@ pub struct DensityField {
 
 impl DensityField {
     pub fn new(track: &Track, seed: u64, params: DensityParams) -> Self {
+        let mut field = Self::empty(seed, params);
+        for seg in track.segments() {
+            field.carve.add_segment(seg);
+        }
+        field
+    }
+
+    /// A field with no carve yet (R9: segments are added as the planner produces them).
+    pub fn empty(seed: u64, params: DensityParams) -> Self {
         let seeded = params.grid_yaw_seeded_deg * unit_signed(mix64(seed ^ 0x9A4D_7A77));
         let rot = DQuat::from_rotation_y((params.grid_yaw_deg + seeded).to_radians())
             * DQuat::from_rotation_x(params.grid_pitch_deg.to_radians());
         Self {
-            carve: TrackCarve::from_track(track, seed, &params),
+            carve: TrackCarve::new(seed, &params),
             params,
             seed,
             rot,
         }
+    }
+
+    /// Add a segment's carve. Returns the chunks it touches, with the arc-length range of the
+    /// pills touching each (for the app's streaming bookkeeping).
+    pub fn add_segment(&mut self, seg: &Segment) -> Vec<(ChunkCoord, f64, f64)> {
+        self.carve.add_segment(seg);
+        self.chunks_of_segment(seg.id)
+    }
+
+    /// The chunks a segment's pills can affect, each with the `s` range of those pills.
+    pub fn chunks_of_segment(&self, id: SegmentId) -> Vec<(ChunkCoord, f64, f64)> {
+        let cell = self.params.cell_size;
+        let reach = self.carve.reach;
+        let mut range: HashMap<ChunkCoord, (f64, f64)> = HashMap::new();
+        for smp in self.carve.segment_pills(id).unwrap_or(&[]) {
+            let g = self.to_grid(smp.pos);
+            for c in
+                crate::mesh::chunks_touching(g - DVec3::splat(reach), g + DVec3::splat(reach), cell)
+            {
+                let e = range.entry(c).or_insert((f64::INFINITY, f64::NEG_INFINITY));
+                e.0 = e.0.min(smp.s);
+                e.1 = e.1.max(smp.s);
+            }
+        }
+        let mut out: Vec<(ChunkCoord, f64, f64)> =
+            range.into_iter().map(|(c, (a, b))| (c, a, b)).collect();
+        out.sort_by_key(|a| a.0);
+        out
+    }
+
+    /// Close a cut stub with its rock plug (§6.1). Returns the chunks the plug touches (they
+    /// need remeshing), empty if the segment is unknown or already plugged.
+    pub fn add_plug(&mut self, seg: &Segment) -> Vec<ChunkCoord> {
+        let Some(plug) = self.carve.add_plug(seg) else {
+            return Vec::new();
+        };
+        let cell = self.params.cell_size;
+        let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+        for c in plug.corners() {
+            let g = self.to_grid(c);
+            lo = lo.min(g);
+            hi = hi.max(g);
+        }
+        let mut out: Vec<ChunkCoord> = crate::mesh::chunks_touching(lo, hi, cell).collect();
+        out.sort();
+        out
     }
 
     /// The grid's rotation (grid space → world space). Chunk meshes are in grid space,
@@ -433,33 +696,40 @@ impl DensityField {
         self.density_among(&idx, p)
     }
 
+    /// One pill's signed distance at the offset `rel` from its rail point (positive outside
+    /// the tunnel section), with the local lateral, height and overshoot coordinates.
+    #[inline]
+    fn pill_sd(&self, n: &CarveSample, rel: DVec3) -> (f64, f64, f64, f64) {
+        let w_pit = self.params.pit_half_width;
+        let h = self.params.axis_height;
+        let z = rel.dot(n.tangent);
+        let x = rel.dot(n.right);
+        let y = rel.dot(n.up);
+        let z_pen = (z.abs() - n.half_len).max(0.0);
+        // The section: a circle about the axis, plus a trench down to a lowered floor.
+        let dy = y - h;
+        let mut shape = (x * x + dy * dy + z_pen * z_pen).sqrt() - n.radius;
+        if n.floor < self.params.floor - 1e-6 {
+            let slot = (x.abs() - w_pit).max(dy);
+            let slot = (slot.max(0.0).powi(2) + z_pen * z_pen).sqrt() + slot.min(0.0);
+            shape = shape.min(slot);
+        }
+        (shape.max(n.floor - y), x, y, z_pen)
+    }
+
     /// The carve's signed distance at `p` (positive outside the tunnels = solid, before any
     /// roughness) and the local coordinates relative to the nearest pill, over the given pills.
     pub fn carve_sd(&self, idx: &[u32], p: DVec3) -> (f64, Option<Local>) {
         let reach2 = self.carve.reach * self.carve.reach;
         let mut best = self.carve.reach;
         let mut local = None;
-        let w_pit = self.params.pit_half_width;
-        let h = self.params.axis_height;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
             if rel.length_squared() > reach2 {
                 continue;
             }
-            let z = rel.dot(n.tangent);
-            let x = rel.dot(n.right);
-            let y = rel.dot(n.up);
-            let z_pen = (z.abs() - n.half_len).max(0.0);
-            // The section: a circle about the axis, plus a trench down to a lowered floor.
-            let dy = y - h;
-            let mut shape = (x * x + dy * dy + z_pen * z_pen).sqrt() - n.radius;
-            if n.floor < self.params.floor - 1e-6 {
-                let slot = (x.abs() - w_pit).max(dy);
-                let slot = (slot.max(0.0).powi(2) + z_pen * z_pen).sqrt() + slot.min(0.0);
-                shape = shape.min(slot);
-            }
-            let sd = shape.max(n.floor - y);
+            let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             if sd < best {
                 best = sd;
                 local = Some(Local {
@@ -517,7 +787,60 @@ impl DensityField {
         };
         // The dither follows the roughness profile, so the floor stays nearly clean.
         let d_weight = amp / self.params.wall_noise.max(1e-6);
-        sd + amp * w_env * n + w_env * d_weight * d
+        let mut out = sd + amp * w_env * n + w_env * d_weight * d;
+        // A stub's plug is rock whatever the carve says (§6.1), but never inside the live
+        // envelope (checked above: an envelope point returned already).
+        for plug in &self.carve.plugs {
+            let ps = plug.sd(p);
+            if ps > out {
+                out = ps;
+            }
+        }
+        out
+    }
+
+    /// The roughness, dither and plug cannot move the surface more than this from the carve's
+    /// own signed distance (the margin the block classifier needs).
+    fn surface_slack(&self) -> f64 {
+        self.params.wall_noise.max(self.params.floor_noise) + self.params.dither + 0.05
+    }
+
+    /// Classify a sphere (SPEC R9 hierarchical sampling): solid or air throughout, or mixed.
+    /// Sound for the function [`Self::density_among`] computes, not only for the geometry:
+    /// every pill within `reach + half_diag` of the centre is considered (any pill farther
+    /// away is beyond `reach` of every point in the sphere and ignored there too), the pill
+    /// distances are 1-Lipschitz lower bounds, and the margin covers the roughness. The air
+    /// test also allows for the pill spacing (the pill nearest the centre may be out of reach
+    /// of a sphere point that a neighbouring pill still carves).
+    pub fn classify_among(&self, idx: &[u32], centre: DVec3, half_diag: f64) -> BlockClass {
+        let reach = self.carve.reach;
+        let r = reach + half_diag;
+        let r2 = r * r;
+        let mut best = reach;
+        for &i in idx {
+            let n = &self.carve.samples[i as usize];
+            let rel = centre - n.pos;
+            if rel.length_squared() > r2 {
+                continue;
+            }
+            let (sd, _, _, _) = self.pill_sd(n, rel);
+            if sd < best {
+                best = sd;
+            }
+        }
+        for plug in &self.carve.plugs {
+            if centre.distance(plug.pos) < plug.bound_radius() + half_diag {
+                return BlockClass::Mixed;
+            }
+        }
+        let margin = self.surface_slack();
+        if best - half_diag > margin {
+            BlockClass::Solid
+        } else if best + half_diag < -margin - CARVE_STEP as f64 * crate::SAMPLE_SPACING {
+            BlockClass::Air
+        } else {
+            BlockClass::Mixed
+        }
     }
 
     /// The nearest pill's local coordinates at `p`, if within reach.
@@ -758,6 +1081,36 @@ impl ChunkField<'_> {
     pub fn candidates(&self) -> usize {
         self.idx.len()
     }
+
+    /// A hash of the candidate pills' positions and the plugs in reach: two chunk fields with
+    /// the same key compute the same densities whatever else their carves hold (tests).
+    pub fn candidate_key(&self) -> u64 {
+        let mut keys: Vec<[i64; 3]> = self
+            .idx
+            .iter()
+            .map(|&i| {
+                let p = self.field.carve.samples[i as usize].pos;
+                [
+                    (p.x * 1e3).round() as i64,
+                    (p.y * 1e3).round() as i64,
+                    (p.z * 1e3).round() as i64,
+                ]
+            })
+            .collect();
+        keys.sort();
+        let mut h = 0xC4D1_u64;
+        for k in keys {
+            for v in k {
+                h = mix64(h ^ v as u64);
+            }
+        }
+        for plug in &self.field.carve.plugs {
+            for v in [plug.pos.x, plug.pos.y, plug.pos.z] {
+                h = mix64(h ^ (v * 1e3).round() as i64 as u64);
+            }
+        }
+        h
+    }
 }
 
 impl Field for ChunkField<'_> {
@@ -766,7 +1119,22 @@ impl Field for ChunkField<'_> {
         self.field.density_among(&self.idx, self.field.to_world(p))
     }
 
+    fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
+        self.field
+            .classify_among(&self.idx, self.field.to_world(centre), half_diag)
+    }
+
     fn shade(&self, centroid: DVec3, normal: DVec3) -> [f32; 3] {
+        let solid = |p: DVec3| self.field.density_among(&self.idx, self.field.to_world(p)) > 0.0;
+        self.shade_probed(centroid, normal, &solid)
+    }
+
+    fn shade_probed(
+        &self,
+        centroid: DVec3,
+        normal: DVec3,
+        solid: &dyn Fn(DVec3) -> bool,
+    ) -> [f32; 3] {
         // Cheap ambient occlusion: how many probes a short way out along (and around) the
         // normal are inside rock. A crevice or a floor-wall corner darkens; an open wall does not.
         let reach = self.field.params.ao_reach;
@@ -782,15 +1150,8 @@ impl Field for ChunkField<'_> {
                 (normal * 0.6 + v * 0.8).normalize() * (0.8 * reach),
                 (normal * 0.6 - v * 0.8).normalize() * (0.8 * reach),
             ];
-            let solid = probes
-                .iter()
-                .filter(|d| {
-                    self.field
-                        .density_among(&self.idx, self.field.to_world(centroid + **d))
-                        > 0.0
-                })
-                .count();
-            solid as f64 / probes.len() as f64
+            let n_solid = probes.iter().filter(|d| solid(centroid + **d)).count();
+            n_solid as f64 / probes.len() as f64
         } else {
             0.0
         };

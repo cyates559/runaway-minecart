@@ -959,6 +959,22 @@ impl Planner {
         added
     }
 
+    /// R9 (`plugins/terrain.rs`): keep the plan extended to `s_goal` ahead of the cart every
+    /// step so the rock can be meshed that far, without changing the mine: the goal is capped
+    /// at what the horizon rule would have produced by the time the cart reaches the first
+    /// unresolved frog (its trunk's end plus the horizon, which is what entering the trunk
+    /// extends every leaf to). Extending past that while the switch is still open would let
+    /// the leaves draw their next switches under a different open count and spacing, and the
+    /// mine would differ from the one a plain horizon walk produces (tested).
+    pub fn extend_ahead(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
+        let cap = track
+            .next_switch()
+            .and_then(|sw| track.segment_by_id(sw.trunk))
+            .map(|trunk| trunk.s_end() + self.params.horizon(trunk.info.band_end.hi));
+        let goal = cap.map_or(s_goal, |c| s_goal.min(c));
+        self.extend_to(track, goal)
+    }
+
     pub fn plan_to(&mut self, track: &mut Track, s_goal: f64) -> Vec<SegmentId> {
         let dz = self.params.switch_deadzone;
         self.plan_to_with(track, s_goal, |sw, track| {
@@ -3636,5 +3652,47 @@ mod tests {
             text, expected,
             "planner output changed; UPDATE_GOLDEN=1 if intended"
         );
+    }
+
+    /// R9: the app keeps the plan extended `plan_ahead` metres past the cart every step
+    /// (`extend_ahead`) so the rock can be meshed ahead; the mine that produces, with the same
+    /// leans at the frogs, is the one the horizon walk alone would have produced. The uncapped
+    /// `extend_to` would not (it extends the leaves past open frogs further than the rule, and
+    /// they draw their next switches differently).
+    #[test]
+    fn continuous_extension_matches_the_horizon_walk() {
+        let p = switchy();
+        let walk = |extend: Option<(f64, bool)>| {
+            let mut planner = Planner::new(3, p);
+            let mut track = Track::new();
+            let mut s = p.start_s;
+            let mut resolved = 0;
+            while s < 2500.0 {
+                planner.maintain(&mut track, s);
+                if let Some((ahead, capped)) = extend {
+                    if capped {
+                        planner.extend_ahead(&mut track, s + ahead);
+                    } else {
+                        planner.extend_to(&mut track, s + ahead);
+                    }
+                }
+                if let Some(sw) = track.next_switch().copied() {
+                    if s >= sw.frog_s {
+                        let lean = planner.safe_lean(&track, &sw);
+                        planner.resolve(&mut track, sw.id, lean);
+                        resolved += 1;
+                    }
+                }
+                track.drop_before(s - 150.0);
+                s += 5.0;
+            }
+            assert!(resolved >= 2, "the walk met {resolved} switch(es)");
+            hashes(&track)
+        };
+        let plain = walk(None);
+        let extended = walk(Some((400.0, true)));
+        assert!(plain.len() > 10);
+        assert_eq!(plain, extended);
+        assert_ne!(plain, walk(Some((400.0, false))), "the cap is what keeps the mine");
     }
 }

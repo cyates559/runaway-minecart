@@ -10,7 +10,7 @@ use super::derail::{Crash, Ragdoll};
 use super::input::{Action, InputTuning};
 use super::terrain::TerrainState;
 use super::track::{PlanSettings, SwitchFlash, TrackState};
-use super::world::Paused;
+use super::world::{Paused, RebaseSettings, WorldOffset};
 use crate::RunSeed;
 
 pub struct RunPlugin;
@@ -38,6 +38,8 @@ pub struct RunReset<'w, 's> {
     pub virt: ResMut<'w, Time<Virtual>>,
     pub ragdoll: Query<'w, 's, Entity, With<Ragdoll>>,
     pub cart: Single<'w, 's, Entity, With<CartBody>>,
+    pub offset: ResMut<'w, WorldOffset>,
+    pub rebase: ResMut<'w, RebaseSettings>,
     pub commands: Commands<'w, 's>,
 }
 
@@ -61,10 +63,19 @@ impl RunReset<'_, '_> {
         let params = self.plan_settings.0;
         self.sim.reset(params.v_start);
         self.track.reset(&mut self.commands, seed, params);
+        // The run starts at the generation origin again; every rebased entity is gone with
+        // the track and the terrain, the camera re-initialises.
+        self.offset.0 = glam::DVec3::ZERO;
         self.terrain.on_restart();
         *self.flash = SwitchFlash::default();
         self.set_paused(false);
         self.camera.initialised = false;
+    }
+
+    /// The render origin and how often it has moved (the F2 panel).
+    pub fn offset_origin(&self) -> Option<(glam::DVec3, u64)> {
+        (self.rebase.count > 0 || self.offset.0 != glam::DVec3::ZERO)
+            .then_some((self.offset.0, self.rebase.count))
     }
 
     /// Draw a fresh random seed for the next restart ("New seed" on the score card).

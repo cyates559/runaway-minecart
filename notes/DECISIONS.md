@@ -500,3 +500,19 @@ User: the ties and the floor dirt were one colour, which hid the Trap's askew-ti
 ## 2026-12-14 (user, R8 evening): the floor closer to the rails, a shorter bed
 
 User on the bed: "perfect except it should be shorter and the tracks should be closer to the dirt". **`floor` −0.8 m** (was −1.2; the lattice puts the surface within ±0.4 of it) and the bed's shoulders 0.8 m wide down to 1.3 m under the rails (were 1.1 / 1.7). The greybox tube and its colliders keep their −1.2 m floor until R9, so a ragdoll sinks up to 0.4 m into the visible floor until then.
+
+## 2026-12-14 → 15 (impl-r9, on Gaia): R9 defaults chosen without the user
+
+The user was away from the machine for the build (idle since 22:44); every default is vetoable at the check-in, see `notes/rounds/R9.md` "Defaults chosen on the user's behalf".
+
+- **The plan is kept 400 m ahead of the cart, capped at the first open frog's horizon** (`Planner::extend_ahead`): extending further past an open switch changed which switches the leaves draw (gen test), so the mine stays the one the horizon rule produces.
+- **Chunks past 200 m beyond an unresolved frog wait for the choice** (`branch_lead`); the tube stands there, beyond the fog.
+- **The cut branch past its stub is un-carved** (SPEC §6.1 said "discarding never un-carves"; that rule was written for the visible stub, which keeps its carve); the plug is a 3 m box 1 m past the stub end, added at the choice.
+- **Chunks are freed 120 m behind** (the track's `KEEP_BEHIND`), pills forgotten 1 km behind; a 150-chunk mesh cache keeps Retry instant.
+- **Chunks beyond 210 m from the camera are not drawn** (`cull_beyond`; the fog is 95 % at 180 m), whatever is meshed.
+- **Budget defaults:** 500 k live triangles, the rock solid ≥ 150 m ahead, ≤ 50 ms a chunk on its worker thread (the mean is 5–9 ms; forks and big rooms reach 50), ≤ 4 ms of uploads a frame; a breach is logged once per fps window and shown on F2.
+- **The ragdoll's rock reaches 80 m ahead** of the crash (the tube's colliders went to 110 m); the tube trimesh only where a chunk is not up.
+- **Floating origin at 1 km, snapped to whole metres**, `--rebase-at` for testing.
+- **The camera keeps 0.45 m + 0.69 m (half a lattice cube's diagonal) from the field's zero level**, marching from the look target.
+- **`minecart_gen` at opt-level 3 in the dev profile** (the play build meshes in 5 ms, not 8–35).
+

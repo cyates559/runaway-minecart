@@ -23,7 +23,7 @@ use super::input::InputSet;
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
 use super::terrain::{TerrainState, TubeMesh};
-use super::world::WorldOffset;
+use super::world::{Rebase, WorldOffset};
 use crate::RunSeed;
 use minecart_gen::density::DensityField;
 use minecart_gen::track::{HazardKind, Side};
@@ -285,11 +285,17 @@ struct TrackMaterials {
     ballast: Handle<StandardMaterial>,
 }
 
-/// Marker on each segment's root entity. R5 (fork culling) and R9 (floating origin) look
-/// segments up by id.
+/// Marker on each segment's root entity. The root sits at the segment's anchor (its first
+/// sample) in render space and carries [`Rebase`]; every mesh under it is built relative to
+/// the anchor, so a chunk built after the origin moved still lines up (R9 floating origin).
 #[derive(Component)]
 #[allow(dead_code)]
 pub struct TrackSegment(pub SegmentId);
+
+/// The point a segment's meshes are built relative to.
+pub fn segment_anchor(seg: &Segment) -> DVec3 {
+    seg.samples[0].frame.pos
+}
 
 fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
     commands.insert_resource(TrackMaterials {
@@ -648,6 +654,11 @@ fn spawn_chunk(
     let s_lo = samples[0].s;
     let s_hi = samples[samples.len() - 1].s;
     let t = std::time::Instant::now();
+    // Meshes are built relative to the segment's anchor; the root carries the render offset.
+    let anchor = segment_anchor(seg);
+    let root_translation = offset.render(anchor);
+    let local = WorldOffset(anchor);
+    let offset = &local;
     let tube_mesh = build_tube(seg, samples, sibling, offset);
     // R8: the terrain chunks this tube chunk waits for before it hides (its rings' axis points,
     // the dead-end wall included), and the field the lamps hang their housings on.
@@ -695,7 +706,8 @@ fn spawn_chunk(
             .spawn((
                 Name::new(format!("Segment {} {}", seg.info.index, seg.piece.name())),
                 TrackSegment(seg.id),
-                Transform::IDENTITY,
+                Rebase,
+                Transform::from_translation(root_translation),
                 Visibility::default(),
             ))
             .id()
@@ -705,7 +717,10 @@ fn spawn_chunk(
             Name::new(format!("Tube {}", chunk.index)),
             Mesh3d(tube),
             MeshMaterial3d(mats.tube.clone()),
-            TubeMesh { needs },
+            TubeMesh {
+                needs,
+                hidden_once: false,
+            },
         ));
         if !tube_casts_shadow {
             tube_entity.insert(bevy::light::NotShadowCaster);

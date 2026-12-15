@@ -28,6 +28,10 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+# The mesher and the density field run on the play build (R9 streams them at speed).
+[profile.dev.package.minecart_gen]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

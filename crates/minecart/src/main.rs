@@ -48,7 +48,10 @@ pub struct RunSeed(pub u64);
 /// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it)
 /// --no-terrain          R7 greybox only: no voxel terrain (R8)
 /// --show-tube           draw the greybox tube inside the rock too (F6 toggles)
-/// --terrain-ahead <m>   metres of track pre-planned and meshed at run start (default 800; 0 = the planner's horizon)
+/// --terrain-ahead <m>   metres of track the planner is kept extended past the cart for the rock (default 400)
+/// --cell <m>            terrain cell size (default 0.8; 1.0 halves the triangles)
+/// --cull-beyond <m>     do not draw terrain chunks farther than this from the camera (default 210; 0 = draw all)
+/// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CliOptions {
@@ -87,6 +90,9 @@ pub struct CliOptions {
     pub no_terrain: bool,
     pub show_tube: bool,
     pub terrain_ahead: Option<f64>,
+    pub cell: Option<f64>,
+    pub cull_beyond: Option<f64>,
+    pub rebase_at: Option<f64>,
 }
 
 fn parse_cli() -> CliOptions {
@@ -192,6 +198,12 @@ fn parse_cli() -> CliOptions {
             opts.show_tube = true;
         } else if let Some(v) = value(&mut i, "--terrain-ahead") {
             opts.terrain_ahead = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--cell") {
+            opts.cell = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--cull-beyond") {
+            opts.cull_beyond = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--rebase-at") {
+            opts.rebase_at = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--roll-mode") {
             use minecart_sim::RollMode;
             opts.roll_mode = match v.to_lowercase().as_str() {

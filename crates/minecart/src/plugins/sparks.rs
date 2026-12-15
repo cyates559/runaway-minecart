@@ -74,6 +74,13 @@ fn setup_sparks(
 }
 
 impl Sparks {
+    /// The render origin moved (R9 floating origin): the particles are in render space.
+    pub fn shift(&mut self, delta: Vec3) {
+        for p in &mut self.particles {
+            p.pos -= delta;
+        }
+    }
+
     fn unit(&mut self) -> f32 {
         self.rng = self.rng.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.rng;

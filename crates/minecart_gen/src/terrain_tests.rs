@@ -7,7 +7,7 @@ use crate::density::{
     leaf_ends, level_basis, DensityField, DensityParams, ENVELOPE_ABOVE, ENVELOPE_BELOW,
     ENVELOPE_HALF_WIDTH,
 };
-use crate::mesh::{mesh_chunk, ChunkCoord};
+use crate::mesh::{mesh_chunk, mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
 use crate::track::{PlanParams, Planner, Track};
 
 fn seed_track(seed: u64, dist: f64) -> Track {
@@ -149,31 +149,262 @@ fn no_rock_inside_the_clearance_envelope() {
     }
 }
 
-/// How long a chunk takes to mesh (printed; the budget note in R8.md comes from here).
+/// A field whose block classifier knows nothing, so every point is sampled.
+struct Flat<'a>(crate::density::ChunkField<'a>);
+
+impl Field for Flat<'_> {
+    fn density(&self, p: DVec3) -> f64 {
+        self.0.density(p)
+    }
+    fn shade(&self, c: DVec3, n: DVec3) -> [f32; 3] {
+        self.0.shade(c, n)
+    }
+    fn classify(&self, _c: DVec3, _h: f64) -> BlockClass {
+        BlockClass::Mixed
+    }
+    fn shade_probed(&self, c: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
+        self.0.shade_probed(c, n, solid)
+    }
+}
+
+/// SPEC R9 hierarchical sampling: the coarse-first sampler (deep rock and deep air blocks
+/// classified, not sampled) produces bit-identical lattice chunks to sampling every point,
+/// over the first 40 chunks of three seeds (a pit, a Trap pocket, a plugged stub included),
+/// and skips most of the points.
+#[test]
+fn coarse_first_sampling_matches_sampling_every_point() {
+    let params = DensityParams::default();
+    let mut checked = 0;
+    let mut sampled = 0usize;
+    for seed in [1u64, 9, 18] {
+        let mut track = Track::new();
+        let mut planner = Planner::new(seed, params_for(seed));
+        planner.plan_to(&mut track, 900.0);
+        let mut field = DensityField::new(&track, seed, params);
+        for seg in track.segments().filter(|s| s.stub && s.ends_dead()) {
+            field.add_plug(seg);
+        }
+        let chunks = field.chunks(&leaf_ends(&track));
+        for &c in chunks.iter().take(40) {
+            let cf = field.chunk_field(c);
+            let base = [
+                c.0 as i64 * crate::mesh::CHUNK_CELLS as i64,
+                c.1 as i64 * crate::mesh::CHUNK_CELLS as i64,
+                c.2 as i64 * crate::mesh::CHUNK_CELLS as i64,
+            ];
+            let (coarse, n_coarse) = crate::mesh::sample_grid(&cf, base, params.cell_size, true);
+            let (full, n_full) = crate::mesh::sample_grid(&cf, base, params.cell_size, false);
+            sampled += n_coarse;
+            assert_eq!(n_full, full.len());
+            for (i, (a, b)) in coarse.iter().zip(full.iter()).enumerate() {
+                assert_eq!(
+                    a > &0.0,
+                    b > &0.0,
+                    "seed {seed} chunk {c:?} point {i}: coarse {a} vs full {b}"
+                );
+            }
+            let a = mesh_chunk_styled(&cf, c, params.cell_size, MeshStyle::Lattice);
+            let b = mesh_chunk_styled(&Flat(cf), c, params.cell_size, MeshStyle::Lattice);
+            assert_eq!(a.hash, b.hash, "seed {seed} chunk {c:?}");
+            assert_eq!(a.positions, b.positions);
+            checked += 1;
+        }
+    }
+    assert!(checked >= 100);
+    let full = checked * 33 * 33 * 33;
+    println!("coarse-first sampled {sampled} of {full} points ({:.1} %)", 100.0 * sampled as f64 / full as f64);
+    assert!(sampled * 4 < full, "coarse-first saves less than 4×");
+}
+
+fn params_for(_seed: u64) -> PlanParams {
+    PlanParams::default()
+}
+
+/// R9 streaming: a field grown a segment at a time, in a different order, with segments
+/// truncated and discarded as the choices are made, carves exactly what the static field of
+/// the same segments carves (the chunk hashes agree), and the plug closes a cut stub: rock
+/// across the stub's tunnel past its last rail, air before it, and the envelope of the chosen
+/// branch untouched.
+#[test]
+fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
+    let params = DensityParams::default();
+    let seed = 4u64;
+    // Walk the plan like the app: segments are added as they are planned, cuts applied.
+    let mut track = Track::new();
+    let mut planner = Planner::new(seed, PlanParams::default());
+    let mut field = DensityField::empty(seed, params);
+    let mut known: Vec<crate::track::SegmentId> = Vec::new();
+    let mut s = PlanParams::default().start_s + 1.0;
+    let mut plugged = Vec::new();
+    while s < 900.0 {
+        planner.maintain(&mut track, s);
+        if let Some(sw) = track.next_switch().copied() {
+            if s >= sw.frog_s {
+                let lean = planner.safe_lean(&track, &sw);
+                let res = planner.resolve(&mut track, sw.id, lean);
+                for id in &res.cut.truncated {
+                    let end = track.segment_by_id(*id).unwrap().s_end();
+                    field.carve.truncate_segment(*id, end);
+                }
+                for id in &res.cut.removed {
+                    field.carve.discard_segment(*id);
+                }
+            }
+        }
+        for seg in track.segments() {
+            if !known.contains(&seg.id) {
+                known.push(seg.id);
+                field.add_segment(seg);
+            }
+        }
+        for seg in track.segments().filter(|sg| sg.stub && sg.ends_dead()) {
+            if !field.add_plug(seg).is_empty() {
+                plugged.push(seg.id);
+            }
+        }
+        s += 5.0;
+    }
+    assert!(!plugged.is_empty(), "seed 4 resolves a switch within 900 m");
+    // The static field over the same carve (every segment the walk ever saw, at its full
+    // original length) is what `from_track` would build if the graph still held them all;
+    // here, compare densities to a field rebuilt by re-adding the same pills in reverse order.
+    let mut reversed = DensityField::empty(seed, params);
+    let ids: Vec<_> = known.iter().rev().copied().collect();
+    // Segments no longer in the track cannot be re-added from the graph, so compare chunks
+    // whose candidates come from live segments only: those are identical in both fields.
+    for id in &ids {
+        if let Some(seg) = track.segment_by_id(*id) {
+            reversed.add_segment(seg);
+        }
+    }
+    for seg in track.segments().filter(|sg| sg.stub && sg.ends_dead()) {
+        reversed.add_plug(seg);
+    }
+    let mut compared = 0;
+    for c in field.chunks(&leaf_ends(&track)).into_iter().take(60) {
+        let cf_a = field.chunk_field(c);
+        let cf_b = reversed.chunk_field(c);
+        if cf_a.candidate_key() != cf_b.candidate_key() {
+            continue;
+        }
+        let a = mesh_chunk_styled(&cf_a, c, params.cell_size, MeshStyle::Lattice);
+        let b = mesh_chunk_styled(&cf_b, c, params.cell_size, MeshStyle::Lattice);
+        assert_eq!(a.hash, b.hash, "chunk {c:?}");
+        compared += 1;
+    }
+    assert!(compared >= 10, "{compared} chunks compared");
+    // The plug.
+    let stub = track.segment_by_id(plugged[0]).unwrap();
+    let f = stub.eval(stub.s_end());
+    let (_, up) = level_basis(f.tangent);
+    let axis = f.pos + up * params.axis_height;
+    assert!(field.density(axis - f.tangent * 2.0) < 0.0, "air before the stub end");
+    assert!(field.density(axis + f.tangent * 0.5) < 0.0, "the pocket past the last rail");
+    for z in [1.5, 2.5, 3.5] {
+        assert!(field.density(axis + f.tangent * z) > 0.0, "rock in the plug at {z} m");
+        assert!(field.density(f.pos + f.tangent * z + up * (-0.5)) > 0.0, "rock at the floor");
+        assert!(field.density(f.pos + f.tangent * z + up * 3.0) > 0.0, "rock up high");
+    }
+    // Beyond the plug the discarded tunnel is still carved (discarding never un-carves).
+    assert!(field.density(axis + f.tangent * 8.0) < 0.0);
+    // The envelope of every live segment is still air.
+    for seg in track.live_segments() {
+        for smp in seg.samples.iter().step_by(8) {
+            let fr = &smp.frame;
+            let (r, u) = level_basis(fr.tangent);
+            for (x, y) in [(0.0, 0.0), (1.05, 1.25), (-1.05, -0.25)] {
+                assert!(field.density(fr.pos + r * x + u * y) < 0.0, "s = {}", smp.s);
+            }
+        }
+    }
+    // Forgetting far-behind segments leaves the rest untouched.
+    let before = field.density(axis + f.tangent * 8.0);
+    let gone = field.carve.forget_before(200.0);
+    assert!(!gone.is_empty());
+    assert_eq!(field.density(axis + f.tangent * 8.0), before);
+}
+
+/// How long a chunk takes to mesh, split into field sampling and face shading (printed; the
+/// budget numbers in the round notes come from here).
 #[test]
 fn chunk_meshing_cost_is_printed() {
+    use crate::mesh::{mesh_chunk_styled, Field, MeshStyle};
+    use std::cell::Cell;
+    use std::time::Instant;
+    struct Counting<'a> {
+        inner: crate::density::ChunkField<'a>,
+        density_calls: Cell<usize>,
+        shade_calls: Cell<usize>,
+        shade: bool,
+    }
+    // `Cell` is not `Sync`; the mesher only needs `Sync` for the task pool, and this test is
+    // single-threaded.
+    unsafe impl Sync for Counting<'_> {}
+    impl Field for Counting<'_> {
+        fn density(&self, p: DVec3) -> f64 {
+            self.density_calls.set(self.density_calls.get() + 1);
+            self.inner.density(p)
+        }
+        fn shade(&self, c: DVec3, n: DVec3) -> [f32; 3] {
+            self.shade_calls.set(self.shade_calls.get() + 1);
+            if self.shade {
+                self.inner.shade(c, n)
+            } else {
+                [0.5; 3]
+            }
+        }
+        fn classify(&self, centre: DVec3, half_diag: f64) -> crate::mesh::BlockClass {
+            self.inner.classify(centre, half_diag)
+        }
+        fn shade_probed(&self, c: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
+            self.shade_calls.set(self.shade_calls.get() + 1);
+            if self.shade {
+                self.inner.shade_probed(c, n, solid)
+            } else {
+                [0.5; 3]
+            }
+        }
+    }
     let params = DensityParams::default();
     let track = seed_track(1, 700.0);
     let field = DensityField::new(&track, 1, params);
     let chunks = field.chunks(&leaf_ends(&track));
-    let t0 = std::time::Instant::now();
-    let mut tris = 0;
-    let mut cands = 0;
     let n = chunks.len().min(20);
-    for &c in chunks.iter().take(n) {
-        let cf = field.chunk_field(c);
-        cands += cf.candidates();
-        tris += mesh_chunk(&cf, c, params.cell_size).triangles();
+    let mut report = String::new();
+    for (label, style, shade) in [
+        ("lattice, no shading", MeshStyle::Lattice, false),
+        ("lattice", MeshStyle::Lattice, true),
+        ("smooth", MeshStyle::Smooth, true),
+    ] {
+        let t0 = Instant::now();
+        let (mut tris, mut cands, mut dens, mut shades) = (0, 0, 0, 0);
+        for &c in chunks.iter().take(n) {
+            let cf = Counting {
+                inner: field.chunk_field(c),
+                density_calls: Cell::new(0),
+                shade_calls: Cell::new(0),
+                shade,
+            };
+            cands += cf.inner.candidates();
+            tris += mesh_chunk_styled(&cf, c, params.cell_size, style).triangles();
+            dens += cf.density_calls.get();
+            shades += cf.shade_calls.get();
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1e3;
+        report.push_str(&format!(
+            "  {label}: {n} chunks in {ms:.0} ms ({:.1} ms each), {tris} triangles ({} per chunk), {} density samples and {} faces per chunk, {} candidate pills per chunk\n",
+            ms / n as f64,
+            tris / n,
+            dens / n,
+            shades / n,
+            cands / n
+        ));
+        assert!(tris > 0);
     }
-    let ms = t0.elapsed().as_secs_f64() * 1e3;
     println!(
-        "{n} chunks in {ms:.0} ms ({:.1} ms each), {tris} triangles ({} per chunk), {} candidate pills per chunk; {} chunks for 700 m, carve {} pills",
-        ms / n as f64,
-        tris / n,
-        cands / n,
+        "meshing cost ({} chunks for 700 m, carve {} pills):\n{report}",
         chunks.len(),
         field.carve.samples.len()
     );
-    assert!(tris > 0);
     let _ = ChunkCoord(0, 0, 0);
 }

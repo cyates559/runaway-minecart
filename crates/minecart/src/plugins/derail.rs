@@ -1,6 +1,7 @@
 //! Derailed (SPEC §4.6, R4): on any failure the kinematic cart is hidden and an Avian ragdoll
 //! takes over from its exact pose and velocity (tub, four wheels, a few debris pieces), colliding
-//! with the greybox tube, floor, rails and ties of the segments around the crash. `Time<Virtual>`
+//! with the rock (R9: the terrain chunks around the crash as triangle meshes; the greybox tube
+//! where the rock is not up or the terrain is off), the rails and ties. `Time<Virtual>`
 //! runs at 0.25× for a moment and eases back; once the ragdoll settles (or a timeout passes) the
 //! score card opens. Everything spawned here carries [`Ragdoll`] and is despawned by a restart.
 
@@ -14,6 +15,7 @@ use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::hazard_dress::{pit_depth, tie_state, TieState};
 use super::menus::ActiveMenu;
 use super::meshes::{flat_material, jitter, FlatMesh};
+use super::terrain::{TerrainSettings, TerrainState};
 use super::track::{
     chunk_rocks, ring_indices, rock_world, tube_ring_pit, TrackState, GAUGE_HALF, RAIL_HEIGHT,
     TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS, TUBE_RING_STEP,
@@ -61,6 +63,8 @@ pub const SETTLE_TIMEOUT: f64 = 9.0;
 /// Segments whose greybox gets colliders: from this far behind the crash point to this far ahead.
 const ENV_BEHIND: f64 = 30.0;
 const ENV_AHEAD: f64 = 110.0;
+/// Rock chunks get colliders this far ahead of the crash (a tub slides tens of metres at most).
+const ROCK_AHEAD: f64 = 80.0;
 
 /// Rail capsule radius, and the rail / tie colliders' sample step (metres of track).
 const RAIL_COLLIDER_RADIUS: f32 = 0.05;
@@ -221,6 +225,8 @@ pub fn cause_phrase(cause: Option<DerailCause>) -> &'static str {
 fn spawn_ragdoll_on_derail(
     sim: Res<CartSim>,
     track: Res<TrackState>,
+    terrain: Res<TerrainState>,
+    terrain_settings: Res<TerrainSettings>,
     offset: Res<WorldOffset>,
     assets: Res<RagdollAssets>,
     style: Res<CartStyle>,
@@ -256,14 +262,54 @@ fn spawn_ragdoll_on_derail(
         count,
         true,
     );
-    let colliders = spawn_environment(&mut commands, &track.track, sim.cur.s, &offset);
+    let rock = terrain_settings
+        .enabled
+        .then(|| rock_around(&terrain, &track.track, sim.cur.s));
+    let colliders = spawn_environment(
+        &mut commands,
+        &track.track,
+        sim.cur.s,
+        &offset,
+        rock.as_ref(),
+    );
     info!(
-        "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s)",
+        "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s){}",
         cause_phrase(crash.cause),
         sim.cur.s,
         pose.vel.length(),
-        pose.omega.length()
+        pose.omega.length(),
+        match &rock {
+            Some(r) if r.missing == 0 => format!(", rock from {} chunk(s)", r.chunks.len()),
+            Some(r) => format!(
+                ", rock from {} chunk(s) with {} missing: the tube stands in",
+                r.chunks.len(),
+                r.missing
+            ),
+            None => String::new(),
+        }
     );
+}
+
+/// The meshed rock around a crash point: chunk origins, the grid rotation and their triangle
+/// positions, plus how many needed chunks are not up (the tube colliders stand in then).
+pub struct RockColliders {
+    pub chunks: Vec<super::terrain::RockChunk>,
+    pub missing: usize,
+}
+
+/// The rock the ragdoll can reach: every chunk the track from `ENV_BEHIND` behind the crash
+/// to `ROCK_AHEAD` ahead of it touches.
+pub fn rock_around(terrain: &TerrainState, track: &Track, s_crash: f64) -> RockColliders {
+    let mut points = Vec::new();
+    let mut s = s_crash - ENV_BEHIND;
+    while s <= s_crash + ROCK_AHEAD {
+        if let Some(f) = track.eval(s) {
+            points.push(f.pos);
+        }
+        s += 4.0;
+    }
+    let (chunks, missing) = terrain.rock_near(points);
+    RockColliders { chunks, missing }
 }
 
 /// Spawn the dynamic bodies: tub (with the headlight housing), four wheels kicked outward, and
@@ -411,32 +457,59 @@ pub fn spawn_bodies(
     }
 }
 
-/// Static colliders for the greybox around the crash: the tube wall and floor as a triangle mesh,
-/// the rails as capsules and the ties as boxes (one compound per segment). Returns the number of
-/// collider entities spawned.
+/// Static colliders around the crash: the rock chunks as triangle meshes (R9) where they are
+/// up, else the greybox tube wall and floor; the rails as capsules and the ties as boxes (one
+/// compound per segment). Returns the number of collider entities spawned.
 pub fn spawn_environment(
     commands: &mut Commands,
     track: &Track,
     s_crash: f64,
     offset: &WorldOffset,
+    rock: Option<&RockColliders>,
 ) -> usize {
     let mut n = 0;
+    let use_rock = rock.is_some_and(|r| !r.chunks.is_empty());
+    let use_tube = !use_rock || rock.is_some_and(|r| r.missing > 0);
+    if let Some(rock) = rock.filter(|_| use_rock) {
+        for (origin, rot, positions) in &rock.chunks {
+            let vertices: Vec<Vec3> = positions.iter().map(|p| Vec3::from(*p)).collect();
+            let indices: Vec<[u32; 3]> = (0..vertices.len() as u32 / 3)
+                .map(|t| [3 * t, 3 * t + 1, 3 * t + 2])
+                .collect();
+            if indices.is_empty() {
+                continue;
+            }
+            commands.spawn((
+                Name::new("Crash collider: rock chunk"),
+                Ragdoll,
+                RigidBody::Static,
+                Collider::trimesh(vertices, indices),
+                CollisionMargin(0.02),
+                Friction::new(0.7),
+                Restitution::new(0.1),
+                Transform::from_translation(offset.render(*origin)).with_rotation(rot.as_quat()),
+            ));
+            n += 1;
+        }
+    }
     for seg in track.segments() {
         if seg.s_end() < s_crash - ENV_BEHIND || seg.s_start() > s_crash + ENV_AHEAD {
             continue;
         }
-        let (vertices, indices) = tube_trimesh(seg, offset);
-        commands.spawn((
-            Name::new(format!("Crash collider: tube {}", seg.info.index)),
-            Ragdoll,
-            RigidBody::Static,
-            Collider::trimesh(vertices, indices),
-            CollisionMargin(0.02),
-            Friction::new(0.7),
-            Restitution::new(0.1),
-            Transform::IDENTITY,
-        ));
-        n += 1;
+        if use_tube {
+            let (vertices, indices) = tube_trimesh(seg, offset);
+            commands.spawn((
+                Name::new(format!("Crash collider: tube {}", seg.info.index)),
+                Ragdoll,
+                RigidBody::Static,
+                Collider::trimesh(vertices, indices),
+                CollisionMargin(0.02),
+                Friction::new(0.7),
+                Restitution::new(0.1),
+                Transform::IDENTITY,
+            ));
+            n += 1;
+        }
         let shapes = rail_and_tie_shapes(seg, offset);
         if !shapes.is_empty() {
             commands.spawn((
@@ -452,7 +525,7 @@ pub fn spawn_environment(
         }
         // Hazard dressing (R6): the rocks along a Trap, beside a gap and in the dead-end pile,
         // plus the wall that closes a dead end behind its pile.
-        let rocks = rock_shapes(seg, offset);
+        let rocks = rock_shapes(seg, offset, use_tube);
         if !rocks.is_empty() {
             commands.spawn((
                 Name::new(format!("Crash collider: rocks {}", seg.info.index)),
@@ -469,8 +542,9 @@ pub fn spawn_environment(
     n
 }
 
-/// The rocks of a whole segment and, at a dead end, the closing wall, as oriented boxes.
-fn rock_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider)> {
+/// The rocks of a whole segment and, at a dead end with the tube standing in, the closing wall
+/// (the rock pocket closes it otherwise), as oriented boxes.
+fn rock_shapes(seg: &Segment, offset: &WorldOffset, wall: bool) -> Vec<(Vec3, Quat, Collider)> {
     let mut shapes = Vec::new();
     for rock in chunk_rocks(seg, seg.s_start(), seg.s_end()) {
         let (c, hx, hy, hz) = rock_world(seg, &rock);
@@ -507,7 +581,7 @@ fn rock_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider
             ),
         ));
     }
-    if seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
+    if wall && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
         let f = seg.eval(seg.s_end());
         let (_, up) = super::track::level_basis(f.tangent);
         let wall_s = super::hazard_dress::wall_s(seg);
@@ -711,10 +785,9 @@ mod tests {
         }
     }
 
-    /// A headless Avian run: a tipping cart at speed on seed 1's first straight must come to rest
-    /// inside the greybox tube (not fall through the floor or the wall) within a few seconds.
-    #[test]
-    fn ragdoll_comes_to_rest_inside_the_tube() {
+    /// Drop a derailed cart at `s` on the track (with the rock colliders if given, else the
+    /// greybox tube) and run eight seconds of physics; the tub's final transform and velocity.
+    fn settle(track: &Track, s: f64, rock: Option<&RockColliders>) -> (Transform, LinearVelocity) {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, TransformPlugin, PhysicsPlugins::default()))
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
@@ -725,9 +798,6 @@ mod tests {
         app.finish();
         app.cleanup();
 
-        let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
-        let s = 60.0;
         let frame = track.eval(s).unwrap();
         let mut state = CartState::at_rest(s);
         state.v = 15.0;
@@ -749,8 +819,8 @@ mod tests {
                 1,
                 true,
             );
-            let n = spawn_environment(&mut commands, &track, s, &offset);
-            assert!(n >= 2, "tube and rails of at least one segment");
+            let n = spawn_environment(&mut commands, track, s, &offset, rock);
+            assert!(n >= 2, "walls and rails of at least one segment");
         }
         app.world_mut().flush();
         for _ in 0..(60 * 8) {
@@ -760,8 +830,11 @@ mod tests {
         let world = app.world_mut();
         let mut q = world.query_filtered::<(&Transform, &LinearVelocity), With<RagdollTub>>();
         let (t, v) = q.single(world).expect("the tub exists");
-        assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);
-        // Nearest track sample: the tub must be inside the tube and above its floor.
+        (*t, *v)
+    }
+
+    /// Where the tub ended relative to the nearest track sample: `(height, sideways)`.
+    fn tub_in_tunnel(track: &Track, t: &Transform) -> (f64, f64) {
         let mut best = (f64::MAX, None);
         for seg in track.segments() {
             for sample in &seg.samples {
@@ -774,8 +847,18 @@ mod tests {
         let f = best.1.unwrap();
         let (right, up) = level_basis(f.tangent);
         let rel = t.translation.as_dvec3() - f.pos;
-        let h = rel.dot(up);
-        let x = rel.dot(right);
+        (rel.dot(up), rel.dot(right))
+    }
+
+    /// A headless Avian run: a tipping cart at speed on seed 1's first straight must come to rest
+    /// inside the greybox tube (not fall through the floor or the wall) within a few seconds.
+    #[test]
+    fn ragdoll_comes_to_rest_inside_the_tube() {
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
+        let (t, v) = settle(&track, 60.0, None);
+        assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);
+        let (h, x) = tub_in_tunnel(&track, &t);
         assert!(
             h > super::super::track::TUBE_FLOOR - 0.3,
             "fell through the floor: h = {h}"
@@ -788,5 +871,55 @@ mod tests {
             x.abs() < super::super::track::TUBE_RADIUS + 0.3,
             "left the tube sideways: x = {x}"
         );
+    }
+
+    /// R9: with the rock chunks around the crash as colliders (and no tube), the ragdoll still
+    /// comes to rest on the tunnel floor, inside the carved tunnel.
+    #[test]
+    fn ragdoll_comes_to_rest_on_the_rock() {
+        use minecart_gen::density::{DensityField, DensityParams};
+        use minecart_gen::mesh::mesh_chunk_styled;
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, 1, params);
+        let s = 60.0;
+        let points: Vec<_> = (0..40)
+            .filter_map(|i| track.eval(s - ENV_BEHIND + i as f64 * 4.0))
+            .map(|f| f.pos)
+            .collect();
+        let mut chunks = Vec::new();
+        for c in field.chunks_near(points) {
+            let m = mesh_chunk_styled(&field.chunk_field(c), c, params.cell_size, params.mesh_style);
+            if m.is_empty() {
+                continue;
+            }
+            chunks.push((
+                field.to_world(c.origin(params.cell_size)),
+                field.grid_rotation(),
+                std::sync::Arc::new(m.positions),
+            ));
+        }
+        assert!(chunks.len() >= 6, "{} rock chunks around the crash", chunks.len());
+        let rock = RockColliders { chunks, missing: 0 };
+        let (t, v) = settle(&track, s, Some(&rock));
+        assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);
+        let (h, x) = tub_in_tunnel(&track, &t);
+        // The lattice floor sits at `floor` ± half a cell of quantisation.
+        assert!(
+            h > params.floor - 0.5 * params.cell_size - 0.3,
+            "fell through the rock floor: h = {h}"
+        );
+        assert!(
+            h < params.tunnel_radius * 2.0,
+            "left the tunnel upward: h = {h}"
+        );
+        assert!(
+            x.abs() < params.tunnel_radius + params.radius_wobble + 0.5,
+            "left the tunnel sideways: x = {x}"
+        );
+        // And the tub's centre is in carved air, not inside a wall.
+        let d = field.density(t.translation.as_dvec3());
+        assert!(d < 0.0, "tub centre inside rock: density {d}");
     }
 }

@@ -12,11 +12,148 @@ use crate::rng::mix64;
 /// Cells per chunk edge (SPEC §6.2: 32³).
 pub const CHUNK_CELLS: usize = 32;
 
+/// What a field knows about a whole block of space (R9 hierarchical sampling): every point
+/// within the block's bounding sphere is solid, or air, or the field cannot say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockClass {
+    Solid,
+    Air,
+    Mixed,
+}
+
 /// A density field the mesher can sample: `density > 0` is solid; `shade` gives a face's sRGB
 /// colour from its centroid and outward normal.
 pub trait Field: Sync {
     fn density(&self, p: DVec3) -> f64;
     fn shade(&self, centroid: DVec3, normal: DVec3) -> [f32; 3];
+    /// Whether every point within `half_diag` of `centre` is solid, or air, or unknown. The
+    /// coarse-first sampler asks this of blocks of 16, 8 and 4 cells before sampling a block
+    /// point by point (SPEC R9: deep rock and deep air are skipped). A field that answers
+    /// `Solid` or `Air` must be right for *every* point of the sphere; the default knows
+    /// nothing, so every point is sampled.
+    fn classify(&self, _centre: DVec3, _half_diag: f64) -> BlockClass {
+        BlockClass::Mixed
+    }
+    /// [`Field::shade`] with an occlusion probe supplied by the mesher: `solid(p)` tells
+    /// whether the grid point nearest `p` is rock, read from the chunk's own samples where it
+    /// has them (R9: the seven ambient-occlusion probes per face were most of a chunk's cost
+    /// when each re-evaluated the field). The default ignores the probe.
+    fn shade_probed(
+        &self,
+        centroid: DVec3,
+        normal: DVec3,
+        _solid: &dyn Fn(DVec3) -> bool,
+    ) -> [f32; 3] {
+        self.shade(centroid, normal)
+    }
+}
+
+/// Smallest block the coarse-first sampler classifies, in cells; a `Mixed` block of this size
+/// is sampled point by point.
+pub const SAMPLE_BLOCK_MIN: usize = 4;
+
+/// Sample a chunk's `(CHUNK_CELLS + 1)³` grid points of `field` (grid space, `base` the index
+/// of the chunk's corner). `coarse_first` asks the field to classify blocks of 16, 8 and 4
+/// cells and gives every point of a deep-rock block +1 and of a deep-air block −1 without
+/// sampling it; the signs are exact, the magnitudes are not, so only the sign-based styles
+/// use it (the smooth style interpolates along edges and samples everything). Returns the
+/// values and how many points were sampled.
+pub fn sample_grid<F: Field>(
+    field: &F,
+    base: [i64; 3],
+    cell: f64,
+    coarse_first: bool,
+) -> (Vec<f64>, usize) {
+    let n = CHUNK_CELLS + 1;
+    let at = |i: usize, j: usize, k: usize| (i * n + j) * n + k;
+    let point = |i: usize, j: usize, k: usize| -> DVec3 {
+        DVec3::new(
+            (base[0] + i as i64) as f64 * cell,
+            (base[1] + j as i64) as f64 * cell,
+            (base[2] + k as i64) as f64 * cell,
+        )
+    };
+    let mut values = vec![f64::NAN; n * n * n];
+    let mut sampled = 0usize;
+    if !coarse_first {
+        for i in 0..n {
+            for j in 0..n {
+                for k in 0..n {
+                    values[at(i, j, k)] = field.density(point(i, j, k));
+                }
+            }
+        }
+        return (values, n * n * n);
+    }
+    // Blocks are `[i0, i0 + size]` per axis in grid points (so neighbouring blocks share a
+    // face of points, which whichever block comes first fills).
+    #[allow(clippy::too_many_arguments)]
+    fn fill<F: Field>(
+        field: &F,
+        values: &mut [f64],
+        sampled: &mut usize,
+        at: &dyn Fn(usize, usize, usize) -> usize,
+        point: &dyn Fn(usize, usize, usize) -> DVec3,
+        cell: f64,
+        o: [usize; 3],
+        size: usize,
+    ) {
+        let half = size as f64 * 0.5;
+        let centre = point(o[0], o[1], o[2]) + DVec3::splat(half * cell);
+        let half_diag = half * cell * 3f64.sqrt();
+        let class = field.classify(centre, half_diag);
+        match class {
+            BlockClass::Solid | BlockClass::Air => {
+                let v = if class == BlockClass::Solid { 1.0 } else { -1.0 };
+                for i in o[0]..=o[0] + size {
+                    for j in o[1]..=o[1] + size {
+                        for k in o[2]..=o[2] + size {
+                            let idx = at(i, j, k);
+                            if values[idx].is_nan() {
+                                values[idx] = v;
+                            }
+                        }
+                    }
+                }
+            }
+            BlockClass::Mixed if size > SAMPLE_BLOCK_MIN => {
+                let h = size / 2;
+                for c in 0..8usize {
+                    let so = [
+                        o[0] + if c & 1 != 0 { h } else { 0 },
+                        o[1] + if c & 2 != 0 { h } else { 0 },
+                        o[2] + if c & 4 != 0 { h } else { 0 },
+                    ];
+                    fill(field, values, sampled, at, point, cell, so, h);
+                }
+            }
+            BlockClass::Mixed => {
+                for i in o[0]..=o[0] + size {
+                    for j in o[1]..=o[1] + size {
+                        for k in o[2]..=o[2] + size {
+                            let idx = at(i, j, k);
+                            if values[idx].is_nan() {
+                                values[idx] = field.density(point(i, j, k));
+                                *sampled += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fill(
+        field,
+        &mut values,
+        &mut sampled,
+        &at,
+        &point,
+        cell,
+        [0, 0, 0],
+        CHUNK_CELLS,
+    );
+    debug_assert!(values.iter().all(|v| !v.is_nan()));
+    (values, sampled)
 }
 
 /// Chunk coordinates: the chunk covers `[coord · 32 · cell, (coord + 1) · 32 · cell)` per axis.
@@ -158,20 +295,28 @@ pub fn mesh_chunk_styled<F: Field>(
     let point = |gi: i64, gj: i64, gk: i64| -> DVec3 {
         DVec3::new(gi as f64 * cell, gj as f64 * cell, gk as f64 * cell)
     };
-    // Sample the 33³ grid once.
-    let mut values = vec![0.0f64; n * n * n];
+    // Sample the 33³ grid once: coarse-first for the lattice (signs only), every point for the
+    // smooth style (it interpolates the magnitudes).
+    let (values, _sampled) = sample_grid(field, base, cell, style == MeshStyle::Lattice);
     let at = |i: usize, j: usize, k: usize| (i * n + j) * n + k;
-    for i in 0..n {
-        for j in 0..n {
-            for k in 0..n {
-                values[at(i, j, k)] = field.density(point(
-                    base[0] + i as i64,
-                    base[1] + j as i64,
-                    base[2] + k as i64,
-                ));
-            }
+    // The occlusion probe: the sign of the field at the grid point nearest `p`, from the
+    // sampled grid inside the chunk (exact, or certified by the block classifier), evaluated
+    // at that same grid point outside it, so a face by the chunk's border shades as its
+    // neighbour would shade it.
+    let solid_at = |p: DVec3| -> bool {
+        let g = (p / cell).round();
+        let (i, j, k) = (
+            g.x as i64 - base[0],
+            g.y as i64 - base[1],
+            g.z as i64 - base[2],
+        );
+        let lim = CHUNK_CELLS as i64;
+        if (0..=lim).contains(&i) && (0..=lim).contains(&j) && (0..=lim).contains(&k) {
+            values[at(i as usize, j as usize, k as usize)] > 0.0
+        } else {
+            field.density(g * cell) > 0.0
         }
-    }
+    };
     let origin = coord.origin(cell);
     let mut out = ChunkMesh {
         coord: Some(coord),
@@ -192,7 +337,7 @@ pub fn mesh_chunk_styled<F: Field>(
         };
         let nrm = nrm.normalize();
         let centroid = (a + b + c) / 3.0;
-        let color = field.shade(centroid, nrm);
+        let color = field.shade_probed(centroid, nrm, &solid_at);
         let nf = [nrm.x as f32, nrm.y as f32, nrm.z as f32];
         for p in [a, b, c] {
             let rel = p - origin;
@@ -247,17 +392,27 @@ pub fn mesh_chunk_styled<F: Field>(
                     pa + (pb - pa) * t
                 };
                 for tet in &TETS {
-                    let solid: Vec<usize> = tet.iter().copied().filter(|&c| d[c] > 0.0).collect();
-                    let air: Vec<usize> = tet.iter().copied().filter(|&c| d[c] <= 0.0).collect();
-                    if solid.is_empty() || air.is_empty() {
+                    let (mut solid, mut ns) = ([0usize; 4], 0usize);
+                    let (mut air, mut na) = ([0usize; 4], 0usize);
+                    for &c in tet {
+                        if d[c] > 0.0 {
+                            solid[ns] = c;
+                            ns += 1;
+                        } else {
+                            air[na] = c;
+                            na += 1;
+                        }
+                    }
+                    if ns == 0 || na == 0 {
                         continue;
                     }
+                    let (solid, air) = (&solid[..ns], &air[..na]);
                     let mean = |cs: &[usize]| -> DVec3 {
                         cs.iter().map(|&c| p(c)).sum::<DVec3>() / cs.len() as f64
                     };
                     // Outward: from the solid corners toward the air corners.
-                    let toward = mean(&air) - mean(&solid);
-                    match (solid.len(), air.len()) {
+                    let toward = mean(air) - mean(solid);
+                    match (ns, na) {
                         (1, 3) => {
                             let s = solid[0];
                             emit(cross(s, air[0]), cross(s, air[1]), cross(s, air[2]), toward);

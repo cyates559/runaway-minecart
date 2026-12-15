@@ -281,7 +281,7 @@ fn log_hitches(
     mut build: ResMut<super::track::BuildStats>,
     lights: Query<&PointLight>,
     meshes: Query<&Mesh3d>,
-    terrain: Res<super::terrain::TerrainState>,
+    mut terrain: ResMut<super::terrain::TerrainState>,
 ) {
     let dt = real.delta_secs_f64();
     let t = virt.elapsed_secs_f64();
@@ -303,8 +303,9 @@ fn log_hitches(
         stats.win_secs += dt;
         if t >= stats.win_next_at {
             if stats.win_frames > 0 && stats.win_secs > 0.0 {
+                let ts = &terrain.stats;
                 info!(
-                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {}/{} chunks, {} tris",
+                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {} chunks / {} tris live, solid {} m ahead, {} meshed at {:.1} ms (worst {:.1}), uploads {:.1} ms (worst frame {:.1}), {} in flight, {} waiting, {} held, {} remeshed total{}",
                     stats.win_frames as f64 / stats.win_secs,
                     sim.cur.v,
                     sim.cur.s,
@@ -314,10 +315,29 @@ fn log_hitches(
                     build.pending,
                     lights.iter().count(),
                     meshes.iter().count(),
-                    terrain.stats.chunks_done,
-                    terrain.stats.chunks_total,
-                    terrain.stats.triangles
+                    ts.chunks_live,
+                    ts.tris_live,
+                    if ts.solid_ahead.is_finite() {
+                        format!("{:.0}", ts.solid_ahead)
+                    } else {
+                        "inf".into()
+                    },
+                    ts.win_meshed,
+                    ts.mesh_ms_per_chunk(),
+                    ts.win_worst_ms,
+                    ts.win_upload_ms,
+                    ts.win_worst_upload_ms,
+                    ts.in_flight,
+                    ts.waiting,
+                    ts.held,
+                    ts.remeshed_total,
+                    if ts.win_breaches.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; budget breached: {}", ts.win_breaches.join(" | "))
+                    }
                 );
+                super::terrain::new_window(&mut terrain);
             }
             build.chunks = 0;
             build.ms = 0.0;

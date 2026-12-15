@@ -733,6 +733,7 @@ Build:
 - Derail colliders from chunk meshes within ~30 m plus rail capsules; tube colliders removed. The greybox tube code is kept behind a feature flag for debugging.
 - Floating origin (§6.4): f64 generation space, rebase at > 1 km, only while OnRail.
 - Camera terrain collision by density sampling.
+- **Budget target (user, 2026-12-14): big rooms must stream at speed on a much cheaper GPU than the dev machine's.** The field sampling goes hierarchical (test a cube coarsely, refine only cubes that straddle the surface; deep air and deep rock are skipped), chunk priority follows where the cart will be rather than distance, and the round measures triangles, chunk times and frame time against a budget, not only on the RTX 4060 Ti.
 
 How to test:
 - [ ] 10+ minute run with no terrain gaps ahead and stable memory.
@@ -748,6 +749,7 @@ Exit: terrain is seamless at speed.
 Build:
 - Cavern blobs placed by the planner; sky carve for open sections (a planner "space" mode until biomes arrive in R11); strata-banded colors.
 - Supports: trestle posts and bridges from downward density probes; timber frames every ~4 m in timbered mode; sparse wall lamps (point lights capped near the cart). Rails with real gaps; ties with jitter and missing ties.
+- The ballast bed (built in R8 as a smooth trapezoid strip, `track::build_ballast`) made gravelly: jittered ring vertices, narrower strips, loose stones along the shoulders (user, 2026-12-14; levers in OPEN_QUESTIONS "Gravelly ballast"). The bed ends where the floor drops away and the trestles take over.
 - One-sided gaps on trestles over cavern voids, so the fall is visible.
 
 How to test:

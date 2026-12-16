@@ -2767,15 +2767,15 @@ mod tests {
         // Branch cap: a three-way only opens when nothing else is open, so ≤ 6 live leaves.
         assert!(planner.open_leaves() <= 6);
         assert!(track.switches().len() <= 4);
-        // Past the frog the track is ambiguous: eval averages, segment_at is None.
+        // Past the frog the track is ambiguous: segment_at is None and eval follows the
+        // default route (user, 2026-12-15: never an average).
         assert!(track.segment_at(sw.frog_s + 10.0).is_none());
-        let mid = track.eval(sw.frog_s + 10.0).unwrap();
-        let mean = routes
-            .iter()
-            .map(|(_, id)| track.segment_by_id(*id).unwrap().eval(sw.frog_s + 10.0).pos)
-            .sum::<DVec3>()
-            / routes.len() as f64;
-        assert!(mid.pos.abs_diff_eq(mean, 1e-6));
+        let ahead = track.eval(sw.frog_s + 10.0).unwrap();
+        let def = track
+            .segment_by_id(sw.branch(sw.default_route).unwrap())
+            .unwrap()
+            .eval(sw.frog_s + 10.0);
+        assert!(ahead.pos.abs_diff_eq(def.pos, 1e-9));
 
         // Resolve by leaning right: the right route when the switch has one, else the default.
         let samples_before = planner.clearance_samples();

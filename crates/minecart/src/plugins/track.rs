@@ -614,7 +614,20 @@ impl Siblings<'_> {
     /// of the switch: the first arc length at which it is `RAIL_SPLIT_SEP` clear of every
     /// sibling on that side. `None` for an outer rail (no sibling on that side), which runs
     /// through the node unbroken.
+    #[cfg(test)]
     fn inner_rail_start(&self, seg: &Segment, side: f64) -> Option<f64> {
+        self.inner_rail_voids(seg, side).first().map(|v| v.1)
+    }
+
+    /// The arc-length ranges where this segment's rail on `side` is missing because of the
+    /// switch, in order: the **node void** from the node to where the rail is
+    /// `RAIL_SPLIT_SEP` clear of every sibling on that side, then a **frog void** before each
+    /// crossing with a sibling's inner rail (user, 2026-12-15: "a small aesthetic only gap
+    /// before the frog point on the rail just like at the beginning of the switch"): the rail
+    /// stops where it comes within `RAIL_SPLIT_SEP` of the sibling's rail and starts again at
+    /// the crossing, so the two rails rejoin there as the frog's point. Empty for an outer
+    /// rail (no sibling on that side).
+    fn inner_rail_voids(&self, seg: &Segment, side: f64) -> Vec<(f64, f64)> {
         let s0 = seg.s_start();
         let on_side: Vec<&Segment> = self
             .segs
@@ -623,19 +636,49 @@ impl Siblings<'_> {
             .filter(|sib| self.dir_sign(sib, seg, s0) * side > 0.0)
             .collect();
         if on_side.is_empty() {
-            return None;
+            return Vec::new();
         }
-        let mut s = s0;
-        while s < seg.s_end() {
-            if on_side
-                .iter()
-                .all(|sib| separation(sib, seg, s) >= RAIL_SPLIT_SEP)
-            {
-                return Some(s);
+        let step = minecart_gen::SAMPLE_SPACING;
+        // First arc length past `from` at which `pred` holds, refined to a centimetre.
+        let first = |from: f64, pred: &dyn Fn(f64) -> bool| -> f64 {
+            let mut s = from;
+            while s < seg.s_end() && !pred(s) {
+                s += step;
             }
-            s += minecart_gen::SAMPLE_SPACING;
+            if s >= seg.s_end() {
+                return seg.s_end();
+            }
+            let (mut lo, mut hi) = ((s - step).max(from), s);
+            for _ in 0..10 {
+                let mid = (lo + hi) * 0.5;
+                if pred(mid) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            hi
+        };
+        let mut voids = vec![(
+            s0,
+            first(s0, &|s| {
+                on_side
+                    .iter()
+                    .all(|sib| separation(sib, seg, s) >= RAIL_SPLIT_SEP)
+            }),
+        )];
+        // A sibling's inner rail (the one facing this segment) is at a centreline separation
+        // of one gauge from this rail; the void runs from `RAIL_SPLIT_SEP` short of it.
+        let gauge = 2.0 * GAUGE_HALF;
+        for sib in &on_side {
+            let near = first(s0, &|s| separation(sib, seg, s) >= gauge - RAIL_SPLIT_SEP);
+            let cross = first(near, &|s| separation(sib, seg, s) >= gauge);
+            if cross > near && cross < seg.s_end() {
+                voids.push((near, cross));
+            }
         }
-        Some(seg.s_end())
+        voids.sort_by(|a, b| a.0.total_cmp(&b.0));
+        voids
     }
 
     /// Is a world point inside any sibling's tube (cylinder test around its axis at `s`)?
@@ -1150,30 +1193,12 @@ fn build_rails(
     let dead_end = seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
     for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
         let x0 = side * GAUGE_HALF;
-        // A switch's inner rail starts where it is clear of its sibling's (the outer rails run
-        // through the node); see `RAIL_SPLIT_SEP`.
-        let inner_from = sibling.and_then(|sibs| sibs.inner_rail_start(seg, side));
-        let idx: Vec<usize> = idx
-            .iter()
-            .copied()
-            .filter(|&i| inner_from.is_none_or(|s| samples[i].s >= s - 1e-6))
-            .collect();
-        if idx.len() < 2 {
-            continue;
-        }
-        // Where this rail is missing (R6 gaps): the ring arc lengths, with every gap boundary
-        // inside the chunk inserted exactly, split into runs where the rail exists.
-        let gaps: Vec<(f64, f64)> = seg
-            .hazards
-            .iter()
-            .filter_map(|h| match h.kind {
-                HazardKind::OneSidedGap { side: gs } if (gs == Side::Left) == (side < 0.0) => {
-                    Some((h.s0, h.s1))
-                }
-                HazardKind::FullGap => Some((h.s0, h.s1)),
-                _ => None,
-            })
-            .collect();
+        // Where this rail is missing (R6 gap hazards, and a switch's inner rail before it is
+        // clear of its sibling's and before each frog, see `RAIL_SPLIT_SEP`): the ring arc
+        // lengths, with every gap boundary inside the chunk inserted exactly, split into runs
+        // where the rail exists. The node void starts a hair before the segment so the first
+        // ring is never a cap.
+        let gaps = rail_voids(seg, sibling, side);
         let mut ring_s: Vec<f64> = idx.iter().map(|&i| samples[i].s).collect();
         for &(a, b) in &gaps {
             for s in [a, b] {
@@ -1261,9 +1286,7 @@ fn build_rails(
                     c + dir,
                 );
             };
-            if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6)
-                || (inner_from.is_some() && s_first > s_lo + 1e-6)
-            {
+            if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6) {
                 cap(&mut m, &rings[0].0, s_first, false);
             }
             if gaps.iter().any(|&(a, _)| (s_last - a).abs() < 1e-6)
@@ -1447,15 +1470,55 @@ fn build_ties(
             0.04,
             (seg.id.0, kk),
         );
-        // Spike plates under each rail, with two spikes (none on a missing half).
+        // Spike plates with two spikes wherever a rail crosses this timber (user, 2026-12-15,
+        // "no spikes on one side of the track"): the segment's own rails where they exist
+        // (not before an inner rail starts at a switch, not inside a rail gap, not on a
+        // missing half), and on a switch timber the other routes' rails over the reach.
+        let mut crossings: Vec<(f64, u64)> = Vec::new();
         for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
             if matches!(
                 (half_only, side < 0.0),
                 (Some(Side::Left), false) | (Some(Side::Right), true)
-            ) {
+            ) || !rail_present(seg, sibling, s, side)
+            {
                 continue;
             }
-            let x0 = side * GAUGE_HALF;
+            crossings.push((side * GAUGE_HALF, si as u64));
+        }
+        if let Some(sibs) = sibling.filter(|sibs| sibs.is_default) {
+            for (n, sib) in sibs.segs.iter().enumerate() {
+                if separation(sib, seg, s) >= TIE_SHARE_SEP {
+                    continue;
+                }
+                let sib_view = Siblings {
+                    segs: sibs
+                        .segs
+                        .iter()
+                        .copied()
+                        .filter(|o| o.id != sib.id)
+                        .chain(std::iter::once(seg))
+                        .collect(),
+                    side: sib.branch.map_or(0.0, |b| b.route.sign()),
+                    is_default: sib.branch.is_some_and(|b| b.default),
+                };
+                let sf = sib.eval(s);
+                for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
+                    if !rail_present(sib, Some(&sib_view), s, side) {
+                        continue;
+                    }
+                    let x = (sf.pos + sf.right * (side * GAUGE_HALF) - f.pos).dot(right);
+                    let on_timber = x > -half_w_l + PLATE_HALF_X && x < half_w_r - PLATE_HALF_X;
+                    let on_own = crossings
+                        .iter()
+                        .any(|(cx, _)| (cx - x).abs() < 2.0 * PLATE_HALF_X);
+                    if on_timber && !on_own {
+                        crossings.push((x, 2 + (n * 2 + si) as u64));
+                    }
+                }
+            }
+        }
+        for (x0, si) in crossings {
+            let si = si as usize;
             let plate = steel_shade(0.3, seg.id.0, kk, 20 + si as u64);
             let pb = [
                 corner(x0 - PLATE_HALF_X, yt, -PLATE_HALF_Z),
@@ -1491,6 +1554,37 @@ fn build_ties(
         return empty_mesh(seg, offset);
     }
     m.build()
+}
+
+/// The arc-length ranges where `seg`'s rail on `side` (−1 left, +1 right) is missing: the
+/// rail gap hazards on that side and, at a switch, the inner rail's node and frog voids
+/// (`Siblings::inner_rail_voids`). The node void opens a hair before the segment start.
+fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64, f64)> {
+    let mut gaps: Vec<(f64, f64)> = seg
+        .hazards
+        .iter()
+        .filter_map(|h| match h.kind {
+            HazardKind::OneSidedGap { side: gs } if (gs == Side::Left) == (side < 0.0) => {
+                Some((h.s0, h.s1))
+            }
+            HazardKind::FullGap => Some((h.s0, h.s1)),
+            _ => None,
+        })
+        .collect();
+    if let Some(sibs) = sibling {
+        for (i, (a, b)) in sibs.inner_rail_voids(seg, side).into_iter().enumerate() {
+            gaps.push((if i == 0 { a - 1.0 } else { a }, b));
+        }
+    }
+    gaps
+}
+
+/// Does `seg`'s rail on `side` (−1 left, +1 right) exist at `s` (not in a gap hazard, not in a
+/// switch's node or frog void)?
+fn rail_present(seg: &Segment, sibling: Option<&Siblings>, s: f64, side: f64) -> bool {
+    !rail_voids(seg, sibling, side)
+        .iter()
+        .any(|&(a, b)| s > a + 1e-6 && s < b - 1e-6)
 }
 
 /// World placement of a [`Rock`]: centre, half-extent vectors and a flat-shaded colour. Rocks
@@ -1660,6 +1754,46 @@ mod tests {
         }
         // Two inner rails per pair of neighbouring routes.
         assert_eq!(inner_total, 2 * (routes.len() - 1));
+        // Plates follow the rails: none under an inner rail before it starts, always under an
+        // outer rail (user, 2026-12-15: "no spikes on one side of the track").
+        for (_, id) in &routes {
+            let seg = track.segment_by_id(*id).unwrap();
+            let b = seg.branch.unwrap();
+            let sibs = Siblings {
+                segs: b
+                    .siblings()
+                    .filter_map(|id| track.segment_by_id(id))
+                    .collect(),
+                side: b.route.sign(),
+                is_default: b.default,
+            };
+            for side in [-1.0, 1.0] {
+                let start = sibs.inner_rail_start(seg, side);
+                assert_eq!(
+                    rail_present(seg, Some(&sibs), sw.frog_s + 1.0, side),
+                    start.is_none()
+                );
+                assert!(rail_present(seg, Some(&sibs), sw.frog_s + 20.0, side));
+                // The frog void (user, 2026-12-15): an inner rail stops short of its crossing
+                // with the sibling's inner rail and starts again at the crossing, which is
+                // where the centrelines are one gauge apart. Its length is the same rule as
+                // the node void (RAIL_SPLIT_SEP of lateral clearance), about a metre here.
+                let voids = sibs.inner_rail_voids(seg, side);
+                if start.is_none() {
+                    assert!(voids.is_empty());
+                    continue;
+                }
+                assert_eq!(voids.len(), 2, "node void and one frog void: {voids:?}");
+                let (near, cross) = voids[1];
+                let len = cross - near;
+                assert!((0.3..2.0).contains(&len), "frog void {len} m");
+                let sib = sibs.segs[0];
+                assert!((separation(sib, seg, cross) - 2.0 * GAUGE_HALF).abs() < 0.02);
+                assert!(!rail_present(seg, Some(&sibs), (near + cross) * 0.5, side));
+                assert!(rail_present(seg, Some(&sibs), cross + 0.5, side));
+                assert!(rail_present(seg, Some(&sibs), near - 0.5, side));
+            }
+        }
     }
 
     /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).

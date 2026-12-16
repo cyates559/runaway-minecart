@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Runaway Minecart</title>
-<meta name="description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows.">
+<meta name="description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
 <meta property="og:title" content="Runaway Minecart">
-<meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows.">
+<meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
 <meta property="og:image" content="https://runawayminecart.com/screenshot.png">
 <style>
   :root { color-scheme: dark; }
@@ -17,6 +17,9 @@
   img { width: 100%; height: auto; border-radius: .5rem; display: block; margin: 1.5rem 0; }
   .btn { display: inline-block; background: #d9a34a; color: #1a1816; font-weight: 700; padding: .8rem 1.4rem; border-radius: .4rem; text-decoration: none; }
   .btn:hover { background: #e9b85e; }
+  .downloads { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 0 0 .5rem; }
+  .btn.alt { background: transparent; color: #e9b85e; box-shadow: inset 0 0 0 2px #d9a34a; }
+  .btn.alt:hover { background: #2a2622; }
   small, .fine { color: #b8ad9c; }
   a { color: #e9b85e; }
   table { border-collapse: collapse; margin: 1rem 0; }
@@ -28,17 +31,32 @@
 <main>
   <h1>Runaway Minecart</h1>
   <p class="tag">An endless minecart ride through faceted rock. Lean into the bends, hold your speed over the gaps, pick a branch when the rails fork.</p>
-  <p><a class="btn" href="https://github.com/cyates559/runaway-minecart/releases/latest">Download for Windows</a>
-  &nbsp; <small>free, open source · <a href="https://github.com/cyates559/runaway-minecart">source on GitHub</a></small></p>
-  <img src="screenshot.png" alt="A minecart on rails inside a faceted rock tunnel, lamps on the walls">
-  <p>Unzip, run <code>minecart.exe</code>. Windows will warn that the exe is unsigned: choose <em>More info → Run anyway</em>. A gamepad is recommended; keyboard works.</p>
+  <div class="downloads" id="downloads">
+    <a class="btn" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip">Download for Windows</a>
+    <a class="btn" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip">Download for macOS</a>
+  </div>
+  <p><small>free, open source · <a href="https://github.com/cyates559/runaway-minecart">source on GitHub</a> · <a href="https://github.com/cyates559/runaway-minecart/releases">all releases</a></small></p>
+  <script>
+    // The visitor's platform first and filled; the other stays visible as an outline button.
+    (function () {
+      var mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+      var first = document.getElementById(mac ? "dl-macos" : "dl-windows");
+      var other = document.getElementById(mac ? "dl-windows" : "dl-macos");
+      first.parentNode.insertBefore(first, first.parentNode.firstChild);
+      other.className = "btn alt";
+    })();
+  </script>
+  <img src="screenshot.png" alt="A minecart at a switch in a faceted rock tunnel, a second route branching off to the left, a lamp on the wall">
+  <p><strong>Windows:</strong> unzip, run <code>minecart.exe</code>. Windows will warn that the exe is unsigned: choose <em>More info → Run anyway</em>.</p>
+  <p><strong>macOS</strong> (Apple Silicon and Intel, macOS 11+): unzip, open <em>Runaway Minecart.app</em>. The app is not notarized, so macOS refuses it the first time: click <em>Done</em>, then <em>System Settings → Privacy &amp; Security → Open Anyway</em>. Or in Terminal: <code>xattr -dr com.apple.quarantine "Runaway Minecart.app"</code>.</p>
+  <p>A gamepad is recommended; keyboard works.</p>
   <table>
     <tr><td>A / D · stick</td><td>lean</td></tr>
     <tr><td>S / Space · left trigger</td><td>brake</td></tr>
     <tr><td>R</td><td>same ride again</td></tr>
-    <tr><td>F8 · Back</td><td>flag a moment (screenshot + state into <code>notes\playtest</code> beside the exe; send it to me)</td></tr>
+    <tr><td>F8 · Back</td><td>flag a moment (screenshot + state into <code>notes\playtest</code> beside the exe, or <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac; send it to me)</td></tr>
   </table>
-  <p class="fine">Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone. Early build: the rock ends after the first 800 m and the grey tunnel continues; that is next on the list.</p>
+  <p class="fine">Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone. Early build, in progress; new versions appear here.</p>
 </main>
 </body>
 </html>

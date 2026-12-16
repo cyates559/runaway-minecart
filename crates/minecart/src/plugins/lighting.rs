@@ -145,17 +145,10 @@ fn spawn_lights(
             Transform::from_translation(style.headlight_pos() - Vec3::Z * 0.08)
                 .looking_to(Vec3::new(0.0, -0.08, -1.0), Vec3::Y),
         ));
-        // Soft fill from above the cart so the tub itself reads.
-        p.spawn((
-            Name::new("Fill light"),
-            PointLight {
-                color: Color::srgb(0.9, 0.95, 1.0),
-                intensity: 150_000.0,
-                range: 25.0,
-                shadow_maps_enabled: false,
-                ..default()
-            },
-            Transform::from_xyz(0.0, 3.0, 2.0),
-        ));
+        // No fill light over the cart (user, 2026-12-15): the point light 3 m over the tub sat
+        // inside the lattice ceiling's facet layer and its hot spot jumped facet to facet at
+        // speed, a strobe at the top of the screen. Bevy's render layers cannot keep a light
+        // off the rock (they filter per camera, not per mesh), so it is gone; the tub is lit
+        // by the wall lamps and its own headlight spill.
     });
 }

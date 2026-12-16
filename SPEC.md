@@ -340,8 +340,8 @@ Starter set:
 ## 9. Rendering and look
 
 - **Lighting:**
-  - A cart **lantern** spot light with shadows. It is the primary light source in dark biomes.
-  - Wall lamps are point lights. Keep the count capped near the cart.
+  - A cart **lantern** spot light with shadows. It is the primary light source in dark biomes. *As built:* a headlight on the tub's front; the soft fill point light that rode 3 m over the tub (R1–R9) was **removed on 2026-12-15** (user): under the lattice ceiling it sat inside the facet layer and strobed at speed, and Bevy's render layers cannot keep a light off the rock (they filter per camera, not per mesh).
+  - Wall lamps are point lights. Keep the count capped near the cart. *As built:* every 14 m, alternating sides, the light 0.37 m off the smooth wall; the user saw them flicker on the lattice walls at speed (2026-12-15) and chose to leave them for now (OPEN_QUESTIONS).
   - Gems are emissive.
   - Sun biomes use a directional light with cascaded shadows and a sky-color clear.
 - **Post-processing:** HDR, bloom (gems, lamps, magma), a tonemapper such as AgX or TonyMcMapface, and `DistanceFog` tinted per biome. Fog also hides the generation horizon.

@@ -88,40 +88,25 @@ pub const TUBE_RING_STEP: usize = 4; // samples per ring = 1 m
 /// Odd, so a ring point sits exactly on top: the two tubes of a fork share it where they
 /// coincide at the frog (see `merge_ring`).
 const TUBE_ARC_POINTS: usize = 13;
-/// The left branch's rails and ties start once the two centrelines are this far apart (before
-/// that they would sit inside the right branch's); the right branch's ties reach across to the
-/// left branch's rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
+/// A switch's **inner** rails (a rail with a sibling route on its side) start once their
+/// centrelines are this far apart (before that they would sit inside the sibling's rail): the
+/// gap at the points, the same for the default route as for the others (user, 2026-12-15: the
+/// rails do not tell the default). The outer rails run through the node unbroken, so the
+/// gauge visibly widens from the node. The default route's ties reach across to the other
+/// branches' rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
 const RAIL_SPLIT_SEP: f64 = 0.12;
 const TIE_SHARE_SEP: f64 = 1.6;
 /// How soon before the decision point the choice is evaluated: within a few fixed steps of
 /// travel, so the sim never steps past it unresolved.
 const CHOICE_REACH_STEPS: f64 = 3.0;
 const CHOICE_REACH_MIN: f64 = 0.5;
-/// The decision point sits past the frog node, where the branches' rails visibly part (user,
-/// R6 check-in: "I was having a hard time knowing where the frog is and I always react too
-/// late"): the choice is made at the thing the player can see. Searched up to this far past
-/// the frog.
-const DECISION_SEARCH: f64 = 20.0;
-
-/// Where the choice at `sw` is made: the first arc length past the frog at which two of its
-/// branches' centrelines are `RAIL_SPLIT_SEP` apart (where the rails are drawn parting), or
-/// the frog itself when the branches are not planned.
-pub fn decision_s(track: &Track, sw: &Switch) -> f64 {
-    let segs: Vec<&Segment> = sw
-        .routes()
-        .filter_map(|(_, id)| track.segment_by_id(id))
-        .collect();
-    let mut s = sw.frog_s;
-    while s < sw.frog_s + DECISION_SEARCH {
-        for i in 0..segs.len() {
-            for j in i + 1..segs.len() {
-                if separation(segs[i], segs[j], s) >= RAIL_SPLIT_SEP {
-                    return s;
-                }
-            }
-        }
-        s += minecart_gen::SAMPLE_SPACING;
-    }
+/// Where the choice at `sw` is made: the switch node itself, the moment the gauge starts to
+/// widen (user, 2026-12-15: "as soon as the gauge is starting to widen we follow the outer
+/// rail represented by our choice or lack thereof"; the outer rails run through the node
+/// unbroken, so that is where the routes visibly part). R6 had put it 5–8 m on, where the
+/// rails were drawn parting; the window before it rode the mean of the branches, which the
+/// user felt as the cart "going with the turn" and hitching back.
+pub fn decision_s(_track: &Track, sw: &Switch) -> f64 {
     sw.frog_s
 }
 /// How long the HUD shows which branch was taken, seconds of run time.
@@ -569,9 +554,10 @@ pub struct Siblings<'a> {
     /// This segment's own yaw sign (+1 = the left branch, which bends toward −right, 0 =
     /// straight), used only where the axes coincide.
     pub side: f64,
-    /// Is this segment the switch's default route? The default's rails and lamps run through
-    /// the frog unbroken; the other branches' rails peel off where there is room and they have
-    /// no lamps on their fork piece, so the default route reads from the track (user, R5).
+    /// Is this segment the switch's default route? The default's ties reach across under the
+    /// other branches' rails and its lamps run on through the fork; the other branches have no
+    /// lamps on their fork piece (user, R5: the default reads from the track; since
+    /// 2026-12-15 the rails no longer tell it, only the lamps and the HUD do).
     pub is_default: bool,
 }
 
@@ -622,6 +608,34 @@ impl Siblings<'_> {
         } else {
             -self.side
         }
+    }
+
+    /// Where this segment's rail on `side` (−1 left, +1 right) starts if it is an inner rail
+    /// of the switch: the first arc length at which it is `RAIL_SPLIT_SEP` clear of every
+    /// sibling on that side. `None` for an outer rail (no sibling on that side), which runs
+    /// through the node unbroken.
+    fn inner_rail_start(&self, seg: &Segment, side: f64) -> Option<f64> {
+        let s0 = seg.s_start();
+        let on_side: Vec<&Segment> = self
+            .segs
+            .iter()
+            .copied()
+            .filter(|sib| self.dir_sign(sib, seg, s0) * side > 0.0)
+            .collect();
+        if on_side.is_empty() {
+            return None;
+        }
+        let mut s = s0;
+        while s < seg.s_end() {
+            if on_side
+                .iter()
+                .all(|sib| separation(sib, seg, s) >= RAIL_SPLIT_SEP)
+            {
+                return Some(s);
+            }
+            s += minecart_gen::SAMPLE_SPACING;
+        }
+        Some(seg.s_end())
     }
 
     /// Is a world point inside any sibling's tube (cylinder test around its axis at `s`)?
@@ -1091,15 +1105,7 @@ fn build_rails(
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
-    let mut idx = ring_indices(samples.len(), RAIL_STEP);
-    // A non-default branch's rails peel off the default route's once the centrelines have
-    // parted (the default route's rails run through the frog unbroken).
-    if let Some(def) = sibling
-        .filter(|sib| !sib.is_default)
-        .and_then(|sib| sib.default_sibling())
-    {
-        idx.retain(|&i| separation(def, seg, samples[i].s) >= RAIL_SPLIT_SEP);
-    }
+    let idx = ring_indices(samples.len(), RAIL_STEP);
     if idx.len() < 2 {
         return empty_mesh(seg, offset);
     }
@@ -1144,6 +1150,17 @@ fn build_rails(
     let dead_end = seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
     for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
         let x0 = side * GAUGE_HALF;
+        // A switch's inner rail starts where it is clear of its sibling's (the outer rails run
+        // through the node); see `RAIL_SPLIT_SEP`.
+        let inner_from = sibling.and_then(|sibs| sibs.inner_rail_start(seg, side));
+        let idx: Vec<usize> = idx
+            .iter()
+            .copied()
+            .filter(|&i| inner_from.is_none_or(|s| samples[i].s >= s - 1e-6))
+            .collect();
+        if idx.len() < 2 {
+            continue;
+        }
         // Where this rail is missing (R6 gaps): the ring arc lengths, with every gap boundary
         // inside the chunk inserted exactly, split into runs where the rail exists.
         let gaps: Vec<(f64, f64)> = seg
@@ -1244,7 +1261,9 @@ fn build_rails(
                     c + dir,
                 );
             };
-            if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6) {
+            if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6)
+                || (inner_from.is_some() && s_first > s_lo + 1e-6)
+            {
                 cap(&mut m, &rings[0].0, s_first, false);
             }
             if gaps.iter().any(|&(a, _)| (s_last - a).abs() < 1e-6)
@@ -1596,6 +1615,53 @@ mod tests {
     use bevy::render::mesh::VertexAttributeValues;
     use minecart_gen::track::NodeKind;
 
+    /// Switches are drawn as a turnout set to nothing in particular (user, 2026-12-15): every
+    /// route's outer rail runs through the node, every inner rail starts 12 cm clear of its
+    /// sibling, a few metres on, default or not; the choice locks at the node.
+    #[test]
+    fn switch_outer_rails_run_through_and_inner_rails_start_at_the_split() {
+        let mut track = Track::new();
+        let mut planner = Planner::new(1, PlanParams::default());
+        planner.plan_to(&mut track, 200.0);
+        planner.extend_to(&mut track, 1500.0);
+        let sw = *track.next_switch().expect("an open switch within 1500 m");
+        assert_eq!(decision_s(&track, &sw), sw.frog_s);
+        let mut inner_total = 0;
+        let routes: Vec<_> = sw.routes().collect();
+        for (_, id) in &routes {
+            let seg = track.segment_by_id(*id).unwrap();
+            let b = seg.branch.unwrap();
+            let sibs = Siblings {
+                segs: b
+                    .siblings()
+                    .filter_map(|id| track.segment_by_id(id))
+                    .collect(),
+                side: b.route.sign(),
+                is_default: b.default,
+            };
+            let starts = [-1.0, 1.0].map(|side| sibs.inner_rail_start(seg, side));
+            for s in starts.iter().flatten() {
+                assert!(
+                    *s > sw.frog_s + 2.0 && *s < sw.frog_s + 12.0,
+                    "inner rail of {:?} starts {:.1} m past the node",
+                    b.route,
+                    s - sw.frog_s
+                );
+                inner_total += 1;
+            }
+            // A route on the outside of the switch keeps one outer rail.
+            if b.route != Route::Straight || routes.len() == 2 {
+                assert!(
+                    starts.iter().any(|s| s.is_none()),
+                    "{:?} has an outer rail",
+                    b.route
+                );
+            }
+        }
+        // Two inner rails per pair of neighbouring routes.
+        assert_eq!(inner_total, 2 * (routes.len() - 1));
+    }
+
     /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).
     #[test]
     fn chunk_meshes_are_finite_and_bounded() {
@@ -1813,8 +1879,9 @@ mod tests {
                 assert!(pos.iter().all(|p| p.iter().all(|v| v.is_finite())));
             }
         }
-        // Rails, ties and lamps of the non-default branch start later / are fewer than the
-        // default route's (the default reads from the track).
+        // Rails: both routes have one outer rail through the node and one inner rail from the
+        // split (user, 2026-12-15: the rails do not tell the default). Ties and lamps of the
+        // non-default branch start later / are fewer than the default route's.
         let (def, other) = if fork.branch.unwrap().default {
             (&fork, &stub_fork)
         } else {
@@ -1837,7 +1904,7 @@ mod tests {
             &offset,
         ));
         let rails_d = count(&build_rails(def, &def.samples, Some(&sib_of_def), &offset));
-        assert!(rails_o < rails_d, "{rails_o} vs {rails_d}");
+        assert_eq!(rails_o, rails_d, "the rails do not tell the default");
         let ties_o = count(&build_ties(
             other,
             other.s_start(),

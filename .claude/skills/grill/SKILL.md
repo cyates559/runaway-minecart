@@ -33,6 +33,7 @@ Finding _facts_ is your job, never the user's. The _decisions_ are the user's: p
 
 ## Minecart rules
 
+- **Ask through the question dialog** (the `AskUserQuestion` tool; user, 2026-12-15: "I like for the questions to come in the special Claude Code question window"). Put the evidence summary in the message before the call, then one call per round with the round's questions (the dialog takes up to four a call, two to four options each; the recommended option first, marked "(Recommended)"; the user can always type their own answer). Each question must stand on its own: name the thing it is about and the numbers in the question text, because the user may see only the dialog. Fall back to the written format above only when the tool is unavailable.
 - **Evidence first.** Before round 1 read the user's tester notes (`notes/playtest/<latest>/notes.md` and the screenshots it names), the matching SPEC section, `notes/DECISIONS.md` and `notes/OPEN_QUESTIONS.md`, and look the mechanism up in the code. Open the round with what you found, in a few lines, so every question stands on evidence and the user is not asked anything you could have looked up.
 - **Facts come from the code, the notes and headless tests** (`cargo test`, examples, the bot). Never open a game window while the user is at the machine.
 - **Earlier decisions are facts.** If a question would undo something in `notes/DECISIONS.md`, say so in the question and quote the user's words that decided it.

@@ -6,9 +6,9 @@
 //! **stub** that stays in the graph (and in the renderer) but is never ridden. Arc length `s` is
 //! always measured along the path from the run start, so the two branches of a switch share the
 //! same `s` range; `segment_at` / `eval` only answer for the path the cart is committed to and
-//! fall back to the midpoint of the open branches past an unresolved frog (the camera's
-//! look-ahead target before a choice, see notes/OPEN_QUESTIONS "Camera target at an unresolved
-//! switch").
+//! fall back to the **default route** past an unresolved frog (the camera's look-ahead target
+//! before a choice; the mean of the branches until the user's 2026-12-15 decision: the cart
+//! never rides an average).
 
 use glam::DVec3;
 
@@ -771,17 +771,19 @@ impl Track {
     }
 
     /// Frame at global arc length `s`, or `None` outside the live track. Past an unresolved
-    /// frog the open branches' frames are averaged (position mean, slerp rotation), which is
-    /// what the camera looks at until the choice is made.
+    /// frog the frame is the **default route's** (the branch every switch on the way takes
+    /// with no lean), which is what the camera looks at until the choice is made (user,
+    /// 2026-12-15: no averaged path); the mean of the open branches only if no branch there is
+    /// on the default path, which a well-formed switch never leaves.
     pub fn eval(&self, s: f64) -> Option<Frame> {
         if let Some(seg) = self.segment_at(s) {
             return Some(seg.eval(s));
         }
-        let frames: Vec<Frame> = self
-            .live_segments()
-            .filter(|seg| seg.contains(s))
-            .map(|seg| seg.eval(s))
-            .collect();
+        let open: Vec<&Segment> = self.live_segments().filter(|seg| seg.contains(s)).collect();
+        if let Some(seg) = open.iter().find(|seg| self.on_default_path(seg)) {
+            return Some(seg.eval(s));
+        }
+        let frames: Vec<Frame> = open.iter().map(|seg| seg.eval(s)).collect();
         match frames.len() {
             0 => None,
             1 => Some(frames[0]),
@@ -790,6 +792,21 @@ impl Track {
                 let curvature = frames.iter().map(|f| f.curvature).sum::<DVec3>() / n as f64;
                 let rot = frames[0].rotation().slerp(frames[1].rotation(), 0.5);
                 Some(Frame::from_rotation(pos, rot, curvature))
+            }
+        }
+    }
+
+    /// Is every switch between the committed path and this segment taken by its default route?
+    fn on_default_path(&self, seg: &Segment) -> bool {
+        let mut cur = seg;
+        loop {
+            match cur.branch {
+                Some(b) if !b.default => return false,
+                _ => {}
+            }
+            match cur.parent.and_then(|p| self.segment_by_id(p)) {
+                Some(p) if p.branch.is_some() || self.segment_at(p.s_start()).is_none() => cur = p,
+                _ => return true,
             }
         }
     }
@@ -1112,11 +1129,20 @@ mod tests {
         assert_eq!(three.choose(-0.9, 0.25), (Route::Left, true));
         assert_eq!(three.choose(0.3, 0.25), (Route::Right, true));
         assert_eq!(three.routes().count(), 3);
-        // Before the choice: the trunk is unique, past the frog the two branches are averaged.
+        // Before the choice: the trunk is unique, past the frog the frame is the default
+        // route's (the left branch here), not the mean of the two.
         assert_eq!(track.segment_at(50.0).unwrap().id, SegmentId(0));
         assert!(track.segment_at(60.0).is_none());
-        let mid = track.eval(60.0).unwrap();
-        assert!(mid.pos.x.abs() < 1e-6, "midpoint of symmetric branches");
+        let ahead = track.eval(60.0).unwrap();
+        let left = track.segment_by_id(SegmentId(10)).unwrap().eval(60.0);
+        assert!(
+            ahead.pos.distance(left.pos) < 1e-9,
+            "the default route's frame"
+        );
+        assert!(
+            left.pos.x.abs() > 0.1,
+            "the branches have parted by 10 m past the frog"
+        );
         assert!(matches!(track.ahead_of(40.0), Ahead::Fork(_)));
         let fork_len = track.segment_by_id(SegmentId(10)).unwrap().len();
         assert!(fork_len > 40.0 && fork_len < 60.0);

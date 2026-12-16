@@ -162,7 +162,7 @@ fn update_hud(
             };
             let decide = super::track::decision_s(&track.track, sw);
             format!(
-                "{} SWITCH in {:.0} m:  {}   {choosing} (locks where the rails part)",
+                "{} SWITCH in {:.0} m:  {}   {choosing} (locks where the gauge starts to widen)",
                 sw.kind.name(),
                 decide - st.s,
                 routes.join("  |  ")

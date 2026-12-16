@@ -536,3 +536,18 @@ The user was away from the machine for the build (idle since 22:44); every defau
 - **The camera keeps 0.45 m + 0.69 m (half a lattice cube's diagonal) from the field's zero level**, marching from the look target.
 - **`minecart_gen` at opt-level 3 in the dev profile** (the play build meshes in 5 ms, not 8–35).
 
+
+## 2026-12-15 (user, grilled by mac-build on Cronus): a macOS build on the website
+
+The user: *"make sure the website offers a macOS build of the game next to the Windows one."* Grilled in the question dialog in three rounds. Facts that framed it: Cronus is an Intel Mac (x86_64), so an arm64-only build is untestable here; there is no signing identity on Cronus; since macOS 15 an unsigned app can no longer be opened with right-click → Open, only through *System Settings → Privacy & Security → Open Anyway* or `xattr -dr com.apple.quarantine`; a quarantined app runs from a read-only random copy (App Translocation), so "next to the exe" is not writable on a first run. The user's decisions:
+
+- **Universal binary** (arm64 + x86_64 merged with `lipo`): one Mac download for every Mac. The Intel slice is tested on Cronus; the arm64 slice only compiles here (OPEN_QUESTIONS).
+- **Not signed or notarized:** no Apple Developer Program membership. The app is ad-hoc signed (`codesign -s -`); the site and the player README explain *Open Anyway* and the `xattr` line, like SmartScreen's *Run anyway* on Windows. Notarizing is a later decision.
+- **Built in CI and by a local script:** `.github/workflows/release.yml` gets a `macos-latest` job; `scripts/package-macos.sh` mirrors `package.ps1` and makes the same zip on Cronus.
+- **A zipped `.app`:** `Runaway Minecart.app` (`Contents/MacOS/minecart`, the pad mappings in `Contents/Resources`, `Info.plist`, macOS 11+), plus `LICENSE` and `README.txt`.
+- **Mac players' writable files go to `~/Library/Application Support/Runaway Minecart/`** (F8 notes in `notes/playtest/`, Copy tuning, the pad log): always writable, no permission prompt, never inside the bundle. Windows is unchanged (beside the exe).
+- **Two direct download buttons on the site** (Windows, macOS) through `releases/latest/download/<file>`, so the zips lose the version in their names (`runaway-minecart-windows-x64.zip`, `runaway-minecart-macos.zip`) from v0.2.0 on; the visitor's platform is listed first, both always visible.
+- **v0.2.0 is tagged from main**, R9 as it stands (the user chose this over a v0.1.1 branch release of R8), as soon as the Mac zip passes on Cronus, with no further check-in before the tag.
+- **No app icon yet** (generic icon; the Windows exe has none either).
+- **Site copy:** "Windows and macOS" in the description; the stale "the rock ends after 800 m" line replaced with an early-build line; a new screenshot if one is newer, taken with the game window filling the screen.
+- **GitHub from Cronus:** the user added Cronus's SSH key (`~/.ssh/id_rsa.pub`) to their GitHub account; Cronus now has the `github` remote and pushes like Gaia.

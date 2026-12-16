@@ -501,6 +501,10 @@ User: the ties and the floor dirt were one colour, which hid the Trap's askew-ti
 
 User on the bed: "perfect except it should be shorter and the tracks should be closer to the dirt". **`floor` −0.8 m** (was −1.2; the lattice puts the surface within ±0.4 of it) and the bed's shoulders 0.8 m wide down to 1.3 m under the rails (were 1.1 / 1.7). The greybox tube and its colliders keep their −1.2 m floor until R9, so a ragdoll sinks up to 0.4 m into the visible floor until then.
 
+## 2026-12-15 (user, grilled): F1 hides the text HUD, remembered on disk
+
+User: *"If there's not a key to turn off the text HUD we should add one."* There was none. **F1** (free, beside the other F-keys), hides **all the text including the key legend** (menus and the F2 panel untouched), **shown by default and remembered on disk** (`notes/settings.txt` under the game's root, `hud = hidden`), so a hidden HUD stays hidden next launch.
+
 ## 2026-12-15 (user, R9 play-test, grilled): spike plates follow the rails; a frog void on every inner rail
 
 Tester note (19:19): *"no spikes on one side of the track"*, at a switch. Cause: the default route's timbers reach across under the other route's rails, but plates and spikes were drawn only at the timber's own two rails, so the other route's rails sat on bare timbers until its own ties started; and since the turnout drawing the timbers before an inner rail's start still carried a plate with no rail on it. **User: plates and two spikes wherever a rail of either route crosses a timber, and no plate where there is no rail** (none before an inner rail starts, none inside a rail gap).

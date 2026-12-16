@@ -4,7 +4,8 @@ Run minecart.exe. Windows SmartScreen will say the publisher is unknown:
 click "More info", then "Run anyway". The exe is unsigned, that is all.
 
 Lean with A/D or the stick, brake with S, Space or the left trigger.
-R restarts the same seed, Esc pauses. A gamepad is recommended.
+R restarts the same seed, Esc pauses, F1 hides the text readout (it stays
+hidden next time until you press it again). A gamepad is recommended.
 
 F8 (or the pad's Back button) flags a moment: the game freezes for a second
 and writes a screenshot and the state into notes\playtest\ next to the exe.

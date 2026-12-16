@@ -66,6 +66,11 @@ pub fn tuning_file() -> PathBuf {
     root().join("notes").join("tuning").join("latest.toml")
 }
 
+/// Player settings that persist between runs (the HUD toggle, F1).
+pub fn settings_file() -> PathBuf {
+    root().join("notes").join("settings.txt")
+}
+
 /// Raw pad events, for a pane to read after a run.
 pub fn pad_log() -> PathBuf {
     root().join("target").join("pad-events.log")

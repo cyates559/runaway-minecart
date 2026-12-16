@@ -17,13 +17,63 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_hud)
-            .add_systems(Update, update_hud);
+        app.insert_resource(HudShown::load())
+            .add_systems(Startup, spawn_hud)
+            .add_systems(Update, (toggle_hud, update_hud).chain());
     }
 }
 
 #[derive(Component)]
 struct HudText;
+
+/// Whether the text HUD is drawn (F1 toggles it; user, 2026-12-15). Remembered on disk in
+/// `paths::settings_file` (one `key = value` line each, hand-parsed like the tuning TOML) so a
+/// hidden HUD stays hidden next launch.
+#[derive(Resource)]
+pub struct HudShown(pub bool);
+
+impl HudShown {
+    const KEY: &'static str = "hud";
+
+    fn load() -> Self {
+        let text = std::fs::read_to_string(crate::paths::settings_file()).unwrap_or_default();
+        let shown = text
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .find(|(k, _)| k.trim() == Self::KEY)
+            .is_none_or(|(_, v)| v.trim() != "hidden");
+        Self(shown)
+    }
+
+    fn save(&self) {
+        let path = crate::paths::settings_file();
+        let old = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut lines: Vec<String> = old
+            .lines()
+            .filter(|l| l.split_once('=').is_none_or(|(k, _)| k.trim() != Self::KEY))
+            .map(str::to_string)
+            .collect();
+        lines.push(format!(
+            "{} = {}",
+            Self::KEY,
+            if self.0 { "shown" } else { "hidden" }
+        ));
+        let text = lines.join("\n") + "\n";
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Err(e) = std::fs::write(&path, text) {
+            warn!("could not save {}: {e}", path.display());
+        }
+    }
+}
+
+fn toggle_hud(keys: Res<ButtonInput<KeyCode>>, mut shown: ResMut<HudShown>) {
+    if keys.just_pressed(KeyCode::F1) {
+        shown.0 = !shown.0;
+        shown.save();
+    }
+}
 
 fn spawn_hud(mut commands: Commands) {
     let font = TextFont {
@@ -53,6 +103,7 @@ fn update_hud(
     track: Res<TrackState>,
     flash: Res<SwitchFlash>,
     menu: Res<super::menus::ActiveMenu>,
+    shown: Res<HudShown>,
     real: Res<Time<Real>>,
     mut fps: Local<f32>,
     mut next_update: Local<f64>,
@@ -72,8 +123,8 @@ fn update_hud(
     let fps = *fps;
     // The text is re-laid out whenever it changes; 10 Hz is plenty for a readout and saves a
     // text layout on most frames (R5 performance pass).
-    // The dev HUD hides behind the menus (user, R4 check-in).
-    let want = if *menu == super::menus::ActiveMenu::None {
+    // The dev HUD hides behind the menus (user, R4 check-in) and behind F1 (user, 2026-12-15).
+    let want = if *menu == super::menus::ActiveMenu::None && shown.0 {
         Display::Flex
     } else {
         Display::None
@@ -315,7 +366,7 @@ fn update_hud(
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
          \n\
-         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F2 tune  F3 gizmos  F5 showroom  F6 tube  IJKL look  F8 note  F12 shot{legend}",
+         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F1 hud  F2 tune  F3 gizmos  F5 showroom  F6 tube  IJKL look  F8 note  F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),

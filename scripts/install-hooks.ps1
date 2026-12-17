@@ -23,7 +23,8 @@ else
   if ! git diff --cached --name-only --diff-filter=ACMR | grep -Eq '\.rs$|(^|/)Cargo\.(toml|lock)$|rust-toolchain|/golden/'; then
     echo "check: no Rust, manifest or golden change staged; cargo steps skipped"; exit 0
   fi
-  cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+  rs=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.rs$')
+  { [ -z "$rs" ] || echo "$rs" | xargs rustfmt --edition 2021 --check; } && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 fi
 '@
 # LF line endings: sh on Windows chokes on CRLF.

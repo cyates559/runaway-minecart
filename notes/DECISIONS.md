@@ -501,6 +501,10 @@ User: the ties and the floor dirt were one colour, which hid the Trap's askew-ti
 
 User on the bed: "perfect except it should be shorter and the tracks should be closer to the dirt". **`floor` −0.8 m** (was −1.2; the lattice puts the surface within ±0.4 of it) and the bed's shoulders 0.8 m wide down to 1.3 m under the rails (were 1.1 / 1.7). The greybox tube and its colliders keep their −1.2 m floor until R9, so a ragdoll sinks up to 0.4 m into the visible floor until then.
 
+## 2026-12-16 (user): R9 approved
+
+*"I think everything looks great for now. The switch stuff could maybe be tabled, because I still have to test a lot to figure out if I like the current behaviour as is now that I know how it works. I'll probably want to adjust it slightly but would you agree that we can wrap up the round?"* Round 9 closed; the switch feel parked (OPEN_QUESTIONS). impl-r10 waits for the user's go (rule zero).
+
 ## 2026-12-16 (user): the menus go Windows XP in R14; a player HUD now, the full readout is the dev HUD
 
 User: *"I think this is for a later round, but I've decided that we should make the menu (and possibly the hud) early 2000s, maybe like windows XP, themed."* Grilled: the look is **XP Luna** (blue gradient title bars with the red X, grey panels, bevelled raised buttons, Tahoma-style system text; menus as little XP dialog windows); it lands in **R14** (menus, seeds, high scores). The HUD's theme: *"Lets discuss as we work on the menus (in that round)."* Parked in OPEN_QUESTIONS for the R14 pane.

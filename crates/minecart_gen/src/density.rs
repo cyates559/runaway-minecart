@@ -14,7 +14,7 @@ use crate::mesh::{BlockClass, ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
 use crate::space::{SpaceKind, SpaceLayout, SpaceParams};
-use crate::track::{BlockKind, BranchKind, HazardKind, Segment, SegmentId, Track};
+use crate::track::{BlockKind, BranchKind, Frame, HazardKind, Segment, SegmentId, Track};
 
 /// Depth of the pit under a full gap, metres below the tunnel floor, and the ramp at each end
 /// (R6; the greybox tube and the voxel floor both read these).
@@ -43,6 +43,27 @@ pub const LEAF_EXCLUDE_RADIUS: f64 = 60.0;
 pub const ENVELOPE_HALF_WIDTH: f64 = 1.1;
 pub const ENVELOPE_BELOW: f64 = 0.3;
 pub const ENVELOPE_ABOVE: f64 = 1.3;
+
+/// R10 fix (user, 2026-12-17: "replace more and more of the ballast with timber"): the track
+/// rides on timber instead of the ballast bed on every grade over `TIMBER_GRADE_DEG` and
+/// every bank over `TIMBER_BANK_DEG`, eased in over `TIMBER_CARRY_RAMP_DEG`; the carve lowers
+/// the floor by `TIMBER_FLOOR_DROP` there, so the cribs under the stringers stand about 0.4 m
+/// tall over the dirt.
+pub const TIMBER_GRADE_DEG: f64 = 4.0;
+pub const TIMBER_BANK_DEG: f64 = 12.0;
+pub const TIMBER_CARRY_RAMP_DEG: f64 = 1.5;
+pub const TIMBER_FLOOR_DROP: f64 = 0.35;
+
+/// How much of the track at `f` is carried on timber instead of the ballast bed, in `[0, 1]`:
+/// 0 on near-level, gently banked track, 1 past either threshold, eased between.
+pub fn timber_carry(f: &Frame) -> f64 {
+    let (r, u) = level_basis(f.tangent);
+    let pitch = f.tangent.y.clamp(-1.0, 1.0).asin().abs().to_degrees();
+    let bank = f.up.dot(r).atan2(f.up.dot(u)).abs().to_degrees();
+    let g = ((pitch - TIMBER_GRADE_DEG) / TIMBER_CARRY_RAMP_DEG).clamp(0.0, 1.0);
+    let b = ((bank - TIMBER_BANK_DEG) / TIMBER_CARRY_RAMP_DEG).clamp(0.0, 1.0);
+    smoothstep(g.max(b))
+}
 
 /// Depth of the pit under the tunnel floor at arc length `s` (zero outside full gaps).
 pub fn gap_pit_depth(seg: &Segment, s: f64) -> f64 {
@@ -457,7 +478,7 @@ impl TrackCarve {
             h0 + (h1 - h0) * t
         };
         let space = self.space;
-        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64| {
+        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64, carry: f64| {
             let (right, up) = level_basis(tangent);
             let lift = lift_at(s);
             let sec = space.section_at(s);
@@ -473,7 +494,8 @@ impl TrackCarve {
                 right,
                 up,
                 radius: r0,
-                floor: params.floor - pit,
+                // R10 fix: the floor drops under a timbered grade or bank, so the cribs show.
+                floor: params.floor - pit - TIMBER_FLOOR_DROP * carry,
                 half_len,
                 trap,
                 s,
@@ -538,6 +560,7 @@ impl TrackCarve {
                     s0 - back,
                     0.0,
                     step * 0.5,
+                    timber_carry(f),
                 );
                 back += step;
             }
@@ -555,6 +578,7 @@ impl TrackCarve {
                 smp.s,
                 gap_pit_depth(seg, smp.s),
                 step_here as f64 * crate::SAMPLE_SPACING * 0.5,
+                timber_carry(&smp.frame),
             );
             if i == n - 1 {
                 break;
@@ -568,7 +592,14 @@ impl TrackCarve {
             let s_end = seg.s_end();
             let mut d = step;
             while d <= ext {
-                push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0, step * 0.5);
+                push(
+                    f.pos + f.tangent * d,
+                    f.tangent,
+                    s_end + d,
+                    0.0,
+                    step * 0.5,
+                    timber_carry(f),
+                );
                 d += step;
             }
         }

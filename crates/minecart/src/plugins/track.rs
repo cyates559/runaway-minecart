@@ -17,7 +17,7 @@ use std::collections::{HashMap, VecDeque};
 use super::cart::CartSim;
 use super::hazard_dress::{
     chunk_props, dead_end_pile, gap_debris, is_trap, pit_depth, rockfall_rocks, tie_state,
-    trap_rail_offset, trap_rubble, wall_s, Rock, TieState,
+    trap_rail_offset, trap_rubble, wall_s, Rock, TieState, DRESS_FLOOR,
 };
 use super::input::InputSet;
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
@@ -762,9 +762,9 @@ fn spawn_chunk(
     let t_ties = t.elapsed() - t_tube - t_rails;
     let (lamp_mesh, lamp_post_mesh, lamp_lights) =
         build_lamps(seg, s_lo, s_hi, sibling, field, space, offset);
-    let dressing_mesh = build_dressing(seg, s_lo, s_hi, offset);
     let ballast = &terrain_settings.ballast;
     let floor = terrain_settings.density.floor;
+    let dressing_mesh = build_dressing(seg, s_lo, s_hi, field, space, floor, offset);
     let ballast_mesh = super::ballast::build_ballast(seg, samples, sibling, ballast, space, offset);
     let bed_timber_mesh = super::ballast::build_bed_timber(
         seg, s_lo, s_hi, sibling, ballast, field, space, floor, offset,
@@ -890,7 +890,7 @@ fn build_lamps(
     offset: &WorldOffset,
 ) -> (Mesh, Mesh, Vec<Vec3>) {
     use super::frames::{frame_at, frame_s_near, FRAME_POST_X};
-    use super::timber::{beam, timber_color, TIE_UNDERSIDE, TIMBER};
+    use super::timber::{beam, timber_color, CAP_HALF, TIE_UNDERSIDE, TIMBER};
     let mut m = FlatMesh::new();
     let mut posts = FlatMesh::new();
     let mut lights = Vec::new();
@@ -913,16 +913,21 @@ fn build_lamps(
         }
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
-        let inward = -right * side; // from the wall toward the axis
+        // The housing's frame: level on a wall or a set's post, the track's own (banked) on a
+        // trestle post, which is built in that frame (R10 fix, user's note 6, 2026-12-17: the
+        // housing was built level and floated off the post on a banked sweeper).
+        let (mut hright, mut hup) = (right, up);
         let mut light_in = LAMP_LIGHT_IN;
         let base = if framed.is_some() && frame_at(seg, s, sibling, space) {
             light_in = LAMP_LIGHT_IN_POST;
             f.pos + up * LAMP_HEIGHT + right * (side * (FRAME_POST_X - TIMBER * 0.5))
         } else if open == Some(SpaceKind::Cavern) {
-            // A lamp post at the tie end, standing on the stringer's outer edge.
+            // A lamp post standing on the end of the trestle's cap (user, 2026-12-17: a wider
+            // trestle "will keep the lamps from being so close to the cart").
             light_in = LAMP_LIGHT_IN_POST;
-            let x = side * (TIE_HALF_WIDTH + 0.02);
-            let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - TIMBER);
+            (hright, hup) = (f.right, f.up);
+            let x = side * (CAP_HALF - 0.1);
+            let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - 0.12);
             let top = f.pos + f.right * x + f.up * (LAMP_HEIGHT + 0.25);
             beam(
                 &mut posts,
@@ -934,16 +939,18 @@ fn build_lamps(
                 0.16,
                 timber_color(seg.id.0, kk, 50),
             );
-            f.pos + up * LAMP_HEIGHT + right * (side * (TIE_HALF_WIDTH + 0.02 - 0.08))
+            f.pos + f.up * LAMP_HEIGHT + f.right * (side * (CAP_HALF - 0.1 - 0.08))
         } else {
             let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
             if let Some(hit) = field.and_then(|fd| {
                 fd.wall_hit(f.pos + up * LAMP_HEIGHT, right * side, fd.carve.reach + 1.0)
             }) {
-                base = hit + inward * 0.03;
+                base = hit - right * (side * 0.03);
             }
             base
         };
+        let inward = -hright * side; // from the wall or post toward the axis
+        let up = hup;
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
         // none at all on the non-default branch's fork piece (the lit way is the default), and
         // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
@@ -1622,12 +1629,22 @@ pub fn rock_world(seg: &Segment, rock: &Rock) -> (DVec3, DVec3, DVec3, DVec3) {
 }
 
 /// Every rock of a chunk: the Trap's loose rocks and end pile, debris beside one-sided gaps.
-pub fn chunk_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
+/// Rocks that sit on the floor follow the ground `ground(s, x)` finds (the terrain's probe, or
+/// the nominal floor), so none floats over a dip of the lattice (R10 fix, user's note 5).
+pub fn chunk_rocks(
+    seg: &Segment,
+    s_lo: f64,
+    s_hi: f64,
+    ground: &dyn Fn(f64, f64) -> f64,
+) -> Vec<Rock> {
     let mut rocks = trap_rubble(seg, s_lo, s_hi);
     rocks.extend(gap_debris(seg, s_lo, s_hi));
     rocks.extend(rockfall_rocks(seg, s_lo, s_hi));
     if s_hi >= seg.s_end() - 1e-9 {
         rocks.extend(dead_end_pile(seg));
+    }
+    for r in rocks.iter_mut().filter(|r| r.grounded) {
+        r.y += ground(r.s, r.x) - DRESS_FLOOR;
     }
     rocks
 }
@@ -1670,13 +1687,22 @@ fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, offset: &WorldOffset) {
 }
 
 /// The hazard dressing of a chunk (R6): rocks as flat-shaded boxes, and the switch stand at a
-/// switch's points.
-fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> Mesh {
+/// switch's points. The floor-sitting rocks and props stand on the ground the field finds.
+fn build_dressing(
+    seg: &Segment,
+    s_lo: f64,
+    s_hi: f64,
+    field: Option<&DensityField>,
+    space: &SpaceLayout,
+    floor: f64,
+    offset: &WorldOffset,
+) -> Mesh {
     let mut m = FlatMesh::new();
     if s_lo <= seg.s_start() + 1e-9 && seg.branch.is_some_and(|b| b.default) {
         build_switch_stand(&mut m, seg, offset);
     }
-    for (i, rock) in chunk_rocks(seg, s_lo, s_hi).iter().enumerate() {
+    let ground = |s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, space, floor);
+    for (i, rock) in chunk_rocks(seg, s_lo, s_hi, &ground).iter().enumerate() {
         let (c, hx, hy, hz) = rock_world(seg, rock);
         let g = (0.5 + 0.08 * rock.shade).clamp(0.1, 0.8);
         let color = Color::srgb(g * 1.02, g * 0.97, g * 0.9);
@@ -1691,7 +1717,7 @@ fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> 
     }
     // R7: side obstacles (beams and rock spurs on the wall) and a Trap's buffer stop, as
     // oriented boxes in world space (the same boxes become the crash colliders).
-    for prop in chunk_props(seg, s_lo, s_hi) {
+    for prop in chunk_props(seg, s_lo, s_hi, &ground) {
         let (r, g, b) = prop.color;
         m.obb(
             offset.render(prop.centre),
@@ -1976,10 +2002,8 @@ mod tests {
                     let rel = p - near.frame.pos;
                     let y = rel.dot(near.frame.up);
                     let x = rel.dot(near.frame.right).abs();
-                    let gentle = super::super::ballast::bank_of(&near.frame).abs()
-                        < look.bank_full_deg.to_radians();
                     let full = super::super::ballast::bed_factor(seg, near.s, &space) == Some(1.0);
-                    if x < look.top_half_width - 0.1 && gentle && full {
+                    if x < look.top_half_width - 0.1 && full {
                         assert!(
                             (y + look.top_below_rail).abs() < 0.08,
                             "top vertex {:.2} m under the rails at s {:.1} of segment {}",

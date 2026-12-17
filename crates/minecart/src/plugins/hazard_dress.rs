@@ -42,6 +42,10 @@ pub struct Rock {
     pub yaw: f64,
     /// Brightness jitter in `[-1, 1]`.
     pub shade: f32,
+    /// Sits on the floor (`y` was measured from `DRESS_FLOOR`): the drawer and the colliders
+    /// drop it to the ground the terrain field finds there (R10 fix, user's note 5,
+    /// 2026-12-17: "floating bricks behind me").
+    pub grounded: bool,
 }
 
 fn rnd(seg: &Segment, a: u64, b: u64) -> f64 {
@@ -79,6 +83,7 @@ pub fn dead_end_pile(seg: &Segment) -> Vec<Rock> {
                 ),
                 yaw: 0.7 * rnd(seg, 300 + k, 8),
                 shade: rnd(seg, 300 + k, 9) as f32,
+                grounded: true,
             });
         }
     }
@@ -92,6 +97,7 @@ pub fn dead_end_pile(seg: &Segment) -> Vec<Rock> {
             half: DVec3::splat(0.22 + 0.14 * rnd(seg, 300 + k, 3).abs()),
             yaw: rnd(seg, 300 + k, 4),
             shade: rnd(seg, 300 + k, 5) as f32,
+            grounded: true,
         });
     }
     rocks
@@ -140,6 +146,7 @@ pub fn trap_rubble(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
             half: DVec3::new(size, size * 0.8, size * (1.0 + 0.4 * rnd(seg, kk, 65))),
             yaw: rnd(seg, kk, 66),
             shade: rnd(seg, kk, 67) as f32,
+            grounded: true,
         });
     }
     rocks
@@ -168,6 +175,7 @@ pub fn gap_debris(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
                 half: DVec3::new(size, size * 0.6, size * 1.6),
                 yaw: 1.2 * rnd(seg, key, 4),
                 shade: rnd(seg, key, 5) as f32,
+                grounded: true,
             });
         }
     }
@@ -403,7 +411,12 @@ const STEEL: (f32, f32, f32) = (0.26, 0.26, 0.28);
 /// the rail side. Each box is drawn once, by the chunk its centre falls in. The boxes contain
 /// the hazard's rectangle (what kills) and only ever exceed it outward, into the wall, or by
 /// less than the planner's margin.
-pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
+pub fn obstacle_props(
+    seg: &Segment,
+    s_lo: f64,
+    s_hi: f64,
+    ground: &dyn Fn(f64, f64) -> f64,
+) -> Vec<Prop> {
     let mut props = Vec::new();
     for (n, hz) in seg.hazards.iter().enumerate() {
         let HazardKind::SideObstacle {
@@ -431,16 +444,18 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
             }
             let key = 700 + n as u64 * 50 + k as u64;
             if rock {
-                // A spur of rock from the wall, sitting on the floor, a little taller and
-                // wider toward the wall so it reads as rock rather than a block.
+                // A spur of rock from the wall, sitting on the floor (sunk a little under the
+                // ground the field finds, R10 fix), a little taller and wider toward the wall
+                // so it reads as rock rather than a block.
                 let bump = 0.05 * rnd(seg, key, 1).abs();
+                let floor = ground(mid, (x0 + x1) * 0.5) - 0.15;
                 props.push(frame_box(
                     seg,
                     sa,
                     sb,
                     x0,
                     x1,
-                    DRESS_FLOOR + 0.05,
+                    floor,
                     y_hi + bump,
                     shade(STONE, seg, key, 2),
                 ));
@@ -451,7 +466,7 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                     sb - 0.1,
                     x_back.min(x_out),
                     x_back.max(x_out),
-                    DRESS_FLOOR + 0.05,
+                    floor,
                     y_hi + 0.35 + 0.25 * rnd(seg, key, 4).abs(),
                     shade(STONE, seg, key, 5),
                 ));
@@ -509,7 +524,12 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
 /// The buffer stop that closes a Trap tail (R7): two posts on the ties, a head beam across the
 /// rails with a steel plate on its face, and two braces back to the floor. Its face is where
 /// the cart's front stops (`BUFFER_STOP_BACK` before the end of the rails).
-pub fn buffer_stop_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
+pub fn buffer_stop_props(
+    seg: &Segment,
+    s_lo: f64,
+    s_hi: f64,
+    ground: &dyn Fn(f64, f64) -> f64,
+) -> Vec<Prop> {
     if ending(seg) != Some(Ending::BufferStop) {
         return Vec::new();
     }
@@ -518,7 +538,7 @@ pub fn buffer_stop_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
         return Vec::new();
     }
     let mut props = Vec::new();
-    let floor = DRESS_FLOOR + 0.05;
+    let floor = ground(face + 0.1, 0.0) - 0.1;
     for side in [-1.0f64, 1.0] {
         let (x0, x1) = (side * 0.44, side * 0.60);
         props.push(frame_box(
@@ -578,10 +598,17 @@ pub fn buffer_stop_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
     props
 }
 
-/// Every prop of a chunk: side obstacles and a Trap's buffer stop.
-pub fn chunk_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
-    let mut props = obstacle_props(seg, s_lo, s_hi);
-    props.extend(buffer_stop_props(seg, s_lo, s_hi));
+/// Every prop of a chunk: side obstacles and a Trap's buffer stop. `ground(s, x)` is the floor
+/// the terrain finds under a point (metres along the level up from the rail plane); the
+/// drawer passes the field's probe and the colliders the same, so the two agree.
+pub fn chunk_props(
+    seg: &Segment,
+    s_lo: f64,
+    s_hi: f64,
+    ground: &dyn Fn(f64, f64) -> f64,
+) -> Vec<Prop> {
+    let mut props = obstacle_props(seg, s_lo, s_hi, ground);
+    props.extend(buffer_stop_props(seg, s_lo, s_hi, ground));
     props
 }
 
@@ -615,6 +642,7 @@ pub fn rockfall_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
                 half: DVec3::new(size * (1.0 + 0.25 * rnd(seg, 900 + k, 3)), size * 0.8, size),
                 yaw: rnd(seg, 900 + k, 4),
                 shade: rnd(seg, 900 + k, 5) as f32,
+                grounded: false,
             });
             // A smaller stone on top every other boulder.
             if k.is_multiple_of(2) {
@@ -626,6 +654,7 @@ pub fn rockfall_rocks(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
                     half: DVec3::splat(small),
                     yaw: rnd(seg, 900 + k, 9),
                     shade: rnd(seg, 900 + k, 10) as f32,
+                    grounded: false,
                 });
             }
         }

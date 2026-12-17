@@ -1,7 +1,8 @@
 //! Mine timber (R10, user 2026-12-16: "square-sawn 0.3 m timbers"): the primitives every
 //! timber structure is built from, as flat-shaded boxes in world space. Trestle bents carry
-//! the track where the ground drops away (a cavern, a pit lip), cribs carry the high rail of a
-//! steep bank over a level ballast bed, and tunnel frames line timbered stretches. Everything
+//! the track where the ground drops away (a cavern, a pit lip), stringers on cribs carry it
+//! where the grade or the bank takes the ballast away, and tunnel frames line timbered
+//! stretches. Everything
 //! here is geometry only: nothing collides, nothing is simulated. Every piece is drawn as the
 //! ties are (R10 fix, user 2026-12-17: "render the wood frame pieces the same way as we are
 //! the railroad ties"): the ties' palette and per-piece jitter, rough-hewn faces.
@@ -11,7 +12,7 @@ use glam::DVec3;
 use minecart_gen::track::Frame;
 
 use super::meshes::{jitter, FlatMesh};
-use super::track::{level_basis, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_WIDTH, TIE_THICKNESS};
+use super::track::{level_basis, GAUGE_HALF, RAIL_HEIGHT, TIE_THICKNESS};
 use super::world::WorldOffset;
 
 /// Side of a square-sawn timber, metres.
@@ -23,11 +24,18 @@ pub const TIE_UNDERSIDE: f64 = -RAIL_HEIGHT - TIE_THICKNESS;
 /// How far a post's foot is sunk into the ground, so the lattice's ±0.4 m never leaves it
 /// floating.
 pub const FOOT_SINK: f64 = 0.6;
-/// Half the cap's length: past the tie ends by a timber.
-pub const CAP_HALF: f64 = TIE_HALF_WIDTH + TIMBER * 0.6;
-/// Lateral stance of a bent's posts at the cap, and the outward batter per metre of post.
-pub const POST_X: f64 = TIE_HALF_WIDTH + 0.05;
-pub const POST_BATTER: f64 = 0.08;
+/// Lateral stance of a bent's posts at the cap, and the outward batter per metre of post
+/// (user, 2026-12-17: "the trestle should be wider ... taper wider more at the base").
+pub const POST_X: f64 = 1.2;
+pub const POST_BATTER: f64 = 0.12;
+/// Half the cap's length: to the posts' outer faces (2.7 m across); the lamp posts stand on
+/// its ends.
+pub const CAP_HALF: f64 = POST_X + TIMBER * 0.5;
+/// A crib's courses run this far down past the probed ground, so the lattice's dips never
+/// leave one floating.
+pub const CRIB_SINK: f64 = 0.3;
+/// The thinnest the shim under a stringer gets.
+const SHIM_MIN: f64 = 0.06;
 
 /// The ties' wood (L1's hewn-plank palette, shared by every timber since the R10 fix pane,
 /// user 2026-12-17: "give it the same texture"): a per-piece brightness and warmth jitter.
@@ -195,37 +203,62 @@ pub fn stringers(m: &mut FlatMesh, offset: &WorldOffset, f0: &Frame, f1: &Frame,
     }
 }
 
-/// A crib of stacked blocking under one rail: `layers` courses of [`CRIB_TIMBER`] stock,
-/// alternating along and across the track, the top course under the tie undersides at the
-/// rail's lateral offset `x_rail` (in the banked frame `f`), the stack standing on the level
-/// bed frame (`right`, `up`), sinking into the bed by whatever the courses overshoot.
-#[allow(clippy::too_many_arguments)]
-pub fn crib(
+/// A crib of stacked blocking under a stringer (R10 fix, user 2026-12-17: timber on every
+/// grade over 4° and bank over 12°): under the stringer's underside at the rail's lateral
+/// offset `x_rail` in the banked frame `f` a shim cut to the stringer's tilt (its top the
+/// tilted plane, its underside level: the top course "cut to the tie plane"), then level
+/// courses of [`CRIB_TIMBER`] stock, alternating along and across the track, down to the
+/// ground at `ground` (metres along the level up from the rail plane) and [`CRIB_SINK`] past.
+pub fn crib_under(
     m: &mut FlatMesh,
     offset: &WorldOffset,
     f: &Frame,
     x_rail: f64,
-    bed_right: DVec3,
-    bed_up: DVec3,
-    layers: usize,
+    ground: f64,
     key: (u64, u64),
 ) {
+    let (right, up) = level_basis(f.tangent);
+    let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
+    let along = if along == DVec3::ZERO {
+        f.tangent
+    } else {
+        along
+    };
     let (seg, k) = key;
-    // The top course's upper face sits at the tie underside under the rail.
-    let top = f.pos + f.right * x_rail + f.up * TIE_UNDERSIDE;
+    // The stringer's underside under the rail.
+    let under = f.pos + f.right * x_rail + f.up * (TIE_UNDERSIDE - TIMBER);
+    let h = |p: DVec3| (p - f.pos).dot(up);
+    let tops = [
+        under - f.right * 0.13 - f.tangent * 0.45,
+        under + f.right * 0.13 - f.tangent * 0.45,
+        under + f.right * 0.13 + f.tangent * 0.45,
+        under - f.right * 0.13 + f.tangent * 0.45,
+    ];
+    let y_shim = tops.iter().map(|p| h(*p)).fold(f64::INFINITY, f64::min) - SHIM_MIN;
+    let bottoms = tops.map(|p| p - up * (h(p) - y_shim));
+    m.hexahedron(
+        bottoms.map(|p| offset.render(p)),
+        tops.map(|p| offset.render(p)),
+        timber_color(seg, k, 19),
+        false,
+        false,
+    );
+    // Level courses from the shim's underside down into the ground.
+    let foot = f.pos + right * (under - f.pos).dot(right);
+    let layers = (((y_shim - ground + CRIB_SINK) / CRIB_TIMBER).ceil() as usize).max(1);
     for layer in 0..layers {
-        let centre = top - bed_up * (CRIB_TIMBER * (layer as f64 + 0.5));
+        let centre = foot + up * (y_shim - CRIB_TIMBER * (layer as f64 + 0.5));
         let color = timber_color(seg, k, 20 + layer as u64);
         if layer % 2 == 0 {
             // Along the track: two timbers either side of the rail.
             for side in [-1.0f64, 1.0] {
-                let c = centre + bed_right * (side * 0.32);
+                let c = centre + right * (side * 0.32);
                 beam(
                     m,
                     offset,
-                    c - f.tangent * 0.6,
-                    c + f.tangent * 0.6,
-                    bed_up,
+                    c - along * 0.6,
+                    c + along * 0.6,
+                    up,
                     CRIB_TIMBER,
                     CRIB_TIMBER,
                     color,
@@ -233,13 +266,13 @@ pub fn crib(
             }
         } else {
             for side in [-1.0f64, 1.0] {
-                let c = centre + f.tangent * (side * 0.32);
+                let c = centre + along * (side * 0.32);
                 beam(
                     m,
                     offset,
-                    c - bed_right * 0.52,
-                    c + bed_right * 0.52,
-                    bed_up,
+                    c - right * 0.52,
+                    c + right * 0.52,
+                    up,
                     CRIB_TIMBER,
                     CRIB_TIMBER,
                     color,

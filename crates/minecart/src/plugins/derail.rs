@@ -265,12 +265,22 @@ fn spawn_ragdoll_on_derail(
     let rock = terrain_settings
         .enabled
         .then(|| rock_around(&terrain, &track.track, sim.cur.s));
+    // The floor-sitting rocks and props stand where the drawn ones do (the field's ground).
+    let field = terrain
+        .field
+        .as_deref()
+        .filter(|_| terrain_settings.enabled);
+    let space = *track.planner.space();
+    let floor = terrain_settings.density.floor;
+    let ground =
+        |seg: &Segment, s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, &space, floor);
     let colliders = spawn_environment(
         &mut commands,
         &track.track,
         sim.cur.s,
         &offset,
         rock.as_ref(),
+        &ground,
     );
     info!(
         "ragdoll: {} at s = {:.1} m, |v| = {:.1} m/s, |ω| = {:.1} rad/s, {colliders} static collider(s){}",
@@ -466,6 +476,7 @@ pub fn spawn_environment(
     s_crash: f64,
     offset: &WorldOffset,
     rock: Option<&RockColliders>,
+    ground: &dyn Fn(&Segment, f64, f64) -> f64,
 ) -> usize {
     let mut n = 0;
     let use_rock = rock.is_some_and(|r| !r.chunks.is_empty());
@@ -525,7 +536,7 @@ pub fn spawn_environment(
         }
         // Hazard dressing (R6): the rocks along a Trap, beside a gap and in the dead-end pile,
         // plus the wall that closes a dead end behind its pile.
-        let rocks = rock_shapes(seg, offset, use_tube);
+        let rocks = rock_shapes(seg, offset, use_tube, &|s, x| ground(seg, s, x));
         if !rocks.is_empty() {
             commands.spawn((
                 Name::new(format!("Crash collider: rocks {}", seg.info.index)),
@@ -544,9 +555,14 @@ pub fn spawn_environment(
 
 /// The rocks of a whole segment and, at a dead end with the tube standing in, the closing wall
 /// (the rock pocket closes it otherwise), as oriented boxes.
-fn rock_shapes(seg: &Segment, offset: &WorldOffset, wall: bool) -> Vec<(Vec3, Quat, Collider)> {
+fn rock_shapes(
+    seg: &Segment,
+    offset: &WorldOffset,
+    wall: bool,
+    ground: &dyn Fn(f64, f64) -> f64,
+) -> Vec<(Vec3, Quat, Collider)> {
     let mut shapes = Vec::new();
-    for rock in chunk_rocks(seg, seg.s_start(), seg.s_end()) {
+    for rock in chunk_rocks(seg, seg.s_start(), seg.s_end(), ground) {
         let (c, hx, hy, hz) = rock_world(seg, &rock);
         let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
             hx.normalize(),
@@ -564,7 +580,7 @@ fn rock_shapes(seg: &Segment, offset: &WorldOffset, wall: bool) -> Vec<(Vec3, Qu
             ),
         ));
     }
-    for prop in super::hazard_dress::chunk_props(seg, seg.s_start(), seg.s_end()) {
+    for prop in super::hazard_dress::chunk_props(seg, seg.s_start(), seg.s_end(), ground) {
         let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
             prop.hx.normalize(),
             prop.hy.normalize(),
@@ -819,7 +835,9 @@ mod tests {
                 1,
                 true,
             );
-            let n = spawn_environment(&mut commands, track, s, &offset, rock);
+            let n = spawn_environment(&mut commands, track, s, &offset, rock, &|_, _, _| {
+                crate::plugins::hazard_dress::DRESS_FLOOR
+            });
             assert!(n >= 2, "walls and rails of at least one segment");
         }
         app.world_mut().flush();

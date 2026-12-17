@@ -126,7 +126,8 @@ pub struct BallastLook {
     /// Height of the shoulders' foot below the rail plane, metres: past the lowest the lattice
     /// floor can sit (floor −0.6 ± 0.4 of cell quantisation), so the shoulders always enter rock.
     pub foot_below_rail: f64,
-    /// Shoulder slope as horizontal run per metre of drop (1.5 = the 1:1.5 of real ballast).
+    /// Shoulder slope as horizontal run per metre of drop (user, 2026-12-17: 2.5, "wider
+    /// only", the shoulders blending into the dirt about 2.6 m out; real ballast is 1.5).
     pub shoulder_slope: f64,
     /// Per-face brightness jitter (crushed stone).
     pub jitter: f32,
@@ -134,10 +135,6 @@ pub struct BallastLook {
     pub vertex_jitter: f64,
     /// Loose stones per metre of track (both shoulders together).
     pub stones_per_m: f64,
-    /// Up to this bank the bed tilts with the rails; from `bank_level_deg` on it is level
-    /// under the low rail and the high rail rides on timber cribs (user, 2026-12-16).
-    pub bank_full_deg: f64,
-    pub bank_level_deg: f64,
     /// How far the top sinks over the taper into a pit lip, metres (past the floor).
     pub taper_drop: f64,
 }
@@ -150,12 +147,10 @@ impl Default for BallastLook {
             top_half_width: 0.85,
             top_below_rail: 0.24,
             foot_below_rail: 1.05,
-            shoulder_slope: 1.5,
+            shoulder_slope: 2.5,
             jitter: 0.12,
             vertex_jitter: 0.03,
             stones_per_m: 2.0,
-            bank_full_deg: 12.0,
-            bank_level_deg: 20.0,
             taper_drop: 0.5,
         }
     }

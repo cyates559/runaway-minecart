@@ -611,7 +611,7 @@ impl Siblings<'_> {
     }
 
     /// The smallest centreline separation to any sibling at `s`.
-    fn min_separation(&self, seg: &Segment, s: f64) -> f64 {
+    pub fn min_separation(&self, seg: &Segment, s: f64) -> f64 {
         self.segs
             .iter()
             .map(|sib| separation(sib, seg, s))
@@ -1455,10 +1455,8 @@ fn build_ties(
         let yaw = TIE_YAW_JITTER * rnd(2) + extra_yaw;
         let right = f.right * yaw.cos() + f.tangent * yaw.sin();
         let along = -f.right * yaw.sin() + f.tangent * yaw.cos();
-        let j = jitter(seg.id.0, kk, 7);
-        let base = 0.38 + 0.09 * j;
-        let warm = (0.72 + 0.06 * rnd(8)) as f32;
-        let color = Color::srgb(base, base * warm, base * 0.5);
+        // The wood palette every timber shares since the R10 fix pane (`timber::timber_color`).
+        let color = super::timber::timber_color(seg.id.0, kk, 7);
         // Each end of the tie has its own overhang; a broken tie keeps one half (a splintered
         // stub just past the centre line).
         let mut half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3) + reach_left;

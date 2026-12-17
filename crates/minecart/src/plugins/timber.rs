@@ -2,7 +2,9 @@
 //! timber structure is built from, as flat-shaded boxes in world space. Trestle bents carry
 //! the track where the ground drops away (a cavern, a pit lip), cribs carry the high rail of a
 //! steep bank over a level ballast bed, and tunnel frames line timbered stretches. Everything
-//! here is geometry only: nothing collides, nothing is simulated.
+//! here is geometry only: nothing collides, nothing is simulated. Every piece is drawn as the
+//! ties are (R10 fix, user 2026-12-17: "render the wood frame pieces the same way as we are
+//! the railroad ties"): the ties' palette and per-piece jitter, rough-hewn faces.
 
 use bevy::prelude::*;
 use glam::DVec3;
@@ -27,15 +29,34 @@ pub const CAP_HALF: f64 = TIE_HALF_WIDTH + TIMBER * 0.6;
 pub const POST_X: f64 = TIE_HALF_WIDTH + 0.05;
 pub const POST_BATTER: f64 = 0.08;
 
-/// Dark sawn timber with a per-piece brightness jitter (the ties' palette, a shade darker).
+/// The ties' wood (L1's hewn-plank palette, shared by every timber since the R10 fix pane,
+/// user 2026-12-17: "give it the same texture"): a per-piece brightness and warmth jitter.
 pub fn timber_color(a: u64, b: u64, c: u64) -> Color {
-    let base = 0.30 + 0.06 * jitter(a, b, c);
-    let warm = 0.70 + 0.05 * jitter(a, b, c + 1);
-    Color::srgb(base, base * warm, base * 0.46)
+    let base = 0.38 + 0.09 * jitter(a, b, c);
+    let warm = 0.72 + 0.06 * jitter(a, b, c + 1);
+    Color::srgb(base, base * warm, base * 0.5)
+}
+
+/// Facet brightness jitter on a hewn timber's faces (the ties' 0.04).
+const TIMBER_FACET_JITTER: f32 = 0.04;
+/// Relief of the hewn faces as a fraction of the stock's smaller side (2 cm on a 0.3 m timber).
+const TIMBER_RELIEF: f64 = 0.07;
+
+/// A deterministic seed for a beam's hewn faces from its two end points (world coordinates
+/// at 2 cm, so a rebuilt chunk draws the same timber).
+fn beam_seed(a: DVec3, b: DVec3) -> (u64, u64) {
+    let q = |v: f64| (v * 50.0).round() as i64 as u64;
+    let h = |p: DVec3| {
+        q(p.x).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ q(p.y).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+            ^ q(p.z).wrapping_mul(0x1656_67B1_9E37_79F9)
+    };
+    (h(a), h(b))
 }
 
 /// A square-sawn beam from `a` to `b`, `w` wide (along `side`) and `h` tall (along the
-/// beam's own up, derived from `up`). Nothing is drawn for a beam shorter than a centimetre.
+/// beam's own up, derived from `up`), with hewn faces. Nothing is drawn for a beam shorter
+/// than a centimetre.
 #[allow(clippy::too_many_arguments)]
 pub fn beam(
     m: &mut FlatMesh,
@@ -59,12 +80,15 @@ pub fn beam(
     }
     let side = side.normalize();
     let up2 = side.cross(axis).normalize();
-    m.obb(
+    m.hewn_beam(
         offset.render((a + b) * 0.5),
         side.as_vec3() * (w * 0.5) as f32,
         up2.as_vec3() * (h * 0.5) as f32,
         axis.as_vec3() * (len * 0.5) as f32,
         color,
+        (w.min(h) * TIMBER_RELIEF) as f32,
+        TIMBER_FACET_JITTER,
+        beam_seed(a, b),
     );
 }
 

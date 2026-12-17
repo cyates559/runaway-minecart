@@ -112,6 +112,73 @@ impl FlatMesh {
         self.hexahedron(b, t, color, false, false);
     }
 
+    /// A square-sawn timber with rough-hewn faces (R10 fix, user 2026-12-17: "render the wood
+    /// frame pieces the same way as we are the railroad ties"): the box `centre ± hx ± hy ± hz`
+    /// (`hz` along the timber), its four long edges broken into rows about [`HEWN_ROW`] long
+    /// whose vertices sink into the wood by up to `relief` along the edge's inward diagonal;
+    /// each face is a strip of facets between two edges with the ties' per-facet brightness
+    /// jitter, the ends flat. Deterministic from `seed`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hewn_beam(
+        &mut self,
+        centre: Vec3,
+        hx: Vec3,
+        hy: Vec3,
+        hz: Vec3,
+        color: Color,
+        relief: f32,
+        color_jitter: f32,
+        seed: (u64, u64),
+    ) {
+        let len = hz.length() * 2.0;
+        let rows = ((len / HEWN_ROW).ceil() as usize).clamp(1, 12);
+        // The four edges in loop order around the axis.
+        let corners = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let mut pts = Vec::with_capacity(4 * (rows + 1));
+        for (e, (sx, sy)) in corners.iter().enumerate() {
+            let inward = -(hx * *sx + hy * *sy).normalize_or_zero();
+            for j in 0..=rows {
+                let t = j as f32 / rows as f32;
+                let row = seed.1.wrapping_mul(97).wrapping_add(e as u64);
+                let sink = relief * 0.5 * (1.0 + jitter(seed.0, row, 300 + j as u64));
+                pts.push(centre + hx * *sx + hy * *sy + hz * (2.0 * t - 1.0) + inward * sink);
+            }
+        }
+        let p = |e: usize, j: usize| pts[(e % 4) * (rows + 1) + j];
+        let base = color.to_srgba();
+        for e in 0..4 {
+            let (sx0, sy0) = corners[e];
+            let (sx1, sy1) = corners[(e + 1) % 4];
+            let out = hx * ((sx0 + sx1) * 0.5) + hy * ((sy0 + sy1) * 0.5);
+            for j in 0..rows {
+                let row = seed.1.wrapping_mul(97).wrapping_add(50 + e as u64);
+                let f = 1.0 + color_jitter * jitter(seed.0, row, 400 + j as u64);
+                let c = Color::srgb(
+                    (base.red * f).clamp(0.0, 1.0),
+                    (base.green * f).clamp(0.0, 1.0),
+                    (base.blue * f).clamp(0.0, 1.0),
+                );
+                self.quad(
+                    p(e, j),
+                    p(e + 1, j),
+                    p(e + 1, j + 1),
+                    p(e, j + 1),
+                    c,
+                    centre + out * 1e3,
+                );
+            }
+        }
+        self.quad(p(0, 0), p(1, 0), p(2, 0), p(3, 0), color, centre - hz * 1e3);
+        self.quad(
+            p(0, rows),
+            p(1, rows),
+            p(2, rows),
+            p(3, rows),
+            color,
+            centre + hz * 1e3,
+        );
+    }
+
     /// A slab with a rough-hewn outer surface. `a0 → b0` is the inner face's bottom edge and
     /// `a1 → b1` its top edge; `normal` points out of the slab and `thick` is the nominal
     /// thickness. The outer face is `cols × rows` facets whose shared vertices sink into the
@@ -297,6 +364,9 @@ impl FlatMesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
     }
 }
+
+/// Length of a hewn timber's facet rows along the timber, metres.
+pub const HEWN_ROW: f32 = 0.8;
 
 /// Deterministic per-face jitter in `[-1, 1]` from a few integers (splitmix64 finaliser).
 pub fn jitter(a: u64, b: u64, c: u64) -> f32 {

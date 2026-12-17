@@ -102,6 +102,11 @@ pub struct SpaceParams {
     /// Timbered stretches: length range and the fraction of tunnel that is timbered.
     pub timber_len: (f64, f64),
     pub timber_fraction: f64,
+    /// A timbered stretch is carved to this radius (user, 2026-12-17: "make the mine bigger
+    /// for ... supported sections ... this way the supported sections go above the camera"),
+    /// swelling from the tunnel radius over `timber_ramp` metres before and after it.
+    pub timber_radius: f64,
+    pub timber_ramp: f64,
     /// No switch node from this far before an open span to its end: the longest stub
     /// (`stub_len` 120 m) plus the mouth must still end in rock.
     pub switch_lead: f64,
@@ -126,6 +131,8 @@ impl Default for SpaceParams {
             mouth: 15.0,
             timber_len: (150.0, 400.0),
             timber_fraction: 0.33,
+            timber_radius: 3.75,
+            timber_ramp: 10.0,
             switch_lead: 140.0,
         }
     }
@@ -160,6 +167,8 @@ impl SpaceParams {
             self.sky_wall_height,
             self.mouth,
             self.timber_fraction,
+            self.timber_radius,
+            self.timber_ramp,
             self.switch_lead,
         ] {
             mix(v);
@@ -357,13 +366,10 @@ impl SpaceLayout {
         }
     }
 
-    /// The timbered stretch containing `s`, if the tunnel is timbered there (an open span
-    /// is never timbered; its mouths are).
-    pub fn timbered_at(&self, s: f64) -> Option<Stretch> {
+    /// The stretch of the timber draw containing `s` (open spans ignored) and whether it is
+    /// timbered.
+    fn stretch_at(&self, s: f64) -> Option<(Stretch, bool)> {
         if !self.params.enabled || s < 0.0 {
-            return None;
-        }
-        if self.open_at(s).is_some() {
             return None;
         }
         let p = &self.params;
@@ -373,16 +379,54 @@ impl SpaceLayout {
             let len = self.draw(PURPOSE_TIMBER, k, 0, p.timber_len);
             if s < start + len {
                 let timbered = self.unit(PURPOSE_TIMBER, k, 1) < p.timber_fraction;
-                return timbered.then_some(Stretch {
-                    s0: start,
-                    s1: start + len,
-                    index: k,
-                });
+                return Some((
+                    Stretch {
+                        s0: start,
+                        s1: start + len,
+                        index: k,
+                    },
+                    timbered,
+                ));
             }
             start += len;
             k += 1;
         }
         None
+    }
+
+    /// The timbered stretch containing `s`, if the tunnel is timbered there (an open span
+    /// is never timbered; its mouths are).
+    pub fn timbered_at(&self, s: f64) -> Option<Stretch> {
+        if self.open_at(s).is_some() {
+            return None;
+        }
+        self.stretch_at(s)
+            .and_then(|(st, timbered)| timbered.then_some(st))
+    }
+
+    /// How far the carve is swollen toward `timber_radius` at `s`, in `[0, 1]` (R10 fix,
+    /// user 2026-12-17): 1 through a timbered stretch, easing in over `timber_ramp` metres
+    /// before it and out after it, and fading with the open-span blend at a mouth, where the
+    /// hall's own section takes over.
+    pub fn timber_blend(&self, s: f64) -> f64 {
+        if !self.params.enabled {
+            return 0.0;
+        }
+        let ramp = self.params.timber_ramp.max(1e-3);
+        let mut b: f64 = 0.0;
+        for probe in [s - ramp, s, s + ramp] {
+            if let Some((st, true)) = self.stretch_at(probe) {
+                let d = if s < st.s0 {
+                    st.s0 - s
+                } else if s >= st.s1 {
+                    s - st.s1
+                } else {
+                    0.0
+                };
+                b = b.max(smoothstep(1.0 - (d / ramp).clamp(0.0, 1.0)));
+            }
+        }
+        b * (1.0 - self.section_at(s).t)
     }
 }
 
@@ -516,6 +560,46 @@ mod tests {
         );
         assert!(layout.open_spans(0.0, 1.0e5).is_empty());
         assert!(layout.timbered_at(1234.0).is_none());
+    }
+
+    /// R10 fix (user, 2026-12-17): the carve swells to the timber radius through a timbered
+    /// stretch and eases back over the ramp outside it.
+    #[test]
+    fn the_timber_swell_eases_in_before_a_stretch() {
+        let layout = SpaceLayout::new(7, SpaceParams::default());
+        let ramp = layout.params.timber_ramp;
+        // A timbered stretch that starts in plain tunnel with no open span near its start.
+        let mut s = 100.0;
+        let st = loop {
+            assert!(s < 50_000.0, "no clean stretch start");
+            if let Some(st) = layout.timbered_at(s) {
+                if layout.timbered_at(st.s0 - 1.0).is_none()
+                    && layout
+                        .open_spans(st.s0 - ramp - 2.0, st.s0 + ramp + 2.0)
+                        .is_empty()
+                {
+                    break st;
+                }
+                s = st.s1 + 1.0;
+            } else {
+                s += 10.0;
+            }
+        };
+        assert!((layout.timber_blend(st.s0 + 1.0) - 1.0).abs() < 1e-9);
+        assert!((layout.timber_blend(st.s0 + ramp * 0.5) - 1.0).abs() < 1e-9);
+        assert_eq!(layout.timber_blend(st.s0 - ramp - 1.0), 0.0);
+        let half = layout.timber_blend(st.s0 - ramp * 0.5);
+        assert!(half > 0.2 && half < 0.8, "half-ramp blend {half}");
+        let quarter = layout.timber_blend(st.s0 - ramp * 0.75);
+        assert!(quarter < half);
+        let off = SpaceLayout::new(
+            7,
+            SpaceParams {
+                enabled: false,
+                ..SpaceParams::default()
+            },
+        );
+        assert_eq!(off.timber_blend(st.s0 + 1.0), 0.0);
         assert!(layout.allows_switch(1234.0));
         assert_eq!(layout.section_at(1234.0), Section::TUNNEL);
     }

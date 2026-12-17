@@ -462,7 +462,11 @@ impl TrackCarve {
             let lift = lift_at(s);
             let sec = space.section_at(s);
             let t = sec.t;
-            let r0 = radius_at(s);
+            // R10 fix (user, 2026-12-17): a timbered stretch is carved bigger, so the sets'
+            // caps clear the chase camera; the swell eases in and out over `timber_ramp`.
+            let swell = (space.params.timber_radius - params.tunnel_radius).max(0.0)
+                * space.timber_blend(s);
+            let r0 = radius_at(s) + swell;
             let mut pill = CarveSample {
                 pos,
                 tangent,
@@ -488,8 +492,8 @@ impl TrackCarve {
                 big: 0.0,
                 // A flight lifts the circle's centre by half the lift and grows its radius
                 // by half: `lift` further up, half a lift further out.
-                ext: DVec3::new(lift * 0.5, lift, 0.0),
-                ext_r: lift,
+                ext: DVec3::new(lift * 0.5 + swell, lift + swell, 0.0),
+                ext_r: lift + swell,
             };
             match sec.kind {
                 SpaceKind::Cavern if t > 0.0 => {
@@ -684,7 +688,9 @@ impl TrackCarve {
         let f = &seg.samples[seg.samples.len() - 1].frame;
         let (right, up) = level_basis(f.tangent);
         let pr = &self.params;
-        let section = pr.tunnel_radius + pr.radius_wobble + pr.wall_noise;
+        let swell = (self.space.params.timber_radius - pr.tunnel_radius).max(0.0)
+            * self.space.timber_blend(seg.s_end());
+        let section = pr.tunnel_radius + swell + pr.radius_wobble + pr.wall_noise;
         let plug = Plug {
             pos: f.pos + f.tangent * (PLUG_GAP + PLUG_THICKNESS * 0.5),
             tangent: f.tangent,
@@ -1655,6 +1661,71 @@ mod space_carve_tests {
                     "solid block holding air at x = {x}"
                 );
             }
+        }
+    }
+
+    /// R10 fix (user, 2026-12-17): a timbered stretch is carved to `timber_radius`, so the
+    /// sets' cap (its top at 3.6 m over the rails, 1.9 m out) stands in air, where the plain
+    /// tunnel's crown over the posts (3.44 m) would have cut it.
+    #[test]
+    fn a_timbered_stretch_is_carved_bigger() {
+        let seed = 7;
+        let params = DensityParams::default();
+        let sky = SpaceParams::default();
+        let layout = SpaceLayout::new(seed, sky);
+        let mut s = 300.0;
+        let st = loop {
+            assert!(s < 6000.0, "no timbered stretch");
+            match layout.timbered_at(s) {
+                Some(st) if st.s1 - st.s0 > 100.0 && layout.open_spans(st.s0, st.s1).is_empty() => {
+                    break st
+                }
+                Some(st) => s = st.s1 + 1.0,
+                None => s += 10.0,
+            }
+        };
+        let track = plan(seed, st.s1 + 100.0);
+        let field = DensityField::new_with_space(&track, seed, params, sky);
+        let swell = sky.timber_radius - params.tunnel_radius;
+        assert!(swell > 0.4);
+        let mut probed = 0;
+        let mut s = st.s0 + 20.0;
+        while s < st.s1 - 20.0 {
+            if let Some(f) = track.eval(s) {
+                let (right, up) = level_basis(f.tangent);
+                for side in [-1.0, 1.0] {
+                    let p = f.pos + up * 3.6 + right * (1.9 * side);
+                    assert!(
+                        field.density_smooth(p) < 0.0,
+                        "seed {seed}: rock at the cap, s = {s:.0}, side {side}"
+                    );
+                }
+                // The crown is the swollen one: air at the plain crown plus most of the swell.
+                let crown = f.pos + up * (params.axis_height + params.tunnel_radius + swell * 0.6);
+                assert!(
+                    field.density_smooth(crown) < 0.0,
+                    "s = {s:.0}: no swell at the crown"
+                );
+                probed += 1;
+            }
+            s += 25.0;
+        }
+        assert!(probed >= 3, "{probed} probes");
+        // Well outside the stretch and its ramp the crown is the plain one.
+        let s_out = st.s0 - sky.timber_ramp - 30.0;
+        if layout.timber_blend(s_out) == 0.0 && layout.open_at(s_out).is_none() {
+            let f = track.eval(s_out).unwrap();
+            let (_, up) = level_basis(f.tangent);
+            let over = f.pos
+                + up * (params.axis_height
+                    + params.tunnel_radius
+                    + swell
+                    + params.wall_noise
+                    + 0.3);
+            assert!(
+                field.density_smooth(over) > 0.0,
+                "the plain tunnel is swollen at {s_out:.0}"
+            );
         }
     }
 

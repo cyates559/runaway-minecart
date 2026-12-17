@@ -49,8 +49,8 @@ pub fn tuning_toml(
     let t = &terrain.density;
     let sp = &plan.space;
     let space_toml = format!(
-        "\n[space]\nenabled = {}\nfirst_cavern_s = {}\ncavern_gap = [{}, {}]\ncavern_len = [{}, {}]\ncavern_half_width = [{}, {}]\ncavern_depth = [{}, {}]\ncavern_height = [{}, {}]\nfirst_sky_s = {}\nsky_gap = [{}, {}]\nsky_len = [{}, {}]\nsky_half_width = {}\nsky_flare = {}\nsky_wall_height = {}\nmouth = {}\ntimber_len = [{}, {}]\ntimber_fraction = {}\nswitch_lead = {}\n",
-        sp.enabled, sp.first_cavern_s, sp.cavern_gap.0, sp.cavern_gap.1, sp.cavern_len.0, sp.cavern_len.1, sp.cavern_half_width.0, sp.cavern_half_width.1, sp.cavern_depth.0, sp.cavern_depth.1, sp.cavern_height.0, sp.cavern_height.1, sp.first_sky_s, sp.sky_gap.0, sp.sky_gap.1, sp.sky_len.0, sp.sky_len.1, sp.sky_half_width, sp.sky_flare, sp.sky_wall_height, sp.mouth, sp.timber_len.0, sp.timber_len.1, sp.timber_fraction, sp.switch_lead,
+        "\n[space]\nenabled = {}\nfirst_cavern_s = {}\ncavern_gap = [{}, {}]\ncavern_len = [{}, {}]\ncavern_half_width = [{}, {}]\ncavern_depth = [{}, {}]\ncavern_height = [{}, {}]\nfirst_sky_s = {}\nsky_gap = [{}, {}]\nsky_len = [{}, {}]\nsky_half_width = {}\nsky_flare = {}\nsky_wall_height = {}\nmouth = {}\ntimber_len = [{}, {}]\ntimber_fraction = {}\ntimber_radius = {}\ntimber_ramp = {}\nswitch_lead = {}\n",
+        sp.enabled, sp.first_cavern_s, sp.cavern_gap.0, sp.cavern_gap.1, sp.cavern_len.0, sp.cavern_len.1, sp.cavern_half_width.0, sp.cavern_half_width.1, sp.cavern_depth.0, sp.cavern_depth.1, sp.cavern_height.0, sp.cavern_height.1, sp.first_sky_s, sp.sky_gap.0, sp.sky_gap.1, sp.sky_len.0, sp.sky_len.1, sp.sky_half_width, sp.sky_flare, sp.sky_wall_height, sp.mouth, sp.timber_len.0, sp.timber_len.1, sp.timber_fraction, sp.timber_radius, sp.timber_ramp, sp.switch_lead,
     );
     let terrain_toml = format!(
         "\n[terrain]\nenabled = {}\nplan_ahead = {}\nbranch_lead = {}\nfree_behind = {}\ncull_beyond = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\ncavern_noise = {}\ncavern_noise_scale = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder_slope = {}\njitter = {}\nvertex_jitter = {}\nstones_per_m = {}\nbank_full_deg = {}\nbank_level_deg = {}\ntaper_drop = {}\n",
@@ -445,6 +445,8 @@ fn draw_panel(
                 slider(ui, "timber_len min  m", &mut sp.timber_len.0, 50.0..=800.0);
                 slider(ui, "timber_len max  m", &mut sp.timber_len.1, 50.0..=800.0);
                 slider(ui, "timber_fraction  of the tunnel", &mut sp.timber_fraction, 0.0..=1.0);
+                slider(ui, "timber_radius  m carved in a timbered stretch", &mut sp.timber_radius, 3.0..=5.0);
+                slider(ui, "timber_ramp  m of swell before and after a stretch", &mut sp.timber_ramp, 2.0..=40.0);
                 slider(ui, "switch_lead  m before an open span with no switch node", &mut sp.switch_lead, 60.0..=300.0);
             });
             ui.collapsing("Graphics (live)", |ui| {

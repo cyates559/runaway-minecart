@@ -1,26 +1,44 @@
 //! Tunnel timber frames (R10, user 2026-12-16: "timbered stretches, about a third of the
-//! tunnel"): in a timbered stretch of the layout a square-sawn set stands every
-//! [`FRAME_SPACING`] metres: two posts a little outside the tie ends and a cap across under
-//! the crown, with the wall lamps hung on the posts (`track::build_lamps`). Geometry only.
+//! tunnel"; reworked after the 2026-12-17 play-test): in a timbered stretch of the layout a
+//! square-sawn set stands every [`FRAME_SPACING`] metres: two posts a little outside the tie
+//! ends and a cap across under the crown, a girt along the track from each post to the next
+//! set's post, and a knee brace under each end of the cap. The stretch is carved bigger
+//! (`SpaceParams::timber_radius`) so the cap stands clear over the chase camera. The wall
+//! lamps hang on the posts (`track::build_lamps`). Geometry only.
 
 use bevy::prelude::*;
 use minecart_gen::density::gap_pit_depth;
 use minecart_gen::space::SpaceLayout;
-use minecart_gen::track::Segment;
+use minecart_gen::track::{Frame, NodeKind, Segment};
 
 use super::meshes::FlatMesh;
 use super::timber::{beam, timber_color, FOOT_SINK, TIMBER};
-use super::track::{empty_mesh, level_basis, separation, Siblings, RAIL_SPLIT_SEP};
+use super::track::{empty_mesh, level_basis, Siblings};
 use super::world::WorldOffset;
 
 /// A set every this many metres along a timbered stretch (SPEC §6).
 pub const FRAME_SPACING: f64 = 4.0;
-/// Lateral stance of the posts' centres: inside the carved wall (3.15 m at the lamp height,
-/// less the roughness) with room for a lamp housing on the inner face.
+/// Lateral stance of the posts' centres: inside the carved wall with room for a lamp housing
+/// on the inner face.
 pub const FRAME_POST_X: f64 = 1.9;
-/// Height of the cap's centre over the rail plane: under the carved crown at the posts'
-/// stance (3.4 m, less the roughness).
-pub const FRAME_CAP_Y: f64 = 2.75;
+/// Height of the cap's centre over the rail plane (user, 2026-12-17): 0.65 m over the chase
+/// eye at 2.8 m, under the swollen crown (4.0 m over the posts at radius 3.75 m, less the
+/// roughness).
+pub const FRAME_CAP_Y: f64 = 3.45;
+/// Girt stock, square: the along-track timber from post to post at the top of the posts, just
+/// under the cap (user, 2026-12-17: "joists parallel with the track that meet the posts
+/// adjacent to where the perpendicular joists touch the posts").
+pub const GIRT: f64 = 0.2;
+/// A knee brace's legs (user: "a 45deg supporting wood bracket"; cap-to-post only for now,
+/// OPEN_QUESTIONS) and its stock: depth in the set's plane, width along the track.
+pub const BRACE_LEG: f64 = 0.6;
+const BRACE_DEPTH: f64 = 0.2;
+const BRACE_WIDTH: f64 = 0.15;
+/// How far a brace's ends run into the post and the cap, so no gap shows.
+const BRACE_BURY: f64 = 0.1;
+/// No set while a sibling branch's centreline is this close (user's notes 2 and 4,
+/// 2026-12-17: sets standing in the middle of the other branch just past a fork).
+pub const FRAME_SIBLING_SEP: f64 = 5.0;
 
 /// The arc length of the set nearest `s`, if the tunnel is timbered there.
 pub fn frame_s_near(s: f64, space: &SpaceLayout) -> Option<f64> {
@@ -28,16 +46,38 @@ pub fn frame_s_near(s: f64, space: &SpaceLayout) -> Option<f64> {
     space.timbered_at(snapped).map(|_| snapped)
 }
 
-/// Whether a set stands at `s` on this segment: a timbered stretch, the segment's own
-/// tunnel (not a fork's merged span), not over a pit.
+/// Whether a set stands at `s` on this segment: a timbered stretch, not over a pit, and no
+/// sibling branch within [`FRAME_SIBLING_SEP`] (the sets of both branches stay away from the
+/// frog until the tunnels have parted).
 pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &SpaceLayout) -> bool {
     if !seg.contains(s) || space.timbered_at(s).is_none() || gap_pit_depth(seg, s) > 0.0 {
         return false;
     }
-    let default_sib = sibling
-        .filter(|sib| !sib.is_default)
-        .and_then(|sib| sib.default_sibling());
-    !default_sib.is_some_and(|def| separation(def, seg, s) < RAIL_SPLIT_SEP)
+    !sibling.is_some_and(|sib| sib.min_separation(seg, s) < FRAME_SIBLING_SEP)
+}
+
+/// The frame of the next set after the one at `s`, if a set stands there: on this segment by
+/// `frame_at`; past its end, where the track simply continues (no switch, no dead end) and is
+/// still timbered, the end frame carried on along the tangent.
+fn next_frame(
+    seg: &Segment,
+    s: f64,
+    sibling: Option<&Siblings>,
+    space: &SpaceLayout,
+) -> Option<Frame> {
+    let next = s + FRAME_SPACING;
+    if seg.contains(next) {
+        return frame_at(seg, next, sibling, space).then(|| seg.eval(next));
+    }
+    if seg.end_node.kind != NodeKind::Continue
+        || space.timbered_at(next).is_none()
+        || gap_pit_depth(seg, seg.s_end()) > 0.0
+    {
+        return None;
+    }
+    let mut f = seg.eval(seg.s_end());
+    f.pos += f.tangent * (next - seg.s_end());
+    Some(f)
 }
 
 /// The sets of one chunk, `s_lo` inclusive to `s_hi` exclusive.
@@ -62,10 +102,11 @@ pub fn build_frames(
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
         let cap_y = FRAME_CAP_Y;
+        let cap_bottom = cap_y - TIMBER * 0.5;
         let foot_y = floor - FOOT_SINK * 0.5;
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
             let x = side * FRAME_POST_X;
-            let top = f.pos + right * x + up * (cap_y - TIMBER * 0.5);
+            let top = f.pos + right * x + up * cap_bottom;
             let foot = f.pos + right * x + up * foot_y;
             beam(
                 &mut m,
@@ -76,6 +117,22 @@ pub fn build_frames(
                 TIMBER,
                 TIMBER,
                 timber_color(seg.id.0, kk, 40 + i as u64),
+            );
+            // Knee brace in the set's plane: from the post's inner face up to the cap's
+            // underside at 45°, buried a little in both.
+            let x_face = side * (FRAME_POST_X - TIMBER * 0.5);
+            let p = f.pos + right * x_face + up * (cap_bottom - BRACE_LEG);
+            let q = f.pos + right * (x_face - side * BRACE_LEG) + up * cap_bottom;
+            let d = (q - p).normalize();
+            beam(
+                &mut m,
+                offset,
+                p - d * BRACE_BURY,
+                q + d * BRACE_BURY,
+                f.tangent,
+                BRACE_DEPTH,
+                BRACE_WIDTH,
+                timber_color(seg.id.0, kk, 46 + i as u64),
             );
         }
         let a = f.pos - right * (FRAME_POST_X + TIMBER * 0.5) + up * cap_y;
@@ -90,18 +147,28 @@ pub fn build_frames(
             TIMBER,
             timber_color(seg.id.0, kk, 42),
         );
-        // A wedge of blocking between the cap and the crown, so the set reads as bearing.
-        let block = f.pos + up * (cap_y + TIMBER * 0.5 + 0.12);
-        beam(
-            &mut m,
-            offset,
-            block - right * 0.3,
-            block + right * 0.3,
-            up,
-            0.25,
-            0.24,
-            timber_color(seg.id.0, kk, 43),
-        );
+        // Girts: from this set's posts to the next set's, at the top of the posts under the
+        // cap, butted against the post faces. None where the next set is skipped (a pit, a
+        // fork, the end of the stretch).
+        if let Some(fnx) = next_frame(seg, s, sibling, space) {
+            let (right2, up2) = level_basis(fnx.tangent);
+            let y = cap_bottom - GIRT * 0.5;
+            for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                let x = side * FRAME_POST_X;
+                let a = f.pos + right * x + up * y + f.tangent * (TIMBER * 0.5);
+                let b = fnx.pos + right2 * x + up2 * y - fnx.tangent * (TIMBER * 0.5);
+                beam(
+                    &mut m,
+                    offset,
+                    a,
+                    b,
+                    up,
+                    GIRT,
+                    GIRT,
+                    timber_color(seg.id.0, kk, 44 + i as u64),
+                );
+            }
+        }
     }
     if m.is_empty() {
         return empty_mesh(seg, offset);
@@ -151,7 +218,10 @@ mod tests {
         assert!(frame_at(seg, near, None, &space));
         let offset = WorldOffset(DVec3::ZERO);
         let m = build_frames(seg, near - 0.5, near + 0.5, None, &space, -0.6, &offset);
-        assert_eq!(m.count_vertices() / 3, 4 * 12);
+        // Two posts, a cap, two knee braces, and the two girts to the next set: seven hewn
+        // timbers of at least 12 triangles each.
+        let tris = m.count_vertices() / 3;
+        assert!(tris >= 7 * 12, "{tris} triangles for one set");
         let none = SpaceLayout::new(
             1,
             SpaceParams {
@@ -162,5 +232,47 @@ mod tests {
         assert!(frame_s_near(near, &none).is_none());
         let m = build_frames(seg, near - 0.5, near + 0.5, None, &none, -0.6, &offset);
         assert!(m.count_vertices() <= 3);
+    }
+
+    /// R10 fix (user's notes, 2026-12-17): no set on either branch while the sibling's
+    /// centreline is within 5 m, so none stands in the other branch's tunnel past a fork.
+    #[test]
+    fn no_set_while_a_sibling_is_close() {
+        let mut track = Track::new();
+        let mut planner = Planner::new(7, PlanParams::default());
+        planner.plan_to(&mut track, 200.0);
+        planner.extend_to(&mut track, 4000.0);
+        let space = *planner.space();
+        let mut checked = 0;
+        let segs: Vec<&Segment> = track.segments().collect();
+        for seg in &segs {
+            let Some(branch) = seg.branch else { continue };
+            let sibs: Vec<&Segment> = segs
+                .iter()
+                .copied()
+                .filter(|o| o.id != seg.id && o.parent == seg.parent && o.branch.is_some())
+                .collect();
+            if sibs.is_empty() {
+                continue;
+            }
+            let siblings = Siblings {
+                segs: sibs,
+                side: 0.0,
+                is_default: branch.default,
+            };
+            let mut s = (seg.s_start() / FRAME_SPACING).ceil() * FRAME_SPACING;
+            while s < seg.s_end() {
+                let sep = siblings.min_separation(seg, s);
+                let at = frame_at(seg, s, Some(&siblings), &space);
+                if sep < FRAME_SIBLING_SEP {
+                    assert!(!at, "a set at {s:.0} with a sibling {sep:.1} m away");
+                    checked += 1;
+                } else if space.timbered_at(s).is_some() && gap_pit_depth(seg, s) == 0.0 {
+                    assert!(at, "no set at {s:.0} with the sibling {sep:.1} m away");
+                }
+                s += FRAME_SPACING;
+            }
+        }
+        assert!(checked > 10, "{checked} close positions checked");
     }
 }

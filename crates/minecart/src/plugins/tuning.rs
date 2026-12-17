@@ -53,9 +53,9 @@ pub fn tuning_toml(
         sp.enabled, sp.first_cavern_s, sp.cavern_gap.0, sp.cavern_gap.1, sp.cavern_len.0, sp.cavern_len.1, sp.cavern_half_width.0, sp.cavern_half_width.1, sp.cavern_depth.0, sp.cavern_depth.1, sp.cavern_height.0, sp.cavern_height.1, sp.first_sky_s, sp.sky_gap.0, sp.sky_gap.1, sp.sky_len.0, sp.sky_len.1, sp.sky_half_width, sp.sky_flare, sp.sky_wall_height, sp.mouth, sp.timber_len.0, sp.timber_len.1, sp.timber_fraction, sp.switch_lead,
     );
     let terrain_toml = format!(
-        "\n[terrain]\nenabled = {}\nplan_ahead = {}\nbranch_lead = {}\nfree_behind = {}\ncull_beyond = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder_slope = {}\njitter = {}\nvertex_jitter = {}\nstones_per_m = {}\nbank_full_deg = {}\nbank_level_deg = {}\ntaper_drop = {}\n",
+        "\n[terrain]\nenabled = {}\nplan_ahead = {}\nbranch_lead = {}\nfree_behind = {}\ncull_beyond = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\ncavern_noise = {}\ncavern_noise_scale = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder_slope = {}\njitter = {}\nvertex_jitter = {}\nstones_per_m = {}\nbank_full_deg = {}\nbank_level_deg = {}\ntaper_drop = {}\n",
         terrain.enabled, terrain.plan_ahead, terrain.branch_lead, terrain.free_behind, terrain.cull_beyond, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
-        t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast, t.grid_yaw_deg, t.grid_pitch_deg, t.grid_yaw_seeded_deg, t.dither,
+        t.radius_wobble, t.radius_wobble_len, t.envelope_margin, t.cell_size, t.ao_strength, t.ao_reach, t.color_jitter, t.strata_height, t.strata_contrast, t.grid_yaw_deg, t.grid_pitch_deg, t.grid_yaw_seeded_deg, t.dither, t.cavern_noise, t.cavern_noise_scale,
         t.rock[0], t.rock[1], t.rock[2], t.dirt[0], t.dirt[1], t.dirt[2],
         terrain.ballast.enabled, terrain.ballast.color[0], terrain.ballast.color[1], terrain.ballast.color[2], terrain.ballast.top_half_width, terrain.ballast.top_below_rail, terrain.ballast.foot_below_rail, terrain.ballast.shoulder_slope, terrain.ballast.jitter, terrain.ballast.vertex_jitter, terrain.ballast.stones_per_m, terrain.ballast.bank_full_deg, terrain.ballast.bank_level_deg, terrain.ballast.taper_drop,
     );
@@ -656,6 +656,8 @@ fn draw_panel(
                     0.0..=45.0,
                 );
                 slider(ui, "dither  m (breaks repeating facets)", &mut dp.dither, 0.0..=0.3);
+                slider(ui, "cavern_noise  m (R10: slow roughness in halls and canyons)", &mut dp.cavern_noise, 0.0..=8.0);
+                slider(ui, "cavern_noise_scale  m wavelength", &mut dp.cavern_noise_scale, 6.0..=60.0);
                 slider(ui, "ao_strength", &mut dp.ao_strength, 0.0..=1.0);
                 slider(ui, "ao_reach  m", &mut dp.ao_reach, 0.3..=3.0);
                 slider(ui, "color_jitter", &mut dp.color_jitter, 0.0..=0.3);

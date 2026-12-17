@@ -26,6 +26,7 @@ use super::terrain::{TerrainState, TubeMesh};
 use super::world::{Rebase, WorldOffset};
 use crate::RunSeed;
 use minecart_gen::density::DensityField;
+use minecart_gen::space::{SpaceKind, SpaceLayout};
 use minecart_gen::track::{HazardKind, Side};
 
 pub struct TrackPlugin;
@@ -481,10 +482,12 @@ fn build_pending_chunks(
 ) {
     let TrackState {
         track,
+        planner,
         spawned,
         pending,
         ..
     } = &mut *state;
+    let space = *planner.space();
     build_stats.segments_spawned = spawned.len();
     build_stats.pending = pending.len();
     let budget = if spawned.is_empty() {
@@ -544,6 +547,7 @@ fn build_pending_chunks(
             &mats,
             &terrain,
             &terrain_settings,
+            &space,
             &mut meshes,
             &mut commands,
         );
@@ -721,6 +725,7 @@ fn spawn_chunk(
     mats: &TrackMaterials,
     terrain: &TerrainState,
     terrain_settings: &super::terrain::TerrainSettings,
+    space: &SpaceLayout,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
@@ -755,19 +760,16 @@ fn spawn_chunk(
     let t_rails = t.elapsed() - t_tube;
     let ties_mesh = build_ties(seg, s_lo, s_hi, sibling, offset);
     let t_ties = t.elapsed() - t_tube - t_rails;
-    let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, sibling, field, offset);
+    let (lamp_mesh, lamp_post_mesh, lamp_lights) =
+        build_lamps(seg, s_lo, s_hi, sibling, field, space, offset);
     let dressing_mesh = build_dressing(seg, s_lo, s_hi, offset);
     let ballast = &terrain_settings.ballast;
-    let ballast_mesh = super::ballast::build_ballast(seg, samples, sibling, ballast, offset);
+    let floor = terrain_settings.density.floor;
+    let ballast_mesh = super::ballast::build_ballast(seg, samples, sibling, ballast, space, offset);
     let bed_timber_mesh = super::ballast::build_bed_timber(
-        seg,
-        s_lo,
-        s_hi,
-        sibling,
-        ballast,
-        terrain_settings.density.floor,
-        offset,
+        seg, s_lo, s_hi, sibling, ballast, field, space, floor, offset,
     );
+    let frames_mesh = super::frames::build_frames(seg, s_lo, s_hi, sibling, space, floor, offset);
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);
@@ -776,6 +778,8 @@ fn spawn_chunk(
     let dressing = meshes.add(dressing_mesh);
     let ballast_handle = meshes.add(ballast_mesh);
     let bed_timber = meshes.add(bed_timber_mesh);
+    let frames = meshes.add(frames_mesh);
+    let lamp_posts = meshes.add(lamp_post_mesh);
     if t.elapsed().as_secs_f64() > 0.010 {
         warn!(
             "chunk timing: tube {:.1} rails {:.1} ties {:.1} total {:.1} ms ({} samples)",
@@ -840,6 +844,16 @@ fn spawn_chunk(
             Mesh3d(bed_timber),
             MeshMaterial3d(mats.tie.clone()),
         ));
+        p.spawn((
+            Name::new(format!("Frames {}", chunk.index)),
+            Mesh3d(frames),
+            MeshMaterial3d(mats.tie.clone()),
+        ));
+        p.spawn((
+            Name::new(format!("Lamp posts {}", chunk.index)),
+            Mesh3d(lamp_posts),
+            MeshMaterial3d(mats.tie.clone()),
+        ));
         for pos in lamp_lights.into_iter().filter(|_| lamp_lights_on) {
             p.spawn((
                 Name::new("Wall lamp"),
@@ -847,7 +861,7 @@ fn spawn_chunk(
                     color: LAMP_COLOR,
                     intensity: LAMP_INTENSITY,
                     range: LAMP_RANGE,
-                    radius: 0.08,
+                    radius: LAMP_SOURCE_RADIUS,
                     shadow_maps_enabled: false,
                     ..default()
                 },
@@ -860,36 +874,67 @@ fn spawn_chunk(
 
 /// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
 /// `LAMP_HEIGHT`, or on the rock where the terrain field has a wall there (R8: a ray from the
-/// axis finds the surface, so the housing neither floats nor sinks into the roughness).
-/// Returns the merged housing mesh and one light position per lamp (the light sits just inside
-/// the housing so the wall around it is lit).
+/// axis finds the surface, so the housing neither floats nor sinks into the roughness). R10:
+/// in a timbered stretch the lamp moves to the nearest set's post; over a cavern it stands on
+/// a post at the tie end; in a sky cut there is none (daylight). Returns the merged housing
+/// mesh, the timber of any posts, and one light position per lamp: `LAMP_LIGHT_IN` metres in
+/// from a wall housing (user, 2026-12-16: the light used to sit inside the lattice's facet
+/// layer and the walls flickered at speed), less from a post.
 fn build_lamps(
     seg: &Segment,
     s0: f64,
     s1: f64,
     sibling: Option<&Siblings>,
     field: Option<&DensityField>,
+    space: &SpaceLayout,
     offset: &WorldOffset,
-) -> (Mesh, Vec<Vec3>) {
+) -> (Mesh, Mesh, Vec<Vec3>) {
+    use super::frames::{frame_at, frame_s_near, FRAME_POST_X};
+    use super::timber::{beam, timber_color, TIMBER, TIE_UNDERSIDE};
     let mut m = FlatMesh::new();
+    let mut posts = FlatMesh::new();
     let mut lights = Vec::new();
-    let mut k = (s0 / LAMP_SPACING).ceil() as i64;
+    // Lamps whose nominal spot lies a set's half-pitch outside the chunk may snap into it.
+    let mut k = ((s0 - super::frames::FRAME_SPACING) / LAMP_SPACING).ceil() as i64;
     // Lateral position of the wall at the lamp height (circle around the tube axis).
     let dy = LAMP_HEIGHT - TUBE_AXIS_HEIGHT;
     let wall_x = (TUBE_RADIUS * TUBE_RADIUS - dy * dy).sqrt();
-    while (k as f64) * LAMP_SPACING < s1 {
-        let s = k as f64 * LAMP_SPACING;
+    while (k as f64) * LAMP_SPACING < s1 + super::frames::FRAME_SPACING {
+        let nominal = k as f64 * LAMP_SPACING;
         k += 1;
+        let kk = k as u64;
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        // Where this lamp hangs: a set's post, a trestle post, a wall, or nowhere.
+        let open = space.open_at(nominal).map(|sp| sp.kind);
+        let framed = frame_s_near(nominal, space);
+        let s = framed.unwrap_or(nominal);
+        if s < s0 || s >= s1 || !seg.contains(s) || open == Some(SpaceKind::Sky) {
+            continue;
+        }
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
-        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
         let inward = -right * side; // from the wall toward the axis
-        let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
-        if let Some(hit) = field.and_then(|fd| {
-            fd.wall_hit(f.pos + up * LAMP_HEIGHT, right * side, fd.carve.reach + 1.0)
-        }) {
-            base = hit + inward * 0.03;
-        }
+        let mut light_in = LAMP_LIGHT_IN;
+        let base = if framed.is_some() && frame_at(seg, s, sibling, space) {
+            light_in = LAMP_LIGHT_IN_POST;
+            f.pos + up * LAMP_HEIGHT + right * (side * (FRAME_POST_X - TIMBER * 0.5))
+        } else if open == Some(SpaceKind::Cavern) {
+            // A lamp post at the tie end, standing on the stringer's outer edge.
+            light_in = LAMP_LIGHT_IN_POST;
+            let x = side * (TIE_HALF_WIDTH + 0.02);
+            let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - TIMBER);
+            let top = f.pos + f.right * x + f.up * (LAMP_HEIGHT + 0.25);
+            beam(&mut posts, offset, top, foot, f.right, 0.16, 0.16, timber_color(seg.id.0, kk, 50));
+            f.pos + up * LAMP_HEIGHT + right * (side * (TIE_HALF_WIDTH + 0.02 - 0.08))
+        } else {
+            let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
+            if let Some(hit) = field.and_then(|fd| {
+                fd.wall_hit(f.pos + up * LAMP_HEIGHT, right * side, fd.carve.reach + 1.0)
+            }) {
+                base = hit + inward * 0.03;
+            }
+            base
+        };
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
         // none at all on the non-default branch's fork piece (the lit way is the default), and
         // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
@@ -913,7 +958,7 @@ fn build_lamps(
             corner(-hw, hh, hd),
         ];
         m.hexahedron(b, t, Color::WHITE, false, false);
-        lights.push(offset.render(base + inward * (hd + 0.15)));
+        lights.push(offset.render(base + inward * (hd + light_in)));
     }
     if m.is_empty() {
         let p = offset.render(seg.samples[0].frame.pos);
@@ -925,8 +970,16 @@ fn build_lamps(
             p + Vec3::Z,
         );
     }
-    (m.build(), lights)
+    let posts = if posts.is_empty() { empty_mesh(seg, offset) } else { posts.build() };
+    (m.build(), posts, lights)
 }
+
+/// How far a wall lamp's light sits in from its housing's face (R10 lamp fix), and from a
+/// post's.
+pub const LAMP_LIGHT_IN: f64 = 1.2;
+pub const LAMP_LIGHT_IN_POST: f64 = 0.6;
+/// The light's source radius: a soft source, not a point in the facets.
+pub const LAMP_SOURCE_RADIUS: f32 = 0.15;
 
 /// Indices of the samples used for a ring every `step` samples, always including the last.
 pub fn ring_indices(n: usize, step: usize) -> Vec<usize> {
@@ -1663,7 +1716,19 @@ pub fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
 mod tests {
     use super::*;
     use bevy::render::mesh::VertexAttributeValues;
+    use minecart_gen::space::SpaceParams;
     use minecart_gen::track::NodeKind;
+
+    /// A layout with no open spans (the tests below look at the tunnel pieces).
+    fn no_space() -> SpaceLayout {
+        SpaceLayout::new(
+            1,
+            SpaceParams {
+                enabled: false,
+                ..SpaceParams::default()
+            },
+        )
+    }
 
     /// Switches are drawn as a turnout set to nothing in particular (user, 2026-12-15): every
     /// route's outer rail runs through the node, every inner rail starts 12 cm clear of its
@@ -1779,7 +1844,9 @@ mod tests {
     #[test]
     fn chunk_meshes_are_finite_and_bounded() {
         let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 700.0);
+        let mut planner = Planner::new(1, PlanParams::default());
+        planner.plan_to(&mut track, 700.0);
+        let space = *planner.space();
         let offset = WorldOffset::default();
         let mut total = 0usize;
         for seg in track.segments() {
@@ -1792,7 +1859,8 @@ mod tests {
                     ("tube", build_tube(seg, samples, None, &offset)),
                     ("rails", build_rails(seg, samples, None, &offset)),
                     ("ties", build_ties(seg, s_lo, s_hi, None, &offset)),
-                    ("lamps", build_lamps(seg, s_lo, s_hi, None, None, &offset).0),
+                    ("lamps", build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).0),
+                    ("lamp posts", build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).1),
                     (
                         "ballast",
                         super::super::ballast::build_ballast(
@@ -1800,6 +1868,7 @@ mod tests {
                             samples,
                             None,
                             &crate::plugins::terrain::BallastLook::default(),
+                            &space,
                             &offset,
                         ),
                     ),
@@ -1811,9 +1880,15 @@ mod tests {
                             s_hi,
                             None,
                             &crate::plugins::terrain::BallastLook::default(),
+                            None,
+                            &space,
                             -0.6,
                             &offset,
                         ),
+                    ),
+                    (
+                        "frames",
+                        super::super::frames::build_frames(seg, s_lo, s_hi, None, &space, -0.6, &offset),
                     ),
                 ];
                 for (name, mesh) in meshes {
@@ -1845,6 +1920,7 @@ mod tests {
     fn ballast_sits_under_the_ties_and_stops_at_the_gap() {
         let mut track = Track::new();
         Planner::new(18, PlanParams::default()).plan_to(&mut track, 900.0);
+        let space = no_space();
         let offset = WorldOffset::default();
         let look = crate::plugins::terrain::BallastLook::default();
         let mut gap_seen = false;
@@ -1857,7 +1933,7 @@ mod tests {
                 .collect();
             for chunk in chunks_of(seg) {
                 let samples = &seg.samples[chunk.first..=chunk.last];
-                let mesh = super::super::ballast::build_ballast(seg, samples, None, &look, &offset);
+                let mesh = super::super::ballast::build_ballast(seg, samples, None, &look, &space, &offset);
                 let Some(VertexAttributeValues::Float32x3(pos)) =
                     mesh.attribute(Mesh::ATTRIBUTE_POSITION)
                 else {
@@ -1881,7 +1957,7 @@ mod tests {
                     let x = rel.dot(near.frame.right).abs();
                     let gentle = super::super::ballast::bank_of(&near.frame).abs()
                         < look.bank_full_deg.to_radians();
-                    let full = super::super::ballast::bed_factor(seg, near.s) == Some(1.0);
+                    let full = super::super::ballast::bed_factor(seg, near.s, &space) == Some(1.0);
                     if x < look.top_half_width - 0.1 && gentle && full {
                         assert!(
                             (y + look.top_below_rail).abs() < 0.08,
@@ -2055,9 +2131,10 @@ mod tests {
             other.s_end(),
             Some(&sib_of_other),
             None,
+            &no_space(),
             &offset,
         )
-        .1
+        .2
         .len();
         assert_eq!(lamps_o, 0, "no lamps on the non-default fork piece");
         // A stub's last segment draws like any other (it runs off into the dark, no wall).

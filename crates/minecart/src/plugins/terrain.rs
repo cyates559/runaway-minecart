@@ -488,14 +488,15 @@ fn stream_terrain(
     let s_cart = sim.cur.s;
     if !state.started {
         state.started = true;
-        let key = (seed.0, settings.density.hash());
+        let space = track.planner.space().params;
+        let key = (seed.0, settings.density.hash() ^ space.hash().rotate_left(17));
         let same = state.built_for == Some(key);
         state.clear(&mut commands);
         if !same {
             state.cache.clear();
             state.cache_order.clear();
         }
-        state.field = Some(Arc::new(DensityField::empty(seed.0, settings.density)));
+        state.field = Some(Arc::new(DensityField::with_space(seed.0, settings.density, space)));
         state.built_for = Some(key);
         info!(
             "terrain: streaming from s = {s_cart:.0} m, plan {:.0} m ahead, branch lead {:.0} m, cells {} m, cull beyond {:.0} m{}",

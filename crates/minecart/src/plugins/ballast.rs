@@ -12,7 +12,8 @@
 
 use bevy::prelude::*;
 use glam::{DQuat, DVec3};
-use minecart_gen::density::{gap_pit_depth, GAP_PIT_LEAD};
+use minecart_gen::density::{gap_pit_depth, DensityField, GAP_PIT_LEAD};
+use minecart_gen::space::{Span, SpaceKind, SpaceLayout};
 use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
 
 use super::meshes::{jitter, FlatMesh};
@@ -30,6 +31,9 @@ pub const LIP_TAPER: f64 = 1.5;
 pub const LIP_BENT_BACK: f64 = 0.7;
 /// Cribs under the high rail of a steep bank, every so many metres.
 pub const CRIB_SPACING: f64 = 2.4;
+/// Trestle bents under a cavern crossing, every this many metres (SPEC §6: "bents every
+/// 4 m").
+pub const BENT_SPACING: f64 = 4.0;
 /// A crib is drawn once the high rail stands this far above the level bed.
 pub const CRIB_MIN_GAP: f64 = 0.09;
 /// Shoulder strip boundaries as fractions of the shoulder's drop: the upper half is what shows
@@ -96,24 +100,59 @@ pub fn crib_gap(f: &Frame, bf: &BedFrame, look: &BallastLook) -> (f64, f64) {
 /// The bed near the full gaps of a segment: `None` over a pit (from `GAP_PIT_LEAD` before
 /// the last rail to the same past the first rail after it), else the taper factor in
 /// `(0, 1]`: 1 is the full profile, smaller sinks and narrows it on the way to the pit.
-pub fn bed_factor(seg: &Segment, s: f64) -> Option<f64> {
+pub fn bed_factor(seg: &Segment, s: f64, space: &SpaceLayout) -> Option<f64> {
     let mut t: f64 = 1.0;
-    for h in seg.hazards.iter().filter(|h| h.kind == HazardKind::FullGap) {
-        let a = h.s0 - GAP_PIT_LEAD;
-        let b = h.s1 + GAP_PIT_LEAD;
+    let mut cut = |a: f64, b: f64| -> bool {
         if s > a && s < b {
-            return None;
+            return true;
         }
         let d = if s <= a { a - s } else { s - b };
         t = t.min((d / LIP_TAPER).clamp(0.0, 1.0));
+        false
+    };
+    for h in seg.hazards.iter().filter(|h| h.kind == HazardKind::FullGap) {
+        if cut(h.s0 - GAP_PIT_LEAD, h.s1 + GAP_PIT_LEAD) {
+            return None;
+        }
+    }
+    // R10: no bed over a cavern (the track crosses it on a trestle); the bed tapers out at
+    // the mouth, where the rock floor is still the tunnel's.
+    for sp in space.open_spans(s - LIP_TAPER - 1.0, s + LIP_TAPER + 1.0) {
+        if sp.kind == SpaceKind::Cavern && cut(sp.s0, sp.s1) {
+            return None;
+        }
     }
     Some(t)
 }
 
+/// The cavern spans the track crosses between `s_lo` and `s_hi` (R10).
+fn caverns_between(space: &SpaceLayout, s_lo: f64, s_hi: f64) -> Vec<Span> {
+    space
+        .open_spans(s_lo, s_hi)
+        .into_iter()
+        .filter(|sp| sp.kind == SpaceKind::Cavern)
+        .collect()
+}
+
+/// Ground under the rail centre at `f`, metres along the level up (negative: below the
+/// rails): the rock surface found by a ray straight down through the density field, or the
+/// analytic cavern floor where there is no field (the greybox) or the ray finds nothing.
+fn ground_under(f: &Frame, s: f64, field: Option<&DensityField>, space: &SpaceLayout, floor: f64) -> f64 {
+    let (_, up) = level_basis(f.tangent);
+    let sec = space.section_at(s);
+    let analytic = floor - if sec.kind == SpaceKind::Cavern { sec.t * sec.depth } else { 0.0 };
+    let probe = field.and_then(|fd| {
+        let max = -analytic + fd.params.cavern_noise + 6.0;
+        fd.wall_hit(f.pos + up * 0.3, -up, max)
+            .map(|hit| (hit - f.pos).dot(up))
+    });
+    probe.unwrap_or(analytic)
+}
+
 /// One ring of the bed's profile at `s`, left foot to right foot, in world space (the bed
 /// frame plus the per-vertex jitter). `None` where there is no bed.
-fn profile(seg: &Segment, s: f64, look: &BallastLook, drop_extra: f64) -> Option<Vec<DVec3>> {
-    let t = bed_factor(seg, s)?;
+fn profile(seg: &Segment, s: f64, look: &BallastLook, space: &SpaceLayout, drop_extra: f64) -> Option<Vec<DVec3>> {
+    let t = bed_factor(seg, s, space)?;
     let f = seg.eval(s);
     let bf = bed_frame(&f, look);
     let wt = (look.top_half_width * t).max(0.12);
@@ -163,6 +202,7 @@ pub fn build_ballast(
     samples: &[Sample],
     sibling: Option<&Siblings>,
     look: &BallastLook,
+    space: &SpaceLayout,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
@@ -195,6 +235,13 @@ pub fn build_ballast(
             }
         }
     }
+    for sp in caverns_between(space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
+        for s in [sp.s0 - LIP_TAPER, sp.s0, sp.s1, sp.s1 + LIP_TAPER] {
+            if s > s_lo + 1e-6 && s < s_hi - 1e-6 {
+                ring_s.push(s);
+            }
+        }
+    }
     ring_s.sort_by(f64::total_cmp);
     ring_s.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     // A non-default branch's bed sits 12 mm lower so the two never z-fight at the node.
@@ -202,10 +249,10 @@ pub fn build_ballast(
     let base = Color::srgb(look.color[0], look.color[1], look.color[2]).to_linear();
     let mut prev: Option<(f64, Vec<DVec3>)> = None;
     for &s in &ring_s {
-        let cur = profile(seg, s, look, drop_extra);
+        let cur = profile(seg, s, look, space, drop_extra);
         if let (Some((s0, a)), Some(cur)) = (prev.as_ref(), cur.as_ref()) {
             let mid = (s0 + s) * 0.5;
-            if bed_factor(seg, mid).is_some() {
+            if bed_factor(seg, mid, space).is_some() {
                 let f = seg.eval(mid);
                 let bf = bed_frame(&f, look);
                 let r = (s0 * 2.0).round() as u64;
@@ -221,7 +268,7 @@ pub fn build_ballast(
                     let toward = (p0 + p1 + p2 + p3) / 4.0 + bf.up.as_vec3() * 3.0;
                     m.quad(p0, p1, p2, p3, Color::from(c), toward);
                 }
-                if bed_factor(seg, mid).is_some_and(|t| t >= 1.0) {
+                if bed_factor(seg, mid, space).is_some_and(|t| t >= 1.0) {
                     stones(&mut m, seg, *s0, s, look, drop_extra, base, offset);
                 }
             }
@@ -293,6 +340,8 @@ pub fn build_bed_timber(
     s_hi: f64,
     sibling: Option<&Siblings>,
     look: &BallastLook,
+    field: Option<&DensityField>,
+    space: &SpaceLayout,
     floor: f64,
     offset: &WorldOffset,
 ) -> Mesh {
@@ -310,7 +359,7 @@ pub fn build_bed_timber(
         let kk = k as u64;
         k += 1;
         let s = kk as f64 * CRIB_SPACING + 0.3 * jitter(seg.id.0, kk, 1) as f64;
-        if !seg.contains(s) || shared(s) || bed_factor(seg, s).is_none_or(|t| t < 1.0) {
+        if !seg.contains(s) || shared(s) || bed_factor(seg, s, space).is_none_or(|t| t < 1.0) {
             continue;
         }
         let f = seg.eval(s);
@@ -347,6 +396,30 @@ pub fn build_bed_timber(
             }
         }
     }
+    // R10 cavern trestles: a bent every `BENT_SPACING` from the mouth to the far mouth, on
+    // the rock floor the field finds under the rails, and stringers between the bents.
+    for sp in caverns_between(space, s_lo, s_hi) {
+        let n = ((sp.s1 - sp.s0) / BENT_SPACING).ceil().max(1.0);
+        let pitch = (sp.s1 - sp.s0) / n;
+        for k in 0..=(n as u64) {
+            let s = sp.s0 + k as f64 * pitch;
+            let key = 9000 + sp.index * 2;
+            if s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
+                let f = seg.eval(s);
+                let ground = ground_under(&f, s, field, space, floor);
+                timber::bent(&mut m, offset, &f, ground, (seg.id.0, key + k));
+            }
+            if k == 0 {
+                continue;
+            }
+            let (a, b) = ((s - pitch).max(s_lo).max(seg.s_start()), s.min(s_hi).min(seg.s_end()));
+            if b - a > 0.05 && !shared((a + b) * 0.5) {
+                let fa = seg.eval(a);
+                let fb = seg.eval(b);
+                timber::stringers(&mut m, offset, &fa, &fb, (seg.id.0, key + 1));
+            }
+        }
+    }
     if m.is_empty() {
         return empty_mesh(seg, offset);
     }
@@ -356,7 +429,63 @@ pub fn build_bed_timber(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{Piece, PlanParams, Planner, Track};
+
+    /// A layout with no open spans.
+    fn no_space() -> SpaceLayout {
+        SpaceLayout::new(
+            1,
+            SpaceParams {
+                enabled: false,
+                ..SpaceParams::default()
+            },
+        )
+    }
+
+    /// R10: over a cavern there is no bed and the bed timber holds a trestle: bents at the
+    /// span's pitch with stringers between, standing on the cavern floor.
+    #[test]
+    fn a_cavern_crossing_is_a_trestle_without_a_bed() {
+        let seed = 5;
+        let mut track = Track::new();
+        let params = PlanParams::default();
+        let mut planner = Planner::new(seed, params);
+        planner.plan_to(&mut track, 200.0);
+        planner.extend_to(&mut track, 3000.0);
+        let space = *planner.space();
+        let sp = space
+            .open_spans(0.0, 3000.0)
+            .into_iter()
+            .find(|sp| sp.kind == SpaceKind::Cavern)
+            .expect("a cavern within 3 km");
+        let mid = (sp.s0 + sp.s1) * 0.5;
+        let seg = track.segment_at(mid).unwrap();
+        assert_eq!(bed_factor(seg, mid, &space), None);
+        assert_eq!(bed_factor(seg, sp.s0 - LIP_TAPER - 1.0, &space), Some(1.0));
+        assert!(bed_factor(seg, sp.s0 - LIP_TAPER * 0.5, &space).is_some_and(|t| (t - 0.5).abs() < 0.01));
+        // The analytic ground in the middle of the span is the cavern floor.
+        let f = seg.eval(mid);
+        let sec = space.section_at(mid);
+        let g = ground_under(&f, mid, None, &space, -0.6);
+        assert!((g - (-0.6 - sec.depth)).abs() < 1e-6);
+        // A field finds a floor near it.
+        let field = DensityField::new_with_space(&track, seed, Default::default(), space.params);
+        let g2 = ground_under(&f, mid, Some(&field), &space, -0.6);
+        assert!((g2 - g).abs() < 5.0, "probed {g2}, analytic {g}");
+        // The bed timber over the whole span holds bents and stringers; the bed is empty.
+        let offset = WorldOffset(DVec3::ZERO);
+        let lo = sp.s0.max(seg.s_start());
+        let hi = sp.s1.min(seg.s_end());
+        let m = build_bed_timber(seg, lo, hi, None, &BallastLook::default(), Some(&field), &space, -0.6, &offset);
+        let tris = m.count_vertices() / 3;
+        let bents = ((hi - lo) / BENT_SPACING).floor() as usize;
+        assert!(tris >= bents * 36, "{tris} triangles for {bents} bents");
+        let i0 = seg.samples.iter().position(|s| s.s >= lo + 2.0).unwrap();
+        let i1 = seg.samples.iter().position(|s| s.s >= hi - 2.0).unwrap_or(seg.samples.len() - 1);
+        let bed = build_ballast(seg, &seg.samples[i0..=i1], None, &BallastLook::default(), &space, &offset);
+        assert!(bed.count_vertices() <= 3, "a bed over the cavern");
+    }
 
     fn banked_segment() -> (Track, usize) {
         let mut track = Track::new();
@@ -439,13 +568,14 @@ mod tests {
             .iter()
             .find(|h| h.kind == HazardKind::FullGap)
             .unwrap();
-        assert_eq!(bed_factor(seg, h.s0 - 1.0), None);
-        assert_eq!(bed_factor(seg, h.s1 + 1.0), None);
-        assert_eq!(bed_factor(seg, h.s0 - GAP_PIT_LEAD - 0.01).map(|t| t < 0.05), Some(true));
-        let t = bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER * 0.5).unwrap();
+        let sp = &no_space();
+        assert_eq!(bed_factor(seg, h.s0 - 1.0, sp), None);
+        assert_eq!(bed_factor(seg, h.s1 + 1.0, sp), None);
+        assert_eq!(bed_factor(seg, h.s0 - GAP_PIT_LEAD - 0.01, sp).map(|t| t < 0.05), Some(true));
+        let t = bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER * 0.5, sp).unwrap();
         assert!((t - 0.5).abs() < 0.01);
-        assert_eq!(bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER - 1.0), Some(1.0));
-        let p = profile(seg, h.s0 - GAP_PIT_LEAD - 0.05, &BallastLook::default(), 0.0).unwrap();
+        assert_eq!(bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER - 1.0, sp), Some(1.0));
+        let p = profile(seg, h.s0 - GAP_PIT_LEAD - 0.05, &BallastLook::default(), sp, 0.0).unwrap();
         let f = seg.eval(h.s0 - GAP_PIT_LEAD - 0.05);
         // The tapered top sits below the floor and is narrow.
         let top = &p[SHOULDER_FRACS.len()..SHOULDER_FRACS.len() + TOP_STRIPS + 1];

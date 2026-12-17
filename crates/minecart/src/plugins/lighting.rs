@@ -2,8 +2,10 @@
 //! the end of the generated track never pops into view (SPEC R1; per-biome fog arrives in R11).
 
 use bevy::prelude::*;
+use minecart_gen::space::SpaceKind;
 
-use super::cart::CartBody;
+use super::cart::{CartBody, CartSim};
+use super::track::TrackState;
 
 pub struct LightingPlugin;
 
@@ -14,9 +16,10 @@ impl Plugin for LightingPlugin {
             brightness: AMBIENT_BRIGHTNESS,
             ..default()
         })
-        .add_systems(Startup, init_graphics)
+        .init_resource::<Sky>()
+        .add_systems(Startup, (init_graphics, spawn_sun))
         .add_systems(PostStartup, spawn_lights)
-        .add_systems(Update, apply_graphics);
+        .add_systems(Update, (apply_graphics, blend_sky));
     }
 }
 
@@ -119,6 +122,82 @@ pub const LAMP_RANGE: f32 = 16.0;
 /// Fog visibility range, metres. Must stay well under `track::AHEAD` so the generation horizon
 /// is hidden; from R6 the planner also treats this as the line-of-sight budget (SPEC §7.1).
 pub const FOG_VIS_RANGE: f32 = 180.0;
+
+/// The open sky over a sky cut (R10, user 2026-12-16: canyon cuts "lit by a flat bright sky
+/// colour and a plain sun" until R11's Sun lighting mode). `t` is how far the cart is into
+/// the open: 0 in the tunnel, 1 under the open sky, eased over a second so the mouth does not
+/// snap.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct Sky {
+    pub t: f32,
+}
+
+/// The sun: a directional light that comes up as the cart enters a sky cut.
+#[derive(Component)]
+pub struct Sun;
+
+pub const SKY_COLOR: Color = Color::srgb(0.58, 0.74, 0.92);
+/// Full sun, lux: a hazy afternoon, bright enough to wash out the lamps.
+pub const SUN_ILLUMINANCE: f32 = 18_000.0;
+pub const SUN_COLOR: Color = Color::srgb(1.0, 0.96, 0.88);
+/// Ambient brightness under the open sky.
+pub const SKY_AMBIENT: f32 = 2_400.0;
+
+fn spawn_sun(mut commands: Commands) {
+    commands.spawn((
+        Name::new("Sun"),
+        Sun,
+        DirectionalLight {
+            color: SUN_COLOR,
+            illuminance: 0.0,
+            // Cascaded shadows arrive with R11's Sun lighting mode.
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, -0.95, 0.0)),
+    ));
+}
+
+/// Blend the sky in and out with the cart's place in the layout: clear colour and fog toward
+/// the sky colour, the sun up, the ambient up.
+#[allow(clippy::too_many_arguments)]
+fn blend_sky(
+    time: Res<Time>,
+    track: Res<TrackState>,
+    cart: Res<CartSim>,
+    mut sky: ResMut<Sky>,
+    mut clear: ResMut<ClearColor>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+    mut suns: Query<&mut DirectionalLight, With<Sun>>,
+    mut fogs: Query<&mut DistanceFog>,
+) {
+    let sec = track.planner.space().section_at(cart.cur.s);
+    let target = if sec.kind == SpaceKind::Sky { sec.t as f32 } else { 0.0 };
+    let k = 1.0 - (-time.delta_secs() * 3.0).exp();
+    let t = sky.t + (target - sky.t) * k;
+    if (t - sky.t).abs() < 1e-4 && (t - target).abs() < 1e-4 && t == 0.0 {
+        return;
+    }
+    sky.t = t;
+    let mix = |a: Color, b: Color| -> Color {
+        let (a, b) = (a.to_linear(), b.to_linear());
+        Color::LinearRgba(LinearRgba {
+            red: a.red + (b.red - a.red) * t,
+            green: a.green + (b.green - a.green) * t,
+            blue: a.blue + (b.blue - a.blue) * t,
+            alpha: 1.0,
+        })
+    };
+    let color = mix(FOG_COLOR, SKY_COLOR);
+    clear.0 = color;
+    for mut fog in &mut fogs {
+        fog.color = color;
+    }
+    ambient.brightness = AMBIENT_BRIGHTNESS + (SKY_AMBIENT - AMBIENT_BRIGHTNESS) * t;
+    for mut sun in &mut suns {
+        sun.illuminance = SUN_ILLUMINANCE * t;
+    }
+}
 
 fn spawn_lights(
     mut commands: Commands,

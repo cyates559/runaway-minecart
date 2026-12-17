@@ -788,6 +788,7 @@ mod tests {
         Planner::new(3, PlanParams::default()).plan_to(&mut track, 400.0);
         let params = DensityParams::default();
         let field = DensityField::new(&track, 3, params);
+        let facet = 0.5 * params.cell_size * 3f64.sqrt();
         let mut bulge = Vec::new();
         for c in field.chunks(&leaf_ends(&track)) {
             let chunk = mesh_chunk_styled(
@@ -799,7 +800,20 @@ mod tests {
             for p in &chunk.positions {
                 let w = field
                     .to_world(chunk.origin + DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
-                bulge.push(-field.density_smooth(w));
+                let b = -field.density_smooth(w);
+                // R10: inside a cavern or a sky cut the field is no longer a distance (the
+                // slow roughness steepens it) and the walls are 10 m and more from the
+                // camera; the allowance is about the tunnel, so only vertices within the
+                // tube's reach of the track count.
+                if b > facet
+                    && track
+                        .segments()
+                        .flat_map(|sg| sg.samples.iter())
+                        .all(|smp| smp.frame.pos.distance_squared(w) > 36.0)
+                {
+                    continue;
+                }
+                bulge.push(b);
             }
         }
         bulge.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -812,7 +826,6 @@ mod tests {
             pct(0.999),
             bulge[n - 1]
         );
-        let facet = 0.5 * params.cell_size * 3f64.sqrt();
         assert!(
             pct(0.999) <= facet + 0.1,
             "p99.9 bulge {:.3} m past the facet allowance {facet:.3} m",

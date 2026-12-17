@@ -13,6 +13,7 @@ use glam::{DQuat, DVec3};
 use crate::mesh::{BlockClass, ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
+use crate::space::{SpaceKind, SpaceLayout, SpaceParams};
 use crate::track::{BlockKind, BranchKind, HazardKind, Segment, SegmentId, Track};
 
 /// Depth of the pit under a full gap, metres below the tunnel floor, and the ramp at each end
@@ -29,8 +30,10 @@ pub const PILE_DEPTH: f64 = 3.5;
 /// The carve runs this far behind the first sample of a run, then closes: the cart starts in a
 /// tunnel, not against a wall.
 pub const START_CARVE_BACK: f64 = 10.0;
-/// Every n-th track sample becomes a carve sample (0.5 m at `Δs` = 0.25 m).
+/// Every n-th track sample becomes a carve sample (0.5 m at `Δs` = 0.25 m); inside an open
+/// span (R10) every `CARVE_STEP_OPEN`-th (2 m).
 const CARVE_STEP: usize = 2;
+const CARVE_STEP_OPEN: usize = 8;
 /// Chunks within this distance of an open leaf end that are not wholly behind its end plane are
 /// left unmeshed: the continuation will carve there. Farther away the chunks are meshed and the
 /// app un-meshes any a later segment touches (R8 `terrain::uncover_new_segments`).
@@ -143,6 +146,11 @@ pub struct DensityParams {
     /// Rock and floor-dirt colours, sRGB.
     pub rock: [f32; 3],
     pub dirt: [f32; 3],
+    /// R10: a second, low-frequency roughness inside caverns and sky cuts (amplitude in
+    /// metres at the middle of a span, fading over the mouth; its base wavelength), so a
+    /// hall is not a scaled-up tube.
+    pub cavern_noise: f64,
+    pub cavern_noise_scale: f64,
 }
 
 impl Default for DensityParams {
@@ -173,6 +181,8 @@ impl Default for DensityParams {
             dither: 0.25,
             rock: [0.46, 0.44, 0.41],
             dirt: [0.42, 0.35, 0.27],
+            cavern_noise: 3.0,
+            cavern_noise_scale: 24.0,
         }
     }
 }
@@ -208,6 +218,8 @@ impl DensityParams {
             self.grid_pitch_deg,
             self.grid_yaw_seeded_deg,
             self.dither,
+            self.cavern_noise,
+            self.cavern_noise_scale,
         ] {
             mix(v);
         }
@@ -257,6 +269,32 @@ pub struct CarveSample {
     /// centre by half of it and grows the radius by half, so the ceiling follows the flight
     /// while the floor, the local coordinates and the clearance envelope stay on the rails.
     pub lift: f64,
+    /// R10 open spans. The section's circle is centred `axis` above the rail plane (the
+    /// tunnel's `axis_height`; a cavern's dome centre); a box slot `slot_hw` wide reaches
+    /// from the floor up to the axis (the pit trench under a full gap, or a hall's walls);
+    /// `x_off` shifts the whole section sideways (the hall wanders); `open_top` makes the
+    /// slot a canyon with no ceiling whose half-width grows by `flare` per metre of height;
+    /// `big` is the span blend in `[0, 1]` that scales the low-frequency roughness.
+    pub axis: f64,
+    pub slot_hw: f64,
+    pub x_off: f64,
+    pub open_top: bool,
+    pub flare: f64,
+    pub big: f64,
+    /// How far beyond `reach` this pill's carve extends: sideways, up and down (a world-axis
+    /// box around `pos`), and the box's half-diagonal for the sphere test.
+    pub ext: DVec3,
+    pub ext_r: f64,
+}
+
+impl CarveSample {
+    /// The world-space box this pill can carve, `reach` included.
+    pub fn bounds(&self, reach: f64) -> (DVec3, DVec3) {
+        (
+            self.pos - DVec3::new(self.ext.x + reach, self.ext.z + reach, self.ext.x + reach),
+            self.pos + DVec3::new(self.ext.x + reach, self.ext.y + reach, self.ext.x + reach),
+        )
+    }
 }
 
 /// The pills of one segment in the carve list: a contiguous index range, and where its rails
@@ -346,10 +384,12 @@ pub struct TrackCarve {
     pub plugs: Vec<Plug>,
     seed: u64,
     params: DensityParams,
+    /// Where the mine opens up (R10): the pills follow its section.
+    pub space: SpaceLayout,
 }
 
 impl TrackCarve {
-    pub fn new(seed: u64, params: &DensityParams) -> Self {
+    pub fn new(seed: u64, params: &DensityParams, space: SpaceParams) -> Self {
         let reach = params.reach();
         Self {
             samples: Vec::new(),
@@ -362,11 +402,12 @@ impl TrackCarve {
             plugs: Vec::new(),
             seed,
             params: *params,
+            space: SpaceLayout::new(seed, space),
         }
     }
 
     pub fn from_track(track: &Track, seed: u64, params: &DensityParams) -> Self {
-        let mut carve = Self::new(seed, params);
+        let mut carve = Self::new(seed, params, SpaceParams::default());
         for seg in track.segments() {
             carve.add_segment(seg);
         }
@@ -415,23 +456,67 @@ impl TrackCarve {
             let t = ((s - s0) / (s1 - s0).max(1e-9)).clamp(0.0, 1.0);
             h0 + (h1 - h0) * t
         };
-        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64| {
+        let space = self.space;
+        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64| {
             let (right, up) = level_basis(tangent);
             let lift = lift_at(s);
-            self.samples.push(CarveSample {
+            let sec = space.section_at(s);
+            let t = sec.t;
+            let r0 = radius_at(s);
+            let mut pill = CarveSample {
                 pos,
                 tangent,
                 right,
                 up,
-                radius: radius_at(s),
+                radius: r0,
                 floor: params.floor - pit,
-                half_len: step * 0.5,
+                half_len,
                 trap,
                 s,
                 seg: seg.id,
                 live: true,
                 lift,
-            });
+                axis: params.axis_height,
+                slot_hw: if pit > 0.0 { params.pit_half_width } else { 0.0 },
+                x_off: 0.0,
+                open_top: false,
+                flare: 0.0,
+                big: 0.0,
+                // A flight lifts the circle's centre by half the lift and grows its radius
+                // by half: `lift` further up, half a lift further out.
+                ext: DVec3::new(lift * 0.5, lift, 0.0),
+                ext_r: lift,
+            };
+            match sec.kind {
+                SpaceKind::Cavern if t > 0.0 => {
+                    // A dome of radius `half_width` whose crown is `height` over the rails,
+                    // over a box slot of the same half-width down to the floor `depth` below.
+                    let hw = sec.half_width;
+                    let a_c = sec.height - hw;
+                    pill.radius = r0 + t * (hw - r0);
+                    pill.axis = params.axis_height + t * (a_c - params.axis_height);
+                    pill.floor = (params.floor - t * sec.depth).min(pill.floor);
+                    pill.slot_hw = pill.slot_hw.max(t * hw);
+                    pill.x_off = t * sec.x_off;
+                    pill.big = t;
+                    let lat = t * (hw + sec.x_off.abs()) + 1.0;
+                    pill.ext = DVec3::new(lat, t * sec.height + 1.0, t * sec.depth + 1.0);
+                }
+                SpaceKind::Sky if t > 0.0 => {
+                    // A canyon: the tunnel's crown opens into a flaring slot with no ceiling.
+                    let hw = sec.half_width;
+                    let h = sec.height;
+                    pill.open_top = true;
+                    pill.slot_hw = pill.slot_hw.max(t * hw);
+                    pill.flare = t * space.params.sky_flare;
+                    pill.big = t;
+                    let lat = t * (hw + space.params.sky_flare * h) + 1.0;
+                    pill.ext = DVec3::new(lat, t * h + 1.0, 0.0);
+                }
+                _ => {}
+            }
+            pill.ext_r = pill.ext.length().max(lift);
+            self.samples.push(pill);
         };
         // Behind the first sample of the run: a short tunnel that then closes.
         if seg.parent.is_none() {
@@ -439,23 +524,28 @@ impl TrackCarve {
             let s0 = seg.s_start();
             let mut back = step;
             while back <= START_CARVE_BACK {
-                push(f.pos - f.tangent * back, f.tangent, s0 - back, 0.0);
+                push(f.pos - f.tangent * back, f.tangent, s0 - back, 0.0, step * 0.5);
                 back += step;
             }
         }
+        // Pills every `CARVE_STEP` samples; inside an open span (a section many metres
+        // across) every `CARVE_STEP_OPEN`, since a hall does not need half-metre pills.
         let mut i = 0;
         while i < n {
             let smp = &seg.samples[i];
+            let open = space.section_at(smp.s).t >= 0.5;
+            let step_here = if open { CARVE_STEP_OPEN } else { CARVE_STEP };
             push(
                 smp.frame.pos,
                 smp.frame.tangent,
                 smp.s,
                 gap_pit_depth(seg, smp.s),
+                step_here as f64 * crate::SAMPLE_SPACING * 0.5,
             );
             if i == n - 1 {
                 break;
             }
-            i = (i + CARVE_STEP).min(n - 1);
+            i = (i + step_here).min(n - 1);
         }
         // The pocket past a dead end, along the end tangent.
         let ext = end_extension(seg);
@@ -464,7 +554,7 @@ impl TrackCarve {
             let s_end = seg.s_end();
             let mut d = step;
             while d <= ext {
-                push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0);
+                push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0, step * 0.5);
                 d += step;
             }
         }
@@ -472,13 +562,12 @@ impl TrackCarve {
         let reach = self.reach;
         for i in first..end {
             let smp = &self.samples[i as usize];
-            let pos = smp.pos;
-            // A lifted pill reaches `lift` further up than the grid assumes: file it under
-            // every cell that extra reach touches so a query within `reach` of its section
+            // A pill whose carve extends past `reach` (a lift, a hall, a canyon) is filed
+            // under every cell its extent touches, so a query within `reach` of its section
             // still finds it.
-            let ext = smp.lift;
-            let lo = Self::key(pos - DVec3::splat(ext), self.cell);
-            let hi = Self::key(pos + DVec3::splat(ext), self.cell);
+            let (b_lo, b_hi) = smp.bounds(0.0);
+            let lo = Self::key(b_lo, self.cell);
+            let hi = Self::key(b_hi, self.cell);
             for x in lo.0..=hi.0 {
                 for y in lo.1..=hi.1 {
                     for z in lo.2..=hi.2 {
@@ -486,8 +575,9 @@ impl TrackCarve {
                     }
                 }
             }
-            self.min = self.min.min(pos - DVec3::splat(reach + ext));
-            self.max = self.max.max(pos + DVec3::splat(reach + ext));
+            let (r_lo, r_hi) = smp.bounds(reach);
+            self.min = self.min.min(r_lo);
+            self.max = self.max.max(r_hi);
         }
         self.by_seg.insert(
             seg.id,
@@ -628,7 +718,10 @@ impl TrackCarve {
                 }
             }
         }
+        // A pill filed under several cells (a lift, a hall) is listed once (R10: a cavern
+        // chunk gathered each of its pills 200 times over).
         out.sort_unstable();
+        out.dedup();
         out
     }
 }
@@ -645,6 +738,8 @@ pub struct Local {
     pub floor: f64,
     pub trap: bool,
     pub s: f64,
+    /// The open-span blend of the nearest pill (R10): scales the low-frequency roughness.
+    pub big: f64,
 }
 
 /// The density field of one run: the carve list plus the seed and knobs. Cloned cheaply
@@ -661,7 +756,17 @@ pub struct DensityField {
 
 impl DensityField {
     pub fn new(track: &Track, seed: u64, params: DensityParams) -> Self {
-        let mut field = Self::empty(seed, params);
+        Self::new_with_space(track, seed, params, SpaceParams::default())
+    }
+
+    /// [`Self::new`] with the open-span layout the planner used (R10).
+    pub fn new_with_space(
+        track: &Track,
+        seed: u64,
+        params: DensityParams,
+        space: SpaceParams,
+    ) -> Self {
+        let mut field = Self::with_space(seed, params, space);
         for seg in track.segments() {
             field.carve.add_segment(seg);
         }
@@ -670,11 +775,16 @@ impl DensityField {
 
     /// A field with no carve yet (R9: segments are added as the planner produces them).
     pub fn empty(seed: u64, params: DensityParams) -> Self {
+        Self::with_space(seed, params, SpaceParams::default())
+    }
+
+    /// [`Self::empty`] with the open-span layout the planner used (R10).
+    pub fn with_space(seed: u64, params: DensityParams, space: SpaceParams) -> Self {
         let seeded = params.grid_yaw_seeded_deg * unit_signed(mix64(seed ^ 0x9A4D_7A77));
         let rot = DQuat::from_rotation_y((params.grid_yaw_deg + seeded).to_radians())
             * DQuat::from_rotation_x(params.grid_pitch_deg.to_radians());
         Self {
-            carve: TrackCarve::new(seed, &params),
+            carve: TrackCarve::new(seed, &params, space),
             params,
             seed,
             rot,
@@ -694,9 +804,8 @@ impl DensityField {
         let reach = self.carve.reach;
         let mut range: HashMap<ChunkCoord, (f64, f64)> = HashMap::new();
         for smp in self.carve.segment_pills(id).unwrap_or(&[]) {
-            let g = self.to_grid(smp.pos);
-            let r = reach + smp.lift;
-            for c in crate::mesh::chunks_touching(g - DVec3::splat(r), g + DVec3::splat(r), cell) {
+            let (lo, hi) = self.grid_box(smp, reach);
+            for c in crate::mesh::chunks_touching(lo, hi, cell) {
                 let e = range.entry(c).or_insert((f64::INFINITY, f64::NEG_INFINITY));
                 e.0 = e.0.min(smp.s);
                 e.1 = e.1.max(smp.s);
@@ -724,6 +833,24 @@ impl DensityField {
         let mut out: Vec<ChunkCoord> = crate::mesh::chunks_touching(lo, hi, cell).collect();
         out.sort();
         out
+    }
+
+    /// The grid-space box a pill can carve (its world box, `reach` included, rotated into
+    /// the grid and re-boxed).
+    fn grid_box(&self, smp: &CarveSample, reach: f64) -> (DVec3, DVec3) {
+        let (lo, hi) = smp.bounds(reach);
+        let (mut g_lo, mut g_hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+        for k in 0..8 {
+            let c = DVec3::new(
+                if k & 1 != 0 { hi.x } else { lo.x },
+                if k & 2 != 0 { hi.y } else { lo.y },
+                if k & 4 != 0 { hi.z } else { lo.z },
+            );
+            let g = self.to_grid(c);
+            g_lo = g_lo.min(g);
+            g_hi = g_hi.max(g);
+        }
+        (g_lo, g_hi)
     }
 
     /// The grid's rotation (grid space → world space). Chunk meshes are in grid space,
@@ -759,23 +886,30 @@ impl DensityField {
     /// the tunnel section), with the local lateral, height and overshoot coordinates.
     #[inline]
     fn pill_sd(&self, n: &CarveSample, rel: DVec3) -> (f64, f64, f64, f64) {
-        let w_pit = self.params.pit_half_width;
-        let h = self.params.axis_height;
         let z = rel.dot(n.tangent);
-        let x = rel.dot(n.right);
+        let x_raw = rel.dot(n.right);
+        let x = x_raw - n.x_off;
         let y = rel.dot(n.up);
         let z_pen = (z.abs() - n.half_len).max(0.0);
-        // The section: a circle about the axis, plus a trench down to a lowered floor. Over a
-        // flight the circle's centre rises by half the lift and its radius grows by half, so
-        // the ceiling follows the flight and the floor stays put.
-        let dy = y - h - n.lift * 0.5;
+        // The section: a circle about the axis, plus a slot (the pit trench under a full
+        // gap; a hall's walls, R10) from the floor up to the axis. Over a flight the circle's
+        // centre rises by half the lift and its radius grows by half, so the ceiling follows
+        // the flight and the floor stays put. Every term is a distance lower bound, which
+        // the block classifier relies on.
+        let dy = y - n.axis - n.lift * 0.5;
         let mut shape = (x * x + dy * dy + z_pen * z_pen).sqrt() - (n.radius + n.lift * 0.5);
-        if n.floor < self.params.floor - 1e-6 {
-            let slot = (x.abs() - w_pit).max(dy);
+        if n.slot_hw > 0.0 {
+            let slot = if n.open_top {
+                // A canyon: no ceiling, walls flaring out with height (the slope makes the
+                // lateral term steeper than a distance, so it is scaled back down).
+                (x.abs() - (n.slot_hw + n.flare * y.max(0.0))) / (1.0 + n.flare * n.flare).sqrt()
+            } else {
+                (x.abs() - n.slot_hw).max(dy)
+            };
             let slot = (slot.max(0.0).powi(2) + z_pen * z_pen).sqrt() + slot.min(0.0);
             shape = shape.min(slot);
         }
-        (shape.max(n.floor - y), x, y, z_pen)
+        (shape.max(n.floor - y), x_raw, y, z_pen)
     }
 
     /// The carve's signed distance at `p` (positive outside the tunnels = solid, before any
@@ -787,7 +921,7 @@ impl DensityField {
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
-            let r = reach + n.lift;
+            let r = reach + n.ext_r;
             if rel.length_squared() > r * r {
                 continue;
             }
@@ -801,6 +935,7 @@ impl DensityField {
                     floor: n.floor,
                     trap: n.trap,
                     s: n.s,
+                    big: n.big,
                 });
             }
         }
@@ -855,6 +990,18 @@ impl DensityField {
         // The dither follows the roughness profile, so the floor stays nearly clean.
         let d_weight = amp / self.params.wall_noise.max(1e-6);
         let mut out = sd + amp * w_env * n + w_env * d_weight * d;
+        // R10: inside a hall or a canyon a second, slow roughness, fading toward the floor
+        // like the first so the trestle posts find a floor.
+        if l.big > 0.0 && self.params.cavern_noise > 0.0 {
+            let big = fbm(
+                self.seed ^ 0xCA7E,
+                p,
+                self.params.cavern_noise_scale,
+                2,
+                0.5,
+            );
+            out += w_env * t_floor * l.big * self.params.cavern_noise * big;
+        }
         // A stub's plug is rock whatever the carve says (§6.1), but never inside the live
         // envelope (checked above: an envelope point returned already).
         for plug in &self.carve.plugs {
@@ -882,10 +1029,11 @@ impl DensityField {
     pub fn classify_among(&self, idx: &[u32], centre: DVec3, half_diag: f64) -> BlockClass {
         let reach = self.carve.reach;
         let mut best = reach;
+        let mut big: f64 = 0.0;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = centre - n.pos;
-            let r = reach + half_diag + n.lift;
+            let r = reach + half_diag + n.ext_r;
             if rel.length_squared() > r * r {
                 continue;
             }
@@ -893,13 +1041,14 @@ impl DensityField {
             if sd < best {
                 best = sd;
             }
+            big = big.max(n.big);
         }
         for plug in &self.carve.plugs {
             if centre.distance(plug.pos) < plug.bound_radius() + half_diag {
                 return BlockClass::Mixed;
             }
         }
-        let margin = self.surface_slack();
+        let margin = self.surface_slack() + big * self.params.cavern_noise;
         if best - half_diag > margin {
             BlockClass::Solid
         } else if best + half_diag < -margin - CARVE_STEP as f64 * crate::SAMPLE_SPACING {
@@ -993,10 +1142,8 @@ impl DensityField {
         let reach = self.carve.reach;
         let mut first_s: HashMap<ChunkCoord, f64> = HashMap::new();
         for smp in &self.carve.samples {
-            let g = self.to_grid(smp.pos);
-            for c in
-                crate::mesh::chunks_touching(g - DVec3::splat(reach), g + DVec3::splat(reach), cell)
-            {
+            let (lo, hi) = self.grid_box(smp, reach);
+            for c in crate::mesh::chunks_touching(lo, hi, cell) {
                 let e = first_s.entry(c).or_insert(f64::INFINITY);
                 *e = e.min(smp.s);
             }
@@ -1418,3 +1565,115 @@ mod tests {
         assert!(field.wall_hit(far, right, 6.0).is_none());
     }
 }
+
+#[cfg(test)]
+mod space_carve_tests {
+    use super::*;
+    use crate::space::{SpaceKind, SpaceLayout, SpaceParams};
+    use crate::track::{PlanParams, Planner, Track};
+
+    fn plan(seed: u64, dist: f64) -> Track {
+        let mut track = Track::new();
+        let mut planner = Planner::new(seed, PlanParams::default());
+        planner.plan_to(&mut track, 200.0);
+        planner.extend_to(&mut track, dist);
+        track
+    }
+
+    fn first_span(seed: u64, kind: SpaceKind, dist: f64) -> Option<crate::space::Span> {
+        SpaceLayout::new(seed, SpaceParams::default())
+            .open_spans(0.0, dist)
+            .into_iter()
+            .find(|sp| sp.kind == kind)
+    }
+
+    /// R10: in the middle of a cavern the hall is air far beside, below and above the rails
+    /// and rock beyond its walls; the tunnel 60 m before it is still a tunnel. The chunk
+    /// list covers the hall.
+    #[test]
+    fn a_cavern_is_carved_as_a_hall_on_the_track() {
+        let seed = 5;
+        let sp = first_span(seed, SpaceKind::Cavern, 3000.0).expect("a cavern within 3 km");
+        let track = plan(seed, sp.s1 + 300.0);
+        let layout = SpaceLayout::new(seed, SpaceParams::default());
+        let field = DensityField::new(&track, seed, DensityParams::default());
+        let mid = (sp.s0 + sp.s1) * 0.5;
+        let sec = layout.section_at(mid);
+        assert_eq!(sec.t, 1.0);
+        let f = track.eval(mid).expect("the track reaches the cavern");
+        let (right, up) = level_basis(f.tangent);
+        let c = f.pos + right * sec.x_off;
+        let noise = DensityParams::default().cavern_noise + 1.0;
+        // Beside the rails, well inside the hall and well outside it.
+        assert!(field.density(c + right * (sec.half_width - noise)) < 0.0);
+        assert!(field.density(c - right * (sec.half_width - noise)) < 0.0);
+        assert!(field.density(c + right * (sec.half_width + noise + 2.0)) > 0.0);
+        // Below the rails down to the floor, rock under it.
+        assert!(field.density(c - up * (sec.depth - 1.5)) < 0.0);
+        assert!(field.density(c - up * (sec.depth + noise + 2.0)) > 0.0);
+        // Up to the crown, rock above it.
+        assert!(field.density(c + up * (sec.height - noise - 1.0)) < 0.0);
+        assert!(field.density(c + up * (sec.height + noise + 2.0)) > 0.0);
+        // The tunnel before the mouth is unchanged: rock 5 m beside the rails.
+        let f2 = track.eval(sp.s0 - 60.0).unwrap();
+        let (right2, _) = level_basis(f2.tangent);
+        assert!(field.density(f2.pos + right2 * 5.0) > 0.0);
+        assert!(field.density(f2.pos + right2 * 2.0) < 0.0);
+        // The chunk list covers the hall's far wall.
+        let far = c + right * sec.half_width;
+        let g = field.to_grid(far);
+        let cell = field.params.cell_size;
+        let coord = ChunkCoord(
+            (g.x / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
+            (g.y / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
+            (g.z / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
+        );
+        let chunks = field.chunks(&leaf_ends(&track));
+        assert!(chunks.contains(&coord), "the hall's far wall chunk is not listed");
+        // The block classifier never calls a block solid that holds the hall's surface.
+        let half = 8.0 * cell * 0.5 * 3f64.sqrt();
+        for k in 0..6 {
+            let x = sec.half_width + 2.0 * k as f64 - 5.0;
+            let centre = c + right * x;
+            let class = field.classify_among(&field.carve.candidates(centre, centre), centre, half);
+            if class == BlockClass::Solid {
+                assert!(field.density(centre + right * (-half * 0.9)) > 0.0, "solid block holding air at x = {x}");
+            }
+        }
+    }
+
+    /// R10: a sky cut is open to the sky above the rails, the canyon flares out with height,
+    /// and the walls stand where the flare says. The listed chunks stop at the wall height.
+    #[test]
+    fn a_sky_cut_has_no_ceiling() {
+        let seed = 2;
+        let sp = first_span(seed, SpaceKind::Sky, 5000.0).expect("a sky cut within 5 km");
+        let track = plan(seed, sp.s1 + 300.0);
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, seed, params);
+        let sky = SpaceParams::default();
+        let mid = (sp.s0 + sp.s1) * 0.5;
+        let f = track.eval(mid).expect("the track reaches the sky cut");
+        let (right, up) = level_basis(f.tangent);
+        let noise = params.cavern_noise + 1.0;
+        for h in [5.0, 15.0, 30.0, 44.0] {
+            assert!(field.density(f.pos + up * h) < 0.0, "rock {h} m over the rails");
+            let w = sky.sky_half_width + sky.sky_flare * h;
+            assert!(field.density(f.pos + up * h + right * (w - noise - 1.0)) < 0.0);
+            assert!(field.density(f.pos + up * h + right * (w + noise + 2.0)) > 0.0);
+        }
+        // The floor is the tunnel's.
+        assert!(field.density(f.pos - up * (-(params.floor) + 0.6)) > 0.0);
+        // Nothing is listed far above the wall height.
+        let cell = params.cell_size;
+        let size = cell * crate::mesh::CHUNK_CELLS as f64;
+        let g = field.to_grid(f.pos + up * (sky.sky_wall_height + 3.0 * size));
+        let coord = ChunkCoord(
+            (g.x / size).floor() as i32,
+            (g.y / size).floor() as i32,
+            (g.z / size).floor() as i32,
+        );
+        assert!(!field.chunks(&leaf_ends(&track)).contains(&coord));
+    }
+}
+

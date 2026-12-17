@@ -45,6 +45,7 @@ fn main() {
     let mut dither: Option<f64> = None;
     let mut style = MeshStyle::Smooth;
     let mut exact_ao = false;
+    let mut no_space = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -103,6 +104,7 @@ fn main() {
                 i += 1;
                 end_views.push(args[i].parse().unwrap());
             }
+            "--no-space" => no_space = true,
             other => eprintln!("unknown argument {other}"),
         }
         i += 1;
@@ -143,7 +145,21 @@ fn main() {
             );
         }
     }
-    let field = DensityField::new(&track, seed, params);
+    let space = minecart_gen::space::SpaceParams {
+        enabled: !no_space,
+        ..Default::default()
+    };
+    let field = DensityField::new_with_space(&track, seed, params, space);
+    for sp in field.carve.space.open_spans(0.0, PlanParams::default().start_s + dist) {
+        println!(
+            "open span: {:?} {} from {:.0} to {:.0} m ({:.0} m)",
+            sp.kind,
+            sp.index,
+            sp.s0,
+            sp.s1,
+            sp.s1 - sp.s0
+        );
+    }
     let ends = leaf_ends(&track);
     let chunks = field.chunks(&ends);
     let all = field.chunks(&[]).len();
@@ -225,12 +241,14 @@ fn main() {
     let mut tris = 0usize;
     let mut empty = 0usize;
     let mut worst = (0.0f64, ChunkCoord(0, 0, 0));
+    let mut slow: Vec<(f64, ChunkCoord, usize, usize)> = Vec::new();
     let mut obj_text = String::new();
     let mut vcount = 0usize;
     let mut all_tris: Vec<([DVec3; 3], [f32; 3])> = Vec::new();
     for &c in &chunks {
         let tc = std::time::Instant::now();
         let cf = field.chunk_field(c);
+        let cands = cf.candidates();
         let m = if exact_ao {
             mesh_chunk_styled(&ExactAo(cf), c, params.cell_size, style)
         } else {
@@ -240,6 +258,7 @@ fn main() {
         if ms > worst.0 {
             worst = (ms, c);
         }
+        slow.push((ms, c, cands, m.triangles()));
         if m.is_empty() {
             empty += 1;
         }
@@ -267,6 +286,11 @@ fn main() {
         }
     }
     let mesh_ms = t2.elapsed().as_secs_f64() * 1e3;
+    slow.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (ms, c, cands, tris) in slow.iter().take(6) {
+        let centre = field.to_world(c.origin(params.cell_size) + DVec3::splat(0.5 * 32.0 * params.cell_size));
+        println!("slow chunk {c:?}: {ms:.0} ms, {cands} candidate pills, {tris} triangles, centre {:.0} {:.0} {:.0}", centre.x, centre.y, centre.z);
+    }
     println!(
         "meshed {} chunks of {:.2} m cells ({:?}, {empty} empty) = {tris} triangles ({} per chunk, {:.0} per metre of plan) in {mesh_ms:.0} ms single-threaded ({:.1} ms per chunk, worst {:.1} ms at {:?}); ~{:.0} MB of vertex data",
         chunks.len(),

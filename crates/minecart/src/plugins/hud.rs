@@ -27,9 +27,13 @@ impl Plugin for HudPlugin {
 #[derive(Component)]
 struct HudText;
 
-/// The player HUD: speed and distance in one line at the bottom of the screen.
+/// The player HUD: the distance at the bottom left and the speed at the bottom right, so
+/// the track in the middle of the screen stays clear (user, 2026-12-16).
 #[derive(Component)]
-struct SimpleHudText;
+struct SimpleHudText {
+    /// `true` for the speed on the right, `false` for the distance on the left.
+    speed: bool,
+}
 
 /// Which HUD is drawn (user, 2026-12-16): the **simple** one by default (speed and distance at
 /// the bottom, the same font) or the **dev** HUD (the full readout, F1 toggles between the
@@ -91,24 +95,30 @@ fn spawn_hud(mut commands: Commands) {
             ..default()
         },
     ));
-    commands.spawn((
-        Name::new("Simple HUD"),
-        SimpleHudText,
-        Text::new(""),
-        font,
-        TextColor(Color::srgb(0.92, 0.92, 0.9)),
-        TextLayout {
-            justify: Justify::Center,
-            ..default()
-        },
-        Node {
+    for speed in [false, true] {
+        let mut node = Node {
             position_type: PositionType::Absolute,
             bottom: px(18),
-            left: px(0),
-            right: px(0),
             ..default()
-        },
-    ));
+        };
+        if speed {
+            node.right = px(18);
+        } else {
+            node.left = px(18);
+        }
+        commands.spawn((
+            Name::new(if speed {
+                "Player HUD speed"
+            } else {
+                "Player HUD distance"
+            }),
+            SimpleHudText { speed },
+            Text::new(""),
+            font.clone(),
+            TextColor(Color::srgb(0.92, 0.92, 0.9)),
+            node,
+        ));
+    }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -124,10 +134,9 @@ fn update_hud(
     mut fps: Local<f32>,
     mut next_update: Local<f64>,
     hud: Single<(&mut Text, &mut Node), (With<HudText>, Without<SimpleHudText>)>,
-    simple: Single<(&mut Text, &mut Node), (With<SimpleHudText>, Without<HudText>)>,
+    mut simple: Query<(&SimpleHudText, &mut Text, &mut Node), Without<HudText>>,
 ) {
     let (mut hud, mut node) = hud.into_inner();
-    let (mut simple, mut simple_node) = simple.into_inner();
     // Frame rate (user, 2026-12-12): smoothed over about a second.
     let dt = real.delta_secs();
     if dt > 0.0 {
@@ -150,8 +159,10 @@ fn update_hud(
         node.display = want;
     }
     let want_simple = show(in_play && *mode == HudMode::Simple);
-    if simple_node.display != want_simple {
-        simple_node.display = want_simple;
+    for (_, _, mut simple_node) in &mut simple {
+        if simple_node.display != want_simple {
+            simple_node.display = want_simple;
+        }
     }
     let now = real.elapsed_secs_f64();
     if now < *next_update {
@@ -163,9 +174,15 @@ fn update_hud(
     let rep = &sim.report;
     let distance = (st.s_max - super::cart::START_S).max(0.0);
     let kmh = st.v * 3.6;
-    let simple_text = format!("{distance:.0} m     {:.1} m/s  ({kmh:.0} km/h)", st.v);
-    if simple.0 != simple_text {
-        simple.0 = simple_text;
+    for (which, mut text, _) in &mut simple {
+        let want = if which.speed {
+            format!("{:.1} m/s  ({kmh:.0} km/h)", st.v)
+        } else {
+            format!("{distance:.0} m")
+        };
+        if text.0 != want {
+            text.0 = want;
+        }
     }
     let (gp, legend) = if input.gamepad_connected {
         (

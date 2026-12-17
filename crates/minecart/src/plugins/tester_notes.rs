@@ -12,6 +12,10 @@
 //! (the screenshot and the state are useful alone); a cancelled note deletes its screenshot;
 //! unpause only if the note did the pausing; swallow menu keys for a moment after the box
 //! closes. What HP2 lacked and this adds: the input ring buffer and the log tail.
+//!
+//! Since RETRO "impl-r9" item 4 every derail writes the same block by itself, as a `Derail N`
+//! entry with a 1280-wide screenshot (`derail-NN-small.png`), so a death the tester describes
+//! afterwards has a record even when F8 was never pressed. Bot runs (`--bot`) write none.
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -47,10 +51,11 @@ impl Plugin for TesterNotesPlugin {
             .is_some_and(|c| c.no_egui);
         app.init_resource::<NoteBox>()
             .init_resource::<InputHistory>()
+            .init_resource::<DerailLog>()
             .add_systems(FixedUpdate, record_input_history.after(CartStepSet))
             .add_systems(
                 Update,
-                (flag_moment, settle_and_shoot, tidy_cancelled).chain(),
+                (flag_moment, settle_and_shoot, tidy_cancelled, record_derail).chain(),
             );
         if !no_egui {
             app.add_systems(EguiPrimaryContextPass, draw_note_box);
@@ -76,6 +81,9 @@ const HISTORY_STEPS: usize = 360;
 const LOG_LINES_KEPT: usize = 4000;
 /// Log lines written into each note.
 const LOG_TAIL: usize = 25;
+/// Real seconds between a derail and its automatic screenshot: under 0.25× slow-mo the ragdoll
+/// has just left the rails and the crash camera has swung in.
+const DERAIL_SHOT_SECS: f64 = 0.5;
 
 /// Tags the tester cycles with Tab or the D-pad; the first is the default.
 pub const TAGS: [&str; 5] = ["Note", "Unfair", "Felt wrong", "Bug", "Love this"];
@@ -130,6 +138,18 @@ impl NoteBox {
             .filter(|(_, until)| real_now < *until)
             .map(|(s, _)| s.as_str())
     }
+}
+
+/// The automatic derail entries (RETRO "impl-r9" item 4).
+#[derive(Resource, Debug, Default)]
+pub struct DerailLog {
+    /// Derails recorded this session (the next entry is `count + 1`).
+    pub count: u32,
+    /// The current derail is recorded; cleared when a retry puts the cart back on the rails.
+    recorded: bool,
+    /// A recorded derail waiting for its screenshot: the small copy's path and the real time
+    /// of the derail.
+    pending: Option<(PathBuf, f64)>,
 }
 
 /// The last [`HISTORY_STEPS`] fixed steps of (run time, stick / key lean, brake, lean past
@@ -407,25 +427,8 @@ fn flag_moment(
         note.scripted_fired += 1;
     }
     note.scripted = scripted;
-    let dir = match note.dir.clone() {
-        Some(d) => d,
-        None => {
-            let d = session_dir(&cli);
-            if let Err(e) = std::fs::create_dir_all(&d) {
-                error!("tester notes: cannot create {}: {e}", d.display());
-                return;
-            }
-            attach_log_file(&d.join("game.log"));
-            write_header(
-                &d.join("notes.md"),
-                &cli,
-                seed.0,
-                sim.params.roll_mode.label(),
-            );
-            info!("tester notes → {}", d.display());
-            note.dir = Some(d.clone());
-            d
-        }
+    let Some(dir) = ensure_session_dir(&mut note, &cli, seed.0, &sim) else {
+        return;
     };
     note.count += 1;
     note.snapshot = snapshot(&sim, &input, seed.0, &track, &flash, &crash, *menu, &hist);
@@ -447,6 +450,93 @@ fn flag_moment(
         sim.cur.s,
         dir.join(&note.shot_name).display()
     );
+}
+
+/// The session directory, created (with `game.log` attached and the `notes.md` header written)
+/// at the first note or derail of the session.
+fn ensure_session_dir(
+    note: &mut NoteBox,
+    cli: &crate::CliOptions,
+    seed: u64,
+    sim: &CartSim,
+) -> Option<PathBuf> {
+    if let Some(d) = note.dir.clone() {
+        return Some(d);
+    }
+    let d = session_dir(cli);
+    if let Err(e) = std::fs::create_dir_all(&d) {
+        error!("tester notes: cannot create {}: {e}", d.display());
+        return None;
+    }
+    attach_log_file(&d.join("game.log"));
+    write_header(&d.join("notes.md"), cli, seed, sim.params.roll_mode.label());
+    info!("tester notes → {}", d.display());
+    note.dir = Some(d.clone());
+    Some(d)
+}
+
+/// Every derail writes its own entry: the snapshot at once (the cause is known the step the cart
+/// leaves the rails), the small screenshot [`DERAIL_SHOT_SECS`] later. Not during bot runs.
+#[allow(clippy::too_many_arguments)]
+fn record_derail(
+    real: Res<Time<Real>>,
+    cli: Res<crate::CliOptions>,
+    sim: Res<CartSim>,
+    input: Res<PlayerInput>,
+    seed: Res<RunSeed>,
+    track: Res<TrackState>,
+    flash: Res<SwitchFlash>,
+    crash: Res<Crash>,
+    menu: Res<ActiveMenu>,
+    hist: Res<InputHistory>,
+    mut note: ResMut<NoteBox>,
+    mut log: ResMut<DerailLog>,
+    mut commands: Commands,
+) {
+    let now = real.elapsed_secs_f64();
+    if let Some((path, since)) = &log.pending {
+        if now - since >= DERAIL_SHOT_SECS {
+            shots::take(&mut commands, None, Some(path.clone()));
+            log.pending = None;
+        }
+    }
+    if sim.derailed_at.is_none() {
+        log.recorded = false;
+        return;
+    }
+    if log.recorded || cli.bot {
+        return;
+    }
+    log.recorded = true;
+    let Some(dir) = ensure_session_dir(&mut note, &cli, seed.0, &sim) else {
+        return;
+    };
+    log.count += 1;
+    let shot_name = format!("derail-{:02}-small.png", log.count);
+    let snap = snapshot(&sim, &input, seed.0, &track, &flash, &crash, *menu, &hist);
+    let entry = format_derail_entry(
+        log.count,
+        &local_stamp("%H:%M:%S"),
+        cause_phrase(crash.cause),
+        &shot_name,
+        &snap,
+    );
+    let path = dir.join("notes.md");
+    match OpenOptions::new().create(true).append(true).open(&path) {
+        Ok(mut f) => {
+            if let Err(e) = f.write_all(entry.as_bytes()) {
+                error!("tester notes: write {}: {e}", path.display());
+            } else {
+                info!(
+                    "derail {} recorded → {} ({shot_name} follows)",
+                    log.count,
+                    path.display()
+                );
+            }
+        }
+        Err(e) => error!("tester notes: open {}: {e}", path.display()),
+    }
+    log.pending = Some((dir.join(&shot_name), now));
 }
 
 /// After the settle: screenshot of the frozen frame, then the box opens.
@@ -674,6 +764,24 @@ pub fn format_entry(
     out
 }
 
+/// One automatic derail entry: the same shape as a note, headed by the cause.
+pub fn format_derail_entry(
+    number: u32,
+    clock: &str,
+    cause: &str,
+    shot_name: &str,
+    snapshot: &str,
+) -> String {
+    let mut out = format!("\n## Derail {number} · {clock} · {cause}\n\n");
+    out.push_str("> (automatic entry: every derail is recorded, F8 or not)\n\n");
+    let _ = writeln!(
+        out,
+        "- screenshot: {shot_name} (1280 wide, no full-size copy)"
+    );
+    out.push_str(snapshot);
+    out
+}
+
 fn write_header(path: &Path, cli: &crate::CliOptions, seed: u64, mode: &str) {
     if path.exists() {
         return;
@@ -682,7 +790,7 @@ fn write_header(path: &Path, cli: &crate::CliOptions, seed: u64, mode: &str) {
     let header = format!(
         "# Play-test notes, {}\n\n\
          Minecart {} on {} ({}). Launched with: `{}`. First seed {seed}, {mode} mode.\n\
-         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), and the note below it has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log.\n\
+         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), and the note below it has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log. Every derail writes a `Derail N` entry of its own with `derail-NN-small.png`.\n\
          Deadzone {:.2}.\n",
         local_stamp("%Y-%m-%d %H:%M:%S"),
         env!("CARGO_PKG_VERSION"),
@@ -860,6 +968,20 @@ mod tests {
         assert!(e.contains("- screenshot: note-03-small.png (full size: note-03.png)\n- seed 4\n"));
         let empty = format_entry(1, "0", "Note", "", "note-01.png", "");
         assert!(empty.contains("> (no text)"));
+    }
+
+    #[test]
+    fn derail_entry_is_headed_by_the_cause() {
+        let e = format_derail_entry(
+            2,
+            "21:30:00",
+            "tipped over",
+            "derail-02-small.png",
+            "- seed 7\n",
+        );
+        assert!(e.starts_with("\n## Derail 2 · 21:30:00 · tipped over\n"));
+        assert!(e.contains("- screenshot: derail-02-small.png"));
+        assert!(e.ends_with("- seed 7\n"));
     }
 
     #[test]

@@ -3,6 +3,7 @@ pub mod cart;
 pub mod cart_model;
 pub mod derail;
 pub mod devtools;
+pub mod display;
 pub mod gizmos;
 pub mod hazard_dress;
 pub mod hud;
@@ -49,6 +50,7 @@ impl Plugin for GamePlugins {
             camera::CameraPlugin,
             lighting::LightingPlugin,
             hud::HudPlugin,
+            display::DisplayPlugin,
             run::RunPlugin,
             menus::MenusPlugin,
             tester_notes::TesterNotesPlugin,

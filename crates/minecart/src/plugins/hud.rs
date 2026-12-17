@@ -26,9 +26,8 @@ impl Plugin for HudPlugin {
 #[derive(Component)]
 struct HudText;
 
-/// Whether the text HUD is drawn (F1 toggles it; user, 2026-12-15). Remembered on disk in
-/// `paths::settings_file` (one `key = value` line each, hand-parsed like the tuning TOML) so a
-/// hidden HUD stays hidden next launch.
+/// Whether the text HUD is drawn (F1 toggles it; user, 2026-12-15). Remembered in the
+/// settings file (`crate::settings`) so a hidden HUD stays hidden next launch.
 #[derive(Resource)]
 pub struct HudShown(pub bool);
 
@@ -36,35 +35,11 @@ impl HudShown {
     const KEY: &'static str = "hud";
 
     fn load() -> Self {
-        let text = std::fs::read_to_string(crate::paths::settings_file()).unwrap_or_default();
-        let shown = text
-            .lines()
-            .filter_map(|l| l.split_once('='))
-            .find(|(k, _)| k.trim() == Self::KEY)
-            .is_none_or(|(_, v)| v.trim() != "hidden");
-        Self(shown)
+        Self(crate::settings::get(Self::KEY).is_none_or(|v| v != "hidden"))
     }
 
     fn save(&self) {
-        let path = crate::paths::settings_file();
-        let old = std::fs::read_to_string(&path).unwrap_or_default();
-        let mut lines: Vec<String> = old
-            .lines()
-            .filter(|l| l.split_once('=').is_none_or(|(k, _)| k.trim() != Self::KEY))
-            .map(str::to_string)
-            .collect();
-        lines.push(format!(
-            "{} = {}",
-            Self::KEY,
-            if self.0 { "shown" } else { "hidden" }
-        ));
-        let text = lines.join("\n") + "\n";
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(&path, text) {
-            warn!("could not save {}: {e}", path.display());
-        }
+        crate::settings::set(Self::KEY, if self.0 { "shown" } else { "hidden" });
     }
 }
 

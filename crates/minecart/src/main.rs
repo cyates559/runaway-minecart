@@ -3,6 +3,7 @@
 
 mod paths;
 mod plugins;
+mod settings;
 
 use bevy::prelude::*;
 
@@ -45,7 +46,8 @@ pub struct RunSeed(pub u64);
 /// --tube-no-cast        tube meshes do not cast shadows
 /// --fixed-hz <n>        fixed-step rate for performance experiments only (default 120)
 /// --no-egui             do not add the egui tuning panel (performance experiments)
-/// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it)
+/// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it), windowed for this run
+/// --fullscreen          start in the fullscreen kind last used (F11 / the pause menu switch; the choice is remembered)
 /// --no-terrain          R7 greybox only: no voxel terrain (R8)
 /// --show-tube           draw the greybox tube inside the rock too (F6 toggles)
 /// --terrain-ahead <m>   metres of track the planner is kept extended past the cart for the rock (default 400)
@@ -87,6 +89,7 @@ pub struct CliOptions {
     pub fixed_hz: Option<f64>,
     pub no_egui: bool,
     pub window: Option<(u32, u32)>,
+    pub fullscreen: bool,
     pub no_terrain: bool,
     pub show_tube: bool,
     pub terrain_ahead: Option<f64>,
@@ -192,6 +195,8 @@ fn parse_cli() -> CliOptions {
                     opts.window = Some((w, h));
                 }
             }
+        } else if args[i] == "--fullscreen" {
+            opts.fullscreen = true;
         } else if args[i] == "--no-terrain" {
             opts.no_terrain = true;
         } else if args[i] == "--show-tube" {
@@ -286,6 +291,8 @@ fn main() {
                             .window
                             .map(|(w, h)| bevy::window::WindowResolution::new(w, h))
                             .unwrap_or_default(),
+                        // The remembered display mode (or a flag's) from the first frame on.
+                        mode: plugins::display::DisplayMode::load(&cli).kind.window_mode(),
                         // Render scale and vsync are applied from `GraphicsSettings` at startup.
                         ..default()
                     }),

@@ -501,6 +501,10 @@ User: the ties and the floor dirt were one colour, which hid the Trap's askew-ti
 
 User on the bed: "perfect except it should be shorter and the tracks should be closer to the dirt". **`floor` −0.8 m** (was −1.2; the lattice puts the surface within ±0.4 of it) and the bed's shoulders 0.8 m wide down to 1.3 m under the rails (were 1.1 / 1.7). The greybox tube and its colliders keep their −1.2 m floor until R9, so a ragdoll sinks up to 0.4 m into the visible floor until then.
 
+## 2026-12-16 (user, grilled): fullscreen
+
+User: *"can we add a fullscreen mode?"* Offered borderless vs exclusive: **"both in the menu"**; toggle: **F11 and a pause-menu entry** (the pad can switch); default and persistence: **"remember fullscreen or fullscreen windowed or just a regular window mode"**. Built: the pause menu's Display row cycles Windowed → Fullscreen windowed (borderless, current monitor, desktop resolution) → Fullscreen (exclusive, current video mode); F11 switches between the window and the fullscreen kind last used; both are remembered in `notes/settings.txt` (`display`, `fullscreen_kind`); first launch windowed; `--fullscreen` and `--window` set the mode for one run without saving it.
+
 ## 2026-12-16 (user, R9 play-test, grilled): the crest clip, obstacles only on the inner wall of a curve, the switch read latched
 
 User notes after the 2026-12-15 evening build (no F8 session, from the message): *"I think the crest causes the cart to clip through the ceiling for a bit. The obstacles on a turn where you have to lean the opposite way of the turn feel unfair and I think we should make the turns only contain obstacles where you lean with the turn. I also wonder what determines switch choice, because there were a few times I felt like (only at a three way) that I didn't get the choice I wanted even though I had sparks on the choice side."*

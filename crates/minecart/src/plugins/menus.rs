@@ -102,6 +102,9 @@ pub enum MenuAction {
     NewSeed,
     /// Restart with the seed on the Seed row.
     Seed,
+    /// Cycle the display mode (window / fullscreen windowed / fullscreen); the label shows the
+    /// current one.
+    Display,
     Quit,
 }
 
@@ -112,16 +115,18 @@ impl MenuAction {
             MenuAction::Retry => "Retry seed  (R)",
             MenuAction::NewSeed => "New seed  (N)",
             MenuAction::Seed => "Seed",
+            MenuAction::Display => "Display",
             MenuAction::Quit => "Quit  (Q)",
         }
     }
 }
 
-const PAUSE_ACTIONS: [MenuAction; 5] = [
+const PAUSE_ACTIONS: [MenuAction; 6] = [
     MenuAction::Resume,
     MenuAction::Retry,
     MenuAction::NewSeed,
     MenuAction::Seed,
+    MenuAction::Display,
     MenuAction::Quit,
 ];
 const SCORE_ACTIONS: [MenuAction; 4] = [
@@ -302,6 +307,7 @@ fn menu_input(
     mut nav_prev: Local<f32>,
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
+    mut display: ResMut<super::display::DisplayMode>,
 ) {
     // The tester's note box owns Esc / Enter / A / B while it is up, and for a moment after.
     if note.blocks_menus(real.elapsed_secs_f64()) {
@@ -368,7 +374,11 @@ fn menu_input(
     }
     if actions.just_pressed(&Action::MenuConfirm) {
         if let Some(&action) = items.get(focus.0) {
-            perform(action, entry, &mut reset, &mut menu, &mut exit);
+            if action == MenuAction::Display {
+                display.cycle();
+            } else {
+                perform(action, entry, &mut reset, &mut menu, &mut exit);
+            }
         }
     }
 }
@@ -445,6 +455,7 @@ fn menu_mouse(
     mut focus: ResMut<MenuFocus>,
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
+    mut display: ResMut<super::display::DisplayMode>,
 ) {
     let current = *menu;
     for (h, button) in &hovered {
@@ -455,7 +466,11 @@ fn menu_mouse(
     if let Some(entity) = pending.0.take() {
         if let Ok(button) = buttons.get(entity) {
             if button.menu == current {
-                perform(button.action, &entry, &mut reset, &mut menu, &mut exit);
+                if button.action == MenuAction::Display {
+                    display.cycle();
+                } else {
+                    perform(button.action, &entry, &mut reset, &mut menu, &mut exit);
+                }
             }
         }
     }
@@ -518,6 +533,8 @@ fn perform(
         MenuAction::Quit => {
             exit.write(AppExit::Success);
         }
+        // Handled by the callers, which hold the display resource; the menu stays up.
+        MenuAction::Display => {}
     }
 }
 
@@ -537,6 +554,7 @@ fn sync_menus(
     mut texts: Query<&mut TextColor>,
     mut labels: Query<&mut Text, (Without<MenuTitle>, Without<MenuBody>)>,
     entry: Res<SeedEntry>,
+    display: Res<super::display::DisplayMode>,
 ) {
     let current = *menu;
     for (root, mut node) in &mut roots {
@@ -585,11 +603,13 @@ fn sync_menus(
         }
         let focused = button.index == focus.0;
         bg.0 = if focused { BUTTON_FOCUS_BG } else { BUTTON_BG };
-        if button.action == MenuAction::Seed {
-            let label = if focused {
-                format!("Seed  {}   ◀ ▶ or type, Enter restarts", entry.value)
-            } else {
-                format!("Seed  {}", entry.value)
+        if matches!(button.action, MenuAction::Seed | MenuAction::Display) {
+            let label = match button.action {
+                MenuAction::Seed if focused => {
+                    format!("Seed  {}   ◀ ▶ or type, Enter restarts", entry.value)
+                }
+                MenuAction::Seed => format!("Seed  {}", entry.value),
+                _ => format!("Display: {}   (F11)", display.kind.label()),
             };
             for child in children.iter() {
                 if let Ok(mut text) = labels.get_mut(child) {

@@ -17,6 +17,7 @@ Download the latest Windows build from the [Releases page](https://github.com/cy
 | Esc | Start | pause |
 | F8 | Back | flag a moment: a screenshot and the state go to `notes\playtest\` beside the exe |
 | F1 | | hide / show the text HUD (remembered) |
+| F11 | pause menu → Display | window / fullscreen windowed / fullscreen (remembered) |
 | F12 | | screenshot |
 | F2 | | tuning panel |
 

@@ -641,12 +641,14 @@ pub const BUFFER_STOP_BACK: f64 = 1.5;
 /// Side obstacles are drawn low (a rock, below `OBSTACLE_LOW_TOP`) with this chance, else high
 /// (a beam, above `OBSTACLE_HIGH_BOTTOM`).
 const OBSTACLE_LOW_CHANCE: f64 = 0.35;
-/// A curve for the obstacle-side rule: lateral curvature tighter than this radius anywhere
-/// across an obstacle's lead-in and run puts the beam on the inner wall only (user,
-/// 2026-12-16: dodging a beam on the outer wall means leaning against the turn, "unfair").
+/// A curve for the hazard-side rule: lateral curvature tighter than this radius anywhere
+/// across a two-wheel hazard's lead-in and run puts the beam on the outer wall only and takes
+/// the outer rail of a one-sided gap (user, 2026-12-17: "the obstacles should never force you
+/// to lean the opposite way you'd lean through a turn"; the 2026-12-16 rule had it on the
+/// inner side, which made the lean away from the turn).
 pub const OBSTACLE_CURVE_RADIUS: f64 = 400.0;
 
-/// The inner side of the curve over `samples[from..to]` for the obstacle-side rule:
+/// The inner side of the curve over `samples[from..to]` for the hazard-side rule:
 /// `Some(None)` on a straight (no lateral curvature tighter than [`OBSTACLE_CURVE_RADIUS`]),
 /// `Some(Some(side))` when every tight bend turns the same way, `None` when they differ.
 pub fn curve_inner_side(samples: &[Sample], from: usize, to: usize) -> Option<Option<Side>> {
@@ -664,6 +666,13 @@ pub fn curve_inner_side(samples: &[Sample], from: usize, to: usize) -> Option<Op
         }
     }
     Some(inner)
+}
+
+/// The side a two-wheel hazard may take over `samples[from..to]`: the **outer** side of the
+/// curve (lifting the outer wheels leans further into the turn, the way the player already
+/// leans), `Some(None)` on a straight (either side), `None` when the bends differ.
+pub fn curve_outer_side(samples: &[Sample], from: usize, to: usize) -> Option<Option<Side>> {
+    curve_inner_side(samples, from, to).map(|inner| inner.map(|side| side.other()))
 }
 const OBSTACLE_LOW_TOP: f64 = 0.34;
 const OBSTACLE_HIGH_BOTTOM: f64 = 0.78;
@@ -2000,8 +2009,8 @@ impl Planner {
 
     /// Put a one-sided gap on a passing candidate (SPEC §7.2, R6): a rail is removed over
     /// `gap_len` only where lifting that side's wheels to `gap_phi` is startable and holdable at
-    /// both ends of the predicted band along the whole gap, in a curve the inner rail only
-    /// (`curve_inner_side`, user 2026-12-16), and the tell (ties missing from `gap_tell_lead` before the gap) is in
+    /// both ends of the predicted band along the whole gap, in a curve the outer rail only
+    /// (`curve_outer_side`, user 2026-12-17), and the tell (ties missing from `gap_tell_lead` before the gap) is in
     /// line of sight `T_react·v_hi` before the gap starts. A chained gap (R7) has its side and
     /// earliest start given. Returns whether a gap was placed.
     fn place_gap(
@@ -2065,10 +2074,11 @@ impl Planner {
                 }
                 continue;
             }
-            // In a curve the missing rail is the inner one only, so lifting that side's
-            // wheels leans with the turn (user, 2026-12-16, tester note: "a wrong way lean on
-            // this turn"); a lead-in that bends both ways takes no gap.
-            let Some(inner) = curve_inner_side(
+            // In a curve the missing rail is the outer one only, so lifting that side's
+            // wheels leans further into the turn (user, 2026-12-17: "the obstacles should never
+            // force you to lean the opposite way you'd lean through a turn"; the 2026-12-16
+            // inner-rail rule was backwards); a lead-in that bends both ways takes no gap.
+            let Some(outer) = curve_outer_side(
                 &ev.samples,
                 i0.saturating_sub(32),
                 (i1 + 8).min(ev.samples.len()),
@@ -2081,7 +2091,7 @@ impl Planner {
             let order = [first_side, first_side.other()];
             for side in order
                 .iter()
-                .filter(|s| sides.contains(s) && inner.is_none_or(|i| i == **s))
+                .filter(|s| sides.contains(s) && outer.is_none_or(|o| o == **s))
             {
                 // Lifting the wheels on the gap's side: pivot on the other rail.
                 let lift_side = side.x_sign();
@@ -2130,7 +2140,7 @@ impl Planner {
     /// pose, and the pose `OBSTACLE_PHI_SLACK` steeper, are startable and holdable at both ends
     /// of the band along the obstacle), at least `obstacle_min_depth` deep, with the beam itself
     /// in line of sight `(T_react + obstacle_extra_react)·v_hi` before it. Dodging means lifting
-    /// the wheels on the obstacle's side, so in a curve a beam goes on the inner wall.
+    /// the wheels on the obstacle's side, so in a curve a beam goes on the outer wall.
     /// The tilt must be steady across a two-wheel hazard and its lead-in: a two-wheel pose
     /// cannot follow a bank or a curve ramping in under it (the bot lost a gap on a banked
     /// sweeper's bank ease, R6), so the effective gravity may swing at most `GAP_TILT_SWING`
@@ -2232,10 +2242,11 @@ impl Planner {
                 }
                 continue;
             }
-            // In a curve the beam goes on the inner wall only, so the dodge (lifting the
-            // wheels on the beam's side) leans with the turn; a lead-in that bends both ways
-            // takes no beam (user, 2026-12-16). Either wall on a straight.
-            let Some(inner) = curve_inner_side(&ev.samples, i_app, (i1 + 8).min(ev.samples.len()))
+            // In a curve the beam goes on the outer wall only, so the dodge (lifting the
+            // wheels on the beam's side) leans further into the turn; a lead-in that bends both
+            // ways takes no beam (user, 2026-12-17; the 2026-12-16 inner-wall rule was
+            // backwards). Either wall on a straight.
+            let Some(outer) = curve_outer_side(&ev.samples, i_app, (i1 + 8).min(ev.samples.len()))
             else {
                 if attempt == 2 {
                     self.stats.obstacle_rejects += 1;
@@ -2245,7 +2256,7 @@ impl Planner {
             let order = [first_side, first_side.other()];
             for side in order
                 .iter()
-                .filter(|s| sides.contains(s) && inner.is_none_or(|i| i == **s))
+                .filter(|s| sides.contains(s) && outer.is_none_or(|o| o == **s))
             {
                 let lift_side = side.x_sign();
                 let span = i0.saturating_sub(8)..(i1 + 8).min(ev.samples.len());
@@ -3214,22 +3225,22 @@ mod tests {
                     match hz.kind {
                         HazardKind::OneSidedGap { side } => {
                             total_gaps += 1;
-                            // In a curve the missing rail is the inner one (user, 2026-12-16).
+                            // In a curve the missing rail is the outer one (user, 2026-12-17).
                             {
                                 // The placement's window: 32 samples before, 8 after.
                                 let i0 = seg.samples.partition_point(|smp| smp.s < hz.s0 - 1e-9);
                                 let i1 = seg.samples.partition_point(|smp| smp.s < hz.s1 + 1e-9);
-                                let inner = curve_inner_side(
+                                let outer = curve_outer_side(
                                     &seg.samples,
                                     i0.saturating_sub(32),
                                     (i1 + 8).min(seg.samples.len()),
                                 );
                                 assert!(
-                                    inner.is_some_and(|i| i.is_none_or(|i| i == side)),
-                                    "seed {seed}: gap at {:.0} m on the {side:?} rail of a curve whose inner side is {inner:?}",
+                                    outer.is_some_and(|o| o.is_none_or(|o| o == side)),
+                                    "seed {seed}: gap at {:.0} m on the {side:?} rail of a curve whose outer side is {outer:?}",
                                     hz.s0
                                 );
-                                if inner.is_some_and(|i| i.is_some()) {
+                                if outer.is_some_and(|o| o.is_some()) {
                                     curved_gaps += 1;
                                 }
                             }
@@ -3367,7 +3378,7 @@ mod tests {
                                 phi >= params.phi_dodge_min - 1e-9
                                     && phi <= params.phi_dodge + 1e-9
                             );
-                            // In a curve the beam is on the inner wall (user, 2026-12-16).
+                            // In a curve the beam is on the outer wall (user, 2026-12-17).
                             {
                                 let from =
                                     (hz.s0 - params.obstacle_approach * hz.v_hi).min(hz.s0 - 8.0);
@@ -3376,13 +3387,13 @@ mod tests {
                                     .samples
                                     .partition_point(|smp| smp.s <= hz.s1 + 4.0)
                                     .min(seg.samples.len());
-                                let inner = curve_inner_side(&seg.samples, i_from, i_to);
+                                let outer = curve_outer_side(&seg.samples, i_from, i_to);
                                 assert!(
-                                    inner.is_some_and(|i| i.is_none_or(|i| i == side)),
-                                    "seed {seed}: beam at {:.0} m on the {side:?} wall of a curve whose inner side is {inner:?}",
+                                    outer.is_some_and(|o| o.is_none_or(|o| o == side)),
+                                    "seed {seed}: beam at {:.0} m on the {side:?} wall of a curve whose outer side is {outer:?}",
                                     hz.s0
                                 );
-                                if inner.is_some_and(|i| i.is_some()) {
+                                if outer.is_some_and(|o| o.is_some()) {
                                     curved_obstacles += 1;
                                 }
                             }

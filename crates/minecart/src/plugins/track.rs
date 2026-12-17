@@ -890,7 +890,7 @@ fn build_lamps(
     offset: &WorldOffset,
 ) -> (Mesh, Mesh, Vec<Vec3>) {
     use super::frames::{frame_at, frame_s_near, FRAME_POST_X};
-    use super::timber::{beam, timber_color, TIMBER, TIE_UNDERSIDE};
+    use super::timber::{beam, timber_color, TIE_UNDERSIDE, TIMBER};
     let mut m = FlatMesh::new();
     let mut posts = FlatMesh::new();
     let mut lights = Vec::new();
@@ -924,7 +924,16 @@ fn build_lamps(
             let x = side * (TIE_HALF_WIDTH + 0.02);
             let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - TIMBER);
             let top = f.pos + f.right * x + f.up * (LAMP_HEIGHT + 0.25);
-            beam(&mut posts, offset, top, foot, f.right, 0.16, 0.16, timber_color(seg.id.0, kk, 50));
+            beam(
+                &mut posts,
+                offset,
+                top,
+                foot,
+                f.right,
+                0.16,
+                0.16,
+                timber_color(seg.id.0, kk, 50),
+            );
             f.pos + up * LAMP_HEIGHT + right * (side * (TIE_HALF_WIDTH + 0.02 - 0.08))
         } else {
             let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
@@ -970,7 +979,11 @@ fn build_lamps(
             p + Vec3::Z,
         );
     }
-    let posts = if posts.is_empty() { empty_mesh(seg, offset) } else { posts.build() };
+    let posts = if posts.is_empty() {
+        empty_mesh(seg, offset)
+    } else {
+        posts.build()
+    };
     (m.build(), posts, lights)
 }
 
@@ -1859,8 +1872,14 @@ mod tests {
                     ("tube", build_tube(seg, samples, None, &offset)),
                     ("rails", build_rails(seg, samples, None, &offset)),
                     ("ties", build_ties(seg, s_lo, s_hi, None, &offset)),
-                    ("lamps", build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).0),
-                    ("lamp posts", build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).1),
+                    (
+                        "lamps",
+                        build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).0,
+                    ),
+                    (
+                        "lamp posts",
+                        build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).1,
+                    ),
                     (
                         "ballast",
                         super::super::ballast::build_ballast(
@@ -1888,7 +1907,9 @@ mod tests {
                     ),
                     (
                         "frames",
-                        super::super::frames::build_frames(seg, s_lo, s_hi, None, &space, -0.6, &offset),
+                        super::super::frames::build_frames(
+                            seg, s_lo, s_hi, None, &space, -0.6, &offset,
+                        ),
                     ),
                 ];
                 for (name, mesh) in meshes {
@@ -1933,7 +1954,9 @@ mod tests {
                 .collect();
             for chunk in chunks_of(seg) {
                 let samples = &seg.samples[chunk.first..=chunk.last];
-                let mesh = super::super::ballast::build_ballast(seg, samples, None, &look, &space, &offset);
+                let mesh = super::super::ballast::build_ballast(
+                    seg, samples, None, &look, &space, &offset,
+                );
                 let Some(VertexAttributeValues::Float32x3(pos)) =
                     mesh.attribute(Mesh::ATTRIBUTE_POSITION)
                 else {

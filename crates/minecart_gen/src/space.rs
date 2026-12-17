@@ -252,7 +252,12 @@ impl SpaceLayout {
         let mut last_end = f64::NEG_INFINITY;
         loop {
             let (kind, k, start, len) = if k_start < c_start {
-                (SpaceKind::Sky, k_k, k_start, self.draw(PURPOSE_SKY, k_k, 1, p.sky_len))
+                (
+                    SpaceKind::Sky,
+                    k_k,
+                    k_start,
+                    self.draw(PURPOSE_SKY, k_k, 1, p.sky_len),
+                )
             } else {
                 (
                     SpaceKind::Cavern,
@@ -323,9 +328,8 @@ impl SpaceLayout {
                 let wave_len = self.draw(PURPOSE_CAVERN, span.index, 5, (60.0, 120.0));
                 let phase = self.draw(PURPOSE_CAVERN, span.index, 6, (0.0, std::f64::consts::TAU));
                 let spare = (hw - 6.0).max(0.0);
-                let x_off = 0.5
-                    * spare
-                    * (std::f64::consts::TAU * (s - span.s0) / wave_len + phase).sin();
+                let x_off =
+                    0.5 * spare * (std::f64::consts::TAU * (s - span.s0) / wave_len + phase).sin();
                 (hw, depth, height, x_off)
             }
             SpaceKind::Sky => (p.sky_half_width, 0.0, p.sky_wall_height, 0.0),
@@ -391,11 +395,18 @@ mod tests {
         for seed in 1..=40u64 {
             let layout = SpaceLayout::new(seed, SpaceParams::default());
             let spans = layout.open_spans(0.0, 20_000.0);
-            assert!(spans.len() >= 15, "seed {seed}: {} spans in 20 km", spans.len());
+            assert!(
+                spans.len() >= 15,
+                "seed {seed}: {} spans in 20 km",
+                spans.len()
+            );
             let mut prev_end = f64::NEG_INFINITY;
             let (mut caverns, mut skies) = (0, 0);
             for sp in &spans {
-                assert!(sp.s0 >= prev_end + MIN_BETWEEN - 1e-9, "seed {seed}: {sp:?}");
+                assert!(
+                    sp.s0 >= prev_end + MIN_BETWEEN - 1e-9,
+                    "seed {seed}: {sp:?}"
+                );
                 prev_end = sp.s1;
                 match sp.kind {
                     SpaceKind::Cavern => {
@@ -412,7 +423,10 @@ mod tests {
                 }
             }
             assert!(caverns >= 12, "seed {seed}: {caverns} caverns in 20 km");
-            assert!((6..=14).contains(&skies), "seed {seed}: {skies} sky cuts in 20 km");
+            assert!(
+                (6..=14).contains(&skies),
+                "seed {seed}: {skies} sky cuts in 20 km"
+            );
             // The same spans come out of a windowed query.
             for sp in &spans {
                 let mid = (sp.s0 + sp.s1) * 0.5;
@@ -461,7 +475,9 @@ mod tests {
         let range = offs.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
             - offs.iter().cloned().fold(f64::INFINITY, f64::min);
         assert!(range > 1.0 || c.half_width < 8.0, "no wander: {offs:?}");
-        assert!(offs.iter().all(|x| x.abs() <= 0.5 * (c.half_width - 6.0) + 1e-9));
+        assert!(offs
+            .iter()
+            .all(|x| x.abs() <= 0.5 * (c.half_width - 6.0) + 1e-9));
     }
 
     #[test]

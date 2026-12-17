@@ -67,14 +67,41 @@ pub fn build_frames(
             let x = side * FRAME_POST_X;
             let top = f.pos + right * x + up * (cap_y - TIMBER * 0.5);
             let foot = f.pos + right * x + up * foot_y;
-            beam(&mut m, offset, top, foot, right, TIMBER, TIMBER, timber_color(seg.id.0, kk, 40 + i as u64));
+            beam(
+                &mut m,
+                offset,
+                top,
+                foot,
+                right,
+                TIMBER,
+                TIMBER,
+                timber_color(seg.id.0, kk, 40 + i as u64),
+            );
         }
         let a = f.pos - right * (FRAME_POST_X + TIMBER * 0.5) + up * cap_y;
         let b = f.pos + right * (FRAME_POST_X + TIMBER * 0.5) + up * cap_y;
-        beam(&mut m, offset, a, b, up, TIMBER, TIMBER, timber_color(seg.id.0, kk, 42));
+        beam(
+            &mut m,
+            offset,
+            a,
+            b,
+            up,
+            TIMBER,
+            TIMBER,
+            timber_color(seg.id.0, kk, 42),
+        );
         // A wedge of blocking between the cap and the crown, so the set reads as bearing.
         let block = f.pos + up * (cap_y + TIMBER * 0.5 + 0.12);
-        beam(&mut m, offset, block - right * 0.3, block + right * 0.3, up, 0.25, 0.24, timber_color(seg.id.0, kk, 43));
+        beam(
+            &mut m,
+            offset,
+            block - right * 0.3,
+            block + right * 0.3,
+            up,
+            0.25,
+            0.24,
+            timber_color(seg.id.0, kk, 43),
+        );
     }
     if m.is_empty() {
         return empty_mesh(seg, offset);
@@ -113,7 +140,10 @@ mod tests {
             }
             s += 10.0;
         }
-        assert!(timbered > 300.0 && timbered < 1800.0, "{timbered} m timbered of 2700");
+        assert!(
+            timbered > 300.0 && timbered < 1800.0,
+            "{timbered} m timbered of 2700"
+        );
         let s = inside.expect("a timbered stretch");
         let near = frame_s_near(s + 1.3, &space).unwrap();
         assert!((near / FRAME_SPACING).fract().abs() < 1e-9);
@@ -122,7 +152,13 @@ mod tests {
         let offset = WorldOffset(DVec3::ZERO);
         let m = build_frames(seg, near - 0.5, near + 0.5, None, &space, -0.6, &offset);
         assert_eq!(m.count_vertices() / 3, 4 * 12);
-        let none = SpaceLayout::new(1, SpaceParams { enabled: false, ..SpaceParams::default() });
+        let none = SpaceLayout::new(
+            1,
+            SpaceParams {
+                enabled: false,
+                ..SpaceParams::default()
+            },
+        );
         assert!(frame_s_near(near, &none).is_none());
         let m = build_frames(seg, near - 0.5, near + 0.5, None, &none, -0.6, &offset);
         assert!(m.count_vertices() <= 3);

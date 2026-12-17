@@ -73,7 +73,13 @@ pub fn beam(
 /// they are tall. `ground` is the ground height under the rail centre, metres along the
 /// level up (negative: below the rail plane); the posts sink [`FOOT_SINK`] into it. Returns
 /// the post height (0 when the ground is too close for a bent at all).
-pub fn bent(m: &mut FlatMesh, offset: &WorldOffset, f: &Frame, ground: f64, key: (u64, u64)) -> f64 {
+pub fn bent(
+    m: &mut FlatMesh,
+    offset: &WorldOffset,
+    f: &Frame,
+    ground: f64,
+    key: (u64, u64),
+) -> f64 {
     let (right, up) = level_basis(f.tangent);
     let (seg, k) = key;
     let color = timber_color(seg, k, 1);
@@ -99,11 +105,18 @@ pub fn bent(m: &mut FlatMesh, offset: &WorldOffset, f: &Frame, ground: f64, key:
     let mut feet = [DVec3::ZERO; 2];
     for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
         let top = f.pos + f.right * (side * POST_X) + f.up * cap_bottom + f.up * (TIMBER * 0.3);
-        let foot = f.pos
-            + right * (side * (POST_X + POST_BATTER * height))
-            + up * foot_y;
+        let foot = f.pos + right * (side * (POST_X + POST_BATTER * height)) + up * foot_y;
         feet[i] = foot;
-        beam(m, offset, top, foot, right, TIMBER, TIMBER, timber_color(seg, k, 3 + i as u64));
+        beam(
+            m,
+            offset,
+            top,
+            foot,
+            right,
+            TIMBER,
+            TIMBER,
+            timber_color(seg, k, 3 + i as u64),
+        );
     }
     if height > 1.0 {
         // A sill across the feet, on the ground.
@@ -122,7 +135,16 @@ pub fn bent(m: &mut FlatMesh, offset: &WorldOffset, f: &Frame, ground: f64, key:
         for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
             let a = f.pos + right * (dir * x_hi) + up * y_hi + f.tangent * (0.18 * dir);
             let b = f.pos + right * (-dir * x_lo) + up * y_lo + f.tangent * (0.18 * dir);
-            beam(m, offset, a, b, f.tangent, 0.2, 0.12, timber_color(seg, k, 7 + i as u64));
+            beam(
+                m,
+                offset,
+                a,
+                b,
+                f.tangent,
+                0.2,
+                0.12,
+                timber_color(seg, k, 7 + i as u64),
+            );
         }
     }
     height
@@ -136,7 +158,16 @@ pub fn stringers(m: &mut FlatMesh, offset: &WorldOffset, f0: &Frame, f1: &Frame,
         let y = TIE_UNDERSIDE - TIMBER * 0.5;
         let a = f0.pos + f0.right * (side * GAUGE_HALF) + f0.up * y;
         let b = f1.pos + f1.right * (side * GAUGE_HALF) + f1.up * y;
-        beam(m, offset, a, b, f0.up, 0.26, TIMBER, timber_color(seg, k, 11 + i as u64));
+        beam(
+            m,
+            offset,
+            a,
+            b,
+            f0.up,
+            0.26,
+            TIMBER,
+            timber_color(seg, k, 11 + i as u64),
+        );
     }
 }
 

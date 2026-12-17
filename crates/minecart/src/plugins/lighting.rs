@@ -172,7 +172,11 @@ fn blend_sky(
     mut fogs: Query<&mut DistanceFog>,
 ) {
     let sec = track.planner.space().section_at(cart.cur.s);
-    let target = if sec.kind == SpaceKind::Sky { sec.t as f32 } else { 0.0 };
+    let target = if sec.kind == SpaceKind::Sky {
+        sec.t as f32
+    } else {
+        0.0
+    };
     let k = 1.0 - (-time.delta_secs() * 3.0).exp();
     let t = sky.t + (target - sky.t) * k;
     if (t - sky.t).abs() < 1e-4 && (t - target).abs() < 1e-4 && t == 0.0 {

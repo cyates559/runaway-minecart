@@ -150,7 +150,11 @@ fn main() {
         ..Default::default()
     };
     let field = DensityField::new_with_space(&track, seed, params, space);
-    for sp in field.carve.space.open_spans(0.0, PlanParams::default().start_s + dist) {
+    for sp in field
+        .carve
+        .space
+        .open_spans(0.0, PlanParams::default().start_s + dist)
+    {
         println!(
             "open span: {:?} {} from {:.0} to {:.0} m ({:.0} m)",
             sp.kind,
@@ -288,7 +292,8 @@ fn main() {
     let mesh_ms = t2.elapsed().as_secs_f64() * 1e3;
     slow.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (ms, c, cands, tris) in slow.iter().take(6) {
-        let centre = field.to_world(c.origin(params.cell_size) + DVec3::splat(0.5 * 32.0 * params.cell_size));
+        let centre = field
+            .to_world(c.origin(params.cell_size) + DVec3::splat(0.5 * 32.0 * params.cell_size));
         println!("slow chunk {c:?}: {ms:.0} ms, {cands} candidate pills, {tris} triangles, centre {:.0} {:.0} {:.0}", centre.x, centre.y, centre.z);
     }
     println!(

@@ -3887,7 +3887,10 @@ mod space_tests {
                 .filter(|sp| sp.kind == SpaceKind::Cavern)
                 .count();
         }
-        assert!(caverns_crossed >= 24, "{caverns_crossed} caverns over 24 seeds");
+        assert!(
+            caverns_crossed >= 24,
+            "{caverns_crossed} caverns over 24 seeds"
+        );
         assert!(gaps_in_spans > 0, "no gap ever landed on a bridge");
     }
 }

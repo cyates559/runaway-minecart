@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use glam::{DQuat, DVec3};
 use minecart_gen::density::{gap_pit_depth, DensityField, GAP_PIT_LEAD};
-use minecart_gen::space::{Span, SpaceKind, SpaceLayout};
+use minecart_gen::space::{SpaceKind, SpaceLayout, Span};
 use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
 
 use super::meshes::{jitter, FlatMesh};
@@ -137,10 +137,21 @@ fn caverns_between(space: &SpaceLayout, s_lo: f64, s_hi: f64) -> Vec<Span> {
 /// Ground under the rail centre at `f`, metres along the level up (negative: below the
 /// rails): the rock surface found by a ray straight down through the density field, or the
 /// analytic cavern floor where there is no field (the greybox) or the ray finds nothing.
-fn ground_under(f: &Frame, s: f64, field: Option<&DensityField>, space: &SpaceLayout, floor: f64) -> f64 {
+fn ground_under(
+    f: &Frame,
+    s: f64,
+    field: Option<&DensityField>,
+    space: &SpaceLayout,
+    floor: f64,
+) -> f64 {
     let (_, up) = level_basis(f.tangent);
     let sec = space.section_at(s);
-    let analytic = floor - if sec.kind == SpaceKind::Cavern { sec.t * sec.depth } else { 0.0 };
+    let analytic = floor
+        - if sec.kind == SpaceKind::Cavern {
+            sec.t * sec.depth
+        } else {
+            0.0
+        };
     let probe = field.and_then(|fd| {
         let max = -analytic + fd.params.cavern_noise + 6.0;
         fd.wall_hit(f.pos + up * 0.3, -up, max)
@@ -151,7 +162,13 @@ fn ground_under(f: &Frame, s: f64, field: Option<&DensityField>, space: &SpaceLa
 
 /// One ring of the bed's profile at `s`, left foot to right foot, in world space (the bed
 /// frame plus the per-vertex jitter). `None` where there is no bed.
-fn profile(seg: &Segment, s: f64, look: &BallastLook, space: &SpaceLayout, drop_extra: f64) -> Option<Vec<DVec3>> {
+fn profile(
+    seg: &Segment,
+    s: f64,
+    look: &BallastLook,
+    space: &SpaceLayout,
+    drop_extra: f64,
+) -> Option<Vec<DVec3>> {
     let t = bed_factor(seg, s, space)?;
     let f = seg.eval(s);
     let bf = bed_frame(&f, look);
@@ -369,7 +386,16 @@ pub fn build_bed_timber(
             continue;
         }
         let layers = ((gap / timber::CRIB_TIMBER).ceil() as usize).max(1);
-        timber::crib(&mut m, offset, &f, x_hi, bf.right, bf.up, layers, (seg.id.0, kk));
+        timber::crib(
+            &mut m,
+            offset,
+            &f,
+            x_hi,
+            bf.right,
+            bf.up,
+            layers,
+            (seg.id.0, kk),
+        );
     }
     // Pit lips: a bent just back from the rail end, stringers from the bed's end to the lip.
     for (hi, h) in seg
@@ -412,7 +438,10 @@ pub fn build_bed_timber(
             if k == 0 {
                 continue;
             }
-            let (a, b) = ((s - pitch).max(s_lo).max(seg.s_start()), s.min(s_hi).min(seg.s_end()));
+            let (a, b) = (
+                (s - pitch).max(s_lo).max(seg.s_start()),
+                s.min(s_hi).min(seg.s_end()),
+            );
             if b - a > 0.05 && !shared((a + b) * 0.5) {
                 let fa = seg.eval(a);
                 let fb = seg.eval(b);
@@ -463,7 +492,8 @@ mod tests {
         let seg = track.segment_at(mid).unwrap();
         assert_eq!(bed_factor(seg, mid, &space), None);
         assert_eq!(bed_factor(seg, sp.s0 - LIP_TAPER - 1.0, &space), Some(1.0));
-        assert!(bed_factor(seg, sp.s0 - LIP_TAPER * 0.5, &space).is_some_and(|t| (t - 0.5).abs() < 0.01));
+        assert!(bed_factor(seg, sp.s0 - LIP_TAPER * 0.5, &space)
+            .is_some_and(|t| (t - 0.5).abs() < 0.01));
         // The analytic ground in the middle of the span is the cavern floor.
         let f = seg.eval(mid);
         let sec = space.section_at(mid);
@@ -477,13 +507,34 @@ mod tests {
         let offset = WorldOffset(DVec3::ZERO);
         let lo = sp.s0.max(seg.s_start());
         let hi = sp.s1.min(seg.s_end());
-        let m = build_bed_timber(seg, lo, hi, None, &BallastLook::default(), Some(&field), &space, -0.6, &offset);
+        let m = build_bed_timber(
+            seg,
+            lo,
+            hi,
+            None,
+            &BallastLook::default(),
+            Some(&field),
+            &space,
+            -0.6,
+            &offset,
+        );
         let tris = m.count_vertices() / 3;
         let bents = ((hi - lo) / BENT_SPACING).floor() as usize;
         assert!(tris >= bents * 36, "{tris} triangles for {bents} bents");
         let i0 = seg.samples.iter().position(|s| s.s >= lo + 2.0).unwrap();
-        let i1 = seg.samples.iter().position(|s| s.s >= hi - 2.0).unwrap_or(seg.samples.len() - 1);
-        let bed = build_ballast(seg, &seg.samples[i0..=i1], None, &BallastLook::default(), &space, &offset);
+        let i1 = seg
+            .samples
+            .iter()
+            .position(|s| s.s >= hi - 2.0)
+            .unwrap_or(seg.samples.len() - 1);
+        let bed = build_ballast(
+            seg,
+            &seg.samples[i0..=i1],
+            None,
+            &BallastLook::default(),
+            &space,
+            &offset,
+        );
         assert!(bed.count_vertices() <= 3, "a bed over the cavern");
     }
 
@@ -527,10 +578,17 @@ mod tests {
         let (_, up) = level_basis(f.tangent);
         assert!((bf.up - up).length() < 1e-9);
         // The top under the low rail is `top_below_rail` under it.
-        let x_lo = if bf.bank > 0.0 { GAUGE_HALF } else { -GAUGE_HALF };
+        let x_lo = if bf.bank > 0.0 {
+            GAUGE_HALF
+        } else {
+            -GAUGE_HALF
+        };
         let low_rail = f.pos + f.right * x_lo;
         let under = (low_rail - bf.centre).dot(bf.up);
-        assert!((under - 0.0).abs() < 0.03, "low rail {under} m above the bed origin");
+        assert!(
+            (under - 0.0).abs() < 0.03,
+            "low rail {under} m above the bed origin"
+        );
         let (x_hi, gap) = crib_gap(&f, &bf, &look);
         assert_eq!(x_hi, -x_lo);
         let expect = 2.0 * GAUGE_HALF * bf.bank.abs().sin() + look.top_below_rail
@@ -571,11 +629,24 @@ mod tests {
         let sp = &no_space();
         assert_eq!(bed_factor(seg, h.s0 - 1.0, sp), None);
         assert_eq!(bed_factor(seg, h.s1 + 1.0, sp), None);
-        assert_eq!(bed_factor(seg, h.s0 - GAP_PIT_LEAD - 0.01, sp).map(|t| t < 0.05), Some(true));
+        assert_eq!(
+            bed_factor(seg, h.s0 - GAP_PIT_LEAD - 0.01, sp).map(|t| t < 0.05),
+            Some(true)
+        );
         let t = bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER * 0.5, sp).unwrap();
         assert!((t - 0.5).abs() < 0.01);
-        assert_eq!(bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER - 1.0, sp), Some(1.0));
-        let p = profile(seg, h.s0 - GAP_PIT_LEAD - 0.05, &BallastLook::default(), sp, 0.0).unwrap();
+        assert_eq!(
+            bed_factor(seg, h.s0 - GAP_PIT_LEAD - LIP_TAPER - 1.0, sp),
+            Some(1.0)
+        );
+        let p = profile(
+            seg,
+            h.s0 - GAP_PIT_LEAD - 0.05,
+            &BallastLook::default(),
+            sp,
+            0.0,
+        )
+        .unwrap();
         let f = seg.eval(h.s0 - GAP_PIT_LEAD - 0.05);
         // The tapered top sits below the floor and is narrow.
         let top = &p[SHOULDER_FRACS.len()..SHOULDER_FRACS.len() + TOP_STRIPS + 1];

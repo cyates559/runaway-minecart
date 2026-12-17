@@ -477,7 +477,11 @@ impl TrackCarve {
                 live: true,
                 lift,
                 axis: params.axis_height,
-                slot_hw: if pit > 0.0 { params.pit_half_width } else { 0.0 },
+                slot_hw: if pit > 0.0 {
+                    params.pit_half_width
+                } else {
+                    0.0
+                },
                 x_off: 0.0,
                 open_top: false,
                 flare: 0.0,
@@ -524,7 +528,13 @@ impl TrackCarve {
             let s0 = seg.s_start();
             let mut back = step;
             while back <= START_CARVE_BACK {
-                push(f.pos - f.tangent * back, f.tangent, s0 - back, 0.0, step * 0.5);
+                push(
+                    f.pos - f.tangent * back,
+                    f.tangent,
+                    s0 - back,
+                    0.0,
+                    step * 0.5,
+                );
                 back += step;
             }
         }
@@ -1629,7 +1639,10 @@ mod space_carve_tests {
             (g.z / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
         );
         let chunks = field.chunks(&leaf_ends(&track));
-        assert!(chunks.contains(&coord), "the hall's far wall chunk is not listed");
+        assert!(
+            chunks.contains(&coord),
+            "the hall's far wall chunk is not listed"
+        );
         // The block classifier never calls a block solid that holds the hall's surface.
         let half = 8.0 * cell * 0.5 * 3f64.sqrt();
         for k in 0..6 {
@@ -1637,7 +1650,10 @@ mod space_carve_tests {
             let centre = c + right * x;
             let class = field.classify_among(&field.carve.candidates(centre, centre), centre, half);
             if class == BlockClass::Solid {
-                assert!(field.density(centre + right * (-half * 0.9)) > 0.0, "solid block holding air at x = {x}");
+                assert!(
+                    field.density(centre + right * (-half * 0.9)) > 0.0,
+                    "solid block holding air at x = {x}"
+                );
             }
         }
     }
@@ -1657,7 +1673,10 @@ mod space_carve_tests {
         let (right, up) = level_basis(f.tangent);
         let noise = params.cavern_noise + 1.0;
         for h in [5.0, 15.0, 30.0, 44.0] {
-            assert!(field.density(f.pos + up * h) < 0.0, "rock {h} m over the rails");
+            assert!(
+                field.density(f.pos + up * h) < 0.0,
+                "rock {h} m over the rails"
+            );
             let w = sky.sky_half_width + sky.sky_flare * h;
             assert!(field.density(f.pos + up * h + right * (w - noise - 1.0)) < 0.0);
             assert!(field.density(f.pos + up * h + right * (w + noise + 2.0)) > 0.0);
@@ -1676,4 +1695,3 @@ mod space_carve_tests {
         assert!(!field.chunks(&leaf_ends(&track)).contains(&coord));
     }
 }
-

@@ -76,3 +76,19 @@ From the session log (607 Bash calls, 119 cargo runs, 33 question dialogs, 14 of
 8. **Minor.** Two Bash calls failed as too long for the Windows shell. Build: a line in PROCESS "Panes on Gaia": long patch scripts go to the scratchpad as a file and run from there.
 
 Coordination: `env-retro` works in a git worktree (`X:\Games\minecart-retro`, branch `retro-env`) so its uncommitted edits never land in impl-r10's `git add`; it lands each item on `main` by rebasing onto `origin/main` and pushing `retro-env:main` to both remotes, then tells impl-r10 (`herdr agent prompt impl-r10 "<one line>"`) what landed and what to pull.
+
+### What changed (env-retro, 2026-12-17)
+
+All eight landed on `main`, one commit each, in order, each rebased onto impl-r10's commits and pushed to both remotes with one line to impl-r10 after it (`herdr agent prompt impl-r10`). The worktree-plus-side-pane arrangement worked: no edit of impl-r10's files, no conflict in either direction, and impl-r10 ran `cargo fmt --all` over its files within minutes of hearing about the gate.
+
+1. `scripts\check.ps1` is the gate (fmt --check, clippy -D warnings, cargo test; 34 s warm, 17 min cold). `scripts\install-hooks.ps1` installs it as the clone's pre-commit hook (shared by every worktree). Two follow-ups the first hour taught: hook mode skips the cargo steps for notes-only commits, and its fmt check judges only the **staged** files (13 files on main were unformatted when the hook went live, and rustfmt follows `mod` declarations, so the check intersects `cargo fmt -l` with the staged list).
+2. `plugins/shots.rs`: every screenshot gets a 1280-wide `-small` copy, encoded off the main thread; `notes.md` names the small one first. Unit-tested; not seen in a window.
+3. The user launched with `cargo run` ("as you instructed me"), which is the lock. A desktop shortcut "Runaway Minecart (dev)" now runs `play.ps1` with no arguments (`scripts\install-shortcut.ps1 -Root <checkout>`); PROCESS says never to tell the user to `cargo run`. Their older `Minecart.lnk` points at a release exe and was left.
+4. `Derail N` entries in `notes.md` at every derail (cause in the heading, `derail-NN-small.png` 0.5 s in, none in bot runs). Unit-tested; not seen in a window.
+5. `* text=auto eol=lf` (cmd/bat CRLF). The renormalise touched nothing: every tracked file was LF already; the warnings were checkout-side.
+6. `notes\spawn-on-gaia.ps1` (dry-run tested only: no pane may be spawned by this pane). PROCESS "Panes on Gaia" lost three workaround paragraphs.
+7. One grill rule: after a correction, one question.
+8. One PROCESS line: long scripts go to the scratchpad.
+
+Left for the next pane: run the two windowed checks when the machine is idle (`--seed 4 --crash-at 8 --shot-at 10 --exit-at 14 --window 960x540 --notes-dir <scratch> --shot-dir <scratch>`: a `Derail 1` entry with its small shot, and `shot-001-small.png` at 1280×720), and the first real spawn through the ps1 script.
+

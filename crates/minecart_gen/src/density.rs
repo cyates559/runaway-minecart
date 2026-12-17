@@ -19,6 +19,10 @@ use crate::track::{BlockKind, BranchKind, HazardKind, Segment, SegmentId, Track}
 /// (R6; the greybox tube and the voxel floor both read these).
 pub const GAP_PIT_DEPTH: f64 = 3.0;
 pub const GAP_PIT_RAMP: f64 = 1.5;
+/// The pit opens this far before the last rail and closes this far after the first rail
+/// beyond the gap (R10, user: the bed tapers out and "the final metres of rail stand on a
+/// timber bent"), so the lip reads as track hanging over the drop.
+pub const GAP_PIT_LEAD: f64 = 3.0;
 /// How far past the last rail a dead end's rubble pile starts, and how deep it is (R6).
 pub const PILE_OFFSET: f64 = 1.2;
 pub const PILE_DEPTH: f64 = 3.5;
@@ -43,8 +47,8 @@ pub fn gap_pit_depth(seg: &Segment, s: f64) -> f64 {
         .iter()
         .filter(|h| h.kind == HazardKind::FullGap)
         .map(|h| {
-            let a = (s - (h.s0 - 0.3)) / GAP_PIT_RAMP;
-            let b = ((h.s1 + 0.3) - s) / GAP_PIT_RAMP;
+            let a = (s - (h.s0 - GAP_PIT_LEAD)) / GAP_PIT_RAMP;
+            let b = ((h.s1 + GAP_PIT_LEAD) - s) / GAP_PIT_RAMP;
             let t = a.min(b).clamp(0.0, 1.0);
             GAP_PIT_DEPTH * t * t * (3.0 - 2.0 * t)
         })
@@ -147,7 +151,7 @@ impl Default for DensityParams {
             mesh_style: MeshStyle::Lattice,
             tunnel_radius: 3.25,
             axis_height: 0.8,
-            floor: -0.8,
+            floor: -0.6,
             pit_half_width: 2.2,
             wall_noise: 0.35,
             noise_scale: 6.0,
@@ -1344,16 +1348,22 @@ mod tests {
             .iter()
             .find(|h| h.kind == HazardKind::FullGap)
             .unwrap();
+        let floor = DensityParams::default().floor;
         let mid = (hz.s0 + hz.s1) * 0.5;
         let f = jump.eval(mid);
         let (_, up) = level_basis(f.tangent);
         // Under the gap the floor is gone: 2.5 m below the normal floor is still air.
-        assert!(field.density(f.pos + up * (-1.2 - 2.5)) < 0.0);
-        // Away from the gap, 0.3 m below the floor is rock and 0.3 m above it is air.
+        assert!(field.density(f.pos + up * (floor - 2.5)) < 0.0);
+        // The pit opens under the lip (R10): 1.5 m before the last rail the ground is gone
+        // 2 m under the floor.
+        let f_lip = jump.eval(hz.s0 - 1.5);
+        let (_, up_lip) = level_basis(f_lip.tangent);
+        assert!(field.density(f_lip.pos + up_lip * (floor - 2.0)) < 0.0);
+        // Away from the gap, 0.5 m below the floor is rock and 0.3 m above it is air.
         let f2 = jump.eval(hz.s0 - 12.0);
         let (_, up2) = level_basis(f2.tangent);
-        assert!(field.density(f2.pos + up2 * (-1.2 - 0.3)) > 0.0);
-        assert!(field.density(f2.pos + up2 * (-1.2 + 0.3)) < 0.0);
+        assert!(field.density(f2.pos + up2 * (floor - 0.5)) > 0.0);
+        assert!(field.density(f2.pos + up2 * (floor + 0.3)) < 0.0);
         // A dead end: the axis is air 3 m past the last rail and rock 12 m past it.
         let track = seed_track(9, 900.0);
         let field = DensityField::new(&track, 9, DensityParams::default());

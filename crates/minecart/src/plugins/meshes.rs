@@ -90,6 +90,15 @@ impl FlatMesh {
         }
     }
 
+    /// A tetrahedron from four points, every face wound outward.
+    pub fn tetra(&mut self, p: [Vec3; 4], color: Color) {
+        for i in 0..4 {
+            let (a, b, c) = (p[(i + 1) % 4], p[(i + 2) % 4], p[(i + 3) % 4]);
+            let centroid = (a + b + c) / 3.0;
+            self.tri(a, b, c, color, centroid + (centroid - p[i]) * 1e3);
+        }
+    }
+
     /// An oriented box: `centre ± hx ± hy ± hz`, where the three vectors are half-extents along
     /// the box's own axes (not necessarily orthogonal to the world axes).
     pub fn obb(&mut self, centre: Vec3, hx: Vec3, hy: Vec3, hz: Vec3, color: Color) {

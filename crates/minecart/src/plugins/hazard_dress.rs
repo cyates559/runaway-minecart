@@ -8,7 +8,10 @@ use glam::DVec3;
 use minecart_gen::track::{BlockKind, BranchKind, HazardKind, Segment, Side, SECTION_HALF_WIDTH};
 
 use super::meshes::jitter;
-use super::track::TUBE_FLOOR;
+/// The ground the dressing sits on, metres below the rail plane: the voxel floor
+/// (`DensityParams::default().floor`, −0.6 since R10; the greybox tube's −1.2 m floor only
+/// stands in when the terrain is off, and rocks placed for it sat buried in the rock floor).
+pub const DRESS_FLOOR: f64 = -0.6;
 
 /// The pit under a full gap and the rubble pile's place past a dead end live in the gen crate
 /// since R8, so the voxel floor and the drawn tube agree.
@@ -57,7 +60,7 @@ pub fn dead_end_pile(seg: &Segment) -> Vec<Rock> {
     let mut k = 0u64;
     // Four layers; each layer sits a little further back and is a little narrower.
     for layer in 0..4 {
-        let y0 = TUBE_FLOOR + 0.35 + 0.62 * layer as f64;
+        let y0 = DRESS_FLOOR + 0.35 + 0.62 * layer as f64;
         let width = 3.1 - 0.45 * layer as f64;
         let n = 7 - layer;
         for i in 0..n {
@@ -85,7 +88,7 @@ pub fn dead_end_pile(seg: &Segment) -> Vec<Rock> {
         rocks.push(Rock {
             s: s_end - 0.6 - 2.2 * i as f64 * (0.6 + 0.4 * rnd(seg, 300 + k, 1).abs()),
             x: 1.4 * rnd(seg, 300 + k, 2),
-            y: TUBE_FLOOR + 0.25 + 0.6 * (i == 0) as u8 as f64,
+            y: DRESS_FLOOR + 0.25 + 0.6 * (i == 0) as u8 as f64,
             half: DVec3::splat(0.22 + 0.14 * rnd(seg, 300 + k, 3).abs()),
             yaw: rnd(seg, 300 + k, 4),
             shade: rnd(seg, 300 + k, 5) as f32,
@@ -129,7 +132,7 @@ pub fn trap_rubble(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
             + 0.22 * rnd(seg, kk, 64).abs() * (0.6 + along)
             + if near_frog { 0.22 } else { 0.0 };
         let x = side * (GAUGE_CLEAR + size * 1.7 + 1.6 * rnd(seg, kk, 63).abs());
-        let y = TUBE_FLOOR + size * 0.8;
+        let y = DRESS_FLOOR + size * 0.8;
         rocks.push(Rock {
             s,
             x,
@@ -161,7 +164,7 @@ pub fn gap_debris(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Rock> {
             rocks.push(Rock {
                 s,
                 x: sign * (GAUGE_CLEAR + size * 1.7 + 1.2 * rnd(seg, key, 3).abs()),
-                y: TUBE_FLOOR + size * 0.7,
+                y: DRESS_FLOOR + size * 0.7,
                 half: DVec3::new(size, size * 0.6, size * 1.6),
                 yaw: 1.2 * rnd(seg, key, 4),
                 shade: rnd(seg, key, 5) as f32,
@@ -437,7 +440,7 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                     sb,
                     x0,
                     x1,
-                    TUBE_FLOOR + 0.05,
+                    DRESS_FLOOR + 0.05,
                     y_hi + bump,
                     shade(STONE, seg, key, 2),
                 ));
@@ -448,7 +451,7 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
                     sb - 0.1,
                     x_back.min(x_out),
                     x_back.max(x_out),
-                    TUBE_FLOOR + 0.05,
+                    DRESS_FLOOR + 0.05,
                     y_hi + 0.35 + 0.25 * rnd(seg, key, 4).abs(),
                     shade(STONE, seg, key, 5),
                 ));
@@ -515,7 +518,7 @@ pub fn buffer_stop_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
         return Vec::new();
     }
     let mut props = Vec::new();
-    let floor = TUBE_FLOOR + 0.05;
+    let floor = DRESS_FLOOR + 0.05;
     for side in [-1.0f64, 1.0] {
         let (x0, x1) = (side * 0.44, side * 0.60);
         props.push(frame_box(

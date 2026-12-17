@@ -94,7 +94,7 @@ const TUBE_ARC_POINTS: usize = 13;
 /// rails do not tell the default). The outer rails run through the node unbroken, so the
 /// gauge visibly widens from the node. The default route's ties reach across to the other
 /// branches' rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
-const RAIL_SPLIT_SEP: f64 = 0.12;
+pub const RAIL_SPLIT_SEP: f64 = 0.12;
 const TIE_SHARE_SEP: f64 = 1.6;
 /// How soon before the decision point the choice is evaluated: within a few fixed steps of
 /// travel, so the sim never steps past it unresolved.
@@ -120,7 +120,7 @@ pub const MESH_AHEAD: f64 = 260.0;
 pub const GAUGE_HALF: f64 = 0.45;
 const RAIL_HALF_WIDTH: f64 = 0.035;
 pub const RAIL_HEIGHT: f64 = 0.12;
-const RAIL_STEP: usize = 2; // samples per extrusion ring = 0.5 m
+pub const RAIL_STEP: usize = 2; // samples per extrusion ring = 0.5 m
 /// Tie spacing (SPEC §16).
 pub const TIE_SPACING: f64 = 0.6;
 pub const TIE_HALF_WIDTH: f64 = 0.65;
@@ -543,7 +543,7 @@ fn build_pending_chunks(
             &offset,
             &mats,
             &terrain,
-            &terrain_settings.ballast,
+            &terrain_settings,
             &mut meshes,
             &mut commands,
         );
@@ -590,7 +590,7 @@ fn axis_at(sib: &Segment, s: f64) -> Option<(DVec3, DVec3)> {
 }
 
 /// Distance between two centrelines at `s`.
-fn separation(a: &Segment, b: &Segment, s: f64) -> f64 {
+pub fn separation(a: &Segment, b: &Segment, s: f64) -> f64 {
     if !a.contains(s) || !b.contains(s) {
         return f64::INFINITY;
     }
@@ -599,7 +599,7 @@ fn separation(a: &Segment, b: &Segment, s: f64) -> f64 {
 
 impl Siblings<'_> {
     /// The sibling that is the switch's default route, if this segment is not.
-    fn default_sibling(&self) -> Option<&Segment> {
+    pub fn default_sibling(&self) -> Option<&Segment> {
         self.segs
             .iter()
             .copied()
@@ -720,7 +720,7 @@ fn spawn_chunk(
     offset: &WorldOffset,
     mats: &TrackMaterials,
     terrain: &TerrainState,
-    ballast: &super::terrain::BallastLook,
+    terrain_settings: &super::terrain::TerrainSettings,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
@@ -757,7 +757,17 @@ fn spawn_chunk(
     let t_ties = t.elapsed() - t_tube - t_rails;
     let (lamp_mesh, lamp_lights) = build_lamps(seg, s_lo, s_hi, sibling, field, offset);
     let dressing_mesh = build_dressing(seg, s_lo, s_hi, offset);
-    let ballast_mesh = build_ballast(seg, samples, sibling, ballast, offset);
+    let ballast = &terrain_settings.ballast;
+    let ballast_mesh = super::ballast::build_ballast(seg, samples, sibling, ballast, offset);
+    let bed_timber_mesh = super::ballast::build_bed_timber(
+        seg,
+        s_lo,
+        s_hi,
+        sibling,
+        ballast,
+        terrain_settings.density.floor,
+        offset,
+    );
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);
@@ -765,6 +775,7 @@ fn spawn_chunk(
     let lamps = meshes.add(lamp_mesh);
     let dressing = meshes.add(dressing_mesh);
     let ballast_handle = meshes.add(ballast_mesh);
+    let bed_timber = meshes.add(bed_timber_mesh);
     if t.elapsed().as_secs_f64() > 0.010 {
         warn!(
             "chunk timing: tube {:.1} rails {:.1} ties {:.1} total {:.1} ms ({} samples)",
@@ -823,6 +834,11 @@ fn spawn_chunk(
             Name::new(format!("Ballast {}", chunk.index)),
             Mesh3d(ballast_handle),
             MeshMaterial3d(mats.ballast.clone()),
+        ));
+        p.spawn((
+            Name::new(format!("Bed timber {}", chunk.index)),
+            Mesh3d(bed_timber),
+            MeshMaterial3d(mats.tie.clone()),
         ));
         for pos in lamp_lights.into_iter().filter(|_| lamp_lights_on) {
             p.spawn((
@@ -1323,83 +1339,6 @@ fn build_rails(
 /// ring spacing, top and two shoulders (no underside), stopped where both rails stop (a full
 /// gap) and peeled off the default route like the rails at a fork. A non-default branch's bed
 /// sits a touch lower so the two tops never z-fight where they still overlap near the frog.
-fn build_ballast(
-    seg: &Segment,
-    samples: &[Sample],
-    sibling: Option<&Siblings>,
-    look: &super::terrain::BallastLook,
-    offset: &WorldOffset,
-) -> Mesh {
-    let mut m = FlatMesh::new();
-    if !look.enabled {
-        return empty_mesh(seg, offset);
-    }
-    let mut idx = ring_indices(samples.len(), RAIL_STEP);
-    let non_default = sibling.is_some_and(|sib| !sib.is_default);
-    if let Some(def) = sibling
-        .filter(|sib| !sib.is_default)
-        .and_then(|sib| sib.default_sibling())
-    {
-        idx.retain(|&i| separation(def, seg, samples[i].s) >= RAIL_SPLIT_SEP);
-    }
-    if idx.len() < 2 {
-        return empty_mesh(seg, offset);
-    }
-    let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
-    let gaps: Vec<(f64, f64)> = seg
-        .hazards
-        .iter()
-        .filter_map(|h| (h.kind == HazardKind::FullGap).then_some((h.s0, h.s1)))
-        .collect();
-    let mut ring_s: Vec<f64> = idx.iter().map(|&i| samples[i].s).collect();
-    for &(a, b) in &gaps {
-        for s in [a, b] {
-            if s > s_lo + 1e-6 && s < s_hi - 1e-6 {
-                ring_s.push(s);
-            }
-        }
-    }
-    ring_s.sort_by(f64::total_cmp);
-    ring_s.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    let present = |s: f64| !gaps.iter().any(|&(a, b)| s > a && s < b);
-    let drop = if non_default { 0.012 } else { 0.0 };
-    let y_top = -look.top_below_rail - drop;
-    let y_foot = -look.foot_below_rail - drop;
-    let wt = look.top_half_width;
-    let wf = wt + look.shoulder;
-    // Open profile, left foot to right foot: left shoulder, top, right shoulder.
-    let profile = [(-wf, y_foot), (-wt, y_top), (wt, y_top), (wf, y_foot)];
-    let base = Color::srgb(look.color[0], look.color[1], look.color[2]);
-    let ring = |s: f64| -> Vec<Vec3> {
-        let f = seg.eval(s);
-        profile
-            .iter()
-            .map(|&(x, y)| offset.render(f.pos + f.right * x + f.up * y))
-            .collect()
-    };
-    let mut prev: Option<(f64, Vec<Vec3>)> = None;
-    for &s in &ring_s {
-        let cur = ring(s);
-        if let Some((s0, a)) = prev.take() {
-            if present((s0 + s) * 0.5) {
-                let f = seg.eval((s0 + s) * 0.5);
-                let r = (s0 * 2.0).round() as u64;
-                for k in 0..3 {
-                    let j = look.jitter * jitter(seg.id.0, r, 40 + k as u64);
-                    let c = base.to_linear() * (1.0 + j);
-                    let toward = (a[k] + a[k + 1] + cur[k + 1] + cur[k]) / 4.0 + f.up.as_vec3();
-                    m.quad(a[k], a[k + 1], cur[k + 1], cur[k], Color::from(c), toward);
-                }
-            }
-        }
-        prev = Some((s, cur));
-    }
-    if m.is_empty() {
-        return empty_mesh(seg, offset);
-    }
-    m.build()
-}
-
 fn build_ties(
     seg: &Segment,
     s0: f64,
@@ -1707,7 +1646,7 @@ fn build_dressing(seg: &Segment, s_lo: f64, s_hi: f64, offset: &WorldOffset) -> 
 /// A valid mesh with (almost) nothing in it, for chunks that draw no geometry: one centimetre
 /// sliver (a 1 mm one rounded to a zero-area triangle in f32, which `FlatMesh::tri` drops,
 /// leaving a mesh with no vertices that Bevy warns about every frame; seen on Gaia, R6).
-fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
+pub fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
     let mut m = FlatMesh::new();
     let p = offset.render(seg.samples[0].frame.pos);
     m.tri(
@@ -1856,11 +1795,23 @@ mod tests {
                     ("lamps", build_lamps(seg, s_lo, s_hi, None, None, &offset).0),
                     (
                         "ballast",
-                        build_ballast(
+                        super::super::ballast::build_ballast(
                             seg,
                             samples,
                             None,
                             &crate::plugins::terrain::BallastLook::default(),
+                            &offset,
+                        ),
+                    ),
+                    (
+                        "bed timber",
+                        super::super::ballast::build_bed_timber(
+                            seg,
+                            s_lo,
+                            s_hi,
+                            None,
+                            &crate::plugins::terrain::BallastLook::default(),
+                            -0.6,
                             &offset,
                         ),
                     ),
@@ -1906,14 +1857,15 @@ mod tests {
                 .collect();
             for chunk in chunks_of(seg) {
                 let samples = &seg.samples[chunk.first..=chunk.last];
-                let mesh = build_ballast(seg, samples, None, &look, &offset);
+                let mesh = super::super::ballast::build_ballast(seg, samples, None, &look, &offset);
                 let Some(VertexAttributeValues::Float32x3(pos)) =
                     mesh.attribute(Mesh::ATTRIBUTE_POSITION)
                 else {
                     panic!("no positions");
                 };
                 // Every top vertex is `top_below_rail` under the rail plane of the nearest
-                // sample, and no vertex lies strictly inside a full gap.
+                // sample (on a gentle bank, away from a pit lip's taper; the loose stones sit
+                // outside the top), and no vertex lies strictly inside a full gap.
                 for p in pos {
                     let p = DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64);
                     let near = samples
@@ -1927,7 +1879,10 @@ mod tests {
                     let rel = p - near.frame.pos;
                     let y = rel.dot(near.frame.up);
                     let x = rel.dot(near.frame.right).abs();
-                    if x < look.top_half_width + 0.05 {
+                    let gentle = super::super::ballast::bank_of(&near.frame).abs()
+                        < look.bank_full_deg.to_radians();
+                    let full = super::super::ballast::bed_factor(seg, near.s) == Some(1.0);
+                    if x < look.top_half_width - 0.1 && gentle && full {
                         assert!(
                             (y + look.top_below_rail).abs() < 0.08,
                             "top vertex {:.2} m under the rails at s {:.1} of segment {}",

@@ -1,0 +1,195 @@
+//! Mine timber (R10, user 2026-12-16: "square-sawn 0.3 m timbers"): the primitives every
+//! timber structure is built from, as flat-shaded boxes in world space. Trestle bents carry
+//! the track where the ground drops away (a cavern, a pit lip), cribs carry the high rail of a
+//! steep bank over a level ballast bed, and tunnel frames line timbered stretches. Everything
+//! here is geometry only: nothing collides, nothing is simulated.
+
+use bevy::prelude::*;
+use glam::DVec3;
+use minecart_gen::track::Frame;
+
+use super::meshes::{jitter, FlatMesh};
+use super::track::{level_basis, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_WIDTH, TIE_THICKNESS};
+use super::world::WorldOffset;
+
+/// Side of a square-sawn timber, metres.
+pub const TIMBER: f64 = 0.3;
+/// Crib timbers are lighter stock (stacked blocking under a rail).
+pub const CRIB_TIMBER: f64 = 0.2;
+/// Height of the tie undersides below the rail plane: the top of every cap and stringer.
+pub const TIE_UNDERSIDE: f64 = -RAIL_HEIGHT - TIE_THICKNESS;
+/// How far a post's foot is sunk into the ground, so the lattice's ±0.4 m never leaves it
+/// floating.
+pub const FOOT_SINK: f64 = 0.6;
+/// Half the cap's length: past the tie ends by a timber.
+pub const CAP_HALF: f64 = TIE_HALF_WIDTH + TIMBER * 0.6;
+/// Lateral stance of a bent's posts at the cap, and the outward batter per metre of post.
+pub const POST_X: f64 = TIE_HALF_WIDTH + 0.05;
+pub const POST_BATTER: f64 = 0.08;
+
+/// Dark sawn timber with a per-piece brightness jitter (the ties' palette, a shade darker).
+pub fn timber_color(a: u64, b: u64, c: u64) -> Color {
+    let base = 0.30 + 0.06 * jitter(a, b, c);
+    let warm = 0.70 + 0.05 * jitter(a, b, c + 1);
+    Color::srgb(base, base * warm, base * 0.46)
+}
+
+/// A square-sawn beam from `a` to `b`, `w` wide (along `side`) and `h` tall (along the
+/// beam's own up, derived from `up`). Nothing is drawn for a beam shorter than a centimetre.
+#[allow(clippy::too_many_arguments)]
+pub fn beam(
+    m: &mut FlatMesh,
+    offset: &WorldOffset,
+    a: DVec3,
+    b: DVec3,
+    up: DVec3,
+    w: f64,
+    h: f64,
+    color: Color,
+) {
+    let axis = b - a;
+    let len = axis.length();
+    if len < 0.01 {
+        return;
+    }
+    let axis = axis / len;
+    let mut side = axis.cross(up);
+    if side.length_squared() < 1e-6 {
+        side = axis.cross(DVec3::X);
+    }
+    let side = side.normalize();
+    let up2 = side.cross(axis).normalize();
+    m.obb(
+        offset.render((a + b) * 0.5),
+        side.as_vec3() * (w * 0.5) as f32,
+        up2.as_vec3() * (h * 0.5) as f32,
+        axis.as_vec3() * (len * 0.5) as f32,
+        color,
+    );
+}
+
+/// A trestle bent under the track at the frame `f`: a cap across under the ties, two battered
+/// posts down to the ground, a sill between the feet, and an X brace between the posts when
+/// they are tall. `ground` is the ground height under the rail centre, metres along the
+/// level up (negative: below the rail plane); the posts sink [`FOOT_SINK`] into it. Returns
+/// the post height (0 when the ground is too close for a bent at all).
+pub fn bent(m: &mut FlatMesh, offset: &WorldOffset, f: &Frame, ground: f64, key: (u64, u64)) -> f64 {
+    let (right, up) = level_basis(f.tangent);
+    let (seg, k) = key;
+    let color = timber_color(seg, k, 1);
+    // The cap runs across under the tie undersides (in the banked frame, so it meets the ties).
+    let cap_c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    beam(
+        m,
+        offset,
+        cap_c - f.right * CAP_HALF,
+        cap_c + f.right * CAP_HALF,
+        f.up,
+        TIMBER,
+        TIMBER,
+        color,
+    );
+    // Posts: from the cap's underside at ±POST_X down to the ground, battered outward.
+    let cap_bottom = TIE_UNDERSIDE - TIMBER;
+    let height = (cap_bottom - ground).max(0.0);
+    if height < 0.15 {
+        return 0.0;
+    }
+    let foot_y = ground - FOOT_SINK;
+    let mut feet = [DVec3::ZERO; 2];
+    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let top = f.pos + f.right * (side * POST_X) + f.up * cap_bottom + f.up * (TIMBER * 0.3);
+        let foot = f.pos
+            + right * (side * (POST_X + POST_BATTER * height))
+            + up * foot_y;
+        feet[i] = foot;
+        beam(m, offset, top, foot, right, TIMBER, TIMBER, timber_color(seg, k, 3 + i as u64));
+    }
+    if height > 1.0 {
+        // A sill across the feet, on the ground.
+        let sill_y = ground + TIMBER * 0.5;
+        let a = f.pos + right * (-(POST_X + POST_BATTER * height) - TIMBER) + up * sill_y;
+        let b = f.pos + right * (POST_X + POST_BATTER * height + TIMBER) + up * sill_y;
+        beam(m, offset, a, b, up, TIMBER, TIMBER, timber_color(seg, k, 5));
+    }
+    if height > 1.8 {
+        // An X brace between the posts, lighter stock, one diagonal a little in front of the
+        // other so they do not pass through each other.
+        let y_hi = cap_bottom - 0.25;
+        let y_lo = ground + 0.35;
+        let x_hi = POST_X - 0.05;
+        let x_lo = POST_X + POST_BATTER * height - 0.05;
+        for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let a = f.pos + right * (dir * x_hi) + up * y_hi + f.tangent * (0.18 * dir);
+            let b = f.pos + right * (-dir * x_lo) + up * y_lo + f.tangent * (0.18 * dir);
+            beam(m, offset, a, b, f.tangent, 0.2, 0.12, timber_color(seg, k, 7 + i as u64));
+        }
+    }
+    height
+}
+
+/// Stringers: two beams along the track under each rail between two frames (the track
+/// between bents, or from a ballast end out to a pit lip), their tops at the tie undersides.
+pub fn stringers(m: &mut FlatMesh, offset: &WorldOffset, f0: &Frame, f1: &Frame, key: (u64, u64)) {
+    let (seg, k) = key;
+    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let y = TIE_UNDERSIDE - TIMBER * 0.5;
+        let a = f0.pos + f0.right * (side * GAUGE_HALF) + f0.up * y;
+        let b = f1.pos + f1.right * (side * GAUGE_HALF) + f1.up * y;
+        beam(m, offset, a, b, f0.up, 0.26, TIMBER, timber_color(seg, k, 11 + i as u64));
+    }
+}
+
+/// A crib of stacked blocking under one rail: `layers` courses of [`CRIB_TIMBER`] stock,
+/// alternating along and across the track, the top course under the tie undersides at the
+/// rail's lateral offset `x_rail` (in the banked frame `f`), the stack standing on the level
+/// bed frame (`right`, `up`), sinking into the bed by whatever the courses overshoot.
+#[allow(clippy::too_many_arguments)]
+pub fn crib(
+    m: &mut FlatMesh,
+    offset: &WorldOffset,
+    f: &Frame,
+    x_rail: f64,
+    bed_right: DVec3,
+    bed_up: DVec3,
+    layers: usize,
+    key: (u64, u64),
+) {
+    let (seg, k) = key;
+    // The top course's upper face sits at the tie underside under the rail.
+    let top = f.pos + f.right * x_rail + f.up * TIE_UNDERSIDE;
+    for layer in 0..layers {
+        let centre = top - bed_up * (CRIB_TIMBER * (layer as f64 + 0.5));
+        let color = timber_color(seg, k, 20 + layer as u64);
+        if layer % 2 == 0 {
+            // Along the track: two timbers either side of the rail.
+            for side in [-1.0f64, 1.0] {
+                let c = centre + bed_right * (side * 0.32);
+                beam(
+                    m,
+                    offset,
+                    c - f.tangent * 0.6,
+                    c + f.tangent * 0.6,
+                    bed_up,
+                    CRIB_TIMBER,
+                    CRIB_TIMBER,
+                    color,
+                );
+            }
+        } else {
+            for side in [-1.0f64, 1.0] {
+                let c = centre + f.tangent * (side * 0.32);
+                beam(
+                    m,
+                    offset,
+                    c - bed_right * 0.52,
+                    c + bed_right * 0.52,
+                    bed_up,
+                    CRIB_TIMBER,
+                    CRIB_TIMBER,
+                    color,
+                );
+            }
+        }
+    }
+}

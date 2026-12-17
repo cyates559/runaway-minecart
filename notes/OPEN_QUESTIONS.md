@@ -184,3 +184,8 @@ The user: *"most of my complaints now are cosmetic... I really want a lot more o
 - **F12 screenshots in a Finder-launched `.app`** go to `screenshots/` relative to the working folder, which is `/` (not writable), so F12 does nothing there. Players use F8 (its screenshots follow `paths::notes_root`, fine). Fix: default `CliOptions::shot_dir` through `paths::root()`; left alone because `main.rs` was outside mac-build's scope while impl-r9 was working.
 - **Finding the notes folder on a Mac:** players must paste a path into Finder's *Go to Folder*. A "Show notes folder" item in the pause menu (`open <dir>` / `explorer <dir>`) would make sending notes easier on both platforms.
 - **Old download links:** v0.1.0's asset keeps its versioned name; the site's direct links work from v0.2.0 on. Any link someone saved to `releases/latest/download/runaway-minecart-v0.1.0-windows-x64.zip` breaks once v0.2.0 is latest (the releases page still has it).
+
+## Parked by impl-r10 (2026-12-17, the R10 play-test)
+
+- **Girt-to-post knee braces.** The sets get girts and cap-to-post knee braces first; the user: *"lets start with just the cap-post and not the girt-post knee braces (at least not yet)"*. Add the along-track braces if the sets still look loose once the girts are in.
+- **Free look through a set's post.** Free look can sweep the eye through a post at 1.9 m; the user chose to leave it. Revisit only if it shows up in the notes.

@@ -3,11 +3,11 @@
 //! smoke-test the build without a human at the keyboard.
 
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::window::WindowOccluded;
 use std::time::Instant;
 
 use super::input::PlayerInput;
+use super::shots;
 use crate::CliOptions;
 
 pub struct DevToolsPlugin;
@@ -105,10 +105,8 @@ fn hotkey_screenshot(
     if keys.just_pressed(KeyCode::F12) {
         state.counter += 1;
         let path = shot_path(&cli.shot_dir, state.counter);
-        info!("screenshot → {path}");
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(path));
+        info!("screenshot → {path} (+ {})", shots::small_name(&path));
+        shots::take_pair(&mut commands, std::path::Path::new(&path));
     }
 }
 
@@ -144,10 +142,11 @@ fn scripted_run(
             state.next_scripted += 1;
             state.counter += 1;
             let path = shot_path(&cli.shot_dir, state.counter);
-            info!("scripted screenshot at {t:.1}s → {path}");
-            commands
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(path));
+            info!(
+                "scripted screenshot at {t:.1}s → {path} (+ {})",
+                shots::small_name(&path)
+            );
+            shots::take_pair(&mut commands, std::path::Path::new(&path));
         }
     }
     // `--shot-s`: a screenshot as the cart passes an arc length (hazards sit at known `s`).
@@ -157,12 +156,11 @@ fn scripted_run(
             state.counter += 1;
             let path = shot_path(&cli.shot_dir, state.counter);
             info!(
-                "scripted screenshot at s = {:.0} m (t = {t:.1} s) → {path}",
-                sim.cur.s
+                "scripted screenshot at s = {:.0} m (t = {t:.1} s) → {path} (+ {})",
+                sim.cur.s,
+                shots::small_name(&path)
             );
-            commands
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(path));
+            shots::take_pair(&mut commands, std::path::Path::new(&path));
         }
     }
     if let Some(exit_at) = cli.exit_at {

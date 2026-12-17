@@ -15,6 +15,7 @@ pub mod menus;
 pub mod meshes;
 pub mod run;
 pub mod runaway;
+pub mod shots;
 pub mod sparks;
 pub mod terrain;
 pub mod tester_notes;

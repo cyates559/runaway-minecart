@@ -24,7 +24,6 @@ use bevy::log::tracing_subscriber::layer::Context;
 use bevy::log::tracing_subscriber::Layer;
 use bevy::log::{tracing, BoxedLayer};
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy_egui::{egui, EguiContexts, EguiPrimaryContextPass};
 use leafwing_input_manager::prelude::*;
 use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
@@ -33,6 +32,7 @@ use super::cart::{CartSim, CartStepSet, START_S};
 use super::derail::{cause_phrase, Crash};
 use super::input::{Action, PlayerInput};
 use super::menus::ActiveMenu;
+use super::shots;
 use super::track::{decision_s, SwitchFlash, TrackState};
 use super::world::Paused;
 use crate::RunSeed;
@@ -460,10 +460,8 @@ fn settle_and_shoot(real: Res<Time<Real>>, mut note: ResMut<NoteBox>, mut comman
         return;
     }
     if let Some(dir) = &note.dir {
-        let path = dir.join(&note.shot_name);
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(path.to_string_lossy().into_owned()));
+        // The full frame and the 1280-wide copy the pane reads (`shots`).
+        shots::take_pair(&mut commands, &dir.join(&note.shot_name));
     }
     note.phase = NotePhase::Open;
     note.opened_at = now;
@@ -584,6 +582,7 @@ fn draw_note_box(
     } else if cancel {
         if let Some(dir) = &note.dir {
             let path = dir.join(&note.shot_name);
+            note.cancelled.push((shots::small_path(&path), now));
             note.cancelled.push((path, now));
         }
         note.count -= 1;
@@ -666,7 +665,11 @@ pub fn format_entry(
         }
         out.push('\n');
     }
-    let _ = writeln!(out, "- screenshot: {shot_name}");
+    let _ = writeln!(
+        out,
+        "- screenshot: {} (full size: {shot_name})",
+        shots::small_name(shot_name)
+    );
     out.push_str(snapshot);
     out
 }
@@ -679,7 +682,7 @@ fn write_header(path: &Path, cli: &crate::CliOptions, seed: u64, mode: &str) {
     let header = format!(
         "# Play-test notes, {}\n\n\
          Minecart {} on {} ({}). Launched with: `{}`. First seed {seed}, {mode} mode.\n\
-         F8 or the pad's Back button flags a moment: the game freezes, `note-NN.png` is the frozen frame, and the note below it has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log.\n\
+         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), and the note below it has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log.\n\
          Deadzone {:.2}.\n",
         local_stamp("%Y-%m-%d %H:%M:%S"),
         env!("CARGO_PKG_VERSION"),
@@ -854,7 +857,7 @@ mod tests {
         );
         assert!(e.starts_with("\n## Note 3 · 21:14:07 · Unfair\n"));
         assert!(e.contains("> chose left\n> went right\n"));
-        assert!(e.contains("- screenshot: note-03.png\n- seed 4\n"));
+        assert!(e.contains("- screenshot: note-03-small.png (full size: note-03.png)\n- seed 4\n"));
         let empty = format_entry(1, "0", "Note", "", "note-01.png", "");
         assert!(empty.contains("> (no text)"));
     }

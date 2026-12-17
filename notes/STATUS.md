@@ -1,7 +1,7 @@
 # Status
 
-**Phase:** B (implementation rounds), **round 9 approved 2026-12-16; round 10 (caverns, sky, dressing; the gravelly ballast first) in progress on Gaia (`impl-r10`, pane w4:p7), grilled 2026-12-16 (DECISIONS "R10 opening"), plan in `notes/rounds/R10.md`.**
-**Next step:** `impl-r10` builds R10 in the order of `notes/rounds/R10.md` (ballast → timber and lamps → caverns → sky), then the user play-tests; the pane iterates until the user approves and spawns `impl-t1` (track variety, SPEC §18 T1) only when the user says so (rule zero). The repo is public (`notes/PROCESS.md` → "Public release and the website"; push to both remotes; CI runs on GitHub). `.\scripts\play.ps1` launches a copy of `target\debug\minecart.exe`. **Read the user's tester notes first** (`notes\playtest\<session>\notes.md` on Gaia; PROCESS item 6) whenever they report a feel problem.
+**Phase:** B (implementation rounds), **round 9 approved 2026-12-16; round 10 (caverns, sky, dressing; the gravelly ballast first) built on Gaia 2026-12-16/17 (`impl-r10`, pane w4:p7; commits a203ced, 60a9b16, 64c75ef; as-built in `notes/rounds/R10.md`), awaiting the user's play-test.**
+**Next step:** the user play-tests R10 (`.\scripts\play.ps1`; the first cavern comes after 600 m, the first sky cut after 1.5 km; F8 flags moments) and `impl-r10` iterates on the notes; the pane iterates until the user approves and spawns `impl-t1` (track variety, SPEC §18 T1) only when the user says so (rule zero). The repo is public (`notes/PROCESS.md` → "Public release and the website"; push to both remotes; CI runs on GitHub). `.\scripts\play.ps1` launches a copy of `target\debug\minecart.exe`. **Read the user's tester notes first** (`notes\playtest\<session>\notes.md` on Gaia; PROCESS item 6) whenever they report a feel problem.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
 ## Pane log

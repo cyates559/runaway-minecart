@@ -39,7 +39,23 @@ function Invoke-Step($name, [scriptblock]$cmd) {
 }
 
 if ($Staged) {
-    Invoke-Step "rustfmt --check (staged files)" { rustfmt --edition 2021 --check @stagedRs }
+    # rustfmt follows `mod` declarations, so it cannot be pointed at the staged files alone:
+    # list every unformatted file in the workspace and fail only on the staged ones.
+    Invoke-Step "cargo fmt --check (staged files)" {
+        $unformatted = @(cargo fmt --all -- --check -l 2>$null | ForEach-Object {
+            $f = $_ -replace '^\\\\\?\\', ''
+            if ($f.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $f = $f.Substring($root.Length) }
+            $f.TrimStart('\', '/') -replace '\\', '/'
+        })
+        $bad = @($stagedRs | Where-Object { $unformatted -contains $_ })
+        if ($bad) {
+            Write-Host "unformatted staged files (run: rustfmt --edition 2021 $($bad -join ' ')):" -ForegroundColor Red
+            $bad | ForEach-Object { Write-Host "  $_" }
+            $global:LASTEXITCODE = 1
+        } else {
+            $global:LASTEXITCODE = 0
+        }
+    }
 } else {
     Invoke-Step "cargo fmt --check" { cargo fmt --all -- --check }
 }

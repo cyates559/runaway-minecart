@@ -66,6 +66,19 @@ pub fn simulate_flight(
     i_lift: usize,
     v: f64,
 ) -> Option<FlightOutcome> {
+    simulate_flight_path(gravity, samples, i_lift, v).map(|(out, _)| out)
+}
+
+/// [`simulate_flight`] with the path: the height of the rail-plane reference point above the
+/// track at each flight step, `(s, height)` in `s` order, from the lift-off (0 m) to the
+/// landing (0 m). The density field raises the tunnel over it (SPEC §6.1, user 2026-12-16:
+/// the tub clipped the ceiling over a crest).
+pub fn simulate_flight_path(
+    gravity: f64,
+    samples: &[Sample],
+    i_lift: usize,
+    v: f64,
+) -> Option<(FlightOutcome, Vec<(f64, f64)>)> {
     let start = &samples[i_lift];
     let s_end = samples.last()?.s;
     let mut pos = start.frame.pos;
@@ -73,6 +86,7 @@ pub fn simulate_flight(
     let mut s = start.s;
     let mut t = 0.0;
     let mut max_height = 0.0f64;
+    let mut path = vec![(start.s, 0.0)];
     while t < MAX_AIR_TIME {
         let tangent = eval_samples(samples, s).tangent;
         ballistic_step(&mut pos, &mut vel, &mut s, tangent, gravity, FLIGHT_DT);
@@ -84,16 +98,18 @@ pub fn simulate_flight(
         let rel = pos - frame.pos;
         let height = rel.dot(frame.up);
         max_height = max_height.max(height);
+        path.push((s, height.max(0.0)));
         let v_normal = vel.dot(frame.up);
         if height <= 0.0 && v_normal < 0.0 {
-            return Some(FlightOutcome {
+            let out = FlightOutcome {
                 s_lift: start.s,
                 s_land: s,
                 air_time: t,
                 impact: -v_normal,
                 max_height,
                 lateral: rel.dot(frame.right),
-            });
+            };
+            return Some((out, path));
         }
     }
     None

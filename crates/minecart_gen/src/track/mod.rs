@@ -15,7 +15,9 @@ mod speed;
 mod turtle;
 
 pub use clearance::ClearanceHash;
-pub use flight::{ballistic_step, first_lift_off, simulate_flight, FlightOutcome, FLIGHT_DT};
+pub use flight::{
+    ballistic_step, first_lift_off, simulate_flight, simulate_flight_path, FlightOutcome, FLIGHT_DT,
+};
 pub use graph::{
     eval_samples, Ahead, Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node,
     NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind,

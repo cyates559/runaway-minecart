@@ -37,8 +37,8 @@ use glam::DVec3;
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
-    Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Route,
-    Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
+    Band, BlockKind, Branch, BranchKind, Cut, FlightTop, Hazard, HazardKind, Node, NodeId,
+    NodeKind, Route, Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
@@ -466,6 +466,7 @@ struct Eval {
     /// Sample index of the tightest point (where `window` is measured).
     window_at: usize,
     flight: Option<(f64, f64)>,
+    flight_top: Option<FlightTop>,
     /// The escape probe from the end that was found clear (reserved after the commit).
     escape: Piece,
     /// Hazards the piece carries (a `Jump`'s full gap; a one-sided gap added after the checks).
@@ -633,6 +634,30 @@ pub const BUFFER_STOP_BACK: f64 = 1.5;
 /// Side obstacles are drawn low (a rock, below `OBSTACLE_LOW_TOP`) with this chance, else high
 /// (a beam, above `OBSTACLE_HIGH_BOTTOM`).
 const OBSTACLE_LOW_CHANCE: f64 = 0.35;
+/// A curve for the obstacle-side rule: lateral curvature tighter than this radius anywhere
+/// across an obstacle's lead-in and run puts the beam on the inner wall only (user,
+/// 2026-12-16: dodging a beam on the outer wall means leaning against the turn, "unfair").
+pub const OBSTACLE_CURVE_RADIUS: f64 = 400.0;
+
+/// The inner side of the curve over `samples[from..to]` for the obstacle-side rule:
+/// `Some(None)` on a straight (no lateral curvature tighter than [`OBSTACLE_CURVE_RADIUS`]),
+/// `Some(Some(side))` when every tight bend turns the same way, `None` when they differ.
+pub fn curve_inner_side(samples: &[Sample], from: usize, to: usize) -> Option<Option<Side>> {
+    let mut inner: Option<Side> = None;
+    for smp in &samples[from.min(to)..to] {
+        let k = smp.frame.curvature.dot(smp.frame.right);
+        if k.abs() * OBSTACLE_CURVE_RADIUS < 1.0 {
+            continue;
+        }
+        let side = if k > 0.0 { Side::Right } else { Side::Left };
+        match inner {
+            None => inner = Some(side),
+            Some(prev) if prev != side => return None,
+            _ => {}
+        }
+    }
+    Some(inner)
+}
 const OBSTACLE_LOW_TOP: f64 = 0.34;
 const OBSTACLE_HIGH_BOTTOM: f64 = 0.78;
 pub const ROCKFALL_BACK: f64 = 6.0;
@@ -1561,6 +1586,7 @@ impl Planner {
             window_s: ev.samples[ev.window_at].s,
             window_band: ev.bands[ev.window_at],
             flight: ev.flight,
+            flight_top: ev.flight_top,
             forced,
             kind: ctx.kind,
             rho: ctx.rho,
@@ -1627,6 +1653,7 @@ impl Planner {
             window: None,
             window_at: 0,
             flight: None,
+            flight_top: None,
             escape: Piece::Straight { len: PROBE_LEN },
             hazards: Vec::new(),
         }
@@ -1692,6 +1719,7 @@ impl Planner {
         // its speed: the slowest un-braked cart must clear the gap with the margin and the
         // fastest must still land inside the piece.
         let mut flight = None;
+        let mut flight_top = None;
         if piece.is_airtime() {
             let s_end = samples.last().unwrap().s;
             let s_piece = samples[0].s;
@@ -1721,6 +1749,13 @@ impl Planner {
                     }
                     if t == 1.0 && scale == 1.0 {
                         flight = Some((out.s_lift, out.s_land));
+                    }
+                    if t == 1.0 && scale > 1.0 {
+                        flight_top = Some(FlightTop {
+                            s_lift: out.s_lift,
+                            v: v_at(i),
+                            gravity: g,
+                        });
                     }
                 }
             }
@@ -1823,6 +1858,7 @@ impl Planner {
             window,
             window_at,
             flight,
+            flight_top,
             escape,
             hazards,
         })
@@ -2159,8 +2195,21 @@ impl Planner {
                 }
                 continue;
             }
+            // In a curve the beam goes on the inner wall only, so the dodge (lifting the
+            // wheels on the beam's side) leans with the turn; a lead-in that bends both ways
+            // takes no beam (user, 2026-12-16). Either wall on a straight.
+            let Some(inner) = curve_inner_side(&ev.samples, i_app, (i1 + 8).min(ev.samples.len()))
+            else {
+                if attempt == 2 {
+                    self.stats.obstacle_rejects += 1;
+                }
+                continue;
+            };
             let order = [first_side, first_side.other()];
-            for side in order.iter().filter(|s| sides.contains(s)) {
+            for side in order
+                .iter()
+                .filter(|s| sides.contains(s) && inner.is_none_or(|i| i == **s))
+            {
                 let lift_side = side.x_sign();
                 let span = i0.saturating_sub(8)..(i1 + 8).min(ev.samples.len());
                 let holdable = |phi: f64| {
@@ -2941,6 +2990,7 @@ mod tests {
         let (mut total_gaps, mut total_jumps, mut total_dead_ends, mut early_hazards) =
             (0, 0, 0, 0);
         let (mut total_obstacles, mut total_blocks, mut total_chains) = (0, 0, 0);
+        let mut curved_obstacles = 0;
         for seed in 1..=seeds {
             let (planner, track) = plan(seed, 4000.0);
             assert_eq!(
@@ -3260,6 +3310,25 @@ mod tests {
                                 phi >= params.phi_dodge_min - 1e-9
                                     && phi <= params.phi_dodge + 1e-9
                             );
+                            // In a curve the beam is on the inner wall (user, 2026-12-16).
+                            {
+                                let from =
+                                    (hz.s0 - params.obstacle_approach * hz.v_hi).min(hz.s0 - 8.0);
+                                let i_from = seg.samples.partition_point(|smp| smp.s < from);
+                                let i_to = seg
+                                    .samples
+                                    .partition_point(|smp| smp.s <= hz.s1 + 4.0)
+                                    .min(seg.samples.len());
+                                let inner = curve_inner_side(&seg.samples, i_from, i_to);
+                                assert!(
+                                    inner.is_some_and(|i| i.is_none_or(|i| i == side)),
+                                    "seed {seed}: beam at {:.0} m on the {side:?} wall of a curve whose inner side is {inner:?}",
+                                    hz.s0
+                                );
+                                if inner.is_some_and(|i| i.is_some()) {
+                                    curved_obstacles += 1;
+                                }
+                            }
                             assert!(
                                 y_lo >= params.obstacle_y_min - 1e-9
                                     && y_hi <= params.obstacle_y_max + 1e-9
@@ -3535,11 +3604,15 @@ mod tests {
                 "seed {seed} does not descend"
             );
         }
-        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps, {total_obstacles} side obstacles, {total_jumps} jumps, {total_dead_ends} dead ends ({total_blocks} blocked), {total_chains} chained pairs ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
+        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps, {total_obstacles} side obstacles ({curved_obstacles} in curves), {total_jumps} jumps, {total_dead_ends} dead ends ({total_blocks} blocked), {total_chains} chained pairs ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
         // R7: side obstacles and blocked endings exist, and chains appear past the start.
         assert!(
             total_obstacles as u64 * 2 >= seeds,
             "{total_obstacles} side obstacles"
+        );
+        assert!(
+            curved_obstacles > 0,
+            "no obstacle in a curve exercised the inner-wall rule"
         );
         assert!(total_blocks as u64 * 8 >= seeds, "{total_blocks} blocks");
         assert!(total_chains >= 1, "no chained pair in {seeds} seeds");

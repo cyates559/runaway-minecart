@@ -247,6 +247,12 @@ pub struct CarveSample {
     /// The pill belongs to track the cart can still reach (R9 streaming: only live pills ask
     /// for their chunks to be meshed; a discarded branch's pills still carve, §6.1).
     pub live: bool,
+    /// How much higher than usual this pill's section reaches (metres): the predicted flight
+    /// height over an airtime piece (`SegmentInfo::flight_top`, user 2026-12-16: the tub
+    /// clipped the ceiling over a crest). [`DensityField::pill_sd`] raises the section's
+    /// centre by half of it and grows the radius by half, so the ceiling follows the flight
+    /// while the floor, the local coordinates and the clearance envelope stay on the rails.
+    pub lift: f64,
 }
 
 /// The pills of one segment in the carve list: a contiguous index range, and where its rails
@@ -382,8 +388,32 @@ impl TrackCarve {
         };
         let trap = seg.info.kind == BranchKind::Trap;
         let n = seg.samples.len();
+        // The tallest predicted flight over an airtime piece, replayed: the tunnel rises with
+        // it so the cart has the same headroom in the air as on the rails.
+        let path: Vec<(f64, f64)> = seg
+            .info
+            .flight_top
+            .and_then(|top| {
+                let i = seg.samples.partition_point(|smp| smp.s < top.s_lift - 1e-6);
+                crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)
+            })
+            .map(|(_, path)| path)
+            .unwrap_or_default();
+        let lift_at = |s: f64| -> f64 {
+            if path.len() < 2 || s <= path[0].0 || s >= path[path.len() - 1].0 {
+                return 0.0;
+            }
+            let k = path
+                .partition_point(|(ps, _)| *ps < s)
+                .clamp(1, path.len() - 1);
+            let (s0, h0) = path[k - 1];
+            let (s1, h1) = path[k];
+            let t = ((s - s0) / (s1 - s0).max(1e-9)).clamp(0.0, 1.0);
+            h0 + (h1 - h0) * t
+        };
         let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64| {
             let (right, up) = level_basis(tangent);
+            let lift = lift_at(s);
             self.samples.push(CarveSample {
                 pos,
                 tangent,
@@ -396,6 +426,7 @@ impl TrackCarve {
                 s,
                 seg: seg.id,
                 live: true,
+                lift,
             });
         };
         // Behind the first sample of the run: a short tunnel that then closes.
@@ -436,13 +467,23 @@ impl TrackCarve {
         let end = self.samples.len() as u32;
         let reach = self.reach;
         for i in first..end {
-            let pos = self.samples[i as usize].pos;
-            self.grid
-                .entry(Self::key(pos, self.cell))
-                .or_default()
-                .push(i);
-            self.min = self.min.min(pos - DVec3::splat(reach));
-            self.max = self.max.max(pos + DVec3::splat(reach));
+            let smp = &self.samples[i as usize];
+            let pos = smp.pos;
+            // A lifted pill reaches `lift` further up than the grid assumes: file it under
+            // every cell that extra reach touches so a query within `reach` of its section
+            // still finds it.
+            let ext = smp.lift;
+            let lo = Self::key(pos - DVec3::splat(ext), self.cell);
+            let hi = Self::key(pos + DVec3::splat(ext), self.cell);
+            for x in lo.0..=hi.0 {
+                for y in lo.1..=hi.1 {
+                    for z in lo.2..=hi.2 {
+                        self.grid.entry((x, y, z)).or_default().push(i);
+                    }
+                }
+            }
+            self.min = self.min.min(pos - DVec3::splat(reach + ext));
+            self.max = self.max.max(pos + DVec3::splat(reach + ext));
         }
         self.by_seg.insert(
             seg.id,
@@ -650,9 +691,8 @@ impl DensityField {
         let mut range: HashMap<ChunkCoord, (f64, f64)> = HashMap::new();
         for smp in self.carve.segment_pills(id).unwrap_or(&[]) {
             let g = self.to_grid(smp.pos);
-            for c in
-                crate::mesh::chunks_touching(g - DVec3::splat(reach), g + DVec3::splat(reach), cell)
-            {
+            let r = reach + smp.lift;
+            for c in crate::mesh::chunks_touching(g - DVec3::splat(r), g + DVec3::splat(r), cell) {
                 let e = range.entry(c).or_insert((f64::INFINITY, f64::NEG_INFINITY));
                 e.0 = e.0.min(smp.s);
                 e.1 = e.1.max(smp.s);
@@ -721,9 +761,11 @@ impl DensityField {
         let x = rel.dot(n.right);
         let y = rel.dot(n.up);
         let z_pen = (z.abs() - n.half_len).max(0.0);
-        // The section: a circle about the axis, plus a trench down to a lowered floor.
-        let dy = y - h;
-        let mut shape = (x * x + dy * dy + z_pen * z_pen).sqrt() - n.radius;
+        // The section: a circle about the axis, plus a trench down to a lowered floor. Over a
+        // flight the circle's centre rises by half the lift and its radius grows by half, so
+        // the ceiling follows the flight and the floor stays put.
+        let dy = y - h - n.lift * 0.5;
+        let mut shape = (x * x + dy * dy + z_pen * z_pen).sqrt() - (n.radius + n.lift * 0.5);
         if n.floor < self.params.floor - 1e-6 {
             let slot = (x.abs() - w_pit).max(dy);
             let slot = (slot.max(0.0).powi(2) + z_pen * z_pen).sqrt() + slot.min(0.0);
@@ -735,13 +777,14 @@ impl DensityField {
     /// The carve's signed distance at `p` (positive outside the tunnels = solid, before any
     /// roughness) and the local coordinates relative to the nearest pill, over the given pills.
     pub fn carve_sd(&self, idx: &[u32], p: DVec3) -> (f64, Option<Local>) {
-        let reach2 = self.carve.reach * self.carve.reach;
-        let mut best = self.carve.reach;
+        let reach = self.carve.reach;
+        let mut best = reach;
         let mut local = None;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
-            if rel.length_squared() > reach2 {
+            let r = reach + n.lift;
+            if rel.length_squared() > r * r {
                 continue;
             }
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
@@ -834,13 +877,12 @@ impl DensityField {
     /// of a sphere point that a neighbouring pill still carves).
     pub fn classify_among(&self, idx: &[u32], centre: DVec3, half_diag: f64) -> BlockClass {
         let reach = self.carve.reach;
-        let r = reach + half_diag;
-        let r2 = r * r;
         let mut best = reach;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = centre - n.pos;
-            if rel.length_squared() > r2 {
+            let r = reach + half_diag + n.lift;
+            if rel.length_squared() > r * r {
                 continue;
             }
             let (sd, _, _, _) = self.pill_sd(n, rel);
@@ -1195,6 +1237,61 @@ mod tests {
 
     /// The rails and the whole clearance envelope are air along every segment; the floor is
     /// below the ties (SPEC §6.1, R8 checklist "no rock ever intersects the rails or the cart").
+    /// The tunnel rises over the tallest predicted flight of an airtime piece so the tub has
+    /// its on-rail headroom in the air (user, 2026-12-16: "the crest causes the cart to clip
+    /// through the ceiling"); without the lift the same points are rock.
+    #[test]
+    fn tunnel_follows_the_flight_over_a_crest() {
+        use crate::track::SECTION_HEIGHT;
+        type Best = (u64, Track, crate::track::SegmentId, Vec<(f64, f64)>);
+        let mut best: Option<Best> = None;
+        for seed in 1..=12u64 {
+            let track = seed_track(seed, 2200.0);
+            for seg in track.segments() {
+                let Some(top) = seg.info.flight_top else {
+                    continue;
+                };
+                let i = seg.samples.partition_point(|smp| smp.s < top.s_lift - 1e-6);
+                let (_, path) =
+                    crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)
+                        .expect("the planner checked this flight");
+                let h = path.iter().map(|p| p.1).fold(0.0, f64::max);
+                if best
+                    .as_ref()
+                    .is_none_or(|b| b.3.iter().map(|p| p.1).fold(0.0, f64::max) < h)
+                {
+                    best = Some((seed, track.clone(), seg.id, path));
+                }
+            }
+        }
+        let (seed, mut track, id, path) = best.expect("an airtime piece in twelve seeds");
+        let h_max = path.iter().map(|p| p.1).fold(0.0, f64::max);
+        assert!(h_max > 1.0, "tallest predicted flight {h_max:.2} m");
+        let tub_top = |track: &Track, s: f64, h: f64| {
+            let f = track.eval(s).unwrap();
+            f.pos + f.up * (h + SECTION_HEIGHT + 0.3)
+        };
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, seed, params);
+        for &(s, h) in &path {
+            let d = field.density_smooth(tub_top(&track, s, h));
+            assert!(
+                d < 0.0,
+                "seed {seed}: rock {d:.2} over the flight at s {s:.0}, {h:.2} m up"
+            );
+        }
+        track.segment_by_id_mut(id).unwrap().info.flight_top = None;
+        let flat = DensityField::new(&track, seed, params);
+        let worst = path
+            .iter()
+            .map(|&(s, h)| flat.density_smooth(tub_top(&track, s, h)))
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            worst > 0.0,
+            "without the lift the tub top should meet rock: {worst:.2}"
+        );
+    }
+
     #[test]
     fn track_and_envelope_are_always_air() {
         for seed in [1u64, 4, 9] {

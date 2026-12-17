@@ -200,8 +200,12 @@ fn update_hud(
                     )
                 })
                 .collect();
-            let lean = minecart_sim::choice_signal(st, rep, p, input.cart.lean);
             let dz = track.planner.params.switch_deadzone;
+            let lean = super::track::latched_lean(
+                &flash.trace,
+                minecart_sim::choice_signal(st, rep, p, input.cart.lean),
+                dz,
+            );
             let (route, by_lean) = sw.choose(lean, dz);
             let choosing = if by_lean {
                 format!("choosing {} by lean", route.name().to_uppercase())

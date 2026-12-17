@@ -200,8 +200,21 @@ pub struct SwitchFlash {
     pub trace: VecDeque<(f64, f64, f64)>,
 }
 
-/// Steps of lean history kept for the lock diagnostic.
+/// Steps of lean history kept for the lock diagnostic and the choice latch (0.5 s).
 const TRACE_STEPS: usize = 60;
+
+/// The lean the switch reads (user, 2026-12-16, grilled): the most recent choice signal past
+/// the deadzone within the last `TRACE_STEPS` fixed steps (half a second), newest first, so a
+/// lean that made sparks and eased just before the node still counts; with none in the
+/// window, the signal as it is now (inside the deadzone: the default route).
+pub fn latched_lean(trace: &VecDeque<(f64, f64, f64)>, now: f64, deadzone: f64) -> f64 {
+    trace
+        .iter()
+        .rev()
+        .map(|&(_, lean, _)| lean)
+        .find(|lean| lean.abs() > deadzone)
+        .unwrap_or(now)
+}
 
 /// Seconds over which the lock's sideways snap is blended out of the cart's drawn position.
 pub const SNAP_BLEND: f64 = 0.35;
@@ -339,11 +352,15 @@ fn maintain_track(
                     Some('L') | Some('l') => -1.0,
                     Some('R') | Some('r') => 1.0,
                     Some(_) => 0.0,
-                    None => minecart_sim::choice_signal(
-                        &cart.cur,
-                        &cart.report,
-                        &cart.params,
-                        input.cart.lean,
+                    None => latched_lean(
+                        &flash.trace,
+                        minecart_sim::choice_signal(
+                            &cart.cur,
+                            &cart.report,
+                            &cart.params,
+                            input.cart.lean,
+                        ),
+                        planner.params.switch_deadzone,
                     ),
                 };
                 let before = track.eval(s_cart);
@@ -1712,6 +1729,29 @@ mod tests {
     /// Switches are drawn as a turnout set to nothing in particular (user, 2026-12-15): every
     /// route's outer rail runs through the node, every inner rail starts 12 cm clear of its
     /// sibling, a few metres on, default or not; the choice locks at the node.
+    #[test]
+    fn the_switch_read_latches_the_last_lean_past_the_deadzone() {
+        let dz = 0.12;
+        let mut trace: VecDeque<(f64, f64, f64)> = VecDeque::new();
+        // Nothing in the window: the signal as it is.
+        assert_eq!(latched_lean(&trace, 0.05, dz), 0.05);
+        assert_eq!(latched_lean(&trace, -0.5, dz), -0.5);
+        // A full left lean 0.3 s ago, eased to nothing at the node: still left.
+        for k in 0..TRACE_STEPS {
+            let lean = if k < 24 { -1.0 } else { 0.0 };
+            trace.push_back((0.0, lean, 0.0));
+        }
+        assert_eq!(latched_lean(&trace, 0.0, dz), -1.0);
+        // A later lean the other way past the deadzone wins over the earlier one.
+        trace.pop_front();
+        trace.push_back((0.0, 0.3, 0.0));
+        assert_eq!(latched_lean(&trace, 0.06, dz), 0.3);
+        // Inside the deadzone throughout: the current signal, which the switch treats as the
+        // default.
+        let quiet: VecDeque<(f64, f64, f64)> = (0..TRACE_STEPS).map(|_| (0.0, 0.1, 0.0)).collect();
+        assert_eq!(latched_lean(&quiet, 0.1, dz), 0.1);
+    }
+
     #[test]
     fn switch_outer_rails_run_through_and_inner_rails_start_at_the_split() {
         let mut track = Track::new();

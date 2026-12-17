@@ -89,6 +89,16 @@ impl Side {
 
 /// What the planner knows about a segment (SPEC §5.3), for the HUD, the gizmos and the tests.
 /// Default (all zero / `None`) for hand-built tracks.
+/// The tallest flight the planner checked on an airtime piece (`v_hi` with the 10 % margin):
+/// where it lifts off, at what speed and under what gravity, so the density field can replay
+/// it with [`crate::track::simulate_flight_path`] and raise the tunnel over it.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct FlightTop {
+    pub s_lift: f64,
+    pub v: f64,
+    pub gravity: f64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SegmentInfo {
     /// Running index along the path from the run start (0 = first segment). The two branches of
@@ -108,6 +118,8 @@ pub struct SegmentInfo {
     pub window_band: Band,
     /// Predicted lift-off and landing arc lengths at `v_hi` on an airtime piece.
     pub flight: Option<(f64, f64)>,
+    /// The tallest predicted flight, for the carve (see [`FlightTop`]).
+    pub flight_top: Option<FlightTop>,
     /// True when the planner had to fall back to an unchecked piece (should never happen).
     pub forced: bool,
     /// The branch kind whose parameter ranges this segment was drawn with (SPEC §5.4).

@@ -601,3 +601,12 @@ The round opened with the user's ballast asks (F8 note 2026-12-14 22:32: *"The b
 - **Timber frames before biomes: timbered stretches 150–400 m long, about a third of all tunnel**, marked by the planner; frames every 4 m there with the lamps on the posts, lamps on the rock elsewhere; R11's biomes take the flag over.
 
 Build order (impl-r10's, not asked): ballast and its cribs and lip bents first (the user's ask), then the timber family and the lamps, then caverns with trestles, then the sky cuts.
+
+## 2026-12-17 (user, asked by env-retro): how the game is launched on Gaia
+
+RETRO "impl-r9" item 3: the build exe was locked by a running game about nine times in R9, which only happens when `target\debug\minecart.exe` itself is run. Asked how they launch, the user: *"cargo run, as you instructed me to run for development. I use a pane in this same herdr space always. Just tell me what to change if anything. I can use a desktop shortcut if that's the plan."* They chose the **desktop shortcut** and **no default arguments** ("Fullscreen and the roll mode are remembered settings now").
+
+- The shortcut **"Runaway Minecart (dev)"** on the desktop runs `scripts\play.ps1` in `X:\Games\minecart` (a copy of the build exe); `scripts\install-shortcut.ps1 -Root <checkout>` recreates it on a fresh machine. The user's `Minecart.lnk` from 2026-12-12 points at `target\release\minecart.exe` and was left alone.
+- What changes for the user: **click the shortcut instead of typing `cargo run`**; the pane builds and says when the build is done. Flags still go through the terminal: `.\scripts\play.ps1 --seed 18`.
+- PROCESS "Play-testing on Gaia" item 3 now says never to tell the user to `cargo run`.
+

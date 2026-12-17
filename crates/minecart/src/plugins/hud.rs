@@ -17,36 +17,59 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(HudShown::load())
+        app.insert_resource(HudMode::load())
             .add_systems(Startup, spawn_hud)
             .add_systems(Update, (toggle_hud, update_hud).chain());
     }
 }
 
+/// The dev HUD: the full readout at the top left.
 #[derive(Component)]
 struct HudText;
 
-/// Whether the text HUD is drawn (F1 toggles it; user, 2026-12-15). Remembered in the
-/// settings file (`crate::settings`) so a hidden HUD stays hidden next launch.
-#[derive(Resource)]
-pub struct HudShown(pub bool);
+/// The player HUD: speed and distance in one line at the bottom of the screen.
+#[derive(Component)]
+struct SimpleHudText;
 
-impl HudShown {
+/// Which HUD is drawn (user, 2026-12-16): the **simple** one by default (speed and distance at
+/// the bottom, the same font) or the **dev** HUD (the full readout, F1 toggles between the
+/// two). Remembered in the settings file (`crate::settings`).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudMode {
+    Simple,
+    Dev,
+}
+
+impl HudMode {
     const KEY: &'static str = "hud";
 
     fn load() -> Self {
-        Self(crate::settings::get(Self::KEY).is_none_or(|v| v != "hidden"))
+        // "shown" is the 2026-12-15 build's full HUD, "hidden" its hidden one: both now start
+        // on the simple HUD unless the dev HUD was chosen since.
+        match crate::settings::get(Self::KEY).as_deref() {
+            Some("dev") => HudMode::Dev,
+            _ => HudMode::Simple,
+        }
     }
 
-    fn save(&self) {
-        crate::settings::set(Self::KEY, if self.0 { "shown" } else { "hidden" });
+    fn save(self) {
+        crate::settings::set(
+            Self::KEY,
+            match self {
+                HudMode::Simple => "simple",
+                HudMode::Dev => "dev",
+            },
+        );
     }
 }
 
-fn toggle_hud(keys: Res<ButtonInput<KeyCode>>, mut shown: ResMut<HudShown>) {
+fn toggle_hud(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<HudMode>) {
     if keys.just_pressed(KeyCode::F1) {
-        shown.0 = !shown.0;
-        shown.save();
+        *mode = match *mode {
+            HudMode::Simple => HudMode::Dev,
+            HudMode::Dev => HudMode::Simple,
+        };
+        mode.save();
     }
 }
 
@@ -68,9 +91,27 @@ fn spawn_hud(mut commands: Commands) {
             ..default()
         },
     ));
+    commands.spawn((
+        Name::new("Simple HUD"),
+        SimpleHudText,
+        Text::new(""),
+        font,
+        TextColor(Color::srgb(0.92, 0.92, 0.9)),
+        TextLayout {
+            justify: Justify::Center,
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(18),
+            left: px(0),
+            right: px(0),
+            ..default()
+        },
+    ));
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_hud(
     sim: Res<CartSim>,
     input: Res<PlayerInput>,
@@ -78,13 +119,15 @@ fn update_hud(
     track: Res<TrackState>,
     flash: Res<SwitchFlash>,
     menu: Res<super::menus::ActiveMenu>,
-    shown: Res<HudShown>,
+    mode: Res<HudMode>,
     real: Res<Time<Real>>,
     mut fps: Local<f32>,
     mut next_update: Local<f64>,
-    hud: Single<(&mut Text, &mut Node), With<HudText>>,
+    hud: Single<(&mut Text, &mut Node), (With<HudText>, Without<SimpleHudText>)>,
+    simple: Single<(&mut Text, &mut Node), (With<SimpleHudText>, Without<HudText>)>,
 ) {
     let (mut hud, mut node) = hud.into_inner();
+    let (mut simple, mut simple_node) = simple.into_inner();
     // Frame rate (user, 2026-12-12): smoothed over about a second.
     let dt = real.delta_secs();
     if dt > 0.0 {
@@ -98,14 +141,17 @@ fn update_hud(
     let fps = *fps;
     // The text is re-laid out whenever it changes; 10 Hz is plenty for a readout and saves a
     // text layout on most frames (R5 performance pass).
-    // The dev HUD hides behind the menus (user, R4 check-in) and behind F1 (user, 2026-12-15).
-    let want = if *menu == super::menus::ActiveMenu::None && shown.0 {
-        Display::Flex
-    } else {
-        Display::None
-    };
+    // Both HUDs hide behind the menus (user, R4 check-in); F1 picks which one is up (user,
+    // 2026-12-15 / 16).
+    let in_play = *menu == super::menus::ActiveMenu::None;
+    let show = |on: bool| if on { Display::Flex } else { Display::None };
+    let want = show(in_play && *mode == HudMode::Dev);
     if node.display != want {
         node.display = want;
+    }
+    let want_simple = show(in_play && *mode == HudMode::Simple);
+    if simple_node.display != want_simple {
+        simple_node.display = want_simple;
     }
     let now = real.elapsed_secs_f64();
     if now < *next_update {
@@ -117,6 +163,10 @@ fn update_hud(
     let rep = &sim.report;
     let distance = (st.s_max - super::cart::START_S).max(0.0);
     let kmh = st.v * 3.6;
+    let simple_text = format!("{distance:.0} m     {:.1} m/s  ({kmh:.0} km/h)", st.v);
+    if simple.0 != simple_text {
+        simple.0 = simple_text;
+    }
     let (gp, legend) = if input.gamepad_connected {
         (
             format!(
@@ -345,7 +395,7 @@ fn update_hud(
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
          \n\
-         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F1 hud  F2 tune  F3 gizmos  F5 showroom  F6 tube  IJKL look  F8 note  F12 shot{legend}",
+         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F1 player hud  F2 tune  F3 gizmos  F5 showroom  F6 tube  IJKL look  F8 note  F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),

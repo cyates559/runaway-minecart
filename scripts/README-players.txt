@@ -4,8 +4,8 @@ Run minecart.exe. Windows SmartScreen will say the publisher is unknown:
 click "More info", then "Run anyway". The exe is unsigned, that is all.
 
 Lean with A/D or the stick, brake with S, Space or the left trigger.
-R restarts the same seed, Esc pauses, F1 hides the text readout (it stays
-hidden next time until you press it again). F11 or the pause menu's Display
+R restarts the same seed, Esc pauses. The bottom line shows your speed and
+distance; F1 swaps it for the full dev readout (remembered next time). F11 or the pause menu's Display
 row switches between a window, fullscreen windowed and fullscreen; the game
 remembers the choice. A gamepad is recommended.
 

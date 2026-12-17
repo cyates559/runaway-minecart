@@ -1986,8 +1986,8 @@ impl Planner {
 
     /// Put a one-sided gap on a passing candidate (SPEC §7.2, R6): a rail is removed over
     /// `gap_len` only where lifting that side's wheels to `gap_phi` is startable and holdable at
-    /// both ends of the predicted band along the whole gap (so in a curve it is nearly always
-    /// the inner rail), and the tell (ties missing from `gap_tell_lead` before the gap) is in
+    /// both ends of the predicted band along the whole gap, in a curve the inner rail only
+    /// (`curve_inner_side`, user 2026-12-16), and the tell (ties missing from `gap_tell_lead` before the gap) is in
     /// line of sight `T_react·v_hi` before the gap starts. A chained gap (R7) has its side and
     /// earliest start given. Returns whether a gap was placed.
     fn place_gap(
@@ -2051,8 +2051,24 @@ impl Planner {
                 }
                 continue;
             }
+            // In a curve the missing rail is the inner one only, so lifting that side's
+            // wheels leans with the turn (user, 2026-12-16, tester note: "a wrong way lean on
+            // this turn"); a lead-in that bends both ways takes no gap.
+            let Some(inner) = curve_inner_side(
+                &ev.samples,
+                i0.saturating_sub(32),
+                (i1 + 8).min(ev.samples.len()),
+            ) else {
+                if attempt == 2 {
+                    self.stats.gap_rejects += 1;
+                }
+                continue;
+            };
             let order = [first_side, first_side.other()];
-            for side in order.iter().filter(|s| sides.contains(s)) {
+            for side in order
+                .iter()
+                .filter(|s| sides.contains(s) && inner.is_none_or(|i| i == **s))
+            {
                 // Lifting the wheels on the gap's side: pivot on the other rail.
                 let lift_side = side.x_sign();
                 // Holdable with room on both sides of the demanded roll: a two-wheel pose
@@ -2991,6 +3007,7 @@ mod tests {
             (0, 0, 0, 0);
         let (mut total_obstacles, mut total_blocks, mut total_chains) = (0, 0, 0);
         let mut curved_obstacles = 0;
+        let mut curved_gaps = 0;
         for seed in 1..=seeds {
             let (planner, track) = plan(seed, 4000.0);
             assert_eq!(
@@ -3176,6 +3193,25 @@ mod tests {
                     match hz.kind {
                         HazardKind::OneSidedGap { side } => {
                             total_gaps += 1;
+                            // In a curve the missing rail is the inner one (user, 2026-12-16).
+                            {
+                                // The placement's window: 32 samples before, 8 after.
+                                let i0 = seg.samples.partition_point(|smp| smp.s < hz.s0 - 1e-9);
+                                let i1 = seg.samples.partition_point(|smp| smp.s < hz.s1 + 1e-9);
+                                let inner = curve_inner_side(
+                                    &seg.samples,
+                                    i0.saturating_sub(32),
+                                    (i1 + 8).min(seg.samples.len()),
+                                );
+                                assert!(
+                                    inner.is_some_and(|i| i.is_none_or(|i| i == side)),
+                                    "seed {seed}: gap at {:.0} m on the {side:?} rail of a curve whose inner side is {inner:?}",
+                                    hz.s0
+                                );
+                                if inner.is_some_and(|i| i.is_some()) {
+                                    curved_gaps += 1;
+                                }
+                            }
                             let len = hz.s1 - hz.s0;
                             assert!(
                                 len >= params.gap_len_min - 1e-6
@@ -3604,7 +3640,7 @@ mod tests {
                 "seed {seed} does not descend"
             );
         }
-        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps, {total_obstacles} side obstacles ({curved_obstacles} in curves), {total_jumps} jumps, {total_dead_ends} dead ends ({total_blocks} blocked), {total_chains} chained pairs ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
+        eprintln!("{seeds} seeds, {total_pieces} pieces, {total_switches} switches, {total_gaps} gaps ({curved_gaps} in curves), {total_obstacles} side obstacles ({curved_obstacles} in curves), {total_jumps} jumps, {total_dead_ends} dead ends ({total_blocks} blocked), {total_chains} chained pairs ({early_hazards} gaps/jumps before 1.5 km): {kinds:?}; branches {branch_kinds:?}");
         // R7: side obstacles and blocked endings exist, and chains appear past the start.
         assert!(
             total_obstacles as u64 * 2 >= seeds,

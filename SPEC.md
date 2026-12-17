@@ -797,6 +797,7 @@ Build:
 - `BiomeDef` RON files for the seven starter biomes, Markov chain, 300–900 m lengths, 60 m blends; generation parameters switch at piece boundaries.
 - Lighting modes: Dark (lantern spot with shadows plus lamps) and Sun (directional light with cascaded shadows and a sky clear). HDR, bloom, tonemapper, per-biome `DistanceFog`. HUD shows the biome name on entry.
 - `wave(biome)` feeds the intensity (§7.5).
+- Lamp dressing (user, 2026-12-17): the wall and post lamps get a real shape with the bloom pass (bracket or hook, cage or glass, chain or hanging lantern, sized to the 0.3 m timber); the user's play-test notes say which.
 
 How to test:
 - [ ] Biomes change every few hundred meters with a smooth palette and fog blend; names show on the HUD.

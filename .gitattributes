@@ -1,3 +1,9 @@
+# Every text file is stored LF and checked out LF on every machine (RETRO "impl-r9" item 5:
+# core.autocrlf=true on Gaia printed a warning per file at every commit, and the CI runner's
+# CRLF checkout broke a golden comparison in R9). Scripts cmd.exe reads need CRLF.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
 # Golden files are compared as text by the tests: keep them LF on every checkout.
 golden/*.txt text eol=lf
 **/golden/*.txt text eol=lf

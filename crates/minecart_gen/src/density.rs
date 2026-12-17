@@ -1365,12 +1365,19 @@ mod tests {
         assert!(field.density(f2.pos + up2 * (floor - 0.5)) > 0.0);
         assert!(field.density(f2.pos + up2 * (floor + 0.3)) < 0.0);
         // A dead end: the axis is air 3 m past the last rail and rock 12 m past it.
-        let track = seed_track(9, 900.0);
-        let field = DensityField::new(&track, 9, DensityParams::default());
+        let (seed, track) = (1..40u64)
+            .map(|seed| (seed, seed_track(seed, 900.0)))
+            .find(|(_, track)| {
+                track.segments().any(|s| {
+                    s.ends_dead() && s.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd)
+                })
+            })
+            .expect("some seed has a Trap dead end within 900 m");
+        let field = DensityField::new(&track, seed, DensityParams::default());
         let end = track
             .segments()
             .find(|s| s.ends_dead() && s.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd))
-            .expect("seed 9 has a Trap dead end within 900 m");
+            .unwrap();
         let f = end.eval(end.s_end());
         let (_, up) = level_basis(f.tangent);
         let axis = f.pos + up * 0.8;

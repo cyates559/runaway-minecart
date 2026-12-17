@@ -47,6 +47,11 @@ pub fn tuning_toml(
 ) -> String {
     let d = |r: f64| r.to_degrees();
     let t = &terrain.density;
+    let sp = &plan.space;
+    let space_toml = format!(
+        "\n[space]\nenabled = {}\nfirst_cavern_s = {}\ncavern_gap = [{}, {}]\ncavern_len = [{}, {}]\ncavern_half_width = [{}, {}]\ncavern_depth = [{}, {}]\ncavern_height = [{}, {}]\nfirst_sky_s = {}\nsky_gap = [{}, {}]\nsky_len = [{}, {}]\nsky_half_width = {}\nsky_flare = {}\nsky_wall_height = {}\nmouth = {}\ntimber_len = [{}, {}]\ntimber_fraction = {}\nswitch_lead = {}\n",
+        sp.enabled, sp.first_cavern_s, sp.cavern_gap.0, sp.cavern_gap.1, sp.cavern_len.0, sp.cavern_len.1, sp.cavern_half_width.0, sp.cavern_half_width.1, sp.cavern_depth.0, sp.cavern_depth.1, sp.cavern_height.0, sp.cavern_height.1, sp.first_sky_s, sp.sky_gap.0, sp.sky_gap.1, sp.sky_len.0, sp.sky_len.1, sp.sky_half_width, sp.sky_flare, sp.sky_wall_height, sp.mouth, sp.timber_len.0, sp.timber_len.1, sp.timber_fraction, sp.switch_lead,
+    );
     let terrain_toml = format!(
         "\n[terrain]\nenabled = {}\nplan_ahead = {}\nbranch_lead = {}\nfree_behind = {}\ncull_beyond = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nshoulder_slope = {}\njitter = {}\nvertex_jitter = {}\nstones_per_m = {}\nbank_full_deg = {}\nbank_level_deg = {}\ntaper_drop = {}\n",
         terrain.enabled, terrain.plan_ahead, terrain.branch_lead, terrain.free_behind, terrain.cull_beyond, t.mesh_style, t.tunnel_radius, t.axis_height, t.floor, t.pit_half_width, t.wall_noise, t.noise_scale, t.noise_octaves, t.noise_gain, t.floor_noise,
@@ -103,7 +108,7 @@ pub fn tuning_toml(
          first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n\
          obstacle_chance = {obstacle_chance}\nobstacle_len_min = {obstacle_len_min}\nobstacle_len_start = {obstacle_len_start}\nobstacle_len_end = {obstacle_len_end}\nphi_dodge_deg = {phi_dodge:.1}\nphi_dodge_min_deg = {phi_dodge_min:.1}\nobstacle_margin = {obstacle_margin}\nobstacle_min_depth = {obstacle_min_depth}\nobstacle_extra_react = {obstacle_extra_react}\n\
          chain_d_start = {chain_d_start}\nchain_chance_max = {chain_chance_max}\nchain_flip_start = {chain_flip_start}\nchain_flip_end = {chain_flip_end}\nending_weights = [{ew0}, {ew1}, {ew2}]\n\
-         \n[runaway]\nv_stall = {v_stall}\nt_back = {t_back}\nspawn_behind = {spawn_behind}\nv_runaway = {v_runaway}\ngive_up_behind = {give_up_behind}\n{cart_toml}{terrain_toml}",
+         \n[runaway]\nv_stall = {v_stall}\nt_back = {t_back}\nspawn_behind = {spawn_behind}\nv_runaway = {v_runaway}\ngive_up_behind = {give_up_behind}\n{space_toml}{cart_toml}{terrain_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
         h = p.h,
@@ -413,6 +418,34 @@ fn draw_panel(
                 if ui.button("Reset planner settings").clicked() {
                     *q = PlanParams::default();
                 }
+            });
+            ui.collapsing("Space: caverns, sky cuts, timber (R10, applies on restart)", |ui| {
+                let sp = &mut reset.plan_settings.0.space;
+                ui.checkbox(&mut sp.enabled, "enabled (off: plain tunnel everywhere)");
+                slider(ui, "first_cavern_s  m", &mut sp.first_cavern_s, 100.0..=3000.0);
+                slider(ui, "cavern_gap min  m of tunnel before a cavern", &mut sp.cavern_gap.0, 100.0..=3000.0);
+                slider(ui, "cavern_gap max  m", &mut sp.cavern_gap.1, 100.0..=3000.0);
+                slider(ui, "cavern_len min  m", &mut sp.cavern_len.0, 30.0..=400.0);
+                slider(ui, "cavern_len max  m", &mut sp.cavern_len.1, 30.0..=400.0);
+                slider(ui, "cavern_half_width min  m", &mut sp.cavern_half_width.0, 5.0..=40.0);
+                slider(ui, "cavern_half_width max  m", &mut sp.cavern_half_width.1, 5.0..=40.0);
+                slider(ui, "cavern_depth min  m (rails over the floor)", &mut sp.cavern_depth.0, 2.0..=30.0);
+                slider(ui, "cavern_depth max  m", &mut sp.cavern_depth.1, 2.0..=30.0);
+                slider(ui, "cavern_height min  m (crown over the rails)", &mut sp.cavern_height.0, 4.0..=40.0);
+                slider(ui, "cavern_height max  m", &mut sp.cavern_height.1, 4.0..=40.0);
+                slider(ui, "first_sky_s  m", &mut sp.first_sky_s, 100.0..=5000.0);
+                slider(ui, "sky_gap min  m between sky cuts", &mut sp.sky_gap.0, 200.0..=5000.0);
+                slider(ui, "sky_gap max  m", &mut sp.sky_gap.1, 200.0..=5000.0);
+                slider(ui, "sky_len min  m", &mut sp.sky_len.0, 30.0..=500.0);
+                slider(ui, "sky_len max  m", &mut sp.sky_len.1, 30.0..=500.0);
+                slider(ui, "sky_half_width  m at the rails", &mut sp.sky_half_width, 3.0..=20.0);
+                slider(ui, "sky_flare  m per m of height", &mut sp.sky_flare, 0.0..=1.5);
+                slider(ui, "sky_wall_height  m carved", &mut sp.sky_wall_height, 10.0..=80.0);
+                slider(ui, "mouth  m (the section blends over this)", &mut sp.mouth, 3.0..=40.0);
+                slider(ui, "timber_len min  m", &mut sp.timber_len.0, 50.0..=800.0);
+                slider(ui, "timber_len max  m", &mut sp.timber_len.1, 50.0..=800.0);
+                slider(ui, "timber_fraction  of the tunnel", &mut sp.timber_fraction, 0.0..=1.0);
+                slider(ui, "switch_lead  m before an open span with no switch node", &mut sp.switch_lead, 60.0..=300.0);
             });
             ui.collapsing("Graphics (live)", |ui| {
                 let g = &mut *graphics;

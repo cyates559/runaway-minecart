@@ -212,6 +212,10 @@ pub struct PlanParams {
     /// How a Trap's dead end is closed (R7): weights of a collapse (the rails run off into the
     /// rubble, R6), a buffer stop and a rockfall across the rails.
     pub ending_weights: [f64; 3],
+    /// Where the mine opens up (R10): caverns, sky cuts and timbered stretches along the
+    /// ridden arc length. The planner keeps switch nodes and side obstacles out of the open
+    /// spans (user, 2026-12-16).
+    pub space: crate::space::SpaceParams,
 }
 
 impl Default for PlanParams {
@@ -297,6 +301,7 @@ impl Default for PlanParams {
             chain_flip_start: 1.8,
             chain_flip_end: 1.2,
             ending_weights: [0.4, 0.3, 0.3],
+            space: crate::space::SpaceParams::default(),
         }
     }
 }
@@ -595,6 +600,8 @@ pub struct Planner {
     paths: HashMap<SegmentId, Lineage>,
     last_entered: Option<SegmentId>,
     pub stats: PlanStats,
+    /// The open-span layout (R10), a pure function of the seed and `params.space`.
+    space: crate::space::SpaceLayout,
 }
 
 /// How much planned track the line-of-sight test can look back over, metres.
@@ -706,7 +713,13 @@ impl Planner {
             paths: HashMap::new(),
             last_entered: None,
             stats: PlanStats::default(),
+            space: crate::space::SpaceLayout::new(seed, params.space),
         }
+    }
+
+    /// The open-span layout this planner keeps its switches and side obstacles out of.
+    pub fn space(&self) -> &crate::space::SpaceLayout {
+        &self.space
     }
 
     pub fn seed(&self) -> u64 {
@@ -877,6 +890,7 @@ impl Planner {
             && leaf.cursor.s - leaf.last_frog_s >= p.switch_spacing_min
             && leaf.cursor.s - leaf.last_hazard_end >= p.hazard_switch_gap
             && leaf.cursor.bank.abs() < 1e-9
+            && self.space.allows_switch(leaf.cursor.s)
     }
 
     /// The dead-end tail of a Trap branch (R6): the leaf's clear escape probe, shortened to
@@ -2178,6 +2192,13 @@ impl Planner {
             };
             let s0 = lo + f * usable;
             let s1 = s0 + len;
+            // No wall to hang from in a cavern or a sky cut (R10).
+            if !self.space.allows_side_obstacle(s0, s1) {
+                if attempt == 2 {
+                    self.stats.obstacle_rejects += 1;
+                }
+                continue;
+            }
             // Low (a rock on the rail side the lifted wheels fly over) or high (a beam the tub
             // swings under); the tub's waist between them is too narrow to be hit by anything
             // the dodge clears.
@@ -3802,11 +3823,71 @@ mod tests {
         let plain = walk(None);
         let extended = walk(Some((400.0, true)));
         assert!(plain.len() > 10);
-        assert_eq!(plain, extended);
+        // The extended walk may hold a few more segments at the end (no open frog to cap it
+        // where the R10 space layout forbids switches); everything the plain walk holds is
+        // the same.
+        assert!(extended.len() >= plain.len());
+        assert_eq!(plain[..], extended[..plain.len()]);
+        let uncapped = walk(Some((400.0, false)));
         assert_ne!(
-            plain,
-            walk(Some((400.0, false))),
+            plain[..],
+            uncapped[..plain.len().min(uncapped.len())],
             "the cap is what keeps the mine"
         );
+    }
+}
+
+#[cfg(test)]
+mod space_tests {
+    use super::*;
+    use crate::space::SpaceKind;
+
+    /// R10: no switch node from `switch_lead` before an open span to its end, so every stub
+    /// and Trap dead end stays in rock; no side obstacle anywhere an open span has no wall;
+    /// gaps are free to sit on a bridge.
+    #[test]
+    fn switch_nodes_and_side_obstacles_stay_out_of_open_spans() {
+        let mut caverns_crossed = 0;
+        let mut gaps_in_spans = 0;
+        for seed in 1..=24u64 {
+            let mut track = Track::new();
+            let mut planner = Planner::new(seed, PlanParams::default());
+            planner.plan_to(&mut track, 200.0);
+            planner.extend_to(&mut track, 4500.0);
+            let space = *planner.space();
+            let lead = space.params.switch_lead;
+            for sw in track.switches() {
+                assert!(
+                    space.allows_switch(sw.frog_s),
+                    "seed {seed}: a switch node at {:.0} m sits within {lead:.0} m of an open span",
+                    sw.frog_s
+                );
+            }
+            for seg in track.segments() {
+                for h in &seg.hazards {
+                    match h.kind {
+                        HazardKind::SideObstacle { .. } => assert!(
+                            space.allows_side_obstacle(h.s0, h.s1),
+                            "seed {seed}: a side obstacle at {:.0}–{:.0} m in an open span",
+                            h.s0,
+                            h.s1
+                        ),
+                        HazardKind::OneSidedGap { .. } | HazardKind::FullGap
+                            if space.open_at((h.s0 + h.s1) * 0.5).is_some() =>
+                        {
+                            gaps_in_spans += 1;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            caverns_crossed += space
+                .open_spans(0.0, track.s_end().unwrap_or(0.0))
+                .iter()
+                .filter(|sp| sp.kind == SpaceKind::Cavern)
+                .count();
+        }
+        assert!(caverns_crossed >= 24, "{caverns_crossed} caverns over 24 seeds");
+        assert!(gaps_in_spans > 0, "no gap ever landed on a bridge");
     }
 }

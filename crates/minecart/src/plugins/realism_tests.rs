@@ -22,7 +22,7 @@ use minecart_gen::track::{PlanParams, Planner, Segment, Track};
 use super::ballast::{
     bed_cut, bed_factor, bent_pitch, crib_too_tall, ground_at, CRIB_MAX, CRIB_SPACING,
 };
-use super::frames::{frame_at, FRAME_SPACING};
+use super::frames::{frame_at, set_stands, FRAME_SPACING};
 use super::timber::{bent_feet, FOOT_SINK, TIE_UNDERSIDE, TIMBER};
 use super::track::{level_basis, GAUGE_HALF};
 
@@ -306,4 +306,47 @@ fn realism_cribs_are_short() {
     }
     assert!(cribs > 3_000, "{cribs} cribs, {bents} bents in their place");
     println!("{cribs} crib spots, {bents} with a bent instead");
+}
+
+/// "Sets too far into the hall, supporting nothing" (user, 2026-12-18): a set is built only
+/// under rock ([`set_stands`]). The rule must not strip ordinary tunnel: every set it drops
+/// lies within [`NEAR_OPEN`] of a hall or a sky cut, and few are dropped.
+#[test]
+fn realism_sets_stand_under_rock() {
+    const NEAR_OPEN: f64 = 16.0;
+    let (mut planned, mut dropped) = (0, 0);
+    for seed in SEEDS {
+        let w = world(seed);
+        let opens = w.opens();
+        for seg in w.track.segments() {
+            let mut k = (seg.s_start() / FRAME_SPACING).ceil();
+            // Short of the planned end, where the rock is not all carved yet.
+            while k * FRAME_SPACING < seg.s_end().min(DIST - 50.0) {
+                let s = k * FRAME_SPACING;
+                k += 1.0;
+                if !frame_at(seg, s, None, &opens) {
+                    continue;
+                }
+                planned += 1;
+                if set_stands(seg, s, None, Some(&w.field), &opens) {
+                    continue;
+                }
+                dropped += 1;
+                let near = (0..=(NEAR_OPEN as i64))
+                    .flat_map(|d| [s - d as f64, s + d as f64])
+                    .any(|q| opens.open_kind(seg, q).is_some());
+                println!(
+                    "seed {seed} seg {:?} s {s:.0}: set dropped, near open {near}",
+                    seg.id
+                );
+                assert!(near, "seed {seed} s {s:.0}: a set dropped in plain tunnel");
+            }
+        }
+    }
+    println!("sets planned {planned}, dropped {dropped}");
+    assert!(planned > 500, "only {planned} sets planned");
+    assert!(
+        dropped * 10 < planned,
+        "{dropped} of {planned} sets dropped"
+    );
 }

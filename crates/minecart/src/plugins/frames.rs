@@ -57,17 +57,72 @@ pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens
     !sibling.is_some_and(|sib| sib.min_separation(seg, s) < FRAME_SIBLING_SEP)
 }
 
+/// A set stands only under rock: this far above its cap at most, and with floor under both
+/// posts within this much of the carved floor (user, 2026-12-18: sets "a bit too far into the
+/// cavern/hall ... they aren't supporting anything, there's no rock above them"; a hall's end
+/// is round and its wall uneven, so arc length alone cannot say where the tunnel ends).
+pub const SET_ROOF_REACH: f64 = 2.0;
+pub const SET_FLOOR_REACH: f64 = 1.0;
+
+/// Whether the rock the field has at `s` holds a set: a roof within [`SET_ROOF_REACH`] over
+/// the cap and floor under both posts within [`SET_FLOOR_REACH`] of the carved floor. True
+/// with no field (the greybox). `s` may lie past the piece's end (along the end tangent).
+pub fn set_in_rock(seg: &Segment, s: f64, field: Option<&DensityField>, space: &Opens) -> bool {
+    let Some(fd) = field else {
+        return true;
+    };
+    let sc = s.clamp(seg.s_start(), seg.s_end());
+    let f = seg.eval(sc);
+    let (right, up) = level_basis(f.tangent);
+    let base = f.pos + f.tangent * (s - sc);
+    // From the middle of the tunnel's air, so the ray starts clear of the lattice's steps.
+    let from = 2.0;
+    let roof = FRAME_CAP_Y + TIMBER * 0.5 - from + SET_ROOF_REACH;
+    if fd.wall_hit(base + up * from, up, roof).is_none() {
+        return false;
+    }
+    [-1.0f64, 1.0].into_iter().all(|side| {
+        let x = side * FRAME_POST_X;
+        let carved = ground_at(seg, s, x, None, space, fd.params.floor);
+        fd.wall_hit(
+            base + right * x + up * 0.5,
+            -up,
+            0.5 - carved + SET_FLOOR_REACH,
+        )
+        .is_some()
+    })
+}
+
+/// Whether a set is built at `s`: planned there ([`frame_at`]) and under rock
+/// ([`set_in_rock`]).
+pub fn set_stands(
+    seg: &Segment,
+    s: f64,
+    sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
+    space: &Opens,
+) -> bool {
+    frame_at(seg, s, sibling, space) && set_in_rock(seg, s, field, space)
+}
+
 /// The frame of the next set after the one at `s`, if a set stands there: on this segment by
-/// `frame_at`; past its end, where the track simply continues (no switch, no dead end) and is
+/// `set_stands`; past its end, where the track simply continues (no switch, no dead end) and is
 /// still timbered, the end frame carried on along the tangent.
-fn next_frame(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens) -> Option<Frame> {
+fn next_frame(
+    seg: &Segment,
+    s: f64,
+    sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
+    space: &Opens,
+) -> Option<Frame> {
     let next = s + FRAME_SPACING;
     if seg.contains(next) {
-        return frame_at(seg, next, sibling, space).then(|| seg.eval(next));
+        return set_stands(seg, next, sibling, field, space).then(|| seg.eval(next));
     }
     if seg.end_node.kind != NodeKind::Continue
         || space.timbered_at(next).is_none()
         || gap_pit_depth(seg, seg.s_end()) > 0.0
+        || !set_in_rock(seg, next, field, space)
     {
         return None;
     }
@@ -96,7 +151,7 @@ pub fn build_frames(
         let s = k as f64 * FRAME_SPACING;
         let kk = k as u64;
         k += 1;
-        if !frame_at(seg, s, sibling, space) {
+        if !set_stands(seg, s, sibling, field, space) {
             continue;
         }
         let f = seg.eval(s);
@@ -150,7 +205,7 @@ pub fn build_frames(
         // Girts: from this set's posts to the next set's, at the top of the posts under the
         // cap, butted against the post faces. None where the next set is skipped (a pit, a
         // fork, the end of the stretch).
-        if let Some(fnx) = next_frame(seg, s, sibling, space) {
+        if let Some(fnx) = next_frame(seg, s, sibling, field, space) {
             let (right2, up2) = level_basis(fnx.tangent);
             let y = cap_bottom - GIRT * 0.5;
             for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {

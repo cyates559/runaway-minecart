@@ -1002,7 +1002,7 @@ fn build_lamps(
     offset: &WorldOffset,
 ) -> (Mesh, Mesh, Vec<Vec3>) {
     use super::ballast::{bent_pitch, caverns_between};
-    use super::frames::{frame_at, frame_s_near, FRAME_POST_X};
+    use super::frames::{frame_s_near, set_stands, FRAME_POST_X};
     use super::timber::{beam, timber_color, CAP_HALF, TIE_UNDERSIDE, TIMBER};
     let mut m = FlatMesh::new();
     let mut posts = FlatMesh::new();
@@ -1038,7 +1038,7 @@ fn build_lamps(
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
         let mut light_in = LAMP_LIGHT_IN;
-        let base = if framed.is_some() && frame_at(seg, s, sibling, space) {
+        let base = if framed.is_some() && set_stands(seg, s, sibling, field, space) {
             light_in = LAMP_LIGHT_IN_POST;
             f.pos + up * LAMP_HEIGHT + right * (side * (FRAME_POST_X - TIMBER * 0.5))
         } else if let Some(fd) = field {
@@ -2153,7 +2153,7 @@ mod tests {
     /// the mesh draws there, neither floating off the wall nor buried in it.
     #[test]
     fn wall_lamps_hang_on_rock_at_their_spacing() {
-        use super::super::frames::{frame_at, FRAME_SPACING};
+        use super::super::frames::{set_stands, FRAME_SPACING};
         use minecart_gen::density::DensityParams;
         let offset = WorldOffset::default();
         let (mut on_walls, mut on_posts) = (0, 0);
@@ -2203,7 +2203,7 @@ mod tests {
                         let (right, _) = level_basis(near.frame.tangent);
                         let side = (p - near.frame.pos).dot(right).signum();
                         let snapped = (s / FRAME_SPACING).round() * FRAME_SPACING;
-                        if frame_at(seg, snapped, None, &opens) {
+                        if set_stands(seg, snapped, None, Some(&field), &opens) {
                             on_posts += 1;
                             continue;
                         }

@@ -70,8 +70,6 @@ pub const GRAVEL_FADE: f64 = 0.5;
 const GRAVEL_BELOW: f64 = 2.5;
 const GRAVEL_ABOVE: f64 = 0.5;
 
-/// Whether a point at the local coordinates `(x, y, z_pen)` of a bedded pill lies in its clear
-/// zone.
 /// The open span's clear zone (R10 item 17, user 2026-12-17: "so many rocks in the track in
 /// this cavern", seen at s = 13209 of seed 13466426571386268339, a sky cut): in a hall or a
 /// sky cut the rock keeps `HALL_CLEAR_HALF_WIDTH` clear of the track on either side up to
@@ -111,6 +109,8 @@ fn in_hall_zone(big: f64, open_top: bool, x: f64, y: f64, z_pen: f64) -> bool {
     z_pen < ZONE_Z_SLACK && x.abs() < hw && y > -below && y < above
 }
 
+/// Whether a point at the local coordinates `(x, y, z_pen)` of a bedded pill lies in its clear
+/// zone.
 fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
     z_pen < ZONE_Z_SLACK
         && x.abs() < BED_CLEAR_HALF_WIDTH
@@ -895,14 +895,14 @@ impl TrackCarve {
         }
     }
 
-    /// Forget every segment whose rails end before `s` (tombstoned: out of the grid, never
-    /// visited again). Returns the segments forgotten.
     /// Whether [`Self::forget_before`] would forget anything (cheap, read-only: the streamer
     /// asks before taking the field mutably, which copies it while mesh tasks hold it).
     pub fn has_before(&self, s: f64) -> bool {
         self.by_seg.values().any(|sp| sp.s_end < s)
     }
 
+    /// Forget every segment whose rails end before `s` (tombstoned: out of the grid, never
+    /// visited again). Returns the segments forgotten.
     pub fn forget_before(&mut self, s: f64) -> Vec<SegmentId> {
         let gone: Vec<SegmentId> = self
             .by_seg
@@ -1249,7 +1249,7 @@ impl DensityField {
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             zone |= n.bed && in_bed_zone(x, y, z_pen);
             // The same 0.1 m allowance as the nearest pill's envelope test.
-            let in_env = ((x + n.x_off).abs() - ENVELOPE_HALF_WIDTH)
+            let in_env = (x.abs() - ENVELOPE_HALF_WIDTH)
                 .max((-ENVELOPE_BELOW - y).max(y - ENVELOPE_ABOVE))
                 .max(z_pen)
                 < 0.1;
@@ -1260,9 +1260,9 @@ impl DensityField {
                     env_any = Some(i);
                 }
             }
-            // A hall pill: `x` is measured from the hall's wandering centre; the zone follows
-            // the rails.
-            zone |= n.big > 0.0 && in_hall_zone(n.big, n.open_top, x + n.x_off, y, z_pen);
+            // A hall pill: the zone follows the rails (`x` is measured from them, not from the
+            // hall's wandering centre line).
+            zone |= n.big > 0.0 && in_hall_zone(n.big, n.open_top, x, y, z_pen);
             if n.bed && z_pen <= 0.0 && y > -GRAVEL_BELOW && y < GRAVEL_ABOVE {
                 near = near.min(x.abs());
             }
@@ -1312,17 +1312,10 @@ impl DensityField {
         if env < 0.1 {
             return sd.min(-0.05);
         }
-        if l.in_envelope {
-            return self
-                .carve
-                .plugs
-                .iter()
-                .fold(sd.min(-0.05), |out, plug| out.max(plug.sd(p)));
-        }
-        // The ballast's clear zone (no dirt beside or under the gravel, user 2026-12-17) and the
-        // hall's (no rock rising into or beside the track, item 17); a stub's plug still closes
-        // its tunnel.
-        if l.bed_zone {
+        // Air too: the envelope of any other live pill (item 16), the ballast's clear zone (no
+        // dirt beside or under the gravel, user 2026-12-17) and the hall's (no rock rising into
+        // or beside the track, item 17); a stub's plug still closes its tunnel.
+        if l.in_envelope || l.bed_zone {
             return self
                 .carve
                 .plugs
@@ -1421,7 +1414,7 @@ impl DensityField {
             let (hw, below, above) = hall_zone(n.big, n.open_top);
             zone |= n.big > 0.0
                 && z_pen < h + ZONE_Z_SLACK
-                && (x + n.x_off).abs() < hw + h
+                && x.abs() < hw + h
                 && y > -below - h
                 && y < above + h;
         }
@@ -2106,6 +2099,62 @@ mod space_carve_tests {
             }
         }
         assert!(probed > 30_000, "{probed}");
+    }
+
+    /// R10 review: the hall's clear zone (item 17) is centred on the rails, not on the hall's
+    /// wandering centre line: along every hall of a few seeds, wherever the hall is at full
+    /// section, the zone's corners beside, under and over the rails are air, also with the slow
+    /// roughness turned up until it would reach them.
+    #[test]
+    fn the_hall_clear_zone_follows_the_rails_where_the_hall_wanders() {
+        let mut wandering = 0;
+        for seed in [1u64, 4, 7, 13466426571386268339] {
+            let track = plan(seed, 3_000.0);
+            let field = DensityField::new_with_space(
+                &track,
+                seed,
+                DensityParams {
+                    cavern_noise: 8.0,
+                    ..DensityParams::default()
+                },
+                SpaceParams::default(),
+            );
+            for hall in &field.carve.halls.halls {
+                for sl in hall.slices.iter().filter(|sl| sl.t >= 0.999) {
+                    if sl.x_off.abs() > 3.0 {
+                        wandering += 1;
+                    }
+                    for (x, y) in [
+                        (-2.9, -1.4),
+                        (2.9, -1.4),
+                        (-2.9, 2.9),
+                        (2.9, 2.9),
+                        (0.0, -1.4),
+                        (-2.9, 0.5),
+                        (2.9, 0.5),
+                    ] {
+                        let p = sl.pos + sl.right * x + sl.up * y;
+                        assert!(
+                            field.local_at(p).is_some_and(|l| l.bed_zone),
+                            "seed {seed} s {:.0}: ({x}, {y}) from the rails is outside the clear zone, the hall {:.1} m off centre",
+                            sl.s,
+                            sl.x_off
+                        );
+                        let d = field.density(p);
+                        assert!(
+                            d < 0.0,
+                            "seed {seed} s {:.0}: rock ({d:.2}) at ({x}, {y}) from the rails, the hall {:.1} m off centre",
+                            sl.s,
+                            sl.x_off
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            wandering > 50,
+            "{wandering} slices of halls well off centre"
+        );
     }
 
     /// R10: in the middle of a cavern the hall is air far beside, below and above the rails

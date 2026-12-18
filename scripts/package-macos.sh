@@ -22,6 +22,8 @@ lipo -create -output "$app/Contents/MacOS/minecart" \
 # The symbol tables are a third of the binary; the codesign below re-signs what strip invalidates.
 strip -x "$app/Contents/MacOS/minecart"
 cp assets/gamepad_mappings.txt "$app/Contents/Resources/"
+# The app icon (made on Windows by scripts/make-icons.ps1, committed).
+cp assets/icon/minecart.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -31,6 +33,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key><string>Runaway Minecart</string>
     <key>CFBundleIdentifier</key><string>com.runawayminecart.game</string>
     <key>CFBundleExecutable</key><string>minecart</string>
+    <key>CFBundleIconFile</key><string>minecart</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleShortVersionString</key><string>${version#v}</string>

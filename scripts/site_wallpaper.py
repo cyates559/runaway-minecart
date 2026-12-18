@@ -10,6 +10,7 @@ the same size on screen.
     python scripts/site_wallpaper.py            # writes site/wallpaper.svg
 """
 
+import bisect
 import math
 import os
 import random
@@ -290,6 +291,31 @@ def terrain_color(p0, p1, p2, n):
     return tuple(v * k for v in (ROCK if up < 0.62 else DIRT))
 
 
+def cell_tris(ri, ci):
+    a0, b0 = grid[ri][ci], grid[ri][ci + 1]
+    a1, b1 = grid[ri + 1][ci], grid[ri + 1][ci + 1]
+    return [(a0, a1, b1), (a0, b1, b0)] if (ri + ci) % 2 else [(a0, a1, b0), (b0, a1, b1)]
+
+
+def mesh_height(x, z):
+    """The drawn (faceted) ground under (x, z): trees stand on the facets, not the smooth field."""
+    ri0 = max(0, min(len(rows) - 2, bisect.bisect_right(rows, z) - 1))
+    an = math.atan2(x, z - CAM[2])
+    ci0 = max(0, min(len(angles) - 2, bisect.bisect_right(angles, an) - 1))
+    for ri in range(max(0, ri0 - 1), min(len(rows) - 1, ri0 + 2)):
+        for ci in range(max(0, ci0 - 1), min(len(angles) - 1, ci0 + 2)):
+            for p0, p1, p2 in cell_tris(ri, ci):
+                d = (p1[2] - p2[2]) * (p0[0] - p2[0]) + (p2[0] - p1[0]) * (p0[2] - p2[2])
+                if abs(d) < 1e-9:
+                    continue
+                w0 = ((p1[2] - p2[2]) * (x - p2[0]) + (p2[0] - p1[0]) * (z - p2[2])) / d
+                w1 = ((p2[2] - p0[2]) * (x - p2[0]) + (p0[0] - p2[0]) * (z - p2[2])) / d
+                w2 = 1 - w0 - w1
+                if min(w0, w1, w2) >= -1e-6:
+                    return w0 * p0[1] + w1 * p1[1] + w2 * p2[1], (p0, p1, p2)
+    return height(x, z), None
+
+
 for ri in range(len(rows) - 1):
     for ci in range(len(angles) - 1):
         a0, b0 = grid[ri][ci], grid[ri][ci + 1]
@@ -531,7 +557,9 @@ def draw_pines():
             continue
         if any(abs(x - track[-1][0]) < 16 and 0 < z - pz < 40 for track, pz in TRACKS):
             continue  # not on the portal faces
-        y = height(x, z)
+        y, under = mesh_height(x, z)
+        if under is None:
+            continue
         if y > 34:
             continue
         hgt = trng.uniform(5.5, 10.0)
@@ -539,14 +567,15 @@ def draw_pines():
         if any(abs(base_px[0] - fx) < 110 and top_px[1] < fy + 30 and base_px[2] < fz for fx, fy, fz in keep_clear):
             continue  # nothing in front of the portals or the trestle
         r = hgt * 0.3
-        key = depth_key((x, y, z)) - 0.2
+        # sorted with the facet it stands on, so the facets in front of that one cover its foot
+        key = max(depth_key(v) for v in under) - 0.01
         ang = trng.uniform(0, 1)
         tip = (x, y + hgt, z)
         # a cone of five facets, seen from the camera: draw the far ones first
         n = 5
         base = [(x + math.cos(2 * math.pi * (k + ang) / n) * r, y + hgt * 0.22, z + math.sin(2 * math.pi * (k + ang) / n) * r) for k in range(n)]
-        tr_ = [(x - 0.2, y - 0.5, z), (x + 0.2, y - 0.5, z), (x + 0.2, y + hgt * 0.25, z), (x - 0.2, y + hgt * 0.25, z)]
-        face(key + 0.05, tr_, TIMBER, 0.0, 0.4, 0.3)
+        tr_ = [(x - 0.2, y - 3.0, z), (x + 0.2, y - 3.0, z), (x + 0.2, y + hgt * 0.25, z), (x - 0.2, y + hgt * 0.25, z)]
+        face(key, tr_, TIMBER, 0.0, 0.4, 0.3)
         facets = []
         for k in range(n):
             a, b = base[k], base[(k + 1) % n]
@@ -554,7 +583,7 @@ def draw_pines():
             facets.append((-((mid[0] - CAM[0]) ** 2 + (mid[1] - CAM[2]) ** 2), [a, b, tip]))
         facets.sort()
         for j, (_, f) in enumerate(facets):
-            face(key - 0.001 * j, f, PINE, 0.08, 0.55, 0.7)
+            face(key - 0.001 * (j + 1), f, PINE, 0.08, 0.55, 0.7)
         placed += 1
 
 

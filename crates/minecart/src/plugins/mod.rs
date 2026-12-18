@@ -22,6 +22,7 @@ pub mod tester_notes;
 pub mod timber;
 pub mod track;
 pub mod tuning;
+pub mod window_icon;
 pub mod world;
 
 use bevy::prelude::*;
@@ -55,6 +56,7 @@ impl Plugin for GamePlugins {
             lighting::LightingPlugin,
             hud::HudPlugin,
             display::DisplayPlugin,
+            window_icon::WindowIconPlugin,
             run::RunPlugin,
             menus::MenusPlugin,
             tester_notes::TesterNotesPlugin,

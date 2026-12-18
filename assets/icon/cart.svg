@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Runaway Minecart's icon: a plank-sided cart of ore on its rail. Drawn for 48 px and up; cart-small.svg is the 16/32 px one. scripts/make-icons.ps1 renders both. -->
+  <path d="M5 13h22l-3 11H8z" fill="#8c5c38"/>
+  <path d="M6.01 16.7h19.98M6.99 20.3h18.02" stroke="#5a381f" stroke-width=".6"/>
+  <path d="M5 13h22l-.6 2.2H5.6z" fill="#9b9eab"/>
+  <path d="M9 13l3-4 3 2 3-4 3 3 3-1 2 4z" fill="#8a6a4a"/>
+  <path d="M12 9l3 2-2 2h-4zm6-2l3 3-2 3h-3z" fill="#b48a5c"/>
+  <circle cx="11" cy="25" r="3" fill="#2e3036"/><circle cx="21" cy="25" r="3" fill="#2e3036"/>
+  <circle cx="11" cy="25" r="1" fill="#9b9eab"/><circle cx="21" cy="25" r="1" fill="#9b9eab"/>
+  <rect x="2" y="27.5" width="28" height="1.6" fill="#888c99"/>
+</svg>

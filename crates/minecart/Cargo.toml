@@ -17,11 +17,17 @@ minecart_sim = { workspace = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Small copies of the screenshots (plugins/shots.rs): the `image` Bevy 0.20 already links.
 image = { version = "0.25", default-features = false, features = ["png"] }
+# The window icon (plugins/window_icon.rs): the winit Bevy 0.20.1 links.
+winit = { version = "0.30", default-features = false }
 
 [features]
 default = []
 # Faster incremental builds for the user; dynamic linking is dev-only.
 dynamic_linking = ["bevy/dynamic_linking"]
+
+[build-dependencies]
+# The app icon inside minecart.exe (build.rs).
+winresource = "0.1"
 
 [dev-dependencies]
 # For `examples/padmap.rs`, the gamepad mapping wizard. Same version Bevy 0.20.1 links.

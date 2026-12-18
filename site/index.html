@@ -7,7 +7,9 @@
 <meta name="description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
 <meta property="og:title" content="Runaway Minecart">
 <meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
-<meta property="og:image" content="https://runawayminecart.com/screenshot.png">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:image" content="https://runawayminecart.com/shots/01.jpg">
 <style>
   /* An early-2000s desktop (the look the game's menus get in R14): blue title bars,
      cream dialog bodies, bevelled buttons, Tahoma. The wallpaper is drawn by
@@ -96,7 +98,7 @@
   /* the visitor's platform: big and green, like the Start button */
   .go {
     display: inline-flex; align-items: center; gap: 10px;
-    padding: 9px 22px 10px 14px;
+    padding: 9px 22px 10px 20px;
     border-radius: 6px 18px 18px 6px;
     background: radial-gradient(ellipse at 30% -40%, #a3e19b 0, transparent 60%), linear-gradient(180deg, #4fb043 0%, #3c9a33 45%, #2f8a28 55%, #3a9935 85%, #55b44c 100%);
     box-shadow: inset 0 1px #8fd884, inset 0 -2px #1f6a1a, 1px 2px 4px rgba(0,0,0,.35);
@@ -106,7 +108,6 @@
   }
   .go:hover, .go:focus-visible { filter: brightness(1.1); color: #fff; }
   .go:active { filter: brightness(.95); box-shadow: inset 0 2px 3px #1f6a1a; }
-  .go svg { width: 26px; height: 26px; }
 
   /* plain push buttons */
   .button {
@@ -121,7 +122,15 @@
 
   /* ---------- picture viewer */
   .viewer .window-body { padding: 8px; background: #fff; }
-  .viewer img { display: block; width: 100%; height: auto; border: 1px solid #919b9c; }
+  .viewer img { display: block; width: 100%; height: auto; border: 1px solid #919b9c; cursor: pointer; }
+  /* a toolbar like the old picture viewer's: flat icons, a frame only on hover */
+  .viewer-bar { display: flex; justify-content: center; gap: 2px; padding: 6px 0 0; }
+  .tool { all: unset; cursor: pointer; width: 24px; height: 22px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 3px; }
+  .tool:hover { border-color: #cec3a3; background: linear-gradient(#fff, #f1efe6 60%, #e3dfd0); }
+  .tool:active { border-color: #9d9883; background: linear-gradient(#dcd8c8, #e8e5da); }
+  .tool:active svg { transform: translate(1px, 1px); }
+  .tool:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+  .tool svg { width: 16px; height: 16px; }
 
   /* ---------- group boxes, list views */
   fieldset { border: 1px solid #d0d0bf; border-radius: 4px; padding: 6px 12px 10px; margin: 0 0 12px; }
@@ -226,15 +235,26 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <!-- a minecart: a steel tub of ore on two wheels -->
+    <!-- the app icon (assets/icon/cart.svg): a plank-sided cart of ore on its rail -->
     <symbol id="i-cart" viewBox="0 0 32 32">
-      <path d="M5 13h22l-3 11H8z" fill="#6b6e7a"/>
+      <path d="M5 13h22l-3 11H8z" fill="#8c5c38"/>
+      <path d="M6.01 16.7h19.98M6.99 20.3h18.02" stroke="#5a381f" stroke-width=".6"/>
       <path d="M5 13h22l-.6 2.2H5.6z" fill="#9b9eab"/>
       <path d="M9 13l3-4 3 2 3-4 3 3 3-1 2 4z" fill="#8a6a4a"/>
       <path d="M12 9l3 2-2 2h-4zm6-2l3 3-2 3h-3z" fill="#b48a5c"/>
       <circle cx="11" cy="25" r="3" fill="#2e3036"/><circle cx="21" cy="25" r="3" fill="#2e3036"/>
       <circle cx="11" cy="25" r="1" fill="#9b9eab"/><circle cx="21" cy="25" r="1" fill="#9b9eab"/>
       <rect x="2" y="27.5" width="28" height="1.6" fill="#888c99"/>
+    </symbol>
+    <!-- the same at small sizes (assets/icon/cart-small.svg) -->
+    <symbol id="i-cart-s" viewBox="0 0 32 32">
+      <path d="M4 13h24l-3 11H7z" fill="#8c5c38"/>
+      <path d="M5.4 18.6h21.2" stroke="#5a381f" stroke-width="1.2"/>
+      <path d="M4 13h24l-.6 2.4H4.6z" fill="#9b9eab"/>
+      <path d="M8 13l4-6 4 3 4-5 5 8z" fill="#8a6a4a"/>
+      <path d="M12 7l4 3-1 3h-5zm8-2l5 8h-6z" fill="#b48a5c"/>
+      <circle cx="10.5" cy="25" r="3.3" fill="#2e3036"/><circle cx="21.5" cy="25" r="3.3" fill="#2e3036"/>
+      <rect x="1" y="27.4" width="30" height="2.4" fill="#888c99"/>
     </symbol>
     <symbol id="i-folder" viewBox="0 0 32 32">
       <path d="M3 8h9l2 2h15v17H3z" fill="#e0b440"/>
@@ -267,6 +287,7 @@
       <path d="M28 6c-4-1-8-1-12 2v19c4-3 8-3 12-2z" fill="#eef3ff" stroke="#5a6b8a"/>
       <path d="M7 11h6M7 14h6M7 17h5M19 11h6M19 14h6M19 17h5" stroke="#8c5c38" stroke-width="1.4"/>
     </symbol>
+    <linearGradient id="xpgreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd46f"/><stop offset=".5" stop-color="#4caa36"/><stop offset="1" stop-color="#2d8a20"/></linearGradient>
     <symbol id="i-x" viewBox="0 0 11 11"><path d="M1.5 1.5l8 8m0-8l-8 8" stroke="#fff" stroke-width="2"/></symbol>
     <symbol id="i-min" viewBox="0 0 11 11"><path d="M1.5 8.5h6" stroke="#fff" stroke-width="2.4"/></symbol>
     <symbol id="i-max" viewBox="0 0 11 11"><rect x="1.5" y="1.5" width="8" height="8" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M1.5 2.5h8" stroke="#fff" stroke-width="2"/></symbol>
@@ -283,7 +304,7 @@
 
   <section class="window main" id="main" aria-labelledby="t-main">
     <div class="title-bar">
-      <svg aria-hidden="true"><use href="#i-cart"/></svg>
+      <svg aria-hidden="true"><use href="#i-cart-s"/></svg>
       <span class="title" id="t-main">Runaway Minecart</span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
@@ -298,8 +319,8 @@
         </div>
       </div>
       <div class="downloads" id="downloads">
-        <a class="go" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip"><svg aria-hidden="true"><use href="#i-cart"/></svg>Download for Windows</a>
-        <a class="go" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip"><svg aria-hidden="true"><use href="#i-cart"/></svg>Download for macOS</a>
+        <a class="go" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip">Download for Windows</a>
+        <a class="go" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip">Download for macOS</a>
       </div>
       <script>
         // The visitor's platform first, big and green; the other a plain push button.
@@ -309,8 +330,6 @@
           var other = document.getElementById(mac ? "dl-windows" : "dl-macos");
           first.parentNode.insertBefore(first, first.parentNode.firstChild);
           other.className = "button";
-          var icon = other.querySelector("svg");
-          if (icon) other.removeChild(icon);
         })();
       </script>
       <p>A gamepad is recommended; keyboard works. Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone.</p>
@@ -326,15 +345,19 @@
   <section class="window viewer" id="viewer" aria-labelledby="t-viewer">
     <div class="title-bar">
       <svg aria-hidden="true"><use href="#i-picture"/></svg>
-      <span class="title" id="t-viewer">screenshot.png - Picture Viewer</span>
+      <span class="title" id="t-viewer">Screenshots - Picture Viewer</span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
       <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
     </div>
     <div class="window-body">
-      <img src="screenshot.png" width="1920" height="1200" alt="A minecart at a switch in a faceted rock tunnel, a second route branching off to the left, a lamp on the wall">
+      <img id="shot" src="shots/01.jpg" width="1920" height="1080" alt="The cart on a timber trestle through a dark rock hall, lamps on the bents ahead" title="Next picture">
+      <div class="viewer-bar" role="toolbar" aria-label="Picture">
+        <button type="button" class="tool" id="shot-prev" title="Previous Image (Left Arrow)" aria-label="Previous image"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2" fill="url(#xpgreen)" stroke="#2c6e1f" stroke-width=".8"/><path d="M3.6 8l4.4-4.2v2.6h4.4v3.2H8v2.6z" fill="#fff"/></svg></button>
+        <button type="button" class="tool" id="shot-next" title="Next Image (Right Arrow)" aria-label="Next image"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2" fill="url(#xpgreen)" stroke="#2c6e1f" stroke-width=".8"/><path d="M12.4 8L8 3.8v2.6H3.6v3.2H8v2.6z" fill="#fff"/></svg></button>
+      </div>
     </div>
-    <div class="status-bar"><span>Seed 18, at a switch</span><span>1920 × 1200</span></div>
+    <div class="status-bar"><span id="shot-name">shot-001.jpg</span><span id="shot-time">12/17/2026 9:40 PM</span></div>
   </section>
 
   <section class="window install" id="install" aria-labelledby="t-install">
@@ -466,10 +489,10 @@
 <div class="tip" id="tip"></div>
 
 <footer class="taskbar">
-  <a class="start" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg>start</a>
+  <a class="start" href="#main"><svg aria-hidden="true"><use href="#i-cart-s"/></svg>start</a>
   <nav class="tasks" aria-label="Windows">
-    <a class="task" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg><span>Runaway Minecart</span></a>
-    <a class="task" href="#viewer"><svg aria-hidden="true"><use href="#i-picture"/></svg><span>screenshot.png</span></a>
+    <a class="task" href="#main"><svg aria-hidden="true"><use href="#i-cart-s"/></svg><span>Runaway Minecart</span></a>
+    <a class="task" href="#viewer"><svg aria-hidden="true"><use href="#i-picture"/></svg><span>Screenshots</span></a>
     <a class="task" href="#install"><svg aria-hidden="true"><use href="#i-help"/></svg><span>How to install</span></a>
     <a class="task" href="#controls"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Controls</span></a>
     <a class="task" href="#guide"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Field Guide</span></a>
@@ -696,6 +719,40 @@
       tip.style.top = e.clientY + 18 + "px";
     });
     document.querySelector(".canvas").addEventListener("mouseleave", function () { tip.style.display = "none"; });
+  })();
+</script>
+<script>
+  // The picture viewer: back / next through the screenshots (site/shots), click or arrow keys too.
+  (function () {
+    // [file name shown, capture time, alt text]
+    var SHOTS = [
+      ["shot-001.jpg", "12/17/2026 9:40 PM", "The cart on a timber trestle through a dark rock hall, lamps on the bents ahead"],
+      ["shot-011.jpg", "12/17/2026 9:43 PM", "Down a timbered tunnel: sets of posts and caps, girts and knee braces, a lamp on a post"],
+      ["shot-021.jpg", "12/17/2026 9:44 PM", "The cart running down a timbered stretch, the sets and their lamps receding"],
+      ["shot-013.jpg", "12/17/2026 9:43 PM", "Close by the cart's wooden tub as it passes under a set, sparks on the ties"],
+      ["shot-028.jpg", "12/17/2026 9:44 PM", "The cart leaning into a curve in a rock tunnel, sparks off the wheels, a lamp ahead"],
+      ["shot-031.jpg", "12/17/2026 9:44 PM", "The track curving away into a lamplit rock tunnel"],
+      ["shot-033.jpg", "12/17/2026 9:45 PM", "The track running through a cut open to the sky, pale rock walls on both sides"],
+      ["shot-034.jpg", "12/17/2026 9:45 PM", "The cart in a sunlit cut, the ballast and ties bright"]
+    ];
+    var i = 0, img = document.getElementById("shot");
+    function src(k) { return "shots/" + (k < 9 ? "0" : "") + (k + 1) + ".jpg"; }
+    function go(d) {
+      i = (i + d + SHOTS.length) % SHOTS.length;
+      img.src = src(i);
+      img.alt = SHOTS[i][2];
+      document.getElementById("shot-name").textContent = SHOTS[i][0];
+      document.getElementById("shot-time").textContent = SHOTS[i][1];
+      new Image().src = src((i + 1) % SHOTS.length);
+    }
+    document.getElementById("shot-prev").addEventListener("click", function () { go(-1); });
+    document.getElementById("shot-next").addEventListener("click", function () { go(1); });
+    img.addEventListener("click", function () { go(1); });
+    document.getElementById("viewer").addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft") { go(-1); e.preventDefault(); }
+      if (e.key === "ArrowRight") { go(1); e.preventDefault(); }
+    });
+    new Image().src = src(1);
   })();
 </script>
 </body>

@@ -767,6 +767,7 @@ fn poll_chunks(
     material: Res<TerrainMaterial>,
     offset: Res<WorldOffset>,
     sim: Res<CartSim>,
+    track: Res<TrackState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
@@ -777,6 +778,7 @@ fn poll_chunks(
         return;
     };
     let s_cart = sim.cur.s;
+    let cart_pos = track.track.segment_at(s_cart).map(|sg| sg.eval(s_cart).pos);
     let cell = field.params.cell_size;
     let TerrainState {
         recs,
@@ -809,9 +811,19 @@ fn poll_chunks(
         // about to see it: then it is meshed now, and remeshed if the leaf grows into it
         // (R10 fix, user's note 6 of 2026-12-17: a hall's far wall sat near the end of a
         // branch the planner had not grown yet, and was held until the cart had passed).
+        // "About to see it" is also plain distance: in a helix's hall the planned track ends
+        // right under the cart, hundreds of metres ahead by arc length, and the rock around
+        // the lower coils was held (user, 2026-12-18: "gray tube and possible hole in the
+        // world?"; seed 5769921899003309763 at 3345 m: the leaf 71 m away, 42 chunks within
+        // 150 m held).
+        let near = |c: &ChunkCoord| {
+            cart_pos
+                .is_some_and(|p| field.chunk_centre(*c).distance(p) < settings.budget.frontier_min)
+        };
         match rec.needed_s(gate, settings.branch_lead) {
             Some(s)
                 if s - s_cart < settings.budget.frontier_min
+                    || near(c)
                     || field.chunk_is_settled(*c, leaves) =>
             {
                 if !rec.meshed {

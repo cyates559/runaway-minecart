@@ -1719,6 +1719,13 @@ impl DensityField {
         out.into_iter().map(|(_, c)| c).collect()
     }
 
+    /// The world position of a chunk's centre.
+    pub fn chunk_centre(&self, coord: ChunkCoord) -> DVec3 {
+        let cell = self.params.cell_size;
+        let size = CHUNK_CELLS as f64 * cell;
+        self.to_world(coord.origin(cell) + DVec3::splat(size * 0.5))
+    }
+
     /// Could a continuation of an open leaf carve this chunk soon? Not when the chunk is farther
     /// than [`LEAF_EXCLUDE_RADIUS`] from the leaf end, or wholly at least `reach` behind the
     /// end's plane (the next piece starts forward of it).
@@ -1726,7 +1733,7 @@ impl DensityField {
         let cell = self.params.cell_size;
         let o = coord.origin(cell);
         let size = CHUNK_CELLS as f64 * cell;
-        let centre = self.to_world(o + DVec3::splat(size * 0.5));
+        let centre = self.chunk_centre(coord);
         let half_diag = size * 0.5 * 3f64.sqrt();
         leaf_ends.iter().all(|leaf| {
             if centre.distance(leaf.pos) > LEAF_EXCLUDE_RADIUS + half_diag {

@@ -7,7 +7,7 @@
 //! stringers under the rails, the stringers on cribs every [`CRIB_SPACING`], about 0.4 m over
 //! the dirt (the carve lowers the floor there, `density::TIMBER_FLOOR_DROP`); at a pit lip a
 //! bent with stringers carries the last metres; over a cavern a trestle; at a piece joint
-//! between a bedded and a timbered piece the bed tapers out and a short bent stands.
+//! between a bedded and a timbered piece the bed tapers out and a crib stands.
 //!
 //! Decisions (user, 2026-12-16 "R10 opening" and 2026-12-17 ×4): top 0.2 m past the tie ends;
 //! gravel to about 1.7 m either side of the centre, the same width everywhere, and no dirt
@@ -43,6 +43,9 @@ pub const LIP_TAPER: f64 = 1.5;
 /// the last metres of tunnel (R10 review, 2026-12-18: a full bed 2.6 m before a hall with air
 /// under it).
 pub const MOUTH_BACK: f64 = 2.5;
+/// No crib of its own at a piece joint where one of the timbered piece's regular cribs
+/// stands this close.
+pub const JOINT_CRIB_NEAR: f64 = 1.0;
 /// The lip bent stands this far back from the last rail.
 pub const LIP_BENT_BACK: f64 = 0.7;
 /// Cribs under the stringers of a timbered piece, every so many metres.
@@ -495,7 +498,7 @@ pub fn crib_too_tall(ground: &dyn Fn(f64) -> f64) -> bool {
 /// The timber that goes with the bed in one chunk: stringers on cribs along a timbered piece,
 /// at every full gap a bent with stringers carrying the rails out over the pit (both ends), a
 /// trestle across a cavern, and at a piece joint against a differently carried piece the
-/// bedded side's stringers over its bed's taper and a short bent at the joint. Drawn like the
+/// bedded side's stringers over its bed's taper and a crib at the joint. Drawn like the
 /// ties.
 #[allow(clippy::too_many_arguments)]
 pub fn build_bed_timber(
@@ -572,10 +575,10 @@ pub fn build_bed_timber(
             }
         }
     }
-    // Piece joints (user, 2026-12-17: "the bed's last tie on a short bent"): on the bedded
-    // side stringers over the bed's taper to the joint; at the joint a short bent on the
-    // probed ground, drawn once (by the piece that starts there; of fork branches, the
-    // default one).
+    // Piece joints (user, 2026-12-18: a timber stack like the timbered piece's others, not a
+    // short bent, which made the pieces show): on the bedded side stringers over the bed's
+    // taper to the joint; at the joint a crib under each rail on the probed ground, drawn
+    // once (by the piece that starts there; of fork branches, the default one).
     for (at_start, joint) in [(true, joints.start), (false, joints.end)] {
         if !joint {
             continue;
@@ -600,14 +603,34 @@ pub fn build_bed_timber(
             && seg.branch.is_none_or(|b| b.default)
             && !shared(s_joint)
         {
+            // A regular crib of the timbered piece within a metre serves as the joint's.
+            // The regular cribs stand on the timbered side only: ahead when this piece is the
+            // timbered one, behind otherwise.
+            let k = s_joint / CRIB_SPACING;
+            let k = if timbered { k.ceil() } else { k.floor() } * CRIB_SPACING;
+            let near = (k - s_joint).abs() < JOINT_CRIB_NEAR;
             let f = seg.eval(s_joint);
-            timber::bent(
-                &mut m,
-                offset,
-                &f,
-                &|x| ground(s_joint, x),
-                (seg.id.0, 7002),
-            );
+            if crib_too_tall(&|x| ground(s_joint, x)) {
+                timber::bent(
+                    &mut m,
+                    offset,
+                    &f,
+                    &|x| ground(s_joint, x),
+                    (seg.id.0, 7002),
+                );
+            } else if !near {
+                for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                    let x = side * GAUGE_HALF;
+                    timber::crib_under(
+                        &mut m,
+                        offset,
+                        &f,
+                        x,
+                        ground(s_joint, x),
+                        (seg.id.0, 7002 + i as u64),
+                    );
+                }
+            }
         }
     }
     // Pit lips: a bent just back from the rail end, stringers from where the bed starts to
@@ -994,11 +1017,10 @@ mod tests {
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }
 
-    /// R10 fix (user, 2026-12-17: "the change at a piece joint, the bed's last tie on a short
-    /// bent"): at a joint between a bedded and a timbered piece the bedded side's bed tapers
-    /// out over `LIP_TAPER`, and a bent stands at the joint.
+    /// At a joint between a bedded and a timbered piece the bedded side's bed tapers out over
+    /// `LIP_TAPER`, and a crib stands at the joint (user, 2026-12-18; a short bent before).
     #[test]
-    fn the_bed_ends_on_a_short_bent_at_a_piece_joint() {
+    fn the_bed_ends_on_a_crib_at_a_piece_joint() {
         let (track, space) = bedded_piece(18);
         let look = BallastLook::default();
         let offset = WorldOffset(DVec3::ZERO);
@@ -1054,7 +1076,7 @@ mod tests {
             );
             assert!(m.count_vertices() / 3 >= 2 * 12, "stringers over the taper");
         }
-        // The bent at the joint belongs to the child's first chunk.
+        // The crib at the joint belongs to the child's first chunk.
         let m = build_bed_timber(
             child,
             child.s_start(),
@@ -1067,8 +1089,9 @@ mod tests {
             cj,
             &offset,
         );
-        assert!(m.count_vertices() / 3 >= 3 * 12, "a bent at the joint");
-        // With no joint, no bent there.
+        // With no joint, no crib there; nor where one of the child's own cribs stands close.
+        let own = (child.s_start() / CRIB_SPACING).ceil() * CRIB_SPACING;
+        let near = own - child.s_start() < JOINT_CRIB_NEAR;
         let m0 = build_bed_timber(
             child,
             child.s_start(),
@@ -1081,7 +1104,14 @@ mod tests {
             NO_JOINTS,
             &offset,
         );
-        assert!(m0.count_vertices() < m.count_vertices());
+        if near {
+            assert_eq!(m0.count_vertices(), m.count_vertices());
+        } else {
+            assert!(
+                m0.count_vertices() < m.count_vertices(),
+                "a crib at the joint"
+            );
+        }
         // A joint between two pieces carried the same way is no joint.
         let same = track
             .segments()

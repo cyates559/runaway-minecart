@@ -17,8 +17,8 @@ use super::menus::ActiveMenu;
 use super::meshes::{flat_material, jitter, FlatMesh};
 use super::terrain::{TerrainSettings, TerrainState};
 use super::track::{
-    chunk_rocks, ring_indices, rock_world, tube_ring_pit, TrackState, GAUGE_HALF, RAIL_HEIGHT,
-    TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS, TUBE_RING_STEP,
+    ring_indices, tube_ring_pit, TrackState, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH,
+    TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS, TUBE_RING_STEP,
 };
 use super::world::{Paused, WorldOffset};
 use minecart_gen::track::HazardKind;
@@ -537,8 +537,8 @@ pub fn spawn_environment(
             ));
             n += 1;
         }
-        // Hazard dressing (R6): the rocks along a Trap, beside a gap and in the dead-end pile,
-        // plus the wall that closes a dead end behind its pile.
+        // Hazard dressing: the side obstacles and the buffer stop, plus the wall that closes a
+        // dead end where the tube stands in for the rock.
         let rocks = rock_shapes(seg, offset, use_tube, &|s, x| ground(seg, s, x));
         if !rocks.is_empty() {
             commands.spawn((
@@ -556,8 +556,8 @@ pub fn spawn_environment(
     n
 }
 
-/// The rocks of a whole segment and, at a dead end with the tube standing in, the closing wall
-/// (the rock pocket closes it otherwise), as oriented boxes.
+/// The props of a whole segment and, at a dead end with the tube standing in, the closing wall
+/// (the rock closes it otherwise), as oriented boxes.
 fn rock_shapes(
     seg: &Segment,
     offset: &WorldOffset,
@@ -565,24 +565,6 @@ fn rock_shapes(
     ground: &dyn Fn(f64, f64) -> f64,
 ) -> Vec<(Vec3, Quat, Collider)> {
     let mut shapes = Vec::new();
-    for rock in chunk_rocks(seg, seg.s_start(), seg.s_end(), ground) {
-        let (c, hx, hy, hz) = rock_world(seg, &rock);
-        let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
-            hx.normalize(),
-            hy.normalize(),
-            -hz.normalize(),
-        ))
-        .normalize();
-        shapes.push((
-            offset.render(c),
-            rot.as_quat(),
-            Collider::cuboid(
-                2.0 * hx.length() as f32,
-                2.0 * hy.length() as f32,
-                2.0 * hz.length() as f32,
-            ),
-        ));
-    }
     for prop in super::hazard_dress::chunk_props(seg, seg.s_start(), seg.s_end(), ground) {
         let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
             prop.hx.normalize(),
@@ -838,9 +820,7 @@ mod tests {
                 1,
                 true,
             );
-            let n = spawn_environment(&mut commands, track, s, &offset, rock, &|_, _, _| {
-                crate::plugins::hazard_dress::DRESS_FLOOR
-            });
+            let n = spawn_environment(&mut commands, track, s, &offset, rock, &|_, _, _| -0.6);
             assert!(n >= 2, "walls and rails of at least one segment");
         }
         app.world_mut().flush();

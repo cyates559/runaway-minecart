@@ -30,6 +30,13 @@ pub const MAX_CHANGES: usize = 256;
 pub const SLICE_SPACING: f64 = 2.0;
 /// A non-owner's rails need this much hall floor under them to be in the hall.
 pub const MIN_ABOVE_FLOOR: f64 = 2.0;
+/// For the dressing ([`HallMap::dress_hall`]): rails this far into a hall's air are in the hall,
+/// and its floor this much lower than a tunnel's floor is no floor for a bed or a crib.
+pub const RAILS_IN_AIR: f64 = 0.5;
+pub const FLOOR_GONE: f64 = 0.3;
+/// A piece meets its own hall again (not just runs on through it) when the hall's slice there
+/// is this far along the rails from where the piece is.
+pub const OWN_HALL_APART: f64 = 20.0;
 /// Beyond the hall's own volume by this much (sideways, under its floor, over its crown) a
 /// track is far enough away to place a hall of its own.
 pub const OWN_HALL_MARGIN: f64 = 12.0;
@@ -367,6 +374,37 @@ impl HallMap {
     }
 }
 
+impl HallMap {
+    /// The hall of another track whose air holds the rails at `pos` (segment `seg`, arc length
+    /// `s`), for the dressing: a trestle there, never a bed. A track [`HallPlace::Inside`] a
+    /// hall, and also one too close to its wall or crown to count as inside (it carves its own
+    /// tunnel, which the hall's air swallows) wherever its rails are [`RAILS_IN_AIR`] into the
+    /// hall's air and the hall's floor is lower than a tunnel's by [`FLOOR_GONE`] or more
+    /// (user, 2026-12-18, on a bed or tall cribs over the drop there: "agreed but I don't
+    /// think gravel would ever be good for this").
+    pub fn dress_hall(&self, seg: SegmentId, s: f64, pos: DVec3) -> Option<HallHit> {
+        // The rails are in the hall's air and its floor is gone from under them. (`hit.sd` is
+        // clamped at the hall's ends, so the slice is asked itself.)
+        let in_air = |hit: &HallHit| {
+            let sl = &self.halls[hit.hall].slices[hit.slice];
+            hit.z_out <= 0.0
+                && sl.sd(hit.x, hit.y, self.tunnel_radius, self.axis_height) < -RAILS_IN_AIR
+                && hit.y + sl.t * sl.depth > FLOOR_GONE
+        };
+        match self.place(seg, s, pos, 0.0) {
+            HallPlace::Inside { .. } => self.hit_except(pos, Some(seg)),
+            HallPlace::Near => self.hit_except(pos, Some(seg)).filter(in_air),
+            // Its own hall, come back to: a helix curling over or under the hall its own
+            // piece carved, far along its rails from where it passes now.
+            HallPlace::Owner { t, .. } if t <= 0.0 => self.hit_except(pos, None).filter(|hit| {
+                let sl = &self.halls[hit.hall].slices[hit.slice];
+                in_air(hit) && (sl.s - s).abs() > OWN_HALL_APART
+            }),
+            _ => None,
+        }
+    }
+}
+
 impl WorldHall {
     /// The section blend along the owner's rails at arc length `s`.
     pub fn t_at(&self, s: f64) -> f64 {
@@ -478,9 +516,9 @@ fn runs_inside(halls: &HallMap, seg: &Segment) -> Vec<Span> {
     let mut s = lo;
     loop {
         let f = seg.eval(s);
-        match halls.place(seg.id, s, f.pos, 0.0) {
-            HallPlace::Inside { hall, .. } => {
-                let k = halls.halls[hall].span.index;
+        match halls.dress_hall(seg.id, s, f.pos) {
+            Some(hit) => {
+                let k = halls.halls[hit.hall].span.index;
                 match &mut run {
                     Some(r) if r.2 == k => r.1 = s,
                     _ => {
@@ -572,7 +610,15 @@ impl<'a> Opens<'a> {
             .map(|h| h.span)
             .collect();
         out.dedup_by_key(|sp| sp.index);
-        out.extend(runs_inside(halls, seg));
+        // A run inside a hall of a span the piece already has whole (the other branch of a
+        // fork that owns or joins a second hall of the same span) is part of that stretch:
+        // one trestle, not two over each other.
+        let whole = out.clone();
+        out.extend(runs_inside(halls, seg).into_iter().filter(|r| {
+            !whole
+                .iter()
+                .any(|sp| sp.index == r.index && sp.s0 <= r.s0 && sp.s1 >= r.s1)
+        }));
         out.sort_by(|a, b| a.s0.total_cmp(&b.s0));
         out
     }
@@ -603,12 +649,12 @@ impl<'a> Opens<'a> {
             return sec;
         }
         let f = seg.eval(s.clamp(seg.s_start(), seg.s_end()));
-        match halls.place(seg.id, s, f.pos, 0.0) {
-            HallPlace::Owner { .. } => sec,
-            HallPlace::Inside { .. } => {
-                let Some(hit) = halls.hit_except(f.pos, Some(seg.id)) else {
-                    return Section::TUNNEL;
-                };
+        let place = halls.place(seg.id, s, f.pos, 0.0);
+        if matches!(place, HallPlace::Owner { t, .. } if t > 0.0) {
+            return sec;
+        }
+        match halls.dress_hall(seg.id, s, f.pos) {
+            Some(hit) => {
                 let sl = &halls.halls[hit.hall].slices[hit.slice];
                 Section {
                     kind: SpaceKind::Cavern,
@@ -621,6 +667,7 @@ impl<'a> Opens<'a> {
                     span: None,
                 }
             }
+            _ if matches!(place, HallPlace::Owner { .. }) => sec,
             _ if sec.kind == SpaceKind::Cavern => Section::TUNNEL,
             _ => sec,
         }
@@ -746,7 +793,15 @@ mod tests {
                 let mut s = seg.s_start();
                 while s <= seg.s_end() {
                     let f = seg.eval(s);
-                    if let HallPlace::Inside { .. } = m.place(seg.id, s, f.pos, 0.0) {
+                    if let HallPlace::Inside { hall, .. } = m.place(seg.id, s, f.pos, 0.0) {
+                        // Plan order decides: a piece planned before the hall's first owner
+                        // (the parent whose last sample is the hall's first slice) keeps the
+                        // pills it made.
+                        let order = |id: SegmentId| track.segments().position(|x| x.id == id);
+                        if order(seg.id) < order(m.halls[hall].owners[0]) {
+                            s += 2.0;
+                            continue;
+                        }
                         assert!(
                             !pills.iter().any(|p| (p.s - s).abs() < 0.01),
                             "seed {seed}: a pill at s {s:.1} inside a hall"

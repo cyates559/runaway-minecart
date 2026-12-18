@@ -319,6 +319,19 @@ impl SpaceLayout {
             .all(|sp| s < sp.s0 - self.params.switch_lead || s > sp.s1)
     }
 
+    /// May a Trap's rails end at `s`? Not in a hall or its mouths, with room for the pocket
+    /// that holds the rubble pile or the buffer stop (user, 2026-12-18: "we can try removing
+    /// dead ends from halls": over a hall's floor the pile lay far below the rails and the
+    /// stop stood on tall posts). By arc length, like every planner rule: a dead end inside
+    /// another track's world hall is not seen here.
+    pub fn allows_dead_end(&self, s: f64) -> bool {
+        let pad = self.params.mouth + 10.0;
+        self.open_spans(s - pad, s + pad)
+            .iter()
+            .filter(|sp| sp.kind == SpaceKind::Cavern)
+            .all(|sp| s < sp.s0 - pad || s > sp.s1 + pad)
+    }
+
     /// May a side obstacle (a beam or a rock spur on the wall) occupy `[s0, s1]`? Not where
     /// there is no wall: an open span, its mouths included, with a few metres of margin.
     pub fn allows_side_obstacle(&self, s0: f64, s1: f64) -> bool {

@@ -205,9 +205,9 @@ The user: *"most of my complaints now are cosmetic... I really want a lot more o
 
 ## Parked by review-r10 (2026-12-18, the R10 code review)
 
-Details and numbers in `notes/rounds/R10-review.md` (the finding numbers are the same).
+Findings 5, 6 and 7 were answered by the user on 2026-12-18 (DECISIONS, "R10 review ... the user's answers"). Left open:
 
-- **Finding 5, a track in a hall's air near its wall:** it is dressed as a tunnel, so a gravel bed lies over nothing or cribs are stacked 2 to 9 m high. Recommended: choose bed, crib or trestle bent from the ground found under the rails (a bent when it is more than about 1.5 m down). The ignored tests `realism_cribs_are_short` and `realism_the_bed_lies_on_ground` wait for it.
-- **Finding 6, the gravel's edge hangs over the dirt** on about one bed probe in ten (the dirt is 0.3 to 0.6 m lower than the bed's foot). Recommended: fill the rock up to the bed's plane under the bed; the other way is a skirt on the shoulder down to the dirt.
-- **Finding 7, dead ends in halls:** a stub's rubble or a Trap's buffer stop can now end over a hall's floor. Recommended: keep dead ends out of halls, as sky cuts do.
+- **Fewer Traps since they stay out of halls:** 101 Trap branches where there were 120 (64 seeds), 6 buffer stops where there were 8. If Traps feel too rare, raise the Trap weight in `draw_kind` or widen `trap_len` (68 to 90 m) so more of them find an end clear of a hall.
+- **A cut stub can still end in a hall** (the branch not taken at a fork inside a hall): its rails end on the trestle with nothing behind them. Not changed; say if it reads wrong.
+- **A hall that starts in the middle of its span** (a second hall of the same span, placed by a branch that enters far from the first) begins at full size, and its round end reaches about 15 m back over the piece before it. That piece is dressed as a trestle over the whole span (Part D's follow-up), which is safe but more trestle than the hall. A hall that opens over its mouth length there would be the real fix.
 - **Track chunks on the task pool** is still the larger win for the hitches (1.7 ms average, 3.9 ms worst per chunk on the main thread after the review's saving).

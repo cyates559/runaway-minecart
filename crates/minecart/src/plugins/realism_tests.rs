@@ -4,9 +4,7 @@
 //! every piece of a few seeds (forks, stubs, halls and sky cuts included) and asks a question a
 //! miner would: does this post stand on something, is this bed lying on ground.
 //!
-//! The checks that hold today are plain tests. The ones marked `#[ignore]` state how it should
-//! be and fail today; each names its finding in `notes/rounds/R10-review.md` and is to be
-//! un-ignored by the fix. Run them with
+//! `realism_measure_supports` (ignored) prints the numbers:
 //! `cargo test -p minecart --bin minecart -- --ignored realism --nocapture`.
 //!
 //! Related checks elsewhere: `minecart_gen::terrain_tests::no_rock_in_the_carts_way_on_any_branch`
@@ -21,9 +19,10 @@ use minecart_gen::halls::Opens;
 use minecart_gen::space::SpaceLayout;
 use minecart_gen::track::{PlanParams, Planner, Segment, Track};
 
-use super::ballast::{bed_cut, bed_factor, bent_pitch, ground_at};
+use super::ballast::{
+    bed_cut, bed_factor, bent_pitch, crib_too_tall, ground_at, CRIB_MAX, CRIB_SPACING,
+};
 use super::frames::{frame_at, FRAME_SPACING};
-use super::terrain::BallastLook;
 use super::timber::{bent_feet, FOOT_SINK, TIE_UNDERSIDE, TIMBER};
 use super::track::{level_basis, GAUGE_HALF};
 
@@ -192,7 +191,6 @@ fn realism_no_bed_and_no_set_on_a_trestle() {
 #[test]
 #[ignore]
 fn realism_measure_supports() {
-    let look = BallastLook::default();
     for seed in SEEDS {
         let w = world(seed);
         let opens = w.opens();
@@ -204,13 +202,16 @@ fn realism_measure_supports() {
             let mut s = seg.s_start() + 1.0;
             while s < seg.s_end() - 1.0 {
                 if bed_factor(seg, s, &opens, joints) == Some(1.0) {
-                    for x in [-1.5, 0.0, 1.5] {
-                        let g = w.ground(&opens, seg, s, x);
+                    let f = seg.eval(s);
+                    let (right, up) = level_basis(f.tangent);
+                    for x in [-1.7, 0.0, 1.7] {
                         beds += 1;
-                        if g < -look.foot_below_rail - 0.3 {
+                        // (The ground probe snaps to the 0.8 m lattice and reads up to
+                        // 0.6 m low under a bed, whose floor the mesher cuts exactly.)
+                        if w.field.density(f.pos + right * x - up * 0.8) < 0.0 {
                             bed_low += 1;
                         }
-                        if g < -look.foot_below_rail - 1.5 {
+                        if w.field.density(f.pos + right * x - up) < 0.0 {
                             bed_void += 1;
                         }
                     }
@@ -231,20 +232,18 @@ fn realism_measure_supports() {
             }
         }
         println!(
-            "seed {seed}: {beds} bed probes, {bed_low} with the ground over 0.3 m under the foot ({bed_void} over 1.5 m: a bed over a void); {cribs} crib probes, {crib_tall} taller than 1.5 m (tallest {crib_max:.1} m)"
+            "seed {seed}: {beds} bed probes, {bed_low} with air 0.8 m under the rails ({bed_void} with air 1 m under: a bed over a void); {cribs} crib probes, {crib_tall} over a drop of more than 1.5 m (deepest {crib_max:.1} m; a bent stands there)"
         );
     }
 }
 
-/// How it should be (fails today, R10-review findings 5 and 6): the gravel's foot lies on
-/// dirt. The bed's foot is 0.78 m under the rails, on the flat floor the clear zone cuts; where
-/// the rock under the zone is lower than that floor (about one probe in ten) the shoulder's
-/// edge hangs 0.3-0.6 m over the dirt, and where a bedded track runs in a hall's air without
-/// being counted inside it there is nothing under the bed at all.
+/// "A bed over nothing": under every full bed there is rock, in the field the chunks are meshed
+/// from, 1 m under the rails (the bed's floor is cut flat 0.74 m under them) from the centre
+/// out to the gravel's foot. It failed where a bedded track ran through another track's hall
+/// close to its wall (R10-review finding 5; a trestle there now).
 #[test]
-#[ignore = "fails today: R10-review findings 5 and 6"]
 fn realism_the_bed_lies_on_ground() {
-    let look = BallastLook::default();
+    let mut probed = 0;
     for seed in SEEDS {
         let w = world(seed);
         let opens = w.opens();
@@ -253,13 +252,13 @@ fn realism_the_bed_lies_on_ground() {
             let mut s = seg.s_start() + 1.0;
             while s < seg.s_end() - 1.0 {
                 if bed_factor(seg, s, &opens, joints) == Some(1.0) {
-                    for x in [-1.5, 0.0, 1.5] {
-                        let g = w.ground(&opens, seg, s, x);
+                    let f = seg.eval(s);
+                    let (right, up) = level_basis(f.tangent);
+                    for x in [-1.7, -1.0, 0.0, 1.0, 1.7] {
+                        probed += 1;
                         assert!(
-                            g >= -look.foot_below_rail - 0.3,
-                            "seed {seed} s {s:.0}: the ground {:.2} m under the rails, {x} m out, under a bed whose foot is at {:.2}",
-                            -g,
-                            look.foot_below_rail
+                            w.field.density(f.pos + right * x - up) > 0.0,
+                            "seed {seed} s {s:.0}: no rock 1 m under the rails, {x} m out, under a bed"
                         );
                     }
                 }
@@ -267,34 +266,44 @@ fn realism_the_bed_lies_on_ground() {
             }
         }
     }
+    assert!(probed > 5_000, "{probed}");
 }
 
-/// How it should be (fails today, R10-review finding 5): cribs are short stacks. Where the
-/// ground drops away under a timbered piece (the approach to a hall's mouth, a track in a
-/// hall's air near its wall) the stringers should be on a trestle bent, not on cribs stacked
-/// 2-9 m high.
+/// "Cribs are short stacks": wherever a timbered piece stands on cribs they are at most
+/// [`CRIB_MAX`] tall; where the ground has dropped further a bent is built, and its posts
+/// reach the ground (R10-review finding 5: stacks of 2 to 9 m before a hall's mouth).
 #[test]
-#[ignore = "fails today: R10-review finding 5"]
 fn realism_cribs_are_short() {
+    let (mut cribs, mut bents) = (0, 0);
     for seed in SEEDS {
         let w = world(seed);
         let opens = w.opens();
         for seg in w.track.segments().filter(|sg| segment_timbered(sg)) {
-            let mut s = seg.s_start() + 1.0;
-            while s < seg.s_end() - 1.0 {
-                if bed_cut(seg, s, &opens, BedJoints::NONE) == Some(1.0)
-                    && opens.caverns(seg, s, s).is_empty()
-                {
+            let mut k = (seg.s_start() / CRIB_SPACING).ceil();
+            while k * CRIB_SPACING < seg.s_end() {
+                let s = k * CRIB_SPACING;
+                k += 1.0;
+                if bed_cut(seg, s, &opens, BedJoints::NONE) != Some(1.0) {
+                    continue;
+                }
+                let ground = |x: f64| w.ground(&opens, seg, s, x);
+                if crib_too_tall(&ground) {
+                    bents += 1;
+                    let f = seg.eval(s);
+                    assert!(
+                        bent_feet(&f, &ground).is_some(),
+                        "seed {seed} s {s:.0}: no bent where the cribs would be too tall"
+                    );
+                } else {
+                    cribs += 1;
                     for x in [-GAUGE_HALF, GAUGE_HALF] {
-                        let h = TIE_UNDERSIDE - TIMBER - w.ground(&opens, seg, s, x);
-                        assert!(
-                            h <= 1.5,
-                            "seed {seed} s {s:.0}: a crib {h:.1} m tall under the stringers"
-                        );
+                        let h = TIE_UNDERSIDE - TIMBER - ground(x);
+                        assert!(h <= CRIB_MAX, "seed {seed} s {s:.0}: a crib {h:.1} m tall");
                     }
                 }
-                s += 2.0;
             }
         }
     }
+    assert!(cribs > 3_000, "{cribs} cribs, {bents} bents in their place");
+    println!("{cribs} crib spots, {bents} with a bent instead");
 }

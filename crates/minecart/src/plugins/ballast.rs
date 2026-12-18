@@ -38,6 +38,11 @@ use super::world::WorldOffset;
 /// Over this distance before the pit lead (and before a piece joint against timber) the bed
 /// sinks into the floor and narrows to nothing.
 pub const LIP_TAPER: f64 = 1.5;
+/// The bed ends this far before a hall's first bent and starts this far after its last (the
+/// stringers reach over it): a hall's end is round, so its floor is already gone from under
+/// the last metres of tunnel (R10 review, 2026-12-18: a full bed 2.6 m before a hall with air
+/// under it).
+pub const MOUTH_BACK: f64 = 2.5;
 /// The lip bent stands this far back from the last rail.
 pub const LIP_BENT_BACK: f64 = 0.7;
 /// Cribs under the stringers of a timbered piece, every so many metres.
@@ -110,8 +115,9 @@ pub fn bed_cut(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Optio
             return None;
         }
     }
-    for sp in space.caverns(seg, s - LIP_TAPER - 1.0, s + LIP_TAPER + 1.0) {
-        if cut(sp.s0, sp.s1) {
+    let reach = MOUTH_BACK + LIP_TAPER + 1.0;
+    for sp in space.caverns(seg, s - reach, s + reach) {
+        if cut(sp.s0 - MOUTH_BACK, sp.s1 + MOUTH_BACK) {
             return None;
         }
     }
@@ -352,8 +358,14 @@ pub fn build_ballast(
             }
         }
     }
-    for sp in caverns_between(seg, space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
-        for s in [sp.s0 - LIP_TAPER, sp.s0, sp.s1, sp.s1 + LIP_TAPER] {
+    let lead = MOUTH_BACK + LIP_TAPER;
+    for sp in caverns_between(seg, space, s_lo - lead, s_hi + lead) {
+        for s in [
+            sp.s0 - lead,
+            sp.s0 - MOUTH_BACK,
+            sp.s1 + MOUTH_BACK,
+            sp.s1 + lead,
+        ] {
             if s > s_lo + 1e-6 && s < s_hi - 1e-6 {
                 ring_s.push(s);
             }
@@ -467,6 +479,19 @@ fn stones(
     }
 }
 
+/// A crib is a short stack: taller than this (metres from the ground to the stringer's
+/// underside, under either rail) and a trestle bent is built instead (user, 2026-12-18: the
+/// review found stacks of 2 to 9 m where the floor drops toward a hall).
+pub const CRIB_MAX: f64 = 1.5;
+
+/// Whether the cribs under both rails at a spot would be taller than [`CRIB_MAX`].
+/// `ground(x)` is the ground height at the lateral offset `x` (negative: below the rails).
+pub fn crib_too_tall(ground: &dyn Fn(f64) -> f64) -> bool {
+    [-GAUGE_HALF, GAUGE_HALF]
+        .into_iter()
+        .any(|x| timber::TIE_UNDERSIDE - timber::TIMBER - ground(x) > CRIB_MAX)
+}
+
 /// The timber that goes with the bed in one chunk: stringers on cribs along a timbered piece,
 /// at every full gap a bent with stringers carrying the rails out over the pit (both ends), a
 /// trestle across a cavern, and at a piece joint against a differently carried piece the
@@ -522,6 +547,18 @@ pub fn build_bed_timber(
         }
         if s >= s_lo && s < s_hi && carried(s) {
             let f = seg.eval(s);
+            // Where the ground has dropped away (the last metres before a hall's mouth) a
+            // bent stands in for the two crib stacks (user, 2026-12-18).
+            if crib_too_tall(&|x| ground(s, x)) {
+                timber::bent(
+                    &mut m,
+                    offset,
+                    &f,
+                    &|x| ground(s, x),
+                    (seg.id.0, 3000 + kk * 2),
+                );
+                continue;
+            }
             for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
                 let x = side * GAUGE_HALF;
                 timber::crib_under(
@@ -602,9 +639,10 @@ pub fn build_bed_timber(
     // R10 cavern trestles: a bent every `BENT_SPACING` from the mouth to the far mouth, on
     // the rock floor the field finds under the rails, stringers between the bents and out to
     // where the bed starts to taper at each mouth.
-    for sp in caverns_between(seg, space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
+    let lead = MOUTH_BACK + LIP_TAPER;
+    for sp in caverns_between(seg, space, s_lo - lead, s_hi + lead) {
         let key = 9000 + sp.index * 2;
-        for (a, b) in [(sp.s0 - LIP_TAPER, sp.s0), (sp.s1, sp.s1 + LIP_TAPER)] {
+        for (a, b) in [(sp.s0 - lead, sp.s0), (sp.s1, sp.s1 + lead)] {
             let (a, b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
             if b - a > 0.05 && !shared((a + b) * 0.5) {
                 let fa = seg.eval(a);
@@ -683,7 +721,7 @@ mod tests {
         assert_eq!(
             bed_cut(
                 seg,
-                sp.s0 - LIP_TAPER - 1.0,
+                sp.s0 - MOUTH_BACK - LIP_TAPER - 1.0,
                 &Opens::plain(&space),
                 NO_JOINTS
             ),
@@ -691,7 +729,7 @@ mod tests {
         );
         assert!(bed_cut(
             seg,
-            sp.s0 - LIP_TAPER * 0.5,
+            sp.s0 - MOUTH_BACK - LIP_TAPER * 0.5,
             &Opens::plain(&space),
             NO_JOINTS
         )

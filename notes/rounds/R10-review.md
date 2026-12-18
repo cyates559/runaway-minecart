@@ -30,6 +30,36 @@ and review."
   is pushed to main on both remotes and the checkout in `X:\Games\minecart` is built from it.
 - **No game window was opened.** Everything here is from headless tests and measurements.
 
+## After the morning answers (2026-12-18)
+
+The user: finding 5 "agreed but I don't think gravel would ever be good for this", finding 6
+"yes try it", finding 7 "yes we can try removing dead ends from halls". Decisions and the
+assumptions taken are in `notes/DECISIONS.md` (2026-12-18 morning).
+
+- **Finding 5, built.** Rails in a hall's air are on a trestle, never on gravel
+  (`HallMap::dress_hall`, `minecart_gen/src/halls.rs`); a crib stack is at most 1.5 m tall and
+  a bent stands in where the ground is further down (`CRIB_MAX`, `crib_too_tall`,
+  `minecart/src/plugins/ballast.rs`); the bed ends 2.5 m before a hall's first bent
+  (`MOUTH_BACK`). Five seeds to 3 km: beds over a void 25 probes before, 0 after; crib spots
+  over a drop of more than 1.5 m (26 probes, up to 9.3 m) now get a bent.
+- **Finding 6, retracted: it was my measuring error.** The ground probe snaps to the 0.8 m
+  lattice and read up to 0.6 m low under a bed, but the mesher cuts the bed's floor exactly.
+  Measured on the rock field itself: solid 1 m under the rails at every full-bed probe (6 264
+  of 6 264) once finding 5 was fixed. Nothing was filled.
+- **Finding 7, built.** A Trap's rails never end in a hall or within 25 m of one
+  (`SpaceLayout::allows_dead_end`, `minecart_gen/src/space.rs`; the planner tries the drawn
+  length, then 68 m, then 90 m, else draws the branch again without a Trap). 64 seeds: Trap
+  branches 120 before, 101 after; buffer stops 8 before, 6 after. The planner goldens changed
+  for seeds 1 and 7: layouts differ from the first affected switch on.
+- **Checks:** the two ignored tests are now real and in the gate
+  (`realism_the_bed_lies_on_ground`, on the rock field; `realism_cribs_are_short`), and the
+  planner's open-span test asserts no Trap ends in a hall.
+- **Found on the way** (parked in OPEN_QUESTIONS): a second hall of a span that starts in the
+  middle of the span begins at full size with a round end reaching about 15 m back.
+
+The sections below are the report as written in the night; findings 5, 6 and 7 there describe
+the state before these changes.
+
 ## What was fixed
 
 | # | Commit | Severity | What | Where |

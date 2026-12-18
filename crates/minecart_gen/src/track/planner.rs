@@ -1475,13 +1475,30 @@ impl Planner {
                 (inside, route),
                 (Some(x), Route::Left) if x > 0.0
             ) || matches!((inside, route), (Some(x), Route::Right) if x < 0.0);
-            let kind = draw_kind(&mut rng, ctx.d, !trap_taken && !toward_inside);
+            let mut kind = draw_kind(&mut rng, ctx.d, !trap_taken && !toward_inside);
+            let mut trap_len = trng
+                .range(p.trap_len_min, p.trap_len_max)
+                .max(p.fork_len + 10.0);
+            // A Trap's rails never end in a hall (user, 2026-12-18): the drawn length, else
+            // the shortest or the longest allowed, else the branch is drawn again without a
+            // Trap (the switch stays).
+            if kind == BranchKind::Trap {
+                let lens = [
+                    trap_len,
+                    p.trap_len_min.max(p.fork_len + 10.0),
+                    p.trap_len_max.max(p.fork_len + 10.0),
+                ];
+                match lens
+                    .into_iter()
+                    .find(|l| self.space.allows_dead_end(frog_s + l))
+                {
+                    Some(l) => trap_len = l,
+                    None => kind = draw_kind(&mut rng, ctx.d, false),
+                }
+            }
             trap_taken |= kind == BranchKind::Trap;
             let rho = rho_for(&mut rng, kind);
             let len = rng.range(p.branch_len_min, p.branch_len_max);
-            let trap_len = trng
-                .range(p.trap_len_min, p.trap_len_max)
-                .max(p.fork_len + 10.0);
             kinds.push((kind, rho, len, trap_len));
         }
         let switch_node = NodeId(child_id(trunk_id, PURPOSE_NODE));
@@ -3684,7 +3701,8 @@ mod tests {
             curved_obstacles > 0,
             "no obstacle in a curve exercised the inner-wall rule"
         );
-        assert!(total_blocks as u64 * 8 >= seeds, "{total_blocks} blocks");
+        // (6 in 64 seeds since a Trap never ends in a hall, 2026-12-18; 8 before.)
+        assert!(total_blocks as u64 * 12 >= seeds, "{total_blocks} blocks");
         assert!(total_chains >= 1, "no chained pair in {seeds} seeds");
         // Hazards exist, and are not starved early in the run (OPEN_QUESTIONS "greybox LOS budget").
         assert!(
@@ -3884,6 +3902,12 @@ mod space_tests {
                             space.allows_side_obstacle(h.s0, h.s1),
                             "seed {seed}: a side obstacle at {:.0}–{:.0} m in an open span",
                             h.s0,
+                            h.s1
+                        ),
+                        // User, 2026-12-18: no dead end in a hall.
+                        HazardKind::DeadEnd => assert!(
+                            space.allows_dead_end(h.s1),
+                            "seed {seed}: a Trap's rails end at {:.0} m in a hall",
                             h.s1
                         ),
                         HazardKind::OneSidedGap { .. } | HazardKind::FullGap

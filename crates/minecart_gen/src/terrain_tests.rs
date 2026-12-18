@@ -394,6 +394,56 @@ fn no_rock_in_the_carts_way_on_any_branch() {
     assert!(probed > 100_000, "{probed}");
 }
 
+/// Consistency check (R10 review): every piece asks for the rock chunks around its own rails,
+/// also where it makes no pills because it runs inside another track's hall. The streamer
+/// meshes a chunk only for a live piece that asks for it, and the hall's owner stops asking
+/// when its branch is cut at a fork: the hall then stayed unmeshed around the track the
+/// player chose.
+#[test]
+fn every_piece_asks_for_the_chunks_around_its_rails() {
+    use std::collections::HashSet;
+    let params = DensityParams::default();
+    let space = crate::space::SpaceParams::default();
+    let (mut probed, mut inside) = (0, 0);
+    for seed in [13466426571386268339u64, 14519638718076575443, 1, 4, 7, 17] {
+        let mut track = Track::new();
+        Planner::new(seed, PlanParams::default()).plan_to(&mut track, 3_000.0);
+        let field = DensityField::new_with_space(&track, seed, params, space);
+        for seg in track.segments() {
+            let asked: HashSet<_> = field
+                .chunks_of_segment(seg.id)
+                .into_iter()
+                .map(|(c, _, _)| c)
+                .collect();
+            for smp in seg.samples.iter().step_by(2) {
+                let f = &smp.frame;
+                let (right, up) = level_basis(f.tangent);
+                let place = field.carve.halls.place(seg.id, smp.s, f.pos, 0.0);
+                if matches!(place, crate::halls::HallPlace::Inside { .. }) {
+                    inside += 1;
+                }
+                // The floor under the rails, the walls of a tunnel and the air over the rails.
+                for (x, y) in [(0.0, -1.5), (-3.0, 1.0), (3.0, 1.0), (0.0, 3.0)] {
+                    let g = field.to_grid(f.pos + right * x + up * y);
+                    let c = crate::mesh::ChunkCoord::of_point(g, params.cell_size);
+                    probed += 1;
+                    assert!(
+                        asked.contains(&c),
+                        "seed {seed}: {} {} does not ask for the chunk at ({x}, {y}) from its rails at s = {:.1} ({place:?})",
+                        seg.info.index,
+                        seg.piece.name(),
+                        smp.s
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        probed > 50_000 && inside > 50,
+        "{probed} probes, {inside} inside a hall"
+    );
+}
+
 fn params_for(_seed: u64) -> PlanParams {
     PlanParams::default()
 }

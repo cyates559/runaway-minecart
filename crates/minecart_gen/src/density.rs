@@ -579,6 +579,11 @@ pub struct TrackCarve {
     pub min: DVec3,
     pub max: DVec3,
     by_seg: HashMap<SegmentId, SegPills>,
+    /// Where a segment runs inside another track's hall it makes no pills; the hall's volume
+    /// around it (a world box and the arc length), so the segment still asks for the chunks
+    /// its rails pass through ([`DensityField::chunks_of_segment`]). Without it only the
+    /// hall's owner asked, and stopped when its branch was cut at a fork (R10 review).
+    asks: HashMap<SegmentId, Vec<(DVec3, DVec3, f64)>>,
     /// Plugs closing cut stubs, by the stub segment.
     pub plugs: Vec<Plug>,
     seed: u64,
@@ -602,6 +607,7 @@ impl TrackCarve {
             min: DVec3::splat(f64::INFINITY),
             max: DVec3::splat(f64::NEG_INFINITY),
             by_seg: HashMap::new(),
+            asks: HashMap::new(),
             plugs: Vec::new(),
             seed,
             params: *params,
@@ -676,6 +682,7 @@ impl TrackCarve {
         let space = self.space;
         // R10 fix (user, 2026-12-17): the floor drops under a timbered piece, whole pieces only.
         let carry = timber_carry(seg);
+        let mut asks: Vec<(DVec3, DVec3, f64)> = Vec::new();
         let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64| {
             let (right, up) = level_basis(tangent);
             let lift = lift_at(s);
@@ -689,7 +696,26 @@ impl TrackCarve {
             };
             match place {
                 crate::halls::HallPlace::Owner { .. } => {}
-                crate::halls::HallPlace::Inside { .. } => return,
+                crate::halls::HallPlace::Inside { hall, .. } => {
+                    // The box the owner's pill has there (see the cavern arm below).
+                    let slices = &halls.halls[hall].slices;
+                    let near = slices.iter().min_by(|a, b| {
+                        a.pos
+                            .distance_squared(pos)
+                            .total_cmp(&b.pos.distance_squared(pos))
+                    });
+                    if let Some(sl) = near {
+                        let lat = sl.t * (sl.half_width + sl.x_off.abs()) + 1.0 + carve_reach;
+                        let down = sl.t * sl.depth + 1.0 + carve_reach;
+                        let over = sl.t * sl.height + 1.0 + carve_reach;
+                        asks.push((
+                            sl.pos - DVec3::new(lat, down, lat),
+                            sl.pos + DVec3::new(lat, over, lat),
+                            s,
+                        ));
+                    }
+                    return;
+                }
                 _ if sec.kind == SpaceKind::Cavern => sec = Section::TUNNEL,
                 _ => {}
             }
@@ -841,6 +867,9 @@ impl TrackCarve {
                 d += step;
             }
         }
+        if !asks.is_empty() {
+            self.asks.insert(seg.id, asks);
+        }
         let end = self.samples.len() as u32;
         let reach = self.reach;
         for i in first..end {
@@ -918,6 +947,7 @@ impl TrackCarve {
             .collect();
         for id in &gone {
             let sp = self.by_seg.remove(id).unwrap();
+            self.asks.remove(id);
             for i in sp.first..sp.end {
                 let pos = self.samples[i as usize].pos;
                 if let Some(bucket) = self.grid.get_mut(&Self::key(pos, self.cell)) {
@@ -948,6 +978,12 @@ impl TrackCarve {
     }
 
     /// The pills of a segment (live or not), if it is in the list.
+    /// The hall volumes around a segment's pill-less stretches (inside another track's hall):
+    /// world boxes with the arc length each is for.
+    pub fn segment_asks(&self, id: SegmentId) -> &[(DVec3, DVec3, f64)] {
+        self.asks.get(&id).map_or(&[], |v| v.as_slice())
+    }
+
     pub fn segment_pills(&self, id: SegmentId) -> Option<&[CarveSample]> {
         self.by_seg
             .get(&id)
@@ -1114,13 +1150,19 @@ impl DensityField {
         let cell = self.params.cell_size;
         let reach = self.carve.reach;
         let mut range: HashMap<ChunkCoord, (f64, f64)> = HashMap::new();
-        for smp in self.carve.segment_pills(id).unwrap_or(&[]) {
-            let (lo, hi) = self.grid_box(smp, reach);
+        let mut ask = |(lo, hi): (DVec3, DVec3), s: f64| {
             for c in crate::mesh::chunks_touching(lo, hi, cell) {
                 let e = range.entry(c).or_insert((f64::INFINITY, f64::NEG_INFINITY));
-                e.0 = e.0.min(smp.s);
-                e.1 = e.1.max(smp.s);
+                e.0 = e.0.min(s);
+                e.1 = e.1.max(s);
             }
+        };
+        for smp in self.carve.segment_pills(id).unwrap_or(&[]) {
+            ask(self.grid_box(smp, reach), smp.s);
+        }
+        // Inside another track's hall the segment has no pills: the hall around it.
+        for (lo, hi, s) in self.carve.segment_asks(id) {
+            ask(self.grid_of_box(*lo, *hi), *s);
         }
         let mut out: Vec<(ChunkCoord, f64, f64)> =
             range.into_iter().map(|(c, (a, b))| (c, a, b)).collect();
@@ -1150,6 +1192,11 @@ impl DensityField {
     /// the grid and re-boxed).
     fn grid_box(&self, smp: &CarveSample, reach: f64) -> (DVec3, DVec3) {
         let (lo, hi) = smp.bounds(reach);
+        self.grid_of_box(lo, hi)
+    }
+
+    /// The grid-space box around a world-space box.
+    fn grid_of_box(&self, lo: DVec3, hi: DVec3) -> (DVec3, DVec3) {
         let (mut g_lo, mut g_hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
         for k in 0..8 {
             let c = DVec3::new(

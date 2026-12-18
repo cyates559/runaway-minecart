@@ -125,7 +125,7 @@ pub struct BallastLook {
     pub top_below_rail: f64,
     /// Height of the shoulders' foot below the rail plane where no ground is probed (the
     /// greybox), and the deepest a probed foot goes, metres: past the lowest the lattice floor
-    /// can sit (floor −0.6 ± 0.4 of cell quantisation), so the shoulders always enter rock.
+    /// can sit (floor −0.54 ± 0.4 of cell quantisation), so the shoulders always enter rock.
     pub foot_below_rail: f64,
     /// Half-width of the bed's foot: a fixed line this far from the track centre on both
     /// sides, the foot on the probed ground there and the shoulder's slope following from its
@@ -153,8 +153,8 @@ impl Default for BallastLook {
             color: [0.36, 0.38, 0.43],
             top_half_width: 0.85,
             top_below_rail: 0.24,
-            foot_below_rail: 0.62,
-            foot_half_width: 1.55,
+            foot_below_rail: 0.56,
+            foot_half_width: 1.45,
             apron_width: 0.0,
             jitter: 0.12,
             vertex_jitter: 0.03,

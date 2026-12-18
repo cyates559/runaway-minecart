@@ -284,3 +284,4 @@ Not seen in a game window. To test next, on top of the lists above:
 23. A cut branch you did not take: its tunnel closed by rock just past the last rail, no cart-sized hole in that wall.
 24. Notes: Back opens a note, Back again (or B) discards it; Enter, Start or A saves.
 25. Gravel: how much of a long run is on gravel at all (OPEN_QUESTIONS: almost none past the first kilometre).
+26. Gravel, second step: foot 1.45 m out (was 1.55 m), side 0.30 m tall (was 0.36 m). No dirt touching the ties, no gap under the gravel's edge.

@@ -13,7 +13,7 @@
 //! gravel to about 1.7 m either side of the centre, the same width everywhere, and no dirt
 //! touching the ties ("I want to see gravel ~1.7m away from the track and not dirt"; on
 //! 2026-12-18 "a bit shorter/less wide at the bottom"): the top flat to 0.85 m, a shoulder
-//! to a foot 1.55 m out buried under the dirt, and the rock kept
+//! to a foot 1.45 m out buried under the dirt, and the rock kept
 //! out of a clear zone beside and under the bed (`density::BED_CLEAR_HALF_WIDTH`); the floor
 //! 0.6 m under the rails elsewhere; bed or timber per piece, never mixed; at a full gap the bed
 //! tapers out and the last metres of rail stand on a bent.
@@ -979,13 +979,13 @@ mod tests {
 
     /// R10 fix (user, 2026-12-17: "The gravel should still be sloped towards the ground";
     /// then the edge "doesn't meet the actual gravel"): the top to 0.85 m at the tie
-    /// undersides, the shoulder sloping down to a foot 1.55 m out (level frame) just under the
+    /// undersides, the shoulder sloping down to a foot 1.45 m out (level frame) just under the
     /// clear zone's flat floor (cut exactly, `density::bed_plane_cut`), so the gravel's edge is
-    /// at 1.55 m everywhere; no apron by default.
+    /// at 1.45 m everywhere; no apron by default.
     #[test]
     fn the_shoulders_slope_to_a_buried_foot() {
         let look = BallastLook::default();
-        assert!((look.foot_half_width - 1.55).abs() < 1e-9);
+        assert!((look.foot_half_width - 1.45).abs() < 1e-9);
         assert!((look.top_half_width - 0.85).abs() < 1e-9);
         assert_eq!(look.apron_width, 0.0);
         assert_eq!(apron_pts(&look), 0);
@@ -1008,19 +1008,19 @@ mod tests {
         let x = |q: &DVec3| (*q - f.pos).dot(lr);
         let y = |q: &DVec3| (*q - f.pos).dot(lu);
         let (fl, fr) = (&p[0], &p[p.len() - 1]);
-        assert!((x(fl) + 1.55).abs() < 1e-9, "left foot at {:.2}", x(fl));
-        assert!((x(fr) - 1.55).abs() < 1e-9);
+        assert!((x(fl) + 1.45).abs() < 1e-9, "left foot at {:.2}", x(fl));
+        assert!((x(fr) - 1.45).abs() < 1e-9);
         assert!((y(fl) - foot_y).abs() < 1e-9);
         // The shoulder slopes: its middle point lies between the top and the foot, out and down.
         let mid = &p[1];
-        assert!(x(mid) < -0.9 && x(mid) > -1.55 && y(mid) < -0.3 && y(mid) > y(fl));
+        assert!(x(mid) < -0.9 && x(mid) > -1.45 && y(mid) < -0.3 && y(mid) > y(fl));
         // With an apron the ring starts at its lip.
         let aproned = BallastLook {
             apron_width: 1.0,
             ..look
         };
         let p = profile(seg, s, &aproned, &Opens::plain(&space), joints, &foot, 0.0).unwrap();
-        assert!((x(&p[0]) + 2.55).abs() < 1e-9);
+        assert!((x(&p[0]) + 2.45).abs() < 1e-9);
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }
 

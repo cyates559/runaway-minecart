@@ -202,3 +202,43 @@ Run with `cargo test -p minecart --bin minecart -- --ignored realism --nocapture
 - Gate at the merge commit: fmt, clippy and tests green (app 41 passed and 4 ignored, gen 85
   passed and 1 ignored, sim 34 passed and 1 ignored).
 - Wider sweep by hand: `MINECART_SEEDS=60` on the two field checks, clean.
+
+## Play-test notes of 2026-12-18 (07:06 and 11:02 sessions) and the next round's test list
+
+Both sessions ran the build of `512a847` (the 11:02 game was started before `6314c45` was
+built at 11:10), so they show the night review's fixes but not the morning's three answers.
+None of the notes is built yet; each needs a grilling round first.
+
+| Session, note | Where | The user's words | State |
+|---|---|---|---|
+| 07:06 n1 | seed 14791267097708112783, 7521 m | "that single frame behind me is floating... we should come up with a smart way to avoid this" | open; `6314c45` moves the bed's end and the dressing near halls, re-check there |
+| 07:06 n2 | same seed, 7638 m | "the frame just ahead of me and the one ahead of the other choice ... are probably a bit too far into the cavern/hall and just look odd... they aren't supporting anything, there's no rock above them, and the spot they are touching the ground looks a bit odd" | open |
+| 07:06 n3, n4 | same seed, 78 m | "does each transition from timber to ballast have to be a short bent?" / "a single short bent? I'm seeing a lot of those, it makes the tracks feel more segmented ... just something we can chat about" | open, a chat; it is the user's own decision of 2026-12-17 ("the bed's last tie on a short bent") |
+| 07:06 n5 | same seed, 860 m | (no text; the derail card over a dead end, meant as a website shot) | `note-05-small.png` is 1280 wide and no full-size file was kept; the site's shots are 1920×1080 |
+| 11:02 n1 | seed 7558482994505139838, 543 m | "with the ballast like this I think we want to try making it a bit shorter/less wide at the bottom" | open |
+| 11:02 n2 | seed 14830731029443536619, 1098 m | "I made these dead ends as short as possible in the F2 settings, can we make them even shorter?" | open; the F2 slider `trap_len_min` stops at 65 m |
+| 11:02 n3 | seed 11355889199125729176, 1990 m | "trestle posts should probably go straight up, not at an angle" | open; `POST_BATTER` 0.12 in `timber.rs` |
+| 11:02 n4 | same seed, 2881 m | (no text; a tunnel piece on timber with no bed, a trestle ahead) | open, meaning unknown |
+
+Also in the 07:06 log: `segment 13 (Straight, 60 m) chunk 0 took 10.8 ms to build` (a hitch
+candidate; the bench's worst was 3.9 ms).
+
+Test list for the next round (build `6314c45`):
+
+1. A track near a hall's wall, and a helix through its own hall: trestle, no gravel over air.
+2. No timber stack taller than about 1.5 m; a trestle frame stands there instead.
+3. The gravel stops 2.5 m before a hall's first trestle frame: does the bare stretch look
+   right, or too long?
+4. No rubble pile or buffer stop inside a hall or within 25 m of one. Do Traps feel too rare?
+5. A fork inside a hall: the branch not taken may still end in the hall, rails stopping on
+   the trestle. Acceptable?
+6. Fork inside a hall, both branches: the hall's rock is there on the branch taken (no
+   see-through hall).
+7. Lamps and trestle frames at even spacing where a track crosses another track's hall.
+8. Every trestle post reaches the ground; none short, none sunk.
+9. Wall lamps hang on rock, none in the air (a lamp may be missing where there is no wall).
+10. No blunt gravel end at a piece joint; no piece popping in late at the edge of the fog.
+11. No rock in the cart's way leaving a hall or a sky cut.
+12. Hitches: any stutter while new track appears.
+13. Seed 14791267097708112783 at 7521 and 7638 m again (notes 1 and 2), to see what the
+    morning build changed there.

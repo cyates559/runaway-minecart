@@ -131,6 +131,10 @@ pub struct BallastLook {
     /// sides, the foot on the probed ground there and the shoulder's slope following from its
     /// depth (user, 2026-12-17: "the same width on the floor"; 2.0 m).
     pub foot_half_width: f64,
+    /// A dirt-coloured apron from the foot this far out, riding over the dirt's stair steps
+    /// with a lip down into them at its rim (user, 2026-12-17: "the ballast has a sawtooth look
+    /// because of the stair steps of the dirt"); 0 for none.
+    pub apron_width: f64,
     /// Per-face brightness jitter (crushed stone).
     pub jitter: f32,
     /// Per-ring vertex displacement, metres, so the facets tilt and the silhouette breaks.
@@ -150,6 +154,7 @@ impl Default for BallastLook {
             top_below_rail: 0.24,
             foot_below_rail: 1.05,
             foot_half_width: 2.0,
+            apron_width: 1.0,
             jitter: 0.12,
             vertex_jitter: 0.03,
             stones_per_m: 2.0,

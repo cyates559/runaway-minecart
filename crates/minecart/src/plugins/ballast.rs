@@ -9,17 +9,19 @@
 //! bent with stringers carries the last metres; over a cavern a trestle; at a piece joint
 //! between a bedded and a timbered piece the bed tapers out and a short bent stands.
 //!
-//! Decisions (user, 2026-12-16 "R10 opening" and 2026-12-17 ×3): top 0.2 m past the tie ends;
-//! the shoulders' feet on a fixed line 2.0 m from the track centre, found on the probed floor
-//! and sunk into it ("the desire is for it to take up the same width on the floor"); the floor
-//! 0.6 m under the rails; bed or timber per piece, never mixed; at a full gap the bed tapers
-//! out and the last metres of rail stand on a bent.
+//! Decisions (user, 2026-12-16 "R10 opening" and 2026-12-17 ×4): top 0.2 m past the tie ends;
+//! the shoulders' feet on a fixed line 2.0 m from the track centre, on the probed floor ("the
+//! desire is for it to take up the same width on the floor"); a dirt-coloured apron from the
+//! foot a metre out, riding on the highest of the dirt's stair steps, with a lip down into the
+//! dirt at its rim ("the ballast has a sawtooth look because of the stair steps of the dirt");
+//! the floor 0.6 m under the rails; bed or timber per piece, never mixed; at a full gap the bed
+//! tapers out and the last metres of rail stand on a bent.
 
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::density::{
-    gap_pit_depth, segment_timbered, timber_carry, BedJoints, DensityField, GAP_PIT_LEAD,
-    TIMBER_FLOOR_DROP,
+    gap_pit_depth, segment_timbered, timber_carry, BedJoints, DensityField, DensityParams,
+    GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
 use minecart_gen::space::{SpaceKind, SpaceLayout, Span};
 use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
@@ -43,11 +45,19 @@ pub const CRIB_SPACING: f64 = 2.4;
 /// Trestle bents under a cavern crossing, every this many metres (SPEC §6: "bents every
 /// 4 m").
 pub const BENT_SPACING: f64 = 4.0;
-/// The bed's foot is probed on the ground every this many metres of arc length (world-fixed
+/// The ground beside the bed is probed every this many metres of arc length (world-fixed
 /// multiples, so a chunk border changes nothing) and interpolated between.
-pub const FOOT_PROBE_SPACING: f64 = 2.0;
-/// How far the foot sinks under the probed ground, so the shoulder always enters the dirt.
-pub const FOOT_SINK: f64 = 0.15;
+pub const FOOT_PROBE_SPACING: f64 = 1.0;
+/// The bed and its apron ride this far over the highest dirt step found within a probe
+/// spacing, so no tread pokes up through them.
+pub const APRON_RIDE: f64 = 0.04;
+/// The apron's rim drops this far straight down into the dirt, so the dirt's steps meet a
+/// dirt-coloured face wherever they are lower than the apron.
+pub const APRON_LIP: f64 = 0.45;
+/// How far the foot sits under the apron's surface (a hair, so the gravel's edge is seen).
+pub const FOOT_SINK: f64 = 0.02;
+/// Points of the apron on each side of a profile ring: the rim and the lip's bottom.
+const APRON_PTS: usize = 2;
 /// Shoulder strip boundaries as fractions of the shoulder's drop: the upper part is what shows
 /// above the floor, so it gets the narrow strips.
 const SHOULDER_FRACS: [f64; 3] = [0.22, 0.45, 1.0];
@@ -175,11 +185,14 @@ pub fn ground_at(
     probe.unwrap_or(analytic)
 }
 
-/// The bed's foot line through one chunk (R10 fix, user 2026-12-17: "the desire is for it to
-/// take up the same width on the floor"): the ground found [`BallastLook::foot_half_width`]
-/// out on each side every [`FOOT_PROBE_SPACING`] metres, sunk [`FOOT_SINK`] into it and kept
-/// within the band the lattice floor can occupy, interpolated between the probes. The
-/// shoulder's slope follows from it.
+/// The ground line beside the bed through one chunk (R10 fix, user 2026-12-17: "the desire is
+/// for it to take up the same width on the floor", then "the ballast has a sawtooth look
+/// because of the stair steps of the dirt"): the dirt probed under the apron's middle (or at
+/// the foot when there is no apron) on each side every [`FOOT_PROBE_SPACING`] metres, each
+/// probe raised to the highest of its neighbours plus [`APRON_RIDE`] so the bed and the apron
+/// ride over the lattice's treads, kept within the band the lattice floor can occupy, and
+/// interpolated between probes. The foot sits [`FOOT_SINK`] under it; the shoulder's slope
+/// follows from it.
 pub struct FootLine {
     s0: f64,
     y: Vec<[f64; 2]>,
@@ -195,15 +208,22 @@ impl FootLine {
         space: &SpaceLayout,
         floor: f64,
     ) -> FootLine {
-        let k0 = (s_lo / FOOT_PROBE_SPACING).floor() as i64;
-        let k1 = ((s_hi / FOOT_PROBE_SPACING).ceil() as i64).max(k0 + 1);
+        let k0 = (s_lo / FOOT_PROBE_SPACING).floor() as i64 - 1;
+        let k1 = ((s_hi / FOOT_PROBE_SPACING).ceil() as i64).max(k0 + 2) + 1;
         let (lo, hi) = (-look.foot_below_rail - 0.3, -look.top_below_rail - 0.25);
-        let y = (k0..=k1)
+        let x = look.foot_half_width + look.apron_width.max(0.0) * 0.5;
+        let raw: Vec<[f64; 2]> = (k0..=k1)
             .map(|k| {
                 let s = k as f64 * FOOT_PROBE_SPACING;
-                [-1.0f64, 1.0].map(|side| {
-                    let g = ground_at(seg, s, side * look.foot_half_width, field, space, floor);
-                    (g - FOOT_SINK).clamp(lo, hi)
+                [-1.0f64, 1.0].map(|side| ground_at(seg, s, side * x, field, space, floor))
+            })
+            .collect();
+        let y = (0..raw.len())
+            .map(|i| {
+                let (a, b) = (i.saturating_sub(1), (i + 1).min(raw.len() - 1));
+                [0, 1].map(|side| {
+                    let top = raw[a][side].max(raw[i][side]).max(raw[b][side]);
+                    (top + APRON_RIDE).clamp(lo, hi)
                 })
             })
             .collect();
@@ -213,7 +233,7 @@ impl FootLine {
         }
     }
 
-    /// A foot line with no probe: the fixed depth `foot_below_rail` on both sides (the tests).
+    /// A ground line with no probe: the fixed depth `foot_below_rail` on both sides (the tests).
     #[cfg(test)]
     pub fn flat(look: &BallastLook) -> FootLine {
         FootLine {
@@ -222,8 +242,8 @@ impl FootLine {
         }
     }
 
-    /// The foot's height below the rail plane at `s` on `side` (0 left, 1 right), metres
-    /// along the level up (negative).
+    /// The apron surface's height below the rail plane at `s` on `side` (0 left, 1 right),
+    /// metres along the level up (negative); the foot sits `FOOT_SINK` under it.
     pub fn at(&self, s: f64, side: usize) -> f64 {
         if self.y.len() == 1 {
             return self.y[0][side];
@@ -236,13 +256,25 @@ impl FootLine {
 
     /// The shoulder's run per metre of drop at `s` on `side`, from the top's edge to the foot.
     fn slope(&self, s: f64, side: usize, look: &BallastLook) -> f64 {
-        let drop = (-look.top_below_rail - self.at(s, side)).max(0.05);
+        let drop = (-look.top_below_rail - self.at(s, side) + FOOT_SINK).max(0.05);
         (look.foot_half_width - look.top_half_width).max(0.05) / drop
     }
 }
 
-/// One ring of the bed's profile at `s`, left foot to right foot, in world space (the bed
-/// frame plus the per-vertex jitter). `None` where there is no bed.
+/// Points of the apron on each side of a ring: two (the rim and the lip's bottom) when the
+/// look has an apron, none otherwise.
+fn apron_pts(look: &BallastLook) -> usize {
+    if look.apron_width > 0.0 {
+        APRON_PTS
+    } else {
+        0
+    }
+}
+
+/// One ring of the bed's profile at `s`, left to right, in world space (the bed frame plus
+/// the per-vertex jitter): the apron's lip bottom and rim, the shoulder, the top, and the
+/// same back out (the apron points only when the look has one, see [`apron_pts`]). `None`
+/// where there is no bed.
 fn profile(
     seg: &Segment,
     s: f64,
@@ -259,24 +291,40 @@ fn profile(
     let y_top = -look.top_below_rail - (1.0 - t) * look.taper_drop - drop_extra;
     let r = (s * 2.0).round() as u64;
     let vj = look.vertex_jitter * t;
-    let mut pts: Vec<(f64, f64, bool)> = Vec::with_capacity(11);
-    // A side's shoulder: from the top's edge out to the foot on the probed ground, the foot
-    // drawn in toward the centre as the profile tapers.
-    let shoulder = |side: usize| -> (f64, f64) {
+    let mut pts: Vec<(f64, f64, bool)> = Vec::with_capacity(15);
+    let na = apron_pts(look);
+    // A side's shoulder: from the top's edge out to the foot a hair under the apron's
+    // surface, the foot drawn in toward the centre as the profile tapers; the apron from the
+    // foot out `apron_width` (tapering too) on that surface, its rim dropping a lip.
+    let shoulder = |side: usize| -> (f64, f64, f64, f64) {
         let x_foot = (look.foot_half_width * t).max(wt + 0.05);
-        let y_foot = (foot.at(s, side) - drop_extra).min(y_top - 0.05);
-        (x_foot - wt, y_top - y_foot)
+        let y_apron = (foot.at(s, side) - drop_extra).min(y_top - 0.05 + FOOT_SINK);
+        let y_foot = y_apron - FOOT_SINK;
+        (
+            x_foot - wt,
+            y_top - y_foot,
+            x_foot + look.apron_width * t,
+            y_apron,
+        )
     };
-    let (run_l, drop_l) = shoulder(0);
+    let (run_l, drop_l, x_rim_l, y_apron_l) = shoulder(0);
+    if na > 0 {
+        pts.push((-x_rim_l, y_apron_l - APRON_LIP, true));
+        pts.push((-x_rim_l, y_apron_l, true));
+    }
     for &fr in SHOULDER_FRACS.iter().rev() {
         pts.push((-(wt + fr * run_l), y_top - fr * drop_l, fr >= 1.0));
     }
     for i in 0..=TOP_STRIPS {
         pts.push((-wt + 2.0 * wt * i as f64 / TOP_STRIPS as f64, y_top, false));
     }
-    let (run_r, drop_r) = shoulder(1);
+    let (run_r, drop_r, x_rim_r, y_apron_r) = shoulder(1);
     for &fr in SHOULDER_FRACS.iter() {
         pts.push((wt + fr * run_r, y_top - fr * drop_r, fr >= 1.0));
+    }
+    if na > 0 {
+        pts.push((x_rim_r, y_apron_r, true));
+        pts.push((x_rim_r, y_apron_r - APRON_LIP, true));
     }
     Some(
         pts.iter()
@@ -302,7 +350,8 @@ fn profile(
     )
 }
 
-/// The bed of one chunk: strips of jittered facets and the loose stones on the shoulders.
+/// The bed of one chunk: strips of jittered facets, the dirt-coloured apron beside them, and
+/// the loose stones on the shoulders. `density` gives the carved floor and the dirt colour.
 #[allow(clippy::too_many_arguments)]
 pub fn build_ballast(
     seg: &Segment,
@@ -311,11 +360,12 @@ pub fn build_ballast(
     look: &BallastLook,
     field: Option<&DensityField>,
     space: &SpaceLayout,
-    floor: f64,
+    density: &DensityParams,
     joints: BedJoints,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
+    let floor = density.floor;
     if !look.enabled || segment_timbered(seg) {
         return empty_mesh(seg, offset);
     }
@@ -370,6 +420,8 @@ pub fn build_ballast(
     // A non-default branch's bed sits 12 mm lower so the two never z-fight at the node.
     let drop_extra = if non_default { 0.012 } else { 0.0 };
     let base = Color::srgb(look.color[0], look.color[1], look.color[2]).to_linear();
+    let dirt = Color::srgb(density.dirt[0], density.dirt[1], density.dirt[2]).to_linear();
+    let na = apron_pts(look);
     let mut prev: Option<(f64, Vec<DVec3>)> = None;
     for &s in &ring_s {
         let cur = profile(seg, s, look, space, joints, &foot, drop_extra);
@@ -380,8 +432,11 @@ pub fn build_ballast(
                 let bf = bed_frame(&f);
                 let r = (s0 * 2.0).round() as u64;
                 for k in 0..a.len() - 1 {
-                    let j = look.jitter * jitter(seg.id.0, r, 40 + k as u64);
-                    let c = base * (1.0 + j);
+                    let apron = k < na || k + 1 + na >= a.len();
+                    let j = (if apron { 0.5 } else { 1.0 })
+                        * look.jitter
+                        * jitter(seg.id.0, r, 40 + k as u64);
+                    let c = (if apron { dirt } else { base }) * (1.0 + j);
                     let (p0, p1, p2, p3) = (
                         offset.render(a[k]),
                         offset.render(a[k + 1]),
@@ -436,6 +491,7 @@ fn stones(
             let out = 0.03 + 0.45 * unit(key + 2);
             let slope = foot.slope(s, si, look);
             let y = -look.top_below_rail - drop_extra - out / slope + size * 0.45;
+            let y = y.max(foot.at(s, si) - drop_extra + size * 0.3);
             let c = bf.centre + bf.right * (side * (look.top_half_width + out)) + bf.up * y;
             let yaw = std::f64::consts::TAU * unit(key + 3);
             let (sy, cy) = yaw.sin_cos();
@@ -707,7 +763,7 @@ mod tests {
             &BallastLook::default(),
             Some(&field),
             &space,
-            -0.6,
+            &DensityParams::default(),
             NO_JOINTS,
             &offset,
         );
@@ -781,7 +837,7 @@ mod tests {
             &look,
             None,
             &space,
-            -0.6,
+            &DensityParams::default(),
             NO_JOINTS,
             &offset,
         );
@@ -850,7 +906,8 @@ mod tests {
             let p = profile(seg, s_probe, &look, sp, NO_JOINTS, &foot, 0.0).unwrap();
             let f = seg.eval(s_probe);
             // The tapered top sits below the floor and is narrow.
-            let top = &p[SHOULDER_FRACS.len()..SHOULDER_FRACS.len() + TOP_STRIPS + 1];
+            let na = apron_pts(&look);
+            let top = &p[na + SHOULDER_FRACS.len()..na + SHOULDER_FRACS.len() + TOP_STRIPS + 1];
             let y = top.iter().map(|q| (*q - f.pos).dot(f.up)).sum::<f64>() / top.len() as f64;
             assert!(y < -0.6, "tapered top at {y}");
             let w = (top[top.len() - 1] - top[0]).length();
@@ -867,13 +924,18 @@ mod tests {
         (track, *planner.space())
     }
 
-    /// R10 fix (user, 2026-12-17: the foot "the same width on the floor"): the shoulders' feet
-    /// lie on the probed ground 2.0 m out from the centre line on both sides, a little under
-    /// it, whatever the floor's depth there; the top is where it was.
+    /// R10 fix (user, 2026-12-17: the foot "the same width on the floor"; then the apron
+    /// against "the stair steps of the dirt"): the shoulders' feet lie 2.0 m out from the
+    /// centre line on both sides, a hair under the apron's surface, which rides just over the
+    /// highest dirt step probed nearby; the apron runs a metre further out and drops a lip;
+    /// the top is where it was.
     #[test]
     fn the_feet_lie_two_metres_out_on_the_ground() {
         let look = BallastLook::default();
         assert!((look.foot_half_width - 2.0).abs() < 1e-9);
+        assert!((look.apron_width - 1.0).abs() < 1e-9);
+        let na = apron_pts(&look);
+        assert_eq!(na, APRON_PTS);
         let (track, space) = bedded_piece(18);
         let seg = track
             .segments()
@@ -888,27 +950,45 @@ mod tests {
         let f = seg.eval(s);
         let x = |q: &DVec3| (*q - f.pos).dot(f.right);
         let y = |q: &DVec3| (*q - f.pos).dot(f.up);
-        assert!(
-            (x(&p[0]) + 2.0).abs() < 0.05,
-            "left foot at {:.2}",
-            x(&p[0])
-        );
-        assert!((x(&p[p.len() - 1]) - 2.0).abs() < 0.05);
-        for (side, q) in [(0usize, &p[0]), (1, &p[p.len() - 1])] {
-            let g = ground_at(seg, s, [-2.0, 2.0][side], Some(&field), &space, -0.6);
-            let want =
-                (g - FOOT_SINK).clamp(-look.foot_below_rail - 0.3, -look.top_below_rail - 0.25);
+        let (fl, fr) = (&p[na], &p[p.len() - 1 - na]);
+        assert!((x(fl) + 2.0).abs() < 0.05, "left foot at {:.2}", x(fl));
+        assert!((x(fr) - 2.0).abs() < 0.05);
+        for (side, q) in [(0usize, fl), (1, fr)] {
+            // The apron's surface: the highest step probed within a metre, plus the ride.
+            let sx = [-2.5, 2.5][side];
+            let g = (-1..=1)
+                .map(|k| {
+                    let sk = (s / FOOT_PROBE_SPACING).round() * FOOT_PROBE_SPACING
+                        + k as f64 * FOOT_PROBE_SPACING;
+                    ground_at(seg, sk, sx, Some(&field), &space, -0.6)
+                })
+                .fold(f64::NEG_INFINITY, f64::max);
+            let want = (g + APRON_RIDE)
+                .clamp(-look.foot_below_rail - 0.3, -look.top_below_rail - 0.25)
+                - FOOT_SINK;
             assert!(
-                (y(q) - want).abs() < 0.05,
-                "foot at {:.2}, ground {g:.2}",
+                (y(q) - want).abs() < 0.08,
+                "foot at {:.2}, wanted {want:.2} (step top {g:.2})",
                 y(q)
             );
-            assert!(y(q) < g, "the foot is under the ground");
         }
-        // The flat foot line puts the feet at `foot_below_rail`.
+        // The apron: the rim a metre further out at the apron's surface, the lip under it.
+        let (rim, lip) = (&p[na - 1], &p[0]);
+        assert!((x(rim) + 3.0).abs() < 0.05, "rim at {:.2}", x(rim));
+        assert!((x(lip) + 3.0).abs() < 0.05);
+        assert!((y(rim) - y(fl) - FOOT_SINK).abs() < 1e-6);
+        assert!((y(rim) - y(lip) - APRON_LIP).abs() < 1e-6);
+        // The flat ground line puts the feet `FOOT_SINK` under `foot_below_rail`.
         let flat = FootLine::flat(&look);
         let p = profile(seg, s, &look, &space, joints, &flat, 0.0).unwrap();
-        assert!((y(&p[0]) + look.foot_below_rail).abs() < 1e-9);
+        assert!((y(&p[na]) + look.foot_below_rail + FOOT_SINK).abs() < 1e-9);
+        // Without an apron the ring starts at the foot.
+        let bare = BallastLook {
+            apron_width: 0.0,
+            ..look
+        };
+        let p = profile(seg, s, &bare, &space, joints, &flat, 0.0).unwrap();
+        assert!((x(&p[0]) + 2.0).abs() < 0.05);
     }
 
     /// R10 fix (user, 2026-12-17: "the change at a piece joint, the bed's last tie on a short

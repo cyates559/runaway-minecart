@@ -769,7 +769,15 @@ fn spawn_chunk(
     let floor = terrain_settings.density.floor;
     let dressing_mesh = build_dressing(seg, s_lo, s_hi, field, space, floor, offset);
     let ballast_mesh = super::ballast::build_ballast(
-        seg, samples, sibling, ballast, field, space, floor, joints, offset,
+        seg,
+        samples,
+        sibling,
+        ballast,
+        field,
+        space,
+        &terrain_settings.density,
+        joints,
+        offset,
     );
     let bed_timber_mesh = super::ballast::build_bed_timber(
         seg, s_lo, s_hi, sibling, ballast, field, space, floor, joints, offset,
@@ -1970,7 +1978,7 @@ mod tests {
                             &crate::plugins::terrain::BallastLook::default(),
                             None,
                             &space,
-                            -0.6,
+                            &minecart_gen::density::DensityParams::default(),
                             BedJoints::of(&track, seg),
                             &offset,
                         ),
@@ -2046,7 +2054,7 @@ mod tests {
                     &look,
                     None,
                     &space,
-                    -0.6,
+                    &minecart_gen::density::DensityParams::default(),
                     BedJoints::of(&track, seg),
                     &offset,
                 );

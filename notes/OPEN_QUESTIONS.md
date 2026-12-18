@@ -202,3 +202,12 @@ The user: *"most of my complaints now are cosmetic... I really want a lot more o
 - **The hitch reproduction** (R10 item 20): the 85 ms frame at t = 669 s of the 18:29 session (s = 1603 of seed 14519638718076575443, a timbered stretch just past a hall) is one sample; the 1 %-low line is there to catch the next.
 - **World halls and the planner (R10 item 16, fix pane 2):** the planner does not know the world halls; side obstacles are still gated by arc length, so a track inside another track's hall at an arc length outside every span keeps the tunnel rules there. A hall placed later over track planned earlier (a loop) rebuilds that track's dressing but its own tunnel pills keep carving inside the hall's air (invisible). Revisit with T1's planned loops.
 - **Track chunks on the task pool (R10 item 20, left over):** a track chunk costs 2–6 ms on the main thread and its upload makes the next frame 11–16 ms; at 144 Hz both drop a frame about once a second while chunks stream. Building the chunk meshes on the task pool fixes it; not done in fix pane 2.
+
+## Parked by review-r10 (2026-12-18, the R10 code review)
+
+Details and numbers in `notes/rounds/R10-review.md` (the finding numbers are the same).
+
+- **Finding 5, a track in a hall's air near its wall:** it is dressed as a tunnel, so a gravel bed lies over nothing or cribs are stacked 2 to 9 m high. Recommended: choose bed, crib or trestle bent from the ground found under the rails (a bent when it is more than about 1.5 m down). The ignored tests `realism_cribs_are_short` and `realism_the_bed_lies_on_ground` wait for it.
+- **Finding 6, the gravel's edge hangs over the dirt** on about one bed probe in ten (the dirt is 0.3 to 0.6 m lower than the bed's foot). Recommended: fill the rock up to the bed's plane under the bed; the other way is a skirt on the shoulder down to the dirt.
+- **Finding 7, dead ends in halls:** a stub's rubble or a Trap's buffer stop can now end over a hall's floor. Recommended: keep dead ends out of halls, as sky cuts do.
+- **Track chunks on the task pool** is still the larger win for the hitches (1.7 ms average, 3.9 ms worst per chunk on the main thread after the review's saving).

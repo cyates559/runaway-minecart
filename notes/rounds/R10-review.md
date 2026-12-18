@@ -1,0 +1,174 @@
+# R10 review (pane `review-r10`, 2026-12-18 night)
+
+The user, 2026-12-17: "open a fable herdr pane and have it review your code. Do a full code
+review, and any obvious fixes or optimizations should be made [...] I'd also like to come up
+with some realism or consistency checks in the review. I'll come back in the morning to test
+and review."
+
+## Morning report
+
+- **Reviewed:** every commit after `248932d` up to `f7fc0d7` (the R10 fix round, Parts A to D:
+  the gravel bed and its clear zone, timber dressing, the 3 m hall zone, the hitch work, world
+  halls). The `code-review` skill ran at high effort on the whole range, then I read the
+  density, halls, ballast, timber, frames, track and terrain code myself.
+- **Fixed, nine commits, each through the gate** (fmt, clippy, tests): five bugs you could
+  have seen in play, one latent one, one optimization, one dead-code removal, and the realism
+  checks. Nothing you decided was changed and the switch code was not touched.
+- **To look at in the play-test** (what changed on screen):
+  1. A track that runs through *another* track's hall (the other branch of a fork) now gets
+     hall lamps on the trestle bents (it had tunnel wall lamps hanging in the air), and the
+     hall's rock is now always drawn around it (it could stay missing after the fork).
+  2. Trestle posts: each post now reaches the ground under itself. Before, 10 to 30 % of
+     the bents had one foot in the air.
+  3. A wall lamp is left out where there is no wall beside the track.
+  4. The 3 m clear zone in a hall now follows the rails where the hall wanders sideways.
+- **Not fixed, needs your decision** (findings 5, 6 and 7 below): a track that passes through
+  a hall's air close to its wall is still dressed as a tunnel, with a gravel bed or tall crib
+  stacks over the drop; the gravel's edge hangs 0.3 to 0.6 m over the dirt on about one
+  stretch in ten; trap dead ends can now end inside a hall.
+- **Merged:** main was marked "Overnight parts done", so `review-r10` (with main merged in)
+  is pushed to main on both remotes and the checkout in `X:\Games\minecart` is built from it.
+- **No game window was opened.** Everything here is from headless tests and measurements.
+
+## What was fixed
+
+| # | Commit | Severity | What | Where |
+|---|---|---|---|---|
+| 1 | `a9d9bb1` | visible | A track inside another track's hall got tunnel wall lamps, and its bents and lamps were counted from the chunk's edge instead of the hall's end (`open_kind` never answered "cavern" for it, and its runs were clipped to the window asked). The runs are now found once over the whole piece. | `minecart_gen/src/halls.rs:459` (`runs_inside`), `:582` (`open_kind`) |
+| 2 | `6bf7154` | visible | The hall's 3 m clear zone and the cart's envelope test were shifted by the hall's sideways offset (`x + n.x_off`), so in a hall that wanders the zone was beside the rails, not around them. | `minecart_gen/src/density.rs:1284` (`carve_sd`), `:1442` (`classify_among`) |
+| 3 | `2e0a10d` | visible, rare | Leaving a hall or sky cut the pills go from 2 m apart to 0.5 m apart, and one slab of track had no pill's straight part over it: rock in the cart's envelope (1 hit in 118 seeds: seed 17, s = 2024). | `minecart_gen/src/density.rs:833` |
+| 4 | `de35f70` | performance | Track chunk builds 22 % cheaper, see the numbers below. Same meshes. | `halls.rs:515` (`Opens::timbered`), `density.rs:1534` (`wall_hit`) |
+| 5 | `be482bb` | visible | Trestle posts: one ground height under the rail centre was used for both feet. Each foot is now probed (`bent_feet`), the sill lies on the lower one. | `minecart/src/plugins/timber.rs:109` |
+| 6 | `9693e38` | visible, rare | A wall lamp was hung at the greybox wall's place when the field found no rock within reach (seed 13466426571386268339, s = 770). | `minecart/src/plugins/track.rs:1046` |
+| 7 | `e061a5c` | dead code | `FootLine`'s per-metre probe heights, their interpolation and `FOOT_PROBE_SPACING` were never reached since the clear zone replaced Part A's probes. Removed. | `minecart/src/plugins/ballast.rs:188` |
+| 8 | `295b6e2` | visible, rare | The bed's joint at a piece's end depends on the next piece, but the planner keeps 250 m planned and meshes reach 260 m: a last chunk could be built before its piece had a child and keep a blunt bed end. It now waits for the child, a dead end, or 200 m. | `minecart/src/plugins/track.rs:199` (`end_joint_known`) |
+| 9 | `fa8f69a` | visible | A piece inside another track's hall listed none of the hall's rock chunks. When the hall's owner was the fork branch you did not take, its requests died and the hall stayed unmeshed around you (seed 14519638718076575443, right branch of fork 23, s = 2140). | `minecart_gen/src/density.rs:586` (`asks`), `:699`, `:1149` |
+
+The merge of main (`7297150`) kept Part D's per-segment cache of hall stretches and fills it
+from fix 1's whole-piece runs.
+
+### Optimization numbers
+
+Measured with the new bench `track::tests::bench_track_chunk_builds` (ignored; seed
+13466426571386268339, 3 km, 167 chunks, main-thread mesh building only):
+
+| Part | Before, average (worst) | After, average (worst) |
+|---|---|---|
+| Whole chunk | 2.22 ms (4.29) | 1.74 ms (3.58) |
+| Ballast bed | 0.32 ms (2.39) | 0.04 ms (0.38) |
+| Bed timber (stringers, cribs, bents) | 0.76 ms (2.46) | 0.54 ms (2.35) |
+| Lamps | 0.065 ms | 0.030 ms |
+| Sets | 0.054 ms | 0.029 ms |
+| Ties | 0.61 ms (1.19) | 0.61 ms (1.35), unchanged |
+
+After merging main: 1.72 ms average, worst 3.89 ms. The bed asked "is this piece on timber"
+for every ring, and the answer scanned every sample of the piece; it is now remembered per
+piece. The ground and wall probes march in 0.1 m steps over a 0.8 m lattice; they now remember
+the last two lattice points. What is left is mostly ties (0.6 ms) and the crib ground probes.
+Not measured in a running game.
+
+## Findings not fixed (your call, or not obvious)
+
+Numbered for reference from the ignored tests.
+
+5. **A track in a hall's air near its wall is dressed as a tunnel** (design).
+   `minecart_gen/src/halls.rs:353`. A second track counts as "inside" a hall only with a full
+   tunnel section plus the hall's roughness to spare (about 6.75 m from wall and crown) and
+   where the hall is at least half open. Closer than that it is "near": it gets its own
+   tunnel carve and tunnel dressing, but the tunnel has been swallowed by the hall's air. So a
+   gravel bed lies over nothing (25 of 6 324 bed probes in five seeds, e.g. seed
+   14519638718076575443 s = 731 to 736, seed 7 s = 952 to 954) or cribs are stacked 2 to 9 m
+   high (71 of 14 752 crib probes; the same happens on the last metres before a hall's mouth).
+   Sketch: decide bed, crib or bent from the ground actually found under the rails (more than
+   about 1.5 m down: a bent) instead of from the hall test. That changes what you see, so it
+   is a decision. Tests waiting: `realism_cribs_are_short`, `realism_the_bed_lies_on_ground`.
+6. **The gravel's edge hangs over the dirt** (visual). `minecart/src/plugins/ballast.rs:155`.
+   The bed's foot is 0.78 m under the rails on the clear zone's flat floor, but the zone only
+   removes rock: where the tunnel's own floor is lower (1.1 to 1.4 m down, 1.5 m out from the
+   centre) the shoulder ends in the air. 657 of 6 324 probes, about 10 %. Two ways: fill rock
+   up to the plane under the bed (the field), or give the shoulder a skirt down to the dirt
+   (the mesh). You are still judging the gravel, so I left it.
+7. **Trap dead ends, buffer stops and rubble can lie in a hall** (design).
+   `minecart_gen/src/space.rs:312`. Since forks are allowed in halls, a stub or a Trap's dead
+   end can end over a hall's floor: the rubble pile is placed on a floor far below and the
+   buffer stop stands on tall posts. Not measured. Sketch: keep dead ends out of halls like
+   sky cuts do, or build the stop on a bent.
+8. **Inside a hall but 2 m over its floor** (not reproduced). `halls.rs:356`. The review
+   suspected rock in the envelope for a track just over the floor's roughness. 118 seeds to
+   3 km show none, and `no_rock_in_the_carts_way_on_any_branch` now guards it.
+9. **A stub cut short could change from bed to timber** (latent). `density.rs:145`.
+   `segment_timbered` looks at every sample, so cutting a piece could flip the answer after
+   its rock was carved. No flip in 24 seeds; `a_cut_stub_keeps_the_carry_it_was_carved_with`
+   guards it.
+10. **Small things, not changed.** `HallMap::seen` and the halls themselves are never
+    forgotten (`halls.rs:127`; a few kilobytes per kilometre). `changed_since` can miss a box
+    if two changes share a version when the list is trimmed (`halls.rs:202`). `forget_before`
+    takes a pill out of one grid cell though it is filed under several (`density.rs:941`; the
+    pill is marked dead, so only memory). `SpaceLayout::open_spans` walks from s = 0 on every
+    call (`space.rs:248`; the cost grows with distance travelled). The apron (width 0) and the
+    gravel tint (reach 0) are unused by default but are sliders you decided to keep.
+11. **Track chunks on the main thread** (already parked by fix pane 2): still 1.7 ms average,
+    3.9 ms worst per chunk after this review. Moving them to the task pool is the real fix.
+
+Determinism: nothing found. The field and the chunk meshes do not depend on build order
+(streamed equals replayed, tested), fix 9 adds chunk requests but changes no field value, and
+`minecart_gen` and `minecart_sim` still have no Bevy dependency.
+
+## Realism and consistency checks
+
+### Added (run in the gate)
+
+| Check | Catches | Test |
+|---|---|---|
+| No rock in the cart's way | rock in the clearance envelope on every branch, stub, hall and sky cut; six seeds to 3 km, `MINECART_SEEDS=n` for more | `minecart_gen` `terrain_tests::no_rock_in_the_carts_way_on_any_branch` |
+| Every piece asks for the rock around its rails | a hall or tunnel left unmeshed | `terrain_tests::every_piece_asks_for_the_chunks_around_its_rails` |
+| The hall's clear zone follows the rails | rock within 3 m of the track in a wandering hall | `terrain_tests::the_hall_clear_zone_follows_the_rails_where_the_hall_wanders` |
+| A cut stub keeps its carry | bed drawn over a timber-carved floor or the reverse | `terrain_tests::a_cut_stub_keeps_the_carry_it_was_carved_with` |
+| Hall runs do not depend on the window asked | bents and lamps off their spacing at chunk edges | `halls::tests::the_runs_inside_a_hall_do_not_depend_on_the_window_asked` |
+| Trestle posts stand on the ground under them | floating posts | `minecart` `realism_tests::realism_trestle_posts_stand_on_the_ground_under_them` |
+| Bed and carve agree; no bed is steep or banked | a bed on more than 4° of grade or 12° of bank; a bed over a dropped floor | `realism_tests::realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked` |
+| No bed and no set on a trestle | gravel or tunnel sets in a hall | `realism_tests::realism_no_bed_and_no_set_on_a_trestle` |
+| Hall lamps stand on the bents | lamps off the bents, or wall lamps in a hall | `track::tests::hall_lamps_stand_on_the_bents_whoever_owns_the_hall` |
+| Wall lamps hang on rock at their spacing | lamps off the 14 m spacing, floating off the wall or buried in it | `track::tests::wall_lamps_hang_on_rock_at_their_spacing` |
+| A last chunk waits for the next piece | a blunt bed end at a joint | `track::tests::a_last_chunk_waits_for_the_next_piece` |
+
+### Added but ignored (they fail today and state how it should be)
+
+Run with `cargo test -p minecart --bin minecart -- --ignored realism --nocapture`.
+
+- `realism_the_bed_lies_on_ground` (findings 5 and 6).
+- `realism_cribs_are_short` (finding 5).
+- `realism_measure_supports` prints today's numbers per seed.
+
+### Proposed, with a sketch
+
+- **Dirt over the gravel, as drawn.** `no_dirt_over_the_ballast` tests the field; a stronger
+  check meshes the chunks around a bedded stretch and asserts no rock triangle lies above the
+  bed's top inside its half width. Costs about a second per seed (meshing).
+- **Set posts on the floor.** For every set (`frame_at`), probe the ground under each post as
+  `build_frames` does and assert the post's foot is in rock and its top is under the crown by
+  at least the cap's thickness. Needs the post positions exposed from `frames.rs`.
+- **Cribs sit level and on rock.** Same as the trestle check for `crib_under`: the lowest
+  course under the ground found, the stack no taller than a limit (finding 5 decides it).
+- **Camera never in rock or in the cart.** The note camera has a test
+  (`the_note_camera_stays_out_of_the_cart`). For the chase camera: replay a bot run headless,
+  step the camera rig, and assert `density_smooth` at the eye is air and the eye is outside
+  the cart's box at every step. Needs the rig's update split from its Bevy system.
+- **Nothing hangs in the air.** For every prop, rock, rubble pile and buffer stop: the ground
+  under it is within 0.3 m of its base (finding 7 would fail it today).
+- **A mine would not build it.** Per piece, from the track alone: no set closer than 2 m to a
+  switch frog, no lamp inside a set's post, no bent under a gap, ties never under a missing
+  rail. Cheap, each a few lines over `chunks_of`.
+- **Spacing as built.** Assert bent pitch within 3.5 to 4.5 m and set pitch equal to
+  `FRAME_SPACING` across piece joints (the last set of one piece to the first of the next),
+  which is where the eye catches a doubled or missing one.
+- **A screenshot sweep.** Not headless: the note camera at fixed arc lengths of the two
+  play-test seeds, images compared by eye or by a difference threshold after each round.
+
+## State
+
+- Branch `review-r10`, worktree `X:\Games\minecart-review` (can be removed once merged:
+  `git worktree remove X:\Games\minecart-review`).
+- Gate at the merge commit: fmt, clippy and tests green (app 41 passed and 4 ignored, gen 85
+  passed and 1 ignored, sim 34 passed and 1 ignored).
+- Wider sweep by hand: `MINECART_SEEDS=60` on the two field checks, clean.

@@ -1,7 +1,10 @@
 //! Tester notes (user, after the R6 approval): **F8** or the pad's **Back / View** button flags a
-//! moment. The game freezes, a screenshot of the frozen frame is taken, and a note box opens
-//! along the bottom of the screen; the tester types what felt wrong (or nothing at all) and
-//! presses Enter (pad: A) to save, Esc (pad: B) to cancel. Every note goes into one
+//! moment. The game freezes, a screenshot of the frozen frame is taken, the camera goes on
+//! the F5 showroom's orbit round the cart (right stick or a right-button mouse drag; R10 fix,
+//! user 2026-12-17) and a note box opens along the bottom of the screen; the tester types
+//! what felt wrong (or nothing at all) and presses Enter, Esc or Start (pad: A) to save and
+//! resume with the chase camera where it was, B to discard. No key reaches the game while
+//! the box is up. Every note goes into one
 //! `notes.md` per session, with the screenshot beside it and the whole game log in
 //! `game.log`, so a pane reads a round's notes in one file after the play-test and can
 //! reproduce each moment from the seed, the distance and the last three seconds of input.
@@ -32,6 +35,7 @@ use bevy_egui::{egui, EguiContexts, EguiPrimaryContextPass};
 use leafwing_input_manager::prelude::*;
 use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
 
+use super::camera::Showroom;
 use super::cart::{CartSim, CartStepSet, START_S};
 use super::derail::{cause_phrase, Crash};
 use super::input::{Action, PlayerInput};
@@ -130,6 +134,12 @@ impl NoteBox {
     /// True while the menus must ignore Esc / Enter / A / B: the box is up, or just closed.
     pub fn blocks_menus(&self, real_now: f64) -> bool {
         self.phase != NotePhase::Closed || real_now - self.closed_at < SWALLOW_SECS
+    }
+
+    /// True while the box is closed (a run condition: Tab cycles the tag while it is up, not
+    /// the roll mode).
+    pub fn is_closed(&self) -> bool {
+        self.phase == NotePhase::Closed
     }
 
     pub fn status_text(&self, real_now: f64) -> Option<&str> {
@@ -540,7 +550,12 @@ fn record_derail(
 }
 
 /// After the settle: screenshot of the frozen frame, then the box opens.
-fn settle_and_shoot(real: Res<Time<Real>>, mut note: ResMut<NoteBox>, mut commands: Commands) {
+fn settle_and_shoot(
+    real: Res<Time<Real>>,
+    mut note: ResMut<NoteBox>,
+    mut showroom: ResMut<Showroom>,
+    mut commands: Commands,
+) {
     if note.phase != NotePhase::Settling {
         return;
     }
@@ -555,11 +570,20 @@ fn settle_and_shoot(real: Res<Time<Real>>, mut note: ResMut<NoteBox>, mut comman
     }
     note.phase = NotePhase::Open;
     note.opened_at = now;
+    // The shot is of the chase view; from here the camera orbits the cart as in F5.
+    showroom.open(true);
 }
 
-/// The box: a bottom strip with the tag, the text field and the hints. Enter saves (Shift+Enter
-/// is a newline), Esc cancels, Tab cycles the tag; on the pad A saves, B cancels, D-pad / stick
-/// up and down cycle the tag.
+/// Run condition: the note box is closed.
+pub fn note_box_closed(note: Res<NoteBox>) -> bool {
+    note.is_closed()
+}
+
+/// The box: a bottom strip with the tag, the text field and the hints. Enter, Esc or Start
+/// saves and resumes (Shift+Enter is a newline; user, 2026-12-17: "the game should resume
+/// normally"), Tab cycles the tag; on the pad A saves, B discards, D-pad / stick up and down
+/// cycle the tag.
+#[allow(clippy::too_many_arguments)]
 fn draw_note_box(
     mut contexts: EguiContexts,
     actions: Single<&ActionState<Action>>,
@@ -568,6 +592,7 @@ fn draw_note_box(
     mut note: ResMut<NoteBox>,
     mut paused: ResMut<Paused>,
     mut virt: ResMut<Time<Virtual>>,
+    mut showroom: ResMut<Showroom>,
 ) {
     let now = real.elapsed_secs_f64();
     let Ok(ctx) = contexts.ctx_mut() else {
@@ -588,7 +613,7 @@ fn draw_note_box(
         return;
     }
     // Keys the box owns are consumed before the text field sees them.
-    let (save_key, cancel_key, tab_key) = ctx.input_mut(|i| {
+    let (save_key, esc_key, tab_key) = ctx.input_mut(|i| {
         (
             i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
             i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
@@ -609,9 +634,11 @@ fn draw_note_box(
         note.text = "(scripted smoke test)".to_string();
     }
     let save = save_key
+        || esc_key
         || actions.just_pressed(&Action::MenuConfirm)
+        || actions.just_pressed(&Action::Pause)
         || (note.scripted && now - note.opened_at >= 1.0);
-    let cancel = cancel_key || actions.just_pressed(&Action::MenuBack);
+    let cancel = actions.just_pressed(&Action::MenuBack);
 
     let tag = note.tag;
     let width = ctx.content_rect().width();
@@ -657,7 +684,7 @@ fn draw_note_box(
             response.request_focus();
             ui.label(
                 egui::RichText::new(
-                    "Game frozen.   Enter / A: save note    Esc / B: cancel    Tab / D-pad: tag    Shift+Enter: new line",
+                    "Game frozen.   Enter / Esc / Start / A: save and resume    B: discard    Tab / D-pad: tag    Right stick / right-drag: orbit    Shift+Enter: new line",
                 )
                 .size(13.0)
                 .color(egui::Color32::from_gray(150)),
@@ -668,7 +695,7 @@ fn draw_note_box(
     if save {
         let saved = save_note(&mut note);
         note.status = Some((saved, now + STATUS_SECS));
-        close(&mut note, &mut paused, &mut virt, now);
+        close(&mut note, &mut paused, &mut virt, &mut showroom, now);
     } else if cancel {
         if let Some(dir) = &note.dir {
             let path = dir.join(&note.shot_name);
@@ -676,8 +703,8 @@ fn draw_note_box(
             note.cancelled.push((path, now));
         }
         note.count -= 1;
-        note.status = Some(("Note cancelled".to_string(), now + STATUS_SECS));
-        close(&mut note, &mut paused, &mut virt, now);
+        note.status = Some(("Note discarded".to_string(), now + STATUS_SECS));
+        close(&mut note, &mut paused, &mut virt, &mut showroom, now);
     }
 }
 
@@ -687,6 +714,7 @@ fn save_without_box(
     mut note: ResMut<NoteBox>,
     mut paused: ResMut<Paused>,
     mut virt: ResMut<Time<Virtual>>,
+    mut showroom: ResMut<Showroom>,
 ) {
     if note.phase != NotePhase::Open {
         return;
@@ -694,13 +722,22 @@ fn save_without_box(
     let now = real.elapsed_secs_f64();
     let saved = save_note(&mut note);
     note.status = Some((saved, now + STATUS_SECS));
-    close(&mut note, &mut paused, &mut virt, now);
+    close(&mut note, &mut paused, &mut virt, &mut showroom, now);
 }
 
-fn close(note: &mut NoteBox, paused: &mut Paused, virt: &mut Time<Virtual>, now: f64) {
+fn close(
+    note: &mut NoteBox,
+    paused: &mut Paused,
+    virt: &mut Time<Virtual>,
+    showroom: &mut Showroom,
+    now: f64,
+) {
     if note.we_paused {
         paused.0 = false;
         virt.unpause();
+    }
+    if showroom.note {
+        showroom.close(now);
     }
     note.we_paused = false;
     note.phase = NotePhase::Closed;

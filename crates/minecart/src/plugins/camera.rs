@@ -4,6 +4,8 @@
 //! cart at ≈ 30 % (damped) and shakes when lifted wheels land. After a crash it detaches and
 //! orbits the ragdoll slowly (R4), still out of the rock.
 
+use bevy::ecs::system::SystemParam;
+use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::*;
 
@@ -32,13 +34,35 @@ impl Plugin for CameraPlugin {
     }
 }
 
+/// The showroom's orbit input besides `Action::Look`: the pad's right stick read directly
+/// (the note box owns the keyboard) and a right-button mouse drag.
+#[derive(SystemParam)]
+pub struct OrbitInput<'w, 's> {
+    pads: Query<'w, 's, &'static Gamepad>,
+    mouse: Res<'w, AccumulatedMouseMotion>,
+    buttons: Res<'w, ButtonInput<MouseButton>>,
+}
+
+impl OrbitInput<'_, '_> {
+    fn pad_right_stick(&self) -> Vec2 {
+        self.pads
+            .iter()
+            .map(|p| p.right_stick())
+            .find(|v| v.length() > 0.15)
+            .unwrap_or(Vec2::ZERO)
+    }
+}
+
 /// `Update` set that moves the camera; things projected to the screen run after it.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CameraSet;
 
 /// F5 (L1 dev tool): freeze the sim and put the camera on an orbit close around the cart,
-/// driven by the right stick / I J K L (user, 2026-12-12: no automatic spinning). `[` / `]`
-/// zoom. `--showroom` sets `spin` so scripted screenshots still sweep round.
+/// driven by the right stick / I J K L or a right-button mouse drag (user, 2026-12-12: no
+/// automatic spinning). `[` / `]` zoom. `--showroom` sets `spin` so scripted screenshots
+/// still sweep round. The F8 note box opens the same orbit (R10 fix, user 2026-12-17: "Any
+/// reason F5 and F8 can't be the same tool?"); Start / Esc leave either and the chase camera
+/// resumes exactly where it was.
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct Showroom {
     pub on: bool,
@@ -47,6 +71,21 @@ pub struct Showroom {
     /// Orbit angle; taken from the camera's current bearing when the showroom opens.
     pub yaw: Option<f32>,
     pub pitch: f32,
+    /// Opened by the note box: the box owns the keyboard, so only the pad's right stick and
+    /// the mouse turn the orbit, and the box closes it.
+    pub note: bool,
+    /// The chase camera's view when the showroom took over, put back when it ends.
+    saved: Option<SavedView>,
+    /// Real time the showroom was left, for the menu-key swallow.
+    closed_at: f64,
+}
+
+/// Where the chase camera stood (render space) before the showroom took over.
+#[derive(Debug, Clone, Copy)]
+struct SavedView {
+    eye: Vec3,
+    look_at: Vec3,
+    roll: f32,
 }
 
 impl Default for Showroom {
@@ -57,7 +96,33 @@ impl Default for Showroom {
             spin: false,
             yaw: None,
             pitch: SHOWROOM_PITCH,
+            note: false,
+            saved: None,
+            closed_at: f64::NEG_INFINITY,
         }
+    }
+}
+
+impl Showroom {
+    /// Start the orbit from the camera's current bearing; `note` when the note box opens it.
+    pub fn open(&mut self, note: bool) {
+        self.on = true;
+        self.note = note;
+        self.yaw = None;
+        self.spin = false;
+    }
+
+    /// Leave the orbit; the chase camera is restored on the next camera update.
+    pub fn close(&mut self, real_now: f64) {
+        self.on = false;
+        self.note = false;
+        self.closed_at = real_now;
+    }
+
+    /// True while the menus must ignore Esc / Start: the showroom is up (they leave it), or
+    /// was just left.
+    pub fn blocks_menus(&self, real_now: f64) -> bool {
+        self.on || real_now - self.closed_at < SHOWROOM_SWALLOW_SECS
     }
 }
 
@@ -66,6 +131,11 @@ const SHOWROOM_RATE: f32 = 0.4;
 const SHOWROOM_PITCH: f32 = 0.35;
 /// Orbit speed on a full stick deflection, rad/s.
 const SHOWROOM_LOOK_RATE: f32 = 1.6;
+/// Mouse orbit in the showroom: radians per pixel of a right-button drag (user, 2026-12-17:
+/// "the right stick or mouse orbits the cart").
+const SHOWROOM_MOUSE_RATE: f32 = 0.005;
+/// Esc / Start leaving the showroom is swallowed by the menus for this long after.
+const SHOWROOM_SWALLOW_SECS: f64 = 0.3;
 /// Free look in play: swing on a full deflection (rad) and how fast it follows the stick.
 const FREE_LOOK_YAW: f32 = 2.1;
 const FREE_LOOK_PITCH: f32 = 0.9;
@@ -73,16 +143,33 @@ const FREE_LOOK_RATE: f32 = 10.0;
 
 fn toggle_showroom(
     keys: Res<ButtonInput<KeyCode>>,
+    actions: Single<&ActionState<Action>>,
+    real: Res<Time<Real>>,
+    note: Res<super::tester_notes::NoteBox>,
     mut showroom: ResMut<Showroom>,
     menu: Res<super::menus::ActiveMenu>,
     mut reset: super::run::RunReset,
 ) {
+    // The note box (F8) opens and closes its own orbit and owns the keys meanwhile.
+    if note.phase != super::tester_notes::NotePhase::Closed || showroom.note {
+        return;
+    }
+    let now = real.elapsed_secs_f64();
     if keys.just_pressed(KeyCode::F5) && *menu == super::menus::ActiveMenu::None {
-        showroom.on = !showroom.on;
-        showroom.yaw = None;
-        showroom.spin = false;
-        reset.set_paused(showroom.on);
+        if showroom.on {
+            showroom.close(now);
+            reset.set_paused(false);
+        } else {
+            showroom.open(false);
+            reset.set_paused(true);
+        }
         info!("showroom {}", if showroom.on { "on" } else { "off" });
+    } else if showroom.on && actions.just_pressed(&Action::Pause) {
+        // Start / Esc leaves the showroom and resumes play (user, 2026-12-17: "the game
+        // should resume normally, no camera issues") instead of pausing over it.
+        showroom.close(now);
+        reset.set_paused(false);
+        info!("showroom off (Start / Esc)");
     }
     if showroom.on {
         if keys.just_pressed(KeyCode::BracketLeft) {
@@ -456,6 +543,7 @@ fn follow_cart(
     real: Res<Time<Real>>,
     fixed: Res<Time<Fixed>>,
     actions: Single<&ActionState<Action>>,
+    orbit: OrbitInput,
     camera: Single<(&mut Transform, &mut Projection, &mut ChaseCamera)>,
     terrain_settings: Res<super::terrain::TerrainSettings>,
     terrain: Res<super::terrain::TerrainState>,
@@ -493,14 +581,32 @@ fn follow_cart(
     };
     let stick = actions.axis_pair(&Action::Look);
     if showroom.on && cam.initialised {
+        if showroom.saved.is_none() {
+            showroom.saved = Some(SavedView {
+                eye: transform.translation,
+                look_at: cam.look_at,
+                roll: cam.roll,
+            });
+        }
         let focus = pose.body_pos + Vec3::Y * 0.5;
         let rdt = real.delta_secs();
         let spin = if showroom.spin { SHOWROOM_RATE } else { 0.0 };
+        // Under the note box the keyboard types (I J K L would also orbit), so only the pad's
+        // right stick turns the orbit there; a right-button mouse drag always does.
+        let turn = if showroom.note {
+            orbit.pad_right_stick()
+        } else {
+            stick
+        };
+        let mut turn = turn * SHOWROOM_LOOK_RATE * rdt;
+        if orbit.buttons.pressed(MouseButton::Right) {
+            turn += orbit.mouse.delta * SHOWROOM_MOUSE_RATE;
+        }
         let d = transform.translation - focus;
         let yaw = showroom.yaw.get_or_insert(d.z.atan2(d.x));
-        *yaw += (stick.x * SHOWROOM_LOOK_RATE + spin) * rdt;
+        *yaw += turn.x + spin * rdt;
         let angle = *yaw;
-        showroom.pitch = (showroom.pitch + stick.y * SHOWROOM_LOOK_RATE * rdt).clamp(-0.25, 1.35);
+        showroom.pitch = (showroom.pitch + turn.y).clamp(-0.25, 1.35);
         let (sp, cp) = showroom.pitch.sin_cos();
         let r = showroom.radius;
         let desired = focus + Vec3::new(angle.cos() * cp * r, 0.1 + sp * r, angle.sin() * cp * r);
@@ -518,6 +624,17 @@ fn follow_cart(
         cam.eye = transform.translation;
         cam.pull = 0.0;
         return;
+    }
+    if let Some(v) = showroom.saved.take() {
+        // The showroom ended: the chase camera resumes exactly where it was (user,
+        // 2026-12-17), unless the run restarted or crashed meanwhile.
+        if cam.initialised && !crash.active() {
+            transform.translation = v.eye;
+            cam.eye = v.eye;
+            cam.look_at = v.look_at;
+            cam.roll = v.roll;
+            transform.look_at(v.look_at, Vec3::Y);
+        }
     }
     if crash.active() && cam.initialised {
         orbit_crash(

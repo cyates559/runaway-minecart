@@ -54,6 +54,13 @@ pub const TIMBER_BANK_DEG: f64 = 12.0;
 pub const TIMBER_CARRY_RAMP_DEG: f64 = 1.5;
 pub const TIMBER_FLOOR_DROP: f64 = 0.35;
 
+/// R10 fix (user, 2026-12-17: the sky-cut walls "end in floating blocks where the chunks
+/// stop"): a sky cut is a canyon in a plateau at the wall height. Every `LID_SPACING` metres
+/// of a cut one pill is a lid pill: above the rim the field is air across a box wider and
+/// longer than any chunk the cut lists, so the last meshed chunks close the rim instead of
+/// ending in an open edge.
+pub const LID_SPACING: f64 = 24.0;
+
 /// How much of the track at `f` is carried on timber instead of the ballast bed, in `[0, 1]`:
 /// 0 on near-level, gently banked track, 1 past either threshold, eased between.
 pub fn timber_carry(f: &Frame) -> f64 {
@@ -306,9 +313,31 @@ pub struct CarveSample {
     /// box around `pos`), and the box's half-diagonal for the sphere test.
     pub ext: DVec3,
     pub ext_r: f64,
+    /// A lid pill of a sky cut (R10 fix, see [`LID_SPACING`]): above `top` (metres over the
+    /// rails) the field is air across a box `lid_hw` wide, `lid_hl` long and `lid_h` tall.
+    /// `top` is infinite on every other pill.
+    pub top: f64,
+    pub lid_hw: f64,
+    pub lid_hl: f64,
+    pub lid_h: f64,
 }
 
 impl CarveSample {
+    /// The box this pill is filed under in the candidate grid: its carve, and a lid pill's
+    /// plateau box (world axes, so the longer lid side counts both ways).
+    pub fn file_bounds(&self) -> (DVec3, DVec3) {
+        let (lo, hi) = self.bounds(0.0);
+        if !self.top.is_finite() {
+            return (lo, hi);
+        }
+        let side = self.lid_hw.max(self.lid_hl);
+        let lat = DVec3::new(side, 0.0, side);
+        (
+            lo.min(self.pos - lat),
+            hi.max(self.pos + lat + DVec3::new(0.0, self.top + self.lid_h, 0.0)),
+        )
+    }
+
     /// The world-space box this pill can carve, `reach` included.
     pub fn bounds(&self, reach: f64) -> (DVec3, DVec3) {
         (
@@ -453,6 +482,8 @@ impl TrackCarve {
                     )
         };
         let trap = seg.info.kind == BranchKind::Trap;
+        let carve_reach = self.reach;
+        let mut last_lid: Option<f64> = None;
         let n = seg.samples.len();
         // The tallest predicted flight over an airtime piece, replayed: the tunnel rises with
         // it so the cart has the same headroom in the air as on the rails.
@@ -516,6 +547,10 @@ impl TrackCarve {
                 // by half: `lift` further up, half a lift further out.
                 ext: DVec3::new(lift * 0.5 + swell, lift + swell, 0.0),
                 ext_r: lift + swell,
+                top: f64::INFINITY,
+                lid_hw: 0.0,
+                lid_hl: 0.0,
+                lid_h: 0.0,
             };
             match sec.kind {
                 SpaceKind::Cavern if t > 0.0 => {
@@ -542,10 +577,27 @@ impl TrackCarve {
                     pill.big = t;
                     let lat = t * (hw + space.params.sky_flare * h) + 1.0;
                     pill.ext = DVec3::new(lat, t * h + 1.0, 0.0);
+                    // A lid pill (R10 fix): the plateau at the wall height. Its listing box
+                    // reaches the rolling plateau surface; its air box reaches past every
+                    // chunk the cut lists (a listed chunk overhangs the box by up to a chunk).
+                    if last_lid.is_none_or(|l| s - l >= LID_SPACING) {
+                        last_lid = Some(s);
+                        let chunk = crate::mesh::CHUNK_CELLS as f64 * params.cell_size;
+                        let lat_full = hw + space.params.sky_flare * h + 1.0;
+                        pill.top = h;
+                        pill.lid_hw = lat_full + carve_reach + chunk + 2.0;
+                        pill.lid_hl = LID_SPACING * 0.5 + carve_reach + chunk + 2.0;
+                        pill.lid_h = params.cavern_noise + 1.5 + carve_reach + chunk + 2.0;
+                        pill.ext = DVec3::new(lat, h + params.cavern_noise + 1.5, 0.0);
+                    }
                 }
                 _ => {}
             }
             pill.ext_r = pill.ext.length().max(lift);
+            if pill.top.is_finite() {
+                let lid = DVec3::new(pill.lid_hw, pill.top + pill.lid_h, pill.lid_hl);
+                pill.ext_r = pill.ext_r.max(lid.length());
+            }
             self.samples.push(pill);
         };
         // Behind the first sample of the run: a short tunnel that then closes.
@@ -610,7 +662,7 @@ impl TrackCarve {
             // A pill whose carve extends past `reach` (a lift, a hall, a canyon) is filed
             // under every cell its extent touches, so a query within `reach` of its section
             // still finds it.
-            let (b_lo, b_hi) = smp.bounds(0.0);
+            let (b_lo, b_hi) = smp.file_bounds();
             let lo = Self::key(b_lo, self.cell);
             let hi = Self::key(b_hi, self.cell);
             for x in lo.0..=hi.0 {
@@ -955,6 +1007,15 @@ impl DensityField {
             };
             let slot = (slot.max(0.0).powi(2) + z_pen * z_pen).sqrt() + slot.min(0.0);
             shape = shape.min(slot);
+        }
+        if n.top.is_finite() {
+            // The plateau over a sky cut (R10 fix): air above the rim across the lid box. A
+            // Chebyshev bound: exact inside, under the distance outside.
+            let lid = (n.top - y)
+                .max(y - n.top - n.lid_h)
+                .max(x.abs() - n.lid_hw)
+                .max(z.abs() - n.lid_hl);
+            shape = shape.min(lid);
         }
         (shape.max(n.floor - y), x_raw, y, z_pen)
     }
@@ -1795,5 +1856,48 @@ mod space_carve_tests {
             (g.z / size).floor() as i32,
         );
         assert!(!field.chunks(&leaf_ends(&track)).contains(&coord));
+    }
+
+    /// R10 fix (user, 2026-12-17): the cut is a canyon in a plateau at the wall height, so
+    /// the walls end in a rim inside the listed chunks, not in the open edge of the last one.
+    #[test]
+    fn a_sky_cut_has_a_rim() {
+        let seed = 2;
+        let sp = first_span(seed, SpaceKind::Sky, 5000.0).expect("a sky cut within 5 km");
+        let track = plan(seed, sp.s1 + 300.0);
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, seed, params);
+        let sky = SpaceParams::default();
+        let top = sky.sky_wall_height;
+        let slack = params.cavern_noise + params.wall_noise + params.dither + 0.5;
+        for s in [(sp.s0 + sp.s1) * 0.5, sp.s0 + 20.0, sp.s1 - 20.0] {
+            let f = track.eval(s).expect("the track reaches the sky cut");
+            let (right, up) = level_basis(f.tangent);
+            // Air above the plateau: over the canyon, over the rim, far out over the rock.
+            for x in [0.0, 10.0, 30.0, 50.0] {
+                assert!(
+                    field.density(f.pos + up * (top + slack) + right * x) < 0.0,
+                    "rock {x} m out over the plateau at s = {s:.0}"
+                );
+                assert!(field.density(f.pos + up * (top + 30.0) + right * x) < 0.0);
+            }
+            // Rock in the wall under the rim, outside the canyon.
+            let w = sky.sky_half_width + sky.sky_flare * (top - slack);
+            assert!(
+                field.density(f.pos + up * (top - slack) + right * (w + slack + 2.0)) > 0.0,
+                "air in the wall under the rim at s = {s:.0}"
+            );
+        }
+        // The plateau surface lies in a listed chunk.
+        let f = track.eval((sp.s0 + sp.s1) * 0.5).unwrap();
+        let (_, up) = level_basis(f.tangent);
+        let size = params.cell_size * crate::mesh::CHUNK_CELLS as f64;
+        let g = field.to_grid(f.pos + up * (top + params.cavern_noise));
+        let coord = ChunkCoord(
+            (g.x / size).floor() as i32,
+            (g.y / size).floor() as i32,
+            (g.z / size).floor() as i32,
+        );
+        assert!(field.chunks(&leaf_ends(&track)).contains(&coord));
     }
 }

@@ -17,7 +17,12 @@ pub struct RunPlugin;
 
 impl Plugin for RunPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, cycle_roll_mode);
+        // Tab cycles the note box's tag while it is up, not the roll mode (R10 fix: no key
+        // reaches the game under the box).
+        app.add_systems(
+            Update,
+            cycle_roll_mode.run_if(super::tester_notes::note_box_closed),
+        );
     }
 }
 

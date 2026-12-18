@@ -6,6 +6,7 @@
 //! cargo run -p minecart_gen --example terrain -- --seed 1 --plan 300            # ASCII plan view (top down) of the floor level around s = 300 m
 //! cargo run -p minecart_gen --example terrain -- --seed 1 --obj out.obj --dist 300   # the meshed chunks as a Wavefront OBJ
 //! cargo run -p minecart_gen --example terrain -- --seed 1 --render shot.png --at 120  # a software render from the chase camera at s = 120 m
+//! cargo run -p minecart_gen --example terrain -- --seed 1 --render shot.png --at 120 --tilt 50  # the same, the view tilted 50 deg up (a sky cut's rim)
 //! ```
 
 use glam::DVec3;
@@ -45,6 +46,7 @@ fn main() {
     let mut dither: Option<f64> = None;
     let mut style = MeshStyle::Smooth;
     let mut exact_ao = false;
+    let mut tilt_deg: f64 = 0.0;
     let mut no_space = false;
     let mut i = 0;
     while i < args.len() {
@@ -91,6 +93,10 @@ fn main() {
             "--yaw" => {
                 i += 1;
                 yaw = Some(args[i].parse().unwrap());
+            }
+            "--tilt" => {
+                i += 1;
+                tilt_deg = args[i].parse().unwrap();
             }
             "--pitch" => {
                 i += 1;
@@ -339,7 +345,14 @@ fn main() {
             let (_, up) = level_basis(f.tangent);
             // The chase camera: 5.8 m back, 2 m up, looking at a point 12 m ahead at axis height.
             let eye = f.pos - f.tangent * 5.8 + up * 2.0;
-            let look = seg.eval((at + 12.0).min(seg.s_end())).pos + up * 0.8;
+            let mut look = seg.eval((at + 12.0).min(seg.s_end())).pos + up * 0.8;
+            if tilt_deg != 0.0 {
+                // Tilt the view up about the eye (a sky cut's rim, a hall's crown).
+                let d = look - eye;
+                let fwd = d.normalize();
+                let (s_t, c_t) = tilt_deg.to_radians().sin_cos();
+                look = eye + (fwd * c_t + up * s_t) * d.length();
+            }
             let img = raster::render(&all_tris, eye, look, 960, 540, 70.0, &track);
             std::fs::write(&path, raster::png(&img, 960, 540)).unwrap();
             println!(

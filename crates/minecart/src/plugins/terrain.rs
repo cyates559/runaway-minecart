@@ -184,7 +184,10 @@ pub struct TerrainStats {
     pub tris_live: usize,
     pub in_flight: usize,
     pub waiting: usize,
+    /// Live chunks waiting on an unresolved switch (past the branch lead) ...
     pub held: usize,
+    /// ... and on an open leaf that could still carve them (far enough ahead to wait).
+    pub unsettled: usize,
     pub pills: usize,
     pub plugs: usize,
     /// Arc length from the cart to the nearest chunk with no mesh up that is ready to mesh
@@ -763,6 +766,7 @@ fn poll_chunks(
     // leaf could still carve them) wait.
     let mut ready: Vec<(f64, ChunkCoord)> = Vec::new();
     let mut held = 0;
+    let mut unsettled = 0;
     let mut frontier = f64::INFINITY;
     let mut solid = f64::INFINITY;
     for (c, rec) in recs.iter() {
@@ -774,20 +778,29 @@ fn poll_chunks(
         if !rec.needs_mesh || rec.in_flight {
             continue;
         }
+        // An unsettled chunk (an open leaf could still carve it) waits, unless the cart is
+        // about to see it: then it is meshed now, and remeshed if the leaf grows into it
+        // (R10 fix, user's note 6 of 2026-12-17: a hall's far wall sat near the end of a
+        // branch the planner had not grown yet, and was held until the cart had passed).
         match rec.needed_s(gate, settings.branch_lead) {
-            Some(s) if field.chunk_is_settled(*c, leaves) => {
+            Some(s)
+                if s - s_cart < settings.budget.frontier_min
+                    || field.chunk_is_settled(*c, leaves) =>
+            {
                 if !rec.meshed {
                     frontier = frontier.min(s);
                 }
                 ready.push((s, *c));
             }
-            _ if rec.has_live_touch() => held += 1,
-            _ => {}
+            Some(_) => unsettled += 1,
+            None if rec.has_live_touch() => held += 1,
+            None => {}
         }
     }
     ready.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     stats.waiting = ready.len();
     stats.held = held;
+    stats.unsettled = unsettled;
     stats.frontier = (frontier - s_cart).max(0.0);
     stats.solid_ahead = (solid - s_cart).max(0.0);
     let frame_start = Instant::now();

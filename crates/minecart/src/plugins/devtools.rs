@@ -303,7 +303,7 @@ fn log_hitches(
             if stats.win_frames > 0 && stats.win_secs > 0.0 {
                 let ts = &terrain.stats;
                 info!(
-                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {} chunks / {} tris live, solid {} m ahead, {} meshed at {:.1} ms (worst {:.1}), uploads {:.1} ms (worst frame {:.1}), {} in flight, {} waiting, {} held, {} remeshed total{}",
+                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {} chunks / {} tris live, solid {} m ahead, {} meshed at {:.1} ms (worst {:.1}), uploads {:.1} ms (worst frame {:.1}), {} in flight, {} waiting, {} held, {} unsettled, {} remeshed total{}",
                     stats.win_frames as f64 / stats.win_secs,
                     sim.cur.v,
                     sim.cur.s,
@@ -328,6 +328,7 @@ fn log_hitches(
                     ts.in_flight,
                     ts.waiting,
                     ts.held,
+                    ts.unsettled,
                     ts.remeshed_total,
                     if ts.win_breaches.is_empty() {
                         String::new()

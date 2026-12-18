@@ -300,6 +300,7 @@ pub fn open_menu(menu: &mut ActiveMenu, focus: &mut MenuFocus, which: ActiveMenu
 fn menu_input(
     actions: Single<&ActionState<Action>>,
     note: Res<NoteBox>,
+    showroom: Res<super::camera::Showroom>,
     real: Res<Time<Real>>,
     entry: Res<SeedEntry>,
     mut menu: ResMut<ActiveMenu>,
@@ -309,8 +310,10 @@ fn menu_input(
     mut exit: MessageWriter<AppExit>,
     mut display: ResMut<super::display::DisplayMode>,
 ) {
-    // The tester's note box owns Esc / Enter / A / B while it is up, and for a moment after.
-    if note.blocks_menus(real.elapsed_secs_f64()) {
+    // The tester's note box owns Esc / Enter / A / B while it is up, and for a moment after;
+    // so does the showroom (Start / Esc leave it instead of pausing over it).
+    let now = real.elapsed_secs_f64();
+    if note.blocks_menus(now) || showroom.blocks_menus(now) {
         return;
     }
     let entry = &*entry;

@@ -150,10 +150,10 @@ impl Default for BallastLook {
         Self {
             enabled: true,
             color: [0.36, 0.38, 0.43],
-            top_half_width: 1.4,
+            top_half_width: 0.85,
             top_below_rail: 0.24,
             foot_below_rail: 1.25,
-            foot_half_width: 1.7,
+            foot_half_width: 2.0,
             apron_width: 0.0,
             jitter: 0.12,
             vertex_jitter: 0.03,

@@ -880,15 +880,15 @@ mod tests {
         (track, *planner.space())
     }
 
-    /// R10 fix (user, 2026-12-17: "I want to see gravel ~1.7m away from the track and not
-    /// dirt ... spread away from the tracks an equal amount"): the gravel's top runs flat to
-    /// 1.4 m either side at the same height under the ties, the shoulder drops steeply to a
-    /// foot 1.7 m out buried under the deepest dirt of the clear zone; no apron by default (an
-    /// apron, when asked for, runs past the foot and drops its lip).
+    /// R10 fix (user, 2026-12-17: "The gravel should still be sloped towards the ground"):
+    /// the top to 0.85 m at the tie undersides, the shoulder sloping down to a foot 2.0 m out
+    /// buried under the deepest dirt of the clear zone (the dirt within 1.75 m is shaded as
+    /// gravel, `DensityParams::gravel_reach`); no apron by default.
     #[test]
-    fn the_gravel_reaches_the_same_width_everywhere() {
+    fn the_shoulders_slope_to_a_buried_foot() {
         let look = BallastLook::default();
-        assert!((look.foot_half_width - 1.7).abs() < 1e-9);
+        assert!((look.foot_half_width - 2.0).abs() < 1e-9);
+        assert!((look.top_half_width - 0.85).abs() < 1e-9);
         assert_eq!(look.apron_width, 0.0);
         assert_eq!(apron_pts(&look), 0);
         // The foot lies under the deepest the lattice can put the dirt in the clear zone
@@ -912,27 +912,19 @@ mod tests {
         let x = |q: &DVec3| (*q - f.pos).dot(f.right);
         let y = |q: &DVec3| (*q - f.pos).dot(f.up);
         let (fl, fr) = (&p[0], &p[p.len() - 1]);
-        assert!((x(fl) + 1.7).abs() < 0.05, "left foot at {:.2}", x(fl));
-        assert!((x(fr) - 1.7).abs() < 0.05);
+        assert!((x(fl) + 2.0).abs() < 0.05, "left foot at {:.2}", x(fl));
+        assert!((x(fr) - 2.0).abs() < 0.05);
         assert!((y(fl) + look.foot_below_rail + FOOT_SINK).abs() < 1e-9);
-        // The top's edges at 1.4 m, a few centimetres of jitter aside.
-        let top = &p[SHOULDER_FRACS.len()..SHOULDER_FRACS.len() + TOP_STRIPS + 1];
-        assert!((x(&top[0]) + 1.4).abs() < 0.1);
-        assert!((x(&top[top.len() - 1]) - 1.4).abs() < 0.1);
-        // Where the shallowest dirt of the zone (0.34 m under the rails) meets the shoulder:
-        // still at least 1.4 m out, so the gravel's visible edge varies by less than 0.3 m.
-        let shallowest = minecart_gen::density::BED_CLEAR_TOP + 0.4;
-        let run = look.foot_half_width - look.top_half_width;
-        let drop = look.foot_below_rail + FOOT_SINK - look.top_below_rail;
-        let x_meet = look.top_half_width + run * (-look.top_below_rail - shallowest) / drop;
-        assert!((1.4..1.7).contains(&x_meet), "edge at {x_meet:.2}");
+        // The shoulder slopes: its middle point lies between the top and the foot, out and down.
+        let mid = &p[1];
+        assert!(x(mid) < -0.9 && x(mid) > -2.0 && y(mid) < -0.3 && y(mid) > y(fl));
         // With an apron the ring starts at its lip.
         let aproned = BallastLook {
             apron_width: 1.0,
             ..look
         };
         let p = profile(seg, s, &aproned, &space, joints, &foot, 0.0).unwrap();
-        assert!((x(&p[0]) + 2.7).abs() < 0.05);
+        assert!((x(&p[0]) + 3.0).abs() < 0.05);
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }
 

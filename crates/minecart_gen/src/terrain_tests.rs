@@ -188,6 +188,42 @@ fn no_dirt_over_the_ballast() {
     }
 }
 
+/// The rock beside a bedded piece is shaded as gravel out to `gravel_reach` (user,
+/// 2026-12-17: "making the dirt look just like gravel in those areas"), fading to the dirt
+/// past it; a floor point well away from any bed keeps the dirt.
+#[test]
+fn the_floor_beside_the_bed_is_gravel() {
+    let params = DensityParams::default();
+    let track = seed_track(18, 600.0);
+    let field = DensityField::new(&track, 18, params);
+    let seg = track
+        .segments()
+        .find(|sg| {
+            !crate::density::segment_timbered(sg) && sg.hazards.is_empty() && sg.len() > 20.0
+        })
+        .expect("a bedded piece");
+    let s = (seg.s_start() + seg.s_end()) * 0.5;
+    let f = seg.eval(s);
+    let (right, up) = level_basis(f.tangent);
+    let dist = |c: [f32; 3], t: [f32; 3]| (0..3).map(|k| (c[k] - t[k]).abs()).sum::<f32>();
+    let shade = |x: f64| {
+        let p = f.pos + right * x + up * -0.8;
+        field.shade_at(p, up, 0.0, field.local_at(p))
+    };
+    for x in [-1.6, -1.0, 1.2, 1.7] {
+        let c = shade(x);
+        assert!(
+            dist(c, params.gravel) < dist(c, params.dirt),
+            "{x} m out: {c:?} is not gravel"
+        );
+    }
+    let c = shade(2.6);
+    assert!(
+        dist(c, params.dirt) < dist(c, params.gravel),
+        "2.6 m out: {c:?}"
+    );
+}
+
 /// A field whose block classifier knows nothing, so every point is sampled.
 struct Flat<'a>(crate::density::ChunkField<'a>);
 

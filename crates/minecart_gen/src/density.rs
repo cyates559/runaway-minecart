@@ -58,6 +58,13 @@ pub const BED_CLEAR_TOP: f64 = -0.74;
 /// The zone's ceiling: it only clears the floor, never a wall or a ceiling.
 pub const BED_CLEAR_CEIL: f64 = 0.0;
 
+/// Over this distance past `gravel_reach` the gravel shading fades into the dirt.
+pub const GRAVEL_FADE: f64 = 0.5;
+/// The gravel shading reaches this far under the rail plane (the deepest the zone's dirt goes,
+/// and some) and no higher than this over it.
+const GRAVEL_BELOW: f64 = 2.5;
+const GRAVEL_ABOVE: f64 = 0.5;
+
 /// Whether a point at the local coordinates `(x, y, z_pen)` of a bedded pill lies in its clear
 /// zone.
 fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
@@ -252,6 +259,12 @@ pub struct DensityParams {
     /// Rock and floor-dirt colours, sRGB.
     pub rock: [f32; 3],
     pub dirt: [f32; 3],
+    /// The rock beside a ballast bed is shaded as gravel out to `gravel_reach` metres from
+    /// the centre line, fading to dirt over the next `GRAVEL_FADE` (user, 2026-12-17: "making
+    /// the dirt look just like gravel in those areas (1.75m or so)", so the lattice's stair
+    /// steps beside the sloped bed read as gravel). sRGB, the ballast's colour by default.
+    pub gravel: [f32; 3],
+    pub gravel_reach: f64,
     /// R10: a second, low-frequency roughness inside caverns and sky cuts (amplitude in
     /// metres at the middle of a span, fading over the mouth; its base wavelength), so a
     /// hall is not a scaled-up tube.
@@ -287,6 +300,8 @@ impl Default for DensityParams {
             dither: 0.25,
             rock: [0.46, 0.44, 0.41],
             dirt: [0.42, 0.35, 0.27],
+            gravel: [0.36, 0.38, 0.43],
+            gravel_reach: 1.75,
             cavern_noise: 3.0,
             cavern_noise_scale: 24.0,
         }
@@ -329,7 +344,13 @@ impl DensityParams {
         ] {
             mix(v);
         }
-        for c in self.rock.iter().chain(self.dirt.iter()) {
+        mix(self.gravel_reach);
+        for c in self
+            .rock
+            .iter()
+            .chain(self.dirt.iter())
+            .chain(self.gravel.iter())
+        {
             mix(*c as f64);
         }
         h
@@ -925,6 +946,10 @@ pub struct Local {
     /// so the answer never depends on which of two coincident pills at a piece joint is met
     /// first).
     pub bed_zone: bool,
+    /// The least lateral distance from the centre line of any bedded pill within reach, for
+    /// points near the floor (within `GRAVEL_BELOW` under and `GRAVEL_ABOVE` over the rails),
+    /// metres; infinite where none. Drives the gravel shading.
+    pub bed_near: f64,
 }
 
 /// The density field of one run: the carve list plus the seed and knobs. Cloned cheaply
@@ -1113,6 +1138,7 @@ impl DensityField {
         let mut best = reach;
         let mut local: Option<Local> = None;
         let mut zone = false;
+        let mut near = f64::INFINITY;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
@@ -1122,6 +1148,9 @@ impl DensityField {
             }
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             zone |= n.bed && in_bed_zone(x, y, z_pen);
+            if n.bed && z_pen <= 0.0 && y > -GRAVEL_BELOW && y < GRAVEL_ABOVE {
+                near = near.min(x.abs());
+            }
             if sd < best {
                 best = sd;
                 local = Some(Local {
@@ -1134,11 +1163,13 @@ impl DensityField {
                     big: n.big,
                     bed: n.bed,
                     bed_zone: false,
+                    bed_near: f64::INFINITY,
                 });
             }
         }
         if let Some(l) = local.as_mut() {
             l.bed_zone = zone;
+            l.bed_near = near;
         }
         (best, local)
     }
@@ -1438,6 +1469,14 @@ impl DensityField {
         let upness = ((normal.dot(DVec3::Y) - 0.55) / 0.3).clamp(0.0, 1.0);
         for (k, v) in c.iter_mut().enumerate() {
             *v = *v * (1.0 - upness) + pr.dirt[k] as f64 * upness;
+        }
+        // Gravel beside a bed: every face, treads and risers alike, so the steps read as gravel.
+        if let Some(l) = local.filter(|l| l.bed_near.is_finite()) {
+            let g =
+                smoothstep((pr.gravel_reach + GRAVEL_FADE - l.bed_near) / GRAVEL_FADE.max(1e-6));
+            for (k, v) in c.iter_mut().enumerate() {
+                *v = *v * (1.0 - g) + pr.gravel[k] as f64 * g;
+            }
         }
         if local.is_some_and(|l| l.trap) {
             c = [c[0] * 0.78 * 1.04, c[1] * 0.78 * 0.96, c[2] * 0.78 * 0.88];

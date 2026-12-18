@@ -1706,7 +1706,7 @@ impl Planner {
                 self.stats.jumps += 1;
             }
         }
-        let seg = Segment {
+        let mut seg = Segment {
             id,
             piece,
             samples: ev.samples,
@@ -1716,8 +1716,11 @@ impl Planner {
             parent,
             branch,
             stub: false,
+            timbered_before_cut: None,
+            near_hall: false,
             hazards: ev.hazards,
         };
+        seg.near_hall = crate::density::near_hall(&self.space, seg.s_start(), seg.s_end());
         self.hash.insert_segment(&seg, HASH_STRIDE);
         self.paths.insert(seg.id, leaf.lineage.clone());
         for smp in &seg.samples {

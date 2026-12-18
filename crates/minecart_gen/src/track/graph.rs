@@ -421,6 +421,14 @@ pub struct Segment {
     pub stub: bool,
     /// Hazards on this segment (SPEC §7.2, R6), in `s0` order.
     pub hazards: Vec<Hazard>,
+    /// Whether the piece rode on timber (not the ballast bed) before it was cut short: set by
+    /// [`Self::truncate_at`], so a stub keeps the carry its rock was carved with even when the
+    /// cut removed its steep or banked part (`density::segment_timbered` reads it).
+    pub timbered_before_cut: Option<bool>,
+    /// The piece touches a hall of the layout or ends within
+    /// [`crate::density::HALL_TIMBER_REACH`] of one by arc length (set by the planner): it
+    /// rides on timber whatever its grade.
+    pub near_hall: bool,
 }
 
 impl Segment {
@@ -519,6 +527,9 @@ impl Segment {
             .max(2)
             .min(self.samples.len());
         let changed = keep < self.samples.len();
+        if changed && self.timbered_before_cut.is_none() {
+            self.timbered_before_cut = Some(crate::density::segment_timbered(self));
+        }
         self.samples.truncate(keep);
         if changed {
             let end = self.s_end();
@@ -979,6 +990,8 @@ mod tests {
                 parent: (i > 0).then(|| SegmentId(i as u64 - 1)),
                 branch: None,
                 stub: false,
+                timbered_before_cut: None,
+                near_hall: false,
                 hazards: Vec::new(),
             });
             state = end;
@@ -1081,6 +1094,8 @@ mod tests {
                 parent: Some(SegmentId(parent)),
                 branch,
                 stub: false,
+                timbered_before_cut: None,
+                near_hall: false,
                 hazards: Vec::new(),
             });
             e

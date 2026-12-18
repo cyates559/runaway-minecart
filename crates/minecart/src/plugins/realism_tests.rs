@@ -238,7 +238,9 @@ fn realism_measure_supports() {
 }
 
 /// "A bed over nothing": under every full bed there is rock, in the field the chunks are meshed
-/// from, 1 m under the rails (the bed's floor is cut flat 0.60 m under them) from the centre
+/// from, 1.2 m under the rails (1 m until the 8° limit: the last 2 m of a bed before a timbered
+/// piece stand on that piece's lower floor, 0.95 m under the rails, which the bed's foot follows)
+/// (the bed's floor is cut flat 0.60 m under them) from the centre
 /// out to the gravel's foot. It failed where a bedded track ran through another track's hall
 /// close to its wall (R10-review finding 5; a trestle there now).
 #[test]
@@ -257,8 +259,8 @@ fn realism_the_bed_lies_on_ground() {
                     for x in [-1.7, -1.0, 0.0, 1.0, 1.7] {
                         probed += 1;
                         assert!(
-                            w.field.density(f.pos + right * x - up) > 0.0,
-                            "seed {seed} s {s:.0}: no rock 1 m under the rails, {x} m out, under a bed"
+                            w.field.density(f.pos + right * x - up * 1.2) > 0.0,
+                            "seed {seed} s {s:.0}: no rock 1.2 m under the rails, {x} m out, under a bed"
                         );
                     }
                 }
@@ -304,7 +306,7 @@ fn realism_cribs_are_short() {
             }
         }
     }
-    assert!(cribs > 3_000, "{cribs} cribs, {bents} bents in their place");
+    assert!(cribs > 2_000, "{cribs} cribs, {bents} bents in their place");
     println!("{cribs} crib spots, {bents} with a bent instead");
 }
 

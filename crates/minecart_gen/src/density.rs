@@ -132,12 +132,30 @@ fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
 /// the change is at the piece joint, never along a piece. The carve lowers the floor by
 /// `TIMBER_FLOOR_DROP` under a timbered piece, so the cribs under the stringers stand about
 /// 0.4 m tall over the dirt.
-pub const TIMBER_GRADE_DEG: f64 = 4.0;
+/// 8° since 2026-12-18 (the user: "being that the gravel looks better I would say we can start
+/// to use it a bit more, say on a bit steeper of grades"; asked, 8° of 6, 8, 10): 4° left 11 %
+/// of the first 3 km bedded and nothing after, 8° about 65 % early and 30 % at 35 km.
+pub const TIMBER_GRADE_DEG: f64 = 8.0;
 pub const TIMBER_BANK_DEG: f64 = 12.0;
 pub const TIMBER_FLOOR_DROP: f64 = 0.35;
-/// The planner's opening base pitch is exactly 4°: a piece at that pitch and no more is bedded
-/// (the thresholds are read with this much slack, so rounding never decides).
+/// The thresholds are read with this much slack, so rounding never decides (a piece at
+/// exactly the limit is bedded).
 const TIMBER_THRESHOLD_SLACK_DEG: f64 = 0.01;
+
+/// A piece that touches a hall of the layout, or starts or ends within this of one by arc
+/// length, rides on timber whole (2026-12-18, with the 8° limit): a hall's round end scoops the
+/// floor out up to about 15 m past the hall (its full-size pills' caps), and a bed laid up to
+/// the mouth hung over that. The user on a bed near a hall: "I don't think gravel would ever
+/// be good for this".
+pub const HALL_TIMBER_REACH: f64 = 20.0;
+
+/// Whether a piece over `s0..s1` touches or comes within [`HALL_TIMBER_REACH`] of a hall.
+pub fn near_hall(space: &SpaceLayout, s0: f64, s1: f64) -> bool {
+    space
+        .open_spans(s0 - HALL_TIMBER_REACH, s1 + HALL_TIMBER_REACH)
+        .iter()
+        .any(|sp| sp.kind == SpaceKind::Cavern)
+}
 
 /// The grade and the bank of a frame, degrees, both unsigned.
 pub fn grade_and_bank_deg(f: &Frame) -> (f64, f64) {
@@ -150,11 +168,15 @@ pub fn grade_and_bank_deg(f: &Frame) -> (f64, f64) {
 /// Whether a piece rides on timber (user, 2026-12-17: "either or", per piece): its steepest
 /// sample passes the grade or the bank threshold.
 pub fn segment_timbered(seg: &Segment) -> bool {
-    seg.samples.iter().any(|smp| {
-        let (pitch, bank) = grade_and_bank_deg(&smp.frame);
-        pitch > TIMBER_GRADE_DEG + TIMBER_THRESHOLD_SLACK_DEG
-            || bank > TIMBER_BANK_DEG + TIMBER_THRESHOLD_SLACK_DEG
-    })
+    if let Some(was) = seg.timbered_before_cut {
+        return was;
+    }
+    seg.near_hall
+        || seg.samples.iter().any(|smp| {
+            let (pitch, bank) = grade_and_bank_deg(&smp.frame);
+            pitch > TIMBER_GRADE_DEG + TIMBER_THRESHOLD_SLACK_DEG
+                || bank > TIMBER_BANK_DEG + TIMBER_THRESHOLD_SLACK_DEG
+        })
 }
 
 /// How much of a piece is carried on timber instead of the ballast bed: 1 for a timbered

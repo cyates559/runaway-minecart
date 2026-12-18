@@ -3,7 +3,8 @@
 //! 2026-12-17: "replace more and more of the ballast with timber", then "just either or"). One
 //! mesh per track chunk: a crushed-stone bed as narrow strips of jittered facets with loose
 //! stones along the shoulders, plus the timber that takes over where the bed cannot carry the
-//! rails: a whole piece whose steepest grade passes 4° or steepest bank 12° rides on two
+//! rails: a whole piece whose steepest grade passes 8° or steepest bank 12°, or that comes within
+//! 20 m of a hall, rides on two
 //! stringers under the rails, the stringers on cribs every [`CRIB_SPACING`], about 0.4 m over
 //! the dirt (the carve lowers the floor there, `density::TIMBER_FLOOR_DROP`); at a pit lip a
 //! bent with stringers carries the last metres; over a cavern a trestle; at a piece joint
@@ -134,7 +135,7 @@ pub fn bed_cut(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Optio
     Some(t)
 }
 
-/// The bed at `s`: [`bed_cut`], and nothing at all on a timbered piece (a grade over 4°, a
+/// The bed at `s`: [`bed_cut`], and nothing at all on a timbered piece (a grade over 8°, a
 /// bank over 12°, whole pieces: `timber_carry`, user 2026-12-17); `None` where there is no bed.
 pub fn bed_factor(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Option<f64> {
     if space.timbered(seg) {
@@ -831,7 +832,7 @@ mod tests {
         assert!(bank_of(&seg.eval(seg.s_start())).abs() < 1e-9);
     }
 
-    /// R10 fix (user, 2026-12-17: "just either or"): a piece whose bank passes 12° or grade 4°
+    /// R10 fix (user, 2026-12-17: "just either or"): a piece whose bank passes 12° or grade 8°
     /// is timbered from joint to joint, its ease-in included: stringers and cribs, no bed at
     /// all; a level, straight piece is bedded throughout.
     #[test]
@@ -889,7 +890,7 @@ mod tests {
         );
         assert!(bed.count_vertices() <= 3, "a bed on a 20° bank");
         // A grade: the piece with the steepest sample is timbered; a piece level throughout
-        // (within 4°, no bank over 12°) is bedded.
+        // (within 8°, no bank over 12°, no hall near) is bedded.
         let steep = track
             .segments()
             .max_by(|a, b| {
@@ -903,16 +904,17 @@ mod tests {
             })
             .unwrap();
         assert!(segment_timbered(steep));
-        // Level pieces are few (the base descent passes 4° within 300 m of the start): look
-        // through the opening of a few seeds.
+        // Gentle pieces away from a hall (within 8°, the limit since 2026-12-18; a piece near
+        // a hall rides on timber whatever its grade), over the opening of a few seeds.
         let mut level = 0;
         for seed in 1..=12 {
             let (track, _) = bedded_piece(seed);
             for flat in track.segments().filter(|sg| {
-                sg.samples.iter().all(|smp| {
-                    smp.frame.tangent.y.abs() < 3.9f64.to_radians().sin()
-                        && bank_of(&smp.frame).abs() < 11f64.to_radians()
-                })
+                !sg.near_hall
+                    && sg.samples.iter().all(|smp| {
+                        smp.frame.tangent.y.abs() < 7.9f64.to_radians().sin()
+                            && bank_of(&smp.frame).abs() < 11f64.to_radians()
+                    })
             }) {
                 level += 1;
                 assert!(!segment_timbered(flat));

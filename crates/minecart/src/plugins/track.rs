@@ -25,8 +25,8 @@ use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
 use super::terrain::{TerrainState, TubeMesh};
 use super::world::{Rebase, WorldOffset};
 use crate::RunSeed;
-use minecart_gen::density::DensityField;
-use minecart_gen::space::{SpaceKind, SpaceLayout};
+use minecart_gen::density::{BedJoints, DensityField};
+use minecart_gen::space::SpaceLayout;
 use minecart_gen::track::{HazardKind, Side};
 
 pub struct TrackPlugin;
@@ -536,6 +536,7 @@ fn build_pending_chunks(
             side: b.route.sign(),
             is_default: b.default,
         });
+        let joints = BedJoints::of(track, seg);
         let root = spawn_chunk(
             seg,
             chunk,
@@ -548,6 +549,7 @@ fn build_pending_chunks(
             &terrain,
             &terrain_settings,
             &space,
+            joints,
             &mut meshes,
             &mut commands,
         );
@@ -726,6 +728,7 @@ fn spawn_chunk(
     terrain: &TerrainState,
     terrain_settings: &super::terrain::TerrainSettings,
     space: &SpaceLayout,
+    joints: BedJoints,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
@@ -765,11 +768,14 @@ fn spawn_chunk(
     let ballast = &terrain_settings.ballast;
     let floor = terrain_settings.density.floor;
     let dressing_mesh = build_dressing(seg, s_lo, s_hi, field, space, floor, offset);
-    let ballast_mesh = super::ballast::build_ballast(seg, samples, sibling, ballast, space, offset);
-    let bed_timber_mesh = super::ballast::build_bed_timber(
-        seg, s_lo, s_hi, sibling, ballast, field, space, floor, offset,
+    let ballast_mesh = super::ballast::build_ballast(
+        seg, samples, sibling, ballast, field, space, floor, joints, offset,
     );
-    let frames_mesh = super::frames::build_frames(seg, s_lo, s_hi, sibling, space, floor, offset);
+    let bed_timber_mesh = super::ballast::build_bed_timber(
+        seg, s_lo, s_hi, sibling, ballast, field, space, floor, joints, offset,
+    );
+    let frames_mesh =
+        super::frames::build_frames(seg, s_lo, s_hi, sibling, field, space, floor, offset);
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);
@@ -874,12 +880,11 @@ fn spawn_chunk(
 
 /// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
 /// `LAMP_HEIGHT`, or on the rock where the terrain field has a wall there (R8: a ray from the
-/// axis finds the surface, so the housing neither floats nor sinks into the roughness). R10:
-/// in a timbered stretch the lamp moves to the nearest set's post; over a cavern it stands on
-/// a post at the tie end; in a sky cut there is none (daylight). Returns the merged housing
-/// mesh, the timber of any posts, and one light position per lamp: `LAMP_LIGHT_IN` metres in
-/// from a wall housing (user, 2026-12-16: the light used to sit inside the lattice's facet
-/// layer and the walls flickered at speed), less from a post.
+/// axis finds the carved surface), on a set's post in a timbered stretch, and in a hall on a
+/// post standing on the cap end of every [`LAMP_BENT_EVERY`]-th trestle bent (R10 fix, user's
+/// notes 4, 6, 7 and 11 of 2026-12-17: "lots of lanterns aren't connected to any other
+/// timber"; no post stands between bents). Returns the housings, the lamp posts and the light
+/// positions (render space).
 fn build_lamps(
     seg: &Segment,
     s0: f64,
@@ -889,11 +894,23 @@ fn build_lamps(
     space: &SpaceLayout,
     offset: &WorldOffset,
 ) -> (Mesh, Mesh, Vec<Vec3>) {
+    use super::ballast::{bent_pitch, caverns_between};
     use super::frames::{frame_at, frame_s_near, FRAME_POST_X};
     use super::timber::{beam, timber_color, CAP_HALF, TIE_UNDERSIDE, TIMBER};
     let mut m = FlatMesh::new();
     let mut posts = FlatMesh::new();
     let mut lights = Vec::new();
+    // A lamp: where its housing's back sits, the frame the housing is built in (level on a
+    // wall or a set's post, the track's own on a trestle post), and how far in its light is.
+    struct Spot {
+        base: DVec3,
+        tangent: DVec3,
+        inward: DVec3,
+        up: DVec3,
+        light_in: f64,
+        s: f64,
+    }
+    let mut spots: Vec<Spot> = Vec::new();
     // Lamps whose nominal spot lies a set's half-pitch outside the chunk may snap into it.
     let mut k = ((s0 - super::frames::FRAME_SPACING) / LAMP_SPACING).ceil() as i64;
     // Lateral position of the wall at the lamp height (circle around the tube axis).
@@ -902,44 +919,21 @@ fn build_lamps(
     while (k as f64) * LAMP_SPACING < s1 + super::frames::FRAME_SPACING {
         let nominal = k as f64 * LAMP_SPACING;
         k += 1;
-        let kk = k as u64;
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-        // Where this lamp hangs: a set's post, a trestle post, a wall, or nowhere.
+        // Where this lamp hangs: a set's post or a wall; none in a sky cut, and a hall's lamps
+        // stand on its bents (below).
         let open = space.open_at(nominal).map(|sp| sp.kind);
         let framed = frame_s_near(nominal, space);
         let s = framed.unwrap_or(nominal);
-        if s < s0 || s >= s1 || !seg.contains(s) || open == Some(SpaceKind::Sky) {
+        if s < s0 || s >= s1 || !seg.contains(s) || open.is_some() {
             continue;
         }
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
-        // The housing's frame: level on a wall or a set's post, the track's own (banked) on a
-        // trestle post, which is built in that frame (R10 fix, user's note 6, 2026-12-17: the
-        // housing was built level and floated off the post on a banked sweeper).
-        let (mut hright, mut hup) = (right, up);
         let mut light_in = LAMP_LIGHT_IN;
         let base = if framed.is_some() && frame_at(seg, s, sibling, space) {
             light_in = LAMP_LIGHT_IN_POST;
             f.pos + up * LAMP_HEIGHT + right * (side * (FRAME_POST_X - TIMBER * 0.5))
-        } else if open == Some(SpaceKind::Cavern) {
-            // A lamp post standing on the end of the trestle's cap (user, 2026-12-17: a wider
-            // trestle "will keep the lamps from being so close to the cart").
-            light_in = LAMP_LIGHT_IN_POST;
-            (hright, hup) = (f.right, f.up);
-            let x = side * (CAP_HALF - 0.1);
-            let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - 0.12);
-            let top = f.pos + f.right * x + f.up * (LAMP_HEIGHT + 0.25);
-            beam(
-                &mut posts,
-                offset,
-                top,
-                foot,
-                f.right,
-                0.16,
-                0.16,
-                timber_color(seg.id.0, kk, 50),
-            );
-            f.pos + f.up * LAMP_HEIGHT + f.right * (side * (CAP_HALF - 0.1 - 0.08))
         } else {
             let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
             if let Some(hit) = field.and_then(|fd| {
@@ -949,8 +943,68 @@ fn build_lamps(
             }
             base
         };
-        let inward = -hright * side; // from the wall or post toward the axis
-        let up = hup;
+        spots.push(Spot {
+            base,
+            tangent: f.tangent,
+            inward: -right * side,
+            up,
+            light_in,
+            s,
+        });
+    }
+    // Halls: a lamp post on the cap end of every `LAMP_BENT_EVERY`-th bent, over the bent's
+    // outer post, alternating sides, the housing built in the track's banked frame with it
+    // (R10 fix, user's note 6: the housing floated off the post on a banked sweeper).
+    for sp in caverns_between(space, s0, s1) {
+        let (pitch, n) = bent_pitch(&sp);
+        for kb in (0..=n).step_by(LAMP_BENT_EVERY) {
+            let s = sp.s0 + kb as f64 * pitch;
+            if s < s0 || s >= s1 || !seg.contains(s) {
+                continue;
+            }
+            let side = if (kb / LAMP_BENT_EVERY as u64).is_multiple_of(2) {
+                1.0
+            } else {
+                -1.0
+            };
+            let f = seg.eval(s);
+            let x = side * (CAP_HALF - 0.1);
+            let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - 0.12);
+            let top = f.pos + f.right * x + f.up * (LAMP_HEIGHT + 0.25);
+            let base = f.pos + f.up * LAMP_HEIGHT + f.right * (side * (CAP_HALF - 0.1 - 0.08));
+            // No post on a fork piece's merged span or a Trap (as for the housing below).
+            if is_trap(seg) || sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
+                continue;
+            }
+            beam(
+                &mut posts,
+                offset,
+                top,
+                foot,
+                f.right,
+                0.16,
+                0.16,
+                timber_color(seg.id.0, 9000 + sp.index * 2 + kb, 50),
+            );
+            spots.push(Spot {
+                base,
+                tangent: f.tangent,
+                inward: -f.right * side,
+                up: f.up,
+                light_in: LAMP_LIGHT_IN_POST,
+                s,
+            });
+        }
+    }
+    for spot in spots {
+        let Spot {
+            base,
+            tangent,
+            inward,
+            up,
+            light_in,
+            s,
+        } = spot;
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
         // none at all on the non-default branch's fork piece (the lit way is the default), and
         // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
@@ -960,7 +1014,7 @@ fn build_lamps(
         // Housing: a small box sticking 0.22 m out of the wall.
         let (hw, hh, hd) = (0.13, 0.16, 0.22);
         let corner =
-            |a: f64, b: f64, c: f64| offset.render(base + f.tangent * a + up * b + inward * c);
+            |a: f64, b: f64, c: f64| offset.render(base + tangent * a + up * b + inward * c);
         let b = [
             corner(-hw, -hh, 0.0),
             corner(hw, -hh, 0.0),
@@ -993,6 +1047,9 @@ fn build_lamps(
     };
     (m.build(), posts, lights)
 }
+
+/// In a hall a lamp stands on every this many-th trestle bent (16 m at the 4 m bent pitch).
+pub const LAMP_BENT_EVERY: usize = 4;
 
 /// How far a wall lamp's light sits in from its housing's face (R10 lamp fix), and from a
 /// post's.
@@ -1911,7 +1968,10 @@ mod tests {
                             samples,
                             None,
                             &crate::plugins::terrain::BallastLook::default(),
+                            None,
                             &space,
+                            -0.6,
+                            BedJoints::of(&track, seg),
                             &offset,
                         ),
                     ),
@@ -1926,13 +1986,14 @@ mod tests {
                             None,
                             &space,
                             -0.6,
+                            BedJoints::of(&track, seg),
                             &offset,
                         ),
                     ),
                     (
                         "frames",
                         super::super::frames::build_frames(
-                            seg, s_lo, s_hi, None, &space, -0.6, &offset,
+                            seg, s_lo, s_hi, None, None, &space, -0.6, &offset,
                         ),
                     ),
                 ];
@@ -1979,7 +2040,15 @@ mod tests {
             for chunk in chunks_of(seg) {
                 let samples = &seg.samples[chunk.first..=chunk.last];
                 let mesh = super::super::ballast::build_ballast(
-                    seg, samples, None, &look, &space, &offset,
+                    seg,
+                    samples,
+                    None,
+                    &look,
+                    None,
+                    &space,
+                    -0.6,
+                    BedJoints::of(&track, seg),
+                    &offset,
                 );
                 let Some(VertexAttributeValues::Float32x3(pos)) =
                     mesh.attribute(Mesh::ATTRIBUTE_POSITION)
@@ -2002,7 +2071,12 @@ mod tests {
                     let rel = p - near.frame.pos;
                     let y = rel.dot(near.frame.up);
                     let x = rel.dot(near.frame.right).abs();
-                    let full = super::super::ballast::bed_factor(seg, near.s, &space) == Some(1.0);
+                    let full = super::super::ballast::bed_factor(
+                        seg,
+                        near.s,
+                        &space,
+                        BedJoints::of(&track, seg),
+                    ) == Some(1.0);
                     if x < look.top_half_width - 0.1 && full {
                         assert!(
                             (y + look.top_below_rail).abs() < 0.08,

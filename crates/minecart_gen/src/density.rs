@@ -44,15 +44,84 @@ pub const ENVELOPE_HALF_WIDTH: f64 = 1.1;
 pub const ENVELOPE_BELOW: f64 = 0.3;
 pub const ENVELOPE_ABOVE: f64 = 1.3;
 
-/// R10 fix (user, 2026-12-17: "replace more and more of the ballast with timber"): the track
-/// rides on timber instead of the ballast bed on every grade over `TIMBER_GRADE_DEG` and
-/// every bank over `TIMBER_BANK_DEG`, eased in over `TIMBER_CARRY_RAMP_DEG`; the carve lowers
-/// the floor by `TIMBER_FLOOR_DROP` there, so the cribs under the stringers stand about 0.4 m
-/// tall over the dirt.
+/// R10 fix (user, 2026-12-17: "replace more and more of the ballast with timber"; then, the
+/// third play-test: "I want to try without mixing the ballast and timber, just either or"): a
+/// whole track piece rides on timber instead of the ballast bed when its steepest grade passes
+/// `TIMBER_GRADE_DEG` or its steepest bank `TIMBER_BANK_DEG`, else the whole piece is bedded;
+/// the change is at the piece joint, never along a piece. The carve lowers the floor by
+/// `TIMBER_FLOOR_DROP` under a timbered piece, so the cribs under the stringers stand about
+/// 0.4 m tall over the dirt.
 pub const TIMBER_GRADE_DEG: f64 = 4.0;
 pub const TIMBER_BANK_DEG: f64 = 12.0;
-pub const TIMBER_CARRY_RAMP_DEG: f64 = 1.5;
 pub const TIMBER_FLOOR_DROP: f64 = 0.35;
+/// The planner's opening base pitch is exactly 4°: a piece at that pitch and no more is bedded
+/// (the thresholds are read with this much slack, so rounding never decides).
+const TIMBER_THRESHOLD_SLACK_DEG: f64 = 0.01;
+
+/// The grade and the bank of a frame, degrees, both unsigned.
+pub fn grade_and_bank_deg(f: &Frame) -> (f64, f64) {
+    let (r, u) = level_basis(f.tangent);
+    let pitch = f.tangent.y.clamp(-1.0, 1.0).asin().abs().to_degrees();
+    let bank = f.up.dot(r).atan2(f.up.dot(u)).abs().to_degrees();
+    (pitch, bank)
+}
+
+/// Whether a piece rides on timber (user, 2026-12-17: "either or", per piece): its steepest
+/// sample passes the grade or the bank threshold.
+pub fn segment_timbered(seg: &Segment) -> bool {
+    seg.samples.iter().any(|smp| {
+        let (pitch, bank) = grade_and_bank_deg(&smp.frame);
+        pitch > TIMBER_GRADE_DEG + TIMBER_THRESHOLD_SLACK_DEG
+            || bank > TIMBER_BANK_DEG + TIMBER_THRESHOLD_SLACK_DEG
+    })
+}
+
+/// How much of a piece is carried on timber instead of the ballast bed: 1 for a timbered
+/// piece, 0 for a bedded one (the per-piece rule; kept as a factor for the carve and the bed).
+pub fn timber_carry(seg: &Segment) -> f64 {
+    if segment_timbered(seg) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// Where the bed of a piece ends against timber (user, 2026-12-17: "the bed's last tie on a
+/// short bent so nothing floats"): at a piece joint where not every piece meeting there is
+/// carried the same way, the bedded pieces taper their bed out toward the joint and a short
+/// bent stands at the joint. `start` is such a joint at the segment's start node, `end` at
+/// its end node.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BedJoints {
+    pub start: bool,
+    pub end: bool,
+}
+
+impl BedJoints {
+    pub const NONE: BedJoints = BedJoints {
+        start: false,
+        end: false,
+    };
+
+    /// The joints of `seg` in `track`: the start node joins the parent and all its children
+    /// (the siblings), the end node this segment and its children.
+    pub fn of(track: &Track, seg: &Segment) -> BedJoints {
+        let mine = segment_timbered(seg);
+        let differs = |other: &Segment| segment_timbered(other) != mine;
+        let start = seg.parent.is_some_and(|pid| {
+            track.segment_by_id(pid).is_some_and(|parent| {
+                differs(parent)
+                    || track
+                        .segments()
+                        .any(|c| c.parent == Some(pid) && c.id != seg.id && differs(c))
+            })
+        });
+        let end = track
+            .segments()
+            .any(|c| c.parent == Some(seg.id) && differs(c));
+        BedJoints { start, end }
+    }
+}
 
 /// R10 fix (user, 2026-12-17: the sky-cut walls "end in floating blocks where the chunks
 /// stop"): a sky cut is a canyon in a plateau at the wall height. Every `LID_SPACING` metres
@@ -60,17 +129,6 @@ pub const TIMBER_FLOOR_DROP: f64 = 0.35;
 /// longer than any chunk the cut lists, so the last meshed chunks close the rim instead of
 /// ending in an open edge.
 pub const LID_SPACING: f64 = 24.0;
-
-/// How much of the track at `f` is carried on timber instead of the ballast bed, in `[0, 1]`:
-/// 0 on near-level, gently banked track, 1 past either threshold, eased between.
-pub fn timber_carry(f: &Frame) -> f64 {
-    let (r, u) = level_basis(f.tangent);
-    let pitch = f.tangent.y.clamp(-1.0, 1.0).asin().abs().to_degrees();
-    let bank = f.up.dot(r).atan2(f.up.dot(u)).abs().to_degrees();
-    let g = ((pitch - TIMBER_GRADE_DEG) / TIMBER_CARRY_RAMP_DEG).clamp(0.0, 1.0);
-    let b = ((bank - TIMBER_BANK_DEG) / TIMBER_CARRY_RAMP_DEG).clamp(0.0, 1.0);
-    smoothstep(g.max(b))
-}
 
 /// Depth of the pit under the tunnel floor at arc length `s` (zero outside full gaps).
 pub fn gap_pit_depth(seg: &Segment, s: f64) -> f64 {
@@ -509,7 +567,9 @@ impl TrackCarve {
             h0 + (h1 - h0) * t
         };
         let space = self.space;
-        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64, carry: f64| {
+        // R10 fix (user, 2026-12-17): the floor drops under a timbered piece, whole pieces only.
+        let carry = timber_carry(seg);
+        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64| {
             let (right, up) = level_basis(tangent);
             let lift = lift_at(s);
             let sec = space.section_at(s);
@@ -612,7 +672,6 @@ impl TrackCarve {
                     s0 - back,
                     0.0,
                     step * 0.5,
-                    timber_carry(f),
                 );
                 back += step;
             }
@@ -630,7 +689,6 @@ impl TrackCarve {
                 smp.s,
                 gap_pit_depth(seg, smp.s),
                 step_here as f64 * crate::SAMPLE_SPACING * 0.5,
-                timber_carry(&smp.frame),
             );
             if i == n - 1 {
                 break;
@@ -644,14 +702,7 @@ impl TrackCarve {
             let s_end = seg.s_end();
             let mut d = step;
             while d <= ext {
-                push(
-                    f.pos + f.tangent * d,
-                    f.tangent,
-                    s_end + d,
-                    0.0,
-                    step * 0.5,
-                    timber_carry(f),
-                );
+                push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0, step * 0.5);
                 d += step;
             }
         }

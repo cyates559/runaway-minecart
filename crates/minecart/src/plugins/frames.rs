@@ -7,10 +7,11 @@
 //! lamps hang on the posts (`track::build_lamps`). Geometry only.
 
 use bevy::prelude::*;
-use minecart_gen::density::gap_pit_depth;
+use minecart_gen::density::{gap_pit_depth, DensityField};
 use minecart_gen::space::SpaceLayout;
 use minecart_gen::track::{Frame, NodeKind, Segment};
 
+use super::ballast::ground_at;
 use super::meshes::FlatMesh;
 use super::timber::{beam, timber_color, FOOT_SINK, TIMBER};
 use super::track::{empty_mesh, level_basis, Siblings};
@@ -80,12 +81,16 @@ fn next_frame(
     Some(f)
 }
 
-/// The sets of one chunk, `s_lo` inclusive to `s_hi` exclusive.
+/// The sets of one chunk, `s_lo` inclusive to `s_hi` exclusive. The posts stand on the ground
+/// the field finds under them (R10 fix, user's note 8, 2026-12-17: posts "that aren't touching
+/// the ground"; the carried track's floor is lower than the nominal one).
+#[allow(clippy::too_many_arguments)]
 pub fn build_frames(
     seg: &Segment,
     s_lo: f64,
     s_hi: f64,
     sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
     space: &SpaceLayout,
     floor: f64,
     offset: &WorldOffset,
@@ -103,9 +108,9 @@ pub fn build_frames(
         let (right, up) = level_basis(f.tangent);
         let cap_y = FRAME_CAP_Y;
         let cap_bottom = cap_y - TIMBER * 0.5;
-        let foot_y = floor - FOOT_SINK * 0.5;
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
             let x = side * FRAME_POST_X;
+            let foot_y = ground_at(seg, s, x, field, space, floor) - FOOT_SINK * 0.5;
             let top = f.pos + right * x + up * cap_bottom;
             let foot = f.pos + right * x + up * foot_y;
             beam(
@@ -217,7 +222,16 @@ mod tests {
         let seg = track.segment_at(near).unwrap();
         assert!(frame_at(seg, near, None, &space));
         let offset = WorldOffset(DVec3::ZERO);
-        let m = build_frames(seg, near - 0.5, near + 0.5, None, &space, -0.6, &offset);
+        let m = build_frames(
+            seg,
+            near - 0.5,
+            near + 0.5,
+            None,
+            None,
+            &space,
+            -0.6,
+            &offset,
+        );
         // Two posts, a cap, two knee braces, and the two girts to the next set: seven hewn
         // timbers of at least 12 triangles each.
         let tris = m.count_vertices() / 3;
@@ -230,7 +244,16 @@ mod tests {
             },
         );
         assert!(frame_s_near(near, &none).is_none());
-        let m = build_frames(seg, near - 0.5, near + 0.5, None, &none, -0.6, &offset);
+        let m = build_frames(
+            seg,
+            near - 0.5,
+            near + 0.5,
+            None,
+            None,
+            &none,
+            -0.6,
+            &offset,
+        );
         assert!(m.count_vertices() <= 3);
     }
 

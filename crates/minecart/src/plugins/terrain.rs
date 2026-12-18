@@ -123,12 +123,14 @@ pub struct BallastLook {
     pub top_half_width: f64,
     /// Height of the top below the rail plane (the tie undersides are at −0.20), metres.
     pub top_below_rail: f64,
-    /// Height of the shoulders' foot below the rail plane, metres: past the lowest the lattice
-    /// floor can sit (floor −0.6 ± 0.4 of cell quantisation), so the shoulders always enter rock.
+    /// Height of the shoulders' foot below the rail plane where no ground is probed (the
+    /// greybox), and the deepest a probed foot goes, metres: past the lowest the lattice floor
+    /// can sit (floor −0.6 ± 0.4 of cell quantisation), so the shoulders always enter rock.
     pub foot_below_rail: f64,
-    /// Shoulder slope as horizontal run per metre of drop (user, 2026-12-17: 2.5, "wider
-    /// only", the shoulders blending into the dirt about 2.6 m out; real ballast is 1.5).
-    pub shoulder_slope: f64,
+    /// Half-width of the bed's foot: a fixed line this far from the track centre on both
+    /// sides, the foot on the probed ground there and the shoulder's slope following from its
+    /// depth (user, 2026-12-17: "the same width on the floor"; 2.0 m).
+    pub foot_half_width: f64,
     /// Per-face brightness jitter (crushed stone).
     pub jitter: f32,
     /// Per-ring vertex displacement, metres, so the facets tilt and the silhouette breaks.
@@ -147,7 +149,7 @@ impl Default for BallastLook {
             top_half_width: 0.85,
             top_below_rail: 0.24,
             foot_below_rail: 1.05,
-            shoulder_slope: 2.5,
+            foot_half_width: 2.0,
             jitter: 0.12,
             vertex_jitter: 0.03,
             stones_per_m: 2.0,

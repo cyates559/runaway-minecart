@@ -435,17 +435,14 @@ impl WorldHall {
 pub struct Opens<'a> {
     pub space: &'a SpaceLayout,
     pub halls: Option<&'a HallMap>,
-    /// The runs of the segment last asked about inside other tracks' halls (its id and
-    /// extent, then the runs): the dressing asks ring by ring and chunk by chunk, and every
-    /// window must see the same runs.
-    runs: std::cell::RefCell<Option<RunsOf>>,
+    /// Each segment's hall stretches over its whole length, computed once (the bed asks at
+    /// every ring, and every window must see the same stretches: the trestle's bents and
+    /// lamps are placed from their ends).
+    cache: std::cell::RefCell<std::collections::HashMap<SegmentId, Vec<Span>>>,
     /// Whether the segment last asked about rides on timber (`density::segment_timbered`, a
     /// scan of its samples the bed's builder would otherwise repeat for every ring).
     carry: std::cell::Cell<Option<((SegmentId, usize), bool)>>,
 }
-
-/// A segment (id, start, end) and its runs inside other tracks' halls.
-type RunsOf = ((SegmentId, f64, f64), Vec<Span>);
 
 impl std::ops::Deref for Opens<'_> {
     type Target = SpaceLayout;
@@ -508,7 +505,7 @@ impl<'a> Opens<'a> {
         Self {
             space,
             halls,
-            runs: Default::default(),
+            cache: Default::default(),
             carry: Default::default(),
         }
     }
@@ -545,22 +542,37 @@ impl<'a> Opens<'a> {
                 .filter(|sp| sp.kind == SpaceKind::Cavern)
                 .collect();
         };
+        let mut cache = self.cache.borrow_mut();
+        let all = cache
+            .entry(seg.id)
+            .or_insert_with(|| Self::stretches(halls, seg));
+        all.iter()
+            .filter(|sp| sp.s1 >= s_lo && sp.s0 <= s_hi)
+            .copied()
+            .collect()
+    }
+
+    /// [`Self::caverns`] computed over the whole of `seg`: the spans of the halls it owns and
+    /// its runs inside other tracks' halls.
+    fn stretches(halls: &HallMap, seg: &Segment) -> Vec<Span> {
+        let (s_lo, s_hi) = (seg.s_start(), seg.s_end());
+        // The halls it owns, and a hall whose owner chain starts or ends at this segment's end
+        // or start within the bed taper's reach (its mouth's taper reaches over the joint).
+        let (p0, p1) = (seg.eval(s_lo).pos, seg.eval(s_hi).pos);
+        let joined = |h: &WorldHall| {
+            h.slices.first().is_some_and(|f| f.pos.distance(p1) < 3.0)
+                || h.slices.last().is_some_and(|l| l.pos.distance(p0) < 3.0)
+        };
         let mut out: Vec<Span> = halls
             .halls
             .iter()
-            .filter(|h| h.owners.contains(&seg.id) && h.span.s1 >= s_lo && h.span.s0 <= s_hi)
+            .filter(|h| {
+                (h.owners.contains(&seg.id) || joined(h)) && h.span.s1 >= s_lo && h.span.s0 <= s_hi
+            })
             .map(|h| h.span)
             .collect();
         out.dedup_by_key(|sp| sp.index);
-        // Runs inside other tracks' halls, found once per segment.
-        let key = (seg.id, seg.s_start(), seg.s_end());
-        let mut memo = self.runs.borrow_mut();
-        if memo.as_ref().is_none_or(|(k, _)| *k != key) {
-            *memo = Some((key, runs_inside(halls, seg)));
-        }
-        if let Some((_, runs)) = memo.as_ref() {
-            out.extend(runs.iter().filter(|r| r.s1 >= s_lo && r.s0 <= s_hi));
-        }
+        out.extend(runs_inside(halls, seg));
         out.sort_by(|a, b| a.s0.total_cmp(&b.s0));
         out
     }

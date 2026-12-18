@@ -291,9 +291,11 @@ impl Drop for CostTimer<'_> {
     }
 }
 
-/// Frames longer than this are logged one by one with their split (a 120 Hz frame is 8.3 ms;
-/// a 60 Hz one 16.7).
+/// Frames longer than this, and longer than [`SLOW_FRAME_FACTOR`] times the window's average
+/// frame, are logged one by one with their split (a 144 Hz frame is 6.9 ms, a 60 Hz one 16.7:
+/// with vsync at 60 Hz every frame is over 10 ms, and the log filled with them).
 const SLOW_FRAME_MS: f64 = 10.0;
+const SLOW_FRAME_FACTOR: f64 = 1.6;
 
 /// The 1 % low of a window's frame times: the frame time at the 99th percentile, ms.
 pub fn one_percent_low_ms(frames: &mut [f32]) -> f32 {
@@ -406,7 +408,12 @@ fn log_hitches(
         if ms > 30.0 {
             stats.over_30 += 1;
         }
-        if ms > SLOW_FRAME_MS {
+        let typical = if stats.win_frames > 10 {
+            stats.win_secs * 1000.0 / stats.win_frames as f64
+        } else {
+            0.0
+        };
+        if ms > SLOW_FRAME_MS.max(typical * SLOW_FRAME_FACTOR) {
             info!(
                 "slow frame {ms:.1} ms at t = {t:.2} s: main world {:.1} ms (plan {:.1}, field {:.1}, track {:.1}, terrain {:.1}), meshes added {} track, {} terrain; the frame before: main {:.1} ms, meshes {} track, {} terrain",
                 frame_costs.main_ms,

@@ -149,6 +149,45 @@ fn no_rock_inside_the_clearance_envelope() {
     }
 }
 
+/// The ballast's clear zone (user, 2026-12-17: "gravel ~1.7m away from the track and not
+/// dirt"): beside and under a bedded piece no rock vertex of the lattice mesh rises above
+/// 0.3 m under the rails within 1.7 m of the centre line (the gravel's top is 0.24 m under),
+/// over the first chunks of three seeds; and the dirt is there (the zone is not a hole).
+#[test]
+fn no_dirt_over_the_ballast() {
+    let params = DensityParams::default();
+    let space = crate::space::SpaceParams::default();
+    for seed in [1u64, 7, 18] {
+        let track = seed_track(seed, 600.0);
+        let field = DensityField::new_with_space(&track, seed, params, space);
+        let chunks = field.chunks(&leaf_ends(&track));
+        let mut floor_vertices = 0;
+        for &c in chunks.iter().take(40) {
+            let m = mesh_chunk(&field.chunk_field(c), c, params.cell_size);
+            for p in &m.positions {
+                let w =
+                    field.to_world(DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64) + m.origin);
+                let Some(l) = field.local_at(w) else { continue };
+                if !l.bed || l.z_pen > 1e-6 || l.x.abs() > 1.7 || l.y > 1.0 {
+                    continue;
+                }
+                floor_vertices += 1;
+                assert!(
+                    l.y < -0.3,
+                    "seed {seed}: rock at {:.2} m under the rails, {:.2} m out, s = {:.1}",
+                    -l.y,
+                    l.x,
+                    l.s
+                );
+            }
+        }
+        assert!(
+            floor_vertices > 100,
+            "seed {seed}: {floor_vertices} floor vertices"
+        );
+    }
+}
+
 /// A field whose block classifier knows nothing, so every point is sampled.
 struct Flat<'a>(crate::density::ChunkField<'a>);
 

@@ -228,3 +228,10 @@ Findings 5, 6 and 7 were answered by the user on 2026-12-18 (DECISIONS, "R10 rev
 - **"Monster bite" one-sided gaps** (the user, for a future round): damaged or destroyed timber under the missing rail, bent steel still attached to the rail ends.
 - **Deep speeds**: the log curve gives 24 to 25.5 m/s at 72 km; curve radii and switch reading time were tuned near 20 m/s. No forced pieces to 72 km in two seeds, but the feel at 23+ m/s is untested.
 - **Lost notes**: the note flagged at 13:06:52 (1,844 m, 13:01 session) was discarded with B after 2 min 45 s; its text is gone. Note 6 of 13:01 (35.6 km, on the derail card) has no text.
+
+## Parked by review-r10, 2026-12-18 late afternoon
+
+- **Trestles that did not meet the ground on a track behind the cart** (14:25 note 1, seed 9665315573054138005 at 1,516 m): not investigated on its own. The hole fix (`8a0e352`) may be the cause (the ground under a branch not taken was never built, so its posts ended in the void); if it still shows, the next suspect is posts cut to the ground as it was when the track was built, before a later hall lowered it.
+- **"Stuff" in the sky over a sky cut** (14:25 note 5, seed 16451432316375423808 at 1,621 m): a thin sliver of rock floating over the cut. Not investigated; suspect a rim chunk meshed while the rock above it is never asked for.
+- **Gravel near halls**: the pane's 20 m rule (DECISIONS, late afternoon) is the user's to confirm; it leaves about 20 % of a deep run on gravel. A smaller reach per hall (from its real size) would give some back.
+- **The first "hole" note** (14:25 note 2, seed 9665315573054138005 at 4,393 m) was not replayed; it has the same look and sits just past two switches, so it is taken as the same bug.

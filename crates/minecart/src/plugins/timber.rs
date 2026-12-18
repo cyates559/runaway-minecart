@@ -100,21 +100,45 @@ pub fn beam(
     );
 }
 
+/// Where a bent's two posts end (left, right): each foot [`FOOT_SINK`] under the ground found
+/// under itself, at the battered stance the bent's height gives. `ground(x)` is the ground
+/// height at the lateral offset `x` (level frame, + right), metres along the level up from the
+/// rail plane (negative: below). `None` when the ground under the rail centre is too close for
+/// a bent at all. A hall's floor steps by a lattice cell (0.8 m) from one foot to the other and
+/// more at a mouth, so one height for both feet left one of them in the air (R10 review).
+pub fn bent_feet(f: &Frame, ground: &dyn Fn(f64) -> f64) -> Option<[DVec3; 2]> {
+    let (right, up) = level_basis(f.tangent);
+    let cap_bottom = TIE_UNDERSIDE - TIMBER;
+    let height = cap_bottom - ground(0.0);
+    if height < 0.15 {
+        return None;
+    }
+    let stance = POST_X + POST_BATTER * height;
+    Some([-1.0f64, 1.0].map(|side| {
+        // Never above the cap (a wall beside a mouth): the post is then a stub in the rock.
+        let g = ground(side * stance).min(cap_bottom - 0.15);
+        f.pos + right * (side * stance) + up * (g - FOOT_SINK)
+    }))
+}
+
 /// A trestle bent under the track at the frame `f`: a cap across under the ties, two battered
-/// posts down to the ground, a sill between the feet, and an X brace between the posts when
-/// they are tall. `ground` is the ground height under the rail centre, metres along the
-/// level up (negative: below the rail plane); the posts sink [`FOOT_SINK`] into it. Returns
-/// the post height (0 when the ground is too close for a bent at all).
+/// posts down to the ground under each ([`bent_feet`]), a sill between the feet, and an X brace
+/// between the posts when they are tall. `ground(x)` is the ground height at the lateral offset
+/// `x`, metres along the level up (negative: below the rail plane). Returns the post height
+/// under the rail centre (0 when the ground is too close for a bent at all).
 pub fn bent(
     m: &mut FlatMesh,
     offset: &WorldOffset,
     f: &Frame,
-    ground: f64,
+    ground: &dyn Fn(f64) -> f64,
     key: (u64, u64),
 ) -> f64 {
     let (right, up) = level_basis(f.tangent);
     let (seg, k) = key;
     let color = timber_color(seg, k, 1);
+    let Some(feet) = bent_feet(f, ground) else {
+        return 0.0;
+    };
     // The cap runs across under the tie undersides (in the banked frame, so it meets the ties).
     let cap_c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
     beam(
@@ -129,21 +153,15 @@ pub fn bent(
     );
     // Posts: from the cap's underside at ±POST_X down to the ground, battered outward.
     let cap_bottom = TIE_UNDERSIDE - TIMBER;
+    let ground = ground(0.0);
     let height = (cap_bottom - ground).max(0.0);
-    if height < 0.15 {
-        return 0.0;
-    }
-    let foot_y = ground - FOOT_SINK;
-    let mut feet = [DVec3::ZERO; 2];
     for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
         let top = f.pos + f.right * (side * POST_X) + f.up * cap_bottom + f.up * (TIMBER * 0.3);
-        let foot = f.pos + right * (side * (POST_X + POST_BATTER * height)) + up * foot_y;
-        feet[i] = foot;
         beam(
             m,
             offset,
             top,
-            foot,
+            feet[i],
             right,
             TIMBER,
             TIMBER,
@@ -151,8 +169,9 @@ pub fn bent(
         );
     }
     if height > 1.0 {
-        // A sill across the feet, on the ground.
-        let sill_y = ground + TIMBER * 0.5;
+        // A sill across the feet, on the ground of the lower one.
+        let foot_y = |p: DVec3| (p - f.pos).dot(up) + FOOT_SINK;
+        let sill_y = foot_y(feet[0]).min(foot_y(feet[1])) + TIMBER * 0.5;
         let a = f.pos + right * (-(POST_X + POST_BATTER * height) - TIMBER) + up * sill_y;
         let b = f.pos + right * (POST_X + POST_BATTER * height + TIMBER) + up * sill_y;
         beam(m, offset, a, b, up, TIMBER, TIMBER, timber_color(seg, k, 5));

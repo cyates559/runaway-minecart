@@ -25,6 +25,9 @@ pub mod tuning;
 pub mod window_icon;
 pub mod world;
 
+#[cfg(test)]
+mod realism_tests;
+
 use bevy::prelude::*;
 
 /// Fixed simulation rate (SPEC §4.1).

@@ -573,7 +573,13 @@ pub fn build_bed_timber(
             && !shared(s_joint)
         {
             let f = seg.eval(s_joint);
-            timber::bent(&mut m, offset, &f, ground(s_joint, 0.0), (seg.id.0, 7002));
+            timber::bent(
+                &mut m,
+                offset,
+                &f,
+                &|x| ground(s_joint, x),
+                (seg.id.0, 7002),
+            );
         }
     }
     // Pit lips: a bent just back from the rail end, stringers from where the bed starts to
@@ -598,7 +604,7 @@ pub fn build_bed_timber(
             if s_bent >= s_lo && s_bent < s_hi && seg.contains(s_bent) {
                 let f = seg.eval(s_bent);
                 let ground = floor - gap_pit_depth(seg, s_bent);
-                timber::bent(&mut m, offset, &f, ground, (seg.id.0, key + 1));
+                timber::bent(&mut m, offset, &f, &|_| ground, (seg.id.0, key + 1));
             }
         }
     }
@@ -620,7 +626,7 @@ pub fn build_bed_timber(
             let s = sp.s0 + k as f64 * pitch;
             if s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
                 let f = seg.eval(s);
-                timber::bent(&mut m, offset, &f, ground(s, 0.0), (seg.id.0, key + k));
+                timber::bent(&mut m, offset, &f, &|x| ground(s, x), (seg.id.0, key + k));
             }
             if k == 0 {
                 continue;

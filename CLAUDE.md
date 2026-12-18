@@ -8,3 +8,4 @@ Endless procedural minecart game. Rust + Bevy, Avian 3D for ragdoll physics. Fla
 - Record user decisions in `notes/DECISIONS.md` and park non-blocking questions in `notes/OPEN_QUESTIONS.md`.
 - Keep the generation and simulation code Bevy-free, so it can be tested headlessly (SPEC §14).
 - The user play-tests after every round. A round is finished only when the user says so.
+- The website's **features.txt Notepad** (`site/index.html`: WORKING NOW, IN DEVELOPMENT, PLANNED) is kept current in the same commit as the change: when a commit finishes, drops or changes course on one of its items, update the line (not for every small fix). A finished feature goes to IN DEVELOPMENT under "Built, coming in the next release"; only the release (a `v*` tag) moves lines to WORKING NOW, so WORKING NOW always matches the download. Player words, no dates.

@@ -33,7 +33,7 @@
   .desktop {
     display: grid;
     grid-template-columns: 84px minmax(0, 600px) minmax(0, 540px);
-    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide";
+    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes";
     gap: 18px 26px;
     justify-content: center;
     align-items: start;
@@ -145,6 +145,14 @@
 
   /* ---------- the field guide */
   .guide { grid-area: guide; }
+  .notes { grid-area: notes; }
+  /* Notepad: a menu bar, then a white text box in a fixed-width font, as a .txt file */
+  .notes .window-body { padding: 0; margin: 0 3px 3px; }
+  .menubar { display: flex; gap: 2px; padding: 1px 2px; background: #ece9d8; border-bottom: 1px solid #fff; font-size: 11px; }
+  .menubar span { padding: 2px 6px; }
+  .menubar span:hover { background: #316ac5; color: #fff; }
+  .notes pre { margin: 0; padding: 4px 6px 10px; background: #fff; border: 1px solid #7f9db9; font: 13px/1.45 "Lucida Console", "Courier New", monospace;
+    color: #000; white-space: pre-wrap; max-height: 560px; overflow: auto; }
   .guide .window-body { padding: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
   .pane { background: linear-gradient(180deg, #7ba2e7, #6375d6); padding: 12px 10px; display: flex; flex-direction: column; gap: 12px; }
   .pane-box { background: #d6dff7; border-radius: 4px 4px 0 0; overflow: hidden; }
@@ -210,14 +218,14 @@
   .task span { overflow: hidden; text-overflow: ellipsis; }
   .task:hover { background: #53a3ff; color: #fff; }
   .task svg { width: 16px; height: 16px; flex: none; }
-  .tray { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; color: #fff;
+  .tray { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; color: #fff;
     background: linear-gradient(180deg, #0c59b9 1%, #139ee9 6%, #18b5f2 10%, #139beb 14%, #1290e8 19%, #0d8dea 63%, #0d9ff1 81%, #0f9eed 88%, #119be9 91%, #1392e2 94%, #137ed7 97%, #095bc9);
     border-left: 1px solid #1042af; box-shadow: inset 1px 0 1px #18bbff; }
   .tray svg { width: 16px; height: 16px; }
 
   /* ---------- narrower screens: one column, icons in a row */
   @media (max-width: 1240px) {
-    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide"; }
+    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes"; }
     .guide .window-body { grid-template-columns: minmax(0, 1fr); }
     .pane { flex-direction: row; flex-wrap: wrap; }
     .pane-box { flex: 1 1 160px; }
@@ -286,6 +294,12 @@
       <path d="M4 6c4-1 8-1 12 2v19c-4-3-8-3-12-2z" fill="#fff" stroke="#5a6b8a"/>
       <path d="M28 6c-4-1-8-1-12 2v19c4-3 8-3 12-2z" fill="#eef3ff" stroke="#5a6b8a"/>
       <path d="M7 11h6M7 14h6M7 17h5M19 11h6M19 14h6M19 17h5" stroke="#8c5c38" stroke-width="1.4"/>
+    </symbol>
+    <symbol id="i-note" viewBox="0 0 32 32">
+      <path d="M7 4h15l4 4v21H7z" fill="#fff" stroke="#5a6b8a"/>
+      <path d="M22 4v4h4" fill="#dde6f5" stroke="#5a6b8a"/>
+      <path d="M7 4h15v3H7z" fill="#5aa0e6"/>
+      <path d="M10 12h12M10 15h12M10 18h12M10 21h9M10 24h11" stroke="#7a8aa6" stroke-width="1.2"/>
     </symbol>
     <linearGradient id="xpgreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd46f"/><stop offset=".5" stop-color="#4caa36"/><stop offset="1" stop-color="#2d8a20"/></linearGradient>
     <symbol id="i-x" viewBox="0 0 11 11"><path d="M1.5 1.5l8 8m0-8l-8 8" stroke="#fff" stroke-width="2"/></symbol>
@@ -485,6 +499,63 @@
       </div>
     </div>
   </section>
+  <section class="window notes" id="notes" aria-labelledby="t-notes">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-note"/></svg>
+      <span class="title" id="t-notes">features.txt - Notepad</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
+    <div class="window-body">
+<pre>RUNAWAY MINECART - what works, what's being built, what's planned
+Plans change. Nothing below has a date.
+WORKING NOW is what the download has; the rest is on its way.
+
+WORKING NOW
+- An endless ride, the mine built as you go from a seed: a new seed each run,
+  or the same seed for the same mine (minecart.exe --seed 18)
+- Lean into curves, two-wheel, tip over if you get it wrong; a brake
+- Crests that throw you in the air, and landings that hurt
+- Derailing: the cart tumbles off the rails in slow motion, then a score card
+- Switches: forks in the track where you pick a branch, and some branches end
+- Gaps in the rails to clear, dead ends, beams and rock spurs to lean away from,
+  falling rocks, buffer stops, rolling backward on steep grades
+- Faceted rock tunnels carved around the track, streamed in endlessly
+- Sparks off the wheels
+- Gamepad and keyboard; pause menu; windowed, borderless or fullscreen
+- Windows and macOS builds
+
+IN DEVELOPMENT
+- Built, coming in the next release:
+  - Great halls the track crosses on timber trestles, lamps on the bents
+  - Sky cuts open to daylight
+  - Timbered stretches: sets of posts and caps, girts and knee braces, wall lamps
+  - Gravel ballast under the ties, timber where the track is too steep for it
+  - A cart icon for the game window and the app
+- Polish on the tunnels, halls and track bed from the latest play-tests
+- Track variety: three-way switches, switches inside curves, crossovers onto
+  a second line, tighter curves deeper in, stretches with their own character
+  (twisty, sweeping, steep, switchy) and combined pieces like a drop into a
+  tight curve
+
+PLANNED
+- Biomes: stretches of mine with their own rock, light and fog, from lantern-lit
+  shafts to sunlit quarries to glowing magma vents
+- Better lamps: real hanging lanterns and brackets, with glow
+- Other tracks: lines across the halls, crossing over and under yours, and
+  merging in from behind
+- Gems: crystal clusters in the rock; pass close to score; richer branches are
+  harder
+- Menus in an early-2000s desktop style (like this page), with high scores per
+  seed and overall, and seeds you can type as a word
+- Sound: wheel clatter that rises with speed, ticks over the ties, screeching
+  in the curves, crashes, gem chimes, an ambience per biome
+- Dust and drips; camera shake; a settings menu with key rebinding and volume
+</pre>
+    </div>
+  </section>
 </div>
 <div class="tip" id="tip"></div>
 
@@ -496,6 +567,7 @@
     <a class="task" href="#install"><svg aria-hidden="true"><use href="#i-help"/></svg><span>How to install</span></a>
     <a class="task" href="#controls"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Controls</span></a>
     <a class="task" href="#guide"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Field Guide</span></a>
+    <a class="task" href="#notes"><svg aria-hidden="true"><use href="#i-note"/></svg><span>features.txt</span></a>
   </nav>
   <div class="tray">
     <svg aria-hidden="true"><use href="#i-lamp"/></svg>

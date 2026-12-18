@@ -1493,14 +1493,25 @@ impl DensityField {
         let idx = self.carve.candidates(from.min(to), from.max(to));
         // In the lattice style the surface is the boundary between the grid vertices' cells
         // (solid or air by the vertex), so sample the nearest vertex instead of the point.
+        // The march's 0.1 m steps and the bisection land on the same vertex many times over (a
+        // cell is 0.8 m): the last two vertices' answers are kept.
         let cell = self.params.cell_size;
+        let lattice = self.params.mesh_style == MeshStyle::Lattice;
+        type Seen = Option<([i64; 3], bool)>;
+        let seen: std::cell::Cell<[Seen; 2]> = Default::default();
         let solid = |p: DVec3| {
-            let q = if self.params.mesh_style == MeshStyle::Lattice {
-                self.to_world((self.to_grid(p) / cell).round() * cell)
-            } else {
-                p
-            };
-            self.density_among(&idx, q) > 0.0
+            if !lattice {
+                return self.density_among(&idx, p) > 0.0;
+            }
+            let v = (self.to_grid(p) / cell).round();
+            let key = [v.x as i64, v.y as i64, v.z as i64];
+            let [a, b] = seen.get();
+            if let Some((_, hit)) = [a, b].into_iter().flatten().find(|(k, _)| *k == key) {
+                return hit;
+            }
+            let hit = self.density_among(&idx, self.to_world(v * cell)) > 0.0;
+            seen.set([Some((key, hit)), a]);
+            hit
         };
         // Starting inside rock (or outside the carve, past the planned region): no surface.
         if solid(from) {

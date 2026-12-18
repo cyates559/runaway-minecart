@@ -439,6 +439,9 @@ pub struct Opens<'a> {
     /// extent, then the runs): the dressing asks ring by ring and chunk by chunk, and every
     /// window must see the same runs.
     runs: std::cell::RefCell<Option<RunsOf>>,
+    /// Whether the segment last asked about rides on timber (`density::segment_timbered`, a
+    /// scan of its samples the bed's builder would otherwise repeat for every ring).
+    carry: std::cell::Cell<Option<((SegmentId, usize), bool)>>,
 }
 
 /// A segment (id, start, end) and its runs inside other tracks' halls.
@@ -506,6 +509,21 @@ impl<'a> Opens<'a> {
             space,
             halls,
             runs: Default::default(),
+            carry: Default::default(),
+        }
+    }
+
+    /// Whether `seg` rides on timber instead of the ballast bed
+    /// ([`crate::density::segment_timbered`], remembered for the segment last asked about).
+    pub fn timbered(&self, seg: &Segment) -> bool {
+        let key = (seg.id, seg.samples.len());
+        match self.carry.get() {
+            Some((k, v)) if k == key => v,
+            _ => {
+                let v = crate::density::segment_timbered(seg);
+                self.carry.set(Some((key, v)));
+                v
+            }
         }
     }
 

@@ -2095,6 +2095,106 @@ mod tests {
         assert!(in_others > 0, "no lamp on a track through another's hall");
     }
 
+    /// Measurement (R10 review, item 20's leftover: a track chunk costs 2-6 ms on the main
+    /// thread): the mesh builders' time per chunk over 3 km of the play-test seed, by part.
+    /// `cargo test -p minecart --bin minecart -- --ignored bench_track_chunk --nocapture`
+    #[test]
+    #[ignore]
+    fn bench_track_chunk_builds() {
+        use minecart_gen::density::DensityParams;
+        use std::time::Instant;
+        let seed = 13466426571386268339u64;
+        let mut track = Track::new();
+        let mut planner = Planner::new(seed, PlanParams::default());
+        planner.plan_to(&mut track, 3_000.0);
+        let space = *planner.space();
+        let density = DensityParams::default();
+        let field = DensityField::new_with_space(&track, seed, density, space.params);
+        let opens = Opens::new(&space, Some(&field.carve.halls));
+        let offset = WorldOffset::default();
+        let look = crate::plugins::terrain::BallastLook::default();
+        let names = [
+            "tube",
+            "rails",
+            "ties",
+            "lamps",
+            "dressing",
+            "ballast",
+            "bed timber",
+            "frames",
+            "joints",
+        ];
+        let mut total = [0.0f64; 9];
+        let mut worst = [0.0f64; 9];
+        let (mut chunks, mut worst_chunk) = (0u32, 0.0f64);
+        for _pass in 0..3 {
+            total = [0.0; 9];
+            worst = [0.0; 9];
+            chunks = 0;
+            worst_chunk = 0.0;
+            for seg in track.segments() {
+                for chunk in chunks_of(seg) {
+                    let samples = &seg.samples[chunk.first..=chunk.last];
+                    let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
+                    let f = Some(&field);
+                    let mut ms = [0.0f64; 9];
+                    let mut time = |k: usize, t0: Instant| ms[k] = t0.elapsed().as_secs_f64() * 1e3;
+                    let t0 = Instant::now();
+                    let joints = BedJoints::of(&track, seg);
+                    time(8, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(build_tube(seg, samples, None, &offset));
+                    time(0, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(build_rails(seg, samples, None, &offset));
+                    time(1, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(build_ties(seg, s_lo, s_hi, None, &offset));
+                    time(2, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(build_lamps(seg, s_lo, s_hi, None, f, &opens, &offset));
+                    time(3, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(build_dressing(seg, s_lo, s_hi, f, &opens, -0.6, &offset));
+                    time(4, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(super::super::ballast::build_ballast(
+                        seg, samples, None, &look, &opens, &density, joints, &offset,
+                    ));
+                    time(5, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(super::super::ballast::build_bed_timber(
+                        seg, s_lo, s_hi, None, &look, f, &opens, -0.6, joints, &offset,
+                    ));
+                    time(6, t0);
+                    let t0 = Instant::now();
+                    std::hint::black_box(super::super::frames::build_frames(
+                        seg, s_lo, s_hi, None, f, &opens, -0.6, &offset,
+                    ));
+                    time(7, t0);
+                    chunks += 1;
+                    worst_chunk = worst_chunk.max(ms.iter().sum());
+                    for k in 0..9 {
+                        total[k] += ms[k];
+                        worst[k] = worst[k].max(ms[k]);
+                    }
+                }
+            }
+        }
+        println!(
+            "{chunks} chunks: {:.2} ms a chunk on average, worst {worst_chunk:.2} ms",
+            total.iter().sum::<f64>() / chunks as f64
+        );
+        for k in 0..9 {
+            println!(
+                "  {:<11} {:.3} ms average, worst {:.2} ms",
+                names[k],
+                total[k] / chunks as f64,
+                worst[k]
+            );
+        }
+    }
+
     /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).
     #[test]
     fn chunk_meshes_are_finite_and_bounded() {

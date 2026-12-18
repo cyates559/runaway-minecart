@@ -20,8 +20,7 @@
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::density::{
-    gap_pit_depth, segment_timbered, timber_carry, BedJoints, DensityField, DensityParams,
-    GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
+    gap_pit_depth, BedJoints, DensityField, DensityParams, GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
 use minecart_gen::halls::Opens;
 use minecart_gen::space::{SpaceKind, Span};
@@ -131,8 +130,10 @@ pub fn bed_cut(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Optio
 /// The bed at `s`: [`bed_cut`], and nothing at all on a timbered piece (a grade over 4°, a
 /// bank over 12°, whole pieces: `timber_carry`, user 2026-12-17); `None` where there is no bed.
 pub fn bed_factor(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Option<f64> {
+    if space.timbered(seg) {
+        return None;
+    }
     let t = bed_cut(seg, s, space, joints)?;
-    let t = t.min(1.0 - timber_carry(seg));
     (t > 1e-3).then_some(t)
 }
 
@@ -167,7 +168,11 @@ pub fn ground_at(
     let (right, up) = level_basis(f.tangent);
     let base = f.pos + f.tangent * (s - sc) + right * x;
     let sec = space.section(seg, sc);
-    let mut drop = TIMBER_FLOOR_DROP * timber_carry(seg);
+    let mut drop = if space.timbered(seg) {
+        TIMBER_FLOOR_DROP
+    } else {
+        0.0
+    };
     if sec.kind == SpaceKind::Cavern {
         drop = drop.max(sec.t * sec.depth);
     }
@@ -326,7 +331,7 @@ pub fn build_ballast(
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
-    if !look.enabled || segment_timbered(seg) {
+    if !look.enabled || space.timbered(seg) {
         return empty_mesh(seg, offset);
     }
     let mut idx = ring_indices(samples.len(), RAIL_STEP);
@@ -498,7 +503,7 @@ pub fn build_bed_timber(
         .and_then(|sib| sib.default_sibling());
     let shared = |s: f64| default_sib.is_some_and(|def| separation(def, seg, s) < RAIL_SPLIT_SEP);
     let ground = |s: f64, x: f64| ground_at(seg, s, x, field, space, floor);
-    let timbered = segment_timbered(seg);
+    let timbered = space.timbered(seg);
     // R10 fix (user, 2026-12-17): a timbered piece rides on two stringers under the rails on
     // cribs every `CRIB_SPACING`, both rails, from joint to joint. Pits and caverns have their
     // own timber below; these stringers stop where that taper begins.
@@ -640,6 +645,7 @@ pub fn build_bed_timber(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use minecart_gen::density::{segment_timbered, timber_carry};
     use minecart_gen::space::SpaceLayout;
     use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{Piece, PlanParams, Planner, Track};

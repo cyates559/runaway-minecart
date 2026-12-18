@@ -432,10 +432,12 @@ impl WorldHall {
 /// floor under them): the layout's sky cuts by arc length and, with a hall map, the world
 /// halls the segment owns or runs inside (R10 item 16); without one (the greybox, tests), the
 /// layout's caverns by arc length as before. Derefs to the layout for everything else.
-#[derive(Clone, Copy)]
 pub struct Opens<'a> {
     pub space: &'a SpaceLayout,
     pub halls: Option<&'a HallMap>,
+    /// Each segment's hall stretches over its whole length, computed once (the bed asks at
+    /// every ring).
+    cache: std::cell::RefCell<std::collections::HashMap<SegmentId, Vec<Span>>>,
 }
 
 impl std::ops::Deref for Opens<'_> {
@@ -450,12 +452,16 @@ const RUN_STEP: f64 = 1.0;
 
 impl<'a> Opens<'a> {
     pub fn new(space: &'a SpaceLayout, halls: Option<&'a HallMap>) -> Self {
-        Self { space, halls }
+        Self {
+            space,
+            halls,
+            cache: Default::default(),
+        }
     }
 
     /// The layout alone (no world halls): caverns by arc length.
     pub fn plain(space: &'a SpaceLayout) -> Self {
-        Self { space, halls: None }
+        Self::new(space, None)
     }
 
     /// The cavern stretches of `seg` between `s_lo` and `s_hi`: the spans of the halls it owns
@@ -469,10 +475,32 @@ impl<'a> Opens<'a> {
                 .filter(|sp| sp.kind == SpaceKind::Cavern)
                 .collect();
         };
+        let mut cache = self.cache.borrow_mut();
+        let all = cache
+            .entry(seg.id)
+            .or_insert_with(|| Self::stretches(halls, seg, seg.s_start(), seg.s_end()));
+        all.iter()
+            .filter(|sp| sp.s1 >= s_lo && sp.s0 <= s_hi)
+            .copied()
+            .collect()
+    }
+
+    /// [`Self::caverns`] computed: the spans of the halls `seg` owns and its runs inside other
+    /// tracks' halls between `s_lo` and `s_hi`.
+    fn stretches(halls: &HallMap, seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Span> {
+        // The halls it owns, and a hall whose owner chain starts or ends at this segment's end
+        // or start within the bed taper's reach (its mouth's taper reaches over the joint).
+        let (p0, p1) = (seg.eval(seg.s_start()).pos, seg.eval(seg.s_end()).pos);
+        let joined = |h: &WorldHall| {
+            h.slices.first().is_some_and(|f| f.pos.distance(p1) < 3.0)
+                || h.slices.last().is_some_and(|l| l.pos.distance(p0) < 3.0)
+        };
         let mut out: Vec<Span> = halls
             .halls
             .iter()
-            .filter(|h| h.owners.contains(&seg.id) && h.span.s1 >= s_lo && h.span.s0 <= s_hi)
+            .filter(|h| {
+                (h.owners.contains(&seg.id) || joined(h)) && h.span.s1 >= s_lo && h.span.s0 <= s_hi
+            })
             .map(|h| h.span)
             .collect();
         out.dedup_by_key(|sp| sp.index);

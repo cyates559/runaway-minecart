@@ -368,6 +368,30 @@ fn clamp_eye(
     }
 }
 
+/// An orbit eye (the crash orbit, the showroom and the note camera) kept out of the rock and
+/// out of the cart: marched from the tunnel axis over the cart, which is air in any tunnel,
+/// rather than from the focus (the cart may sit nearer a wall than the margin, and marching from
+/// it put the eye inside the tub: R10 item 21 and the user's "my camera keeps getting stuck
+/// inside the cart when I go to make a note"); an eye left nearer the focus than
+/// `ORBIT_MIN_DIST` slides along the track, where the tunnel is open.
+fn clamp_orbit(
+    point: Vec3,
+    focus: Vec3,
+    frame: &minecart_gen::track::Frame,
+    offset: &WorldOffset,
+    walls: &Walls,
+) -> Vec3 {
+    let axis = offset.render(frame.pos + level_up(frame.tangent) * TUBE_AXIS_HEIGHT);
+    let mut p = clamp_eye(point, axis, frame, offset, walls);
+    let d = p.distance(focus);
+    if d < ORBIT_MIN_DIST {
+        let t = frame.tangent.as_vec3();
+        let side = if (p - focus).dot(t) >= 0.0 { 1.0 } else { -1.0 };
+        p += t * side * (ORBIT_MIN_DIST - d);
+    }
+    p
+}
+
 /// How far along the arm from `anchor` toward `point` the eye may go before the rock comes
 /// within the margin, metres; `None` when the whole arm is clear. Marched in steps no longer
 /// than the margin (rock within the margin spans at least twice that along any line, so no
@@ -611,7 +635,7 @@ fn follow_cart(
         let r = showroom.radius;
         let desired = focus + Vec3::new(angle.cos() * cp * r, 0.1 + sp * r, angle.sin() * cp * r);
         let k = 1.0 - (-3.0 * rdt).exp();
-        transform.translation = clamp_eye(
+        transform.translation = clamp_orbit(
             transform.translation.lerp(desired, k),
             focus,
             &pose.frame,
@@ -776,16 +800,7 @@ fn orbit_crash(
     let k = |rate: f32| 1.0 - (-rate * dt).exp();
     transform.translation = transform.translation.lerp(desired, k(ORBIT_POS_RATE));
     if let Some(frame) = track.track.eval(sim.cur.s) {
-        // Marched from the tunnel axis (always air; the tub itself may rest against a wall).
-        let axis = offset.render(frame.pos + level_up(frame.tangent) * TUBE_AXIS_HEIGHT);
-        let mut p = clamp_eye(transform.translation, axis, &frame, offset, walls);
-        let d = p.distance(focus);
-        if d < ORBIT_MIN_DIST {
-            let t = frame.tangent.as_vec3();
-            let side = if (p - focus).dot(t) >= 0.0 { 1.0 } else { -1.0 };
-            p += t * side * (ORBIT_MIN_DIST - d);
-        }
-        transform.translation = p;
+        transform.translation = clamp_orbit(transform.translation, focus, &frame, offset, walls);
     }
     cam.look_at = cam.look_at.lerp(focus + Vec3::Y * 0.4, k(ORBIT_LOOK_RATE));
     cam.roll += (0.0 - cam.roll) * k(ROLL_RATE);
@@ -892,6 +907,61 @@ mod tests {
             t0.elapsed().as_secs_f64() * 1e6 / 1200.0
         );
         (worst_step, worst_in, accel, tube_frames, net_frames)
+    }
+
+    /// R10 item 21 and the user's "my camera keeps getting stuck inside the cart when I go to
+    /// make a note": through tunnels, timbered stretches, a sky cut and a hall of seed
+    /// 13466426571386268339, the showroom orbit started from the chase eye never comes within
+    /// 1.6 m of the cart (clear of the tub), on its first frame or after settling, and ends in air.
+    #[test]
+    fn the_note_camera_stays_out_of_the_cart() {
+        let seed = 13466426571386268339u64;
+        let mut track = Track::new();
+        let mut planner = Planner::new(seed, PlanParams::default());
+        planner.plan_to(&mut track, 2_100.0);
+        let space = *planner.space();
+        let d = DensityParams::default();
+        let field = DensityField::new_with_space(&track, seed, d, space.params);
+        let facet = 0.5 * d.cell_size * 3f64.sqrt();
+        let walls = Walls::Rock {
+            field: &field,
+            margin: WALL_MARGIN + facet,
+        };
+        let offset = WorldOffset::default();
+        let mut checked = 0;
+        let mut s = 60.0;
+        while s < 2_000.0 {
+            let frame = track.eval(s).unwrap();
+            let up = level_up(frame.tangent).as_vec3();
+            let focus = offset.render(frame.pos) + up * 0.9;
+            // The chase eye: behind the cart, up the arm.
+            let mut eye = offset.render(track.eval(s - 5.8).unwrap_or(frame).pos) + up * 2.0;
+            for (step, yaw0) in [(0usize, None), (1, Some(0.0f32))] {
+                let _ = step;
+                let mut yaw = yaw0;
+                for frame_i in 0..400 {
+                    let dd = eye - focus;
+                    let a = *yaw.get_or_insert(dd.z.atan2(dd.x)) + 0.004;
+                    yaw = Some(a);
+                    let (sp, cp) = SHOWROOM_PITCH.sin_cos();
+                    let r = SHOWROOM_RADIUS;
+                    let desired =
+                        focus + Vec3::new(a.cos() * cp * r, 0.1 + sp * r, a.sin() * cp * r);
+                    let k = 1.0 - (-3.0f32 / 144.0).exp();
+                    eye = clamp_orbit(eye.lerp(desired, k), focus, &frame, &offset, &walls);
+                    let dist = eye.distance(focus);
+                    assert!(
+                        dist > 1.6,
+                        "s = {s:.0}, frame {frame_i}: the eye is {dist:.2} m from the cart"
+                    );
+                }
+                let dens = field.density_smooth(eye.as_dvec3());
+                assert!(dens < 0.0, "s = {s:.0}: the eye ends in rock ({dens:.2})");
+                checked += 1;
+            }
+            s += 37.0;
+        }
+        assert!(checked > 80, "{checked}");
     }
 
     /// How far the lattice mesh bulges into the air past the smooth (dither-free) surface the

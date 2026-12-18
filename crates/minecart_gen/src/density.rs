@@ -72,8 +72,50 @@ const GRAVEL_ABOVE: f64 = 0.5;
 
 /// Whether a point at the local coordinates `(x, y, z_pen)` of a bedded pill lies in its clear
 /// zone.
+/// The open span's clear zone (R10 item 17, user 2026-12-17: "so many rocks in the track in
+/// this cavern", seen at s = 13209 of seed 13466426571386268339, a sky cut): in a hall or a
+/// sky cut the rock keeps `HALL_CLEAR_HALF_WIDTH` clear of the track on either side up to
+/// `HALL_CLEAR_ABOVE` over the rails; under them `HALL_CLEAR_BELOW` in a hall (the trestle
+/// stands on the hall's floor far below) and `SKY_CLEAR_BELOW` in a sky cut (the track runs
+/// on the canyon's floor, whose 3 m roughness rose to the rails beside the track). Through a
+/// mouth the zone grows from the clearance envelope with the span blend `big`, so the tunnel
+/// before it is unchanged.
+pub const HALL_CLEAR_HALF_WIDTH: f64 = 3.0;
+pub const HALL_CLEAR_BELOW: f64 = 1.5;
+pub const HALL_CLEAR_ABOVE: f64 = 3.0;
+pub const SKY_CLEAR_BELOW: f64 = 0.5;
+
+/// How far past a pill's straight part its clear zones reach along the track: on a curve the
+/// neighbouring pills' straight parts leave thin wedges between them on the outside of the bend
+/// (a few centimetres at 3 m out), which must not let a point fall out of every zone.
+const ZONE_Z_SLACK: f64 = 0.25;
+
+/// The open span zone's box at blend `big`: (half-width, below, above), metres.
+fn hall_zone(big: f64, open_top: bool) -> (f64, f64, f64) {
+    let b = big.clamp(0.0, 1.0);
+    let below = if open_top {
+        SKY_CLEAR_BELOW
+    } else {
+        HALL_CLEAR_BELOW
+    };
+    (
+        ENVELOPE_HALF_WIDTH + (HALL_CLEAR_HALF_WIDTH - ENVELOPE_HALF_WIDTH) * b,
+        ENVELOPE_BELOW + (below - ENVELOPE_BELOW) * b,
+        ENVELOPE_ABOVE + (HALL_CLEAR_ABOVE - ENVELOPE_ABOVE) * b,
+    )
+}
+
+/// Whether a point at a hall pill's local coordinates (from the rails) lies in its clear zone.
+fn in_hall_zone(big: f64, open_top: bool, x: f64, y: f64, z_pen: f64) -> bool {
+    let (hw, below, above) = hall_zone(big, open_top);
+    z_pen < ZONE_Z_SLACK && x.abs() < hw && y > -below && y < above
+}
+
 fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
-    z_pen <= 0.0 && x.abs() < BED_CLEAR_HALF_WIDTH && y > BED_CLEAR_TOP && y < BED_CLEAR_CEIL
+    z_pen < ZONE_Z_SLACK
+        && x.abs() < BED_CLEAR_HALF_WIDTH
+        && y > BED_CLEAR_TOP
+        && y < BED_CLEAR_CEIL
 }
 
 /// R10 fix (user, 2026-12-17: "replace more and more of the ballast with timber"; then, the
@@ -947,7 +989,7 @@ pub struct Local {
     pub big: f64,
     /// The nearest pill carries a ballast bed.
     pub bed: bool,
-    /// The point lies in the clear zone of any bedded pill within reach (not only the nearest,
+    /// The point lies in the clear zone of any bedded pill or hall pill within reach (not only the nearest,
     /// so the answer never depends on which of two coincident pills at a piece joint is met
     /// first).
     pub bed_zone: bool,
@@ -1153,6 +1195,9 @@ impl DensityField {
             }
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             zone |= n.bed && in_bed_zone(x, y, z_pen);
+            // A hall pill: `x` is measured from the hall's wandering centre; the zone follows
+            // the rails.
+            zone |= n.big > 0.0 && in_hall_zone(n.big, n.open_top, x + n.x_off, y, z_pen);
             if n.bed && z_pen <= 0.0 && y > -GRAVEL_BELOW && y < GRAVEL_ABOVE {
                 near = near.min(x.abs());
             }
@@ -1199,8 +1244,9 @@ impl DensityField {
         if env < 0.1 {
             return sd.min(-0.05);
         }
-        // The ballast's clear zone: no dirt beside or under the gravel (user, 2026-12-17); a
-        // stub's plug still closes its tunnel.
+        // The ballast's clear zone (no dirt beside or under the gravel, user 2026-12-17) and the
+        // hall's (no rock rising into or beside the track, item 17); a stub's plug still closes
+        // its tunnel.
         if l.bed_zone {
             return self
                 .carve
@@ -1276,6 +1322,9 @@ impl DensityField {
         let reach = self.carve.reach;
         let mut best = reach;
         let mut big: f64 = 0.0;
+        // A block that may reach into a clear zone is never all rock (the zones carve air
+        // where the pill's distance says rock).
+        let mut zone = false;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = centre - n.pos;
@@ -1283,11 +1332,23 @@ impl DensityField {
             if rel.length_squared() > r * r {
                 continue;
             }
-            let (sd, _, _, _) = self.pill_sd(n, rel);
+            let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             if sd < best {
                 best = sd;
             }
             big = big.max(n.big);
+            let h = half_diag;
+            zone |= n.bed
+                && z_pen < h + ZONE_Z_SLACK
+                && x.abs() < BED_CLEAR_HALF_WIDTH + h
+                && y > BED_CLEAR_TOP - h
+                && y < BED_CLEAR_CEIL + h;
+            let (hw, below, above) = hall_zone(n.big, n.open_top);
+            zone |= n.big > 0.0
+                && z_pen < h + ZONE_Z_SLACK
+                && (x + n.x_off).abs() < hw + h
+                && y > -below - h
+                && y < above + h;
         }
         for plug in &self.carve.plugs {
             if centre.distance(plug.pos) < plug.bound_radius() + half_diag {
@@ -1295,7 +1356,7 @@ impl DensityField {
             }
         }
         let margin = self.surface_slack() + big * self.params.cavern_noise;
-        if best - half_diag > margin {
+        if best - half_diag > margin && !zone {
             BlockClass::Solid
         } else if best + half_diag < -margin - CARVE_STEP as f64 * crate::SAMPLE_SPACING {
             BlockClass::Air
@@ -1883,6 +1944,55 @@ mod space_carve_tests {
             .find(|sp| sp.kind == kind)
     }
 
+    /// R10 item 17 (user, 2026-12-17: "so many rocks in the track in this cavern", a sky cut
+    /// of seed 13466426571386268339): through the first sky cut and cavern of that seed, every
+    /// point within 2.9 m beside the rails, from 2.9 m over them down to 0.45 m under (a sky
+    /// cut) or 1.4 m under (a hall), is air, the mouths included.
+    #[test]
+    fn open_spans_keep_rock_clear_of_the_track() {
+        let seed = 13466426571386268339;
+        let track = plan(seed, 2_100.0);
+        let field = DensityField::new_with_space(
+            &track,
+            seed,
+            DensityParams::default(),
+            SpaceParams::default(),
+        );
+        let layout = SpaceLayout::new(seed, SpaceParams::default());
+        let spans = layout.open_spans(0.0, 2_000.0);
+        assert!(spans.iter().any(|sp| sp.kind == SpaceKind::Sky));
+        assert!(spans.iter().any(|sp| sp.kind == SpaceKind::Cavern));
+        let mut probed = 0;
+        for sp in &spans {
+            let mut s = sp.s0 - 10.0;
+            while s < sp.s1 + 10.0 {
+                let sec = layout.section_at(s);
+                let f = track.eval(s).unwrap();
+                let (r, u) = level_basis(f.tangent);
+                let (hw, below, above) = hall_zone(sec.t, sp.kind == SpaceKind::Sky);
+                for xi in -6i32..=6 {
+                    for yi in -6i32..=6 {
+                        let (x, y) = (xi as f64 / 6.0 * (hw - 0.1), yi as f64 / 6.0);
+                        let y = if y < 0.0 {
+                            y * (below - 0.05)
+                        } else {
+                            y * (above - 0.1)
+                        };
+                        let p = f.pos + r * x + u * y;
+                        probed += 1;
+                        assert!(
+                            field.density(p) < 0.0,
+                            "{:?} at s = {s:.0}: rock at ({x:.2}, {y:.2})",
+                            sp.kind
+                        );
+                    }
+                }
+                s += 1.0;
+            }
+        }
+        assert!(probed > 30_000, "{probed}");
+    }
+
     /// R10: in the middle of a cavern the hall is air far beside, below and above the rails
     /// and rock beyond its walls; the tunnel 60 m before it is still a tunnel. The chunk
     /// list covers the hall.
@@ -1910,6 +2020,27 @@ mod space_carve_tests {
         // Up to the crown, rock above it.
         assert!(field.density(c + up * (sec.height - noise - 1.0)) < 0.0);
         assert!(field.density(c + up * (sec.height + noise + 2.0)) > 0.0);
+        // R10 item 17: the clear zone around the track in the hall, roughness or not: air 2.9 m
+        // either side from 1.4 m under the rails to 2.9 m over them, along the middle of the hall.
+        let mut s = sp.s0 + 25.0;
+        while s < sp.s1 - 25.0 {
+            let f = track.eval(s).unwrap();
+            let (r, u) = level_basis(f.tangent);
+            for (x, y) in [
+                (-2.9, -1.4),
+                (2.9, -1.4),
+                (-2.9, 2.9),
+                (2.9, 2.9),
+                (0.0, -1.4),
+                (1.5, 0.5),
+            ] {
+                assert!(
+                    field.density(f.pos + r * x + u * y) < 0.0,
+                    "rock in the hall's clear zone at s = {s:.0} ({x}, {y})"
+                );
+            }
+            s += 2.0;
+        }
         // The tunnel before the mouth is unchanged: rock 5 m beside the rails.
         let f2 = track.eval(sp.s0 - 60.0).unwrap();
         let (right2, _) = level_basis(f2.tangent);

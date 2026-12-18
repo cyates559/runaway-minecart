@@ -103,7 +103,7 @@ pub fn tuning_toml(
          theta_curve_max_deg = {theta_curve_max:.1}\nlift_margin = {lift_margin}\n\
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
-         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_end_deg = {pitch_base_end:.1}\nbank_max_deg = {bank_max:.1}\n\
+         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_gain_deg = {pitch_base_gain:.2}\npitch_base_dist = {pitch_base_dist}\nbank_max_deg = {bank_max:.1}\n\
          switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_sep_len = {switch_sep_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n\
          first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n\
          obstacle_chance = {obstacle_chance}\nobstacle_len_min = {obstacle_len_min}\nobstacle_len_start = {obstacle_len_start}\nobstacle_len_end = {obstacle_len_end}\nphi_dodge_deg = {phi_dodge:.1}\nphi_dodge_min_deg = {phi_dodge_min:.1}\nobstacle_margin = {obstacle_margin}\nobstacle_min_depth = {obstacle_min_depth}\nobstacle_extra_react = {obstacle_extra_react}\n\
@@ -152,7 +152,8 @@ pub fn tuning_toml(
         difficulty_scale = plan.difficulty_scale,
         friction_slope = plan.friction_slope,
         pitch_base_start = d(plan.pitch_base_start),
-        pitch_base_end = d(plan.pitch_base_end),
+        pitch_base_gain = d(plan.pitch_base_gain),
+        pitch_base_dist = plan.pitch_base_dist,
         bank_max = d(plan.bank_max),
         switch_chance = plan.switch_chance,
         first_switch_s = plan.first_switch_s,
@@ -340,8 +341,9 @@ fn draw_panel(
                 slider(ui, "T_react end  s", &mut q.t_react_end, 0.5..=3.0);
                 slider(ui, "D  difficulty scale  m", &mut q.difficulty_scale, 500.0..=10000.0);
                 slider(ui, "friction_scale slope", &mut q.friction_slope, 0.0..=0.6);
-                angle_slider(ui, "pitch_base at d=0", &mut q.pitch_base_start, -10.0..=0.0);
-                angle_slider(ui, "pitch_base at d=1", &mut q.pitch_base_end, -15.0..=0.0);
+                angle_slider(ui, "pitch_base at the start", &mut q.pitch_base_start, -10.0..=0.0);
+                angle_slider(ui, "pitch_base gain  (× ln(1 + dist / pitch_base_dist))", &mut q.pitch_base_gain, 0.0..=3.0);
+                slider(ui, "pitch_base_dist  m", &mut q.pitch_base_dist, 50.0..=5000.0);
                 angle_slider(ui, "bank_max", &mut q.bank_max, 10.0..=60.0);
                 ui.separator();
                 ui.small("Switches (§5.4, R5)");

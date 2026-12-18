@@ -903,17 +903,23 @@ mod tests {
             })
             .unwrap();
         assert!(segment_timbered(steep));
-        let flat = track
-            .segments()
-            .find(|sg| {
+        // Level pieces are few (the base descent passes 4° within 300 m of the start): look
+        // through the opening of a few seeds.
+        let mut level = 0;
+        for seed in 1..=12 {
+            let (track, _) = bedded_piece(seed);
+            for flat in track.segments().filter(|sg| {
                 sg.samples.iter().all(|smp| {
                     smp.frame.tangent.y.abs() < 3.9f64.to_radians().sin()
                         && bank_of(&smp.frame).abs() < 11f64.to_radians()
                 })
-            })
-            .expect("a level piece");
-        assert!(!segment_timbered(flat));
-        assert_eq!(timber_carry(flat), 0.0);
+            }) {
+                level += 1;
+                assert!(!segment_timbered(flat));
+                assert_eq!(timber_carry(flat), 0.0);
+            }
+        }
+        assert!(level > 0, "no level piece in twelve seeds");
     }
 
     /// Around a full gap the bed is absent from the pit lead and tapers in over 1.5 m before it.

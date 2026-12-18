@@ -310,7 +310,7 @@ fn realism_cribs_are_short() {
 
 /// "Sets too far into the hall, supporting nothing" (user, 2026-12-18): a set is built only
 /// under rock ([`set_stands`]). The rule must not strip ordinary tunnel: every set it drops
-/// lies within [`NEAR_OPEN`] of a hall or a sky cut, and few are dropped.
+/// lies within [`NEAR_OPEN`] of a hall, a sky cut or a full gap's pit, and few are dropped.
 #[test]
 fn realism_sets_stand_under_rock() {
     const NEAR_OPEN: f64 = 16.0;
@@ -334,7 +334,13 @@ fn realism_sets_stand_under_rock() {
                 dropped += 1;
                 let near = (0..=(NEAR_OPEN as i64))
                     .flat_map(|d| [s - d as f64, s + d as f64])
-                    .any(|q| opens.open_kind(seg, q).is_some());
+                    .any(|q| opens.open_kind(seg, q).is_some())
+                    // The roof over a full gap's pit and its landing is higher too.
+                    || seg.hazards.iter().any(|h| {
+                        h.kind == minecart_gen::track::HazardKind::FullGap
+                            && s > h.s0 - NEAR_OPEN
+                            && s < h.s1 + NEAR_OPEN
+                    });
                 println!(
                     "seed {seed} seg {:?} s {s:.0}: set dropped, near open {near}",
                     seg.id

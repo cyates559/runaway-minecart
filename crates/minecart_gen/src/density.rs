@@ -800,6 +800,11 @@ impl TrackCarve {
         // Pills every `CARVE_STEP` samples; inside an open span (a section many metres
         // across) every `CARVE_STEP_OPEN`, since a hall does not need half-metre pills.
         let mut i = 0;
+        // The step taken to reach the current pill: its straight part reaches back half of
+        // that, so no slab between a wide-spaced pill and the close-spaced one after it (the
+        // way out of an open span) is left without a pill's straight part, where neither the
+        // clearance envelope nor a clear zone would hold.
+        let mut step_prev = 0usize;
         while i < n {
             let smp = &seg.samples[i];
             let sec = space.section_at(smp.s);
@@ -817,11 +822,12 @@ impl TrackCarve {
                 smp.frame.tangent,
                 smp.s,
                 gap_pit_depth(seg, smp.s),
-                step_here as f64 * crate::SAMPLE_SPACING * 0.5,
+                step_here.max(step_prev) as f64 * crate::SAMPLE_SPACING * 0.5,
             );
             if i == n - 1 {
                 break;
             }
+            step_prev = step_here;
             i = (i + step_here).min(n - 1);
         }
         // The pocket past a dead end, along the end tangent.

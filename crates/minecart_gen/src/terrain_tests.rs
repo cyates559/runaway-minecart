@@ -300,6 +300,100 @@ fn coarse_first_sampling_matches_sampling_every_point() {
     assert!(sampled * 4 < full, "coarse-first saves less than 4×");
 }
 
+/// Bed or timber is decided per piece and carved with it (the floor drop, the bed's clear
+/// zone): a branch cut to a stub keeps the way it was carried when it was planned, even when
+/// the cut removed its steep or banked part, so its dressing still matches its carve.
+#[test]
+fn a_cut_stub_keeps_the_carry_it_was_carved_with() {
+    use std::collections::HashMap;
+    let mut cut = 0;
+    for seed in 1..=24u64 {
+        let mut track = Track::new();
+        let mut planner = Planner::new(seed, PlanParams::default());
+        let mut carried: HashMap<crate::track::SegmentId, bool> = HashMap::new();
+        let mut s = PlanParams::default().start_s + 1.0;
+        while s < 2_500.0 {
+            planner.maintain(&mut track, s);
+            for seg in track.segments() {
+                carried
+                    .entry(seg.id)
+                    .or_insert_with(|| crate::density::segment_timbered(seg));
+            }
+            if let Some(sw) = track.next_switch().copied() {
+                if s >= sw.frog_s {
+                    let lean = planner.safe_lean(&track, &sw);
+                    let res = planner.resolve(&mut track, sw.id, lean);
+                    for id in &res.cut.truncated {
+                        let seg = track.segment_by_id(*id).unwrap();
+                        cut += 1;
+                        assert_eq!(
+                            crate::density::segment_timbered(seg),
+                            carried[id],
+                            "seed {seed}: the stub ending at {:.0} m changed its carry when cut",
+                            seg.s_end()
+                        );
+                    }
+                }
+            }
+            s += 5.0;
+        }
+    }
+    assert!(cut > 20, "{cut} stubs cut");
+}
+
+/// Realism check (R10 review; the user's "rock in the cart's way"): along every piece of five
+/// seeds to 3 km (both branches of every fork, stubs, halls entered by a second track, sky
+/// cuts), the cart's clearance envelope over the rails is air in the field the chunks are
+/// meshed from.
+#[test]
+fn no_rock_in_the_carts_way_on_any_branch() {
+    let params = DensityParams::default();
+    let space = crate::space::SpaceParams::default();
+    let mut probed = 0;
+    // `MINECART_SEEDS=n` adds the seeds 8..=n (a wider sweep by hand).
+    let more: u64 = std::env::var("MINECART_SEEDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let seeds = [13466426571386268339u64, 14519638718076575443, 1, 4, 7, 17]
+        .into_iter()
+        .chain(8..=more);
+    for seed in seeds {
+        let mut track = Track::new();
+        Planner::new(seed, PlanParams::default()).plan_to(&mut track, 3_000.0);
+        let field = DensityField::new_with_space(&track, seed, params, space);
+        for seg in track.segments() {
+            for smp in seg.samples.iter().step_by(2) {
+                let f = &smp.frame;
+                let (right, up) = level_basis(f.tangent);
+                for (x, y) in [
+                    (-1.0, -0.2),
+                    (1.0, -0.2),
+                    (-1.0, 0.5),
+                    (1.0, 0.5),
+                    (-1.0, 1.2),
+                    (1.0, 1.2),
+                    (0.0, 1.2),
+                    (0.0, -0.2),
+                ] {
+                    let d = field.density(f.pos + right * x + up * y);
+                    probed += 1;
+                    assert!(
+                        d < 0.0,
+                        "seed {seed}: rock ({d:.2}) at ({x}, {y}) on {} {} at s = {:.1} (stub {}, {:?})",
+                        seg.info.index,
+                        seg.piece.name(),
+                        smp.s,
+                        seg.stub,
+                        field.carve.halls.place(seg.id, smp.s, f.pos, 0.0)
+                    );
+                }
+            }
+        }
+    }
+    assert!(probed > 100_000, "{probed}");
+}
+
 fn params_for(_seed: u64) -> PlanParams {
     PlanParams::default()
 }

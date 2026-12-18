@@ -318,6 +318,14 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
     let mut planner = Planner::new(seed, PlanParams::default());
     let mut field = DensityField::empty(seed, params);
     let mut known: Vec<crate::track::SegmentId> = Vec::new();
+    // Everything the walk did to the field, in order, to replay into a second field.
+    enum Op {
+        Add(Box<crate::track::Segment>),
+        Truncate(crate::track::SegmentId, f64),
+        Discard(crate::track::SegmentId),
+        Plug(Box<crate::track::Segment>),
+    }
+    let mut ops: Vec<Op> = Vec::new();
     let mut s = PlanParams::default().start_s + 1.0;
     let mut plugged = Vec::new();
     while s < 900.0 {
@@ -329,9 +337,11 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
                 for id in &res.cut.truncated {
                     let end = track.segment_by_id(*id).unwrap().s_end();
                     field.carve.truncate_segment(*id, end);
+                    ops.push(Op::Truncate(*id, end));
                 }
                 for id in &res.cut.removed {
                     field.carve.discard_segment(*id);
+                    ops.push(Op::Discard(*id));
                 }
             }
         }
@@ -339,35 +349,39 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
             if !known.contains(&seg.id) {
                 known.push(seg.id);
                 field.add_segment(seg);
+                ops.push(Op::Add(Box::new(seg.clone())));
             }
         }
         for seg in track.segments().filter(|sg| sg.stub && sg.ends_dead()) {
             if !field.add_plug(seg).is_empty() {
                 plugged.push(seg.id);
+                ops.push(Op::Plug(Box::new(seg.clone())));
             }
         }
         s += 5.0;
     }
     assert!(!plugged.is_empty(), "seed 4 resolves a switch within 900 m");
-    // The static field over the same carve (every segment the walk ever saw, at its full
-    // original length) is what `from_track` would build if the graph still held them all;
-    // here, compare densities to a field rebuilt by re-adding the same pills in reverse order.
-    let mut reversed = DensityField::empty(seed, params);
-    let ids: Vec<_> = known.iter().rev().copied().collect();
-    // Segments no longer in the track cannot be re-added from the graph, so compare chunks
-    // whose candidates come from live segments only: those are identical in both fields.
-    for id in &ids {
-        if let Some(seg) = track.segment_by_id(*id) {
-            reversed.add_segment(seg);
+    // The same walk replayed into a second field gives the same chunks: the field depends
+    // only on what was planned and in which order (since R10 item 16 the world halls are
+    // placed by the first track planned through a span, so a field rebuilt from the live
+    // graph alone, without the cut branches, could differ where a cut branch owned a hall).
+    let mut replayed = DensityField::empty(seed, params);
+    for op in &ops {
+        match op {
+            Op::Add(seg) => {
+                replayed.add_segment(seg);
+            }
+            Op::Truncate(id, end) => replayed.carve.truncate_segment(*id, *end),
+            Op::Discard(id) => replayed.carve.discard_segment(*id),
+            Op::Plug(seg) => {
+                replayed.add_plug(seg);
+            }
         }
-    }
-    for seg in track.segments().filter(|sg| sg.stub && sg.ends_dead()) {
-        reversed.add_plug(seg);
     }
     let mut compared = 0;
     for c in field.chunks(&leaf_ends(&track)).into_iter().take(60) {
         let cf_a = field.chunk_field(c);
-        let cf_b = reversed.chunk_field(c);
+        let cf_b = replayed.chunk_field(c);
         if cf_a.candidate_key() != cf_b.candidate_key() {
             continue;
         }
@@ -377,8 +391,19 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         compared += 1;
     }
     assert!(compared >= 10, "{compared} chunks compared");
-    // The plug.
-    let stub = track.segment_by_id(plugged[0]).unwrap();
+    // The plug, on a stub ending in plain tunnel (a stub ending in a hall, where forks are
+    // allowed since R10 item 16, ends in the hall's air).
+    let stub = plugged
+        .iter()
+        .filter_map(|id| track.segment_by_id(*id))
+        .find(|sg| {
+            field
+                .carve
+                .space
+                .open_spans(sg.s_end() - 60.0, sg.s_end() + 60.0)
+                .is_empty()
+        })
+        .expect("a stub plugged in a tunnel");
     let f = stub.eval(stub.s_end());
     let (_, up) = level_basis(f.tangent);
     let axis = f.pos + up * params.axis_height;

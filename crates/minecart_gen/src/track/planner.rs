@@ -3028,7 +3028,9 @@ mod tests {
         let seeds: u64 = std::env::var("MINECART_SEEDS")
             .ok()
             .and_then(|s| s.parse().ok())
-            .unwrap_or(40);
+            // 64 since forks are allowed in halls (R10 item 16): 40 seeds no longer placed a side
+            // obstacle in a curve.
+            .unwrap_or(64);
         let params = PlanParams::default();
         let model = SpeedModel::default();
         let mut total_pieces = 0;
@@ -3833,7 +3835,8 @@ mod tests {
         };
         let plain = walk(None);
         let extended = walk(Some((400.0, true)));
-        assert!(plain.len() > 10);
+        // (Fewer segments since R10 item 16: forks in halls cut more branches to stubs.)
+        assert!(plain.len() > 5, "{} segments", plain.len());
         // The extended walk may hold a few more segments at the end (no open frog to cap it
         // where the R10 space layout forbids switches); everything the plain walk holds is
         // the same.

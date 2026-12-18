@@ -23,7 +23,8 @@ use minecart_gen::density::{
     gap_pit_depth, segment_timbered, timber_carry, BedJoints, DensityField, DensityParams,
     GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
-use minecart_gen::space::{SpaceKind, SpaceLayout, Span};
+use minecart_gen::halls::Opens;
+use minecart_gen::space::{SpaceKind, Span};
 use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
 
 use super::meshes::{jitter, FlatMesh};
@@ -98,7 +99,7 @@ pub fn bed_frame(f: &Frame) -> BedFrame {
 /// cavern (the track crosses it on a trestle), else the taper factor in `(0, 1]` toward them
 /// and toward a joint in `joints` (a bedded piece meeting a timbered one): 1 is the full
 /// profile, smaller sinks and narrows it on the way.
-pub fn bed_cut(seg: &Segment, s: f64, space: &SpaceLayout, joints: BedJoints) -> Option<f64> {
+pub fn bed_cut(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Option<f64> {
     let mut t: f64 = 1.0;
     let mut cut = |a: f64, b: f64| -> bool {
         if s > a && s < b {
@@ -113,8 +114,8 @@ pub fn bed_cut(seg: &Segment, s: f64, space: &SpaceLayout, joints: BedJoints) ->
             return None;
         }
     }
-    for sp in space.open_spans(s - LIP_TAPER - 1.0, s + LIP_TAPER + 1.0) {
-        if sp.kind == SpaceKind::Cavern && cut(sp.s0, sp.s1) {
+    for sp in space.caverns(seg, s - LIP_TAPER - 1.0, s + LIP_TAPER + 1.0) {
+        if cut(sp.s0, sp.s1) {
             return None;
         }
     }
@@ -129,19 +130,16 @@ pub fn bed_cut(seg: &Segment, s: f64, space: &SpaceLayout, joints: BedJoints) ->
 
 /// The bed at `s`: [`bed_cut`], and nothing at all on a timbered piece (a grade over 4°, a
 /// bank over 12°, whole pieces: `timber_carry`, user 2026-12-17); `None` where there is no bed.
-pub fn bed_factor(seg: &Segment, s: f64, space: &SpaceLayout, joints: BedJoints) -> Option<f64> {
+pub fn bed_factor(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Option<f64> {
     let t = bed_cut(seg, s, space, joints)?;
     let t = t.min(1.0 - timber_carry(seg));
     (t > 1e-3).then_some(t)
 }
 
-/// The cavern spans the track crosses between `s_lo` and `s_hi` (R10).
-pub fn caverns_between(space: &SpaceLayout, s_lo: f64, s_hi: f64) -> Vec<Span> {
-    space
-        .open_spans(s_lo, s_hi)
-        .into_iter()
-        .filter(|sp| sp.kind == SpaceKind::Cavern)
-        .collect()
+/// The cavern stretches `seg` crosses between `s_lo` and `s_hi` (R10): the world halls it owns
+/// or runs inside (item 16), or the layout's caverns by arc length without a field.
+pub fn caverns_between(seg: &Segment, space: &Opens, s_lo: f64, s_hi: f64) -> Vec<Span> {
+    space.caverns(seg, s_lo, s_hi)
 }
 
 /// The trestle's bents across a cavern span: `n + 1` bents from `sp.s0` to `sp.s1` at this
@@ -161,14 +159,14 @@ pub fn ground_at(
     s: f64,
     x: f64,
     field: Option<&DensityField>,
-    space: &SpaceLayout,
+    space: &Opens,
     floor: f64,
 ) -> f64 {
     let sc = s.clamp(seg.s_start(), seg.s_end());
     let f = seg.eval(sc);
     let (right, up) = level_basis(f.tangent);
     let base = f.pos + f.tangent * (s - sc) + right * x;
-    let sec = space.section_at(sc);
+    let sec = space.section(seg, sc);
     let mut drop = TIMBER_FLOOR_DROP * timber_carry(seg);
     if sec.kind == SpaceKind::Cavern {
         drop = drop.max(sec.t * sec.depth);
@@ -239,7 +237,7 @@ fn profile(
     seg: &Segment,
     s: f64,
     look: &BallastLook,
-    space: &SpaceLayout,
+    space: &Opens,
     joints: BedJoints,
     foot: &FootLine,
     drop_extra: f64,
@@ -322,7 +320,7 @@ pub fn build_ballast(
     samples: &[Sample],
     sibling: Option<&Siblings>,
     look: &BallastLook,
-    space: &SpaceLayout,
+    space: &Opens,
     density: &DensityParams,
     joints: BedJoints,
     offset: &WorldOffset,
@@ -358,7 +356,7 @@ pub fn build_ballast(
             }
         }
     }
-    for sp in caverns_between(space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
+    for sp in caverns_between(seg, space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
         for s in [sp.s0 - LIP_TAPER, sp.s0, sp.s1, sp.s1 + LIP_TAPER] {
             if s > s_lo + 1e-6 && s < s_hi - 1e-6 {
                 ring_s.push(s);
@@ -486,7 +484,7 @@ pub fn build_bed_timber(
     sibling: Option<&Siblings>,
     look: &BallastLook,
     field: Option<&DensityField>,
-    space: &SpaceLayout,
+    space: &Opens,
     floor: f64,
     joints: BedJoints,
     offset: &WorldOffset,
@@ -602,7 +600,7 @@ pub fn build_bed_timber(
     // R10 cavern trestles: a bent every `BENT_SPACING` from the mouth to the far mouth, on
     // the rock floor the field finds under the rails, stringers between the bents and out to
     // where the bed starts to taper at each mouth.
-    for sp in caverns_between(space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
+    for sp in caverns_between(seg, space, s_lo - LIP_TAPER, s_hi + LIP_TAPER) {
         let key = 9000 + sp.index * 2;
         for (a, b) in [(sp.s0 - LIP_TAPER, sp.s0), (sp.s1, sp.s1 + LIP_TAPER)] {
             let (a, b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
@@ -642,6 +640,7 @@ pub fn build_bed_timber(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use minecart_gen::space::SpaceLayout;
     use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{Piece, PlanParams, Planner, Track};
 
@@ -676,22 +675,32 @@ mod tests {
             .expect("a cavern within 3 km");
         let mid = (sp.s0 + sp.s1) * 0.5;
         let seg = track.segment_at(mid).unwrap();
-        assert_eq!(bed_cut(seg, mid, &space, NO_JOINTS), None);
-        assert_eq!(bed_factor(seg, mid, &space, NO_JOINTS), None);
+        assert_eq!(bed_cut(seg, mid, &Opens::plain(&space), NO_JOINTS), None);
+        assert_eq!(bed_factor(seg, mid, &Opens::plain(&space), NO_JOINTS), None);
         assert_eq!(
-            bed_cut(seg, sp.s0 - LIP_TAPER - 1.0, &space, NO_JOINTS),
+            bed_cut(
+                seg,
+                sp.s0 - LIP_TAPER - 1.0,
+                &Opens::plain(&space),
+                NO_JOINTS
+            ),
             Some(1.0)
         );
-        assert!(bed_cut(seg, sp.s0 - LIP_TAPER * 0.5, &space, NO_JOINTS)
-            .is_some_and(|t| (t - 0.5).abs() < 0.01));
+        assert!(bed_cut(
+            seg,
+            sp.s0 - LIP_TAPER * 0.5,
+            &Opens::plain(&space),
+            NO_JOINTS
+        )
+        .is_some_and(|t| (t - 0.5).abs() < 0.01));
         // The analytic ground in the middle of the span is the cavern floor.
         let sec = space.section_at(mid);
-        let g = ground_at(seg, mid, 0.0, None, &space, -0.6);
+        let g = ground_at(seg, mid, 0.0, None, &Opens::plain(&space), -0.6);
         let drop = TIMBER_FLOOR_DROP * timber_carry(seg);
         assert!((g - (-0.6 - sec.depth.max(drop))).abs() < 1e-6);
         // A field finds a floor near it.
         let field = DensityField::new_with_space(&track, seed, Default::default(), space.params);
-        let g2 = ground_at(seg, mid, 0.0, Some(&field), &space, -0.6);
+        let g2 = ground_at(seg, mid, 0.0, Some(&field), &Opens::plain(&space), -0.6);
         assert!((g2 - g).abs() < 5.0, "probed {g2}, analytic {g}");
         // The bed timber over the whole span holds bents and stringers; the bed is empty.
         let offset = WorldOffset(DVec3::ZERO);
@@ -704,7 +713,7 @@ mod tests {
             None,
             &BallastLook::default(),
             Some(&field),
-            &space,
+            &Opens::plain(&space),
             -0.6,
             NO_JOINTS,
             &offset,
@@ -723,7 +732,7 @@ mod tests {
             &seg.samples[i0..=i1],
             None,
             &BallastLook::default(),
-            &space,
+            &Opens::plain(&space),
             &DensityParams::default(),
             NO_JOINTS,
             &offset,
@@ -770,17 +779,29 @@ mod tests {
         assert!(segment_timbered(seg));
         assert_eq!(timber_carry(seg), 1.0);
         let mid = (seg.s_start() + seg.s_end()) * 0.5;
-        assert_eq!(bed_factor(seg, mid, &space, NO_JOINTS), None);
-        assert_eq!(bed_cut(seg, mid, &space, NO_JOINTS), Some(1.0));
+        assert_eq!(bed_factor(seg, mid, &Opens::plain(&space), NO_JOINTS), None);
+        assert_eq!(
+            bed_cut(seg, mid, &Opens::plain(&space), NO_JOINTS),
+            Some(1.0)
+        );
         // The ease-in, where the bank is still gentle: no bed either (per piece).
         assert_eq!(
-            bed_factor(seg, seg.s_start() + 1.0, &space, NO_JOINTS),
+            bed_factor(seg, seg.s_start() + 1.0, &Opens::plain(&space), NO_JOINTS),
             None
         );
         // Stringers and cribs over ten metres around the middle; no bed.
         let (lo, hi) = (mid - 5.0, mid + 5.0);
         let m = build_bed_timber(
-            seg, lo, hi, None, &look, None, &space, -0.6, NO_JOINTS, &offset,
+            seg,
+            lo,
+            hi,
+            None,
+            &look,
+            None,
+            &Opens::plain(&space),
+            -0.6,
+            NO_JOINTS,
+            &offset,
         );
         let tris = m.count_vertices() / 3;
         // Four crib positions × two rails, each a shim and at least one course (two pieces),
@@ -796,7 +817,7 @@ mod tests {
             &seg.samples[i0..=i1],
             None,
             &look,
-            &space,
+            &Opens::plain(&space),
             &DensityParams::default(),
             NO_JOINTS,
             &offset,
@@ -846,7 +867,8 @@ mod tests {
             .iter()
             .find(|h| h.kind == HazardKind::FullGap)
             .unwrap();
-        let sp = &no_space();
+        let layout = no_space();
+        let sp = &Opens::plain(&layout);
         assert_eq!(bed_cut(seg, h.s0 - 1.0, sp, NO_JOINTS), None);
         assert_eq!(bed_cut(seg, h.s1 + 1.0, sp, NO_JOINTS), None);
         assert_eq!(
@@ -907,9 +929,9 @@ mod tests {
             .expect("a bedded piece");
         let joints = BedJoints::of(&track, seg);
         let s = (seg.s_start() + seg.s_end()) * 0.5;
-        assert_eq!(bed_cut(seg, s, &space, joints), Some(1.0));
+        assert_eq!(bed_cut(seg, s, &Opens::plain(&space), joints), Some(1.0));
         let foot = FootLine::flat(&look);
-        let p = profile(seg, s, &look, &space, joints, &foot, 0.0).unwrap();
+        let p = profile(seg, s, &look, &Opens::plain(&space), joints, &foot, 0.0).unwrap();
         let f = seg.eval(s);
         let (lr, lu) = level_basis(f.tangent);
         let x = |q: &DVec3| (*q - f.pos).dot(lr);
@@ -926,7 +948,7 @@ mod tests {
             apron_width: 1.0,
             ..look
         };
-        let p = profile(seg, s, &aproned, &space, joints, &foot, 0.0).unwrap();
+        let p = profile(seg, s, &aproned, &Opens::plain(&space), joints, &foot, 0.0).unwrap();
         assert!((x(&p[0]) + 2.75).abs() < 1e-9);
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }
@@ -959,12 +981,23 @@ mod tests {
         let s_end = bedded.s_end();
         if bedded.hazards.is_empty() && bedded.len() > 2.0 * LIP_TAPER {
             assert_eq!(
-                bed_cut(bedded, s_end - LIP_TAPER - 0.5, &space, joints),
+                bed_cut(
+                    bedded,
+                    s_end - LIP_TAPER - 0.5,
+                    &Opens::plain(&space),
+                    joints
+                ),
                 Some(1.0)
             );
-            let t = bed_cut(bedded, s_end - LIP_TAPER * 0.5, &space, joints).unwrap();
+            let t = bed_cut(
+                bedded,
+                s_end - LIP_TAPER * 0.5,
+                &Opens::plain(&space),
+                joints,
+            )
+            .unwrap();
             assert!((t - 0.5).abs() < 0.01, "taper {t}");
-            assert!(bed_cut(bedded, s_end - 0.01, &space, joints).unwrap() < 0.02);
+            assert!(bed_cut(bedded, s_end - 0.01, &Opens::plain(&space), joints).unwrap() < 0.02);
             // Stringers over the taper on the bedded side.
             let m = build_bed_timber(
                 bedded,
@@ -973,7 +1006,7 @@ mod tests {
                 None,
                 &look,
                 None,
-                &space,
+                &Opens::plain(&space),
                 -0.6,
                 joints,
                 &offset,
@@ -988,7 +1021,7 @@ mod tests {
             None,
             &look,
             None,
-            &space,
+            &Opens::plain(&space),
             -0.6,
             cj,
             &offset,
@@ -1002,7 +1035,7 @@ mod tests {
             None,
             &look,
             None,
-            &space,
+            &Opens::plain(&space),
             -0.6,
             NO_JOINTS,
             &offset,

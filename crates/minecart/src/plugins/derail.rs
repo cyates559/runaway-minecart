@@ -274,8 +274,9 @@ fn spawn_ragdoll_on_derail(
         .filter(|_| terrain_settings.enabled);
     let space = *track.planner.space();
     let floor = terrain_settings.density.floor;
+    let opens = minecart_gen::halls::Opens::new(&space, field.map(|f| &f.carve.halls));
     let ground =
-        |seg: &Segment, s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, &space, floor);
+        |seg: &Segment, s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, &opens, floor);
     let colliders = spawn_environment(
         &mut commands,
         &track.track,

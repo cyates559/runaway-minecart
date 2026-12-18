@@ -26,7 +26,7 @@ use super::terrain::{TerrainState, TubeMesh};
 use super::world::{Rebase, WorldOffset};
 use crate::RunSeed;
 use minecart_gen::density::{BedJoints, DensityField};
-use minecart_gen::space::SpaceLayout;
+use minecart_gen::halls::Opens;
 use minecart_gen::track::{HazardKind, Side};
 
 pub struct TrackPlugin;
@@ -181,6 +181,32 @@ pub struct TrackState {
     pending: VecDeque<Chunk>,
     /// Switches resolved this run (indexes `--choose`).
     pub switches_taken: usize,
+    /// R10 item 16: the hall map version the dressing was last checked against, and each
+    /// spawned segment's cavern stretches (hashed) when it was built: a hall placed later over
+    /// built track rebuilds its dressing (bed, trestle, lamps).
+    hall_version: u64,
+    hall_sig: HashMap<SegmentId, u64>,
+}
+
+/// A segment's cavern stretches, hashed (see `TrackState::hall_sig`).
+fn hall_signature(seg: &Segment, space: &Opens) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for sp in space.caverns(seg, seg.s_start(), seg.s_end()) {
+        for v in [sp.s0.to_bits(), sp.s1.to_bits(), sp.index] {
+            h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    h
+}
+
+/// Whether `seg`'s rails come within the box `lo..hi` (grown by the tunnel's reach).
+fn segment_meets_box(seg: &Segment, lo: DVec3, hi: DVec3) -> bool {
+    let m = DVec3::splat(6.0);
+    let (lo, hi) = (lo - m, hi + m);
+    seg.samples
+        .iter()
+        .step_by(4)
+        .any(|smp| smp.frame.pos.cmpge(lo).all() && smp.frame.pos.cmple(hi).all())
 }
 
 /// The last switch choice, for the HUD: "LOCKED <<< LEFT branch, by lean" (SPEC R5).
@@ -241,6 +267,8 @@ impl TrackState {
             spawned: HashMap::new(),
             pending: VecDeque::new(),
             switches_taken: 0,
+            hall_version: 0,
+            hall_sig: HashMap::new(),
         }
     }
 
@@ -250,6 +278,8 @@ impl TrackState {
             commands.entity(e).despawn();
         }
         self.pending.clear();
+        self.hall_version = 0;
+        self.hall_sig.clear();
         self.track = Track::new();
         self.planner = Planner::new(seed, params);
         self.switches_taken = 0;
@@ -344,6 +374,7 @@ fn maintain_track(
         spawned,
         pending,
         switches_taken,
+        ..
     } = &mut *state;
     if cart.derailed_at.is_none() {
         if let Some(sw) = track.next_switch().copied() {
@@ -492,9 +523,45 @@ fn build_pending_chunks(
         planner,
         spawned,
         pending,
+        hall_version,
+        hall_sig,
         ..
     } = &mut *state;
     let space = *planner.space();
+    // R10 item 16: the dressing follows the world halls of the field the rock is meshed from.
+    let halls = terrain
+        .field
+        .as_deref()
+        .filter(|_| terrain_settings.enabled)
+        .map(|f| &f.carve.halls);
+    let space = Opens::new(&space, halls);
+    if let Some(halls) = halls.filter(|h| h.version != *hall_version) {
+        // A hall placed or grown since: rebuild the built segments whose stretches changed.
+        let boxes = halls.changed_since(*hall_version);
+        let ids: Vec<SegmentId> = spawned.keys().copied().collect();
+        for id in ids {
+            let Some(seg) = track.segment_by_id(id) else {
+                continue;
+            };
+            if boxes
+                .as_ref()
+                .is_some_and(|bx| !bx.iter().any(|(lo, hi)| segment_meets_box(seg, *lo, *hi)))
+            {
+                continue;
+            }
+            let sig = hall_signature(seg, &space);
+            if hall_sig.get(&id).is_some_and(|old| *old != sig) {
+                if let Some(e) = spawned.remove(&id) {
+                    commands.entity(e).despawn();
+                }
+                pending.retain(|c| c.seg != id);
+                pending.extend(chunks_of(seg));
+                hall_sig.insert(id, sig);
+            }
+        }
+        *hall_version = halls.version;
+        hall_sig.retain(|id, _| spawned.contains_key(id));
+    }
     build_stats.segments_spawned = spawned.len();
     build_stats.pending = pending.len();
     let budget = if spawned.is_empty() {
@@ -513,6 +580,8 @@ fn build_pending_chunks(
                 track
                     .segment_by_id(c.seg)
                     .is_some_and(|seg| seg.samples[c.first].s <= s_limit)
+                    // Not before the field has placed the segment among the halls.
+                    && halls.is_none_or(|h| h.has_seen(c.seg))
             })
             .min_by(|a, b| {
                 let sa = track
@@ -574,6 +643,9 @@ fn build_pending_chunks(
             );
         }
         spawned.insert(chunk.seg, root);
+        hall_sig
+            .entry(chunk.seg)
+            .or_insert_with(|| hall_signature(seg, &space));
     }
     costs.track_chunks += chunks_built;
 }
@@ -736,7 +808,7 @@ fn spawn_chunk(
     mats: &TrackMaterials,
     terrain: &TerrainState,
     terrain_settings: &super::terrain::TerrainSettings,
-    space: &SpaceLayout,
+    space: &Opens,
     joints: BedJoints,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
@@ -907,7 +979,7 @@ fn build_lamps(
     s1: f64,
     sibling: Option<&Siblings>,
     field: Option<&DensityField>,
-    space: &SpaceLayout,
+    space: &Opens,
     offset: &WorldOffset,
 ) -> (Mesh, Mesh, Vec<Vec3>) {
     use super::ballast::{bent_pitch, caverns_between};
@@ -938,7 +1010,7 @@ fn build_lamps(
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
         // Where this lamp hangs: a set's post or a wall; none in a sky cut, and a hall's lamps
         // stand on its bents (below).
-        let open = space.open_at(nominal).map(|sp| sp.kind);
+        let open = space.open_kind(seg, nominal);
         let framed = frame_s_near(nominal, space);
         let s = framed.unwrap_or(nominal);
         if s < s0 || s >= s1 || !seg.contains(s) || open.is_some() {
@@ -971,7 +1043,7 @@ fn build_lamps(
     // Halls: a lamp post on the cap end of every `LAMP_BENT_EVERY`-th bent, over the bent's
     // outer post, alternating sides, the housing built in the track's banked frame with it
     // (R10 fix, user's note 6: the housing floated off the post on a banked sweeper).
-    for sp in caverns_between(space, s0, s1) {
+    for sp in caverns_between(seg, space, s0, s1) {
         let (pitch, n) = bent_pitch(&sp);
         for kb in (0..=n).step_by(LAMP_BENT_EVERY) {
             let s = sp.s0 + kb as f64 * pitch;
@@ -1766,7 +1838,7 @@ fn build_dressing(
     s_lo: f64,
     s_hi: f64,
     field: Option<&DensityField>,
-    space: &SpaceLayout,
+    space: &Opens,
     floor: f64,
     offset: &WorldOffset,
 ) -> Mesh {
@@ -1826,6 +1898,7 @@ pub fn empty_mesh(seg: &Segment, offset: &WorldOffset) -> Mesh {
 mod tests {
     use super::*;
     use bevy::render::mesh::VertexAttributeValues;
+    use minecart_gen::space::SpaceLayout;
     use minecart_gen::space::SpaceParams;
     use minecart_gen::track::NodeKind;
 
@@ -1971,11 +2044,11 @@ mod tests {
                     ("ties", build_ties(seg, s_lo, s_hi, None, &offset)),
                     (
                         "lamps",
-                        build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).0,
+                        build_lamps(seg, s_lo, s_hi, None, None, &Opens::plain(&space), &offset).0,
                     ),
                     (
                         "lamp posts",
-                        build_lamps(seg, s_lo, s_hi, None, None, &space, &offset).1,
+                        build_lamps(seg, s_lo, s_hi, None, None, &Opens::plain(&space), &offset).1,
                     ),
                     (
                         "ballast",
@@ -1984,7 +2057,7 @@ mod tests {
                             samples,
                             None,
                             &crate::plugins::terrain::BallastLook::default(),
-                            &space,
+                            &Opens::plain(&space),
                             &minecart_gen::density::DensityParams::default(),
                             BedJoints::of(&track, seg),
                             &offset,
@@ -1999,7 +2072,7 @@ mod tests {
                             None,
                             &crate::plugins::terrain::BallastLook::default(),
                             None,
-                            &space,
+                            &Opens::plain(&space),
                             -0.6,
                             BedJoints::of(&track, seg),
                             &offset,
@@ -2008,7 +2081,14 @@ mod tests {
                     (
                         "frames",
                         super::super::frames::build_frames(
-                            seg, s_lo, s_hi, None, None, &space, -0.6, &offset,
+                            seg,
+                            s_lo,
+                            s_hi,
+                            None,
+                            None,
+                            &Opens::plain(&space),
+                            -0.6,
+                            &offset,
                         ),
                     ),
                 ];
@@ -2059,7 +2139,7 @@ mod tests {
                     samples,
                     None,
                     &look,
-                    &space,
+                    &Opens::plain(&space),
                     &minecart_gen::density::DensityParams::default(),
                     BedJoints::of(&track, seg),
                     &offset,
@@ -2088,7 +2168,7 @@ mod tests {
                     let full = super::super::ballast::bed_factor(
                         seg,
                         near.s,
-                        &space,
+                        &Opens::plain(&space),
                         BedJoints::of(&track, seg),
                     ) == Some(1.0);
                     if x < look.top_half_width - 0.1 && full {
@@ -2264,7 +2344,7 @@ mod tests {
             other.s_end(),
             Some(&sib_of_other),
             None,
-            &no_space(),
+            &Opens::plain(&no_space()),
             &offset,
         )
         .2

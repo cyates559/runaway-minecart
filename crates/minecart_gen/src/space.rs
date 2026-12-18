@@ -308,11 +308,14 @@ impl SpaceLayout {
         self.open_spans(s, s).into_iter().find(|sp| sp.contains(s))
     }
 
-    /// May a switch node sit at `s`? Not from `switch_lead` before an open span to its end,
-    /// so the node, its stubs and a Trap's dead end all stay in the tunnel.
+    /// May a switch node sit at `s`? Not from `switch_lead` before a sky cut to its end, so the
+    /// node, its stubs and a Trap's dead end stay out of the canyon. Halls allow forks (R10
+    /// item 16, user 2026-12-17: "forks are allowed inside halls"): each branch rides its own
+    /// bents through the world hall (`crate::halls`).
     pub fn allows_switch(&self, s: f64) -> bool {
         self.open_spans(s - 1.0, s + self.params.switch_lead + 1.0)
             .iter()
+            .filter(|sp| sp.kind == SpaceKind::Sky)
             .all(|sp| s < sp.s0 - self.params.switch_lead || s > sp.s1)
     }
 
@@ -483,8 +486,28 @@ mod tests {
     #[test]
     fn switch_and_obstacle_gates_follow_the_spans() {
         let layout = SpaceLayout::new(7, SpaceParams::default());
-        let sp = layout.open_spans(0.0, 5000.0)[0];
-        assert!(layout.allows_switch(sp.s0 - 141.0));
+        // A hall allows forks (R10 item 16); a sky cut does not.
+        let hall = layout
+            .open_spans(0.0, 5000.0)
+            .into_iter()
+            .find(|sp| sp.kind == SpaceKind::Cavern)
+            .unwrap();
+        assert!(
+            layout.allows_switch(hall.s0 + 1.0)
+                || layout.open_at(hall.s0 + 1.0).map(|s| s.kind) == Some(SpaceKind::Sky)
+        );
+        let sp = layout
+            .open_spans(0.0, 5000.0)
+            .into_iter()
+            .find(|sp| sp.kind == SpaceKind::Sky)
+            .unwrap();
+        assert!(
+            layout.allows_switch(sp.s0 - 141.0)
+                || layout
+                    .open_spans(sp.s0 - 300.0, sp.s0 - 141.0)
+                    .iter()
+                    .any(|o| o.kind == SpaceKind::Sky)
+        );
         assert!(!layout.allows_switch(sp.s0 - 139.0));
         assert!(!layout.allows_switch(sp.s0 + 1.0));
         assert!(!layout.allows_switch(sp.s1 - 1.0));

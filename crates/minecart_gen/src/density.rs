@@ -13,7 +13,7 @@ use glam::{DQuat, DVec3};
 use crate::mesh::{BlockClass, ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
-use crate::space::{SpaceKind, SpaceLayout, SpaceParams};
+use crate::space::{Section, SpaceKind, SpaceLayout, SpaceParams};
 use crate::track::{BlockKind, BranchKind, Frame, HazardKind, Segment, SegmentId, Track};
 
 /// Depth of the pit under a full gap, metres below the tunnel floor, and the ramp at each end
@@ -585,6 +585,10 @@ pub struct TrackCarve {
     params: DensityParams,
     /// Where the mine opens up (R10): the pills follow its section.
     pub space: SpaceLayout,
+    /// The world halls (R10 item 16), observed segment by segment in plan order as they are
+    /// added: a hall is carved by its owner's pills only; another track's pills inside it are
+    /// not made (they would carve nothing the hall has not) and ask for no chunks.
+    pub halls: crate::halls::HallMap,
 }
 
 impl TrackCarve {
@@ -602,6 +606,11 @@ impl TrackCarve {
             seed,
             params: *params,
             space: SpaceLayout::new(seed, space),
+            halls: crate::halls::HallMap::new(
+                params.tunnel_radius,
+                params.axis_height,
+                params.cavern_noise + 0.5,
+            ),
         }
     }
 
@@ -618,6 +627,8 @@ impl TrackCarve {
         if self.by_seg.contains_key(&seg.id) {
             return;
         }
+        self.halls.observe_segment(seg, &self.space);
+        let halls = &self.halls;
         let params = &self.params;
         let seed = self.seed;
         let first = self.samples.len() as u32;
@@ -668,7 +679,20 @@ impl TrackCarve {
         let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64| {
             let (right, up) = level_basis(tangent);
             let lift = lift_at(s);
-            let sec = space.section_at(s);
+            // R10 item 16: only a hall's owner carves it; another track inside it makes no
+            // pill; one near it (under its floor, over its crown, in its walls) is a tunnel.
+            let mut sec = space.section_at(s);
+            let place = if halls.halls.is_empty() {
+                crate::halls::HallPlace::Clear
+            } else {
+                halls.place(seg.id, s, pos, lift)
+            };
+            match place {
+                crate::halls::HallPlace::Owner { .. } => {}
+                crate::halls::HallPlace::Inside { .. } => return,
+                _ if sec.kind == SpaceKind::Cavern => sec = Section::TUNNEL,
+                _ => {}
+            }
             let t = sec.t;
             // R10 fix (user, 2026-12-17): a timbered stretch is carved bigger, so the sets'
             // caps clear the chase camera; the swell eases in and out over `timber_ramp`.
@@ -778,7 +802,15 @@ impl TrackCarve {
         let mut i = 0;
         while i < n {
             let smp = &seg.samples[i];
-            let open = space.section_at(smp.s).t >= 0.5;
+            let sec = space.section_at(smp.s);
+            // The owner of a hall keeps the layout's blend (the pill layout of R10); another
+            // track makes no pills inside a hall, so only the owner's matter here.
+            let open = sec.t >= 0.5
+                && (sec.kind != SpaceKind::Cavern
+                    || matches!(
+                        halls.place(seg.id, smp.s, smp.frame.pos, 0.0),
+                        crate::halls::HallPlace::Owner { .. }
+                    ));
             let step_here = if open { CARVE_STEP_OPEN } else { CARVE_STEP };
             push(
                 smp.frame.pos,
@@ -923,6 +955,11 @@ impl TrackCarve {
             return None;
         }
         let f = &seg.samples[seg.samples.len() - 1].frame;
+        // A stub ending in a hall (forks are allowed there, R10 item 16) ends on its trestle in
+        // the hall's air: no tunnel to close.
+        if self.halls.place(seg.id, seg.s_end(), f.pos, 0.0).t() >= 0.5 {
+            return None;
+        }
         let (right, up) = level_basis(f.tangent);
         let pr = &self.params;
         let swell = (self.space.params.timber_radius - pr.tunnel_radius).max(0.0)
@@ -1003,6 +1040,11 @@ pub struct Local {
     /// points near the floor (within `GRAVEL_BELOW` under and `GRAVEL_ABOVE` over the rails),
     /// metres; infinite where none. Drives the gravel shading.
     pub bed_near: f64,
+    /// The point lies in the clearance envelope of a live pill other than the nearest one (R10
+    /// item 16: where a track leaves a hall, or runs through another track's world hall, the
+    /// hall's pills are nearer than the rails' own and their frame is not the rails'). A
+    /// stub's plug still wins.
+    pub in_envelope: bool,
 }
 
 /// The density field of one run: the carve list plus the seed and knobs. Cloned cheaply
@@ -1192,6 +1234,11 @@ impl DensityField {
         let mut local: Option<Local> = None;
         let mut zone = false;
         let mut near = f64::INFINITY;
+        // Whether some live pill's envelope holds the point (the nearest pill's own is tested
+        // with its frame below).
+        let mut env_any: Option<u32> = None;
+        let mut env_two = false;
+        let mut best_pill = None;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
@@ -1201,6 +1248,18 @@ impl DensityField {
             }
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             zone |= n.bed && in_bed_zone(x, y, z_pen);
+            // The same 0.1 m allowance as the nearest pill's envelope test.
+            let in_env = ((x + n.x_off).abs() - ENVELOPE_HALF_WIDTH)
+                .max((-ENVELOPE_BELOW - y).max(y - ENVELOPE_ABOVE))
+                .max(z_pen)
+                < 0.1;
+            if in_env && n.live {
+                if env_any.is_some() {
+                    env_two = true;
+                } else {
+                    env_any = Some(i);
+                }
+            }
             // A hall pill: `x` is measured from the hall's wandering centre; the zone follows
             // the rails.
             zone |= n.big > 0.0 && in_hall_zone(n.big, n.open_top, x + n.x_off, y, z_pen);
@@ -1209,6 +1268,7 @@ impl DensityField {
             }
             if sd < best {
                 best = sd;
+                best_pill = Some(i);
                 local = Some(Local {
                     x,
                     y,
@@ -1220,12 +1280,14 @@ impl DensityField {
                     bed: n.bed,
                     bed_zone: false,
                     bed_near: f64::INFINITY,
+                    in_envelope: false,
                 });
             }
         }
         if let Some(l) = local.as_mut() {
             l.bed_zone = zone;
             l.bed_near = near;
+            l.in_envelope = env_two || (env_any.is_some() && env_any != best_pill);
         }
         (best, local)
     }
@@ -1249,6 +1311,13 @@ impl DensityField {
             .max(l.z_pen);
         if env < 0.1 {
             return sd.min(-0.05);
+        }
+        if l.in_envelope {
+            return self
+                .carve
+                .plugs
+                .iter()
+                .fold(sd.min(-0.05), |out, plug| out.max(plug.sd(p)));
         }
         // The ballast's clear zone (no dirt beside or under the gravel, user 2026-12-17) and the
         // hall's (no rock rising into or beside the track, item 17); a stub's plug still closes
@@ -1759,16 +1828,48 @@ mod tests {
         use crate::track::SECTION_HEIGHT;
         type Best = (u64, Track, crate::track::SegmentId, Vec<(f64, f64)>);
         let mut best: Option<Best> = None;
-        for seed in 1..=12u64 {
+        for seed in 1..=24u64 {
             let track = seed_track(seed, 2200.0);
             for seg in track.segments() {
                 let Some(top) = seg.info.flight_top else {
                     continue;
                 };
+                // A flight in plain tunnel: in a hall or a canyon there is air over it anyway.
+                if !SpaceLayout::new(seed, SpaceParams::default())
+                    .open_spans(seg.s_start() - 20.0, seg.s_end() + 20.0)
+                    .is_empty()
+                {
+                    continue;
+                }
+                // Alone: no other track's tunnel within 20 m (a sibling's would clear the
+                // tub top without the lift).
+                let lone = track
+                    .segments()
+                    .filter(|o| {
+                        o.id != seg.id && o.s_end() > seg.s_start() && o.s_start() < seg.s_end()
+                    })
+                    .all(|o| {
+                        o.samples.iter().step_by(4).all(|a| {
+                            seg.samples
+                                .iter()
+                                .step_by(4)
+                                .all(|b| a.frame.pos.distance(b.frame.pos) > 20.0)
+                        })
+                    });
+                if !lone {
+                    continue;
+                }
                 let i = seg.samples.partition_point(|smp| smp.s < top.s_lift - 1e-6);
-                let (_, path) =
+                // A flight that runs on into the next piece is checked over both; this test
+                // replays one piece's samples.
+                if i >= seg.samples.len() {
+                    continue;
+                }
+                let Some((_, path)) =
                     crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)
-                        .expect("the planner checked this flight");
+                else {
+                    continue;
+                };
                 let h = path.iter().map(|p| p.1).fold(0.0, f64::max);
                 if best
                     .as_ref()
@@ -1778,11 +1879,12 @@ mod tests {
                 }
             }
         }
-        let (seed, mut track, id, path) = best.expect("an airtime piece in twelve seeds");
+        let (seed, mut track, id, path) = best.expect("an airtime piece in 24 seeds");
         let h_max = path.iter().map(|p| p.1).fold(0.0, f64::max);
         assert!(h_max > 1.0, "tallest predicted flight {h_max:.2} m");
+        // On the airtime piece itself (a sibling branch may run at the same arc length).
         let tub_top = |track: &Track, s: f64, h: f64| {
-            let f = track.eval(s).unwrap();
+            let f = track.segment_by_id(id).unwrap().eval(s);
             f.pos + f.up * (h + SECTION_HEIGHT + 0.3)
         };
         let params = DensityParams::default();
@@ -1796,14 +1898,21 @@ mod tests {
         }
         track.segment_by_id_mut(id).unwrap().info.flight_top = None;
         let flat = DensityField::new(&track, seed, params);
-        let worst = path
-            .iter()
-            .map(|&(s, h)| flat.density_smooth(tub_top(&track, s, h)))
-            .fold(f64::NEG_INFINITY, f64::max);
+        // Without the lift the tunnel is lower over the peak: the tub top has at least 0.3 m
+        // less air there, and meets rock if the flight rises over the plain crown.
+        let &(s_peak, h_peak) = path.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        let with = field.density_smooth(tub_top(&track, s_peak, h_peak));
+        let without = flat.density_smooth(tub_top(&track, s_peak, h_peak));
         assert!(
-            worst > 0.0,
-            "without the lift the tub top should meet rock: {worst:.2}"
+            without > with + 0.3,
+            "seed {seed}: the lift should open the tunnel over the peak: {with:.2} vs {without:.2}"
         );
+        if h_peak + SECTION_HEIGHT + 0.3 > params.axis_height + params.tunnel_radius + 0.5 {
+            assert!(
+                without > 0.0,
+                "without the lift the tub top should meet rock: {without:.2}"
+            );
+        }
     }
 
     #[test]

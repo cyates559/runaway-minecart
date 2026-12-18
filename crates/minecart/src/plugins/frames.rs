@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 use minecart_gen::density::{gap_pit_depth, DensityField};
-use minecart_gen::space::SpaceLayout;
+use minecart_gen::halls::Opens;
 use minecart_gen::track::{Frame, NodeKind, Segment};
 
 use super::ballast::ground_at;
@@ -42,7 +42,7 @@ const BRACE_BURY: f64 = 0.1;
 pub const FRAME_SIBLING_SEP: f64 = 5.0;
 
 /// The arc length of the set nearest `s`, if the tunnel is timbered there.
-pub fn frame_s_near(s: f64, space: &SpaceLayout) -> Option<f64> {
+pub fn frame_s_near(s: f64, space: &Opens) -> Option<f64> {
     let snapped = (s / FRAME_SPACING).round() * FRAME_SPACING;
     space.timbered_at(snapped).map(|_| snapped)
 }
@@ -50,7 +50,7 @@ pub fn frame_s_near(s: f64, space: &SpaceLayout) -> Option<f64> {
 /// Whether a set stands at `s` on this segment: a timbered stretch, not over a pit, and no
 /// sibling branch within [`FRAME_SIBLING_SEP`] (the sets of both branches stay away from the
 /// frog until the tunnels have parted).
-pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &SpaceLayout) -> bool {
+pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens) -> bool {
     if !seg.contains(s) || space.timbered_at(s).is_none() || gap_pit_depth(seg, s) > 0.0 {
         return false;
     }
@@ -60,12 +60,7 @@ pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Space
 /// The frame of the next set after the one at `s`, if a set stands there: on this segment by
 /// `frame_at`; past its end, where the track simply continues (no switch, no dead end) and is
 /// still timbered, the end frame carried on along the tangent.
-fn next_frame(
-    seg: &Segment,
-    s: f64,
-    sibling: Option<&Siblings>,
-    space: &SpaceLayout,
-) -> Option<Frame> {
+fn next_frame(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens) -> Option<Frame> {
     let next = s + FRAME_SPACING;
     if seg.contains(next) {
         return frame_at(seg, next, sibling, space).then(|| seg.eval(next));
@@ -91,7 +86,7 @@ pub fn build_frames(
     s_hi: f64,
     sibling: Option<&Siblings>,
     field: Option<&DensityField>,
-    space: &SpaceLayout,
+    space: &Opens,
     floor: f64,
     offset: &WorldOffset,
 ) -> Mesh {
@@ -185,6 +180,7 @@ pub fn build_frames(
 mod tests {
     use super::*;
     use glam::DVec3;
+    use minecart_gen::space::SpaceLayout;
     use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{PlanParams, Planner, Track};
 
@@ -217,10 +213,10 @@ mod tests {
             "{timbered} m timbered of 2700"
         );
         let s = inside.expect("a timbered stretch");
-        let near = frame_s_near(s + 1.3, &space).unwrap();
+        let near = frame_s_near(s + 1.3, &Opens::plain(&space)).unwrap();
         assert!((near / FRAME_SPACING).fract().abs() < 1e-9);
         let seg = track.segment_at(near).unwrap();
-        assert!(frame_at(seg, near, None, &space));
+        assert!(frame_at(seg, near, None, &Opens::plain(&space)));
         let offset = WorldOffset(DVec3::ZERO);
         let m = build_frames(
             seg,
@@ -228,7 +224,7 @@ mod tests {
             near + 0.5,
             None,
             None,
-            &space,
+            &Opens::plain(&space),
             -0.6,
             &offset,
         );
@@ -243,14 +239,14 @@ mod tests {
                 ..SpaceParams::default()
             },
         );
-        assert!(frame_s_near(near, &none).is_none());
+        assert!(frame_s_near(near, &Opens::plain(&none)).is_none());
         let m = build_frames(
             seg,
             near - 0.5,
             near + 0.5,
             None,
             None,
-            &none,
+            &Opens::plain(&none),
             -0.6,
             &offset,
         );
@@ -286,7 +282,7 @@ mod tests {
             let mut s = (seg.s_start() / FRAME_SPACING).ceil() * FRAME_SPACING;
             while s < seg.s_end() {
                 let sep = siblings.min_separation(seg, s);
-                let at = frame_at(seg, s, Some(&siblings), &space);
+                let at = frame_at(seg, s, Some(&siblings), &Opens::plain(&space));
                 if sep < FRAME_SIBLING_SEP {
                     assert!(!at, "a set at {s:.0} with a sibling {sep:.1} m away");
                     checked += 1;

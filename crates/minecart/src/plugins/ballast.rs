@@ -45,9 +45,6 @@ pub const CRIB_SPACING: f64 = 2.4;
 /// Trestle bents under a cavern crossing, every this many metres (SPEC §6: "bents every
 /// 4 m").
 pub const BENT_SPACING: f64 = 4.0;
-/// The ground beside the bed is probed every this many metres of arc length (world-fixed
-/// multiples, so a chunk border changes nothing) and interpolated between.
-pub const FOOT_PROBE_SPACING: f64 = 1.0;
 /// The apron's rim drops this far straight down into the dirt, so the dirt's steps meet a
 /// dirt-coloured face wherever they are lower than the apron.
 pub const APRON_LIP: f64 = 0.45;
@@ -185,12 +182,11 @@ pub fn ground_at(
     probe.unwrap_or(analytic)
 }
 
-/// The ground line beside the bed: where the shoulder's foot and the apron (if any) lie, per
-/// side, interpolated along the track. Today a fixed depth (see [`FootLine::flat`]); the R10
-/// fix pane 2 probed the dirt instead (Part A), which the bed's clear zone replaced.
+/// The ground line beside the bed: where the shoulder's foot and the apron (if any) lie. A
+/// fixed depth (see [`FootLine::flat`]); the R10 fix pane 2 probed the dirt along the track
+/// instead (Part A), which the bed's clear zone replaced.
 pub struct FootLine {
-    s0: f64,
-    y: Vec<[f64; 2]>,
+    y: f64,
 }
 
 impl FootLine {
@@ -200,21 +196,16 @@ impl FootLine {
     /// equal amount").
     pub fn flat(look: &BallastLook) -> FootLine {
         FootLine {
-            s0: f64::NEG_INFINITY,
-            y: vec![[-look.foot_below_rail; 2]],
+            y: -look.foot_below_rail,
         }
     }
 
     /// The apron surface's height below the rail plane at `s` on `side` (0 left, 1 right),
     /// metres along the level up (negative); the foot sits `FOOT_SINK` under it.
-    pub fn at(&self, s: f64, side: usize) -> f64 {
-        if self.y.len() == 1 {
-            return self.y[0][side];
-        }
-        let u = ((s - self.s0) / FOOT_PROBE_SPACING).clamp(0.0, (self.y.len() - 1) as f64);
-        let i = (u.floor() as usize).min(self.y.len() - 2);
-        let t = u - i as f64;
-        self.y[i][side] * (1.0 - t) + self.y[i + 1][side] * t
+    /// The same at every `s` and on both sides today; the arguments say where a probed line
+    /// would be asked.
+    pub fn at(&self, _s: f64, _side: usize) -> f64 {
+        self.y
     }
 
     /// The shoulder's run per metre of drop at `s` on `side`, from the top's edge to the foot.

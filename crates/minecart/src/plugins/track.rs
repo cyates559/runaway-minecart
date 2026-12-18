@@ -2023,6 +2023,78 @@ mod tests {
         }
     }
 
+    /// Consistency check (R10 review): in a hall every lamp stands on a trestle bent, every
+    /// [`LAMP_BENT_EVERY`]-th one of the stretch, on the cap (never out on a wall), whether the
+    /// track owns the hall or runs through another track's; the chunks of a piece agree on
+    /// where the stretch's bents are.
+    #[test]
+    fn hall_lamps_stand_on_the_bents_whoever_owns_the_hall() {
+        use super::super::ballast::bent_pitch;
+        use super::super::timber::CAP_HALF;
+        use minecart_gen::density::DensityParams;
+        let offset = WorldOffset::default();
+        let (mut in_owned, mut in_others) = (0, 0);
+        for seed in [14519638718076575443u64, 1, 4] {
+            let mut track = Track::new();
+            let mut planner = Planner::new(seed, PlanParams::default());
+            planner.plan_to(&mut track, 3_000.0);
+            let space = *planner.space();
+            let field =
+                DensityField::new_with_space(&track, seed, DensityParams::default(), space.params);
+            let halls = &field.carve.halls;
+            let opens = Opens::new(&space, Some(halls));
+            for seg in track.segments() {
+                let stretches = opens.caverns(seg, seg.s_start(), seg.s_end());
+                if stretches.is_empty() || is_trap(seg) {
+                    continue;
+                }
+                let owns = halls.halls.iter().any(|h| h.owners.contains(&seg.id));
+                for chunk in chunks_of(seg) {
+                    let samples = &seg.samples[chunk.first..=chunk.last];
+                    let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
+                    let lights =
+                        build_lamps(seg, s_lo, s_hi, None, Some(&field), &opens, &offset).2;
+                    for light in lights {
+                        let p = light.as_dvec3();
+                        let near = samples
+                            .iter()
+                            .min_by(|a, b| {
+                                a.frame
+                                    .pos
+                                    .distance_squared(p)
+                                    .total_cmp(&b.frame.pos.distance_squared(p))
+                            })
+                            .unwrap();
+                        let s = near.s + (p - near.frame.pos).dot(near.frame.tangent);
+                        let Some(sp) = stretches.iter().find(|sp| sp.contains(s)) else {
+                            continue;
+                        };
+                        let x = (p - near.frame.pos).dot(near.frame.right).abs();
+                        assert!(
+                            x < CAP_HALF,
+                            "seed {seed} s {s:.1}: a lamp {x:.2} m out in a hall"
+                        );
+                        let (pitch, _) = bent_pitch(sp);
+                        let k = (s - sp.s0) / (pitch * LAMP_BENT_EVERY as f64);
+                        assert!(
+                            (k - k.round()).abs() * pitch * (LAMP_BENT_EVERY as f64) < 0.1,
+                            "seed {seed} s {s:.2}: a lamp off the bents of {:.1}-{:.1} (pitch {pitch:.2})",
+                            sp.s0,
+                            sp.s1
+                        );
+                        if owns {
+                            in_owned += 1;
+                        } else {
+                            in_others += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(in_owned > 10, "{in_owned} lamps in owned halls");
+        assert!(in_others > 0, "no lamp on a track through another's hall");
+    }
+
     /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).
     #[test]
     fn chunk_meshes_are_finite_and_bounded() {

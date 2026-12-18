@@ -432,11 +432,17 @@ impl WorldHall {
 /// floor under them): the layout's sky cuts by arc length and, with a hall map, the world
 /// halls the segment owns or runs inside (R10 item 16); without one (the greybox, tests), the
 /// layout's caverns by arc length as before. Derefs to the layout for everything else.
-#[derive(Clone, Copy)]
 pub struct Opens<'a> {
     pub space: &'a SpaceLayout,
     pub halls: Option<&'a HallMap>,
+    /// The runs of the segment last asked about inside other tracks' halls (its id and
+    /// extent, then the runs): the dressing asks ring by ring and chunk by chunk, and every
+    /// window must see the same runs.
+    runs: std::cell::RefCell<Option<RunsOf>>,
 }
+
+/// A segment (id, start, end) and its runs inside other tracks' halls.
+type RunsOf = ((SegmentId, f64, f64), Vec<Span>);
 
 impl std::ops::Deref for Opens<'_> {
     type Target = SpaceLayout;
@@ -448,23 +454,75 @@ impl std::ops::Deref for Opens<'_> {
 /// Sampling step for a segment's runs inside another track's hall, metres.
 const RUN_STEP: f64 = 1.0;
 
+/// The runs of `seg` inside other tracks' halls, over the whole segment: sampled every
+/// [`RUN_STEP`] from its start, a run from its first sample inside to its last.
+fn runs_inside(halls: &HallMap, seg: &Segment) -> Vec<Span> {
+    let mut out = Vec::new();
+    if !halls.halls.iter().any(|h| !h.owners.contains(&seg.id)) {
+        return out;
+    }
+    let (lo, hi) = (seg.s_start(), seg.s_end());
+    let mut run: Option<(f64, f64, u64)> = None;
+    let mut close = |run: &mut Option<(f64, f64, u64)>| {
+        if let Some((a, b, k)) = run.take() {
+            if b > a {
+                out.push(Span {
+                    kind: SpaceKind::Cavern,
+                    s0: a,
+                    s1: b,
+                    index: k,
+                });
+            }
+        }
+    };
+    let mut s = lo;
+    loop {
+        let f = seg.eval(s);
+        match halls.place(seg.id, s, f.pos, 0.0) {
+            HallPlace::Inside { hall, .. } => {
+                let k = halls.halls[hall].span.index;
+                match &mut run {
+                    Some(r) if r.2 == k => r.1 = s,
+                    _ => {
+                        close(&mut run);
+                        run = Some((s, s, k));
+                    }
+                }
+            }
+            _ => close(&mut run),
+        }
+        if s >= hi {
+            break;
+        }
+        s = (s + RUN_STEP).min(hi);
+    }
+    close(&mut run);
+    out
+}
+
 impl<'a> Opens<'a> {
     pub fn new(space: &'a SpaceLayout, halls: Option<&'a HallMap>) -> Self {
-        Self { space, halls }
+        Self {
+            space,
+            halls,
+            runs: Default::default(),
+        }
     }
 
     /// The layout alone (no world halls): caverns by arc length.
     pub fn plain(space: &'a SpaceLayout) -> Self {
-        Self { space, halls: None }
+        Self::new(space, None)
     }
 
-    /// The cavern stretches of `seg` between `s_lo` and `s_hi`: the spans of the halls it owns
-    /// and its runs inside other tracks' halls (each a [`Span`] on its own arc length, with the
-    /// hall's span index).
+    /// The cavern stretches of `seg` that overlap `s_lo..s_hi`, each whole (never clipped to
+    /// the window, so every caller places the trestle's bents and lamps from the same ends):
+    /// the spans of the halls it owns and its runs inside other tracks' halls (each a [`Span`]
+    /// on its own arc length, with the hall's span index).
     pub fn caverns(&self, seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Span> {
-        let spans = self.space.open_spans(s_lo, s_hi);
         let Some(halls) = self.halls else {
-            return spans
+            return self
+                .space
+                .open_spans(s_lo, s_hi)
                 .into_iter()
                 .filter(|sp| sp.kind == SpaceKind::Cavern)
                 .collect();
@@ -476,48 +534,14 @@ impl<'a> Opens<'a> {
             .map(|h| h.span)
             .collect();
         out.dedup_by_key(|sp| sp.index);
-        // Runs inside other tracks' halls.
-        let (lo, hi) = (s_lo.max(seg.s_start()), s_hi.min(seg.s_end()));
-        if hi > lo && halls.halls.iter().any(|h| !h.owners.contains(&seg.id)) {
-            let mut run: Option<(f64, f64, u64)> = None;
-            let mut s = lo;
-            loop {
-                let f = seg.eval(s);
-                let inside = match halls.place(seg.id, s, f.pos, 0.0) {
-                    HallPlace::Inside { hall, .. } => Some(halls.halls[hall].span.index),
-                    _ => None,
-                };
-                match (inside, &mut run) {
-                    (Some(_), Some(r)) => r.1 = s,
-                    (Some(k), None) => run = Some((s, s, k)),
-                    (None, Some(_)) => {
-                        let (a, b, k) = run.take().unwrap();
-                        if b > a {
-                            out.push(Span {
-                                kind: SpaceKind::Cavern,
-                                s0: a,
-                                s1: b,
-                                index: k,
-                            });
-                        }
-                    }
-                    (None, None) => {}
-                }
-                if s >= hi {
-                    break;
-                }
-                s = (s + RUN_STEP).min(hi);
-            }
-            if let Some((a, b, k)) = run {
-                if b > a {
-                    out.push(Span {
-                        kind: SpaceKind::Cavern,
-                        s0: a,
-                        s1: b,
-                        index: k,
-                    });
-                }
-            }
+        // Runs inside other tracks' halls, found once per segment.
+        let key = (seg.id, seg.s_start(), seg.s_end());
+        let mut memo = self.runs.borrow_mut();
+        if memo.as_ref().is_none_or(|(k, _)| *k != key) {
+            *memo = Some((key, runs_inside(halls, seg)));
+        }
+        if let Some((_, runs)) = memo.as_ref() {
+            out.extend(runs.iter().filter(|r| r.s1 >= s_lo && r.s0 <= s_hi));
         }
         out.sort_by(|a, b| a.s0.total_cmp(&b.s0));
         out
@@ -710,6 +734,55 @@ mod tests {
             }
         }
         assert!(checked > 20, "{checked} points inside halls");
+    }
+
+    /// The dressing asks for a segment's cavern stretches chunk by chunk and ring by ring: the
+    /// stretch a track runs inside another track's hall must be the same whatever window asks
+    /// (the trestle's bents and the lamps on them are placed from its ends), and the open kind
+    /// in it is a cavern (no wall lamp hangs in a hall).
+    #[test]
+    fn the_runs_inside_a_hall_do_not_depend_on_the_window_asked() {
+        let mut runs = 0;
+        for seed in [14519638718076575443u64, 1, 4, 7, 42] {
+            let (track, space) = planned(seed, 3_000.0);
+            let m = map(&track, &space);
+            let opens = Opens::new(&space, Some(&m));
+            for seg in track.segments() {
+                let whole = opens.caverns(seg, seg.s_start(), seg.s_end());
+                let owned = |sp: &Span| {
+                    m.halls
+                        .iter()
+                        .any(|h| h.owners.contains(&seg.id) && h.span == *sp)
+                };
+                for run in whole.iter().filter(|sp| !owned(sp)) {
+                    runs += 1;
+                    let mid = (run.s0 + run.s1) * 0.5;
+                    assert_eq!(
+                        opens.open_kind(seg, mid),
+                        Some(SpaceKind::Cavern),
+                        "seed {seed}: s {mid:.1} inside a hall is not open"
+                    );
+                    // Chunk-sized windows and the bed's ring windows over the run.
+                    for (len, step) in [(30.0, 30.0), (5.0, 3.7)] {
+                        let mut a = seg.s_start();
+                        while a < seg.s_end() {
+                            let b = a + len;
+                            if b > run.s0 && a < run.s1 {
+                                let got = opens.caverns(seg, a, b);
+                                assert!(
+                                    got.contains(run),
+                                    "seed {seed}: window {a:.1}-{b:.1} of the run {:.1}-{:.1} gave {got:?}",
+                                    run.s0,
+                                    run.s1
+                                );
+                            }
+                            a += step;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(runs >= 3, "{runs} runs inside halls");
     }
 
     /// Diagnostic: the halls of the note 10 seed and where every segment through a cavern

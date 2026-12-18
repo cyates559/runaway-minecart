@@ -76,6 +76,9 @@ pub struct CliOptions {
     pub cart: Option<String>,
     pub showroom: bool,
     pub showroom_radius: Option<f32>,
+    /// `--showroom-s <m>`: the scripted showroom opens when the cart reaches this arc length
+    /// (not at the start), to look round a spot a note names.
+    pub showroom_s: Option<f64>,
     pub gizmos: bool,
     pub panel: bool,
     pub choose: Vec<char>,
@@ -163,6 +166,9 @@ fn parse_cli() -> CliOptions {
             opts.bot = true;
         } else if let Some(v) = value(&mut i, "--showroom-radius") {
             opts.showroom_radius = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--showroom-s") {
+            opts.showroom_s = v.parse().ok();
+            opts.showroom = true;
         } else if args[i] == "--showroom" {
             opts.showroom = true;
         } else if args[i] == "--gizmos" {

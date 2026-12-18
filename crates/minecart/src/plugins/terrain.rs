@@ -832,6 +832,15 @@ fn poll_chunks(
                 ready.push((s, *c));
             }
             Some(_) => unsettled += 1,
+            // Rock only a discarded or cut branch carved is never needed by arc length, but
+            // its tunnel can open into a hall the cart is in: the user's "hole in the floor"
+            // notes of 2026-12-18 (seed 16451432316375423808 at 979 m: 12 such chunks 59 to
+            // 84 m from the cart, the dead branch's tunnel mouth in the hall's wall showing
+            // the void). Near the cart it is meshed like any other, after the track's own.
+            None if near(c) => {
+                let d = cart_pos.map_or(0.0, |p| field.chunk_centre(*c).distance(p));
+                ready.push((s_cart + settings.budget.frontier_min + d, *c));
+            }
             None if rec.has_live_touch() => held += 1,
             None => {}
         }

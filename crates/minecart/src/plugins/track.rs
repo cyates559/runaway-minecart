@@ -188,6 +188,24 @@ pub struct TrackState {
     hall_sig: HashMap<SegmentId, u64>,
 }
 
+/// A piece's last chunk is held back this close to the cart at most (the fog hides 180 m).
+const END_JOINT_WAIT: f64 = 200.0;
+
+/// Can `chunk` be built with the right bed joints ([`BedJoints::of`])? The joint at a piece's
+/// end depends on the pieces after it (a bed tapers out where the next piece rides on timber),
+/// and the planner only keeps 250 m planned where meshes reach [`MESH_AHEAD`] (260 m): a last
+/// chunk built before its piece had a child kept a blunt bed end for good (R10 review). So a
+/// piece's last chunk waits for a child, a dead end, or the cart within [`END_JOINT_WAIT`].
+fn end_joint_known(track: &Track, chunk: &Chunk, cart_s: f64) -> bool {
+    let Some(seg) = track.segment_by_id(chunk.seg) else {
+        return true;
+    };
+    chunk.last + 1 < seg.samples.len()
+        || seg.end_node.kind == minecart_gen::track::NodeKind::DeadEnd
+        || seg.s_end() <= cart_s + END_JOINT_WAIT
+        || track.segments().any(|c| c.parent == Some(seg.id))
+}
+
 /// A segment's cavern stretches, hashed (see `TrackState::hall_sig`).
 fn hall_signature(seg: &Segment, space: &Opens) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
@@ -582,6 +600,7 @@ fn build_pending_chunks(
                     .is_some_and(|seg| seg.samples[c.first].s <= s_limit)
                     // Not before the field has placed the segment among the halls.
                     && halls.is_none_or(|h| h.has_seen(c.seg))
+                    && end_joint_known(track, c, cart.cur.s)
             })
             .min_by(|a, b| {
                 let sa = track
@@ -2096,6 +2115,36 @@ mod tests {
         }
         assert!(in_owned > 10, "{in_owned} lamps in owned halls");
         assert!(in_others > 0, "no lamp on a track through another's hall");
+    }
+
+    /// A piece's last chunk waits for the piece after it (whose carry decides the bed's
+    /// joint), but never closer than the fog.
+    #[test]
+    fn a_last_chunk_waits_for_the_next_piece() {
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 600.0);
+        let (mut leaves, mut inner) = (0, 0);
+        for seg in track.segments() {
+            let has_child = track.segments().any(|c| c.parent == Some(seg.id));
+            let dead = seg.end_node.kind == NodeKind::DeadEnd;
+            let chunks = chunks_of(seg);
+            for c in &chunks[..chunks.len() - 1] {
+                assert!(end_joint_known(&track, c, 0.0));
+            }
+            let last = chunks.last().unwrap();
+            let far = seg.s_end() - END_JOINT_WAIT - 1.0;
+            assert_eq!(end_joint_known(&track, last, far), has_child || dead);
+            assert!(end_joint_known(&track, last, far + 2.0));
+            if has_child {
+                inner += 1;
+            } else if !dead {
+                leaves += 1;
+            }
+        }
+        assert!(
+            leaves > 0 && inner > 5,
+            "{leaves} leaves, {inner} inner pieces"
+        );
     }
 
     /// Realism check (R10 review; the user's "lamps off their spacing", lamps hanging on

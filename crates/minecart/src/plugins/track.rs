@@ -1022,14 +1022,17 @@ fn build_lamps(
         let base = if framed.is_some() && frame_at(seg, s, sibling, space) {
             light_in = LAMP_LIGHT_IN_POST;
             f.pos + up * LAMP_HEIGHT + right * (side * (FRAME_POST_X - TIMBER * 0.5))
-        } else {
-            let mut base = f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05));
-            if let Some(hit) = field.and_then(|fd| {
+        } else if let Some(fd) = field {
+            // On the rock the field has there; where it has none within reach (the tunnel has
+            // opened into a hall that curls back over it) there is no wall to hang a lamp on.
+            let Some(hit) =
                 fd.wall_hit(f.pos + up * LAMP_HEIGHT, right * side, fd.carve.reach + 1.0)
-            }) {
-                base = hit - right * (side * 0.03);
-            }
-            base
+            else {
+                continue;
+            };
+            hit - right * (side * 0.03)
+        } else {
+            f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05))
         };
         spots.push(Spot {
             base,
@@ -2093,6 +2096,86 @@ mod tests {
         }
         assert!(in_owned > 10, "{in_owned} lamps in owned halls");
         assert!(in_others > 0, "no lamp on a track through another's hall");
+    }
+
+    /// Realism check (R10 review; the user's "lamps off their spacing", lamps hanging on
+    /// nothing): in a tunnel every lamp hangs at a multiple of [`LAMP_SPACING`] (snapped to the
+    /// nearest set in a timbered stretch), and a wall lamp's housing has its back on the rock
+    /// the mesh draws there, neither floating off the wall nor buried in it.
+    #[test]
+    fn wall_lamps_hang_on_rock_at_their_spacing() {
+        use super::super::frames::{frame_at, FRAME_SPACING};
+        use minecart_gen::density::DensityParams;
+        let offset = WorldOffset::default();
+        let (mut on_walls, mut on_posts) = (0, 0);
+        for seed in [13466426571386268339u64, 1, 4] {
+            let mut track = Track::new();
+            let mut planner = Planner::new(seed, PlanParams::default());
+            planner.plan_to(&mut track, 2_500.0);
+            let space = *planner.space();
+            let field =
+                DensityField::new_with_space(&track, seed, DensityParams::default(), space.params);
+            let opens = Opens::new(&space, Some(&field.carve.halls));
+            // Pieces clear of a fork's merged tubes (the lamp rules there need the siblings).
+            for seg in track.segments().filter(|sg| {
+                sg.branch.is_none() && !is_trap(sg) && sg.end_node.kind == NodeKind::Continue
+            }) {
+                let stretches = opens.caverns(seg, seg.s_start(), seg.s_end());
+                for chunk in chunks_of(seg) {
+                    let samples = &seg.samples[chunk.first..=chunk.last];
+                    let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
+                    let lights =
+                        build_lamps(seg, s_lo, s_hi, None, Some(&field), &opens, &offset).2;
+                    for light in lights {
+                        let p = light.as_dvec3();
+                        let near = samples
+                            .iter()
+                            .min_by(|a, b| {
+                                a.frame
+                                    .pos
+                                    .distance_squared(p)
+                                    .total_cmp(&b.frame.pos.distance_squared(p))
+                            })
+                            .unwrap();
+                        let s = near.s + (p - near.frame.pos).dot(near.frame.tangent);
+                        // A hall's lamps stand on its bents (checked on their own); `s` is
+                        // read off the nearest sample, so allow a metre at the stretch's ends.
+                        if stretches
+                            .iter()
+                            .any(|sp| s > sp.s0 - 1.0 && s < sp.s1 + 1.0)
+                        {
+                            continue;
+                        }
+                        let k = s / LAMP_SPACING;
+                        assert!(
+                            (k - k.round()).abs() * LAMP_SPACING < FRAME_SPACING * 0.5 + 0.1,
+                            "seed {seed}: a lamp at s = {s:.1}, off the {LAMP_SPACING} m spacing"
+                        );
+                        let (right, _) = level_basis(near.frame.tangent);
+                        let side = (p - near.frame.pos).dot(right).signum();
+                        let snapped = (s / FRAME_SPACING).round() * FRAME_SPACING;
+                        if frame_at(seg, snapped, None, &opens) {
+                            on_posts += 1;
+                            continue;
+                        }
+                        // The housing is 0.22 m deep and the light `LAMP_LIGHT_IN` in from it.
+                        let back = 0.22 + LAMP_LIGHT_IN;
+                        let hit = field
+                            .wall_hit(p, right * side, back + 2.0)
+                            .map(|h| h.distance(p));
+                        on_walls += 1;
+                        assert!(
+                            hit.is_some_and(|d| (d - back).abs() < 0.15),
+                            "seed {seed} s {s:.1}: the wall is {hit:?} m from a lamp's light, its housing's back at {back:.2}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            on_walls > 100 && on_posts > 20,
+            "{on_walls} wall lamps, {on_posts} on posts"
+        );
     }
 
     /// Measurement (R10 review, item 20's leftover: a track chunk costs 2-6 ms on the main

@@ -73,7 +73,7 @@ pub struct TerrainSettings {
     /// Upload budget: chunks per frame and milliseconds per frame, whichever comes first.
     pub chunks_per_frame: usize,
     pub upload_budget_ms: f64,
-    /// Mesh tasks in flight at once (more than the pool's threads, so none idles).
+    /// Mesh tasks in flight at once (cores − 2, at most 16).
     pub max_in_flight: usize,
     /// Terrain chunks cast the headlight's shadow (as the tube did).
     pub cast_shadows: bool,
@@ -173,8 +173,14 @@ impl Default for TerrainSettings {
             free_behind: super::track::KEEP_BEHIND,
             cull_beyond: 210.0,
             chunks_per_frame: 3,
-            upload_budget_ms: 3.0,
-            max_in_flight: 16,
+            // R10 item 20 (the user's brief hitches): 1.5 ms of uploads a frame, and no more
+            // mesh tasks queued than the machine has cores to spare beside the main and render
+            // threads.
+            upload_budget_ms: 1.5,
+            max_in_flight: std::thread::available_parallelism()
+                .map_or(4, |n| n.get())
+                .saturating_sub(2)
+                .clamp(1, 16),
             cast_shadows: true,
             budget: TerrainBudget::default(),
             density: DensityParams::default(),
@@ -485,8 +491,10 @@ fn stream_terrain(
     mut track: ResMut<TrackState>,
     sim: Res<CartSim>,
     seed: Res<RunSeed>,
+    mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
 ) {
+    let _cost = super::devtools::CostTimer::new(&mut costs.field_ms);
     if !settings.enabled || track.track.is_empty() {
         return;
     }
@@ -677,6 +685,7 @@ fn stream_terrain(
         state.gate = gates(&track.track);
         state.leaves = leaf_ends(&track.track);
     }
+
     // Free chunks wholly behind the cart.
     let limit = s_cart - settings.free_behind;
     let freed: Vec<ChunkCoord> = state
@@ -696,9 +705,16 @@ fn stream_terrain(
     }
     // Forget the pills of segments a kilometre behind (memory stays flat; nothing that far
     // back can be meshed again).
-    if let Some(f) = state.field_mut() {
-        let gone = f.carve.forget_before(s_cart - FORGET_BEHIND);
-        if !gone.is_empty() {
+    // Asked read-only first: taking the field mutably copies it while mesh tasks hold it (R10
+    // item 20: that copy, 3-4 ms, ran every fixed step while chunks were meshing).
+    let forget = s_cart - FORGET_BEHIND;
+    let due = state
+        .field
+        .as_ref()
+        .is_some_and(|f| f.carve.has_before(forget));
+    if due {
+        if let Some(f) = state.field_mut() {
+            let gone = f.carve.forget_before(forget);
             debug!("terrain: forgot the pills of {} segment(s)", gone.len());
         }
     }
@@ -751,8 +767,11 @@ fn poll_chunks(
     offset: Res<WorldOffset>,
     sim: Res<CartSim>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
 ) {
+    let costs = &mut *costs;
+    let _cost = super::devtools::CostTimer::new(&mut costs.upload_ms);
     let Some(field) = state.field.clone() else {
         return;
     };
@@ -917,6 +936,7 @@ fn poll_chunks(
         uploaded += 1;
     }
     stats.in_flight = pending.len();
+    costs.terrain_chunks += uploaded as u32;
     stats.chunks_live = recs.values().filter(|r| r.entity.is_some()).count();
     stats.tris_live = recs
         .values()

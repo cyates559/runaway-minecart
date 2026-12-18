@@ -233,11 +233,13 @@ fn spawn_ragdoll_on_derail(
     mut crash: ResMut<Crash>,
     mut virt: ResMut<Time<Virtual>>,
     cart: Single<Entity, With<CartBody>>,
+    mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
 ) {
     if crash.active() || sim.derailed_at.is_none() {
         return;
     }
+    let _cost = super::devtools::CostTimer::new(&mut costs.collider_ms);
     let Some(frame) = track.track.eval(sim.cur.s) else {
         return;
     };

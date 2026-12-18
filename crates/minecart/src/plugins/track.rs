@@ -315,6 +315,7 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
 /// `L = y / y_max` past the deadzone picks the side, else the seeded coin), then run the
 /// planner's segment-entry rule (fixed step, deterministic) and drop the track behind the cart;
 /// the meshes are built by [`build_pending_chunks`] in `Update`.
+#[allow(clippy::too_many_arguments)]
 fn maintain_track(
     mut state: ResMut<TrackState>,
     cart: Res<CartSim>,
@@ -322,8 +323,10 @@ fn maintain_track(
     input: Res<super::input::PlayerInput>,
     mut flash: ResMut<SwitchFlash>,
     time: Res<Time<Fixed>>,
+    mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
 ) {
+    let _cost = super::devtools::CostTimer::new(&mut costs.plan_ms);
     let s_cart = cart.cur.s;
     if cart.derailed_at.is_none() {
         let signal =
@@ -478,8 +481,12 @@ fn build_pending_chunks(
     terrain_settings: Res<super::terrain::TerrainSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut build_stats: ResMut<BuildStats>,
+    mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
 ) {
+    let costs = &mut *costs;
+    let mut chunks_built = 0u32;
+    let _cost = super::devtools::CostTimer::new(&mut costs.track_ms);
     let TrackState {
         track,
         planner,
@@ -555,6 +562,7 @@ fn build_pending_chunks(
         );
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         build_stats.chunks += 1;
+        chunks_built += 1;
         build_stats.ms += ms;
         if ms > 10.0 {
             warn!(
@@ -567,6 +575,7 @@ fn build_pending_chunks(
         }
         spawned.insert(chunk.seg, root);
     }
+    costs.track_chunks += chunks_built;
 }
 
 /// Build one chunk's meshes (tube, rails, ties, lamps) as children of the segment's root entity,

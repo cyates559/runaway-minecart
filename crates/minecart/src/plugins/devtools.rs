@@ -17,10 +17,12 @@ impl Plugin for DevToolsPlugin {
         app.init_resource::<ShotState>()
             .init_resource::<SimTiming>()
             .init_resource::<FrameStats>()
-            .add_systems(
-                Update,
-                (hotkey_screenshot, scripted_run, log_hitches, log_occlusion),
-            )
+            .init_resource::<FrameCosts>()
+            .init_resource::<MainStart>()
+            .add_systems(First, main_start)
+            .add_systems(Update, (hotkey_screenshot, scripted_run, log_occlusion))
+            // After every streaming system of the frame, so the frame's costs are complete.
+            .add_systems(Last, log_hitches)
             .add_systems(
                 RunFixedMainLoop,
                 (
@@ -230,6 +232,79 @@ fn phase_last(mut p: ResMut<StepPhases>) {
     }
 }
 
+/// Main-thread cost of the streaming work in the current rendered frame, by part, milliseconds
+/// (R10 item 20, the user's brief hitches: the fps window names the worst frame's split). The
+/// fixed-step parts (the planner, the field) add up over the steps the frame ran.
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct FrameCosts {
+    /// `maintain_track`: the planner, cuts and the segment list.
+    pub plan_ms: f64,
+    /// `stream_terrain`: the density field's pills and the chunk records.
+    pub field_ms: f64,
+    /// `build_pending_chunks`: rails, ties, bed, timber, lamps, dressing.
+    pub track_ms: f64,
+    /// `poll_chunks`: scheduling and uploading terrain meshes.
+    pub upload_ms: f64,
+    /// The crash: bodies and static colliders.
+    pub collider_ms: f64,
+    /// The main world's whole update, `First` to `Last` (the rest of a long frame is the
+    /// render thread or the wait for the display).
+    pub main_ms: f64,
+    /// Meshes handed to the renderer this frame (track chunk parts, terrain chunks): each is
+    /// uploaded to the GPU by the render thread while the next frame runs.
+    pub track_chunks: u32,
+    pub terrain_chunks: u32,
+}
+
+impl FrameCosts {
+    pub fn total(&self) -> f64 {
+        self.plan_ms + self.field_ms + self.track_ms + self.upload_ms + self.collider_ms
+    }
+}
+
+/// When this frame's main-world update began.
+#[derive(Resource, Default)]
+pub struct MainStart(Option<Instant>);
+
+fn main_start(mut m: ResMut<MainStart>) {
+    m.0 = Some(Instant::now());
+}
+
+/// Adds the wall time from its creation to its drop to one of the [`FrameCosts`] parts.
+pub struct CostTimer<'a> {
+    slot: &'a mut f64,
+    t0: Instant,
+}
+
+impl<'a> CostTimer<'a> {
+    pub fn new(slot: &'a mut f64) -> Self {
+        Self {
+            slot,
+            t0: Instant::now(),
+        }
+    }
+}
+
+impl Drop for CostTimer<'_> {
+    fn drop(&mut self) {
+        *self.slot += self.t0.elapsed().as_secs_f64() * 1e3;
+    }
+}
+
+/// Frames longer than this are logged one by one with their split (a 120 Hz frame is 8.3 ms;
+/// a 60 Hz one 16.7).
+const SLOW_FRAME_MS: f64 = 10.0;
+
+/// The 1 % low of a window's frame times: the frame time at the 99th percentile, ms.
+pub fn one_percent_low_ms(frames: &mut [f32]) -> f32 {
+    if frames.is_empty() {
+        return 0.0;
+    }
+    frames.sort_by(f32::total_cmp);
+    let i = ((frames.len() as f64) * 0.99).floor() as usize;
+    frames[i.min(frames.len() - 1)]
+}
+
 /// Occlusion state and frame statistics, so hitches can be told apart from macOS stalling a
 /// hidden window (an occluded window gets ~1 s and later ~11 s frames from the OS; nothing the
 /// game does).
@@ -247,6 +322,15 @@ pub struct FrameStats {
     win_frames: u32,
     win_secs: f64,
     win_next_at: f64,
+    /// The window's frame times (ms) for the 1 % low, and its worst frame with that frame's
+    /// streaming costs.
+    win_frame_ms: Vec<f32>,
+    win_worst_ms: f64,
+    win_worst_at: f64,
+    win_worst_costs: FrameCosts,
+    win_worst_before: FrameCosts,
+    /// Over the whole run: frames over 30 ms after the first second (item 20's bar).
+    pub over_30: u32,
 }
 
 fn log_occlusion(
@@ -280,9 +364,21 @@ fn log_hitches(
     lights: Query<&PointLight>,
     meshes: Query<&Mesh3d>,
     mut terrain: ResMut<super::terrain::TerrainState>,
+    mut costs: ResMut<FrameCosts>,
+    main: Res<MainStart>,
+    mut prev_costs: Local<FrameCosts>,
 ) {
     let dt = real.delta_secs_f64();
+    if let Some(t0) = main.0 {
+        costs.main_ms = t0.elapsed().as_secs_f64() * 1e3;
+    }
     let t = virt.elapsed_secs_f64();
+    // This frame's streaming costs (the system runs in `Last`); reset for the next frame on
+    // every path.
+    let frame_costs = std::mem::take(&mut *costs);
+    // A long frame is often the one after the work: the render thread uploads the previous
+    // frame's meshes while this one runs.
+    let before = std::mem::replace(&mut *prev_costs, frame_costs);
     if t < 1.0 {
         return;
     }
@@ -299,12 +395,55 @@ fn log_hitches(
         stats.frames_visible += 1;
         stats.win_frames += 1;
         stats.win_secs += dt;
+        let ms = dt * 1000.0;
+        stats.win_frame_ms.push(ms as f32);
+        if ms > stats.win_worst_ms {
+            stats.win_worst_ms = ms;
+            stats.win_worst_at = t;
+            stats.win_worst_costs = frame_costs;
+            stats.win_worst_before = before;
+        }
+        if ms > 30.0 {
+            stats.over_30 += 1;
+        }
+        if ms > SLOW_FRAME_MS {
+            info!(
+                "slow frame {ms:.1} ms at t = {t:.2} s: main world {:.1} ms (plan {:.1}, field {:.1}, track {:.1}, terrain {:.1}), meshes added {} track, {} terrain; the frame before: main {:.1} ms, meshes {} track, {} terrain",
+                frame_costs.main_ms,
+                frame_costs.plan_ms,
+                frame_costs.field_ms,
+                frame_costs.track_ms,
+                frame_costs.upload_ms,
+                frame_costs.track_chunks,
+                frame_costs.terrain_chunks,
+                before.main_ms,
+                before.track_chunks,
+                before.terrain_chunks,
+            );
+        }
         if t >= stats.win_next_at {
             if stats.win_frames > 0 && stats.win_secs > 0.0 {
+                let low = one_percent_low_ms(&mut stats.win_frame_ms);
                 let ts = &terrain.stats;
                 info!(
-                    "fps window at t = {t:.0} s: {:.0} fps average, v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {} chunks / {} tris live, solid {} m ahead, {} meshed at {:.1} ms (worst {:.1}), uploads {:.1} ms (worst frame {:.1}), {} in flight, {} waiting, {} held, {} unsettled, {} remeshed total{}",
+                    "fps window at t = {t:.0} s: {:.0} fps average, 1 % low {:.0} fps; worst frame {:.1} ms at t = {:.1} s (plan {:.1}, field {:.1}, track {:.1}, terrain upload {:.1}, colliders {:.1}, streaming total {:.1}, main world {:.1} ms; meshes added {} track, {} terrain; the frame before: main world {:.1} ms, meshes added {} track, {} terrain; {} frames over 30 ms so far), v = {:.1} m/s, s = {:.0} m; built {} chunks in {:.0} ms; {} segments spawned, {} pending; {} point lights, {} meshes; terrain {} chunks / {} tris live, solid {} m ahead, {} meshed at {:.1} ms (worst {:.1}), uploads {:.1} ms (worst frame {:.1}), {} in flight, {} waiting, {} held, {} unsettled, {} remeshed total{}",
                     stats.win_frames as f64 / stats.win_secs,
+                    1000.0 / low.max(0.001),
+                    stats.win_worst_ms,
+                    stats.win_worst_at,
+                    stats.win_worst_costs.plan_ms,
+                    stats.win_worst_costs.field_ms,
+                    stats.win_worst_costs.track_ms,
+                    stats.win_worst_costs.upload_ms,
+                    stats.win_worst_costs.collider_ms,
+                    stats.win_worst_costs.total(),
+                    stats.win_worst_costs.main_ms,
+                    stats.win_worst_costs.track_chunks,
+                    stats.win_worst_costs.terrain_chunks,
+                    stats.win_worst_before.main_ms,
+                    stats.win_worst_before.track_chunks,
+                    stats.win_worst_before.terrain_chunks,
+                    stats.over_30,
                     sim.cur.v,
                     sim.cur.s,
                     build.chunks,
@@ -342,6 +481,9 @@ fn log_hitches(
             build.ms = 0.0;
             stats.win_frames = 0;
             stats.win_secs = 0.0;
+            stats.win_frame_ms.clear();
+            stats.win_worst_ms = 0.0;
+            stats.win_worst_costs = FrameCosts::default();
             stats.win_next_at = t + 10.0;
         }
         if dt * 1000.0 > stats.worst_visible_ms {

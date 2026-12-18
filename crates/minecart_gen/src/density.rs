@@ -865,6 +865,12 @@ impl TrackCarve {
 
     /// Forget every segment whose rails end before `s` (tombstoned: out of the grid, never
     /// visited again). Returns the segments forgotten.
+    /// Whether [`Self::forget_before`] would forget anything (cheap, read-only: the streamer
+    /// asks before taking the field mutably, which copies it while mesh tasks hold it).
+    pub fn has_before(&self, s: f64) -> bool {
+        self.by_seg.values().any(|sp| sp.s_end < s)
+    }
+
     pub fn forget_before(&mut self, s: f64) -> Vec<SegmentId> {
         let gone: Vec<SegmentId> = self
             .by_seg

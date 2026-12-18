@@ -191,10 +191,10 @@ pub struct FootLine {
 }
 
 impl FootLine {
-    /// The ground line at the fixed depth `foot_below_rail` on both sides: under the deepest
-    /// the dirt reaches in the bed's clear zone, so the steep shoulder always ends in rock and
-    /// the gravel's edge lies at the same distance from the track everywhere (user,
-    /// 2026-12-17: "spread away from the tracks an equal amount").
+    /// The ground line at the fixed depth `foot_below_rail` on both sides: just under the bed's
+    /// clear zone, whose floor is an exact plane, so the shoulder meets the dirt at the same
+    /// distance from the track everywhere (user, 2026-12-17: "spread away from the tracks an
+    /// equal amount").
     pub fn flat(look: &BallastLook) -> FootLine {
         FootLine {
             s0: f64::NEG_INFINITY,
@@ -247,6 +247,9 @@ fn profile(
     let t = bed_factor(seg, s, space, joints)?;
     let f = seg.eval(s);
     let bf = bed_frame(&f);
+    // The feet (and the apron) lie on the level floor plane of the clear zone, so they are
+    // placed in the level frame; the rest tilts with the rails.
+    let (lr, lu) = level_basis(f.tangent);
     let wt = (look.top_half_width * t).max(0.12);
     let y_top = -look.top_below_rail - (1.0 - t) * look.taper_drop - drop_extra;
     let r = (s * 2.0).round() as u64;
@@ -290,9 +293,10 @@ fn profile(
         pts.iter()
             .enumerate()
             .map(|(k, &(x, y, foot))| {
-                let (dx, dy) = if foot {
-                    (0.0, 0.0)
-                } else if (y - y_top).abs() < 1e-9 {
+                if foot {
+                    return bf.centre + lr * x + lu * y;
+                }
+                let (dx, dy) = if (y - y_top).abs() < 1e-9 {
                     // The top: keep the stone under the tie undersides (2 cm of air).
                     (
                         vj * jitter(seg.id.0, r, 100 + k as u64) as f64,
@@ -880,24 +884,22 @@ mod tests {
         (track, *planner.space())
     }
 
-    /// R10 fix (user, 2026-12-17: "The gravel should still be sloped towards the ground"):
-    /// the top to 0.85 m at the tie undersides, the shoulder sloping down to a foot 2.0 m out
-    /// buried under the deepest dirt of the clear zone (the dirt within 1.75 m is shaded as
-    /// gravel, `DensityParams::gravel_reach`); no apron by default.
+    /// R10 fix (user, 2026-12-17: "The gravel should still be sloped towards the ground";
+    /// then the edge "doesn't meet the actual gravel"): the top to 0.85 m at the tie
+    /// undersides, the shoulder sloping down to a foot 1.75 m out (level frame) just under the
+    /// clear zone's flat floor (cut exactly, `density::bed_plane_cut`), so the gravel's edge is
+    /// at 1.75 m everywhere; no apron by default.
     #[test]
     fn the_shoulders_slope_to_a_buried_foot() {
         let look = BallastLook::default();
-        assert!((look.foot_half_width - 2.0).abs() < 1e-9);
+        assert!((look.foot_half_width - 1.75).abs() < 1e-9);
         assert!((look.top_half_width - 0.85).abs() < 1e-9);
         assert_eq!(look.apron_width, 0.0);
         assert_eq!(apron_pts(&look), 0);
-        // The foot lies under the deepest the lattice can put the dirt in the clear zone
-        // (half a cell under its top).
-        let deepest = minecart_gen::density::BED_CLEAR_TOP - 0.5 * 0.8;
-        assert!(
-            -look.foot_below_rail < deepest,
-            "the foot shows above the dirt"
-        );
+        // The foot lies a few centimetres under the zone's flat floor.
+        let plane = minecart_gen::density::BED_CLEAR_TOP;
+        let foot_y = -look.foot_below_rail - FOOT_SINK;
+        assert!(foot_y < plane && foot_y > plane - 0.1, "foot at {foot_y}");
         let (track, space) = bedded_piece(18);
         let seg = track
             .segments()
@@ -909,22 +911,23 @@ mod tests {
         let foot = FootLine::flat(&look);
         let p = profile(seg, s, &look, &space, joints, &foot, 0.0).unwrap();
         let f = seg.eval(s);
-        let x = |q: &DVec3| (*q - f.pos).dot(f.right);
-        let y = |q: &DVec3| (*q - f.pos).dot(f.up);
+        let (lr, lu) = level_basis(f.tangent);
+        let x = |q: &DVec3| (*q - f.pos).dot(lr);
+        let y = |q: &DVec3| (*q - f.pos).dot(lu);
         let (fl, fr) = (&p[0], &p[p.len() - 1]);
-        assert!((x(fl) + 2.0).abs() < 0.05, "left foot at {:.2}", x(fl));
-        assert!((x(fr) - 2.0).abs() < 0.05);
-        assert!((y(fl) + look.foot_below_rail + FOOT_SINK).abs() < 1e-9);
+        assert!((x(fl) + 1.75).abs() < 1e-9, "left foot at {:.2}", x(fl));
+        assert!((x(fr) - 1.75).abs() < 1e-9);
+        assert!((y(fl) - foot_y).abs() < 1e-9);
         // The shoulder slopes: its middle point lies between the top and the foot, out and down.
         let mid = &p[1];
-        assert!(x(mid) < -0.9 && x(mid) > -2.0 && y(mid) < -0.3 && y(mid) > y(fl));
+        assert!(x(mid) < -0.9 && x(mid) > -1.75 && y(mid) < -0.3 && y(mid) > y(fl));
         // With an apron the ring starts at its lip.
         let aproned = BallastLook {
             apron_width: 1.0,
             ..look
         };
         let p = profile(seg, s, &aproned, &space, joints, &foot, 0.0).unwrap();
-        assert!((x(&p[0]) + 3.0).abs() < 0.05);
+        assert!((x(&p[0]) + 2.75).abs() < 1e-9);
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }
 

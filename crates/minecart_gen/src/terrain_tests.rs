@@ -188,12 +188,15 @@ fn no_dirt_over_the_ballast() {
     }
 }
 
-/// The rock beside a bedded piece is shaded as gravel out to `gravel_reach` (user,
-/// 2026-12-17: "making the dirt look just like gravel in those areas"), fading to the dirt
-/// past it; a floor point well away from any bed keeps the dirt.
+/// With `gravel_reach` set (off by default since the zone's floor is a plane), the rock beside a
+/// bedded piece is shaded as gravel out to it (user, 2026-12-17: "making the dirt look just like
+/// gravel in those areas"), fading to the dirt past it; a floor point well away keeps the dirt.
 #[test]
 fn the_floor_beside_the_bed_is_gravel() {
-    let params = DensityParams::default();
+    let params = DensityParams {
+        gravel_reach: 1.75,
+        ..DensityParams::default()
+    };
     let track = seed_track(18, 600.0);
     let field = DensityField::new(&track, 18, params);
     let seg = track
@@ -239,6 +242,9 @@ impl Field for Flat<'_> {
     }
     fn shade_probed(&self, c: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
         self.0.shade_probed(c, n, solid)
+    }
+    fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
+        self.0.exact_cut(a, b)
     }
 }
 

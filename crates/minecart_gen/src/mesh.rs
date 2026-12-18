@@ -46,6 +46,13 @@ pub trait Field: Sync {
     ) -> [f32; 3] {
         self.shade(centroid, normal)
     }
+    /// Where the surface crosses the grid edge from `a` to `b` (grid space, `a` before `b` in
+    /// corner order), as a fraction of the way from `a`, when the field knows it exactly (a
+    /// plane it carves); `None` leaves the style's own cut (the lattice's midpoint). Must
+    /// depend on the two points only, so chunks sharing the edge cut it alike.
+    fn exact_cut(&self, _a: DVec3, _b: DVec3) -> Option<f64> {
+        None
+    }
 }
 
 /// Smallest block the coarse-first sampler classifies, in cells; a `Mixed` block of this size
@@ -387,12 +394,14 @@ pub fn mesh_chunk_styled<F: Field>(
                 let cross = |a: usize, b: usize| -> DVec3 {
                     let (a, b) = if a < b { (a, b) } else { (b, a) };
                     let (da, db) = (d[a], d[b]);
-                    let t = if style == MeshStyle::Lattice || (da - db).abs() < 1e-12 {
+                    let (pa, pb) = (p(a), p(b));
+                    let t = if let Some(t) = field.exact_cut(pa, pb) {
+                        t
+                    } else if style == MeshStyle::Lattice || (da - db).abs() < 1e-12 {
                         0.5
                     } else {
                         (da / (da - db)).clamp(0.0, 1.0)
                     };
-                    let (pa, pb) = (p(a), p(b));
                     pa + (pb - pa) * t
                 };
                 for tet in &TETS {

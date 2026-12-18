@@ -44,6 +44,38 @@ pub const ENVELOPE_HALF_WIDTH: f64 = 1.1;
 pub const ENVELOPE_BELOW: f64 = 0.3;
 pub const ENVELOPE_ABOVE: f64 = 1.3;
 
+/// The ballast's clear zone (user, 2026-12-17: "I want to see gravel ~1.7m away from the
+/// track and not dirt ... right now there's some spots where dirt is still touching the
+/// ties/rails"): under a bedded piece the rock is air within `BED_CLEAR_HALF_WIDTH` of the
+/// centre line above `BED_CLEAR_TOP` (metres over the rail plane). The lattice cuts the rock at
+/// grid-edge midpoints, so its surface may sit up to half a 0.8 m cell above the last solid
+/// vertex: with the zone's top 0.74 m under the rails the dirt stays at least 0.34 m under them
+/// (the gravel's top is 0.24 m under), and sideways the steps bleed up to about 0.7 m in from
+/// the zone's edge, which is why it reaches 2.3 m for gravel to 1.7 m. The dirt beside the bed
+/// becomes a shallow ditch.
+pub const BED_CLEAR_HALF_WIDTH: f64 = 2.3;
+pub const BED_CLEAR_TOP: f64 = -0.74;
+/// The zone's ceiling: it only clears the floor, never a wall or a ceiling.
+pub const BED_CLEAR_CEIL: f64 = 0.0;
+
+/// The floor plane of the clear zone is cut exactly (not at the lattice's midpoint) for grid
+/// edges within this lateral distance of a bedded track (user, 2026-12-17: the gravel's edge
+/// wandered with the steps under it); the zone's outer edge keeps the lattice's steps.
+pub const BED_PLANE_HALF_WIDTH: f64 = BED_CLEAR_HALF_WIDTH - 0.05;
+
+/// Over this distance past `gravel_reach` the gravel shading fades into the dirt.
+pub const GRAVEL_FADE: f64 = 0.5;
+/// The gravel shading reaches this far under the rail plane (the deepest the zone's dirt goes,
+/// and some) and no higher than this over it.
+const GRAVEL_BELOW: f64 = 2.5;
+const GRAVEL_ABOVE: f64 = 0.5;
+
+/// Whether a point at the local coordinates `(x, y, z_pen)` of a bedded pill lies in its clear
+/// zone.
+fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
+    z_pen <= 0.0 && x.abs() < BED_CLEAR_HALF_WIDTH && y > BED_CLEAR_TOP && y < BED_CLEAR_CEIL
+}
+
 /// R10 fix (user, 2026-12-17: "replace more and more of the ballast with timber"; then, the
 /// third play-test: "I want to try without mixing the ballast and timber, just either or"): a
 /// whole track piece rides on timber instead of the ballast bed when its steepest grade passes
@@ -232,6 +264,12 @@ pub struct DensityParams {
     /// Rock and floor-dirt colours, sRGB.
     pub rock: [f32; 3],
     pub dirt: [f32; 3],
+    /// The rock beside a ballast bed is shaded as gravel out to `gravel_reach` metres from
+    /// the centre line, fading to dirt over the next `GRAVEL_FADE` (user, 2026-12-17: "making
+    /// the dirt look just like gravel in those areas (1.75m or so)", so the lattice's stair
+    /// steps beside the sloped bed read as gravel). sRGB, the ballast's colour by default.
+    pub gravel: [f32; 3],
+    pub gravel_reach: f64,
     /// R10: a second, low-frequency roughness inside caverns and sky cuts (amplitude in
     /// metres at the middle of a span, fading over the mouth; its base wavelength), so a
     /// hall is not a scaled-up tube.
@@ -267,6 +305,8 @@ impl Default for DensityParams {
             dither: 0.25,
             rock: [0.46, 0.44, 0.41],
             dirt: [0.42, 0.35, 0.27],
+            gravel: [0.36, 0.38, 0.43],
+            gravel_reach: 0.0,
             cavern_noise: 3.0,
             cavern_noise_scale: 24.0,
         }
@@ -309,7 +349,13 @@ impl DensityParams {
         ] {
             mix(v);
         }
-        for c in self.rock.iter().chain(self.dirt.iter()) {
+        mix(self.gravel_reach);
+        for c in self
+            .rock
+            .iter()
+            .chain(self.dirt.iter())
+            .chain(self.gravel.iter())
+        {
             mix(*c as f64);
         }
         h
@@ -378,6 +424,9 @@ pub struct CarveSample {
     pub lid_hw: f64,
     pub lid_hl: f64,
     pub lid_h: f64,
+    /// The pill carries a ballast bed (a bedded piece, no pit, not in a hall): the rock keeps
+    /// out of the bed's clear zone (`BED_CLEAR_HALF_WIDTH`, `BED_CLEAR_TOP`).
+    pub bed: bool,
 }
 
 impl CarveSample {
@@ -550,7 +599,12 @@ impl TrackCarve {
             .flight_top
             .and_then(|top| {
                 let i = seg.samples.partition_point(|smp| smp.s < top.s_lift - 1e-6);
-                crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)
+                // A stub cut short of its lift-off keeps the record but has no flight.
+                (i < seg.samples.len())
+                    .then(|| {
+                        crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)
+                    })
+                    .flatten()
             })
             .map(|(_, path)| path)
             .unwrap_or_default();
@@ -611,6 +665,7 @@ impl TrackCarve {
                 lid_hw: 0.0,
                 lid_hl: 0.0,
                 lid_h: 0.0,
+                bed: carry == 0.0 && pit <= 0.0 && !(sec.kind == SpaceKind::Cavern && t > 0.0),
             };
             match sec.kind {
                 SpaceKind::Cavern if t > 0.0 => {
@@ -890,6 +945,16 @@ pub struct Local {
     pub s: f64,
     /// The open-span blend of the nearest pill (R10): scales the low-frequency roughness.
     pub big: f64,
+    /// The nearest pill carries a ballast bed.
+    pub bed: bool,
+    /// The point lies in the clear zone of any bedded pill within reach (not only the nearest,
+    /// so the answer never depends on which of two coincident pills at a piece joint is met
+    /// first).
+    pub bed_zone: bool,
+    /// The least lateral distance from the centre line of any bedded pill within reach, for
+    /// points near the floor (within `GRAVEL_BELOW` under and `GRAVEL_ABOVE` over the rails),
+    /// metres; infinite where none. Drives the gravel shading.
+    pub bed_near: f64,
 }
 
 /// The density field of one run: the carve list plus the seed and knobs. Cloned cheaply
@@ -1076,7 +1141,9 @@ impl DensityField {
     pub fn carve_sd(&self, idx: &[u32], p: DVec3) -> (f64, Option<Local>) {
         let reach = self.carve.reach;
         let mut best = reach;
-        let mut local = None;
+        let mut local: Option<Local> = None;
+        let mut zone = false;
+        let mut near = f64::INFINITY;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
@@ -1085,6 +1152,10 @@ impl DensityField {
                 continue;
             }
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
+            zone |= n.bed && in_bed_zone(x, y, z_pen);
+            if n.bed && z_pen <= 0.0 && y > -GRAVEL_BELOW && y < GRAVEL_ABOVE {
+                near = near.min(x.abs());
+            }
             if sd < best {
                 best = sd;
                 local = Some(Local {
@@ -1095,8 +1166,15 @@ impl DensityField {
                     trap: n.trap,
                     s: n.s,
                     big: n.big,
+                    bed: n.bed,
+                    bed_zone: false,
+                    bed_near: f64::INFINITY,
                 });
             }
+        }
+        if let Some(l) = local.as_mut() {
+            l.bed_zone = zone;
+            l.bed_near = near;
         }
         (best, local)
     }
@@ -1120,6 +1198,15 @@ impl DensityField {
             .max(l.z_pen);
         if env < 0.1 {
             return sd.min(-0.05);
+        }
+        // The ballast's clear zone: no dirt beside or under the gravel (user, 2026-12-17); a
+        // stub's plug still closes its tunnel.
+        if l.bed_zone {
+            return self
+                .carve
+                .plugs
+                .iter()
+                .fold(sd.min(-0.05), |out, plug| out.max(plug.sd(p)));
         }
         let w_env = smoothstep((env - 0.1) / self.params.envelope_margin.max(1e-3));
         // Walls and ceiling are rough; the floor nearly flat.
@@ -1215,6 +1302,43 @@ impl DensityField {
         } else {
             BlockClass::Mixed
         }
+    }
+
+    /// Where the segment from `a` to `b` (world) crosses the floor plane of a bedded pill's
+    /// clear zone (`BED_CLEAR_TOP`), as a fraction from `a`: for an edge lying within
+    /// `BED_PLANE_HALF_WIDTH` of the centre line inside the pill's straight part, one end over
+    /// the plane and one under it. Of several such pills the one whose straight part holds the
+    /// edge's midpoint most centrally decides (coincident pills at a joint share a frame).
+    /// Makes the dirt beside the gravel an exact plane instead of the lattice's stair steps.
+    pub fn bed_plane_cut(&self, idx: &[u32], a: DVec3, b: DVec3) -> Option<f64> {
+        let mid = (a + b) * 0.5;
+        let mut best: Option<(f64, f64)> = None;
+        for &i in idx {
+            let n = &self.carve.samples[i as usize];
+            if !n.bed {
+                continue;
+            }
+            let rel = mid - n.pos;
+            let z = rel.dot(n.tangent).abs();
+            if z > n.half_len + 1e-9 {
+                continue;
+            }
+            let ra = a - n.pos;
+            let rb = b - n.pos;
+            let (xa, xb) = (ra.dot(n.right), rb.dot(n.right));
+            if xa.abs() >= BED_PLANE_HALF_WIDTH || xb.abs() >= BED_PLANE_HALF_WIDTH {
+                continue;
+            }
+            let (ya, yb) = (ra.dot(n.up), rb.dot(n.up));
+            if (ya > BED_CLEAR_TOP) == (yb > BED_CLEAR_TOP) || (ya - yb).abs() < 1e-9 {
+                continue;
+            }
+            let t = ((BED_CLEAR_TOP - ya) / (yb - ya)).clamp(0.0, 1.0);
+            if best.is_none_or(|(bz, _)| z < bz) {
+                best = Some((z, t));
+            }
+        }
+        best.map(|(_, t)| t)
     }
 
     /// The nearest pill's local coordinates at `p`, if within reach.
@@ -1388,6 +1512,14 @@ impl DensityField {
         for (k, v) in c.iter_mut().enumerate() {
             *v = *v * (1.0 - upness) + pr.dirt[k] as f64 * upness;
         }
+        // Gravel beside a bed: every face, treads and risers alike, so the steps read as gravel.
+        if let Some(l) = local.filter(|l| l.bed_near.is_finite() && pr.gravel_reach > 0.0) {
+            let g =
+                smoothstep((pr.gravel_reach + GRAVEL_FADE - l.bed_near) / GRAVEL_FADE.max(1e-6));
+            for (k, v) in c.iter_mut().enumerate() {
+                *v = *v * (1.0 - g) + pr.gravel[k] as f64 * g;
+            }
+        }
         if local.is_some_and(|l| l.trap) {
             c = [c[0] * 0.78 * 1.04, c[1] * 0.78 * 0.96, c[2] * 0.78 * 0.88];
         }
@@ -1489,6 +1621,11 @@ impl Field for ChunkField<'_> {
     /// `p` is in grid space (the mesher's frame).
     fn density(&self, p: DVec3) -> f64 {
         self.field.density_among(&self.idx, self.field.to_world(p))
+    }
+
+    fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
+        self.field
+            .bed_plane_cut(&self.idx, self.field.to_world(a), self.field.to_world(b))
     }
 
     fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {

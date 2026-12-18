@@ -50,9 +50,12 @@
     border: 3px solid var(--frame);
     border-top: 0;
     border-radius: 8px 8px 0 0;
-    box-shadow: inset -1px -1px #00138c, inset 1px 1px #0831d9, 2px 4px 12px rgba(0,0,0,.4);
+    box-shadow: 2px 4px 12px rgba(0,0,0,.4);
     overflow: hidden;
+    position: relative;
   }
+  /* the frame's inner edge, drawn over the content so the banner and status bar can't cover it */
+  .window::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset -1px -1px #00138c, inset 1px 0 #0831d9; }
   .main { grid-area: main; }
   .viewer { grid-area: viewer; margin-top: 34px; }
   .install { grid-area: install; }
@@ -81,6 +84,7 @@
   .status-bar > :last-child { flex: none; }
 
   /* ---------- the main window */
+  .window-body > .banner:first-child { margin-top: -14px; }
   .banner { display: flex; gap: 14px; align-items: center; margin: -14px -16px 14px; padding: 14px 16px;
     background: linear-gradient(90deg, #fff 40%, #d6dff7); border-bottom: 1px solid #c5c2b2; }
   .banner svg { width: 56px; height: 56px; flex: none; }

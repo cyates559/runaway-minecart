@@ -656,13 +656,24 @@
         v.classList.toggle("picked", any);
       });
     }
+    var nameEl = document.getElementById("term-name"), textEl = document.getElementById("term-text");
+    var blankName = nameEl.textContent, blankText = textEl.textContent;
     function pick(id, fromList) {
+      if (id === picked) {
+        // a second click on the picked term or one of its pieces lets go of it
+        picked = null;
+        for (var b in buttons) buttons[b].setAttribute("aria-pressed", "false");
+        nameEl.textContent = blankName;
+        textEl.textContent = blankText;
+        mark();
+        return;
+      }
       picked = id;
       var t = byId[id];
       if (fromList && !views[current].querySelector('[data-term~="' + id + '"]')) show(t[2]);
       for (var k in buttons) buttons[k].setAttribute("aria-pressed", k === id ? "true" : "false");
-      document.getElementById("term-name").textContent = t[3];
-      document.getElementById("term-text").textContent = t[4];
+      nameEl.textContent = t[3];
+      textEl.textContent = t[4];
       mark();
     }
     show(0);

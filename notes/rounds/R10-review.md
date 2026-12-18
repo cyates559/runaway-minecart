@@ -242,3 +242,26 @@ Test list for the next round (build `6314c45`):
 12. Hitches: any stutter while new track appears.
 13. Seed 14791267097708112783 at 7521 and 7638 m again (notes 1 and 2), to see what the
     morning build changed there.
+
+## Built from the play-test notes (2026-12-18 midday, grilled; DECISIONS "2026-12-18 midday")
+
+| Commit | Note | What changed | Check |
+|---|---|---|---|
+| `c06f281` | 07:06 n3, n4; 11:02 n3 | A crib, not a short bent, at a bed-to-timber joint (`ballast.rs`, `JOINT_CRIB_NEAR`); trestle posts plumb under the cap's ends, sill and braces following (`timber.rs`, `bent_feet`). | `the_bed_ends_on_a_crib_at_a_piece_joint`, the trestle realism checks |
+| `10ea815` | 07:06 n1, n2 | A set stands only under rock: `frames::set_stands` (roof within 2 m over the cap, floor under both posts within 1 m); sets, girts and post lamps ask it. 11 of 1051 sets dropped in five seeds, all beside a hall. | `realism_sets_stand_under_rock` |
+| `3d31105` | 11:02 n1 | Bed foot 1.75 to 1.55 m, clear-zone floor 0.74 to 0.60 m under the rails (side shows 0.36 m, was 0.50 m). | `no_dirt_over_the_ballast`, `realism_the_bed_lies_on_ground` |
+| this commit | 11:02 n2 | Dead ends from 50 m past the frog (was 70 m): a short Trap's fork piece is cut at the rails' end (`Planner::close_fork_piece`), `PlanParams::trap_floor`, default range 50 to 70 m, sliders down to 50 m. Goldens refreshed (five of seven seeds). | `realism_a_short_dead_end_has_its_own_tunnel` (rock 2.7 to 4.2 m from every rail end, sibling 9.3 m away or more), `MINECART_SEEDS=60` rock sweeps clean |
+
+Not seen in a game window. To test next, on top of the list above:
+
+14. Bed-to-timber joints: a timber stack like its neighbours, no trestle frame; do the pieces
+    still show?
+15. Trestle posts straight up, also on banked and sloping trestles; sill and X braces sit on
+    the posts.
+16. No set standing in a hall's air; the tunnel's last set is under rock. Lamps that hung on a
+    dropped set hang on the wall instead.
+17. Gravel: narrower foot, lower side. No dirt touching the ties, no gap under the gravel's
+    edge.
+18. Dead ends 50 to 70 m past the switch: the rubble or buffer stop has its own tunnel, the
+    other branch does not show through, and there is still time to read the broken track.
+

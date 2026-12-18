@@ -367,8 +367,8 @@ fn draw_panel(
                 slider(ui, "jump_weight  candidate weight at d=0", &mut q.jump_weight, 0.0..=0.4);
                 slider(ui, "jump_gap_max  m", &mut q.jump_gap_max, 4.0..=25.0);
                 slider(ui, "jump_margin  v_lo landing / gap length", &mut q.jump_margin, 1.0..=2.5);
-                slider(ui, "trap_len_min  m past the frog", &mut q.trap_len_min, 65.0..=200.0);
-                slider(ui, "trap_len_max  m past the frog", &mut q.trap_len_max, 70.0..=250.0);
+                slider(ui, "trap_len_min  m past the frog", &mut q.trap_len_min, 50.0..=200.0);
+                slider(ui, "trap_len_max  m past the frog", &mut q.trap_len_max, 50.0..=250.0);
                 ui.checkbox(&mut q.frog_visible, "Traps only where the frog is in sight T_react ahead");
                 ui.separator();
                 ui.small("Side obstacles, blocks, chaining (§7.2-7.3, R7)");

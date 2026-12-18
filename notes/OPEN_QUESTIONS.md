@@ -211,3 +211,12 @@ Findings 5, 6 and 7 were answered by the user on 2026-12-18 (DECISIONS, "R10 rev
 - **A cut stub can still end in a hall** (the branch not taken at a fork inside a hall): its rails end on the trestle with nothing behind them. Not changed; say if it reads wrong.
 - **A hall that starts in the middle of its span** (a second hall of the same span, placed by a branch that enters far from the first) begins at full size, and its round end reaches about 15 m back over the piece before it. That piece is dressed as a trestle over the whole span (Part D's follow-up), which is safe but more trestle than the hall. A hall that opens over its mouth length there would be the real fix.
 - **Track chunks on the task pool** is still the larger win for the hitches (1.7 ms average, 3.9 ms worst per chunk on the main thread after the review's saving).
+
+## Parked by review-r10, 2026-12-18 midday
+
+- **Note 4 of the 11:02 session** (seed 11355889199125729176, 2881 m, no text): a tunnel piece on timber with no bed and a trestle ahead. What did the user mean to flag?
+- **The website shot** (07:06 note 5, the derail card over a dead end): only the 1280-wide copy exists; the site's shots are 1920×1080. Retake with F12 (seed 14791267097708112783, 860 m, though the seed's layout may have moved with the shorter dead ends) or use it small?
+- **Sets at a switch throat**: the roof there is up to 1.4 m over the cap, so those sets hold nothing up either. Leave, or drop sets wherever the roof is more than about 1 m over the cap?
+- **Tunnel sets lean with the grade** (their posts follow the track's normal, as before); the trestle posts are now plumb. Make the sets plumb too?
+- **Traps are short and so more alike**: 50 to 70 m by default now. Wider range again, or keep?
+

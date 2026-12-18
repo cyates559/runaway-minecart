@@ -2487,7 +2487,8 @@ mod tests {
                 "derailed at {} not at the end {end}",
                 run.st.s
             );
-            assert!(run.st.s > sw.frog_s + 60.0);
+            // The shortest Trap ends 50 m past the frog (`PlanParams::trap_floor`).
+            assert!(run.st.s > sw.frog_s + 49.0);
             break;
         }
         assert!(found, "no Trap in the first switch of 40 seeds");

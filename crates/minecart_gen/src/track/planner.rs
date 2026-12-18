@@ -159,8 +159,12 @@ pub struct PlanParams {
     pub jump_gap_max: f64,
     /// Slowest `v_lo` at which a `Jump` is drawn (a slow cart makes a tiny gap).
     pub jump_v_min: f64,
-    /// `trap_len`: a Trap branch's rails end this far past the frog (drawn in the range; always
-    /// more than `fork_len`, so the rubble pile is clear of the sibling).
+    /// `trap_len`: a Trap branch's rails end this far past the frog (drawn in the range, never
+    /// under [`PlanParams::trap_floor`]). Up to `fork_len` the fork piece itself is cut short
+    /// and ends dead; from `fork_len + 10` a tail piece follows it; lengths between snap down
+    /// to `fork_len` (a tail under 10 m has no room for a buffer stop or a rockfall). 68 to
+    /// 90 m until 2026-12-18, when the user set the shortest the F2 slider gave and asked "can
+    /// we make them even shorter?".
     pub trap_len_min: f64,
     pub trap_len_max: f64,
     /// The fog's visibility range: no tell counts beyond it (SPEC §7.1 "fog counts").
@@ -277,8 +281,8 @@ impl Default for PlanParams {
             jump_gap_min: 4.0,
             jump_gap_max: 16.0,
             jump_v_min: 12.0,
-            trap_len_min: 68.0,
-            trap_len_max: 90.0,
+            trap_len_min: 50.0,
+            trap_len_max: 70.0,
             tell_max_dist: 150.0,
             frog_visible: true,
             hazard_switch_gap: 40.0,
@@ -307,6 +311,24 @@ impl Default for PlanParams {
 }
 
 impl PlanParams {
+    /// The shortest a Trap may be: where the two branches of a switch have parted enough
+    /// for the dead end to have a tunnel of its own. 10 m short of the fork piece's end the
+    /// centrelines are 9.1 m apart at the least (37 switches of 40 seeds; 7.3 m at 15 m short,
+    /// 12.8 m at the end), and two 3.25 m tunnels need 6.5 m plus a wall between them.
+    pub fn trap_floor(&self) -> f64 {
+        self.fork_len - 10.0
+    }
+
+    /// A Trap length as the planner can build it (see `trap_len_min`).
+    pub fn trap_len_snapped(&self, len: f64) -> f64 {
+        let len = len.max(self.trap_floor());
+        if len < self.fork_len + 10.0 {
+            len.min(self.fork_len)
+        } else {
+            len
+        }
+    }
+
     /// `d(dist) = 1 − exp(−dist / D)` (SPEC §7.5).
     pub fn difficulty(&self, dist: f64) -> f64 {
         1.0 - (-dist.max(0.0) / self.difficulty_scale).exp()
@@ -950,39 +972,65 @@ impl Planner {
         });
         if let Some(hz) = self.leaves[idx].trap_hazard() {
             ev.hazards.push(hz);
-            // How the dead end is closed (R7): a collapse (R6: the rails run off into the
-            // rubble), a buffer stop at the end of the rails, or a rockfall across them a few
-            // metres before. The block derails the cart where its front meets it.
-            let mut erng = Rng::new(self.seed, id, PURPOSE_ENDING);
-            let block = match erng.pick_weighted(&self.params.ending_weights) {
-                0 => None,
-                1 => Some((BlockKind::BufferStop, BUFFER_STOP_BACK)),
-                _ => Some((BlockKind::Rockfall, ROCKFALL_BACK)),
-            };
-            if let Some((kind, back)) = block {
-                let face = ev.end.s - back;
-                let at = face - super::section::CART_LENGTH * 0.5;
-                if at > ev.samples[0].s + 1.0 {
-                    ev.hazards.push(Hazard {
-                        kind: HazardKind::Block { kind },
-                        s0: at,
-                        s1: at,
-                        tell_s: hz.tell_s,
-                        see_from_s: hz.see_from_s,
-                        t_react: hz.t_react,
-                        v_hi: hz.v_hi,
-                    });
-                    match kind {
-                        BlockKind::BufferStop => self.stats.buffer_stops += 1,
-                        BlockKind::Rockfall => self.stats.rockfalls += 1,
-                    }
-                }
+            let (end_s, first_s) = (ev.end.s, ev.samples[0].s);
+            if let Some(block) = self.ending_block(id, end_s, first_s, hz) {
+                ev.hazards.push(block);
             }
         }
         let mut seg = self.commit(idx, id, piece, ev, false, None);
         seg.end_node.kind = NodeKind::DeadEnd;
         self.stats.dead_ends += 1;
         seg
+    }
+
+    /// How a dead end at `end_s` is closed (R7): a collapse (R6: the rails run off into the
+    /// rubble; `None`), a buffer stop at the end of the rails, or a rockfall across them a few
+    /// metres before. The block derails the cart where its front meets it. `id` seeds the
+    /// draw; `hz` is the branch's dead-end record, whose tell the block shares.
+    fn ending_block(&mut self, id: u64, end_s: f64, first_s: f64, hz: Hazard) -> Option<Hazard> {
+        let mut erng = Rng::new(self.seed, id, PURPOSE_ENDING);
+        let (kind, back) = match erng.pick_weighted(&self.params.ending_weights) {
+            0 => return None,
+            1 => (BlockKind::BufferStop, BUFFER_STOP_BACK),
+            _ => (BlockKind::Rockfall, ROCKFALL_BACK),
+        };
+        let at = end_s - back - super::section::CART_LENGTH * 0.5;
+        if at <= first_s + 1.0 {
+            return None;
+        }
+        match kind {
+            BlockKind::BufferStop => self.stats.buffer_stops += 1,
+            BlockKind::Rockfall => self.stats.rockfalls += 1,
+        }
+        Some(Hazard {
+            kind: HazardKind::Block { kind },
+            s0: at,
+            s1: at,
+            tell_s: hz.tell_s,
+            see_from_s: hz.see_from_s,
+            t_react: hz.t_react,
+            v_hi: hz.v_hi,
+        })
+    }
+
+    /// A short Trap (`trap_len` up to `fork_len`): the committed fork piece `seg` of leaf
+    /// `idx` is cut at `end`, where the rails stop, and closes there like a dead-end tail;
+    /// the leaf is dead.
+    fn close_fork_piece(&mut self, idx: usize, seg: &mut Segment, end: f64) {
+        if seg.truncate_at(end) {
+            self.hash.remove_segment(seg.id);
+            self.hash.insert_segment(seg, HASH_STRIDE);
+        }
+        seg.end_node.kind = NodeKind::DeadEnd;
+        if let Some(hz) = self.leaves[idx].trap_hazard() {
+            let (end_s, first_s) = (seg.s_end(), seg.s_start());
+            let id = child_id(seg.id.0, CHILD_NEXT);
+            if let Some(block) = self.ending_block(id, end_s, first_s, hz) {
+                seg.hazards.push(block);
+            }
+        }
+        self.stats.dead_ends += 1;
+        self.leaves[idx].dead = true;
     }
 
     /// Plan straight to `s_goal` regardless of entry events, walking the path like a cart would:
@@ -1476,17 +1524,15 @@ impl Planner {
                 (Some(x), Route::Left) if x > 0.0
             ) || matches!((inside, route), (Some(x), Route::Right) if x < 0.0);
             let mut kind = draw_kind(&mut rng, ctx.d, !trap_taken && !toward_inside);
-            let mut trap_len = trng
-                .range(p.trap_len_min, p.trap_len_max)
-                .max(p.fork_len + 10.0);
+            let mut trap_len = p.trap_len_snapped(trng.range(p.trap_len_min, p.trap_len_max));
             // A Trap's rails never end in a hall (user, 2026-12-18): the drawn length, else
             // the shortest or the longest allowed, else the branch is drawn again without a
             // Trap (the switch stays).
             if kind == BranchKind::Trap {
                 let lens = [
                     trap_len,
-                    p.trap_len_min.max(p.fork_len + 10.0),
-                    p.trap_len_max.max(p.fork_len + 10.0),
+                    p.trap_len_snapped(p.trap_len_min),
+                    p.trap_len_snapped(p.trap_len_max),
                 ];
                 match lens
                     .into_iter()
@@ -1572,7 +1618,14 @@ impl Planner {
                 kind: kinds[k].0,
                 default: route == default_route,
             };
-            let seg = self.commit(leaf_idx[k], ids[k].0, piece, ev, false, Some(branch));
+            let mut seg = self.commit(leaf_idx[k], ids[k].0, piece, ev, false, Some(branch));
+            // A short Trap: the fork piece itself is cut at the rails' end and closes there.
+            let short = self.leaves[leaf_idx[k]]
+                .trap_end
+                .filter(|end| *end <= seg.s_end() + 1e-6);
+            if let Some(end) = short {
+                self.close_fork_piece(leaf_idx[k], &mut seg, end);
+            }
             track.push(seg);
             branches[Route::ALL.iter().position(|r| *r == route).unwrap()] = Some(ids[k]);
         }
@@ -3355,7 +3408,7 @@ mod tests {
                                     && len <= params.trap_len_max + 1e-6,
                                 "{len}"
                             );
-                            assert!(len > params.fork_len);
+                            assert!(len >= params.trap_floor() - 1e-6);
                         }
                         HazardKind::SideObstacle {
                             side,

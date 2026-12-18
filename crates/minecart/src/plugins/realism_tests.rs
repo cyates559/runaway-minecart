@@ -350,3 +350,48 @@ fn realism_sets_stand_under_rock() {
         "{dropped} of {planned} sets dropped"
     );
 }
+
+/// A short Trap ends on its fork piece, 50 to 60 m past the frog, where the two branches are
+/// 9 to 13 m apart (user, 2026-12-18: dead ends "even shorter"). The dead end must still have
+/// a tunnel of its own: rock between the rails' end and every sibling branch.
+#[test]
+fn realism_a_short_dead_end_has_its_own_tunnel() {
+    use minecart_gen::track::{HazardKind, NodeKind};
+    let (mut short, mut all) = (0, 0);
+    for seed in SEEDS.into_iter().chain(20..40) {
+        let w = world(seed);
+        for seg in w.track.segments() {
+            let trap = seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
+            if !trap || seg.end_node.kind != NodeKind::DeadEnd {
+                continue;
+            }
+            all += 1;
+            let Some(branch) = &seg.branch else {
+                continue;
+            };
+            short += 1;
+            let s = seg.s_end();
+            let f = seg.eval(s);
+            let from = f.pos + glam::DVec3::Y * 1.5;
+            for sib in branch.siblings.iter().flatten() {
+                let Some(other) = w.track.segment_by_id(*sib) else {
+                    continue;
+                };
+                let to = other.eval(s.min(other.s_end())).pos + glam::DVec3::Y * 1.5;
+                let gap = from.distance(to);
+                let hit = w.field.wall_hit(from, to - from, gap);
+                println!(
+                    "seed {seed} s {s:.0}: {:.0} m past the frog, sibling {gap:.1} m away, rock at {:.1?}",
+                    s - seg.s_start(),
+                    hit.map(|h| h.distance(from))
+                );
+                assert!(
+                    hit.is_some(),
+                    "seed {seed} s {s:.0}: no rock between a dead end and its sibling {gap:.1} m away"
+                );
+            }
+        }
+    }
+    println!("dead ends {all}, on the fork piece {short}");
+    assert!(short >= 8, "only {short} short dead ends in the seeds");
+}

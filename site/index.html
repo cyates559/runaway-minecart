@@ -9,56 +9,679 @@
 <meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
 <meta property="og:image" content="https://runawayminecart.com/screenshot.png">
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; font: 18px/1.5 system-ui, sans-serif; background: #1a1816; color: #e8e2d8; }
-  main { max-width: 56rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
-  h1 { font-size: 2.6rem; margin: 0 0 .25rem; letter-spacing: .01em; }
-  .tag { color: #b8ad9c; margin: 0 0 1.5rem; }
-  img { width: 100%; height: auto; border-radius: .5rem; display: block; margin: 1.5rem 0; }
-  .btn { display: inline-block; background: #d9a34a; color: #1a1816; font-weight: 700; padding: .8rem 1.4rem; border-radius: .4rem; text-decoration: none; }
-  .btn:hover { background: #e9b85e; }
-  .downloads { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 0 0 .5rem; }
-  .btn.alt { background: transparent; color: #e9b85e; box-shadow: inset 0 0 0 2px #d9a34a; }
-  .btn.alt:hover { background: #2a2622; }
-  small, .fine { color: #b8ad9c; }
-  a { color: #e9b85e; }
-  table { border-collapse: collapse; margin: 1rem 0; }
-  td { padding: .2rem 1rem .2rem 0; vertical-align: top; }
-  code { background: #2a2622; padding: .1rem .35rem; border-radius: .25rem; }
+  /* An early-2000s desktop (the look the game's menus get in R14): blue title bars,
+     cream dialog bodies, bevelled buttons, Tahoma. The wallpaper is drawn by
+     scripts/site_wallpaper.py in the game's own colours. */
+  :root {
+    --face: #ece9d8;
+    --frame: #0831d9;
+    --ink: #000;
+    --link: #0b3fd6;
+    --font: Tahoma, "Segoe UI", Verdana, Geneva, sans-serif;
+    --title-font: "Trebuchet MS", Tahoma, Verdana, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: #3a6ea5 url(wallpaper.svg) center / cover fixed no-repeat; min-height: 100%; }
+  body { margin: 0; font: 13px/1.45 var(--font); color: var(--ink); padding-bottom: 44px; min-height: 100vh; }
+  a { color: var(--link); }
+  a:hover { color: #e04a00; }
+  code { font: 12px "Lucida Console", Consolas, monospace; background: #fff; border: 1px solid #a5a5a5; padding: 0 .25rem; }
+
+  /* ---------- the desktop */
+  .desktop {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 600px) minmax(0, 540px);
+    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide";
+    gap: 18px 26px;
+    justify-content: center;
+    align-items: start;
+    padding: 22px 18px 24px;
+  }
+  .icons { grid-area: icons; display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+  .icon { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 84px; text-decoration: none; color: #fff; text-align: center; font-size: 12px; line-height: 1.2; }
+  .icon svg { width: 40px; height: 40px; filter: drop-shadow(1px 2px 1px rgba(0,0,0,.35)); }
+  .icon span { padding: 1px 3px; text-shadow: 1px 1px 2px #000, 0 0 2px #000; }
+  .icon:hover, .icon:focus { color: #fff; }
+  .icon:hover span, .icon:focus span { background: #0b61ff; text-shadow: none; outline: 1px dotted #fff; }
+
+  /* ---------- windows */
+  .window {
+    background: var(--face);
+    border: 3px solid var(--frame);
+    border-top: 0;
+    border-radius: 8px 8px 0 0;
+    box-shadow: inset -1px -1px #00138c, inset 1px 1px #0831d9, 2px 4px 12px rgba(0,0,0,.4);
+    overflow: hidden;
+  }
+  .main { grid-area: main; }
+  .viewer { grid-area: viewer; margin-top: 34px; }
+  .install { grid-area: install; }
+  .controls { grid-area: controls; }
+  .title-bar {
+    display: flex; align-items: center; gap: 5px;
+    height: 30px; padding: 0 5px 0 6px; margin: 0 -3px;
+    border-radius: 8px 8px 0 0;
+    background: linear-gradient(180deg, #0997ff, #0053ee 8%, #0050ee 40%, #06f 88%, #06f 93%, #005bff 95%, #003dd7 96%, #003dd7);
+    color: #fff;
+    font: bold 13px var(--title-font);
+    text-shadow: 1px 1px #0f1089;
+  }
+  .title-bar svg { width: 16px; height: 16px; flex: none; }
+  .title-bar .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; }
+  .title-bar .tb { width: 21px; height: 21px; flex: none; border: 1px solid #fff; border-radius: 3px; display: grid; place-items: center;
+    background: radial-gradient(circle at 90% 90%, #0054e9, #2263d5 55%, #4479e4 70%, #a3bbec 90%, #fff); box-shadow: inset -1px -1px 1px #1b3aa8; }
+  .title-bar .tb:hover { filter: brightness(1.18); }
+  .title-bar .tb.close { background: radial-gradient(circle at 90% 90%, #cc4600, #dc6527 55%, #cd7546 70%, #ffccb2 90%, #fff); box-shadow: inset -1px -1px 1px #a13200; }
+  .title-bar .tb svg { width: 11px; height: 11px; }
+  .window-body { padding: 14px 16px 16px; }
+  .window-body > :first-child { margin-top: 0; }
+  .window-body > :last-child { margin-bottom: 0; }
+  .status-bar { display: flex; gap: 2px; padding: 3px 3px 2px; border-top: 1px solid #fff; background: var(--face); font-size: 11px; }
+  .status-bar > * { flex: 1; padding: 1px 6px; box-shadow: inset 1px 1px #a7a69b, inset -1px -1px #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-bar > :last-child { flex: none; }
+
+  /* ---------- the main window */
+  .banner { display: flex; gap: 14px; align-items: center; margin: -14px -16px 14px; padding: 14px 16px;
+    background: linear-gradient(90deg, #fff 40%, #d6dff7); border-bottom: 1px solid #c5c2b2; }
+  .banner svg { width: 56px; height: 56px; flex: none; }
+  h1 { margin: 0; font: bold 26px/1.1 var(--title-font); color: #1c3f94; letter-spacing: .01em; }
+  .tag { margin: 3px 0 0; color: #333; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 6px; }
+  .fine { color: #555; font-size: 12px; }
+
+  /* the visitor's platform: big and green, like the Start button */
+  .go {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 22px 10px 14px;
+    border-radius: 6px 18px 18px 6px;
+    background: radial-gradient(ellipse at 30% -40%, #a3e19b 0, transparent 60%), linear-gradient(180deg, #4fb043 0%, #3c9a33 45%, #2f8a28 55%, #3a9935 85%, #55b44c 100%);
+    box-shadow: inset 0 1px #8fd884, inset 0 -2px #1f6a1a, 1px 2px 4px rgba(0,0,0,.35);
+    color: #fff; text-decoration: none;
+    font: italic bold 19px var(--title-font);
+    text-shadow: 1px 1px 2px #174d13;
+  }
+  .go:hover, .go:focus-visible { filter: brightness(1.1); color: #fff; }
+  .go:active { filter: brightness(.95); box-shadow: inset 0 2px 3px #1f6a1a; }
+  .go svg { width: 26px; height: 26px; }
+
+  /* plain push buttons */
+  .button {
+    display: inline-block; min-width: 75px; padding: 4px 12px;
+    font: 12px var(--font); color: #000; text-decoration: none; text-align: center;
+    border: 1px solid #003c74; border-radius: 3px;
+    background: linear-gradient(180deg, #fff, #ecebe6 86%, #d6d0c5);
+  }
+  .button:hover { color: #000; box-shadow: inset -1px 1px #fff0cf, inset 1px 2px #fdd889, inset -2px 2px #fbc761, inset 2px -2px #e5a01a; }
+  .button:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
+  .downloads .button { font-size: 13px; padding: 6px 14px; }
+
+  /* ---------- picture viewer */
+  .viewer .window-body { padding: 8px; background: #fff; }
+  .viewer img { display: block; width: 100%; height: auto; border: 1px solid #919b9c; }
+
+  /* ---------- group boxes, list views */
+  fieldset { border: 1px solid #d0d0bf; border-radius: 4px; padding: 6px 12px 10px; margin: 0 0 12px; }
+  legend { color: #0046d5; padding: 0 4px; }
+  fieldset p { margin: .3rem 0 0; }
+  .list { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #7f9db9; }
+  .list th { text-align: left; font-weight: normal; padding: 3px 8px; background: linear-gradient(180deg, #fff, #f1efe2 85%, #e3e0d1); border-right: 1px solid #c7c5b2; border-bottom: 3px solid #e2dfd0; box-shadow: inset 0 -1px #c7c5b2; }
+  .list td { padding: 3px 8px; vertical-align: top; }
+  .list tr:nth-child(even) td { background: #f5f7fc; }
+  .list td:first-child { white-space: nowrap; }
+  kbd { font: 11px var(--font); padding: 0 4px; border: 1px solid #9a9a8c; border-radius: 2px; background: linear-gradient(#fff, #e6e4d8); }
+
+  /* ---------- the field guide */
+  .guide { grid-area: guide; }
+  .guide .window-body { padding: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+  .pane { background: linear-gradient(180deg, #7ba2e7, #6375d6); padding: 12px 10px; display: flex; flex-direction: column; gap: 12px; }
+  .pane-box { background: #d6dff7; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .pane-box h3 { margin: 0; padding: 5px 10px; font: bold 12px var(--font); color: #215dc6; background: linear-gradient(90deg, #fff, #c6d3f7); }
+  .pane-box ul { list-style: none; margin: 0; padding: 6px 10px 8px; }
+  .pane-box li { margin: 1px 0; }
+  .pane-box button { all: unset; cursor: pointer; color: #215dc6; font: 12px var(--font); padding: 1px 2px; }
+  .pane-box button:hover { color: #428eff; text-decoration: underline; }
+  .pane-box button:focus-visible { outline: 1px dotted #215dc6; }
+  .pane-box button[aria-pressed="true"] { font-weight: bold; color: #000; }
+  .stage { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .tabs { display: flex; gap: 0; padding-left: 4px; border-bottom: 1px solid #919b9c; flex-wrap: wrap; }
+  .tabs button { all: unset; cursor: pointer; font: 12px var(--font); padding: 3px 10px 2px; margin-bottom: -1px; border: 1px solid #919b9c; border-bottom: 0; border-radius: 3px 3px 0 0; background: linear-gradient(#fff, #ecebe5 80%, #d8d0c4); }
+  .tabs button:hover { box-shadow: inset 0 2px #ffc83c; }
+  .tabs button[aria-selected="true"] { background: #fcfcfe; box-shadow: inset 0 2px #e68b2c; position: relative; padding-bottom: 3px; }
+  .tabs button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+  .canvas { background: #2f2c29; border: 1px solid #7f9db9; box-shadow: inset 1px 1px #404040; position: relative; }
+  .canvas { width: 100%; max-width: 760px; margin: 0 auto; }
+  .canvas svg.dg { display: none; width: 100%; height: auto; }
+  .canvas svg.dg.shown { display: block; }
+  .dg [data-term] { cursor: pointer; transition: opacity .15s; }
+  .dg .tm { fill: #8c5c38; stroke: #2b1b0f; }
+  .dg .tm2 { fill: #a5703f; stroke: #2b1b0f; }
+  .dg .tie { fill: #7d4b2c; stroke: #2b1b0f; }
+  .dg .rail { fill: #b4b7c6; stroke: #3a3c46; }
+  .dg .railp { fill: none; stroke: #b4b7c6; stroke-width: 5; stroke-linecap: butt; }
+  .dg .bal { fill: #5c6378; stroke: #3a3f4d; }
+  .dg .dirt { fill: #6b5945; }
+  .dg .lampb { fill: #ffd18c; stroke: #6b4a1c; }
+  .dg .stand { fill: #f4f4f4; stroke: #444; }
+  .dg .dim { stroke: #cfc8bc; stroke-width: 1; stroke-dasharray: 3 3; fill: none; pointer-events: none; }
+  .dg text { fill: #e7e0d4; font: 12px var(--font); pointer-events: none; }
+  .dg .glow { pointer-events: none; }
+  .dg.picked [data-term]:not(.on) { opacity: .38; }
+  .dg [data-term].on { stroke: #ffb52e; stroke-width: 2.5; filter: drop-shadow(0 0 5px #ffcf5a); }
+  .dg .railp.on { stroke: #ffd36a; stroke-width: 6; }
+  .details { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; min-height: 74px; }
+  .details svg { width: 32px; height: 32px; grid-row: span 2; }
+  .details h3 { margin: 0; font: bold 14px var(--title-font); color: #1c3f94; }
+  .details p { margin: 0; }
+  .tip { position: fixed; z-index: 20; pointer-events: none; background: #ffffe1; border: 1px solid #000; padding: 1px 5px; font: 11px var(--font); box-shadow: 2px 2px 3px rgba(0,0,0,.3); display: none; }
+
+  /* ---------- taskbar */
+  .taskbar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 32px; z-index: 10;
+    display: flex; align-items: stretch;
+    background: linear-gradient(180deg, #1f2f86 0, #3165c4 3%, #3682e5 6%, #4490e6 10%, #3883e5 12%, #2b71e0 15%, #2663da 18%, #235bd6 20%, #2258d5 23%, #2157d6 38%, #245ddb 54%, #2562df 86%, #245fdc 89%, #2158d4 92%, #1d4ec0 95%, #1941a5 98%);
+    font-size: 12px;
+  }
+  .start {
+    display: flex; align-items: center; gap: 6px; padding: 0 22px 2px 10px; margin-right: 10px;
+    border-radius: 0 12px 12px 0;
+    background: radial-gradient(ellipse at 40% -30%, #9be08f 0, transparent 65%), linear-gradient(180deg, #3c9a33, #3c9a33 40%, #2f8a28 55%, #3e9c38 85%, #58b54e);
+    box-shadow: inset -2px 0 3px #1f6a1a, 2px 0 4px rgba(0,0,0,.35);
+    color: #fff; text-decoration: none; font: italic bold 18px var(--title-font); text-shadow: 1px 1px 2px #174d13;
+  }
+  .start:hover { filter: brightness(1.1); color: #fff; }
+  .start svg { width: 20px; height: 20px; }
+  .tasks { flex: 1; display: flex; gap: 3px; align-items: center; overflow: hidden; padding-right: 6px; }
+  .task { display: flex; align-items: center; gap: 5px; height: 24px; max-width: 170px; flex: 0 1 170px; padding: 0 8px; min-width: 0;
+    border-radius: 3px; background: #3c81f3; box-shadow: inset -1px 0 rgba(0,0,0,.3), inset 1px 1px rgba(255,255,255,.2);
+    color: #fff; text-decoration: none; white-space: nowrap; }
+  .task span { overflow: hidden; text-overflow: ellipsis; }
+  .task:hover { background: #53a3ff; color: #fff; }
+  .task svg { width: 16px; height: 16px; flex: none; }
+  .tray { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; color: #fff;
+    background: linear-gradient(180deg, #0c59b9 1%, #139ee9 6%, #18b5f2 10%, #139beb 14%, #1290e8 19%, #0d8dea 63%, #0d9ff1 81%, #0f9eed 88%, #119be9 91%, #1392e2 94%, #137ed7 97%, #095bc9);
+    border-left: 1px solid #1042af; box-shadow: inset 1px 0 1px #18bbff; }
+  .tray svg { width: 16px; height: 16px; }
+
+  /* ---------- narrower screens: one column, icons in a row */
+  @media (max-width: 1240px) {
+    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide"; }
+    .guide .window-body { grid-template-columns: minmax(0, 1fr); }
+    .pane { flex-direction: row; flex-wrap: wrap; }
+    .pane-box { flex: 1 1 160px; }
+    .viewer { margin-top: 0; }
+    .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+  }
+  @media (max-width: 560px) {
+    .desktop { padding: 12px 8px 20px; gap: 14px; }
+    .tasks { display: none; }
+    .go { font-size: 16px; }
+    h1 { font-size: 22px; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Runaway Minecart</h1>
-  <p class="tag">An endless minecart ride through faceted rock. Lean into the bends, hold your speed over the gaps, pick a branch when the rails fork.</p>
-  <div class="downloads" id="downloads">
-    <a class="btn" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip">Download for Windows</a>
-    <a class="btn" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip">Download for macOS</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- a minecart: a steel tub of ore on two wheels -->
+    <symbol id="i-cart" viewBox="0 0 32 32">
+      <path d="M5 13h22l-3 11H8z" fill="#6b6e7a"/>
+      <path d="M5 13h22l-.6 2.2H5.6z" fill="#9b9eab"/>
+      <path d="M9 13l3-4 3 2 3-4 3 3 3-1 2 4z" fill="#8a6a4a"/>
+      <path d="M12 9l3 2-2 2h-4zm6-2l3 3-2 3h-3z" fill="#b48a5c"/>
+      <circle cx="11" cy="25" r="3" fill="#2e3036"/><circle cx="21" cy="25" r="3" fill="#2e3036"/>
+      <circle cx="11" cy="25" r="1" fill="#9b9eab"/><circle cx="21" cy="25" r="1" fill="#9b9eab"/>
+      <rect x="2" y="27.5" width="28" height="1.6" fill="#888c99"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 32 32">
+      <path d="M3 8h9l2 2h15v17H3z" fill="#e0b440"/>
+      <path d="M3 12h26v15H3z" fill="#f8d775"/>
+      <path d="M3 12h26v2H3z" fill="#fbe7a8"/>
+    </symbol>
+    <symbol id="i-code" viewBox="0 0 32 32">
+      <path d="M7 3h13l6 6v20H7z" fill="#fff" stroke="#7a8da8"/>
+      <path d="M20 3v6h6" fill="#dbe6f5" stroke="#7a8da8"/>
+      <path d="M14 14l-4 4 4 4m5-8l4 4-4 4" fill="none" stroke="#1e5ad6" stroke-width="2"/>
+    </symbol>
+    <symbol id="i-picture" viewBox="0 0 32 32">
+      <rect x="3" y="5" width="26" height="22" fill="#fff" stroke="#6b7f99"/>
+      <rect x="5" y="7" width="22" height="18" fill="#7fb3f0"/>
+      <path d="M5 25l7-9 5 6 4-4 6 7z" fill="#5c8a3a"/>
+      <circle cx="22" cy="12" r="2.5" fill="#ffe27a"/>
+    </symbol>
+    <symbol id="i-help" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="13" fill="#2a6fe0" stroke="#1846a8"/>
+      <path d="M12 12.5a4 4 0 1 1 5.5 3.7c-1 .5-1.5 1.2-1.5 2.3v1" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="16" cy="23.5" r="1.7" fill="#fff"/>
+    </symbol>
+    <symbol id="i-pad" viewBox="0 0 32 32">
+      <path d="M8 10h16c4 0 6 6 6 11 0 4-3 5-5 2l-3-4H10l-3 4c-2 3-5 2-5-2 0-5 2-11 6-11z" fill="#d8dbe3" stroke="#6b7080"/>
+      <path d="M9 14v6m-3-3h6" stroke="#3a3e4a" stroke-width="2"/>
+      <circle cx="22" cy="15" r="1.6" fill="#3b9b3b"/><circle cx="25" cy="18" r="1.6" fill="#d94a2a"/>
+    </symbol>
+    <symbol id="i-book" viewBox="0 0 32 32">
+      <path d="M4 6c4-1 8-1 12 2v19c-4-3-8-3-12-2z" fill="#fff" stroke="#5a6b8a"/>
+      <path d="M28 6c-4-1-8-1-12 2v19c4-3 8-3 12-2z" fill="#eef3ff" stroke="#5a6b8a"/>
+      <path d="M7 11h6M7 14h6M7 17h5M19 11h6M19 14h6M19 17h5" stroke="#8c5c38" stroke-width="1.4"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 11 11"><path d="M1.5 1.5l8 8m0-8l-8 8" stroke="#fff" stroke-width="2"/></symbol>
+    <symbol id="i-min" viewBox="0 0 11 11"><path d="M1.5 8.5h6" stroke="#fff" stroke-width="2.4"/></symbol>
+    <symbol id="i-max" viewBox="0 0 11 11"><rect x="1.5" y="1.5" width="8" height="8" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M1.5 2.5h8" stroke="#fff" stroke-width="2"/></symbol>
+    <symbol id="i-lamp" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#ffd28c" opacity=".3"/><rect x="5" y="5" width="6" height="6" fill="#ffd28c"/></symbol>
+  </defs>
+</svg>
+
+<div class="desktop">
+  <nav class="icons" aria-label="Links">
+    <a class="icon" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg><span>Runaway Minecart</span></a>
+    <a class="icon" href="https://github.com/cyates559/runaway-minecart"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></a>
+    <a class="icon" href="https://github.com/cyates559/runaway-minecart/releases"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>All releases</span></a>
+  </nav>
+
+  <section class="window main" id="main" aria-labelledby="t-main">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-cart"/></svg>
+      <span class="title" id="t-main">Runaway Minecart</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="banner">
+        <svg aria-hidden="true"><use href="#i-cart"/></svg>
+        <div>
+          <h1>Runaway Minecart</h1>
+          <p class="tag">An endless minecart ride through faceted rock. Lean into the bends, hold your speed over the gaps, pick a branch when the rails fork.</p>
+        </div>
+      </div>
+      <div class="downloads" id="downloads">
+        <a class="go" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip"><svg aria-hidden="true"><use href="#i-cart"/></svg>Download for Windows</a>
+        <a class="go" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip"><svg aria-hidden="true"><use href="#i-cart"/></svg>Download for macOS</a>
+      </div>
+      <script>
+        // The visitor's platform first, big and green; the other a plain push button.
+        (function () {
+          var mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+          var first = document.getElementById(mac ? "dl-macos" : "dl-windows");
+          var other = document.getElementById(mac ? "dl-windows" : "dl-macos");
+          first.parentNode.insertBefore(first, first.parentNode.firstChild);
+          other.className = "button";
+          var icon = other.querySelector("svg");
+          if (icon) other.removeChild(icon);
+        })();
+      </script>
+      <p>A gamepad is recommended; keyboard works. Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone.</p>
+      <p class="fine">Early build, in progress; new versions appear here.</p>
+    </div>
+    <div class="status-bar">
+      <span>Free, open source</span>
+      <span><a href="https://github.com/cyates559/runaway-minecart">Source on GitHub</a></span>
+      <span><a href="https://github.com/cyates559/runaway-minecart/releases">All releases</a></span>
+    </div>
+  </section>
+
+  <section class="window viewer" id="viewer" aria-labelledby="t-viewer">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-picture"/></svg>
+      <span class="title" id="t-viewer">screenshot.png - Picture Viewer</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <img src="screenshot.png" width="1920" height="1200" alt="A minecart at a switch in a faceted rock tunnel, a second route branching off to the left, a lamp on the wall">
+    </div>
+    <div class="status-bar"><span>Seed 18, at a switch</span><span>1920 × 1200</span></div>
+  </section>
+
+  <section class="window install" id="install" aria-labelledby="t-install">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-help"/></svg>
+      <span class="title" id="t-install">How to install</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <fieldset>
+        <legend>Windows</legend>
+        <p>Unzip, run <code>minecart.exe</code>. Windows will warn that the exe is unsigned: choose <em>More info → Run anyway</em>.</p>
+      </fieldset>
+      <fieldset>
+        <legend>macOS (Apple Silicon and Intel, macOS 11+)</legend>
+        <p>Unzip, open <em>Runaway Minecart.app</em>. The app is not notarized, so macOS refuses it the first time: click <em>Done</em>, then <em>System Settings → Privacy &amp; Security → Open Anyway</em>. Or in Terminal:</p>
+        <p><code>xattr -dr com.apple.quarantine "Runaway Minecart.app"</code></p>
+      </fieldset>
+    </div>
+  </section>
+
+  <section class="window controls" id="controls" aria-labelledby="t-controls">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-pad"/></svg>
+      <span class="title" id="t-controls">Controls</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <table class="list">
+        <tr><th>Key · pad</th><th>Does</th></tr>
+        <tr><td><kbd>A</kbd> <kbd>D</kbd> · stick</td><td>lean</td></tr>
+        <tr><td><kbd>S</kbd> <kbd>Space</kbd> · left trigger</td><td>brake</td></tr>
+        <tr><td><kbd>R</kbd></td><td>same ride again</td></tr>
+        <tr><td><kbd>F1</kbd></td><td>the full dev readout instead of speed and distance</td></tr>
+        <tr><td><kbd>F11</kbd> · pause menu</td><td>fullscreen (windowed, fullscreen windowed or fullscreen; remembered)</td></tr>
+        <tr><td><kbd>F8</kbd> · Back</td><td>flag a moment (screenshot + state into <code>notes\playtest</code> beside the exe, or <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac; send it to me)</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="window guide" id="guide" aria-labelledby="t-guide">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-book"/></svg>
+      <span class="title" id="t-guide">Field Guide - the timber and track of the mine</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="pane">
+        <div class="pane-box"><h3>Timber</h3><ul id="terms-timber"></ul></div>
+        <div class="pane-box"><h3>Track</h3><ul id="terms-track"></ul></div>
+      </div>
+      <div class="stage">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="canvas">
+          <!-- 1: a tunnel set seen end-on, looking along the track (1 m = 50 px) -->
+          <svg class="dg" viewBox="40 150 560 320" data-name="Tunnel set" role="img" aria-label="A tunnel set seen end-on: two posts, a cap, girts end-on and knee braces in the corners, a lamp, the track on its ballast bed">
+            <g data-rock="0 0 640 470"></g>
+            <path d="M147,430 A187,187 0 1 1 493,430 Z" fill="#2f2c29"/>
+            <rect class="dirt" x="147" y="430" width="346" height="14"/>
+            <polygon class="bal" data-term="ballast" points="220,430 262,408 378,408 420,430"/>
+            <rect class="tie" data-term="tie" x="255" y="400" width="130" height="8"/>
+            <rect class="rail" data-term="rail" x="282" y="390" width="7" height="10"/>
+            <rect class="rail" data-term="rail" x="351" y="390" width="7" height="10"/>
+            <rect class="tm" data-term="post set" x="217" y="235" width="15" height="205"/>
+            <rect class="tm" data-term="post set" x="408" y="235" width="15" height="205"/>
+            <rect class="tm" data-term="cap set" x="210" y="220" width="220" height="15"/>
+            <rect class="tm2" data-term="girt set" x="232" y="237" width="10" height="10"/>
+            <rect class="tm2" data-term="girt set" x="398" y="237" width="10" height="10"/>
+            <polygon class="tm2" data-term="knee set" points="232,280 232,266 263,235 277,235"/>
+            <polygon class="tm2" data-term="knee set" points="408,280 408,266 377,235 363,235"/>
+            <circle class="glow" cx="239" cy="296" r="46" fill="url(#lampglow)"/>
+            <rect class="lampb" data-term="lamp" x="232" y="290" width="14" height="12"/>
+            <line class="dim" x1="147" y1="458" x2="493" y2="458"/>
+            <text x="320" y="453" text-anchor="middle">7.5 m</text>
+          </svg>
+          <!-- 2: three sets seen along one wall -->
+          <svg class="dg" viewBox="0 0 740 310" data-name="Along the wall" role="img" aria-label="Three sets seen along one wall: posts every 4 m, caps end-on, a girt from post to post under the caps, knee braces, a lamp on each post, the rail and ties">
+            <g data-rock="0 0 740 262"></g>
+            <rect class="dirt" x="0" y="262" width="740" height="48"/>
+            <rect class="tm2" data-term="girt set stretch" x="40" y="97" width="660" height="10"/>
+            <g id="wall-sets"></g>
+            <g id="wall-ties"></g>
+            <rect class="rail" data-term="rail" x="0" y="250" width="740" height="6"/>
+            <line class="dim" x1="120" y1="290" x2="320" y2="290"/>
+            <text x="220" y="304" text-anchor="middle">4 m between sets</text>
+          </svg>
+          <!-- 3: a trestle bent end-on; timber on a bank: stringers on cribs -->
+          <svg class="dg" viewBox="0 0 740 330" data-name="Trestle and crib" role="img" aria-label="Left: a trestle bent end-on, two battered posts on the cavern floor, a cap, two stringers under the ties and rails. Right: banked track on stringers, each stringer on a crib of crossed blocking standing on the dirt">
+            <g data-rock="0 300 380 30"></g>
+            <rect class="dirt" x="380" y="300" width="360" height="30"/>
+            <text x="180" y="22" text-anchor="middle">Trestle, across a cavern</text>
+            <text x="560" y="22" text-anchor="middle">Timber on a steep bank</text>
+            <polygon class="tm" data-term="post bent trestle" points="143,90 158,90 136,302 121,302"/>
+            <polygon class="tm" data-term="post bent trestle" points="202,90 217,90 239,302 224,302"/>
+            <line x1="150" y1="110" x2="231" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
+            <line x1="210" y1="110" x2="129" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
+            <rect class="tm" data-term="cap bent trestle" x="125" y="75" width="110" height="15"/>
+            <rect class="tm2" data-term="stringer trestle" x="138" y="60" width="15" height="15"/>
+            <rect class="tm2" data-term="stringer trestle" x="207" y="60" width="15" height="15"/>
+            <rect class="tie" data-term="tie" x="115" y="52" width="130" height="8"/>
+            <rect class="rail" data-term="rail" x="142" y="42" width="7" height="10"/>
+            <rect class="rail" data-term="rail" x="211" y="42" width="7" height="10"/>
+            <circle class="glow" cx="244" cy="96" r="40" fill="url(#lampglow)"/>
+            <rect class="lampb" data-term="lamp" x="236" y="90" width="14" height="12"/>
+            <text x="180" y="322" text-anchor="middle">cavern floor, 5–15 m down</text>
+            <g id="crib"></g>
+          </svg>
+          <!-- 4: a switch from above, drawn by the script -->
+          <svg class="dg" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
+            <g id="switch"></g>
+          </svg>
+          <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+            <defs><radialGradient id="lampglow"><stop offset="0" stop-color="#ffd28c" stop-opacity=".75"/><stop offset=".4" stop-color="#ffc070" stop-opacity=".25"/><stop offset="1" stop-color="#ffb060" stop-opacity="0"/></radialGradient></defs>
+          </svg>
+        </div>
+        <div class="details" aria-live="polite">
+          <svg aria-hidden="true"><use href="#i-book"/></svg>
+          <h3 id="term-name">Pick a piece</h3>
+          <p id="term-text">Click a name on the left or a piece in the drawing. Every timber here is built by the game, square-sawn, in the sizes shown.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="tip" id="tip"></div>
+
+<footer class="taskbar">
+  <a class="start" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg>start</a>
+  <nav class="tasks" aria-label="Windows">
+    <a class="task" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg><span>Runaway Minecart</span></a>
+    <a class="task" href="#viewer"><svg aria-hidden="true"><use href="#i-picture"/></svg><span>screenshot.png</span></a>
+    <a class="task" href="#install"><svg aria-hidden="true"><use href="#i-help"/></svg><span>How to install</span></a>
+    <a class="task" href="#controls"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Controls</span></a>
+    <a class="task" href="#guide"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Field Guide</span></a>
+  </nav>
+  <div class="tray">
+    <svg aria-hidden="true"><use href="#i-lamp"/></svg>
+    <span id="clock"></span>
   </div>
-  <p><small>free, open source · <a href="https://github.com/cyates559/runaway-minecart">source on GitHub</a> · <a href="https://github.com/cyates559/runaway-minecart/releases">all releases</a></small></p>
-  <script>
-    // The visitor's platform first and filled; the other stays visible as an outline button.
-    (function () {
-      var mac = /Mac/i.test(navigator.platform || navigator.userAgent);
-      var first = document.getElementById(mac ? "dl-macos" : "dl-windows");
-      var other = document.getElementById(mac ? "dl-windows" : "dl-macos");
-      first.parentNode.insertBefore(first, first.parentNode.firstChild);
-      other.className = "btn alt";
-    })();
-  </script>
-  <img src="screenshot.png" alt="A minecart at a switch in a faceted rock tunnel, a second route branching off to the left, a lamp on the wall">
-  <p><strong>Windows:</strong> unzip, run <code>minecart.exe</code>. Windows will warn that the exe is unsigned: choose <em>More info → Run anyway</em>.</p>
-  <p><strong>macOS</strong> (Apple Silicon and Intel, macOS 11+): unzip, open <em>Runaway Minecart.app</em>. The app is not notarized, so macOS refuses it the first time: click <em>Done</em>, then <em>System Settings → Privacy &amp; Security → Open Anyway</em>. Or in Terminal: <code>xattr -dr com.apple.quarantine "Runaway Minecart.app"</code>.</p>
-  <p>A gamepad is recommended; keyboard works.</p>
-  <table>
-    <tr><td>A / D · stick</td><td>lean</td></tr>
-    <tr><td>S / Space · left trigger</td><td>brake</td></tr>
-    <tr><td>R</td><td>same ride again</td></tr>
-    <tr><td>F1</td><td>the full dev readout instead of speed and distance</td></tr>
-    <tr><td>F11 · pause menu</td><td>fullscreen (windowed, fullscreen windowed or fullscreen; remembered)</td></tr>
-    <tr><td>F8 · Back</td><td>flag a moment (screenshot + state into <code>notes\playtest</code> beside the exe, or <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac; send it to me)</td></tr>
-  </table>
-  <p class="fine">Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone. Early build, in progress; new versions appear here.</p>
-</main>
+</footer>
+<script>
+  (function () {
+    var el = document.getElementById("clock");
+    function tick() {
+      el.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    tick();
+    setInterval(tick, 10000);
+  })();
+</script>
+<script>
+  // The field guide: the drawings' repeated parts, the switch plan, and the picking.
+  (function () {
+    var NS = "http://www.w3.org/2000/svg";
+    function el(parent, tag, attrs) {
+      var e = document.createElementNS(NS, tag);
+      for (var k in attrs) e.setAttribute(k, attrs[k]);
+      parent.appendChild(e);
+      return e;
+    }
+    var seed = 18;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+    // faceted rock, like the game's lattice: a jittered triangle grid in rock greys
+    document.querySelectorAll("[data-rock]").forEach(function (g) {
+      var r = g.getAttribute("data-rock").split(" ").map(Number);
+      var c = 34, cols = Math.ceil(r[2] / c) + 1, rows = Math.ceil(r[3] / c) + 1, pts = [];
+      for (var j = 0; j <= rows; j++) {
+        pts.push([]);
+        for (var i = 0; i <= cols; i++) {
+          var edge = i === 0 || j === 0 || i === cols || j === rows;
+          pts[j].push([r[0] + i * c + (edge ? 0 : (rnd() - .5) * c * .6), r[1] + j * c + (edge ? 0 : (rnd() - .5) * c * .6)]);
+        }
+      }
+      for (j = 0; j < rows; j++) for (i = 0; i < cols; i++) {
+        var a = pts[j][i], b = pts[j][i + 1], d = pts[j + 1][i], e = pts[j + 1][i + 1];
+        [[a, b, e], [a, e, d]].forEach(function (t) {
+          var v = Math.round(100 + rnd() * 22), band = Math.floor((t[0][1] + 400) / 90) % 2 ? 6 : 0;
+          el(g, "polygon", { points: t.map(function (p) { return p.join(","); }).join(" "),
+            fill: "rgb(" + (v + 12 + band) + "," + (v + 6 + band) + "," + (v + band) + ")", stroke: "none" });
+        });
+      }
+    });
+
+    // three-and-a-bit sets along the wall
+    var sets = document.getElementById("wall-sets");
+    [120, 320, 520, 720].forEach(function (x) {
+      el(sets, "polygon", { "class": "tm2", "data-term": "knee set stretch", points: [x + 7, 150, x + 7, 137, x + 37, 107, x + 50, 107].join(" ") });
+      el(sets, "polygon", { "class": "tm2", "data-term": "knee set stretch", points: [x - 8, 150, x - 8, 137, x - 38, 107, x - 51, 107].join(" ") });
+      el(sets, "rect", { "class": "tm", "data-term": "post set stretch", x: x - 8, y: 95, width: 15, height: 172 });
+      el(sets, "rect", { "class": "tm", "data-term": "cap set stretch", x: x - 8, y: 80, width: 15, height: 15 });
+      el(sets, "circle", { "class": "glow", cx: x + 13, cy: 156, r: 40, fill: "url(#lampglow)" });
+      el(sets, "rect", { "class": "lampb", "data-term": "lamp", x: x + 7, y: 150, width: 12, height: 12 });
+    });
+    var ties = document.getElementById("wall-ties");
+    for (var x = 5; x < 740; x += 30) el(ties, "rect", { "class": "tie", "data-term": "tie", x: x, y: 255, width: 9, height: 7 });
+
+    // timber on a bank: the tie tilted 14 degrees, a stringer under each rail, a crib under each stringer
+    var crib = document.getElementById("crib"), cx = 560, cy = 196, ang = -14 * Math.PI / 180;
+    function rot(dx, dy) { return [cx + dx * Math.cos(ang) - dy * Math.sin(ang), cy + dx * Math.sin(ang) + dy * Math.cos(ang)]; }
+    [-34, 34].forEach(function (d) {
+      var foot = rot(d, 8 + 15);
+      var top = Math.floor(foot[1] / 10) * 10, k = 0;
+      for (var y = 300 - 10; y >= top - 1; y -= 10, k++) {
+        if (k % 2 === 0) el(crib, "rect", { "class": "tm2", "data-term": "crib blocking", x: foot[0] - 20, y: y, width: 40, height: 10 });
+        else {
+          el(crib, "rect", { "class": "tm2", "data-term": "crib blocking", x: foot[0] - 20, y: y, width: 10, height: 10 });
+          el(crib, "rect", { "class": "tm2", "data-term": "crib blocking", x: foot[0] + 10, y: y, width: 10, height: 10 });
+        }
+      }
+    });
+    var bank = el(crib, "g", { transform: "rotate(-14 " + cx + " " + cy + ")" });
+    el(bank, "rect", { "class": "tm", "data-term": "stringer", x: cx - 34 - 7.5, y: cy + 8, width: 15, height: 15 });
+    el(bank, "rect", { "class": "tm", "data-term": "stringer", x: cx + 34 - 7.5, y: cy + 8, width: 15, height: 15 });
+    el(bank, "rect", { "class": "tie", "data-term": "tie", x: cx - 65, y: cy, width: 130, height: 8 });
+    el(bank, "rect", { "class": "rail", "data-term": "rail", x: cx - 34 - 3.5, y: cy - 10, width: 7, height: 10 });
+    el(bank, "rect", { "class": "rail", "data-term": "rail", x: cx + 34 - 3.5, y: cy - 10, width: 7, height: 10 });
+
+    // a switch from above: outer rails run through, inner rails start at the split and cross at the frog
+    var sw = document.getElementById("switch");
+    var NODE = 150, K = 175 / (520 * 520), TOP = 80, BOT = 128;
+    function off(x) { return x > NODE ? K * (x - NODE) * (x - NODE) : 0; }
+    var split = NODE + Math.sqrt(5 / K), frog = NODE + Math.sqrt((BOT - TOP) / K);
+    el(sw, "rect", { "class": "dirt", x: 0, y: 0, width: 740, height: 330 });
+    var bal = [];
+    for (x = 0; x <= 740; x += 20) bal.push([x, TOP - 30]);
+    for (x = 740; x >= 0; x -= 20) bal.push([x, BOT + off(x) + 30]);
+    el(sw, "polygon", { "class": "bal", "data-term": "ballast", points: bal.map(function (p) { return p.join(","); }).join(" ") });
+    for (x = 10; x < 740; x += 20) {
+      var o = off(x);
+      if (o < 62) el(sw, "rect", { "class": "tie", "data-term": "tie", x: x - 4, y: TOP - 14, width: 8, height: BOT + o - TOP + 28 });
+      else {
+        el(sw, "rect", { "class": "tie", "data-term": "tie", x: x - 4, y: TOP - 14, width: 8, height: BOT - TOP + 28 });
+        el(sw, "rect", { "class": "tie", "data-term": "tie", x: x - 4, y: TOP + o - 14, width: 8, height: BOT - TOP + 28 });
+      }
+    }
+    function rail(y0, from, to, terms, bend) {
+      var d = "";
+      for (var x = from; x <= to + .1; x += 6) d += (d ? " L" : "M") + Math.min(x, to).toFixed(1) + "," + (y0 + (bend ? off(Math.min(x, to)) : 0)).toFixed(1);
+      el(sw, "path", { "class": "railp", "data-term": terms, d: d });
+    }
+    rail(TOP, 0, 740, "rail switch", false);            // outer rail, main line
+    rail(BOT, 0, 740, "rail switch", true);             // outer rail, branch
+    rail(BOT, split, frog - 16, "rail switch", false);  // inner rail, main line, to its frog gap
+    rail(TOP, split, frog - 16, "rail switch", true);   // inner rail, branch, to its frog gap
+    rail(BOT, frog, frog + 48, "frog switch", false);   // the frog's points
+    rail(TOP, frog, frog + 48, "frog switch", true);
+    rail(BOT, frog + 48, 740, "rail switch", false);
+    rail(TOP, frog + 48, 740, "rail switch", true);
+    el(sw, "rect", { "class": "stand", "data-term": "switch", x: NODE - 8, y: TOP - 40, width: 16, height: 16 });
+    el(sw, "text", { x: NODE, y: TOP - 48, "text-anchor": "middle" }).textContent = "switch stand, at the node";
+    el(sw, "text", { x: split, y: BOT + 40, "text-anchor": "middle" }).textContent = "split";
+    el(sw, "text", { x: frog + 30, y: BOT + 44, "text-anchor": "middle" }).textContent = "frog";
+    el(sw, "text", { x: 700, y: TOP - 14, "text-anchor": "end" }).textContent = "main line";
+    el(sw, "text", { x: 560, y: BOT + off(560) + 50, "text-anchor": "end" }).textContent = "branch";
+
+    var TERMS = [
+      ["set", "timber", 0, "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
+      ["post", "timber", 0, "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts lean out a little toward the foot (battered) for a wider stance."],
+      ["cap", "timber", 0, "Cap", "The beam across the tops of two posts. A set's cap spans the tunnel 3.45 m above the rails, clear of the chase camera; a bent's cap carries the stringers."],
+      ["girt", "timber", 1, "Girt", "A 0.2 m timber running along the track from one set's post to the next, just under the caps. It ties the sets into one frame. In the end-on view you see it end-on."],
+      ["knee", "timber", 1, "Knee brace", "A short timber at 45° in the corner between a post and the girt, with 0.6 m legs. It keeps the set from racking."],
+      ["lamp", "timber", 1, "Lamp", "Lamps hang on the timber: on the posts of a timbered stretch, on the cap ends of every fourth bent across a cavern. Most of your light comes from them."],
+      ["stretch", "timber", 1, "Timbered stretch", "A length of tunnel, 150 to 400 m, lined with sets every 4 m. About a third of the mine is timbered; the seed decides where."],
+      ["bent", "timber", 2, "Bent", "One frame of a trestle: two posts standing on the ground, cross-braced, with a cap on top. A bent every 4 m across a cavern."],
+      ["trestle", "timber", 2, "Trestle", "A timber bridge: bents carrying stringers, the ties on the stringers. It takes the track across a cavern."],
+      ["stringer", "timber", 2, "Stringer", "A long timber along the track under each rail. On a trestle the stringers rest on the bents' caps; on steep track they rest on cribs. The ties sit on them."],
+      ["crib", "timber", 2, "Crib", "A tower of short timbers in crossed courses, built up from the floor to a stringer. Where the track climbs or drops more than 4°, or banks more than 12°, the whole piece rides on stringers and cribs instead of gravel."],
+      ["blocking", "timber", 2, "Blocking", "Short packing timbers, 0.2 m stock. A crib is built of blocking laid in alternating courses: a long bar, then two end-on blocks, then a long bar."],
+      ["rail", "track", 0, "Rail", "Two steel rails per track, spiked to the ties. At a gap one or both are missing for a stretch: keep your speed and the cart flies it."],
+      ["tie", "track", 0, "Tie", "A timber crosspiece under the rails, about one a metre. In a switch the ties run long, under both routes, until the routes part."],
+      ["ballast", "track", 0, "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
+      ["switch", "track", 3, "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
+      ["frog", "track", 3, "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."]
+    ];
+    var byId = {}, buttons = {};
+    TERMS.forEach(function (t) {
+      byId[t[0]] = t;
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = t[3];
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () { pick(t[0], true); });
+      li.appendChild(b);
+      document.getElementById("terms-" + t[1]).appendChild(li);
+      buttons[t[0]] = b;
+    });
+
+    var views = [].slice.call(document.querySelectorAll(".dg")), tabs = document.getElementById("tabs"), tabButtons = [];
+    var current = 0, picked = null;
+    views.forEach(function (v, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.textContent = v.getAttribute("data-name");
+      b.addEventListener("click", function () { show(i); });
+      tabs.appendChild(b);
+      tabButtons.push(b);
+      v.addEventListener("click", function (e) {
+        var p = e.target.closest("[data-term]");
+        if (p) pick(p.getAttribute("data-term").split(" ")[0], false);
+      });
+    });
+    function show(i) {
+      current = i;
+      views.forEach(function (v, j) { v.classList.toggle("shown", j === i); });
+      tabButtons.forEach(function (b, j) { b.setAttribute("aria-selected", j === i ? "true" : "false"); });
+      mark();
+    }
+    function mark() {
+      views.forEach(function (v) {
+        var any = false;
+        v.querySelectorAll("[data-term]").forEach(function (p) {
+          var on = !!picked && (" " + p.getAttribute("data-term") + " ").indexOf(" " + picked + " ") >= 0;
+          p.classList.toggle("on", on);
+          any = any || on;
+        });
+        v.classList.toggle("picked", any);
+      });
+    }
+    function pick(id, fromList) {
+      picked = id;
+      var t = byId[id];
+      if (fromList && !views[current].querySelector('[data-term~="' + id + '"]')) show(t[2]);
+      for (var k in buttons) buttons[k].setAttribute("aria-pressed", k === id ? "true" : "false");
+      document.getElementById("term-name").textContent = t[3];
+      document.getElementById("term-text").textContent = t[4];
+      mark();
+    }
+    show(0);
+    // #guide/frog opens the guide on that term
+    var m = /^#guide\/(\w+)/.exec(location.hash);
+    if (m && byId[m[1]]) { pick(m[1], true); document.getElementById("guide").scrollIntoView(); }
+
+    // a yellow tooltip with the piece's name
+    var tip = document.getElementById("tip");
+    document.querySelector(".canvas").addEventListener("mousemove", function (e) {
+      var p = e.target.closest("[data-term]");
+      if (!p) { tip.style.display = "none"; return; }
+      tip.textContent = byId[p.getAttribute("data-term").split(" ")[0]][3];
+      tip.style.display = "block";
+      tip.style.left = e.clientX + 14 + "px";
+      tip.style.top = e.clientY + 18 + "px";
+    });
+    document.querySelector(".canvas").addEventListener("mouseleave", function () { tip.style.display = "none"; });
+  })();
+</script>
 </body>
 </html>

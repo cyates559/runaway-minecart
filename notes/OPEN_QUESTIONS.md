@@ -220,3 +220,11 @@ Findings 5, 6 and 7 were answered by the user on 2026-12-18 (DECISIONS, "R10 rev
 - **Tunnel sets lean with the grade** (their posts follow the track's normal, as before); the trestle posts are now plumb. Make the sets plumb too?
 - **Traps are short and so more alike**: 50 to 70 m by default now. Wider range again, or keep?
 
+## Parked by review-r10, 2026-12-18 afternoon
+
+- **Gravel nearly vanishes after the first kilometre.** The bed is laid only on pieces under 4° (`TIMBER_GRADE_DEG`, the user's "timber where the track is too steep"), and the base descent passes 4° at once: measured bedded share 14 % of the track in 0 to 3 km, 0 % at 6 to 9 km and at 33 to 36 km (it was nearly the same under the old ramp). Raise the gravel's slope limit with the base descent (for example base + 1°), keep a fixed higher limit, or accept timber as the deep mine's look?
+- **The rock spurs on the walls are still boxes** (the user's "square blocks ... from all obstacles"): they are hazards the cart can hit, so they were not removed. Redraw them as part of the rock (SPEC §13's "obstacles into the voxel system"), as angular boulders, or leave?
+- **A Trap without its strewn rocks**: the tell is now the broken and missing ties, the sagging rails and the rock slope at the end. If Traps read too late in play, bring back a non-box cue (fallen timbers, a lamp out).
+- **"Monster bite" one-sided gaps** (the user, for a future round): damaged or destroyed timber under the missing rail, bent steel still attached to the rail ends.
+- **Deep speeds**: the log curve gives 24 to 25.5 m/s at 72 km; curve radii and switch reading time were tuned near 20 m/s. No forced pieces to 72 km in two seeds, but the feel at 23+ m/s is untested.
+- **Lost notes**: the note flagged at 13:06:52 (1,844 m, 13:01 session) was discarded with B after 2 min 45 s; its text is gone. Note 6 of 13:01 (35.6 km, on the derail card) has no text.

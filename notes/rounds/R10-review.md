@@ -265,3 +265,22 @@ Not seen in a game window. To test next, on top of the list above:
 18. Dead ends 50 to 70 m past the switch: the rubble or buffer stop has its own tunnel, the
     other branch does not show through, and there is still time to read the broken track.
 
+## Built from the play-test notes (2026-12-18 afternoon, grilled; DECISIONS "2026-12-18 afternoon")
+
+| Commit | Note | What changed | Check |
+|---|---|---|---|
+| `5501efd` | 13:01 n3 | The base descent is 4° + 0.8° × ln(1 + distance / 250 m), never levelling off (`PlanParams::pitch_base`). Two seeds planned to 72 km: about 21.5 m/s at 9 km, 22 to 23 at 36 km, 24 to 25.5 at 72 km, top planned speed 30.4 m/s, no forced pieces. Goldens refreshed (every seed moved). | planner goldens, sim golden, the gate |
+| `94c6cfe` | 13:01 n4 | No loose rocks: the dead-end pile, the Trap's strewn rocks, the gap debris and the rockfall's boulders removed; a collapse and a rockfall closed by a rock slope (`density::scree_start`, `Plug::scree`). Found on the way: the plug of a stub cut out of a longer piece had a cart-sized hole (a dead pill's envelope stayed air); fixed (`Local::live`). | `realism_a_short_dead_end_has_its_own_tunnel` (23 dead ends in 25 seeds closed within 3 m), 60-seed sweep of `no_rock_in_the_carts_way_on_any_branch` and `every_piece_asks` |
+| `26f5931` | 13:01 n1, n2; 12:06 n2 | Rock within 150 m of the cart is meshed even where the planned track's end is near (a helix's foot): replayed on the played build, 42 chunks within 150 m were held at 3,345 m; none on this build. Pad Back discards an open note like B; discards are logged; the hazards line starts 40 m behind the cart. | replay (scratch, not kept); not seen in a window |
+
+The three "hit the end of the rail" deaths (12:06 derails 2 and 5, 13:01 derail 2) are ordinary: the wheels dropped into a one-sided gap and met the rail's end where it resumes. The record listed no hazard because it only listed hazards ahead; fixed above.
+
+Not seen in a game window. To test next, on top of the lists above:
+
+19. The helix after the banked sweeper (the 13:01 spot was seed 5769921899003309763 at 3,345 m, but that seed's layout has moved): rock all round a helix's hall, no grey tube, no see-through hole.
+20. Speed deep in a run: about 21.5 m/s at 9 km as before, creeping to about 23 m/s by 36 km. Curves and switches still readable at that speed?
+21. Dead ends: closed by a slope of the mine's own rock, no boxes anywhere; a rockfall is a rock slope over the rails. Does a Trap branch still warn you in time without the strewn rocks?
+22. One-sided gaps without the debris beside them: still readable?
+23. A cut branch you did not take: its tunnel closed by rock just past the last rail, no cart-sized hole in that wall.
+24. Notes: Back opens a note, Back again (or B) discards it; Enter, Start or A saves.
+25. Gravel: how much of a long run is on gravel at all (OPEN_QUESTIONS: almost none past the first kilometre).

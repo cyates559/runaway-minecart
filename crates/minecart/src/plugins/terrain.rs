@@ -129,7 +129,8 @@ pub struct BallastLook {
     pub foot_below_rail: f64,
     /// Half-width of the bed's foot: a fixed line this far from the track centre on both
     /// sides, the foot on the probed ground there and the shoulder's slope following from its
-    /// depth (user, 2026-12-17: "the same width on the floor"; 2.0 m).
+    /// depth (user, 2026-12-17: "the same width on the floor"; 1.75 m until 2026-12-18, "less
+    /// wide at the bottom").
     pub foot_half_width: f64,
     /// A dirt-coloured apron from the foot this far out, riding over the dirt's stair steps
     /// with a lip down into them at its rim (user, 2026-12-17: "the ballast has a sawtooth look
@@ -152,8 +153,8 @@ impl Default for BallastLook {
             color: [0.36, 0.38, 0.43],
             top_half_width: 0.85,
             top_below_rail: 0.24,
-            foot_below_rail: 0.76,
-            foot_half_width: 1.75,
+            foot_below_rail: 0.62,
+            foot_half_width: 1.55,
             apron_width: 0.0,
             jitter: 0.12,
             vertex_jitter: 0.03,

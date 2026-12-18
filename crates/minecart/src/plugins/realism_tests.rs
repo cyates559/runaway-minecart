@@ -238,7 +238,7 @@ fn realism_measure_supports() {
 }
 
 /// "A bed over nothing": under every full bed there is rock, in the field the chunks are meshed
-/// from, 1 m under the rails (the bed's floor is cut flat 0.74 m under them) from the centre
+/// from, 1 m under the rails (the bed's floor is cut flat 0.60 m under them) from the centre
 /// out to the gravel's foot. It failed where a bedded track ran through another track's hall
 /// close to its wall (R10-review finding 5; a trestle there now).
 #[test]

@@ -568,7 +568,7 @@ fn draw_panel(
                 });
                 slider(ui, "top_half_width  m", &mut b.top_half_width, 0.8..=2.0);
                 slider(ui, "top_below_rail  m", &mut b.top_below_rail, 0.15..=0.6);
-                slider(ui, "foot_below_rail  m", &mut b.foot_below_rail, 1.0..=2.5);
+                slider(ui, "foot_below_rail  m", &mut b.foot_below_rail, 0.4..=2.5);
                 slider(ui, "foot_half_width  m from centre", &mut b.foot_half_width, 1.2..=3.0);
                 slider(ui, "apron_width  dirt apron past the foot, m", &mut b.apron_width, 0.0..=2.0);
                 let mut jit = b.jitter as f64;

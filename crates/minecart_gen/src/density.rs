@@ -48,13 +48,14 @@ pub const ENVELOPE_ABOVE: f64 = 1.3;
 /// track and not dirt ... right now there's some spots where dirt is still touching the
 /// ties/rails"): under a bedded piece the rock is air within `BED_CLEAR_HALF_WIDTH` of the
 /// centre line above `BED_CLEAR_TOP` (metres over the rail plane). The lattice cuts the rock at
-/// grid-edge midpoints, so its surface may sit up to half a 0.8 m cell above the last solid
-/// vertex: with the zone's top 0.74 m under the rails the dirt stays at least 0.34 m under them
-/// (the gravel's top is 0.24 m under), and sideways the steps bleed up to about 0.7 m in from
-/// the zone's edge, which is why it reaches 2.3 m for gravel to 1.7 m. The dirt beside the bed
-/// becomes a shallow ditch.
+/// grid-edge midpoints, so sideways its steps bleed up to about 0.7 m in from the zone's edge,
+/// which is why it reaches 2.3 m; the zone's floor is cut as an exact plane
+/// (`BED_PLANE_HALF_WIDTH`), 0.60 m under the rails, the tunnel floor's own height (0.74 m
+/// until 2026-12-18, when the user asked for the gravel "a bit shorter/less wide at the
+/// bottom": its side shows 0.36 m now, from the top 0.24 m under the rails, and its foot is
+/// 1.55 m out).
 pub const BED_CLEAR_HALF_WIDTH: f64 = 2.3;
-pub const BED_CLEAR_TOP: f64 = -0.74;
+pub const BED_CLEAR_TOP: f64 = -0.60;
 /// The zone's ceiling: it only clears the floor, never a wall or a ceiling.
 pub const BED_CLEAR_CEIL: f64 = 0.0;
 

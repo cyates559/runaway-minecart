@@ -21,7 +21,7 @@ fi
 
 pane=$(herdr --machine "$machine" pane split "$from_pane" --direction right --cwd "$cwd" | jq -r '.result.pane.pane_id')
 herdr --machine "$machine" agent start "$name" --kind claude --pane "$pane" --timeout 120000 -- \
-  --model claude-fable-5-1 --permission-mode auto
+  --model claude-fable-5-2 --permission-mode auto
 herdr --machine "$machine" agent prompt "$name" "$prompt"
 
 echo "spawned $name in $pane on $machine"

@@ -824,3 +824,13 @@ The second contribution through `CONTRIBUTING.md`. The decisions are the contrib
 - **The steel is the cart's steel** and changes with the cart style; the lamp is on every cart (the player's, the runaway, the crash tub).
 - **The lens rides the tub**, so it sways with the can at a hard lean.
 - Released as v0.5.0 with a line on the site's Notepad under WORKING NOW.
+
+## 2026-12-18 late night (user, grilled by impl-r10-5): R10.5's open choices, first dialog
+
+Evidence put first: the new headless map tool (`cargo run --release -p minecart_gen --example map`), seed 1 to 6 km at three hall densities (`screenshots/r10-5/`), and the same three over 8 seeds to 12 km with today's track, which does not aim yet. "In reach" = halls 300 to 900 m of track ahead on a fall of 4 to 10 degrees (the pane's proxy for what an aiming planner can choose from).
+
+- **Hall density: "Some"**: cells of 400 m seen from above, layers 90 m apart (measured: 4.3 halls in reach on average, none in reach at 1 % of points; offered: 260 m / 70 m with 7.9 and 0 %, 550 m / 120 m with 2.1 and 10 %). The pane's promise: the rhythm (a hall every 500 to 900 m) is tested once the planner aims, and the user is asked again if this density cannot meet it.
+- **Hall shape: one plain room**, as today only level: a rectangle seen from above with wandering walls, a flat floor, a domed roof; great halls the same, bigger (offered: about 1 in 4 of two or three rooms run together; plain now and ask again later).
+- **The start: a hall-free circle, sized by test** so that no track meets a hall before 600 m in 24 seeds; the pane reports the radius (offered: no circle and the planner waits; the 350 m of the first pictures as drawn).
+
+The pane's own, not asked: halls face any way seen from above; a hall may stand over another with 12 m of rock between; candidates are drawn great or open a little more often than 1 in 6 and 1 in 8 because large and open ones are crowded out more often, and a test holds the shares of the halls that stay (measured 16.6 % great, 12.4 % open at the chosen density).

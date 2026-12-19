@@ -11,6 +11,7 @@ pub mod noise;
 pub mod rng;
 pub mod space;
 pub mod track;
+pub mod world;
 
 #[cfg(test)]
 mod terrain_tests;

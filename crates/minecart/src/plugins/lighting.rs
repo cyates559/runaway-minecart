@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use minecart_gen::space::SpaceKind;
 
 use super::cart::{CartBody, CartSim};
+use super::cart_model::HEADLIGHT_BEAM;
 use super::track::TrackState;
 
 pub struct LightingPlugin;
@@ -221,12 +222,11 @@ fn spawn_lights(
                 range: g.headlight_range,
                 radius: 0.05,
                 shadow_maps_enabled: g.shadow,
-                inner_angle: 0.35,
-                outer_angle: 0.6,
+                inner_angle: HEADLIGHT_BEAM.inner,
+                outer_angle: HEADLIGHT_BEAM.outer,
                 ..default()
             },
-            Transform::from_translation(style.headlight_pos() - Vec3::Z * 0.08)
-                .looking_to(Vec3::new(0.0, -0.08, -1.0), Vec3::Y),
+            Transform::from_translation(style.beam_pos()).looking_to(HEADLIGHT_BEAM.aim, Vec3::Y),
         ));
         // No fill light over the cart (user, 2026-12-15): the point light 3 m over the tub sat
         // inside the lattice ceiling's facet layer and its hot spot jumped facet to facet at

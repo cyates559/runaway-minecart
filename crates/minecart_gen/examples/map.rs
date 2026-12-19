@@ -1,0 +1,588 @@
+//! A map of a seed without opening a window (R10.5): its halls and its planned track, from
+//! above and from the side, and how the track meets the halls.
+//!
+//! ```text
+//! cargo run --release -p minecart_gen --example map -- --seed 1 --dist 6000 --out maps
+//! cargo run --release -p minecart_gen --example map -- --seeds 12 --dist 12000   # numbers only
+//! ```
+//!
+//! `--cell`, `--layer`, `--fill` try another hall lattice. The pictures: the track is coloured
+//! by depth (yellow at the start, through green and blue to magenta at the bottom), a hall's
+//! outline has the colour of its own depth, so a hall the colour of the track beside it is at
+//! the track's level. Roofed halls are outlines, open halls are hatched, great halls have a
+//! double outline. White dots with a number are kilometres of track; cut branches are grey.
+
+use glam::DVec3;
+use minecart_gen::track::{PlanParams, Planner, Track};
+use minecart_gen::world::{Hall, HallKind, World, WorldParams};
+
+/// A proper pass is at least this long inside a hall; otherwise a track keeps this far away.
+const PASS_MIN: f64 = 40.0;
+const KEEP: f64 = 12.0;
+
+struct Args {
+    seed: u64,
+    seeds: u64,
+    dist: f64,
+    out: String,
+    world: WorldParams,
+}
+
+fn args() -> Args {
+    let mut a = Args {
+        seed: 1,
+        seeds: 0,
+        dist: 6000.0,
+        out: "maps".into(),
+        world: WorldParams::default(),
+    };
+    let v: Vec<String> = std::env::args().skip(1).collect();
+    let mut i = 0;
+    while i < v.len() {
+        let next = v.get(i + 1).cloned().unwrap_or_default();
+        let num = || {
+            next.parse::<f64>()
+                .unwrap_or_else(|_| panic!("{} needs a number", v[i]))
+        };
+        match v[i].as_str() {
+            "--seed" => a.seed = next.parse().expect("--seed"),
+            "--seeds" => a.seeds = next.parse().expect("--seeds"),
+            "--dist" => a.dist = num(),
+            "--out" => a.out = next.clone(),
+            "--cell" => a.world.cell = num(),
+            "--layer" => a.world.layer = num(),
+            "--fill" => a.world.fill = num(),
+            other => panic!("unknown argument {other}"),
+        }
+        i += 2;
+    }
+    a
+}
+
+/// One metre of track.
+#[derive(Clone, Copy)]
+struct Pt {
+    s: f64,
+    pos: DVec3,
+    /// On a branch that was cut at its switch.
+    stub: bool,
+    seg: u64,
+}
+
+fn plan(seed: u64, dist: f64) -> (Track, Vec<Pt>) {
+    let mut planner = Planner::new(seed, PlanParams::default());
+    let mut track = Track::new();
+    planner.plan_to(&mut track, dist);
+    let mut pts = Vec::new();
+    for seg in track.segments() {
+        for smp in seg.samples.iter().step_by(4) {
+            pts.push(Pt {
+                s: smp.s,
+                pos: smp.frame.pos,
+                stub: seg.stub,
+                seg: seg.id.0,
+            });
+        }
+    }
+    (track, pts)
+}
+
+fn bounds(pts: &[Pt], margin: f64) -> (DVec3, DVec3) {
+    let mut lo = DVec3::splat(f64::INFINITY);
+    let mut hi = DVec3::splat(f64::NEG_INFINITY);
+    for p in pts {
+        lo = lo.min(p.pos);
+        hi = hi.max(p.pos);
+    }
+    (lo - DVec3::splat(margin), hi + DVec3::splat(margin))
+}
+
+/// How a seed's track meets its halls.
+#[derive(Default, Clone)]
+struct Meet {
+    km: f64,
+    passes: Vec<(f64, f64, u64)>,
+    clips: Vec<(f64, f64, u64)>,
+    /// Halls the planner could aim at, at points 100 m apart along the ridden track.
+    choices: Vec<usize>,
+}
+
+/// Runs of track inside or within [`KEEP`] of a hall, per segment chain. A run with
+/// [`PASS_MIN`] or more inside the hall is a pass; any other is a clip.
+fn meet(pts: &[Pt], halls: &[Hall], world: &World, dist: f64) -> Meet {
+    let sky = world.params.sky_column;
+    let mut m = Meet {
+        km: dist / 1000.0,
+        ..Default::default()
+    };
+    // (hall, first s, last s, metres inside)
+    let mut run: Option<(u64, f64, f64, f64)> = None;
+    let mut prev: Option<Pt> = None;
+    let close = |run: &mut Option<(u64, f64, f64, f64)>, m: &mut Meet| {
+        if let Some((id, s0, s1, inside)) = run.take() {
+            if inside >= PASS_MIN {
+                m.passes.push((s0, s1, id));
+            } else {
+                m.clips.push((s0, s1, id));
+            }
+        }
+    };
+    for p in pts.iter().filter(|p| !p.stub) {
+        let jump = prev.is_some_and(|q| q.pos.distance(p.pos) > 3.0);
+        if jump {
+            close(&mut run, &mut m);
+        }
+        let hit = halls
+            .iter()
+            .map(|h| (h.sd_box(p.pos, sky), h.id))
+            .filter(|(d, _)| *d < KEEP)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        match (hit, run.as_mut()) {
+            (Some((d, id)), Some(r)) if r.0 == id => {
+                r.2 = p.s;
+                if d < 0.0 {
+                    r.3 += 1.0;
+                }
+            }
+            (Some((d, id)), _) => {
+                close(&mut run, &mut m);
+                run = Some((id, p.s, p.s, if d < 0.0 { 1.0 } else { 0.0 }));
+            }
+            (None, _) => close(&mut run, &mut m),
+        }
+        prev = Some(*p);
+    }
+    close(&mut run, &mut m);
+    m.passes.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    // What an aiming planner would have to choose from: halls 300 to 900 m of track ahead
+    // (taken as 1.3 times the distance seen from above, the track winds) whose mouth, 8 m over
+    // the floor, is reached on a fall of 4 to 10 degrees.
+    let mut next = 0.0;
+    for p in pts.iter().filter(|p| !p.stub) {
+        if p.s < next {
+            continue;
+        }
+        next = p.s + 100.0;
+        let n = halls
+            .iter()
+            .filter(|h| {
+                let d = ((h.centre - p.pos) * DVec3::new(1.0, 0.0, 1.0)).length() - h.radius();
+                let run = 1.3 * d.max(0.0);
+                let fall = p.pos.y - (h.floor() + 8.0);
+                (300.0..=900.0).contains(&run)
+                    && fall >= run * 4f64.to_radians().sin()
+                    && fall <= run * 10f64.to_radians().sin()
+            })
+            .count();
+        m.choices.push(n);
+    }
+    m
+}
+
+fn report(seed: u64, m: &Meet) -> String {
+    let mut gaps: Vec<f64> = Vec::new();
+    let mut last = 0.0;
+    for (s0, s1, _) in &m.passes {
+        if *s0 > last {
+            gaps.push(s0 - last);
+        }
+        last = last.max(*s1);
+    }
+    gaps.push(m.km * 1000.0 - last);
+    let longest = gaps.iter().copied().fold(0.0, f64::max);
+    let none = m.choices.iter().filter(|c| **c == 0).count();
+    let mean = m.choices.iter().sum::<usize>() as f64 / m.choices.len().max(1) as f64;
+    format!(
+        "seed {seed}: {:.2} passes and {:.2} clips per km, longest run with no hall {:.0} m; halls in reach of a point: {:.1} on average, none at {:.0} % of points",
+        m.passes.len() as f64 / m.km,
+        m.clips.len() as f64 / m.km,
+        longest,
+        mean,
+        100.0 * none as f64 / m.choices.len().max(1) as f64
+    )
+}
+
+// ---------------------------------------------------------------------------------------
+// Drawing.
+
+struct Canvas {
+    w: usize,
+    h: usize,
+    px: Vec<[u8; 3]>,
+}
+
+const DIGITS: [[u8; 5]; 10] = [
+    [0b111, 0b101, 0b101, 0b101, 0b111],
+    [0b010, 0b110, 0b010, 0b010, 0b111],
+    [0b111, 0b001, 0b111, 0b100, 0b111],
+    [0b111, 0b001, 0b111, 0b001, 0b111],
+    [0b101, 0b101, 0b111, 0b001, 0b001],
+    [0b111, 0b100, 0b111, 0b001, 0b111],
+    [0b111, 0b100, 0b111, 0b101, 0b111],
+    [0b111, 0b001, 0b010, 0b010, 0b010],
+    [0b111, 0b101, 0b111, 0b101, 0b111],
+    [0b111, 0b101, 0b111, 0b001, 0b111],
+];
+
+impl Canvas {
+    fn new(w: usize, h: usize, bg: [u8; 3]) -> Self {
+        Self {
+            w,
+            h,
+            px: vec![bg; w * h],
+        }
+    }
+
+    fn dot(&mut self, x: f64, y: f64, r: i64, c: [u8; 3]) {
+        let (cx, cy) = (x.round() as i64, y.round() as i64);
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx * dx + dy * dy > r * r + r {
+                    continue;
+                }
+                let (px, py) = (cx + dx, cy + dy);
+                if px >= 0 && py >= 0 && (px as usize) < self.w && (py as usize) < self.h {
+                    self.px[py as usize * self.w + px as usize] = c;
+                }
+            }
+        }
+    }
+
+    fn line(&mut self, a: (f64, f64), b: (f64, f64), r: i64, c: [u8; 3]) {
+        let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil() as usize).max(1);
+        if n > 20_000 {
+            return;
+        }
+        for i in 0..=n {
+            let t = i as f64 / n as f64;
+            self.dot(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, r, c);
+        }
+    }
+
+    fn number(&mut self, x: f64, y: f64, n: u64, scale: i64, c: [u8; 3]) {
+        let text = n.to_string();
+        let mut x0 = x.round() as i64;
+        let y0 = y.round() as i64;
+        for ch in text.bytes() {
+            let g = DIGITS[(ch - b'0') as usize];
+            for (row, bits) in g.iter().enumerate() {
+                for col in 0..3 {
+                    if bits & (0b100 >> col) == 0 {
+                        continue;
+                    }
+                    for sy in 0..scale {
+                        for sx in 0..scale {
+                            let px = x0 + col * scale + sx;
+                            let py = y0 + row as i64 * scale + sy;
+                            if px >= 0
+                                && py >= 0
+                                && (px as usize) < self.w
+                                && (py as usize) < self.h
+                            {
+                                self.px[py as usize * self.w + px as usize] = c;
+                            }
+                        }
+                    }
+                }
+            }
+            x0 += 4 * scale;
+        }
+    }
+
+    fn ppm(&self) -> Vec<u8> {
+        let mut out = format!("P6\n{} {}\n255\n", self.w, self.h).into_bytes();
+        for p in &self.px {
+            out.extend_from_slice(p);
+        }
+        out
+    }
+}
+
+/// Yellow at the top of the run through green, cyan and blue to magenta at the bottom.
+fn depth_colour(t: f64) -> [u8; 3] {
+    let stops: [[f64; 3]; 5] = [
+        [255.0, 230.0, 60.0],
+        [90.0, 220.0, 90.0],
+        [60.0, 210.0, 230.0],
+        [90.0, 120.0, 255.0],
+        [240.0, 80.0, 220.0],
+    ];
+    let x = t.clamp(0.0, 1.0) * 4.0;
+    let i = (x.floor() as usize).min(3);
+    let f = x - i as f64;
+    let c = |k: usize| (stops[i][k] + (stops[i + 1][k] - stops[i][k]) * f) as u8;
+    [c(0), c(1), c(2)]
+}
+
+const BG: [u8; 3] = [24, 24, 30];
+const GREY: [u8; 3] = [110, 110, 118];
+const WHITE: [u8; 3] = [245, 245, 245];
+const RED: [u8; 3] = [255, 60, 50];
+
+struct View {
+    scale: f64,
+    ox: f64,
+    oy: f64,
+    /// Horizontal axis and (for the top view) the second level axis; `None` = height.
+    u: DVec3,
+    v: Option<DVec3>,
+}
+
+impl View {
+    fn at(&self, p: DVec3) -> (f64, f64) {
+        let x = p.dot(self.u);
+        let y = match self.v {
+            Some(v) => p.dot(v),
+            None => -p.y,
+        };
+        (self.ox + x * self.scale, self.oy + y * self.scale)
+    }
+}
+
+fn fit(pts: &[Pt], halls: &[Hall], u: DVec3, v: Option<DVec3>, w: usize, h: usize) -> View {
+    let mut view = View {
+        scale: 1.0,
+        ox: 0.0,
+        oy: 0.0,
+        u,
+        v,
+    };
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+    let mut grow = |p: DVec3| {
+        let (x, y) = view.at(p);
+        x0 = x0.min(x);
+        x1 = x1.max(x);
+        y0 = y0.min(y);
+        y1 = y1.max(y);
+    };
+    for p in pts {
+        grow(p.pos);
+    }
+    for hall in halls {
+        for c in hall.corners() {
+            grow(c);
+            grow(c + DVec3::Y * hall.height);
+        }
+    }
+    let m = 40.0;
+    let scale = ((w as f64 - 2.0 * m) / (x1 - x0)).min((h as f64 - 2.0 * m) / (y1 - y0));
+    view.scale = scale;
+    view.ox = m - x0 * scale + 0.5 * ((w as f64 - 2.0 * m) - (x1 - x0) * scale);
+    view.oy = m - y0 * scale + 0.5 * ((h as f64 - 2.0 * m) - (y1 - y0) * scale);
+    view
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw(
+    pts: &[Pt],
+    halls: &[Hall],
+    m: &Meet,
+    world: &World,
+    u: DVec3,
+    v: Option<DVec3>,
+    w: usize,
+    h: usize,
+) -> Canvas {
+    let mut cv = Canvas::new(w, h, BG);
+    let view = fit(pts, halls, u, v, w, h);
+    let (y_top, y_bot) = pts.iter().fold((f64::MIN, f64::MAX), |a, p| {
+        (a.0.max(p.pos.y), a.1.min(p.pos.y))
+    });
+    let depth = |y: f64| depth_colour((y_top - y) / (y_top - y_bot).max(1.0));
+
+    // Halls first, the track over them.
+    for hall in halls {
+        let col = depth(hall.floor() + 8.0);
+        let c = hall.corners();
+        let ring: Vec<(f64, f64)> = if v.is_some() {
+            c.iter().map(|p| view.at(*p)).collect()
+        } else {
+            // From the side: the box's silhouette along the view axis.
+            let (lo, hi) = c.iter().fold((f64::MAX, f64::MIN), |a, p| {
+                (a.0.min(p.dot(u)), a.1.max(p.dot(u)))
+            });
+            let top = match hall.kind {
+                HallKind::Roofed => hall.roof(),
+                HallKind::Open => hall.floor() + world.params.rim,
+            };
+            [(lo, hall.floor()), (hi, hall.floor()), (hi, top), (lo, top)]
+                .iter()
+                .map(|(x, y)| view.at(u * *x + DVec3::Y * *y))
+                .collect()
+        };
+        let open = hall.kind == HallKind::Open;
+        let n = ring.len();
+        for i in 0..n {
+            // An open hall seen from the side has no top edge.
+            if open && v.is_none() && i == 2 {
+                continue;
+            }
+            cv.line(
+                ring[i],
+                ring[(i + 1) % n],
+                if hall.great { 2 } else { 1 },
+                col,
+            );
+        }
+        if open {
+            // Hatching: lines across the room.
+            for k in 1..8 {
+                let t = k as f64 / 8.0;
+                let a = (
+                    ring[0].0 + (ring[1].0 - ring[0].0) * t,
+                    ring[0].1 + (ring[1].1 - ring[0].1) * t,
+                );
+                let b = (
+                    ring[3].0 + (ring[2].0 - ring[3].0) * t,
+                    ring[3].1 + (ring[2].1 - ring[3].1) * t,
+                );
+                cv.line(a, b, 0, col);
+            }
+        }
+    }
+
+    let mut prev: Option<Pt> = None;
+    for p in pts {
+        if let Some(q) = prev.filter(|q| q.seg == p.seg || q.pos.distance(p.pos) < 3.0) {
+            let col = if p.stub { GREY } else { depth(p.pos.y) };
+            cv.line(
+                view.at(q.pos),
+                view.at(p.pos),
+                if p.stub { 0 } else { 1 },
+                col,
+            );
+        }
+        prev = Some(*p);
+    }
+    // Passes in white over the track, clips in red.
+    for p in pts.iter().filter(|p| !p.stub) {
+        if m.passes.iter().any(|(s0, s1, _)| p.s >= *s0 && p.s <= *s1) {
+            let (x, y) = view.at(p.pos);
+            cv.dot(x, y, 2, WHITE);
+        } else if m.clips.iter().any(|(s0, s1, _)| p.s >= *s0 && p.s <= *s1) {
+            let (x, y) = view.at(p.pos);
+            cv.dot(x, y, 2, RED);
+        }
+    }
+    // Kilometre marks.
+    let mut next_km = 0.0;
+    for p in pts.iter().filter(|p| !p.stub) {
+        if p.s >= next_km {
+            let (x, y) = view.at(p.pos);
+            cv.dot(x, y, 5, WHITE);
+            cv.dot(x, y, 3, BG);
+            cv.number(x + 8.0, y - 8.0, (next_km / 1000.0) as u64, 3, WHITE);
+            next_km += 1000.0;
+        }
+    }
+    // A 500 m scale bar, bottom left.
+    let y = h as f64 - 22.0;
+    cv.line((30.0, y), (30.0 + 500.0 * view.scale, y), 1, WHITE);
+    cv.line((30.0, y - 6.0), (30.0, y + 6.0), 1, WHITE);
+    let x1 = 30.0 + 500.0 * view.scale;
+    cv.line((x1, y - 6.0), (x1, y + 6.0), 1, WHITE);
+    cv.number(x1 + 10.0, y - 8.0, 500, 3, WHITE);
+    cv
+}
+
+/// The halls worth drawing: within 150 m, seen from above, and 80 m in height of some track.
+fn near_halls(pts: &[Pt], halls: &[Hall]) -> Vec<Hall> {
+    halls
+        .iter()
+        .filter(|h| {
+            pts.iter().step_by(10).any(|p| {
+                let d = (p.pos - h.centre) * DVec3::new(1.0, 0.0, 1.0);
+                d.length() < h.radius() + 150.0
+                    && p.pos.y > h.floor() - 80.0
+                    && p.pos.y < h.roof() + 80.0
+            })
+        })
+        .copied()
+        .collect()
+}
+
+fn main() {
+    let a = args();
+    if a.seeds > 0 {
+        let mut all = Meet::default();
+        let mut longest = 0.0f64;
+        let mut count = 0usize;
+        for seed in 1..=a.seeds {
+            let (_, pts) = plan(seed, a.dist);
+            let world = World::new(seed, a.world);
+            let (lo, hi) = bounds(&pts, 100.0);
+            let halls = world.halls_in(lo, hi);
+            count += halls.len();
+            let m = meet(&pts, &halls, &world, a.dist);
+            println!("{}", report(seed, &m));
+            let mut last = 0.0;
+            for (s0, s1, _) in &m.passes {
+                longest = longest.max(s0 - last);
+                last = *s1;
+            }
+            longest = longest.max(a.dist - last);
+            all.km += m.km;
+            all.passes.extend(m.passes);
+            all.clips.extend(m.clips);
+            all.choices.extend(m.choices);
+        }
+        let none = all.choices.iter().filter(|c| **c == 0).count();
+        println!(
+            "\ncell {} m, layer {} m, fill {}: {} seeds to {:.0} m; {:.2} passes and {:.2} clips per km by chance, longest run with no hall {:.0} m; halls in reach of a point {:.1} on average, none at {:.0} % of points; {} halls in the tracks' boxes",
+            a.world.cell,
+            a.world.layer,
+            a.world.fill,
+            a.seeds,
+            a.dist,
+            all.passes.len() as f64 / all.km,
+            all.clips.len() as f64 / all.km,
+            longest,
+            all.choices.iter().sum::<usize>() as f64 / all.choices.len().max(1) as f64,
+            100.0 * none as f64 / all.choices.len().max(1) as f64,
+            count
+        );
+        return;
+    }
+
+    let (_, pts) = plan(a.seed, a.dist);
+    let world = World::new(a.seed, a.world);
+    let (lo, hi) = bounds(&pts, 250.0);
+    let halls = world.halls_in(lo, hi);
+    let m = meet(&pts, &halls, &world, a.dist);
+    println!("{}", report(a.seed, &m));
+    let shown = near_halls(&pts, &halls);
+    println!(
+        "{} halls in the track's box, {} near the track ({} open, {} great)",
+        halls.len(),
+        shown.len(),
+        shown.iter().filter(|h| h.kind == HallKind::Open).count(),
+        shown.iter().filter(|h| h.great).count()
+    );
+
+    // The side view looks across the line from the start to the end of the ridden track.
+    let live: Vec<&Pt> = pts.iter().filter(|p| !p.stub).collect();
+    let span = (live.last().unwrap().pos - live[0].pos) * DVec3::new(1.0, 0.0, 1.0);
+    let u = if span.length() > 1.0 {
+        span.normalize()
+    } else {
+        DVec3::X
+    };
+    std::fs::create_dir_all(&a.out).unwrap();
+    let top = draw(
+        &pts,
+        &shown,
+        &m,
+        &world,
+        DVec3::X,
+        Some(DVec3::Z),
+        1600,
+        1600,
+    );
+    let side = draw(&pts, &shown, &m, &world, u, None, 1600, 1000);
+    for (name, cv) in [("top", &top), ("side", &side)] {
+        let path = format!("{}/seed{}_{name}.ppm", a.out, a.seed);
+        std::fs::write(&path, cv.ppm()).unwrap();
+        println!("wrote {path}");
+    }
+}

@@ -1,5 +1,6 @@
 //! Tester notes (user, after the R6 approval): **F8** or the pad's **Back / View** button flags a
-//! moment. The game freezes, a screenshot of the frozen frame is taken, the camera goes on
+//! moment. The game freezes, a screenshot of the frozen frame is taken and a second one
+//! looking back along the track (`note-NN-back.png`; RETRO "review-r10" item 2), the camera goes on
 //! the F5 showroom's orbit round the cart (right stick or a right-button mouse drag; R10 fix,
 //! user 2026-12-17) and a note box opens along the bottom of the screen; the tester types
 //! what felt wrong (or nothing at all) and presses Enter, Esc or Start (pad: A) to save and
@@ -89,6 +90,40 @@ const LOG_TAIL: usize = 25;
 /// has just left the rails and the crash camera has swung in.
 const DERAIL_SHOT_SECS: f64 = 0.5;
 
+/// What the look-back does on each frame after the forward shot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackStep {
+    /// Nothing: a frame's margin, so each shot captures the view meant for it whatever order
+    /// the camera and the note systems run in.
+    Wait,
+    /// The camera turns to look back.
+    Turn,
+    /// The look-back frame is shot.
+    Shoot,
+    /// The camera returns and the note box opens.
+    Done,
+}
+
+/// The look-back's timetable, by frames since the forward shot: the forward frame is left
+/// alone for two frames, the camera looks back for six with the shot in the middle. About
+/// eight frames in all (55 ms at 144 fps) before the box opens.
+pub fn back_step(frames: u32) -> BackStep {
+    match frames {
+        2 => BackStep::Turn,
+        5 => BackStep::Shoot,
+        f if f >= 8 => BackStep::Done,
+        _ => BackStep::Wait,
+    }
+}
+
+/// `note-04.png` -> `note-04-back.png`: the frame looking back along the track.
+pub fn back_name(shot_name: &str) -> String {
+    match shot_name.rsplit_once('.') {
+        Some((stem, ext)) => format!("{stem}-back.{ext}"),
+        None => format!("{shot_name}-back"),
+    }
+}
+
 /// Tags the tester cycles with Tab or the D-pad; the first is the default.
 pub const TAGS: [&str; 5] = ["Note", "Unfair", "Felt wrong", "Bug", "Love this"];
 
@@ -98,6 +133,9 @@ pub enum NotePhase {
     Closed,
     /// Frozen; waiting for the frame to settle before the screenshot.
     Settling,
+    /// The forward frame is taken; the camera turns to look back along the track for the
+    /// second frame ([`back_step`]), then returns.
+    LookingBack,
     /// The box is up.
     Open,
 }
@@ -116,6 +154,8 @@ pub struct NoteBox {
     shot_name: String,
     settle_frames: u32,
     settle_since: f64,
+    /// Frames since the forward shot, while [`NotePhase::LookingBack`].
+    back_frames: u32,
     /// Real time the box closed, for the menu-key swallow.
     closed_at: f64,
     /// "Note 3 saved" and the real time it stops showing.
@@ -554,13 +594,34 @@ fn record_derail(
     log.pending = Some((dir.join(&shot_name), now));
 }
 
-/// After the settle: screenshot of the frozen frame, then the box opens.
+/// After the settle: screenshot of the frozen frame, then one looking back along the track,
+/// then the box opens.
 fn settle_and_shoot(
     real: Res<Time<Real>>,
     mut note: ResMut<NoteBox>,
     mut showroom: ResMut<Showroom>,
     mut commands: Commands,
 ) {
+    if note.phase == NotePhase::LookingBack {
+        note.back_frames += 1;
+        match back_step(note.back_frames) {
+            BackStep::Wait => {}
+            BackStep::Turn => showroom.look_back = true,
+            BackStep::Shoot => {
+                if let Some(dir) = &note.dir {
+                    shots::take_pair(&mut commands, &dir.join(back_name(&note.shot_name)));
+                }
+            }
+            BackStep::Done => {
+                showroom.look_back = false;
+                note.phase = NotePhase::Open;
+                note.opened_at = real.elapsed_secs_f64();
+                // The shots are taken; from here the camera orbits the cart as in F5.
+                showroom.open(true);
+            }
+        }
+        return;
+    }
     if note.phase != NotePhase::Settling {
         return;
     }
@@ -573,10 +634,9 @@ fn settle_and_shoot(
         // The full frame and the 1280-wide copy the pane reads (`shots`).
         shots::take_pair(&mut commands, &dir.join(&note.shot_name));
     }
-    note.phase = NotePhase::Open;
-    note.opened_at = now;
-    // The shot is of the chase view; from here the camera orbits the cart as in F5.
-    showroom.open(true);
+    // The shot is of the chase view; the look-back frame follows, then the box.
+    note.phase = NotePhase::LookingBack;
+    note.back_frames = 0;
 }
 
 /// Run condition: the note box is closed.
@@ -709,10 +769,12 @@ fn draw_note_box(
         note.status = Some((saved, now + STATUS_SECS));
         close(&mut note, &mut paused, &mut virt, &mut showroom, now);
     } else if cancel {
-        if let Some(dir) = &note.dir {
-            let path = dir.join(&note.shot_name);
-            note.cancelled.push((shots::small_path(&path), now));
-            note.cancelled.push((path, now));
+        if let Some(dir) = note.dir.clone() {
+            for name in [note.shot_name.clone(), back_name(&note.shot_name)] {
+                let path = dir.join(name);
+                note.cancelled.push((shots::small_path(&path), now));
+                note.cancelled.push((path, now));
+            }
         }
         // Logged, so a note that was typed and then lost can at least be seen to have been
         // discarded (2026-12-18: one was, with nothing in the log).
@@ -816,6 +878,12 @@ pub fn format_entry(
         "- screenshot: {} (full size: {shot_name})",
         shots::small_name(shot_name)
     );
+    let back = back_name(shot_name);
+    let _ = writeln!(
+        out,
+        "- looking back along the track: {} (full size: {back})",
+        shots::small_name(&back)
+    );
     out.push_str(snapshot);
     out
 }
@@ -843,22 +911,32 @@ fn write_header(path: &Path, cli: &crate::CliOptions, seed: u64, mode: &str) {
         return;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let header = format!(
-        "# Play-test notes, {}\n\n\
-         Minecart {} on {} ({}). Launched with: `{}`. First seed {seed}, {mode} mode.\n\
-         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), and the note below it has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log. Every derail writes a `Derail N` entry of its own with `derail-NN-small.png`.\n\
-         Deadzone {:.2}.\n",
-        local_stamp("%Y-%m-%d %H:%M:%S"),
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        if args.is_empty() { "(no arguments)".to_string() } else { args.join(" ") },
-        minecart_gen::track::PlanParams::default().switch_deadzone,
+    let header = header_text(
+        &local_stamp("%Y-%m-%d %H:%M:%S"),
+        &crate::build_info::words(),
+        &args,
+        seed,
+        mode,
     );
     if let Err(e) = std::fs::write(path, header) {
         error!("tester notes: write {}: {e}", path.display());
     }
     let _ = cli;
+}
+
+/// The top of `notes.md`: when, which build (`build`: the version, the commit and the build
+/// time, [`crate::build_info::words`]), how it was launched, and how to read the entries.
+pub fn header_text(stamp: &str, build: &str, args: &[String], seed: u64, mode: &str) -> String {
+    format!(
+        "# Play-test notes, {stamp}\n\n\
+         Minecart {build}, on {} ({}). Launched with: `{}`. First seed {seed}, {mode} mode.\n\
+         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), `note-NN-back-small.png` is the same moment looking back along the track, and the note below them has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log; its first line names the build. Every derail writes a `Derail N` entry of its own with `derail-NN-small.png`.\n\
+         Deadzone {:.2}.\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        if args.is_empty() { "(no arguments)".to_string() } else { args.join(" ") },
+        minecart_gen::track::PlanParams::default().switch_deadzone,
+    )
 }
 
 fn session_dir(cli: &crate::CliOptions) -> PathBuf {
@@ -921,8 +999,16 @@ fn attach_log_file(path: &Path) {
     let Ok(mut store) = LOG.lock() else {
         return;
     };
+    let new = !path.exists();
     match OpenOptions::new().create(true).append(true).open(path) {
         Ok(mut f) => {
+            if new {
+                let _ = writeln!(
+                    f,
+                    "{}",
+                    build_log_line(&local_stamp("%H:%M:%S%.3f"), &crate::build_info::words())
+                );
+            }
             for line in &store.lines {
                 let _ = writeln!(f, "{line}");
             }
@@ -930,6 +1016,12 @@ fn attach_log_file(path: &Path) {
         }
         Err(e) => eprintln!("tester notes: cannot open {}: {e}", path.display()),
     }
+}
+
+/// The first line of `game.log`: which build wrote it, in the shape of every other line (the
+/// replay tool reads what follows "build: ").
+pub fn build_log_line(stamp: &str, build: &str) -> String {
+    format!("{stamp} INFO  minecart: build: {build}")
 }
 
 /// The last `n` distinct log lines; a run of identical messages (ignoring the timestamp) is one
@@ -1021,7 +1113,11 @@ mod tests {
         );
         assert!(e.starts_with("\n## Note 3 · 21:14:07 · Unfair\n"));
         assert!(e.contains("> chose left\n> went right\n"));
-        assert!(e.contains("- screenshot: note-03-small.png (full size: note-03.png)\n- seed 4\n"));
+        assert!(e.contains(
+            "- screenshot: note-03-small.png (full size: note-03.png)\n\
+             - looking back along the track: note-03-back-small.png (full size: note-03-back.png)\n\
+             - seed 4\n"
+        ));
         let empty = format_entry(1, "0", "Note", "", "note-01.png", "");
         assert!(empty.contains("> (no text)"));
     }
@@ -1038,6 +1134,41 @@ mod tests {
         assert!(e.starts_with("\n## Derail 2 · 21:30:00 · tipped over\n"));
         assert!(e.contains("- screenshot: derail-02-small.png"));
         assert!(e.ends_with("- seed 7\n"));
+    }
+
+    #[test]
+    fn the_header_and_the_logs_first_line_name_the_build() {
+        let build = crate::build_info::words();
+        let h = header_text("2026-12-18 22:00:00", &build, &[], 7, "Kinematic (easy)");
+        assert!(h.starts_with("# Play-test notes, 2026-12-18 22:00:00\n\nMinecart "));
+        assert!(
+            h.contains(&format!("commit {}", crate::build_info::COMMIT)),
+            "{h}"
+        );
+        assert!(h.contains("Launched with: `(no arguments)`. First seed 7, Kinematic (easy) mode."));
+        assert!(h.contains("note-NN-back-small.png"));
+        let line = build_log_line("22:00:00.000", &build);
+        assert_eq!(line.split("build: ").nth(1), Some(build.as_str()));
+        // The same shape as every other line: a 12-character clock, then the level.
+        assert_eq!(&line[13..17], "INFO");
+    }
+
+    #[test]
+    fn the_look_back_turns_shoots_and_returns_in_that_order() {
+        let steps: Vec<BackStep> = (1..=8).map(back_step).collect();
+        let at = |want| steps.iter().position(|s| *s == want).unwrap();
+        // At least two frames between the forward shot and the turn, between the turn and the
+        // back shot, and between the back shot and the return.
+        assert!(at(BackStep::Turn) >= 1);
+        assert!(at(BackStep::Shoot) >= at(BackStep::Turn) + 2);
+        assert!(at(BackStep::Done) >= at(BackStep::Shoot) + 2);
+        assert_eq!(steps.iter().filter(|s| **s != BackStep::Wait).count(), 3);
+        assert_eq!(back_step(40), BackStep::Done);
+        assert_eq!(back_name("note-04.png"), "note-04-back.png");
+        assert_eq!(
+            shots::small_name(&back_name("note-04.png")),
+            "note-04-back-small.png"
+        );
     }
 
     #[test]

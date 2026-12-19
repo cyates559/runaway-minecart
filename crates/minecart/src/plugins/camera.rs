@@ -74,6 +74,12 @@ pub struct Showroom {
     /// Opened by the note box: the box owns the keyboard, so only the pad's right stick and
     /// the mouse turn the orbit, and the box closes it.
     pub note: bool,
+    /// A tester note's second frame is being taken: the camera stands over the cart and looks
+    /// back along the track ([`look_back_view`]) until this clears, then returns to where it
+    /// was. Set and cleared by `tester_notes`, between the forward shot and the note box.
+    pub look_back: bool,
+    /// The view the look-back took over from.
+    back_saved: Option<SavedView>,
     /// The chase camera's view when the showroom took over, put back when it ends.
     saved: Option<SavedView>,
     /// Real time the showroom was left, for the menu-key swallow.
@@ -97,6 +103,8 @@ impl Default for Showroom {
             yaw: None,
             pitch: SHOWROOM_PITCH,
             note: false,
+            look_back: false,
+            back_saved: None,
             saved: None,
             closed_at: f64::NEG_INFINITY,
         }
@@ -124,6 +132,16 @@ impl Showroom {
     pub fn blocks_menus(&self, real_now: f64) -> bool {
         self.on || real_now - self.closed_at < SHOWROOM_SWALLOW_SECS
     }
+}
+
+/// The eye and the point looked at for a note's look-back frame (RETRO "review-r10" item 2: a
+/// note that says "behind me" had only a frame looking ahead): from over the cart, back along
+/// the track and a little down, so the rails just ridden and the rock around them fill the
+/// frame and the cart's rear edge sits at the bottom. `tangent` is the direction of travel.
+pub fn look_back_view(body: Vec3, tangent: Vec3) -> (Vec3, Vec3) {
+    let t = tangent.normalize_or_zero();
+    let eye = body + Vec3::Y * 1.7 + t * 0.4;
+    (eye, body + Vec3::Y * 0.9 - t * 14.0)
 }
 
 const SHOWROOM_RADIUS: f32 = 3.0;
@@ -604,6 +622,34 @@ fn follow_cart(
         _ => (Walls::Tube { extra: 0.0 }, 0.0, None),
     };
     let stick = actions.axis_pair(&Action::Look);
+    if showroom.look_back && cam.initialised {
+        if showroom.back_saved.is_none() {
+            showroom.back_saved = Some(SavedView {
+                eye: transform.translation,
+                look_at: cam.look_at,
+                roll: cam.roll,
+            });
+        }
+        let (eye, target) = look_back_view(pose.body_pos, pose.frame.tangent.as_vec3());
+        transform.translation = eye;
+        transform.look_at(target, Vec3::Y);
+        cam.eye = eye;
+        cam.look_at = target;
+        cam.roll = 0.0;
+        cam.pull = 0.0;
+        return;
+    }
+    if let Some(v) = showroom.back_saved.take() {
+        // The look-back frame is taken: back to the view it interrupted (the note box's orbit
+        // starts from there, as before).
+        if cam.initialised {
+            transform.translation = v.eye;
+            cam.eye = v.eye;
+            cam.look_at = v.look_at;
+            cam.roll = v.roll;
+            transform.look_at(v.look_at, Vec3::Y);
+        }
+    }
     if showroom.on && cam.initialised {
         if showroom.saved.is_none() {
             showroom.saved = Some(SavedView {
@@ -816,6 +862,24 @@ fn orbit_crash(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A note's second frame looks back along the track from over the cart, whatever the
+    /// heading and the grade.
+    #[test]
+    fn the_look_back_view_looks_back_from_over_the_cart() {
+        for tangent in [
+            Vec3::NEG_Z,
+            Vec3::X,
+            Vec3::new(0.6, -0.3, 0.7),
+            Vec3::new(-1.0, 0.4, 0.2),
+        ] {
+            let body = Vec3::new(10.0, -40.0, 7.0);
+            let (eye, target) = look_back_view(body, tangent);
+            let look = (target - eye).normalize();
+            assert!(look.dot(tangent.normalize()) < -0.95, "{tangent}: {look}");
+            assert!(eye.y > body.y + 1.5 && (eye - body).length() < 2.5, "{eye}");
+        }
+    }
     use minecart_gen::density::{DensityField, DensityParams};
     use minecart_gen::track::{PlanParams, Planner, Track};
 

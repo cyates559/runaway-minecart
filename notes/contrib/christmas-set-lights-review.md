@@ -34,3 +34,12 @@ The build runs on the main thread, one chunk a frame, beside about 1.7 ms for th
 - **Not worth changing:** the lit-set check asks the rock field again after the frames and lamps did, on one set in five only.
 - **R10.9** moves timbered stretches from the odometer to places; the lights follow `set_stands` and need no change of their own unless the lamps' spacing rule moves (a test goes red then).
 - On merge: her decisions into DECISIONS as one entry, and a Notepad line if wanted.
+
+## For tomorrow (Carsen, 2026-12-18 night)
+
+Not merged yet; Carsen has more thoughts. His first: *"making this a thing that can be disabled for slower pcs"*. Not built; to be grilled first.
+
+- This is a setting for speed. It does not undo Haley's "December only, no exceptions", which is about showing the lights outside December.
+- Open: the set lights only or the cart's string too; a player setting in the pause menu or a dev knob on F2 (`GraphicsSettings`); on or off by default; whether a change applies at once or only to track built after it.
+- A milder option to weigh beside it: keep the bulbs and stop drawing the thin wire past some distance.
+- Unmeasured: frame rate with and without the lights, on Gaia and on a slow machine.

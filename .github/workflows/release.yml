@@ -43,3 +43,31 @@ jobs:
         with:
           files: dist/*.zip
           generate_release_notes: true
+  # The site lists this release's features under WORKING NOW, and the Pages workflow holds the
+  # site of a release commit until the downloads exist (pages.yml, job "gate"). They exist now:
+  # wait until both answer, then start the Pages workflow on main (a run started from a tag
+  # may not deploy to the github-pages environment, so it is dispatched, not called).
+  site:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Wait for the downloads, then deploy the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for try in 1 2 3 4 5 6 7 8 9 10; do
+            if sh scripts/site-release-check.sh "$GITHUB_REPOSITORY" "$version"; then
+              gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::The downloads of $GITHUB_REF_NAME did not appear; the site was not deployed. Run the Pages workflow by hand."
+          exit 1

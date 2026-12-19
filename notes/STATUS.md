@@ -38,4 +38,4 @@
 | 24 | `env-retro-2` | Side pane (worktree `X:\Games\minecart-env`): the eight review-r10 retro items | In progress. `notes/RETRO.md` "What changed (env-retro-2)" |
 | 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | In progress. `notes/rounds/R10.5.md` |
 | 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |
-| 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the headlight in the website's Field Guide | Built on the branch, not deployed; awaiting the user's look. `notes/rounds/site-side-supports.md` |
+| 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the cart's anatomy in the website's Field Guide | Approved and deployed 2026-12-18. `notes/rounds/site-side-supports.md` |

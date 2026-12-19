@@ -34,6 +34,7 @@ use std::sync::Arc;
 
 use glam::DVec3;
 
+use super::aim::{self, Pass, Target};
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
@@ -45,6 +46,7 @@ use super::piece::{Piece, CREST_APEX_EASE};
 use super::speed::SpeedModel;
 use super::turtle::{Sample, Turtle, TurtleState};
 use crate::rng::{child_id, fnv1a, hash3, Rng};
+use crate::world::{Hall, HallKind, World};
 
 /// Planner constants (SPEC §16). Changing them mid-run would change the mine, so the app applies
 /// edits at the next restart.
@@ -226,6 +228,10 @@ pub struct PlanParams {
     /// ridden arc length. The planner keeps switch nodes and side obstacles out of the open
     /// spans (user, 2026-12-16).
     pub space: crate::space::SpaceParams,
+    /// The world's halls (R10.5), and whether the planner aims the track at them and keeps
+    /// it clear of the others (then the caverns and sky cuts by arc length are off).
+    pub world: crate::world::WorldParams,
+    pub aim: bool,
 }
 
 impl Default for PlanParams {
@@ -313,6 +319,8 @@ impl Default for PlanParams {
             chain_flip_end: 1.2,
             ending_weights: [0.4, 0.3, 0.3],
             space: crate::space::SpaceParams::default(),
+            world: crate::world::WorldParams::default(),
+            aim: false,
         }
     }
 }
@@ -424,10 +432,14 @@ pub enum Reject {
     /// A full gap the slowest un-braked cart would not clear with the margin (or that a fast
     /// one lands inside).
     Gap,
+    /// Too close to a hall without passing it properly (R10.5).
+    HallClip,
+    /// In the column of sky over an open hall (R10.5).
+    Sky,
 }
 
 impl Reject {
-    pub const ALL: [Reject; 10] = [
+    pub const ALL: [Reject; 12] = [
         Reject::Geometry,
         Reject::SpeedFloor,
         Reject::TooFast,
@@ -438,6 +450,8 @@ impl Reject {
         Reject::Clearance,
         Reject::DeadEnd,
         Reject::Gap,
+        Reject::HallClip,
+        Reject::Sky,
     ];
 
     pub fn name(self) -> &'static str {
@@ -452,6 +466,8 @@ impl Reject {
             Reject::Clearance => "clearance",
             Reject::DeadEnd => "no escape past the piece",
             Reject::Gap => "full gap not clearable with the margin",
+            Reject::HallClip => "clips a hall",
+            Reject::Sky => "in the sky over an open hall",
         }
     }
 }
@@ -461,7 +477,7 @@ pub struct PlanStats {
     pub segments: u64,
     pub candidates: u64,
     /// Indexed like [`Reject::ALL`].
-    pub rejections: [u64; 10],
+    pub rejections: [u64; 12],
     /// Pieces committed from the fallback list (all checks passed, but not a drawn candidate).
     pub fallbacks: u64,
     /// Pieces committed without passing the checks. Must stay zero; the tests assert it.
@@ -493,6 +509,13 @@ pub struct PlanStats {
     pub chain_misses: u64,
     pub buffer_stops: u64,
     pub rockfalls: u64,
+    /// R10.5: proper passes through halls completed, targets picked and targets given up.
+    pub hall_passes: u64,
+    pub targets: u64,
+    pub targets_dropped: u64,
+    /// Exact approaches laid, and those a piece of which failed a check (the rest dropped).
+    pub approaches: u64,
+    pub approaches_broken: u64,
 }
 
 /// The result of checking a candidate.
@@ -510,6 +533,8 @@ struct Eval {
     escape: Piece,
     /// Hazards the piece carries (a `Jump`'s full gap; a one-sided gap added after the checks).
     hazards: Vec<Hazard>,
+    /// The pass through a hall under way at the piece's end (R10.5).
+    pass: Option<Pass>,
 }
 
 /// What a candidate is drawn against.
@@ -532,6 +557,12 @@ struct Ctx {
     hazard_ok: bool,
     /// The same without the spacing rule: may a chained hazard (R7) go here?
     chain_ok: bool,
+    /// R10.5 aiming: the turn the target wants (+1 left, -1 right, 0 free), the pitch to
+    /// steer at instead of the base descent, and whether to keep to calm pieces (in a hall or
+    /// on the last stretch before its mouth).
+    aim_turn: f64,
+    aim_pitch: Option<f64>,
+    calm: bool,
 }
 
 /// The branch roots (first segment of a switch branch, and the frog's arc length) a path has
@@ -596,6 +627,21 @@ struct Leaf {
     /// A chained hazard (SPEC §7.3) that did not fit on the piece of its partner: the next
     /// piece tries to place it (R7).
     chain: Option<ChainReq>,
+    /// R10.5: the hall this end is heading for, the pass under way, where its last pass
+    /// ended and through which hall.
+    target: Option<Target>,
+    pass: Option<Pass>,
+    last_hall_s: f64,
+    last_hall: Option<[i64; 3]>,
+    /// The hall the other side of this leaf's last switch is heading for: two branches aimed
+    /// at one mouth would run into each other, so a side branch picks another hall.
+    shun: Option<[i64; 3]>,
+    /// The exact approach to the target's mouth and through its room, the next piece first
+    /// ([`aim::approach`]); empty while the pieces are drawn.
+    route: Vec<Piece>,
+    /// Where along the track `route`'s next piece starts: a switch laid meanwhile moves the
+    /// open end on, and each of its branches solves its own approach.
+    route_s: f64,
 }
 
 /// The second half of a chained pair (SPEC §7.3, R7): what to place, on which side, and no
@@ -640,6 +686,9 @@ pub struct Planner {
     pub stats: PlanStats,
     /// The open-span layout (R10), a pure function of the seed and `params.space`.
     space: crate::space::SpaceLayout,
+    /// The world's halls (R10.5) and those near the leaf being extended.
+    world: World,
+    near_halls: Vec<Hall>,
 }
 
 /// How much planned track the line-of-sight test can look back over, metres.
@@ -652,6 +701,8 @@ const PROBE_LEN: f64 = 45.0;
 const PROBE_RADIUS: f64 = 60.0;
 /// Samples kept in the clearance hash: every n-th (0.5 m).
 const HASH_STRIDE: usize = 2;
+/// With a target hall, this many of a piece's first draws are tried best aim first (R10.5).
+const AIM_DRAWS: usize = 10;
 
 /// A hall keeps this far clear of track the cart may still be near when the hall is planned
 /// (see [`Planner::hall_swallows`]): beside its wall, metres, and under its floor and over
@@ -763,7 +814,18 @@ impl Planner {
             last_hazard_s: f64::NEG_INFINITY,
             last_hazard_end: f64::NEG_INFINITY,
             chain: None,
+            target: None,
+            pass: None,
+            last_hall_s: 0.0,
+            last_hall: None,
+            shun: None,
+            route: Vec::new(),
+            route_s: 0.0,
         };
+        let mut space = params.space;
+        if params.aim {
+            space.open = false;
+        }
         Self {
             seed,
             params,
@@ -774,7 +836,9 @@ impl Planner {
             last_entered: None,
             waive_hall_keep: false,
             stats: PlanStats::default(),
-            space: crate::space::SpaceLayout::new(seed, params.space),
+            space: crate::space::SpaceLayout::new(seed, space),
+            world: World::new(seed, params.world),
+            near_halls: Vec::new(),
         }
     }
 
@@ -785,6 +849,11 @@ impl Planner {
 
     pub fn seed(&self) -> u64 {
         self.seed
+    }
+
+    /// The world whose halls this planner aims at.
+    pub fn world(&self) -> &World {
+        &self.world
     }
 
     /// Arc length at which the next segment starts on the shortest open path.
@@ -880,6 +949,9 @@ impl Planner {
     /// from the new end.
     fn extend(&mut self, idx: usize, track: &mut Track, added: &mut Vec<SegmentId>) {
         self.unreserve(idx);
+        if self.params.aim {
+            self.retarget(idx);
+        }
         if let Some(end) = self.leaves[idx].trap_end {
             // A Trap branch (R6): the rails end `trap_len` past the frog. The fork piece is
             // followed by one tail piece cut from the leaf's clear escape probe, then the leaf
@@ -907,6 +979,118 @@ impl Planner {
         added.push(seg.id);
         track.push(seg);
         self.reserve(idx);
+    }
+
+    /// R10.5: list the halls near leaf `idx` for the checks of its next piece, give up a target
+    /// it can no longer reach and pick one when it has none.
+    fn retarget(&mut self, idx: usize) {
+        let leaf = &self.leaves[idx];
+        let (pos, yaw) = (leaf.cursor.pos, leaf.cursor.yaw);
+        self.near_halls = self.world.halls_in(
+            pos - DVec3::new(450.0, 250.0, 450.0),
+            pos + DVec3::new(450.0, 120.0, 450.0),
+        );
+        if leaf.trap_end.is_some() || leaf.dead {
+            return;
+        }
+        let mut target = leaf.target;
+        if let Some(t) = target {
+            if leaf.pass.is_none() && leaf.route.is_empty() && !aim::reachable(&t, pos, yaw) {
+                if std::env::var("MINECART_DEBUG_AIM").is_ok() {
+                    eprintln!(
+                        "s {:.0}: gave up {:?}: {}",
+                        leaf.cursor.s,
+                        t.cell,
+                        aim::describe(&t, pos, yaw)
+                    );
+                }
+                target = None;
+                self.stats.targets_dropped += 1;
+            }
+        }
+        if target.is_none() && leaf.pass.is_none() {
+            let (lo, hi) = aim::target_box(pos);
+            let halls = self.world.halls_in(lo, hi);
+            let since = leaf.cursor.s - leaf.last_hall_s;
+            target = aim::pick_target(&halls, pos, yaw, since, [leaf.last_hall, leaf.shun]);
+            if let Some(t) = target {
+                self.stats.targets += 1;
+                if std::env::var("MINECART_DEBUG_AIM").is_ok() {
+                    eprintln!(
+                        "s {:.0}: picked {:?}: {}",
+                        leaf.cursor.s,
+                        t.cell,
+                        aim::describe(&t, pos, yaw)
+                    );
+                }
+            }
+        }
+        self.leaves[idx].target = target;
+    }
+
+    /// R10.5, with aiming on: is every hall near the leaf being extended further than `dist`
+    /// from `pos` (open halls only with `open_only`)?
+    fn halls_beyond(&self, pos: DVec3, dist: f64, open_only: bool) -> bool {
+        let sky = self.world.params.sky_column;
+        self.near_halls
+            .iter()
+            .filter(|h| !open_only || h.kind == HallKind::Open)
+            .all(|h| h.sd_box(pos, sky) > dist)
+    }
+
+    /// R10.5: do the halls allow these samples (a probe past a piece's end)? Clear of every
+    /// hall, or a pass that can still be finished from where they end.
+    fn halls_allow(&self, pass: Option<Pass>, samples: &[Sample], end: &TurtleState) -> bool {
+        match aim::check_halls(&self.world, &self.near_halls, pass, samples, false) {
+            Ok(None) => true,
+            Ok(Some(ps)) => self
+                .near_halls
+                .iter()
+                .find(|h| h.cell == ps.cell)
+                .is_some_and(|h| aim::pass_can_finish(h, &ps, end)),
+            Err(_) => false,
+        }
+    }
+
+    /// R10.5: does an exact approach keep the hall rules over its whole length? It passes its
+    /// target hall and no other, and ends in rock with the pass done. Checked before its first
+    /// piece is laid: a piece of it needs no way on of its own, so a run that broke at a later
+    /// piece could leave the track where no piece is allowed.
+    fn approach_clear(&self, start: TurtleState, route: &[Piece], t: &Target) -> bool {
+        let mut runs = Vec::with_capacity(route.len());
+        let mut state = start;
+        let (mut lo, mut hi) = (start.pos, start.pos);
+        for piece in route {
+            let (samples, end) = Turtle::integrate(state, piece);
+            for smp in samples.iter().step_by(8) {
+                lo = lo.min(smp.frame.pos);
+                hi = hi.max(smp.frame.pos);
+            }
+            lo = lo.min(end.pos);
+            hi = hi.max(end.pos);
+            runs.push(samples);
+            state = end;
+        }
+        let sky = self.world.params.sky_column;
+        let halls = self.world.halls_in(
+            lo - DVec3::new(160.0, sky + 60.0, 160.0),
+            hi + DVec3::new(160.0, 60.0, 160.0),
+        );
+        let mut pass = None;
+        let mut passed = false;
+        for samples in &runs {
+            match aim::check_halls(&self.world, &halls, pass, samples, false) {
+                Ok(next) => {
+                    if next.is_some_and(|p: Pass| p.cell != t.cell) {
+                        return false;
+                    }
+                    passed |= pass.is_some() && next.is_none();
+                    pass = next;
+                }
+                Err(_) => return false,
+            }
+        }
+        passed && pass.is_none()
     }
 
     fn reserve_id(leaf: &Leaf) -> SegmentId {
@@ -952,6 +1136,7 @@ impl Planner {
             && leaf.cursor.s - leaf.last_hazard_end >= p.hazard_switch_gap
             && leaf.cursor.bank.abs() < 1e-9
             && self.space.allows_switch(leaf.cursor.s)
+            && (!p.aim || self.halls_beyond(leaf.cursor.pos, p.stub_len + 30.0, true))
     }
 
     /// The dead-end tail of a Trap branch (R6): the leaf's clear escape probe, shortened to
@@ -1315,6 +1500,18 @@ impl Planner {
         } else {
             leaf.kind
         };
+        let (mut aim_turn, mut aim_pitch, mut calm) = (0.0, None, false);
+        if self.params.aim {
+            if leaf.pass.is_some() {
+                // Through a hall: calm pieces on a gentle fall; the height rules do the rest.
+                aim_pitch = Some(-1.5 * aim::HALL_FALL_MIN);
+                calm = true;
+            } else if let Some(t) = leaf.target {
+                let (turn, pitch) = aim::steer(&t, leaf.cursor.pos, leaf.cursor.yaw);
+                aim_turn = turn;
+                aim_pitch = Some(pitch);
+            }
+        }
         Ctx {
             d,
             dist,
@@ -1339,6 +1536,9 @@ impl Planner {
                 && leaf.cursor.s - leaf.last_frog_s >= self.params.switch_sep_len + 10.0,
             chain_ok: leaf.trap_end.is_none()
                 && leaf.cursor.s - leaf.last_frog_s >= self.params.switch_sep_len + 10.0,
+            aim_turn,
+            aim_pitch,
+            calm,
         }
     }
 
@@ -1366,7 +1566,74 @@ impl Planner {
         let ctx = self.ctx(&self.leaves[idx]);
         let debug = std::env::var("MINECART_DEBUG_FORCED").is_ok();
         let mut why: Vec<String> = Vec::new();
-        for k in 0..self.params.max_candidates {
+        // R10.5: the exact approach to the target's mouth, laid when one exists from here
+        // and followed piece by piece while every piece passes the checks.
+        if self.params.aim {
+            if (self.leaves[idx].cursor.s - self.leaves[idx].route_s).abs() > 1e-6 {
+                self.leaves[idx].route.clear();
+            }
+            let leaf = &self.leaves[idx];
+            if let (true, Some(t), None) = (leaf.route.is_empty(), leaf.target, leaf.pass) {
+                let to = t.mouth - leaf.cursor.pos;
+                if to.x.hypot(to.z) < aim::FINAL && leaf.cursor.bank.abs() < 1e-9 {
+                    let v = leaf.band.hi + 4.0;
+                    let lean = (0.6 * self.params.theta_curve_max).tan();
+                    let radius = (v * v / (self.model.gravity * lean)).clamp(45.0, 160.0);
+                    let start = leaf.cursor;
+                    let route = [true, false].into_iter().find_map(|woven| {
+                        aim::approach(start, &t, radius, woven)
+                            .filter(|route| self.approach_clear(start, route, &t))
+                    });
+                    if let Some(route) = route {
+                        self.leaves[idx].route = route;
+                        self.leaves[idx].route_s = start.s;
+                        self.stats.approaches += 1;
+                    }
+                }
+            }
+            if let Some(piece) = self.leaves[idx].route.first().copied() {
+                // The last piece of an approach needs a way on like any other.
+                let last = self.leaves[idx].route.len() == 1;
+                match self.evaluate_full(&self.leaves[idx], &piece, &ctx, last, false) {
+                    Ok(ev) => {
+                        self.leaves[idx].route.remove(0);
+                        self.leaves[idx].route_s = ev.end.s;
+                        return Some(self.commit(idx, id, piece, ev, false, None));
+                    }
+                    Err(r) => {
+                        self.stats.rejections[r as usize] += 1;
+                        self.stats.approaches_broken += 1;
+                        if std::env::var("MINECART_DEBUG_AIM").is_ok() {
+                            eprintln!(
+                                "s {:.0}: approach broken at {:?}: {}",
+                                self.leaves[idx].cursor.s,
+                                piece,
+                                r.name()
+                            );
+                        }
+                        self.leaves[idx].route.clear();
+                    }
+                }
+            }
+        }
+        // R10.5: with a target, the first few draws are tried best aim first.
+        let mut order: Vec<usize> = (0..self.params.max_candidates).collect();
+        if let Some(t) = self.leaves[idx].target.filter(|_| self.params.aim) {
+            let n = AIM_DRAWS.min(order.len());
+            let mut scored: Vec<(f64, usize)> = (0..n)
+                .map(|k| {
+                    let mut rng = Rng::new(self.seed, id, child_id(PURPOSE_CANDIDATE, k as u64));
+                    let piece = self.draw_candidate(&mut rng, &ctx, k);
+                    let (_, end) = Turtle::integrate(self.leaves[idx].cursor, &piece);
+                    (aim::aim_score(&t, &end), k)
+                })
+                .collect();
+            scored.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            for (slot, (_, k)) in scored.into_iter().enumerate() {
+                order[slot] = k;
+            }
+        }
+        for k in order {
             let mut rng = Rng::new(self.seed, id, child_id(PURPOSE_CANDIDATE, k as u64));
             let piece = self.draw_candidate(&mut rng, &ctx, k);
             self.stats.candidates += 1;
@@ -1591,10 +1858,16 @@ impl Planner {
                     p.trap_len_snapped(p.trap_len_min),
                     p.trap_len_snapped(p.trap_len_max),
                 ];
-                match lens
-                    .into_iter()
-                    .find(|l| self.space.allows_dead_end(frog_s + l))
-                {
+                match lens.into_iter().find(|l| {
+                    self.space.allows_dead_end(frog_s + l)
+                        && (!p.aim
+                            || (self.leaves[idx].pass.is_none()
+                                && self.halls_beyond(
+                                    self.leaves[idx].cursor.pos,
+                                    l + aim::DEAD_END_KEEP,
+                                    false,
+                                )))
+                }) {
                     Some(l) => trap_len = l,
                     None => kind = draw_kind(&mut rng, ctx.d, false),
                 }
@@ -1623,7 +1896,15 @@ impl Planner {
             |id: SegmentId, route: Route, kind: BranchKind, rho: f64, len: f64, trap_len: f64| {
                 let mut lineage = (*base.lineage).clone();
                 lineage.push((id, frog_s));
+                let side = route != default_route;
                 Leaf {
+                    target: base.target.filter(|_| !side),
+                    shun: if side {
+                        base.target.map(|t| t.cell)
+                    } else {
+                        base.shun
+                    },
+                    route: Vec::new(),
                     lineage: Arc::new(lineage),
                     open: base.open + 1,
                     last_frog_s: frog_s,
@@ -1778,6 +2059,38 @@ impl Planner {
         {
             leaf.recent.pop_front();
         }
+        if let Some(done) = leaf
+            .pass
+            .filter(|old| ev.pass.is_none_or(|new| new.cell != old.cell))
+        {
+            self.stats.hall_passes += 1;
+            if std::env::var("MINECART_DEBUG_AIM").is_ok() {
+                eprintln!(
+                    "s {:.0}: passed {:?}, {:.0} m inside",
+                    ev.end.s, done.cell, done.inside
+                );
+            }
+            leaf.last_hall_s = ev.end.s;
+            leaf.last_hall = Some(done.cell);
+            leaf.target = None;
+            leaf.route.clear();
+        }
+        leaf.pass = ev.pass;
+        if std::env::var("MINECART_DEBUG_AIM").is_ok_and(|v| v == "2") {
+            if let Some(t) = leaf.target {
+                eprintln!(
+                    "  s {:.0} +{:.0} {} pitch {:.1} v {:.0}-{:.0} pass {:?}: {}",
+                    ev.end.s,
+                    ev.end.s - leaf.cursor.s,
+                    piece.name(),
+                    ev.end.pitch.to_degrees(),
+                    info.band_end.lo,
+                    info.band_end.hi,
+                    ev.pass.map(|p| (p.inside, p.band)),
+                    aim::describe(&t, ev.end.pos, ev.end.yaw)
+                );
+            }
+        }
         leaf.cursor = ev.end;
         leaf.band = info.band_end;
         leaf.floor_armed = ev.floor_armed;
@@ -1809,6 +2122,7 @@ impl Planner {
             flight_top: None,
             escape: Piece::Straight { len: PROBE_LEN },
             hazards: Vec::new(),
+            pass: leaf.pass,
         }
     }
 
@@ -1824,6 +2138,20 @@ impl Planner {
         piece: &Piece,
         ctx: &Ctx,
         need_escape: bool,
+    ) -> Result<Eval, Reject> {
+        self.evaluate_full(leaf, piece, ctx, need_escape, !need_escape)
+    }
+
+    /// [`Self::evaluate`]; `ending` says the track ends with this piece (a dead-end tail). A
+    /// piece of an exact approach needs no escape either (the next piece of the approach is
+    /// its way on) but does not end the track.
+    fn evaluate_full(
+        &self,
+        leaf: &Leaf,
+        piece: &Piece,
+        ctx: &Ctx,
+        need_escape: bool,
+        ending: bool,
     ) -> Result<Eval, Reject> {
         let p = &self.params;
         let g = self.model.gravity;
@@ -2002,11 +2330,49 @@ impl Planner {
             }
         }
 
+        // R10.5: the halls. A proper pass or 12 m of rock away; no helix, jump or crest near
+        // one; nothing in the sky over an open hall; a pass under way must still be finishable.
+        let mut pass = leaf.pass;
+        if p.aim {
+            pass = match aim::check_halls(
+                &self.world,
+                &self.near_halls,
+                leaf.pass,
+                &samples,
+                ending,
+            ) {
+                Ok(ps) => ps,
+                Err(aim::HallFault::Clip) => return Err(Reject::HallClip),
+                Err(aim::HallFault::Sky) => return Err(Reject::Sky),
+            };
+            let wild = matches!(
+                piece,
+                Piece::Helix { .. } | Piece::Jump { .. } | Piece::Crest { .. }
+            );
+            if wild
+                && (pass.is_some()
+                    || leaf.pass.is_some()
+                    || samples
+                        .iter()
+                        .step_by(8)
+                        .any(|smp| !self.halls_beyond(smp.frame.pos, aim::KEEP, false)))
+            {
+                return Err(Reject::HallClip);
+            }
+            if let Some(ps) = pass.filter(|_| need_escape) {
+                let hall = self.near_halls.iter().find(|h| h.cell == ps.cell);
+                if hall.is_none_or(|h| !aim::pass_can_finish(h, &ps, &end)) {
+                    return Err(Reject::HallClip);
+                }
+            }
+        }
+
         // Clearance against existing track (with the path exemptions), and against the piece
         // itself (helices).
         let skip = p.clearance_path_skip;
         // (Every 2 m: the hall's keep-out is tens of metres across.)
         if !self.waive_hall_keep
+            && !p.aim
             && !matches!(piece, Piece::Helix { .. })
             && samples
                 .iter()
@@ -2029,7 +2395,7 @@ impl Planner {
 
         // The leaf must keep an escape: at least one probe from the end stays clear.
         let escape = if need_escape {
-            self.escape_from(leaf, &end).ok_or(Reject::DeadEnd)?
+            self.escape_from(leaf, &end, pass).ok_or(Reject::DeadEnd)?
         } else {
             Piece::Straight { len: PROBE_LEN }
         };
@@ -2045,6 +2411,7 @@ impl Planner {
             flight_top,
             escape,
             hazards,
+            pass,
         })
     }
 
@@ -2364,7 +2731,12 @@ impl Planner {
             let s0 = lo + f * usable;
             let s1 = s0 + len;
             // No wall to hang from in a cavern or a sky cut (R10).
-            if !self.space.allows_side_obstacle(s0, s1) {
+            let walled = !p.aim
+                || [s0, 0.5 * (s0 + s1), s1].iter().all(|s| {
+                    let at = super::graph::eval_samples(&ev.samples, *s).pos;
+                    self.halls_beyond(at, aim::KEEP, false)
+                });
+            if !self.space.allows_side_obstacle(s0, s1) || !walled {
                 if attempt == 2 {
                     self.stats.obstacle_rejects += 1;
                 }
@@ -2529,7 +2901,7 @@ impl Planner {
     /// heading at another branch with every candidate blocked (R5: nested switches whose live
     /// branches converge). The probe found is reserved after the commit, so the corridor stays
     /// clear until the leaf extends.
-    fn escape_from(&self, leaf: &Leaf, end: &TurtleState) -> Option<Piece> {
+    fn escape_from(&self, leaf: &Leaf, end: &TurtleState, pass: Option<Pass>) -> Option<Piece> {
         let deg = f64::to_radians;
         let probes = [
             Piece::Straight { len: PROBE_LEN },
@@ -2546,11 +2918,12 @@ impl Planner {
         ];
         let start = TurtleState { bank: 0.0, ..*end };
         probes.into_iter().find(|probe| {
-            let (samples, _) = Turtle::integrate(start, probe);
+            let (samples, probe_end) = Turtle::integrate(start, probe);
             !samples
                 .iter()
                 .step_by(4)
                 .any(|smp| self.blocked(leaf, smp.frame.pos, smp.s))
+                && (!self.params.aim || self.halls_allow(pass, &samples, &probe_end))
         })
     }
 
@@ -2626,7 +2999,7 @@ impl Planner {
             BranchKind::Fast | BranchKind::Trap => ((ctx.d + 0.15).min(1.0), -deg(2.0)),
         };
         let lerp = |a: f64, b: f64| a + (b - a) * d;
-        let pitch_err = p.pitch_base(ctx.dist) + pitch_bias - ctx.pitch;
+        let pitch_err = ctx.aim_pitch.unwrap_or(p.pitch_base(ctx.dist) + pitch_bias) - ctx.pitch;
         let too_fast = ctx.band.hi > 0.85 * p.v_max_plan;
         let slow = ctx.band.lo < p.v_climb_min.max(2.0 * p.v_min_plan);
 
@@ -2641,6 +3014,8 @@ impl Planner {
         let turn = |rng: &mut Rng| {
             if ctx.away != 0.0 {
                 ctx.away
+            } else if ctx.aim_turn != 0.0 {
+                ctx.aim_turn
             } else {
                 rng.sign()
             }
@@ -2707,6 +3082,11 @@ impl Planner {
         if slow {
             w[6] = 0.0;
             w[5] *= 3.0;
+        }
+        if ctx.calm {
+            for k in [4, 5, 6, 7, 8, 10] {
+                w[k] = 0.0;
+            }
         }
         match rng.pick_weighted(&w) {
             0 => Piece::Straight {

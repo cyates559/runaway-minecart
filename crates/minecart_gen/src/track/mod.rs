@@ -2,6 +2,7 @@
 //! length with a turtle, sampled every [`crate::SAMPLE_SPACING`] metres, and evaluated at any
 //! arc length with Hermite position / slerp frame interpolation.
 
+pub mod aim;
 mod clearance;
 mod flight;
 mod graph;

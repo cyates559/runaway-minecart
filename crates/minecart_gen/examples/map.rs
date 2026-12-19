@@ -13,7 +13,7 @@
 //! double outline. White dots with a number are kilometres of track; cut branches are grey.
 
 use glam::DVec3;
-use minecart_gen::track::{PlanParams, Planner, Track};
+use minecart_gen::track::{PlanParams, PlanStats, Planner, Track};
 use minecart_gen::world::{Hall, HallKind, World, WorldParams};
 
 /// A proper pass is at least this long inside a hall; otherwise a track keeps this far away.
@@ -26,6 +26,7 @@ struct Args {
     dist: f64,
     out: String,
     world: WorldParams,
+    aim: bool,
 }
 
 fn args() -> Args {
@@ -35,6 +36,7 @@ fn args() -> Args {
         dist: 6000.0,
         out: "maps".into(),
         world: WorldParams::default(),
+        aim: false,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -44,6 +46,11 @@ fn args() -> Args {
             next.parse::<f64>()
                 .unwrap_or_else(|_| panic!("{} needs a number", v[i]))
         };
+        if v[i] == "--aim" {
+            a.aim = true;
+            i += 1;
+            continue;
+        }
         match v[i].as_str() {
             "--seed" => a.seed = next.parse().expect("--seed"),
             "--seeds" => a.seeds = next.parse().expect("--seeds"),
@@ -69,8 +76,13 @@ struct Pt {
     seg: u64,
 }
 
-fn plan(seed: u64, dist: f64) -> (Track, Vec<Pt>) {
-    let mut planner = Planner::new(seed, PlanParams::default());
+fn plan(seed: u64, dist: f64, a: &Args) -> (Track, Vec<Pt>, PlanStats) {
+    let params = PlanParams {
+        world: a.world,
+        aim: a.aim,
+        ..PlanParams::default()
+    };
+    let mut planner = Planner::new(seed, params);
     let mut track = Track::new();
     planner.plan_to(&mut track, dist);
     let mut pts = Vec::new();
@@ -84,7 +96,25 @@ fn plan(seed: u64, dist: f64) -> (Track, Vec<Pt>) {
             });
         }
     }
-    (track, pts)
+    (track, pts, planner.stats)
+}
+
+fn plan_line(st: &PlanStats) -> String {
+    format!(
+        "planner: {} proper passes, {} targets picked, {} given up, {} approaches laid, {} broken; {} forced, {} fallbacks, {} tails forced; rejected {} for a hall clip, {} for the sky rule; {} switches, {} dead ends",
+        st.hall_passes,
+        st.targets,
+        st.targets_dropped,
+        st.approaches,
+        st.approaches_broken,
+        st.forced,
+        st.fallbacks,
+        st.tail_forced,
+        st.rejections[10],
+        st.rejections[11],
+        st.switches,
+        st.dead_ends
+    )
 }
 
 fn bounds(pts: &[Pt], margin: f64) -> (DVec3, DVec3) {
@@ -290,12 +320,9 @@ impl Canvas {
         }
     }
 
-    fn ppm(&self) -> Vec<u8> {
-        let mut out = format!("P6\n{} {}\n255\n", self.w, self.h).into_bytes();
-        for p in &self.px {
-            out.extend_from_slice(p);
-        }
-        out
+    /// The picture as a PNG, by the replay tool's writer (no second one).
+    fn png(&self) -> Vec<u8> {
+        minecart_gen::replay::png(&self.px, self.w, self.h)
     }
 }
 
@@ -509,7 +536,8 @@ fn main() {
         let mut longest = 0.0f64;
         let mut count = 0usize;
         for seed in 1..=a.seeds {
-            let (_, pts) = plan(seed, a.dist);
+            let (_, pts, st) = plan(seed, a.dist, &a);
+            println!("  {}", plan_line(&st));
             let world = World::new(seed, a.world);
             let (lo, hi) = bounds(&pts, 100.0);
             let halls = world.halls_in(lo, hi);
@@ -545,7 +573,8 @@ fn main() {
         return;
     }
 
-    let (_, pts) = plan(a.seed, a.dist);
+    let (_, pts, st) = plan(a.seed, a.dist, &a);
+    println!("{}", plan_line(&st));
     let world = World::new(a.seed, a.world);
     let (lo, hi) = bounds(&pts, 250.0);
     let halls = world.halls_in(lo, hi);
@@ -581,8 +610,8 @@ fn main() {
     );
     let side = draw(&pts, &shown, &m, &world, u, None, 1600, 1000);
     for (name, cv) in [("top", &top), ("side", &side)] {
-        let path = format!("{}/seed{}_{name}.ppm", a.out, a.seed);
-        std::fs::write(&path, cv.ppm()).unwrap();
+        let path = format!("{}/seed{}_{name}.png", a.out, a.seed);
+        std::fs::write(&path, cv.png()).unwrap();
         println!("wrote {path}");
     }
 }

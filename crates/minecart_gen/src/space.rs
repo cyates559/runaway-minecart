@@ -74,6 +74,9 @@ impl Stretch {
 pub struct SpaceParams {
     /// Off: plain tunnel everywhere (the R8/R9 mine).
     pub enabled: bool,
+    /// Caverns and sky cuts along the arc length (off once the world's halls take over, R10.5;
+    /// the timbered stretches stay).
+    pub open: bool,
     /// No cavern starts before this arc length (the opening stays a tunnel).
     pub first_cavern_s: f64,
     /// Tunnel between the previous open span's end and the next cavern, metres.
@@ -116,6 +119,7 @@ impl Default for SpaceParams {
     fn default() -> Self {
         Self {
             enabled: true,
+            open: true,
             first_cavern_s: 600.0,
             cavern_gap: (500.0, 900.0),
             cavern_len: (80.0, 160.0),
@@ -247,7 +251,7 @@ impl SpaceLayout {
     /// Every open span (caverns and sky cuts) that overlaps `[s_lo, s_hi]`, in order.
     pub fn open_spans(&self, s_lo: f64, s_hi: f64) -> Vec<Span> {
         let mut out = Vec::new();
-        if !self.params.enabled {
+        if !self.params.enabled || !self.params.open {
             return out;
         }
         let p = &self.params;

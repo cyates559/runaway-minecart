@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W1 is split (user, 2026-12-19): **W1a**, the Field Guide chapter, is with `site-w1a` (Opus, tab 'site'), whose grill settles the words and each support's look and reach; **W1b**, the test yard and the supports, is with `impl-w1b` (Fable, tab 'dev') and builds from those answers (`notes/rounds/W.md`). R10.6 to R10.10 are not built as written; never `impl-t1` before W5 is approved.
+**Next step:** W1 is split (user, 2026-12-19): **W1a**, the Field Guide chapter, is with `site-w1a` (Opus, tab 'site'), whose grill settles the words and each support's look (reaches are W1b's, on the yard); **W1b**, the test yard and the supports, is with `impl-w1b` (Fable, tab 'dev') and builds from those answers (`notes/rounds/W.md`). R10.6 to R10.10 are not built as written; never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

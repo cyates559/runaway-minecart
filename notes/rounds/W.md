@@ -101,9 +101,12 @@ of a round spawns the next only on the user's word.
 ### W1: the Field Guide chapter (W1a), the support catalogue and the test yard (W1b)
 
 Split by the user on 2026-12-19: **W1a** is the website part (item 1, pane `site-w1a`, Opus, in
-the herdr tab "site"), **W1b** is items 2 and 3. W1a's grill settles the words and each
-support's look and reach, and writes them to DECISIONS; W1b builds from those answers and
-does not ask them a second time.
+the herdr tab "site"), **W1b** is items 2 and 3. W1a's grill settles the words, which
+supports are drawn and how each looks, and writes them to DECISIONS; W1b builds from those
+answers and does not ask them a second time. **Measurements (how far each support reaches)
+are W1b's**: the user decides them on the test yard, not from a drawing (user, 2026-12-19:
+*"the site tab is asking about measurements... I wonder if that's the wrong place to decide
+that?"*); the Field Guide draws the supports without reach numbers.
 
 1. **W1a, the Field Guide chapter** (an **Opus** pane; site worktree `X:\Games\minecart-site`, branch
    `site-xp`; habits in `notes/rounds/site-side-supports.md`). A cut through the rock showing
@@ -111,7 +114,7 @@ does not ask them a second time.
    every support of the table above that is not on the site yet. Already drawn there: the set,
    trestle and crib, the wall bracket, the hall wall, the helix core, the open hall. It may
    show what is planned. It is the reference for the yard: what is drawn is what gets built.
-   The words above and each support's look and reach are grilled with the user first.
+   The words above and each support's look are grilled with the user first; no reach numbers.
 2. **W1b, the support catalogue** (an Opus pane may build it, on the condition that the new supports
    follow and reuse the look and feel of the existing ones: same timber sizes, colours,
    joints and lamps as the set, the trestle and the crib; otherwise a Fable pane): each new support as Bevy-free geometry answering

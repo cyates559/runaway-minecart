@@ -1010,6 +1010,194 @@ pub fn build_lantern() -> Mesh {
     m.build()
 }
 
+// Christmas lights (contrib `christmas-lights`, notes/contrib/christmas-lights.md): in December a
+// string of steady multicoloured C7 bulbs on a dark green wire swoops round the top rim, hook to
+// hook. The bulbs glow (emissive) but light nothing.
+
+/// The bulbs' colours in order round the rim (sRGB): red, green, blue, yellow, orange.
+pub const LIGHT_COLOURS: [[f32; 3]; 5] = [
+    [0.95, 0.08, 0.06],
+    [0.1, 0.85, 0.2],
+    [0.12, 0.3, 1.0],
+    [1.0, 0.85, 0.1],
+    [1.0, 0.45, 0.05],
+];
+/// Emissive strength of a bulb (its colour times this, linear), tuned by eye in the play-test.
+pub const BULB_GLOW: f32 = 6.0;
+/// Hooks along each side, as close to this far apart as the side allows, metres.
+pub const HOOK_SPACING: f32 = 0.30;
+/// Bulbs along each swoop, as close to this far apart as the swoop allows, metres.
+pub const BULB_SPACING: f32 = 0.15;
+/// How far the wire sags mid-swoop below its hooks, metres.
+pub const LIGHT_DROOP: f32 = 0.04;
+/// Clearance between the string and the steel at the top of the tub, metres.
+const LIGHT_CLEAR: f32 = 0.02;
+const WIRE_HALF: f32 = 0.003;
+/// The bulbs and their sockets at 1.4× the first 3 cm C7 (contributor, play-test 2026-12-18:
+/// *"the light color is perfect and the shape. I would like them to be a little bigger"*).
+const BULB_SCALE: f32 = 1.4;
+const SOCKET_LEN: f32 = 0.008 * BULB_SCALE;
+const SOCKET_RADIUS: f32 = 0.0055 * BULB_SCALE;
+/// The C7 bulb's profile from the socket down: (depth, radius) at the 3 cm size, scaled by
+/// `BULB_SCALE` when built.
+const BULB_PROFILE: [(f32, f32); 6] = [
+    (0.0, 0.0045),
+    (0.005, 0.0085),
+    (0.013, 0.0095),
+    (0.022, 0.0075),
+    (0.027, 0.0035),
+    (0.03, 0.0),
+];
+
+/// Where the string goes on a cart of style `st`, in the cart's local frame.
+#[derive(Clone, Debug)]
+pub struct LightLayout {
+    /// Each swoop's two hooks, in order round the rim.
+    pub spans: Vec<(Vec3, Vec3)>,
+    /// Where each bulb's socket hangs from the wire, in order round the rim.
+    pub bulbs: Vec<Vec3>,
+}
+
+/// A point on a swoop from hook `a` to hook `b` (`u` from 0 to 1): a parabola sagging
+/// `LIGHT_DROOP` in the middle.
+fn sag(a: Vec3, b: Vec3, u: f32) -> Vec3 {
+    a.lerp(b, u) - Vec3::Y * (4.0 * LIGHT_DROOP * u * (1.0 - u))
+}
+
+/// The string's path: a rectangle just outside everything at the top of the tub (rim band, corner
+/// caps, rim rivets), at the rim's height. The corners are hooks, the hooks on each side are
+/// spaced evenly, and the bulbs evenly along each swoop.
+pub fn light_layout(st: &CartStyle) -> LightLayout {
+    let (yb, yt) = (st.tub_bottom, st.tub_top);
+    // The highest steel (the caps' top), where the tapered walls reach furthest out.
+    let top_y = if st.planks == 0 {
+        yt
+    } else {
+        yt + st.rim_height * 0.5 + 0.012
+    };
+    let edge = |bottom: f32, top: f32| top + (top - bottom) / (yt - yb) * (top_y - yt);
+    // How far the steel stands proud of the tub's corner edges (`build_tub`): the proudest top
+    // plank, the rim band, then the caps or the rim's rivet heads.
+    let reach = if st.planks == 0 {
+        0.0
+    } else {
+        let shell_in = st.plank_thickness.max(0.02);
+        let plank = (st.plank_thickness + st.plank_jitter - shell_in).max(0.0);
+        let cap = if st.corner_len > 0.0 {
+            (st.corner_thickness - st.strap_thickness).max(0.004)
+        } else {
+            0.0
+        };
+        let rivet = 0.002 + st.rivet_radius * 0.5;
+        plank + st.strap_thickness + cap.max(rivet)
+    };
+    let hx = edge(st.half_width_bottom, st.half_width_top) + reach + LIGHT_CLEAR;
+    let hz = edge(st.half_len_bottom, st.half_len_top) + reach + LIGHT_CLEAR;
+    // The hooks sit at the rim's middle.
+    let hook_y = yt;
+    let corners = [
+        Vec3::new(-hx, hook_y, hz),
+        Vec3::new(hx, hook_y, hz),
+        Vec3::new(hx, hook_y, -hz),
+        Vec3::new(-hx, hook_y, -hz),
+    ];
+    let mut spans = Vec::new();
+    let mut bulbs = Vec::new();
+    for i in 0..4 {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let n = ((a - b).length() / HOOK_SPACING).round().max(1.0) as usize;
+        for j in 0..n {
+            let (p, q) = (
+                a.lerp(b, j as f32 / n as f32),
+                a.lerp(b, (j + 1) as f32 / n as f32),
+            );
+            let k = ((p - q).length() / BULB_SPACING).round().max(1.0) as usize;
+            for m in 0..k {
+                bulbs.push(sag(p, q, (m as f32 + 0.5) / k as f32));
+            }
+            spans.push((p, q));
+        }
+    }
+    LightLayout { spans, bulbs }
+}
+
+/// The dark green wire, swooping hook to hook, with a green socket over every bulb.
+pub fn build_light_wire(st: &CartStyle) -> Mesh {
+    let layout = light_layout(st);
+    let mut m = FlatMesh::new();
+    let green = Color::srgb(0.05, 0.2, 0.08);
+    let green_dark = Color::srgb(0.03, 0.13, 0.05);
+    const STEPS: usize = 8;
+    for &(a, b) in &layout.spans {
+        for s in 0..STEPS {
+            let p = sag(a, b, s as f32 / STEPS as f32);
+            let q = sag(a, b, (s + 1) as f32 / STEPS as f32);
+            let dir = (q - p).normalize();
+            let side = dir.cross(Vec3::Y).normalize();
+            let up = side.cross(dir);
+            m.obb(
+                (p + q) * 0.5,
+                dir * ((q - p).length() * 0.5 + WIRE_HALF),
+                up * WIRE_HALF,
+                side * WIRE_HALF,
+                green,
+            );
+        }
+    }
+    for &p in &layout.bulbs {
+        m.prism(
+            p - Vec3::Y * (SOCKET_LEN * 0.5),
+            Vec3::Y,
+            SOCKET_RADIUS,
+            SOCKET_LEN * 0.5,
+            6,
+            green,
+            green_dark,
+        );
+    }
+    m.build()
+}
+
+/// The bulbs of one colour (`colour` indexes `LIGHT_COLOURS`; every fifth bulb round the rim):
+/// small rounded C7 bulbs hanging point-down under their sockets.
+pub fn build_light_bulbs(st: &CartStyle, colour: usize) -> Mesh {
+    let layout = light_layout(st);
+    let mut m = FlatMesh::new();
+    let col = srgb(LIGHT_COLOURS[colour % LIGHT_COLOURS.len()], 1.0);
+    const SIDES: usize = 6;
+    for (i, &socket) in layout.bulbs.iter().enumerate() {
+        if i % LIGHT_COLOURS.len() != colour {
+            continue;
+        }
+        let top = socket - Vec3::Y * SOCKET_LEN;
+        let ring = |(d, r): (f32, f32)| -> Vec<Vec3> {
+            let (d, r) = (d * BULB_SCALE, r * BULB_SCALE);
+            (0..SIDES)
+                .map(|k| {
+                    let a = k as f32 / SIDES as f32 * std::f32::consts::TAU;
+                    top + Vec3::new(a.cos() * r, -d, a.sin() * r)
+                })
+                .collect()
+        };
+        m.polygon(&ring(BULB_PROFILE[0]), col, top + Vec3::Y);
+        for w in BULB_PROFILE.windows(2) {
+            let (r0, r1) = (ring(w[0]), ring(w[1]));
+            let axis = top - Vec3::Y * ((w[0].0 + w[1].0) * 0.5);
+            for k in 0..SIDES {
+                let j = (k + 1) % SIDES;
+                let c = (r0[k] + r0[j] + r1[k] + r1[j]) * 0.25;
+                let out = axis + (c - axis) * 1e3;
+                if w[1].1 == 0.0 {
+                    m.tri(r0[k], r0[j], r1[k], col, out);
+                } else {
+                    m.quad(r0[k], r0[j], r1[j], r1[k], col, out);
+                }
+            }
+        }
+    }
+    m.build()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1045,5 +1233,83 @@ mod tests {
             );
         }
         assert!(CartStyle::default().preset_index().is_some());
+    }
+
+    /// The bulb's length below its socket, metres (about 4 cm).
+    const BULB_LEN: f32 = 0.03 * BULB_SCALE;
+
+    fn positions(mesh: &Mesh) -> Vec<Vec3> {
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|a| a.as_float3())
+            .map(|p| p.iter().map(|&v| Vec3::from_array(v)).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_christmas_lights_build_on_every_preset() {
+        for (name, st) in CartStyle::PRESETS {
+            let layout = light_layout(&st);
+            let wire = positions(&build_light_wire(&st));
+            assert!(!wire.is_empty(), "{name}: no wire");
+            assert!(
+                wire.iter().all(|v| v.is_finite()),
+                "{name}: wire not finite"
+            );
+            for c in 0..LIGHT_COLOURS.len() {
+                let bulbs = positions(&build_light_bulbs(&st, c));
+                assert!(!bulbs.is_empty(), "{name}: no bulbs of colour {c}");
+                assert!(
+                    bulbs.iter().all(|v| v.is_finite()),
+                    "{name}: bulb not finite"
+                );
+                // Small droop: no bulb hangs more than the 4 cm sag plus its socket and length.
+                let lowest = bulbs.iter().map(|v| v.y).fold(f32::MAX, f32::min);
+                let floor = st.tub_top - LIGHT_DROOP - SOCKET_LEN - BULB_LEN - 0.001;
+                assert!(lowest >= floor, "{name}: bulbs hang {lowest} < {floor}");
+            }
+            let lowest = wire.iter().map(|v| v.y).fold(f32::MAX, f32::min);
+            let floor = st.tub_top - LIGHT_DROOP - SOCKET_LEN - 0.002;
+            assert!(lowest >= floor, "{name}: wire sags {lowest} < {floor}");
+            // Hooks about 30 cm apart, bulbs about 15 cm apart.
+            for &(a, b) in &layout.spans {
+                let d = (a - b).length();
+                assert!((0.2..=0.4).contains(&d), "{name}: hooks {d} m apart");
+            }
+        }
+        let planked = light_layout(&CartStyle::PRESETS[1].1);
+        let n = planked.bulbs.len();
+        assert!((25..=35).contains(&n), "Planked: {n} bulbs");
+    }
+
+    /// The L1 rule, nothing clips: every vertex of the string stays outside the tub at its own
+    /// height (outside the box round every tub vertex within 3 cm of that height, which holds
+    /// the rim, caps, rivets and straps) and clear of the headlight.
+    #[test]
+    fn the_christmas_lights_clear_the_tub() {
+        for (name, st) in CartStyle::PRESETS {
+            let tub = positions(&build_tub(&st));
+            let lamp_pos = st.headlight_pos();
+            let lamp: Vec<Vec3> = positions(&build_lantern())
+                .into_iter()
+                .map(|v| v + lamp_pos)
+                .collect();
+            let mut lights = positions(&build_light_wire(&st));
+            for c in 0..LIGHT_COLOURS.len() {
+                lights.extend(positions(&build_light_bulbs(&st, c)));
+            }
+            for v in lights {
+                let (mut bx, mut bz) = (0.0f32, 0.0f32);
+                for p in tub.iter().chain(&lamp) {
+                    if (p.y - v.y).abs() < 0.03 {
+                        bx = bx.max(p.x.abs());
+                        bz = bz.max(p.z.abs());
+                    }
+                }
+                assert!(
+                    v.x.abs() > bx + 0.002 || v.z.abs() > bz + 0.002,
+                    "{name}: light vertex {v} inside the tub ({bx}, {bz})"
+                );
+            }
+        }
     }
 }

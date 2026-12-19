@@ -43,3 +43,4 @@ The artifact's section on what each answer to the pane's question means is for t
 - **To correct when the game builds them:** the bracket and hall wall in R10.7, the core in R10.8, the touch-down and cutting in R10.6. The bracket limits (4 m, 8 m) are left out on purpose.
 - Two old facts corrected in chapter 1: trestle posts are plumb (drawn and described as leaning), and timber takes over above 8 degrees of grade, not 4.
 - Headless Edge: a page that scrolls to `#guide/...` screenshots blank, so load it in an iframe shifted up; Edge may not exit after writing, so kill it by its `--user-data-dir`.
+- Third chapter, "The cart" (view 8, `headlight`): the hooded headlight of PR #3, sizes from `cart_model.rs`; 35 terms in all. Change it if `lamp_case` changes.

@@ -834,3 +834,13 @@ Evidence put first: the new headless map tool (`cargo run --release -p minecart_
 - **The start: a hall-free circle, sized by test** so that no track meets a hall before 600 m in 24 seeds; the pane reports the radius (offered: no circle and the planner waits; the 350 m of the first pictures as drawn).
 
 The pane's own, not asked: halls face any way seen from above; a hall may stand over another with 12 m of rock between; candidates are drawn great or open a little more often than 1 in 6 and 1 in 8 because large and open ones are crowded out more often, and a test holds the shares of the halls that stay (measured 16.6 % great, 12.4 % open at the chosen density).
+
+## 2026-12-18 night (user, grilled; side pane `site-guide`): the side supports on the website
+
+The four drawings of the artifact "Side supports: every piece and its name" go on the site with the Field Guide's four. Answers:
+
+- **Now, and not marked as planned**, though none of it is in the game: *"Now, no need to mark as planned, just more maint"* (offered: marked planned; after R10.5's grill; when the game has them). So R10.6 to R10.8 correct the drawings if they build something else. The guide's intro drops "every timber here is built by the game", which would no longer be true.
+- **All four drawings**: bent beside bracket, along a hall wall, helix core, and the hall words (the last against the pane's recommendation).
+- **The core's shape and the bracket numbers follow `grill-r10-5`** (*"coordinate details with the other herdr tab in this space. the right most pane is working on all this stuff"*), read from its DECISIONS entry above and `notes/rounds/R10.5.md`: the core stands inside the spiral with arms to each turn (its look is grilled in R10.8), so the ring of posts stays; the 4 m and 8 m limits of brackets are to be tuned in R10.7, so the drawings leave them out.
+- **One Field Guide window with two chapters**, "Timber and track" and "Side supports and halls", each with its own four tabs and names (first *"A second window, collate the windows"*, then *"I think I'm rethinking the collate. What other options do we have?"*; offered: eight tabs in one row; a second window rolled up; a second window always open).
+- **The round headlight joins the guide** (the user sent Haley's options page: *"the one with the hood was what was chosen, I believe it has merged so you can take a look yourself if you want"*). Drawn from `lamp_case` in `cart_model.rs` and `notes/contrib/round-headlight.md`. **The pane's call, for the user to confirm:** it sits in a third chapter, "The cart", with one tab, since it is neither timber nor a hall.

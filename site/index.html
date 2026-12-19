@@ -225,6 +225,10 @@
   .dg .spot { fill: transparent; stroke: #ffd18c; stroke-width: 2; stroke-dasharray: 4 3; }
   .dg .turn { fill: none; stroke: #b4b7c6; stroke-width: 4; stroke-dasharray: 8 5; }
   .dg .ring { fill: none; stroke: #7d4b2c; stroke-width: 9; }
+  .dg .steel { fill: #747888; stroke: #24262e; }
+  .dg .steel2 { fill: #a3a8ba; stroke: #24262e; }
+  .dg .steel3 { fill: #5c606e; stroke: #24262e; }
+  .dg .lens { fill: #fff3d0; stroke: #6b4a1c; }
   .dg .lead { stroke: #e7e0d4; stroke-width: 1; pointer-events: none; }
   .dg.side text { paint-order: stroke; stroke: #2f2c29; stroke-width: 3px; stroke-linejoin: round; }
   .dg.side .head { font-weight: bold; }
@@ -480,12 +484,14 @@
       <div class="chapters" id="chapters" role="group" aria-label="Chapters">
         <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Timber and track</button>
         <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Side supports and halls</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-cart-s"/></svg>The cart</button>
       </div>
       <div class="pane">
         <div class="pane-box" data-chapter="0"><h3>Timber</h3><ul id="terms-timber"></ul></div>
         <div class="pane-box" data-chapter="0"><h3>Track</h3><ul id="terms-track"></ul></div>
         <div class="pane-box" data-chapter="1"><h3>Side supports</h3><ul id="terms-side"></ul></div>
         <div class="pane-box" data-chapter="1"><h3>Halls</h3><ul id="terms-halls"></ul></div>
+        <div class="pane-box" data-chapter="2"><h3>Headlight</h3><ul id="terms-cart"></ul></div>
       </div>
       <div class="stage">
         <div class="tabs" role="tablist" id="tabs"></div>
@@ -577,6 +583,10 @@
             <polygon class="trench" data-term="cutting" points="500,259 610,259 610,293 500,261"/>
             <g data-rock="0 40 760 300" clip-path="url(#clip-hall)"></g>
             <g id="openhall"></g>
+          </svg>
+          <!-- 9: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
+          <svg class="dg side" data-chapter="2" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
+            <g id="headlight"></g>
           </svg>
           <svg width="0" height="0" style="position:absolute" aria-hidden="true">
             <defs><radialGradient id="lampglow"><stop offset="0" stop-color="#ffd28c" stop-opacity=".75"/><stop offset=".4" stop-color="#ffc070" stop-opacity=".25"/><stop offset="1" stop-color="#ffb060" stop-opacity="0"/></radialGradient></defs>
@@ -996,6 +1006,73 @@ PLANNED
     lead(oh, 557, 211, 566, 258);
     say(oh, 700, 326, "not to scale", "middle");
 
+    // the round headlight: on the cart's front, close up, and cut from the side
+    var hl = document.getElementById("headlight");
+    function poly(cls, term, pts) { el(hl, "polygon", { "class": cls, "data-term": term, points: pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ") }); }
+    function disc(cls, term, cx, cy, r) { el(hl, "circle", { "class": cls, "data-term": term, cx: cx, cy: cy, r: r }); }
+    // one lamp seen from the front, u px to a centimetre; the hood spans the top 150 degrees
+    function lamp(cx, cy, u) {
+      var hood = [], i, a;
+      for (i = 0; i <= 10; i++) { a = .26 + (Math.PI - .52) * i / 10; hood.push([cx + Math.cos(a) * 9 * u, cy - Math.sin(a) * 9 * u]); }
+      for (i = 10; i >= 0; i--) { a = .26 + (Math.PI - .52) * i / 10; hood.push([cx + Math.cos(a) * 8 * u, cy - Math.sin(a) * 8 * u]); }
+      el(hl, "circle", { "class": "glow", cx: cx, cy: cy, r: 15 * u, fill: "url(#lampglow)" });
+      disc("steel2", "bezel headlight", cx, cy, 7.8 * u);
+      disc("lens", "lens headlight", cx, cy, 5.6 * u);
+      poly("steel3", "hood headlight", hood);
+    }
+    var CU = 240, CX = 135, RAILY = 318;
+    function at(x, y) { return [CX + x * CU, RAILY - y * CU]; }
+    [-1, 1].forEach(function (d) {
+      var w = at(d * 0.45, .39);
+      el(hl, "rect", { "class": "steel3", x: w[0] - 12, y: w[1], width: 24, height: 94 });
+      box(hl, "rail", "rail", w[0] - 5, RAILY, 10, 12);
+    });
+    box(hl, "tie", "tie", 15, RAILY + 12, 240, 12);
+    // the axle between the wheels, and the frame that carries the tub on it
+    el(hl, "rect", { "class": "steel", x: CX - 96, y: RAILY - .195 * CU - 4, width: 192, height: 8 });
+    [-1, 1].forEach(function (d) { el(hl, "rect", { "class": "steel3", x: CX + d * 52 - 9, y: RAILY - .355 * CU, width: 18, height: .16 * CU + 10 }); });
+    function half(y) { return .295 + (.43 - .295) * (y - .355) / .655; }
+    for (k = 0; k < 4; k++) {
+      var lo = .355 + k * .164, hi = lo + .158;
+      el(hl, "polygon", { "class": k % 2 ? "tm2" : "tm", points: [at(-half(lo), lo), at(half(lo), lo), at(half(hi), hi), at(-half(hi), hi)].join(" ") });
+    }
+    [-1, 1].forEach(function (d) { el(hl, "polygon", { "class": "steel", points: [at(d * half(.355), .355), at(d * (half(.355) - .083), .355), at(d * (half(1.01) - .083), 1.01), at(d * half(1.01), 1.01)].join(" ") }); });
+    el(hl, "polygon", { "class": "steel", points: [at(-half(.95), .944), at(half(.95), .944), at(half(1.01) + .01, 1.01), at(-half(1.01) - .01, 1.01)].join(" ") });
+    lamp(CX, RAILY - .79 * CU, 2.4);
+    lamp(390, 180, 9);
+    // the side cut, the front of the cart to the left; x in cm ahead of the lamp's middle
+    var SX = 660, SY = 180, U = 9;
+    function cut(cls, term, x0, x1, y0, y1) { box(hl, cls, term, SX - x1 * U, SY - y1 * U, (x1 - x0) * U, (y1 - y0) * U); }
+    el(hl, "circle", { "class": "glow", cx: SX - 6 * U, cy: SY, r: 70, fill: "url(#lampglow)" });
+    el(hl, "polygon", { "class": "tm", points: [[SX + 20, 70], [SX + 52, 70], [SX + 72, 290], [SX + 40, 290]].join(" ") });
+    cut("hole", "can headlight", -6, 5, -6.4, 6.4);
+    cut("steel", "can headlight", -6, 5, 6.4, 7);
+    cut("steel", "can headlight", -6, 5, -7, -6.4);
+    cut("lens", "lens headlight", 5.3, 6.1, -6, 6);
+    cut("steel2", "bezel headlight", 5, 6.4, 5.6, 7.8);
+    cut("steel2", "bezel headlight", 5, 6.4, -7.8, -5.6);
+    cut("steel3", "hood headlight", -6, 10, 8, 9);
+    say(hl, CX, 28, "On the cart's front", "middle", true);
+    say(hl, 390, 28, "From the front", "middle", true);
+    say(hl, 630, 28, "Cut down the middle", "middle", true);
+    say(hl, 390, 76, "hood", "middle");
+    lead(hl, 390, 80, 390, 102);
+    say(hl, 390, 185, "lens", "middle");
+    say(hl, 390, 286, "bezel", "middle");
+    lead(hl, 390, 274, 390, 246);
+    el(hl, "line", { "class": "dim", x1: 336, y1: 304, x2: 444, y2: 304 });
+    say(hl, 390, 322, "lens 12 cm across", "middle");
+    say(hl, 570, 76, "hood", "middle");
+    lead(hl, 574, 80, 584, 100);
+    say(hl, 560, 185, "lens", "end");
+    lead(hl, 564, 181, 604, 181);
+    say(hl, 560, 262, "bezel", "end");
+    lead(hl, 564, 258, 604, 248);
+    say(hl, 640, 286, "can", "middle");
+    lead(hl, 640, 274, 645, 245);
+    say(hl, 716, 322, "planks", "middle");
+    lead(hl, 716, 310, 714, 288);
+
     var TERMS = [
       ["set", "timber", 0, "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
       ["post", "timber", 0, "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
@@ -1026,7 +1103,12 @@ PLANNED
       ["mouth", "halls", 7, "Mouth", "Where a tunnel opens into a hall, through its wall."],
       ["touchdown", "halls", 7, "Touch-down", "Where a trestle has come down so low that the track meets the hall's floor."],
       ["cutting", "halls", 7, "Cutting", "A ramp dug down into the floor like a trench, so track on the floor of a hall can leave by diving under it."],
-      ["helix", "halls", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."]
+      ["helix", "halls", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
+      ["headlight", "cart", 8, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
+      ["lens", "cart", 8, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
+      ["can", "cart", 8, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
+      ["bezel", "cart", 8, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
+      ["hood", "cart", 8, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."]
     ];
     var byId = {}, buttons = {};
     TERMS.forEach(function (t) {
@@ -1046,7 +1128,7 @@ PLANNED
     var current = 0, picked = null;
     // two chapters, each with its own tabs and names; a chapter reopens on the tab it was left on
     function chapterOf(e) { return +(e.getAttribute("data-chapter") || 0); }
-    var chapters = [].slice.call(document.querySelectorAll("#chapters button")), lastTab = [0, 4];
+    var chapters = [].slice.call(document.querySelectorAll("#chapters button")), lastTab = [0, 4, 8];
     chapters.forEach(function (b, c) { b.addEventListener("click", function () { show(lastTab[c]); }); });
     views.forEach(function (v, i) {
       var b = document.createElement("button");

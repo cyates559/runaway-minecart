@@ -787,6 +787,10 @@ Exit: **M3 complete.**
 
 *R10 fix pane 2 (2026-12-17 night, items 14–22, `notes/rounds/R10.md` → "Fix pane 2"):* the bed's clear zone with its exact-plane floor and the gravel shoulder ending 1.75 m out (A–A5), bed or timber per piece, lamps on the bents, set posts on the probed ground; a 3 m rock clear zone in halls and sky cuts and the note camera marched from the tunnel axis (B); the field no longer copied every step, upload and task budgets, the 1 % low in the log (C); world halls, forks allowed inside (D, §6.1, §6.3, §7).
 
+### R10.5 — The world comes first (inserted by the user 2026-12-18; runs after R10, before T1)
+
+Not yet specified: the round opens with a grill (`grill-r10-5`). The user's model: the world is a pattern of halls, roofed or open to the sky, fixed in space from the seed and independent of any track; the track is planned through it, splits and merges, and any piece may pass in and out of a hall at any orientation, dressed by what is actually around it (rock: tunnel; air: trestle). It replaces the spans by arc length (5.6), hall ownership, the hall keep-out and the helix stop-gap, and sky cuts become open halls. Questions to settle: `notes/OPEN_QUESTIONS.md` → "the world model". Plan and tests: `notes/rounds/R10.5.md` (written by the grill).
+
 ### T1 — Track variety (inserted by the user after R7; runs after R10, before R11)
 
 The user, 2026-12-13, after approving R7: *"I like all your ideas for new track pieces, but I mostly see them as experiments... except the variety of switch tracks, that's exactly what I was thinking. We'll want those and also a variety or at least more variation amongst the track pieces we already have, tighter curves... and combination track pieces if you can come up with any. I also think that we should attempt to work the obstacles more into the voxel system as we go, but that can be something I am more hands on with."* Slotted after R10 so new shapes read against real rock and caverns; the switch and parameter work does not depend on terrain and can be pulled earlier if the user asks.

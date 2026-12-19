@@ -754,6 +754,13 @@ Session `notes/playtest/2026-12-18_19-18-25` (on the build of `8fb1ca5`; seed 27
 - **The switch stand on two long ties** (note 3: *"the floating switch"*; the user chose "On two long ties (Recommended)", at every switch). Built, `2a304e7`.
 - **Helixes: the stop-gap** (notes 1 and 2: *"some kind of overlap here"*, *"do helixes just inherintly cause these type of problems?"*; asked "No hall on a helix / one big shaft / leave", the user asked *"why does it swallow?"* and then took the talk to the world model; the pane proposed *"no helix where a hall is due"* as a stop-gap for the release and the user said *"yes build both and get the release ready"*). **Built differently from the wording, the pane's call, for the user to confirm:** rejecting helixes near halls left 12 of 113 in 24 seeds, so the helix stays and its hall goes: a helix places no hall (a spiral tunnel through the span), and no helix within 60 m of a sky cut (`683e0c8`). 84 helixes of 113 remain; halls get rarer by the 58 that fell on a helix.
 
+## 2026-12-18 night (user): R10 approved, v0.3.0 released, round R10.5 opened
+
+- **Release:** asked whether to push the release branch to main and the tag `v0.3.0`, the user: *"yes go ahead"*. Done (`6109c48`, tag `v0.3.0`).
+- **R10 approved:** *"it all seems fine for now. I'm ready to start the new round I think, this will be an intermedate round right?"*; asked whether to record R10 as approved and start `grill-r10-5`, the user: *"yes go ahead"*.
+- **R10.5, "the world comes first"**: an intermediate round, before T1 and R11 (the pane's placing: T1's planned loops through halls and R12's merge-ins build on it). It starts with a grill, no code.
+- **A pane for a contributor's pull request:** *"lets spin up a pane to review haley's pull request. I watched it in-game, I mostly want a code review... we could optimize anything we see worth optimizing... new pane though..."*: `review-pr1`, in its own worktree, no merge and no comment on GitHub without the user.
+
 ## 2026-12-18 (user, grilled; side pane `site-xp`): a features Notepad on the site
 
 The user: *"at the bottom of the page we could add a notepad.exe with features that are currently working or planned or in development"*. Answers: a full-width **"features.txt - Notepad"** window under the Field Guide, with a taskbar button; **plain text in three sections** (WORKING NOW, IN DEVELOPMENT, PLANNED, dashed lists, monospace, no colour, as a real .txt); **hand-written in player words** from SPEC, the rounds and STATUS, and each round's pane updates it when a feature ships (PROCESS); **Planned is specific but has no dates**, under a line saying plans change.

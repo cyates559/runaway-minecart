@@ -9,8 +9,8 @@ distance; F1 swaps it for the full dev readout (remembered next time). F11 or th
 row switches between a window, fullscreen windowed and fullscreen; the game
 remembers the choice. A gamepad is recommended.
 
-F8 (or the pad's Back button) flags a moment: the game freezes for a second
-and writes a screenshot and the state into notes\playtest\ next to the exe.
+F8 (or the pad's Back button) flags a moment: the game freezes, you type a
+line (Enter saves it, Back or B drops it), and it writes a screenshot and the state into notes\playtest\ next to the exe.
 Send that folder to the author with a line about what you saw.
 
 minecart.exe --seed 18       a specific ride

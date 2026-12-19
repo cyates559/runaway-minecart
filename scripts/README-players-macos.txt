@@ -13,8 +13,8 @@ After that it opens with a double-click like any other app.
 Lean with A/D or the stick, brake with S, Space or the left trigger.
 R restarts the same seed, Esc pauses. A gamepad is recommended.
 
-F8 (or the pad's Back button) flags a moment: the game freezes for a second
-and writes a screenshot and the state into
+F8 (or the pad's Back button) flags a moment: the game freezes, you type a
+line (Enter saves it, Back or B drops it), and it writes a screenshot and the state into
     ~/Library/Application Support/Runaway Minecart/notes/playtest/
 (in Finder: Go > Go to Folder, paste that path). Send that folder to the
 author with a line about what you saw.

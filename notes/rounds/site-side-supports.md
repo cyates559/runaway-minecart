@@ -29,7 +29,7 @@ The artifact's section on what each answer to the pane's question means is for t
 - Screenshots: headless Edge with a fresh `--user-data-dir`. Click tests: a temporary `_t.html` in `site/` that loads the page in an iframe and prints results, read with `--dump-dom`, then deleted.
 - Check a 390 px wide phone layout; wide drawings need their own sideways scroll or a legible reflow.
 - A commit with no Rust staged skips the slow cargo gate. Do not run cargo while the user plays.
-- **Deploying is a push to GitHub `main`, only on the user's word for that change:** merge `main` into `site-xp`, then `git merge --ff-only site-xp` in `X:\Games\minecart`, push `github main` and `origin main`, and check the live page after about 80 s.
+- **Deploying is a push to GitHub `main`, only on the user's word for that change:** merge `main` into `site-xp`, then `git merge --ff-only site-xp` in `X:\Games\minecart`, push `github main` and `zeus main` (the remote was `origin` until 2026-12-19), and check the live page after about 80 s.
 
 ## Open from `site-xp`
 

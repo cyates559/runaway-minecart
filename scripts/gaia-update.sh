@@ -4,7 +4,7 @@
 #
 #   scripts/gaia-update.sh
 #
-# Gaia's `origin` is the zeus share over SMB, which a non-interactive SSH session cannot read,
+# Gaia's private remote was the zeus share over SMB (now `zeus` over SSH), which a non-interactive SSH session could not read,
 # and Windows sshd runs cmd.exe, which breaks git-over-ssh into the checkout; so the commits
 # travel as a git bundle over scp and are pulled from the file. The build then runs there.
 # Windows locks a running .exe: while a game started with `cargo run` is open the build

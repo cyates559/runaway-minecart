@@ -663,6 +663,8 @@ pub const HALL_KEEP_UPRIGHT: f64 = 8.0;
 /// this far before the hall's start (its own approach, 250 m or more ahead of the cart).
 pub const HALL_KEEP_BEHIND: f64 = 700.0;
 pub const HALL_KEEP_LEAD: f64 = 100.0;
+/// A helix keeps this far, by arc length, from every sky cut (its mouths ease over 30 m).
+pub const HELIX_SKY_KEEP: f64 = 60.0;
 /// A one-sided gap's two-wheel pose must also be holdable this much shallower and steeper
 /// than `gap_phi` (radians): the player's wobble room.
 const GAP_PHI_SLACK_DOWN: f64 = 8.0 * std::f64::consts::PI / 180.0;
@@ -1979,11 +1981,33 @@ impl Planner {
             }
         }
 
+        // No helix in a sky cut (user, 2026-12-18: "do helixes just inherintly cause these type
+        // of problems?"). An open span is carved around the rails of its stretch, tens of
+        // metres wide and tall and tipped with the bank, and a helix's turns are as little as
+        // `clearance` apart: it took the turns above and below and the piece leading in. A
+        // cavern span on a helix places no hall at all (`HallMap::take`): the helix stays a
+        // spiral tunnel. A sky cut is carved by arc length whatever the piece, so there the
+        // helix gives way. A stop-gap until halls are places of the world the track is
+        // planned through.
+        if matches!(piece, Piece::Helix { .. }) {
+            if let (Some(a), Some(b)) = (samples.first(), samples.last()) {
+                if self
+                    .space
+                    .open_spans(a.s - HELIX_SKY_KEEP, b.s + HELIX_SKY_KEEP)
+                    .iter()
+                    .any(|sp| sp.kind == crate::space::SpaceKind::Sky)
+                {
+                    return Err(Reject::Clearance);
+                }
+            }
+        }
+
         // Clearance against existing track (with the path exemptions), and against the piece
         // itself (helices).
         let skip = p.clearance_path_skip;
         // (Every 2 m: the hall's keep-out is tens of metres across.)
         if !self.waive_hall_keep
+            && !matches!(piece, Piece::Helix { .. })
             && samples
                 .iter()
                 .step_by(8)
@@ -4022,6 +4046,49 @@ mod space_tests {
     use super::*;
     use crate::space::SpaceKind;
 
+    /// "A gravel bed left standing in a void": no helix owns a hall (a hall carved around one
+    /// turn took the turns above and below it) and none runs through a sky cut or within
+    /// [`HELIX_SKY_KEEP`] of one by arc length; helixes are still planned as often as before.
+    #[test]
+    fn no_helix_owns_a_hall() {
+        let (mut helixes, mut in_span) = (0, 0);
+        for seed in 1..=24 {
+            let mut track = Track::new();
+            let mut planner = Planner::new(seed, PlanParams::default());
+            planner.plan_to(&mut track, 200.0);
+            planner.extend_to(&mut track, 6000.0);
+            assert_eq!(planner.stats.forced, 0, "seed {seed}");
+            let space = *planner.space();
+            let dp = crate::density::DensityParams::default();
+            let mut halls =
+                crate::halls::HallMap::new(dp.tunnel_radius, dp.axis_height, dp.cavern_noise + 0.5);
+            halls.observe(&track, &space);
+            for g in track.segments() {
+                if !matches!(g.piece, Piece::Helix { .. }) {
+                    continue;
+                }
+                helixes += 1;
+                assert!(
+                    halls.halls.iter().all(|h| !h.owners.contains(&g.id)),
+                    "seed {seed}: the helix at {:.0} m owns a hall",
+                    g.s_start()
+                );
+                let spans =
+                    space.open_spans(g.s_start() - HELIX_SKY_KEEP, g.s_end() + HELIX_SKY_KEEP);
+                assert!(
+                    spans
+                        .iter()
+                        .all(|sp| sp.kind != crate::space::SpaceKind::Sky),
+                    "seed {seed}: the helix at {:.0} m meets a sky cut",
+                    g.s_start()
+                );
+                in_span += usize::from(!space.open_spans(g.s_start(), g.s_end()).is_empty());
+            }
+        }
+        assert!(helixes >= 60, "only {helixes} helixes in 24 seeds to 6 km");
+        println!("{helixes} helixes in 24 seeds to 6 km, {in_span} across a cavern span");
+    }
+
     /// User, 2026-12-18 ("something just happened. the cave regenerated around me", seed
     /// 17816902216333056244 at 19,182 m: a hall 400 m further along the track, which curled
     /// back, was planned with the cart in the tunnel beside it and took 900,000 m3 of rock
@@ -4060,6 +4127,10 @@ mod space_tests {
                 .collect();
             let mut seen = std::collections::HashSet::new();
             for seg in track.segments() {
+                // (A helix places no hall: `HallMap::take`.)
+                if matches!(seg.piece, Piece::Helix { .. }) {
+                    continue;
+                }
                 for smp in seg.samples.iter().step_by(8) {
                     let sec = space.section_at(smp.s);
                     let Some(span) = sec.span.filter(|sp| sp.kind == SpaceKind::Cavern) else {

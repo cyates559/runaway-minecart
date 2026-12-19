@@ -1780,14 +1780,45 @@ fn rail_present(seg: &Segment, sibling: Option<&Siblings>, s: f64, side: f64) ->
         .any(|&(a, b)| s > a + 1e-6 && s < b - 1e-6)
 }
 
+/// The switch stand's two long ties: half the gap between them along the track, and how far
+/// they run past the stand's post.
+const STAND_HEADBLOCK_HALF_GAP: f64 = 0.16;
+const STAND_HEADBLOCK_PAST: f64 = 0.3;
+
 /// A railway switch stand beside the points (R6, user: "hard to know where the frog is"): a
-/// steel post with a round target plate on top, on the default route's left at the frog. Real
+/// steel post with a round target plate on top, on two long ties on the default route's left
+/// at the frog. Real
 /// switch furniture, static: a landmark, not a game cue (the lamps and blades of R5 were
 /// dropped for being one).
 fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, offset: &WorldOffset) {
     let f = seg.eval(seg.s_start());
     let (right, up) = level_basis(f.tangent);
-    let base = f.pos - right * (TIE_HALF_WIDTH + 0.55) + up * (-RAIL_HEIGHT - TIE_THICKNESS);
+    // The stand is bolted to two long ties (headblocks), as on a real railway, so it never
+    // needs ground of its own: at a hall's mouth the floor is metres down beside the rails
+    // (user, 2026-12-18: "the floating switch"). Their tops are 1 cm over the ties' so the
+    // overlap at the ties' ends does not flicker.
+    let top = -RAIL_HEIGHT + 0.01;
+    let (x_in, x_out) = (
+        TIE_HALF_WIDTH - 0.05,
+        TIE_HALF_WIDTH + 0.55 + STAND_HEADBLOCK_PAST,
+    );
+    for (k, along) in [-STAND_HEADBLOCK_HALF_GAP, STAND_HEADBLOCK_HALF_GAP]
+        .into_iter()
+        .enumerate()
+    {
+        m.obb(
+            offset.render(
+                f.pos - right * ((x_in + x_out) * 0.5)
+                    + up * (top - TIE_THICKNESS * 0.5)
+                    + f.tangent * along,
+            ),
+            right.as_vec3() * ((x_out - x_in) * 0.5) as f32,
+            up.as_vec3() * (TIE_THICKNESS * 0.5) as f32,
+            f.tangent.as_vec3() * 0.11,
+            super::timber::timber_color(seg.id.0, 7002, k as u64),
+        );
+    }
+    let base = f.pos - right * (TIE_HALF_WIDTH + 0.55) + up * top;
     let steel = steel_shade(0.38, seg.id.0, 7001, 1);
     let post_h = 1.35;
     m.obb(

@@ -4206,7 +4206,7 @@ dependencies = [
 
 [[package]]
 name = "minecart"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "avian3d",
  "bevy",
@@ -4224,14 +4224,14 @@ dependencies = [
 
 [[package]]
 name = "minecart_gen"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "glam",
 ]
 
 [[package]]
 name = "minecart_sim"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "glam",
  "minecart_gen",

@@ -786,3 +786,32 @@ The first contribution through `CONTRIBUTING.md`. The decisions are the contribu
 - **Glow only:** emissive bulbs, no point or spot lights, no shadows (cost).
 - **When:** *"it should only appear only during december"*: the computer's local date, December 1 to 31, read once when the game starts. **No off-season switch, no flag: "No, December only, no exceptions."** A test runs the December-only code in every month instead (added in review).
 - Not on the website's Notepad (it was not an item there); the user may add a line.
+
+## 2026-12-18 night (user, grilled by grill-r10-5): the world model
+
+A grill with no code, seven dialogs. The user's idea, from the entry above: *"To me the world is like a pattern of halls (open or closed ceiling...) and the track would pass through that world in various ways, split and merge."* Evidence put first: the planner cannot aim today (turn direction is a coin flip, only the slope is steered); the track drops about 120 m per km; halls scattered on a grid and met by chance gave about 5 clips for each proper pass (`notes/rounds/R10.5.md` has the table). The plan in rounds is in `notes/rounds/R10.5.md`.
+
+- **Halls come from the seed and the place only** (offered: dropped ahead of the track; fixed sites dug on approach). The same halls whichever branches are taken; the planner learns to aim at them and to keep away from the others.
+- **Floor and roof level** (offered: tilted with the descent; level in steps).
+- **A hall about every 500 to 900 m**, roofed and open together (offered: 300 to 500 m, 1 to 1.5 km, uneven on purpose). **A gap up to 1.5 km now and then** (about 1 in 10); longer fails a test (offered: never over 1 km, up to 2.5 km).
+- **A track passes properly or stays 12 m away** (40 m or more inside, or 12 m of rock; offered: clips as windows, galleries on purpose). The melt stays as a safety net.
+- **The fall inside a hall: the planner picks what fits**, the normal slope where the hall is tall enough, flatter (to about 2°) where not (offered: always flatten, never flatten).
+- **Trestles up to 25 m**, storeys of bracing on the tall ones (offered: 15 m, 40 m).
+- **Mouths in walls at any angle, and down into the floor** (the user chose "Walls, and down into the floor" over "Walls only", the recommendation, and "Any face, roof included"). A track may come down to the floor and leave by a cutting. **This replaces "rails at least 2 m over the floor" of 2026-12-17**, said so in the question. Never through the roof.
+- **On the floor: trestle, touch-down or floor pass**, the planner picks (offered: touch-down only; floor passes in open halls only).
+- **A helix may be in a hall, on a tower, as its own part.** The user: *"1 but yes the tower could have a wood structure on the inside of the helix that holds the tracks from the side. I was also going to ask about structures holding tracks from the side as a separate question (kinda unrelated)"*. Until that part a helix stays in rock, 12 m from halls.
+- **Side supports: the helix core, and brackets along hall walls** (offered: core only; also in tunnels and shafts). A track within about 4 m of a hall wall and more than 8 m over the floor rides on brackets; this is a third allowed way to be near a hall. The 4 m and 8 m were the question's numbers, to be tuned.
+- **Open halls: the same rooms with the roof off, 1 hall in 8.** First asked with 1 in 4 recommended; the user: *"couln't 1 cause a lot of issues? the track goes down forever, so limiting what can be above a certain spot... what does that mean? is there a certain limit above maybe?"* Explained: only earlier, higher track can be above; nothing past 210 m is drawn, so the limit is 200 m up, which is the 1.7 km of track ridden before the hall; later track is never affected. Asked again alone, **the user chose "Fewer open halls, 1 in 8"**. Walls to a rim about 45 m over the floor, no lamps. The pane promised to measure how often the planner swerves for the sky rule and report it.
+- **Sizes: today's but taller, plus rare great halls**: 80 to 160 m long, 20 to 40 m wide, 15 to 40 m tall inside; 1 in 6 is 150 to 250 m long, 60 to 100 m wide, 30 to 50 m tall (offered: no great halls; bigger across the board).
+- **Branches may share a hall whenever it falls that way** (offered: prefer it; one branch per hall).
+- **The dressing changes at the hall's wall, and "gravel or timber per piece" is dropped.** The user: *"Yes change at the wall and drop the rule about gravel/timber per piece"*. Asked alone what then decides inside rock: **by the track's slope, in runs of 20 m or more** (gravel to 8° of slope and 12° of bank, timber stacks elsewhere; offered: one material from hall to hall; no minimum run). Replaces "per piece" (2026-12-17) and the pane's rule "a piece within 20 m of a hall is all timber" (2026-12-18 late afternoon).
+- **Merges, the graph and the runaway from behind a Trap: their own round right after** (offered: last part of this round; leave in R12).
+- **Pictures first**: a headless map of a seed's halls and track, from above and from the side, before the game changes.
+- **Order after the first part: dressing, tall trestles and brackets, helix tower.**
+- **Timbered tunnel stretches move to places now** (the user chose this over the recommendation, "leave until biomes"): **patches 150 to 400 m across, a third of the world** (offered: large zones; tied to halls).
+- **Guard smoothness first** (of: the feel of the track, the look, smoothness, switches and Traps; the user picked only smoothness).
+- **Five short rounds.** The user, mid-grill: *"please feel free to split this into as many rounds as needed"*; asked, they chose R10.5 (pictures, halls, aiming, plain pass to 15 m), R10.6 (dressing), R10.7 (25 m trestles, brackets), R10.8 (helix tower), R10.9 (timbered zones), then R10.10 (merge-ins and the runaway). T1 follows.
+
+Carried over without asking, now by place instead of by odometer (told to the user, no objection): forks in halls, no Trap end in or within 25 m of a hall, wall obstacles only at a wall, gaps on trestles, the 3 m clear zone, lamps on every fourth frame, frames only under rock, no hall in the first 600 m.
+
+**Not asked, the pane's assumptions, for the pictures to confirm:** a hall's cross-section stays today's (a dome over a box, walls wandering), only level; halls sit on a jittered lattice hashed from the seed; a mouth is at least 5 m under the roof.

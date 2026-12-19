@@ -16,7 +16,8 @@ This rule was added on 2026-12-03 after Phase A ran five review passes back to b
 |---|---|
 | `SPEC.md` | The game spec, including the **round breakdown** (the source of truth for what to build) |
 | `notes/PROCESS.md` | This file: how the relay works |
-| `notes/STATUS.md` | Current phase, next step, and the pane log. **Read it first and update it before you hand off** |
+| `notes/STATUS.md` | Current phase, next step, and the pane log. **Read it first and update it before you hand off.** Kept light: the round's pane keeps **Phase** and **Next step** true and naming panes that exist; each pane has one short row (job, state in a few words, where its story is). The story goes in the round file. The gate (`scripts\check.ps1`) fails over 8,000 bytes or a line over 500 characters; move the oldest rows to `notes/STATUS-archive.md` then |
+| `notes/STATUS-archive.md` | The long rows of every pane up to 2026-12-18, word for word, and rows moved out of STATUS since |
 | `notes/DECISIONS.md` | Every user decision and its reasoning, plus quotes where wording matters. Append to it; never silently rewrite it |
 | `notes/OPEN_QUESTIONS.md` | Non-blocking questions and nitpicks that are parked for later |
 | `notes/rounds/RN.md` | Per-round notes: what was built, how to run it, the test checklist, known issues, and feedback |

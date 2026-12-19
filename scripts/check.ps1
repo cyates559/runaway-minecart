@@ -13,12 +13,30 @@
 # whose tree has the same key skips the cargo steps. In hook mode the tree asked about is the
 # staged one (`git write-tree`), so the hook skips only when what is being committed is exactly
 # what was tested; any changed, added or removed file gives another tree and runs everything.
+# Every run, the hook's too, first checks that notes\STATUS.md is within its length limit.
 # Installed as the pre-commit hook by scripts\install-hooks.ps1; `git commit --no-verify` skips it.
 # Run it before every push to GitHub regardless: CI goes red on the same three commands.
 param([switch]$NoTest, [switch]$Staged, [switch]$Force)
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+# notes\STATUS.md stays light (RETRO "review-r10" item 4: it had grown to 32 KB in 38 lines, read
+# first by every pane). One short row per pane with a pointer to its round file; when the file
+# nears the limit, move the oldest rows to notes\STATUS-archive.md.
+$statusMaxBytes = 8000
+$statusMaxLine = 500
+$status = Join-Path $root "notes\STATUS.md"
+if (Test-Path $status) {
+    $bytes = (Get-Item $status).Length
+    $long = @(Get-Content $status -Encoding UTF8 | Where-Object { $_.Length -gt $statusMaxLine })
+    if ($bytes -gt $statusMaxBytes -or $long.Count -gt 0) {
+        Write-Host "check: notes\STATUS.md is too long: $bytes bytes (limit $statusMaxBytes), $($long.Count) line(s) over $statusMaxLine characters" -ForegroundColor Red
+        $long | ForEach-Object { Write-Host ("  " + $_.Substring(0, 90) + "...") }
+        Write-Host "check: keep one short row per pane and put the story in the round file; move old rows to notes\STATUS-archive.md" -ForegroundColor Yellow
+        exit 1
+    }
+}
 
 $stagedRs = @()
 if ($Staged) {

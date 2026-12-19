@@ -18,7 +18,10 @@ use minecart_gen::track::Segment;
 
 use super::ballast::ground_at;
 use super::cart_model::LIGHT_COLOURS;
-use super::frames::{set_stands, BRACE_LEG, FRAME_CAP_Y, FRAME_POST_X, FRAME_SPACING};
+use super::frames::{
+    set_stands, BRACE_BURY, BRACE_DEPTH, BRACE_LEG, BRACE_WIDTH, FRAME_CAP_Y, FRAME_POST_X,
+    FRAME_SPACING, GIRT,
+};
 use super::lighting::{LAMP_HEIGHT, LAMP_SPACING};
 use super::meshes::FlatMesh;
 use super::timber::TIMBER;
@@ -205,11 +208,15 @@ fn set_solids(seg: &Segment, s: f64) -> Vec<Solid> {
         let n = d.cross(fwd).normalize();
         solids.push(Solid {
             c: (p + q) * 0.5,
-            axes: [(d, (q - p).length() * 0.5 + 0.1), (n, 0.1), (fwd, 0.075)],
+            axes: [
+                (d, (q - p).length() * 0.5 + BRACE_BURY),
+                (n, BRACE_DEPTH * 0.5),
+                (fwd, BRACE_WIDTH * 0.5),
+            ],
         });
         solids.push(Solid {
-            c: f.pos + right * x + up * (cap_bottom - 0.1),
-            axes: [(right, 0.1), (up, 0.1), (fwd, FRAME_SPACING)],
+            c: f.pos + right * x + up * (cap_bottom - GIRT * 0.5),
+            axes: [(right, GIRT * 0.5), (up, GIRT * 0.5), (fwd, FRAME_SPACING)],
         });
         if lamp_side_at(s) == Some(side) {
             solids.push(Solid {
@@ -308,9 +315,11 @@ pub fn build_set_lights(
 ) -> Option<SetLightMeshes> {
     let mut wire = FlatMesh::new();
     let mut bulbs: [FlatMesh; 5] = std::array::from_fn(|_| FlatMesh::new());
-    let green = Color::srgb(0.05, 0.2, 0.08);
-    let green_dark = Color::srgb(0.03, 0.13, 0.05);
-    let cols = LIGHT_COLOURS.map(|c| Color::srgb(c[0], c[1], c[2]));
+    // Linear once, here: `FlatMesh` converts per triangle, and there are thousands of them.
+    let linear = |r, g, b| Color::from(Color::srgb(r, g, b).to_linear());
+    let green = linear(0.05, 0.2, 0.08);
+    let green_dark = linear(0.03, 0.13, 0.05);
+    let cols = LIGHT_COLOURS.map(|c| linear(c[0], c[1], c[2]));
     let reach = (SOCKET_LEN + BULB_PROFILE[BULB_PROFILE.len() - 1].0) as f64;
     let girth = BULB_PROFILE.iter().map(|p| p.1).fold(0.0, f32::max) as f64 + 0.005;
     let mut count = 0usize;
@@ -379,21 +388,18 @@ pub fn build_set_lights(
     })
 }
 
-/// One C9 bulb from `top` (its socket end) out along `axis`.
+/// One C9 bulb from `top` (its socket end) out along `axis`; open at that end, where the
+/// wider socket covers it.
 fn bulb(m: &mut FlatMesh, top: Vec3, axis: Vec3, col: Color) {
     let u = axis.any_orthonormal_vector();
     let v = axis.cross(u);
-    let ring = |(d, r): (f32, f32)| -> Vec<Vec3> {
-        (0..SIDES)
-            .map(|k| {
-                let a = k as f32 / SIDES as f32 * std::f32::consts::TAU;
-                top + axis * d + (u * a.cos() + v * a.sin()) * r
-            })
-            .collect()
-    };
-    m.polygon(&ring(BULB_PROFILE[0]), col, top - axis);
-    for w in BULB_PROFILE.windows(2) {
-        let (r0, r1) = (ring(w[0]), ring(w[1]));
+    let around: [Vec3; SIDES] = std::array::from_fn(|k| {
+        let a = k as f32 / SIDES as f32 * std::f32::consts::TAU;
+        u * a.cos() + v * a.sin()
+    });
+    let rings = BULB_PROFILE.map(|(d, r)| around.map(|o| top + axis * d + o * r));
+    for (w, ring) in BULB_PROFILE.windows(2).zip(rings.windows(2)) {
+        let (r0, r1) = (ring[0], ring[1]);
         let centre = top + axis * ((w[0].0 + w[1].0) * 0.5);
         for k in 0..SIDES {
             let j = (k + 1) % SIDES;

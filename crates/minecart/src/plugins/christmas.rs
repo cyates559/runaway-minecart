@@ -172,5 +172,21 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         assert!(meshes.get(&lights.wire).is_some());
         assert!(lights.bulbs.iter().all(|h| meshes.get(h).is_some()));
+
+        // The tunnel sets' string shares the materials (review of PR #2).
+        let chunk = app
+            .world_mut()
+            .commands()
+            .spawn(Transform::default())
+            .with_children(|c| {
+                lights.spawn_set_lights(c, lights.wire.clone(), lights.bulbs.clone())
+            })
+            .id();
+        app.world_mut().flush();
+        let children = app.world().get::<Children>(chunk).expect("the set lights");
+        assert_eq!(children.len(), 1 + LIGHT_COLOURS.len());
+        for c in children.iter() {
+            assert!(app.world().get::<bevy::light::NotShadowCaster>(c).is_some());
+        }
     }
 }

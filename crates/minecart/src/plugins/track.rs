@@ -2254,13 +2254,14 @@ mod tests {
             "bed timber",
             "frames",
             "joints",
+            "set lights",
         ];
-        let mut total = [0.0f64; 9];
-        let mut worst = [0.0f64; 9];
+        let mut total = [0.0f64; 10];
+        let mut worst = [0.0f64; 10];
         let (mut chunks, mut worst_chunk) = (0u32, 0.0f64);
         for _pass in 0..3 {
-            total = [0.0; 9];
-            worst = [0.0; 9];
+            total = [0.0; 10];
+            worst = [0.0; 10];
             chunks = 0;
             worst_chunk = 0.0;
             for seg in track.segments() {
@@ -2268,7 +2269,7 @@ mod tests {
                     let samples = &seg.samples[chunk.first..=chunk.last];
                     let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
                     let f = Some(&field);
-                    let mut ms = [0.0f64; 9];
+                    let mut ms = [0.0f64; 10];
                     let mut time = |k: usize, t0: Instant| ms[k] = t0.elapsed().as_secs_f64() * 1e3;
                     let t0 = Instant::now();
                     let joints = BedJoints::of(&track, seg);
@@ -2303,9 +2304,15 @@ mod tests {
                         seg, s_lo, s_hi, None, f, &opens, -0.6, &offset,
                     ));
                     time(7, t0);
+                    // December only in the game.
+                    let t0 = Instant::now();
+                    std::hint::black_box(super::super::set_lights::build_set_lights(
+                        seg, s_lo, s_hi, None, f, &opens, -0.6, &offset,
+                    ));
+                    time(9, t0);
                     chunks += 1;
                     worst_chunk = worst_chunk.max(ms.iter().sum());
-                    for k in 0..9 {
+                    for k in 0..10 {
                         total[k] += ms[k];
                         worst[k] = worst[k].max(ms[k]);
                     }
@@ -2316,7 +2323,7 @@ mod tests {
             "{chunks} chunks: {:.2} ms a chunk on average, worst {worst_chunk:.2} ms",
             total.iter().sum::<f64>() / chunks as f64
         );
-        for k in 0..9 {
+        for k in 0..10 {
             println!(
                 "  {:<11} {:.3} ms average, worst {:.2} ms",
                 names[k],

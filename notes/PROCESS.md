@@ -1,6 +1,6 @@
 # Process: Fable pane relay
 
-This project is built by a chain of short-lived Claude panes (model `claude-fable-5-2`, auto permission mode) inside **herdr**. Each pane does one job, writes everything worth keeping into the repo, and, **once the user says so**, starts its successor and closes itself. **Assume nothing survives except files in this repo.**
+This project is built by a chain of short-lived Claude panes (model `claude-fable-5-2`, auto permission mode; since 2026-12-19 the user wants **Opus** panes for all website work under `site/`, and allows Opus for the track supports of round W1 if they reuse the existing look: DECISIONS 2026-12-19) inside **herdr**. Each pane does one job, writes everything worth keeping into the repo, and, **once the user says so**, starts its successor and closes itself. **Assume nothing survives except files in this repo.**
 
 The user (Carsen) answers questions and play-tests. Ask them questions with `AskUserQuestion`, grill-style: give concrete options and put a recommended option first.
 

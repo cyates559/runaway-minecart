@@ -275,3 +275,20 @@ The section above was answered: `notes/DECISIONS.md` "the world model", plan in 
 - **Rejoining branches** (rideable merges, arc length per route): after R10.10.
 - **T1's loop through a hall**: with fixed halls it is the planner aiming at a hall it has left; revisit T1's text when it opens.
 - Carried from R10, untraced: the 19:18 note 4 (20,399 m) and "the missing part of the post" (2,572 m). Layouts change in R10.5, so these can only be traced on v0.4.0.
+
+## One world (W1 to W5), parked by impl-r10-5, 2026-12-19
+
+The section above belongs to R10.5's plan, which the user stopped (`notes/rounds/W.md`, DECISIONS 2026-12-19). Its still-open lines matter only where W2 reuses the hall sites. Open for the new plan, each for the grill of the round named:
+
+- **The words** cave, cavern, chasm, drift: the pane's working meanings, to confirm (W1).
+- **Which supports, how each looks, how far each reaches** (W1). The pane's list: ledge, tiered trestle, wall brackets, timber bridge wall to wall, rock pier with short spans, hung from the roof, helix core. A rock pier may cost the look; a hung track is new to the game's style.
+- **Blockages fixed per seed or per run** (W4). Fixed: "I know what is there" stays true, seeds are shareable, multiplayer works; against: a replayed seed has no surprises. The pane's middle: the blockage fixed, the falling rocks per run.
+- **Open sky**: given up for now if need be; the user has ideas (ask in W2).
+- **Speed at merges**: a fixed track cannot size its curves, crests and gaps for the cart that arrives. Unmeasured; W2 reports it before anything is thrown away.
+- **Smoothness with other lines in view** and with more rock surface: unmeasured (W2, then every round).
+- **How busy**: junction spacing that gives zero to three lines in view (W2).
+- **Difficulty by depth** in place of distance ridden: what the start looks like, and whether "ride down only" ever lets a line climb a little on momentum (W3).
+- **Several starts, multiplayer**: later, the user's idea.
+- **The replay tool** is keyed by a route of switch letters; in a world by place it wants a position (W3).
+- **T1, R11 onward**: re-read when W5 is approved; the Notepad's "Other tracks" (R12, phantom lines) is largely taken over by W4's real lines.
+- **Do the R10 halls survive as set pieces** (great halls placed among the hollows, the pane's option C), or do hollows from the field replace them (W2)?

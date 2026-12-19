@@ -787,7 +787,9 @@ Exit: **M3 complete.**
 
 *R10 fix pane 2 (2026-12-17 night, items 14–22, `notes/rounds/R10.md` → "Fix pane 2"):* the bed's clear zone with its exact-plane floor and the gravel shoulder ending 1.75 m out (A–A5), bed or timber per piece, lamps on the bents, set posts on the probed ground; a 3 m rock clear zone in halls and sky cuts and the note camera marched from the tunnel axis (B); the field no longer copied every step, upload and task budgets, the 1 % low in the log (C); world halls, forks allowed inside (D, §6.1, §6.3, §7).
 
-### R10.5 — The world comes first: fixed halls, aiming, the plain pass (inserted by the user 2026-12-18; runs after R10, before T1)
+### R10.5 — The world comes first: fixed halls, aiming, the plain pass (inserted by the user 2026-12-18; **stopped by the user 2026-12-19**, unapproved)
+
+**Stopped:** the hall sites, the map tool and an aiming planner behind `PlanParams.aim` (off) are in the tree; nothing of it is in the game. W1 to W5 below replace the rest of this round and R10.6 to R10.10, whose texts are kept for the grills to read.
 
 Grilled 2026-12-18 night (`grill-r10-5`; `notes/DECISIONS.md` "the world model"; the plan, the measurements and every test in `notes/rounds/R10.5.md`). The halls come first: they sit at fixed places from the seed and the place alone, level, whether or not a track reaches them; the planner aims the track at them; every metre of track asks the world "rock or air, how far down is the ground" and is carved and dressed from the answer. Rounds R10.5 to R10.10 build it in steps, each with its own pane, play-test and approval.
 
@@ -840,6 +842,16 @@ How to test:
 ### R10.10 — Merge-ins and the runaway cart
 
 To be grilled when it opens (user, 2026-12-18): behind a Trap's dead end a new track starts and merges into the player's, with a runaway cart timed to meet the run. Merge-ins are grown backwards from the merge frog (5.5), not rideable; R12 keeps the other phantom tracks. Two rideable branches rejoining is a later step.
+
+### W1 to W5 — One world, a graph of track through caves (inserted by the user 2026-12-19; replace R10.5's aiming and R10.6 to R10.10; run before T1)
+
+Not grilled yet: the plan, the words and the risks are in `notes/rounds/W.md`, the user's words in `notes/DECISIONS.md` (2026-12-19). Everything is decided by the seed and the place: the rock and its hollows (caves, caverns, chasms) from one field; the track a graph of junctions and links that only goes down, splitting and merging; any spot can be asked "what is there". One hard rule: the track is always held up, and the hollows are limited to what the supports can hold. Through rock the track runs in a mined, timbered drift; through a hollow it uses the terrain. Each round has its own pane, grill and approval.
+
+- **W1 — The Field Guide chapter, the support catalogue, the test yard.** An Opus pane draws cave, cavern, chasm and every support on the website (it may run ahead of the release; all website work is Opus's, and Opus may build the supports too if they reuse the look of the existing ones). The new supports (ledge, tiered trestle, wall brackets, timber bridge, rock pier, hung track, helix core) as Bevy-free geometry, each on a fixed piece of track over a made-up hollow the user can ride. Exit: the user says which supports stay and how far each reaches.
+- **W2 — The world on paper.** Headless: the map tool draws hollows, junctions and solved links, and reports unsolvable links, the speeds arriving at merges, lines in view (target zero to three), spots out of every support's reach (none), floating rock and the cost to smoothness. Exit: the user says go, change or stop.
+- **W3 — One line in the game.** The link solver replaces the forward-growing planner; the field carves the hollows; difficulty by depth; the goldens refreshed once.
+- **W4 — Merges, splits, blockages, line starts.** Every line in view can be ridden; a dead end is a blockage placed on a line; the runaway cart starts from a line start (takes over R10.10).
+- **W5 — The two looks.** Mined drift against natural hollow; timbered country (takes over R10.6 and R10.9).
 
 ### T1 — Track variety (inserted by the user after R7; runs after R10, before R11)
 

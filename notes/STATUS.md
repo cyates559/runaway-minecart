@@ -1,7 +1,7 @@
 # Status
 
-**Phase:** B (implementation rounds). R10 approved 2026-12-18 (v0.3.0, then v0.4.0 with the Christmas lights). Now "the world comes first": five short rounds R10.5 to R10.9, then R10.10, then T1 (`notes/rounds/R10.5.md`, SPEC §18, DECISIONS "the world model").
-**Next step:** `impl-r10-5` is building round R10.5 (the map tool first, then the world, the aiming planner, the plain trestle pass; `notes/rounds/R10.5.md`). Never `impl-t1` before R10.10 is approved.
+**Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
+**Next step:** W1 is not started and no pane is spawned for it: an **Opus** pane for the Field Guide chapter (caves, caverns, chasms, every support; Opus does all website work), then the support catalogue and the test yard (Opus allowed if the supports reuse the existing look, else Fable); each grills the user first. Spawn only on the user's word. R10.6 to R10.10 are not built as written; never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -36,6 +36,6 @@
 | 22 | `review-pr1` | Review of pull request #1 (Haley's Christmas lights) | Merged, v0.4.0 released. `notes/contrib/christmas-lights-review.md` |
 | 23 | `grill-r10-5` | The world-model grill, no code | Done. `notes/rounds/R10.5.md`, DECISIONS "the world model" |
 | 24 | `env-retro-2` | Side pane: the eight review-r10 retro items | Done 2026-12-18, all eight on main; its worktree and the `minecart-review` and `minecart-pr-1` worktrees removed. `notes/RETRO.md` "What changed (env-retro-2)" |
-| 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | In progress. `notes/rounds/R10.5.md` |
+| 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | Stopped by the user 2026-12-19, unapproved, nothing in the game; wrote the W1 to W5 plan. `notes/rounds/R10.5.md`, `notes/rounds/W.md` |
 | 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |
 | 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the cart's anatomy in the website's Field Guide | Approved and deployed 2026-12-18. `notes/rounds/site-side-supports.md` |

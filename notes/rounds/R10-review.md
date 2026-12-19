@@ -305,3 +305,31 @@ To test next, on top of the lists above:
 30. Trestles of other tracks in a hall (your 14:25 note 1): do their posts reach the ground now?
 31. Sky cuts: is the floating sliver still there?
 32. Fullscreen: the pointer hidden while riding, back with the pause menu, the score card, a note and F2.
+
+## Built from the play-test notes (2026-12-18 evening, the 15:37 session; DECISIONS "evening")
+
+Every note was traced on a **headless replay of the user's route** (`realism_tests::Replay`: the planner and the field driven the way the game streams them, one letter per switch from the session's log; all 48 frogs of the 21.5 km run matched). No game window was opened.
+
+| Note | Cause found | Fixed? |
+|---|---|---|
+| 1, 1,988 m, blocks in the sky | An old stub's plug hanging in a canyon's open sky: 165 m3, 56 m over the rails (`density.rs`, `Plug::sd` "rock whatever the carve says") | Yes, `aae1077`: the plug yields to air carved by other live track |
+| 2, 5,445 m, things on the track | Rock teeth to 1.1 m on the canyon floor, 3 to 4.5 m from the centre (the 3 m roughness, fading only in the first metre over the floor) | No: the canyon question is open |
+| 3, 8,483 m, floating rock at the switch | A blade between the hall and the cut branch's tunnel 10 m beside it, 8,464 to 8,472 m | Yes, `aae1077`: the melt (`MELT` 4 m) |
+| 4, 19,182 m, the cave regenerated | A hall planned late over the tunnel the cart was in: 900,000 m3 of rock to air within 150 m | Mostly, `dd904e2`: a planner rule, 10 to 3 such halls in 24 seeds |
+| Derail, 21,546 m, "hit the end of the rail" | The far end of a one-sided gap (the left rail missing 21,555 to 21,565 m): an ordinary death | Nothing to fix |
+
+Numbers: meshing a chunk 15.2 ms with the changes, 14.8 ms without (the `terrain` example, 189 chunks, within its run-to-run noise). The seven reference layouts are unchanged. Forced pieces stay at zero.
+
+Checks added: `realism_no_rock_hangs_in_the_sky_over_a_canyon` and `realism_no_blade_hangs_between_a_hall_and_the_tunnel_beside_it` (both on the replay), `no_hall_opens_over_recent_track` (24 seeds), a unit test of the smooth minimum. Proposed, not built: no rock tooth over 0.3 m within 5.5 m of the rails on a canyon's floor (waits for the canyon decision); no rock changes within 150 m of the cart when a piece is planned (the replay with the field compared before and after each new piece: exact, but about 10 s a piece).
+
+Tools left in the tests (ignored): `tool_snapshots` writes eight PPM pictures of the rock the game would hold at a spot of a play-test (`SNAP_SEED`, `SNAP_ROUTE`, `SNAP_S`, `SNAP_DIR`), missing chunks in magenta and open shells in red. The 15:37 run's route is `SLRLLLRRRRRLLLLSLLLSLRSSRLSSLRSLLSLLLLLLLRRRLLSL` (48 switches to 21,241 m).
+
+Lesson: three of the four notes were found by sampling the field itself on the replay (floating islands by flood fill, cross-sections, the field before and after one planned piece), in minutes each. The mesh-side tools found nothing here.
+
+Test next:
+
+33. Canyons: nothing hanging in the sky, in any direction.
+34. A branch you did not take that runs beside your hall: no blade or curtain of rock hanging between its tunnel and the hall; the tunnel opens into the hall as a ledge or gallery.
+35. The rock never changing around you. If it does again, a note there helps: 3 halls in 24 test seeds can still do it.
+36. Hall mouths and tunnels near halls after the melt: no new thin floors or see-through spots.
+37. Canyon floors still have rock teeth beside the track (not changed, see the open canyon question).

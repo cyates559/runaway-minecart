@@ -274,6 +274,7 @@
   /* ---------- a maximized window: most of the screen, the desktop showing round it, the taskbar clear */
   .window.maxed { position: fixed; inset: 20px 28px 52px; z-index: 9; width: auto; margin: 0; display: flex; flex-direction: column; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
   .maxed > * { flex: none; }
+  .maxed .tb.close { cursor: pointer; }
   .maxed > .window-body { flex: 1; min-height: 0; overflow: auto; }
   /* the viewer takes the pictures' 16:9 shape, so no bars: 108 and 24 px are the window round the picture */
   .viewer.window.maxed { margin: auto; height: fit-content; width: min(100% - 56px, (100vh - 180px) * 16 / 9 + 24px); }
@@ -1432,6 +1433,7 @@ PLANNED
         e.setAttribute("aria-label", word);
         e.setAttribute("aria-pressed", on ? "true" : "false");
       });
+      w.querySelector(".tb.close").title = on ? "Restore" : "";
       document.documentElement.style.overflow = on ? "hidden" : "";
     }
     function restore() {
@@ -1456,7 +1458,9 @@ PLANNED
     document.querySelectorAll(".tb-max").forEach(function (b) {
       var w = b.closest(".window");
       b.addEventListener("click", function () { toggle(w); });
-      w.querySelector(".title-bar").addEventListener("dblclick", function (e) { if (!e.target.closest("button")) toggle(w); });
+      // the X of a maximized window restores it too; on the desktop it is only drawn
+      w.querySelector(".tb.close").addEventListener("click", function () { if (open === w) restore(); });
+      w.querySelector(".title-bar").addEventListener("dblclick", function (e) { if (!e.target.closest(".tb")) toggle(w); });
     });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") restore(); });
     // a taskbar or desktop link to another window puts the maximized one back first

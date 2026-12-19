@@ -271,6 +271,17 @@ fn spawn_cart(
         ))
         .with_children(|p| {
             let mut tub = p.spawn((Name::new("Tub"), Tub, Mesh3d(tub), MeshMaterial3d(tub_mat)));
+            // The lamp's lens rides the tub, so it sways with the steel can round it (part of
+            // the tub mesh) instead of sliding out from under the hood at a hard lean.
+            tub.with_children(|t| {
+                t.spawn((
+                    Name::new("Headlight housing"),
+                    HeadlightHousing,
+                    Mesh3d(lantern),
+                    MeshMaterial3d(lantern_mat),
+                    Transform::from_translation(style.headlight_pos()),
+                ));
+            });
             // In December the string of lights rides the tub, swaying with it.
             if let Some(lights) = &lights {
                 tub.with_children(|t| lights.spawn_on(t, Vec3::ZERO));
@@ -284,13 +295,6 @@ fn spawn_cart(
                     Transform::from_translation(pos),
                 ));
             }
-            p.spawn((
-                Name::new("Headlight housing"),
-                HeadlightHousing,
-                Mesh3d(lantern),
-                MeshMaterial3d(lantern_mat),
-                Transform::from_translation(style.headlight_pos()),
-            ));
         });
 }
 

@@ -339,7 +339,8 @@ fn srgb(c: [f32; 3], scale: f32) -> Color {
     )
 }
 
-/// The tub with its straps, rim, rivets, chassis and axle blocks (no wheels, no lamp).
+/// The tub with its straps, rim, rivets, chassis, axle blocks and the headlight's steel can and
+/// hood (no wheels, and not the glowing lens: `build_lantern`).
 pub fn build_tub(st: &CartStyle) -> Mesh {
     let mut m = FlatMesh::new();
     let (yb, yt) = (st.tub_bottom, st.tub_top);
@@ -827,6 +828,7 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             steel(91),
         );
     }
+    lamp_case(&mut m, st);
     m.build()
 }
 
@@ -994,19 +996,123 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
     m.build()
 }
 
-/// Headlight: a small emissive lamp face, centred on the origin, facing −Z (the housing around
-/// it is part of the tub mesh so it takes the steel colour).
+// The round headlight (contrib `round-headlight`, notes/contrib/round-headlight.md): a 12 cm
+// glowing lens in a short steel can with a bezel ring and a hood over its top half, like an old
+// locomotive lamp. The can, bezel and hood are part of the tub mesh, so they take the cart's
+// steel colour and follow its style; only the lens (`build_lantern`) glows.
+
+/// Radius of the glowing glass, metres (12 cm across).
+pub const LENS_RADIUS: f32 = 0.06;
+/// The can: its radius, and how far it reaches back into the planks and forward from
+/// `headlight_pos` (so the sloped front face never shows a gap behind it).
+const CAN_RADIUS: f32 = 0.07;
+const CAN_BACK: f32 = 0.06;
+const CAN_FRONT: f32 = 0.05;
+/// The bezel ring round the glass: inner and outer radius, and its front face.
+const BEZEL_IN: f32 = 0.056;
+const BEZEL_OUT: f32 = 0.078;
+const BEZEL_FRONT: f32 = 0.064;
+/// The lens sits just inside the bezel's front face.
+const LENS_FRONT: f32 = 0.061;
+const LENS_BACK: f32 = 0.053;
+/// The hood: a curved visor over the top, from just above one side to just above the other,
+/// reaching this far ahead of `headlight_pos`.
+pub const HOOD_IN: f32 = 0.08;
+pub const HOOD_OUT: f32 = 0.09;
+pub const HOOD_FRONT: f32 = 0.10;
+const HOOD_FROM: f32 = 0.26;
+const SIDES: usize = 18;
+
+/// The lamp's steel: the can, the bezel ring and the hood, round `st.headlight_pos()`.
+fn lamp_case(m: &mut FlatMesh, st: &CartStyle) {
+    let o = st.headlight_pos();
+    let can = srgb(st.steel, 1.0);
+    let bezel = srgb(st.steel, 1.3);
+    let hood = srgb(st.steel, 0.85);
+    let shade = srgb(st.steel, 0.55);
+    m.prism(
+        o + Vec3::Z * ((CAN_BACK - CAN_FRONT) * 0.5),
+        Vec3::Z,
+        CAN_RADIUS,
+        (CAN_BACK + CAN_FRONT) * 0.5,
+        SIDES,
+        can,
+        can,
+    );
+    m.annulus(
+        o - Vec3::Z * ((CAN_FRONT + BEZEL_FRONT) * 0.5),
+        Vec3::Z,
+        BEZEL_IN,
+        BEZEL_OUT,
+        (BEZEL_FRONT - CAN_FRONT) * 0.5,
+        SIDES,
+        bezel,
+        bezel,
+    );
+    // The hood, from angle HOOD_FROM over the top to π − HOOD_FROM.
+    let n = 10;
+    let at = |i: usize, r: f32, z: f32| {
+        let a = HOOD_FROM + (std::f32::consts::PI - 2.0 * HOOD_FROM) * i as f32 / n as f32;
+        o + Vec3::new(a.cos() * r, a.sin() * r, z)
+    };
+    let (zb, zf) = (CAN_BACK, -HOOD_FRONT);
+    for i in 0..n {
+        let j = i + 1;
+        let up = (at(i, 1.0, 0.0) + at(j, 1.0, 0.0)) * 0.5 - o;
+        // Outer and inner skins.
+        m.quad(
+            at(i, HOOD_OUT, zb),
+            at(j, HOOD_OUT, zb),
+            at(j, HOOD_OUT, zf),
+            at(i, HOOD_OUT, zf),
+            hood,
+            o + up * 1e3,
+        );
+        m.quad(
+            at(i, HOOD_IN, zb),
+            at(j, HOOD_IN, zb),
+            at(j, HOOD_IN, zf),
+            at(i, HOOD_IN, zf),
+            shade,
+            o,
+        );
+        // Its front edge (the back is in the planks).
+        m.quad(
+            at(i, HOOD_IN, zf),
+            at(j, HOOD_IN, zf),
+            at(j, HOOD_OUT, zf),
+            at(i, HOOD_OUT, zf),
+            hood,
+            o - Vec3::Z * 1e3,
+        );
+    }
+    // The hood's two ends.
+    for (i, side) in [(0, 1.0), (n, -1.0)] {
+        let toward = at(i, 1.0, 0.0) + Vec3::new(side * 0.2, -1.0, 0.0) * 1e3;
+        m.quad(
+            at(i, HOOD_IN, zb),
+            at(i, HOOD_OUT, zb),
+            at(i, HOOD_OUT, zf),
+            at(i, HOOD_IN, zf),
+            hood,
+            toward,
+        );
+    }
+}
+
+/// Headlight: the round glowing lens, centred on the origin (`headlight_pos`), facing −Z, just
+/// inside its bezel. The steel round it is part of the tub mesh (`lamp_case`).
 pub fn build_lantern() -> Mesh {
     let mut m = FlatMesh::new();
-    let (w, h, d) = (0.07, 0.05, 0.03);
-    let b = [
-        Vec3::new(-w, -h, 0.0),
-        Vec3::new(w, -h, 0.0),
-        Vec3::new(w, -h, -d),
-        Vec3::new(-w, -h, -d),
-    ];
-    let t = b.map(|p| p + Vec3::Y * 2.0 * h);
-    m.hexahedron(b, t, Color::WHITE, false, false);
+    m.prism(
+        -Vec3::Z * ((LENS_FRONT + LENS_BACK) * 0.5),
+        Vec3::Z,
+        LENS_RADIUS,
+        (LENS_FRONT - LENS_BACK) * 0.5,
+        SIDES,
+        Color::WHITE,
+        Color::WHITE,
+    );
     m.build()
 }
 
@@ -1279,6 +1385,40 @@ mod tests {
         let planked = light_layout(&CartStyle::PRESETS[1].1);
         let n = planked.bulbs.len();
         assert!((25..=35).contains(&n), "Planked: {n} bulbs");
+    }
+
+    /// The round headlight on every preset: the lens is 12 cm across and sits inside its bezel,
+    /// the hood stays under the rim, and no part of the steel is in either cart's beam (the
+    /// spot lights of `lighting.rs` and `runaway.rs`, 8 cm ahead of the lamp), so the lamp
+    /// never shadows its own light.
+    #[test]
+    fn the_round_headlight_fits_and_stays_out_of_its_beam() {
+        let lens = positions(&build_lantern());
+        let r = lens
+            .iter()
+            .map(|v| v.truncate().length())
+            .fold(0.0, f32::max);
+        assert!((r - LENS_RADIUS).abs() < 1e-4 && (2.0 * r - 0.12).abs() < 1e-3);
+        assert!(lens.iter().all(|v| v.z < 0.0 && v.z > -BEZEL_FRONT));
+        for (name, st) in CartStyle::PRESETS {
+            let o = st.headlight_pos();
+            let mut case = FlatMesh::new();
+            lamp_case(&mut case, &st);
+            let case = positions(&case.build());
+            let top = case.iter().map(|v| v.y).fold(f32::MIN, f32::max);
+            assert!(top < st.tub_top - 0.1, "{name}: the hood reaches {top}");
+            let light = o - Vec3::Z * 0.08;
+            for (dir, outer) in [
+                (Vec3::new(0.0, -0.08, -1.0), 0.6f32),
+                (Vec3::new(0.0, -0.06, -1.0), 0.55),
+            ] {
+                for v in &case {
+                    let to = *v - light;
+                    let angle = to.angle_between(dir.normalize());
+                    assert!(angle > outer + 0.1, "{name}: steel at {v} in the beam");
+                }
+            }
+        }
     }
 
     /// The L1 rule, nothing clips: every vertex of the string stays outside the tub at its own

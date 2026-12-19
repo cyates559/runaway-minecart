@@ -90,6 +90,22 @@ pub const HALL_CLEAR_BELOW: f64 = 1.5;
 pub const HALL_CLEAR_ABOVE: f64 = 3.0;
 pub const SKY_CLEAR_BELOW: f64 = 0.5;
 
+/// Thin rock between a hall and a tunnel beside it melts (user, 2026-12-18: "floating rock
+/// behind me from the switch behind me meeting the cavern", seed 17816902216333056244 at
+/// 8,483 m: the cut branch's tunnel ran 10 m beside the hall and a blade of rock hung from
+/// the roof between the two). The hall's carve and the tunnel's are joined with a smooth
+/// minimum of this width, metres: rock thinner than half of it between them is gone, and the
+/// edge where they meet is rounded by up to a quarter of it.
+pub const MELT: f64 = 4.0;
+
+/// The polynomial smooth minimum of two signed distances (1-Lipschitz like its arguments, so
+/// the block classifier's distance bound holds).
+#[inline]
+fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
+    let h = (k - (a - b).abs()).max(0.0) / k;
+    a.min(b) - h * h * k * 0.25
+}
+
 /// How far past a pill's straight part its clear zones reach along the track: on a curve the
 /// neighbouring pills' straight parts leave thin wedges between them on the outside of the bend
 /// (a few centimetres at 3 m out), which must not let a point fall out of every zone.
@@ -484,6 +500,9 @@ pub struct CarveSample {
     pub trap: bool,
     pub s: f64,
     pub seg: SegmentId,
+    /// A tunnel beside another track's hall ([`crate::halls::HallPlace::Near`]): thin rock
+    /// between the two melts ([`MELT`]).
+    pub near: bool,
     /// The pill belongs to track the cart can still reach (R9 streaming: only live pills ask
     /// for their chunks to be meshed; a discarded branch's pills still carve, §6.1).
     pub live: bool,
@@ -795,6 +814,7 @@ impl TrackCarve {
                 trap,
                 s,
                 seg: seg.id,
+                near: place == crate::halls::HallPlace::Near,
                 live: true,
                 lift,
                 axis: params.axis_height,
@@ -1390,6 +1410,9 @@ impl DensityField {
         let mut env_any: Option<u32> = None;
         let mut env_two = false;
         let mut best_pill = None;
+        // The deepest hall carve and the deepest carve of a tunnel beside a hall ([`MELT`]).
+        let mut best_hall = f64::INFINITY;
+        let mut best_near = f64::INFINITY;
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = p - n.pos;
@@ -1398,6 +1421,11 @@ impl DensityField {
                 continue;
             }
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
+            if n.near {
+                best_near = best_near.min(sd);
+            } else if n.big > 0.0 && !n.open_top {
+                best_hall = best_hall.min(sd);
+            }
             zone |= n.bed && in_bed_zone(x, y, z_pen);
             // The same 0.1 m allowance as the nearest pill's envelope test.
             let in_env = (x.abs() - ENVELOPE_HALF_WIDTH)
@@ -1441,6 +1469,9 @@ impl DensityField {
             l.bed_near = near;
             l.in_envelope = env_two || (env_any.is_some() && env_any != best_pill);
         }
+        if best_near - best_hall < MELT && best_hall - best_near < MELT {
+            best = best.min(smooth_min(best_hall, best_near, MELT));
+        }
         (best, local)
     }
 
@@ -1467,21 +1498,13 @@ impl DensityField {
             if l.live {
                 return sd.min(-0.05);
             }
-            return self
-                .carve
-                .plugs
-                .iter()
-                .fold(sd.min(-0.05), |out, plug| out.max(plug.sd(p)));
+            return self.plugged(idx, p, sd.min(-0.05));
         }
         // Air too: the envelope of any other live pill (item 16), the ballast's clear zone (no
         // dirt beside or under the gravel, user 2026-12-17) and the hall's (no rock rising into
         // or beside the track, item 17); a stub's plug still closes its tunnel.
         if l.in_envelope || l.bed_zone {
-            return self
-                .carve
-                .plugs
-                .iter()
-                .fold(sd.min(-0.05), |out, plug| out.max(plug.sd(p)));
+            return self.plugged(idx, p, sd.min(-0.05));
         }
         let w_env = smoothstep((env - 0.1) / self.params.envelope_margin.max(1e-3));
         // Walls and ceiling are rough; the floor nearly flat.
@@ -1525,11 +1548,34 @@ impl DensityField {
         }
         // A stub's plug is rock whatever the carve says (§6.1), but never inside the live
         // envelope (checked above: an envelope point returned already).
+        self.plugged(idx, p, out)
+    }
+
+    /// The density `out` at `p` with the stubs' plugs: a plug is rock whatever its own
+    /// tunnel's carve says (§6.1), but not where other track the cart can still reach has
+    /// carved air (user, 2026-12-18: "weird blocky things in the sky in multiple directions",
+    /// seed 17816902216333056244 at 1,988 m: a canyon's open sky crossed an old stub's end
+    /// 56 m over the rails and left its plug hanging there, a box of 165 m3).
+    fn plugged(&self, idx: &[u32], p: DVec3, mut out: f64) -> f64 {
         for plug in &self.carve.plugs {
             let ps = plug.sd(p);
-            if ps > out {
-                out = ps;
+            if ps <= out {
+                continue;
             }
+            let reach = self.carve.reach;
+            let mut others = f64::INFINITY;
+            for &i in idx {
+                let n = &self.carve.samples[i as usize];
+                if !n.live || n.seg == plug.seg {
+                    continue;
+                }
+                let rel = p - n.pos;
+                let r = reach + n.ext_r;
+                if rel.length_squared() <= r * r {
+                    others = others.min(self.pill_sd(n, rel).0);
+                }
+            }
+            out = out.max(ps.min(others));
         }
         out
     }
@@ -1554,6 +1600,9 @@ impl DensityField {
         // A block that may reach into a clear zone is never all rock (the zones carve air
         // where the pill's distance says rock).
         let mut zone = false;
+        // A hall and a tunnel beside it in reach: their carves may melt together ([`MELT`]),
+        // up to a quarter of the width under the nearer one's distance.
+        let (mut hall, mut near) = (false, false);
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             let rel = centre - n.pos;
@@ -1565,6 +1614,8 @@ impl DensityField {
             if sd < best {
                 best = sd;
             }
+            near |= n.near;
+            hall |= n.big > 0.0 && !n.open_top && !n.near;
             big = big.max(n.big);
             let h = half_diag;
             zone |= n.bed
@@ -1585,7 +1636,8 @@ impl DensityField {
             }
         }
         let margin = self.surface_slack() + big * self.params.cavern_noise;
-        if best - half_diag > margin && !zone {
+        let melt = if hall && near { MELT * 0.25 } else { 0.0 };
+        if best - half_diag > margin + melt && !zone {
             BlockClass::Solid
         } else if best + half_diag < -margin - CARVE_STEP as f64 * crate::SAMPLE_SPACING {
             BlockClass::Air
@@ -2484,6 +2536,30 @@ mod space_carve_tests {
                 field.density_smooth(over) > 0.0,
                 "the plain tunnel is swollen at {s_out:.0}"
             );
+        }
+    }
+
+    /// The melt between a hall and a tunnel beside it: never above the plain minimum, equal
+    /// to it once the two are [`MELT`] apart, a quarter of the width under it where they are
+    /// equal, and no steeper than its arguments (the block classifier's bound).
+    #[test]
+    fn the_smooth_minimum_melts_at_most_a_quarter_of_its_width() {
+        let k = MELT;
+        assert_eq!(smooth_min(1.0, 1.0 + k, k), 1.0);
+        assert_eq!(smooth_min(-2.0, 7.0, k), -2.0);
+        assert!((smooth_min(0.5, 0.5, k) - (0.5 - k * 0.25)).abs() < 1e-12);
+        let mut a = -3.0;
+        while a < 3.0 {
+            let mut b = -3.0;
+            while b < 3.0 {
+                let m = smooth_min(a, b, k);
+                assert!(m <= a.min(b) + 1e-12 && m >= a.min(b) - k * 0.25 - 1e-12);
+                let da = (smooth_min(a + 1e-4, b, k) - m).abs();
+                let db = (smooth_min(a, b + 1e-4, k) - m).abs();
+                assert!(da <= 1e-4 + 1e-9 && db <= 1e-4 + 1e-9 && da + db <= 1e-4 + 1e-7);
+                b += 0.37;
+            }
+            a += 0.37;
         }
     }
 

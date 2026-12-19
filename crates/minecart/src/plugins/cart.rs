@@ -245,6 +245,7 @@ fn spawn_cart(
     style: Res<CartStyle>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    lights: Option<Res<super::christmas::CartLights>>,
 ) {
     let tub = meshes.add(build_tub(&style));
     let wheel_meshes = [
@@ -269,7 +270,11 @@ fn spawn_cart(
             Visibility::default(),
         ))
         .with_children(|p| {
-            p.spawn((Name::new("Tub"), Tub, Mesh3d(tub), MeshMaterial3d(tub_mat)));
+            let mut tub = p.spawn((Name::new("Tub"), Tub, Mesh3d(tub), MeshMaterial3d(tub_mat)));
+            // In December the string of lights rides the tub, swaying with it.
+            if let Some(lights) = &lights {
+                tub.with_children(|t| lights.spawn_on(t, Vec3::ZERO));
+            }
             for (i, pos) in wheels.into_iter().enumerate() {
                 p.spawn((
                     Name::new(format!("Wheel {i}")),

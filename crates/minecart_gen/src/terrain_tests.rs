@@ -364,6 +364,10 @@ fn no_rock_in_the_carts_way_on_any_branch() {
         let field = DensityField::new_with_space(&track, seed, params, space);
         for seg in track.segments() {
             for smp in seg.samples.iter().step_by(2) {
+                // The rails past a rockfall's face are buried (the cart stops at the face).
+                if crate::density::scree_start(seg).is_some_and(|s0| smp.s > s0 - 1e-6) {
+                    continue;
+                }
                 let f = &smp.frame;
                 let (right, up) = level_basis(f.tangent);
                 for (x, y) in [
@@ -541,7 +545,7 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         .iter()
         .filter_map(|id| track.segment_by_id(*id))
         .find(|sg| {
-            field
+            true && field
                 .carve
                 .space
                 .open_spans(sg.s_end() - 60.0, sg.s_end() + 60.0)
@@ -555,11 +559,21 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         field.density(axis - f.tangent * 2.0) < 0.0,
         "air before the stub end"
     );
-    assert!(
-        field.density(axis + f.tangent * 0.5) < 0.0,
-        "the pocket past the last rail"
-    );
-    for z in [1.5, 2.5, 3.5] {
+    // A stub that is a Trap's own end is closed by its scree slope instead: buried from a
+    // rockfall's face on, or rising from just past a collapse's last rail.
+    let scree = crate::density::scree_start(stub);
+    if scree.is_none_or(|s0| s0 >= stub.s_end()) {
+        assert!(
+            field.density(axis + f.tangent * 0.5) < 0.0,
+            "the pocket past the last rail"
+        );
+    }
+    let zs = if scree.is_some() {
+        [2.5, 3.5, 4.5]
+    } else {
+        [1.5, 2.5, 3.5]
+    };
+    for z in zs {
         assert!(
             field.density(axis + f.tangent * z) > 0.0,
             "rock in the plug at {z} m"

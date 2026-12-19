@@ -83,9 +83,15 @@ pub struct PlanParams {
     pub t_react_end: f64,
     pub difficulty_scale: f64,
     pub friction_slope: f64,
-    /// Base descent at `d = 0` and `d = 1` (the global descent bias).
+    /// The global descent bias: the base descent at the start, and how it steepens with the
+    /// distance run, `pitch_base_start − pitch_base_gain · ln(1 + dist / pitch_base_dist)`
+    /// (user, 2026-12-18: "I do want the tracks to get steeper as the game progresses ...
+    /// like a log function", "make the log curve cover the whole game": −4° at the start,
+    /// −6.1° at 3 km, −6.9° at 9 km, −8.0° at 36 km, −8.5° at 72 km, without end; until then
+    /// −4° to −7° with the difficulty, which levels off by 9 km).
     pub pitch_base_start: f64,
-    pub pitch_base_end: f64,
+    pub pitch_base_gain: f64,
+    pub pitch_base_dist: f64,
     /// Largest bank the planner builds (a braked cart on a steeper bank falls inward).
     pub bank_max: f64,
     /// Greybox tube for the line-of-sight test.
@@ -247,7 +253,8 @@ impl Default for PlanParams {
             difficulty_scale: 3000.0,
             friction_slope: 0.3,
             pitch_base_start: deg(-4.0),
-            pitch_base_end: deg(-7.0),
+            pitch_base_gain: deg(0.8),
+            pitch_base_dist: 250.0,
             bank_max: deg(40.0),
             tube_radius: 3.5,
             tube_axis_height: 0.8,
@@ -342,8 +349,10 @@ impl PlanParams {
         self.t_react_start + (self.t_react_end - self.t_react_start) * d
     }
 
-    pub fn pitch_base(&self, d: f64) -> f64 {
-        self.pitch_base_start + (self.pitch_base_end - self.pitch_base_start) * d
+    /// The base descent `dist` metres into the run (negative: downhill).
+    pub fn pitch_base(&self, dist: f64) -> f64 {
+        let dist = dist.max(0.0) / self.pitch_base_dist.max(1.0);
+        self.pitch_base_start - self.pitch_base_gain * dist.ln_1p()
     }
 
     /// `H = max(horizon_min, horizon_time · v_hi)`.
@@ -504,6 +513,8 @@ struct Eval {
 #[derive(Clone, Copy, Debug)]
 struct Ctx {
     d: f64,
+    /// Metres into the run (the base descent follows it, not `d`).
+    dist: f64,
     friction_scale: f64,
     pitch: f64,
     band: Band,
@@ -1287,6 +1298,7 @@ impl Planner {
         };
         Ctx {
             d,
+            dist,
             friction_scale: self.params.friction_scale(d),
             pitch: leaf.cursor.pitch,
             band: leaf.band,
@@ -1694,7 +1706,7 @@ impl Planner {
                 self.stats.jumps += 1;
             }
         }
-        let seg = Segment {
+        let mut seg = Segment {
             id,
             piece,
             samples: ev.samples,
@@ -1704,8 +1716,11 @@ impl Planner {
             parent,
             branch,
             stub: false,
+            timbered_before_cut: None,
+            near_hall: false,
             hazards: ev.hazards,
         };
+        seg.near_hall = crate::density::near_hall(&self.space, seg.s_start(), seg.s_end());
         self.hash.insert_segment(&seg, HASH_STRIDE);
         self.paths.insert(seg.id, leaf.lineage.clone());
         for smp in &seg.samples {
@@ -2498,7 +2513,7 @@ impl Planner {
 
     /// Draw candidate `k` for the next segment. Weights and parameter ranges come from the
     /// difficulty, the branch kind (SPEC §5.4) and from what the plan needs (steer the pitch
-    /// toward `pitch_base(d)`, slow down when near `v_max_plan`, speed up when near the floor).
+    /// toward `pitch_base(dist)`, slow down when near `v_max_plan`, speed up when near the floor).
     fn draw_candidate(&self, rng: &mut Rng, ctx: &Ctx, k: usize) -> Piece {
         let p = &self.params;
         let deg = f64::to_radians;
@@ -2511,7 +2526,7 @@ impl Planner {
             BranchKind::Fast | BranchKind::Trap => ((ctx.d + 0.15).min(1.0), -deg(2.0)),
         };
         let lerp = |a: f64, b: f64| a + (b - a) * d;
-        let pitch_err = p.pitch_base(ctx.d) + pitch_bias - ctx.pitch;
+        let pitch_err = p.pitch_base(ctx.dist) + pitch_bias - ctx.pitch;
         let too_fast = ctx.band.hi > 0.85 * p.v_max_plan;
         let slow = ctx.band.lo < p.v_climb_min.max(2.0 * p.v_min_plan);
 
@@ -3806,7 +3821,11 @@ mod tests {
         assert!((p.difficulty(3000.0) - (1.0 - (-1.0f64).exp())).abs() < 1e-12);
         assert!(p.t_react(0.0) > p.t_react(1.0));
         assert!(p.friction_scale(1.0) < p.friction_scale(0.0));
-        assert!(p.pitch_base(1.0) < p.pitch_base(0.0));
+        // The base descent: a log curve that fits the old first 9 km and never levels off.
+        let at = |dist: f64| -p.pitch_base(dist).to_degrees();
+        assert!((at(0.0) - 4.0).abs() < 1e-9);
+        assert!((at(3000.0) - 6.05).abs() < 0.1 && (at(9000.0) - 6.9).abs() < 0.1);
+        assert!((at(36_000.0) - 8.0).abs() < 0.1 && at(144_000.0) > at(72_000.0) + 0.5);
         // Over a long plan the base pitch steepens and the speeds rise.
         let (_, track) = plan(3, 9000.0);
         let early: Vec<_> = track

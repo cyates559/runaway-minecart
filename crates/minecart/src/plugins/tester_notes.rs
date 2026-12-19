@@ -306,7 +306,9 @@ fn snapshot(
     }
     let hazards: Vec<String> = track
         .track
-        .hazards_ahead(st.s)
+        // From a little behind the cart: a derail at a gap's far end ("hit the end of the rail")
+        // has just passed the gap that caused it.
+        .hazards_ahead(st.s - HAZARDS_BEHIND)
         .into_iter()
         .map(|(_, h)| {
             let what = match h.kind {
@@ -341,7 +343,7 @@ fn snapshot(
         .collect();
     let _ = writeln!(
         out,
-        "- hazards ahead: {}",
+        "- hazards ahead (and up to 40 m behind): {}",
         if hazards.is_empty() {
             "none planned yet".to_string()
         } else {
@@ -403,6 +405,9 @@ fn snapshot(
     let _ = writeln!(out, "- seed {seed}, run time {:.1} s", sim.run_time);
     out
 }
+
+/// The note lists the hazards from this far behind the cart on.
+const HAZARDS_BEHIND: f64 = 40.0;
 
 /// F8 / Back: snapshot, freeze, start the settle.
 #[allow(clippy::too_many_arguments)]
@@ -582,11 +587,12 @@ pub fn note_box_closed(note: Res<NoteBox>) -> bool {
 /// The box: a bottom strip with the tag, the text field and the hints. Enter, Esc or Start
 /// saves and resumes (Shift+Enter is a newline; user, 2026-12-17: "the game should resume
 /// normally"), Tab cycles the tag; on the pad A saves, B discards, D-pad / stick up and down
-/// cycle the tag.
+/// cycle the tag; B or Back discards.
 #[allow(clippy::too_many_arguments)]
 fn draw_note_box(
     mut contexts: EguiContexts,
     actions: Single<&ActionState<Action>>,
+    gamepads: Query<&Gamepad>,
     real: Res<Time<Real>>,
     mut nav_prev: Local<f32>,
     mut note: ResMut<NoteBox>,
@@ -638,7 +644,13 @@ fn draw_note_box(
         || actions.just_pressed(&Action::MenuConfirm)
         || actions.just_pressed(&Action::Pause)
         || (note.scripted && now - note.opened_at >= 1.0);
-    let cancel = actions.just_pressed(&Action::MenuBack);
+    // B discards, and so does the pad's Back button that opened the box (user, 2026-12-18:
+    // "pressing back again on the controller should cancel the note"; asked, they kept B too).
+    // The keyboard's F8 does not: it is next to keys a typing tester uses.
+    let cancel = actions.just_pressed(&Action::MenuBack)
+        || gamepads
+            .iter()
+            .any(|pad| pad.just_pressed(GamepadButton::Select));
 
     let tag = note.tag;
     let width = ctx.content_rect().width();
@@ -684,7 +696,7 @@ fn draw_note_box(
             response.request_focus();
             ui.label(
                 egui::RichText::new(
-                    "Game frozen.   Enter / Esc / Start / A: save and resume    B: discard    Tab / D-pad: tag    Right stick / right-drag: orbit    Shift+Enter: new line",
+                    "Game frozen.   Enter / Esc / Start / A: save and resume    B / Back: discard    Tab / D-pad: tag    Right stick / right-drag: orbit    Shift+Enter: new line",
                 )
                 .size(13.0)
                 .color(egui::Color32::from_gray(150)),
@@ -702,6 +714,13 @@ fn draw_note_box(
             note.cancelled.push((shots::small_path(&path), now));
             note.cancelled.push((path, now));
         }
+        // Logged, so a note that was typed and then lost can at least be seen to have been
+        // discarded (2026-12-18: one was, with nothing in the log).
+        info!(
+            "note {} discarded ({} character(s) typed)",
+            note.count,
+            note.text.chars().count()
+        );
         note.count -= 1;
         note.status = Some(("Note discarded".to_string(), now + STATUS_SECS));
         close(&mut note, &mut paused, &mut virt, &mut showroom, now);

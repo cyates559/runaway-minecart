@@ -184,6 +184,8 @@ impl RepeatingSource {
             parent: (id.0 > 0).then(|| SegmentId(id.0 - 1)),
             branch: None,
             stub: false,
+            timbered_before_cut: None,
+            near_hall: false,
             // A hand-built Jump carries its full-gap record (the sim reads the rails from it);
             // the fairness fields are nominal, nothing checks them on a demo track.
             hazards: piece

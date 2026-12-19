@@ -265,3 +265,43 @@ Not seen in a game window. To test next, on top of the list above:
 18. Dead ends 50 to 70 m past the switch: the rubble or buffer stop has its own tunnel, the
     other branch does not show through, and there is still time to read the broken track.
 
+## Built from the play-test notes (2026-12-18 afternoon, grilled; DECISIONS "2026-12-18 afternoon")
+
+| Commit | Note | What changed | Check |
+|---|---|---|---|
+| `5501efd` | 13:01 n3 | The base descent is 4° + 0.8° × ln(1 + distance / 250 m), never levelling off (`PlanParams::pitch_base`). Two seeds planned to 72 km: about 21.5 m/s at 9 km, 22 to 23 at 36 km, 24 to 25.5 at 72 km, top planned speed 30.4 m/s, no forced pieces. Goldens refreshed (every seed moved). | planner goldens, sim golden, the gate |
+| `94c6cfe` | 13:01 n4 | No loose rocks: the dead-end pile, the Trap's strewn rocks, the gap debris and the rockfall's boulders removed; a collapse and a rockfall closed by a rock slope (`density::scree_start`, `Plug::scree`). Found on the way: the plug of a stub cut out of a longer piece had a cart-sized hole (a dead pill's envelope stayed air); fixed (`Local::live`). | `realism_a_short_dead_end_has_its_own_tunnel` (23 dead ends in 25 seeds closed within 3 m), 60-seed sweep of `no_rock_in_the_carts_way_on_any_branch` and `every_piece_asks` |
+| `26f5931` | 13:01 n1, n2; 12:06 n2 | Rock within 150 m of the cart is meshed even where the planned track's end is near (a helix's foot): replayed on the played build, 42 chunks within 150 m were held at 3,345 m; none on this build. Pad Back discards an open note like B; discards are logged; the hazards line starts 40 m behind the cart. | replay (scratch, not kept); not seen in a window |
+
+The three "hit the end of the rail" deaths (12:06 derails 2 and 5, 13:01 derail 2) are ordinary: the wheels dropped into a one-sided gap and met the rail's end where it resumes. The record listed no hazard because it only listed hazards ahead; fixed above.
+
+Not seen in a game window. To test next, on top of the lists above:
+
+19. The helix after the banked sweeper (the 13:01 spot was seed 5769921899003309763 at 3,345 m, but that seed's layout has moved): rock all round a helix's hall, no grey tube, no see-through hole.
+20. Speed deep in a run: about 21.5 m/s at 9 km as before, creeping to about 23 m/s by 36 km. Curves and switches still readable at that speed?
+21. Dead ends: closed by a slope of the mine's own rock, no boxes anywhere; a rockfall is a rock slope over the rails. Does a Trap branch still warn you in time without the strewn rocks?
+22. One-sided gaps without the debris beside them: still readable?
+23. A cut branch you did not take: its tunnel closed by rock just past the last rail, no cart-sized hole in that wall.
+24. Notes: Back opens a note, Back again (or B) discards it; Enter, Start or A saves.
+25. Gravel: how much of a long run is on gravel at all (OPEN_QUESTIONS: almost none past the first kilometre).
+
+## Built from the play-test notes (2026-12-18 late afternoon, the 14:25 session; DECISIONS "late afternoon")
+
+| Commit | Note | What changed | Check |
+|---|---|---|---|
+| `3eac9ab` | (asked in chat) | Gravel a second step narrower and lower: foot 1.45 m, side 0.30 m. | the gate |
+| `99d145b` | n3 | Gravel up to 8° (was 4°); a piece touching or within 20 m of a hall rides on timber whole (`Segment::near_hall`); a cut stub keeps its carry (`Segment::timbered_before_cut`). Share on gravel, three seeds to 36 km: 48 % (0 to 3 km), 41 % (6 to 9 km), 21 % (18 to 21 km), 19 % (33 to 36 km); before: 11 %, 0, 0, 0. | `realism_the_bed_lies_on_ground`, `a_cut_stub_keeps_the_carry_it_was_carved_with`, the gate |
+| `0e8ac04` | (asked in chat) | Mouse pointer hidden in fullscreen unless a menu, the note box or the F2 panel is up. | `the_pointer_hides_in_fullscreen_unless_something_takes_the_mouse`; not seen in fullscreen |
+| `8a0e352` | n2, n4 | The "hole": rock touched only by a branch not taken is meshed when within 150 m of the cart. `--showroom-s <m>` (dev) opens the spinning showroom at an arc length. | Seen in a window: nine views at 979 m of seed 16451432316375423808 (`--choose LC`), the grey patch in four of them before, in none after |
+
+How the hole was found, for the next pane: three headless replays said nothing was missing (the sight test in them was wrong); a temporary dump inside the running game (`TerrainState::recs` near the cart, tubes still showing) named the 12 chunks at once. For a streaming bug, dump the streamer's own state before modelling it.
+
+To test next, on top of the lists above:
+
+26. Gravel, second step: foot 1.45 m out (was 1.55 m), side 0.30 m tall (was 0.36 m). No dirt touching the ties, no gap under the gravel's edge.
+27. Gravel on slopes up to 8°: does it sit right on a slope, and at the joints to timber?
+28. Pieces next to a hall are all on timber: is that too much timber?
+29. Halls after a switch: no grey patch or see-through hole in the wall or floor.
+30. Trestles of other tracks in a hall (your 14:25 note 1): do their posts reach the ground now?
+31. Sky cuts: is the floating sliver still there?
+32. Fullscreen: the pointer hidden while riding, back with the pause menu, the score card, a note and F2.

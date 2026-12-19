@@ -5,7 +5,9 @@
 //! settings file; `--window` and `--fullscreen` set the mode for one run without saving it.
 
 use bevy::prelude::*;
-use bevy::window::{MonitorSelection, PrimaryWindow, VideoModeSelection, WindowMode};
+use bevy::window::{
+    CursorOptions, MonitorSelection, PrimaryWindow, VideoModeSelection, WindowMode,
+};
 
 pub struct DisplayPlugin;
 
@@ -13,7 +15,7 @@ impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         let cli = app.world().resource::<crate::CliOptions>();
         app.insert_resource(DisplayMode::load(cli))
-            .add_systems(Update, (toggle_display, apply_display).chain());
+            .add_systems(Update, (toggle_display, apply_display, hide_cursor).chain());
     }
 }
 
@@ -155,9 +157,46 @@ fn apply_display(mode: Res<DisplayMode>, mut window: Single<&mut Window, With<Pr
     }
 }
 
+/// The mouse pointer is hidden in either fullscreen mode while nothing on screen takes the
+/// mouse (user, 2026-12-18: "hide the mouse in fullscreen (unless a menu is showing)"): it
+/// shows with the pause menu, the score card, the note box and the F2 panel, and always in a
+/// window.
+fn hide_cursor(
+    mode: Res<DisplayMode>,
+    menu: Res<super::menus::ActiveMenu>,
+    note: Option<Res<super::tester_notes::NoteBox>>,
+    panel: Option<Res<super::tuning::TuningPanel>>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    let want = cursor_shown(
+        mode.kind,
+        *menu != super::menus::ActiveMenu::None,
+        note.is_some_and(|n| !n.is_closed()),
+        panel.is_some_and(|p| p.open),
+    );
+    if cursor.visible != want {
+        cursor.visible = want;
+    }
+}
+
+fn cursor_shown(kind: DisplayKind, menu: bool, note: bool, panel: bool) -> bool {
+    kind == DisplayKind::Windowed || menu || note || panel
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pointer_hides_in_fullscreen_unless_something_takes_the_mouse() {
+        for kind in [DisplayKind::FullscreenWindowed, DisplayKind::Fullscreen] {
+            assert!(!cursor_shown(kind, false, false, false));
+            assert!(cursor_shown(kind, true, false, false));
+            assert!(cursor_shown(kind, false, true, false));
+            assert!(cursor_shown(kind, false, false, true));
+        }
+        assert!(cursor_shown(DisplayKind::Windowed, false, false, false));
+    }
 
     #[test]
     fn the_display_row_cycles_and_f11_returns_to_the_last_fullscreen_kind() {

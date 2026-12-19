@@ -125,7 +125,7 @@ pub struct BallastLook {
     pub top_below_rail: f64,
     /// Height of the shoulders' foot below the rail plane where no ground is probed (the
     /// greybox), and the deepest a probed foot goes, metres: past the lowest the lattice floor
-    /// can sit (floor −0.6 ± 0.4 of cell quantisation), so the shoulders always enter rock.
+    /// can sit (floor −0.54 ± 0.4 of cell quantisation), so the shoulders always enter rock.
     pub foot_below_rail: f64,
     /// Half-width of the bed's foot: a fixed line this far from the track centre on both
     /// sides, the foot on the probed ground there and the shoulder's slope following from its
@@ -153,8 +153,8 @@ impl Default for BallastLook {
             color: [0.36, 0.38, 0.43],
             top_half_width: 0.85,
             top_below_rail: 0.24,
-            foot_below_rail: 0.62,
-            foot_half_width: 1.55,
+            foot_below_rail: 0.56,
+            foot_half_width: 1.45,
             apron_width: 0.0,
             jitter: 0.12,
             vertex_jitter: 0.03,
@@ -767,6 +767,7 @@ fn poll_chunks(
     material: Res<TerrainMaterial>,
     offset: Res<WorldOffset>,
     sim: Res<CartSim>,
+    track: Res<TrackState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut costs: ResMut<super::devtools::FrameCosts>,
     mut commands: Commands,
@@ -777,6 +778,7 @@ fn poll_chunks(
         return;
     };
     let s_cart = sim.cur.s;
+    let cart_pos = track.track.segment_at(s_cart).map(|sg| sg.eval(s_cart).pos);
     let cell = field.params.cell_size;
     let TerrainState {
         recs,
@@ -809,9 +811,19 @@ fn poll_chunks(
         // about to see it: then it is meshed now, and remeshed if the leaf grows into it
         // (R10 fix, user's note 6 of 2026-12-17: a hall's far wall sat near the end of a
         // branch the planner had not grown yet, and was held until the cart had passed).
+        // "About to see it" is also plain distance: in a helix's hall the planned track ends
+        // right under the cart, hundreds of metres ahead by arc length, and the rock around
+        // the lower coils was held (user, 2026-12-18: "gray tube and possible hole in the
+        // world?"; seed 5769921899003309763 at 3345 m: the leaf 71 m away, 42 chunks within
+        // 150 m held).
+        let near = |c: &ChunkCoord| {
+            cart_pos
+                .is_some_and(|p| field.chunk_centre(*c).distance(p) < settings.budget.frontier_min)
+        };
         match rec.needed_s(gate, settings.branch_lead) {
             Some(s)
                 if s - s_cart < settings.budget.frontier_min
+                    || near(c)
                     || field.chunk_is_settled(*c, leaves) =>
             {
                 if !rec.meshed {
@@ -820,6 +832,15 @@ fn poll_chunks(
                 ready.push((s, *c));
             }
             Some(_) => unsettled += 1,
+            // Rock only a discarded or cut branch carved is never needed by arc length, but
+            // its tunnel can open into a hall the cart is in: the user's "hole in the floor"
+            // notes of 2026-12-18 (seed 16451432316375423808 at 979 m: 12 such chunks 59 to
+            // 84 m from the cart, the dead branch's tunnel mouth in the hall's wall showing
+            // the void). Near the cart it is meshed like any other, after the track's own.
+            None if near(c) => {
+                let d = cart_pos.map_or(0.0, |p| field.chunk_centre(*c).distance(p));
+                ready.push((s_cart + settings.budget.frontier_min + d, *c));
+            }
             None if rec.has_live_touch() => held += 1,
             None => {}
         }

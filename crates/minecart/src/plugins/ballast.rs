@@ -3,7 +3,8 @@
 //! 2026-12-17: "replace more and more of the ballast with timber", then "just either or"). One
 //! mesh per track chunk: a crushed-stone bed as narrow strips of jittered facets with loose
 //! stones along the shoulders, plus the timber that takes over where the bed cannot carry the
-//! rails: a whole piece whose steepest grade passes 4° or steepest bank 12° rides on two
+//! rails: a whole piece whose steepest grade passes 8° or steepest bank 12°, or that comes within
+//! 20 m of a hall, rides on two
 //! stringers under the rails, the stringers on cribs every [`CRIB_SPACING`], about 0.4 m over
 //! the dirt (the carve lowers the floor there, `density::TIMBER_FLOOR_DROP`); at a pit lip a
 //! bent with stringers carries the last metres; over a cavern a trestle; at a piece joint
@@ -13,7 +14,7 @@
 //! gravel to about 1.7 m either side of the centre, the same width everywhere, and no dirt
 //! touching the ties ("I want to see gravel ~1.7m away from the track and not dirt"; on
 //! 2026-12-18 "a bit shorter/less wide at the bottom"): the top flat to 0.85 m, a shoulder
-//! to a foot 1.55 m out buried under the dirt, and the rock kept
+//! to a foot 1.45 m out buried under the dirt, and the rock kept
 //! out of a clear zone beside and under the bed (`density::BED_CLEAR_HALF_WIDTH`); the floor
 //! 0.6 m under the rails elsewhere; bed or timber per piece, never mixed; at a full gap the bed
 //! tapers out and the last metres of rail stand on a bent.
@@ -134,7 +135,7 @@ pub fn bed_cut(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Optio
     Some(t)
 }
 
-/// The bed at `s`: [`bed_cut`], and nothing at all on a timbered piece (a grade over 4°, a
+/// The bed at `s`: [`bed_cut`], and nothing at all on a timbered piece (a grade over 8°, a
 /// bank over 12°, whole pieces: `timber_carry`, user 2026-12-17); `None` where there is no bed.
 pub fn bed_factor(seg: &Segment, s: f64, space: &Opens, joints: BedJoints) -> Option<f64> {
     if space.timbered(seg) {
@@ -831,7 +832,7 @@ mod tests {
         assert!(bank_of(&seg.eval(seg.s_start())).abs() < 1e-9);
     }
 
-    /// R10 fix (user, 2026-12-17: "just either or"): a piece whose bank passes 12° or grade 4°
+    /// R10 fix (user, 2026-12-17: "just either or"): a piece whose bank passes 12° or grade 8°
     /// is timbered from joint to joint, its ease-in included: stringers and cribs, no bed at
     /// all; a level, straight piece is bedded throughout.
     #[test]
@@ -889,7 +890,7 @@ mod tests {
         );
         assert!(bed.count_vertices() <= 3, "a bed on a 20° bank");
         // A grade: the piece with the steepest sample is timbered; a piece level throughout
-        // (within 4°, no bank over 12°) is bedded.
+        // (within 8°, no bank over 12°, no hall near) is bedded.
         let steep = track
             .segments()
             .max_by(|a, b| {
@@ -903,17 +904,24 @@ mod tests {
             })
             .unwrap();
         assert!(segment_timbered(steep));
-        let flat = track
-            .segments()
-            .find(|sg| {
-                sg.samples.iter().all(|smp| {
-                    smp.frame.tangent.y.abs() < 3.9f64.to_radians().sin()
-                        && bank_of(&smp.frame).abs() < 11f64.to_radians()
-                })
-            })
-            .expect("a level piece");
-        assert!(!segment_timbered(flat));
-        assert_eq!(timber_carry(flat), 0.0);
+        // Gentle pieces away from a hall (within 8°, the limit since 2026-12-18; a piece near
+        // a hall rides on timber whatever its grade), over the opening of a few seeds.
+        let mut level = 0;
+        for seed in 1..=12 {
+            let (track, _) = bedded_piece(seed);
+            for flat in track.segments().filter(|sg| {
+                !sg.near_hall
+                    && sg.samples.iter().all(|smp| {
+                        smp.frame.tangent.y.abs() < 7.9f64.to_radians().sin()
+                            && bank_of(&smp.frame).abs() < 11f64.to_radians()
+                    })
+            }) {
+                level += 1;
+                assert!(!segment_timbered(flat));
+                assert_eq!(timber_carry(flat), 0.0);
+            }
+        }
+        assert!(level > 0, "no level piece in twelve seeds");
     }
 
     /// Around a full gap the bed is absent from the pit lead and tapers in over 1.5 m before it.
@@ -973,13 +981,13 @@ mod tests {
 
     /// R10 fix (user, 2026-12-17: "The gravel should still be sloped towards the ground";
     /// then the edge "doesn't meet the actual gravel"): the top to 0.85 m at the tie
-    /// undersides, the shoulder sloping down to a foot 1.55 m out (level frame) just under the
+    /// undersides, the shoulder sloping down to a foot 1.45 m out (level frame) just under the
     /// clear zone's flat floor (cut exactly, `density::bed_plane_cut`), so the gravel's edge is
-    /// at 1.55 m everywhere; no apron by default.
+    /// at 1.45 m everywhere; no apron by default.
     #[test]
     fn the_shoulders_slope_to_a_buried_foot() {
         let look = BallastLook::default();
-        assert!((look.foot_half_width - 1.55).abs() < 1e-9);
+        assert!((look.foot_half_width - 1.45).abs() < 1e-9);
         assert!((look.top_half_width - 0.85).abs() < 1e-9);
         assert_eq!(look.apron_width, 0.0);
         assert_eq!(apron_pts(&look), 0);
@@ -1002,19 +1010,19 @@ mod tests {
         let x = |q: &DVec3| (*q - f.pos).dot(lr);
         let y = |q: &DVec3| (*q - f.pos).dot(lu);
         let (fl, fr) = (&p[0], &p[p.len() - 1]);
-        assert!((x(fl) + 1.55).abs() < 1e-9, "left foot at {:.2}", x(fl));
-        assert!((x(fr) - 1.55).abs() < 1e-9);
+        assert!((x(fl) + 1.45).abs() < 1e-9, "left foot at {:.2}", x(fl));
+        assert!((x(fr) - 1.45).abs() < 1e-9);
         assert!((y(fl) - foot_y).abs() < 1e-9);
         // The shoulder slopes: its middle point lies between the top and the foot, out and down.
         let mid = &p[1];
-        assert!(x(mid) < -0.9 && x(mid) > -1.55 && y(mid) < -0.3 && y(mid) > y(fl));
+        assert!(x(mid) < -0.9 && x(mid) > -1.45 && y(mid) < -0.3 && y(mid) > y(fl));
         // With an apron the ring starts at its lip.
         let aproned = BallastLook {
             apron_width: 1.0,
             ..look
         };
         let p = profile(seg, s, &aproned, &Opens::plain(&space), joints, &foot, 0.0).unwrap();
-        assert!((x(&p[0]) + 2.55).abs() < 1e-9);
+        assert!((x(&p[0]) + 2.45).abs() < 1e-9);
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }
 

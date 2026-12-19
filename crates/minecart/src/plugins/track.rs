@@ -16,8 +16,7 @@ use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
 use super::hazard_dress::{
-    chunk_props, dead_end_pile, gap_debris, is_trap, pit_depth, rockfall_rocks, tie_state,
-    trap_rail_offset, trap_rubble, wall_s, Rock, TieState, DRESS_FLOOR,
+    chunk_props, is_trap, pit_depth, tie_state, trap_rail_offset, wall_s, TieState,
 };
 use super::input::InputSet;
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
@@ -1373,7 +1372,7 @@ fn build_tube(
         }
     }
     // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall). A
-    // Trap's collapsed end is closed by a dark wall behind its rubble pile (R6).
+    // Trap's collapsed end is closed by a dark wall (R6; the rock's scree slope with terrain).
     let is_end_chunk = samples[samples.len() - 1].s >= seg.s_end() - 1e-9;
     if is_end_chunk && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd)
     {
@@ -1781,41 +1780,6 @@ fn rail_present(seg: &Segment, sibling: Option<&Siblings>, s: f64, side: f64) ->
         .any(|&(a, b)| s > a + 1e-6 && s < b - 1e-6)
 }
 
-/// World placement of a [`Rock`]: centre, half-extent vectors and a flat-shaded colour. Rocks
-/// past the segment's end (the dead-end pile) extrapolate along the end tangent.
-pub fn rock_world(seg: &Segment, rock: &Rock) -> (DVec3, DVec3, DVec3, DVec3) {
-    let s = rock.s.clamp(seg.s_start(), seg.s_end());
-    let f = seg.eval(s);
-    let (right, up) = level_basis(f.tangent);
-    let centre = f.pos + f.tangent * (rock.s - s) + right * rock.x + up * rock.y;
-    let (sy, cy) = rock.yaw.sin_cos();
-    let hx = (right * cy + f.tangent * sy) * rock.half.x;
-    let hz = (-right * sy + f.tangent * cy) * rock.half.z;
-    let hy = up * rock.half.y;
-    (centre, hx, hy, hz)
-}
-
-/// Every rock of a chunk: the Trap's loose rocks and end pile, debris beside one-sided gaps.
-/// Rocks that sit on the floor follow the ground `ground(s, x)` finds (the terrain's probe, or
-/// the nominal floor), so none floats over a dip of the lattice (R10 fix, user's note 5).
-pub fn chunk_rocks(
-    seg: &Segment,
-    s_lo: f64,
-    s_hi: f64,
-    ground: &dyn Fn(f64, f64) -> f64,
-) -> Vec<Rock> {
-    let mut rocks = trap_rubble(seg, s_lo, s_hi);
-    rocks.extend(gap_debris(seg, s_lo, s_hi));
-    rocks.extend(rockfall_rocks(seg, s_lo, s_hi));
-    if s_hi >= seg.s_end() - 1e-9 {
-        rocks.extend(dead_end_pile(seg));
-    }
-    for r in rocks.iter_mut().filter(|r| r.grounded) {
-        r.y += ground(r.s, r.x) - DRESS_FLOOR;
-    }
-    rocks
-}
-
 /// A railway switch stand beside the points (R6, user: "hard to know where the frog is"): a
 /// steel post with a round target plate on top, on the default route's left at the frog. Real
 /// switch furniture, static: a landmark, not a game cue (the lamps and blades of R5 were
@@ -1853,8 +1817,8 @@ fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, offset: &WorldOffset) {
     );
 }
 
-/// The hazard dressing of a chunk (R6): rocks as flat-shaded boxes, and the switch stand at a
-/// switch's points. The floor-sitting rocks and props stand on the ground the field finds.
+/// The hazard dressing of a chunk: the switch stand at a switch's points, the side obstacles
+/// and a Trap's buffer stop. The floor-sitting props stand on the ground the field finds.
 fn build_dressing(
     seg: &Segment,
     s_lo: f64,
@@ -1869,19 +1833,6 @@ fn build_dressing(
         build_switch_stand(&mut m, seg, offset);
     }
     let ground = |s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, space, floor);
-    for (i, rock) in chunk_rocks(seg, s_lo, s_hi, &ground).iter().enumerate() {
-        let (c, hx, hy, hz) = rock_world(seg, rock);
-        let g = (0.5 + 0.08 * rock.shade).clamp(0.1, 0.8);
-        let color = Color::srgb(g * 1.02, g * 0.97, g * 0.9);
-        let _ = i;
-        m.obb(
-            offset.render(c),
-            hx.as_vec3(),
-            hy.as_vec3(),
-            hz.as_vec3(),
-            color,
-        );
-    }
     // R7: side obstacles (beams and rock spurs on the wall) and a Trap's buffer stop, as
     // oriented boxes in world space (the same boxes become the crash colliders).
     for prop in chunk_props(seg, s_lo, s_hi, &ground) {

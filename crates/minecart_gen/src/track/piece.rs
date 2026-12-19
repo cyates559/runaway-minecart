@@ -83,7 +83,7 @@ pub enum Piece {
         runout_len: f64,
     },
     /// A straight that changes the pitch by `pitch_delta` (eased) over `len`. The planner uses
-    /// it to steer the base descent toward `pitch_base(d)` (SPEC §5.3 "Global descent bias").
+    /// it to steer the base descent toward `pitch_base(dist)` (SPEC §5.3 "Global descent bias").
     Grade { len: f64, pitch_delta: f64 },
     /// One branch of a switch (SPEC §5.4, R5): an unbanked arc of `radius` through `angle`
     /// yawing away from the sibling branch (`side` +1 = the left branch, −1 = the right one).

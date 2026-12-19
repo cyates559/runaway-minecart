@@ -24,9 +24,15 @@ pub const GAP_PIT_RAMP: f64 = 1.5;
 /// beyond the gap (R10, user: the bed tapers out and "the final metres of rail stand on a
 /// timber bent"), so the lip reads as track hanging over the drop.
 pub const GAP_PIT_LEAD: f64 = 3.0;
-/// How far past the last rail a dead end's rubble pile starts, and how deep it is (R6).
-pub const PILE_OFFSET: f64 = 1.2;
-pub const PILE_DEPTH: f64 = 3.5;
+/// A Trap's dead end is closed by the rock itself (user, 2026-12-18: "remove all the square
+/// blocks ... from rubble from all obstacles and traps... they don't fit with the world"; a
+/// pile of boxes in a pocket before): a slope of solid rock ([`Plug::scree`]) that starts
+/// this high where the rails end (or at a rockfall's face, where the cart's front stops) and
+/// rises this much per metre along the track until it meets the roof.
+/// Past a collapse's last rail the slope starts this much later, so the rails' end is clear.
+pub const SCREE_GAP: f64 = 0.3;
+pub const SCREE_STEP: f64 = 0.7;
+pub const SCREE_RISE: f64 = 1.3;
 /// The carve runs this far behind the first sample of a run, then closes: the cart starts in a
 /// tunnel, not against a wall.
 pub const START_CARVE_BACK: f64 = 10.0;
@@ -52,10 +58,10 @@ pub const ENVELOPE_ABOVE: f64 = 1.3;
 /// which is why it reaches 2.3 m; the zone's floor is cut as an exact plane
 /// (`BED_PLANE_HALF_WIDTH`), 0.60 m under the rails, the tunnel floor's own height (0.74 m
 /// until 2026-12-18, when the user asked for the gravel "a bit shorter/less wide at the
-/// bottom": its side shows 0.36 m now, from the top 0.24 m under the rails, and its foot is
-/// 1.55 m out).
+/// bottom": its side showed 0.36 m then, from the top 0.24 m under the rails, its foot
+/// 1.55 m out; the same day, "just a tiny bit less wide and/or short": 0.30 m and 1.45 m).
 pub const BED_CLEAR_HALF_WIDTH: f64 = 2.3;
-pub const BED_CLEAR_TOP: f64 = -0.60;
+pub const BED_CLEAR_TOP: f64 = -0.54;
 /// The zone's ceiling: it only clears the floor, never a wall or a ceiling.
 pub const BED_CLEAR_CEIL: f64 = 0.0;
 
@@ -126,12 +132,30 @@ fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
 /// the change is at the piece joint, never along a piece. The carve lowers the floor by
 /// `TIMBER_FLOOR_DROP` under a timbered piece, so the cribs under the stringers stand about
 /// 0.4 m tall over the dirt.
-pub const TIMBER_GRADE_DEG: f64 = 4.0;
+/// 8° since 2026-12-18 (the user: "being that the gravel looks better I would say we can start
+/// to use it a bit more, say on a bit steeper of grades"; asked, 8° of 6, 8, 10): 4° left 11 %
+/// of the first 3 km bedded and nothing after, 8° about 65 % early and 30 % at 35 km.
+pub const TIMBER_GRADE_DEG: f64 = 8.0;
 pub const TIMBER_BANK_DEG: f64 = 12.0;
 pub const TIMBER_FLOOR_DROP: f64 = 0.35;
-/// The planner's opening base pitch is exactly 4°: a piece at that pitch and no more is bedded
-/// (the thresholds are read with this much slack, so rounding never decides).
+/// The thresholds are read with this much slack, so rounding never decides (a piece at
+/// exactly the limit is bedded).
 const TIMBER_THRESHOLD_SLACK_DEG: f64 = 0.01;
+
+/// A piece that touches a hall of the layout, or starts or ends within this of one by arc
+/// length, rides on timber whole (2026-12-18, with the 8° limit): a hall's round end scoops the
+/// floor out up to about 15 m past the hall (its full-size pills' caps), and a bed laid up to
+/// the mouth hung over that. The user on a bed near a hall: "I don't think gravel would ever
+/// be good for this".
+pub const HALL_TIMBER_REACH: f64 = 20.0;
+
+/// Whether a piece over `s0..s1` touches or comes within [`HALL_TIMBER_REACH`] of a hall.
+pub fn near_hall(space: &SpaceLayout, s0: f64, s1: f64) -> bool {
+    space
+        .open_spans(s0 - HALL_TIMBER_REACH, s1 + HALL_TIMBER_REACH)
+        .iter()
+        .any(|sp| sp.kind == SpaceKind::Cavern)
+}
 
 /// The grade and the bank of a frame, degrees, both unsigned.
 pub fn grade_and_bank_deg(f: &Frame) -> (f64, f64) {
@@ -144,11 +168,15 @@ pub fn grade_and_bank_deg(f: &Frame) -> (f64, f64) {
 /// Whether a piece rides on timber (user, 2026-12-17: "either or", per piece): its steepest
 /// sample passes the grade or the bank threshold.
 pub fn segment_timbered(seg: &Segment) -> bool {
-    seg.samples.iter().any(|smp| {
-        let (pitch, bank) = grade_and_bank_deg(&smp.frame);
-        pitch > TIMBER_GRADE_DEG + TIMBER_THRESHOLD_SLACK_DEG
-            || bank > TIMBER_BANK_DEG + TIMBER_THRESHOLD_SLACK_DEG
-    })
+    if let Some(was) = seg.timbered_before_cut {
+        return was;
+    }
+    seg.near_hall
+        || seg.samples.iter().any(|smp| {
+            let (pitch, bank) = grade_and_bank_deg(&smp.frame);
+            pitch > TIMBER_GRADE_DEG + TIMBER_THRESHOLD_SLACK_DEG
+                || bank > TIMBER_BANK_DEG + TIMBER_THRESHOLD_SLACK_DEG
+        })
 }
 
 /// How much of a piece is carried on timber instead of the ballast bed: 1 for a timbered
@@ -220,9 +248,10 @@ pub fn gap_pit_depth(seg: &Segment, s: f64) -> f64 {
 }
 
 /// How far past a segment's last sample its carve continues at full section before the rock
-/// closes it: a dead end's pocket holds its rubble pile or buffer stop (the hemisphere of the
-/// last pill then closes behind); a cut stub gets a short pocket (the §6.1 rock plug); an open
-/// leaf is continued by the next segment and gets none.
+/// closes it: a buffer stop's pocket holds the stop (the hemisphere of the last pill then
+/// closes behind); a Trap's other endings and a cut stub get a short pocket that a rock plug
+/// fills (a scree slope, the §6.1 plug); an open leaf is continued by the next segment and
+/// gets none.
 pub fn end_extension(seg: &Segment) -> f64 {
     if !seg.ends_dead() {
         return 0.0;
@@ -242,7 +271,27 @@ pub fn end_extension(seg: &Segment) -> f64 {
     if buffer {
         3.0
     } else {
-        PILE_OFFSET + PILE_DEPTH + 1.0
+        1.0
+    }
+}
+
+/// Where the rock slope that closes a Trap's dead end starts, as an arc length: a rockfall's
+/// face (the cart's front stops there, metres before the rails end; the rails beyond are
+/// buried), [`SCREE_GAP`] past the rails' end of a collapse. `None` for a buffer stop (its pocket closes behind it) and for every segment
+/// that is not a Trap's end.
+pub fn scree_start(seg: &Segment) -> Option<f64> {
+    if !seg.ends_dead() || !seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
+        return None;
+    }
+    match seg.hazards.iter().find_map(|h| match h.kind {
+        HazardKind::Block { kind } => Some((kind, h.s0)),
+        _ => None,
+    }) {
+        Some((BlockKind::BufferStop, _)) => None,
+        Some((BlockKind::Rockfall, at)) => {
+            Some((at + crate::track::CART_LENGTH * 0.5).clamp(seg.s_start(), seg.s_end()))
+        }
+        None => Some(seg.s_end() + SCREE_GAP),
     }
 }
 
@@ -406,13 +455,13 @@ impl DensityParams {
 
     /// How far from a carve sample's position rock can still be affected by it.
     /// How far from a pill's rail point its carve can reach: the top of the section (the axis
-    /// height plus the radius) or the bottom of the deepest pocket (the rubble pile's floor),
+    /// height plus the radius) or the bottom of the deepest pocket (a full gap's pit),
     /// whichever is farther, plus the wobble, the roughness and a margin. A point farther than
     /// this from every pill is solid without looking (so the figure must cover every carved
     /// point, else the surface snaps to the grid there).
     pub fn reach(&self) -> f64 {
         let top = self.axis_height + self.tunnel_radius;
-        let bottom = -(self.floor - PILE_DEPTH.max(GAP_PIT_DEPTH));
+        let bottom = -(self.floor - GAP_PIT_DEPTH);
         top.max(bottom) + self.radius_wobble + self.wall_noise + 0.6
     }
 }
@@ -521,6 +570,10 @@ pub struct Plug {
     /// Vertical extent relative to the centre (level frame).
     pub y_lo: f64,
     pub y_hi: f64,
+    /// A scree slope instead of a box: the floor's height (relative to the centre) and the
+    /// rock's surface over it, [`SCREE_STEP`] at the box's near end rising [`SCREE_RISE`] per
+    /// metre along the tangent.
+    pub scree: Option<f64>,
     pub seg: SegmentId,
 }
 
@@ -535,10 +588,14 @@ impl Plug {
         let z = rel.dot(self.tangent);
         let x = rel.dot(self.right);
         let y = rel.dot(self.up);
-        (self.half_len - z.abs())
+        let sd = (self.half_len - z.abs())
             .min(self.half_width - x.abs())
             .min(y - self.y_lo)
-            .min(self.y_hi - y)
+            .min(self.y_hi - y);
+        match self.scree {
+            Some(floor) => sd.min(floor + SCREE_STEP + SCREE_RISE * (z + self.half_len) - y),
+            None => sd,
+        }
     }
 
     pub fn bound_radius(&self) -> f64 {
@@ -871,6 +928,7 @@ impl TrackCarve {
         if !asks.is_empty() {
             self.asks.insert(seg.id, asks);
         }
+        self.add_scree(seg);
         let end = self.samples.len() as u32;
         let reach = self.reach;
         for i in first..end {
@@ -1019,10 +1077,46 @@ impl TrackCarve {
             half_width: section + 0.2,
             y_lo: pr.floor - 1.5,
             y_hi: pr.axis_height + section + 0.2,
+            scree: None,
             seg: seg.id,
         };
         self.plugs.push(plug);
         Some(plug)
+    }
+
+    /// Close a Trap's dead end with its rock slope ([`scree_start`]); nothing for any other
+    /// segment, or where the end lies in a hall's air.
+    fn add_scree(&mut self, seg: &Segment) {
+        let Some(start) = scree_start(seg) else {
+            return;
+        };
+        if self.plugs.iter().any(|p| p.seg == seg.id) {
+            return;
+        }
+        let mut f = seg.eval(start);
+        f.pos += f.tangent * (start - seg.s_end()).max(0.0);
+        if self.halls.place(seg.id, start, f.pos, 0.0).t() >= 0.5 {
+            return;
+        }
+        let (right, up) = level_basis(f.tangent);
+        let pr = &self.params;
+        let swell = (self.space.params.timber_radius - pr.tunnel_radius).max(0.0)
+            * self.space.timber_blend(start);
+        let section = pr.tunnel_radius + swell + pr.radius_wobble + pr.wall_noise;
+        // From the start to past where the last pill's round end closes.
+        let len = (seg.s_end() - start).max(0.0) + end_extension(seg) + section + 1.0;
+        self.plugs.push(Plug {
+            pos: f.pos + f.tangent * (len * 0.5),
+            tangent: f.tangent,
+            right,
+            up,
+            half_len: len * 0.5,
+            half_width: section + 0.2,
+            y_lo: pr.floor - 1.5,
+            y_hi: pr.axis_height + section + 0.2,
+            scree: Some(pr.floor),
+            seg: seg.id,
+        });
     }
 
     fn key(p: DVec3, cell: f64) -> (i32, i32, i32) {
@@ -1088,6 +1182,9 @@ pub struct Local {
     /// hall's pills are nearer than the rails' own and their frame is not the rails'). A
     /// stub's plug still wins.
     pub in_envelope: bool,
+    /// The nearest pill is live (track the cart can still reach). A cut stub's pills past its
+    /// last rail are not: its plug closes their envelope too.
+    pub live: bool,
 }
 
 /// The density field of one run: the carve list plus the seed and knobs. Cloned cheaply
@@ -1335,6 +1432,7 @@ impl DensityField {
                     bed_zone: false,
                     bed_near: f64::INFINITY,
                     in_envelope: false,
+                    live: n.live,
                 });
             }
         }
@@ -1364,7 +1462,16 @@ impl DensityField {
             .max((-ENVELOPE_BELOW - l.y).max(l.y - ENVELOPE_ABOVE))
             .max(l.z_pen);
         if env < 0.1 {
-            return sd.min(-0.05);
+            // A cut stub's carve runs on past its last rail (discarding never un-carves): its
+            // plug must close the envelope there as well, or the wall has a cart-sized hole.
+            if l.live {
+                return sd.min(-0.05);
+            }
+            return self
+                .carve
+                .plugs
+                .iter()
+                .fold(sd.min(-0.05), |out, plug| out.max(plug.sd(p)));
         }
         // Air too: the envelope of any other live pill (item 16), the ballast's clear zone (no
         // dirt beside or under the gravel, user 2026-12-17) and the hall's (no rock rising into
@@ -1634,6 +1741,13 @@ impl DensityField {
         out.into_iter().map(|(_, c)| c).collect()
     }
 
+    /// The world position of a chunk's centre.
+    pub fn chunk_centre(&self, coord: ChunkCoord) -> DVec3 {
+        let cell = self.params.cell_size;
+        let size = CHUNK_CELLS as f64 * cell;
+        self.to_world(coord.origin(cell) + DVec3::splat(size * 0.5))
+    }
+
     /// Could a continuation of an open leaf carve this chunk soon? Not when the chunk is farther
     /// than [`LEAF_EXCLUDE_RADIUS`] from the leaf end, or wholly at least `reach` behind the
     /// end's plane (the next piece starts forward of it).
@@ -1641,7 +1755,7 @@ impl DensityField {
         let cell = self.params.cell_size;
         let o = coord.origin(cell);
         let size = CHUNK_CELLS as f64 * cell;
-        let centre = self.to_world(o + DVec3::splat(size * 0.5));
+        let centre = self.chunk_centre(coord);
         let half_diag = size * 0.5 * 3f64.sqrt();
         leaf_ends.iter().all(|leaf| {
             if centre.distance(leaf.pos) > LEAF_EXCLUDE_RADIUS + half_diag {
@@ -1981,6 +2095,10 @@ mod tests {
             let mut checked = 0;
             for seg in track.segments() {
                 for smp in seg.samples.iter().step_by(3) {
+                    // The rails past a rockfall's face are buried (the cart stops at it).
+                    if scree_start(seg).is_some_and(|s0| smp.s > s0 - 1e-6) {
+                        continue;
+                    }
                     let f = &smp.frame;
                     let (right, up) = level_basis(f.tangent);
                     for (x, y) in [

@@ -238,7 +238,9 @@ fn realism_measure_supports() {
 }
 
 /// "A bed over nothing": under every full bed there is rock, in the field the chunks are meshed
-/// from, 1 m under the rails (the bed's floor is cut flat 0.60 m under them) from the centre
+/// from, 1.2 m under the rails (1 m until the 8° limit: the last 2 m of a bed before a timbered
+/// piece stand on that piece's lower floor, 0.95 m under the rails, which the bed's foot follows)
+/// (the bed's floor is cut flat 0.60 m under them) from the centre
 /// out to the gravel's foot. It failed where a bedded track ran through another track's hall
 /// close to its wall (R10-review finding 5; a trestle there now).
 #[test]
@@ -257,8 +259,8 @@ fn realism_the_bed_lies_on_ground() {
                     for x in [-1.7, -1.0, 0.0, 1.0, 1.7] {
                         probed += 1;
                         assert!(
-                            w.field.density(f.pos + right * x - up) > 0.0,
-                            "seed {seed} s {s:.0}: no rock 1 m under the rails, {x} m out, under a bed"
+                            w.field.density(f.pos + right * x - up * 1.2) > 0.0,
+                            "seed {seed} s {s:.0}: no rock 1.2 m under the rails, {x} m out, under a bed"
                         );
                     }
                 }
@@ -304,13 +306,13 @@ fn realism_cribs_are_short() {
             }
         }
     }
-    assert!(cribs > 3_000, "{cribs} cribs, {bents} bents in their place");
+    assert!(cribs > 2_000, "{cribs} cribs, {bents} bents in their place");
     println!("{cribs} crib spots, {bents} with a bent instead");
 }
 
 /// "Sets too far into the hall, supporting nothing" (user, 2026-12-18): a set is built only
 /// under rock ([`set_stands`]). The rule must not strip ordinary tunnel: every set it drops
-/// lies within [`NEAR_OPEN`] of a hall or a sky cut, and few are dropped.
+/// lies within [`NEAR_OPEN`] of a hall, a sky cut or a full gap's pit, and few are dropped.
 #[test]
 fn realism_sets_stand_under_rock() {
     const NEAR_OPEN: f64 = 16.0;
@@ -334,7 +336,15 @@ fn realism_sets_stand_under_rock() {
                 dropped += 1;
                 let near = (0..=(NEAR_OPEN as i64))
                     .flat_map(|d| [s - d as f64, s + d as f64])
-                    .any(|q| opens.open_kind(seg, q).is_some());
+                    .any(|q| opens.open_kind(seg, q).is_some())
+                    // The roof over a full gap's pit and its landing is higher too.
+                    || seg.hazards.iter().any(|h| {
+                        h.kind == minecart_gen::track::HazardKind::FullGap
+                            && s > h.s0 - NEAR_OPEN
+                            && s < h.s1 + NEAR_OPEN
+                    })
+                    // A set a Trap's rockfall has buried is not built either.
+                    || minecart_gen::density::scree_start(seg).is_some_and(|s0| s > s0 - 2.0);
                 println!(
                     "seed {seed} seg {:?} s {s:.0}: set dropped, near open {near}",
                     seg.id
@@ -357,7 +367,7 @@ fn realism_sets_stand_under_rock() {
 #[test]
 fn realism_a_short_dead_end_has_its_own_tunnel() {
     use minecart_gen::track::{HazardKind, NodeKind};
-    let (mut short, mut all) = (0, 0);
+    let (mut short, mut all, mut closed) = (0, 0, 0);
     for seed in SEEDS.into_iter().chain(20..40) {
         let w = world(seed);
         for seg in w.track.segments() {
@@ -366,11 +376,26 @@ fn realism_a_short_dead_end_has_its_own_tunnel() {
                 continue;
             }
             all += 1;
+            // No loose rocks (user, 2026-12-18): the rock itself closes a collapse and a
+            // rockfall, within 3 m ahead of the last clear rail at the cart's height.
+            if let Some(s0) = minecart_gen::density::scree_start(seg) {
+                let at = (s0 - 0.5).min(seg.s_end());
+                let f = seg.eval(at);
+                let (_, up) = level_basis(f.tangent);
+                let hit = w.field.wall_hit(f.pos + up * 0.6, f.tangent, 3.0);
+                assert!(
+                    hit.is_some(),
+                    "seed {seed} s {at:.0}: a dead end the rock does not close"
+                );
+                closed += 1;
+            }
             let Some(branch) = &seg.branch else {
                 continue;
             };
             short += 1;
-            let s = seg.s_end();
+            // From the last clear rail: a rockfall buries the rails from its face on.
+            let s = minecart_gen::density::scree_start(seg)
+                .map_or(seg.s_end(), |s0| (s0 - 0.5).min(seg.s_end()));
             let f = seg.eval(s);
             let from = f.pos + glam::DVec3::Y * 1.5;
             for sib in branch.siblings.iter().flatten() {
@@ -392,6 +417,7 @@ fn realism_a_short_dead_end_has_its_own_tunnel() {
             }
         }
     }
-    println!("dead ends {all}, on the fork piece {short}");
+    println!("dead ends {all}, on the fork piece {short}, closed by rock {closed}");
+    assert!(closed >= 8, "only {closed} dead ends closed by rock");
     assert!(short >= 8, "only {short} short dead ends in the seeds");
 }

@@ -125,6 +125,14 @@ fn mouths(h: &Hall) -> Option<[Target; 2]> {
 /// Within this distance of a mouth (seen from above) the planner tries to lay the exact
 /// approach ([`approach`]) instead of drawn pieces.
 pub const FINAL: f64 = 480.0;
+/// A switch keeps this far from every hall, and this far (seen from above) before the mouth
+/// its open end is heading for.
+/// A run's first hall begins no sooner than this much track from the start (the rule is
+/// 600 m; the mouth is reached 12 m before the hall's wall, and the estimate is the shortest
+/// way there).
+pub const FIRST_HALL: f64 = 640.0;
+pub const SWITCH_KEEP: f64 = 45.0;
+pub const SWITCH_BEFORE_MOUTH: f64 = 200.0;
 /// The straight between the two turns of an exact approach is at most this long (a longer
 /// one reads as a ruler line on the map and in the ride): further out the pieces are drawn.
 const APPROACH_STRAIGHT: f64 = 420.0;
@@ -429,6 +437,7 @@ pub fn pick_target(
     yaw: f64,
     since: f64,
     not: [Option<[i64; 3]>; 2],
+    earliest: f64,
 ) -> Option<Target> {
     let mut best: Option<(f64, u64, Target)> = None;
     for h in halls {
@@ -447,7 +456,8 @@ pub fn pick_target(
             // The track falls at about the glide whatever it does, so the height sets the
             // path: too little of it and the hall is out of reach, more and the track winds.
             let glide = (fall - 10.0) / GLIDE.tan();
-            if glide < rem || glide > 2.2 * rem + 150.0 {
+            // (`earliest`: no hall before this much track since the last, by the shortest way.)
+            if glide < rem || glide > 2.2 * rem + 150.0 || since + rem < earliest {
                 continue;
             }
             let arrive = since + glide;
@@ -557,6 +567,30 @@ pub fn check_halls(
         }
     }
     Ok(pass)
+}
+
+/// Do these samples stay out of every hall's way: [`KEEP`] or more from each, and out of the
+/// sky over the open ones? The rule for a drawn piece: only an exact approach, checked whole
+/// before it is laid, may go through a hall. (A drawn piece that wandered into a hall's band
+/// had to finish a pass from wherever it was, and could end where no piece was allowed.)
+pub fn clear_of_halls(world: &World, halls: &[Hall], samples: &[Sample]) -> Result<(), HallFault> {
+    match check_halls(world, halls, None, samples, false) {
+        Err(e) => Err(e),
+        Ok(Some(_)) => Err(HallFault::Clip),
+        Ok(None) => {
+            let sky = world.params.sky_column;
+            let step = (1.0 / crate::SAMPLE_SPACING).round().max(1.0) as usize;
+            if samples
+                .iter()
+                .step_by(step)
+                .any(|smp| halls.iter().any(|h| h.sd_box(smp.frame.pos, sky) < KEEP))
+            {
+                Err(HallFault::Clip)
+            } else {
+                Ok(())
+            }
+        }
+    }
 }
 
 /// With a pass under way at a piece's end: would the track, held straight and level-headed

@@ -534,6 +534,10 @@ fn main() {
     if a.seeds > 0 {
         let mut all = Meet::default();
         let mut longest = 0.0f64;
+        // Track between one hall and the next (not the run-in before a seed's first hall,
+        // nor what is left after its last), and where each seed's first hall begins.
+        let mut gaps: Vec<f64> = Vec::new();
+        let mut firsts: Vec<f64> = Vec::new();
         let mut count = 0usize;
         for seed in 1..=a.seeds {
             let (_, pts, st) = plan(seed, a.dist, &a);
@@ -545,9 +549,14 @@ fn main() {
             let m = meet(&pts, &halls, &world, a.dist);
             println!("{}", report(seed, &m));
             let mut last = 0.0;
-            for (s0, s1, _) in &m.passes {
+            for (k, (s0, s1, _)) in m.passes.iter().enumerate() {
                 longest = longest.max(s0 - last);
-                last = *s1;
+                if k == 0 {
+                    firsts.push(*s0);
+                } else if *s0 > last {
+                    gaps.push(s0 - last);
+                }
+                last = last.max(*s1);
             }
             longest = longest.max(a.dist - last);
             all.km += m.km;
@@ -569,6 +578,25 @@ fn main() {
             all.choices.iter().sum::<usize>() as f64 / all.choices.len().max(1) as f64,
             100.0 * none as f64 / all.choices.len().max(1) as f64,
             count
+        );
+        gaps.sort_by(f64::total_cmp);
+        firsts.sort_by(f64::total_cmp);
+        let share = |lo: f64, hi: f64| {
+            100.0 * gaps.iter().filter(|g| **g >= lo && **g < hi).count() as f64
+                / gaps.len().max(1) as f64
+        };
+        let at = |v: &[f64], q: f64| v.get(((v.len() as f64 - 1.0) * q) as usize).copied();
+        println!(
+            "track between halls: {} gaps, median {:.0} m, 1 in 10 over {:.0} m; under 500 m {:.0} %, 500 to 900 m {:.0} %, 900 to 1500 m {:.0} %, over 1500 m {:.0} %; a seed's first hall begins at {:.0} m at the earliest (median {:.0} m)",
+            gaps.len(),
+            at(&gaps, 0.5).unwrap_or(0.0),
+            at(&gaps, 0.9).unwrap_or(0.0),
+            share(0.0, 500.0),
+            share(500.0, 900.0),
+            share(900.0, 1500.0),
+            share(1500.0, f64::INFINITY),
+            firsts.first().copied().unwrap_or(0.0),
+            at(&firsts, 0.5).unwrap_or(0.0)
         );
         return;
     }

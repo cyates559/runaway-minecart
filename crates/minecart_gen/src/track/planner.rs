@@ -1012,7 +1012,19 @@ impl Planner {
             let (lo, hi) = aim::target_box(pos);
             let halls = self.world.halls_in(lo, hi);
             let since = leaf.cursor.s - leaf.last_hall_s;
-            target = aim::pick_target(&halls, pos, yaw, since, [leaf.last_hall, leaf.shun]);
+            target = aim::pick_target(
+                &halls,
+                pos,
+                yaw,
+                since,
+                [leaf.last_hall, leaf.shun],
+                // The run starts as plain tunnel: no hall in its first 600 m (DECISIONS).
+                if leaf.last_hall.is_none() {
+                    aim::FIRST_HALL
+                } else {
+                    0.0
+                },
+            );
             if let Some(t) = target {
                 self.stats.targets += 1;
                 if std::env::var("MINECART_DEBUG_AIM").is_ok() {
@@ -1036,20 +1048,6 @@ impl Planner {
             .iter()
             .filter(|h| !open_only || h.kind == HallKind::Open)
             .all(|h| h.sd_box(pos, sky) > dist)
-    }
-
-    /// R10.5: do the halls allow these samples (a probe past a piece's end)? Clear of every
-    /// hall, or a pass that can still be finished from where they end.
-    fn halls_allow(&self, pass: Option<Pass>, samples: &[Sample], end: &TurtleState) -> bool {
-        match aim::check_halls(&self.world, &self.near_halls, pass, samples, false) {
-            Ok(None) => true,
-            Ok(Some(ps)) => self
-                .near_halls
-                .iter()
-                .find(|h| h.cell == ps.cell)
-                .is_some_and(|h| aim::pass_can_finish(h, &ps, end)),
-            Err(_) => false,
-        }
     }
 
     /// R10.5: does an exact approach keep the hall rules over its whole length? It passes its
@@ -1136,7 +1134,21 @@ impl Planner {
             && leaf.cursor.s - leaf.last_hazard_end >= p.hazard_switch_gap
             && leaf.cursor.bank.abs() < 1e-9
             && self.space.allows_switch(leaf.cursor.s)
-            && (!p.aim || self.halls_beyond(leaf.cursor.pos, p.stub_len + 30.0, true))
+            && (!p.aim || self.switch_room(leaf))
+    }
+
+    /// R10.5: is there room for a switch at this open end? Its branches need rock to part in:
+    /// no open hall over the stubs, no hall of any kind within [`aim::SWITCH_KEEP`], and the
+    /// target's mouth still [`aim::SWITCH_BEFORE_MOUTH`] off (a side branch squeezed between
+    /// its sibling and a hall has no legal piece).
+    fn switch_room(&self, leaf: &Leaf) -> bool {
+        let pos = leaf.cursor.pos;
+        self.halls_beyond(pos, self.params.stub_len + 30.0, true)
+            && self.halls_beyond(pos, aim::SWITCH_KEEP, false)
+            && leaf.target.is_none_or(|t| {
+                let to = t.mouth - pos;
+                to.x.hypot(to.z) > aim::SWITCH_BEFORE_MOUTH
+            })
     }
 
     /// The dead-end tail of a Trap branch (R6): the leaf's clear escape probe, shortened to
@@ -1682,7 +1694,27 @@ impl Planner {
             },
             Piece::Straight { len: 15.0 },
         ];
-        for piece in fallbacks {
+        // R10.5: beside a hall the fixed fallbacks may all clip it. The leaf's own escape
+        // probe was found clear of the track and of the halls when its last piece was laid;
+        // it and gentler turns come last.
+        let beside_hall: Vec<Piece> = if self.params.aim {
+            let arc = |radius: f64, angle: f64| Piece::Arc {
+                radius,
+                angle: deg(angle),
+                bank_in: 0.0,
+            };
+            vec![
+                self.leaves[idx].escape,
+                arc(60.0, 30.0),
+                arc(60.0, -30.0),
+                arc(45.0, 45.0),
+                arc(45.0, -45.0),
+                Piece::Straight { len: 25.0 },
+            ]
+        } else {
+            Vec::new()
+        };
+        for piece in fallbacks.into_iter().chain(beside_hall) {
             match self.evaluate(&self.leaves[idx], &piece, &ctx) {
                 Ok(ev) => {
                     self.stats.fallbacks += 1;
@@ -1711,6 +1743,31 @@ impl Planner {
         let ev = self.evaluate_unchecked(&self.leaves[idx], &piece, &ctx);
         if std::env::var("MINECART_DEBUG_FORCED").is_ok() {
             let leaf = &self.leaves[idx];
+            if self.params.aim {
+                let c = self.leaves[idx].cursor;
+                eprintln!(
+                    "  at {:.0?} yaw {:.0} pitch {:.1} pass {:?}",
+                    c.pos,
+                    c.yaw.to_degrees(),
+                    c.pitch.to_degrees(),
+                    self.leaves[idx].pass.map(|p| (p.cell, p.inside, p.band))
+                );
+                for h in &self.near_halls {
+                    let q = h.local(c.pos);
+                    if h.sd_box(c.pos, self.world.params.sky_column) < 120.0 {
+                        eprintln!(
+                            "  hall {:?} {:?} half {:.0}x{:.0} height {:.0}: local {:.0?}, sd {:.0}",
+                            h.cell,
+                            h.kind,
+                            h.half_len,
+                            h.half_width,
+                            h.height,
+                            q,
+                            h.sd_box(c.pos, self.world.params.sky_column)
+                        );
+                    }
+                }
+            }
             eprintln!(
                 "forced at s = {:.0} (kind {:?}, open {}, lineage depth {}): every candidate failed",
                 leaf.cursor.s,
@@ -2334,6 +2391,15 @@ impl Planner {
         // one; nothing in the sky over an open hall; a pass under way must still be finishable.
         let mut pass = leaf.pass;
         if p.aim {
+            // Only an exact approach (or the rest of a pass it began) goes through a hall; a
+            // drawn piece keeps clear of them all.
+            if leaf.pass.is_none() && leaf.route.is_empty() {
+                match aim::clear_of_halls(&self.world, &self.near_halls, &samples) {
+                    Ok(()) => {}
+                    Err(aim::HallFault::Clip) => return Err(Reject::HallClip),
+                    Err(aim::HallFault::Sky) => return Err(Reject::Sky),
+                }
+            }
             pass = match aim::check_halls(
                 &self.world,
                 &self.near_halls,
@@ -2919,11 +2985,37 @@ impl Planner {
         let start = TurtleState { bank: 0.0, ..*end };
         probes.into_iter().find(|probe| {
             let (samples, probe_end) = Turtle::integrate(start, probe);
-            !samples
+            if samples
                 .iter()
                 .step_by(4)
                 .any(|smp| self.blocked(leaf, smp.frame.pos, smp.s))
-                && (!self.params.aim || self.halls_allow(pass, &samples, &probe_end))
+            {
+                return false;
+            }
+            if !self.params.aim {
+                return true;
+            }
+            // R10.5: the halls must allow the probe, and a second probe past it: between two
+            // halls, or heading at a wall, one clear probe can end where no piece is allowed.
+            if let Some(ps) = pass {
+                // (In a pass: the probe must leave it finishable.)
+                let Ok(after) =
+                    aim::check_halls(&self.world, &self.near_halls, Some(ps), &samples, false)
+                else {
+                    return false;
+                };
+                return after.is_none_or(|ps| {
+                    self.near_halls
+                        .iter()
+                        .find(|h| h.cell == ps.cell)
+                        .is_some_and(|h| aim::pass_can_finish(h, &ps, &probe_end))
+                });
+            }
+            aim::clear_of_halls(&self.world, &self.near_halls, &samples).is_ok()
+                && probes.into_iter().any(|second| {
+                    let (more, _) = Turtle::integrate(probe_end, &second);
+                    aim::clear_of_halls(&self.world, &self.near_halls, &more).is_ok()
+                })
         })
     }
 

@@ -58,6 +58,30 @@ impl CartLights {
             ));
         }
     }
+
+    /// Spawn a track chunk's set lights (`set_lights.rs`) as children, with the cart string's
+    /// shared materials: the wire and one entity per bulb colour, casting no shadows.
+    pub fn spawn_set_lights(
+        &self,
+        parent: &mut ChildSpawnerCommands,
+        wire: Handle<Mesh>,
+        bulbs: [Handle<Mesh>; 5],
+    ) {
+        parent.spawn((
+            Name::new("Set lights wire"),
+            Mesh3d(wire),
+            MeshMaterial3d(self.wire_mat.clone()),
+            bevy::light::NotShadowCaster,
+        ));
+        for (mesh, mat) in bulbs.into_iter().zip(&self.bulb_mats) {
+            parent.spawn((
+                Name::new("Set lights bulbs"),
+                Mesh3d(mesh),
+                MeshMaterial3d(mat.clone()),
+                bevy::light::NotShadowCaster,
+            ));
+        }
+    }
 }
 
 fn setup_lights(

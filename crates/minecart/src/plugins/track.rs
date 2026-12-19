@@ -530,6 +530,7 @@ fn build_pending_chunks(
     mut meshes: ResMut<Assets<Mesh>>,
     mut build_stats: ResMut<BuildStats>,
     mut costs: ResMut<super::devtools::FrameCosts>,
+    christmas: Option<Res<super::christmas::CartLights>>,
     mut commands: Commands,
 ) {
     let costs = &mut *costs;
@@ -644,6 +645,7 @@ fn build_pending_chunks(
             &terrain_settings,
             &space,
             joints,
+            christmas.as_deref(),
             &mut meshes,
             &mut commands,
         );
@@ -828,6 +830,7 @@ fn spawn_chunk(
     terrain_settings: &super::terrain::TerrainSettings,
     space: &Opens,
     joints: BedJoints,
+    christmas: Option<&super::christmas::CartLights>,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
@@ -882,6 +885,10 @@ fn spawn_chunk(
     );
     let frames_mesh =
         super::frames::build_frames(seg, s_lo, s_hi, sibling, field, space, floor, offset);
+    // December: the Christmas lights wrapped round the sets (contrib `christmas-set-lights`).
+    let set_lights = christmas.and_then(|_| {
+        super::set_lights::build_set_lights(seg, s_lo, s_hi, sibling, field, space, floor, offset)
+    });
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);
@@ -892,6 +899,13 @@ fn spawn_chunk(
     let bed_timber = meshes.add(bed_timber_mesh);
     let frames = meshes.add(frames_mesh);
     let lamp_posts = meshes.add(lamp_post_mesh);
+    let set_lights = set_lights.map(|l| {
+        debug!(
+            "set lights: {} bulbs in chunk {}",
+            l.bulb_count, chunk.index
+        );
+        (meshes.add(l.wire), l.bulbs.map(|b| meshes.add(b)))
+    });
     if t.elapsed().as_secs_f64() > 0.010 {
         warn!(
             "chunk timing: tube {:.1} rails {:.1} ties {:.1} total {:.1} ms ({} samples)",
@@ -966,6 +980,9 @@ fn spawn_chunk(
             Mesh3d(lamp_posts),
             MeshMaterial3d(mats.tie.clone()),
         ));
+        if let (Some(lights), Some((wire, bulbs))) = (christmas, set_lights) {
+            lights.spawn_set_lights(p, wire, bulbs);
+        }
         for pos in lamp_lights.into_iter().filter(|_| lamp_lights_on) {
             p.spawn((
                 Name::new("Wall lamp"),
@@ -991,7 +1008,7 @@ fn spawn_chunk(
 /// notes 4, 6, 7 and 11 of 2026-12-17: "lots of lanterns aren't connected to any other
 /// timber"; no post stands between bents). Returns the housings, the lamp posts and the light
 /// positions (render space).
-fn build_lamps(
+pub(super) fn build_lamps(
     seg: &Segment,
     s0: f64,
     s1: f64,

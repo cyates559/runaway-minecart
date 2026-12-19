@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use minecart_sim::{RunawayEvent, RunawayPhase};
 
 use super::cart::{BodyPose, CartSim, CartVisualSet, Wheel};
-use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
+use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle, RUNAWAY_BEAM};
 use super::derail::{spawn_bodies, DerailSet, RagdollAssets};
 use super::meshes::flat_material;
 use super::track::TrackState;
@@ -132,7 +132,7 @@ fn place_runaway(
                         ));
                     }
                     p.spawn((
-                        Name::new("Runaway lamp housing"),
+                        Name::new("Runaway headlight lens"),
                         Mesh3d(lantern),
                         MeshMaterial3d(lantern_mat),
                         Transform::from_translation(st.headlight_pos()),
@@ -146,12 +146,12 @@ fn place_runaway(
                             range: 70.0,
                             radius: 0.05,
                             shadow_maps_enabled: false,
-                            inner_angle: 0.3,
-                            outer_angle: 0.55,
+                            inner_angle: RUNAWAY_BEAM.inner,
+                            outer_angle: RUNAWAY_BEAM.outer,
                             ..default()
                         },
-                        Transform::from_translation(st.headlight_pos() - Vec3::Z * 0.08)
-                            .looking_to(Vec3::new(0.0, -0.06, -1.0), Vec3::Y),
+                        Transform::from_translation(st.beam_pos())
+                            .looking_to(RUNAWAY_BEAM.aim, Vec3::Y),
                     ));
                 })
                 .id();

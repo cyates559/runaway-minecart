@@ -2,8 +2,13 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", ".github/workflows/pages.yml", "scripts/site-release-check.sh"]
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Deploy even if the release this commit lists has no downloads yet"
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -12,7 +17,31 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  # The site never runs ahead of the download (RETRO "review-r10" item 7): a release commit moves
+  # the Notepad's lines to WORKING NOW and bumps the version in Cargo.toml in one push, and the
+  # packages then build for 40 minutes or more. The site is held until both downloads of that
+  # version exist; the Release workflow starts this workflow again once they are up
+  # (release.yml, job "site"). Any other push finds its release already there and deploys.
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploying without the release check (force)."
+          elif sh scripts/site-release-check.sh "${{ github.repository }}"; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Site held: the release this commit lists has no downloads yet. The Release workflow deploys the site when they are up (or run this workflow by hand with force)."
+          fi
   deploy:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

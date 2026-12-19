@@ -1683,6 +1683,33 @@ impl DensityField {
         best.map(|(_, t)| t)
     }
 
+    /// The segments whose carve holds `p` (air there before any roughness), deepest first:
+    /// the segment, how deep `p` lies in its carve (negative, metres) and whether that carve
+    /// is a hall's. For the replay probe ("which track's carve opened the air here?").
+    pub fn carvers_at(&self, p: DVec3) -> Vec<(SegmentId, f64, bool)> {
+        let reach = self.carve.reach;
+        let mut out: Vec<(SegmentId, f64, bool)> = Vec::new();
+        for i in self.carve.candidates(p, p) {
+            let n = &self.carve.samples[i as usize];
+            let rel = p - n.pos;
+            let r = reach + n.ext_r;
+            if rel.length_squared() > r * r {
+                continue;
+            }
+            let sd = self.pill_sd(n, rel).0;
+            if sd >= 0.0 {
+                continue;
+            }
+            match out.iter_mut().find(|c| c.0 == n.seg) {
+                Some(c) if sd < c.1 => *c = (n.seg, sd, n.big > 0.0),
+                Some(_) => {}
+                None => out.push((n.seg, sd, n.big > 0.0)),
+            }
+        }
+        out.sort_by(|a, b| a.1.total_cmp(&b.1));
+        out
+    }
+
     /// The nearest pill's local coordinates at `p`, if within reach.
     pub fn local_at(&self, p: DVec3) -> Option<Local> {
         let idx = self.carve.candidates(p, p);

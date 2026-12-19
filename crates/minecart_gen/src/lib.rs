@@ -8,6 +8,7 @@ pub mod density;
 pub mod halls;
 pub mod mesh;
 pub mod noise;
+pub mod replay;
 pub mod rng;
 pub mod space;
 pub mod track;

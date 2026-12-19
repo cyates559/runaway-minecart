@@ -1,6 +1,7 @@
 //! Minecart: the Bevy app. Generation and simulation live in the Bevy-free crates
 //! `minecart_gen` and `minecart_sim`; this crate renders them and reads input.
 
+mod build_info;
 mod paths;
 mod plugins;
 mod settings;

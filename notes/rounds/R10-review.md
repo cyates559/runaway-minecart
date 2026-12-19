@@ -333,3 +333,25 @@ Test next:
 35. The rock never changing around you. If it does again, a note there helps: 3 halls in 24 test seeds can still do it.
 36. Hall mouths and tunnels near halls after the melt: no new thin floors or see-through spots.
 37. Canyon floors still have rock teeth beside the track (not changed, see the open canyon question).
+
+## Built from the play-test notes (2026-12-18 night, the 19:18 session; DECISIONS "night")
+
+Traced on a replay of seed 2770036832998779474 (route `LSSSSR`). The session ran the current build (exe built 19:08, game started 19:16).
+
+| Note | Cause found | Fixed? |
+|---|---|---|
+| 1, 1,325 m, "some kind of overlap" | The helix's own hall (span 1,588 to 1,678 m, hall pills of 14 to 16 m radius 29 m from the piece leading in) had carved the rock around a gravel tunnel piece; the bed's protected plane stood as a causeway | Yes, `683e0c8`: a helix places no hall |
+| 2, 1,463 m, "do helixes inherently cause these problems?" | Yes: turns as little as 8 m apart, a hall 20 to 40 m wide, 13 to 33 m tall, tipped by a bank of up to 25 degrees. 71 % of helixes met a hall or sky cut | Same |
+| 3, 2,572 m, the floating switch stand | The floor is 0.9 m under the rails 3 m left and 9.3 m under the centre at the frog (a hall's mouth); the stand was placed at floor height with nothing under it | Yes, `2a304e7`: two long ties |
+| 3, "the missing part of the post" | Not identified | No |
+| 4, 20,399 m, "messed up behind me" | Not traced | No |
+
+F12 during a note works: `screenshots/shot-004.png` (full size) is the user's website shot.
+
+Numbers: helixes in 24 seeds to 6 km: 113 before; 12 with "no helix within 100 m of an open span" (the first attempt, dropped); 84 with the hall skipped instead, 58 of them across a cavern span. Forced pieces zero; reference layouts unchanged. Check added: `no_helix_owns_a_hall`.
+
+Test next:
+
+38. Switch stands: on two long ties at every switch, none floating, also in a hall's mouth.
+39. Helixes: a spiral tunnel all the way, no hall or void around the turns or the piece leading in.
+40. Are halls now too rare? (A hall that would have fallen on a helix is skipped.)

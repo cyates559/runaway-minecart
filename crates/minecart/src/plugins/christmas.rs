@@ -121,4 +121,32 @@ mod tests {
             assert!(!christmas_lights_on(m), "month {m}");
         }
     }
+
+    /// The December-only path (`setup_lights`, `spawn_on`) runs here in every month, so a change
+    /// to the carts made in the other eleven cannot break the lights unseen (review of PR #1).
+    #[test]
+    fn the_string_spawns_as_six_children_of_a_tub() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_resource::<CartStyle>()
+            .add_systems(PreStartup, setup_lights)
+            .add_systems(Update, rebuild_lights);
+        app.update();
+        let lights = app.world().resource::<CartLights>().clone();
+        let tub = app
+            .world_mut()
+            .commands()
+            .spawn(Transform::default())
+            .with_children(|t| lights.spawn_on(t, Vec3::ZERO))
+            .id();
+        app.world_mut().flush();
+        app.update();
+        let children = app.world().get::<Children>(tub).expect("the string");
+        assert_eq!(children.len(), 1 + LIGHT_COLOURS.len());
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        assert!(meshes.get(&lights.wire).is_some());
+        assert!(lights.bulbs.iter().all(|h| meshes.get(h).is_some()));
+    }
 }

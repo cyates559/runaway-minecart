@@ -114,6 +114,15 @@ The user may ask for the next pane to run **on Gaia** itself (herdr machine `Gai
 - **A side pane on Cronus from Gaia** (impl-r9, 2026-12-15, `mac-build`): the ps1 script with `-Machine Cronus -FromPane w6:p<J> -Cwd /Users/carsen/Documents/minecart` (the minecart workspace there is `w6`); it re-`cd`s the shell when a split ignores `--cwd`, which that one did. `send-keys` takes key names only; `pane run` / `send-text` take text.
 - **Cronus stays the fallback:** if anything about Gaia blocks a pane (SMB push, toolchain), spawn the next pane on Cronus with `notes/spawn-next.sh` from there, or ask the user.
 
+## Contributions from other people (user, 2026-12-18)
+
+People other than the user can add side features and suggestions (the user's partner: Christmas lights). `CONTRIBUTING.md` is the guide **their** Claude follows; the website's **Contribute** wizard sends them there with one line to type. Two paths:
+
+- **A pull request**, from Claude Code (the Code tab of the Claude app): the contributor is grilled and decides, exactly as the user is here; their decisions go in `notes/contrib/<branch>.md` (never in DECISIONS, STATUS or the rounds, so pull requests never collide with the relay), with their play-test notes and a few shrunk screenshots in `notes/contrib/<branch>/`.
+- **An idea**, from a Claude chat (no file access): the same grilling, ending in a GitHub issue they post.
+
+**Reviewing one (the user's way):** the user reads it, has a pane review it, plays it, and decides. A pane asked to review fetches it into its own worktree (`git fetch github pull/<n>/head:pr-<n>`, `git worktree add ..\minecart-pr-<n> pr-<n>`), reads `notes/contrib/<branch>.md`, reviews the diff against CLAUDE.md, SPEC and DECISIONS (Bevy-free gen and sim, tests, the gate, the look), builds it and tells the user how to play it (a copy of that worktree's exe, as `play.ps1` does). Never merge without the user's word. On merge, the pane copies the contributor's decisions into DECISIONS as one dated entry (*"from PR #n by <name>"*) and, if the change finished a features-list item, updates the Notepad as CLAUDE.md says. An idea from an issue the user takes on is grilled with the user like any change, quoting the issue.
+
 ## Git
 
 - Remotes: `origin` is the zeus share (`\\10.0.0.1\carsen\Documents\minecart`, bare repo, the private working remote; from macOS panes it is `zeus` → `10.0.0.1:Documents/minecart`); **`github` is the public repo `git@github.com:cyates559/runaway-minecart.git`** (SSH; Gaia's `~/.ssh/id_ed25519` and, since 2026-12-15, Cronus's `~/.ssh/id_rsa` are registered with the user's account; Cronus's remote is named `github` too). Branch: `main`.

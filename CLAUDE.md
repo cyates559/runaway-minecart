@@ -2,6 +2,8 @@
 
 Endless procedural minecart game. Rust + Bevy, Avian 3D for ragdoll physics. Flat-shaded low-poly look, no textures. The design lives in `SPEC.md`.
 
+**Working for someone other than Carsen** (a contributor who came from the website, or anyone in a fork): follow `CONTRIBUTING.md`; the relay, the machines and pushing to `main` below are not yours.
+
 **This repo is built by a relay of herdr panes. Before doing anything, read `notes/PROCESS.md` and `notes/STATUS.md`.** Every pane gets closed, so anything that should outlive yours (decisions, answers, handoff state) must be written to `notes/` and committed.
 
 - Every change the user asks for is grilled first (`.claude/skills/grill/SKILL.md`; PROCESS → "Grilling before a change"): questions with recommended answers, decisions written down, then code.

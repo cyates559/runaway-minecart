@@ -33,7 +33,7 @@
   .desktop {
     display: grid;
     grid-template-columns: 84px minmax(0, 600px) minmax(0, 540px);
-    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons wizard wizard" "icons notes notes";
+    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes" "icons wizard wizard";
     gap: 18px 26px;
     justify-content: center;
     align-items: start;
@@ -148,7 +148,7 @@
   .notes { grid-area: notes; }
   /* the Contribute wizard: an XP setup wizard, a picture strip on the first and last pages,
      a white header on the inner ones, Back / Next / Cancel along the bottom */
-  .wizard { grid-area: wizard; justify-self: start; width: min(100%, 640px); }
+  .wizard { grid-area: wizard; justify-self: center; width: min(100%, 640px); }
   .wizard .window-body { padding: 0; margin: 0 3px; background: #fff; }
   .wz-page { display: none; min-height: 330px; }
   .wz-page.on { display: flex; }
@@ -251,7 +251,7 @@
 
   /* ---------- narrower screens: one column, icons in a row */
   @media (max-width: 1240px) {
-    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "wizard" "notes"; }
+    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes" "wizard"; }
     .guide .window-body { grid-template-columns: minmax(0, 1fr); }
     .pane { flex-direction: row; flex-wrap: wrap; }
     .pane-box { flex: 1 1 160px; }
@@ -534,6 +534,63 @@
       </div>
     </div>
   </section>
+  <section class="window notes" id="notes" aria-labelledby="t-notes">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-note"/></svg>
+      <span class="title" id="t-notes">features.txt - Notepad</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
+    <div class="window-body">
+<pre>RUNAWAY MINECART - what works, what's being built, what's planned
+Plans change. Nothing below has a date.
+WORKING NOW is what the download has; the rest is on its way.
+
+WORKING NOW
+- An endless ride, the mine built as you go from a seed: a new seed each run,
+  or the same seed for the same mine (minecart.exe --seed 18)
+- Lean into curves, two-wheel, tip over if you get it wrong; a brake
+- Crests that throw you in the air, and landings that hurt
+- Derailing: the cart tumbles off the rails in slow motion, then a score card
+- Switches: forks in the track where you pick a branch, and some branches end
+- Gaps in the rails to clear, dead ends, beams and rock spurs to lean away from,
+  falling rocks, buffer stops, rolling backward on steep grades
+- Faceted rock tunnels carved around the track, streamed in endlessly
+- Sparks off the wheels
+- Gamepad and keyboard; pause menu; windowed, borderless or fullscreen
+- Windows and macOS builds
+
+IN DEVELOPMENT
+- Built, coming in the next release:
+  - Great halls the track crosses on timber trestles, lamps on the bents
+  - Sky cuts open to daylight
+  - Timbered stretches: sets of posts and caps, girts and knee braces, wall lamps
+  - Gravel ballast under the ties, timber where the track is too steep for it
+  - A cart icon for the game window and the app
+- Polish on the tunnels, halls and track bed from the latest play-tests
+- Track variety: three-way switches, switches inside curves, crossovers onto
+  a second line, tighter curves deeper in, stretches with their own character
+  (twisty, sweeping, steep, switchy) and combined pieces like a drop into a
+  tight curve
+
+PLANNED
+- Biomes: stretches of mine with their own rock, light and fog, from lantern-lit
+  shafts to sunlit quarries to glowing magma vents
+- Better lamps: real hanging lanterns and brackets, with glow
+- Other tracks: lines across the halls, crossing over and under yours, and
+  merging in from behind
+- Gems: crystal clusters in the rock; pass close to score; richer branches are
+  harder
+- Menus in an early-2000s desktop style (like this page), with high scores per
+  seed and overall, and seeds you can type as a word
+- Sound: wheel clatter that rises with speed, ticks over the ties, screeching
+  in the curves, crashes, gem chimes, an ambience per biome
+- Dust and drips; camera shake; a settings menu with key rebinding and volume
+</pre>
+    </div>
+  </section>
   <section class="window wizard" id="contribute" aria-labelledby="t-wizard">
     <div class="title-bar">
       <svg aria-hidden="true"><use href="#i-wizard"/></svg>
@@ -601,63 +658,6 @@
       <button type="button" class="button" id="wz-nextb">Next &gt;</button>
       <span class="wz-gap"></span>
       <button type="button" class="button" id="wz-cancel">Cancel</button>
-    </div>
-  </section>
-  <section class="window notes" id="notes" aria-labelledby="t-notes">
-    <div class="title-bar">
-      <svg aria-hidden="true"><use href="#i-note"/></svg>
-      <span class="title" id="t-notes">features.txt - Notepad</span>
-      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
-      <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
-      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
-    </div>
-    <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
-    <div class="window-body">
-<pre>RUNAWAY MINECART - what works, what's being built, what's planned
-Plans change. Nothing below has a date.
-WORKING NOW is what the download has; the rest is on its way.
-
-WORKING NOW
-- An endless ride, the mine built as you go from a seed: a new seed each run,
-  or the same seed for the same mine (minecart.exe --seed 18)
-- Lean into curves, two-wheel, tip over if you get it wrong; a brake
-- Crests that throw you in the air, and landings that hurt
-- Derailing: the cart tumbles off the rails in slow motion, then a score card
-- Switches: forks in the track where you pick a branch, and some branches end
-- Gaps in the rails to clear, dead ends, beams and rock spurs to lean away from,
-  falling rocks, buffer stops, rolling backward on steep grades
-- Faceted rock tunnels carved around the track, streamed in endlessly
-- Sparks off the wheels
-- Gamepad and keyboard; pause menu; windowed, borderless or fullscreen
-- Windows and macOS builds
-
-IN DEVELOPMENT
-- Built, coming in the next release:
-  - Great halls the track crosses on timber trestles, lamps on the bents
-  - Sky cuts open to daylight
-  - Timbered stretches: sets of posts and caps, girts and knee braces, wall lamps
-  - Gravel ballast under the ties, timber where the track is too steep for it
-  - A cart icon for the game window and the app
-- Polish on the tunnels, halls and track bed from the latest play-tests
-- Track variety: three-way switches, switches inside curves, crossovers onto
-  a second line, tighter curves deeper in, stretches with their own character
-  (twisty, sweeping, steep, switchy) and combined pieces like a drop into a
-  tight curve
-
-PLANNED
-- Biomes: stretches of mine with their own rock, light and fog, from lantern-lit
-  shafts to sunlit quarries to glowing magma vents
-- Better lamps: real hanging lanterns and brackets, with glow
-- Other tracks: lines across the halls, crossing over and under yours, and
-  merging in from behind
-- Gems: crystal clusters in the rock; pass close to score; richer branches are
-  harder
-- Menus in an early-2000s desktop style (like this page), with high scores per
-  seed and overall, and seeds you can type as a word
-- Sound: wheel clatter that rises with speed, ticks over the ties, screeching
-  in the curves, crashes, gem chimes, an ambience per biome
-- Dust and drips; camera shake; a settings menu with key rebinding and volume
-</pre>
     </div>
   </section>
 </div>

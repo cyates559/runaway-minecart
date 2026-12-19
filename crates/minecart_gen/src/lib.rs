@@ -12,6 +12,7 @@ pub mod noise;
 pub mod replay;
 pub mod rng;
 pub mod space;
+pub mod timber;
 pub mod track;
 pub mod world;
 pub mod yard;

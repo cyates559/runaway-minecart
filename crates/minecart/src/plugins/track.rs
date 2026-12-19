@@ -117,9 +117,9 @@ pub const FLASH_SECS: f64 = 2.5;
 pub const MESH_AHEAD: f64 = 260.0;
 
 /// Cart gauge half-width `b` (SPEC §16).
-pub const GAUGE_HALF: f64 = 0.45;
+pub const GAUGE_HALF: f64 = minecart_gen::timber::GAUGE_HALF;
 const RAIL_HALF_WIDTH: f64 = 0.035;
-pub const RAIL_HEIGHT: f64 = 0.12;
+pub const RAIL_HEIGHT: f64 = minecart_gen::timber::RAIL_HEIGHT;
 pub const RAIL_STEP: usize = 2; // samples per extrusion ring = 0.5 m
 /// Tie spacing (SPEC §16).
 pub const TIE_SPACING: f64 = 0.6;
@@ -154,7 +154,7 @@ const PLATE_THICKNESS: f64 = 0.012;
 const SPIKE_RADIUS: f32 = 0.012;
 const SPIKE_HALF_LEN: f32 = 0.02;
 pub const TIE_HALF_LEN: f64 = 0.1;
-pub const TIE_THICKNESS: f64 = 0.08;
+pub const TIE_THICKNESS: f64 = minecart_gen::timber::TIE_THICKNESS;
 
 /// Mesh-build cost since the last fps window (dev diagnostics): chunks built and their total
 /// wall time, plus what is currently spawned.

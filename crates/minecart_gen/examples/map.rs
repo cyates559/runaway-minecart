@@ -688,7 +688,7 @@ fn yard_pictures(out: &str, views: bool) {
     use minecart_gen::around::{around, Around, EYE, LOW};
     use minecart_gen::density::{level_basis, DensityField, DensityParams};
     use minecart_gen::mesh::mesh_chunk_styled;
-    use minecart_gen::replay::{paint_beam, snapshot_with, Paint, Replay};
+    use minecart_gen::replay::{paint_beam, paint_timber, snapshot_with, Paint, Replay};
     use minecart_gen::yard;
 
     let lap = yard::lap();
@@ -885,6 +885,39 @@ fn yard_pictures(out: &str, views: bool) {
                 }
             }
             q += 2.0;
+        }
+        // The trestle the game has, in every hollow in view: a bent every 4 m or so down to
+        // the ground under each post, stringers between (as `ballast::build_bed_timber`).
+        for (_, st, a, b) in yard::stations_between(s - 60.0, s + 200.0) {
+            if st.hollow.is_none() {
+                continue;
+            }
+            let n = ((b - a) / 4.0).ceil().max(1.0);
+            let pitch = (b - a) / n;
+            let mut prev = None;
+            for k in 0..=n as u64 {
+                let Some(f) = r.track.eval(a + k as f64 * pitch) else {
+                    prev = None;
+                    continue;
+                };
+                let (right, up) = level_basis(f.tangent);
+                let ground = |x: f64| {
+                    let base = f.pos + right * x;
+                    r.field
+                        .wall_hit(base + up * 0.5, -up, 70.0)
+                        .map_or(-70.0, |hit| (hit - base).dot(up))
+                };
+                let (beams, _) = minecart_gen::timber::bent(&f, &ground, (a as u64, k));
+                paint.extend(paint_timber(&beams));
+                if let Some(f0) = prev {
+                    paint.extend(paint_timber(&minecart_gen::timber::stringers(
+                        &f0,
+                        &f,
+                        (a as u64, 1000 + k),
+                    )));
+                }
+                prev = Some(f);
+            }
         }
         paint
     };

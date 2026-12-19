@@ -895,6 +895,23 @@ pub fn paint_beam(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64, colour: [u8; 3]
     out
 }
 
+/// Timber beams ([`crate::timber`]) as [`Paint`], in the ties' wood with a little variation
+/// from beam to beam.
+pub fn paint_timber(beams: &[crate::timber::Beam]) -> Vec<Paint> {
+    let mut out = Vec::with_capacity(beams.len() * 12);
+    for b in beams {
+        if b.is_empty() {
+            continue;
+        }
+        let (k0, k1, k2) = b.key;
+        let j = (crate::rng::hash3(k0, k1, k2) >> 40) as f64 / (1u64 << 24) as f64;
+        let base = 0.38 + 0.09 * (2.0 * j - 1.0);
+        let colour = [base, base * 0.72, base * 0.5].map(|c| (c.sqrt() * 255.0) as u8);
+        out.extend(paint_beam(b.a, b.b, b.up, b.w, b.h, colour));
+    }
+    out
+}
+
 /// Where the ray from `eye` along `dir` meets the triangle: the distance and how the triangle
 /// faces the ray (the dot of its normal with `dir`).
 #[inline]

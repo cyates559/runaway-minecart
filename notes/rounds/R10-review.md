@@ -355,3 +355,36 @@ Test next:
 38. Switch stands: on two long ties at every switch, none floating, also in a hall's mouth.
 39. Helixes: a spiral tunnel all the way, no hall or void around the turns or the piece leading in.
 40. Are halls now too rare? (A hall that would have fallen on a helix is skipped.)
+
+## Note 4 of the 19:18 session, traced (env-retro-2, 2026-12-18 night)
+
+*"this area is messed up (behind me)"*, 20,399 m into the run, seed 2770036832998779474. Traced
+with the new tool on the commit that was played, `.\scripts\replay.ps1
+notes\playtest\2026-12-18_19-18-25 4 -Commit 8fb1ca5` (all 56 switches of the replay sit where
+the log has them; on today's code the track leaves the route at the fifth switch: the
+generation code changed after the session was played). No game window was opened; nothing
+was changed.
+
+What the probe shows, 20 to 30 m behind the cart:
+
+- The cart is on a **Crest** (20,358 to 20,500 m) on a 19 degree descent. The piece owns hall 46,
+  whose span starts at 20,398 m, in the middle of the piece.
+- **The tunnel comes out high in the hall's wall and the ground falls away at once**: 0.6 m
+  under the rails at 20,389 m, 5.6 m at 20,399 m, 19.9 m at 20,409 m; the roof goes from 4 m
+  to 19 m over the same 20 m. The hall's own section puts its floor 5.9 m under the rails.
+- **The air there is two halls, not one.** Under and to the right of the rails the deeper carve
+  is the hall of the Arc at 20,715 to 20,827 m: the same route 300 m further on, curling back
+  beside this spot (15 m deep in its carve 12 m to the right, where this piece's own hall is
+  8 m deep). The 20 m drop is far below this hall's planned floor; which carve dug that deep
+  was not probed (`--at 20409` and the "which track's carve" table lower down would say).
+- Two more halls lie within 150 m: halls 43 and 44, both carved for the span 19,590 to
+  19,722 m by different pieces (the two sides of a switch each own a hall for the same span).
+- No rock hangs in the air within 40 m, and no rock is in the cart's way.
+- The rendered views looking back (rock only) show the mouth as a small hole in a flat stepped
+  wall, and **a large region behind and to the cart's right where the game holds no rock mesh
+  at all** (the direction of the second hall). Whether the game drew sky or emptiness there
+  cannot be told without a frame looking back; notes now save one (`note-NN-back.png`).
+
+Not established: which of these the user meant, and why no mesh is held to the right. It is
+the case the world model of R10.5 exists for (halls as fixed places, not one per piece of
+track that happens to pass), so it is recorded here and not fixed in R10's code.

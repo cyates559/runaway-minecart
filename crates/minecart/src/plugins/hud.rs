@@ -178,7 +178,15 @@ fn update_hud(
         let want = if which.speed {
             format!("{:.1} m/s  ({kmh:.0} km/h)", st.v)
         } else {
-            format!("{distance:.0} m")
+            // The test yard names the station the cart is at.
+            match minecart_gen::yard::station_at(st.s).filter(|_| track.planner.params.yard) {
+                Some((station, _, _)) => format!(
+                    "{distance:.0} m   station {}: {}",
+                    minecart_gen::yard::station_no(station),
+                    station.name
+                ),
+                None => format!("{distance:.0} m"),
+            }
         };
         if text.0 != want {
             text.0 = want;

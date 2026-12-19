@@ -13,14 +13,18 @@ $root = (Resolve-Path $Root).Path
 $play = Join-Path $root "scripts\play.ps1"
 $exe = Join-Path $root "target\debug\minecart.exe"
 $programs = [Environment]::GetFolderPath('Programs')
-$lnk = Join-Path $programs "Runaway Minecart (dev).lnk"
 $shell = New-Object -ComObject WScript.Shell
-$s = $shell.CreateShortcut($lnk)
-$s.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-$s.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$play`""
-$s.WorkingDirectory = $root
-$s.WindowStyle = 7   # minimised console; the game window is the one that matters
-$s.Description = "Runaway Minecart, dev build, launched as a copy so builds keep working"
-if (Test-Path $exe) { $s.IconLocation = "$exe,0" }
-$s.Save()
-Write-Host "shortcut: $lnk -> $play (working dir $root)"
+# The dev build, and the test yard of round W1b (user, 2026-12-19): the same launch with --yard.
+foreach ($item in @(@("Runaway Minecart (dev)", "", "Runaway Minecart, dev build, launched as a copy so builds keep working"),
+                    @("Runaway Minecart (yard)", " --yard", "Runaway Minecart, the test yard: a fixed lap of track, a station per support"))) {
+    $lnk = Join-Path $programs ($item[0] + ".lnk")
+    $s = $shell.CreateShortcut($lnk)
+    $s.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$play`"" + $item[1]
+    $s.WorkingDirectory = $root
+    $s.WindowStyle = 7   # minimised console; the game window is the one that matters
+    $s.Description = $item[2]
+    if (Test-Path $exe) { $s.IconLocation = "$exe,0" }
+    $s.Save()
+    Write-Host "shortcut: $lnk -> $play$($item[1]) (working dir $root)"
+}

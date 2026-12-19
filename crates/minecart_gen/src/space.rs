@@ -113,6 +113,9 @@ pub struct SpaceParams {
     /// No switch node from this far before an open span to its end: the longest stub
     /// (`stub_len` 120 m) plus the mouth must still end in rock.
     pub switch_lead: f64,
+    /// The test yard (`crate::yard`, W1b): its fixed hollows and its one timbered stretch in
+    /// place of the seed's caverns, sky cuts and timber draw. Off in every seed's mine.
+    pub yard: bool,
 }
 
 impl Default for SpaceParams {
@@ -138,6 +141,7 @@ impl Default for SpaceParams {
             timber_radius: 3.75,
             timber_ramp: 10.0,
             switch_lead: 140.0,
+            yard: false,
         }
     }
 }
@@ -176,6 +180,9 @@ impl SpaceParams {
             self.switch_lead,
         ] {
             mix(v);
+        }
+        if self.yard {
+            mix(1.0);
         }
         h
     }
@@ -253,6 +260,9 @@ impl SpaceLayout {
         let mut out = Vec::new();
         if !self.params.enabled || !self.params.open {
             return out;
+        }
+        if self.params.yard {
+            return crate::yard::open_spans(s_lo, s_hi);
         }
         let p = &self.params;
         let s_hi = s_hi.min(MAX_S);
@@ -348,6 +358,10 @@ impl SpaceLayout {
     /// The shape of the open span: half-width, depth, height and the lateral wander.
     fn shape(&self, span: &Span, s: f64) -> (f64, f64, f64, f64) {
         let p = &self.params;
+        if p.yard {
+            let h = crate::yard::hollow_of(span.index);
+            return (h.half_width, h.depth, h.height, h.x_off);
+        }
         match span.kind {
             SpaceKind::Cavern => {
                 let hw = self.draw(PURPOSE_CAVERN, span.index, 2, p.cavern_half_width);
@@ -391,6 +405,9 @@ impl SpaceLayout {
     fn stretch_at(&self, s: f64) -> Option<(Stretch, bool)> {
         if !self.params.enabled || s < 0.0 {
             return None;
+        }
+        if self.params.yard {
+            return crate::yard::stretch_at(s);
         }
         let p = &self.params;
         let mut start = 0.0;

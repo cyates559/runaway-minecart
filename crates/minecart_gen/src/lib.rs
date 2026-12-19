@@ -4,6 +4,7 @@
 //! This crate is **Bevy-free** and uses **f64** throughout (SPEC §6.4, §14, R1), so it can be
 //! unit-tested headlessly and the floating origin (R9) only has to touch the Bevy crate.
 
+pub mod around;
 pub mod density;
 pub mod halls;
 pub mod mesh;
@@ -13,6 +14,7 @@ pub mod rng;
 pub mod space;
 pub mod track;
 pub mod world;
+pub mod yard;
 
 #[cfg(test)]
 mod terrain_tests;

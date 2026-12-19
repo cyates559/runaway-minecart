@@ -489,3 +489,73 @@ fn realism_no_blade_hangs_between_a_hall_and_the_tunnel_beside_it() {
         }
     }
 }
+
+/// The test yard (round W1b): the game's own timber builds on every station. In each hollow
+/// the trestle's posts end in the ground under themselves, however deep the floor is, and the
+/// stations of the supports the game has are dressed as their names say.
+#[test]
+fn yard_stations_carry_the_timber_the_game_has() {
+    use minecart_gen::yard::{self, Hold};
+    let lap = yard::lap();
+    let mut track = Track::new();
+    let mut planner = Planner::new(1, PlanParams::yard());
+    planner.plan_to(&mut track, yard::LAP_START + lap.len + 60.0);
+    let space = *planner.space();
+    let field = DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
+    let w = World {
+        track,
+        space,
+        field,
+    };
+    let opens = w.opens();
+    for st in &lap.stations {
+        let (a, b) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
+        let mid = (a + b) * 0.5;
+        let seg = w.track.segment_at(mid).unwrap();
+        let joints = BedJoints::of(&w.track, seg);
+        let spans = opens.caverns(seg, a, b);
+        match st.hold {
+            Hold::Bed => assert!(bed_factor(seg, mid, &opens, joints) == Some(1.0)),
+            Hold::Set => {
+                assert!(w.space.timbered_at(mid).is_some());
+                assert!(bed_factor(seg, mid, &opens, joints).is_some());
+            }
+            Hold::Crib => {
+                assert!(bed_factor(seg, mid, &opens, joints).is_none());
+                assert!(!crib_too_tall(&|x| w.ground(&opens, seg, mid, x)));
+            }
+            Hold::Trestle | Hold::Open => {
+                assert_eq!(spans.len(), 1, "{}: one hall", st.name);
+                let sp = spans[0];
+                assert!((sp.s0 - a).abs() < 1e-6 && (sp.s1 - b).abs() < 1e-6);
+                let (pitch, n) = bent_pitch(&sp);
+                let mut tallest = 0.0f64;
+                for k in 0..=n {
+                    let s = sp.s0 + k as f64 * pitch;
+                    let f = seg.eval(s);
+                    let (right, up) = level_basis(f.tangent);
+                    let Some(feet) = bent_feet(&f, &|x| w.ground(&opens, seg, s, x)) else {
+                        continue;
+                    };
+                    for foot in feet {
+                        let x = (foot - f.pos).dot(right);
+                        let y = (foot - f.pos).dot(up);
+                        let g = w.ground(&opens, seg, s, x);
+                        assert!(
+                            y <= g - FOOT_SINK + 1e-6,
+                            "{} s {s:.1}: a post's foot at {y:.2} over ground at {g:.2}",
+                            st.name
+                        );
+                        tallest = tallest.max(-y);
+                    }
+                }
+                let depth = st.hollow.unwrap().depth;
+                assert!(
+                    tallest > depth - 1.0 && tallest < depth + 3.0,
+                    "{}: the tallest post is {tallest:.1} m in a hollow {depth:.0} m deep",
+                    st.name
+                );
+            }
+        }
+    }
+}

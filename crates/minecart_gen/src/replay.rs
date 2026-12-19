@@ -52,7 +52,12 @@ pub struct Replay {
 
 impl Replay {
     pub fn new(seed: u64) -> Self {
-        let planner = Planner::new(seed, PlanParams::default());
+        Self::with_params(seed, PlanParams::default())
+    }
+
+    /// [`Self::new`] with other planner constants (the test yard's, `PlanParams::yard`).
+    pub fn with_params(seed: u64, params: PlanParams) -> Self {
+        let planner = Planner::new(seed, params);
         let space = *planner.space();
         Replay {
             track: Track::new(),
@@ -847,8 +852,97 @@ pub const SNAP_SIZE: (usize, usize) = (400, 225);
 /// distance), rock seen from behind (an open shell: a chunk is missing in front of it) red,
 /// nothing at all magenta.
 pub fn snapshot(r: &Replay, eye: DVec3, forward: DVec3) -> Vec<[u8; 3]> {
+    snapshot_with(r, eye, forward, &[], SNAP_SIZE)
+}
+
+/// A coloured triangle drawn into a [`snapshot_with`] picture with the rock: rails, timber.
+#[derive(Clone, Copy, Debug)]
+pub struct Paint {
+    pub tri: [DVec3; 3],
+    pub colour: [u8; 3],
+}
+
+/// A square-sawn beam from `a` to `b`, `w` wide and `h` tall about `up`, as [`Paint`].
+pub fn paint_beam(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64, colour: [u8; 3]) -> Vec<Paint> {
+    let axis = (b - a).normalize_or_zero();
+    let mut side = axis.cross(up);
+    if side.length_squared() < 1e-6 {
+        side = axis.cross(DVec3::X);
+    }
+    let side = side.normalize() * (w * 0.5);
+    let up = side.cross(axis).normalize() * (h * 0.5);
+    let c = |k: usize| {
+        (if k & 1 != 0 { b } else { a })
+            + (if k & 2 != 0 { side } else { -side })
+            + (if k & 4 != 0 { up } else { -up })
+    };
+    let mut out = Vec::with_capacity(12);
+    for q in [
+        [0, 1, 3, 2],
+        [4, 6, 7, 5],
+        [0, 4, 5, 1],
+        [2, 3, 7, 6],
+        [0, 2, 6, 4],
+        [1, 5, 7, 3],
+    ] {
+        for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+            out.push(Paint {
+                tri: t.map(c),
+                colour,
+            });
+        }
+    }
+    out
+}
+
+/// Where the ray from `eye` along `dir` meets the triangle: the distance and how the triangle
+/// faces the ray (the dot of its normal with `dir`).
+#[inline]
+fn ray_tri(eye: DVec3, dir: DVec3, tri: &[DVec3; 3]) -> Option<(f64, f64)> {
+    let (e1, e2) = (tri[1] - tri[0], tri[2] - tri[0]);
+    let hh = dir.cross(e2);
+    let a = e1.dot(hh);
+    if a.abs() < 1e-9 {
+        return None;
+    }
+    let sv = eye - tri[0];
+    let uu = sv.dot(hh) / a;
+    if !(0.0..=1.0).contains(&uu) {
+        return None;
+    }
+    let q = sv.cross(e1);
+    let vv = dir.dot(q) / a;
+    if vv < 0.0 || uu + vv > 1.0 {
+        return None;
+    }
+    let t = e2.dot(q) / a;
+    (t > 0.2).then(|| (t, e1.cross(e2).normalize().dot(dir)))
+}
+
+/// [`snapshot`] at another size, with `paint` drawn among the rock (lit like it, in its own
+/// colours).
+pub fn snapshot_with(
+    r: &Replay,
+    eye: DVec3,
+    forward: DVec3,
+    paint: &[Paint],
+    (w, h): (usize, usize),
+) -> Vec<[u8; 3]> {
     let cell = r.field.params.cell_size;
-    let (w, h) = SNAP_SIZE;
+    // The paint in groups with a bounding sphere each, like the chunks.
+    let groups: Vec<(DVec3, f64, &[Paint])> = paint
+        .chunks(48)
+        .map(|g| {
+            let n = (g.len() * 3) as f64;
+            let centre = g.iter().flat_map(|p| p.tri).sum::<DVec3>() / n;
+            let radius = g
+                .iter()
+                .flat_map(|p| p.tri)
+                .map(|p| p.distance(centre))
+                .fold(0.0, f64::max);
+            (centre, radius, g)
+        })
+        .collect();
     let chunks: Vec<(DVec3, f64, Vec<DVec3>)> = r
         .held
         .keys()
@@ -894,27 +988,34 @@ pub fn snapshot(r: &Replay, eye: DVec3, forward: DVec3) -> Vec<[u8; 3]> {
                     continue;
                 }
                 for tri in tris.as_chunks::<3>().0 {
-                    let (e1, e2) = (tri[1] - tri[0], tri[2] - tri[0]);
-                    let hh = dir.cross(e2);
-                    let a = e1.dot(hh);
-                    if a.abs() < 1e-9 {
-                        continue;
-                    }
-                    let sv = eye - tri[0];
-                    let uu = sv.dot(hh) / a;
-                    if !(0.0..=1.0).contains(&uu) {
-                        continue;
-                    }
-                    let q = sv.cross(e1);
-                    let vv = dir.dot(q) / a;
-                    if vv < 0.0 || uu + vv > 1.0 {
-                        continue;
-                    }
-                    let t = e2.dot(q) / a;
-                    if t > 0.2 && best.is_none_or(|b| t < b.0) {
-                        best = Some((t, e1.cross(e2).normalize().dot(dir)));
+                    if let Some((t, facing)) = ray_tri(eye, dir, tri) {
+                        if best.is_none_or(|b| t < b.0) {
+                            best = Some((t, facing));
+                        }
                     }
                 }
+            }
+            let mut painted: Option<[u8; 3]> = None;
+            for (centre, radius, group) in &groups {
+                let to = *centre - eye;
+                let t = to.dot(dir);
+                if t < -radius || (to - dir * t).length() > *radius {
+                    continue;
+                }
+                for p in *group {
+                    if let Some((t, facing)) = ray_tri(eye, dir, &p.tri) {
+                        if best.is_none_or(|b| t < b.0) {
+                            best = Some((t, facing));
+                            let fade = (1.0 - t / 220.0).clamp(0.15, 1.0);
+                            let lit = (0.45 + 0.55 * facing.abs()) * fade;
+                            painted = Some(p.colour.map(|c| (c as f64 * lit) as u8));
+                        }
+                    }
+                }
+            }
+            if let Some(c) = painted {
+                out.push(c);
+                continue;
             }
             out.push(match best {
                 None => [255, 0, 255],

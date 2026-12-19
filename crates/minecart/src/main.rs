@@ -54,6 +54,8 @@ pub struct RunSeed(pub u64);
 /// --terrain-ahead <m>   metres of track the planner is kept extended past the cart for the rock (default 400)
 /// --cell <m>            terrain cell size (default 0.8; 1.0 halves the triangles)
 /// --cull-beyond <m>     do not draw terrain chunks farther than this from the camera (default 210; 0 = draw all)
+/// --yard                the test yard (round W1b): a fixed lap of track across made-up hollows, a station per
+///                       support, in place of the seed's mine; no runaway cart, so the brake may stop the cart
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
@@ -100,6 +102,7 @@ pub struct CliOptions {
     pub cell: Option<f64>,
     pub cull_beyond: Option<f64>,
     pub rebase_at: Option<f64>,
+    pub yard: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -204,6 +207,8 @@ fn parse_cli() -> CliOptions {
             }
         } else if args[i] == "--fullscreen" {
             opts.fullscreen = true;
+        } else if args[i] == "--yard" {
+            opts.yard = true;
         } else if args[i] == "--no-terrain" {
             opts.no_terrain = true;
         } else if args[i] == "--show-tube" {
@@ -283,7 +288,16 @@ fn load_gamepad_mappings() {
 
 fn main() {
     let cli = parse_cli();
-    let seed = cli.seed.unwrap_or_else(random_seed);
+    // The yard is the same on every launch: its rock's roughness comes from seed 1 unless a
+    // seed is given.
+    let seed = cli
+        .seed
+        .unwrap_or_else(|| if cli.yard { 1 } else { random_seed() });
+    let plan = if cli.yard {
+        minecart_gen::track::PlanParams::yard()
+    } else {
+        minecart_gen::track::PlanParams::default()
+    };
     load_gamepad_mappings();
     // (R5 performance pass: `PbrPlugin { use_gpu_instance_buffer_builder: false }` was tried to
     // cut per-frame GPU uploads; on this Metal/AMD machine it rendered nothing at all, so the
@@ -293,7 +307,11 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Minecart".into(),
+                        title: if cli.yard {
+                            "Minecart (test yard)".into()
+                        } else {
+                            "Minecart".into()
+                        },
                         resolution: cli
                             .window
                             .map(|(w, h)| bevy::window::WindowResolution::new(w, h))
@@ -319,6 +337,7 @@ fn main() {
             unfocused_mode: bevy::winit::UpdateMode::Continuous,
         })
         .insert_resource(RunSeed(seed))
+        .insert_resource(plugins::track::PlanSettings(plan))
         .insert_resource(Time::<Fixed>::from_hz(
             cli.fixed_hz.unwrap_or(plugins::FIXED_HZ),
         ))

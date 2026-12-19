@@ -232,6 +232,9 @@ pub struct PlanParams {
     /// it clear of the others (then the caverns and sky cuts by arc length are off).
     pub world: crate::world::WorldParams,
     pub aim: bool,
+    /// The test yard (`crate::yard`, W1b): the fixed lap of pieces instead of drawn ones, no
+    /// switches, no hazards. Off in every seed's mine.
+    pub yard: bool,
 }
 
 impl Default for PlanParams {
@@ -321,11 +324,29 @@ impl Default for PlanParams {
             space: crate::space::SpaceParams::default(),
             world: crate::world::WorldParams::default(),
             aim: false,
+            yard: false,
         }
     }
 }
 
 impl PlanParams {
+    /// The test yard (`crate::yard`): its fixed lap and hollows, a rolling start, no opening
+    /// drop.
+    pub fn yard() -> Self {
+        let d = Self::default();
+        Self {
+            yard: true,
+            first_straight: crate::yard::FIRST_STRAIGHT,
+            opening_drop_angle: 0.0,
+            v_start: 8.0,
+            space: crate::space::SpaceParams {
+                yard: true,
+                ..d.space
+            },
+            ..d
+        }
+    }
+
     /// The shortest a Trap may be: where the two branches of a switch have parted enough
     /// for the dead end to have a tunnel of its own. 10 m short of the fork piece's end the
     /// centrelines are 9.1 m apart at the least (37 switches of 40 seeds; 7.3 m at 15 m short,
@@ -949,6 +970,18 @@ impl Planner {
     /// from the new end.
     fn extend(&mut self, idx: usize, track: &mut Track, added: &mut Vec<SegmentId>) {
         self.unreserve(idx);
+        if self.params.yard {
+            // The test yard: the next piece of its fixed lap, never rejected.
+            let leaf = &self.leaves[idx];
+            let piece = crate::yard::piece(leaf.index.saturating_sub(1));
+            let id = child_id(leaf.id, CHILD_NEXT);
+            let ctx = self.ctx(leaf);
+            let ev = self.evaluate_unchecked(leaf, &piece, &ctx);
+            let seg = self.commit(idx, id, piece, ev, false, None);
+            added.push(seg.id);
+            track.push(seg);
+            return;
+        }
         if self.params.aim {
             self.retarget(idx);
         }

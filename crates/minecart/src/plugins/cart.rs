@@ -139,6 +139,10 @@ impl CartSim {
 
 fn apply_start_speed(mut sim: ResMut<CartSim>, settings: Res<super::track::PlanSettings>) {
     sim.set_start_speed(settings.0.v_start);
+    // The test yard: no runaway cart, so the cart may be braked to a stop to look at a support.
+    if settings.0.yard {
+        sim.runaway_params.t_back = f64::INFINITY;
+    }
 }
 
 #[derive(Component)]

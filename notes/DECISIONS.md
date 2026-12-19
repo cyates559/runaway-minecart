@@ -871,3 +871,12 @@ A conversation, not a grill: no dialogs, nothing measured for it. The plan is `n
 
 The pane's own, said to the user and not objected to, none of it decided: the working meanings of cave, cavern, chasm and drift; the support table and its reaches; the round order W1 to W5; "the world is tuned so the held-up rule cannot fail" in place of a planner that dodges; splits and merges in balance; line starts as sidings with a buffer stop; blockages fixed per seed with the falling rocks staying per run.
 - **The private remote is named `zeus`, over SSH** (a little later the same day): *"origin should be renamed to zeus in git config. we should fix the connection to zeus... I mean I have ssh connection to zeus so I'm confused.."* The SMB share refused the pane (*Access is denied*; the machine's other drive from that server showed as unavailable), SSH as `carsen@10.0.0.1` worked, so Gaia's remote is now `zeus` → `carsen@10.0.0.1:Documents/minecart`. Why the share refuses is not looked into.
+
+## 2026-12-19 (user, grilled by impl-w1b): the test yard, how it is reached and what it holds
+
+Round 1 of W1b's grill, through the question dialog; no numbers were offered (nothing built or measured yet). The words and each support's look are `site-w1a`'s grill, not this one.
+
+- **Reached by a second Start Menu shortcut and a flag**: "Runaway Minecart (yard)" beside the dev shortcut, and `--yard` for `scripts\play.ps1` (offered: the flag only; those plus a pause-menu row). A reserved seed was not offered: it would change that seed's layout.
+- **One line, station after station**: a single track with no switches; each support has its own station (one hollow, one support), with plain tunnel between stations (offered: hollows shared by several supports in a row; switches that pick the station).
+- **The lap repeats forever**: after the last station the same stations come again, lower down (offered: a buffer stop, then restart).
+- **The supports the game has stand on the yard too, first on the lap**: the timber set, the trestle, the crib, the gravel bed, so the new ones are compared with them on the same ride (offered: new supports only).

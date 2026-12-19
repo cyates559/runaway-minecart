@@ -6,6 +6,12 @@
 //! cargo run --release -p minecart_gen --example map -- --seeds 12 --dist 12000   # numbers only
 //! ```
 //!
+//! `--yard` draws the test yard instead (round W1b; `--no-views` skips its 3D views):
+//!
+//! ```text
+//! cargo run --release -p minecart_gen --example map -- --yard --out screenshots/w1b
+//! ```
+//!
 //! `--cell`, `--layer`, `--fill` try another hall lattice. The pictures: the track is coloured
 //! by depth (yellow at the start, through green and blue to magenta at the bottom), a hall's
 //! outline has the colour of its own depth, so a hall the colour of the track beside it is at
@@ -27,6 +33,8 @@ struct Args {
     out: String,
     world: WorldParams,
     aim: bool,
+    yard: bool,
+    views: bool,
 }
 
 fn args() -> Args {
@@ -37,6 +45,8 @@ fn args() -> Args {
         out: "maps".into(),
         world: WorldParams::default(),
         aim: false,
+        yard: false,
+        views: true,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -48,6 +58,16 @@ fn args() -> Args {
         };
         if v[i] == "--aim" {
             a.aim = true;
+            i += 1;
+            continue;
+        }
+        if v[i] == "--yard" {
+            a.yard = true;
+            i += 1;
+            continue;
+        }
+        if v[i] == "--no-views" {
+            a.views = false;
             i += 1;
             continue;
         }
@@ -531,6 +551,10 @@ fn near_halls(pts: &[Pt], halls: &[Hall]) -> Vec<Hall> {
 
 fn main() {
     let a = args();
+    if a.yard {
+        yard_pictures(&a.out, a.views);
+        return;
+    }
     if a.seeds > 0 {
         let mut all = Meet::default();
         let mut longest = 0.0f64;
@@ -642,4 +666,293 @@ fn main() {
         std::fs::write(&path, cv.png()).unwrap();
         println!("wrote {path}");
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// The test yard (round W1b): `--yard`.
+
+const AIR: [u8; 3] = [16, 17, 22];
+const RAIL: [u8; 3] = [255, 214, 64];
+
+/// Rock at a height, banded like the game's strata.
+fn rock_colour(y: f64) -> [u8; 3] {
+    let band = ((y / 2.6).floor() as i64).rem_euclid(3) as u8;
+    let g = 96 + band * 12;
+    [g + 8, g + 2, g - 4]
+}
+
+/// The yard's pictures and numbers: every station cut through the rock along the rails and
+/// across them with what the what-is-around query finds, the cost of meshing each, and views
+/// of the rock with the rails from the approach and from inside each hollow.
+fn yard_pictures(out: &str, views: bool) {
+    use minecart_gen::around::{around, Around, EYE, LOW};
+    use minecart_gen::density::{level_basis, DensityField, DensityParams};
+    use minecart_gen::mesh::mesh_chunk_styled;
+    use minecart_gen::replay::{paint_beam, snapshot_with, Paint, Replay};
+    use minecart_gen::yard;
+
+    let lap = yard::lap();
+    let seed = 1;
+    let mut planner = Planner::new(seed, PlanParams::yard());
+    let mut track = Track::new();
+    planner.plan_to(&mut track, yard::LAP_START + lap.len + 80.0);
+    let params = DensityParams::default();
+    let field = DensityField::new_with_space(&track, seed, params, planner.space().params);
+    std::fs::create_dir_all(out).unwrap();
+    println!(
+        "the yard: a lap of {:.0} m in {} pieces, {} stations, falling {:.1} m a lap",
+        lap.len,
+        lap.pieces.len(),
+        lap.stations.len(),
+        track.eval(yard::LAP_START).unwrap().pos.y
+            - track.eval(yard::LAP_START + lap.len).unwrap().pos.y
+    );
+    // The speed the planner's model predicts (no brake): slowest and fastest over the lap.
+    let (mut v_lo, mut v_hi) = (f64::INFINITY, 0.0f64);
+    for seg in track.segments().filter(|g| g.s_start() >= yard::LAP_START) {
+        v_lo = v_lo.min(seg.info.band_end.lo);
+        v_hi = v_hi.max(seg.info.band_end.hi);
+    }
+    println!("predicted speed without the brake: {v_lo:.1} to {v_hi:.1} m/s");
+
+    // ---- the cuts -------------------------------------------------------------------------
+    const PX: f64 = 4.0;
+    let (y_top, y_bot) = (32.0, -56.0);
+    let (s_half, x_half) = (65.0, 30.0);
+    let ph = ((y_top - y_bot) * PX) as usize;
+    let (pw_side, pw_cross) = ((2.0 * s_half * PX) as usize, (2.0 * x_half * PX) as usize);
+    let gap = 12usize;
+    let pw = pw_side + gap + pw_cross;
+    let cols = 2usize;
+    let rows = lap.stations.len().div_ceil(cols);
+    let mut cv = Canvas::new(cols * (pw + gap) + gap, rows * (ph + gap) + gap, BG);
+    let fmt = |d: Option<f64>| d.map_or("  none".to_string(), |d| format!("{d:6.1}"));
+    println!("\nwhat is around the rails at the middle of each station (metres; none = no rock within 60 m):");
+    println!(" #  station            floor   left  right  left-low right-low   roof");
+    for (i, st) in lap.stations.iter().enumerate() {
+        let mid = yard::LAP_START + (st.s0 + st.s1) * 0.5;
+        let (x0, y0) = (gap + (i % cols) * (pw + gap), gap + (i / cols) * (ph + gap));
+        // Along the rails: a vertical cut through the centre line.
+        for px in 0..pw_side {
+            let s = mid - s_half + (px as f64 + 0.5) / PX;
+            let Some(f) = track.eval(s) else { continue };
+            for py in 0..ph {
+                let y = y_top - (py as f64 + 0.5) / PX;
+                let solid = field.density(f.pos + DVec3::Y * y) > 0.0;
+                cv.px[(y0 + py) * cv.w + x0 + px] =
+                    if solid { rock_colour(f.pos.y + y) } else { AIR };
+            }
+        }
+        let rail_y = y0 as f64 + y_top * PX;
+        cv.line(
+            (x0 as f64, rail_y),
+            ((x0 + pw_side - 1) as f64, rail_y),
+            0,
+            RAIL,
+        );
+        // Across the rails at the middle, looking along the ride (left is left).
+        let f = track.eval(mid).unwrap();
+        let (right, _) = level_basis(f.tangent);
+        let cx0 = x0 + pw_side + gap;
+        for px in 0..pw_cross {
+            let x = -x_half + (px as f64 + 0.5) / PX;
+            for py in 0..ph {
+                let y = y_top - (py as f64 + 0.5) / PX;
+                let solid = field.density(f.pos + right * x + DVec3::Y * y) > 0.0;
+                cv.px[(y0 + py) * cv.w + cx0 + px] =
+                    if solid { rock_colour(f.pos.y + y) } else { AIR };
+            }
+        }
+        let a: Around = around(&field, &f, 60.0);
+        let at = |x: f64, y: f64| (cx0 as f64 + (x + x_half) * PX, y0 as f64 + (y_top - y) * PX);
+        let clip = |p: (f64, f64)| {
+            (
+                p.0.clamp(cx0 as f64, (cx0 + pw_cross - 1) as f64),
+                p.1.clamp(y0 as f64, (y0 + ph - 1) as f64),
+            )
+        };
+        let mut ray = |from: (f64, f64), to: (f64, f64), c: [u8; 3]| {
+            cv.line(clip(at(from.0, from.1)), clip(at(to.0, to.1)), 0, c);
+        };
+        if let Some(d) = a.floor {
+            ray((0.0, EYE), (0.0, -d), [80, 220, 110]);
+        }
+        if let Some(d) = a.roof {
+            ray((0.0, EYE), (0.0, d), [240, 90, 80]);
+        }
+        if let Some(d) = a.left {
+            ray((0.0, EYE), (-d, EYE), [90, 200, 255]);
+        }
+        if let Some(d) = a.right {
+            ray((0.0, EYE), (d, EYE), [90, 200, 255]);
+        }
+        if let Some(d) = a.left_low {
+            ray((0.0, -LOW), (-d, -LOW), [70, 110, 255]);
+        }
+        if let Some(d) = a.right_low {
+            ray((0.0, -LOW), (d, -LOW), [70, 110, 255]);
+        }
+        let c = at(0.0, 0.0);
+        cv.dot(c.0 - 0.45 * PX, c.1, 1, RAIL);
+        cv.dot(c.0 + 0.45 * PX, c.1, 1, RAIL);
+        cv.number(x0 as f64 + 6.0, y0 as f64 + 6.0, i as u64 + 1, 4, WHITE);
+        println!(
+            "{:2}  {:17} {} {} {}    {}    {} {}",
+            i + 1,
+            st.name,
+            fmt(a.floor),
+            fmt(a.left),
+            fmt(a.right),
+            fmt(a.left_low),
+            fmt(a.right_low),
+            fmt(a.roof)
+        );
+    }
+    let path = format!("{out}/yard_cuts.png");
+    std::fs::write(&path, cv.png()).unwrap();
+    println!("wrote {path} (each station: a cut along the rails, 130 m wide, and a cut across them, 60 m wide; 4 px a metre; the rails yellow; green to the floor, red to the roof, light blue to the walls, dark blue to the walls 2.5 m under the rails)");
+
+    // ---- the cost of the rock ---------------------------------------------------------------
+    println!("\nmeshing (one thread; the game's budget: 50 ms a chunk, 500,000 triangles alive):");
+    println!(" #  station            chunks  with rock  triangles  mesh ms  slowest chunk ms");
+    let cell = params.cell_size;
+    for (i, st) in lap.stations.iter().enumerate() {
+        let (a, b) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
+        let mut chunks = std::collections::BTreeSet::new();
+        for seg in track.segments() {
+            for (c, s_min, s_max) in field.chunks_of_segment(seg.id) {
+                if s_max >= a && s_min <= b {
+                    chunks.insert(c);
+                }
+            }
+        }
+        let (mut tris, mut with, mut total, mut worst) = (0usize, 0usize, 0.0f64, 0.0f64);
+        for c in &chunks {
+            let t0 = std::time::Instant::now();
+            let m = mesh_chunk_styled(&field.chunk_field(*c), *c, cell, params.mesh_style);
+            let ms = t0.elapsed().as_secs_f64() * 1e3;
+            total += ms;
+            worst = worst.max(ms);
+            tris += m.triangles();
+            with += usize::from(!m.is_empty());
+        }
+        println!(
+            "{:2}  {:17} {:6} {:10} {:10} {:8.0} {:17.1}",
+            i + 1,
+            st.name,
+            chunks.len(),
+            with,
+            tris,
+            total,
+            worst
+        );
+    }
+
+    // ---- the ride: what the game would hold -------------------------------------------------
+    let mut r = Replay::with_params(seed, PlanParams::yard());
+    r.track_held = true;
+    let mut tri_of: std::collections::HashMap<minecart_gen::mesh::ChunkCoord, usize> =
+        Default::default();
+    let mut live_max = (0usize, 0.0f64);
+    // The rails and ties as paint, for the views.
+    let paint_near = |r: &Replay, s: f64| -> Vec<Paint> {
+        let mut paint = Vec::new();
+        let mut q = (s - 60.0).max(0.0);
+        while q < s + 200.0 {
+            if let (Some(f0), Some(f1)) = (r.track.eval(q), r.track.eval(q + 2.0)) {
+                for side in [-0.45, 0.45] {
+                    paint.extend(paint_beam(
+                        f0.pos + f0.right * side + f0.up * 0.06,
+                        f1.pos + f1.right * side + f1.up * 0.06,
+                        f0.up,
+                        0.07,
+                        0.12,
+                        [150, 150, 160],
+                    ));
+                }
+                for k in 0..3 {
+                    let Some(f) = r.track.eval(q + 0.3 + k as f64 * 0.66) else {
+                        continue;
+                    };
+                    paint.extend(paint_beam(
+                        f.pos - f.right * 0.65 - f.up * 0.16,
+                        f.pos + f.right * 0.65 - f.up * 0.16,
+                        f.tangent,
+                        0.2,
+                        0.08,
+                        [120, 86, 52],
+                    ));
+                }
+            }
+            q += 2.0;
+        }
+        paint
+    };
+    let size = (640usize, 360usize);
+    let mut shots: Vec<(f64, String, f64, f64, f64, f64)> = Vec::new();
+    for (i, st) in lap.stations.iter().enumerate() {
+        let Some(h) = st.hollow else { continue };
+        let (a, b) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
+        // From the approach, over the rails; and from inside, off to the open side and above.
+        shots.push((
+            a - 4.0,
+            format!("yard_{}_ride", i + 1),
+            0.0,
+            2.2,
+            1.0,
+            -0.12,
+        ));
+        let side = if h.half_width > 8.0 {
+            h.x_off + 0.4 * h.half_width
+        } else {
+            0.0
+        };
+        let up = (h.height * 0.45).min(6.0);
+        shots.push((
+            a + 12.0,
+            format!("yard_{}_inside", i + 1),
+            side,
+            up,
+            (b - a) * 0.45,
+            -up - 6.0,
+        ));
+    }
+    let mut next = 0;
+    let mut s = 0.0;
+    let end = yard::LAP_START + lap.len;
+    while s < end {
+        s += 10.0;
+        r.ride("", s);
+        for c in r.held.keys() {
+            tri_of.entry(*c).or_insert_with(|| {
+                mesh_chunk_styled(&r.field.chunk_field(*c), *c, cell, params.mesh_style).triangles()
+            });
+        }
+        let live: usize = r.held.keys().map(|c| tri_of[c]).sum();
+        if live > live_max.0 {
+            live_max = (live, s);
+        }
+        while views && next < shots.len() && shots[next].0 <= s {
+            let (at, name, x, y, ahead, down) = shots[next].clone();
+            next += 1;
+            let f = r.track.eval(at).unwrap();
+            let (right, _) = level_basis(f.tangent);
+            let eye = f.pos + right * x + DVec3::Y * y;
+            let look = f.pos + f.tangent * ahead + DVec3::Y * (y + down) - eye;
+            let look = if ahead == 1.0 {
+                f.tangent + DVec3::Y * down
+            } else {
+                look
+            };
+            let t0 = std::time::Instant::now();
+            let px = snapshot_with(&r, eye, look, &paint_near(&r, at), size);
+            let path = format!("{out}/{name}.png");
+            std::fs::write(&path, minecart_gen::replay::png(&px, size.0, size.1)).unwrap();
+            println!("wrote {path} ({:.0} s)", t0.elapsed().as_secs_f64());
+        }
+    }
+    println!(
+        "\nthe ride: at most {} triangles of rock held at once (at {:.0} m), of the budget's 500,000",
+        live_max.0, live_max.1
+    );
 }

@@ -189,3 +189,60 @@ Its measurements are in `notes/rounds/R10.5.md` (end). R10.6 to R10.10 are not b
 written: R10.6 (dressing by what is around) and R10.9 (timbered country) fold into W5, R10.7
 (tall trestles, brackets) and R10.8 (the helix core) into W1, R10.10 (merges, the runaway
 cart) into W4. T1 and R11 onward wait behind W5 and are re-read when it is approved.
+
+## W1b: what is built so far (impl-w1b, 2026-12-19)
+
+Not approved; the user has not ridden it yet. The grill's answers are in DECISIONS ("the test
+yard, how it is reached and what it holds").
+
+**The yard** (`minecart_gen::yard`): a fixed lap of 16 pieces, 1,157 m, falling 64 m a lap at
+3 degrees, repeating forever. Eight stations, a plain tunnel with a gentle S-bend between
+each: 1 gravel bed, 2 timber sets, 3 cribs on a grade, 4 trestle (a hall like the game's),
+then four made-up hollows with no support of their own yet (the game's trestle stands in
+them, however deep): 5 pit, 6 chasm, 7 wall beside, 8 high roof. `PlanParams::yard()` turns
+it on (`PlanParams.yard`, `SpaceParams.yard`, both off by default: no seed and no golden
+changes). The hollows are the layout's hall sections with fixed shapes, so the carve, the
+world halls and the dressing treat them as halls.
+
+**How to see it:**
+- Pictures and numbers, no window: `cargo run --release -p minecart_gen --example map -- --yard --out screenshots/w1b`
+  (`--no-views` skips the 3D views, which take about a minute each). `yard_cuts.png` is every
+  station cut along and across the rails with the query's rays; `yard_<n>_ride.png` and
+  `yard_<n>_inside.png` are the rock with the rails. `screenshots/` is not tracked.
+- In the game: the Start Menu shortcut "Runaway Minecart (yard)", or `.\scripts\play.ps1 --yard`.
+  The window title says "test yard", the simple HUD names the station, and there is no
+  runaway cart there (the brake may stop the cart; F5 orbits the camera).
+
+**The what-is-around query** (`minecart_gen::around`): at a point of the rails, the distance
+to the floor, the roof, the wall on each side at 0.5 m over the rails and again 2.5 m under
+them, by rays through the density field; `None` past the reach asked for. `along` gives it
+per metre of a track.
+
+**Measured** (the map tool's run of 2026-12-19, seed 1, one thread):
+
+| # | Station | Made (half width, depth, height, metres) | Query: floor, left, right, roof | Triangles | Slowest chunk, ms |
+|---|---|---|---|---|---|
+| 1 | gravel bed | tunnel | 0.3, 3.6, 2.9, 3.7 | 26,404 | 17 |
+| 2 | timber sets | tunnel, carved wider | 0.8, 3.5, 3.7, 4.0 | 28,668 | 18 |
+| 3 | cribs on a grade | tunnel, 10 degrees | 0.7, 3.0, 3.5, 4.1 | 19,858 | 16 |
+| 4 | trestle | 14, 10, 12 | 11.0, 13.3, 13.3, 12.2 | 94,160 | 41 |
+| 5 | pit | 12, 22, 10 | 22.3, 11.2, 11.4, 9.7 | 97,586 | 51 |
+| 6 | chasm | 4.5, 36, 25 | 36.5, 3.6, 5.3, 24.3 | 90,826 | 62 |
+| 7 | wall beside | 11, 30, 12, the wall 4 m to the left | 30.7, 4.6, 18.9, 8.5 | 114,248 | 52 |
+| 8 | high roof | 11, 30, 6 | 31.0, 9.2, 10.2, 6.6 | 101,660 | 55 |
+
+Against the game's budget (`TerrainBudget`: 50 ms a chunk on a background task, 500,000
+triangles alive): the ride holds at most 446,852 triangles (at 620 m); the four made-up
+hollows have chunks of 51 to 62 ms, the game's own kind of hall 41 ms. The first sizes (chasm
+45 m deep, wall and roof hollows 14 m half width and 40 m deep, stations 15 m closer) held
+589,956 triangles, over the budget, so they were made smaller. The planner's speed model
+predicts 10.4 to 15.2 m/s without the brake. Frame times are not measured: no window was
+opened while the user was at the machine.
+
+**The pane's own choices, to be changed on the user's word:** every size above; the rolling
+start at 8 m/s with no opening drop; seed 1 for the yard's rock unless `--seed` is given; no
+runaway cart on the yard.
+
+**Next:** the new supports as Bevy-free beams chosen from the query, each with its headless
+test and its station, once `site-w1a`'s answers (which supports, how each looks) are in
+DECISIONS; then the reaches, each offered number built and measured first.

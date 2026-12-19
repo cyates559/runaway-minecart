@@ -776,3 +776,13 @@ The user: *"I want to make sure someone who is less technical can create a pull 
 - **The website gets a Contribute wizard** (XP-style, Back / Next) ending in one line to type.
 - **Which Claude** (user: *"they won't all be using claude code... probably regular claude"*): the wizard sends them to the **Code tab** of the Claude app (paid plans), which can do the whole flow; **a chat is the fallback**: the same grilling ending in a GitHub issue the user's relay builds.
 - Defaults taken (pane): the guide is `CONTRIBUTING.md` (GitHub links it from every pull request page); a contributor's decisions live in `notes/contrib/<branch>.md`, never in DECISIONS / STATUS / rounds, so pull requests don't collide with the relay; they reach DECISIONS when the user merges. CLAUDE.md sends any Claude not working for the user to CONTRIBUTING.md. Contributions are under the repo's 0BSD licence.
+
+## 2026-12-18 night: Christmas lights on the carts in December, from PR #1 by Haley
+
+The first contribution through `CONTRIBUTING.md`. The decisions are the contributor's, grilled by her Claude; the full table with her words is `notes/contrib/christmas-lights.md`. The user watched it in the game, had `review-pr1` review the code (`notes/contrib/christmas-lights-review.md`: no bug, nothing per frame, no optimization worth making) and said *"yeah go ahead and merge it"*.
+
+- **What:** in December every cart's tub wears one string of lights round its top rim: the player's cart, the runaway, and both tumbling tubs after a crash, still lit.
+- **Look:** classic multicolour (red, green, blue, yellow, orange), small C7-style bulbs about 4 cm long (*"the light color is perfect and the shape. I would like them to be a little bigger"*) on a dark green wire, about 15 cm apart, in swoops of about 4 cm between hooks about 30 cm apart. Steady, no blinking.
+- **Glow only:** emissive bulbs, no point or spot lights, no shadows (cost).
+- **When:** *"it should only appear only during december"*: the computer's local date, December 1 to 31, read once when the game starts. **No off-season switch, no flag: "No, December only, no exceptions."** A test runs the December-only code in every month instead (added in review).
+- Not on the website's Notepad (it was not an item there); the user may add a line.

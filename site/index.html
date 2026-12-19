@@ -475,7 +475,7 @@
   <section class="window guide" id="guide" aria-labelledby="t-guide">
     <div class="title-bar">
       <svg aria-hidden="true"><use href="#i-book"/></svg>
-      <span class="title" id="t-guide">Field Guide - the timber and track of the mine</span>
+      <span class="title" id="t-guide">Field Guide - the timber, track and cart of the mine</span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-max"/></svg></span>
       <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
@@ -491,6 +491,8 @@
         <div class="pane-box" data-chapter="0"><h3>Track</h3><ul id="terms-track"></ul></div>
         <div class="pane-box" data-chapter="1"><h3>Side supports</h3><ul id="terms-side"></ul></div>
         <div class="pane-box" data-chapter="1"><h3>Halls</h3><ul id="terms-halls"></ul></div>
+        <div class="pane-box" data-chapter="2"><h3>Cart</h3><ul id="terms-body"></ul></div>
+        <div class="pane-box" data-chapter="2"><h3>Wheels</h3><ul id="terms-wheels"></ul></div>
         <div class="pane-box" data-chapter="2"><h3>Headlight</h3><ul id="terms-cart"></ul></div>
       </div>
       <div class="stage">
@@ -584,7 +586,17 @@
             <g data-rock="0 40 760 300" clip-path="url(#clip-hall)"></g>
             <g id="openhall"></g>
           </svg>
-          <!-- 9: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
+          <!-- 9 to 11: the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
+          <svg class="dg side" data-chapter="2" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
+            <g id="cartside"></g>
+          </svg>
+          <svg class="dg side" data-chapter="2" viewBox="0 0 760 470" data-name="Front, cut open" role="img" aria-label="The cart cut open across an axle, from the front: plank walls, a beaten steel floor, the bottom plate under it, two bearing brackets with round housings on the axle, a wheel on each rail with its flange on the inner side">
+            <g id="cartcut"></g>
+          </svg>
+          <svg class="dg side" data-chapter="2" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
+            <g id="cartwheel"></g>
+          </svg>
+          <!-- 12: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
           <svg class="dg side" data-chapter="2" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
             <g id="headlight"></g>
           </svg>
@@ -1028,9 +1040,13 @@ PLANNED
       box(hl, "rail", "rail", w[0] - 5, RAILY, 10, 12);
     });
     box(hl, "tie", "tie", 15, RAILY + 12, 240, 12);
-    // the axle between the wheels, and the frame that carries the tub on it
-    el(hl, "rect", { "class": "steel", x: CX - 96, y: RAILY - .195 * CU - 4, width: 192, height: 8 });
-    [-1, 1].forEach(function (d) { el(hl, "rect", { "class": "steel3", x: CX + d * 52 - 9, y: RAILY - .355 * CU, width: 18, height: .16 * CU + 10 }); });
+    // underneath: the axle, the two bearing brackets and the bottom plate
+    el(hl, "rect", { "class": "steel", x: CX - 96, y: RAILY - .195 * CU - 7, width: 192, height: 14 });
+    [-1, 1].forEach(function (d) {
+      el(hl, "rect", { "class": "steel3", x: CX + d * 47 - 7, y: RAILY - .325 * CU, width: 14, height: 31 });
+      el(hl, "rect", { "class": "steel", x: CX + d * 47 - 11, y: RAILY - .26 * CU, width: 22, height: 31 });
+    });
+    el(hl, "rect", { "class": "steel", x: CX - 79, y: RAILY - .355 * CU, width: 158, height: 7 });
     function half(y) { return .295 + (.43 - .295) * (y - .355) / .655; }
     for (k = 0; k < 4; k++) {
       var lo = .355 + k * .164, hi = lo + .158;
@@ -1073,6 +1089,166 @@ PLANNED
     say(hl, 716, 322, "planks", "middle");
     lead(hl, 716, 310, 714, 288);
 
+    // the cart's anatomy, in metres: x across or along, y up from the top of the rails
+    function drawing(id, S, X0, Y0) {
+      var g = document.getElementById(id), X = function (x) { return X0 + x * S; }, Y = function (y) { return Y0 - y * S; };
+      return {
+        g: g, X: X, Y: Y,
+        rect: function (cls, term, x0, x1, y0, y1) { box(g, cls, term, X(x0).toFixed(1), Y(y1).toFixed(1), ((x1 - x0) * S).toFixed(1), ((y1 - y0) * S).toFixed(1)); },
+        poly: function (cls, term, pts) { el(g, "polygon", { "class": cls, "data-term": term, points: pts.map(function (q) { return X(q[0]).toFixed(1) + "," + Y(q[1]).toFixed(1); }).join(" ") }); },
+        disc: function (cls, term, x, y, r) { el(g, "circle", { "class": cls, "data-term": term, cx: X(x), cy: Y(y), r: r * S }); },
+        // a label at px (x, y) with a line to the point (tx, ty) in metres; the text ends at x when it is on the left
+        tag: function (x, y, text, tx, ty, left) { say(g, x, y, text, left ? "end" : "start"); lead(g, x + (left ? 4 : -4), y - 4, X(tx), Y(ty)); }
+      };
+    }
+    var ROW = .655 / 4, GREEN = "#1d4a2a", BULBS = ["#f2453f", "#35d95b", "#4a7bff", "#ffd92e", "#ff8a24"];
+    function sideHalf(y) { return .52 + .13 * (y - .355) / .655; }
+    function frontHalf(y) { return .295 + .135 * (y - .355) / .655; }
+    function wheelFace(d, x, y) {
+      d.disc("steel3", "flange wheel", x, y, .225);
+      return function () {
+        d.disc("steel3", "tread wheel", x, y, .195);
+        d.disc("steel", "web wheel", x, y, .13);
+        [45, 135, 225, 315].forEach(function (a) { d.disc("hole", "web wheel", x + .0855 * Math.cos(a * Math.PI / 180), y + .0855 * Math.sin(a * Math.PI / 180), .0356); });
+        d.disc("steel2", "hub wheel", x, y, .04);
+      };
+    }
+
+    // from the side, the front to the left
+    var cs = drawing("cartside", 340, 380, 400), top = [], noel = new Date().getMonth() === 11;
+    top = [-.385, .385].map(function (x) { return wheelFace(cs, x, .195); });
+    cs.rect("rail", "rail", -1.12, 1.12, -.036, 0);
+    cs.rect("rail", "rail", -1.12, 1.12, -.106, -.036);
+    for (x = -1.05; x < 1.1; x += .5) cs.rect("tie", "tie", x - .1, x + .1, -.16, -.12);
+    cs.rect("rail", "rail", -1.12, 1.12, -.12, -.106);
+    cs.rect("steel", "bottomplate", -.555, .555, .325, .355);
+    for (k = 0; k < 4; k++) {
+      var y0 = .355 + k * ROW + .006, y1 = y0 + ROW - .012;
+      cs.poly(k % 2 ? "tm2" : "tm", "plank tub", [[-sideHalf(y0), y0], [sideHalf(y0), y0], [sideHalf(y1), y1], [-sideHalf(y1), y1]]);
+    }
+    [-1, 1].forEach(function (d) {
+      var o = .028;
+      cs.poly("steel", "strap", [[d * (.52 + o), .355], [d * (.52 - .083), .355], [d * (sideHalf(.97) - .141), .97], [d * (sideHalf(.97) + o), .97]]);
+      for (k = 0; k < 4; k++) {
+        var yr = .355 + (k + .5) * ROW - (k === 3 ? .02 : 0);
+        cs.disc("steel2", "rivet", d * (sideHalf(yr) - .083 - .058 * (yr - .355) / .615 + .031), yr, .014);
+      }
+    });
+    cs.rect("steel", "tubrim", -.68, .68, .977, 1.043);
+    for (k = -2; k <= 2; k++) cs.disc("steel2", "rivet", k * .18, 1.01, .014);
+    [-1, 1].forEach(function (d) { cs.rect("steel3", "cornercap", d < 0 ? -.69 : .51, d < 0 ? -.51 : .69, .965, 1.055); });
+    // the headlight on the front face, its back in the planks
+    var LX = -(sideHalf(.79) + .045);
+    el(cs.g, "circle", { "class": "glow", cx: cs.X(LX - .07), cy: cs.Y(.79), r: 46, fill: "url(#lampglow)" });
+    cs.rect("steel", "can headlight", LX - .05, LX + .02, .72, .86);
+    cs.rect("lens", "lens headlight", LX - .061, LX - .053, .73, .85);
+    cs.rect("steel2", "bezel headlight", LX - .064, LX - .05, .712, .868);
+    cs.poly("steel3", "hood headlight", [[LX - .10, .88], [LX + .02, .88], [LX + .02, .813], [LX - .10, .813]]);
+    top.forEach(function (f) { f(); });
+    if (noel) {
+      // December: the string round the rim, five swoops a side (light_layout)
+      var H = .722, span = 2 * H / 5, wire = "";
+      for (k = 0; k < 5; k++) {
+        var a = -H + k * span;
+        for (var u = 0; u <= 8; u++) wire += (wire ? " L" : "M") + cs.X(a + span * u / 8).toFixed(1) + "," + cs.Y(1.01 - .16 * (u / 8) * (1 - u / 8)).toFixed(1);
+      }
+      el(cs.g, "path", { d: wire, "data-term": "xmas", fill: "none", stroke: GREEN, "stroke-width": 3 });
+      for (k = 0; k < 10; k++) {
+        var bx = cs.X(-H + span * (k + .5) / 2), by = cs.Y(1.01 - .03);
+        el(cs.g, "circle", { "class": "glow", cx: bx, cy: by + 10, r: 16, fill: BULBS[k % 5], opacity: .22 });
+        el(cs.g, "ellipse", { "data-term": "xmas", cx: bx, cy: by + 10, rx: 4.5, ry: 8, fill: BULBS[k % 5], stroke: GREEN });
+      }
+      cs.tag(560, 20, "Christmas lights", .43, 1.0);
+    }
+    cs.tag(250, 20, "rim", -.2, 1.043, true);
+    cs.tag(90, 34, "corner cap", -.62, 1.055, true);
+    cs.tag(84, 130, "headlight", LX - .09, .83, true);
+    cs.tag(660, 150, "corner strap", .55, .7);
+    cs.tag(660, 110, "rivet", .511, .764);
+    say(cs.g, 380, 186, "planks", "middle");
+    cs.tag(660, 235, "tub", .42, .5);
+    cs.tag(660, 284, "bottom plate", .54, .34);
+    cs.tag(660, 340, "wheel", .57, .17);
+    cs.tag(110, 290, "web", -.47, .22, true);
+    cs.tag(110, 330, "hub", -.41, .19, true);
+    say(cs.g, 18, 386, "\u2190 front");
+    say(cs.g, 380, 462, "1.4 m long, 1 m tall", "middle");
+
+    // from the front, cut open across an axle
+    var cc = drawing("cartcut", 340, 350, 400);
+    cc.rect("tie", "tie", -.78, .78, -.16, -.12);
+    for (k = 0; k < 4; k++) {
+      y0 = .4 + k * .15; y1 = y0 + .144;
+      el(cc.g, "polygon", { "class": "tm", "data-term": "plank tub", opacity: .5, points: [[-frontHalf(y0) + .04, y0], [frontHalf(y0) - .04, y0], [frontHalf(y1) - .04, y1], [-frontHalf(y1) + .04, y1]].map(function (q) { return cc.X(q[0]).toFixed(1) + "," + cc.Y(q[1]).toFixed(1); }).join(" ") });
+    }
+    cc.rect("tm2", "tub", -.295, .295, .355, .385);
+    [-1, 1].forEach(function (d) {
+      for (k = 0; k < 4; k++) {
+        y0 = .355 + k * ROW + .004; y1 = y0 + ROW - .008;
+        cc.poly(k % 2 ? "tm2" : "tm", "plank tub", [[d * frontHalf(y0), y0], [d * (frontHalf(y0) - .065), y0], [d * (frontHalf(y1) - .065), y1], [d * frontHalf(y1), y1]]);
+      }
+      cc.rect("steel", "tubrim", d < 0 ? -.465 : .34, d < 0 ? -.34 : .465, .977, 1.043);
+    });
+    cc.rect("steel2", "cartfloor", -.245, .245, .385, .4);
+    cc.rect("steel", "bottomplate", -.33, .33, .325, .355);
+    cc.rect("steel2", "axle", -.4, .4, .165, .225);
+    [-1, 1].forEach(function (d) {
+      cc.rect("steel3", "bearing", d * .195 - .03, d * .195 + .03, .2, .325);
+      cc.rect("steel", "bearing", d * .195 - .045, d * .195 + .045, .13, .26);
+      cc.disc("steel2", "rivet bearing", d * .195, .29, .012);
+      // the rail sits just outside the flange
+      var r = d * .482;
+      cc.rect("rail", "rail", r - .055, r + .055, -.12, -.106);
+      cc.rect("rail", "rail", r - .009, r + .009, -.106, -.036);
+      cc.rect("rail", "rail", r - .033, r + .033, -.036, 0);
+      cc.rect("steel3", "flange wheel", d < 0 ? -.44 : .4, d < 0 ? -.4 : .44, -.03, .42);
+      cc.rect("steel", "tread wheel", d * .45 - .05, d * .45 + .05, 0, .39);
+      cc.rect("steel2", "hub wheel", d * .45 - .075, d * .45 + .075, .155, .235);
+    });
+    cc.tag(600, 60, "rim", .45, 1.02);
+    cc.tag(600, 140, "planks", .4, .78);
+    cc.tag(600, 214, "floor, beaten steel", .2, .393);
+    cc.tag(600, 262, "bottom plate", .32, .34);
+    cc.tag(600, 322, "wheel", .49, .24);
+    cc.tag(600, 384, "flange", .42, -.012);
+    cc.tag(130, 262, "bearing bracket", -.2, .3, true);
+    cc.tag(130, 322, "hub", -.52, .2, true);
+    say(cc.g, 350, 360, "axle", "middle");
+    lead(cc.g, 350, 347, 350, 336);
+    cc.tag(130, 426, "rail", -.5, -.07, true);
+    say(cc.g, 350, 180, "you ride in here", "middle");
+
+    // one wheel: face on, and cut through on its rail
+    var cw = drawing("cartwheel", 780, 200, 360), face = wheelFace(cw, 0, .195);
+    cw.rect("rail", "rail", -.25, .25, -.036, 0);
+    cw.rect("rail", "rail", -.25, .25, -.106, -.036);
+    cw.rect("rail", "rail", -.25, .25, -.12, -.106);
+    face();
+    say(cw.g, 200, 22, "Face on", "middle", true);
+    say(cw.g, 200, 214, "hub", "middle");
+    say(cw.g, 200, 160, "web", "middle");
+    say(cw.g, 200, 88, "tread", "middle");
+    say(cw.g, 200, 410, "rail", "middle");
+    cw = drawing("cartwheel", 780, 560, 360);
+    cw.rect("rail", "rail", -.023, .087, -.12, -.106);
+    cw.rect("rail", "rail", .023, .041, -.106, -.036);
+    cw.rect("rail", "rail", -.001, .065, -.036, 0);
+    cw.rect("steel2", "axle", -.19, .02, .165, .225);
+    [[-.03, .02], [.37, .42]].forEach(function (r) { cw.rect("steel3", "flange wheel", -.05, -.01, r[0], r[1]); });
+    [[0, .07], [.32, .39]].forEach(function (r) { cw.rect("steel", "tread wheel", -.05, .05, r[0], r[1]); });
+    cw.rect("steel3", "web wheel", -.0225, .0225, .07, .32);  // the far side of the holes
+    [[.07, .0745], [.1455, .16], [.23, .2445], [.3155, .32]].forEach(function (r) { cw.rect("steel", "web wheel", -.0225, .0225, r[0], r[1]); });
+    cw.rect("steel2", "hub wheel", -.075, .075, .155, .235);
+    say(cw.g, 560, 22, "Cut through, on its rail", "middle", true);
+    cw.tag(665, 90, "tread", .03, .35);
+    cw.tag(665, 150, "hole in the web", .0, .28);
+    cw.tag(665, 212, "hub", .065, .195);
+    cw.tag(440, 340, "flange", -.045, -.005, true);
+    say(cw.g, 432, 150, "axle", "middle");
+    lead(cw.g, 432, 155, 432, 186);
+    cw.tag(665, 400, "rail", .04, -.05);
+    say(cw.g, 468, 440, "\u2190 cart side", "middle");
+
     var TERMS = [
       ["set", "timber", 0, "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
       ["post", "timber", 0, "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
@@ -1104,12 +1280,29 @@ PLANNED
       ["touchdown", "halls", 7, "Touch-down", "Where a trestle has come down so low that the track meets the hall's floor."],
       ["cutting", "halls", 7, "Cutting", "A ramp dug down into the floor like a trench, so track on the floor of a hall can leave by diving under it."],
       ["helix", "halls", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
-      ["headlight", "cart", 8, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
-      ["lens", "cart", 8, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
-      ["can", "cart", 8, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
-      ["bezel", "cart", 8, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
-      ["hood", "cart", 8, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."]
+      ["headlight", "cart", 11, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
+      ["lens", "cart", 11, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
+      ["can", "cart", 11, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
+      ["bezel", "cart", 11, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
+      ["hood", "cart", 11, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
+      ["tub", "body", 8, "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
+      ["plank", "body", 8, "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
+      ["tubrim", "body", 8, "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
+      ["cornercap", "body", 8, "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
+      ["strap", "body", 8, "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
+      ["rivet", "body", 8, "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
+      ["cartfloor", "body", 9, "Floor", "Beaten steel, laid inside the tub."],
+      ["bottomplate", "body", 8, "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
+      ["bearing", "wheels", 9, "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
+      ["axle", "wheels", 9, "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
+      ["wheel", "wheels", 10, "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
+      ["tread", "wheels", 10, "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
+      ["flange", "wheels", 10, "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
+      ["web", "wheels", 10, "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
+      ["hub", "wheels", 10, "Hub", "The thick centre of the wheel, where the axle goes in."]
     ];
+    // up in December only, as in the game
+    if (noel) TERMS.push(["xmas", "body", 8, "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
     var byId = {}, buttons = {};
     TERMS.forEach(function (t) {
       byId[t[0]] = t;

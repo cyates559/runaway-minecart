@@ -44,3 +44,4 @@ The artifact's section on what each answer to the pane's question means is for t
 - Two old facts corrected in chapter 1: trestle posts are plumb (drawn and described as leaning), and timber takes over above 8 degrees of grade, not 4.
 - Headless Edge: a page that scrolls to `#guide/...` screenshots blank, so load it in an iframe shifted up; Edge may not exit after writing, so kill it by its `--user-data-dir`.
 - Third chapter, "The cart" (view 8, `headlight`): the hooded headlight of PR #3, sizes from `cart_model.rs`; 35 terms in all. Change it if `lamp_case` changes.
+- Cart anatomy (views 8 to 10: `cartside`, `cartcut`, `cartwheel`; the headlight is view 11): metres from the Planked preset and `build_tub` / `build_wheel` / `light_layout`. 50 terms, 51 in December (`noel`). The rails are drawn about 3 cm further out than in the game, where the flange overlaps the rail's head. Change these drawings if the preset or the cart model changes.

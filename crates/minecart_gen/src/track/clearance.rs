@@ -100,6 +100,41 @@ impl ClearanceHash {
         self.conflict_with(pos, min_dist, |_, s_e| (s_e - s).abs() < path_skip)
     }
 
+    /// Whether any sample the `exempt(segment, s)` closure does not exempt lies in the upright
+    /// cylinder about `pos`: within `radius` of it level, from `below` under it to `above`
+    /// over it. (Any radius: the cells around are scanned.)
+    pub fn any_in_cylinder(
+        &self,
+        pos: DVec3,
+        radius: f64,
+        below: f64,
+        above: f64,
+        exempt: impl Fn(SegmentId, f64) -> bool,
+    ) -> bool {
+        let lo = self.key(pos - DVec3::new(radius, below, radius));
+        let hi = self.key(pos + DVec3::new(radius, above, radius));
+        for kx in lo.0..=hi.0 {
+            for ky in lo.1..=hi.1 {
+                for kz in lo.2..=hi.2 {
+                    let Some(bucket) = self.cells.get(&(kx, ky, kz)) else {
+                        continue;
+                    };
+                    for e in bucket {
+                        let d = e.pos - pos;
+                        if d.y > -below
+                            && d.y < above
+                            && d.x * d.x + d.z * d.z < radius * radius
+                            && !exempt(e.seg, e.s)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// The nearest existing sample within `min_dist` of `pos` that the `exempt(segment, s)`
     /// closure does not exempt.
     pub fn conflict_with(

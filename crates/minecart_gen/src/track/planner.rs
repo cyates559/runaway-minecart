@@ -466,6 +466,9 @@ pub struct PlanStats {
     pub fallbacks: u64,
     /// Pieces committed without passing the checks. Must stay zero; the tests assert it.
     pub forced: u64,
+    /// Pieces committed with the hall's keep-out waived ([`Planner::hall_swallows`]): every
+    /// candidate and fallback was rejected with it, so the leaf had no other way on.
+    pub hall_keep_waived: u64,
     /// Switches planned, and switch attempts that failed a check (no fork there).
     pub switches: u64,
     pub switch_rejects: u64,
@@ -632,6 +635,8 @@ pub struct Planner {
     /// Lineage of every segment whose samples are in the clearance hash.
     paths: HashMap<SegmentId, Lineage>,
     last_entered: Option<SegmentId>,
+    /// The hall's keep-out is off for this evaluation (the second pass of `next_segment`).
+    waive_hall_keep: bool,
     pub stats: PlanStats,
     /// The open-span layout (R10), a pure function of the seed and `params.space`.
     space: crate::space::SpaceLayout,
@@ -647,6 +652,17 @@ const PROBE_LEN: f64 = 45.0;
 const PROBE_RADIUS: f64 = 60.0;
 /// Samples kept in the clearance hash: every n-th (0.5 m).
 const HASH_STRIDE: usize = 2;
+
+/// A hall keeps this far clear of track the cart may still be near when the hall is planned
+/// (see [`Planner::hall_swallows`]): beside its wall, metres, and under its floor and over
+/// its crown.
+pub const HALL_KEEP: f64 = 12.0;
+pub const HALL_KEEP_UPRIGHT: f64 = 8.0;
+/// The track that counts: from this far before the hall's sample by arc length (the cart is
+/// at most 550 m before a piece when it is planned and keeps 120 m of rock behind it) up to
+/// this far before the hall's start (its own approach, 250 m or more ahead of the cart).
+pub const HALL_KEEP_BEHIND: f64 = 700.0;
+pub const HALL_KEEP_LEAD: f64 = 100.0;
 /// A one-sided gap's two-wheel pose must also be holdable this much shallower and steeper
 /// than `gap_phi` (radians): the player's wobble room.
 const GAP_PHI_SLACK_DOWN: f64 = 8.0 * std::f64::consts::PI / 180.0;
@@ -754,6 +770,7 @@ impl Planner {
             leaves: vec![root],
             paths: HashMap::new(),
             last_entered: None,
+            waive_hall_keep: false,
             stats: PlanStats::default(),
             space: crate::space::SpaceLayout::new(seed, params.space),
         }
@@ -1324,8 +1341,25 @@ impl Planner {
     }
 
     /// Draw candidates until one passes; fall back to a fixed list, and as a last resort force
-    /// a short straight (counted, never expected).
+    /// a short straight (counted, never expected). Where every candidate and fallback fails
+    /// with the hall's keep-out, it is waived: a hall over recent track is better than a
+    /// forced piece through rock or another tunnel.
     fn next_segment(&mut self, idx: usize) -> Segment {
+        if let Some(seg) = self.next_checked(idx) {
+            return seg;
+        }
+        self.waive_hall_keep = true;
+        let waived = self.next_checked(idx);
+        self.waive_hall_keep = false;
+        if let Some(seg) = waived {
+            self.stats.hall_keep_waived += 1;
+            return seg;
+        }
+        self.next_forced(idx)
+    }
+
+    /// The first drawn candidate, else the first fallback, that passes every check.
+    fn next_checked(&mut self, idx: usize) -> Option<Segment> {
         let id = child_id(self.leaves[idx].id, CHILD_NEXT);
         let ctx = self.ctx(&self.leaves[idx]);
         let debug = std::env::var("MINECART_DEBUG_FORCED").is_ok();
@@ -1339,7 +1373,7 @@ impl Planner {
                     let leaf = self.leaves[idx].clone();
                     let chain = self.try_hazards(&leaf, id, &piece, &mut ev, &ctx);
                     self.leaves[idx].chain = chain;
-                    return self.commit(idx, id, piece, ev, false, None);
+                    return Some(self.commit(idx, id, piece, ev, false, None));
                 }
                 Err(r) => {
                     self.stats.rejections[r as usize] += 1;
@@ -1383,7 +1417,7 @@ impl Planner {
             match self.evaluate(&self.leaves[idx], &piece, &ctx) {
                 Ok(ev) => {
                     self.stats.fallbacks += 1;
-                    return self.commit(idx, id, piece, ev, false, None);
+                    return Some(self.commit(idx, id, piece, ev, false, None));
                 }
                 Err(r) => {
                     if debug {
@@ -1392,6 +1426,18 @@ impl Planner {
                 }
             }
         }
+        if debug {
+            for w in &why {
+                eprintln!("  {w}");
+            }
+        }
+        None
+    }
+
+    /// The last resort: a short straight, unchecked.
+    fn next_forced(&mut self, idx: usize) -> Segment {
+        let id = child_id(self.leaves[idx].id, CHILD_NEXT);
+        let ctx = self.ctx(&self.leaves[idx]);
         let piece = Piece::Straight { len: 30.0 };
         let ev = self.evaluate_unchecked(&self.leaves[idx], &piece, &ctx);
         if std::env::var("MINECART_DEBUG_FORCED").is_ok() {
@@ -1403,9 +1449,6 @@ impl Planner {
                 leaf.open,
                 leaf.lineage.len()
             );
-            for w in &why {
-                eprintln!("  {w}");
-            }
             // What the shortest fallback collides with.
             let (probe, _) = Turtle::integrate(leaf.cursor, &Piece::Straight { len: 15.0 });
             let skip = self.params.clearance_path_skip;
@@ -1939,6 +1982,15 @@ impl Planner {
         // Clearance against existing track (with the path exemptions), and against the piece
         // itself (helices).
         let skip = p.clearance_path_skip;
+        // (Every 2 m: the hall's keep-out is tens of metres across.)
+        if !self.waive_hall_keep
+            && samples
+                .iter()
+                .step_by(8)
+                .any(|smp| self.hall_swallows(smp.frame.pos, smp.s))
+        {
+            return Err(Reject::Clearance);
+        }
         for (i, smp) in samples.iter().enumerate().step_by(HASH_STRIDE) {
             if self.blocked(leaf, smp.frame.pos, smp.s) {
                 return Err(Reject::Clearance);
@@ -2422,6 +2474,30 @@ impl Planner {
         self.hash
             .conflict_with(pos, self.params.clearance, exempt)
             .is_some()
+    }
+
+    /// Would a hall at this point of a candidate open over track the cart may still be near
+    /// when the piece is planned? A hall is carved when its piece is planned, 250 to 550 m
+    /// ahead of the cart by arc length, and the track can curl back in less: the rock around
+    /// the cart then changed in plain sight (user, 2026-12-18: "the cave regenerated around
+    /// me"). So a hall keeps [`HALL_KEEP`] clear of every piece of track from the
+    /// [`HALL_KEEP_BEHIND`] before it, whatever the branch, its own approach excepted. Track
+    /// planned later may still pass through the hall (a world hall, user 2026-12-17).
+    fn hall_swallows(&self, pos: DVec3, s_c: f64) -> bool {
+        let sec = self.space.section_at(s_c);
+        let Some(span) = sec
+            .span
+            .filter(|sp| sp.kind == crate::space::SpaceKind::Cavern)
+        else {
+            return false;
+        };
+        self.hash.any_in_cylinder(
+            pos,
+            sec.half_width + sec.x_off.abs() + HALL_KEEP,
+            sec.depth + HALL_KEEP_UPRIGHT,
+            sec.height + HALL_KEEP_UPRIGHT,
+            |_, s_e| s_e >= span.s0 - HALL_KEEP_LEAD || s_e < s_c - HALL_KEEP_BEHIND,
+        )
     }
 
     /// The first probe from `end` (a straight, or an arc either way) that stays clear of the
@@ -3945,6 +4021,91 @@ mod tests {
 mod space_tests {
     use super::*;
     use crate::space::SpaceKind;
+
+    /// User, 2026-12-18 ("something just happened. the cave regenerated around me", seed
+    /// 17816902216333056244 at 19,182 m: a hall 400 m further along the track, which curled
+    /// back, was planned with the cart in the tunnel beside it and took 900,000 m3 of rock
+    /// away around the cart): no hall is placed over track the cart may still be near, the
+    /// 700 m before it by arc length ([`HALL_KEEP_BEHIND`]), its own approach excepted.
+    #[test]
+    fn no_hall_opens_over_recent_track() {
+        let seeds: u64 = std::env::var("MINECART_SEEDS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(24);
+        let mut halls = 0;
+        let mut waived = 0;
+        let mut over = Vec::new();
+        for seed in 1..=seeds {
+            let mut track = Track::new();
+            let mut planner = Planner::new(seed, PlanParams::default());
+            let mut planned = planner.plan_to(&mut track, 200.0);
+            planned.extend(planner.extend_to(&mut track, 6000.0));
+            let space = *planner.space();
+            waived += planner.stats.hall_keep_waived;
+            // (Only track planned before the hall's piece. A tunnel planned later beside a
+            // hall is 250 m or more ahead of the cart.)
+            let order: std::collections::HashMap<SegmentId, usize> =
+                planned.iter().enumerate().map(|(k, id)| (*id, k)).collect();
+            let at = |id: SegmentId| order.get(&id).copied().unwrap_or(0);
+            let all: Vec<(usize, f64, DVec3)> = track
+                .segments()
+                .flat_map(|g| {
+                    let k = at(g.id);
+                    g.samples
+                        .iter()
+                        .step_by(4)
+                        .map(move |m| (k, m.s, m.frame.pos))
+                })
+                .collect();
+            let mut seen = std::collections::HashSet::new();
+            for seg in track.segments() {
+                for smp in seg.samples.iter().step_by(8) {
+                    let sec = space.section_at(smp.s);
+                    let Some(span) = sec.span.filter(|sp| sp.kind == SpaceKind::Cavern) else {
+                        continue;
+                    };
+                    if seen.insert((seg.id, span.index)) {
+                        halls += 1;
+                    }
+                    let radius = sec.half_width + sec.x_off.abs() + HALL_KEEP;
+                    for (k, s_e, pos) in &all {
+                        if *k >= at(seg.id)
+                            || *s_e >= span.s0 - HALL_KEEP_LEAD
+                            || *s_e < smp.s - HALL_KEEP_BEHIND
+                        {
+                            continue;
+                        }
+                        let d = *pos - smp.frame.pos;
+                        if d.x.hypot(d.z) < radius
+                            && d.y > -sec.depth - HALL_KEEP_UPRIGHT
+                            && d.y < sec.height + HALL_KEEP_UPRIGHT
+                        {
+                            over.push((seed, smp.s.round(), s_e.round()));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            halls >= seeds as usize,
+            "{halls} hall stretches in {seeds} seeds"
+        );
+        over.dedup_by_key(|o| (o.0, (o.1 / 200.0) as i64));
+        // (10 before the rule, in 24 seeds to 6 km with every branch kept.)
+        println!(
+            "{} hall(s) over recent track, the keep-out waived {waived} times",
+            over.len()
+        );
+        assert!(
+            over.len() as u64 <= waived,
+            "{} hall(s) of {halls} open over track from the 700 m before, {waived} of them with no other way on: {:?}",
+            over.len(),
+            &over[..over.len().min(8)]
+        );
+        assert!(waived <= 6, "the keep-out was waived {waived} times");
+    }
 
     /// R10: no switch node from `switch_lead` before an open span to its end, so every stub
     /// and Trap dead end stays in rock; no side obstacle anywhere an open span has no wall;

@@ -221,6 +221,12 @@ impl HallMap {
 
     /// One newly planned segment.
     fn take(&mut self, seg: &Segment, space: &SpaceLayout) -> bool {
+        // A helix never places a hall and never carries one on (user, 2026-12-18): a hall
+        // carved around one turn takes the turns above and below it. It stays a spiral tunnel
+        // through the span; another track's hall it passes through still gives it a trestle.
+        if matches!(seg.piece, crate::track::Piece::Helix { .. }) {
+            return false;
+        }
         let spans: Vec<Span> = space
             .open_spans(seg.s_start(), seg.s_end())
             .into_iter()

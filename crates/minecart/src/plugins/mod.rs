@@ -2,6 +2,7 @@ pub mod ballast;
 pub mod camera;
 pub mod cart;
 pub mod cart_model;
+pub mod christmas;
 pub mod derail;
 pub mod devtools;
 pub mod display;
@@ -50,6 +51,7 @@ impl Plugin for GamePlugins {
             input::InputPlugin,
             track::TrackPlugin,
             terrain::TerrainPlugin,
+            christmas::ChristmasPlugin,
             cart::CartPlugin,
             derail::DerailPlugin,
             runaway::RunawayPlugin,

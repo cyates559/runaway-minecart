@@ -259,3 +259,19 @@ Also open from the 19:18 session:
 - **Note 4** (20,399 m, *"this area is messed up (behind me)"*): not traced; the frame looks forward. Needs the 60-switch route replayed to 20 km.
 - **"The missing part of the post"** (note 3, 2,572 m): not identified from the frame (a trestle bent at the frog in a hall's mouth).
 - **Halls rarer by the helix stop-gap**: 58 of the cavern spans in 24 seeds to 6 km fell on a helix and now have no hall.
+
+## The world model, after the grill (grill-r10-5, 2026-12-18 night)
+
+The section above was answered: `notes/DECISIONS.md` "the world model", plan in `notes/rounds/R10.5.md`. Still open:
+
+- **How often the sky rule makes the planner swerve** (promised to the user): measure in R10.5 and report. If often, open halls get rarer still or the column lower.
+- **Hall density and layer spacing** that give a hall every 500 to 900 m with no gap over 1.5 km: found with the map tool; the user looks at the pictures first.
+- **The hall's shape in detail** (the pane's assumption: today's dome over a box, level, walls wandering; great halls the same, bigger). Irregular plans (two or three rooms run together) were not asked.
+- **Does steering show?** The user did not pick "the feel of the track" to guard, but compare the piece mix, radii and speeds before and after anyway.
+- **Brackets' limits** (4 m from the wall, 8 m over the floor) and what a bracket looks like: grill when R10.7 opens.
+- **The helix core's look** and the smallest hall that takes a tower (about 60 m across): grill when R10.8 opens.
+- **A floor pass must be nearly level or in a cutting**: how long a level run the speed floor allows deep in a run, untested.
+- **A hall the cart never enters is never meshed**; a hall seen only through another track's mouth across a shared hall is. Check nothing shows an unmeshed hall.
+- **Rejoining branches** (rideable merges, arc length per route): after R10.10.
+- **T1's loop through a hall**: with fixed halls it is the planner aiming at a hall it has left; revisit T1's text when it opens.
+- Carried from R10, untraced: the 19:18 note 4 (20,399 m) and "the missing part of the post" (2,572 m). Layouts change in R10.5, so these can only be traced on v0.4.0.

@@ -144,6 +144,8 @@ pub struct RagdollAssets {
     wheel_mat: Handle<StandardMaterial>,
     lamp_mat: Handle<StandardMaterial>,
     debris_mat: Handle<StandardMaterial>,
+    /// The Christmas lights (December only): they stay on the tumbling tub, still lit.
+    lights: Option<super::christmas::CartLights>,
 }
 
 fn setup_assets(
@@ -151,6 +153,7 @@ fn setup_assets(
     style: Res<CartStyle>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    lights: Option<Res<super::christmas::CartLights>>,
 ) {
     commands.insert_resource(RagdollAssets {
         tub: meshes.add(build_tub(&style)),
@@ -172,6 +175,7 @@ fn setup_assets(
             ..default()
         }),
         debris_mat: materials.add(flat_material(0.0, 0.9)),
+        lights: lights.map(|l| l.clone()),
     });
 }
 
@@ -382,6 +386,9 @@ pub fn spawn_bodies(
                 MeshMaterial3d(a.lamp_mat.clone()),
                 Transform::from_translation(style.headlight_pos() - centre),
             ));
+            if let Some(lights) = &a.lights {
+                lights.spawn_on(p, -centre);
+            }
         });
     }
 

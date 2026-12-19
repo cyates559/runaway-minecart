@@ -17,7 +17,7 @@ fi
 
 pane=$(herdr pane split --current --direction right --cwd "$PWD" --focus | jq -r '.result.pane.pane_id')
 herdr agent start "$name" --kind claude --pane "$pane" --timeout 60000 -- \
-  --model claude-fable-5-1 --permission-mode auto
+  --model claude-fable-5-2 --permission-mode auto
 herdr agent prompt "$name" "$prompt"
 herdr agent focus "$name" >/dev/null
 

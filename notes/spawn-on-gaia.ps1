@@ -4,11 +4,13 @@
 # the agent to be ready, sends the kickoff, focuses it and closes the calling pane.
 #
 #   .\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff prompt>" [-Keep] [-DryRun]
-#       [-Machine Gaia] [-FromPane w4:p2] [-Cwd X:\Games\minecart] [-Model claude-fable-5-1]
+#       [-Machine Gaia] [-FromPane <the calling pane>] [-Cwd X:\Games\minecart] [-Model claude-fable-5-2]
 #
 # Run it from a pane inside herdr (on Gaia it needs no -Machine; from another machine pass the
 # herdr machine label). -Keep leaves the calling pane open; -DryRun prints the herdr commands and
-# runs none. From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File notes/spawn-on-gaia.ps1 ...
+# runs none. -FromPane defaults to the pane the script runs in (HERDR_PANE_ID), since a fixed
+# pane id goes stale when that pane is closed (RETRO "review-r10" item 6: w4:p2 was gone and the
+# first spawn failed); pass it when splitting on another machine. From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File notes/spawn-on-gaia.ps1 ...
 # The pane must be at a clean, pushed commit: nothing survives a pane but the repo.
 param(
     [Parameter(Mandatory = $true, Position = 0)][string]$Name,
@@ -16,9 +18,9 @@ param(
     [switch]$Keep,
     [switch]$DryRun,
     [string]$Machine = "",
-    [string]$FromPane = "w4:p2",
+    [string]$FromPane = "",
     [string]$Cwd = "X:\Games\minecart",
-    [string]$Model = "claude-fable-5-1",
+    [string]$Model = "claude-fable-5-2",
     [int]$TimeoutMs = 120000
 )
 $ErrorActionPreference = "Stop"
@@ -27,6 +29,14 @@ if ($env:HERDR_ENV -ne "1" -and -not $DryRun) { throw "not inside herdr" }
 $repo = Split-Path -Parent $PSScriptRoot
 $dirty = git -C $repo status --porcelain
 if ($dirty -and -not $DryRun) { throw "uncommitted changes in $repo; commit and push before handing off" }
+
+if (-not $FromPane) {
+    if ($Machine) { throw "-Machine $Machine needs -FromPane: the calling pane is not on that machine" }
+    $FromPane = $env:HERDR_PANE_ID
+    if (-not $FromPane) {
+        if ($DryRun) { $FromPane = "<calling pane>" } else { throw "HERDR_PANE_ID is not set; pass -FromPane" }
+    }
+}
 
 $prefix = @()
 if ($Machine) { $prefix = @("--machine", $Machine) }
@@ -47,7 +57,7 @@ function Get-PaneInfo([string]$PaneId) {
     return $list.result.panes | Where-Object { $_.pane_id -eq $PaneId }
 }
 
-# 1. Split a pane off the user's game terminal.
+# 1. Split a pane off the calling pane (or -FromPane).
 $split = Invoke-Herdr @("pane", "split", $FromPane, "--direction", "right", "--cwd", $Cwd)
 $pane = if ($DryRun) { "<pane>" } else { $split.result.pane.pane_id }
 if (-not $pane) { throw "pane split returned no pane id: $($split | ConvertTo-Json -Depth 5)" }

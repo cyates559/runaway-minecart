@@ -64,6 +64,7 @@ fn place_runaway(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut bodies: Query<&mut Transform, With<RunawayCart>>,
     mut wheels: Query<&mut Transform, (With<RunawayWheel>, Without<RunawayCart>)>,
+    lights: Option<Res<super::christmas::CartLights>>,
     mut commands: Commands,
 ) {
     let Some(s) = sim.runaway.s() else {
@@ -111,11 +112,15 @@ fn place_runaway(
                     Visibility::default(),
                 ))
                 .with_children(|p| {
-                    p.spawn((
+                    let mut tub = p.spawn((
                         Name::new("Runaway tub"),
                         Mesh3d(tub),
                         MeshMaterial3d(tub_mat),
                     ));
+                    // The runaway wears the same string of lights in December.
+                    if let Some(lights) = &lights {
+                        tub.with_children(|t| lights.spawn_on(t, Vec3::ZERO));
+                    }
                     for pos in st.wheel_offsets() {
                         p.spawn((
                             Name::new("Runaway wheel"),

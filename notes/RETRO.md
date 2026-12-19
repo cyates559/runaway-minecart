@@ -92,3 +92,15 @@ All eight landed on `main`, one commit each, in order, each rebased onto impl-r1
 
 Left for the next pane: run the two windowed checks when the machine is idle (`--seed 4 --crash-at 8 --shot-at 10 --exit-at 14 --window 960x540 --notes-dir <scratch> --shot-dir <scratch>`: a `Derail 1` entry with its small shot, and `shot-001-small.png` at 1280×720), and the first real spawn through the ps1 script.
 
+## Retro of review-r10 (2026-12-18), written by review-r10; the user: "I agree with all your suggestions. lets implement them (you can use another split pane)"
+
+The pane reviewed the R10 fix round overnight, then built the user's play-test notes for a day (six sessions), released v0.3.0 and opened R10.5. Eight changes to the environment, most valuable first; `env-retro-2` builds them.
+
+1. **Tracing a play-test note is one command.** The headless replay of the user's route (`realism_tests::Replay`) found four causes in minutes each, but every use was hand work: the switch choices copied by eye from `game.log` into a route string, a scratch test appended to `realism_tests.rs`, compile errors, then deleted, about six times. Wanted: a tool that takes a session folder and a note number, reads the seed and the choices from the log, replays to the spot and prints the standard probe (piece, hall placement, ground under the rails, a cross-section, floating rock, which track carved the air), with pictures on request (`tool_snapshots`).
+2. **A note says which build it came from, and looks behind.** The build was worked out each time from the exe's timestamp against the log's start; the user once believed they were not on the latest build when they were. Note 4 of 19:18 ("messed up behind me") is untraceable: the frame looks forward. Wanted: the commit in the header of `notes.md` (and the log's first line), and a second frame looking back with each note.
+3. **Numbers in a question are measured first.** Three dialogs carried a wrong number: gravel sizes read from a stale comment; 65 % gravel quoted for 8 degrees, 48 % built; "no helix where a hall is due" would have removed nine helixes in ten. Wanted: one grill rule.
+4. **`STATUS.md` is light and current.** 32 KB in 38 lines, read first by every pane; row 21 grew by six appended paragraphs; "Next step" named a pane two days gone; the pane told the user the plan went R10 to R11 when T1 sits between. Wanted: one short line per pane with a pointer to its round file, and a length limit in the gate.
+5. **The gate does not run the tests twice.** The full tests, then the same tests in the commit hook, for about twenty commits. Wanted: `check.ps1` remembers the tree it last passed on.
+6. **`spawn-on-gaia.ps1` splits from the caller.** Its default pane (`w4:p2`) no longer exists (the first spawn failed) and its default model is the previous one.
+7. **The site does not run ahead of the download.** The release commit moved lines to WORKING NOW at once while the packages built for 40 minutes or more.
+8. **A new batch of play-test notes goes to a fresh pane.** A review pane became the builder for a day across many context summaries; the mistakes of item 3 cluster after them.

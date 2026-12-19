@@ -787,9 +787,59 @@ Exit: **M3 complete.**
 
 *R10 fix pane 2 (2026-12-17 night, items 14–22, `notes/rounds/R10.md` → "Fix pane 2"):* the bed's clear zone with its exact-plane floor and the gravel shoulder ending 1.75 m out (A–A5), bed or timber per piece, lamps on the bents, set posts on the probed ground; a 3 m rock clear zone in halls and sky cuts and the note camera marched from the tunnel axis (B); the field no longer copied every step, upload and task budgets, the 1 % low in the log (C); world halls, forks allowed inside (D, §6.1, §6.3, §7).
 
-### R10.5 — The world comes first (inserted by the user 2026-12-18; runs after R10, before T1)
+### R10.5 — The world comes first: fixed halls, aiming, the plain pass (inserted by the user 2026-12-18; runs after R10, before T1)
 
-Not yet specified: the round opens with a grill (`grill-r10-5`). The user's model: the world is a pattern of halls, roofed or open to the sky, fixed in space from the seed and independent of any track; the track is planned through it, splits and merges, and any piece may pass in and out of a hall at any orientation, dressed by what is actually around it (rock: tunnel; air: trestle). It replaces the spans by arc length (5.6), hall ownership, the hall keep-out and the helix stop-gap, and sky cuts become open halls. Questions to settle: `notes/OPEN_QUESTIONS.md` → "the world model". Plan and tests: `notes/rounds/R10.5.md` (written by the grill).
+Grilled 2026-12-18 night (`grill-r10-5`; `notes/DECISIONS.md` "the world model"; the plan, the measurements and every test in `notes/rounds/R10.5.md`). The halls come first: they sit at fixed places from the seed and the place alone, level, whether or not a track reaches them; the planner aims the track at them; every metre of track asks the world "rock or air, how far down is the ground" and is carved and dressed from the answer. Rounds R10.5 to R10.10 build it in steps, each with its own pane, play-test and approval.
+
+Build:
+- A headless **map tool** first: a seed's halls and planned track from above and from the side; the user looks before the game changes.
+- The `World` (Bevy-free): halls on a seeded lattice by region. Most 80–160 m long, 20–40 m wide, 15–40 m tall inside; 1 in 6 a great hall (150–250 m by 60–100 m, 30–50 m tall); 1 in 8 open to the sky (walls to a rim about 45 m over the floor, no lamps). Level floor and roof. None in the first 600 m.
+- The density field carves halls from the world, tunnels from the track.
+- The planner **aims**: a hall about every 500–900 m of track, a gap up to 1.5 km in about 1 of 10 and never longer. A track passes a hall properly (40 m or more inside, mouths in walls at any angle, 5 m or more under the roof) or keeps 12 m of rock away. The fall inside is the normal slope where the hall is tall enough, flatter (to about 2°) where not. Branches may share a hall. The 1.7 km of track before an open hall keeps out of the 200 m of sky over it.
+- This round only: the plain trestle pass, trestles capped at 15 m, helixes kept in rock.
+- Deleted: open spans by arc length (`space.rs`'s caverns and sky cuts), hall ownership, the hall keep-out and its waiver, the helix stop-gap, sky cuts as their own kind; the switch, dead-end and side-obstacle rules ask the world by place.
+
+How to test:
+- [ ] Same seed, different choices: the same halls in the same places.
+- [ ] 24 seeds to 12 km: hall gaps as above, none over 1.5 km; no clip anywhere; every pass fits its hall.
+- [ ] The rock near the cart never changes when a piece is planned.
+- [ ] Forced pieces zero, the fairness bot clean, the R10 realism checks green; smoothness (meshing per hall, frame budget) reported before and after.
+- [ ] The user: halls are level rooms entered through a wall; no hall opens around the cart.
+
+Exit: the user approves the world and the aim.
+
+### R10.6 — Dressing by what is around
+
+Build: the dressing asks the world per metre (tunnel floor, air, a hall floor close below). It changes at the hall's wall, mid-piece. In rock: gravel up to 8° of slope and 12° of bank, timber stacks elsewhere, no run under 20 m ("gravel or timber per piece" and "a piece near a hall is all timber" are dropped). Touch-down from a trestle to the hall floor, the cutting out of a hall, the pass on the floor.
+
+How to test:
+- [ ] No gravel over air, no trestle frame in rock, no run of gravel or stacks under 20 m; posts on the ground.
+- [ ] The user: the change at a hall's wall reads as built; a track on a hall floor and a cutting look right.
+
+### R10.7 — Tall trestles and wall brackets
+
+Build: trestles to 25 m with storeys of X bracing. Track within about 4 m of a hall wall and more than 8 m over the floor rides on timber brackets out of the wall; the planner may lay such a run.
+
+How to test:
+- [ ] No frame over 25 m, every storey braced; every bracket's foot in rock.
+
+### R10.8 — The helix tower
+
+Build: a helix in a great hall on a timber core inside the spiral with arms out to each turn (user, 2026-12-18); elsewhere a helix stays a spiral in rock, 12 m from any hall.
+
+How to test:
+- [ ] No timber in the cart's envelope on any turn; a helix is wholly in a hall with a tower or wholly in rock.
+
+### R10.9 — Timbered zones
+
+Build: timbered tunnel as patches of the world 150–400 m across covering a third of it, from the seed (not odometer stretches); the wider bore and "a frame only under rock" as now. The last of `space.rs` goes.
+
+How to test:
+- [ ] Two branches side by side are both timbered or both bare; about a third of tunnel timbered.
+
+### R10.10 — Merge-ins and the runaway cart
+
+To be grilled when it opens (user, 2026-12-18): behind a Trap's dead end a new track starts and merges into the player's, with a runaway cart timed to meet the run. Merge-ins are grown backwards from the merge frog (5.5), not rideable; R12 keeps the other phantom tracks. Two rideable branches rejoining is a later step.
 
 ### T1 — Track variety (inserted by the user after R7; runs after R10, before R11)
 

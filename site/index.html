@@ -33,7 +33,7 @@
   .desktop {
     display: grid;
     grid-template-columns: 84px minmax(0, 600px) minmax(0, 540px);
-    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes";
+    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes" "icons wizard wizard";
     gap: 18px 26px;
     justify-content: center;
     align-items: start;
@@ -146,6 +146,32 @@
   /* ---------- the field guide */
   .guide { grid-area: guide; }
   .notes { grid-area: notes; }
+  /* the Contribute wizard: an XP setup wizard, a picture strip on the first and last pages,
+     a white header on the inner ones, Back / Next / Cancel along the bottom */
+  .wizard { grid-area: wizard; justify-self: center; width: min(100%, 640px); }
+  .wizard .window-body { padding: 0; margin: 0 3px; background: #fff; }
+  .wz-page { display: none; min-height: 330px; }
+  .wz-page.on { display: flex; }
+  .wz-side { flex: 0 0 164px; background: linear-gradient(170deg, #0c3ba8, #3f74db 55%, #7fb0f2); display: grid; place-items: end center; padding-bottom: 26px; }
+  .wz-side svg { width: 112px; height: 112px; filter: drop-shadow(2px 3px 3px rgba(0,0,0,.35)); }
+  .wz-main { flex: 1; padding: 18px 22px; font-size: 12px; line-height: 1.5; }
+  .wz-main h3 { font: bold 18px "Trebuchet MS", Tahoma, sans-serif; margin: 0 0 14px; }
+  .wz-inner { flex-direction: column; width: 100%; }
+  .wz-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 10px 22px; border-bottom: 1px solid #aca899; box-shadow: 0 1px #fff; }
+  .wz-head b { display: block; font-size: 12px; }
+  .wz-head span { display: block; padding-left: 14px; font-size: 12px; }
+  .wz-head svg { width: 40px; height: 40px; flex: none; }
+  .wz-inner .wz-main { padding: 16px 22px 16px 36px; }
+  .wz-main ol { margin: 6px 0; padding-left: 20px; }
+  .wz-main li { margin: 0 0 8px; }
+  .wz-main label { display: block; margin: 0 0 10px; }
+  .wz-main label small { display: block; padding-left: 22px; color: #555; }
+  .wz-prompt { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 10px; }
+  .wz-prompt textarea { flex: 1; font: 12px/1.4 Tahoma, sans-serif; border: 1px solid #7f9db9; padding: 4px; resize: none; height: 66px; }
+  .wz-buttons { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 12px; background: #ece9d8; border-top: 1px solid #aca899; box-shadow: inset 0 1px #fff; margin: 0 3px 3px; }
+  .wz-buttons .button { min-width: 75px; padding: 4px 10px; font-size: 12px; }
+  .wz-buttons .button[disabled] { color: #aca899; pointer-events: none; }
+  .wz-gap { width: 8px; }
   /* Notepad: a menu bar, then a white text box in a fixed-width font, as a .txt file */
   .notes .window-body { padding: 0; margin: 0 3px 3px; }
   .menubar { display: flex; gap: 2px; padding: 1px 2px; background: #ece9d8; border-bottom: 1px solid #fff; font-size: 11px; }
@@ -225,7 +251,7 @@
 
   /* ---------- narrower screens: one column, icons in a row */
   @media (max-width: 1240px) {
-    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes"; }
+    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes" "wizard"; }
     .guide .window-body { grid-template-columns: minmax(0, 1fr); }
     .pane { flex-direction: row; flex-wrap: wrap; }
     .pane-box { flex: 1 1 160px; }
@@ -233,6 +259,7 @@
     .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   }
   @media (max-width: 560px) {
+    .wz-side { display: none; }
     .desktop { padding: 12px 8px 20px; gap: 14px; }
     .tasks { display: none; }
     .go { font-size: 16px; }
@@ -301,6 +328,13 @@
       <path d="M7 4h15v3H7z" fill="#5aa0e6"/>
       <path d="M10 12h12M10 15h12M10 18h12M10 21h9M10 24h11" stroke="#7a8aa6" stroke-width="1.2"/>
     </symbol>
+    <symbol id="i-wizard" viewBox="0 0 32 32">
+      <rect x="4" y="9" width="21" height="17" rx="1.5" fill="#d8c79a" stroke="#7a6640"/>
+      <path d="M4 13h21" stroke="#7a6640"/>
+      <rect x="8" y="16" width="6" height="7" fill="#fff" stroke="#7a6640" stroke-width=".8"/>
+      <path d="M21 4l7 7M24.5 4.5l-.4 2.4M28 8l-2.4.4M20.6 7.6l-2.2-.9" stroke="#e8a317" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="21" cy="4" r="1.6" fill="#ffd94a"/>
+    </symbol>
     <linearGradient id="xpgreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd46f"/><stop offset=".5" stop-color="#4caa36"/><stop offset="1" stop-color="#2d8a20"/></linearGradient>
     <symbol id="i-x" viewBox="0 0 11 11"><path d="M1.5 1.5l8 8m0-8l-8 8" stroke="#fff" stroke-width="2"/></symbol>
     <symbol id="i-min" viewBox="0 0 11 11"><path d="M1.5 8.5h6" stroke="#fff" stroke-width="2.4"/></symbol>
@@ -314,6 +348,7 @@
     <a class="icon" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg><span>Runaway Minecart</span></a>
     <a class="icon" href="https://github.com/cyates559/runaway-minecart"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></a>
     <a class="icon" href="https://github.com/cyates559/runaway-minecart/releases"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>All releases</span></a>
+    <a class="icon" href="#contribute"><svg aria-hidden="true"><use href="#i-wizard"/></svg><span>Contribute</span></a>
   </nav>
 
   <section class="window main" id="main" aria-labelledby="t-main">
@@ -558,6 +593,75 @@ PLANNED
 </pre>
     </div>
   </section>
+  <section class="window wizard" id="contribute" aria-labelledby="t-wizard">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-wizard"/></svg>
+      <span class="title" id="t-wizard">Add Something Wizard</span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="wz-page on" data-page="welcome">
+        <div class="wz-side"><svg aria-hidden="true"><use href="#i-cart"/></svg></div>
+        <div class="wz-main">
+          <h3>Welcome to the Add Something Wizard</h3>
+          <p>This wizard helps you add something of your own to Runaway Minecart, like Christmas lights on the lamps, with the help of Claude.</p>
+          <p>You don't need to know how to code. Claude asks you questions about what you want and suggests an answer for each one. You make the decisions; Claude does the technical work, following the project's own guide.</p>
+          <p>When it's ready, Carsen looks it over, plays it and decides whether it goes into the game.</p>
+          <p>To continue, click Next.</p>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="which">
+        <div class="wz-head"><div><b>Which Claude do you have?</b><span>The Claude app can do more in its Code tab.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <label><input type="radio" name="wz-kind" value="code" checked> The Claude app with a paid plan (it has a <b>Code</b> tab)
+            <small>Claude builds your change on your computer, you play it, and it goes to Carsen as a pull request (a change ready to drop in).</small></label>
+          <label><input type="radio" name="wz-kind" value="chat"> Only Claude chat (the free plan, or claude.ai in a browser)
+            <small>Claude helps you work out your idea in detail and write it up; you post it for Carsen, who builds it. You play it when it comes out in a new version.</small></label>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="ready-code">
+        <div class="wz-head"><div><b>Getting ready</b><span>Three things, once.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <ol>
+            <li>Make a free account at <a href="https://github.com/signup">github.com</a>. That's where your change goes for Carsen to see.</li>
+            <li>Install the <a href="https://claude.ai/download">Claude app</a> and sign in.</li>
+            <li>Make an empty folder for the game, for example <b>Minecart</b> in Documents. Then open the app's <b>Code</b> tab and choose that folder.</li>
+          </ol>
+          <p>Claude will set up the rest (the game's code and the tools to build it). It asks before installing anything, and you'll type your own passwords when something asks.</p>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="ready-chat">
+        <div class="wz-head"><div><b>Getting ready</b><span>Two things.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <ol>
+            <li>Make a free account at <a href="https://github.com/signup">github.com</a>. That's where you post your idea for Carsen.</li>
+            <li>Open a new chat in Claude.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="start">
+        <div class="wz-head"><div><b>Tell Claude</b><span>Copy this into Claude, then add your idea at the end.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <div class="wz-prompt"><textarea id="wz-text" readonly aria-label="What to type to Claude"></textarea><button type="button" class="button" id="wz-copy">Copy</button></div>
+          <p id="wz-after"></p>
+        </div>
+      </div>
+      <div class="wz-page" data-page="done">
+        <div class="wz-side"><svg aria-hidden="true"><use href="#i-cart"/></svg></div>
+        <div class="wz-main">
+          <h3>What happens next</h3>
+          <div id="wz-next"></div>
+          <p>To close this wizard, click Finish.</p>
+        </div>
+      </div>
+    </div>
+    <div class="wz-buttons">
+      <button type="button" class="button" id="wz-back" disabled>&lt; Back</button>
+      <button type="button" class="button" id="wz-nextb">Next &gt;</button>
+      <span class="wz-gap"></span>
+      <button type="button" class="button" id="wz-cancel">Cancel</button>
+    </div>
+  </section>
 </div>
 <div class="tip" id="tip"></div>
 
@@ -570,6 +674,7 @@ PLANNED
     <a class="task" href="#controls"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Controls</span></a>
     <a class="task" href="#guide"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Field Guide</span></a>
     <a class="task" href="#notes"><svg aria-hidden="true"><use href="#i-note"/></svg><span>features.txt</span></a>
+    <a class="task" href="#contribute"><svg aria-hidden="true"><use href="#i-wizard"/></svg><span>Contribute</span></a>
   </nav>
   <div class="tray">
     <svg aria-hidden="true"><use href="#i-lamp"/></svg>
@@ -827,6 +932,55 @@ PLANNED
       if (e.key === "ArrowRight") { go(1); e.preventDefault(); }
     });
     new Image().src = src(1);
+  })();
+</script>
+<script>
+  // The Add Something Wizard: Back / Next through its pages; the path forks on which Claude they have.
+  (function () {
+    var REPO = "https://github.com/cyates559/runaway-minecart";
+    var TEXT = {
+      code: "Please read CONTRIBUTING.md in " + REPO + " and follow it to help me add something to the game as a pull request. Here's what I'd like to add: ",
+      chat: "Please read " + REPO + "/blob/main/CONTRIBUTING.md and follow its \"Ideas from a chat\" section to help me write up an idea for the game. My idea: "
+    };
+    var AFTER = {
+      code: "Paste it into the Code tab of the Claude app, in the folder you made, and finish the sentence with your idea in your own words. It's fine if it's rough: Claude will ask.",
+      chat: "Paste it into a new Claude chat and finish the sentence with your idea in your own words. It's fine if it's rough: Claude will ask."
+    };
+    var NEXT = {
+      code: "<ol><li>Claude asks you questions in little boxes. The first answer is its suggestion; pick it or say what you want.</li><li>It builds your change and starts the game for you to try. Press <b>F8</b> at anything you want to comment on; Claude reads your notes.</li><li>When you're happy, Claude sends it to Carsen as a pull request. He may ask for changes there; bring Claude back to the same folder to make them.</li></ol>",
+      chat: "<ol><li>Claude asks you questions about your idea, one round at a time. The first answer is its suggestion; pick it or say what you want.</li><li>When nothing is left open, it writes your idea up and shows you where to post it on GitHub.</li><li>Carsen reads it and may ask questions there. If he builds it, you'll play it in a new version of the game.</li></ol>"
+    };
+    var pages = Array.prototype.slice.call(document.querySelectorAll("#contribute .wz-page"));
+    var back = document.getElementById("wz-back"), next = document.getElementById("wz-nextb");
+    var history = ["welcome"];
+    function kind() { return document.querySelector("input[name=wz-kind]:checked").value; }
+    function order(k) { return ["welcome", "which", "ready-" + k, "start", "done"]; }
+    function show(name) {
+      pages.forEach(function (p) { p.classList.toggle("on", p.getAttribute("data-page") === name); });
+      var k = kind();
+      if (name === "start") {
+        document.getElementById("wz-text").value = TEXT[k];
+        document.getElementById("wz-after").textContent = AFTER[k];
+      }
+      if (name === "done") document.getElementById("wz-next").innerHTML = NEXT[k];
+      back.disabled = history.length < 2;
+      next.textContent = name === "done" ? "Finish" : "Next >";
+    }
+    next.addEventListener("click", function () {
+      var cur = history[history.length - 1];
+      if (cur === "done") { history = ["welcome"]; show("welcome"); return; }
+      var o = order(kind());
+      history.push(o[o.indexOf(cur) + 1]);
+      show(history[history.length - 1]);
+    });
+    back.addEventListener("click", function () { if (history.length > 1) { history.pop(); show(history[history.length - 1]); } });
+    document.getElementById("wz-cancel").addEventListener("click", function () { history = ["welcome"]; show("welcome"); });
+    document.getElementById("wz-copy").addEventListener("click", function () {
+      var t = document.getElementById("wz-text"), b = this;
+      t.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(function () { document.execCommand("copy"); });
+      b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500);
+    });
   })();
 </script>
 </body>

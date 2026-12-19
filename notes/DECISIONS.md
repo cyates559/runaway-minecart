@@ -815,3 +815,12 @@ A grill with no code, seven dialogs. The user's idea, from the entry above: *"To
 Carried over without asking, now by place instead of by odometer (told to the user, no objection): forks in halls, no Trap end in or within 25 m of a hall, wall obstacles only at a wall, gaps on trestles, the 3 m clear zone, lamps on every fourth frame, frames only under rock, no hall in the first 600 m.
 
 **Not asked, the pane's assumptions, for the pictures to confirm:** a hall's cross-section stays today's (a dome over a box, walls wandering), only level; halls sit on a jittered lattice hashed from the seed; a mouth is at least 5 m under the roof.
+
+## 2026-12-18 night: a round headlight in a steel can with a hood, from PR #3 by Haley
+
+The second contribution through `CONTRIBUTING.md`. The decisions are the contributor's, grilled by her Claude; the full table with her words is `notes/contrib/round-headlight.md`. The user watched it run on a small MacBook, had `review-pr3` review the code (`notes/contrib/round-headlight-review.md`: no bug, no per-frame cost), checked the cleanups in the game (*"it looks fine"*) and said *"I approve the PR and you can release it"*.
+
+- **What:** the headlight is a round glowing lens 12 cm across in a short steel can with a bezel ring and a curved hood over its top half, like an old locomotive lamp. The beam is unchanged.
+- **The steel is the cart's steel** and changes with the cart style; the lamp is on every cart (the player's, the runaway, the crash tub).
+- **The lens rides the tub**, so it sways with the can at a hard lean.
+- Released as v0.5.0 with a line on the site's Notepad under WORKING NOW.

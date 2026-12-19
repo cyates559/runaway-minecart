@@ -37,3 +37,4 @@
 | 23 | `grill-r10-5` | The world-model grill, no code | Done. `notes/rounds/R10.5.md`, DECISIONS "the world model" |
 | 24 | `env-retro-2` | Side pane (worktree `X:\Games\minecart-env`): the eight review-r10 retro items | In progress. `notes/RETRO.md` "What changed (env-retro-2)" |
 | 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | In progress. `notes/rounds/R10.5.md` |
+| 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |

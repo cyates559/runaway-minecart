@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W1 is not started and no pane is spawned for it: an **Opus** pane for the Field Guide chapter (caves, caverns, chasms, every support; Opus does all website work), then the support catalogue and the test yard (Opus allowed if the supports reuse the existing look, else Fable); each grills the user first. Spawn only on the user's word. R10.6 to R10.10 are not built as written; never `impl-t1` before W5 is approved.
+**Next step:** W1 is split (user, 2026-12-19): **W1a**, the Field Guide chapter (caves, caverns, chasms, every support), is with `site-w1a` (Opus, herdr tab 'site'), which grills the words and each support's look and reach; **W1b**, the support catalogue and the test yard, has no pane yet and builds from W1a's answers. Spawn only on the user's word. R10.6 to R10.10 are not built as written; never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -39,3 +39,4 @@
 | 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | Stopped by the user 2026-12-19, unapproved, nothing in the game; wrote the W1 to W5 plan. `notes/rounds/R10.5.md`, `notes/rounds/W.md` |
 | 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |
 | 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the cart's anatomy in the website's Field Guide | Approved and deployed 2026-12-18. `notes/rounds/site-side-supports.md` |
+| 28 | `site-w1a` | Round W1a (Opus; worktree `X:\Games\minecart-site`, branch `site-xp`, herdr tab 'site'): caves, caverns, chasms and every support in the Field Guide | Spawned 2026-12-19. `notes/rounds/W.md` |

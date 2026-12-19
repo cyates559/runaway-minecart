@@ -1445,7 +1445,9 @@ PLANNED
       if (was) return;
       var c = getComputedStyle(w);
       blank = document.createElement("div");
-      blank.style.cssText = "grid-area:" + c.gridArea + ";overflow:hidden;height:" + w.getBoundingClientRect().height + "px;margin-top:" + c.marginTop;
+      // sized by its content with overflow hidden, as the window is, so the grid's rows stay put
+      blank.style.cssText = "grid-area:" + c.gridArea + ";overflow:hidden;margin-top:" + c.marginTop;
+      blank.appendChild(document.createElement("div")).style.height = w.getBoundingClientRect().height + "px";
       w.parentNode.insertBefore(blank, w);
       open = w;
       mark(w, true);

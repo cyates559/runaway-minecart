@@ -33,10 +33,10 @@ pub const GIRT: f64 = 0.2;
 /// A knee brace's legs (user: "a 45deg supporting wood bracket"; cap-to-post only for now,
 /// OPEN_QUESTIONS) and its stock: depth in the set's plane, width along the track.
 pub const BRACE_LEG: f64 = 0.6;
-const BRACE_DEPTH: f64 = 0.2;
-const BRACE_WIDTH: f64 = 0.15;
+pub const BRACE_DEPTH: f64 = 0.2;
+pub const BRACE_WIDTH: f64 = 0.15;
 /// How far a brace's ends run into the post and the cap, so no gap shows.
-const BRACE_BURY: f64 = 0.1;
+pub const BRACE_BURY: f64 = 0.1;
 /// No set while a sibling branch's centreline is this close (user's notes 2 and 4,
 /// 2026-12-17: sets standing in the middle of the other branch just past a fork).
 pub const FRAME_SIBLING_SEP: f64 = 5.0;

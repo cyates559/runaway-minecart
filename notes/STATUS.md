@@ -2,7 +2,7 @@
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18 (v0.3.0, then v0.4.0 with the Christmas lights). Now "the world comes first": five short rounds R10.5 to R10.9, then R10.10, then T1 (`notes/rounds/R10.5.md`, SPEC §18, DECISIONS "the world model").
 **Next step:** `impl-r10-5` is building round R10.5 (the map tool first, then the world, the aiming planner, the plain trestle pass; `notes/rounds/R10.5.md`). Never `impl-t1` before R10.10 is approved.
-**Carried over from R10, untraced:** the 19:18 session's note 4 (20,399 m) and "the missing part of the post" (note 3, 2,572 m).
+**Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
 **Keeping this file light** (RETRO review-r10 item 4; the gate enforces it): the round's pane keeps **Phase** and **Next step** true at every hand-off and names panes that exist. Each pane has **one short row**: its job, its state in a few words, and where its story is (its round file). Details, numbers and play-test history go in the round file, never here. The rows as they stood on 2026-12-18 are in `notes/STATUS-archive.md`.
@@ -35,7 +35,7 @@
 | 21 | `review-r10` | Code review of the R10 fixes, then six play-test sessions built, v0.3.0 | **R10 approved 2026-12-18.** `notes/rounds/R10-review.md`, `notes/RETRO.md` "Retro of review-r10" |
 | 22 | `review-pr1` | Review of pull request #1 (Haley's Christmas lights) | Merged, v0.4.0 released. `notes/contrib/christmas-lights-review.md` |
 | 23 | `grill-r10-5` | The world-model grill, no code | Done. `notes/rounds/R10.5.md`, DECISIONS "the world model" |
-| 24 | `env-retro-2` | Side pane (worktree `X:\Games\minecart-env`): the eight review-r10 retro items | In progress. `notes/RETRO.md` "What changed (env-retro-2)" |
+| 24 | `env-retro-2` | Side pane (worktree `X:\Games\minecart-env`): the eight review-r10 retro items | Done 2026-12-18, all eight on main; pane left open. `notes/RETRO.md` "What changed (env-retro-2)" |
 | 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | In progress. `notes/rounds/R10.5.md` |
 | 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |
 | 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the cart's anatomy in the website's Field Guide | Approved and deployed 2026-12-18. `notes/rounds/site-side-supports.md` |

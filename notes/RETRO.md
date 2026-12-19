@@ -104,3 +104,79 @@ The pane reviewed the R10 fix round overnight, then built the user's play-test n
 6. **`spawn-on-gaia.ps1` splits from the caller.** Its default pane (`w4:p2`) no longer exists (the first spawn failed) and its default model is the previous one.
 7. **The site does not run ahead of the download.** The release commit moved lines to WORKING NOW at once while the packages built for 40 minutes or more.
 8. **A new batch of play-test notes goes to a fresh pane.** A review pane became the builder for a day across many context summaries; the mistakes of item 3 cluster after them.
+
+### What changed (env-retro-2, 2026-12-18 night)
+
+All eight are on `main`, one commit each, from the worktree `X:\Games\minecart-env` (branch
+`env-retro-2`), each rebased onto the round's commits and pushed to both remotes, with one line
+to the round's pane after each (`grill-r10-5`, then `impl-r10-5` once it existed; one line could
+not be delivered because that pane was waiting in a question dialog, and went with the next).
+In the order built:
+
+6. **`notes\spawn-on-gaia.ps1`** splits from the calling pane (`HERDR_PANE_ID`) and starts
+   `claude-fable-5-2`; `-Machine` without `-FromPane` is refused. The two bash spawn scripts got
+   the model too. *Dry-run only: this pane may spawn nothing.*
+3. **One grill rule**: a number that describes what an option would do comes from a headless
+   run of that option, named before the dialog, or carries "(unmeasured)"; after a context
+   summary every number is unmeasured again.
+8. **One PROCESS line** (Play-testing on Gaia, item 7): a new batch of notes goes to a fresh
+   pane, not to one that has been summarized.
+5. **`scripts\check.ps1` remembers the tree it passed on** (`target\check-passed.txt`: the git
+   tree of the files on disk, plus `rustc -vV` and `RUSTFLAGS`). The hook asks about the
+   staged tree, so it skips only when what is committed is what was tested. Measured on a
+   staged Rust change: the hook alone 119 s (41 s when forced with everything warm; the tests
+   took 32 to 105 s through the evening, the machine was busy), **2.5 s after a manual pass**;
+   the next real commit (item 2) took 1 s. Thirteen cases run, among them an
+   edited file, an added untracked file, and a staged tree that differs from the disk.
+4. **`notes/STATUS.md` is 4.9 KB** (it was 34.9 KB): one short row per pane with a pointer to
+   its round file, the old file word for word in `notes/STATUS-archive.md` (checked: no line
+   of it is missing). The gate fails over 8,000 bytes or a line over 500 characters, in the
+   hook too. The round's pane was told before and after.
+2. **A note names its build and looks behind.** `build.rs` compiles in the commit (with
+   "+ uncommitted changes" when the tree was not clean) and the build time; the first line of
+   `game.log` and the header of `notes.md` carry them, the shipped exe included. Every F8 note
+   saves `note-NN-back.png` and its small copy: after the forward shot the camera stands over
+   the cart looking back for six frames, then returns before the box opens (about 55 ms more
+   at 144 fps, and the view visibly flicks back and forth). Derail entries get none: the
+   crash camera owns the view and the game is not frozen. Four new unit tests.
+1. **Tracing a note is one command**: `.\scripts\replay.ps1 <session> <note>`. The library is
+   `minecart_gen::replay` (Bevy-free: `Replay`, `floating_rocks` and the snapshot camera lifted
+   out of `realism_tests.rs`, plus the session reader, the probe, a scan along the track, PNG
+   views and a PNG writer), the tool is the example `replay`, an example and not a test
+   because it takes arguments, builds without Bevy and the R10.5 map tool calls the same
+   library. **Found while trying it: a replay is only right on the commit that was played.**
+   On today's code the 19:18 route leaves the log at the fifth switch; so the script checks out
+   the session's commit under `target\` and the tool refuses to probe when a switch is not
+   where the log has it. The 20.4 km replay takes 0.9 s, the probe a few seconds, the eight
+   pictures about 7 minutes. Note 4 of 19:18 is traced (`notes/rounds/R10-review.md`, last
+   section): the tunnel comes out high in a hall's wall where a second hall overlaps it, with
+   a 20 m drop under the rails within 20 m.
+   The two realism checks that ride `Replay` pass unchanged.
+7. **The site waits for the downloads.** The Pages workflow first asks
+   (`scripts/site-release-check.sh`) whether both zips of the version in `Cargo.toml` can be
+   downloaded and skips the deploy if not; the Release workflow's new last job starts the
+   Pages workflow once they can. No tag was pushed by this pane. It met a real case by
+   chance: another pane released v0.5.0 while this was built, and the Pages run of this commit
+   (`8bfd325`) passed its gate job and **skipped the deploy** while those packages were
+   building. Locally the script says deploy for 0.3.0 and 0.4.0, hold for 9.9.9.
+
+**Not tested, and why:**
+
+- *Needs a window* (the user was at the machine with a game running all evening): the
+  look-back frame (that `note-NN-back.png` shows the track behind, that the forward frame is
+  still the chase view, that the camera returns and the orbit starts where it did), and the
+  build line in a real session's `game.log` and `notes.md`. The next play-test shows all of
+  it; if a back frame shows the forward view, raise the frame counts in `back_step`.
+- The first real spawn through `spawn-on-gaia.ps1`, and the new model name in the two bash
+  scripts on Cronus.
+- The Pages gate letting a deploy through in CI: so far it has only held (v0.5.0 was still building when this was written). The first site push after those downloads exist shows it; if the deploy job is skipped then, read the gate job's log.
+- The Release workflow's `site` job: it runs at the next tag. If it fails, the site of that
+  release stays held; *Run workflow* on Pages (with `force` if needed) deploys it.
+- `scripts\replay.ps1` reading the commit from a real new-format log: run on a copy of the
+  19:18 session with the build line added by hand (it found the commit and all switches).
+- The copied-in tool compiled against one old commit (`8fb1ca5`); an older one may differ.
+
+**Left for the next pane:** "the missing part of the post" (19:18, note 3) is still untraced:
+it is timber, which the probe does not look at. The scratch checkout
+`X:\Games\minecart-env\target\replay-src\8fb1ca540` and this worktree can be removed once
+this pane is closed (`git worktree remove`).

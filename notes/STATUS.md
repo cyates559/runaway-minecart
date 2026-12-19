@@ -35,6 +35,6 @@
 | 21 | `review-r10` | Code review of the R10 fixes, then six play-test sessions built, v0.3.0 | **R10 approved 2026-12-18.** `notes/rounds/R10-review.md`, `notes/RETRO.md` "Retro of review-r10" |
 | 22 | `review-pr1` | Review of pull request #1 (Haley's Christmas lights) | Merged, v0.4.0 released. `notes/contrib/christmas-lights-review.md` |
 | 23 | `grill-r10-5` | The world-model grill, no code | Done. `notes/rounds/R10.5.md`, DECISIONS "the world model" |
-| 24 | `env-retro-2` | Side pane (worktree `X:\Games\minecart-env`): the eight review-r10 retro items | Done 2026-12-18, all eight on main; pane left open. `notes/RETRO.md` "What changed (env-retro-2)" |
+| 24 | `env-retro-2` | Side pane: the eight review-r10 retro items | Done 2026-12-18, all eight on main; its worktree and the `minecart-review` and `minecart-pr-1` worktrees removed. `notes/RETRO.md` "What changed (env-retro-2)" |
 | 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | In progress. `notes/rounds/R10.5.md` |
 | 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |

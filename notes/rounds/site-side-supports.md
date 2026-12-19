@@ -35,3 +35,11 @@ The artifact's section on what each answer to the pane's question means is for t
 
 - The user still has to tick **Enforce HTTPS** (GitHub, Settings, Pages); plain http does not redirect.
 - Never seen on screen: the game window's icon, the macOS app icon, and whether the far pine at the wallpaper's top right still floats.
+
+## As built (`site-guide`, 2026-12-18)
+
+- One Field Guide window, two chapters (`#chapters`): views and name boxes carry `data-chapter`; `show(i)` switches chapter by itself, so `#guide/<term>` and list picks work across both. 13 new terms, 30 in all.
+- Views 4 to 7 (`.dg.side`) are drawn by the page's script (`bracket`, `hallwall`, `helixcore`, `openhall`). `scripts/side_supports_page.py` is deleted (git history and the artifact have it).
+- **To correct when the game builds them:** the bracket and hall wall in R10.7, the core in R10.8, the touch-down and cutting in R10.6. The bracket limits (4 m, 8 m) are left out on purpose.
+- Two old facts corrected in chapter 1: trestle posts are plumb (drawn and described as leaning), and timber takes over above 8 degrees of grade, not 4.
+- Headless Edge: a page that scrolls to `#guide/...` screenshots blank, so load it in an iframe shifted up; Edge may not exit after writing, so kill it by its `--user-data-dir`.

@@ -180,6 +180,12 @@
   .notes pre { margin: 0; padding: 4px 6px 10px; background: #fff; border: 1px solid #7f9db9; font: 13px/1.45 "Lucida Console", "Courier New", monospace;
     color: #000; white-space: pre-wrap; max-height: 560px; overflow: auto; }
   .guide .window-body { padding: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+  .chapters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; background: #ece9d8; border-bottom: 1px solid #aca899; box-shadow: inset 0 1px #fff; }
+  .chapters button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font: 12px var(--font); padding: 4px 10px 4px 6px; border: 1px solid transparent; border-radius: 3px; }
+  .chapters svg { width: 20px; height: 20px; }
+  .chapters button:hover { border-color: #cecec3; background: linear-gradient(#fdfdfb, #f0efe6); }
+  .chapters button[aria-pressed="true"] { border-color: #9d9d92; background: #fff; box-shadow: inset 1px 1px 2px rgba(0,0,0,.15); font-weight: bold; }
+  .chapters button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
   .pane { background: linear-gradient(180deg, #7ba2e7, #6375d6); padding: 12px 10px; display: flex; flex-direction: column; gap: 12px; }
   .pane-box { background: #d6dff7; border-radius: 4px 4px 0 0; overflow: hidden; }
   .pane-box h3 { margin: 0; padding: 5px 10px; font: bold 12px var(--font); color: #215dc6; background: linear-gradient(90deg, #fff, #c6d3f7); }
@@ -192,6 +198,7 @@
   .stage { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .tabs { display: flex; gap: 0; padding-left: 4px; border-bottom: 1px solid #919b9c; flex-wrap: wrap; }
   .tabs button { all: unset; cursor: pointer; font: 12px var(--font); padding: 3px 10px 2px; margin-bottom: -1px; border: 1px solid #919b9c; border-bottom: 0; border-radius: 3px 3px 0 0; background: linear-gradient(#fff, #ecebe5 80%, #d8d0c4); }
+  .tabs button[hidden], .pane-box[hidden] { display: none; }
   .tabs button:hover { box-shadow: inset 0 2px #ffc83c; }
   .tabs button[aria-selected="true"] { background: #fcfcfe; box-shadow: inset 0 2px #e68b2c; position: relative; padding-bottom: 3px; }
   .tabs button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
@@ -212,6 +219,15 @@
   .dg .dim { stroke: #cfc8bc; stroke-width: 1; stroke-dasharray: 3 3; fill: none; pointer-events: none; }
   .dg text { fill: #e7e0d4; font: 12px var(--font); pointer-events: none; }
   .dg .glow { pointer-events: none; }
+  .dg .hole { fill: #1b1816; }
+  .dg .trench { fill: #4d4035; }
+  .dg .rimline { fill: #d8c9ae; stroke: #2b1b0f; }
+  .dg .spot { fill: transparent; stroke: #ffd18c; stroke-width: 2; stroke-dasharray: 4 3; }
+  .dg .turn { fill: none; stroke: #b4b7c6; stroke-width: 4; stroke-dasharray: 8 5; }
+  .dg .ring { fill: none; stroke: #7d4b2c; stroke-width: 9; }
+  .dg .lead { stroke: #e7e0d4; stroke-width: 1; pointer-events: none; }
+  .dg.side text { paint-order: stroke; stroke: #2f2c29; stroke-width: 3px; stroke-linejoin: round; }
+  .dg.side .head { font-weight: bold; }
   .dg.picked [data-term]:not(.on) { opacity: .38; }
   .dg [data-term].on { stroke: #ffb52e; stroke-width: 2.5; filter: drop-shadow(0 0 5px #ffcf5a); }
   .dg .railp.on { stroke: #ffd36a; stroke-width: 6; }
@@ -256,6 +272,9 @@
     .pane { flex-direction: row; flex-wrap: wrap; }
     .pane-box { flex: 1 1 160px; }
     .viewer { margin-top: 0; }
+    /* the side-support drawings carry many labels: they scroll sideways rather than shrink */
+    .canvas { overflow-x: auto; }
+    .canvas svg.dg.side { min-width: 640px; }
     .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   }
   @media (max-width: 560px) {
@@ -458,9 +477,15 @@
       <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
     </div>
     <div class="window-body">
+      <div class="chapters" id="chapters" role="group" aria-label="Chapters">
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Timber and track</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Side supports and halls</button>
+      </div>
       <div class="pane">
-        <div class="pane-box"><h3>Timber</h3><ul id="terms-timber"></ul></div>
-        <div class="pane-box"><h3>Track</h3><ul id="terms-track"></ul></div>
+        <div class="pane-box" data-chapter="0"><h3>Timber</h3><ul id="terms-timber"></ul></div>
+        <div class="pane-box" data-chapter="0"><h3>Track</h3><ul id="terms-track"></ul></div>
+        <div class="pane-box" data-chapter="1"><h3>Side supports</h3><ul id="terms-side"></ul></div>
+        <div class="pane-box" data-chapter="1"><h3>Halls</h3><ul id="terms-halls"></ul></div>
       </div>
       <div class="stage">
         <div class="tabs" role="tablist" id="tabs"></div>
@@ -498,15 +523,15 @@
             <text x="220" y="304" text-anchor="middle">4 m between sets</text>
           </svg>
           <!-- 3: a trestle bent end-on; timber on a bank: stringers on cribs -->
-          <svg class="dg" viewBox="0 0 740 330" data-name="Trestle and crib" role="img" aria-label="Left: a trestle bent end-on, two battered posts on the cavern floor, a cap, two stringers under the ties and rails. Right: banked track on stringers, each stringer on a crib of crossed blocking standing on the dirt">
+          <svg class="dg" viewBox="0 0 740 330" data-name="Trestle and crib" role="img" aria-label="Left: a trestle bent end-on, two upright posts on the cavern floor, a cap, two stringers under the ties and rails. Right: banked track on stringers, each stringer on a crib of crossed blocking standing on the dirt">
             <g data-rock="0 300 380 30"></g>
             <rect class="dirt" x="380" y="300" width="360" height="30"/>
             <text x="180" y="22" text-anchor="middle">Trestle, across a cavern</text>
             <text x="560" y="22" text-anchor="middle">Timber on a steep bank</text>
-            <polygon class="tm" data-term="post bent trestle" points="143,90 158,90 136,302 121,302"/>
-            <polygon class="tm" data-term="post bent trestle" points="202,90 217,90 239,302 224,302"/>
-            <line x1="150" y1="110" x2="231" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
-            <line x1="210" y1="110" x2="129" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
+            <polygon class="tm" data-term="post bent trestle" points="126,90 141,90 141,302 126,302"/>
+            <polygon class="tm" data-term="post bent trestle" points="219,90 234,90 234,302 219,302"/>
+            <line x1="141" y1="110" x2="219" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
+            <line x1="219" y1="110" x2="141" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
             <rect class="tm" data-term="cap bent trestle" x="125" y="75" width="110" height="15"/>
             <rect class="tm2" data-term="stringer trestle" x="138" y="60" width="15" height="15"/>
             <rect class="tm2" data-term="stringer trestle" x="207" y="60" width="15" height="15"/>
@@ -522,6 +547,37 @@
           <svg class="dg" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
             <g id="switch"></g>
           </svg>
+          <!-- chapter 2, drawn by the script. None of it is in the game yet: R10.6 to R10.8 build it, so correct these then -->
+          <!-- 5: a bent beside a wall bracket, looking along the track (1 m = 40 px) -->
+          <svg class="dg side" data-chapter="1" viewBox="0 0 760 400" data-name="Bracket" role="img" aria-label="Left, a bent: two posts and a cap hold the track up from the floor. Right, a bracket: an arm out of a socket in the rock wall, with a slanting strut under it, holds the track from the side with open air below">
+            <clipPath id="clip-wall"><path d="M400,0 L468,0 L482,60 L476,120 L484,200 L476,290 L484,372 L760,372 L760,400 L400,400 Z"/></clipPath>
+            <g data-rock="0 372 380 28"></g>
+            <g data-rock="400 0 360 400" clip-path="url(#clip-wall)"></g>
+            <g id="bracket"></g>
+          </svg>
+          <!-- 6: a track down a hall's wall, seen from out in the hall -->
+          <svg class="dg side" data-chapter="1" viewBox="0 0 760 290" data-name="Hall wall" role="img" aria-label="A track running down along a hall's wall, seen from inside the hall: on brackets where the floor is far below, then on bents where the floor is close">
+            <g data-rock="0 32 760 218"></g>
+            <rect class="dirt" x="0" y="250" width="760" height="40"/>
+            <g id="hallwall"></g>
+          </svg>
+          <!-- 7: a helix sliced down the middle, and from above -->
+          <svg class="dg side" data-chapter="1" viewBox="0 0 760 420" data-name="Helix core" role="img" aria-label="Left, a helix sliced in half: a ring-shaped timber tower stands just inside the spiral, with an arm and a strut out to each turn of track. Right, the same from above: the circle of track outside, the ring of core posts inside it, arms between them">
+            <g data-rock="0 374 430 46"></g>
+            <g id="helixcore"></g>
+          </svg>
+          <!-- 8: an open hall from the side, not to scale -->
+          <svg class="dg side" data-chapter="1" viewBox="0 0 760 340" data-name="Open hall" role="img" aria-label="A hall with no roof, from the side: the track comes out of a tunnel mouth high in the left wall, runs down a trestle, touches down on the floor, then leaves through a cutting, a ramp dug into the floor">
+            <clipPath id="clip-hall"><path d="M0,40 L130,40 L130,82 L0,82 Z M0,112 L130,112 L130,260 L500,260 L640,300 L760,300 L760,340 L0,340 Z M610,40 L760,40 L760,272 L640,272 L610,260 Z"/></clipPath>
+            <linearGradient id="daylight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa9c6"/><stop offset=".5" stop-color="#56707f"/><stop offset="1" stop-color="#454c50"/></linearGradient>
+            <rect x="0" y="0" width="760" height="300" fill="#7fa9c6"/>
+            <polygon data-term="openhall hall" points="130,40 610,40 610,261 130,261" fill="url(#daylight)"/>
+            <rect class="hole" data-term="mouth" x="0" y="82" width="130" height="31"/>
+            <polygon class="hole" points="610,259 640,271 760,271 760,301 640,301 610,293"/>
+            <polygon class="trench" data-term="cutting" points="500,259 610,259 610,293 500,261"/>
+            <g data-rock="0 40 760 300" clip-path="url(#clip-hall)"></g>
+            <g id="openhall"></g>
+          </svg>
           <svg width="0" height="0" style="position:absolute" aria-hidden="true">
             <defs><radialGradient id="lampglow"><stop offset="0" stop-color="#ffd28c" stop-opacity=".75"/><stop offset=".4" stop-color="#ffc070" stop-opacity=".25"/><stop offset="1" stop-color="#ffb060" stop-opacity="0"/></radialGradient></defs>
           </svg>
@@ -529,7 +585,7 @@
         <div class="details" aria-live="polite">
           <svg aria-hidden="true"><use href="#i-book"/></svg>
           <h3 id="term-name">Pick a piece</h3>
-          <p id="term-text">Click a name on the left or a piece in the drawing. Every timber here is built by the game, square-sawn, in the sizes shown.</p>
+          <p id="term-text">Click a name on the left or a piece in the drawing.</p>
         </div>
       </div>
     </div>
@@ -800,9 +856,148 @@ PLANNED
     el(sw, "text", { x: 700, y: TOP - 14, "text-anchor": "end" }).textContent = "main line";
     el(sw, "text", { x: 560, y: BOT + off(560) + 50, "text-anchor": "end" }).textContent = "branch";
 
+    // chapter 2: side supports and halls
+    function box(g, cls, term, x, y, w, h) { el(g, "rect", { "class": cls, "data-term": term, x: x, y: y, width: w, height: h }); }
+    function beam(g, cls, term, x1, y1, x2, y2, w) {
+      var d = Math.hypot(x2 - x1, y2 - y1), a = -(y2 - y1) / d * w / 2, b = (x2 - x1) / d * w / 2;
+      el(g, "polygon", { "class": cls, "data-term": term, points: [[x1 + a, y1 + b], [x2 + a, y2 + b], [x2 - a, y2 - b], [x1 - a, y1 - b]].map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ") });
+    }
+    function say(g, x, y, s, anchor, head) { el(g, "text", { x: x, y: y, "text-anchor": anchor || "start", "class": head ? "head" : "" }).textContent = s; }
+    function lead(g, x1, y1, x2, y2) { el(g, "line", { "class": "lead", x1: x1, y1: y1, x2: x2, y2: y2 }); }
+
+    // a bent beside a bracket, the same track on both
+    var br = document.getElementById("bracket");
+    function track(cx, y) {
+      [-28, 28].forEach(function (d) { box(br, "tm2", "stringer", cx + d - 6, y - 12, 12, 12); });
+      box(br, "tie", "tie", cx - 52, y - 18, 104, 6);
+      [-28, 28].forEach(function (d) { box(br, "rail", "rail", cx + d - 3, y - 26, 6, 8); });
+    }
+    beam(br, "tm2", "bent trestle", 122, 150, 218, 340, 7);
+    beam(br, "tm2", "bent trestle", 218, 150, 122, 340, 7);
+    box(br, "tm", "post bent trestle", 116, 122, 12, 250);
+    box(br, "tm", "post bent trestle", 212, 122, 12, 250);
+    box(br, "tm", "cap bent trestle", 112, 110, 116, 12);
+    track(170, 110);
+    box(br, "hole", "socket bracket", 440, 103, 40, 26);
+    beam(br, "tm2", "strut bracket sidesup", 473, 240, 604, 120, 11);
+    box(br, "tm", "arm bracket sidesup", 446, 110, 178, 12);
+    track(562, 110);
+    say(br, 170, 28, "Held from below: a bent", "middle", true);
+    say(br, 618, 28, "Held from the side: a bracket", "middle", true);
+    [[256, 97, "track", 224], [256, 120, "cap", 230], [256, 190, "post", 226], [256, 280, "X brace", 190], [662, 97, "track", 616], [662, 120, "arm", 626], [662, 190, "strut", 536]].forEach(function (l) {
+      say(br, l[0], l[1], l[2]);
+      lead(br, l[0] - 4, l[1] - 4, l[3], l[1] - 4);
+    });
+    say(br, 428, 120, "socket", "end");
+    lead(br, 431, 116, 441, 116);
+    say(br, 440, 320, "rock wall", "middle");
+    say(br, 630, 290, "open air, no posts", "middle");
+    say(br, 170, 391, "hall floor", "middle");
+    say(br, 620, 391, "hall floor, far below", "middle");
+
+    // a track down a hall's wall: brackets end-on, then bents from the side
+    var hw = document.getElementById("hallwall"), OVER = 520, y;
+    function wallY(x) { return 92 + x * .135; }
+    for (x = 20; x < 760; x += 40) {
+      y = wallY(x);
+      if (x < OVER) {
+        box(hw, "tm2", "strut bracket sidesup", x - 3.5, y + 12, 7, 24);
+        box(hw, "tm", "arm bracket sidesup", x - 5, y + 5, 10, 9);
+      } else {
+        box(hw, "tm", "post bent trestle", x - 3.5, y + 12, 7, 240 - y);
+        box(hw, "tm", "cap bent trestle", x - 5, y + 5, 10, 9);
+      }
+    }
+    beam(hw, "tm2", "stringer", 0, wallY(0) + 3, 760, wallY(760) + 3, 5);
+    for (x = 5; x < 760; x += 10) box(hw, "tie", "tie", x - 2, wallY(x) - 3, 4, 3);
+    beam(hw, "rail", "rail", 0, wallY(0) - 5, 760, wallY(760) - 5, 4);
+    el(hw, "line", { "class": "dim", x1: OVER, y1: 34, x2: OVER, y2: 250 });
+    say(hw, 260, 21, "On brackets: the floor is far below", "middle", true);
+    say(hw, 640, 21, "On bents: the floor is close", "middle", true);
+    say(hw, 14, 76, "downhill \u2192");
+    say(hw, 240, 222, "no posts under the track here", "middle");
+    say(hw, 300, 62, "rock wall, right behind the track", "middle");
+    say(hw, 380, 274, "hall floor", "middle");
+
+    // a helix core: sliced down the middle (1 m = 9 px, the helix 40 m across), and from above
+    var hc = document.getElementById("helixcore"), MID = 215, M = 9, turns = [[1, 80], [-1, 147], [1, 215], [-1, 282]], k;
+    for (k = 0; k < 3; k++) el(hc, "line", { "class": "turn", "data-term": "helix", x1: MID + turns[k][0] * 20 * M, y1: turns[k][1], x2: MID + turns[k + 1][0] * 20 * M, y2: turns[k + 1][1] });
+    [-1, 1].forEach(function (d) {
+      var out = MID + d * 17.4 * M, inn = MID + d * 15 * M;
+      for (k = 0; k < 5; k++) {
+        y = 66 + k * 61;
+        beam(hc, "tm2", "core sidesup", out, y, inn, y + 61, 3);
+        beam(hc, "tm2", "core sidesup", inn, y, out, y + 61, 3);
+        beam(hc, "tm2", "core sidesup", out, y, inn, y, 4);
+      }
+      box(hc, "tm", "core sidesup", out - 3, 60, 6, 315);
+      box(hc, "tm", "core sidesup", inn - 3, 60, 6, 315);
+    });
+    turns.forEach(function (t) {
+      var d = t[0], y = t[1], x = MID + d * 20 * M;
+      beam(hc, "tm2", "strut core sidesup", MID + d * 17.4 * M, y + 28, x + d * 4, y + 9, 5);
+      beam(hc, "tm", "arm core sidesup", MID + d * 15 * M, y + 7, x + d * 10, y + 7, 6);
+      box(hc, "tie", "tie", x - 9, y + 1, 18, 3);
+      box(hc, "rail", "rail", x - 6, y - 4, 3, 5);
+      box(hc, "rail", "rail", x + 3, y - 4, 3, 5);
+    });
+    say(hc, MID, 28, "Sliced down the middle", "middle", true);
+    say(hc, MID, 150, "core", "middle");
+    lead(hc, MID + 18, 146, MID + 15 * M - 4, 146);
+    lead(hc, MID - 18, 146, MID - 15 * M + 4, 146);
+    say(hc, MID, 218, "empty middle", "middle");
+    say(hc, MID, 312, "arm and strut", "middle");
+    lead(hc, MID - 42, 308, MID - 17.4 * M - 6, 298);
+    el(hc, "line", { "class": "dim", x1: MID - 20 * M, y1: 356, x2: MID + 20 * M, y2: 356 });
+    say(hc, MID, 360, "36 to 90 m across", "middle");
+    say(hc, MID, 402, "hall floor", "middle");
+    var PX = 600, PY = 210, Q = 6;
+    el(hc, "circle", { "class": "ring", "data-term": "helix", cx: PX, cy: PY, r: 20 * Q });
+    for (k = 0; k < 24; k++) {
+      var c = Math.cos(k * Math.PI / 12), s = Math.sin(k * Math.PI / 12);
+      beam(hc, "tm2", "arm core sidesup", PX + 15 * Q * c, PY + 15 * Q * s, PX + 21.2 * Q * c, PY + 21.2 * Q * s, 4);
+      [15, 17.4].forEach(function (r) { box(hc, "tm", "core sidesup", PX + r * Q * c - 3, PY + r * Q * s - 3, 6, 6); });
+    }
+    [19.4, 20.6].forEach(function (r) { el(hc, "circle", { "class": "railp", style: "stroke-width:2", "data-term": "rail helix", cx: PX, cy: PY, r: r * Q }); });
+    say(hc, PX, 28, "From above", "middle", true);
+    say(hc, PX, 198, "core: a ring of", "middle");
+    say(hc, PX, 214, "posts just inside", "middle");
+    say(hc, PX, 230, "the track", "middle");
+    say(hc, PX, 366, "track, the outer ring", "middle");
+    lead(hc, PX, 353, PX, 337);
+
+    // an open hall: mouth, trestle, touch-down, cutting (not to scale)
+    var oh = document.getElementById("openhall"), way = [[0, 106], [130, 106], [380, 256], [500, 256], [640, 296], [760, 296]];
+    for (x = 158; x <= 338; x += 36) {
+      y = 106 + (x - 130) * .6;
+      box(oh, "tm", "post bent trestle", x - 3.5, y + 8, 7, 253 - y);
+      box(oh, "tm", "cap bent trestle", x - 7, y + 3, 14, 7);
+    }
+    for (k = 0; k < way.length - 1; k++) {
+      beam(oh, "tie", k === 1 ? "trestle" : "tie", way[k][0], way[k][1] + 1, way[k + 1][0], way[k + 1][1] + 1, 4);
+      beam(oh, "rail", "rail", way[k][0], way[k][1] - 3, way[k + 1][0], way[k + 1][1] - 3, 4);
+    }
+    box(oh, "rimline", "rim openhall", 90, 36, 40, 6);
+    box(oh, "rimline", "rim openhall", 610, 36, 40, 6);
+    el(oh, "circle", { "class": "spot", "data-term": "touchdown", cx: 380, cy: 252, r: 17 });
+    el(oh, "line", { "class": "dim", x1: 130, y1: 54, x2: 610, y2: 54 });
+    say(oh, 370, 24, "Open to the sky: no roof", "middle", true);
+    say(oh, 370, 72, "a roofed hall has rock across here", "middle");
+    say(oh, 110, 26, "rim", "middle");
+    say(oh, 630, 26, "rim", "middle");
+    say(oh, 60, 132, "tunnel mouth", "middle");
+    say(oh, 300, 134, "trestle: a row of bents");
+    lead(oh, 296, 131, 246, 168);
+    say(oh, 400, 206, "touch-down", "middle");
+    lead(oh, 396, 211, 388, 233);
+    say(oh, 440, 284, "track on the floor", "middle");
+    say(oh, 555, 206, "cutting", "middle");
+    lead(oh, 557, 211, 566, 258);
+    say(oh, 700, 326, "not to scale", "middle");
+
     var TERMS = [
       ["set", "timber", 0, "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
-      ["post", "timber", 0, "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts lean out a little toward the foot (battered) for a wider stance."],
+      ["post", "timber", 0, "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
       ["cap", "timber", 0, "Cap", "The beam across the tops of two posts. A set's cap spans the tunnel 3.45 m above the rails, clear of the chase camera; a bent's cap carries the stringers."],
       ["girt", "timber", 1, "Girt", "A 0.2 m timber running along the track from one set's post to the next, just under the caps. It ties the sets into one frame. In the end-on view you see it end-on."],
       ["knee", "timber", 1, "Knee brace", "A short timber at 45° in the corner between a post and the girt, with 0.6 m legs. It keeps the set from racking."],
@@ -811,13 +1006,26 @@ PLANNED
       ["bent", "timber", 2, "Bent", "One frame of a trestle: two posts standing on the ground, cross-braced, with a cap on top. A bent every 4 m across a cavern."],
       ["trestle", "timber", 2, "Trestle", "A timber bridge: bents carrying stringers, the ties on the stringers. It takes the track across a cavern."],
       ["stringer", "timber", 2, "Stringer", "A long timber along the track under each rail. On a trestle the stringers rest on the bents' caps; on steep track they rest on cribs. The ties sit on them."],
-      ["crib", "timber", 2, "Crib", "A tower of short timbers in crossed courses, built up from the floor to a stringer. Where the track climbs or drops more than 4°, or banks more than 12°, the whole piece rides on stringers and cribs instead of gravel."],
+      ["crib", "timber", 2, "Crib", "A tower of short timbers in crossed courses, built up from the floor to a stringer. Where the track climbs or drops more than 8°, or banks more than 12°, the whole piece rides on stringers and cribs instead of gravel."],
       ["blocking", "timber", 2, "Blocking", "Short packing timbers, 0.2 m stock. A crib is built of blocking laid in alternating courses: a long bar, then two end-on blocks, then a long bar."],
       ["rail", "track", 0, "Rail", "Two steel rails per track, spiked to the ties. At a gap one or both are missing for a stretch: keep your speed and the cart flies it."],
       ["tie", "track", 0, "Tie", "A timber crosspiece under the rails, about one a metre. In a switch the ties run long, under both routes, until the routes part."],
       ["ballast", "track", 0, "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
       ["switch", "track", 3, "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
-      ["frog", "track", 3, "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."]
+      ["frog", "track", 3, "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
+      ["sidesup", "side", 4, "Side support", "Anything that holds the track from beside it instead of from below. There are two kinds: a bracket on a rock wall, and the core inside a helix."],
+      ["bracket", "side", 4, "Bracket", "One arm and one strut, fixed to a rock wall. It carries track that runs close along a wall with the floor far below, where posts would have to be very tall."],
+      ["arm", "side", 4, "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
+      ["strut", "side", 4, "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
+      ["socket", "side", 4, "Socket", "The hole cut in the rock wall for the end of an arm."],
+      ["core", "side", 6, "Core", "The timber tower inside a helix, with an arm and a strut out to every turn. Posts straight down from an upper turn would be in the way of a cart on the turn below, so the core stands inside the spiral instead."],
+      ["hall", "halls", 7, "Hall", "A big cave room the track passes through. Roofed halls are lit by lamps on the timber, open halls by the sky."],
+      ["openhall", "halls", 7, "Open hall", "A hall with no roof: rock walls up to a rim, and daylight."],
+      ["rim", "halls", 7, "Rim", "The top edge of an open hall's walls, where the rock stops and the sky starts."],
+      ["mouth", "halls", 7, "Mouth", "Where a tunnel opens into a hall, through its wall."],
+      ["touchdown", "halls", 7, "Touch-down", "Where a trestle has come down so low that the track meets the hall's floor."],
+      ["cutting", "halls", 7, "Cutting", "A ramp dug down into the floor like a trench, so track on the floor of a hall can leave by diving under it."],
+      ["helix", "halls", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."]
     ];
     var byId = {}, buttons = {};
     TERMS.forEach(function (t) {
@@ -835,6 +1043,10 @@ PLANNED
 
     var views = [].slice.call(document.querySelectorAll(".dg")), tabs = document.getElementById("tabs"), tabButtons = [];
     var current = 0, picked = null;
+    // two chapters, each with its own tabs and names; a chapter reopens on the tab it was left on
+    function chapterOf(e) { return +(e.getAttribute("data-chapter") || 0); }
+    var chapters = [].slice.call(document.querySelectorAll("#chapters button")), lastTab = [0, 4];
+    chapters.forEach(function (b, c) { b.addEventListener("click", function () { show(lastTab[c]); }); });
     views.forEach(function (v, i) {
       var b = document.createElement("button");
       b.type = "button";
@@ -850,6 +1062,11 @@ PLANNED
     });
     function show(i) {
       current = i;
+      var chapter = chapterOf(views[i]);
+      lastTab[chapter] = i;
+      chapters.forEach(function (b, c) { b.setAttribute("aria-pressed", c === chapter ? "true" : "false"); });
+      tabButtons.forEach(function (b, j) { b.hidden = chapterOf(views[j]) !== chapter; });
+      document.querySelectorAll(".guide .pane-box").forEach(function (p) { p.hidden = chapterOf(p) !== chapter; });
       views.forEach(function (v, j) { v.classList.toggle("shown", j === i); });
       tabButtons.forEach(function (b, j) { b.setAttribute("aria-selected", j === i ? "true" : "false"); });
       mark();

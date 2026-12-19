@@ -287,6 +287,11 @@ impl CartStyle {
         Vec3::new(0.0, y, -(z + self.strap_thickness + 0.02))
     }
 
+    /// Where the headlight's spot light sits (player and runaway): just ahead of the lens.
+    pub fn beam_pos(&self) -> Vec3 {
+        self.headlight_pos() - Vec3::Z * 0.08
+    }
+
     /// How far the wheels' inner faces clear the tub's outer surface (planks and, when a wheel
     /// sits under a corner strap or a lower hoop, the steel), metres. Negative = clipping.
     pub fn wheel_clearance(&self) -> f32 {
@@ -1001,8 +1006,28 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
 // locomotive lamp. The can, bezel and hood are part of the tub mesh, so they take the cart's
 // steel colour and follow its style; only the lens (`build_lantern`) glows.
 
+/// A cart's headlight beam: where it points and its cone's inner and outer angles, radians.
+pub struct Beam {
+    pub aim: Vec3,
+    pub inner: f32,
+    pub outer: f32,
+}
+
+/// The player's beam (`lighting.rs`).
+pub const HEADLIGHT_BEAM: Beam = Beam {
+    aim: Vec3::new(0.0, -0.08, -1.0),
+    inner: 0.35,
+    outer: 0.6,
+};
+/// The runaway's beam (`runaway.rs`), a little narrower and flatter.
+pub const RUNAWAY_BEAM: Beam = Beam {
+    aim: Vec3::new(0.0, -0.06, -1.0),
+    inner: 0.3,
+    outer: 0.55,
+};
+
 /// Radius of the glowing glass, metres (12 cm across).
-pub const LENS_RADIUS: f32 = 0.06;
+const LENS_RADIUS: f32 = 0.06;
 /// The can: its radius, and how far it reaches back into the planks and forward from
 /// `headlight_pos` (so the sloped front face never shows a gap behind it).
 const CAN_RADIUS: f32 = 0.07;
@@ -1017,9 +1042,9 @@ const LENS_FRONT: f32 = 0.061;
 const LENS_BACK: f32 = 0.053;
 /// The hood: a curved visor over the top, from just above one side to just above the other,
 /// reaching this far ahead of `headlight_pos`.
-pub const HOOD_IN: f32 = 0.08;
-pub const HOOD_OUT: f32 = 0.09;
-pub const HOOD_FRONT: f32 = 0.10;
+const HOOD_IN: f32 = 0.08;
+const HOOD_OUT: f32 = 0.09;
+const HOOD_FRONT: f32 = 0.10;
 const HOOD_FROM: f32 = 0.26;
 const SIDES: usize = 18;
 
@@ -1389,7 +1414,7 @@ mod tests {
 
     /// The round headlight on every preset: the lens is 12 cm across and sits inside its bezel,
     /// the hood stays under the rim, and no part of the steel is in either cart's beam (the
-    /// spot lights of `lighting.rs` and `runaway.rs`, 8 cm ahead of the lamp), so the lamp
+    /// spot lights at `beam_pos`, `HEADLIGHT_BEAM` and `RUNAWAY_BEAM`), so the lamp
     /// never shadows its own light.
     #[test]
     fn the_round_headlight_fits_and_stays_out_of_its_beam() {
@@ -1401,21 +1426,17 @@ mod tests {
         assert!((r - LENS_RADIUS).abs() < 1e-4 && (2.0 * r - 0.12).abs() < 1e-3);
         assert!(lens.iter().all(|v| v.z < 0.0 && v.z > -BEZEL_FRONT));
         for (name, st) in CartStyle::PRESETS {
-            let o = st.headlight_pos();
             let mut case = FlatMesh::new();
             lamp_case(&mut case, &st);
             let case = positions(&case.build());
             let top = case.iter().map(|v| v.y).fold(f32::MIN, f32::max);
             assert!(top < st.tub_top - 0.1, "{name}: the hood reaches {top}");
-            let light = o - Vec3::Z * 0.08;
-            for (dir, outer) in [
-                (Vec3::new(0.0, -0.08, -1.0), 0.6f32),
-                (Vec3::new(0.0, -0.06, -1.0), 0.55),
-            ] {
+            let light = st.beam_pos();
+            for beam in [HEADLIGHT_BEAM, RUNAWAY_BEAM] {
                 for v in &case {
                     let to = *v - light;
-                    let angle = to.angle_between(dir.normalize());
-                    assert!(angle > outer + 0.1, "{name}: steel at {v} in the beam");
+                    let angle = to.angle_between(beam.aim.normalize());
+                    assert!(angle > beam.outer + 0.1, "{name}: steel at {v} in the beam");
                 }
             }
         }

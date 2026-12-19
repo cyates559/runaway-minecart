@@ -275,8 +275,8 @@ fn spawn_cart(
             // the tub mesh) instead of sliding out from under the hood at a hard lean.
             tub.with_children(|t| {
                 t.spawn((
-                    Name::new("Headlight housing"),
-                    HeadlightHousing,
+                    Name::new("Headlight lens"),
+                    HeadlightLens,
                     Mesh3d(lantern),
                     MeshMaterial3d(lantern_mat),
                     Transform::from_translation(style.headlight_pos()),
@@ -298,11 +298,12 @@ fn spawn_cart(
         });
 }
 
-/// The lamp housing on the tub's front; the spot light (`lighting.rs`) sits just ahead of it.
+/// The headlight's glowing lens on the tub's front (its steel case is part of the tub mesh); the
+/// spot light (`lighting.rs`) sits just ahead of it.
 #[derive(Component)]
-pub struct HeadlightHousing;
+pub struct HeadlightLens;
 
-/// The headlight spot light, so a style change can move it with the housing.
+/// The headlight spot light, so a style change can move it with the lens.
 #[derive(Component)]
 pub struct Headlight;
 
@@ -324,11 +325,8 @@ fn rebuild_cart_on_style_change(
     mut meshes: ResMut<Assets<Mesh>>,
     mut tub: Query<&mut Mesh3d, (With<Tub>, Without<Wheel>)>,
     mut wheels: Query<(&mut Mesh3d, &mut Transform), (With<Wheel>, Without<Tub>)>,
-    mut housing: Query<
-        &mut Transform,
-        (With<HeadlightHousing>, Without<Wheel>, Without<Headlight>),
-    >,
-    mut lamp: Query<&mut Transform, (With<Headlight>, Without<Wheel>, Without<HeadlightHousing>)>,
+    mut lens: Query<&mut Transform, (With<HeadlightLens>, Without<Wheel>, Without<Headlight>)>,
+    mut lamp: Query<&mut Transform, (With<Headlight>, Without<Wheel>, Without<HeadlightLens>)>,
 ) {
     if !style.is_changed() {
         return;
@@ -345,11 +343,11 @@ fn rebuild_cart_on_style_change(
         m.0 = wheel_meshes[(pos.x > 0.0) as usize].clone();
         t.translation = pos;
     }
-    for mut t in &mut housing {
+    for mut t in &mut lens {
         t.translation = style.headlight_pos();
     }
     for mut t in &mut lamp {
-        t.translation = style.headlight_pos() - Vec3::Z * 0.08;
+        t.translation = style.beam_pos();
     }
 }
 

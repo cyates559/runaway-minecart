@@ -107,7 +107,7 @@ The pane reviewed the R10 fix round overnight, then built the user's play-test n
 
 ### What changed (env-retro-2, 2026-12-18 night)
 
-All eight are on `main`, one commit each, from the worktree `X:\Games\minecart-env` (branch
+All eight are on `main`, one commit each, from the worktree `X:\Games\minecart-env` (since removed; branch
 `env-retro-2`), each rebased onto the round's commits and pushed to both remotes, with one line
 to the round's pane after each (`grill-r10-5`, then `impl-r10-5` once it existed; one line could
 not be delivered because that pane was waiting in a question dialog, and went with the next).
@@ -177,6 +177,9 @@ In the order built:
 - The copied-in tool compiled against one old commit (`8fb1ca5`); an older one may differ.
 
 **Left for the next pane:** "the missing part of the post" (19:18, note 3) is still untraced:
-it is timber, which the probe does not look at. The scratch checkout
-`X:\Games\minecart-env\target\replay-src\8fb1ca540` and this worktree can be removed once
-this pane is closed (`git worktree remove`).
+it is timber, which the probe does not look at.
+
+**Cleaned up on the user's word (2026-12-18 night):** the worktree `X:\Games\minecart-env`
+(with its scratch checkout of `8fb1ca5`) and the branch `env-retro-2` are removed, and so are
+the finished worktrees `X:\Games\minecart-review` and `X:\Games\minecart-pr-1` (clean, nothing
+unmerged). `minecart-site` and `minecart-pr-2` belong to live panes and were left.

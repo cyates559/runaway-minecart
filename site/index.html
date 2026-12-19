@@ -275,8 +275,8 @@
   .window.maxed { position: fixed; inset: 20px 28px 52px; z-index: 9; width: auto; margin: 0; display: flex; flex-direction: column; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
   .maxed > * { flex: none; }
   .maxed > .window-body { flex: 1; min-height: 0; overflow: auto; }
-  .viewer.maxed .window-body { display: flex; flex-direction: column; }
-  .viewer.maxed img { flex: 1; min-height: 0; object-fit: contain; background: #000; }
+  /* the viewer takes the pictures' 16:9 shape, so no bars: 108 and 24 px are the window round the picture */
+  .viewer.window.maxed { margin: auto; height: fit-content; width: min(100% - 56px, (100vh - 180px) * 16 / 9 + 24px); }
   .notes.maxed .window-body { display: flex; }
   .notes.maxed pre { flex: 1; max-height: none; }
   @media (min-width: 1241px) {
@@ -302,6 +302,7 @@
     .wz-side { display: none; }
     .desktop { padding: 12px 8px 20px; gap: 14px; }
     .window.maxed { inset: 8px 6px 40px; }
+    .viewer.window.maxed { width: min(100% - 12px, (100vh - 156px) * 16 / 9 + 24px); }
     .tasks { display: none; }
     .go { font-size: 16px; }
     h1 { font-size: 22px; }

@@ -24,13 +24,13 @@
 | 10 | `impl-r5` | Round 5: switches and branches | Approved 2026-12-13. `notes/rounds/R5.md` |
 | 11 | `impl-r6` | Round 6: gaps, jumps, Traps, the fairness bot; tester notes (F8), the Gaia loop | Approved 2026-12-13. `notes/rounds/R6.md` |
 | 12 | `impl-r7` | Round 7 (Gaia): side obstacles, Trap endings, the runaway cart | Approved 2026-12-13. `notes/rounds/R7.md` |
-| 13 | `impl-r8` | Round 8 (Gaia): the rock (density field, mesher); public repo, website, v0.1.0 | Approved 2026-12-14. `notes/rounds/R8.md`, PROCESS "Public release" |
+| 13 | `impl-r8` | Round 8 (Gaia): the rock (density field, mesher); public repo, website, v0.1.0 | Approved 2026-12-14. `notes/rounds/R8.md`, `notes/PROCESS-release.md` |
 | 14 | `impl-r9` | Round 9 (Gaia): streaming terrain, floating origin, real turnouts | Approved 2026-12-16. `notes/rounds/R9.md` |
-| 15 | `mac-build` | Side pane (Cronus): the macOS build | Done, v0.2.0 with both zips. PROCESS "Public release", DECISIONS 2026-12-15 |
+| 15 | `mac-build` | Side pane (Cronus): the macOS build | Done, v0.2.0 with both zips. `notes/PROCESS-release.md`, DECISIONS 2026-12-15 |
 | 16 | `env-retro` | Side pane: the eight impl-r9 retro items (the gate, small screenshots, derail entries) | Done 2026-12-17. `notes/RETRO.md` "What changed (env-retro)" |
 | 17 | `impl-r10` | Round 10 (Gaia): caverns, sky cuts, dressing; two play-tests grilled | Built; handed the thirteen fixes to `impl-r10-fix`. `notes/rounds/R10.md` |
 | 18 | `impl-r10-fix` | The thirteen R10 play-test fixes; the third play-test grilled | Built; handed items 14 to 22 to `impl-r10-fix2`. `notes/rounds/R10.md` "Fix pane" |
-| 19 | `site-xp` | Side pane: the website's XP desktop, field guide, app icon | Deployed 2026-12-17. PROCESS "Public release", DECISIONS |
+| 19 | `site-xp` | Side pane: the website's XP desktop, field guide, app icon | Deployed 2026-12-17. `notes/PROCESS-release.md`, DECISIONS |
 | 20 | `impl-r10-fix2` | R10 fixes 14 to 22 (dressing, clear zone, hitches, world halls) | Built 2026-12-18. `notes/rounds/R10.md` "Fix pane 2" |
 | 21 | `review-r10` | Code review of the R10 fixes, then six play-test sessions built, v0.3.0 | **R10 approved 2026-12-18.** `notes/rounds/R10-review.md`, `notes/RETRO.md` "Retro of review-r10" |
 | 22 | `review-pr1` | Review of pull request #1 (Haley's Christmas lights) | Merged, v0.4.0 released. `notes/contrib/christmas-lights-review.md` |

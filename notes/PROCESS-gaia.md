@@ -1,0 +1,55 @@
+# Panes on Gaia
+
+For every pane running on Gaia, the user's Windows desktop (`fatbu@10.0.0.102`, herdr machine `Gaia`, workspace `minecart`). The index is `notes/PROCESS.md`.
+
+## One checkout per pane (user, 2026-12-19)
+
+A **worktree** is a second folder of the same repository on its own branch: two panes in two worktrees never see each other's half-finished files. Two panes in one folder do: one committed with `git add -A` six times and the last time found three of the other's Rust files in its tree.
+
+- **The round's pane works in `X:\Games\minecart`, on `main`.** That is the pane building the round the user plays; it hands the folder to the next round's pane (`-Handoff`). The Start Menu shortcut and `scripts\play.ps1` launch from this folder, so nothing changes for the user and nothing is built twice.
+- **Every other pane gets its own worktree**, `X:\Games\minecart-<agent-name>` on a branch named after the agent, made from `main` by the spawn script. Site work has a standing one: `X:\Games\minecart-site`, branch `site-xp`.
+- **Each worktree has its own build folder** (`target\`). The first build there is cold: **15 min 47 s and 10.2 GB**, measured 2026-12-19; after that a change to the game crate rebuilds in about 16 s. A pane that never compiles (most site work) pays nothing. (One shared build folder for side panes was measured at 56 s for a second worktree's first build; the user chose separate folders.)
+- **Never edit a file in another pane's folder.** To change a file another pane is working on, tell it first what and when (`scripts\tell.ps1`), keep the change small, and land it on main where it can pick it up.
+- **Landing on main from a worktree: `.\scripts\push.ps1 -Land`.** It puts your branch on top of main (a rebase; `-Merge` for a long-lived branch such as the site's), runs the gate, fast-forwards `main` in `X:\Games\minecart` and pushes both remotes. Land in small steps; never force. The round's folder gains your files by that fast-forward; if one of its edited files is in the way the fast-forward is skipped and that pane picks the commits up at its own next `push.ps1`.
+- **A pane removes its worktree before it closes**: the `close-pane` skill, `.\scripts\close-pane.ps1`. It refuses while anything is uncommitted, not on main, or not on zeus.
+- **The commit hook backs this up.** In a folder where herdr shows more than one agent, a plain `git commit` is refused; name your files: `git commit -m "..." -- <path> <path>` (a new file: `git add <path>` first). Git shows the hook a named-path commit as a temporary index file, which is how it tells. A merge or rebase being finished passes. Where herdr cannot be asked (a contributor's clone, CI, a pane over plain SSH) there is nothing to count and the commit passes.
+- **Moving a running pane into a worktree** (a pane that shares `X:\Games\minecart` and is not the round's): at a quiet moment, commit your own files by path, then `git worktree add -b <your-name> X:\Games\minecart-<your-name> main`, tell the user, and have them (or the pane that spawned you) restart you there with `-Cwd`. Uncommitted files do not travel with a worktree; commit first.
+
+## Spawning: `.\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff>"`
+
+Only on the user's word (rule zero). The script's header lists every switch; the ones that matter:
+
+| You want | Switches |
+|---|---|
+| A side pane beside you, in its own worktree | none: that is the default |
+| The same in an existing idle shell pane, or in a new tab | `-InPane <id>` / `-NewTab <label>` |
+| Your successor for the same round (takes your folder, closes you) | `-Handoff` |
+| A pane in an existing folder (the site's worktree, a pull request's) | `-Cwd <path>`, or `-Worktree <path> -Branch <name>` to make one |
+| A long kickoff, or one with quotes | `-KickoffFile <path>` (quotes in a text argument are safe too) |
+| An Opus pane (all website work) | `-Model claude-opus-5-5` |
+| A pane on Cronus | `-Machine Cronus -FromPane w6:p<J> -Cwd /Users/carsen/Documents/minecart` |
+| To see the commands without running them | `-DryRun` |
+
+The caller stays open unless it hands off. The script answers Claude Code's first-launch trust prompt, waits for the agent, and adds four lines to the kickoff: the agent's folder and branch, its tell file, the push command, how it closes. By hand, if a step fails: `herdr pane send-keys <pane> down enter` answers the trust prompt, `herdr agent prompt <name> <text>` sends a kickoff. Never trust a home folder. `send-keys` takes key names only; `pane run` and `send-text` take text.
+
+## Telling another pane something: `.\scripts\tell.ps1 <agent> "<text>"`
+
+herdr refuses a prompt while the agent has a question dialog open (`agent_blocked`), and a dialog can stay open for an hour. `tell.ps1` appends the message to the agent's tell file (`X:\Games\minecart\.git\tell\<agent>.md`, shared by every worktree, never committed) and retries the prompt until it lands. Run it in the background and carry on. **Read your own tell file** when you start, after every question dialog and before every commit.
+
+## The user plays on this machine
+
+- They launch from the Start Menu shortcut or `.\scripts\play.ps1` (`notes/PROCESS-playtest.md`); the round's pane runs `cargo build` in `X:\Games\minecart`, says when it is done, and they relaunch.
+- **Do not run cargo or open a game window while the user is playing.** `Get-Process minecart*` shows a running game; `GetLastInputInfo` through `Add-Type` gives the seconds since the last key or mouse event. 30+ minutes idle and no game is a safe window.
+- **Smoke tests open a window on the user's desktop.** Keep them short (`--exit-at`), use `--window 960x540`, say so first. Bevy's log goes to **stderr** (redirect that, not stdout, with `Start-Process`).
+
+## Windows habits
+
+- PowerShell, not zsh: no `head`, `grep`, `sed` on cmd.exe paths; use PowerShell equivalents or Git Bash.
+- **Long scripts go to a file.** A shell call over a few thousand characters fails as too long; write a long script to the session's scratchpad folder and run it from there. Edit files with the Edit tool, not with throwaway patch scripts.
+- **Git identity** is set repo-locally (`user.name`, `user.email`, the same author as every commit in the log); a fresh clone needs the same or the first commit fails with "Author identity unknown".
+- **Overnight runs:** Gaia sleeps after 2 h without input and hibernates after 3 h; builds and the game do not count as activity, and a sleeping machine kills the pane. For an overnight round: `powercfg /change standby-timeout-ac 0; powercfg /change hibernate-timeout-ac 0`, and restore in the morning (`standby-timeout-ac 120`, `hibernate-timeout-ac 180`). The monitor turning off is fine. Do not lock the screen.
+- **Claude Code plugins** (user scope, picked up by a new pane): `mattpocock-skills` and `rust-analyzer-lsp` from `claude-plugins-official`. The LSP gives rust-analyzer diagnostics as tools; the gate stays `scripts\check.ps1` regardless.
+
+## Cronus (the Mac) is the fallback
+
+If anything about Gaia blocks a pane, spawn the next one on Cronus (`notes/spawn-next.sh` from there), or ask the user. A pane on Cronus delivers a build to Gaia with `scripts/gaia-update.sh` (it ships `main` as a git bundle over scp, pulls it there and runs `cargo build`) and reads play-test sessions with `scripts/gaia-report.sh`. Cronus has no PowerShell: the push there is `git pull --rebase zeus main && git push zeus main && git push github main`.

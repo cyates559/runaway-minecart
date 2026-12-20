@@ -74,7 +74,7 @@ if (Test-Path $status) {
     if ($bytes -gt $statusMaxBytes -or $long.Count -gt 0) {
         Write-Host "check: notes\STATUS.md is too long: $bytes bytes (limit $statusMaxBytes), $($long.Count) line(s) over $statusMaxLine characters" -ForegroundColor Red
         $long | ForEach-Object { Write-Host ("  " + $_.Substring(0, 90) + "...") }
-        Write-Host "check: keep one short row per pane and put the story in the round file; move old rows to notes\STATUS-archive.md" -ForegroundColor Yellow
+        Write-Host "check: keep one short row per pane and put the story in the round file; .\scripts\status-archive.ps1 moves the oldest rows to notes\STATUS-archive.md" -ForegroundColor Yellow
         exit 1
     }
 }

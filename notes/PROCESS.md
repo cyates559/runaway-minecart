@@ -28,7 +28,7 @@ The one exception is a continuation pane for the *same* job when a pane runs out
 | File | Purpose |
 |---|---|
 | `SPEC.md` | The game spec, with the round breakdown: the source of truth for what to build |
-| `notes/STATUS.md` | Current phase, next step, the pane log. **Read it first; update it before you hand off.** The round's pane keeps **Phase** and **Next step** true and naming panes that exist; each pane has one short row (job, state in a few words, where its story is). The gate fails over 8,000 bytes or a line over 500 characters; move the oldest rows to `notes/STATUS-archive.md` then |
+| `notes/STATUS.md` | Current phase, next step, the pane log. **Read it first; update it before you hand off.** The round's pane keeps **Phase** and **Next step** true and naming panes that exist; each pane has one short row (job, state in a few words, where its story is). The gate fails over 8,000 bytes or a line over 500 characters; move the oldest rows to `notes/STATUS-archive.md` then with `.\scripts\status-archive.ps1` |
 | `notes/DECISIONS.md` | Every user decision and its reasoning, with quotes where wording matters. Append; never silently rewrite |
 | `notes/OPEN_QUESTIONS.md` | Non-blocking questions, parked |
 | `notes/rounds/<round>.md` | Per round: what was built, how to run it, the test checklist, known issues, feedback. A pane's story goes here, not in STATUS |

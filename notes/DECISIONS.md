@@ -971,3 +971,12 @@ Asked how the single-line yard should show a stacked trestle, the user closed th
 - **Three levels**, the cart on each in turn; the tracks it does not ride are laid to be looked at (rails nobody rides).
 - **From both sides**: built as a one-sided tower on the cart's left (three stations) and a two-sided tower on its right with three more tracks beyond it (three stations).
 - Not asked, the pane's placeholders: 5.4 m from one level's rails to the next and 3.25 m from the tower's centre line to a track's (both as the Field Guide draws them). The user judges them on the ride. Whether the game keeps the stacked trestle is still open (OPEN_QUESTIONS).
+
+## 2026-12-19 (user, grilled by impl-w1b on the note of session 2026-12-19_20-15-40): a track along the stacked trestle's top
+
+One note with text, left past station 22 (the other was a mistake, the user's word): *"we should be able to cross directly over the top if not already possible"*. It was not possible: every track hung on an arm beside the tower.
+
+- **It means a track along the tower's top**, centred over its two posts like the track on an ordinary trestle, as well as the tracks on arms beside it (offered and not chosen: a track crossing over the tower from one side of the hall to the other; both).
+- **Who builds it**: this pane, this one note; the hand-over to a fresh pane comes when the round moves on to the reaches.
+- Built as two more stations, 26 and 27, ridden along the top, the three levels below on one side and on both. The top track sits one level (5.4 m, the placeholder) over the highest arms; that height was not asked.
+- That ride: 144 frames a second on average, the slowest 1 % never under 127, no hitch over 100 ms, the stacked trestle's timber included. 52 chunks took over the 50 ms budget to mesh, the worst 84 ms.

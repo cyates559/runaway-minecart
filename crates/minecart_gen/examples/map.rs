@@ -340,9 +340,13 @@ impl Canvas {
         }
     }
 
-    /// The picture as a PNG, by the replay tool's writer (no second one).
-    fn png(&self) -> Vec<u8> {
-        minecart_gen::replay::png(&self.px, self.w, self.h)
+    /// Writes the picture as a PNG with a small copy beside it, by the replay tool's writer
+    /// (no second one), and returns the small copy's path: the one a pane reads.
+    fn write(&self, path: &str) -> String {
+        minecart_gen::replay::write_png(path.as_ref(), &self.px, self.w, self.h)
+            .unwrap()
+            .display()
+            .to_string()
     }
 }
 
@@ -663,8 +667,7 @@ fn main() {
     let side = draw(&pts, &shown, &m, &world, u, None, 1600, 1000);
     for (name, cv) in [("top", &top), ("side", &side)] {
         let path = format!("{}/seed{}_{name}.png", a.out, a.seed);
-        std::fs::write(&path, cv.png()).unwrap();
-        println!("wrote {path}");
+        println!("wrote {path} (read {})", cv.write(&path));
     }
 }
 
@@ -809,7 +812,7 @@ fn yard_pictures(out: &str, views: bool) {
         );
     }
     let path = format!("{out}/yard_cuts.png");
-    std::fs::write(&path, cv.png()).unwrap();
+    println!("read {}", cv.write(&path));
     println!("wrote {path} (each station: a cut along the rails, 130 m wide, and a cut across them, 60 m wide; 4 px a metre; the rails yellow; green to the floor, red to the roof, light blue to the walls, dark blue to the walls 2.5 m under the rails)");
 
     // ---- the cost of the rock ---------------------------------------------------------------
@@ -980,8 +983,13 @@ fn yard_pictures(out: &str, views: bool) {
             let t0 = std::time::Instant::now();
             let px = snapshot_with(&r, eye, look, &paint_near(&r, at), size);
             let path = format!("{out}/{name}.png");
-            std::fs::write(&path, minecart_gen::replay::png(&px, size.0, size.1)).unwrap();
-            println!("wrote {path} ({:.0} s)", t0.elapsed().as_secs_f64());
+            let small =
+                minecart_gen::replay::write_png(path.as_ref(), &px, size.0, size.1).unwrap();
+            println!(
+                "wrote {path} ({:.0} s; read {})",
+                t0.elapsed().as_secs_f64(),
+                small.display()
+            );
         }
     }
     println!(

@@ -1142,6 +1142,54 @@ pub fn png(pixels: &[[u8; 3]], w: usize, h: usize) -> Vec<u8> {
     out
 }
 
+/// The longer edge of a small copy, in pixels (see [`write_png`]).
+pub const SMALL_EDGE: usize = 800;
+
+/// A picture shrunk by a whole factor, each pixel the mean of a block, until its longer edge
+/// is at most `max_edge`. A picture already that small comes back as it is.
+pub fn shrink(
+    pixels: &[[u8; 3]],
+    w: usize,
+    h: usize,
+    max_edge: usize,
+) -> (Vec<[u8; 3]>, usize, usize) {
+    let k = w.max(h).div_ceil(max_edge.max(1)).max(1);
+    if k == 1 {
+        return (pixels.to_vec(), w, h);
+    }
+    let (sw, sh) = (w.div_ceil(k), h.div_ceil(k));
+    let mut out = Vec::with_capacity(sw * sh);
+    for sy in 0..sh {
+        for sx in 0..sw {
+            let (mut sum, mut n) = ([0u32; 3], 0u32);
+            for y in sy * k..((sy + 1) * k).min(h) {
+                for x in sx * k..((sx + 1) * k).min(w) {
+                    let p = pixels[y * w + x];
+                    for c in 0..3 {
+                        sum[c] += p[c] as u32;
+                    }
+                    n += 1;
+                }
+            }
+            out.push([(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8]);
+        }
+    }
+    (out, sw, sh)
+}
+
+/// Writes a picture to `path` and a small copy beside it, `<name>-small.png` (longer edge at
+/// most [`SMALL_EDGE`]), and returns the small copy's path. A pane reads the small one: a
+/// picture costs context by its pixels, and the full one is for a person's eyes (RETRO
+/// "impl-r10-5" item 4).
+pub fn write_png(path: &Path, pixels: &[[u8; 3]], w: usize, h: usize) -> std::io::Result<PathBuf> {
+    std::fs::write(path, png(pixels, w, h))?;
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let small = path.with_file_name(format!("{stem}-small.png"));
+    let (px, sw, sh) = shrink(pixels, w, h, SMALL_EDGE);
+    std::fs::write(&small, png(&px, sw, sh))?;
+    Ok(small)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1252,5 +1300,29 @@ mod tests {
         );
         assert_eq!(&bytes[12..16], b"IHDR");
         assert_eq!(&bytes[bytes.len() - 8..bytes.len() - 4], b"IEND");
+    }
+
+    #[test]
+    fn a_small_copy_is_the_mean_of_its_blocks() {
+        // 5 by 3 down to at most 2 on the longer edge: blocks of 3, the last column 2 wide.
+        let mut px = vec![[0u8, 0, 0]; 15];
+        for (i, p) in px.iter_mut().enumerate() {
+            *p = [(i % 5) as u8 * 10, 90, 0];
+        }
+        let (small, w, h) = shrink(&px, 5, 3, 2);
+        assert_eq!((w, h), (2, 1));
+        assert_eq!(small, vec![[10, 90, 0], [35, 90, 0]]);
+        // Already small enough: untouched.
+        assert_eq!(shrink(&px, 5, 3, 5), (px.clone(), 5, 3));
+
+        let dir = std::env::temp_dir().join(format!("minecart-small-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = vec![[7u8, 8, 9]; 1600 * 1000];
+        let small = write_png(&dir.join("top.png"), &big, 1600, 1000).unwrap();
+        assert_eq!(small, dir.join("top-small.png"));
+        let bytes = std::fs::read(&small).unwrap();
+        assert_eq!(&bytes[16..24], &[0, 0, 3, 32, 0, 0, 1, 244], "800 by 500");
+        assert!(dir.join("top.png").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

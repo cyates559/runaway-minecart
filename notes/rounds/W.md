@@ -344,6 +344,37 @@ Found on the way, same family (a station "not sound", no foot in the air): a hal
 
 Not changed: the game's own trestle in a hall (`timber::bent` with the app's ground) still puts a foot 0.6 m under the ray's ground with no check; W2 should send it through `footing` when it builds supports anywhere.
 
+### The reaches: splices and the ladder of sizes (hand-off item 2, not decided yet)
+
+The user's answers (DECISIONS 2026-12-19 night): the reaches are judged from **pictures only**; **no single timber over about 12 m**, a longer member is spliced; the sizes below.
+
+**Splices** (`supports::spliced`, `MAX_STICK` 12 m): `Run::frame` and `Run::bay` cut every member over 12 m into equal sticks and put a plate on either face across each joint (1.2 m long). On the yard the longest stick went from 27.7 m to 12.0 m. The joints fall at equal parts of the member, not at a storey's girt (not asked).
+
+**The ladder** (`yard::use_reaches`, `build_reaches`): a second lap in place of the yard's, 36 stations, 5,673 m; the yard itself is unchanged. `Stack` gained `gap_dm` (its levels' gap, per station); `WALL_REACH` went from 6 m to 7.5 m so the bracket 5.5 m from its wall finds it at every frame. The game has no flag for it (pictures only).
+
+**How to make the pictures:** `cargo build --release -p minecart_gen --example map`, then `python scripts/reaches.py` (all 36, six at a time, about 25 minutes; `--page` rebuilds the page only; station numbers redraw those). The page is `screenshots/w1b/reaches/index.html` (not tracked): each support small to large, the 3D view over the cuts, the build's numbers under them. One station by hand: `map --reaches --first <n> --station <n> --out <dir>`. `YARD_REACHES=1 cargo test -p minecart_gen --lib -- supports::tests::every_support` (that test alone) checks the ladder's stations.
+
+**Measured** (the map tool, seed 1, 2026-12-20; every station sound, every foot in the meshed rock, the cart's space clear by 0.10 m, the timber shelf's planks 0.04 m):
+
+| # | Station | Timbers | Longest stick, m | Timber in all, m |
+|---|---|---|---|---|
+| 1, 2 | trestle one storey (the game's), floor 4 and 8 m under | (the game's bent, not counted) | | |
+| 3 to 7 | trestle in storeys, floor 4, 8, 13, 20, 26 m under | 72, 135, 252, 324, 468 | 5.1, 9.1, 7.1, 10.6, 9.1 | 284, 563, 904, 1,322, 1,747 |
+| 8 to 11 | trestle on leaning legs, floor 13, 20, 26, 40 m under | 240, 312, 519, 1,116 | 7.7, 10.8, 12.0, 12.0 | 1,172, 2,002, 3,045, 5,801 |
+| 12 to 14 | beam bridge, 5, 7, 10 m across | 28, 28, 30 | 7.4, 9.4, 6.2 | 49, 53, 59 |
+| 15 to 17 | strutted bridge, 12, 16, 22 m | 50, 59, 57 | 5.3, 7.0, 9.9 | 94, 117, 138 |
+| 18 to 20 | braced bridge, 22, 28, 36 m | 82, 89, 110 | 11.6, 11.8, 5.4 | 302, 344, 389 |
+| 21, 22 | rock pier rough, two spans of 15, 22 m | 109, 96 | 6.2, 8.4 | 162, 160 |
+| 23, 24 | rock pier squared, two spans of 15, 22 m | 51, 54 | 6.2, 8.4 | 112, 129 |
+| 25 to 27 | bracket, wall 3.2, 4.5, 5.5 m away | 26, 26, 26 | 7.2, 9.6, 11.5 | 125, 148, 171 |
+| 28 to 30 | timber shelf, wall 3.2, 4.5, 5.5 m | 175, 195, 223 | 7.2, 9.6, 11.5 | 721, 824, 959 |
+| 31 to 33 | corner shelf, wall 3.2, 4.5, 5.5 m | 61, 61, 61 | 11.1, 10.2, 10.4 | 277, 298, 317 |
+| 34 to 36 | stacked trestle (both sides, cart on the middle level), levels 4.5, 5.4, 6.5 m apart | 1,765, 1,728, 1,695 | 9.2, 9.5, 10.6 | 5,108, 5,098, 5,184 |
+
+Seen by the pane in the pictures, for the user to judge: the braced bridge at 36 m found no rock for its struts and stands plain (4 feet, not 8); the rock piers at 22 m spans have struts only near the walls and the column, the stringers between them unpropped for about 12 m; the leaning legs at 40 m are a wall of timber (5.8 km of it in 44 m of track).
+
+**Next:** the user looks at the page and says, per row, up to which size it looks right and where a trestle goes from one storey to storeys to leaning legs; those go to DECISIONS and into `supports.rs` as the reaches; then hand-off item 3 (the choice of a support from the query alone).
+
 ## W1a: as built (site-w1a, 2026-12-19)
 
 Approved by the user after the regrouping (*"yes agreed"*, with the bridge breakdowns asked for in

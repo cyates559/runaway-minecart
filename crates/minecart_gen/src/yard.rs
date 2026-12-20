@@ -242,8 +242,142 @@ fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
 pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
     LAP.get_or_init(|| {
-        build().starting_at(FIRST_STATION.load(std::sync::atomic::Ordering::Relaxed))
+        let lap = if REACHES.load(std::sync::atomic::Ordering::Relaxed) {
+            build_reaches()
+        } else {
+            build()
+        };
+        lap.starting_at(FIRST_STATION.load(std::sync::atomic::Ordering::Relaxed))
     })
+}
+
+/// Whether the lap is the ladder of sizes ([`use_reaches`]).
+static REACHES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Make the lap the ladder of sizes: each support at several growing sizes in a row, for the
+/// pictures the reaches are judged from (user, 2026-12-19: "Pictures only"). Call it before
+/// anything asks for the lap, as [`start_at_station`].
+pub fn use_reaches() {
+    REACHES.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The ladder: the sizes the user accepted (DECISIONS 2026-12-19 night), one station each.
+fn build_reaches() -> Lap {
+    use crate::supports::{Stack, STACK_OUT};
+    let mut lap = Lap {
+        pieces: Vec::new(),
+        stations: Vec::new(),
+        len: 0.0,
+    };
+    let name = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let centred = |half_width, depth, height| Hollow {
+        half_width,
+        depth,
+        height,
+        x_off: 0.0,
+    };
+    // Trestles by the floor under the rails: the game's one storey, storeys, leaning legs.
+    // (The halls are wide so that the picture's eye can stand back from the bents.)
+    for depth in [4.0, 8.0] {
+        lap.hall(
+            name(format!("trestle one storey, floor {depth} m under")),
+            Hold::Trestle,
+            44.0,
+            centred(20.0, depth, 12.0),
+            Work::None,
+        );
+    }
+    for depth in [4.0, 8.0, 13.0, 20.0, 26.0] {
+        lap.hall(
+            name(format!("trestle in storeys, floor {depth} m under")),
+            Hold::New(Kind::Tiered),
+            44.0,
+            centred(20.0, depth, 12.0),
+            Work::None,
+        );
+    }
+    for depth in [13.0, 20.0, 26.0, 40.0] {
+        lap.hall(
+            name(format!("trestle on leaning legs, floor {depth} m under")),
+            Hold::New(Kind::Spread),
+            44.0,
+            centred(20.0, depth, 12.0),
+            Work::None,
+        );
+    }
+    // Bridges by how far across.
+    for (what, kind, widths) in [
+        ("beam bridge", Kind::Beams, [5.0, 7.0, 10.0]),
+        ("strutted bridge", Kind::Strutted, [12.0, 16.0, 22.0]),
+        ("braced bridge", Kind::Framed, [22.0, 28.0, 36.0]),
+    ] {
+        for width in widths {
+            lap.crossing(
+                name(format!("{what}, {width} m across")),
+                kind,
+                width,
+                Work::Crossing,
+            );
+        }
+    }
+    for (what, kind, squared) in [
+        ("rock pier rough", Kind::PierRough, false),
+        ("rock pier squared", Kind::PierSquared, true),
+    ] {
+        for span in [15.0, 22.0] {
+            lap.crossing(
+                name(format!("{what}, two spans of {span} m")),
+                kind,
+                2.0 * span,
+                Work::Column { squared },
+            );
+        }
+    }
+    // Along a wall, by how far the wall is from the centre line.
+    for (what, kind, half_width, height) in [
+        ("bracket", Kind::Bracket, 10.0, 11.0),
+        ("timber shelf", Kind::TimberShelf, 10.0, 11.0),
+        ("corner shelf", Kind::CornerShelf, 7.0, 5.5),
+    ] {
+        for wall in [3.2, 4.5, 5.5] {
+            lap.hall(
+                name(format!("{what}, wall {wall} m away")),
+                Hold::New(kind),
+                44.0,
+                Hollow {
+                    half_width,
+                    depth: 18.0,
+                    height,
+                    x_off: half_width - wall,
+                },
+                Work::None,
+            );
+        }
+    }
+    // The stacked trestle by its levels' gap: both sides, the cart on the middle level.
+    for gap_dm in [45u8, 54, 65] {
+        let gap = gap_dm as f64 * 0.1;
+        lap.hall(
+            name(format!("stacked trestle, levels {gap} m apart")),
+            Hold::New(Kind::Stacked(Stack {
+                side: 1,
+                level: 1,
+                both: true,
+                over: false,
+                gap_dm,
+            })),
+            80.0,
+            Hollow {
+                half_width: 12.0,
+                depth: gap + 7.0,
+                height: gap + 7.0,
+                x_off: STACK_OUT,
+            },
+            Work::None,
+        );
+    }
+    lap.push(Piece::Straight { len: 30.0 });
+    lap
 }
 
 /// The lap as built, station 1 first.
@@ -422,6 +556,7 @@ fn build() -> Lap {
                     level,
                     both,
                     over,
+                    gap_dm: (STACK_GAP * 10.0).round() as u8,
                 })),
                 80.0,
                 Hollow {

@@ -987,3 +987,12 @@ One note with text, left past station 22 (the other was a mistake, the user's wo
 - **The helix core is decided in W2, not built in W1** (*"move the helix core to W2"*). Why: whether a helix exists in the one world at all (as something the link solver uses to lose height in a small space, or as a set piece placed in a cavern) is not decided, and the stacked trestle already shows the tower the core is made of.
 - **A fresh pane, `impl-w1b-b`, takes the rest of W1b** (*"spawn the fresh pane"*): the feet-not-in-rock fault first, then the reaches, then the choice of a support from what is around.
 - Measured for the user's question whether the stacked trestle is too much for a slower computer: with the frame cap off the yard runs at 268 to 278 frames a second on the user's machine everywhere, stacked stations included (W.md). A slower machine was not measured.
+
+## 2026-12-19 night (user, grilled by impl-w1b-b): how the reaches are set
+
+One dialog, three questions. Before it: the feet fault fixed (W.md, "W1b continued"), and the longest single timbers of the yard as measured in that day's test run (27.7 m the tall trestle's legs, 24.4 m the stacked tower with a track along its top, 18.8 m the corner shelf's strut).
+
+- **The reaches are judged from pictures, not from a ride** (the user chose "Pictures only" over a ladder lap to ride, the pane's recommendation, and over giving rules with nothing built): each support drawn headlessly at several growing sizes, cuts and 3D views.
+- **No single timber longer than about 12 m; a longer member is spliced** (sticks joined end to end, the joint drawn). The 12 m is the pane's proposal, accepted; not chosen: no rule, or capping every reach at what one 12 m stick spans (which would have limited how deep and wide the world's hollows can be).
+- **The sizes to draw** (accepted as proposed; if a family still looks right at its largest, one more beyond it): trestle floors 4, 8, 13, 20, 26 and 40 m under the rails; beam bridge 5, 7, 10 m across; strutted 12, 16, 22 m; braced 22, 28, 36 m; rock pier spans 15 and 22 m; the wall 3.2, 4.5 and 5.5 m from the centre line for the bracket and the shelves (a hall lets no wall nearer than 3.2 m); stacked levels 4.5, 5.4 and 6.5 m apart.
+- Still the user's, from those pictures: every reach itself, and where a trestle goes from one storey to storeys to leaning legs.

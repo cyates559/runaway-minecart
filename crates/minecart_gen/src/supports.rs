@@ -78,6 +78,8 @@ pub struct Stack {
     /// A track along the tower's top, centred over its posts, one level over the highest
     /// arms (user, 2026-12-19: "we should be able to cross directly over the top").
     pub over: bool,
+    /// Rail to rail from one level to the next, decimetres ([`STACK_GAP`] is 54).
+    pub gap_dm: u8,
 }
 
 /// The rock, as the supports ask about it.
@@ -151,7 +153,7 @@ pub const BATTER: f64 = 0.2;
 pub const FLOOR_REACH: f64 = 80.0;
 /// A floor nearer than this under both posts is the game's one-storey bent's.
 pub const LOW_FLOOR: f64 = 2.2;
-pub const WALL_REACH: f64 = 6.0;
+pub const WALL_REACH: f64 = 7.5;
 pub const STRUT_REACH: f64 = 14.0;
 /// A bracket's strut, degrees under the level; a corner shelf's long strut, degrees off plumb.
 pub const BRACKET_STRUT_DEG: f64 = 50.0;
@@ -213,6 +215,55 @@ impl Built {
         self.feet.extend(other.feet);
         self.sound &= other.sound;
     }
+}
+
+/// No single timber is longer than this, metres; a longer member is spliced: sticks joined
+/// end to end, a plate on either face across each joint (user, 2026-12-19: "Splice past
+/// about 12 m").
+pub const MAX_STICK: f64 = 12.0;
+/// A splice plate: its length along the member and its thickness.
+pub const SPLICE_PLATE: (f64, f64) = (1.2, 0.06);
+
+/// The same timbers with every member over [`MAX_STICK`] cut into equal sticks and plated at
+/// the joints. A rail nobody rides ([`crate::timber::STEEL_KEY`]) is left whole.
+pub fn spliced(beams: Vec<Beam>) -> Vec<Beam> {
+    let mut out = Vec::with_capacity(beams.len());
+    for b in beams {
+        let len = b.len();
+        if len <= MAX_STICK || b.key.2 == crate::timber::STEEL_KEY {
+            out.push(b);
+            continue;
+        }
+        let n = (len / MAX_STICK).ceil() as u64;
+        let dir = (b.b - b.a) / len;
+        let u = (b.up - dir * b.up.dot(dir)).normalize_or_zero();
+        let v = dir.cross(u);
+        for i in 0..n {
+            let (t0, t1) = (i as f64 / n as f64, (i + 1) as f64 / n as f64);
+            out.push(Beam {
+                a: b.a.lerp(b.b, t0),
+                b: b.a.lerp(b.b, t1),
+                key: (b.key.0, b.key.1, b.key.2 + 5000 * i),
+                ..b
+            });
+            if i == 0 {
+                continue;
+            }
+            let joint = b.a.lerp(b.b, t0);
+            for (j, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                let c = joint + v * (side * (b.w + SPLICE_PLATE.1) * 0.5);
+                out.push(Beam {
+                    a: c - dir * (SPLICE_PLATE.0 * 0.5),
+                    b: c + dir * (SPLICE_PLATE.0 * 0.5),
+                    up: u,
+                    w: SPLICE_PLATE.1,
+                    h: b.h * 0.8,
+                    key: (b.key.0, b.key.1, b.key.2 + 5000 * i + 2500 + j as u64),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// A stretch of track one support holds, from `s0` to `s1`.
@@ -300,6 +351,12 @@ impl Run<'_> {
 
     /// What stands at frame `k`.
     pub fn frame(&self, k: u64) -> Built {
+        let mut out = self.frame_unspliced(k);
+        out.beams = spliced(out.beams);
+        out
+    }
+
+    fn frame_unspliced(&self, k: u64) -> Built {
         let f = self.at(k);
         let n = self.pitch().1;
         let key = (self.key, k);
@@ -442,6 +499,12 @@ impl Run<'_> {
 
     /// What reaches from frame `k` to frame `k + 1`.
     pub fn bay(&self, k: u64) -> Built {
+        let mut out = self.bay_unspliced(k);
+        out.beams = spliced(out.beams);
+        out
+    }
+
+    fn bay_unspliced(&self, k: u64) -> Built {
         let n = self.pitch().1;
         let (f0, f1) = (self.at(k), self.at(k + 1));
         let mut out = Built::new();
@@ -998,7 +1061,12 @@ impl Stack {
     /// Level `j`'s rail plane over the ridden one (level [`STACK_LEVELS`]: the track along
     /// the tower's top).
     fn level_y(&self, j: u8) -> f64 {
-        (j as f64 - self.level as f64) * STACK_GAP
+        (j as f64 - self.level as f64) * self.gap()
+    }
+
+    /// Rail to rail from one level to the next, metres.
+    pub fn gap(&self) -> f64 {
+        self.gap_dm as f64 * 0.1
     }
 
     /// The tracks: each one's height over the ridden rail plane, its centre line's offset to
@@ -1043,7 +1111,7 @@ fn stacked(f: &Frame, rock: &dyn Rock, key: (u64, u64), st: Stack) -> Built {
         &moved(f, tx, st.level_y(top)),
         rock,
         key,
-        STACK_GAP * 0.5,
+        st.gap() * 0.5,
         st.over,
     );
     if !out.sound {
@@ -1364,7 +1432,8 @@ mod tests {
     fn every_support_stands_on_its_station() {
         // `YARD_FIRST=<n>` with this test run alone checks the lap begun at station n (the
         // lap is built once in a process, so the other tests must not run beside it);
-        // `YARD_SEEDS` and `YARD_LAPS` widen the search.
+        // `YARD_SEEDS` and `YARD_LAPS` widen the search; `YARD_REACHES=1` checks the ladder
+        // of sizes in place of the yard.
         let var = |name: &str| {
             std::env::var(name)
                 .ok()
@@ -1372,6 +1441,9 @@ mod tests {
         };
         if let Some(no) = var("YARD_FIRST") {
             yard::start_at_station(no);
+        }
+        if var("YARD_REACHES").is_some() {
+            yard::use_reaches();
         }
         let (seeds, laps) = (
             var("YARD_SEEDS").unwrap_or(3),

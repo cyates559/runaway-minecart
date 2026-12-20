@@ -6,6 +6,8 @@
 //! cargo run --release -p minecart_gen --example map -- --seeds 12 --dist 12000   # numbers only
 //! ```
 //!
+//! `--reaches` draws the ladder of sizes in place of the yard (each support at several sizes
+//! in a row; `--first <n> --station <n>` makes one station's pictures quickly).
 //! `--yard` draws the test yard instead (round W1b; `--no-views` skips its 3D views):
 //!
 //! ```text
@@ -36,6 +38,7 @@ struct Args {
     yard: bool,
     views: bool,
     only: Option<usize>,
+    reaches: bool,
 }
 
 fn args() -> Args {
@@ -49,6 +52,7 @@ fn args() -> Args {
         yard: false,
         views: true,
         only: None,
+        reaches: false,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -66,6 +70,20 @@ fn args() -> Args {
         if v[i] == "--yard" {
             a.yard = true;
             i += 1;
+            continue;
+        }
+        // The ladder of sizes in place of the yard (each support at several sizes in a row).
+        if v[i] == "--reaches" {
+            a.yard = true;
+            a.reaches = true;
+            minecart_gen::yard::use_reaches();
+            i += 1;
+            continue;
+        }
+        // The lap turned so that station comes first (its pictures are then quick to make).
+        if v[i] == "--first" {
+            minecart_gen::yard::start_at_station(next.parse().expect("--first"));
+            i += 2;
             continue;
         }
         if v[i] == "--station" {
@@ -563,7 +581,7 @@ fn near_halls(pts: &[Pt], halls: &[Hall]) -> Vec<Hall> {
 fn main() {
     let a = args();
     if a.yard {
-        yard_pictures(&a.out, a.views, a.only);
+        yard_pictures(&a.out, a.views, a.only, a.reaches);
         return;
     }
     if a.seeds > 0 {
@@ -694,7 +712,8 @@ fn rock_colour(y: f64) -> [u8; 3] {
 /// The yard's pictures and numbers: every station cut through the rock along the rails and
 /// across them with what the what-is-around query finds, the cost of meshing each, and views
 /// of the rock with the rails from the approach and from inside each hollow.
-fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
+fn yard_pictures(out: &str, views: bool, only: Option<usize>, reaches: bool) {
+    let prefix = if reaches { "reach" } else { "yard" };
     use minecart_gen::around::{around, Around, EYE, LOW};
     use minecart_gen::density::{level_basis, DensityField, DensityParams};
     use minecart_gen::mesh::mesh_chunk_styled;
@@ -729,8 +748,13 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
     // A station alone is drawn closer and larger.
     #[allow(non_snake_case)]
     let PX: f64 = if only.is_some() { 14.0 } else { 4.0 };
+    // (A deep or tall hollow drawn alone gets the room it needs.)
+    let alone = only.and_then(|n| lap.stations.iter().find(|st| st.no == n)?.hollow);
     let (y_top, y_bot) = if only.is_some() {
-        (16.0, -30.0)
+        (
+            alone.map_or(16.0, |h| (h.height + 4.0).max(16.0)),
+            alone.map_or(-30.0, |h| (-h.depth - 8.0).min(-30.0)),
+        )
     } else {
         (32.0, -56.0)
     };
@@ -747,7 +771,7 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
     let shown: Vec<(usize, &yard::Station)> = lap
         .stations
         .iter()
-        .enumerate()
+        .map(|st| (st.no - 1, st))
         .filter(|(i, _)| only.is_none_or(|n| n == i + 1))
         .collect();
     let cols = shown.len().min(2);
@@ -835,6 +859,28 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
                 key: 1,
             }
             .all();
+            let afloat = built.feet.iter().filter(|p| !field.solid_at(**p)).count();
+            let tight = built
+                .beams
+                .iter()
+                .map(|b| minecart_gen::supports::clearance(b, &f, (s1 - s0) * 0.5 + 10.0))
+                .fold(f64::INFINITY, f64::min);
+            let timbers: Vec<f64> = built
+                .beams
+                .iter()
+                .filter(|b| b.key.2 != minecart_gen::timber::STEEL_KEY)
+                .map(|b| b.len())
+                .collect();
+            println!(
+                "support\t{}\t{}\t{} timbers\tlongest {:.1} m\t{:.0} m of timber\tsound {}\t{afloat} of {} feet not in rock\tclearance {tight:.2} m",
+                i + 1,
+                st.name,
+                timbers.len(),
+                timbers.iter().copied().fold(0.0, f64::max),
+                timbers.iter().sum::<f64>(),
+                built.sound,
+                built.feet.len()
+            );
             let tangent = f.tangent;
             for b in &built.beams {
                 let place = |p: DVec3| {
@@ -876,8 +922,8 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
         );
     }
     let path = match only {
-        Some(n) => format!("{out}/yard_cut_{n:02}.png"),
-        None => format!("{out}/yard_cuts.png"),
+        Some(n) => format!("{out}/{prefix}_cut_{n:02}.png"),
+        None => format!("{out}/{prefix}_cuts.png"),
     };
     println!("read {}", cv.write(&path));
     println!("wrote {path} (each station: a cut along the rails, 130 m wide, and a cut across them, 60 m wide; 4 px a metre; the rails yellow; green to the floor, red to the roof, light blue to the walls, dark blue to the walls 2.5 m under the rails)");
@@ -1000,9 +1046,14 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
         }
         paint
     };
-    let size = (640usize, 360usize);
+    let size = if reaches {
+        (960usize, 540usize)
+    } else {
+        (640usize, 360usize)
+    };
     let mut shots: Vec<(f64, String, f64, f64, f64, f64)> = Vec::new();
-    for (i, st) in lap.stations.iter().enumerate() {
+    for st in lap.stations.iter() {
+        let i = st.no - 1;
         if only.is_some_and(|n| n != i + 1) {
             continue;
         }
@@ -1010,8 +1061,29 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
         // One view of each station from the open side of its hollow, a little over the rails:
         // (where on the track, name, metres right, metres up, look at the rails this far
         // ahead, and this far under the eye).
-        let name = format!("yard_{:02}_{}", i + 1, st.name.replace([' ', ','], "_"));
+        let name = format!("{prefix}_{:02}_{}", i + 1, st.name.replace([' ', ','], "_"));
         let shot = match (st.hollow, st.work) {
+            // The ladder of sizes: the whole of the support in the picture. A bridge from
+            // beside its near end; a trestle from beside its first bents, part way down.
+            (Some(h), _) if reaches && st.crossing() => (
+                a + (b - a) * 0.12,
+                name,
+                h.half_width * 0.85,
+                2.5,
+                (b - a) * 0.5,
+                -6.5,
+            ),
+            (Some(h), _) if reaches && h.x_off == 0.0 => {
+                let y = 1.5 - 0.3 * h.depth;
+                (
+                    a + 2.0,
+                    name,
+                    h.half_width * 0.6,
+                    y,
+                    (b - a) * 0.6,
+                    -0.5 * h.depth - y,
+                )
+            }
             (None, yard::Work::Ledge(l)) => (a + 14.0, name, l.edge + 7.0, 3.0, 16.0, -4.5),
             (None, _) => continue,
             (Some(h), _) if st.crossing() => {
@@ -1036,14 +1108,18 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
     while s < end {
         s += 10.0;
         r.ride("", s);
-        for c in r.held.keys() {
-            tri_of.entry(*c).or_insert_with(|| {
-                mesh_chunk_styled(&r.field.chunk_field(*c), *c, cell, params.mesh_style).triangles()
-            });
-        }
-        let live: usize = r.held.keys().map(|c| tri_of[c]).sum();
-        if live > live_max.0 {
-            live_max = (live, s);
+        // (One station alone: no count of the ride's triangles, and no ride past its view.)
+        if only.is_none() {
+            for c in r.held.keys() {
+                tri_of.entry(*c).or_insert_with(|| {
+                    mesh_chunk_styled(&r.field.chunk_field(*c), *c, cell, params.mesh_style)
+                        .triangles()
+                });
+            }
+            let live: usize = r.held.keys().map(|c| tri_of[c]).sum();
+            if live > live_max.0 {
+                live_max = (live, s);
+            }
         }
         while views && next < shots.len() && shots[next].0 <= s {
             let (at, name, x, y, ahead, down) = shots[next].clone();
@@ -1062,6 +1138,9 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
                 t0.elapsed().as_secs_f64(),
                 small.display()
             );
+        }
+        if only.is_some() && (!views || next >= shots.len()) {
+            return;
         }
     }
     println!(

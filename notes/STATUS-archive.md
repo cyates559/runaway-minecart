@@ -55,3 +55,19 @@ Moved from STATUS on 2026-12-20 (impl-w2), as they stood:
 | 3 | `review-3` | Spec review pass 3 | Not clean: sibling exemption, balance sign, dodge pose. DECISIONS |
 | 4 | `review-4` | Spec review pass 4 | Not clean: Trap tell from the frog, stall floor, runaway timer, f64. DECISIONS |
 | 5 | `review-5` | Spec review pass 5, then the user check-ins | Pass cap reached; ghost replay dropped, **rule zero** added, roll modes behind a toggle; spawned `impl-r1`. `notes/RETRO.md`, DECISIONS |
+
+Moved from STATUS on 2026-12-20 (impl-w2-c), as they stood:
+
+| # | Agent | Job | State and where to read |
+|---|---|---|---|
+| 6 | `impl-r1` | Round 1: workspace, along-track sim, greybox | Approved. `notes/rounds/R1.md` |
+| 7 | `impl-r2` | Round 2: roll body, roll modes, pad mapping | Approved 2026-12-11. `notes/rounds/R2.md`, `notes/TESTING.md` |
+| 8 | `impl-r3` | Round 3: the seeded planner, airtime | Approved 2026-12-11. `notes/rounds/R3.md` |
+| 9 | `impl-r4` | Round 4: ragdoll, menus; then look round L1 (the cart model) | Both approved 2026-12-12. `notes/rounds/R4.md`, `notes/rounds/L1.md` |
+| 10 | `impl-r5` | Round 5: switches and branches | Approved 2026-12-13. `notes/rounds/R5.md` |
+| 11 | `impl-r6` | Round 6: gaps, jumps, Traps, the fairness bot; tester notes (F8), the Gaia loop | Approved 2026-12-13. `notes/rounds/R6.md` |
+| 12 | `impl-r7` | Round 7 (Gaia): side obstacles, Trap endings, the runaway cart | Approved 2026-12-13. `notes/rounds/R7.md` |
+| 13 | `impl-r8` | Round 8 (Gaia): the rock (density field, mesher); public repo, website, v0.1.0 | Approved 2026-12-14. `notes/rounds/R8.md`, `notes/PROCESS-release.md` |
+| 14 | `impl-r9` | Round 9 (Gaia): streaming terrain, floating origin, real turnouts | Approved 2026-12-16. `notes/rounds/R9.md` |
+| 15 | `mac-build` | Side pane (Cronus): the macOS build | Done, v0.2.0 with both zips. `notes/PROCESS-release.md`, DECISIONS 2026-12-15 |
+| 16 | `env-retro` | Side pane: the eight impl-r9 retro items (the gate, small screenshots, derail entries) | Done 2026-12-17. `notes/RETRO.md` "What changed (env-retro)" |

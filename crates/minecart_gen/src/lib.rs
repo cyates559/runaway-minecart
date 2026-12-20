@@ -11,6 +11,7 @@ pub mod density;
 pub mod halls;
 pub mod hollows;
 pub mod mesh;
+pub mod network;
 pub mod noise;
 pub mod replay;
 pub mod rng;

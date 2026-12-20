@@ -413,15 +413,17 @@
       <div class="downloads" id="downloads">
         <a class="go" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip">Download for Windows</a>
         <a class="go" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip">Download for macOS</a>
+        <a class="go" id="dl-linux" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-linux-x64.tar.gz">Download for Linux</a>
       </div>
       <script>
-        // The visitor's platform first, big and green; the other a plain push button.
+        // The visitor's platform first, big and green; the others plain push buttons.
+        // An Android phone or a Chromebook also calls itself Linux: those get Windows first.
         (function () {
-          var mac = /Mac/i.test(navigator.platform || navigator.userAgent);
-          var first = document.getElementById(mac ? "dl-macos" : "dl-windows");
-          var other = document.getElementById(mac ? "dl-windows" : "dl-macos");
-          first.parentNode.insertBefore(first, first.parentNode.firstChild);
-          other.className = "button";
+          var platform = navigator.platform || "", ua = navigator.userAgent;
+          var id = /Mac/i.test(platform || ua) ? "dl-macos" : /Linux/i.test(platform) && !/Android|CrOS/i.test(ua) ? "dl-linux" : "dl-windows";
+          var box = document.getElementById("downloads"), first = document.getElementById(id);
+          box.insertBefore(first, box.firstChild);
+          [].forEach.call(box.querySelectorAll("a"), function (a) { if (a !== first) a.className = "button"; });
         })();
       </script>
       <p>A gamepad is recommended; keyboard works. Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone.</p>
@@ -469,6 +471,10 @@
         <legend>macOS (Apple Silicon and Intel, macOS 11+)</legend>
         <p>Unzip, open <em>Runaway Minecart.app</em>. The app is not notarized, so macOS refuses it the first time: click <em>Done</em>, then <em>System Settings → Privacy &amp; Security → Open Anyway</em>. Or in Terminal:</p>
         <p><code>xattr -dr com.apple.quarantine "Runaway Minecart.app"</code></p>
+      </fieldset>
+      <fieldset>
+        <legend>Linux (64-bit Intel or AMD, Ubuntu 22.04 or as new)</legend>
+        <p>Unpack, then run <code>./minecart</code> in the folder. It needs a Vulkan graphics driver, which most desktops have. Gamepads are untested on Linux.</p>
       </fieldset>
     </div>
   </section>

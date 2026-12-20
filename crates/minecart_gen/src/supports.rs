@@ -19,7 +19,7 @@ use glam::DVec3;
 use crate::density::{level_basis, DensityField};
 use crate::timber::{
     bent_feet, Beam, BRACE_H, BRACE_W, CAP_HALF, CRIB_TIMBER, FOOT_SINK, GAUGE_HALF, POST_X,
-    TIE_UNDERSIDE, TIMBER,
+    RAIL_HEIGHT, TIE_THICKNESS, TIE_UNDERSIDE, TIMBER,
 };
 use crate::track::Frame;
 
@@ -55,6 +55,11 @@ pub enum Kind {
     Framed,
     /// 3B without the struts, as it is built where the walls have no rock for them.
     FramedPlain,
+    /// The stacked trestle: a tower beside the tracks, `side` of the ridden one (−1 left, +1
+    /// right), an arm and a strut out to each of [`STACK_LEVELS`] tracks one above another;
+    /// the cart rides level `level` (0 the lowest) and the other tracks are laid to be looked
+    /// at. `both`: arms and tracks on the tower's far side too.
+    Stacked { side: i8, level: u8, both: bool },
     /// 4A: a natural column of rock, timber blocking on top.
     PierRough,
     /// 4B: a squared column with a timber cap.
@@ -127,6 +132,13 @@ pub const TRUSS_TOP: f64 = SET_CAP_Y - TIMBER * 0.5 - CHORD * 0.5;
 /// the chase camera passes under it. The braced bridge's caps sit there too (user,
 /// 2026-12-19: "as a tunnel set").
 pub const SET_CAP_Y: f64 = 3.45;
+/// The stacked trestle: rail to rail from one level to the next, each track's centre line
+/// out from the tower's (both as the Field Guide draws them; placeholders), and the levels.
+pub const STACK_GAP: f64 = 5.4;
+pub const STACK_OUT: f64 = 3.25;
+pub const STACK_LEVELS: u8 = 3;
+/// A stacked trestle's strut leaves the tower's post this far under the arm.
+pub const STACK_STRUT_DROP: f64 = 2.6;
 /// A beam's end finds its rock within this far under it, or the support is not sound.
 pub const BEARING_DEPTH: f64 = 3.0;
 /// A bridge's beams bear this far onto the rock at each end.
@@ -239,7 +251,12 @@ impl Run<'_> {
         // stands, as it does at a hall's mouth.
         let tall = matches!(
             self.kind,
-            Kind::Bracket | Kind::TimberShelf | Kind::CornerShelf | Kind::Tiered | Kind::Spread
+            Kind::Bracket
+                | Kind::TimberShelf
+                | Kind::CornerShelf
+                | Kind::Tiered
+                | Kind::Spread
+                | Kind::Stacked { .. }
         );
         if tall {
             let close = |x: f64| ground(self.rock, &f, x).is_some_and(|g| g > -LOW_FLOOR);
@@ -263,6 +280,7 @@ impl Run<'_> {
             Kind::HalfShelf | Kind::Bracket | Kind::TimberShelf => bracket(&f, self.rock, key),
             Kind::CornerShelf => corner(&f, self.rock, key),
             Kind::Tiered => tiered(&f, self.rock, key),
+            Kind::Stacked { side, level, both } => stacked(&f, self.rock, key, side, level, both),
             Kind::Spread => spread(&f, self.rock, key),
             Kind::Beams => {
                 // Bearing caps on the rock at both ends, nothing between.
@@ -353,6 +371,10 @@ impl Run<'_> {
                 out.add(self.long_beams(0.28, 0.72, GAUGE_HALF, (0.26, TIMBER), 0.0, 50));
                 out.add(self.wall_struts(0.28, 55));
                 out.add(self.wall_struts(0.1, 60));
+            }
+            Kind::Stacked { side, level, both } => {
+                out.beams
+                    .extend(stacked_bay(&f0, &f1, (self.key, k), side, level, both));
             }
             Kind::FramedPlain => out.add(self.truss_bay(k, n)),
             Kind::Framed => {
@@ -814,9 +836,160 @@ fn corner(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
 /// A tall trestle bent in storeys (2A): the game's bent (cap, two plumb posts, sill), a girt
 /// across at every storey and an X brace in each.
 fn tiered(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    tower(f, rock, key, STOREY, true)
+}
+
+/// The tracks a stacked trestle holds: for each, its level's height over the ridden rail
+/// plane and its centre line's offset to the right of the ridden one, and whether it is the
+/// ridden one.
+fn stacked_tracks(side: i8, level: u8, both: bool) -> Vec<(f64, f64, bool)> {
+    let side = side as f64;
+    let mut out = Vec::new();
+    for j in 0..STACK_LEVELS {
+        let dy = (j as f64 - level as f64) * STACK_GAP;
+        out.push((dy, 0.0, j == level));
+        if both {
+            out.push((dy, side * 2.0 * STACK_OUT, false));
+        }
+    }
+    out
+}
+
+/// A frame moved `x` to the level right and `y` up the plumb line.
+fn moved(f: &Frame, x: f64, y: f64) -> Frame {
+    let (right, up) = level_basis(f.tangent);
+    let mut g = *f;
+    g.pos += right * x + up * y;
+    g
+}
+
+/// One frame of a stacked trestle: the tower (a trestle in storeys of half a level, standing
+/// on the floor beside the tracks), and at each level an arm across it out under each track
+/// with a strut from the tower's post up to the arm's outer part.
+fn stacked(f: &Frame, rock: &dyn Rock, key: (u64, u64), side: i8, level: u8, both: bool) -> Built {
+    let s = side as f64;
+    let top = (STACK_LEVELS - 1) as f64 - level as f64;
+    let mut out = tower(
+        &moved(f, s * STACK_OUT, top * STACK_GAP),
+        rock,
+        key,
+        STACK_GAP * 0.5,
+        false,
+    );
+    if !out.sound {
+        // Toward the hall's ends its roof comes down and the tower's top would be in the
+        // rock: a trestle under the ridden track there, the other tracks run into the wall.
+        return tiered(f, rock, key);
+    }
+    let (right, up) = level_basis(f.tangent);
+    let far = if both {
+        2.0 * STACK_OUT + CAP_HALF
+    } else {
+        STACK_OUT + CAP_HALF
+    };
+    for j in 0..STACK_LEVELS {
+        let dy = (j as f64 - level as f64) * STACK_GAP;
+        let c = f.pos + up * (dy + TIE_UNDERSIDE - TIMBER * 0.5);
+        out.beams.push(beam(
+            c - right * (s * CAP_HALF),
+            c + right * (s * far),
+            up,
+            TIMBER,
+            TIMBER,
+            (key.0, key.1, 400 + j as u64),
+        ));
+        // A strut each way the arm reaches a track: toward the ridden side, and the far one.
+        let dirs: &[f64] = if both { &[-1.0, 1.0] } else { &[-1.0] };
+        for (i, d) in dirs.iter().enumerate() {
+            let post = c + right * (s * (STACK_OUT + d * POST_X));
+            let head =
+                c + right * (s * (STACK_OUT + d * (STACK_OUT + GAUGE_HALF))) - up * (TIMBER * 0.45);
+            out.beams.push(beam(
+                post - up * STACK_STRUT_DROP,
+                head,
+                f.tangent,
+                STRUT,
+                STRUT,
+                (key.0, key.1, 410 + j as u64 * 2 + i as u64),
+            ));
+        }
+    }
+    out
+}
+
+/// What a stacked trestle carries from one frame to the next: a girt along each of the
+/// tower's post lines at every level, and every track but the ridden one (stringers, ties,
+/// rails), laid to be looked at.
+fn stacked_bay(
+    f0: &Frame,
+    f1: &Frame,
+    key: (u64, u64),
+    side: i8,
+    level: u8,
+    both: bool,
+) -> Vec<Beam> {
+    let s = side as f64;
+    let mut out = Vec::new();
+    let (_, up) = level_basis(f0.tangent);
+    for j in 0..STACK_LEVELS {
+        let dy = (j as f64 - level as f64) * STACK_GAP;
+        for (i, d) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let x = s * (STACK_OUT + d * POST_X);
+            let y = dy + TIE_UNDERSIDE - TIMBER - 0.25;
+            out.push(beam(
+                moved(f0, x, y).pos,
+                moved(f1, x, y).pos,
+                up,
+                CRIB_TIMBER,
+                CRIB_TIMBER,
+                (key.0, key.1, 430 + j as u64 * 2 + i as u64),
+            ));
+        }
+    }
+    for (t, (dy, x, ridden)) in stacked_tracks(side, level, both).into_iter().enumerate() {
+        if ridden {
+            continue;
+        }
+        let t = t as u64;
+        let (g0, g1) = (moved(f0, x, dy), moved(f1, x, dy));
+        out.extend(crate::timber::stringers(&g0, &g1, (key.0, key.1 * 16 + t)));
+        let len = g0.pos.distance(g1.pos);
+        let n = (len / 0.6).round().max(1.0) as u64;
+        for i in 0..n {
+            let p = g0.pos.lerp(g1.pos, (i as f64 + 0.5) / n as f64);
+            let c = p + g0.up * (TIE_UNDERSIDE + TIE_THICKNESS * 0.5);
+            out.push(beam(
+                c - g0.right * 0.65,
+                c + g0.right * 0.65,
+                g0.up,
+                0.2,
+                TIE_THICKNESS,
+                (key.0, key.1 * 64 + i, 450 + t),
+            ));
+        }
+        for r in [-1.0f64, 1.0] {
+            let at = |g: &Frame| g.pos + g.right * (r * GAUGE_HALF) - g.up * (RAIL_HEIGHT * 0.5);
+            out.push(beam(
+                at(&g0),
+                at(&g1),
+                g0.up,
+                0.07,
+                RAIL_HEIGHT,
+                (key.0, key.1 * 16 + t, crate::timber::STEEL_KEY),
+            ));
+        }
+    }
+    out
+}
+
+/// A trestle bent in storeys of `storey`: the cap (when `with_cap`), two plumb posts, the
+/// sill, a girt across at every storey and an X brace in each.
+fn tower(f: &Frame, rock: &dyn Rock, key: (u64, u64), storey: f64, with_cap: bool) -> Built {
     let mut out = Built::new();
     let (right, up) = level_basis(f.tangent);
-    out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+    if with_cap {
+        out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+    }
     // Each post plumb from under its end of the cap down into the ground under itself.
     let cap_bottom = TIE_UNDERSIDE - TIMBER;
     let mut feet = [DVec3::ZERO; 2];
@@ -859,8 +1032,8 @@ fn tiered(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
     out.beams.push(across(lo + TIMBER * 0.5, 5));
     // Storey levels down from the cap; the bottom storey takes what is left.
     let mut levels = vec![cap_bottom];
-    while levels.last().unwrap() - STOREY > hi + STOREY_MIN {
-        let y = levels.last().unwrap() - STOREY;
+    while levels.last().unwrap() - storey > hi + STOREY_MIN {
+        let y = levels.last().unwrap() - storey;
         out.beams.push(across(y, 200 + levels.len() as u64));
         levels.push(y);
     }

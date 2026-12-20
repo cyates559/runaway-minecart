@@ -358,6 +358,32 @@ pub fn lap() -> &'static Lap {
             30.0,
             Work::Column { squared: true },
         );
+        // The stacked trestle (the user's idea, 2026-12-19: "3 different levels and I want to
+        // experience each level and from both sides"): one-sided with the tower on the left,
+        // two-sided with the tower on the right, the cart on each of the three levels in turn.
+        for (name, side, level, both) in [
+            ("stacked trestle, low level", -1i8, 0u8, false),
+            ("stacked trestle, middle level", -1, 1, false),
+            ("stacked trestle, top level", -1, 2, false),
+            ("stacked trestle both sides, low level", 1, 0, true),
+            ("stacked trestle both sides, middle level", 1, 1, true),
+            ("stacked trestle both sides, top level", 1, 2, true),
+        ] {
+            use crate::supports::{STACK_GAP, STACK_OUT};
+            let (below, above) = (level as f64, 2.0 - level as f64);
+            lap.hall(
+                name,
+                Hold::New(Kind::Stacked { side, level, both }),
+                80.0,
+                Hollow {
+                    half_width: 12.0,
+                    depth: below * STACK_GAP + 7.0,
+                    height: above * STACK_GAP + 7.0,
+                    x_off: side as f64 * STACK_OUT,
+                },
+                Work::None,
+            );
+        }
         // The end of a lap: a drop, as steep and as long as the game's own steepest at the
         // start of a run (user, 2026-12-19: "after each run through the test track we should
         // have a nice drop"), and a straight to settle on before the first station comes again.

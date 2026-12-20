@@ -38,6 +38,10 @@ pub const BRACE_H: f64 = 0.12;
 /// A stringer's width (its height is [`TIMBER`]).
 pub const STRINGER_W: f64 = 0.26;
 
+/// A beam whose key ends in this is not timber but a rail's steel (a rail nobody rides, laid
+/// to be looked at: the test yard's stacked trestle).
+pub const STEEL_KEY: u64 = u64::MAX;
+
 /// One square-sawn beam from `a` to `b`, `w` wide and `h` tall about `up`. `key` picks its
 /// colour from the ties' palette (the drawer's business).
 #[derive(Clone, Copy, Debug, PartialEq)]

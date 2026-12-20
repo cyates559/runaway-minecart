@@ -963,3 +963,11 @@ Five notes, all on the two braced bridges of the yard (stations 16 and 17). The 
 - **Caps** (notes 1 and 5: *"needs a timber (cap?) across the top... maybe a bit taller as well so it makes the cart look smaller"*, *"they both need caps"*): a cap across the track joins the two side frames **at every post**, and it sits **where a tunnel set's cap sits** (its centre 3.45 m over the rails, `frames::FRAME_CAP_Y`; the frames were 2.7 m and the camera rode above them). Offered and not chosen: about 4.5 m; both to compare; caps at the ends and middle only; knee braces.
 - **Struts where rock allows** (note 5: *"second bridge is better"*): the braced bridge gets a strut from a socket in each wall up under each frame wherever both walls have rock below the track; where they do not it is built plain. One bridge, two forms, picked from what is around. Offered and not chosen: always with struts; keep both for now.
 - **The ends** (notes 3 and 4: *"the timbers aren't touching the end of the rock/cavern"*, *"same for the end of the bridge"*): a fault, not a choice. The floor at a hollow's mouth lies about 0.9 m lower than the tunnel's, so the bridge's bottom beams ended in the air. Every bridge's beam ends and end caps now stand on blocking (the crib's stacked timber) built down to the rock found under them.
+
+## 2026-12-19 (user, to impl-w1b): the stacked trestle on the yard
+
+Asked how the single-line yard should show a stacked trestle, the user closed the dialog and answered in words: *"I want 3 different levels and I want to experience each level and from both sides... give me lots of variants basically where I'm at different angles... I don't care if all the tracks are used on each one, whatever's easiest"*.
+
+- **Three levels**, the cart on each in turn; the tracks it does not ride are laid to be looked at (rails nobody rides).
+- **From both sides**: built as a one-sided tower on the cart's left (three stations) and a two-sided tower on its right with three more tracks beyond it (three stations).
+- Not asked, the pane's placeholders: 5.4 m from one level's rails to the next and 3.25 m from the tower's centre line to a track's (both as the Field Guide draws them). The user judges them on the ride. Whether the game keeps the stacked trestle is still open (OPEN_QUESTIONS).

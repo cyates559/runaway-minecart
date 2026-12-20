@@ -1408,7 +1408,7 @@ fn rail_wobble(s: f64, side: f64) -> (f64, f64) {
     (dx, dy)
 }
 
-fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
+pub fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
     let g = (base + STEEL_JITTER * jitter(a, b, c)).clamp(0.0, 1.0);
     Color::srgb(g, g, g * 1.06)
 }

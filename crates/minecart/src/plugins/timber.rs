@@ -101,7 +101,11 @@ pub fn draw_beams(m: &mut FlatMesh, offset: &WorldOffset, beams: &[minecart_gen:
             b.up,
             b.w,
             b.h,
-            timber_color(k0, k1, k2),
+            if k2 == minecart_gen::timber::STEEL_KEY {
+                super::track::steel_shade(0.42, k0, k1, 3)
+            } else {
+                timber_color(k0, k1, k2)
+            },
         );
     }
 }

@@ -906,7 +906,11 @@ pub fn paint_timber(beams: &[crate::timber::Beam]) -> Vec<Paint> {
         let (k0, k1, k2) = b.key;
         let j = (crate::rng::hash3(k0, k1, k2) >> 40) as f64 / (1u64 << 24) as f64;
         let base = 0.38 + 0.09 * (2.0 * j - 1.0);
-        let colour = [base, base * 0.72, base * 0.5].map(|c| (c.sqrt() * 255.0) as u8);
+        let colour = if k2 == crate::timber::STEEL_KEY {
+            [150, 150, 160]
+        } else {
+            [base, base * 0.72, base * 0.5].map(|c| (c.sqrt() * 255.0) as u8)
+        };
         out.extend(paint_beam(b.a, b.b, b.up, b.w, b.h, colour));
     }
     out

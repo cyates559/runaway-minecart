@@ -451,3 +451,5 @@ What follows from "least timber", for the rounds that make the world: a hollow u
 Reaches as the chooser reads them: gaps are read up to 1 m wider than made, and a wall "6.5 m away" as made is 6.9 to 7.3 m at its farthest place along the ladder's stations, so the chooser's limit is 7.5 m as read.
 
 The yard still tells each station its support (it is the catalogue); nothing in the game calls the chooser yet. W2 is its first user.
+
+The user, on that consequence: the braced bridge stops at 36 m (`BRACED_REACH`; DECISIONS). Hollows 36 m and longer get a trestle where the floor is within 16 m. Shorter ones still get a bridge unless the floor is shallow: the measured timber per metre of track is about 12 m for a braced bridge, 9 m for a trestle over a 4 m floor and 16 m over a 6 m floor.

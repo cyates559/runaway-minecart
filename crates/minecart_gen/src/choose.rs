@@ -22,7 +22,7 @@ use crate::track::Frame;
 /// A gap a beam bridge, a strutted bridge and a braced bridge cross, metres along the track.
 pub const BEAM_REACH: f64 = 13.0;
 pub const STRUTTED_REACH: f64 = 22.0;
-pub const BRACED_REACH: f64 = 44.0;
+pub const BRACED_REACH: f64 = 36.0;
 /// A rock pier's span, from a wall to the column.
 pub const PIER_REACH: f64 = 22.0;
 /// The wall's distance from the centre line for a bracket, a timber shelf or a corner shelf:

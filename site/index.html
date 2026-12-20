@@ -521,7 +521,7 @@
         <div class="pane-box" data-chapter="0"><h3>Timber</h3><ul id="terms-timber"></ul></div>
         <div class="pane-box" data-chapter="0"><h3>Track</h3><ul id="terms-track"></ul></div>
         <div class="pane-box" data-chapter="1"><h3>Side supports</h3><ul id="terms-side"></ul></div>
-        <div class="pane-box" data-chapter="1"><h3>Ledges and shelves</h3><ul id="terms-shelves"></ul></div>
+        <div class="pane-box" data-chapter="1"><h3>Shelves and ledges</h3><ul id="terms-shelves"></ul></div>
         <div class="pane-box" data-chapter="2"><h3>Places</h3><ul id="terms-places"></ul></div>
         <div class="pane-box" data-chapter="3"><h3>Crossings</h3><ul id="terms-cross"></ul></div>
         <div class="pane-box" data-chapter="4"><h3>Cart</h3><ul id="terms-body"></ul></div>
@@ -589,15 +589,12 @@
             <g id="switch"></g>
           </svg>
           <!-- chapters 2 to 4, drawn by the script. None of it is in the game yet: rounds W1b to W5 build it, so correct these then -->
-          <!-- side supports: brackets, ledges cut in rock, shelves held by timber, the helix core -->
-          <svg class="dg side" data-view="bracket" data-chapter="1" viewBox="0 0 760 360" data-name="Bracket" role="img" aria-label="Track on brackets. From the side: a row of arms and struts fixed to a rock wall, the floor far below. End-on: an arm out of a socket in the wall with a slanting strut under it, the track on top">
-            <g id="bracket"></g>
+          <!-- side supports: shelves held by timber, ledges cut in rock, the helix core -->
+          <svg class="dg side" data-view="shelves" data-chapter="1" viewBox="0 0 760 462" data-name="Shelves" role="img" aria-label="Four shelves held by timber on a rock wall, seen end-on: the plain bracket, an arm on a slanting strut; the half shelf, its inner side on a narrow cut in the rock; the timber shelf, a bracket with a plank deck; the corner shelf, whose long strut runs on up into the roof. Below, a row of brackets along a wall from the side">
+            <g id="shelves"></g>
           </svg>
           <svg class="dg side" data-view="ledges" data-chapter="1" viewBox="0 0 760 346" data-name="Ledges" role="img" aria-label="Three ledges cut into a rock wall, seen end-on: a broad one with the track on gravel, a narrower one with a timber kerb holding the gravel in, and a deep one with the rock hanging over it and posts along its open edge">
             <g id="ledges"></g>
-          </svg>
-          <svg class="dg side" data-view="shelves" data-chapter="1" viewBox="0 0 760 346" data-name="Shelves" role="img" aria-label="Three shelves held by timber, seen end-on: a half shelf with its outer side on an arm and strut, a timber shelf of planks on arms and struts, and a corner shelf with one long strut from the wall up into the roof">
-            <g id="shelves"></g>
           </svg>
           <svg class="dg side" data-view="helix" data-chapter="1" viewBox="0 0 760 420" data-name="Helix core" role="img" aria-label="Left, a helix sliced in half: a ring-shaped timber tower stands just inside the spiral, with an arm and a strut out to each turn of track. Right, the same from above: the circle of track outside, the ring of core posts inside it, arms between them">
             <g data-rock="0 374 430 46"></g>
@@ -711,8 +708,8 @@ IN DEVELOPMENT
   tight curve
 - The mine as one world: caves, caverns and chasms that are there before the
   track, and a web of lines that split and merge through them, every one of
-  them rideable; taller trestles, track on ledges, shelves and brackets
-  along a wall, bridges across a chasm, a spiral tower, and timbered country
+  them rideable; taller trestles, track on ledges and shelves along a
+  wall, bridges across a chasm, a spiral tower, and timbered country
   (pictures in the Field Guide above)
 
 PLANNED
@@ -1359,39 +1356,7 @@ PLANNED
       });
     }
 
-    // brackets: along a wall from the side, and one end-on
-    twoUp("bracket", 330, function (g) {
-      rockFill(el(g, "g", {}), [0, 0, 500, 330]);
-      var p = pen(g, 250, 132, 24), i;
-      for (i = -2; i <= 2; i++) {
-        p.box("hole", "socket bracket", i * 4 - .25, i * 4 + .25, -4.1, -3.5);
-        p.box("tm2", "strut bracket sidesup", i * 4 - .13, i * 4 + .13, -3.8, -.95);
-        p.box("tm", "arm bracket sidesup", i * 4 - .15, i * 4 + .15, -.95, -.65);
-      }
-      p.side(-11, 11);
-      el(g, "rect", { "class": "glow", x: 0, y: 240, width: 500, height: 90, fill: "url(#deepdark)" });
-      p.tag(0, 3.6, "rock wall, right behind the track", 0, 3.6, "middle");
-      p.tag(-6, 1.7, "stringer", -5.4, -.5, "middle");
-      p.tag(.9, -2, "arm, end-on", .15, -.85);
-      p.tag(-3, -2.6, "strut", -3.87, -2.5);
-      p.tag(6, -5.2, "socket", 7.8, -3.9, "middle");
-      p.tag(0, -7, "the floor is far below: no posts", 0, -7, "middle");
-    }, function (g) {
-      var p = pen(g, 618, 132, 24);
-      p.rock([[-6, 7], [-1.9, 7], [-2.2, 4], [-1.8, 1.5], [-2, -1], [-1.7, -3], [-2, -5], [-1.8, -9], [-6, -9]]);
-      p.box("hole", "socket bracket", -3.1, -1.95, -1.1, -.5);
-      p.beam("hole", "socket bracket", -2.5, -4.3, -1.8, -3.75, .55);
-      p.beam("tm2", "strut bracket sidesup", -2.2, -4, 1.8, -1.05);
-      p.box("tm", "arm bracket sidesup", -2.95, 2.2, -.95, -.65);
-      p.track();
-      p.tag(2.3, .8, "track", 1.3, -.28);
-      p.tag(2.9, -.9, "arm", 2.2, -.8);
-      p.tag(1.4, -3.6, "strut", .2, -2.3);
-      p.tag(-3.2, -2.4, "socket", -2.8, -1.1, "middle");
-      p.tag(2.4, -6, "open air", 2.4, -6, "middle");
-    }, "Along the wall, from the side", "End-on, along the track");
-
-    // ledges cut in the rock, and shelves held by timber: three panels each, looking along the track
+    // three ledges cut in the rock, and four shelves held by timber, looking along the track
     function panel(g, i, cols, w, h, name, when, draw) {
       var x0 = (i % cols) * (w + 8), y0 = Math.floor(i / cols) * (h + 46), id = "clip-cave" + (++clips);
       el(el(g, "clipPath", { id: id }), "rect", { x: x0, y: y0, width: w, height: h });
@@ -1401,16 +1366,19 @@ PLANNED
       say(g, x0 + w / 2, y0 + h + 17, name, "middle", true);
       say(g, x0 + w / 2, y0 + h + 33, when, "middle");
     }
-    function shelf(id, i, name, when, dx, draw) {
-      panel(document.getElementById(id), i, 3, 248, 300, name, when, function (g, x0) { draw(pen(g, x0 + dx, 150, 24)); });
+    function ledge(i, name, when, dx, draw) {
+      panel(document.getElementById("ledges"), i, 3, 248, 300, name, when, function (g, x0) { draw(pen(g, x0 + dx, 150, 24)); });
     }
-    shelf("ledges", 0, "Ledge", "where the shelf is broad", 124, function (p) {
+    function shelf(i, name, when, dx, draw) {
+      panel(document.getElementById("shelves"), i, 4, 184, 220, name, when, function (g, x0) { draw(pen(g, x0 + dx, 104, 17)); });
+    }
+    ledge(0, "Ledge", "where the shelf is broad", 124, function (p) {
       p.rock([[-8, 7], [-3.4, 7], [-3.7, 4], [-3.4, 1.5], [-3.5, -.6], [4.3, -.6], [4.6, -2.4], [4, -4.6], [4.3, -7], [-8, -7]]);
       p.track("gravel");
       p.tag(.4, 2.2, "gravel bed", -1.2, -.4, "middle");
       p.tag(0, -3, "shelf, cut in the rock", 0, -3, "middle");
     });
-    shelf("ledges", 1, "Ledge with a kerb", "where the edge is close to the rails", 124, function (p) {
+    ledge(1, "Ledge with a kerb", "where the edge is close to the rails", 124, function (p) {
       p.rock([[-8, 7], [-2.8, 7], [-3.2, 4], [-2.9, 1.5], [-3, -.6], [2.5, -.6], [2.8, -2.4], [2.2, -4.6], [2.5, -7], [-8, -7]]);
       p.track("gravel", 1.75);
       p.box("tm", "kerb ledge", 1.75, 2.05, -.6, -.3);
@@ -1419,7 +1387,7 @@ PLANNED
       p.tag(-.6, 2.2, "gravel bed", -1.2, -.4, "middle");
       p.tag(.8, -3, "peg, into the rock", 2.12, -1.1, "middle");
     });
-    shelf("ledges", 2, "Deep ledge", "a steep wall, rock to spare above", 108, function (p) {
+    ledge(2, "Deep ledge", "a steep wall, rock to spare above", 108, function (p) {
       p.rock([[-8, 7], [3.2, 7], [3.5, 4.8], [3, 3.5], [1, 3.9], [-1.4, 4], [-2.8, 3], [-3, 1], [-3, -.6], [3, -.6], [3.2, -2.6], [2.8, -4.4], [3.1, -7], [-8, -7]]);
       p.track("gravel", 1.85);
       p.box("tm2", "kerb deepledge", 1.85, 2.15, -.6, -.3);
@@ -1430,37 +1398,68 @@ PLANNED
       p.tag(3.6, -.1, "kerb", 2.1, -.4);
       p.tag(0, -3, "floor, cut into the wall", 0, -3, "middle");
     });
-    shelf("shelves", 0, "Half shelf", "where the wall is too steep for a ledge", 124, function (p) {
-      p.rock([[-8, 7], [-2.2, 7], [-2.6, 4], [-2.3, 1.5], [-2.4, -.95], [.1, -.95], [.3, -2.6], [-.2, -4.4], [.1, -7], [-8, -7]]);
+    shelf(0, "Bracket", "the plain one", 92, function (p) {
+      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.8, 1.5], [-2, -1], [-1.7, -3], [-2, -5], [-1.8, -8], [-8, -8]]);
+      p.box("hole", "socket bracket", -3.1, -1.95, -1.1, -.5);
+      p.beam("hole", "socket bracket", -2.5, -4.3, -1.8, -3.75, .55);
+      p.beam("tm2", "strut bracket sidesup", -2.2, -4, 1.8, -1.05);
+      p.box("tm", "arm bracket sidesup", -2.95, 2.2, -.95, -.65);
+      p.track();
+      p.tag(2.6, .9, "arm", 2.1, -.75);
+      p.tag(1.7, -3.8, "strut", .2, -2.3);
+      p.tag(-3.6, -2.5, "socket", -2.8, -1.1, "middle");
+    });
+    shelf(1, "Half shelf", "its inner side on the rock", 92, function (p) {
+      p.rock([[-8, 7], [-2.2, 7], [-2.6, 4], [-2.3, 1.5], [-2.4, -.95], [.1, -.95], [.3, -2.6], [-.2, -4.4], [.1, -8], [-8, -8]]);
       p.beam("tm2", "strut halfshelf sidesup", -.1, -3.6, 1.8, -1);
       p.box("tm", "arm halfshelf sidesup", -2.2, 2.2, -.95, -.65);
       p.track();
-      p.tag(2.8, .7, "arm", 2.1, -.75);
-      p.tag(2.2, -3.1, "strut", 1, -2.2);
-      p.tag(-2.3, -3, "a narrow cut", -1.2, -1, "middle");
+      p.tag(2.6, .9, "arm", 2.1, -.75);
+      p.tag(2.2, -3.8, "strut", 1, -2.2);
+      p.tag(-2.5, -3, "narrow cut", -1.2, -1, "middle");
     });
-    shelf("shelves", 1, "Timber shelf", "a steep wall, no rock to spare", 124, function (p) {
-      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.9, 1.5], [-2.1, -1], [-1.8, -3], [-2.1, -7], [-8, -7]]);
+    shelf(2, "Timber shelf", "with a plank deck", 92, function (p) {
+      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.9, 1.5], [-2.1, -1], [-1.8, -3], [-2.1, -8], [-8, -8]]);
       p.beam("tm2", "strut timbershelf sidesup", -2.1, -3.9, 1.9, -1.15);
       p.box("tm", "arm timbershelf sidesup", -2.9, 2.3, -1.1, -.8);
       for (var i = 0; i < 14; i++) p.box("tm2", "timbershelf sidesup", -1.95 + i * .3, -1.65 + i * .3, -.8, -.65);
       p.track();
-      p.tag(2, 1.2, "plank deck", 2, -.7);
-      p.tag(3, -1.8, "arm", 2.3, -1);
-      p.tag(1.6, -3.8, "strut", .3, -2.3);
+      p.tag(1.2, 1.5, "plank deck", 2.1, -.72, "middle");
+      p.tag(2.9, -2.1, "arm", 2.2, -1);
+      p.tag(1.7, -4.2, "strut", .2, -2.35);
     });
-    shelf("shelves", 2, "Corner shelf", "along a wall, close under a roof", 84, function (p) {
-      p.rock([[-8, 7], [10, 7], [10, 4.3], [7, 4.6], [4.4, 4.1], [1, 4.2], [-2, 3.8], [-1.8, 1.8], [-1.6, -.5], [-1.8, -3], [-1.6, -7], [-8, -7]]);
+    shelf(3, "Corner shelf", "its strut runs up to the roof", 58, function (p) {
+      p.rock([[-8, 7], [10, 7], [10, 4.3], [7, 4.6], [4.4, 4.1], [1, 4.2], [-2, 3.8], [-1.8, 1.8], [-1.6, -.5], [-1.8, -3], [-1.6, -8], [-8, -8]]);
       p.beam("tm", "longstrut cornershelf sidesup", -2.1, -5.2, 6.6, 4.9);
       p.beam("tm2", "strut cornershelf sidesup", -1.4, -1.05, .5, -2);
       p.box("tm", "arm cornershelf sidesup", -2.7, 2.2, -.95, -.65);
       p.track();
       p.tag(4, -.2, "long strut", 3.1, .75);
-      p.tag(3, -1.9, "arm", 2.1, -.9);
-      p.tag(1.2, -3.4, "short brace", -.2, -1.7);
+      p.tag(3.2, -2.2, "arm", 2.1, -.9);
+      p.tag(1.5, -4, "short brace", -.2, -1.7);
       p.tag(2, 5.1, "roof", 2, 5.1, "middle");
-      p.tag(-2.6, 1.2, "wall", -2.6, 1.2, "middle");
     });
+    // under the four, a row of plain brackets along a wall, from the side
+    (function () {
+      var g = document.getElementById("shelves"), clip = "clip-cave" + (++clips), T = 276, H = 156, p, i;
+      el(el(g, "clipPath", { id: clip }), "rect", { x: 0, y: T, width: 760, height: H });
+      g = el(g, "g", { "clip-path": "url(#" + clip + ")" });
+      rockFill(el(g, "g", {}), [0, T, 760, H]);
+      p = pen(g, 380, T + 44, 17);
+      for (i = -5; i <= 5; i++) {
+        p.box("hole", "socket bracket", i * 4 - .25, i * 4 + .25, -4.2, -3.5);
+        p.box("tm2", "strut bracket sidesup", i * 4 - .13, i * 4 + .13, -3.9, -.95);
+        p.box("tm", "arm bracket sidesup", i * 4 - .15, i * 4 + .15, -.95, -.65);
+      }
+      p.side(-23, 23);
+      el(g, "rect", { "class": "glow", x: 0, y: T + 96, width: 760, height: H - 96, fill: "url(#deepdark)" });
+      p.tag(0, 1.4, "rock wall, right behind the track", 0, 1.4, "middle");
+      p.tag(-7.2, -2.5, "strut", -7.87, -2.4);
+      p.tag(.8, -2.5, "arm, end-on", .12, -.85);
+      p.tag(8.8, -2.5, "socket", 8.2, -3.8);
+      p.tag(0, -5.8, "the floor is far below: no posts", 0, -5.8, "middle");
+      say(document.getElementById("shelves"), 380, T + H + 19, "A row of brackets along a wall, from the side", "middle", true);
+    })();
 
     // trestles in storeys, from the side and end-on: straight up, and on spreading legs (lean: metres out per metre down)
     function storeys(id, n, lean, S, TY, term, post, tags) {
@@ -1832,11 +1831,10 @@ PLANNED
       ["ballast", "track", "set", "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
       ["switch", "track", "switch", "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
       ["frog", "track", "switch", "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
-      ["sidesup", "side", "bracket", "Side support", "Anything that holds the track from beside it instead of from below. A bracket on a rock wall is one, the core inside a helix another, and the ledges and shelves are more."],
-      ["bracket", "side", "bracket", "Bracket", "One arm and one strut, fixed to a rock wall. It carries track that runs close along a wall with the floor far below, where posts would have to be very tall."],
-      ["arm", "side", "bracket", "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
-      ["strut", "side", "bracket", "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
-      ["socket", "side", "bracket", "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
+      ["sidesup", "side", "shelves", "Side support", "Anything that holds the track from beside it instead of from below: the shelves on a rock wall, and the core inside a helix."],
+      ["arm", "side", "shelves", "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
+      ["strut", "side", "shelves", "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
+      ["socket", "side", "shelves", "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
       ["core", "side", "helix", "Core", "The timber tower inside a helix, with an arm and a strut out to every turn. Posts straight down from an upper turn would be in the way of a cart on the turn below, so the core stands inside the spiral instead."],
       ["helix", "side", "helix", "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
       ["headlight", "cart", "headlight", "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
@@ -1864,13 +1862,14 @@ PLANNED
       ["chasm", "places", "chasm", "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
       ["drift", "places", "drift", "Drift", "A tunnel people dug through solid rock, where there was no hollow to follow. It is cut square, with a flat floor, and timbered all the way. Drift is the miners' own word."],
       ["line2", "places", "bigcut", "Another line", "Yours is not the only track down here. Other lines run in and out of the same caves, and split and merge with yours."],
+      ["bracket", "shelves", "shelves", "Bracket", "The plain shelf: one arm and one strut, fixed to a rock wall. It carries track close along a wall with the floor far below, where posts would have to be very tall. The other shelves are brackets with something added."],
+      ["halfshelf", "shelves", "shelves", "Half shelf", "A bracket with its inner side on the rock: that side of the track rests on a narrow cut, so the arm and strut only carry the outer side. For a wall too steep for a full ledge."],
+      ["timbershelf", "shelves", "shelves", "Timber shelf", "A bracket with a deck of planks on top, all of it standing out from the wall. For a steep wall with no rock to spare."],
+      ["cornershelf", "shelves", "shelves", "Corner shelf", "A bracket whose strut does not stop at the arm: it runs on up into the roof and ties the wall, the arm and the roof together. For track along a wall and close under a roof."],
+      ["longstrut", "shelves", "shelves", "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
       ["ledge", "shelves", "ledges", "Ledge", "A shelf of rock along a wall, with the track on its gravel bed and a drop on the open side."],
       ["kerb", "shelves", "ledges", "Kerb", "A low timber along the edge of a ledge, pegged into the rock. It keeps the gravel from going over where the edge is close to the rails."],
-      ["halfshelf", "shelves", "shelves", "Half shelf", "Where a wall is too steep for a full ledge: the inner side of the track rests on a narrow cut in the rock, the outer side on an arm and a strut."],
       ["deepledge", "shelves", "ledges", "Deep ledge", "A ledge cut so far into a steep wall that the rock hangs over the track, like half a tunnel. Posts along the open edge help hold up the rock above."],
-      ["timbershelf", "shelves", "shelves", "Timber shelf", "A deck of planks on arms and struts, all of it standing out from the wall. For a steep wall with no rock to spare."],
-      ["cornershelf", "shelves", "shelves", "Corner shelf", "For track along a wall and close under a roof. The arm comes out of the wall, and one long strut ties the wall, the arm and the roof together."],
-      ["longstrut", "shelves", "shelves", "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
       ["tiered", "cross", "trestle", "Trestle in storeys", "A trestle too high for one set of posts, so it is built up in storeys, straight up, each one like the one below."],
       ["talltrestle", "cross", "talltrestle", "Tall trestle", "The very tallest trestle. It is built in storeys too, but on legs that spread toward the floor."],
       ["storey", "cross", "trestle", "Storey", "One level of a trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],

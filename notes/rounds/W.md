@@ -299,8 +299,8 @@ Approved by the user after the regrouping (*"yes agreed"*, with the bridge break
 the same message) and deployed 2026-12-19. The answers are in DECISIONS ("the words
 of the world, and how each support looks"), the agreed sketches in `notes/rounds/w1a-sketches.html`.
 
-- The Field Guide has five chapters (user): Timber and track; **Side supports** (bracket, ledges,
-  shelves, helix core); **Caves** (the big cut, cave, cavern, chasm, drift); **Crossings** (trestle,
+- The Field Guide has five chapters (user): Timber and track; **Side supports** (shelves, ledges,
+  helix core); **Caves** (the big cut, cave, cavern, chasm, drift); **Crossings** (trestle,
   tall trestle, beam, strutted and braced bridge, rock pier); The cart. Each drawing has a
   `data-view` id and a name in `TERMS` gives the id of its home drawing, so tabs can be moved
   without renumbering. `twoUp` makes the two-picture layout most tabs share.

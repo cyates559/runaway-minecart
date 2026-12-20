@@ -940,4 +940,6 @@ Through the question dialog, on sketches drawn for it. **The sketches are `notes
 
 **The Field Guide:** a **fourth chapter, "Caves and crossings"**, the approved chapters untouched (offered: regroup; add to "Side supports and halls"). **The big cut**: one line downhill from left to right through a drift with sets, a cavern (tall trestle, then along the floor), a winding cave, a chasm on a strutted bridge, and into another drift; **a second line passes in the background on a wall ledge**.
 
+**Regrouped after the first preview** (the user: *"we need to get rid of the halls chapter.  we should break up the caves and crossings chapter into literally caves and crossings.  Side supports should be it's own chapters (there's no halls right?)"*): five chapters, Timber and track, Side supports, Caves, Crossings, The cart. This replaces the fourth chapter "Caves and crossings" above. The open hall drawing and the words hall, open hall, rim, mouth, touch-down and cutting are out of the guide, and what it called a hall is a cavern. The pane's reading: the ledges and shelves go with the side supports. features.txt keeps "halls" under WORKING NOW, since the released game has them.
+
 The pane's own, not asked: the split of 1D and 1E by how much rock there is above (from the option text of a dialog the user answered in their own words).

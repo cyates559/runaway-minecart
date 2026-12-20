@@ -226,9 +226,6 @@
   .dg .air { fill: #24201d; }
   .dg .backrock { fill: #57514a; stroke: #3a3530; }
   .dg .grab { fill: transparent; }
-  .dg .trench { fill: #4d4035; }
-  .dg .rimline { fill: #d8c9ae; stroke: #2b1b0f; }
-  .dg .spot { fill: transparent; stroke: #ffd18c; stroke-width: 2; stroke-dasharray: 4 3; }
   .dg .turn { fill: none; stroke: #b4b7c6; stroke-width: 4; stroke-dasharray: 8 5; }
   .dg .ring { fill: none; stroke: #7d4b2c; stroke-width: 9; }
   .dg .steel { fill: #747888; stroke: #24262e; }
@@ -507,7 +504,7 @@
   <section class="window guide" id="guide" aria-labelledby="t-guide">
     <div class="title-bar">
       <svg aria-hidden="true"><use href="#i-book"/></svg>
-      <span class="title" id="t-guide">Field Guide - the timber, track and cart of the mine</span>
+      <span class="title" id="t-guide">Field Guide - the timber, track, caves and cart of the mine</span>
       <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
       <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
       <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
@@ -515,21 +512,21 @@
     <div class="window-body">
       <div class="chapters" id="chapters" role="group" aria-label="Chapters">
         <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Timber and track</button>
-        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Side supports and halls</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Side supports</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Caves</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Crossings</button>
         <button type="button"><svg aria-hidden="true"><use href="#i-cart-s"/></svg>The cart</button>
-        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Caves and crossings</button>
       </div>
       <div class="pane">
         <div class="pane-box" data-chapter="0"><h3>Timber</h3><ul id="terms-timber"></ul></div>
         <div class="pane-box" data-chapter="0"><h3>Track</h3><ul id="terms-track"></ul></div>
         <div class="pane-box" data-chapter="1"><h3>Side supports</h3><ul id="terms-side"></ul></div>
-        <div class="pane-box" data-chapter="1"><h3>Halls</h3><ul id="terms-halls"></ul></div>
-        <div class="pane-box" data-chapter="2"><h3>Cart</h3><ul id="terms-body"></ul></div>
-        <div class="pane-box" data-chapter="2"><h3>Wheels</h3><ul id="terms-wheels"></ul></div>
-        <div class="pane-box" data-chapter="2"><h3>Headlight</h3><ul id="terms-cart"></ul></div>
-        <div class="pane-box" data-chapter="3"><h3>Places</h3><ul id="terms-places"></ul></div>
-        <div class="pane-box" data-chapter="3"><h3>Ledges and shelves</h3><ul id="terms-shelves"></ul></div>
+        <div class="pane-box" data-chapter="1"><h3>Ledges and shelves</h3><ul id="terms-shelves"></ul></div>
+        <div class="pane-box" data-chapter="2"><h3>Places</h3><ul id="terms-places"></ul></div>
         <div class="pane-box" data-chapter="3"><h3>Crossings</h3><ul id="terms-cross"></ul></div>
+        <div class="pane-box" data-chapter="4"><h3>Cart</h3><ul id="terms-body"></ul></div>
+        <div class="pane-box" data-chapter="4"><h3>Wheels</h3><ul id="terms-wheels"></ul></div>
+        <div class="pane-box" data-chapter="4"><h3>Headlight</h3><ul id="terms-cart"></ul></div>
       </div>
       <div class="stage">
         <div class="tabs" role="tablist" id="tabs"></div>
@@ -591,7 +588,7 @@
           <svg class="dg" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
             <g id="switch"></g>
           </svg>
-          <!-- chapter 2, drawn by the script. None of it is in the game yet: R10.6 to R10.8 build it, so correct these then -->
+          <!-- chapters 2 to 4, drawn by the script. None of it is in the game yet: rounds W1b to W5 build it, so correct these then -->
           <!-- 5: a bent beside a wall bracket, looking along the track (1 m = 40 px) -->
           <svg class="dg side" data-chapter="1" viewBox="0 0 760 400" data-name="Bracket" role="img" aria-label="Left, a bent: two posts and a cap hold the track up from the floor. Right, a bracket: an arm out of a socket in the rock wall, with a slanting strut under it, holds the track from the side with open air below">
             <clipPath id="clip-wall"><path d="M400,0 L468,0 L482,60 L476,120 L484,200 L476,290 L484,372 L760,372 L760,400 L400,400 Z"/></clipPath>
@@ -599,64 +596,51 @@
             <g data-rock="400 0 360 400" clip-path="url(#clip-wall)"></g>
             <g id="bracket"></g>
           </svg>
-          <!-- 6: a track down a hall's wall, seen from out in the hall -->
-          <svg class="dg side" data-chapter="1" viewBox="0 0 760 290" data-name="Hall wall" role="img" aria-label="A track running down along a hall's wall, seen from inside the hall: on brackets where the floor is far below, then on bents where the floor is close">
+          <!-- 6: a track down a cavern's wall, seen from out in the cavern -->
+          <svg class="dg side" data-chapter="1" viewBox="0 0 760 290" data-name="Cavern wall" role="img" aria-label="A track running down along a cavern's wall, seen from inside the cavern: on brackets where the floor is far below, then on bents where the floor is close">
             <g data-rock="0 32 760 218"></g>
             <rect class="dirt" x="0" y="250" width="760" height="40"/>
-            <g id="hallwall"></g>
+            <g id="cavernwall"></g>
           </svg>
           <!-- 7: a helix sliced down the middle, and from above -->
           <svg class="dg side" data-chapter="1" viewBox="0 0 760 420" data-name="Helix core" role="img" aria-label="Left, a helix sliced in half: a ring-shaped timber tower stands just inside the spiral, with an arm and a strut out to each turn of track. Right, the same from above: the circle of track outside, the ring of core posts inside it, arms between them">
             <g data-rock="0 374 430 46"></g>
             <g id="helixcore"></g>
           </svg>
-          <!-- 8: an open hall from the side, not to scale -->
-          <svg class="dg side" data-chapter="1" viewBox="0 0 760 340" data-name="Open hall" role="img" aria-label="A hall with no roof, from the side: the track comes out of a tunnel mouth high in the left wall, runs down a trestle, touches down on the floor, then leaves through a cutting, a ramp dug into the floor">
-            <clipPath id="clip-hall"><path d="M0,40 L130,40 L130,82 L0,82 Z M0,112 L130,112 L130,260 L500,260 L640,300 L760,300 L760,340 L0,340 Z M610,40 L760,40 L760,272 L640,272 L610,260 Z"/></clipPath>
-            <linearGradient id="daylight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa9c6"/><stop offset=".5" stop-color="#56707f"/><stop offset="1" stop-color="#454c50"/></linearGradient>
-            <rect x="0" y="0" width="760" height="300" fill="#7fa9c6"/>
-            <polygon data-term="openhall hall" points="130,40 610,40 610,261 130,261" fill="url(#daylight)"/>
-            <rect class="hole" data-term="mouth" x="0" y="82" width="130" height="31"/>
-            <polygon class="hole" points="610,259 640,271 760,271 760,301 640,301 610,293"/>
-            <polygon class="trench" data-term="cutting" points="500,259 610,259 610,293 500,261"/>
-            <g data-rock="0 40 760 300" clip-path="url(#clip-hall)"></g>
-            <g id="openhall"></g>
+          <!-- 8: ledges and shelves, looking along the track -->
+          <svg class="dg side" data-chapter="1" viewBox="0 0 760 504" data-name="Ledges and shelves" role="img" aria-label="Six ways to carry the track along a rock wall, seen end-on: gravel on a broad ledge, gravel held by a timber kerb, a half shelf with its outer side on a strut, a deep ledge with posts up to the overhanging rock, a timber shelf of planks on arms and struts, and a corner shelf with one long strut from the wall up into the roof">
+            <g id="shelves"></g>
           </svg>
-          <!-- 9 to 11: the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
-          <svg class="dg side" data-chapter="2" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
-            <g id="cartside"></g>
-          </svg>
-          <svg class="dg side" data-chapter="2" viewBox="0 0 760 470" data-name="Front, cut open" role="img" aria-label="The cart cut open across an axle, from the front: plank walls, a beaten steel floor, the bottom plate under it, two bearing brackets with round housings on the axle, a wheel on each rail with its flange on the inner side">
-            <g id="cartcut"></g>
-          </svg>
-          <svg class="dg side" data-chapter="2" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
-            <g id="cartwheel"></g>
-          </svg>
-          <!-- 12: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
-          <svg class="dg side" data-chapter="2" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
-            <g id="headlight"></g>
-          </svg>
-          <!-- chapter 4, drawn by the script. None of it is in the game yet: rounds W1b to W5 build it, so correct these then -->
-          <!-- 13: the rock sliced open, not to scale -->
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 450" data-name="The big cut" role="img" aria-label="The rock sliced open, the track running downhill from left to right: through a timbered drift, out into a cavern on a tall trestle, along the cavern's floor, through a winding cave, over a chasm on a strutted bridge, and into another drift. A second line runs on a ledge along the cavern's back wall">
+          <!-- 9: the rock sliced open, not to scale -->
+          <svg class="dg side" data-chapter="2" viewBox="0 0 760 450" data-name="The big cut" role="img" aria-label="The rock sliced open, the track running downhill from left to right: through a timbered drift, out into a cavern on a tall trestle, along the cavern's floor, through a winding cave, over a chasm on a strutted bridge, and into another drift. A second line runs on a ledge along the cavern's back wall">
             <g id="cutrock"></g>
             <g id="bigcut"></g>
           </svg>
-          <!-- 14: ledges and shelves, looking along the track -->
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 504" data-name="Ledges and shelves" role="img" aria-label="Six ways to carry the track along a rock wall, seen end-on: gravel on a broad ledge, gravel held by a timber kerb, a half shelf with its outer side on a strut, a deep ledge with posts up to the overhanging rock, a timber shelf of planks on arms and struts, and a corner shelf with one long strut from the wall up into the roof">
-            <g id="shelves"></g>
-          </svg>
-          <!-- 15: tall trestles -->
+          <!-- 10: tall trestles -->
           <svg class="dg side" data-chapter="3" viewBox="0 0 760 420" data-name="Tall trestle" role="img" aria-label="Two tall trestles seen end-on. Left, three storeys straight up, each with two posts and an X brace. Right, a taller one whose legs spread toward the floor">
             <g id="talltrestle"></g>
           </svg>
-          <!-- 16: bridges from wall to wall -->
+          <!-- 11: bridges from wall to wall -->
           <svg class="dg side" data-chapter="3" viewBox="0 0 760 342" data-name="Bridges" role="img" aria-label="Three bridges from the side, each held only by the two walls of a chasm: plain beams over a narrow crack, struts from both walls under a wider one, and braced timber frames beside the track over the widest">
             <g id="bridges"></g>
           </svg>
-          <!-- 17: rock piers -->
+          <!-- 12: rock piers -->
           <svg class="dg side" data-chapter="3" viewBox="0 0 760 352" data-name="Rock pier" role="img" aria-label="Two piers in wide chasms, from the side: a rough natural column with timber blocking on top, and a column cut square with a timber cap and struts">
             <g id="rockpier"></g>
+          </svg>
+          <!-- 13 to 15: the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
+          <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
+            <g id="cartside"></g>
+          </svg>
+          <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Front, cut open" role="img" aria-label="The cart cut open across an axle, from the front: plank walls, a beaten steel floor, the bottom plate under it, two bearing brackets with round housings on the axle, a wheel on each rail with its flange on the inner side">
+            <g id="cartcut"></g>
+          </svg>
+          <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
+            <g id="cartwheel"></g>
+          </svg>
+          <!-- 16: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
+          <svg class="dg side" data-chapter="4" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
+            <g id="headlight"></g>
           </svg>
           <svg width="0" height="0" style="position:absolute" aria-hidden="true">
             <defs><radialGradient id="lampglow"><stop offset="0" stop-color="#ffd28c" stop-opacity=".75"/><stop offset=".4" stop-color="#ffc070" stop-opacity=".25"/><stop offset="1" stop-color="#ffb060" stop-opacity="0"/></radialGradient>
@@ -718,7 +702,7 @@ IN DEVELOPMENT
   track, and a web of lines that split and merge through them, every one of
   them rideable; taller trestles, track on ledges, shelves and brackets
   along a wall, bridges across a chasm, a spiral tower, and timbered country
-  (pictures in the Field Guide above: Caves and crossings)
+  (pictures in the Field Guide above)
 
 PLANNED
 - Biomes: stretches of mine with their own rock, light and fog, from lantern-lit
@@ -940,7 +924,7 @@ PLANNED
     el(sw, "text", { x: 700, y: TOP - 14, "text-anchor": "end" }).textContent = "main line";
     el(sw, "text", { x: 560, y: BOT + off(560) + 50, "text-anchor": "end" }).textContent = "branch";
 
-    // chapter 2: side supports and halls
+    // chapter 2: side supports (the ledges and shelves are further down, with the drawing tools they share)
     function box(g, cls, term, x, y, w, h) { el(g, "rect", { "class": cls, "data-term": term, x: x, y: y, width: w, height: h }); }
     function beam(g, cls, term, x1, y1, x2, y2, w) {
       var d = Math.hypot(x2 - x1, y2 - y1), a = -(y2 - y1) / d * w / 2, b = (x2 - x1) / d * w / 2;
@@ -976,11 +960,11 @@ PLANNED
     lead(br, 431, 116, 441, 116);
     say(br, 440, 320, "rock wall", "middle");
     say(br, 630, 290, "open air, no posts", "middle");
-    say(br, 170, 391, "hall floor", "middle");
-    say(br, 620, 391, "hall floor, far below", "middle");
+    say(br, 170, 391, "cavern floor", "middle");
+    say(br, 620, 391, "cavern floor, far below", "middle");
 
-    // a track down a hall's wall: brackets end-on, then bents from the side
-    var hw = document.getElementById("hallwall"), OVER = 520, y;
+    // a track down a cavern's wall: brackets end-on, then bents from the side
+    var hw = document.getElementById("cavernwall"), OVER = 520, y;
     function wallY(x) { return 92 + x * .135; }
     for (x = 20; x < 760; x += 40) {
       y = wallY(x);
@@ -1001,7 +985,7 @@ PLANNED
     say(hw, 14, 76, "downhill \u2192");
     say(hw, 240, 222, "no posts under the track here", "middle");
     say(hw, 300, 62, "rock wall, right behind the track", "middle");
-    say(hw, 380, 274, "hall floor", "middle");
+    say(hw, 380, 274, "cavern floor", "middle");
 
     // a helix core: sliced down the middle (1 m = 9 px, the helix 40 m across), and from above
     var hc = document.getElementById("helixcore"), MID = 215, M = 9, turns = [[1, 80], [-1, 147], [1, 215], [-1, 282]], k;
@@ -1034,7 +1018,7 @@ PLANNED
     lead(hc, MID - 42, 308, MID - 17.4 * M - 6, 298);
     el(hc, "line", { "class": "dim", x1: MID - 20 * M, y1: 356, x2: MID + 20 * M, y2: 356 });
     say(hc, MID, 360, "36 to 90 m across", "middle");
-    say(hc, MID, 402, "hall floor", "middle");
+    say(hc, MID, 402, "cavern floor", "middle");
     var PX = 600, PY = 210, Q = 6;
     el(hc, "circle", { "class": "ring", "data-term": "helix", cx: PX, cy: PY, r: 20 * Q });
     for (k = 0; k < 24; k++) {
@@ -1049,35 +1033,6 @@ PLANNED
     say(hc, PX, 230, "the track", "middle");
     say(hc, PX, 366, "track, the outer ring", "middle");
     lead(hc, PX, 353, PX, 337);
-
-    // an open hall: mouth, trestle, touch-down, cutting (not to scale)
-    var oh = document.getElementById("openhall"), way = [[0, 106], [130, 106], [380, 256], [500, 256], [640, 296], [760, 296]];
-    for (x = 158; x <= 338; x += 36) {
-      y = 106 + (x - 130) * .6;
-      box(oh, "tm", "post bent trestle", x - 3.5, y + 8, 7, 253 - y);
-      box(oh, "tm", "cap bent trestle", x - 7, y + 3, 14, 7);
-    }
-    for (k = 0; k < way.length - 1; k++) {
-      beam(oh, "tie", k === 1 ? "trestle" : "tie", way[k][0], way[k][1] + 1, way[k + 1][0], way[k + 1][1] + 1, 4);
-      beam(oh, "rail", "rail", way[k][0], way[k][1] - 3, way[k + 1][0], way[k + 1][1] - 3, 4);
-    }
-    box(oh, "rimline", "rim openhall", 90, 36, 40, 6);
-    box(oh, "rimline", "rim openhall", 610, 36, 40, 6);
-    el(oh, "circle", { "class": "spot", "data-term": "touchdown", cx: 380, cy: 252, r: 17 });
-    el(oh, "line", { "class": "dim", x1: 130, y1: 54, x2: 610, y2: 54 });
-    say(oh, 370, 24, "Open to the sky: no roof", "middle", true);
-    say(oh, 370, 72, "a roofed hall has rock across here", "middle");
-    say(oh, 110, 26, "rim", "middle");
-    say(oh, 630, 26, "rim", "middle");
-    say(oh, 60, 132, "tunnel mouth", "middle");
-    say(oh, 300, 134, "trestle: a row of bents");
-    lead(oh, 296, 131, 246, 168);
-    say(oh, 400, 206, "touch-down", "middle");
-    lead(oh, 396, 211, 388, 233);
-    say(oh, 440, 284, "track on the floor", "middle");
-    say(oh, 555, 206, "cutting", "middle");
-    lead(oh, 557, 211, 566, 258);
-    say(oh, 700, 326, "not to scale", "middle");
 
     // the round headlight: on the cart's front, close up, and cut from the side
     var hl = document.getElementById("headlight");
@@ -1310,7 +1265,7 @@ PLANNED
     cw.tag(665, 400, "rail", .04, -.05);
     say(cw.g, 468, 440, "\u2190 cart side", "middle");
 
-    // chapter 4: caves and crossings. Sizes are not decided (round W1b measures them), so no numbers;
+    // the ledges and shelves, chapter 3 (caves) and chapter 4 (crossings). Sizes are not decided (round W1b measures them), so no numbers;
     // the looks are the user's choices, notes/rounds/w1a-sketches.html
     function pts(a) { return a.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "); }
     var clips = 0;
@@ -1603,64 +1558,58 @@ PLANNED
       ["ballast", "track", 0, "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
       ["switch", "track", 3, "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
       ["frog", "track", 3, "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
-      ["sidesup", "side", 4, "Side support", "Anything that holds the track from beside it instead of from below. A bracket on a rock wall is one, the core inside a helix another; the shelves in Caves and crossings are more."],
+      ["sidesup", "side", 4, "Side support", "Anything that holds the track from beside it instead of from below. A bracket on a rock wall is one, the core inside a helix another, and the ledges and shelves are more."],
       ["bracket", "side", 4, "Bracket", "One arm and one strut, fixed to a rock wall. It carries track that runs close along a wall with the floor far below, where posts would have to be very tall."],
       ["arm", "side", 4, "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
       ["strut", "side", 4, "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
       ["socket", "side", 4, "Socket", "The hole cut in the rock wall for the end of an arm."],
       ["core", "side", 6, "Core", "The timber tower inside a helix, with an arm and a strut out to every turn. Posts straight down from an upper turn would be in the way of a cart on the turn below, so the core stands inside the spiral instead."],
-      ["hall", "halls", 7, "Hall", "A big cave room the track passes through. Roofed halls are lit by lamps on the timber, open halls by the sky."],
-      ["openhall", "halls", 7, "Open hall", "A hall with no roof: rock walls up to a rim, and daylight."],
-      ["rim", "halls", 7, "Rim", "The top edge of an open hall's walls, where the rock stops and the sky starts."],
-      ["mouth", "halls", 7, "Mouth", "Where a tunnel opens into a hall, through its wall."],
-      ["touchdown", "halls", 7, "Touch-down", "Where a trestle has come down so low that the track meets the hall's floor."],
-      ["cutting", "halls", 7, "Cutting", "A ramp dug down into the floor like a trench, so track on the floor of a hall can leave by diving under it."],
-      ["helix", "halls", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
-      ["headlight", "cart", 11, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
-      ["lens", "cart", 11, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
-      ["can", "cart", 11, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
-      ["bezel", "cart", 11, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
-      ["hood", "cart", 11, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
-      ["tub", "body", 8, "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
-      ["plank", "body", 8, "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
-      ["tubrim", "body", 8, "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
-      ["cornercap", "body", 8, "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
-      ["strap", "body", 8, "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
-      ["rivet", "body", 8, "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
-      ["cartfloor", "body", 9, "Floor", "Beaten steel, laid inside the tub."],
-      ["bottomplate", "body", 8, "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
-      ["bearing", "wheels", 9, "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
-      ["axle", "wheels", 9, "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
-      ["wheel", "wheels", 10, "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
-      ["tread", "wheels", 10, "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
-      ["flange", "wheels", 10, "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
-      ["web", "wheels", 10, "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
-      ["hub", "wheels", 10, "Hub", "The thick centre of the wheel, where the axle goes in."],
-      ["cave", "places", 12, "Cave", "A natural passage winding through the rock, about as wide as it is tall, with rock close on every side. The track runs along its floor."],
-      ["cavern", "places", 12, "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
-      ["chasm", "places", 12, "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
-      ["drift", "places", 12, "Drift", "A tunnel people dug through solid rock, where there was no hollow to follow. It is cut square, with a flat floor, and timbered all the way. Drift is the miners' own word."],
-      ["line2", "places", 12, "Another line", "Yours is not the only track down here. Other lines run in and out of the same caves, and split and merge with yours."],
-      ["ledge", "shelves", 13, "Ledge", "A shelf of rock along a wall, with the track on its gravel bed and a drop on the open side."],
-      ["kerb", "shelves", 13, "Kerb", "A low timber along the edge of a ledge, pegged into the rock. It keeps the gravel from going over where the edge is close to the rails."],
-      ["halfshelf", "shelves", 13, "Half shelf", "Where a wall is too steep for a full ledge: the inner side of the track rests on a narrow cut in the rock, the outer side on an arm and a strut."],
-      ["deepledge", "shelves", 13, "Deep ledge", "A ledge cut so far into a steep wall that the rock hangs over the track, like half a tunnel. Posts along the open edge help hold up the rock above."],
-      ["timbershelf", "shelves", 13, "Timber shelf", "A deck of planks on arms and struts, all of it standing out from the wall. For a steep wall with no rock to spare."],
-      ["cornershelf", "shelves", 13, "Corner shelf", "For track along a wall and close under a roof. The arm comes out of the wall, and one long strut ties the wall, the arm and the roof together."],
-      ["longstrut", "shelves", 13, "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
-      ["tiered", "cross", 14, "Tall trestle", "A trestle too high for one set of posts, so it is built in storeys. The usual one goes straight up; the very tallest stand on legs that spread toward the floor."],
-      ["storey", "cross", 14, "Storey", "One level of a tall trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],
-      ["leg", "cross", 14, "Leg", "A post that leans. Only the very tallest trestles have them, for a wider stance at the floor."],
-      ["bridge", "cross", 15, "Bridge", "Timber from wall to wall across a chasm. Nothing stands on the floor, so it does not matter how deep the chasm is."],
-      ["beambridge", "cross", 15, "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
-      ["strutbridge", "cross", 15, "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
-      ["bracedbridge", "cross", 15, "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings. You ride between the two frames."],
-      ["pier", "cross", 16, "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
-      ["roughpier", "cross", 16, "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
-      ["cutpier", "cross", 16, "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
+      ["helix", "side", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
+      ["headlight", "cart", 15, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
+      ["lens", "cart", 15, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
+      ["can", "cart", 15, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
+      ["bezel", "cart", 15, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
+      ["hood", "cart", 15, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
+      ["tub", "body", 12, "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
+      ["plank", "body", 12, "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
+      ["tubrim", "body", 12, "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
+      ["cornercap", "body", 12, "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
+      ["strap", "body", 12, "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
+      ["rivet", "body", 12, "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
+      ["cartfloor", "body", 13, "Floor", "Beaten steel, laid inside the tub."],
+      ["bottomplate", "body", 12, "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
+      ["bearing", "wheels", 13, "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
+      ["axle", "wheels", 13, "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
+      ["wheel", "wheels", 14, "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
+      ["tread", "wheels", 14, "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
+      ["flange", "wheels", 14, "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
+      ["web", "wheels", 14, "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
+      ["hub", "wheels", 14, "Hub", "The thick centre of the wheel, where the axle goes in."],
+      ["cave", "places", 8, "Cave", "A natural passage winding through the rock, about as wide as it is tall, with rock close on every side. The track runs along its floor."],
+      ["cavern", "places", 8, "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
+      ["chasm", "places", 8, "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
+      ["drift", "places", 8, "Drift", "A tunnel people dug through solid rock, where there was no hollow to follow. It is cut square, with a flat floor, and timbered all the way. Drift is the miners' own word."],
+      ["line2", "places", 8, "Another line", "Yours is not the only track down here. Other lines run in and out of the same caves, and split and merge with yours."],
+      ["ledge", "shelves", 7, "Ledge", "A shelf of rock along a wall, with the track on its gravel bed and a drop on the open side."],
+      ["kerb", "shelves", 7, "Kerb", "A low timber along the edge of a ledge, pegged into the rock. It keeps the gravel from going over where the edge is close to the rails."],
+      ["halfshelf", "shelves", 7, "Half shelf", "Where a wall is too steep for a full ledge: the inner side of the track rests on a narrow cut in the rock, the outer side on an arm and a strut."],
+      ["deepledge", "shelves", 7, "Deep ledge", "A ledge cut so far into a steep wall that the rock hangs over the track, like half a tunnel. Posts along the open edge help hold up the rock above."],
+      ["timbershelf", "shelves", 7, "Timber shelf", "A deck of planks on arms and struts, all of it standing out from the wall. For a steep wall with no rock to spare."],
+      ["cornershelf", "shelves", 7, "Corner shelf", "For track along a wall and close under a roof. The arm comes out of the wall, and one long strut ties the wall, the arm and the roof together."],
+      ["longstrut", "shelves", 7, "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
+      ["tiered", "cross", 9, "Tall trestle", "A trestle too high for one set of posts, so it is built in storeys. The usual one goes straight up; the very tallest stand on legs that spread toward the floor."],
+      ["storey", "cross", 9, "Storey", "One level of a tall trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],
+      ["leg", "cross", 9, "Leg", "A post that leans. Only the very tallest trestles have them, for a wider stance at the floor."],
+      ["bridge", "cross", 10, "Bridge", "Timber from wall to wall across a chasm. Nothing stands on the floor, so it does not matter how deep the chasm is."],
+      ["beambridge", "cross", 10, "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
+      ["strutbridge", "cross", 10, "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
+      ["bracedbridge", "cross", 10, "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings. You ride between the two frames."],
+      ["pier", "cross", 11, "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
+      ["roughpier", "cross", 11, "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
+      ["cutpier", "cross", 11, "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
     ];
     // up in December only, as in the game
-    if (noel) TERMS.push(["xmas", "body", 8, "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
+    if (noel) TERMS.push(["xmas", "body", 12, "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
     var byId = {}, buttons = {};
     TERMS.forEach(function (t) {
       byId[t[0]] = t;
@@ -1679,7 +1628,9 @@ PLANNED
     var current = 0, picked = null;
     // the chapters, each with its own tabs and names; a chapter reopens on the tab it was left on
     function chapterOf(e) { return +(e.getAttribute("data-chapter") || 0); }
-    var chapters = [].slice.call(document.querySelectorAll("#chapters button")), lastTab = [0, 4, 8, 12];
+    var chapters = [].slice.call(document.querySelectorAll("#chapters button")), lastTab = chapters.map(function (b, c) {
+      for (var i = 0; i < views.length; i++) if (chapterOf(views[i]) === c) return i;
+    });
     chapters.forEach(function (b, c) { b.addEventListener("click", function () { show(lastTab[c]); }); });
     views.forEach(function (v, i) {
       var b = document.createElement("button");

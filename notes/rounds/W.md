@@ -256,18 +256,20 @@ DECISIONS; then the reaches, each offered number built and measured first.
 Not deployed and not approved until the user says so. The answers are in DECISIONS ("the words
 of the world, and how each support looks"), the agreed sketches in `notes/rounds/w1a-sketches.html`.
 
-- A fourth chapter in the Field Guide, **Caves and crossings** (`data-chapter="3"`, views 12 to 16
-  counted from 0): the big cut, ledges and shelves, tall trestle, bridges, rock pier. 22 new terms
-  in three groups (places, ledges and shelves, crossings), 73 in all in December.
+- The Field Guide has five chapters (user, after the first preview): Timber and track; **Side
+  supports** (bracket, cavern wall, helix core, ledges and shelves); **Caves** (the big cut);
+  **Crossings** (tall trestle, bridges, rock pier); The cart. Views are numbered from 0 in page
+  order (a name's third field in `TERMS`): 4 to 7, 8, 9 to 11, 12 to 15. 22 new names; the open
+  hall drawing and its six names are gone.
 - Drawn by the page's script: `pen(g, cx, cy, S)` draws in metres with the track's middle at the
   top of the rails as (0, 0); timber, ties, stringers and stances are the game's sizes
   (`timber.rs`); `rockShape` cuts the faceted rock to a shape. The big cut is not to scale.
 - **Nothing in it states a size or a reach.** The distances drawn (shelf widths, gaps, storey
   heights) are the pane's, for the picture only: W1b decides them, then correct the drawings.
 - The existing drawings were checked against the support table: the gravel bed, set, crib, trestle,
-  wall bracket, hall wall and helix core are unchanged. One text was corrected: "Side support"
+  wall bracket, wall and helix core keep their shapes. One text was corrected: "Side support"
   said there were two kinds.
-- The word "hall" stays in the older chapters until W2 says whether the halls survive.
+- The guide says cavern where it said hall; the released game still has halls (features.txt).
 - Checked headless: every name lights its piece, every piece of the chapter can be clicked, and
   the 390 px phone layout scrolls the wide drawings sideways.
 - The same branch carries the site's **Download for Linux** button (asked for by `linux-build`,

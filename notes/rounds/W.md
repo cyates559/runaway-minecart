@@ -250,3 +250,25 @@ runaway cart on the yard.
 **Next:** the new supports as Bevy-free beams chosen from the query, each with its headless
 test and its station, once `site-w1a`'s answers (which supports, how each looks) are in
 DECISIONS; then the reaches, each offered number built and measured first.
+
+## W1a: as built (site-w1a, 2026-12-19)
+
+Not deployed and not approved until the user says so. The answers are in DECISIONS ("the words
+of the world, and how each support looks"), the agreed sketches in `notes/rounds/w1a-sketches.html`.
+
+- A fourth chapter in the Field Guide, **Caves and crossings** (`data-chapter="3"`, views 12 to 16
+  counted from 0): the big cut, ledges and shelves, tall trestle, bridges, rock pier. 22 new terms
+  in three groups (places, ledges and shelves, crossings), 73 in all in December.
+- Drawn by the page's script: `pen(g, cx, cy, S)` draws in metres with the track's middle at the
+  top of the rails as (0, 0); timber, ties, stringers and stances are the game's sizes
+  (`timber.rs`); `rockShape` cuts the faceted rock to a shape. The big cut is not to scale.
+- **Nothing in it states a size or a reach.** The distances drawn (shelf widths, gaps, storey
+  heights) are the pane's, for the picture only: W1b decides them, then correct the drawings.
+- The existing drawings were checked against the support table: the gravel bed, set, crib, trestle,
+  wall bracket, hall wall and helix core are unchanged. One text was corrected: "Side support"
+  said there were two kinds.
+- The word "hall" stays in the older chapters until W2 says whether the halls survive.
+- Checked headless: every name lights its piece, every piece of the chapter can be clicked, and
+  the 390 px phone layout scrolls the wide drawings sideways.
+- The same branch carries the site's **Download for Linux** button (asked for by `linux-build`,
+  DECISIONS "a Linux download for v0.5.0").

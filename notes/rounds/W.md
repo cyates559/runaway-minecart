@@ -470,3 +470,13 @@ The user: "lets kick off the next round". The plan of W2 to W5 above stands unch
 **Yours to do, in the plan's order:** read "W2: the world on paper" above and `notes/OPEN_QUESTIONS.md` ("One world" and "Left open by W1b"); grill the user (the helix, open sky, whether the R10 halls survive, how busy, and the braced-bridge question left open); then the maps and the numbers, headless. The user's goal in their words is in DECISIONS 2026-12-20: to look at any spot in the world and know from the seed what is there, and to see it come to life.
 
 **Gotchas:** the lap of the yard is built once in a process (`use_reaches` and `start_at_station` before anything asks for it; tests that switch it run alone). Python scripts that edit notes must read and write bytes (text mode writes CRLF). Two panes share this checkout while `linux-build` lives: commit by named paths. The gate's STATUS limit is 500 characters a line.
+
+## W2: the grill and the plan (impl-w2, 2026-12-20)
+
+The answers are in DECISIONS ("the hollows of the one world, the helix, the first look"). In short: tame hollows from noise everywhere plus rarer big irregular caverns at sites from the seed; open sky dropped; spirals in rock, cutting partly into a cavern within limits not yet set; bridge against trestle decided from the maps.
+
+**W2 in looks** (a pane's round ends at the first thing the user must look at):
+
+1. **The hollows alone** (impl-w2, this pane): the field that says rock or air from the seed and the place, no track. Pictures from above and from the side of one piece of world at two or three settings, the share of air, how much of it is tame by the reaches, and the cost of building the rock. The user picks the feel of the caves.
+2. **Tracks through the hollows**: junctions, solved links, the supports the chooser picks, both bridge rules counted, the spiral's limits asked; the numbers of "W2: the world on paper" above (links that cannot be solved, speeds at merges, lines in view, track out of reach).
+3. Whatever the user asks to change, then go, change or stop for W3.

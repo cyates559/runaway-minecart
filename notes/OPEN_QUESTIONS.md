@@ -306,3 +306,12 @@ The section above belongs to R10.5's plan, which the user stopped (`notes/rounds
 - **The game's own hall trestle** (`timber::bent` with the app's ground) still sets a foot 0.6 m under the ray's ground unchecked, and `track/aim.rs` has its own `TRESTLE_MAX` of 15 m. W2 or W3, when supports are built anywhere, sends everything through `supports` and `choose`.
 - **A lookup in words for any coordinates, and a start at any coordinates** (W2, W3): offered, not taken into the plan (DECISIONS 2026-12-20).
 - **Holes for a track crossing under a trestle, and one trestle joining a taller one** (W4): the user asked; W.md "The user's verdicts on the first ladder" has the hand calculation, nothing is built.
+
+## Left open by W2's grill (impl-w2, 2026-12-20)
+
+- **The limits on a spiral that cuts into a cavern** (the user: "could intersect a cavern partially but we have to have limitations"): how much of a turn may be in the air, what holds it there (bracket, trestle, the stacked trestle's tower), how many turns may show. Asked when tracks are drawn through the hollows (W2's second look).
+- **The helix core as a free-standing showpiece in a cavern**: not chosen; it is still drawn in the Field Guide. Correct the guide when the spiral's limits are set.
+- **Bridge or trestle over a short hollow**: W2 draws both rules and counts; the user chooses from the maps (second look).
+- **Open sky is dropped** (DECISIONS 2026-12-20). If it returns it must not change how the world is made.
+- **A lookup in words for any coordinates**: offered a second time as part of the first look, not chosen.
+- **What a fixed world costs the feel** (track no longer sized to the arriving speed): told to the user, unmeasured; W2 reports the speeds at merges.

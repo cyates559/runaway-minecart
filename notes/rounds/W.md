@@ -572,3 +572,19 @@ The user on the second page (DECISIONS): the ribbon is better; the caves could f
 | Building a surface chunk, average / slowest, ms | 11 / 45 | 13 / 53 | 15 / 43 |
 
 So at "some" and "many" most of the air in a neighbourhood is one system; at "few" the systems stay islands (the dial at its low end does not reach across). The price of pinching less: 0.2 % of cavern points are no longer held by a floor or a wall alone but are a gap a bridge spans; none is out of reach. The skip of deep rock still differs on 1 or 2 chunks in 366.
+
+### W2, first look: can a track follow a cave? (impl-w2, 2026-12-20)
+
+The user's question; the answer and the decision are in DECISIONS ("how track and caves relate"). Measured with `cargo run --release -p minecart_gen --example hollows -- --seed 1 --slopes` (about 35,000 cave points, the amount even at "some"; a run is walked the downhill way along the cave until it ends, stops being a cave, climbs, or falls steeper than 10 degrees):
+
+| Sheet / cave flatness | Median slope | Under 4, 4 to 10, over 10 degrees | A run: median, 1 in 4 over, 1 in 10 over |
+|---|---|---|---|
+| 1.5 / 1 (as built) | 20 | 12 %, 15 %, 73 % | 0 m, 2 m, 12 m |
+| 1.5 / 2 | 16 | 14 %, 19 %, 67 % | 0 m, 4 m, 20 m |
+| 1.5 / 3.5 | 12 | 20 %, 24 %, 57 % | 0 m, 12 m, 32 m |
+| 2.5 / 3.5 | 10 | 23 %, 28 %, 49 % | 2 m, 16 m, 34 m |
+| 1.5 / 6 | 8 | 28 %, 32 %, 40 % | 6 m, 24 m, 54 m |
+
+`HollowParams::cave_flatness` (1 as built) squeezes the line a cave follows; `Hollows::cave_way(p)` gives the way a cave runs at a point.
+
+**What it means for the second look:** a link is not laid along a noise cave. It crosses caves (a window, a short bridge), runs inside chasms and caverns where there is height for its own fall (by hand, not measured: 130 m of track through a cavern 16 m tall at 7 degrees, about 800 m along the wall of a chasm 100 m deep), and through solid rock it is either a mined drift or, for some links, a **natural bore**: the link's own tunnel carved irregular and left untimbered, a cave made by the graph. How many links are natural, and how a natural bore differs from a drift in the rock, is asked in the second look and in W5 (the two looks).

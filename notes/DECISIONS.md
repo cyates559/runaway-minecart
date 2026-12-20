@@ -1076,3 +1076,10 @@ The user looked at `screenshots/w2/hollows/index.html` (three settings; W.md "W2
 
 - **The ribbon formula stays** in place of the four kinds.
 - **The hollows are to be more connected**, judged by measurement rather than by the pictures. impl-w2 measured it (W.md, "the hollows joined up") and joined the systems with caves that run on between them; the user has not looked at the result yet.
+
+## 2026-12-20 (user, grilled by impl-w2): how track and caves relate
+
+The user asked: *"are "caves" going to be actually somewhat useful to lay track on for decent stretches... if the track is going down at a continuous angle, is it really going to be able to follow a cave for a decent stretch? maybe a solution is to bias caves towards the track angle(or vice versa? or some mix/something else?)"* Measured for the question (`hollows --slopes`, seed 1, "some"; W.md has the table): the caves' median slope is 20 degrees, 73 % of their length steeper than 10; walking downhill from a random point of a cave, a track that keeps between level and 10 degrees down goes a median of 0 m and over 12 m in 1 case in 10; with the caves squeezed 6 times flatter, a median of 6 m and over 54 m in 1 in 10, because a cave climbs and dips whatever its slope.
+
+- **Tracks cross the noise caves, follow the big hollows, and some links are caves** (chosen, the recommendation). Noise caves are crossed and looked into. Tracks run for long stretches inside chasms and caverns, which have height to spare for a steady fall. Some links of the graph get a natural cave bore in place of a timbered drift, so the cart does ride in a cave at the track's own grade; it comes from the seed and the place because the graph does. Offered and not chosen: the same without track-made caves; also flattening the noise caves 3.5 times; noise caves that themselves descend.
+- The noise caves keep their slope as built (`cave_flatness` 1).

@@ -606,6 +606,82 @@ fn view(region: &Region, eye: DVec3, dir: DVec3, w: usize, h: usize) -> Vec<[u8;
     .collect()
 }
 
+/// How a cave runs, for a track that only goes down: the slope of the caves, and how far a
+/// track could follow one from a point picked at random, going the downhill way, before the
+/// cave ends, widens into something else, climbs, or falls steeper than `steep` degrees.
+fn slopes(seed: u64) {
+    println!("caves and a descending track (seed {seed}, the amount even at 'some'):");
+    println!("  sheet/cave flatness | cave slope: median, share under 4, 4 to 10, over 10 deg | a run within 0 to 10 deg down: median, 1 in 4 over, 1 in 10 over | fall per 100 m of such runs");
+    for (flat, cave_flat) in [(1.5, 1.0), (1.5, 2.0), (1.5, 3.5), (2.5, 3.5), (1.5, 6.0)] {
+        let params = HollowParams {
+            flatness: flat,
+            cave_flatness: cave_flat,
+            ..HollowParams::some().even()
+        };
+        let h = Hollows::new(seed, params);
+        let lo = DVec3::new(-900.0, -1400.0, -900.0);
+        let step = 6.0;
+        let n = 300usize;
+        let found = rows(n, |i| {
+            let mut out = Vec::new();
+            for j in 0..200 {
+                for k in 0..n {
+                    let p = lo + DVec3::new(i as f64, j as f64, k as f64) * step;
+                    let (d, kind) = h.ribbon_sd(p);
+                    if d >= -1.0 || kind != Kind::Cave {
+                        continue;
+                    }
+                    let pitch = |q: DVec3| (-h.cave_way(q).y).asin().to_degrees();
+                    let first = pitch(p);
+                    // Walk the downhill way while the cave is a cave and the slope is rideable.
+                    let (mut q, mut run, mut fall) = (p, 0.0, 0.0);
+                    let mut way = h.cave_way(p);
+                    while run < 2000.0 {
+                        let t = h.cave_way(q);
+                        // Keep going the same way along the cave even where it starts to climb.
+                        let t = if t.dot(way) < 0.0 { -t } else { t };
+                        let deg = (-t.y).asin().to_degrees();
+                        let (d, kind) = h.ribbon_sd(q);
+                        if d >= 0.0 || kind != Kind::Cave || !(0.0..=10.0).contains(&deg) {
+                            break;
+                        }
+                        q += t * 2.0;
+                        fall -= t.y * 2.0;
+                        run += 2.0;
+                        way = t;
+                    }
+                    out.push((first, run, fall));
+                }
+            }
+            out
+        });
+        let all: Vec<(f64, f64, f64)> = found.into_iter().flatten().collect();
+        let mut pitch: Vec<f64> = all.iter().map(|a| a.0).collect();
+        let mut runs: Vec<f64> = all.iter().map(|a| a.1).collect();
+        pitch.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        runs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let share = |lo: f64, hi: f64| {
+            100.0 * pitch.iter().filter(|p| **p >= lo && **p < hi).count() as f64
+                / pitch.len().max(1) as f64
+        };
+        let at =
+            |v: &Vec<f64>, f: f64| v.get((v.len() as f64 * f) as usize).copied().unwrap_or(0.0);
+        let (len, fall): (f64, f64) = all.iter().fold((0.0, 0.0), |s, a| (s.0 + a.1, s.1 + a.2));
+        println!(
+            "  {flat:.1} / {cave_flat:.1} | {:.0} deg, {:.0} %, {:.0} %, {:.0} % | {:.0} m, {:.0} m, {:.0} m | {:.1} m ({} points)",
+            at(&pitch, 0.5),
+            share(0.0, 4.0),
+            share(4.0, 10.0),
+            share(10.0, 91.0),
+            at(&runs, 0.5),
+            at(&runs, 0.75),
+            at(&runs, 0.9),
+            100.0 * fall / len.max(1.0),
+            all.len()
+        );
+    }
+}
+
 fn pct(a: usize, b: usize) -> String {
     if b == 0 {
         "none".into()
@@ -639,6 +715,10 @@ fn main() {
             "--no-views" => views = false,
             "--no-cost" => costs = false,
             "--no-wide" => wide = false,
+            "--slopes" => {
+                slopes(seed);
+                return;
+            }
             other => panic!("unknown argument {other}"),
         }
         i += 1;

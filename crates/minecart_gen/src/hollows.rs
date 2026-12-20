@@ -47,6 +47,9 @@ const P_SITE_WARP: u64 = fnv1a("cavern site warp");
 /// "No hollow anywhere near": a distance no reach asks past.
 const FAR: f64 = 60.0;
 
+/// The wavelength of the band a ribbon spreads in, metres.
+const BAND_WAVE: f64 = 330.0;
+
 /// What a point of air is called, by the shape of the ribbon there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -83,6 +86,8 @@ pub struct HollowParams {
     pub sheet_wave: f64,
     /// Over 1 the surfaces lie flatter (more caverns), under 1 they stand up (more chasms).
     pub flatness: f64,
+    /// The same for the line a cave follows along its surface: over 1 the caves run flatter.
+    pub cave_flatness: f64,
     /// The thin dimension's cap: floor to roof where the ribbon lies flat, wall to wall where
     /// it stands on edge. From the reaches: a trestle's 16 m and the cart's headroom; twice a
     /// bracket's 6.5 m.
@@ -128,6 +133,7 @@ impl HollowParams {
             place_wave: 380.0,
             sheet_wave: 95.0,
             flatness: 1.5,
+            cave_flatness: 1.0,
             tall: 18.0,
             wide: 12.0,
             thin_least: 4.5,
@@ -341,6 +347,41 @@ impl Hollows {
         (h.amount + h.amount_spread * (n / 0.5).clamp(-1.0, 1.0)).clamp(0.0, 1.0)
     }
 
+    /// The slow noise whose zero surface a ribbon spreads along; a cave runs where this and
+    /// the sheet's noise are both zero.
+    fn band(&self, p: DVec3) -> f64 {
+        let q = DVec3::new(p.x, p.y * self.params.cave_flatness, p.z);
+        gradient_noise(self.key(P_BAND), q / BAND_WAVE + DVec3::splat(31.7))
+    }
+
+    fn sheet(&self, p: DVec3) -> f64 {
+        let h = &self.params;
+        gradient_noise(
+            self.key(P_SHEET),
+            p * DVec3::new(1.0, h.flatness, 1.0) / h.sheet_wave,
+        )
+    }
+
+    /// The way a cave runs at `p` (a unit vector, pointing down or level): along the line
+    /// where the sheet's noise and the band's keep their values.
+    pub fn cave_way(&self, p: DVec3) -> DVec3 {
+        let e = 1.0;
+        let grad = |f: &dyn Fn(DVec3) -> f64| {
+            DVec3::new(
+                f(p + DVec3::X * e) - f(p - DVec3::X * e),
+                f(p + DVec3::Y * e) - f(p - DVec3::Y * e),
+                f(p + DVec3::Z * e) - f(p - DVec3::Z * e),
+            )
+        };
+        let t = grad(&|q| self.sheet(q)).cross(grad(&|q| self.band(q)));
+        let t = t.normalize_or_zero();
+        if t.y > 0.0 {
+            -t
+        } else {
+            t
+        }
+    }
+
     /// The ribbons: metres into the rock (positive) or the air (negative), roughly, and what
     /// the ribbon is called there.
     pub fn ribbon_sd(&self, p: DVec3) -> (f64, Kind) {
@@ -395,8 +436,8 @@ impl Hollows {
         let w = 0.5 + gradient_noise(self.key(P_WIDTH), p / 240.0);
         let wide = smooth(1.0 - h.spread_share - 0.15, 1.0 - h.spread_share + 0.2, w);
         let half_band = 0.5 * (thin + (h.spread - thin).max(0.0) * wide * wide * open);
-        let band_wave = 330.0;
-        let b = gradient_noise(self.key(P_BAND), p / band_wave + DVec3::splat(31.7));
+        let band_wave = BAND_WAVE;
+        let b = self.band(p);
         let along = b.abs() * band_wave / 1.2 - half_band;
         let ex = across - 0.5 * thin + (1.0 - link) * 2.0;
         let mut d = if ex > 0.0 && along > 0.0 {

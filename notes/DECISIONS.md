@@ -1017,3 +1017,9 @@ One dialog, three questions, after the pane answered the two questions above.
 - **The tallest trestle: 20 m.** Deeper hollows are for bridges, brackets and piers. Not chosen: drawing 22 and 24 m to look for the limit.
 - **A trestle with tracks on several levels: both forms.** The tower may carry a track on its cap, or only side tracks on arms (the yard's stations 20 to 27 show both). The pane recommended the tower under the top track only.
 - The pane's own reading, to be shown in pictures: a side track sits a fixed distance outside the leg at its own level, so a lower track sits further from the tower's centre than a higher one once the legs lean; one lean for the whole of a stacked run (from its height at the middle), so its side tracks stay straight.
+
+## 2026-12-20 (user, to impl-w1b-b, from the second reach page)
+
+- **The strutted bridge reaches 22 m; wider is a braced bridge.** User on picture 15 (strutted, 28 m across): "feels too long for that bridge type.. I think at around/after 22 meters it should upgrade to a braced bridge".
+- **The trestle is tied along the track.** User: "it's hard to say if 20m is too tall without the side struts/cross beams. are those planned?" They were not built: the plain trestle's frames had only the rails between them. Built now (a girt along each leg line at every storey, a sway brace across each storey, zigzag from bay to bay); the 20 m verdict waits on the redrawn pictures.
+- **A rock pier's spans reach 22 m, rough or squared.** User on pictures 22 and 25 (two spans of 30 m): "also feel too long... 2 spans of 22m is around the limit for both of those I think".

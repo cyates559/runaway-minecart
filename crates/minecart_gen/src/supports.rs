@@ -557,6 +557,9 @@ impl Run<'_> {
                     self.stack_lean(st),
                 ));
             }
+            Kind::Trestle => out
+                .beams
+                .extend(trestle_bay(&f0, &f1, self.rock, (self.key, k))),
             Kind::FramedPlain => out.add(self.truss_bay(k, n)),
             Kind::Framed => {
                 out.add(self.truss_bay(k, n));
@@ -1341,6 +1344,73 @@ fn trestle(
                 BRACE_W,
                 BRACE_H,
                 (key.0, key.1, 300 + (s * 2 + i) as u64),
+            ));
+        }
+    }
+    out
+}
+
+/// A trestle's two leg lines at the frame `f`, as [`trestle`] stands them with the lean taken
+/// from the floor: each leg's top, its direction, and how far under the cap it meets ground.
+fn trestle_legs(f: &Frame, rock: &dyn Rock) -> Option<[(DVec3, DVec3, f64); 2]> {
+    let (right, up) = level_basis(f.tangent);
+    let lean = lean_for(footing(rock, f, 0.0).map_or(0.0, |(g, _)| -g));
+    let mut legs = [(DVec3::ZERO, DVec3::ZERO, 0.0); 2];
+    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let top = f.pos + f.right * (side * POST_X) + f.up * (TIE_UNDERSIDE - TIMBER);
+        let dir = (right * (side * lean) - up).normalize();
+        let (hit, _) = anchor(rock, top + dir * 0.1, dir, FLOOR_REACH)?;
+        legs[i] = (top, dir, (top - hit).dot(up));
+    }
+    Some(legs)
+}
+
+/// What ties one trestle frame to the next along the track: on each leg line a girt at every
+/// storey both frames have, and a sway brace across each storey, leaning the other way in
+/// every other bay so that they zigzag along the trestle.
+fn trestle_bay(f0: &Frame, f1: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Vec<Beam> {
+    let mut out = Vec::new();
+    let (Some(l0), Some(l1)) = (trestle_legs(f0, rock), trestle_legs(f1, rock)) else {
+        return out;
+    };
+    let (right, up) = level_basis(f0.tangent);
+    let at =
+        |l: &[(DVec3, DVec3, f64); 2], i: usize, d: f64| l[i].0 + l[i].1 * (d / -l[i].1.dot(up));
+    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        // Outside the legs, clear of the frames' own timbers.
+        let off = right * (side * (TIMBER * 0.5 + BRACE_H * 0.5));
+        let deep = l0[i].2.min(l1[i].2).min(l0[1 - i].2).min(l1[1 - i].2);
+        let mut levels = vec![0.0];
+        while levels.last().unwrap() + STOREY < deep - STOREY_MIN {
+            let d = levels.last().unwrap() + STOREY;
+            out.push(beam(
+                at(&l0, i, d) + off,
+                at(&l1, i, d) + off,
+                up,
+                BRACE_H,
+                BRACE_W,
+                (key.0, key.1, 600 + (levels.len() * 2 + i) as u64),
+            ));
+            levels.push(d);
+        }
+        levels.push(deep);
+        for (s, w) in levels.windows(2).enumerate() {
+            let (d_hi, d_lo) = (w[0] + 0.3, w[1] - 0.3);
+            if d_lo - d_hi < 0.8 {
+                continue;
+            }
+            let (a, b) = if (key.1 + s as u64).is_multiple_of(2) {
+                (at(&l0, i, d_hi), at(&l1, i, d_lo))
+            } else {
+                (at(&l0, i, d_lo), at(&l1, i, d_hi))
+            };
+            out.push(beam(
+                a + off * 1.9,
+                b + off * 1.9,
+                right,
+                BRACE_W,
+                BRACE_H,
+                (key.0, key.1, 650 + (s * 2 + i) as u64),
             ));
         }
     }

@@ -419,3 +419,9 @@ of the world, and how each support looks"), the agreed sketches in `notes/rounds
   the 390 px phone layout scrolls the wide drawings sideways.
 - The same branch carries the site's **Download for Linux** button (asked for by `linux-build`,
   DECISIONS "a Linux download for v0.5.0").
+
+### The trestle tied along the track, and two reaches from the second page (2026-12-20)
+
+The user, on the second page: the 20 m trestle cannot be judged "without the side struts/cross beams". The plain trestle had none: its frames had only the rails between them (the stacked trestle has a girt along each leg line at every level). Built: `trestle_bay` in `supports.rs`, on each leg line a girt at every storey both frames have and a sway brace across each storey, zigzag from bay to bay. Measured on the ladder (pictures 1 to 7 redrawn): the trestle over a 20 m floor goes from 324 timbers and 2,121 m of timber to 566 and 3,204 m; over 4 m from 72 and 285 m to 94 and 400 m; every one sound, every foot in rock. The stacked trestle has the girts and no sway braces yet.
+
+Reaches the user has given so far (DECISIONS, 2026-12-20): the strutted bridge to 22 m, wider is a braced bridge; a rock pier's spans to 22 m, rough or squared. Still open: the trestle's 20 m with the new timbers, the beam bridge (13 m drawn), the braced bridge (44 m drawn), the wall's distance for the bracket and the two shelves (6.5 m drawn), the stacked levels' gap (7.5 m drawn).

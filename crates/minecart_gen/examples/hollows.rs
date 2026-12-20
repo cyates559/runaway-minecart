@@ -266,6 +266,95 @@ fn count(region: &Region) -> Counts {
     c
 }
 
+/// How connected the air is: a box 800 m square and 400 m deep in 2 m cells, flood-filled
+/// (cells joined by their faces). Systems of under 400 cubic metres are specks and left out.
+struct Joined {
+    systems: usize,
+    /// Share of the air in the largest system, and in systems over 200 m from end to end.
+    largest: f64,
+    long: f64,
+    /// The largest system's size from end to end, and the median system's, metres.
+    largest_span: f64,
+    median_span: f64,
+    /// Systems that run out of the box (so are larger than counted).
+    cut: usize,
+}
+
+fn joined(region: &Region) -> Joined {
+    let step = 2.0;
+    let (nx, ny, nz) = (400usize, 200usize, 400usize);
+    let mid = (region.lo + region.hi) * 0.5;
+    let lo = mid - DVec3::new(nx as f64, ny as f64, nz as f64) * step * 0.5;
+    let slabs = rows(nx, |i| {
+        let mut v = vec![false; ny * nz];
+        for j in 0..ny {
+            for k in 0..nz {
+                let p = lo + DVec3::new(i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5) * step;
+                v[j * nz + k] = region.sd(p).0 < 0.0;
+            }
+        }
+        v
+    });
+    let at = |i: usize, j: usize, k: usize| (i * ny + j) * nz + k;
+    let mut air: Vec<bool> = slabs.into_iter().flatten().collect();
+    let total = air.iter().filter(|a| **a).count();
+    // (cells, span, cut)
+    let mut found: Vec<(usize, f64, bool)> = Vec::new();
+    let mut stack = Vec::new();
+    for start in 0..air.len() {
+        if !air[start] {
+            continue;
+        }
+        air[start] = false;
+        stack.push(start);
+        let (mut n, mut cut) = (0usize, false);
+        let (mut a, mut b) = ([usize::MAX; 3], [0usize; 3]);
+        while let Some(c) = stack.pop() {
+            n += 1;
+            let ijk = [c / (ny * nz), (c / nz) % ny, c % nz];
+            let dims = [nx, ny, nz];
+            for d in 0..3 {
+                a[d] = a[d].min(ijk[d]);
+                b[d] = b[d].max(ijk[d]);
+                if ijk[d] == 0 || ijk[d] + 1 == dims[d] {
+                    cut = true;
+                }
+                for sign in [-1i64, 1] {
+                    let v = ijk[d] as i64 + sign;
+                    if v < 0 || v as usize >= dims[d] {
+                        continue;
+                    }
+                    let mut q = ijk;
+                    q[d] = v as usize;
+                    let qi = at(q[0], q[1], q[2]);
+                    if air[qi] {
+                        air[qi] = false;
+                        stack.push(qi);
+                    }
+                }
+            }
+        }
+        if n >= 50 {
+            let span = (0..3)
+                .map(|d| (b[d] - a[d] + 1) as f64 * step)
+                .fold(0.0, f64::max);
+            found.push((n, span, cut));
+        }
+    }
+    found.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let mut spans: Vec<f64> = found.iter().map(|f| f.1).collect();
+    spans.sort_by(|x, y| x.partial_cmp(y).unwrap());
+    let long: usize = found.iter().filter(|f| f.1 > 200.0).map(|f| f.0).sum();
+    Joined {
+        systems: found.len(),
+        largest: found.first().map_or(0.0, |f| f.0 as f64) / total.max(1) as f64,
+        long: long as f64 / total.max(1) as f64,
+        largest_span: found.first().map_or(0.0, |f| f.1),
+        median_span: spans.get(spans.len() / 2).copied().unwrap_or(0.0),
+        cut: found.iter().filter(|f| f.2).count(),
+    }
+}
+
 /// The hollows as the mesher sees them: no track, no roughness.
 struct Rock<'a>(&'a Region);
 
@@ -644,6 +733,19 @@ fn main() {
             );
         }
         html += "</table>\n";
+        let t = Instant::now();
+        let j = joined(&region);
+        let line = format!(
+            "{} separate systems of hollows in a box 800 m square and 400 m deep ({} of them run out of the box). The largest holds {:.0} % of the air and is {:.0} m from end to end; the median system is {:.0} m; {:.0} % of the air is in systems over 200 m.",
+            j.systems,
+            j.cut,
+            j.largest * 100.0,
+            j.largest_span,
+            j.median_span,
+            j.long * 100.0
+        );
+        println!("   joined ({:.1} s): {line}", t.elapsed().as_secs_f64());
+        html += &format!("<p><b>How connected:</b> {line}</p>\n");
 
         if costs {
             let t = Instant::now();

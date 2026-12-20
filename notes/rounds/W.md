@@ -548,3 +548,27 @@ The user's answers on the first page are in DECISIONS ("one formula, hollow by r
 Against the first page at the same names: less air (the ribbon's "many" is about the four kinds' "some"), no gaps left between two hollows of different kinds, a chunk of solid rock under 1 ms (the place gate is asked first), and about half the triangles. **One chunk in 366 differed** at "many" when deep rock was skipped by the rough distance: the skip is not safe as written and needs a true bound before the game uses it (W3).
 
 **Seen by the pane in the pictures, for the user to judge:** the ribbons are shells of domes and bowls (a cavern on top tipping over into a chasm at its rim), so from above a cavern is often ringed by chasm; caves are long gentle strands, fewer and less tangled than the first page's; the regions show on the wide map but softly.
+
+### W2, first look: the hollows joined up (impl-w2, 2026-12-20). Built, not looked at by the user yet
+
+The user on the second page (DECISIONS): the ribbon is better; the caves could feel more connected, "I'll go more off your word".
+
+**Measured first** (new in the tool, `joined`: a box 800 m square and 400 m deep in 2 m cells, flood-filled; systems under 400 cubic metres left out): on the second page at "some" 89 separate systems, the largest 32 % of the air, the median system 76 m from end to end. The user's read was right.
+
+**Changed** (`hollows.rs`): two things cut a ribbon into pieces.
+- A system of hollows ended at the edge of its place (`place_wave` 380 m). Now its **caves run on** past that edge at their least bore, out to a lower gate (`link` 0.3, a share like `amount`), and that is what joins one system to the next. Inside a system nothing changes.
+- A ribbon **pinched shut** wherever its surface's noise was flatter than 0.9 per wavelength, which was often. Now 0.45 (`pinch`); at 0.25 nothing more is gained.
+
+**Measured after** (seed 1, the amount even):
+
+| | few | some | many |
+|---|---|---|---|
+| Air | 1.4 % | 2.5 % | 3.7 % |
+| Separate systems in the 800 m box (of them running out of the box) | 61 (46) | 51 (41) | 42 (35) |
+| The largest system's share of the air | 22 % | 78 % | 87 % |
+| Air in systems over 200 m from end to end | 64 % | 84 % | 91 % |
+| Ribbon, where a cart fits: held / gap / out of reach | 99.9 / 0.1 / none | 99.9 / 0.1 / none | 99.9 / 0.1 / none |
+| Triangles within 60 m, average / most | 10,000 / 39,000 | 19,000 / 66,000 | 40,000 / 120,000 |
+| Building a surface chunk, average / slowest, ms | 11 / 45 | 13 / 53 | 15 / 43 |
+
+So at "some" and "many" most of the air in a neighbourhood is one system; at "few" the systems stay islands (the dial at its low end does not reach across). The price of pinching less: 0.2 % of cavern points are no longer held by a floor or a wall alone but are a gap a bridge spans; none is out of reach. The skip of deep rock still differs on 1 or 2 chunks in 366.

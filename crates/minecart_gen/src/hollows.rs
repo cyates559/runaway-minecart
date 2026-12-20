@@ -94,6 +94,13 @@ pub struct HollowParams {
     /// length is spread wide rather than a cave (0 all caves, 1 all wide).
     pub spread: f64,
     pub spread_share: f64,
+    /// A ribbon pinches shut where its surface's noise is flatter than this (in units of one
+    /// per wavelength; a typical slope is 1.2). Lower joins more, but lets a ribbon swell
+    /// past its cap near a flat spot.
+    pub pinch: f64,
+    /// How far past a system's edge its caves run on, as a share of the world like `amount`:
+    /// 0 none (every system on its own), 0.3 joins most neighbours.
+    pub link: f64,
     /// The spacing of the rock pillars left standing in a wide ribbon, about.
     pub pillars: f64,
     /// Sited caverns: the lattice's cell seen from above and its layer height, the chance a
@@ -126,6 +133,8 @@ impl HollowParams {
             thin_least: 4.5,
             spread: 150.0,
             spread_share: 0.45,
+            link: 0.3,
+            pinch: 0.45,
             pillars: 36.0,
             site_cell: 520.0,
             site_layer: 160.0,
@@ -338,9 +347,12 @@ impl Hollows {
         let h = &self.params;
         let thr = gate(self.amount_at(p));
         let m = gradient_noise(self.key(P_PLACE), p / h.place_wave);
-        if m < thr - 0.08 {
+        // The caves run on past the edge of a system of hollows, as far as this lower gate:
+        // they are what joins one system to the next.
+        let thr_link = thr - h.link;
+        if m < thr_link - 0.08 {
             // The gate's slope is under 2 per wavelength, so no hollow is nearer than this.
-            return (((thr - m) * h.place_wave * 0.4).min(FAR), Kind::Cave);
+            return (((thr_link - m) * h.place_wave * 0.4).min(FAR), Kind::Cave);
         }
         // The surface the ribbon lies along, and how far `p` is from it: the noise over its
         // own slope.
@@ -356,7 +368,7 @@ impl Hollows {
         ) / e;
         let slope = g.length();
         // Where the noise is nearly flat the surface is a blob, not a sheet: pinched shut.
-        let least = 0.9 / h.sheet_wave;
+        let least = h.pinch / h.sheet_wave;
         let across = a.abs() / slope.max(least) + (least - slope).max(0.0) * h.sheet_wave * 14.0;
         if across > FAR {
             return (FAR, Kind::Cave);
@@ -372,18 +384,21 @@ impl Hollows {
         let edge = (1.0 - flat * flat).sqrt();
         let cap = 0.9 * (h.tall * flat).max(h.wide * edge);
         let t = 0.5 + 0.9 * gradient_noise(self.key(P_THIN), p / 75.0);
-        let thin = h.thin_least + (cap - h.thin_least).max(0.0) * t.clamp(0.0, 1.0);
+        let full = h.thin_least + (cap - h.thin_least).max(0.0) * t.clamp(0.0, 1.0);
+        // Inside a system the ribbon is as thick and spreads as wide as it likes; outside,
+        // only a cave of the least bore is left, and that pinches shut at the lower gate.
+        let open = smooth(thr - 0.08, thr + 0.06, m);
+        let link = smooth(thr_link - 0.08, thr_link + 0.04, m);
+        let thin = (h.thin_least + (full - h.thin_least) * open) * link;
         // The band along the surface: a cave where it is as narrow as the ribbon is thin,
         // a cavern or a chasm where it spreads.
         let w = 0.5 + gradient_noise(self.key(P_WIDTH), p / 240.0);
         let wide = smooth(1.0 - h.spread_share - 0.15, 1.0 - h.spread_share + 0.2, w);
-        let half_band = 0.5 * (thin + (h.spread - thin).max(0.0) * wide * wide);
+        let half_band = 0.5 * (thin + (h.spread - thin).max(0.0) * wide * wide * open);
         let band_wave = 330.0;
         let b = gradient_noise(self.key(P_BAND), p / band_wave + DVec3::splat(31.7));
         let along = b.abs() * band_wave / 1.2 - half_band;
-        // A system of hollows pinches shut toward its edge.
-        let open = smooth(thr - 0.08, thr + 0.06, m);
-        let ex = across - 0.5 * thin * open + (1.0 - open) * 2.0;
+        let ex = across - 0.5 * thin + (1.0 - link) * 2.0;
         let mut d = if ex > 0.0 && along > 0.0 {
             ex.hypot(along)
         } else {

@@ -1041,3 +1041,10 @@ User: "I think 16 or so m is a good limit for trestles... including the stacked 
 ## 2026-12-20 (user, to impl-w1b-b): the braced bridge reaches 36 m
 
 Told that with "least timber" a hollow up to 44 m long gets a braced bridge and not a trestle, the user: "okay, in response to that consequence lets cut off the braced bridge before 44m... is your recommendation 36m?" impl-w1b-b: yes, 36 m, a size the user saw drawn and accepted. This replaces the 44 m of the same day. For the terrain: a gap with no floor within 16 m and no wall within 6.5 m is 36 m across at most.
+
+## 2026-12-20 (user, to impl-w1b-b): W1 is finished, W2 starts, the plan stands
+
+Asked whether W1 is finished and W2 should start, after the rounds W2 to W5 were described and a link solver explained, the user: "No you don't need to change the plans, it sounds like we are on the right track... pun not intended.. lets kick off the next round." Before that, on the goal: "I think I want to make sure we are focused on the goal of being able to look at any spot in the world and know, based on our seed, that 'there's tracks here', 'there's a line merging right here', 'there's a cave here', 'there's a a cavern here', 'the track passes through a drift here'... etc ... I guess I want to know the plan for that and how I get to see it come to life".
+
+- **W1 is finished**: every support stays, the reaches are those of this day's entries, the choice is `minecart_gen::choose`.
+- **W2 starts, as planned in `notes/rounds/W.md`.** impl-w1b-b offered to add to the plan a lookup that says in words what is at any coordinates (W2) and a flag to start the game at any coordinates (W3); the user declined to change the plan. W2's pane may offer them again in its own grill; they are not decided.

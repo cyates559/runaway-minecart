@@ -453,3 +453,20 @@ Reaches as the chooser reads them: gaps are read up to 1 m wider than made, and 
 The yard still tells each station its support (it is the catalogue); nothing in the game calls the chooser yet. W2 is its first user.
 
 The user, on that consequence: the braced bridge stops at 36 m (`BRACED_REACH`; DECISIONS). Hollows 36 m and longer get a trestle where the floor is within 16 m. Shorter ones still get a bridge unless the floor is shallow: the measured timber per metre of track is about 12 m for a braced bridge, 9 m for a trestle over a 4 m floor and 16 m over a 6 m floor.
+
+## W1 is finished (user, 2026-12-20). Hand-off to impl-w2
+
+The user: "lets kick off the next round". The plan of W2 to W5 above stands unchanged.
+
+**What W1 leaves you** (all Bevy-free, in `crates/minecart_gen/src`):
+
+- `supports.rs`: every support as a `Run` over a stretch (`Run::all()` gives the beams, the feet and `sound`). Each member finds its own rock; no stick is over 12 m (`spliced`). The trestle is one formula (`trestle`, `lean_for`, `TRESTLE_MAX` 16 m plus 2 m of rough floor), the stacked trestle stands on it.
+- `around.rs`: the what-is-around query. `choose.rs`: `site` reads a stretch, `choose` picks the family that fits with the least timber; the reaches are the constants at its top (beam 13 m, strutted 22 m, braced 36 m, pier spans 22 m, wall 6.5 m as made and 7.5 m as read).
+- `yard.rs`: the test yard (27 stations, `--yard`, `--station <n>`) and the ladder of sizes (37 stations, pictures only: `map --reaches`, `scripts/reaches.py`, the page in `screenshots/w1b/reaches/index.html`, untracked).
+- Tests: `every_support_stands_on_its_station` (run alone with `YARD_SEEDS`, `YARD_LAPS`, `YARD_FIRST`, `YARD_REACHES=1` to widen it) and `the_choice_on_the_yard`.
+
+**What the reaches mean for W2** (DECISIONS 2026-12-20, the user: "the limits for the supports tell us the constraints for generating terrain"): wherever a track runs through a hollow there is ground under the rails, or a floor within 16 m, or a wall within 6.5 m, or the gap is 36 m across at most with ground at both ends, or a column of rock stands in it with spans of 22 m at most. W2's report "is any spot of track out of every support's reach" is `choose` returning no kind over an open stretch.
+
+**Yours to do, in the plan's order:** read "W2: the world on paper" above and `notes/OPEN_QUESTIONS.md` ("One world" and "Left open by W1b"); grill the user (the helix, open sky, whether the R10 halls survive, how busy, and the braced-bridge question left open); then the maps and the numbers, headless. The user's goal in their words is in DECISIONS 2026-12-20: to look at any spot in the world and know from the seed what is there, and to see it come to life.
+
+**Gotchas:** the lap of the yard is built once in a process (`use_reaches` and `start_at_station` before anything asks for it; tests that switch it run alone). Python scripts that edit notes must read and write bytes (text mode writes CRLF). Two panes share this checkout while `linux-build` lives: commit by named paths. The gate's STATUS limit is 500 characters a line.

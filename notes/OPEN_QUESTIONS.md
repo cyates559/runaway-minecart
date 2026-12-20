@@ -280,7 +280,7 @@ The section above was answered: `notes/DECISIONS.md` "the world model", plan in 
 
 The section above belongs to R10.5's plan, which the user stopped (`notes/rounds/W.md`, DECISIONS 2026-12-19). Its still-open lines matter only where W2 reuses the hall sites. Open for the new plan, each for the grill of the round named:
 
-- **How far each support reaches, and where one version gives way to the next** (W1b, on the yard). The words, the supports and their looks are settled (DECISIONS 2026-12-19, site-w1a).
+- ~~**How far each support reaches, and where one version gives way to the next** (W1b, on the yard).~~ Settled: DECISIONS 2026-12-20. The words, the supports and their looks are settled (DECISIONS 2026-12-19, site-w1a).
 - **The corner shelf's long strut passes close to the cart on the open side** (W1b): measure the clearance, the arm may have to be longer than drawn. The same for the braced bridge's frames (3B) and the deep ledge's posts (1D).
 - **Ideas for supports, the user's, 2026-12-19, not decided** (W1b: the user talks them through with that pane: *"All these are ideas I'm going to give to the support building pane, but it doesn't have to keep all the ideas"*). The Field Guide shows the first (user: *"and yes add the stacked trestle"*), not the second; correct it to what is kept.
   - **The helix core used outside a helix, to stack tracks** (built on the yard as stations 20 to 25, three levels, one-sided and two-sided, for the user to ride; whether the game keeps it is not decided): *"I think the helix core could also be used outside the helix to stack tracks... good idea?"* site-w1a's thoughts: a straight tower beside the tracks, arms and struts out to each level, on one side or both; posts straight down from an upper track would stand in the lower cart's way, the tower does not. Only for tracks that run alongside each other, over a floor the tower can stand on; the levels need headroom for the cart and the camera (a set's cap is 3.45 m over the rails for that; the gap itself is unmeasured). It needs no helix piece, so it could stand on the yard before the core does. Where two lines run stacked has to be placed on purpose (W2). Called "stacked trestle" in the guide.
@@ -296,3 +296,13 @@ The section above belongs to R10.5's plan, which the user stopped (`notes/rounds
 - **The replay tool** is keyed by a route of switch letters; in a world by place it wants a position (W3).
 - **T1, R11 onward**: re-read when W5 is approved; the Notepad's "Other tracks" (R12, phantom lines) is largely taken over by W4's real lines.
 - **Do the R10 halls survive as set pieces** (great halls placed among the hollows, the pane's option C), or do hollows from the field replace them (W2)?
+
+## Left open by W1b (impl-w1b-b, 2026-12-20), for the grill of the round named
+
+- **A braced bridge only where the floor is too deep for a trestle?** (W2) With "least timber" a hollow under 36 m long with a mouth at each end gets a bridge, not a trestle, unless the floor is about 4 to 5 m under. Offered to the user twice as a stronger rule (braced bridges for chasms, trestles for halls); not answered.
+- **The yard's stacked stations carry every level** (up to seven tracks, 5 to 7 km of timber a station) though the user prefers three tracks at most on a trestle. Left as a display of the parts; whoever lays tracks on a stack (W4) follows the preference.
+- **The stacked trestle has no sway braces along the track**, only girts; the plain trestle has both. Not asked.
+- **Splice joints fall at equal parts of a member**, not at a storey's cross timber. Not asked.
+- **The game's own hall trestle** (`timber::bent` with the app's ground) still sets a foot 0.6 m under the ray's ground unchecked, and `track/aim.rs` has its own `TRESTLE_MAX` of 15 m. W2 or W3, when supports are built anywhere, sends everything through `supports` and `choose`.
+- **A lookup in words for any coordinates, and a start at any coordinates** (W2, W3): offered, not taken into the plan (DECISIONS 2026-12-20).
+- **Holes for a track crossing under a trestle, and one trestle joining a taller one** (W4): the user asked; W.md "The user's verdicts on the first ladder" has the hand calculation, nothing is built.

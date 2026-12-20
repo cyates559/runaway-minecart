@@ -435,3 +435,19 @@ The yard under the limit: the tall trestle's floor is 16 m under (was 18); a sta
 Found on the way: a trestle frame whose cap meets rock on one side (a knob at a hollow's end, seed 24 on the ladder) was refused; the cap now lies on the rock there with a plumb post under its other end. The stacked tower still gives way to a trestle under the ridden track where the roof comes down on its top.
 
 Checked: `every_support_stands_on_its_station` with `YARD_SEEDS=40`, on the yard (`YARD_LAPS=4`) and on the ladder (`YARD_REACHES=1 YARD_LAPS=3`): every station sound, every foot in rock.
+
+### The choice of a support from the rock alone (2026-12-20)
+
+Grilled (DECISIONS, "the choice of a support"): the least timber that fits; within a family the rock's detail, then the seed; where nothing fits the track may not go, and the reaches are the terrain's constraints.
+
+Built: `minecart_gen::choose` (Bevy-free). `site(field, eval, s0, s1)` reads a stretch every metre with the what-is-around query and the supports' own probes (`ground`, `kerb_point`, `wall_side`): the part whose floor is not the ground under the rails, whether it has ground at both ends (banks), how far across it is, its deepest floor, the farthest its nearer wall gets, a column of rock inside it, and on the ground a drop beside the track, rock hanging over the drop's edge, ground under only one side of the rails. `choose(.., seed)` lists the families that fit by the reaches (constants at the top of the file), builds every member of each on the stretch (`Run::all`), drops what does not stand, and takes the family whose cheapest member needs the least timber; the seed picks the member. The rock's detail so far: posts on a ledge where rock hangs within 5 m over its edge and only there; a corner shelf, a strutted or a braced bridge only where their own members find rock (their own `sound`). Rough against squared pier is the seed's: nothing in the rock tells them apart.
+
+The families: ledge (bare, kerb, posts); half shelf; wall (bracket, timber shelf, corner shelf); beam bridge; strutted bridge; braced bridge; trestle; rock pier (rough, squared). The stacked trestle is not chosen from the rock: it is a matter of several tracks (W4).
+
+Measured (test `the_choice_on_the_yard`, seeds 1 to 3): on every one of the yard's 27 stations the choice is of the family the station was told (the trestle under a stacked one's ridden track; the ground for the bed, the sets and the cribs). On the ladder (`YARD_REACHES=1`, run alone) it differs only where the rule says so: the 12 m "strutted" gap gets a beam bridge (80 m of timber against 109 m), the 22 m "braced" gap a strutted bridge, and one 6.5 m wall station in one seed a braced bridge along its 44 m hall, the rough wall being past reach there.
+
+What follows from "least timber", for the rounds that make the world: a hollow up to 44 m long with a tunnel mouth at each end is a gap, and a bridge across it takes less timber than a trestle of any height (a braced bridge about 12 m of timber per metre of track, a trestle over a 10 m floor about 27 m). A trestle is chosen in hollows longer than 44 m, or where the bridge's members find no rock.
+
+Reaches as the chooser reads them: gaps are read up to 1 m wider than made, and a wall "6.5 m away" as made is 6.9 to 7.3 m at its farthest place along the ladder's stations, so the chooser's limit is 7.5 m as read.
+
+The yard still tells each station its support (it is the catalogue); nothing in the game calls the chooser yet. W2 is its first user.

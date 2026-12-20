@@ -1011,7 +1011,7 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>, reaches: bool) {
                 continue;
             }
             let run = minecart_gen::supports::Run {
-                kind: st.kind().unwrap_or(minecart_gen::supports::Kind::Tiered),
+                kind: st.kind().unwrap_or(minecart_gen::supports::Kind::Trestle),
                 s0: a,
                 s1: b,
                 eval: &eval,
@@ -1073,7 +1073,7 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>, reaches: bool) {
                 (b - a) * 0.5,
                 -6.5,
             ),
-            (Some(h), _) if reaches && h.x_off == 0.0 => {
+            (Some(h), _) if reaches && h.x_off == 0.0 && h.half_width >= 20.0 => {
                 let y = 1.5 - 0.3 * h.depth;
                 (
                     a + 2.0,

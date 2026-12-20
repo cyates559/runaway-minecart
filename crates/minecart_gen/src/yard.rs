@@ -276,40 +276,22 @@ fn build_reaches() -> Lap {
         height,
         x_off: 0.0,
     };
-    // Trestles by the floor under the rails: the game's one storey, storeys, leaning legs.
-    // (The halls are wide so that the picture's eye can stand back from the bents.)
-    for depth in [4.0, 8.0] {
+    // The trestle by the floor under the rails: plumb to 8 m, leaning more from there to
+    // 20 m. (The halls are wide so that the picture's eye can stand back from the bents.)
+    for depth in [4.0, 6.0, 8.0, 10.0, 13.0, 16.0, 20.0] {
         lap.hall(
-            name(format!("trestle one storey, floor {depth} m under")),
-            Hold::Trestle,
+            name(format!("trestle, floor {depth} m under")),
+            Hold::New(Kind::Trestle),
             44.0,
             centred(20.0, depth, 12.0),
             Work::None,
         );
     }
-    for depth in [4.0, 8.0, 13.0, 20.0, 26.0] {
-        lap.hall(
-            name(format!("trestle in storeys, floor {depth} m under")),
-            Hold::New(Kind::Tiered),
-            44.0,
-            centred(20.0, depth, 12.0),
-            Work::None,
-        );
-    }
-    for depth in [13.0, 20.0, 26.0, 40.0] {
-        lap.hall(
-            name(format!("trestle on leaning legs, floor {depth} m under")),
-            Hold::New(Kind::Spread),
-            44.0,
-            centred(20.0, depth, 12.0),
-            Work::None,
-        );
-    }
-    // Bridges by how far across.
+    // Bridges by how far across (the last of each: one size past what looked right).
     for (what, kind, widths) in [
-        ("beam bridge", Kind::Beams, [5.0, 7.0, 10.0]),
-        ("strutted bridge", Kind::Strutted, [12.0, 16.0, 22.0]),
-        ("braced bridge", Kind::Framed, [22.0, 28.0, 36.0]),
+        ("beam bridge", Kind::Beams, [5.0, 7.0, 10.0, 13.0]),
+        ("strutted bridge", Kind::Strutted, [12.0, 16.0, 22.0, 28.0]),
+        ("braced bridge", Kind::Framed, [22.0, 28.0, 36.0, 44.0]),
     ] {
         for width in widths {
             lap.crossing(
@@ -324,7 +306,7 @@ fn build_reaches() -> Lap {
         ("rock pier rough", Kind::PierRough, false),
         ("rock pier squared", Kind::PierSquared, true),
     ] {
-        for span in [15.0, 22.0] {
+        for span in [15.0, 22.0, 30.0] {
             lap.crossing(
                 name(format!("{what}, two spans of {span} m")),
                 kind,
@@ -339,7 +321,7 @@ fn build_reaches() -> Lap {
         ("timber shelf", Kind::TimberShelf, 10.0, 11.0),
         ("corner shelf", Kind::CornerShelf, 7.0, 5.5),
     ] {
-        for wall in [3.2, 4.5, 5.5] {
+        for wall in [3.2, 4.5, 5.5, 6.5] {
             lap.hall(
                 name(format!("{what}, wall {wall} m away")),
                 Hold::New(kind),
@@ -354,24 +336,36 @@ fn build_reaches() -> Lap {
             );
         }
     }
-    // The stacked trestle by its levels' gap: both sides, the cart on the middle level.
-    for gap_dm in [45u8, 54, 65] {
+    // The stacked trestle by its levels' gap: both sides, the cart on the middle level; and
+    // one with a track along its top, the cart on it (the tallest tower, legs leaning most).
+    for (gap_dm, over) in [
+        (45u8, false),
+        (54, false),
+        (65, false),
+        (75, false),
+        (54, true),
+    ] {
         let gap = gap_dm as f64 * 0.1;
+        let (level, below) = if over { (3, 3.0) } else { (1, 1.0) };
         lap.hall(
-            name(format!("stacked trestle, levels {gap} m apart")),
+            name(if over {
+                format!("stacked trestle with a track on top, levels {gap} m apart")
+            } else {
+                format!("stacked trestle, levels {gap} m apart")
+            }),
             Hold::New(Kind::Stacked(Stack {
                 side: 1,
-                level: 1,
+                level,
                 both: true,
-                over: false,
+                over,
                 gap_dm,
             })),
             80.0,
             Hollow {
-                half_width: 12.0,
-                depth: gap + 7.0,
-                height: gap + 7.0,
-                x_off: STACK_OUT,
+                half_width: 13.0,
+                depth: below * gap + 3.0,
+                height: if over { 7.0 } else { gap + 7.0 },
+                x_off: if over { 0.0 } else { STACK_OUT },
             },
             Work::None,
         );
@@ -415,19 +409,20 @@ fn build() -> Lap {
             centred(13.0, 10.0, 11.0),
             Work::None,
         );
-        // Trestles in storeys (2A, 2C).
+        // The trestle, one formula (user, 2026-12-20): legs leaning a little over a floor
+        // 13 m under, more over one 18 m under (20 m is the deepest a trestle stands on).
         lap.hall(
             "trestle",
-            Hold::New(Kind::Tiered),
+            Hold::New(Kind::Trestle),
             52.0,
             centred(11.0, 13.0, 9.0),
             Work::None,
         );
         lap.hall(
             "tall trestle",
-            Hold::New(Kind::Spread),
+            Hold::New(Kind::Trestle),
             44.0,
-            centred(13.0, 26.0, 9.0),
+            centred(13.0, 18.0, 9.0),
             Work::None,
         );
         // Ledges (1A, 1B, 1D): the tunnel's own floor and bed, a drop on the right.
@@ -561,7 +556,8 @@ fn build() -> Lap {
                 80.0,
                 Hollow {
                     half_width: 12.0,
-                    depth: below * STACK_GAP + 7.0,
+                    // (The tallest tower, with a track along its top, stays under 20 m.)
+                    depth: below * STACK_GAP + if over { 3.0 } else { 4.5 },
                     height: above * STACK_GAP + 7.0,
                     x_off: tower_x,
                 },

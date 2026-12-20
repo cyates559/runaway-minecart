@@ -996,3 +996,24 @@ One dialog, three questions. Before it: the feet fault fixed (W.md, "W1b continu
 - **No single timber longer than about 12 m; a longer member is spliced** (sticks joined end to end, the joint drawn). The 12 m is the pane's proposal, accepted; not chosen: no rule, or capping every reach at what one 12 m stick spans (which would have limited how deep and wide the world's hollows can be).
 - **The sizes to draw** (accepted as proposed; if a family still looks right at its largest, one more beyond it): trestle floors 4, 8, 13, 20, 26 and 40 m under the rails; beam bridge 5, 7, 10 m across; strutted 12, 16, 22 m; braced 22, 28, 36 m; rock pier spans 15 and 22 m; the wall 3.2, 4.5 and 5.5 m from the centre line for the bracket and the shelves (a hall lets no wall nearer than 3.2 m); stacked levels 4.5, 5.4 and 6.5 m apart.
 - Still the user's, from those pictures: every reach itself, and where a trestle goes from one storey to storeys to leaning legs.
+
+## 2026-12-20 (user, to impl-w1b-b, from the reach pictures): the trestle's heights, and one formula for every trestle
+
+From the page of 36 sizes (`screenshots/w1b/reaches/index.html`; W.md, "The reaches"). The user's words: *"1 looks good. 2 does not, the storey is stretched a bit too tall. 3 and 4 look good, 4 is about the limit before we need a lean and 5, 6, 7, 10, 11 look too tall. Everything else is looking great except A: 20 should have the bottom struts like 18 and 19. and B I want stack tresles basically have the same limitations as regular trestles...I think the lean of the tresle could be variable as well so that regular/leaning trestles are actually the same thing, the lean just allows it to be a bit taller... each storey becomes an opportunity for another support for a different level of track...(if this is ever possible)... so that stacked/lean/regular trestles all are grouped into one formula... sounds crazy right?"*
+
+- **One storey** (the game's bent): right with the floor 4 m under the rails, stretched at 8 m.
+- **Plumb posts in storeys**: right at 4 m and 8 m; **8 m is about the limit before the legs must lean**; 13, 20 and 26 m look too tall.
+- **Leaning legs**: 13 m and 20 m were not objected to; 26 m and 40 m look too tall. Where between 20 and 26 m the limit lies is not drawn.
+- **Everything else looks right up to the largest size drawn**: beam bridge 10 m, strutted 22 m, braced 36 m, rock pier spans 22 m, the wall 5.5 m away for the bracket and both shelves, stacked levels 4.5 to 6.5 m apart. By the rule accepted the night before, one size beyond each is still to be drawn.
+- **A: the braced bridge at 36 m gets its struts from the walls**, as at 22 m and 28 m (it stood plain because the struts' rock was past their reach).
+- **B: one formula for every trestle** (regular, leaning, stacked): the lean varies with the height, so a plumb trestle and a leaning one are the same thing; a stacked trestle has the same limits as any other; each storey is a place where a track of another level may be carried. To be grilled and drawn before it is built.
+- Asked by the user, answered by the pane (W.md): whether a track can pass under a trestle across it, and which joins between supports are not available.
+
+## 2026-12-20 (user, grilled by impl-w1b-b): the one trestle formula
+
+One dialog, three questions, after the pane answered the two questions above.
+
+- **The lean**: plumb while the floor is up to 8 m under the rails; above that the lean rises evenly with the height, to 0.2 m outward per metre down at 20 m. Not chosen: a lean in proportion from the start; two fixed forms.
+- **The tallest trestle: 20 m.** Deeper hollows are for bridges, brackets and piers. Not chosen: drawing 22 and 24 m to look for the limit.
+- **A trestle with tracks on several levels: both forms.** The tower may carry a track on its cap, or only side tracks on arms (the yard's stations 20 to 27 show both). The pane recommended the tower under the top track only.
+- The pane's own reading, to be shown in pictures: a side track sits a fixed distance outside the leg at its own level, so a lower track sits further from the tower's centre than a higher one once the legs lean; one lean for the whole of a stacked run (from its height at the middle), so its side tracks stay straight.

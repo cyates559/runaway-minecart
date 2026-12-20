@@ -373,7 +373,23 @@ The user's answers (DECISIONS 2026-12-19 night): the reaches are judged from **p
 
 Seen by the pane in the pictures, for the user to judge: the braced bridge at 36 m found no rock for its struts and stands plain (4 feet, not 8); the rock piers at 22 m spans have struts only near the walls and the column, the stringers between them unpropped for about 12 m; the leaning legs at 40 m are a wall of timber (5.8 km of it in 44 m of track).
 
-**Next:** the user looks at the page and says, per row, up to which size it looks right and where a trestle goes from one storey to storeys to leaning legs; those go to DECISIONS and into `supports.rs` as the reaches; then hand-off item 3 (the choice of a support from the query alone).
+(The user looked: next section. The table above is the first ladder; its trestle rows are no longer what is built.)
+
+### The user's verdicts on the first ladder, and the one trestle formula (2026-12-20)
+
+The user's words and the three answers of the dialog that followed are in DECISIONS (2026-12-20, two entries). In short: the game's one-storey bent is right at a floor 4 m under the rails and stretched at 8 m; plumb storeys are right to 8 m; leaning legs to 20 m; 26 m and 40 m are too tall; every other row looked right to its largest size; the 36 m braced bridge must have its struts; and regular, leaning and stacked trestles become one formula.
+
+**Built from that:**
+- **`Kind::Trestle`** replaces `Tiered` and `Spread` (`supports::trestle`, `lean_for`): storeys of 3.2 m under a cap, the legs plumb while the floor is up to 8 m under the rails (`LEAN_FROM`), the lean rising evenly to 0.2 m per metre (`BATTER`) at 20 m (`TRESTLE_MAX`); a floor more than 1 m past that (`TRESTLE_SLACK`, the rock's roughness) is out of reach, not sound. The lean is taken at each frame from the floor under it, so the legs draw in toward a hollow's ends.
+- **The stacked trestle is the same trestle** (its tower is `trestle` in storeys of half a level): one lean for the whole run, from the tower's height over the floor under the run's middle (`Run::stack_lean`), so the side tracks stay straight. A side track lies as far outside the leg at its own level as before (`Stack::track_out`), so a lower track lies further from the tower's centre than a higher one once the legs lean. Both forms stay: a track on the cap, or side tracks only.
+- **The yard:** station 5 "trestle" (floor 13 m) now leans a little; station 6 "tall trestle" stands over a floor 18 m under, not 26 m; the stacked halls' floors are 4.5 m under the lowest level (3 m where a track runs along the top), not 7 m, so the tallest tower (a track along its top, four levels of 5.4 m) is 19.2 m.
+- **The braced bridge's struts** rise to a post at most 8.5 m from the wall, so the 36 m and 44 m bridges have them.
+- **`WALL_REACH` 9 m and `STRUT_REACH` 18 m** (from 7.5 and 14), so the supports along a wall 6.5 m away can be drawn; the reaches the user picks replace them.
+- **The ladder is redrawn with 42 stations**: the trestle at floors 4, 6, 8, 10, 13, 16, 20 m; one size past what looked right for every other row (beam bridge 13 m, strutted 28 m, braced 44 m, pier spans 30 m, wall 6.5 m, stacked levels 7.5 m apart); a stacked trestle with a track on its top.
+
+**Two questions of the user's, answered by the pane (nothing built for either):**
+- *Can a track pass under a trestle, across it?* There is room. Frames stand 4 m apart, the opening between two is 3.7 m, the cart's clear space 2.2 m wide; the X braces lie in each frame's own plane. At a right angle a track fits between two frames as they are, down to about 65 degrees by hand calculation (not built, not measured); flatter than that one frame is left out and the track above spans 8 m on beams (a beam bridge inside the trestle; beam bridges looked right to 10 m). A stacked trestle has timbers along the track at each level, so a crossing passes between levels. Nothing leaves such a hole today: W4's business.
+- *Which joins between supports are not available?* Today all of them: a stretch is told one support for its length and nothing joins two. Trestle to bridge, bracket or shelf: one ends on a frame where the next begins. Two tracks merging at one height on a trestle: a wider cap. A trestle joining a stacked one: the stacked tower stands beside its tracks and a regular trestle under its track; with the one formula the joining track becomes an arm of the taller tower, or the tower's top track. Out of reach on principle: leaning legs beside a wall nearer than their spread (about 5 m at 20 m), and anything that needs rock where there is none.
 
 ## W1a: as built (site-w1a, 2026-12-19)
 

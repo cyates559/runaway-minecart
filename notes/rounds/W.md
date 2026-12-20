@@ -253,17 +253,23 @@ DECISIONS; then the reaches, each offered number built and measured first.
 
 ## W1a: as built (site-w1a, 2026-12-19)
 
-Not deployed and not approved until the user says so. The answers are in DECISIONS ("the words
+Approved by the user after the regrouping (*"yes agreed"*, with the bridge breakdowns asked for in
+the same message) and deployed 2026-12-19. The answers are in DECISIONS ("the words
 of the world, and how each support looks"), the agreed sketches in `notes/rounds/w1a-sketches.html`.
 
 - The Field Guide has five chapters (user, after the first preview): Timber and track; **Side
   supports** (bracket, cavern wall, helix core, ledges and shelves); **Caves** (the big cut);
-  **Crossings** (tall trestle, bridges, rock pier); The cart. Views are numbered from 0 in page
-  order (a name's third field in `TERMS`): 4 to 7, 8, 9 to 11, 12 to 15. 22 new names; the open
+  **Crossings** (tall trestle, bridges side by side, each bridge taken apart, rock pier); The cart.
+  Views are numbered from 0 in page order (a name's third field in `TERMS`): 4 to 7, 8, 9 to 14,
+  15 to 18. 28 new names; the open
   hall drawing and its six names are gone.
 - Drawn by the page's script: `pen(g, cx, cy, S)` draws in metres with the track's middle at the
   top of the rails as (0, 0); timber, ties, stringers and stances are the game's sizes
   (`timber.rs`); `rockShape` cuts the faceted rock to a shape. The big cut is not to scale.
+- **Each bridge taken apart** (user: *"make sure we also have a breakdown of each bridge/crossing type
+  if not already"*): side and end-on with the parts named. How the parts join is the pane's, not asked:
+  one main beam or strut under each rail, and the braced bridge's cross beams lying on the bottom
+  beams, frames 1.9 m either side like a set's posts. W1b may change it; then correct the drawings.
 - **Nothing in it states a size or a reach.** The distances drawn (shelf widths, gaps, storey
   heights) are the pane's, for the picture only: W1b decides them, then correct the drawings.
 - The existing drawings were checked against the support table: the gravel bed, set, crib, trestle,

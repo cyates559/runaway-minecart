@@ -624,11 +624,21 @@
           <svg class="dg side" data-chapter="3" viewBox="0 0 760 342" data-name="Bridges" role="img" aria-label="Three bridges from the side, each held only by the two walls of a chasm: plain beams over a narrow crack, struts from both walls under a wider one, and braced timber frames beside the track over the widest">
             <g id="bridges"></g>
           </svg>
-          <!-- 12: rock piers -->
+          <!-- 12 to 14: each bridge taken apart, from the side and end-on -->
+          <svg class="dg side" data-chapter="3" viewBox="0 0 760 360" data-name="Beam bridge" role="img" aria-label="A beam bridge with its parts named. From the side: main beams laid across a narrow crack, their ends in sockets in the rock, with the stringers, ties and rails on top. End-on: one main beam under each rail">
+            <g id="beamparts"></g>
+          </svg>
+          <svg class="dg side" data-chapter="3" viewBox="0 0 760 360" data-name="Strutted bridge" role="img" aria-label="A strutted bridge with its parts named. From the side: long and short struts lean out of sockets in both walls, the long ones meeting a level straining beam under the middle of the track. End-on: a pair of struts, one under each rail">
+            <g id="strutparts"></g>
+          </svg>
+          <svg class="dg side" data-chapter="3" viewBox="0 0 760 360" data-name="Braced bridge" role="img" aria-label="A braced bridge with its parts named. From the side: a frame of top beam, bottom beam, posts and diagonals. End-on: a frame on each side of the track, joined under it by cross beams that carry the stringers">
+            <g id="bracedparts"></g>
+          </svg>
+          <!-- 15: rock piers -->
           <svg class="dg side" data-chapter="3" viewBox="0 0 760 352" data-name="Rock pier" role="img" aria-label="Two piers in wide chasms, from the side: a rough natural column with timber blocking on top, and a column cut square with a timber cap and struts">
             <g id="rockpier"></g>
           </svg>
-          <!-- 13 to 15: the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
+          <!-- 16 to 18: the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
           <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
             <g id="cartside"></g>
           </svg>
@@ -638,7 +648,7 @@
           <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
             <g id="cartwheel"></g>
           </svg>
-          <!-- 16: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
+          <!-- 19: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
           <svg class="dg side" data-chapter="4" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
             <g id="headlight"></g>
           </svg>
@@ -1289,6 +1299,13 @@ PLANNED
           el(g, "circle", { "class": "glow", cx: X(x), cy: Y(y), r: 1.5 * S, fill: "url(#lampglow)" });
           box(g, "lampb", "lamp", X(x) - .14 * S, Y(y) - .14 * S, .28 * S, .28 * S);
         },
+        // a label, its line starting beside the text (or over / under it when the text is centred)
+        tag: function (x, y, text, tx, ty, anchor) {
+          say(g, X(x), Y(y), text, anchor || "start");
+          if (tx === x && ty === y) return;
+          if (anchor === "middle") lead(g, X(x), ty > y ? Y(y) - 13 : Y(y) + 5, X(tx), Y(ty));
+          else lead(g, X(x) + (anchor === "end" ? 4 : -4), Y(y) - 4, X(tx), Y(ty));
+        },
         // the track end-on: rails on a tie, then stringers, or the gravel bed
         track: function (under, kerb) {
           if (under === "gravel") d.poly("bal", "ballast", [[-1.9, -.6], [-1.15, -.25], [1.15, -.25]].concat(kerb ? [[kerb, -.45], [kerb, -.6]] : [[1.9, -.6]]));
@@ -1481,31 +1498,116 @@ PLANNED
       say(bg, x0 + w / 2, H + 17, name, "middle", true);
       say(bg, x0 + w / 2, H + 33, when, "middle");
     }
-    bridge(0, 180, 62, "Beam bridge", "over a narrow crack", function (p, r, w) {
-      p.box("tm", "beambridge bridge", -r - 1.6, r + 1.6, -1.1, -.65);
-      p.side(-w, w);
+    // each bridge from the side (r: half the gap, w: half the picture) and end-on, in metres
+    function socket(p, x, y, h) { [-1, 1].forEach(function (d) { p.box("hole", "socket", d * x - .5, d * x + .5, y - h, y); }); }
+    var BRIDGES = [
+      ["Beam bridge", "over a narrow crack", function (p, r, w) {
+        socket(p, r + 1.2, -.6, .55);
+        p.box("tm", "mainbeam beambridge bridge", -r - 1.5, r + 1.5, -1.1, -.65);
+        p.side(-w, w);
+      }, function (p) {
+        [-.7, .7].forEach(function (x) { p.box("tm", "mainbeam beambridge bridge", x - .2, x + .2, -1.1, -.65); });
+        p.track();
+      }],
+      ["Strutted bridge", "over most chasms", function (p, r, w) {
+        [-1, 1].forEach(function (d) {
+          p.beam("tm", "strutbridge strut bridge", d * (r + .5), -7.2, d * 1.9, -1);
+          p.beam("tm2", "strutbridge strut bridge", d * (r + .5), -3.8, d * 3.6, -.8, .25);
+        });
+        p.box("tm", "straining strutbridge bridge", -2.3, 2.3, -.95, -.65);
+        p.side(-w, w);
+      }, function (p) {
+        [-.7, .7].forEach(function (x) {
+          p.box("tm", "strutbridge strut bridge", x - .15, x + .15, -7.2, -.95);
+          p.box("tm", "straining strutbridge bridge", x - .15, x + .15, -.95, -.65);
+        });
+        p.track();
+      }],
+      ["Braced bridge", "over the widest", function (p, r, w) {
+        var n = 4, span = (2 * r - 2.4) / n, start = -r + 1.2, i;
+        p.side(-w, w);
+        for (i = 0; i < 2 * n; i++) p.box("tm2", "crossbeam bracedbridge bridge", start + (i + .5) * span / 2 - .15, start + (i + .5) * span / 2 + .15, -.95, -.65);
+        p.box("tm", "bottombeam bracedbridge bridge", -r - 1.2, r + 1.2, -1.25, -.95);
+        for (i = 0; i < n; i++) {
+          var l = start + i * span, up = i < n / 2;
+          p.beam("tm2", "diagonal bracedbridge bridge", up ? l + span : l, 2.9, up ? l : l + span, -.8, .18);
+        }
+        for (i = 0; i <= n; i++) p.box("tm", "post bracedbridge bridge", start + i * span - .15, start + i * span + .15, -.95, 3);
+        p.box("tm", "topbeam bracedbridge bridge", start - .3, -start + .3, 3, 3.3);
+        [-1, 1].forEach(function (d) { p.beam("tm", "diagonal bracedbridge bridge", d * (r + .6), -1, d * (r - 1.2), 3.1); });
+        p.lamp(start + span + .3, 1.6);
+        p.lamp(start + 3 * span + .3, 1.6);
+      }, function (p) {
+        p.box("tm2", "crossbeam bracedbridge bridge", -2.2, 2.2, -.95, -.65);
+        [-1.9, 1.9].forEach(function (x) {
+          p.box("tm", "bottombeam bracedbridge bridge", x - .15, x + .15, -1.25, -.95);
+          p.box("tm", "post bracedbridge bridge", x - .15, x + .15, -.95, 3);
+          p.box("tm", "topbeam bracedbridge bridge", x - .15, x + .15, 3, 3.3);
+        });
+        p.track();
+        p.lamp(-1.6, 1.6);
+      }]
+    ];
+    [[0, 180, 62], [188, 252, 142], [448, 312, 218]].forEach(function (q, i) { bridge(q[0], q[1], q[2], BRIDGES[i][0], BRIDGES[i][1], BRIDGES[i][2]); });
+
+    // a bridge taken apart: the side with its parts named, and the same end-on
+    function apart(id, i, r, sideTags, endTags) {
+      var g = document.getElementById(id), H = 330, S = 24, TY = 132, a = 250 - r * S, b = 250 + r * S, clip = "clip-cave" + (++clips);
+      el(el(g, "clipPath", { id: clip }), "rect", { x: 0, y: 0, width: 500, height: H });
+      var left = el(g, "g", { "clip-path": "url(#" + clip + ")" });
+      el(left, "rect", { "class": "air", x: 0, y: 0, width: 500, height: H });
+      rockShape(left, [[0, 0], [a + 4, 0], [a - 4, 60], [a, TY], [a + 5, 200], [a - 4, 270], [a + 4, H], [0, H]]);
+      rockShape(left, [[500, 0], [b - 3, 0], [b + 4, 50], [b, TY], [b - 5, 210], [b + 4, 280], [b - 3, H], [500, H]]);
+      var p = pen(left, 250, TY, S);
+      BRIDGES[i][2](p, r, 250 / S);
+      sideTags(p, r);
+      el(g, "rect", { "class": "air", x: 508, y: 0, width: 252, height: H });
+      p = pen(g, 590, TY, S);
+      BRIDGES[i][3](p);
+      endTags(p);
+      say(g, 250, H + 19, "From the side", "middle", true);
+      say(g, 634, H + 19, "End-on, along the track", "middle", true);
+    }
+    apart("beamparts", 0, 2.6, function (p, r) {
+      p.tag(0, 2.2, "rail and ties", 0, 0, "middle");
+      p.tag(-5.6, 1.5, "stringer", -4.4, -.45, "middle");
+      p.tag(0, -2.6, "main beam", 0, -1.1, "middle");
+      p.tag(5.8, -2.8, "socket, cut in the rock", r + 1.5, -1.1, "middle");
+      p.tag(0, -6, "open air", 0, -6, "middle");
+    }, function (p) {
+      p.tag(1.9, .6, "rail", .75, -.1);
+      p.tag(1.9, -.15, "tie", 1.3, -.28);
+      p.tag(1.9, -.9, "stringer", .85, -.5);
+      p.tag(1.9, -1.9, "main beam,", .9, -1);
+      say(document.getElementById("beamparts"), 590 + 1.9 * 24, 132 + 2.5 * 24, "one per rail");
     });
-    bridge(188, 252, 142, "Strutted bridge", "over most chasms", function (p, r, w) {
-      [-1, 1].forEach(function (d) {
-        p.beam("tm", "strutbridge strut bridge", d * (r + .5), -7.2, d * 1.9, -1);
-        p.beam("tm2", "strutbridge strut bridge", d * (r + .5), -3.8, d * 3.6, -.8, .25);
-      });
-      p.box("tm", "strutbridge bridge", -2.3, 2.3, -.95, -.65);
-      p.side(-w, w);
+    apart("strutparts", 1, 5.46, function (p, r) {
+      p.tag(0, 2.2, "stringer, under each rail", .2, -.45, "middle");
+      p.tag(0, -2.6, "straining beam", 0, -.95, "middle");
+      p.tag(-.2, -5.4, "long strut", -4.1, -5, "start");
+      p.tag(-1.6, -3.6, "short strut", -4.6, -2.3, "start");
+      p.tag(8, -5.8, "socket", r + .4, -7, "middle");
+    }, function (p) {
+      p.tag(1.9, .1, "track", 1.3, -.28);
+      p.tag(1.9, -.9, "straining beam", .85, -.8);
+      p.tag(1.9, -4, "long struts,", .85, -3.9);
+      say(document.getElementById("strutparts"), 590 + 1.9 * 24, 132 + 4.6 * 24, "one per rail");
     });
-    bridge(448, 312, 218, "Braced bridge", "over the widest", function (p, r, w) {
-      var n = 4, span = (2 * r - 2.4) / n, start = -r + 1.2, i;
-      p.box("tm", "bracedbridge bridge", -r - 1.2, r + 1.2, -.95, -.65);
-      p.side(-w, w);
-      for (i = 0; i < n; i++) {
-        var l = start + i * span, up = i < n / 2;
-        p.beam("tm2", "bracedbridge bridge", up ? l + span : l, 2.9, up ? l : l + span, -.4, .18);
-      }
-      for (i = 0; i <= n; i++) p.box("tm", "bracedbridge post bridge", start + i * span - .15, start + i * span + .15, -.95, 3);
-      p.box("tm", "bracedbridge bridge", start - .3, -start + .3, 3, 3.3);
-      [-1, 1].forEach(function (d) { p.beam("tm", "bracedbridge bridge", d * (r + .6), -.8, d * (r - 1.2), 3.1); });
-      p.lamp(start + span + .3, 1.6);
-      p.lamp(start + 3 * span + .3, 1.6);
+    apart("bracedparts", 2, 8.38, function (p, r) {
+      p.tag(0, 4.6, "top beam", 0, 3.3, "middle");
+      p.tag(-3.2, 4.6, "diagonal", -1.4, 1.46, "middle");
+      p.tag(3.6, 4.6, "post", 3.6, 2.9, "middle");
+      p.tag(0, -3.2, "bottom beam", 0, -1.25, "middle");
+      p.tag(-4.4, -3.2, "cross beam, end-on", -4.5, -.85, "middle");
+      p.tag(4.6, -3.2, "stringer", 4.9, -.5, "middle");
+    }, function (p) {
+      p.tag(0, 4.6, "top beam", -1.9, 3.3, "middle");
+      p.tag(.2, 1.9, "you ride", .2, 1.9, "middle");
+      p.tag(.2, 1.3, "through here", .2, 1.3, "middle");
+      p.tag(2.5, 2.2, "post", 2.05, 2.35);
+      p.tag(2.5, .2, "stringer", .85, -.5);
+      p.tag(0, -3.2, "cross beam, frame to frame", 0, -.95, "middle");
+      p.tag(2.5, -2, "bottom beam", 2, -1.25);
     });
 
     // rock piers, from the side
@@ -1536,6 +1638,14 @@ PLANNED
           p.box("tm", "cap cutpier pier", -2, 2, -1.05, -.65);
         }
         p.side(-15, 15);
+        p.tag(0, 2.6, "stringer", .3, -.45, "middle");
+        p.tag(-7, -7.6, "strut, from the wall", -8.6, -2.9, "middle");
+        if (i === 0) p.tag(5.2, -3.6, "blocking", 1.7, -1.1);
+        else {
+          p.tag(3.6, 2.6, "cap", 1.8, -.85);
+          p.tag(5.2, -5.2, "strut, from the pier", 2.6, -3.1);
+          p.tag(5.2, -7.6, "shoulder", 2.1, -4.6);
+        }
         el(g, "rect", { "class": "glow", x: x0, y: 210, width: 376, height: 100, fill: "url(#deepdark)" });
       });
     });
@@ -1562,29 +1672,29 @@ PLANNED
       ["bracket", "side", 4, "Bracket", "One arm and one strut, fixed to a rock wall. It carries track that runs close along a wall with the floor far below, where posts would have to be very tall."],
       ["arm", "side", 4, "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
       ["strut", "side", 4, "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
-      ["socket", "side", 4, "Socket", "The hole cut in the rock wall for the end of an arm."],
+      ["socket", "side", 4, "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
       ["core", "side", 6, "Core", "The timber tower inside a helix, with an arm and a strut out to every turn. Posts straight down from an upper turn would be in the way of a cart on the turn below, so the core stands inside the spiral instead."],
       ["helix", "side", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
-      ["headlight", "cart", 15, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
-      ["lens", "cart", 15, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
-      ["can", "cart", 15, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
-      ["bezel", "cart", 15, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
-      ["hood", "cart", 15, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
-      ["tub", "body", 12, "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
-      ["plank", "body", 12, "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
-      ["tubrim", "body", 12, "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
-      ["cornercap", "body", 12, "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
-      ["strap", "body", 12, "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
-      ["rivet", "body", 12, "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
-      ["cartfloor", "body", 13, "Floor", "Beaten steel, laid inside the tub."],
-      ["bottomplate", "body", 12, "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
-      ["bearing", "wheels", 13, "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
-      ["axle", "wheels", 13, "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
-      ["wheel", "wheels", 14, "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
-      ["tread", "wheels", 14, "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
-      ["flange", "wheels", 14, "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
-      ["web", "wheels", 14, "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
-      ["hub", "wheels", 14, "Hub", "The thick centre of the wheel, where the axle goes in."],
+      ["headlight", "cart", 18, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
+      ["lens", "cart", 18, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
+      ["can", "cart", 18, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
+      ["bezel", "cart", 18, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
+      ["hood", "cart", 18, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
+      ["tub", "body", 15, "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
+      ["plank", "body", 15, "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
+      ["tubrim", "body", 15, "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
+      ["cornercap", "body", 15, "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
+      ["strap", "body", 15, "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
+      ["rivet", "body", 15, "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
+      ["cartfloor", "body", 16, "Floor", "Beaten steel, laid inside the tub."],
+      ["bottomplate", "body", 15, "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
+      ["bearing", "wheels", 16, "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
+      ["axle", "wheels", 16, "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
+      ["wheel", "wheels", 17, "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
+      ["tread", "wheels", 17, "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
+      ["flange", "wheels", 17, "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
+      ["web", "wheels", 17, "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
+      ["hub", "wheels", 17, "Hub", "The thick centre of the wheel, where the axle goes in."],
       ["cave", "places", 8, "Cave", "A natural passage winding through the rock, about as wide as it is tall, with rock close on every side. The track runs along its floor."],
       ["cavern", "places", 8, "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
       ["chasm", "places", 8, "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
@@ -1601,15 +1711,21 @@ PLANNED
       ["storey", "cross", 9, "Storey", "One level of a tall trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],
       ["leg", "cross", 9, "Leg", "A post that leans. Only the very tallest trestles have them, for a wider stance at the floor."],
       ["bridge", "cross", 10, "Bridge", "Timber from wall to wall across a chasm. Nothing stands on the floor, so it does not matter how deep the chasm is."],
-      ["beambridge", "cross", 10, "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
-      ["strutbridge", "cross", 10, "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
-      ["bracedbridge", "cross", 10, "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings. You ride between the two frames."],
-      ["pier", "cross", 11, "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
-      ["roughpier", "cross", 11, "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
-      ["cutpier", "cross", 11, "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
+      ["beambridge", "cross", 11, "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
+      ["mainbeam", "cross", 11, "Main beam", "The thick timber of a beam bridge, one under each rail. Its ends lie in sockets in the two walls, and the stringers rest on it."],
+      ["strutbridge", "cross", 12, "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
+      ["straining", "cross", 12, "Straining beam", "The level timber under the middle of a strutted bridge. The long struts push against its two ends, so they hold each other up."],
+      ["bracedbridge", "cross", 13, "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings. You ride between the two frames."],
+      ["topbeam", "cross", 13, "Top beam", "The timber along the top of a braced bridge's frame."],
+      ["bottombeam", "cross", 13, "Bottom beam", "The timber along the foot of a braced bridge's frame, from wall to wall. The cross beams rest on it."],
+      ["crossbeam", "cross", 13, "Cross beam", "A timber across a braced bridge, from one frame to the other, under the track. The stringers lie on the cross beams."],
+      ["diagonal", "cross", 13, "Diagonal", "A slanting timber between two posts of a braced bridge's frame. The diagonals stop the frame folding flat."],
+      ["pier", "cross", 14, "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
+      ["roughpier", "cross", 14, "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
+      ["cutpier", "cross", 14, "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
     ];
     // up in December only, as in the game
-    if (noel) TERMS.push(["xmas", "body", 12, "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
+    if (noel) TERMS.push(["xmas", "body", 15, "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
     var byId = {}, buttons = {};
     TERMS.forEach(function (t) {
       byId[t[0]] = t;

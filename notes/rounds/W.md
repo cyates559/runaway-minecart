@@ -588,3 +588,31 @@ The user's question; the answer and the decision are in DECISIONS ("how track an
 `HollowParams::cave_flatness` (1 as built) squeezes the line a cave follows; `Hollows::cave_way(p)` gives the way a cave runs at a point.
 
 **What it means for the second look:** a link is not laid along a noise cave. It crosses caves (a window, a short bridge), runs inside chasms and caverns where there is height for its own fall (by hand, not measured: 130 m of track through a cavern 16 m tall at 7 degrees, about 800 m along the wall of a chasm 100 m deep), and through solid rock it is either a mined drift or, for some links, a **natural bore**: the link's own tunnel carved irregular and left untimbered, a cave made by the graph. How many links are natural, and how a natural bore differs from a drift in the rock, is asked in the second look and in W5 (the two looks).
+
+## W2, first look approved (user, 2026-12-20). Hand-off to `impl-w2-b`: tracks through the hollows
+
+The user approved the first look and said to spawn `impl-w2-b`. Read, in this file: "W2: the world on paper", "W2: the grill and the plan", then the four "W2, first look" sections (the first of them describes four separate kinds that are **gone**; the ribbon of the second page replaced them). In DECISIONS: the five entries of 2026-12-20 by impl-w2.
+
+**What you have** (Bevy-free, nothing in the game reads it):
+- `minecart_gen::hollows`: `Hollows::new(seed, HollowParams::some())`, `region(lo, hi)`, `Region::sd(p)` (metres, positive in rock; rough, not a true distance), `Region::at(p)` (cave, cavern, chasm, sited cavern, or rock), `Hollows::sites_in(lo, hi)` (the sited caverns, which the layout may aim at), `amount_at(p)` (how hollow the region is), `cave_way(p)`.
+- `examples/hollows.rs`: the page (`screenshots/w2/ribbon/index.html`, untracked), the reach count, the connectivity count (`joined`), the rock's cost, `--slopes`.
+- From W1: `supports`, `around`, `choose` (they read a `DensityField`, which knows nothing of `hollows` yet), `world.rs` (the jittered lattice: the pattern for junctions), `track/aim.rs` `approach` (a small exact solver), `examples/map.rs`.
+
+**Your job: W2's second look, on paper.** Grill first (`.claude/skills/grill/SKILL.md`); these are open and the user's:
+1. **Junctions and links**: how far apart, how many links down from each, how many lines in view (target zero to three, "not *that* busy"). Show it on maps before asking for numbers.
+2. **The spiral's limits** where it cuts into a cavern (OPEN_QUESTIONS, "Left open by W2's grill").
+3. **Bridge or trestle over a short hollow**: draw both rules on the same world and count (the user chose "decide from the maps").
+4. **Which links get a natural bore** and how often (DECISIONS, "how track and caves relate").
+Then build the junctions and the link solver and report the numbers of "W2: the world on paper": links that cannot be solved and why, speeds at merges, lines in view, track out of every support's reach, the cost of what is in view.
+
+**Decided, do not ask again:** the ribbon formula with sited big caverns; hollow by region round one dial at "some"; hollows connected; open sky dropped; ride down only; tracks cross noise caves, follow chasms and caverns, some links are caves; the reaches (16 m floor, 6.5 m wall, 36 m gap, 22 m pier spans).
+
+**Not done, yours or W3's:**
+- `hollows` is not joined to `density`: the supports and the chooser cannot see a hollow yet. The second look needs at least a field that answers rock or air from `hollows` plus a link's own carve.
+- Every size inside the formula and the sited caverns' shape are impl-w2's guesses, tuned on seed 1 alone; nothing varies with depth.
+- How long a track stays inside a chasm or a cavern is a hand calculation (130 m, 800 m), not measured.
+- **The skip of deep rock is not exact**: `Rock::classify` in the tool trusts the rough distance, and 1 or 2 chunks in 366 differ from sampling every point. It touches only the cost figures today; before the game uses hollows it needs a proven bound and a test of zero differences (W3).
+- A gap between two trestles (one hollow opening under another) needs a span carried by the trestle on each side; W1 built no such join.
+- The cost: everything within 210 m is 1.8 million triangles at "some" (budget 500,000), so only hollows near or joined to the track can be built; within 60 m it is 19,000 on average and 66,000 at the most. A surface chunk took 13 ms on average and 53 ms at the slowest with every core busy, unoptimised.
+
+**Gotchas:** the tool's inside views are sketches (no facets, no roughness); the user judged the hollows from the maps and from impl-w2's numbers ("I'll go more off your word"), so measure what you claim. The amount of air is low next to the first page (2.5 % at "some"); the dial can go up. Two panes may share this checkout (`linux-build`): commit by named paths. Python that edits notes reads and writes bytes.

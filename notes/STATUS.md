@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W1 is finished (user, 2026-12-20): every support stays, the reaches are set, the choice of a support is built. **W2, the world on paper**, is with `impl-w2` (Fable, Gaia, `X:\Games\minecart` on main): grilled (DECISIONS 2026-12-20); the first look, the hollows alone, is built and waits for the user (`notes/rounds/W.md`, "W2, first look"); tracks through them are the second look. Never `impl-t1` before W5 is approved.
+**Next step:** W2's first look is approved (user, 2026-12-20): the hollows are one ribbon formula from the seed and the place (`minecart_gen::hollows`), with sited big caverns. **W2's second look, tracks through the hollows**, is with `impl-w2-b` (Fable, Gaia, `X:\Games\minecart` on main): grill, then junctions, links and the numbers, headless (`notes/rounds/W.md`, "Hand-off to `impl-w2-b`"). Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -12,11 +12,6 @@
 | # | Agent | Job | State and where to read |
 |---|---|---|---|
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
-| 1 | `review-1` | Spec review pass 1 | Not clean: round breakdown added, two-wheeling and planner determinism fixed. DECISIONS |
-| 2 | `review-2` | Spec review pass 2 | Not clean: clearance exemptions, `v_lo`/`v_hi`, planning at segment entry. DECISIONS |
-| 3 | `review-3` | Spec review pass 3 | Not clean: sibling exemption, balance sign, dodge pose. DECISIONS |
-| 4 | `review-4` | Spec review pass 4 | Not clean: Trap tell from the frog, stall floor, runaway timer, f64. DECISIONS |
-| 5 | `review-5` | Spec review pass 5, then the user check-ins | Pass cap reached; ghost replay dropped, **rule zero** added, roll modes behind a toggle; spawned `impl-r1`. `notes/RETRO.md`, DECISIONS |
 | 6 | `impl-r1` | Round 1: workspace, along-track sim, greybox | Approved. `notes/rounds/R1.md` |
 | 7 | `impl-r2` | Round 2: roll body, roll modes, pad mapping | Approved 2026-12-11. `notes/rounds/R2.md`, `notes/TESTING.md` |
 | 8 | `impl-r3` | Round 3: the seeded planner, airtime | Approved 2026-12-11. `notes/rounds/R3.md` |
@@ -44,4 +39,5 @@
 | 30 | `env-retro-3` | Side pane (Fable; worktree `X:\Games\minecart-retro`, branch `retro-env-3`): the nine impl-r10-5 retro items | Done 2026-12-19, all nine on main. `notes/RETRO.md` "What changed (env-retro-3)" |
 | 31 | `linux-build` | Side pane (Opus, Gaia; worktree `X:\Games\minecart-linux`, branch `linux-build`): a Linux download for v0.5.0 | Published on v0.5.0 2026-12-19; the site button is `site-w1a`'s. PROCESS-release, DECISIONS 2026-12-19 "a Linux download" |
 | 32 | `impl-w1b-b` | Round W1b continued (Fable, Gaia, `X:\Games\minecart` on main): the feet fault, the reaches, the choice of a support | Done, W1 finished on the user's word 2026-12-20; handed off to `impl-w2`. `notes/rounds/W.md` "W1b continued" and "W1 is finished" |
-| 33 | `impl-w2` | Round W2 (Fable, Gaia, `X:\Games\minecart` on main): the world on paper | Grilled; first look on its second page (one ribbon formula for every hollow), waiting for the user. `notes/rounds/W.md` "W2, first look, second page" |
+| 33 | `impl-w2` | Round W2, first look (Fable, Gaia): the grill, the hollows alone | Approved 2026-12-20; handed off to `impl-w2-b`. `notes/rounds/W.md` "W2: the grill and the plan" to "Hand-off to `impl-w2-b`" |
+| 34 | `impl-w2-b` | Round W2, second look (Fable, Gaia, `X:\Games\minecart` on main): tracks through the hollows | Starting. `notes/rounds/W.md` "Hand-off to `impl-w2-b`" |

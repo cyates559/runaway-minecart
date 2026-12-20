@@ -196,60 +196,102 @@ cart) into W4. T1 and R11 onward wait behind W5 and are re-read when it is appro
 
 ## W1b: what is built so far (impl-w1b, 2026-12-19)
 
-Not approved; the user has not ridden it yet. The grill's answers are in DECISIONS ("the test
-yard, how it is reached and what it holds").
+Not approved. The user rode the first yard (eight stations, the game's trestle in every
+hollow): *"okay, no real notes what's next... new supports? there's basically only trestles
+here, but the concept is there"*. The supports below are built since and **not ridden yet**.
+The yard grill's answers are in DECISIONS ("the test yard, how it is reached and what it
+holds"); which supports exist and how each looks is site-w1a's grill (DECISIONS "the words of
+the world, and how each support looks", sketches `notes/rounds/w1a-sketches.html`).
 
-**The yard** (`minecart_gen::yard`): a fixed lap of 16 pieces, 1,157 m, falling 64 m a lap at
-3 degrees, repeating forever. Eight stations, a plain tunnel with a gentle S-bend between
-each: 1 gravel bed, 2 timber sets, 3 cribs on a grade, 4 trestle (a hall like the game's),
-then four made-up hollows with no support of their own yet (the game's trestle stands in
-them, however deep): 5 pit, 6 chasm, 7 wall beside, 8 high roof. `PlanParams::yard()` turns
-it on (`PlanParams.yard`, `SpaceParams.yard`, both off by default: no seed and no golden
-changes). The hollows are the layout's hall sections with fixed shapes, so the carve, the
-world halls and the dressing treat them as halls.
+**The yard** (`minecart_gen::yard`): a fixed lap of 46 pieces, 2,411 m, falling 130 m a lap at
+3 degrees, repeating forever; 18 stations with a plain tunnel and a gentle S-bend between each.
+`PlanParams::yard()` turns it on (`PlanParams.yard`, `SpaceParams.yard`, both off by default:
+no seed and no golden changes).
 
 **How to see it:**
-- Pictures and numbers, no window: `cargo run --release -p minecart_gen --example map -- --yard --out screenshots/w1b`
-  (`--no-views` skips the 3D views, which take about a minute each). `yard_cuts.png` is every
-  station cut along and across the rails with the query's rays; `yard_<n>_ride.png` and
-  `yard_<n>_inside.png` are the rock with the rails. `screenshots/` is not tracked.
 - In the game: the Start Menu shortcut "Runaway Minecart (yard)", or `.\scripts\play.ps1 --yard`.
   The window title says "test yard", the simple HUD names the station, and there is no
   runaway cart there (the brake may stop the cart; F5 orbits the camera).
+- Pictures and numbers, no window: `cargo run --release -p minecart_gen --example map -- --yard --out screenshots/w1b`.
+  `yard_cuts.png`: every station cut along and across the rails, the query's rays and the
+  support's timbers as lines. `yard_<nn>_<name>.png`: one 3D view of each station with a
+  hollow, the support painted in (about a minute and a half each; `--no-views` skips them).
+  `--station N` draws one station alone, its cut closer and larger (`yard_cut_<nn>.png`).
+  `screenshots/` is not tracked.
 
 **The what-is-around query** (`minecart_gen::around`): at a point of the rails, the distance
 to the floor, the roof, the wall on each side at 0.5 m over the rails and again 2.5 m under
-them, by rays through the density field; `None` past the reach asked for. `along` gives it
-per metre of a track.
+them, by rays through the density field; `None` past the reach asked for.
 
-**Measured** (the map tool's run of 2026-12-19, seed 1, one thread):
+**The supports** (`minecart_gen::supports`, Bevy-free): a `Run` of track is held by one `Kind`
+in frames 4 m apart at most, like the trestle's bents (`Run::frame`: what stands at one;
+`Run::bay`: what reaches to the next; the stringers and the lamps on the cap ends are the
+game's, as over a hall). Every member finds its own rock by a ray (`Rock::hit`) and is sunk
+until the rock as meshed holds it. The beams are the game's stock: the bent and the stringers
+moved to `minecart_gen::timber` unchanged, the game draws the list with its hewn-timber mesh
+and palette (`timber::draw_beams`), the map tool paints the same list. Where the floor is
+close under both posts (a hall's ends) the game's own bent stands. The test
+`every_support_stands_on_its_station` builds each on its station from the rock alone: every
+member found rock, every foot is in rock, nothing passes through the cart's space.
 
-| # | Station | Made (half width, depth, height, metres) | Query: floor, left, right, roof | Triangles | Slowest chunk, ms |
-|---|---|---|---|---|---|
-| 1 | gravel bed | tunnel | 0.3, 3.6, 2.9, 3.7 | 26,404 | 17 |
-| 2 | timber sets | tunnel, carved wider | 0.8, 3.5, 3.7, 4.0 | 28,668 | 18 |
-| 3 | cribs on a grade | tunnel, 10 degrees | 0.7, 3.0, 3.5, 4.1 | 19,858 | 16 |
-| 4 | trestle | 14, 10, 12 | 11.0, 13.3, 13.3, 12.2 | 94,160 | 41 |
-| 5 | pit | 12, 22, 10 | 22.3, 11.2, 11.4, 9.7 | 97,586 | 51 |
-| 6 | chasm | 4.5, 36, 25 | 36.5, 3.6, 5.3, 24.3 | 90,826 | 62 |
-| 7 | wall beside | 11, 30, 12, the wall 4 m to the left | 30.7, 4.6, 18.9, 8.5 | 114,248 | 52 |
-| 8 | high roof | 11, 30, 6 | 31.0, 9.2, 10.2, 6.6 | 101,660 | 55 |
+The rock the yard needed that the layout's halls cannot make (`yard::Work`): a **ledge** is
+the plain bedded tunnel with pills beside it that open a drop from the shelf's edge outward
+(and, for an open ledge, one more that takes the tunnel's roof away); a **crossing** is a
+piece of its own whose hall opens at once, the rock put back fore and aft as plugs with rough
+faces, so its walls stand where the piece starts and ends; a **shelf** and a **column** are
+plugs under the track (`density::Plug` gained `round` and `rough`).
+
+**Measured** (the map tool's run of 2026-12-19, seed 1, one thread; "reach" columns are what
+the station has, the pane's placeholders, not decisions):
+
+| # | Station | Sketch | What holds it | Query: floor, left, right, roof (m) | Triangles | Slowest chunk, ms |
+|---|---|---|---|---|---|---|
+| 1 | gravel bed | | the game's | 0.3, 3.6, 2.9, 3.7 | 26,444 | 19 |
+| 2 | timber sets | | the game's | 0.8, 3.2, 3.3, 4.0 | 28,624 | 20 |
+| 3 | cribs on a grade | | the game's | 0.7, 3.5, 3.0, 4.1 | 20,026 | 17 |
+| 4 | trestle | | the game's bent, one storey however tall | 10.5, 12.5, 13.4, 10.3 | 78,922 | 46 |
+| 5 | tiered trestle | 2A | plumb posts, a girt and an X brace every 3.2 m | 13.4, 10.1, 10.1, 9.0 | 60,908 | 66 |
+| 6 | spreading trestle | 2C | legs leaning out 0.2 m a metre, girts and X braces | 26.4, 12.2, 13.8, 10.4 | 82,818 | 48 |
+| 7 | ledge, bare shelf | 1A | gravel; the edge 3.4 m from the centre line | 0.4, 3.0, 19.6, 13.2 | 112,562 | 84 |
+| 8 | ledge with a kerb | 1B | gravel, a kerb timber and stakes; the edge 1.9 m out | 1.0, 3.5, 18.4, 13.4 | 109,942 | 49 |
+| 9 | ledge under the rock, posts | 1D | gravel, a kerb, a post every 4 m up to the rock; the edge 2.1 m out | 0.7, 3.1, 17.9, 4.1 | 101,944 | 63 |
+| 10 | half shelf | 1C | rock under the inner rail, arm and strut under the outer | 0.3, 3.8, 16.4, 6.9 | 67,692 | 50 |
+| 11 | wall brackets | guide | arm from a socket, strut 50 degrees under the level; the wall 3.2 m away | 18.3, 3.1, 17.2, 6.5 | 63,226 | 49 |
+| 12 | timber shelf | 1E | the bracket with a plank deck, no railing | 18.6, 3.2, 16.2, 7.8 | 70,428 | 67 |
+| 13 | corner shelf | 1F | arm, long strut 36 degrees off plumb from the wall below into the roof, short brace | 18.2, 4.1, 10.5, 5.8 | 54,806 | 48 |
+| 14 | beam bridge | 3C | two long beams under the stringers; 7 m across | 24.4, 13.3, 12.5, 13.2 | 53,398 | 36 |
+| 15 | strutted bridge | 3A | struts from sockets in both walls, a straining beam; 16 m | 24.8, 11.6, 11.8, 13.6 | 63,172 | 65 |
+| 16 | framed bridge | 3B | braced frames 1.9 m either side, 2.7 m over the rails; 28 m | 24.7, 13.3, 12.6, 14.5 | 86,852 | 59 |
+| 17 | rock pier, rough | 4A | a round column, cribs on top, struts from the walls; 30 m, two spans | 1.1, 11.5, 11.9, 11.7 | 87,392 | 57 |
+| 18 | rock pier, squared | 4B | a squared column, a cap, struts fanning from it; 30 m | 0.6, 11.2, 12.2, 12.2 | 92,602 | 76 |
+
+From the supports' test: the cart's space is clear by 0.10 m at the least (the caps under the
+ties; the deck's planks 0.04 m) on every station; the longest single timbers are the
+spreading trestle's legs (27.7 m) and the corner shelf's strut (18.5 m). The corner shelf's
+strut crosses the rail plane 1.8 m out from the centre line (the sketch has it nearer; the
+cart's space is 1.1 m), so the arm is longer than drawn (OPEN_QUESTIONS).
 
 Against the game's budget (`TerrainBudget`: 50 ms a chunk on a background task, 500,000
-triangles alive): the ride holds at most 446,852 triangles (at 620 m); the four made-up
-hollows have chunks of 51 to 62 ms, the game's own kind of hall 41 ms. The first sizes (chasm
-45 m deep, wall and roof hollows 14 m half width and 40 m deep, stations 15 m closer) held
-589,956 triangles, over the budget, so they were made smaller. The planner's speed model
-predicts 10.4 to 15.2 m/s without the brake. Frame times are not measured: no window was
-opened while the user was at the machine.
+triangles alive): the ride holds at most 403,190 triangles (at 720 m); eight stations have a
+chunk over 50 ms (the worst 84 ms, the bare ledge), the game's own kind of hall 46 ms. The
+planner's speed model predicts 10.4 to 15.3 m/s without the brake. **Frame times and the
+timber's triangle count in the game are not measured**: no window was opened while the user
+was at the machine.
 
-**The pane's own choices, to be changed on the user's word:** every size above; the rolling
-start at 8 m/s with no opening drop; seed 1 for the yard's rock unless `--seed` is given; no
-runaway cart on the yard.
+**Not built:** the helix core (kept by the user, already in the guide; it needs a helix piece
+in an open shaft, which the yard cannot carve yet) and the choice of a version from the query
+alone (each station is told its support; `wall_side`, `ground` and `kerb_point` are the
+pieces of that choice that exist).
 
-**Next:** the new supports as Bevy-free beams chosen from the query, each with its headless
-test and its station, once `site-w1a`'s answers (which supports, how each looks) are in
-DECISIONS; then the reaches, each offered number built and measured first.
+**The pane's own choices, to be changed on the user's word:** every size above and in
+`supports.rs`; the rolling start at 8 m/s with no opening drop; seed 1 for the yard's rock
+unless `--seed` is given; no runaway cart on the yard; one of each version, in the order of
+the sketches; how the bridge's parts join (one beam or strut under each rail, as the guide
+draws it).
+
+**Next:** the user rides the yard; then the reaches (how tall before a trestle is tiered, then
+spreading; how wide each bridge; how far a bracket stands off), each offered number built and
+measured first; the helix core; the choice from the query.
 
 ## W1a: as built (site-w1a, 2026-12-19)
 

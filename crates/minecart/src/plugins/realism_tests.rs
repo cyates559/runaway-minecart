@@ -524,7 +524,10 @@ fn yard_stations_carry_the_timber_the_game_has() {
                 assert!(bed_factor(seg, mid, &opens, joints).is_none());
                 assert!(!crib_too_tall(&|x| w.ground(&opens, seg, mid, x)));
             }
-            Hold::Trestle | Hold::Open => {
+            // The catalogue's supports are tested where they are built
+            // (`minecart_gen::supports`).
+            Hold::New(_) => {}
+            Hold::Trestle => {
                 assert_eq!(spans.len(), 1, "{}: one hall", st.name);
                 let sp = spans[0];
                 assert!((sp.s0 - a).abs() < 1e-6 && (sp.s1 - b).abs() < 1e-6);

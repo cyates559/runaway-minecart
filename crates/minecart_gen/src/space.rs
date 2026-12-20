@@ -386,7 +386,13 @@ impl SpaceLayout {
         let Some(span) = self.open_at(s) else {
             return Section::TUNNEL;
         };
-        let mouth = self.params.mouth.max(1e-3);
+        // A crossing of the test yard opens at once: its walls are rock put back fore and aft.
+        let mouth = if self.params.yard {
+            crate::yard::mouth_of(span.index).unwrap_or(self.params.mouth)
+        } else {
+            self.params.mouth
+        }
+        .max(1e-3);
         let t = smoothstep(((s - span.s0) / mouth).min((span.s1 - s) / mouth));
         let (half_width, depth, height, x_off) = self.shape(&span, s);
         Section {

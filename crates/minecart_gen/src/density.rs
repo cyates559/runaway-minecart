@@ -574,6 +574,69 @@ struct SegPills {
     s_end: f64,
 }
 
+/// The pills beside the tunnel's own at a ledge of the test yard (`crate::yard::Ledge`, W1b),
+/// every 2 m: the hollow beside the shelf, a dome's width across from the shelf's edge down to
+/// its floor, and over an open ledge a second pill that takes the tunnel's roof away down to
+/// the tunnel's floor and no lower.
+fn yard_side_pills(base: &CarveSample, params: &DensityParams) -> [Option<CarveSample>; 2] {
+    let every = 2.0;
+    let step = CARVE_STEP as f64 * crate::SAMPLE_SPACING;
+    if (base.s / every).floor() == ((base.s - step) / every).floor() {
+        return [None, None];
+    }
+    let Some((ledge, t)) = crate::yard::ledge_at(base.s).filter(|(_, t)| *t > 0.05) else {
+        return [None, None];
+    };
+    let common = CarveSample {
+        half_len: every * 0.5 + step,
+        lift: 0.0,
+        open_top: false,
+        flare: 0.0,
+        big: 0.0,
+        top: f64::INFINITY,
+        lid_hw: 0.0,
+        lid_hl: 0.0,
+        lid_h: 0.0,
+        bed: false,
+        near: false,
+        ..*base
+    };
+    let hw = t * ledge.half_width;
+    let mut beside = CarveSample {
+        radius: hw,
+        slot_hw: hw,
+        x_off: ledge.edge + hw,
+        axis: params.axis_height + t * (ledge.height - ledge.half_width - params.axis_height),
+        floor: params.floor - t * ledge.depth,
+        ext: DVec3::new(
+            ledge.edge + 2.0 * hw + 1.0,
+            t * ledge.height + 1.0,
+            t * ledge.depth + 1.0,
+        ),
+        ..common
+    };
+    beside.ext_r = beside.ext.length();
+    let over = ledge.open_above.then(|| {
+        let r = t * ledge.over_radius;
+        let mut over = CarveSample {
+            radius: r,
+            slot_hw: 0.0,
+            x_off: ledge.over_x,
+            axis: params.axis_height + t * (ledge.over_axis - params.axis_height),
+            floor: params.floor,
+            ext: DVec3::new(
+                ledge.over_x.abs() + r + 1.0,
+                t * ledge.over_axis + r + 1.0,
+                0.0,
+            ),
+            ..common
+        };
+        over.ext_r = over.ext.length();
+        over
+    });
+    [Some(beside), over]
+}
+
 /// The rock plug that closes a cut stub (SPEC §6.1: "discarding never un-carves; the stub's
 /// closing wall is an added rock plug at the stub end"): a box across the tunnel in the stub's
 /// end frame, solid whatever the carve says, placed [`PLUG_GAP`] past the last rail.
@@ -594,6 +657,11 @@ pub struct Plug {
     /// metre along the tangent.
     pub scree: Option<f64>,
     pub seg: SegmentId,
+    /// A round column of radius `half_width` about the centre's plumb line in place of the
+    /// box (the test yard's rock pier, W1b).
+    pub round: bool,
+    /// Slow roughness added to the plug's faces, metres (0: flat faces, as a stub's plug).
+    pub rough: f64,
 }
 
 /// The plug starts this far past the stub's last rail and is this thick, metres.
@@ -607,10 +675,12 @@ impl Plug {
         let z = rel.dot(self.tangent);
         let x = rel.dot(self.right);
         let y = rel.dot(self.up);
-        let sd = (self.half_len - z.abs())
-            .min(self.half_width - x.abs())
-            .min(y - self.y_lo)
-            .min(self.y_hi - y);
+        let side = if self.round {
+            self.half_width - (x * x + z * z).sqrt()
+        } else {
+            (self.half_len - z.abs()).min(self.half_width - x.abs())
+        };
+        let sd = side.min(y - self.y_lo).min(self.y_hi - y);
         match self.scree {
             Some(floor) => sd.min(floor + SCREE_STEP + SCREE_RISE * (z + self.half_len) - y),
             None => sd,
@@ -618,7 +688,11 @@ impl Plug {
     }
 
     pub fn bound_radius(&self) -> f64 {
-        (self.half_len.powi(2) + self.half_width.powi(2) + self.y_lo.max(self.y_hi).powi(2)).sqrt()
+        (self.half_len.powi(2)
+            + self.half_width.powi(2)
+            + self.y_lo.abs().max(self.y_hi.abs()).powi(2))
+        .sqrt()
+            + self.rough
     }
 
     /// The box's eight corners.
@@ -883,7 +957,15 @@ impl TrackCarve {
                 let lid = DVec3::new(pill.lid_hw, pill.top + pill.lid_h, pill.lid_hl);
                 pill.ext_r = pill.ext_r.max(lid.length());
             }
+            // The test yard's ledges (W1b): the tunnel's pill stays as it is, on its bed, and
+            // pills beside it open the hollow the shelf looks out on.
+            let side = if space.params.yard {
+                yard_side_pills(&pill, params)
+            } else {
+                [None, None]
+            };
             self.samples.push(pill);
+            self.samples.extend(side.into_iter().flatten());
         };
         // Behind the first sample of the run: a short tunnel that then closes.
         if seg.parent.is_none() {
@@ -949,6 +1031,9 @@ impl TrackCarve {
             self.asks.insert(seg.id, asks);
         }
         self.add_scree(seg);
+        if space.params.yard {
+            self.plugs.extend(crate::yard::plugs(seg));
+        }
         let end = self.samples.len() as u32;
         let reach = self.reach;
         for i in first..end {
@@ -1099,6 +1184,8 @@ impl TrackCarve {
             y_hi: pr.axis_height + section + 0.2,
             scree: None,
             seg: seg.id,
+            round: false,
+            rough: 0.0,
         };
         self.plugs.push(plug);
         Some(plug)
@@ -1136,6 +1223,8 @@ impl TrackCarve {
             y_hi: pr.axis_height + section + 0.2,
             scree: Some(pr.floor),
             seg: seg.id,
+            round: false,
+            rough: 0.0,
         });
     }
 
@@ -1558,7 +1647,10 @@ impl DensityField {
     /// 56 m over the rails and left its plug hanging there, a box of 165 m3).
     fn plugged(&self, idx: &[u32], p: DVec3, mut out: f64) -> f64 {
         for plug in &self.carve.plugs {
-            let ps = plug.sd(p);
+            let mut ps = plug.sd(p);
+            if plug.rough > 0.0 && ps > out - plug.rough {
+                ps += plug.rough * fbm(self.seed ^ 0x9106, p, 4.0, 2, 0.5);
+            }
             if ps <= out {
                 continue;
             }
@@ -1631,7 +1723,7 @@ impl DensityField {
                 && y < above + h;
         }
         for plug in &self.carve.plugs {
-            if centre.distance(plug.pos) < plug.bound_radius() + half_diag {
+            if centre.distance(plug.pos) < plug.bound_radius() + half_diag + self.surface_slack() {
                 return BlockClass::Mixed;
             }
         }
@@ -1714,6 +1806,17 @@ impl DensityField {
     pub fn local_at(&self, p: DVec3) -> Option<Local> {
         let idx = self.carve.candidates(p, p);
         self.carve_sd(&idx, p).1
+    }
+
+    /// Whether `p` is rock as the mesh shows it: in the lattice style the nearest grid vertex
+    /// decides (as in [`Self::wall_hit`]), else the density at the point.
+    pub fn solid_at(&self, p: DVec3) -> bool {
+        if self.params.mesh_style != MeshStyle::Lattice {
+            return self.density(p) > 0.0;
+        }
+        let cell = self.params.cell_size;
+        let v = (self.to_grid(p) / cell).round();
+        self.density(self.to_world(v * cell)) > 0.0
     }
 
     /// March a ray from `from` along `dir` until it enters rock, up to `max_dist`; the surface

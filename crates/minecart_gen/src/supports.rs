@@ -1,0 +1,991 @@
+//! The support catalogue (round W1b): what holds the track where the gravel bed, the set, the
+//! crib and the one-storey trestle cannot. Each support is built from the game's own timber
+//! (`crate::timber`: the same stock, caps, posts and braces) and placed from what is around
+//! the track: rays through the rock find the wall, the floor and the roof it stands on.
+//!
+//! Which supports exist and how each looks is the user's (DECISIONS 2026-12-19, grilled by
+//! site-w1a; the sketches are `notes/rounds/w1a-sketches.html`, whose letters the kinds name).
+//! **Every size in this file is the pane's placeholder** until the user has decided it on the
+//! test yard (`crate::yard`).
+//!
+//! A support is built along a [`Run`] of track in frames a few metres apart, like the trestle's
+//! bents: [`Run::frame`] is what stands at one of them, [`Run::bay`] what reaches from one to
+//! the next (the track's stringers are the drawer's, as over a hall).
+//!
+//! Bevy-free (SPEC §14).
+
+use glam::DVec3;
+
+use crate::density::{level_basis, DensityField};
+use crate::timber::{
+    bent_feet, Beam, BRACE_H, BRACE_W, CAP_HALF, CRIB_TIMBER, FOOT_SINK, GAUGE_HALF, POST_X,
+    TIE_UNDERSIDE, TIMBER,
+};
+use crate::track::Frame;
+
+/// The supports of the catalogue, by the sketches' letters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// 1A: a ledge, gravel on the bare shelf.
+    LedgeBare,
+    /// 1B: a ledge, gravel held by a timber kerb.
+    LedgeKerb,
+    /// 1C: half shelf, the inner side on rock, the outer on an arm and a strut.
+    HalfShelf,
+    /// 1D: a ledge cut deep under the rock, posts on the open edge up to the rock.
+    LedgePosts,
+    /// 1E: a plank deck on arms and struts.
+    TimberShelf,
+    /// 1F: an arm out of the wall, a long strut from the wall below past its end into the
+    /// roof, a short brace between them.
+    CornerShelf,
+    /// The wall bracket of the Field Guide: an arm and a strut.
+    Bracket,
+    /// 2A: a trestle in storeys, straight up.
+    Tiered,
+    /// 2C: a trestle in storeys, the legs spreading toward the floor.
+    Spread,
+    /// 3C: a bridge of plain long beams.
+    Beams,
+    /// 3A: a bridge on struts from sockets in both walls.
+    Strutted,
+    /// 3B: a bridge of braced frames up both sides of the track.
+    Framed,
+    /// 4A: a natural column of rock, timber blocking on top.
+    PierRough,
+    /// 4B: a squared column with a timber cap.
+    PierSquared,
+}
+
+/// The rock, as the supports ask about it.
+pub trait Rock {
+    /// Where a ray from `from` (in the air) along `dir` enters rock within `max` metres.
+    fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3>;
+    /// Whether the point is rock.
+    fn solid(&self, p: DVec3) -> bool;
+}
+
+/// A member's end in the rock: from where its line met the surface at `hit`, on along `dir`
+/// until the rock holds it, [`FOOT_SINK`] deep at least (a surface met at a slant, or a step
+/// of the rock's lattice, can leave the first half metre in the air).
+fn sink(rock: &dyn Rock, hit: DVec3, dir: DVec3) -> DVec3 {
+    let mut d = FOOT_SINK;
+    while d < FOOT_SINK + 2.0 && !rock.solid(hit + dir * d) {
+        d += 0.2;
+    }
+    hit + dir * d
+}
+
+impl Rock for DensityField {
+    fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+        self.wall_hit(from, dir, max)
+    }
+
+    fn solid(&self, p: DVec3) -> bool {
+        self.solid_at(p)
+    }
+}
+
+/// Frames stand this far apart at most, metres (the trestle's bent spacing).
+pub const FRAME_SPACING: f64 = 4.0;
+/// A storey of a tall trestle, metres, and the least a bottom storey may be before it joins
+/// the one above.
+pub const STOREY: f64 = 3.2;
+pub const STOREY_MIN: f64 = 1.5;
+/// How far a spreading trestle's leg leans out per metre of height.
+pub const BATTER: f64 = 0.2;
+/// How far the supports look for rock: under a trestle, beside a bracket, along a strut.
+pub const FLOOR_REACH: f64 = 80.0;
+/// A floor nearer than this under both posts is the game's one-storey bent's.
+pub const LOW_FLOOR: f64 = 2.2;
+pub const WALL_REACH: f64 = 6.0;
+pub const STRUT_REACH: f64 = 14.0;
+/// A bracket's strut, degrees under the level; a corner shelf's long strut, degrees off plumb.
+pub const BRACKET_STRUT_DEG: f64 = 50.0;
+pub const CORNER_STRUT_DEG: f64 = 36.0;
+/// Where the corner shelf's long strut crosses the arm, metres out from the centre line on the
+/// open side (the cart's clearance is 1.1 m), and how far past it the arm ends.
+pub const CORNER_STRUT_X: f64 = 1.8;
+pub const CORNER_ARM_PAST: f64 = 0.4;
+/// Lighter stock for struts and braces.
+pub const STRUT: f64 = 0.24;
+/// A ledge's kerb and posts stand this far inside the shelf's edge.
+pub const KERB_IN: f64 = 0.3;
+/// A bridge's long beams (3C) and a framed bridge's chords: width, height.
+pub const LONG_BEAM: (f64, f64) = (0.34, 0.46);
+pub const CHORD: f64 = 0.3;
+/// A framed bridge's frames stand this far from the centre line (as a set's posts, and as the
+/// Field Guide draws them), and its top chord this high
+/// over the rail plane.
+pub const TRUSS_X: f64 = 1.9;
+pub const TRUSS_TOP: f64 = 2.7;
+/// A bridge's beams bear this far onto the rock at each end.
+pub const BEARING: f64 = 1.2;
+
+/// What was built: the beams, the points that must lie in rock (every foot and socket), and
+/// whether every member found the rock it needs.
+#[derive(Clone, Debug, Default)]
+pub struct Built {
+    pub beams: Vec<Beam>,
+    pub feet: Vec<DVec3>,
+    pub sound: bool,
+}
+
+impl Built {
+    fn new() -> Self {
+        Self {
+            beams: Vec::new(),
+            feet: Vec::new(),
+            sound: true,
+        }
+    }
+
+    fn add(&mut self, other: Built) {
+        self.beams.extend(other.beams);
+        self.feet.extend(other.feet);
+        self.sound &= other.sound;
+    }
+}
+
+/// A stretch of track one support holds, from `s0` to `s1`.
+pub struct Run<'a> {
+    pub kind: Kind,
+    pub s0: f64,
+    pub s1: f64,
+    pub eval: &'a dyn Fn(f64) -> Frame,
+    pub rock: &'a dyn Rock,
+    /// The colour key's first part (the drawer's segment id).
+    pub key: u64,
+}
+
+fn beam(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64, key: (u64, u64, u64)) -> Beam {
+    Beam {
+        a,
+        b,
+        up,
+        w,
+        h,
+        key,
+    }
+}
+
+/// The cap across under the ties at `f`, `half` long each way (as the trestle bent's).
+fn cap(f: &Frame, half: f64, key: (u64, u64, u64)) -> Beam {
+    let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    beam(
+        c - f.right * half,
+        c + f.right * half,
+        f.up,
+        TIMBER,
+        TIMBER,
+        key,
+    )
+}
+
+/// The ground under the lateral offset `x` at `f`: its height along the level up from the rail
+/// plane (negative: below). The ray starts half a metre over the rail plane.
+pub fn ground(rock: &dyn Rock, f: &Frame, x: f64) -> Option<f64> {
+    let (right, up) = level_basis(f.tangent);
+    let base = f.pos + right * x;
+    rock.hit(base + up * 0.5, -up, FLOOR_REACH)
+        .map(|hit| (hit - base).dot(up))
+}
+
+impl Run<'_> {
+    /// The spacing of the frames and how many bays there are (frames `0..=n`).
+    pub fn pitch(&self) -> (f64, u64) {
+        let n = ((self.s1 - self.s0) / FRAME_SPACING).ceil().max(1.0);
+        ((self.s1 - self.s0) / n, n as u64)
+    }
+
+    fn at(&self, k: u64) -> Frame {
+        (self.eval)(self.s0 + k as f64 * self.pitch().0)
+    }
+
+    /// The frame at a fraction of the run.
+    fn frac(&self, t: f64) -> Frame {
+        (self.eval)(self.s0 + t * (self.s1 - self.s0))
+    }
+
+    /// Everything, frame by frame and bay by bay.
+    pub fn all(&self) -> Built {
+        let mut out = Built::new();
+        let n = self.pitch().1;
+        for k in 0..=n {
+            out.add(self.frame(k));
+            if k < n {
+                out.add(self.bay(k));
+            }
+        }
+        out
+    }
+
+    /// What stands at frame `k`.
+    pub fn frame(&self, k: u64) -> Built {
+        let f = self.at(k);
+        let n = self.pitch().1;
+        let key = (self.key, k);
+        // Where the floor is close under the track (the ends of a hall), the game's own bent
+        // stands, as it does at a hall's mouth.
+        let tall = matches!(
+            self.kind,
+            Kind::Bracket | Kind::TimberShelf | Kind::CornerShelf | Kind::Tiered | Kind::Spread
+        );
+        if tall {
+            let close = |x: f64| ground(self.rock, &f, x).is_some_and(|g| g > -LOW_FLOOR);
+            if close(-POST_X) && close(POST_X) {
+                let g = |x: f64| ground(self.rock, &f, x).unwrap_or(-LOW_FLOOR);
+                let mut out = Built::new();
+                let (beams, _) = crate::timber::bent(&f, &g, key);
+                if beams.is_empty() {
+                    out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
+                } else {
+                    out.feet.extend(bent_feet(&f, &g).into_iter().flatten());
+                    out.beams = beams;
+                }
+                return out;
+            }
+        }
+        match self.kind {
+            Kind::LedgeBare => Built::new(),
+            Kind::LedgeKerb => ledge_post(&f, self.rock, key, false),
+            Kind::LedgePosts => ledge_post(&f, self.rock, key, true),
+            Kind::HalfShelf | Kind::Bracket | Kind::TimberShelf => bracket(&f, self.rock, key),
+            Kind::CornerShelf => corner(&f, self.rock, key),
+            Kind::Tiered => tiered(&f, self.rock, key),
+            Kind::Spread => spread(&f, self.rock, key),
+            Kind::Beams => {
+                // Bearing caps on the rock at both ends, nothing between.
+                let mut out = Built::new();
+                if k == 0 || k == n {
+                    out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
+                }
+                out
+            }
+            Kind::Strutted | Kind::PierRough | Kind::PierSquared => {
+                let mut out = Built::new();
+                out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
+                out
+            }
+            Kind::Framed => {
+                let mut out = Built::new();
+                // A floor beam out to the frames; between the ends a post up each side.
+                out.beams
+                    .push(cap(&f, TRUSS_X + CHORD * 0.5 + 0.1, (self.key, k, 1)));
+                if k > 0 && k < n {
+                    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                        let base = f.pos + f.right * (side * TRUSS_X);
+                        out.beams.push(beam(
+                            base + f.up * (TIE_UNDERSIDE - TIMBER),
+                            base + f.up * TRUSS_TOP,
+                            f.right,
+                            STRUT,
+                            STRUT,
+                            (self.key, k, 30 + i as u64),
+                        ));
+                    }
+                }
+                out
+            }
+        }
+    }
+
+    /// What reaches from frame `k` to frame `k + 1`.
+    pub fn bay(&self, k: u64) -> Built {
+        let n = self.pitch().1;
+        let (f0, f1) = (self.at(k), self.at(k + 1));
+        let mut out = Built::new();
+        match self.kind {
+            Kind::LedgeKerb | Kind::LedgePosts => {
+                // The kerb: one timber along the shelf's edge, lying on the ground.
+                if let (Some(a), Some(b)) = (kerb_point(&f0, self.rock), kerb_point(&f1, self.rock))
+                {
+                    let up = level_basis(f0.tangent).1;
+                    out.beams.push(beam(
+                        a + up * 0.12,
+                        b + up * 0.12,
+                        up,
+                        0.26,
+                        TIMBER,
+                        (self.key, k, 40),
+                    ));
+                }
+            }
+            Kind::TimberShelf => out.add(deck(&f0, &f1, self.rock, (self.key, k))),
+            Kind::Beams if k == 0 => {
+                out.add(self.long_beams(0.0, 1.0, GAUGE_HALF, LONG_BEAM, 0.0, 50));
+            }
+            Kind::Strutted if k == 0 => {
+                // The straining beam under the middle of each stringer, between the heads
+                // of the long struts.
+                out.add(self.long_beams(0.28, 0.72, GAUGE_HALF, (0.26, TIMBER), 0.0, 50));
+                out.add(self.wall_struts(0.28, 55));
+                out.add(self.wall_struts(0.1, 60));
+            }
+            Kind::Framed => out.add(self.truss_bay(k, n)),
+            Kind::PierRough | Kind::PierSquared if k == 0 => {
+                out.add(self.wall_struts(0.12, 55));
+                out.add(self.pier(self.kind == Kind::PierSquared));
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// Beams along the track under each rail from the fraction `t0` to `t1` of the run, their
+    /// tops under the stringers; at the run's ends they bear on the rock.
+    fn long_beams(
+        &self,
+        t0: f64,
+        t1: f64,
+        x: f64,
+        (w, h): (f64, f64),
+        drop: f64,
+        part: u64,
+    ) -> Built {
+        let mut out = Built::new();
+        let (fa, fb) = (self.frac(t0), self.frac(t1));
+        let y = TIE_UNDERSIDE - TIMBER - h * 0.5 - drop;
+        for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let mut a = fa.pos + fa.right * (side * x) + fa.up * y;
+            let mut b = fb.pos + fb.right * (side * x) + fb.up * y;
+            if t0 <= 0.0 {
+                a -= fa.tangent * BEARING;
+                out.feet
+                    .push(a + fa.tangent * 0.2 - fa.up * (h * 0.5 + 0.9));
+            }
+            if t1 >= 1.0 {
+                b += fb.tangent * BEARING;
+                out.feet
+                    .push(b - fb.tangent * 0.2 - fb.up * (h * 0.5 + 0.9));
+            }
+            out.beams
+                .push(beam(a, b, fa.up, w, h, (self.key, 0, part + i as u64)));
+        }
+        out
+    }
+
+    /// Struts from sockets in both walls up to the stringers, their heads at the fraction `t`
+    /// of the run from each end, 45 degrees under the level.
+    fn wall_struts(&self, t: f64, part: u64) -> Built {
+        let mut out = Built::new();
+        let mut i = 0;
+        for (t, toward) in [(t, -1.0f64), (1.0 - t, 1.0)] {
+            let f = self.frac(t);
+            let (_, up) = level_basis(f.tangent);
+            let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
+            let dir = (along * toward - up).normalize();
+            for side in [-1.0f64, 1.0] {
+                let head =
+                    f.pos + f.right * (side * GAUGE_HALF) + f.up * (TIE_UNDERSIDE - TIMBER - 0.05);
+                i += 1;
+                match self.rock.hit(head + dir * 0.4, dir, STRUT_REACH) {
+                    Some(hit) => {
+                        let foot = sink(self.rock, hit, dir);
+                        out.beams.push(beam(
+                            head,
+                            foot,
+                            f.right,
+                            STRUT,
+                            STRUT,
+                            (self.key, 0, part + i),
+                        ));
+                        out.feet.push(foot);
+                    }
+                    None => out.sound = false,
+                }
+            }
+        }
+        out
+    }
+
+    /// One bay of the braced frames (3B) on both sides: the bottom chord, the top chord over
+    /// the inner bays, the leaning end post in the first and last bay, a diagonal rising
+    /// toward the middle in the others.
+    fn truss_bay(&self, k: u64, n: u64) -> Built {
+        let mut out = Built::new();
+        let (f0, f1) = (self.at(k), self.at(k + 1));
+        let lo = TIE_UNDERSIDE - TIMBER - CHORD * 0.5;
+        for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let i = i as u64 * 10;
+            let at = |f: &Frame, y: f64| f.pos + f.right * (side * TRUSS_X) + f.up * y;
+            let (mut a, mut b) = (at(&f0, lo), at(&f1, lo));
+            if k == 0 {
+                a -= f0.tangent * BEARING;
+                out.feet
+                    .push(a + f0.tangent * 0.2 - f0.up * (CHORD * 0.5 + 0.9));
+            }
+            if k + 1 == n {
+                b += f1.tangent * BEARING;
+                out.feet
+                    .push(b - f1.tangent * 0.2 - f1.up * (CHORD * 0.5 + 0.9));
+            }
+            out.beams
+                .push(beam(a, b, f0.up, CHORD, CHORD, (self.key, k, 50 + i)));
+            let (a_lo, b_lo) = (at(&f0, lo + CHORD * 0.5), at(&f1, lo + CHORD * 0.5));
+            let (a_hi, b_hi) = (at(&f0, TRUSS_TOP), at(&f1, TRUSS_TOP));
+            if n < 3 {
+                continue;
+            }
+            let diagonal = if k == 0 {
+                Some((a_lo, b_hi, TIMBER))
+            } else if k + 1 == n {
+                Some((a_hi, b_lo, TIMBER))
+            } else {
+                out.beams
+                    .push(beam(a_hi, b_hi, f0.up, CHORD, CHORD, (self.key, k, 51 + i)));
+                if 2 * k + 1 == n {
+                    None
+                } else if 2 * k + 1 < n {
+                    Some((a_lo, b_hi, BRACE_W))
+                } else {
+                    Some((a_hi, b_lo, BRACE_W))
+                }
+            };
+            if let Some((p, q, w)) = diagonal {
+                out.beams
+                    .push(beam(p, q, f0.right, w, w, (self.key, k, 52 + i)));
+            }
+        }
+        out
+    }
+
+    /// On the column of rock under the middle of the run: blocking under each rail (4A), or a
+    /// timber cap along the track with struts fanning out of the column's sides (4B).
+    fn pier(&self, squared: bool) -> Built {
+        let mut out = Built::new();
+        let f = self.frac(0.5);
+        let (right, up) = level_basis(f.tangent);
+        let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
+        if !squared {
+            let mut k = 0;
+            for dz in [-1.0f64, 1.0] {
+                let fz = (self.eval)((self.s0 + self.s1) * 0.5 + dz);
+                for side in [-1.0f64, 1.0] {
+                    k += 1;
+                    let x = side * GAUGE_HALF;
+                    match ground(self.rock, &fz, x).filter(|g| *g > -4.0) {
+                        Some(g) => {
+                            out.beams.extend(crib(&fz, x, g, (self.key, 70 + k)));
+                            out.feet.push(fz.pos + right * x + up * (g - 0.5));
+                        }
+                        None => out.sound = false,
+                    }
+                }
+            }
+            return out;
+        }
+        // The cap: a timber along the track under each stringer, on the column's top.
+        let half = 1.5;
+        let y = TIE_UNDERSIDE - TIMBER - TIMBER * 0.5;
+        for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let c = f.pos + f.right * (side * GAUGE_HALF) + f.up * y;
+            out.beams.push(beam(
+                c - f.tangent * (half + 0.3),
+                c + f.tangent * (half + 0.3),
+                f.up,
+                TIMBER,
+                TIMBER,
+                (self.key, 0, 70 + i as u64),
+            ));
+            out.feet.push(c - f.up * (TIMBER * 0.5 + 0.9));
+            // Struts from the column's faces up to the stringers either way.
+            for (j, toward) in [-1.0f64, 1.0].into_iter().enumerate() {
+                let head = c + along * (toward * 5.0) + f.up * (TIMBER * 0.45);
+                let dir = (-along * toward - up * 0.75).normalize();
+                match self.rock.hit(head + dir * 0.4, dir, STRUT_REACH) {
+                    Some(hit) => {
+                        let foot = sink(self.rock, hit, dir);
+                        out.beams.push(beam(
+                            head,
+                            foot,
+                            f.right,
+                            STRUT,
+                            STRUT,
+                            (self.key, 0, 74 + (i * 2 + j) as u64),
+                        ));
+                        out.feet.push(foot);
+                    }
+                    None => out.sound = false,
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Where a ledge's kerb lies at `f`: on the shelf, [`KERB_IN`] inside its edge on the side
+/// where the ground drops away (the shelf's surface there). `None` where no edge is found
+/// within 4.5 m of the centre line.
+pub fn kerb_point(f: &Frame, rock: &dyn Rock) -> Option<DVec3> {
+    let (right, up) = level_basis(f.tangent);
+    for side in [1.0f64, -1.0] {
+        let mut last: Option<(f64, f64)> = None;
+        let mut x = 1.3;
+        while x <= 4.5 {
+            // No ground at all under a point is rock over it (the tunnel's own wall).
+            let Some(g) = ground(rock, f, side * x) else {
+                break;
+            };
+            if g < -2.0 {
+                let (x_in, g_in) = last?;
+                let x_k = (x_in - KERB_IN).max(1.3);
+                return Some(f.pos + right * (side * x_k) + up * g_in);
+            }
+            last = Some((x, g));
+            x += 0.2;
+        }
+    }
+    None
+}
+
+/// At a ledge's frame: a short stake holding the kerb (1B), or a post from the shelf up to the
+/// rock overhead (1D).
+fn ledge_post(f: &Frame, rock: &dyn Rock, key: (u64, u64), to_roof: bool) -> Built {
+    let mut out = Built::new();
+    let (right, up) = level_basis(f.tangent);
+    // No edge here (the shelf's ends, where the hollow beside it has not opened): nothing.
+    let Some(base) = kerb_point(f, rock) else {
+        return out;
+    };
+    let foot = base - up * FOOT_SINK;
+    out.feet.push(foot);
+    if !to_roof {
+        out.beams.push(beam(
+            base + up * 0.5,
+            foot,
+            right,
+            CRIB_TIMBER,
+            CRIB_TIMBER,
+            (key.0, key.1, 41),
+        ));
+        return out;
+    }
+    match rock.hit(base + up * 0.6, up, STRUT_REACH) {
+        Some(hit) => {
+            let top = sink(rock, hit, up);
+            out.beams
+                .push(beam(top, foot, right, TIMBER, TIMBER, (key.0, key.1, 42)));
+            out.feet.push(top);
+        }
+        // No rock overhead within reach: the kerb's stake stands in for the post.
+        None => out.beams.push(beam(
+            base + up * 0.5,
+            foot,
+            right,
+            CRIB_TIMBER,
+            CRIB_TIMBER,
+            (key.0, key.1, 41),
+        )),
+    }
+    out
+}
+
+/// The side the wall is on at `f` (−1 left, +1 right) and how far it is from the centre line
+/// at the arm's height, if one is within [`WALL_REACH`].
+pub fn wall_side(f: &Frame, rock: &dyn Rock) -> Option<(f64, f64)> {
+    let from = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    [-1.0f64, 1.0]
+        .into_iter()
+        .filter_map(|side| {
+            let dir = f.right * side;
+            rock.hit(from, dir, WALL_REACH)
+                .map(|hit| (side, (hit - from).dot(dir)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// A wall bracket at `f`: an arm from a socket in the wall out under the ties to the far
+/// cap end, and a strut from under its outer part down to the wall.
+fn bracket(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    let mut out = Built::new();
+    let Some((side, dist)) = wall_side(f, rock) else {
+        out.sound = false;
+        out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+        return out;
+    };
+    let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    let socket = sink(rock, c + f.right * (side * dist), f.right * side);
+    out.beams.push(beam(
+        socket,
+        c - f.right * (side * CAP_HALF),
+        f.up,
+        TIMBER,
+        TIMBER,
+        (key.0, key.1, 1),
+    ));
+    out.feet.push(socket);
+    let (right, up) = level_basis(f.tangent);
+    let a = BRACKET_STRUT_DEG.to_radians();
+    let dir = (right * (side * a.cos()) - up * a.sin()).normalize();
+    let head = c - f.right * (side * (POST_X - 0.15)) - f.up * (TIMBER * 0.45);
+    match rock.hit(head + dir * 0.4, dir, STRUT_REACH) {
+        Some(hit) => {
+            let foot = sink(rock, hit, dir);
+            out.beams
+                .push(beam(head, foot, f.tangent, STRUT, STRUT, (key.0, key.1, 3)));
+            out.feet.push(foot);
+        }
+        None => out.sound = false,
+    }
+    out
+}
+
+/// The plank deck of a timber shelf between two frames: planks along the track from the wall
+/// out to the arms' ends, lying on the arms.
+fn deck(f0: &Frame, f1: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    let mut out = Built::new();
+    let (Some((side, d0)), Some((_, d1))) = (wall_side(f0, rock), wall_side(f1, rock)) else {
+        out.sound = false;
+        return out;
+    };
+    let (w, t) = (0.28, 0.06);
+    let width = d0.min(d1) + CAP_HALF;
+    let n = (width / (w + 0.02)).floor().max(1.0) as u64;
+    for i in 0..n {
+        // From the open end in toward the wall.
+        let x = -side * (CAP_HALF - w * 0.5 - i as f64 * (w + 0.02));
+        let y = TIE_UNDERSIDE + t * 0.5;
+        out.beams.push(beam(
+            f0.pos + f0.right * x + f0.up * y,
+            f1.pos + f1.right * x + f1.up * y,
+            f0.up,
+            w,
+            t,
+            (key.0, key.1, 100 + i),
+        ));
+    }
+    out
+}
+
+/// A corner shelf's frame at `f` (1F): an arm from a socket in the wall out past the track,
+/// one long strut from the wall below, past the arm's end, up into the roof, and a short
+/// brace from under the arm down to the strut.
+fn corner(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    let mut out = Built::new();
+    let Some((side, dist)) = wall_side(f, rock) else {
+        out.sound = false;
+        out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+        return out;
+    };
+    let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    let socket = sink(rock, c + f.right * (side * dist), f.right * side);
+    out.beams.push(beam(
+        socket,
+        c - f.right * (side * (CORNER_STRUT_X + CORNER_ARM_PAST)),
+        f.up,
+        TIMBER,
+        TIMBER,
+        (key.0, key.1, 1),
+    ));
+    out.feet.push(socket);
+    // The long strut lies against the arm's face (a lapped joint), leaning away from the wall
+    // as it rises.
+    let (right, up) = level_basis(f.tangent);
+    let a = CORNER_STRUT_DEG.to_radians();
+    let rise = (-right * (side * a.sin()) + up * a.cos()).normalize();
+    let cross = c - f.right * (side * CORNER_STRUT_X) + f.tangent * TIMBER;
+    let top = rock.hit(cross + rise * 0.5, rise, STRUT_REACH);
+    let bottom = rock.hit(cross - rise * 0.5, -rise, STRUT_REACH);
+    match (top, bottom) {
+        (Some(top), Some(bottom)) => {
+            let (top, bottom) = (sink(rock, top, rise), sink(rock, bottom, -rise));
+            out.beams.push(beam(
+                top,
+                bottom,
+                f.tangent,
+                TIMBER,
+                TIMBER,
+                (key.0, key.1, 3),
+            ));
+            out.feet.extend([top, bottom]);
+        }
+        _ => out.sound = false,
+    }
+    // The short brace, from under the arm near the wall down to the strut.
+    let from = c + f.right * (side * (dist * 0.55)) - f.up * (TIMBER * 0.4) + f.tangent * TIMBER;
+    let to = cross - rise * (dist * 0.55 + CORNER_STRUT_X) * 0.62;
+    out.beams.push(beam(
+        from,
+        to,
+        f.tangent,
+        CRIB_TIMBER,
+        CRIB_TIMBER,
+        (key.0, key.1, 5),
+    ));
+    out
+}
+
+/// A tall trestle bent in storeys (2A): the game's bent (cap, two plumb posts, sill), a girt
+/// across at every storey and an X brace in each.
+fn tiered(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    let mut out = Built::new();
+    let (right, up) = level_basis(f.tangent);
+    out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+    // Each post plumb from under its end of the cap down into the ground under itself.
+    let cap_bottom = TIE_UNDERSIDE - TIMBER;
+    let mut feet = [DVec3::ZERO; 2];
+    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let top = f.pos + f.right * (side * POST_X) + f.up * cap_bottom;
+        let Some(hit) = rock.hit(top - DVec3::Y * 0.1, -DVec3::Y, FLOOR_REACH) else {
+            out.sound = false;
+            return out;
+        };
+        feet[i] = sink(rock, hit, -DVec3::Y);
+        out.feet.push(feet[i]);
+        out.beams.push(beam(
+            top + f.up * (TIMBER * 0.3),
+            feet[i],
+            right,
+            TIMBER,
+            TIMBER,
+            (key.0, key.1, 3 + i as u64),
+        ));
+    }
+    let on_post =
+        |i: usize, y: f64| feet[i] + DVec3::Y * ((y - (feet[i] - f.pos).dot(up)) / up.y.max(0.5));
+    // The ground at each foot is at most this far over its sunk end.
+    let foot_y = |p: DVec3| (p - f.pos).dot(up) + FOOT_SINK;
+    let (lo, hi) = (
+        foot_y(feet[0]).min(foot_y(feet[1])),
+        foot_y(feet[0]).max(foot_y(feet[1])),
+    );
+    // The sill, on the ground of the lower foot.
+    let across = |y: f64, part: u64| {
+        beam(
+            on_post(0, y) - right * TIMBER,
+            on_post(1, y) + right * TIMBER,
+            up,
+            TIMBER,
+            TIMBER * 0.8,
+            (key.0, key.1, part),
+        )
+    };
+    out.beams.push(across(lo + TIMBER * 0.5, 5));
+    // Storey levels down from the cap; the bottom storey takes what is left.
+    let mut levels = vec![cap_bottom];
+    while levels.last().unwrap() - STOREY > hi + STOREY_MIN {
+        let y = levels.last().unwrap() - STOREY;
+        out.beams.push(across(y, 200 + levels.len() as u64));
+        levels.push(y);
+    }
+    levels.push(hi);
+    for (s, w) in levels.windows(2).enumerate() {
+        let (y_hi, y_lo) = (w[0] - 0.3, w[1] + 0.3);
+        if y_hi - y_lo < 0.8 {
+            continue;
+        }
+        for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let (a, b) = if dir < 0.0 { (0, 1) } else { (1, 0) };
+            out.beams.push(beam(
+                on_post(a, y_hi) - right * (0.05 * dir) + f.tangent * (0.18 * dir),
+                on_post(b, y_lo) + right * (0.05 * dir) + f.tangent * (0.18 * dir),
+                f.tangent,
+                BRACE_W,
+                BRACE_H,
+                (key.0, key.1, 300 + (s * 2 + i) as u64),
+            ));
+        }
+    }
+    out
+}
+
+/// A tall trestle bent whose legs spread toward the floor (2C): two legs leaning out by
+/// [`BATTER`], a girt across at every storey, an X brace in each.
+fn spread(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    let mut out = Built::new();
+    out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+    let (right, up) = level_basis(f.tangent);
+    let cap_bottom = TIE_UNDERSIDE - TIMBER;
+    // Each leg: its top under the cap, its line, how far down it meets the ground.
+    let mut legs = [(DVec3::ZERO, DVec3::ZERO, 0.0); 2];
+    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let top = f.pos + f.right * (side * POST_X) + f.up * cap_bottom;
+        let dir = (right * (side * BATTER) - up).normalize();
+        let Some(hit) = rock.hit(top + dir * 0.2, dir, FLOOR_REACH) else {
+            out.sound = false;
+            return out;
+        };
+        let foot = sink(rock, hit, dir);
+        out.beams.push(beam(
+            top + f.up * (TIMBER * 0.3),
+            foot,
+            right,
+            TIMBER,
+            TIMBER,
+            (key.0, key.1, 3 + i as u64),
+        ));
+        out.feet.push(foot);
+        legs[i] = (top, dir, (top - hit).dot(up));
+    }
+    // The point of leg `i` at the depth `d` under the cap's underside.
+    let on_leg = |i: usize, d: f64| legs[i].0 + legs[i].1 * (d / -legs[i].1.dot(up));
+    let deep = legs[0].2.min(legs[1].2);
+    let mut levels = vec![0.0];
+    while levels.last().unwrap() + STOREY < deep - STOREY_MIN {
+        let d = levels.last().unwrap() + STOREY;
+        out.beams.push(beam(
+            on_leg(0, d) - right * TIMBER,
+            on_leg(1, d) + right * TIMBER,
+            up,
+            TIMBER,
+            TIMBER * 0.8,
+            (key.0, key.1, 200 + levels.len() as u64),
+        ));
+        levels.push(d);
+    }
+    levels.push(deep);
+    for (s, w) in levels.windows(2).enumerate() {
+        let (d_hi, d_lo) = (w[0] + 0.3, w[1] - 0.3);
+        if d_lo - d_hi < 0.8 {
+            continue;
+        }
+        for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
+            let (a, b) = if dir < 0.0 { (0, 1) } else { (1, 0) };
+            out.beams.push(beam(
+                on_leg(a, d_hi) + f.tangent * (0.18 * dir),
+                on_leg(b, d_lo) + f.tangent * (0.18 * dir),
+                f.tangent,
+                BRACE_W,
+                BRACE_H,
+                (key.0, key.1, 300 + (s * 2 + i) as u64),
+            ));
+        }
+    }
+    out
+}
+
+/// A crib of stacked blocking under the rail at the lateral offset `x_rail`, from the
+/// stringer's underside down to the ground at `ground` (metres along the level up from the
+/// rail plane) and a little past: level courses of [`CRIB_TIMBER`] stock, alternating along
+/// and across the track, as the game's cribs.
+pub fn crib(f: &Frame, x_rail: f64, ground: f64, key: (u64, u64)) -> Vec<Beam> {
+    let (right, up) = level_basis(f.tangent);
+    let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
+    let top = (f.right * x_rail + f.up * (TIE_UNDERSIDE - TIMBER)).dot(up);
+    let foot = f.pos + right * (f.right * x_rail).dot(right);
+    let layers = (((top - ground + 0.3) / CRIB_TIMBER).ceil() as usize).max(1);
+    let mut out = Vec::new();
+    for layer in 0..layers {
+        let centre = foot + up * (top - CRIB_TIMBER * (layer as f64 + 0.5));
+        let (run, across) = if layer % 2 == 0 {
+            (along, right)
+        } else {
+            (right, along)
+        };
+        for side in [-1.0f64, 1.0] {
+            let c = centre + across * (side * 0.32);
+            out.push(beam(
+                c - run * 0.6,
+                c + run * 0.6,
+                up,
+                CRIB_TIMBER,
+                CRIB_TIMBER,
+                (key.0, key.1, 20 + layer as u64),
+            ));
+        }
+    }
+    out
+}
+
+/// The lowest point of a beam's clearance from the cart's space at the frame `f`: negative
+/// when the beam passes through the box the cart, its rider and the ties above the stringers
+/// take up (`density::ENVELOPE_HALF_WIDTH` either side, from the ties' top to
+/// `density::ENVELOPE_ABOVE`), `len` metres along the track either way.
+pub fn clearance(b: &Beam, f: &Frame, len: f64) -> f64 {
+    use crate::density::{ENVELOPE_ABOVE, ENVELOPE_HALF_WIDTH};
+    // The beam's half extents across the track, up and along it.
+    let dir = (b.b - b.a).normalize_or_zero();
+    let u = (b.up - dir * b.up.dot(dir)).normalize_or_zero();
+    let v = dir.cross(u);
+    let ext = |n: DVec3| 0.5 * (b.h * u.dot(n).abs() + b.w * v.dot(n).abs());
+    let (ex, ey, ez) = (ext(f.right), ext(f.up), ext(f.tangent));
+    let steps = (b.len() / 0.1).ceil().max(1.0) as usize;
+    let mut worst = f64::INFINITY;
+    for i in 0..=steps {
+        let rel = b.a.lerp(b.b, i as f64 / steps as f64) - f.pos;
+        let (x, y, z) = (rel.dot(f.right), rel.dot(f.up), rel.dot(f.tangent));
+        let d = (x.abs() - ex - ENVELOPE_HALF_WIDTH)
+            .max(-0.1 - (y + ey))
+            .max(y - ey - ENVELOPE_ABOVE)
+            .max(z.abs() - ez - len);
+        worst = worst.min(d);
+    }
+    worst
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::density::DensityParams;
+    use crate::track::{PlanParams, Planner, Track};
+    use crate::yard;
+
+    /// Every support of the catalogue, built on its station of the yard from the rock alone:
+    /// every member finds its rock, every foot is in it, nothing is in the cart's way.
+    #[test]
+    fn every_support_stands_on_its_station() {
+        let lap = yard::lap();
+        let mut planner = Planner::new(1, PlanParams::yard());
+        let mut track = Track::new();
+        planner.plan_to(&mut track, yard::LAP_START + lap.len + 50.0);
+        let field = DensityField::new_with_space(
+            &track,
+            1,
+            DensityParams::default(),
+            planner.space().params,
+        );
+        let mut bad = Vec::new();
+        for st in &lap.stations {
+            let Some(kind) = st.kind() else {
+                continue;
+            };
+            let (s0, s1) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
+            let eval = |s: f64| track.eval(s).unwrap();
+            let run = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &field,
+                key: 1,
+            };
+            let built = run.all();
+            let afloat = built
+                .feet
+                .iter()
+                .filter(|p| !field.solid_at(**p))
+                .inspect(|p| {
+                    let r = **p - eval((s0 + s1) * 0.5).pos;
+                    println!(
+                        "   afloat at {:6.1} along, {:5.1} right, {:6.1} up",
+                        r.dot(eval(s0).tangent),
+                        r.dot(eval(s0).right),
+                        r.y
+                    );
+                })
+                .count();
+            let mid = eval((s0 + s1) * 0.5);
+            let tight = built
+                .beams
+                .iter()
+                .map(|b| clearance(b, &mid, (s1 - s0) * 0.5 + 10.0))
+                .fold(f64::INFINITY, f64::min);
+            let longest = built.beams.iter().map(Beam::len).fold(0.0, f64::max);
+            println!(
+                "{:28} {:4} beams, {:3} feet ({afloat} not in rock), sound {}, clearance {tight:5.2} m, longest {longest:5.1} m",
+                st.name,
+                built.beams.len(),
+                built.feet.len(),
+                built.sound
+            );
+            if !built.sound || afloat > 0 || tight < 0.03 {
+                bad.push(st.name);
+            }
+            if kind != Kind::LedgeBare {
+                assert!(!built.beams.is_empty(), "{}: nothing built", st.name);
+            }
+        }
+        assert!(bad.is_empty(), "not standing: {bad:?}");
+    }
+}

@@ -13,8 +13,12 @@
 
 use std::sync::OnceLock;
 
+use crate::density::Plug;
 use crate::space::{SpaceKind, Span, Stretch};
-use crate::track::Piece;
+use crate::supports::Kind;
+#[cfg(test)]
+use crate::track::Frame;
+use crate::track::{Piece, Segment};
 
 /// What holds the track at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,8 +29,8 @@ pub enum Hold {
     Set,
     Crib,
     Trestle,
-    /// A made-up hollow with no support of its own yet (the game's trestle stands in it).
-    Open,
+    /// A support of the catalogue (`crate::supports`, DECISIONS 2026-12-19, site-w1a).
+    New(Kind),
 }
 
 /// The shape of a station's hollow, in the layout's terms ([`crate::space::Section`]): a dome
@@ -41,6 +45,42 @@ pub struct Hollow {
     pub x_off: f64,
 }
 
+/// A ledge: the tunnel stays as it is, on its gravel bed, and a hollow opens beside it on the
+/// right from `edge` (metres right of the centre line) outward: `half_width` to its middle,
+/// `depth` under the rails, its wall plumb up to `height - half_width` over them. With
+/// `open_above` a second carve takes the tunnel's roof away: a circle of `over_radius` about
+/// the point `over_x` right of and `over_axis` over the rails, cut off at the tunnel's floor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ledge {
+    pub edge: f64,
+    pub half_width: f64,
+    pub depth: f64,
+    pub height: f64,
+    pub open_above: bool,
+    pub over_radius: f64,
+    pub over_x: f64,
+    pub over_axis: f64,
+}
+
+/// Rock work at a station beyond the layout's hollow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Work {
+    None,
+    Ledge(Ledge),
+    /// Rock left under the track's inner half in a hall with a wall on the left: a shelf from
+    /// the wall out to `edge` (metres right of the centre line; negative: left of it).
+    Shelf {
+        edge: f64,
+    },
+    /// The track crosses the hollow: the station is a piece of its own and the rock is put
+    /// back fore and aft of it, so the walls stand where the piece starts and ends.
+    Crossing,
+    /// A crossing with a column of rock standing under the middle of it.
+    Column {
+        squared: bool,
+    },
+}
+
 /// One station of the lap, by arc length from the lap's start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Station {
@@ -49,6 +89,21 @@ pub struct Station {
     pub s0: f64,
     pub s1: f64,
     pub hollow: Option<Hollow>,
+    pub work: Work,
+}
+
+impl Station {
+    /// The catalogue support standing here, if it is one of the new ones.
+    pub fn kind(&self) -> Option<Kind> {
+        match self.hold {
+            Hold::New(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    pub fn crossing(&self) -> bool {
+        matches!(self.work, Work::Crossing | Work::Column { .. })
+    }
 }
 
 /// The planner's first straight in the yard (the cart starts on it), then a short grade that
@@ -59,9 +114,21 @@ pub const LAP_START: f64 = FIRST_STRAIGHT + LEAD_GRADE;
 /// The yard's steady descent, degrees (the planner's root pitch is −4°).
 pub const PITCH_DEG: f64 = -3.0;
 const ROOT_PITCH_DEG: f64 = -4.0;
-/// Plain tunnel on the station's own straight before and after a hollow, so the pieces beside
-/// it are farther than `density::HALL_TIMBER_REACH` from it and keep their bed.
-const HOLLOW_LEAD: f64 = 40.0;
+/// Plain tunnel before and after a hollow, so the pieces beside it are farther than
+/// `density::HALL_TIMBER_REACH` from it and keep their bed.
+pub const HOLLOW_LEAD: f64 = 40.0;
+/// A ledge's side hollow eases in and out over this much of the station.
+const LEDGE_EASE: f64 = 8.0;
+/// A wall beside the track in a hall stands this far from the centre line (the hall's clear
+/// zone, `density::HALL_CLEAR_HALF_WIDTH`, lets no rock nearer).
+pub const WALL_AT: f64 = 3.2;
+/// How far past a crossing's hollow the rock is put back, beyond the hollow's half width.
+const CROSSING_BACK: f64 = 6.0;
+/// The rough column's radius, and the top of each column under the rail plane.
+pub const COLUMN_RADIUS: f64 = 2.6;
+pub const COLUMN_TOP_ROUGH: f64 = -1.1;
+pub const COLUMN_HALF_SQUARED: f64 = 1.5;
+pub const COLUMN_TOP_SQUARED: f64 = -0.82;
 
 /// One lap: its pieces in order, its stations, its length.
 pub struct Lap {
@@ -78,6 +145,80 @@ fn bend(left: bool) -> Piece {
     }
 }
 
+impl Lap {
+    fn push(&mut self, piece: Piece) {
+        self.len += piece.len();
+        self.pieces.push(piece);
+    }
+
+    fn tunnel(&mut self) {
+        let left = self.pieces.len().is_multiple_of(2);
+        self.push(bend(left));
+    }
+
+    /// A station on a piece of plain tunnel.
+    fn plain(&mut self, name: &'static str, hold: Hold, piece: Piece, work: Work) {
+        self.stations.push(Station {
+            name,
+            hold,
+            s0: self.len,
+            s1: self.len + piece.len(),
+            hollow: None,
+            work,
+        });
+        self.push(piece);
+        self.tunnel();
+    }
+
+    /// A station in a hall the track runs along: one straight, the hall in its middle.
+    fn hall(&mut self, name: &'static str, hold: Hold, len: f64, hollow: Hollow, work: Work) {
+        self.stations.push(Station {
+            name,
+            hold,
+            s0: self.len + HOLLOW_LEAD,
+            s1: self.len + HOLLOW_LEAD + len,
+            hollow: Some(hollow),
+            work,
+        });
+        self.push(Piece::Straight {
+            len: len + 2.0 * HOLLOW_LEAD,
+        });
+        self.tunnel();
+    }
+
+    /// A station where the track crosses a hollow `width` across: a piece of its own between
+    /// two straights of plain tunnel.
+    fn crossing(&mut self, name: &'static str, kind: Kind, width: f64, work: Work) {
+        self.push(Piece::Straight { len: HOLLOW_LEAD });
+        self.stations.push(Station {
+            name,
+            hold: Hold::New(kind),
+            s0: self.len,
+            s1: self.len + width,
+            hollow: Some(Hollow {
+                half_width: 12.0,
+                depth: 24.0,
+                height: 13.0,
+                x_off: 0.0,
+            }),
+            work,
+        });
+        self.push(Piece::Straight { len: width });
+        self.push(Piece::Straight { len: HOLLOW_LEAD });
+        self.tunnel();
+    }
+}
+
+/// A hall with a wall [`WALL_AT`] to the left of the track.
+fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
+    Hollow {
+        half_width,
+        depth,
+        height,
+        x_off: half_width - WALL_AT,
+    }
+}
+
 /// The lap (built once).
 pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
@@ -87,55 +228,11 @@ pub fn lap() -> &'static Lap {
             stations: Vec::new(),
             len: 0.0,
         };
-        let mut left = true;
-        let mut tunnel = |lap: &mut Lap| {
-            let p = bend(left);
-            left = !left;
-            lap.len += p.len();
-            lap.pieces.push(p);
-        };
-        let plain = |lap: &mut Lap, name, hold, piece: Piece| {
-            lap.stations.push(Station {
-                name,
-                hold,
-                s0: lap.len,
-                s1: lap.len + piece.len(),
-                hollow: None,
-            });
-            lap.len += piece.len();
-            lap.pieces.push(piece);
-        };
-        let hollow = |lap: &mut Lap, name, hold, len: f64, h: Hollow| {
-            let piece = Piece::Straight {
-                len: len + 2.0 * HOLLOW_LEAD,
-            };
-            lap.stations.push(Station {
-                name,
-                hold,
-                s0: lap.len + HOLLOW_LEAD,
-                s1: lap.len + HOLLOW_LEAD + len,
-                hollow: Some(h),
-            });
-            lap.len += piece.len();
-            lap.pieces.push(piece);
-        };
+        let straight = Piece::Straight { len: 60.0 };
         // The supports the game has.
-        plain(
-            &mut lap,
-            "gravel bed",
-            Hold::Bed,
-            Piece::Straight { len: 60.0 },
-        );
-        tunnel(&mut lap);
-        plain(
-            &mut lap,
-            "timber sets",
-            Hold::Set,
-            Piece::Straight { len: 60.0 },
-        );
-        tunnel(&mut lap);
-        plain(
-            &mut lap,
+        lap.plain("gravel bed", Hold::Bed, straight, Work::None);
+        lap.plain("timber sets", Hold::Set, straight, Work::None);
+        lap.plain(
             "cribs on a grade",
             Hold::Crib,
             Piece::Drop {
@@ -143,74 +240,112 @@ pub fn lap() -> &'static Lap {
                 ramp_len: 8.0,
                 hold_len: 24.0,
             },
+            Work::None,
         );
-        tunnel(&mut lap);
-        hollow(
-            &mut lap,
+        let centred = |half_width, depth, height| Hollow {
+            half_width,
+            depth,
+            height,
+            x_off: 0.0,
+        };
+        lap.hall(
             "trestle",
             Hold::Trestle,
-            70.0,
-            Hollow {
-                half_width: 14.0,
-                depth: 10.0,
-                height: 12.0,
-                x_off: 0.0,
-            },
-        );
-        tunnel(&mut lap);
-        // The made-up hollows.
-        hollow(
-            &mut lap,
-            "pit",
-            Hold::Open,
             60.0,
-            Hollow {
-                half_width: 12.0,
-                depth: 22.0,
-                height: 10.0,
-                x_off: 0.0,
-            },
+            centred(13.0, 10.0, 11.0),
+            Work::None,
         );
-        tunnel(&mut lap);
-        hollow(
-            &mut lap,
-            "chasm",
-            Hold::Open,
-            50.0,
-            Hollow {
-                half_width: 4.5,
-                depth: 36.0,
-                height: 25.0,
-                x_off: 0.0,
-            },
+        // Trestles in storeys (2A, 2C).
+        lap.hall(
+            "tiered trestle",
+            Hold::New(Kind::Tiered),
+            52.0,
+            centred(11.0, 13.0, 9.0),
+            Work::None,
         );
-        tunnel(&mut lap);
-        hollow(
-            &mut lap,
-            "wall beside",
-            Hold::Open,
-            60.0,
-            Hollow {
-                half_width: 11.0,
-                depth: 30.0,
-                height: 12.0,
-                x_off: 7.0,
-            },
+        lap.hall(
+            "spreading trestle",
+            Hold::New(Kind::Spread),
+            44.0,
+            centred(13.0, 26.0, 9.0),
+            Work::None,
         );
-        tunnel(&mut lap);
-        hollow(
-            &mut lap,
-            "high roof",
-            Hold::Open,
-            60.0,
-            Hollow {
-                half_width: 11.0,
-                depth: 30.0,
-                height: 6.0,
-                x_off: 0.0,
-            },
+        // Ledges (1A, 1B, 1D): the tunnel's own floor and bed, a drop on the right.
+        let ledge = |edge, open_above| {
+            Work::Ledge(Ledge {
+                edge,
+                half_width: 8.0,
+                depth: 16.0,
+                height: 13.0,
+                open_above,
+                over_radius: 7.0,
+                over_x: 1.5,
+                over_axis: 6.4,
+            })
+        };
+        lap.plain(
+            "ledge, bare shelf",
+            Hold::New(Kind::LedgeBare),
+            straight,
+            ledge(3.4, true),
         );
-        tunnel(&mut lap);
+        lap.plain(
+            "ledge with a kerb",
+            Hold::New(Kind::LedgeKerb),
+            straight,
+            ledge(1.9, true),
+        );
+        lap.plain(
+            "ledge under the rock, posts",
+            Hold::New(Kind::LedgePosts),
+            straight,
+            ledge(2.1, false),
+        );
+        // Along a wall (1C, the bracket, 1E, 1F).
+        lap.hall(
+            "half shelf",
+            Hold::New(Kind::HalfShelf),
+            44.0,
+            wall_hall(10.0, 18.0, 11.0),
+            Work::Shelf { edge: -0.1 },
+        );
+        lap.hall(
+            "wall brackets",
+            Hold::New(Kind::Bracket),
+            44.0,
+            wall_hall(10.0, 18.0, 11.0),
+            Work::None,
+        );
+        lap.hall(
+            "timber shelf",
+            Hold::New(Kind::TimberShelf),
+            44.0,
+            wall_hall(10.0, 18.0, 11.0),
+            Work::None,
+        );
+        lap.hall(
+            "corner shelf",
+            Hold::New(Kind::CornerShelf),
+            44.0,
+            wall_hall(7.0, 18.0, 5.5),
+            Work::None,
+        );
+        // Bridges wall to wall (3C, 3A, 3B) and rock piers (4A, 4B).
+        lap.crossing("beam bridge", Kind::Beams, 7.0, Work::Crossing);
+        lap.crossing("strutted bridge", Kind::Strutted, 16.0, Work::Crossing);
+        lap.crossing("framed bridge", Kind::Framed, 28.0, Work::Crossing);
+        lap.crossing(
+            "rock pier, rough",
+            Kind::PierRough,
+            30.0,
+            Work::Column { squared: false },
+        );
+        lap.crossing(
+            "rock pier, squared",
+            Kind::PierSquared,
+            30.0,
+            Work::Column { squared: true },
+        );
         lap
     })
 }
@@ -303,12 +438,112 @@ pub fn open_spans(s_lo: f64, s_hi: f64) -> Vec<Span> {
         .collect()
 }
 
+/// The station of an open span from [`open_spans`].
+pub fn station_of(index: u64) -> &'static Station {
+    let lap = lap();
+    &lap.stations[(index % lap.stations.len() as u64) as usize]
+}
+
 /// The hollow of an open span from [`open_spans`].
 pub fn hollow_of(index: u64) -> Hollow {
-    let lap = lap();
-    lap.stations[(index % lap.stations.len() as u64) as usize]
+    station_of(index)
         .hollow
         .expect("an open span of the yard is a station with a hollow")
+}
+
+/// How long the mouth of an open span is, where the yard says: a crossing opens at once.
+pub fn mouth_of(index: u64) -> Option<f64> {
+    station_of(index).crossing().then_some(0.5)
+}
+
+/// The ledge at `s` and how far its side hollow has opened there (0 to 1).
+pub fn ledge_at(s: f64) -> Option<(Ledge, f64)> {
+    let (st, a, b) = station_at(s)?;
+    let Work::Ledge(ledge) = st.work else {
+        return None;
+    };
+    let t = (((s - a) / LEDGE_EASE).min((b - s) / LEDGE_EASE)).clamp(0.0, 1.0);
+    Some((ledge, t * t * (3.0 - 2.0 * t)))
+}
+
+/// The rock put back at the stations on `seg` ([`Work`]), as plugs of the density field.
+pub fn plugs(seg: &Segment) -> Vec<Plug> {
+    let mut out = Vec::new();
+    for (_, st, a, b) in stations_between(seg.s_start(), seg.s_end()) {
+        let mid = (a + b) * 0.5;
+        if !seg.contains(mid) || st.work == Work::None {
+            continue;
+        }
+        let Some(h) = st.hollow else {
+            continue;
+        };
+        let f = seg.eval(mid);
+        let (right, up) = crate::density::level_basis(f.tangent);
+        let plug = Plug {
+            pos: f.pos,
+            tangent: f.tangent,
+            right,
+            up,
+            half_len: 0.0,
+            half_width: 0.0,
+            y_lo: -(h.depth + 6.0),
+            y_hi: h.height + 6.0,
+            scree: None,
+            seg: seg.id,
+            round: false,
+            rough: 0.0,
+        };
+        match st.work {
+            Work::Shelf { edge } => {
+                let far = -(WALL_AT + 6.0);
+                out.push(Plug {
+                    pos: f.pos + right * ((edge + far) * 0.5),
+                    half_len: (b - a) * 0.5 - 1.0,
+                    half_width: (edge - far) * 0.5,
+                    y_hi: crate::timber::TIE_UNDERSIDE - crate::timber::TIMBER,
+                    rough: 0.1,
+                    ..plug
+                });
+            }
+            Work::Crossing | Work::Column { .. } => {
+                let back = (h.half_width + CROSSING_BACK) * 0.5;
+                for side in [-1.0, 1.0] {
+                    out.push(Plug {
+                        pos: f.pos + f.tangent * (side * ((b - a) * 0.5 + back)),
+                        half_len: back,
+                        half_width: h.half_width + CROSSING_BACK,
+                        rough: 0.7,
+                        ..plug
+                    });
+                }
+                match st.work {
+                    Work::Column { squared: false } => out.push(Plug {
+                        half_len: COLUMN_RADIUS,
+                        half_width: COLUMN_RADIUS,
+                        y_hi: COLUMN_TOP_ROUGH,
+                        round: true,
+                        rough: 0.9,
+                        ..plug
+                    }),
+                    Work::Column { squared: true } => {
+                        for (half, top) in [(COLUMN_HALF_SQUARED, COLUMN_TOP_SQUARED), (2.1, -4.5)]
+                        {
+                            out.push(Plug {
+                                half_len: half,
+                                half_width: half,
+                                y_hi: top,
+                                rough: 0.08,
+                                ..plug
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Work::None | Work::Ledge(_) => {}
+        }
+    }
+    out
 }
 
 /// The timber draw at `s`: the stretch containing it and whether it is timbered (the station
@@ -407,8 +642,15 @@ mod tests {
                     assert!(segment_timbered(seg), "{}: on timber", st.name);
                     assert!(sec.kind == SpaceKind::Tunnel);
                 }
-                Hold::Trestle | Hold::Open => {
-                    let h = st.hollow.unwrap();
+                Hold::Trestle | Hold::New(_) => {
+                    let Some(h) = st.hollow else {
+                        // A ledge: plain bedded tunnel, the hollow beside it is not the
+                        // layout's.
+                        assert!(matches!(st.work, Work::Ledge(_)), "{}", st.name);
+                        assert!(!segment_timbered(seg), "{}: bedded", st.name);
+                        assert!(sec.kind == SpaceKind::Tunnel);
+                        continue;
+                    };
                     assert_eq!(sec.kind, SpaceKind::Cavern, "{}", st.name);
                     assert!((sec.t - 1.0).abs() < 1e-9);
                     assert_eq!(
@@ -417,8 +659,12 @@ mod tests {
                     );
                     // The hollow lies on a straight, clear of the bends.
                     assert!(matches!(seg.piece, Piece::Straight { .. }));
-                    assert!(seg.s_start() <= a - HOLLOW_LEAD + 1e-6);
-                    assert!(seg.s_end() >= b + HOLLOW_LEAD - 1e-6);
+                    if st.crossing() {
+                        assert!((seg.s_start() - a).abs() < 1e-6 && (seg.s_end() - b).abs() < 1e-6);
+                    } else {
+                        assert!(seg.s_start() <= a - HOLLOW_LEAD + 1e-6);
+                        assert!(seg.s_end() >= b + HOLLOW_LEAD - 1e-6);
+                    }
                 }
             }
         }
@@ -447,6 +693,12 @@ mod tests {
             // Air over the rails and well under them, rock under the floor.
             assert!(field.density(f.pos + f.up * 0.5) < 0.0, "{}", st.name);
             let down = h.depth * 0.6;
+            // Beside the column or the shelf, where a station has one.
+            let (right, _) = crate::density::level_basis(f.tangent);
+            let f = Frame {
+                pos: f.pos + right * 5.0,
+                ..f
+            };
             assert!(
                 field.density(f.pos - glam::DVec3::Y * down) < 0.0,
                 "{}: air {down:.0} m under the rails",

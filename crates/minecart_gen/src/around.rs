@@ -104,6 +104,18 @@ mod tests {
             let mid = yard::LAP_START + (st.s0 + st.s1) * 0.5;
             let a = around(&field, &track.eval(mid).unwrap(), 60.0);
             match st.hollow {
+                None if matches!(st.work, yard::Work::Ledge(_)) => {
+                    // A ledge: the tunnel's floor and its wall on the left, the drop's far
+                    // wall on the right.
+                    let floor = a.floor.unwrap();
+                    assert!(floor > 0.1 && floor < 1.6, "{}: floor {floor:.1}", st.name);
+                    let (left, right) = (a.left.unwrap(), a.right.unwrap());
+                    assert!(
+                        left < 4.1 && right > 12.0,
+                        "{}: {left:.1} {right:.1}",
+                        st.name
+                    );
+                }
                 None => {
                     // A tunnel: rock close on every side.
                     let floor = a.floor.unwrap();
@@ -118,12 +130,18 @@ mod tests {
                     assert!(a.left_low.is_none() && a.right_low.is_none());
                 }
                 Some(h) => {
+                    // Rock left under the rails (a shelf, a column) is the floor there.
                     let floor = a.floor.unwrap();
+                    let under = match st.work {
+                        yard::Work::Shelf { .. } => 0.5,
+                        yard::Work::Column { squared: true } => -yard::COLUMN_TOP_SQUARED,
+                        yard::Work::Column { squared: false } => -yard::COLUMN_TOP_ROUGH,
+                        _ => h.depth,
+                    };
                     assert!(
-                        (floor - h.depth).abs() < cell + 1.0,
-                        "{}: floor {floor:.1}, made {:.1}",
-                        st.name,
-                        h.depth
+                        (floor - under).abs() < cell + 1.0,
+                        "{}: floor {floor:.1}, made {under:.1}",
+                        st.name
                     );
                     // The dome's crown is over the hollow's centre line, not over rails that
                     // run beside it.
@@ -155,7 +173,12 @@ mod tests {
                             st.name
                         );
                     }
-                    assert!(a.left_low.is_some() && a.right_low.is_some());
+                    assert_eq!(
+                        a.left_low.is_some(),
+                        under > LOW + 0.5 + cell,
+                        "{}",
+                        st.name
+                    );
                 }
             }
         }
@@ -173,11 +196,18 @@ mod tests {
             DensityParams::default(),
             planner.space().params,
         );
-        let chasm = lap.stations.iter().find(|st| st.name == "chasm").unwrap();
-        let mid = yard::LAP_START + (chasm.s0 + chasm.s1) * 0.5;
-        let a = around(&field, &track.eval(mid).unwrap(), 15.0);
-        assert_eq!(a.floor, None, "the chasm's floor is out of a 15 m reach");
+        let bridge = lap
+            .stations
+            .iter()
+            .find(|st| st.name == "strutted bridge")
+            .unwrap();
+        let mid = yard::LAP_START + (bridge.s0 + bridge.s1) * 0.5;
+        let a = around(&field, &track.eval(mid).unwrap(), 9.0);
+        assert_eq!(a.floor, None, "the crossing's floor is out of a 9 m reach");
         assert_eq!(a.roof, None);
-        assert!(a.left.is_some() && a.right.is_some());
+        assert_eq!((a.left, a.right), (None, None));
+        assert!(around(&field, &track.eval(mid).unwrap(), 30.0)
+            .floor
+            .is_some());
     }
 }

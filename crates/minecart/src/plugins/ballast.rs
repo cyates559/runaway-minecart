@@ -26,6 +26,7 @@ use minecart_gen::density::{
 };
 use minecart_gen::halls::Opens;
 use minecart_gen::space::{SpaceKind, Span};
+use minecart_gen::supports::Run;
 use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
 
 use super::meshes::{jitter, FlatMesh};
@@ -676,11 +677,34 @@ pub fn build_bed_timber(
             }
         }
         let (pitch, n) = bent_pitch(&sp);
+        // On the test yard a station of the catalogue has its own support in place of the
+        // bents (`minecart_gen::supports`, W1b), frame by frame at the bents' places.
+        let eval = |q: f64| seg.eval(q.clamp(seg.s_start(), seg.s_end()));
+        let run = yard_kind(space, (sp.s0 + sp.s1) * 0.5)
+            .zip(field)
+            .map(|(kind, rock)| Run {
+                kind,
+                s0: sp.s0,
+                s1: sp.s1,
+                eval: &eval,
+                rock,
+                key: seg.id.0,
+            });
         for k in 0..=n {
             let s = sp.s0 + k as f64 * pitch;
             if s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
-                let f = seg.eval(s);
-                timber::bent(&mut m, offset, &f, &|x| ground(s, x), (seg.id.0, key + k));
+                match &run {
+                    Some(run) => {
+                        timber::draw_beams(&mut m, offset, &run.frame(k).beams);
+                        if k < n {
+                            timber::draw_beams(&mut m, offset, &run.bay(k).beams);
+                        }
+                    }
+                    None => {
+                        let f = seg.eval(s);
+                        timber::bent(&mut m, offset, &f, &|x| ground(s, x), (seg.id.0, key + k));
+                    }
+                }
             }
             if k == 0 {
                 continue;
@@ -696,10 +720,50 @@ pub fn build_bed_timber(
             }
         }
     }
+    // The test yard's ledges: the bed is the tunnel's own; the kerb and the posts stand on
+    // the shelf's edge.
+    if let (true, Some(rock)) = (space.params.yard, field) {
+        for (_, st, a, b) in minecart_gen::yard::stations_between(s_lo, s_hi) {
+            let (Some(kind), None) = (st.kind(), st.hollow) else {
+                continue;
+            };
+            if !seg.contains((a + b) * 0.5) {
+                continue;
+            }
+            let eval = |q: f64| seg.eval(q.clamp(seg.s_start(), seg.s_end()));
+            let run = Run {
+                kind,
+                s0: a,
+                s1: b,
+                eval: &eval,
+                rock,
+                key: seg.id.0,
+            };
+            let (pitch, n) = run.pitch();
+            for k in 0..=n {
+                let s = a + k as f64 * pitch;
+                if s >= s_lo && s < s_hi {
+                    timber::draw_beams(&mut m, offset, &run.frame(k).beams);
+                    if k < n {
+                        timber::draw_beams(&mut m, offset, &run.bay(k).beams);
+                    }
+                }
+            }
+        }
+    }
     if m.is_empty() {
         return empty_mesh(seg, offset);
     }
     m.build()
+}
+
+/// The catalogue support of the test yard's station at `s`, if the yard is on and the station
+/// has one.
+fn yard_kind(space: &Opens, s: f64) -> Option<minecart_gen::supports::Kind> {
+    if !space.params.yard {
+        return None;
+    }
+    minecart_gen::yard::station_at(s).and_then(|(st, _, _)| st.kind())
 }
 
 #[cfg(test)]

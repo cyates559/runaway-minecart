@@ -35,6 +35,7 @@ struct Args {
     aim: bool,
     yard: bool,
     views: bool,
+    only: Option<usize>,
 }
 
 fn args() -> Args {
@@ -47,6 +48,7 @@ fn args() -> Args {
         aim: false,
         yard: false,
         views: true,
+        only: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -64,6 +66,11 @@ fn args() -> Args {
         if v[i] == "--yard" {
             a.yard = true;
             i += 1;
+            continue;
+        }
+        if v[i] == "--station" {
+            a.only = Some(next.parse().expect("--station"));
+            i += 2;
             continue;
         }
         if v[i] == "--no-views" {
@@ -556,7 +563,7 @@ fn near_halls(pts: &[Pt], halls: &[Hall]) -> Vec<Hall> {
 fn main() {
     let a = args();
     if a.yard {
-        yard_pictures(&a.out, a.views);
+        yard_pictures(&a.out, a.views, a.only);
         return;
     }
     if a.seeds > 0 {
@@ -687,7 +694,7 @@ fn rock_colour(y: f64) -> [u8; 3] {
 /// The yard's pictures and numbers: every station cut through the rock along the rails and
 /// across them with what the what-is-around query finds, the cost of meshing each, and views
 /// of the rock with the rails from the approach and from inside each hollow.
-fn yard_pictures(out: &str, views: bool) {
+fn yard_pictures(out: &str, views: bool, only: Option<usize>) {
     use minecart_gen::around::{around, Around, EYE, LOW};
     use minecart_gen::density::{level_basis, DensityField, DensityParams};
     use minecart_gen::mesh::mesh_chunk_styled;
@@ -719,22 +726,42 @@ fn yard_pictures(out: &str, views: bool) {
     println!("predicted speed without the brake: {v_lo:.1} to {v_hi:.1} m/s");
 
     // ---- the cuts -------------------------------------------------------------------------
-    const PX: f64 = 4.0;
-    let (y_top, y_bot) = (32.0, -56.0);
-    let (s_half, x_half) = (65.0, 30.0);
+    // A station alone is drawn closer and larger.
+    #[allow(non_snake_case)]
+    let PX: f64 = if only.is_some() { 14.0 } else { 4.0 };
+    let (y_top, y_bot) = if only.is_some() {
+        (16.0, -30.0)
+    } else {
+        (32.0, -56.0)
+    };
+    let (s_half, x_half) = if only.is_some() {
+        (34.0, 16.0)
+    } else {
+        (65.0, 30.0)
+    };
     let ph = ((y_top - y_bot) * PX) as usize;
     let (pw_side, pw_cross) = ((2.0 * s_half * PX) as usize, (2.0 * x_half * PX) as usize);
     let gap = 12usize;
     let pw = pw_side + gap + pw_cross;
-    let cols = 2usize;
-    let rows = lap.stations.len().div_ceil(cols);
+    // `--station N`: that station alone, on a picture of its own.
+    let shown: Vec<(usize, &yard::Station)> = lap
+        .stations
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| only.is_none_or(|n| n == i + 1))
+        .collect();
+    let cols = shown.len().min(2);
+    let rows = shown.len().div_ceil(cols);
     let mut cv = Canvas::new(cols * (pw + gap) + gap, rows * (ph + gap) + gap, BG);
     let fmt = |d: Option<f64>| d.map_or("  none".to_string(), |d| format!("{d:6.1}"));
     println!("\nwhat is around the rails at the middle of each station (metres; none = no rock within 60 m):");
     println!(" #  station            floor   left  right  left-low right-low   roof");
-    for (i, st) in lap.stations.iter().enumerate() {
+    for (slot, (i, st)) in shown.iter().copied().enumerate() {
         let mid = yard::LAP_START + (st.s0 + st.s1) * 0.5;
-        let (x0, y0) = (gap + (i % cols) * (pw + gap), gap + (i / cols) * (ph + gap));
+        let (x0, y0) = (
+            gap + (slot % cols) * (pw + gap),
+            gap + (slot / cols) * (ph + gap),
+        );
         // Along the rails: a vertical cut through the centre line.
         for px in 0..pw_side {
             let s = mid - s_half + (px as f64 + 0.5) / PX;
@@ -795,12 +822,49 @@ fn yard_pictures(out: &str, views: bool) {
         if let Some(d) = a.right_low {
             ray((0.0, -LOW), (d, -LOW), [70, 110, 255]);
         }
+        // The support standing here, as lines on both cuts (every frame on the cut across).
+        if let Some(kind) = st.kind() {
+            let (s0, s1) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
+            let eval = |q: f64| track.eval(q).unwrap();
+            let built = minecart_gen::supports::Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &field,
+                key: 1,
+            }
+            .all();
+            let tangent = f.tangent;
+            for b in &built.beams {
+                let place = |p: DVec3| {
+                    let along = (p - f.pos).dot(tangent);
+                    let rail = track.eval(mid + along).map_or(f.pos.y, |g| g.pos.y);
+                    (along, (p - f.pos).dot(right), p.y - rail)
+                };
+                let (a0, a1) = (place(b.a), place(b.b));
+                let side = |q: (f64, f64, f64)| {
+                    (
+                        (x0 as f64 + (q.0 + s_half) * PX)
+                            .clamp(x0 as f64, (x0 + pw_side - 1) as f64),
+                        (y0 as f64 + (y_top - q.2) * PX).clamp(y0 as f64, (y0 + ph - 1) as f64),
+                    )
+                };
+                cv.line(side(a0), side(a1), 0, [214, 150, 80]);
+                cv.line(
+                    clip(at(a0.1, a0.2)),
+                    clip(at(a1.1, a1.2)),
+                    0,
+                    [214, 150, 80],
+                );
+            }
+        }
         let c = at(0.0, 0.0);
         cv.dot(c.0 - 0.45 * PX, c.1, 1, RAIL);
         cv.dot(c.0 + 0.45 * PX, c.1, 1, RAIL);
         cv.number(x0 as f64 + 6.0, y0 as f64 + 6.0, i as u64 + 1, 4, WHITE);
         println!(
-            "{:2}  {:17} {} {} {}    {}    {} {}",
+            "{:2}  {:28} {} {} {}    {}    {} {}",
             i + 1,
             st.name,
             fmt(a.floor),
@@ -811,7 +875,10 @@ fn yard_pictures(out: &str, views: bool) {
             fmt(a.roof)
         );
     }
-    let path = format!("{out}/yard_cuts.png");
+    let path = match only {
+        Some(n) => format!("{out}/yard_cut_{n:02}.png"),
+        None => format!("{out}/yard_cuts.png"),
+    };
     println!("read {}", cv.write(&path));
     println!("wrote {path} (each station: a cut along the rails, 130 m wide, and a cut across them, 60 m wide; 4 px a metre; the rails yellow; green to the floor, red to the roof, light blue to the walls, dark blue to the walls 2.5 m under the rails)");
 
@@ -819,7 +886,7 @@ fn yard_pictures(out: &str, views: bool) {
     println!("\nmeshing (one thread; the game's budget: 50 ms a chunk, 500,000 triangles alive):");
     println!(" #  station            chunks  with rock  triangles  mesh ms  slowest chunk ms");
     let cell = params.cell_size;
-    for (i, st) in lap.stations.iter().enumerate() {
+    for (i, st) in shown.iter().copied() {
         let (a, b) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
         let mut chunks = std::collections::BTreeSet::new();
         for seg in track.segments() {
@@ -840,7 +907,7 @@ fn yard_pictures(out: &str, views: bool) {
             with += usize::from(!m.is_empty());
         }
         println!(
-            "{:2}  {:17} {:6} {:10} {:10} {:8.0} {:17.1}",
+            "{:2}  {:28} {:6} {:10} {:10} {:8.0} {:17.1}",
             i + 1,
             st.name,
             chunks.len(),
@@ -889,37 +956,46 @@ fn yard_pictures(out: &str, views: bool) {
             }
             q += 2.0;
         }
-        // The trestle the game has, in every hollow in view: a bent every 4 m or so down to
-        // the ground under each post, stringers between (as `ballast::build_bed_timber`).
+        // What holds the track at every station in view: the catalogue's support built from
+        // the rock (`minecart_gen::supports`), or the game's trestle (a bent every 4 m or so
+        // down to the ground under each post), with stringers between the frames.
         for (_, st, a, b) in yard::stations_between(s - 60.0, s + 200.0) {
+            let eval = |q: f64| r.track.eval(q).unwrap();
+            if r.track.eval(a).is_none() || r.track.eval(b).is_none() {
+                continue;
+            }
+            let run = minecart_gen::supports::Run {
+                kind: st.kind().unwrap_or(minecart_gen::supports::Kind::Tiered),
+                s0: a,
+                s1: b,
+                eval: &eval,
+                rock: &r.field,
+                key: a as u64,
+            };
+            let (pitch, n) = run.pitch();
+            match st.hold {
+                yard::Hold::New(_) => paint.extend(paint_timber(&run.all().beams)),
+                yard::Hold::Trestle => {
+                    for k in 0..=n {
+                        let f = eval(a + k as f64 * pitch);
+                        let ground = |x: f64| {
+                            minecart_gen::supports::ground(&r.field, &f, x).unwrap_or(-70.0)
+                        };
+                        let (beams, _) = minecart_gen::timber::bent(&f, &ground, (a as u64, k));
+                        paint.extend(paint_timber(&beams));
+                    }
+                }
+                _ => continue,
+            }
             if st.hollow.is_none() {
                 continue;
             }
-            let n = ((b - a) / 4.0).ceil().max(1.0);
-            let pitch = (b - a) / n;
-            let mut prev = None;
-            for k in 0..=n as u64 {
-                let Some(f) = r.track.eval(a + k as f64 * pitch) else {
-                    prev = None;
-                    continue;
-                };
-                let (right, up) = level_basis(f.tangent);
-                let ground = |x: f64| {
-                    let base = f.pos + right * x;
-                    r.field
-                        .wall_hit(base + up * 0.5, -up, 70.0)
-                        .map_or(-70.0, |hit| (hit - base).dot(up))
-                };
-                let (beams, _) = minecart_gen::timber::bent(&f, &ground, (a as u64, k));
-                paint.extend(paint_timber(&beams));
-                if let Some(f0) = prev {
-                    paint.extend(paint_timber(&minecart_gen::timber::stringers(
-                        &f0,
-                        &f,
-                        (a as u64, 1000 + k),
-                    )));
-                }
-                prev = Some(f);
+            for k in 0..n {
+                paint.extend(paint_timber(&minecart_gen::timber::stringers(
+                    &eval(a + k as f64 * pitch),
+                    &eval(a + (k + 1) as f64 * pitch),
+                    (a as u64, 1000 + k),
+                )));
             }
         }
         paint
@@ -927,31 +1003,32 @@ fn yard_pictures(out: &str, views: bool) {
     let size = (640usize, 360usize);
     let mut shots: Vec<(f64, String, f64, f64, f64, f64)> = Vec::new();
     for (i, st) in lap.stations.iter().enumerate() {
-        let Some(h) = st.hollow else { continue };
+        if only.is_some_and(|n| n != i + 1) {
+            continue;
+        }
         let (a, b) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);
-        // From the approach, over the rails; and from inside, off to the open side and above.
-        shots.push((
-            a - 4.0,
-            format!("yard_{}_ride", i + 1),
-            0.0,
-            2.2,
-            1.0,
-            -0.12,
-        ));
-        let side = if h.half_width > 8.0 {
-            h.x_off + 0.4 * h.half_width
-        } else {
-            0.0
+        // One view of each station from the open side of its hollow, a little over the rails:
+        // (where on the track, name, metres right, metres up, look at the rails this far
+        // ahead, and this far under the eye).
+        let name = format!("yard_{:02}_{}", i + 1, st.name.replace([' ', ','], "_"));
+        let shot = match (st.hollow, st.work) {
+            (None, yard::Work::Ledge(l)) => (a + 14.0, name, l.edge + 7.0, 3.0, 16.0, -4.5),
+            (None, _) => continue,
+            (Some(h), _) if st.crossing() => {
+                let at = a + (b - a) * 0.3;
+                (at, name, h.half_width * 0.72, 3.5, (b - a) * 0.2, -6.5)
+            }
+            (Some(h), _) => {
+                let side = if h.half_width > 8.0 {
+                    h.x_off + 0.4 * h.half_width
+                } else {
+                    h.x_off + 0.7 * h.half_width
+                };
+                let up = (h.height * 0.45).min(5.0);
+                (a + 12.0, name, side, up, (b - a) * 0.42, -up - 6.0)
+            }
         };
-        let up = (h.height * 0.45).min(6.0);
-        shots.push((
-            a + 12.0,
-            format!("yard_{}_inside", i + 1),
-            side,
-            up,
-            (b - a) * 0.45,
-            -up - 6.0,
-        ));
+        shots.push(shot);
     }
     let mut next = 0;
     let mut s = 0.0;
@@ -975,11 +1052,6 @@ fn yard_pictures(out: &str, views: bool) {
             let (right, _) = level_basis(f.tangent);
             let eye = f.pos + right * x + DVec3::Y * y;
             let look = f.pos + f.tangent * ahead + DVec3::Y * (y + down) - eye;
-            let look = if ahead == 1.0 {
-                f.tangent + DVec3::Y * down
-            } else {
-                look
-            };
             let t0 = std::time::Instant::now();
             let px = snapshot_with(&r, eye, look, &paint_near(&r, at), size);
             let path = format!("{out}/{name}.png");

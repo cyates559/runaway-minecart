@@ -115,6 +115,10 @@ pub struct HollowParams {
     pub site_fill: f64,
     pub site_across: (f64, f64),
     pub site_up: (f64, f64),
+    /// The ribbons lean: metres they fall for a metre along x and along z (0, 0: none, as
+    /// approved). A trial of W2's second look: with the lean set to the fall of the track's
+    /// levels, a ribbon that lies flat lies along a level.
+    pub lean: (f64, f64),
 }
 
 impl Default for HollowParams {
@@ -147,6 +151,7 @@ impl HollowParams {
             site_fill: 0.32,
             site_across: (30.0, 60.0),
             site_up: (18.0, 32.0),
+            lean: (0.0, 0.0),
         }
     }
 
@@ -176,11 +181,22 @@ impl HollowParams {
         }
     }
 
+    /// The same with the ribbons spread wide along most of their length: fewer caves, more
+    /// and longer caverns and chasms (W2's second look: more air for the track to find).
+    pub fn wide(self) -> Self {
+        Self {
+            spread_share: 0.8,
+            ..self
+        }
+    }
+
     pub fn named(name: &str) -> Option<Self> {
         match name {
             "few" => Some(Self::few()),
             "some" => Some(Self::some()),
             "many" => Some(Self::many()),
+            "some-wide" => Some(Self::some().wide()),
+            "many-wide" => Some(Self::many().wide()),
             _ => None,
         }
     }
@@ -386,6 +402,7 @@ impl Hollows {
     /// the ribbon is called there.
     pub fn ribbon_sd(&self, p: DVec3) -> (f64, Kind) {
         let h = &self.params;
+        let p = DVec3::new(p.x, p.y + h.lean.0 * p.x + h.lean.1 * p.z, p.z);
         let thr = gate(self.amount_at(p));
         let m = gradient_noise(self.key(P_PLACE), p / h.place_wave);
         // The caves run on past the edge of a system of hollows, as far as this lower gate:

@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W2's second look, tracks through the hollows. `impl-w2-b` grilled it with the user and wrote the brief (2026-12-20); **`impl-w2-c`** (Fable, `X:\Games\minecart` on main) builds it: a rough layout page, then the solver page (`notes/rounds/W2.md`, "W2, second look: the grill"). After W2, the joins on the yard (W.md, W2j). Never `impl-t1` before W5 is approved.
+**Next step:** W2's second look, tracks through the hollows. `impl-w2-b` grilled it with the user and wrote the brief (2026-12-20); **`impl-w2-c`** (Fable, `X:\Games\minecart` on main) builds it: the rough layout page is built and in front of the user (`notes/rounds/W2.md`, "W2, second look, page 1"; a ride is 11 % in a hollow, not the half asked for), then the solver page. After W2, the joins on the yard (W.md, W2j). Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -12,17 +12,6 @@
 | # | Agent | Job | State and where to read |
 |---|---|---|---|
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
-| 6 | `impl-r1` | Round 1: workspace, along-track sim, greybox | Approved. `notes/rounds/R1.md` |
-| 7 | `impl-r2` | Round 2: roll body, roll modes, pad mapping | Approved 2026-12-11. `notes/rounds/R2.md`, `notes/TESTING.md` |
-| 8 | `impl-r3` | Round 3: the seeded planner, airtime | Approved 2026-12-11. `notes/rounds/R3.md` |
-| 9 | `impl-r4` | Round 4: ragdoll, menus; then look round L1 (the cart model) | Both approved 2026-12-12. `notes/rounds/R4.md`, `notes/rounds/L1.md` |
-| 10 | `impl-r5` | Round 5: switches and branches | Approved 2026-12-13. `notes/rounds/R5.md` |
-| 11 | `impl-r6` | Round 6: gaps, jumps, Traps, the fairness bot; tester notes (F8), the Gaia loop | Approved 2026-12-13. `notes/rounds/R6.md` |
-| 12 | `impl-r7` | Round 7 (Gaia): side obstacles, Trap endings, the runaway cart | Approved 2026-12-13. `notes/rounds/R7.md` |
-| 13 | `impl-r8` | Round 8 (Gaia): the rock (density field, mesher); public repo, website, v0.1.0 | Approved 2026-12-14. `notes/rounds/R8.md`, `notes/PROCESS-release.md` |
-| 14 | `impl-r9` | Round 9 (Gaia): streaming terrain, floating origin, real turnouts | Approved 2026-12-16. `notes/rounds/R9.md` |
-| 15 | `mac-build` | Side pane (Cronus): the macOS build | Done, v0.2.0 with both zips. `notes/PROCESS-release.md`, DECISIONS 2026-12-15 |
-| 16 | `env-retro` | Side pane: the eight impl-r9 retro items (the gate, small screenshots, derail entries) | Done 2026-12-17. `notes/RETRO.md` "What changed (env-retro)" |
 | 17 | `impl-r10` | Round 10 (Gaia): caverns, sky cuts, dressing; two play-tests grilled | Built; handed the thirteen fixes to `impl-r10-fix`. `notes/rounds/R10.md` |
 | 18 | `impl-r10-fix` | The thirteen R10 play-test fixes; the third play-test grilled | Built; handed items 14 to 22 to `impl-r10-fix2`. `notes/rounds/R10.md` "Fix pane" |
 | 19 | `site-xp` | Side pane: the website's XP desktop, field guide, app icon | Deployed 2026-12-17. `notes/PROCESS-release.md`, DECISIONS |
@@ -43,5 +32,5 @@
 | 34 | `impl-w2-b` | Round W2, second look: the grill and the brief only (the user's word), no code but a measurement (`examples/blind.rs`) | Grill done 2026-12-20; spawned `impl-w2-c` and `site-core`; the user closes the pane. `notes/rounds/W2.md` "W2, second look: the grill" |
 | 35 | `env-retro-4` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4`): the impl-w2 retro items for scripts, the grill skill and the notes | Done 2026-12-20, all on main. `notes/RETRO.md` "What changed (env-retro-4)" |
 | 36 | `env-retro-4-views` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4-views`): the impl-w2 retro items in Rust (a headless view of any field, `--md`) | Done 2026-12-20, on main: `minecart_gen::camera`, `hollows --md`. `notes/RETRO.md` "What changed (env-retro-4-views)" |
-| 37 | `impl-w2-c` | Round W2, second look, the building (Fable, Gaia, `X:\Games\minecart` on main): the rough layout page, then the solver page | Starting. `notes/rounds/W2.md` "W2, second look: the grill" |
+| 37 | `impl-w2-c` | Round W2, second look, the building (Fable, Gaia, `X:\Games\minecart` on main): the rough layout page, then the solver page | Page 1 built and shown 2026-12-20 (`screenshots/w2/graph/index.html`); waiting for the user's pick. `notes/rounds/W2.md` "W2, second look, page 1" |
 | 38 | `site-core` | Side pane (Opus; `X:\Games\minecart-site`, branch `site-xp`): the helix core out of the Field Guide | Starting. `notes/rounds/W2.md` "After W2, before W3" |

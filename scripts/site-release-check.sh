@@ -4,7 +4,7 @@
 #
 #   scripts/site-release-check.sh [<owner/repo>] [<version>]
 #
-# Prints "deploy" and exits 0 when both downloads of v<version> exist, prints "hold" and exits
+# Prints "deploy" and exits 0 when every download of v<version> exists, prints "hold" and exits
 # 1 when one is missing (a release commit whose packages are still building), exits 2 when the
 # version cannot be read. The version defaults to the one in Cargo.toml: the release commit
 # bumps it in the same commit that moves the Notepad's lines, so "the site of this commit" and
@@ -16,7 +16,7 @@ if [ -z "$version" ]; then
   echo "site-release-check: no version in Cargo.toml" >&2
   exit 2
 fi
-for zip in runaway-minecart-windows-x64.zip runaway-minecart-macos.zip; do
+for zip in runaway-minecart-windows-x64.zip runaway-minecart-macos.zip runaway-minecart-linux-x64.tar.gz; do
   url="https://github.com/$repo/releases/download/v$version/$zip"
   # -f: a 404 fails; -L: a download redirects to the asset store; -I: headers only.
   if ! curl -sfIL --retry 3 --max-time 30 -o /dev/null "$url"; then

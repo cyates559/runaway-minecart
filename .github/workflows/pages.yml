@@ -19,7 +19,7 @@ concurrency:
 jobs:
   # The site never runs ahead of the download (RETRO "review-r10" item 7): a release commit moves
   # the Notepad's lines to WORKING NOW and bumps the version in Cargo.toml in one push, and the
-  # packages then build for 40 minutes or more. The site is held until both downloads of that
+  # packages then build for 40 minutes or more. The site is held until every download of that
   # version exist; the Release workflow starts this workflow again once they are up
   # (release.yml, job "site"). Any other push finds its release already there and deploys.
   gate:

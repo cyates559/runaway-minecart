@@ -891,3 +891,15 @@ The retro of impl-r10-5, item 1 (*"tbh I thought we were already using worktrees
 - **A real spawn test was allowed**: a throwaway agent `spawn-test` in a new tab with its own worktree, closed and removed again by the pane.
 
 The pane's own, not the user's: worktrees are `X:\Games\minecart-<agent-name>` on a branch named after the agent; a side pane lands on main with `scripts\push.ps1 -Land` (rebase onto main, the gate, fast-forward main in the round's folder, both remotes; `-Merge` for the site's long-lived branch); the commit hook refuses a plain commit in a folder herdr shows more than one agent in, and passes one that names its files; where herdr cannot be asked, it passes.
+
+## 2026-12-19 (user, grilled by linux-build): a Linux download for v0.5.0
+
+Grilled in the question dialog in two rounds, after the facts were read from the release files. They were: the game has no sound compiled in; `paths.rs` already writes beside the exe on Linux; zeus is Ubuntu 24.04, headless, with an Intel HD 630.
+
+- **The download is a `tar.gz` folder**, `runaway-minecart-linux-x64.tar.gz`, 64-bit Intel/AMD (offered: an AppImage, which is read-only inside and would need a code change; a plain zip, which can lose the execute mark).
+- **Built by a GitHub runner**, as the other two are (offered: WSL on Gaia, zeus).
+- **Tested on zeus on a virtual screen, in a herdr space there**: *"1 but make sure to use herdr... like you can control a herdr pane running the build etc. I can type my password there if needed for installing stuff"*. Gamepads and the feel of the game stay untested on Linux, and the player README says so about gamepads.
+- **It joins v0.5.0**, built from the tag's own code; the tag and the Windows and macOS files stay as they are. The user is asked again before the file goes public.
+- **The site gets a third button** beside Windows and macOS, the visitor's platform first, made by `site-w1a` once the file is public (offered: a small link underneath; nothing yet).
+- **The plan approved**: *"I agree with the plan, you can run those commands, I'll type my password in the pane when you ask"*.
+- **Published** (the user, shown the zeus pictures and what stays untested: *"go ahead"*): `runaway-minecart-linux-x64.tar.gz` added to v0.5.0, built from `52efacc`; the other two files and the tag untouched.

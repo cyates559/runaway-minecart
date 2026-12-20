@@ -30,9 +30,24 @@ jobs:
         with:
           name: macos
           path: dist/*.zip
-  # One job creates the release, so the two builds never race to create it.
+  # Ubuntu 22.04, not latest: the binary needs the build machine's glibc or newer.
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libraries
+        run: sudo apt-get update && sudo apt-get install -y g++ pkg-config libx11-dev libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Package
+        run: scripts/package-linux.sh "${{ github.ref_name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+  # One job creates the release, so the builds never race to create it.
   release:
-    needs: [windows, macos]
+    needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -41,7 +56,9 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
           generate_release_notes: true
   # The site lists this release's features under WORKING NOW, and the Pages workflow holds the
   # site of a release commit until the downloads exist (pages.yml, job "gate"). They exist now:

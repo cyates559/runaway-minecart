@@ -946,4 +946,6 @@ Through the question dialog, on sketches drawn for it. **The sketches are `notes
 
 **Brackets and shelves are one tab called "Shelves"** (the user, on the preview: *"is the bracket and the shelf not the same thing?"*, then *"one tab called shelves... lets go with that"*). The plain bracket is the first of four; the half shelf, timber shelf and corner shelf are described as a bracket with one thing added; a row of brackets along the wall runs underneath. This replaces the separate bracket tab above. For W1b: the timber shelf differs from the bracket only by its planks, so the user may judge on the yard whether the game needs both.
 
+**The stacked trestle is in the guide** (the user: *"I think the helix core could also be used outside the helix to stack tracks... good idea?"*, then *"and yes add the stacked trestle"*): a straight tower beside the tracks with arms out to one track above another, on one side or both, and the helix core as the same tower bent into a ring, on one tab in place of "Helix core". Whether the game builds it is not decided: the user talks it through with W1b (OPEN_QUESTIONS).
+
 The pane's own, not asked: the split of 1D and 1E by how much rock there is above (from the option text of a dialog the user answered in their own words).

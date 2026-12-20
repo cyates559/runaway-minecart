@@ -903,3 +903,41 @@ Grilled in the question dialog in two rounds, after the facts were read from the
 - **The site gets a third button** beside Windows and macOS, the visitor's platform first, made by `site-w1a` once the file is public (offered: a small link underneath; nothing yet).
 - **The plan approved**: *"I agree with the plan, you can run those commands, I'll type my password in the pane when you ask"*.
 - **Published** (the user, shown the zeus pictures and what stays untested: *"go ahead"*): `runaway-minecart-linux-x64.tar.gz` added to v0.5.0, built from `52efacc`; the other two files and the tag untouched.
+
+## 2026-12-19 (user, grilled by site-w1a): the words of the world, and how each support looks
+
+Through the question dialog, on sketches drawn for it. **The sketches are `notes/rounds/w1a-sketches.html`** (open it in a browser; the letters below are its letters; not to scale). Settles W1a and W1b both. **No sizes or reaches here**: a first dialog with widths in it was stopped by the user: *"the measurements should get decided by the 1b pane"*.
+
+**The four words, confirmed by shape only:**
+- **Cave**: a natural passage winding through the rock, about as wide as tall, rock close on every side.
+- **Cavern**: a big natural room, a floor below and a roof above, walls maybe far off.
+- **Chasm**: a deep natural crack, narrow and very tall, a wall on each side, the floor maybe out of sight.
+- **Drift**: a tunnel people dug through solid rock. **A squared cut** (flat floor, straighter walls, flatter roof than a cave) **with timber sets and lamps throughout** (offered: sets only in stretches; today's round tunnel with sets).
+
+**The supports.** The user on the sketches: *"I like almost everything. different versions of different supports (abc) could be used for different situations I would think. The only ones I don't like are 2B or anything from 5"*. So several versions of each stay, and **what is around the track picks the version** (offered: the seed picks where more than one fits):
+
+| Support | Version | Where |
+|---|---|---|
+| Ledge (rock shelf) | 1A gravel on the bare shelf | the shelf is broad |
+| | 1B gravel held by a timber kerb | the edge is close to the rails |
+| | 1C half shelf: inner side on rock, outer side on an arm and strut | the wall is too steep for a full rock shelf |
+| | 1D cut deep, the rock overhanging, **posts on the open edge up to the rock** | steep wall with rock to spare above |
+| Timber shelf | 1E plank deck on arms and struts, **no railing** | steep wall, no rock to spare |
+| **Corner shelf** | 1F, the user's own drawing: an arm out of the wall, one long strut from the wall below past the arm's end up into the roof, a short brace between them | along a wall with a roof close above |
+| Tiered trestle | 2A straight up, every storey the same width | the usual tall trestle |
+| | 2C legs spreading toward the floor | the very tallest, in the open |
+| Bridge, wall to wall | 3C plain long beams | narrow cracks |
+| | 3A struts from sockets in both walls | ordinary chasms |
+| | 3B braced frames up both sides of the track | the widest crossings |
+| Rock pier | 4A natural rough column, timber blocking on top | where a column stands in a cave or cavern |
+| | 4B squared column with a timber cap | where people cut the rock away, near mined places |
+
+- **Out: 2B** (stepped storeys) **and track hung from the roof in any form** (timber hangers, rods, chains). The roof now helps only the corner shelf.
+- **2C is an exception** to "trestle posts should probably go straight up" (2026-12-18), for the tallest trestles only; said so in the question.
+- **1D and 1E**, the user's words: *"Keep both, but 1F drop the kerb or railing (that's what I'm calling it, on the right )....1D make the railing go all the way to the top of the rock to act as a support."* The pane read "1F" as 1E, the one with a railing on the right, and told the user.
+- **The corner shelf has stringers**, frames spaced out like the other supports. The user first noted *"my drawing doesn't have cross beams going along the track"*; asked with a side view, they chose stringers (offered: no stringers and a frame under every tie; no stringers and spaced frames).
+- Unchanged, already in the guide: gravel bed, set, crib, one-storey trestle, wall bracket, helix core.
+
+**The Field Guide:** a **fourth chapter, "Caves and crossings"**, the approved chapters untouched (offered: regroup; add to "Side supports and halls"). **The big cut**: one line downhill from left to right through a drift with sets, a cavern (tall trestle, then along the floor), a winding cave, a chasm on a strutted bridge, and into another drift; **a second line passes in the background on a wall ledge**.
+
+The pane's own, not asked: the split of 1D and 1E by how much rock there is above (from the option text of a dialog the user answered in their own words).

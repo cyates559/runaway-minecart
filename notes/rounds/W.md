@@ -42,7 +42,7 @@ Everything is decided by the seed and the place, never by where the cart came fr
   - through a hollow, the track **uses the terrain**: on the floor, on a ledge, on a trestle,
     on brackets, on a bridge; natural rock, no lining.
 
-### Words (working meanings, to be confirmed in W1's grill)
+### Words (cave, cavern, chasm and drift confirmed by the user, DECISIONS 2026-12-19 site-w1a)
 
 | Word | Shape | What is near the track |
 |---|---|---|
@@ -71,8 +71,12 @@ come first to allow for more cavern geometries"*).
 | Wall brackets | a wall beside | any height, along a wall | no (drawn on the site) |
 | Timber bridge, wall to wall | both walls | deep narrow chasms, any depth | no |
 | Rock pier left standing, short spans between | the floor far below | wide deep chasms | no |
-| Hung from the roof on rods or chains | the roof above | track high under a ceiling | no |
+| Corner shelf (added by the user) | a wall beside and the roof above | along a wall, close under a roof | no |
+| ~~Hung from the roof~~ | | | dropped by the user 2026-12-19 |
 | Helix core (posts inside the spiral) | the floor below | a spiral in a cavern | no (drawn on the site) |
+
+The versions of each support and where each is used: DECISIONS 2026-12-19 (site-w1a), drawn in
+`notes/rounds/w1a-sketches.html`.
 
 ## What the user decided
 

@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Support sketches - rough, for choosing</title>
+<style>
+body{background:#1f1d1b;color:#e7e0d4;font:15px Tahoma,sans-serif;margin:20px auto;max-width:1130px;padding:0 14px}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 2px}p{margin:2px 0 8px;line-height:1.45}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
+svg{width:100%;background:#2f2c29;border:1px solid #555;display:block}figcaption{padding:5px 2px}figure{margin:0}
+.tm{fill:#8c5c38;stroke:#2b1b0f}.tm2{fill:#a5703f;stroke:#2b1b0f}.tie{fill:#7d4b2c;stroke:#2b1b0f}.rail{fill:#b4b7c6;stroke:#3a3c46}
+.bal{fill:#5c6378;stroke:#3a3f4d}.hole{fill:#1b1816}.iron{fill:#747888;stroke:#24262e}.chain{fill:none;stroke:#a3a8ba;stroke-width:2}
+text{fill:#e7e0d4;font:12px Tahoma;paint-order:stroke;stroke:#2f2c29;stroke-width:3px}
+</style>
+<h1>Support sketches: the looks the user chose (W1a, 2026-12-19)</h1>
+<p>Nothing here is to scale: sizes are W1b's. Which version is used where is in notes/DECISIONS.md. Letters missing from a row were dropped. Timber, rails and gravel use the Field Guide's colours.</p>
+<div id="out"></div>
+<script>
+var NS="http://www.w3.org/2000/svg",n=0,seed=7;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+function el(p,t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+function P(g,poly){var id="c"+(++n),c=el(g,"clipPath",{id:id});el(c,"polygon",{points:poly});var r=el(g,"g",{"clip-path":"url(#"+id+")"});
+ var c0=34,pt=[];for(var j=0;j<=11;j++){pt.push([]);for(var i=0;i<=12;i++)pt[j].push([i*c0-10+(rnd()-.5)*20,j*c0-10+(rnd()-.5)*20])}
+ for(j=0;j<11;j++)for(i=0;i<12;i++){var a=pt[j][i],b=pt[j][i+1],d=pt[j+1][i],e=pt[j+1][i+1];[[a,b,e],[a,e,d]].forEach(function(t){var v=Math.round(100+rnd()*22);var f="rgb("+(v+12)+","+(v+6)+","+v+")";el(r,"polygon",{points:t.join(" "),fill:f,stroke:f})})}}
+function B(g,c,x,y,w,h){el(g,"rect",{"class":c,x:x,y:y,width:w,height:h})}
+function L(g,c,x1,y1,x2,y2,w){var d=Math.hypot(x2-x1,y2-y1),a=-(y2-y1)/d*w/2,b=(x2-x1)/d*w/2;el(g,"polygon",{"class":c,points:[[x1+a,y1+b],[x2+a,y2+b],[x2-a,y2-b],[x1-a,y1-b]].join(" ")})}
+function T(g,x,y,s,a){el(g,"text",{x:x,y:y,"text-anchor":a||"middle"}).textContent=s}
+function track(g,x,y,str){if(str)[-18,18].forEach(function(d){B(g,"tm2",x+d-4,y,8,8)});B(g,"tie",x-33,y-4,66,4);[-18,18].forEach(function(d){B(g,"rail",x+d-2,y-9,4,5)})}
+function side(g,x0,x1,y){B(g,"tm2",x0,y,x1-x0,8);for(var x=x0+4;x<x1-4;x+=14)B(g,"tie",x,y-4,6,4);B(g,"rail",x0,y-8,x1-x0,4)}
+var S=[
+["1. Ledge: a shelf cut into a rock wall","Looking along the track. People cut a shelf and the track runs on it, with a drop on the open side.",[
+ ["A. Gravel bed on the bare shelf, as on a tunnel floor",function(g){P(g,"0,0 120,0 112,90 118,180 262,180 270,230 258,300 0,300");el(g,"polygon",{"class":"bal",points:"142,180 160,166 226,166 244,180"});track(g,193,166)}],
+ ["B. Gravel, held in by a timber kerb along the edge",function(g){P(g,"0,0 120,0 112,90 118,180 262,180 270,230 258,300 0,300");el(g,"polygon",{"class":"bal",points:"142,180 160,166 226,166 246,172 246,180"});track(g,193,166);B(g,"tm",246,168,12,12);B(g,"tm2",248,158,8,34)}],
+ ["C. Half shelf: inner side on rock, outer side on struts",function(g){P(g,"0,0 120,0 112,90 118,180 190,180 180,230 186,300 0,300");L(g,"tm2",176,262,236,184,8);B(g,"tm",130,172,124,9);track(g,193,164,1)}]]],
+["1, continued. Full shelves","Looking along the track. Both carry the whole track where the wall is too steep for an ordinary ledge.",[
+ ["D. Cut deep: posts on the open edge hold up the overhang",function(g){P(g,"0,0 236,0 244,60 236,96 214,92 150,84 112,100 104,180 246,180 238,230 244,300 0,300");el(g,"polygon",{"class":"bal",points:"124,180 142,166 208,166 226,172 226,180"});track(g,175,166);B(g,"tm",228,84,10,112);B(g,"tm2",222,168,7,12)}],
+ ["E. Full timber shelf: a plank deck on arms and struts",function(g){P(g,"0,0 120,0 112,90 118,180 112,230 120,300 0,300");L(g,"tm2",108,268,234,186,9);B(g,"tm",96,180,158,10);for(var x=118;x<250;x+=13)B(g,"tm2",x,174,13,6);track(g,178,166,1)}]]],
+["1F. Corner shelf, the user's own drawing","Looking along the track. It's held by the wall and the roof together.",[
+ ["F. One long slanting timber runs from the wall, past the arm's end, up into the roof",function(g){P(g,"0,0 360,0 360,40 290,36 200,48 84,52 92,90 100,150 96,220 102,300 0,300");L(g,"tm",80,246,262,22,10);L(g,"tm2",104,146,146,166,7);B(g,"tm",66,134,122,10);track(g,132,126,1)}],
+ ["The same with its parts named",function(g){P(g,"0,0 360,0 360,40 290,36 200,48 84,52 92,90 100,150 96,220 102,300 0,300");L(g,"tm",80,246,262,22,10);L(g,"tm2",104,146,146,166,7);B(g,"tm",66,134,122,10);track(g,132,126,1);T(g,204,144,"arm, socketed in the wall","start");T(g,222,90,"long strut, wall to roof","start");T(g,150,184,"short brace","start");T(g,300,24,"roof");T(g,44,200,"wall");T(g,230,240,"open air")}]]],
+["1F from the side","Seen from the open side, looking at the wall. Each frame is one arm with its long strut. Not to scale.",[
+ ["With stringers: frames spaced out, the beams carry the ties between",function(g){P(g,"0,0 360,0 360,300 0,300");for(var x=38;x<360;x+=96){B(g,"tm",x-4,20,8,240);B(g,"tm2",x-5,158,10,9)}B(g,"tm2",0,150,360,8);for(x=14;x<360;x+=24)B(g,"tie",x-3,145,6,5);B(g,"rail",0,140,360,5)}]]],
+["2. Tiered trestle: a tall trestle built in storeys","Looking along the track. One storey is today's bent: two posts, a cap, an X brace. A tall one stacks several.",[
+ ["A. Straight up: every storey the same width",function(g){P(g,"0,282 360,282 360,300 0,300");for(var k=0;k<3;k++){var y=56+k*76;L(g,"tm2",156,y+6,204,y+72,5);L(g,"tm2",204,y+6,156,y+72,5);B(g,"tm",150,y,9,76);B(g,"tm",201,y,9,76);B(g,"tm",145,y-8,70,9)}track(g,180,40,1)}],
+ ["C. Leaning: the outer legs spread toward the floor",function(g){P(g,"0,282 360,282 360,300 0,300");for(var k=0;k<3;k++){var y=56+k*76,w=25+k*17,v=w+17;L(g,"tm2",180-w,y+6,180+v,y+72,5);L(g,"tm2",180+w,y+6,180-v,y+72,5);B(g,"tm",180-w-8,y-8,2*w+16,9)}L(g,"tm",155,52,104,288,9);L(g,"tm",205,52,256,288,9);track(g,180,40,1)}]]],
+["3. Timber bridge, wall to wall","Seen from the side, crossing a chasm. Nothing touches the bottom.",[
+ ["A. Struts from below, set into sockets in both walls",function(g){P(g,"0,0 70,0 76,100 66,200 74,300 0,300");P(g,"360,0 288,0 284,100 294,200 286,300 360,300");L(g,"tm",64,216,146,124,9);L(g,"tm",296,216,214,124,9);L(g,"tm2",64,160,104,124,7);L(g,"tm2",296,160,256,124,7);B(g,"tm",140,116,80,9);side(g,0,360,108)}],
+ ["B. A braced timber frame up both sides of the track",function(g){P(g,"0,0 70,0 76,100 66,200 74,300 0,300");P(g,"360,0 288,0 284,100 294,200 286,300 360,300");side(g,0,360,128);B(g,"tm",60,136,240,9);B(g,"tm",110,68,140,8);L(g,"tm",70,134,112,72,8);L(g,"tm",290,134,248,72,8);[112,180,248].forEach(function(x){B(g,"tm2",x-4,74,8,62)});L(g,"tm2",116,132,176,78,5);L(g,"tm2",244,132,184,78,5)}],
+ ["C. Plain long beams, nothing else",function(g){P(g,"0,0 70,0 76,100 66,200 74,300 0,300");P(g,"360,0 288,0 284,100 294,200 286,300 360,300");B(g,"tm",56,116,248,14);side(g,0,360,108)}]]],
+["4. Rock pier: a column of rock with short spans between","Seen from the side, crossing a wide, deep chasm.",[
+ ["A. A natural rough column, timber blocking on top",function(g){P(g,"0,0 46,0 52,100 44,300 0,300");P(g,"360,0 314,0 310,100 318,300 360,300");P(g,"160,140 182,134 202,142 208,210 222,300 138,300 152,210");[[162,126],[190,126]].forEach(function(p){B(g,"tm2",p[0]-8,p[1],22,6);B(g,"tm2",p[0]-8,p[1]+6,7,6);B(g,"tm2",p[0]+7,p[1]+6,7,6);B(g,"tm2",p[0]-8,p[1]+12,22,6)});L(g,"tm2",42,176,96,126,7);L(g,"tm2",318,176,264,126,7);side(g,0,360,118)}],
+ ["B. A column people squared off, with a timber cap",function(g){P(g,"0,0 46,0 52,100 44,300 0,300");P(g,"360,0 314,0 310,100 318,300 360,300");P(g,"156,136 204,136 204,190 212,190 212,300 148,300 148,190 156,190");B(g,"tm",150,126,60,10);L(g,"tm2",42,176,96,126,7);L(g,"tm2",318,176,264,126,7);L(g,"tm2",156,186,116,126,7);L(g,"tm2",204,186,244,126,7);side(g,0,360,118)}]]]];
+S.forEach(function(s){var o=document.getElementById("out"),h=document.createElement("h2");h.textContent=s[0];o.appendChild(h);var p=document.createElement("p");p.textContent=s[1];o.appendChild(p);var r=document.createElement("div");r.className="row";o.appendChild(r);
+ s[2].forEach(function(v){var f=document.createElement("figure");r.appendChild(f);var g=el(f,"svg",{viewBox:"0 0 360 300"});v[1](g);var c=document.createElement("figcaption");c.textContent=v[0];f.appendChild(c)})});
+</script></html>

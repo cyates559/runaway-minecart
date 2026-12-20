@@ -280,8 +280,9 @@ The section above was answered: `notes/DECISIONS.md` "the world model", plan in 
 
 The section above belongs to R10.5's plan, which the user stopped (`notes/rounds/W.md`, DECISIONS 2026-12-19). Its still-open lines matter only where W2 reuses the hall sites. Open for the new plan, each for the grill of the round named:
 
-- **The words** cave, cavern, chasm, drift: the pane's working meanings, to confirm (W1).
-- **Which supports, how each looks, how far each reaches** (W1). The pane's list: ledge, tiered trestle, wall brackets, timber bridge wall to wall, rock pier with short spans, hung from the roof, helix core. A rock pier may cost the look; a hung track is new to the game's style.
+- **How far each support reaches, and where one version gives way to the next** (W1b, on the yard). The words, the supports and their looks are settled (DECISIONS 2026-12-19, site-w1a).
+- **The corner shelf's long strut passes close to the cart on the open side** (W1b): measure the clearance, the arm may have to be longer than drawn. The same for the braced bridge's frames (3B) and the deep ledge's posts (1D).
+- **Nothing holds track that is far from floor and walls**, now that hung track is out: the hollows of W2 must never ask for it.
 - **Blockages fixed per seed or per run** (W4). Fixed: "I know what is there" stays true, seeds are shareable, multiplayer works; against: a replayed seed has no surprises. The pane's middle: the blockage fixed, the falling rocks per run.
 - **Open sky**: given up for now if need be; the user has ideas (ask in W2).
 - **Speed at merges**: a fixed track cannot size its curves, crests and gaps for the cart that arrives. Unmeasured; W2 reports it before anything is thrown away.

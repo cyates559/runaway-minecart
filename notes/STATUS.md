@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W1 is finished (user, 2026-12-20): every support stays, the reaches are set, the choice of a support is built. **W2, the world on paper**, is with `impl-w2` (Fable, Gaia, `X:\Games\minecart` on main): grill, then maps and numbers, headless (`notes/rounds/W.md`, "Hand-off to impl-w2"). Never `impl-t1` before W5 is approved.
+**Next step:** W1 is finished (user, 2026-12-20): every support stays, the reaches are set, the choice of a support is built. **W2, the world on paper**, is with `impl-w2` (Fable, Gaia, `X:\Games\minecart` on main): grilled (DECISIONS 2026-12-20); the first look, the hollows alone, is built and waits for the user (`notes/rounds/W.md`, "W2, first look"); tracks through them are the second look. Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -44,4 +44,4 @@
 | 30 | `env-retro-3` | Side pane (Fable; worktree `X:\Games\minecart-retro`, branch `retro-env-3`): the nine impl-r10-5 retro items | Done 2026-12-19, all nine on main. `notes/RETRO.md` "What changed (env-retro-3)" |
 | 31 | `linux-build` | Side pane (Opus, Gaia; worktree `X:\Games\minecart-linux`, branch `linux-build`): a Linux download for v0.5.0 | Published on v0.5.0 2026-12-19; the site button is `site-w1a`'s. PROCESS-release, DECISIONS 2026-12-19 "a Linux download" |
 | 32 | `impl-w1b-b` | Round W1b continued (Fable, Gaia, `X:\Games\minecart` on main): the feet fault, the reaches, the choice of a support | Done, W1 finished on the user's word 2026-12-20; handed off to `impl-w2`. `notes/rounds/W.md` "W1b continued" and "W1 is finished" |
-| 33 | `impl-w2` | Round W2 (Fable, Gaia, `X:\Games\minecart` on main): the world on paper | Starting. `notes/rounds/W.md` "Hand-off to impl-w2" |
+| 33 | `impl-w2` | Round W2 (Fable, Gaia, `X:\Games\minecart` on main): the world on paper | Grilled; first look built (the hollows alone, pictures and numbers), waiting for the user. `notes/rounds/W.md` "W2, first look" |

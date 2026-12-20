@@ -8,6 +8,7 @@ pub mod around;
 pub mod choose;
 pub mod density;
 pub mod halls;
+pub mod hollows;
 pub mod mesh;
 pub mod noise;
 pub mod replay;

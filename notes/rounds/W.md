@@ -480,3 +480,40 @@ The answers are in DECISIONS ("the hollows of the one world, the helix, the firs
 1. **The hollows alone** (impl-w2, this pane): the field that says rock or air from the seed and the place, no track. Pictures from above and from the side of one piece of world at two or three settings, the share of air, how much of it is tame by the reaches, and the cost of building the rock. The user picks the feel of the caves.
 2. **Tracks through the hollows**: junctions, solved links, the supports the chooser picks, both bridge rules counted, the spiral's limits asked; the numbers of "W2: the world on paper" above (links that cannot be solved, speeds at merges, lines in view, track out of reach).
 3. Whatever the user asks to change, then go, change or stop for W3.
+
+### W2, first look: the hollows alone (impl-w2, 2026-12-20). Built, not looked at by the user yet
+
+**What is built** (Bevy-free, nothing in the game reads it):
+
+- `crates/minecart_gen/src/hollows.rs`: `Hollows::new(seed, HollowParams)`, `region(lo, hi)`, `Region::sd(p)` (metres, positive in rock, with the kind of the nearest hollow), `Region::at(p)` (the kind, or rock). Four kinds:
+  - **cave**: the tube round the curve where two noises are both zero, radius 2.2 to 4.5 m, in regions about 380 m across that pinch shut at their edges;
+  - **cavern**: one sheet of rooms per 70 m layer of the world, floor to roof 14 m at most (`cavern_height`), steep walls, a rolling roof, rock pillars about 36 m apart, thicker at floor and roof;
+  - **chasm**: a crack along the zero line of a noise seen from above, 12 m wide at most (`chasm_width`), 45 to 110 m deep, leaning a little, in bands of 180 m; it pinches shut where the line would widen into a blob;
+  - **sited cavern**: two to four lobes run together with one level floor, 60 to 120 m across a lobe and about 25 to 40 m tall, one in half the cells of a lattice 520 m by 160 m (`site_in_cell`, from the seed and the cell alone).
+  Three settings: `HollowParams::few()`, `some()`, `many()`. Every size and share is the pane's, for the user to judge.
+- `crates/minecart_gen/examples/hollows.rs`: `cargo run --release -p minecart_gen --example hollows -- --seed 1` writes `screenshots/w2/hollows/index.html` (untracked) with, per setting, a picture from above through one 70 m layer, one from the side through a 30 m slab, a view from inside one hollow of each kind (a sketch: a lamp at the eye, no facets, no roughness) and the numbers. `--set few|some|many`, `--no-views`, `--no-cost`, `--out`. About a minute for all three.
+- Tests (`hollows::tests`): a point's answer is the same from any region; every setting holds every kind and more of each from few to many; no cavern taller than its limit, no point of a chasm more than 6 m from a wall.
+
+**Measured** (the tool, seed 1, a box 1,200 m square and 700 m deep, 2026-12-20):
+
+| | few | some | many |
+|---|---|---|---|
+| Air, share of the world | 2.2 % | 3.8 % | 6.9 % |
+| of it cave / cavern / chasm / sited | 0.2 / 1.6 / 0.2 / 0.1 | 0.5 / 2.7 / 0.3 / 0.2 | 1.4 / 4.7 / 0.5 / 0.4 |
+| Sited caverns in the box | 3 | 9 | 14 |
+| Cave, cavern, chasm: points out of every support's reach | none | none | none |
+| Sited cavern: points out of reach | 29 % | 24 % | 24 % |
+| Chunks (25.6 m) with rock surface, of 2,560 | 608 | 928 | 1,489 |
+| Building one, average / slowest, ms | 19 / 56 | 22 / 75 | 25 / 91 |
+| Triangles a surface chunk, average / most | 6,832 / 23,198 | 7,216 / 24,470 | 7,820 / 30,374 |
+| Triangles if everything within 210 m were built, average | 2.5 million | 3.9 million | 7.0 million |
+| Triangles if only what is within 60 m, average / most | 31,000 / 218,000 | 53,000 / 259,000 | 117,000 / 309,000 |
+
+How "in reach" is counted: a point of air is **held** if rock is within 16 m under it or within 6.5 m beside it (99.2 % or more of every tame kind); otherwise it is a **gap** if along some line the track is held again both ways within 36 m in all (the rest of the tame kinds: a chasm through a cavern's floor, two hollows meeting); otherwise out of reach. A cave, cavern or chasm is asked with the sited caverns left out, so where one opens into a sited cavern the spot counts as the sited cavern's.
+
+**What the numbers say, for the rounds after:**
+- The tame kinds are tame as measured. A gap between two trestles (a chasm through a cavern's floor) needs a span carried by the trestle on each side: W1 has no such join.
+- **The rock is the cost.** A wide low cavern is a floor and a roof: about 7,000 triangles a chunk against a tunnel's 2,000 to 3,000 (R9's figure, not re-run), and a chunk takes about four times a tunnel chunk's 5 ms (R9's figure) to build. The times were taken with every core busy and nothing optimised (no cheap bound on the noise; a chunk of solid rock costs 3.5 to 6 ms where it should cost nearly nothing). Everything within the 210 m draw distance is five to fourteen times the game's 500,000 triangle budget, so **the game can only build the hollows the track passes through or near**, not everything in range: W3 needs a rule for that (within some distance of a track, or connected to its air), and the far side of a big cavern may have to be coarser.
+- The share of caverns drives it: a cavern 100 m square is about 16 chunks, about 110,000 triangles.
+
+**Not done:** the track's own carve and the rock's roughness are not in this field (W3 joins `hollows` to `density`); the sited caverns' shape is the pane's first guess; nothing varies with depth; the settings were tuned on seed 1 alone.

@@ -980,3 +980,10 @@ One note with text, left past station 22 (the other was a mistake, the user's wo
 - **Who builds it**: this pane, this one note; the hand-over to a fresh pane comes when the round moves on to the reaches.
 - Built as two more stations, 26 and 27, ridden along the top, the three levels below on one side and on both. The top track sits one level (5.4 m, the placeholder) over the highest arms; that height was not asked.
 - That ride: 144 frames a second on average, the slowest 1 % never under 127, no hitch over 100 ms, the stacked trestle's timber included. 52 chunks took over the 50 ms budget to mesh, the worst 84 ms.
+
+## 2026-12-19 (user, to impl-w1b): every support stays; the helix core moves to W2; a fresh pane takes the rest of W1b
+
+- **Every support of the yard stays** (*"I like all the supports. they all have different uses right?"*). Two pairs differ in look, not in use, and are kept for variety: the bracket and the timber shelf (the same with planks), the rough and the squared rock pier.
+- **The helix core is decided in W2, not built in W1** (*"move the helix core to W2"*). Why: whether a helix exists in the one world at all (as something the link solver uses to lose height in a small space, or as a set piece placed in a cavern) is not decided, and the stacked trestle already shows the tower the core is made of.
+- **A fresh pane, `impl-w1b-b`, takes the rest of W1b** (*"spawn the fresh pane"*): the feet-not-in-rock fault first, then the reaches, then the choice of a support from what is around.
+- Measured for the user's question whether the stacked trestle is too much for a slower computer: with the frame cap off the yard runs at 268 to 278 frames a second on the user's machine everywhere, stacked stations included (W.md). A slower machine was not measured.

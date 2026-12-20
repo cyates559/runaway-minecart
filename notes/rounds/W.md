@@ -133,6 +133,8 @@ each reaches.
 
 ### W2: the world on paper
 
+**Also decided here (moved from W1 by the user, 2026-12-19): the helix.** Whether the one world has helixes at all, as something the link solver uses to lose height in a small space or as a set piece placed in a cavern, and with it the helix core (the stacked trestle's tower bent into a ring, drawn in the Field Guide, not built).
+
 Headless only; the game does not change. The map tool (`crates/minecart_gen/examples/map.rs`)
 draws a piece of the world from above and from the side: the hollows from the field, the
 junctions, the solved links, line starts, blockages. It reports, over many seeds:
@@ -279,8 +281,7 @@ planner's speed model predicts 10.4 to 15.3 m/s without the brake. **Frame times
 timber's triangle count in the game are not measured**: no window was opened while the user
 was at the machine.
 
-**Not built:** the helix core (kept by the user, already in the guide; it needs a helix piece
-in an open shaft, which the yard cannot carve yet) and the choice of a version from the query
+**Not built:** the helix core (moved to W2 by the user, 2026-12-19) and the choice of a version from the query
 alone (each station is told its support; `wall_side`, `ground` and `kerb_point` are the
 pieces of that choice that exist).
 
@@ -302,9 +303,27 @@ draws it).
 
 **Why the first try failed** (kept for the next pane): the run could not be made from this pane: it runs in Windows session 0, so a game it starts has no window on the desktop and stalls before its first frame (the log stops after "Gamepad connected"; no "window focused" line). The user runs it: `.\scripts\play.ps1 --yard --no-vsync --note-at 328 --exit-at 336`; the scripted note makes the session folder with `game.log`, whose fps windows give the frame time by arc length.
 
-**Next:** the user rides the yard; then the reaches (how tall before a trestle is tiered, then
-spreading; how wide each bridge; how far a bracket stands off), each offered number built and
-measured first; the helix core; the choice from the query.
+### Hand-off to `impl-w1b-b` (2026-12-19)
+
+**Done and approved in parts by the user:** the yard (27 stations, `--yard`, `--station <n>`), the what-is-around query, 15 new supports and the stacked trestle with a track along its top; every one stays (DECISIONS). Ridden three times; the braced bridge and the stacked trestle were changed from the notes. Round W1b is not finished: the user has not set the reaches.
+
+**Next, in this order:**
+
+1. **The feet not in rock on a turned lap** ("Starting at a station" above): find why, fix it, and make the test check several starts, not one. Until then "every foot in rock" holds only at the lap's own start.
+2. **The reaches**, the user's on the yard, each offered number built and measured first: how tall before a trestle is in storeys and then on spreading legs; how wide each bridge spans (beam, strutted, braced, the piers' spans); how far a bracket and each shelf stand off; the gap between a stacked trestle's levels and the height of the track along its top. Every size in `supports.rs` and `yard.rs` is a placeholder (5.4 m and 3.25 m for the stack are the Field Guide's sketch numbers).
+3. **The choice of a support from the query alone** (each station is told its support today; `wall_side`, `ground`, `kerb_point` and the braced bridge's own struts are the parts that exist).
+4. Write which supports stay (all) and how far each reaches to DECISIONS and here; then the user says whether W1 is finished and whether W2 starts.
+
+**Moved out:** the helix core, to W2 (DECISIONS).
+
+**Gotchas:**
+- Panes here run in Windows session 0: a game started from a pane has no window and stalls. To run the game on the desktop without the user, a one-off scheduled task with `/it` works (`schtasks /create /tn <name> /tr <a .cmd that runs scripts\play.ps1 ...> /sc once /st 23:59 /it /f`, `/run`, then `/delete`); say so first. `GetLastInputInfo` from a pane is meaningless for the same reason.
+- `--note-at <real seconds>` makes the session folder with `game.log` on a run nobody plays; `--exit-at` closes it.
+- The lap (`yard::lap()`) is built once in a process; `start_at_station` must be called before it.
+- 46 to 52 chunks a lap take over the 50 ms meshing budget (the big halls, worst 84 ms); frame rate does not show it; not looked into.
+- With the lap 4.2 km long, the map tool's whole-yard run with views takes long; `--station <n>` draws one (the map tool's `--station` draws one station; the game's starts the lap there).
+- The older pictures in `screenshots\w1b\` carry station names and numbers from before the renames.
+- A new batch of play-test notes after a context summary goes to a fresh pane (PROCESS-playtest); the user twice let this pane take small batches on what it had just built.
 
 ## W1a: as built (site-w1a, 2026-12-19)
 

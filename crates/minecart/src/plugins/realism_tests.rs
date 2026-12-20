@@ -10,7 +10,7 @@
 //! The headless replay of a play-test route that two of the checks ride (`Replay`), the search
 //! for rock hanging in the air and the pictures (once `tool_snapshots` here) live in
 //! `minecart_gen::replay`; `cargo run -p minecart_gen --example replay -- <session> <note>` is
-//! the tool over them (PROCESS, "Play-testing on Gaia", item 6).
+//! the tool over them (`notes/PROCESS-playtest.md`, "Tracing a note").
 //!
 //! Related checks elsewhere: `minecart_gen::terrain_tests::no_rock_in_the_carts_way_on_any_branch`
 //! and `no_dirt_over_the_ballast`, `track::tests::hall_lamps_stand_on_the_bents_whoever_owns_the_hall`

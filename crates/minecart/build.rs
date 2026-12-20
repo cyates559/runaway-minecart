@@ -8,6 +8,10 @@
 //!    `MINECART_BUILD_EPOCH` (`src/build_info.rs` reads them), so the shipped exe, which has
 //!    no checkout beside it, still knows. `MINECART_BUILD_COMMIT` set in the environment wins
 //!    (a build from a source archive without `.git`).
+//! 3. How far the build is from the last release (RETRO "impl-r10-5" item 9b: the user asked
+//!    to release what was already out): `MINECART_BUILD_RELEASE`, "33 commits past v0.5.0,
+//!    game code changed: yes", from `git describe` and a diff of the game's files against the
+//!    tag. Empty when git or the tags are missing.
 
 use std::process::Command;
 
@@ -16,6 +20,44 @@ fn git(args: &[&str]) -> Option<String> {
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// What the game is built from: a change outside these paths (notes, the site, scripts) does
+/// not change the exe. `:/` is git's "from the top of the checkout".
+const GAME_PATHS: [&str; 5] = [
+    ":/crates",
+    ":/assets",
+    ":/Cargo.toml",
+    ":/Cargo.lock",
+    ":/rust-toolchain.toml",
+];
+
+/// "33 commits past v0.5.0, game code changed: yes", or "release v0.5.0 exactly" for a build
+/// of the tagged commit with the game's files untouched. `None` without git or without a
+/// release tag (a shallow clone, a source archive).
+fn release_words() -> Option<String> {
+    let desc = git(&["describe", "--tags", "--long", "--match", "v[0-9]*", "HEAD"])?;
+    // "v0.5.0-33-ga5e2501c1": the tag may hold dashes, the last two fields never do.
+    let mut parts = desc.rsplitn(3, '-');
+    let (_hash, count, tag) = (parts.next()?, parts.next()?, parts.next()?);
+    let count: u32 = count.parse().ok()?;
+    // The files on disk against the tag, so uncommitted game changes count too.
+    let mut args = vec!["diff", "--quiet", tag, "--"];
+    args.extend(GAME_PATHS);
+    let changed = match Command::new("git").args(&args).status().ok()?.code()? {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    Some(if count == 0 && !changed {
+        format!("release {tag} exactly")
+    } else {
+        format!(
+            "{count} commit{} past {tag}, game code changed: {}",
+            if count == 1 { "" } else { "s" },
+            if changed { "yes" } else { "no" }
+        )
+    })
 }
 
 fn main() {
@@ -51,6 +93,12 @@ fn main() {
         .map_or(0, |d| d.as_secs());
     println!("cargo:rustc-env=MINECART_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=MINECART_BUILD_EPOCH={epoch}");
+    println!("cargo:rerun-if-env-changed=MINECART_BUILD_RELEASE");
+    let release = std::env::var("MINECART_BUILD_RELEASE")
+        .ok()
+        .or_else(release_words)
+        .unwrap_or_default();
+    println!("cargo:rustc-env=MINECART_BUILD_RELEASE={release}");
     // Run again whenever the exe would change: a source file of the three crates, the lock
     // file, or HEAD moving (a commit, a checkout, a pull; `logs/HEAD` gains a line each time).
     // Not on every build: that would recompile the app crate when nothing changed.
@@ -63,7 +111,8 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
-    for name in ["HEAD", "logs/HEAD"] {
+    // A new release tag changes the release words (loose tags, or packed ones).
+    for name in ["HEAD", "logs/HEAD", "refs/tags", "packed-refs"] {
         if let Some(path) = git(&["rev-parse", "--git-path", name]) {
             if std::path::Path::new(&path).exists() {
                 println!("cargo:rerun-if-changed={path}");

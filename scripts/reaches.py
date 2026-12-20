@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "screenshots", "w1b", "reaches")
 TOOL = os.path.join(ROOT, "target", "release", "examples", "map.exe")
-STATIONS = 42
+STATIONS = 35
 
 
 def draw(no: int) -> None:

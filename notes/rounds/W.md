@@ -425,3 +425,13 @@ of the world, and how each support looks"), the agreed sketches in `notes/rounds
 The user, on the second page: the 20 m trestle cannot be judged "without the side struts/cross beams". The plain trestle had none: its frames had only the rails between them (the stacked trestle has a girt along each leg line at every level). Built: `trestle_bay` in `supports.rs`, on each leg line a girt at every storey both frames have and a sway brace across each storey, zigzag from bay to bay. Measured on the ladder (pictures 1 to 7 redrawn): the trestle over a 20 m floor goes from 324 timbers and 2,121 m of timber to 566 and 3,204 m; over 4 m from 72 and 285 m to 94 and 400 m; every one sound, every foot in rock. The stacked trestle has the girts and no sway braces yet.
 
 Reaches the user has given so far (DECISIONS, 2026-12-20): the strutted bridge to 22 m, wider is a braced bridge; a rock pier's spans to 22 m, rough or squared. Still open: the trestle's 20 m with the new timbers, the beam bridge (13 m drawn), the braced bridge (44 m drawn), the wall's distance for the bracket and the two shelves (6.5 m drawn), the stacked levels' gap (7.5 m drawn).
+
+### The reaches, given (2026-12-20)
+
+The user, on the third page: trestles to "16 or so m", the stacked one too; "everything else is great"; three tracks on a trestle at most, as a preference. DECISIONS has the list. In the code (`supports.rs`): `TRESTLE_MAX` 16, `LEAN_FULL` 20 (the lean's rate is the one drawn: 0.13 at 16 m), `TRESTLE_SLACK` 2 (at 1 m the stations at exactly 16 m were refused in some seeds, the rough floor dipping deeper). The other reaches are not constants yet: they are what the choice of a support (hand-off item 3) will test against, and are listed in DECISIONS.
+
+The yard under the limit: the tall trestle's floor is 16 m under (was 18); a stacked tower with a track along its top has its levels 4.5 m apart and its floor 2.5 m under the lowest (16.0 m), the others keep 5.4 m (15.3 m). The ladder is cut to the reaches: 35 stations (no 20 m trestle, 28 m strutted bridge, 30 m pier spans or 7.5 m stacked gap; the tower with a top track at 4.5 m).
+
+Found on the way: a trestle frame whose cap meets rock on one side (a knob at a hollow's end, seed 24 on the ladder) was refused; the cap now lies on the rock there with a plumb post under its other end. The stacked tower still gives way to a trestle under the ridden track where the roof comes down on its top.
+
+Checked: `every_support_stands_on_its_station` with `YARD_SEEDS=40`, on the yard (`YARD_LAPS=4`) and on the ladder (`YARD_REACHES=1 YARD_LAPS=3`): every station sound, every foot in rock.

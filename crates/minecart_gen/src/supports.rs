@@ -149,20 +149,23 @@ pub const FRAME_SPACING: f64 = 4.0;
 /// the one above.
 pub const STOREY: f64 = 3.2;
 pub const STOREY_MIN: f64 = 1.5;
-/// The trestle's lean (user, 2026-12-20): how far a leg moves outward per metre down at the
-/// tallest trestle, the floor depth under the rails up to which the legs are plumb, and the
-/// deepest floor a trestle stands on at all.
+/// The trestle's lean (user, 2026-12-20): the floor depth under the rails up to which the
+/// legs are plumb, and from there the lean rising evenly, as it would to [`BATTER`] metres
+/// outward per metre down over a floor [`LEAN_FULL`] under (the rate the user saw drawn).
 pub const BATTER: f64 = 0.2;
 pub const LEAN_FROM: f64 = 8.0;
-pub const TRESTLE_MAX: f64 = 20.0;
+pub const LEAN_FULL: f64 = 20.0;
+/// The deepest floor a trestle stands on, stacked or not (user, 2026-12-20: "16 or so m is a
+/// good limit for trestles... including the stacked one"); its legs lean 0.13 there.
+pub const TRESTLE_MAX: f64 = 16.0;
 /// The rock's roughness may put a floor this much deeper than the hollow was meant before the
 /// trestle counts as out of reach.
-pub const TRESTLE_SLACK: f64 = 1.0;
+pub const TRESTLE_SLACK: f64 = 2.0;
 
 /// The lean of a trestle whose floor lies `height` metres under its rails: none up to
-/// [`LEAN_FROM`], rising evenly to [`BATTER`] at [`TRESTLE_MAX`].
+/// [`LEAN_FROM`], rising evenly as to [`BATTER`] at [`LEAN_FULL`].
 pub fn lean_for(height: f64) -> f64 {
-    ((height - LEAN_FROM) / (TRESTLE_MAX - LEAN_FROM)).clamp(0.0, 1.0) * BATTER
+    ((height - LEAN_FROM) / (LEAN_FULL - LEAN_FROM)).clamp(0.0, 1.0) * BATTER
 }
 /// How far the supports look for rock: under a trestle, beside a bracket, along a strut.
 pub const FLOOR_REACH: f64 = 80.0;
@@ -1156,17 +1159,21 @@ fn moved(f: &Frame, x: f64, y: f64) -> Frame {
 fn stacked(f: &Frame, rock: &dyn Rock, key: (u64, u64), st: Stack, lean: f64) -> Built {
     let s = st.side as f64;
     let tx = st.tower_x(lean);
-    let mut out = trestle(
-        &moved(f, tx, st.level_y(st.top())),
-        rock,
-        key,
-        st.gap() * 0.5,
-        st.over,
-        Some(lean),
-    );
+    let tf = moved(f, tx, st.level_y(st.top()));
+    // Toward the hall's ends its roof comes down and the tower's top would be in the rock: a
+    // trestle under the ridden track there, the other tracks run into the wall.
+    let in_rock = [-1.0f64, 1.0]
+        .iter()
+        .any(|d| rock.solid(tf.pos + tf.right * (d * POST_X) + tf.up * (TIE_UNDERSIDE - TIMBER)));
+    let mut out = if in_rock {
+        Built {
+            sound: false,
+            ..Built::new()
+        }
+    } else {
+        trestle(&tf, rock, key, st.gap() * 0.5, st.over, Some(lean))
+    };
     if !out.sound {
-        // Toward the hall's ends its roof comes down and the tower's top would be in the
-        // rock: a trestle under the ridden track there, the other tracks run into the wall.
         return trestle(f, rock, key, STOREY, true, None);
     }
     let (right, up) = level_basis(f.tangent);
@@ -1289,8 +1296,33 @@ fn trestle(
     let lean = lean.unwrap_or_else(|| lean_for(height.unwrap_or(0.0)));
     // Each leg: its top under the cap, its line, how far down it meets the ground.
     let mut legs = [(DVec3::ZERO, DVec3::ZERO, 0.0); 2];
+    let tops = [-1.0f64, 1.0].map(|side| f.pos + f.right * (side * POST_X) + f.up * cap_bottom);
+    if tops.iter().any(|&t| rock.solid(t)) {
+        // Rock comes up to the cap on a side (a knob at a hollow's end): the cap lies on it
+        // there, and a plumb post alone stands under its other end.
+        for (i, &top) in tops.iter().enumerate() {
+            if rock.solid(top) {
+                continue;
+            }
+            match anchor(rock, top - up * 0.1, -up, FLOOR_REACH) {
+                Some((_, foot)) => {
+                    out.beams.push(beam(
+                        top + f.up * (TIMBER * 0.3),
+                        foot,
+                        right,
+                        TIMBER,
+                        TIMBER,
+                        (key.0, key.1, 3 + i as u64),
+                    ));
+                    out.feet.push(foot);
+                }
+                None => out.sound = false,
+            }
+        }
+        return out;
+    }
     for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-        let top = f.pos + f.right * (side * POST_X) + f.up * cap_bottom;
+        let top = tops[i];
         let dir = (right * (side * lean) - up).normalize();
         let Some((hit, foot)) = anchor(rock, top + dir * 0.1, dir, FLOOR_REACH) else {
             out.sound = false;

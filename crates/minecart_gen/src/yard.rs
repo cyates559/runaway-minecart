@@ -278,7 +278,7 @@ fn build_reaches() -> Lap {
     };
     // The trestle by the floor under the rails: plumb to 8 m, leaning more from there to
     // 20 m. (The halls are wide so that the picture's eye can stand back from the bents.)
-    for depth in [4.0, 6.0, 8.0, 10.0, 13.0, 16.0, 20.0] {
+    for depth in [4.0, 6.0, 8.0, 10.0, 13.0, 16.0] {
         lap.hall(
             name(format!("trestle, floor {depth} m under")),
             Hold::New(Kind::Trestle),
@@ -289,9 +289,9 @@ fn build_reaches() -> Lap {
     }
     // Bridges by how far across (the last of each: one size past what looked right).
     for (what, kind, widths) in [
-        ("beam bridge", Kind::Beams, [5.0, 7.0, 10.0, 13.0]),
-        ("strutted bridge", Kind::Strutted, [12.0, 16.0, 22.0, 28.0]),
-        ("braced bridge", Kind::Framed, [22.0, 28.0, 36.0, 44.0]),
+        ("beam bridge", Kind::Beams, vec![5.0, 7.0, 10.0, 13.0]),
+        ("strutted bridge", Kind::Strutted, vec![12.0, 16.0, 22.0]),
+        ("braced bridge", Kind::Framed, vec![22.0, 28.0, 36.0, 44.0]),
     ] {
         for width in widths {
             lap.crossing(
@@ -306,7 +306,7 @@ fn build_reaches() -> Lap {
         ("rock pier rough", Kind::PierRough, false),
         ("rock pier squared", Kind::PierSquared, true),
     ] {
-        for span in [15.0, 22.0, 30.0] {
+        for span in [15.0, 22.0] {
             lap.crossing(
                 name(format!("{what}, two spans of {span} m")),
                 kind,
@@ -338,13 +338,7 @@ fn build_reaches() -> Lap {
     }
     // The stacked trestle by its levels' gap: both sides, the cart on the middle level; and
     // one with a track along its top, the cart on it (the tallest tower, legs leaning most).
-    for (gap_dm, over) in [
-        (45u8, false),
-        (54, false),
-        (65, false),
-        (75, false),
-        (54, true),
-    ] {
+    for (gap_dm, over) in [(45u8, false), (54, false), (65, false), (45, true)] {
         let gap = gap_dm as f64 * 0.1;
         let (level, below) = if over { (3, 3.0) } else { (1, 1.0) };
         lap.hall(
@@ -363,7 +357,7 @@ fn build_reaches() -> Lap {
             80.0,
             Hollow {
                 half_width: 13.0,
-                depth: below * gap + 3.0,
+                depth: below * gap + 2.5,
                 height: if over { 7.0 } else { gap + 7.0 },
                 x_off: if over { 0.0 } else { STACK_OUT },
             },
@@ -410,7 +404,7 @@ fn build() -> Lap {
             Work::None,
         );
         // The trestle, one formula (user, 2026-12-20): legs leaning a little over a floor
-        // 13 m under, more over one 18 m under (20 m is the deepest a trestle stands on).
+        // 13 m under, more over one 16 m under (the deepest a trestle stands on).
         lap.hall(
             "trestle",
             Hold::New(Kind::Trestle),
@@ -422,7 +416,7 @@ fn build() -> Lap {
             "tall trestle",
             Hold::New(Kind::Trestle),
             44.0,
-            centred(13.0, 18.0, 9.0),
+            centred(13.0, 16.0, 9.0),
             Work::None,
         );
         // Ledges (1A, 1B, 1D): the tunnel's own floor and bed, a drop on the right.
@@ -538,6 +532,9 @@ fn build() -> Lap {
             ),
         ] {
             use crate::supports::{Stack, STACK_GAP, STACK_OUT};
+            // A tower with a track along its top has one level more: its levels are closer,
+            // so that it stays within a trestle's 16 m.
+            let gap = if over { 4.5 } else { STACK_GAP };
             let (below, above) = (level as f64, (2.0 - level as f64).max(0.0));
             let tower_x = if level == 3 {
                 0.0
@@ -551,14 +548,13 @@ fn build() -> Lap {
                     level,
                     both,
                     over,
-                    gap_dm: (STACK_GAP * 10.0).round() as u8,
+                    gap_dm: (gap * 10.0).round() as u8,
                 })),
                 80.0,
                 Hollow {
                     half_width: 12.0,
-                    // (The tallest tower, with a track along its top, stays under 20 m.)
-                    depth: below * STACK_GAP + if over { 3.0 } else { 4.5 },
-                    height: above * STACK_GAP + 7.0,
+                    depth: below * gap + if over { 2.5 } else { 4.5 },
+                    height: above * gap + 7.0,
                     x_off: tower_x,
                 },
                 Work::None,

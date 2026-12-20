@@ -5,6 +5,7 @@
 #   .\scripts\tell.ps1 <agent> "<text>"
 #   .\scripts\tell.ps1 <agent> -File <path>         the text from a file (any quotes, any length)
 #       [-TimeoutMin 60] [-EverySec 20] [-Machine <herdr machine>] [-DryRun]
+#       [-Resend]                                  try the prompt again without a second entry in the file
 #
 # It does two things:
 #   1. appends the message to the agent's tell file (<the clone's .git>\tell\<agent>.md, shared
@@ -23,6 +24,7 @@ param(
     [int]$TimeoutMin = 60,
     [int]$EverySec = 20,
     [string]$Machine = "",
+    [switch]$Resend,
     [switch]$DryRun
 )
 $ErrorActionPreference = "Stop"
@@ -47,7 +49,7 @@ if ($DryRun) {
     exit 0
 }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $tellFile) | Out-Null
-[System.IO.File]::AppendAllText($tellFile, $entry, (New-Object System.Text.UTF8Encoding($false)))
+if (-not $Resend) { [System.IO.File]::AppendAllText($tellFile, $entry, (New-Object System.Text.UTF8Encoding($false))) }
 
 $message = "From ${from}: $Text"
 $deadline = (Get-Date).AddMinutes($TimeoutMin)

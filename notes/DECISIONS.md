@@ -1112,3 +1112,12 @@ W2's second look. The user changed the pane's job first: *"I don't want you to i
 - **The stacked trestle stays**, for lines running one above the other, three tracks at most (offered: it goes with the core; decide from the maps).
 - **Every shape of switch stays, and merges mirror them**: wye, turnout, three-way; a merge is the same shape ridden the other way (offered: three-way splits with two-way merges; two-way only). impl-w2-b had first asked this on a false fact ("today every switch is two ways"); the user: *"today every switch is not two ways, not sure where you got that? there are three ways in the current game..."* (`planner.rs`: the three shapes are drawn with equal odds, the three-way only when nothing else is open on the path).
 - **The first thing the user sees is a rough layout page**, then the solver page, in one pane (offered: a fresh pane for the solver; solved track straight away). A page is an HTML file of pictures and numbers written by a tool, like `screenshots/w2/ribbon/index.html`.
+
+## 2026-12-20 (user, grilled by site-core): the helix core leaves the Field Guide
+
+The brief (W2.md, "Brief for site-core") carried the user's *"I don't want that helix "core" that's on the website"*. One dialog of three, with a draft drawing first (a spiral cutting into a cavern, three turns held by brackets, a bridge and trestle bents; from above, an arc of its ring out of the rock).
+
+- **The core goes; a spiral on ordinary supports gets its own tab.** A new "Spiral" tab in the side-supports chapter holds the drawing, and the Helix name moves there; the Stacked trestle tab keeps only the tower beside the tracks (offered: the drawing on the stacked tab; nothing in its place; rework the drawing). The "Core" name, the core in the Strut's text and the stacked tab's ring panels are gone.
+- **Handing over is not in the guide yet** (offered: in words now, the recommendation; words and a drawing). It waits for the joins round. So the drawing holds each turn on one support only (top turn on brackets, middle on a bridge from rock to rock, lowest on bents), not brackets giving way to something else under one turn; site-core's call, following the answer.
+- **The Notepad says "spirals that cut into a cavern, held by the same timber as any track"** in place of "a spiral tower" (offered: just drop it).
+- The drawing is marked not to scale: a helix's turns are 20 to 55 m apart in height (radius 18 to 45 m, 7 to 11 degrees, `planner.rs`), drawn about 6 m apart.

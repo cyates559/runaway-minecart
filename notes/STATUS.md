@@ -44,4 +44,4 @@
 | 35 | `env-retro-4` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4`): the impl-w2 retro items for scripts, the grill skill and the notes | Done 2026-12-20, all on main. `notes/RETRO.md` "What changed (env-retro-4)" |
 | 36 | `env-retro-4-views` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4-views`): the impl-w2 retro items in Rust (a headless view of any field, `--md`) | Done 2026-12-20, on main: `minecart_gen::camera`, `hollows --md`. `notes/RETRO.md` "What changed (env-retro-4-views)" |
 | 37 | `impl-w2-c` | Round W2, second look, the building (Fable, Gaia, `X:\Games\minecart` on main): the rough layout page, then the solver page | Starting. `notes/rounds/W2.md` "W2, second look: the grill" |
-| 38 | `site-core` | Side pane (Opus; `X:\Games\minecart-site`, branch `site-xp`): the helix core out of the Field Guide | Starting. `notes/rounds/W2.md` "After W2, before W3" |
+| 38 | `site-core` | Side pane (Opus; `X:\Games\minecart-site`, branch `site-xp`): the helix core out of the Field Guide | Built on `site-xp`, not deployed: the core out, a Spiral tab. `notes/rounds/W2.md` "After W2, before W3" |

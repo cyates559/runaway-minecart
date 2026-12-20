@@ -41,3 +41,5 @@
 | 32 | `impl-w1b-b` | Round W1b continued (Fable, Gaia, `X:\Games\minecart` on main): the feet fault, the reaches, the choice of a support | Done, W1 finished on the user's word 2026-12-20; handed off to `impl-w2`. `notes/rounds/W.md` "W1b continued" and "W1 is finished" |
 | 33 | `impl-w2` | Round W2, first look (Fable, Gaia): the grill, the hollows alone | Approved 2026-12-20; handed off to `impl-w2-b`. `notes/rounds/W.md` "W2: the grill and the plan" to "Hand-off to `impl-w2-b`" |
 | 34 | `impl-w2-b` | Round W2, second look (Fable, Gaia, `X:\Games\minecart` on main): tracks through the hollows | Starting. `notes/rounds/W.md` "Hand-off to `impl-w2-b`" |
+| 35 | `env-retro-4` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4`): the impl-w2 retro items for scripts, the grill skill and the notes | Starting. `notes/RETRO.md` "Retro of impl-w2" |
+| 36 | `env-retro-4-views` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4-views`): the impl-w2 retro items in Rust (a headless view of any field, `--md`) | Starting. `notes/RETRO.md` "Retro of impl-w2", items 2 and 8a |

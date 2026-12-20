@@ -22,7 +22,8 @@ param(
     [switch]$DryRun,
     [switch]$Abandon,
     # internal: the detached helper's arguments
-    [switch]$Finish, [string]$Pane = "", [string]$Folder = "", [string]$Branch = "", [string]$Main = ""
+    [switch]$Finish, [string]$Pane = "", [string]$Folder = "", [string]$Branch = "", [string]$Main = "",
+    [int]$DelaySec = 0
 )
 . "$PSScriptRoot\herdr-lib.ps1"
 
@@ -35,10 +36,20 @@ function Write-Log([string]$text) {
 
 if ($Finish) {
     # The helper: runs from the main folder, outlives the pane it closes.
+    # notes\spawn-on-gaia.ps1 -Handoff uses it too, with -DelaySec, so the caller's tool call ends
+    # before its pane goes (RETRO "impl-w2" item 7: closing the pane from inside that call killed the
+    # call with exit 137, left the pane open and herdr forgot its agent's name).
     Set-Location $Main
+    if ($DelaySec -gt 0) { Start-Sleep -Seconds $DelaySec }
     if ($Pane) {
         $r = Invoke-HerdrCli @("pane", "close", $Pane)
-        Write-Log "pane $Pane ($Agent) closed: $(if ($r.ok) { 'yes' } else { $r.text })"
+        $gone = $false
+        foreach ($try in 1..10) {
+            Start-Sleep -Seconds 1
+            $list = Invoke-HerdrCli @("pane", "list")
+            if ($list.ok -and $list.json -and -not ($list.json.result.panes | Where-Object { $_.pane_id -eq $Pane })) { $gone = $true; break }
+        }
+        Write-Log "pane $Pane ($Agent) closed: $(if ($gone) { 'yes' } elseif ($r.ok) { 'NO, herdr said ok but the pane is still listed; close it by hand' } else { "NO: $($r.text)" })"
     }
     if ($Folder) {
         $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source

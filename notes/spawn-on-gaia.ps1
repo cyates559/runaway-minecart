@@ -9,7 +9,8 @@
 #                        item 1). -Worktree <path>, -Branch <name> and -From <ref> change the three.
 #                        An existing worktree at that path is used as it is.
 #   -Handoff             the caller hands its own job to the new agent: the new agent takes the
-#                        caller's checkout and branch, and the caller's pane is closed at the end.
+#                        caller's checkout and branch, and the caller's pane is closed at the end,
+#                        by a detached helper about 8 s after "kickoff delivered" is printed.
 #   -Cwd <path>          an existing folder as it is; nothing is created.
 # Where the agent sits in herdr (one of):
 #   (default)            a pane split off the calling pane (-FromPane <id> for another pane)
@@ -241,7 +242,19 @@ if ($DryRun) { Write-Host "--- the kickoff as $Name would get it ---"; Write-Hos
 Invoke-Herdr @("agent", "prompt", $Name, $full) | Out-Null
 if ($Handoff) { Invoke-Herdr @("agent", "focus", $Name) -AllowFail | Out-Null }   # a side pane does not take the screen
 Write-Host "spawned $Name in $pane$(if ($Machine) { " on $Machine" }), checkout $Cwd"
+Write-Host "kickoff delivered to $Name"
 if ($Handoff) {
-    if ($DryRun) { Write-Host "herdr pane close $(if ($env:HERDR_PANE_ID) { $env:HERDR_PANE_ID } else { '<calling pane>' })" }
-    else { Invoke-HerdrCli @("pane", "close", $env:HERDR_PANE_ID) | Out-Null }
+    # The caller's pane is closed by a detached helper after a delay (RETRO "impl-w2" item 7):
+    # closed from inside this call, the call died with exit 137 and the pane stayed open, nameless.
+    # This script ends first, so the lines above are the caller's last word; the helper checks
+    # that the pane is really gone and logs it to <the clone's .git>\tell\closed.log.
+    $me = if ($env:HERDR_PANE_ID) { $env:HERDR_PANE_ID } else { '<calling pane>' }
+    $helper = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $repo "scripts\close-pane.ps1"),
+        "-Finish", "-Agent", "hand-off to $Name", "-Pane", $me, "-Main", $repo, "-DelaySec", "8")
+    if ($DryRun) { Write-Host "powershell.exe $($helper -join ' ')   (detached)" }
+    elseif (-not $env:HERDR_PANE_ID) { Write-Host "HERDR_PANE_ID is not set: close the calling pane by hand" -ForegroundColor Yellow }
+    else {
+        Start-Process -FilePath "powershell.exe" -ArgumentList ((@($helper | ForEach-Object { Format-NativeArg $_ })) -join ' ') -WorkingDirectory $repo -WindowStyle Hidden
+        Write-Host "hand-off: this pane ($me) closes in about 8 s; the result goes to .git\tell\closed.log. Say nothing more."
+    }
 }

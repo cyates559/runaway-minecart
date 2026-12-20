@@ -23,7 +23,7 @@ Only on the user's word (rule zero). The script's header lists every switch; the
 |---|---|
 | A side pane beside you, in its own worktree | none: that is the default |
 | The same in an existing idle shell pane, or in a new tab | `-InPane <id>` / `-NewTab <label>` |
-| Your successor for the same round (takes your folder, closes you) | `-Handoff` |
+| Your successor for the same round (takes your folder, closes you about 8 s after it prints "kickoff delivered": end your turn there) | `-Handoff` |
 | A pane in an existing folder (the site's worktree, a pull request's) | `-Cwd <path>`, or `-Worktree <path> -Branch <name>` to make one |
 | A long kickoff, or one with quotes | `-KickoffFile <path>` (quotes in a text argument are safe too) |
 | An Opus pane (all website work) | `-Model claude-opus-5-5` |

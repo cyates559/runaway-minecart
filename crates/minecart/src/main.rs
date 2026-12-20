@@ -56,6 +56,7 @@ pub struct RunSeed(pub u64);
 /// --cull-beyond <m>     do not draw terrain chunks farther than this from the camera (default 210; 0 = draw all)
 /// --yard                the test yard (round W1b): a fixed lap of track across made-up hollows, a station per
 ///                       support, in place of the seed's mine; no runaway cart, so the brake may stop the cart
+/// --station <n>         the test yard begun at station n (its lap turned so that station comes first)
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
@@ -208,6 +209,12 @@ fn parse_cli() -> CliOptions {
         } else if args[i] == "--fullscreen" {
             opts.fullscreen = true;
         } else if args[i] == "--yard" {
+            opts.yard = true;
+        } else if let Some(v) = value(&mut i, "--station") {
+            // The lap is built once, on first use: say where it begins before anything asks.
+            if let Ok(no) = v.parse::<usize>() {
+                minecart_gen::yard::start_at_station(no);
+            }
             opts.yard = true;
         } else if args[i] == "--no-terrain" {
             opts.no_terrain = true;

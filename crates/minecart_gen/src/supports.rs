@@ -1226,6 +1226,14 @@ mod tests {
     /// every member finds its rock, every foot is in it, nothing is in the cart's way.
     #[test]
     fn every_support_stands_on_its_station() {
+        // `YARD_FIRST=<n>` with this test run alone checks the lap begun at station n (the
+        // lap is built once in a process, so the other tests must not run beside it).
+        if let Some(no) = std::env::var("YARD_FIRST")
+            .ok()
+            .and_then(|v| v.parse().ok())
+        {
+            yard::start_at_station(no);
+        }
         let lap = yard::lap();
         let mut planner = Planner::new(1, PlanParams::yard());
         let mut track = Track::new();

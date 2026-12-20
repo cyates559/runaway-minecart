@@ -90,6 +90,11 @@ pub struct Station {
     pub s1: f64,
     pub hollow: Option<Hollow>,
     pub work: Work,
+    /// Its number on the lap as built, from 1 (the pictures and the HUD name it so), and
+    /// where its pieces begin: the piece's index and the lap's length before it.
+    pub no: usize,
+    piece0: usize,
+    lead0: f64,
 }
 
 impl Station {
@@ -169,6 +174,9 @@ impl Lap {
             s1: self.len + piece.len(),
             hollow: None,
             work,
+            no: self.stations.len() + 1,
+            piece0: self.pieces.len(),
+            lead0: self.len,
         });
         self.push(piece);
         self.tunnel();
@@ -183,6 +191,9 @@ impl Lap {
             s1: self.len + HOLLOW_LEAD + len,
             hollow: Some(hollow),
             work,
+            no: self.stations.len() + 1,
+            piece0: self.pieces.len(),
+            lead0: self.len,
         });
         self.push(Piece::Straight {
             len: len + 2.0 * HOLLOW_LEAD,
@@ -193,6 +204,7 @@ impl Lap {
     /// A station where the track crosses a hollow `width` across: a piece of its own between
     /// two straights of plain tunnel.
     fn crossing(&mut self, name: &'static str, kind: Kind, width: f64, work: Work) {
+        let (piece0, lead0) = (self.pieces.len(), self.len);
         self.push(Piece::Straight { len: HOLLOW_LEAD });
         self.stations.push(Station {
             name,
@@ -206,6 +218,9 @@ impl Lap {
                 x_off: 0.0,
             }),
             work,
+            no: self.stations.len() + 1,
+            piece0,
+            lead0,
         });
         self.push(Piece::Straight { len: width });
         self.push(Piece::Straight { len: HOLLOW_LEAD });
@@ -227,6 +242,13 @@ fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
 pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
     LAP.get_or_init(|| {
+        build().starting_at(FIRST_STATION.load(std::sync::atomic::Ordering::Relaxed))
+    })
+}
+
+/// The lap as built, station 1 first.
+fn build() -> Lap {
+    {
         let mut lap = Lap {
             pieces: Vec::new(),
             stations: Vec::new(),
@@ -421,7 +443,38 @@ pub fn lap() -> &'static Lap {
         });
         lap.push(Piece::Straight { len: 30.0 });
         lap
-    })
+    }
+}
+
+/// The station the lap begins with (0: as built).
+static FIRST_STATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Begin the lap at station `no` (from 1), so a run starts just before it; the stations keep
+/// their numbers and their order. Call it before anything asks for the lap (the app's
+/// `--station`): the lap is built once.
+pub fn start_at_station(no: usize) {
+    FIRST_STATION.store(no, std::sync::atomic::Ordering::Relaxed);
+}
+
+impl Lap {
+    /// The same lap begun at station `no`'s first piece (0 or an unknown number: as built).
+    fn starting_at(mut self, no: usize) -> Lap {
+        let Some(first) = self.stations.iter().position(|st| st.no == no) else {
+            return self;
+        };
+        let (piece0, lead0) = (self.stations[first].piece0, self.stations[first].lead0);
+        self.pieces.rotate_left(piece0);
+        self.stations.rotate_left(first);
+        let (len, n) = (self.len, self.pieces.len());
+        for st in &mut self.stations {
+            let d = st.s1 - st.s0;
+            st.s0 = (st.s0 - lead0).rem_euclid(len);
+            st.s1 = st.s0 + d;
+            st.lead0 = (st.lead0 - lead0).rem_euclid(len);
+            st.piece0 = (st.piece0 + n - piece0) % n;
+        }
+        self
+    }
 }
 
 /// The `k`-th piece the planner lays after its first straight.
@@ -481,11 +534,7 @@ pub fn station_at(s: f64) -> Option<(&'static Station, f64, f64)> {
 
 /// A station's number on the lap, from 1 (the pictures and the HUD name it so).
 pub fn station_no(st: &Station) -> usize {
-    lap()
-        .stations
-        .iter()
-        .position(|x| std::ptr::eq(x, st))
-        .map_or(0, |i| i + 1)
+    st.no
 }
 
 fn index_of(lap_no: u64, st: &Station) -> u64 {
@@ -783,6 +832,31 @@ mod tests {
                 "{}: rock under the floor",
                 st.name
             );
+        }
+    }
+
+    /// The lap begun at another station is the same lap turned: that station's pieces come
+    /// first, every station keeps its number and its length and begins where its pieces do.
+    #[test]
+    fn the_lap_can_begin_at_any_station() {
+        let whole = build();
+        for no in [1, 7, 17, whole.stations.len()] {
+            let lap = build().starting_at(no);
+            assert_eq!(lap.stations[0].no, no);
+            assert_eq!(lap.stations[0].lead0, 0.0);
+            assert_eq!(lap.pieces.len(), whole.pieces.len());
+            for st in &lap.stations {
+                let lead: f64 = lap.pieces[..st.piece0].iter().map(Piece::len).sum();
+                assert!((lead - st.lead0).abs() < 1e-6, "{}", st.name);
+                assert!(
+                    st.s0 >= st.lead0 - 1e-9 && st.s1 <= lap.len + 1e-9,
+                    "{}",
+                    st.name
+                );
+                let was = whole.stations.iter().find(|w| w.no == st.no).unwrap();
+                assert_eq!(was.name, st.name);
+                assert!((was.s1 - was.s0 - (st.s1 - st.s0)).abs() < 1e-9);
+            }
         }
     }
 }

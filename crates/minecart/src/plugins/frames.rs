@@ -25,7 +25,7 @@ pub const FRAME_POST_X: f64 = 1.9;
 /// Height of the cap's centre over the rail plane (user, 2026-12-17): 0.65 m over the chase
 /// eye at 2.8 m, under the swollen crown (4.0 m over the posts at radius 3.75 m, less the
 /// roughness).
-pub const FRAME_CAP_Y: f64 = 3.45;
+pub const FRAME_CAP_Y: f64 = minecart_gen::supports::SET_CAP_Y;
 /// Girt stock, square: the along-track timber from post to post at the top of the posts, just
 /// under the cap (user, 2026-12-17: "joists parallel with the track that meet the posts
 /// adjacent to where the perpendicular joists touch the posts").

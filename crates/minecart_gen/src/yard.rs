@@ -337,13 +337,15 @@ pub fn lap() -> &'static Lap {
         // Bridges wall to wall (3C, 3A, 3B) and rock piers (4A, 4B).
         lap.crossing("beam bridge", Kind::Beams, 7.0, Work::Crossing);
         lap.crossing("strutted bridge", Kind::Strutted, 16.0, Work::Crossing);
-        lap.crossing("braced bridge", Kind::Framed, 28.0, Work::Crossing);
+        // The braced bridge finds its own struts where the walls have rock for them; the
+        // plain one is built without, to show both forms.
         lap.crossing(
-            "braced bridge with struts",
-            Kind::FramedStrutted,
+            "braced bridge, plain",
+            Kind::FramedPlain,
             28.0,
             Work::Crossing,
         );
+        lap.crossing("braced bridge", Kind::Framed, 28.0, Work::Crossing);
         lap.crossing(
             "rock pier, rough",
             Kind::PierRough,

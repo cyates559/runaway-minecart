@@ -204,7 +204,7 @@ holds"); which supports exist and how each looks is site-w1a's grill (DECISIONS 
 the world, and how each support looks", sketches `notes/rounds/w1a-sketches.html`).
 
 **The yard** (`minecart_gen::yard`): a fixed lap of 52 pieces, 2,667 m, falling 162 m a lap (the last two pieces are a drop, 18 degrees steeper than the descent, 20 m ramps and a 40 m hold, falling 24 m, and a 30 m straight: the user, 2026-12-19; the predicted speed without the brake peaks at 21.5 m/s after it, 15.3 before it was added) at
-3 degrees, repeating forever; 19 stations (named in the Field Guide's words since 2026-12-19: station 4 is "trestle, one storey", 5 "trestle", 6 "tall trestle", 11 "bracket", 16 "braced bridge"; the rock piers are now 18 and 19) with a plain tunnel and a gentle S-bend between each.
+3 degrees, repeating forever; 19 stations (named in the Field Guide's words since 2026-12-19: station 4 is "trestle, one storey", 5 "trestle", 6 "tall trestle", 11 "bracket", 16 "braced bridge, plain" and 17 "braced bridge", which finds its own struts; the rock piers are 18 and 19) with a plain tunnel and a gentle S-bend between each.
 `PlanParams::yard()` turns it on (`PlanParams.yard`, `SpaceParams.yard`, both off by default:
 no seed and no golden changes).
 
@@ -261,8 +261,8 @@ the station has, the pane's placeholders, not decisions):
 | 13 | corner shelf | 1F | arm, long strut 36 degrees off plumb from the wall below into the roof, short brace | 18.2, 4.1, 10.5, 5.8 | 54,806 | 48 |
 | 14 | beam bridge | 3C | two long beams under the stringers; 7 m across | 24.4, 13.3, 12.5, 13.2 | 53,398 | 36 |
 | 15 | strutted bridge | 3A | struts from sockets in both walls, a straining beam; 16 m | 24.8, 11.6, 11.8, 13.6 | 63,172 | 65 |
-| 16 | braced bridge | 3B | braced frames 1.9 m either side, 2.7 m over the rails; 28 m | 24.7, 13.3, 12.6, 14.5 | 86,852 | 59 |
-| 17 | braced bridge with struts | 3B + the user's idea | the same frames, a strut from a socket in each wall up under the second post of each frame (12.3 m long); 28 m | 24.3, 11.7, 11.8, 12.5 | 79,400 | 47 |
+| 16 | braced bridge, plain | 3B | braced frames 1.9 m either side, top beams 3.15 m and a cap at every post 3.45 m over the rails (a tunnel set's cap); blocking under the beam ends; 28 m | (not measured again) | (not measured again) | (not measured again) |
+| 17 | braced bridge | 3B + struts | the same, and a strut from a socket in each wall up under the second post of each frame (12.3 m long) wherever all four find rock; 28 m | 24.3, 11.7, 11.8, 12.5 | 79,400 | 53 |
 | 18 | rock pier, rough | 4A | a round column, cribs on top, struts from the walls; 30 m, two spans | 1.1, 11.5, 11.9, 11.7 | 87,392 | 57 |
 | 19 | rock pier, squared | 4B | a squared column, a cap, struts fanning from it; 30 m | 0.6, 11.2, 12.2, 12.2 | 92,602 | 76 |
 
@@ -289,6 +289,8 @@ pieces of that choice that exist).
 unless `--seed` is given; no runaway cart on the yard; one of each version, in the order of
 the sketches; how the bridge's parts join (one beam or strut under each rail, as the guide
 draws it).
+
+**After the ride of 2026-12-19 19:31** (session `2026-12-19_19-31-08`, five notes, all on the braced bridges; DECISIONS): the frames are raised and capped at every post where a tunnel set's cap sits; the braced bridge builds its struts where all four find rock (`Kind::Framed`), plain otherwise (`Kind::FramedPlain` forces the plain form for station 16, whose walls do have rock); every bridge's beam ends and end caps (beam, strutted, braced, both piers) stand on blocking down to the rock (`Run::bearing`), because the floor at a hollow's mouth is lower than the tunnel's. Frame rate on that ride: 144 fps average, 1 % low about 129, no hitch over 100 ms. Not asked yet: the stacked trestle; the reaches.
 
 **Next:** the user rides the yard; then the reaches (how tall before a trestle is tiered, then
 spreading; how wide each bridge; how far a bracket stands off), each offered number built and

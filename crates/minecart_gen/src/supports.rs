@@ -49,11 +49,12 @@ pub enum Kind {
     Beams,
     /// 3A: a bridge on struts from sockets in both walls.
     Strutted,
-    /// 3B: a bridge of braced frames up both sides of the track.
+    /// 3B: a bridge of braced frames up both sides of the track, joined by a cap over each
+    /// pair of posts; where both walls have rock below the track, a strut from a socket in
+    /// each wall up under each frame (user, 2026-12-19: "struts where rock allows").
     Framed,
-    /// 3B with a strut from a socket in each wall up under each side frame (the user's
-    /// idea, 2026-12-19).
-    FramedStrutted,
+    /// 3B without the struts, as it is built where the walls have no rock for them.
+    FramedPlain,
     /// 4A: a natural column of rock, timber blocking on top.
     PierRough,
     /// 4B: a squared column with a timber cap.
@@ -121,7 +122,13 @@ pub const CHORD: f64 = 0.3;
 /// Field Guide draws them), and its top chord this high
 /// over the rail plane.
 pub const TRUSS_X: f64 = 1.9;
-pub const TRUSS_TOP: f64 = 2.7;
+pub const TRUSS_TOP: f64 = SET_CAP_Y - TIMBER * 0.5 - CHORD * 0.5;
+/// The centre of a tunnel set's cap over the rail plane (the app's `frames::FRAME_CAP_Y`):
+/// the chase camera passes under it. The braced bridge's caps sit there too (user,
+/// 2026-12-19: "as a tunnel set").
+pub const SET_CAP_Y: f64 = 3.45;
+/// A beam's end finds its rock within this far under it, or the support is not sound.
+pub const BEARING_DEPTH: f64 = 3.0;
 /// A bridge's beams bear this far onto the rock at each end.
 pub const BEARING: f64 = 1.2;
 
@@ -268,9 +275,20 @@ impl Run<'_> {
             Kind::Strutted | Kind::PierRough | Kind::PierSquared => {
                 let mut out = Built::new();
                 out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
+                if k == 0 || k == n {
+                    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                        out.add(self.bearing(
+                            k == n,
+                            0.5,
+                            side * GAUGE_HALF,
+                            TIE_UNDERSIDE - TIMBER,
+                            90 + i as u64,
+                        ));
+                    }
+                }
                 out
             }
-            Kind::Framed | Kind::FramedStrutted => {
+            Kind::Framed | Kind::FramedPlain => {
                 let mut out = Built::new();
                 // A floor beam out to the frames; between the ends a post up each side.
                 out.beams
@@ -287,6 +305,17 @@ impl Run<'_> {
                             (self.key, k, 30 + i as u64),
                         ));
                     }
+                    // The cap across the track on the two top beams, where a set's cap is.
+                    let c = f.pos + f.up * SET_CAP_Y;
+                    let half = TRUSS_X + CHORD * 0.5 + 0.1;
+                    out.beams.push(beam(
+                        c - f.right * half,
+                        c + f.right * half,
+                        f.up,
+                        TIMBER,
+                        TIMBER,
+                        (self.key, k, 2),
+                    ));
                 }
                 out
             }
@@ -325,19 +354,23 @@ impl Run<'_> {
                 out.add(self.wall_struts(0.28, 55));
                 out.add(self.wall_struts(0.1, 60));
             }
-            Kind::Framed => out.add(self.truss_bay(k, n)),
-            Kind::FramedStrutted => {
+            Kind::FramedPlain => out.add(self.truss_bay(k, n)),
+            Kind::Framed => {
                 out.add(self.truss_bay(k, n));
                 if k == 0 && n >= 4 {
                     // Under the second post from each end, so the strut meets the bottom
                     // beam where a post stands on it.
                     let post = (n as f64 * 0.28).round().max(1.0);
-                    out.add(self.struts_to(
+                    let struts = self.struts_to(
                         post / n as f64,
                         TRUSS_X,
                         TIE_UNDERSIDE - TIMBER - CHORD - 0.05,
                         80,
-                    ));
+                    );
+                    // Only where all four find their rock; plain where they do not.
+                    if struts.sound {
+                        out.add(struts);
+                    }
                 }
             }
             Kind::PierRough | Kind::PierSquared if k == 0 => {
@@ -345,6 +378,26 @@ impl Run<'_> {
                 out.add(self.pier(self.kind == Kind::PierSquared));
             }
             _ => {}
+        }
+        out
+    }
+
+    /// What a beam's end bears on: blocking on the rock under it, `past` metres beyond the
+    /// run's end (the far end when `far`), at the lateral offset `x`, up to `top` over the rail
+    /// plane. The floor at a hollow's mouth lies lower than the tunnel's (the hall's clear
+    /// zone), so a beam run onto it would hang in the air (user's notes 3 and 4, 2026-12-19:
+    /// "the timbers aren't touching the end of the rock").
+    fn bearing(&self, far: bool, past: f64, x: f64, top: f64, part: u64) -> Built {
+        let mut out = Built::new();
+        let mut f = self.frac(if far { 1.0 } else { 0.0 });
+        f.pos += f.tangent * if far { past } else { -past };
+        let (right, up) = level_basis(f.tangent);
+        match ground(self.rock, &f, x).filter(|g| *g > top - BEARING_DEPTH) {
+            Some(g) => {
+                out.beams.extend(blocking(&f, x, top, g, (self.key, part)));
+                out.feet.push(f.pos + right * x + up * (g - 0.5));
+            }
+            None => out.sound = false,
         }
         out
     }
@@ -368,13 +421,23 @@ impl Run<'_> {
             let mut b = fb.pos + fb.right * (side * x) + fb.up * y;
             if t0 <= 0.0 {
                 a -= fa.tangent * BEARING;
-                out.feet
-                    .push(a + fa.tangent * 0.2 - fa.up * (h * 0.5 + 0.9));
+                out.add(self.bearing(
+                    false,
+                    BEARING - 0.6,
+                    side * x,
+                    y - h * 0.5,
+                    part + 10 + i as u64,
+                ));
             }
             if t1 >= 1.0 {
                 b += fb.tangent * BEARING;
-                out.feet
-                    .push(b - fb.tangent * 0.2 - fb.up * (h * 0.5 + 0.9));
+                out.add(self.bearing(
+                    true,
+                    BEARING - 0.6,
+                    side * x,
+                    y - h * 0.5,
+                    part + 12 + i as u64,
+                ));
             }
             out.beams
                 .push(beam(a, b, fa.up, w, h, (self.key, 0, part + i as u64)));
@@ -434,13 +497,23 @@ impl Run<'_> {
             let (mut a, mut b) = (at(&f0, lo), at(&f1, lo));
             if k == 0 {
                 a -= f0.tangent * BEARING;
-                out.feet
-                    .push(a + f0.tangent * 0.2 - f0.up * (CHORD * 0.5 + 0.9));
+                out.add(self.bearing(
+                    false,
+                    BEARING - 0.6,
+                    side * TRUSS_X,
+                    lo - CHORD * 0.5,
+                    94 + i,
+                ));
             }
             if k + 1 == n {
                 b += f1.tangent * BEARING;
-                out.feet
-                    .push(b - f1.tangent * 0.2 - f1.up * (CHORD * 0.5 + 0.9));
+                out.add(self.bearing(
+                    true,
+                    BEARING - 0.6,
+                    side * TRUSS_X,
+                    lo - CHORD * 0.5,
+                    96 + i,
+                ));
             }
             out.beams
                 .push(beam(a, b, f0.up, CHORD, CHORD, (self.key, k, 50 + i)));
@@ -882,9 +955,14 @@ fn spread(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
 /// rail plane) and a little past: level courses of [`CRIB_TIMBER`] stock, alternating along
 /// and across the track, as the game's cribs.
 pub fn crib(f: &Frame, x_rail: f64, ground: f64, key: (u64, u64)) -> Vec<Beam> {
+    blocking(f, x_rail, TIE_UNDERSIDE - TIMBER, ground, key)
+}
+
+/// The same stack with its top `y_top` over the rail plane.
+pub fn blocking(f: &Frame, x_rail: f64, y_top: f64, ground: f64, key: (u64, u64)) -> Vec<Beam> {
     let (right, up) = level_basis(f.tangent);
     let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
-    let top = (f.right * x_rail + f.up * (TIE_UNDERSIDE - TIMBER)).dot(up);
+    let top = (f.right * x_rail + f.up * y_top).dot(up);
     let foot = f.pos + right * (f.right * x_rail).dot(right);
     let layers = (((top - ground + 0.3) / CRIB_TIMBER).ceil() as usize).max(1);
     let mut out = Vec::new();

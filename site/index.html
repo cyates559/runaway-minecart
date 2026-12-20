@@ -531,8 +531,8 @@
       <div class="stage">
         <div class="tabs" role="tablist" id="tabs"></div>
         <div class="canvas">
-          <!-- 1: a tunnel set seen end-on, looking along the track (1 m = 50 px) -->
-          <svg class="dg" viewBox="40 150 560 320" data-name="Tunnel set" role="img" aria-label="A tunnel set seen end-on: two posts, a cap, girts end-on and knee braces in the corners, a lamp, the track on its ballast bed">
+          <!-- a tunnel set seen end-on, looking along the track (1 m = 50 px) -->
+          <svg class="dg" data-view="set" viewBox="40 150 560 320" data-name="Tunnel set" role="img" aria-label="A tunnel set seen end-on: two posts, a cap, girts end-on and knee braces in the corners, a lamp, the track on its ballast bed">
             <g data-rock="0 0 640 470"></g>
             <path d="M147,430 A187,187 0 1 1 493,430 Z" fill="#2f2c29"/>
             <rect class="dirt" x="147" y="430" width="346" height="14"/>
@@ -552,8 +552,8 @@
             <line class="dim" x1="147" y1="458" x2="493" y2="458"/>
             <text x="320" y="453" text-anchor="middle">7.5 m</text>
           </svg>
-          <!-- 2: three sets seen along one wall -->
-          <svg class="dg" viewBox="0 0 740 310" data-name="Along the wall" role="img" aria-label="Three sets seen along one wall: posts every 4 m, caps end-on, a girt from post to post under the caps, knee braces, a lamp on each post, the rail and ties">
+          <!-- three sets seen along one wall -->
+          <svg class="dg" data-view="wall" viewBox="0 0 740 310" data-name="Along the wall" role="img" aria-label="Three sets seen along one wall: posts every 4 m, caps end-on, a girt from post to post under the caps, knee braces, a lamp on each post, the rail and ties">
             <g data-rock="0 0 740 262"></g>
             <rect class="dirt" x="0" y="262" width="740" height="48"/>
             <rect class="tm2" data-term="girt set stretch" x="40" y="97" width="660" height="10"/>
@@ -563,8 +563,8 @@
             <line class="dim" x1="120" y1="290" x2="320" y2="290"/>
             <text x="220" y="304" text-anchor="middle">4 m between sets</text>
           </svg>
-          <!-- 3: a trestle bent end-on; timber on a bank: stringers on cribs -->
-          <svg class="dg" viewBox="0 0 740 330" data-name="Trestle and crib" role="img" aria-label="Left: a trestle bent end-on, two upright posts on the cavern floor, a cap, two stringers under the ties and rails. Right: banked track on stringers, each stringer on a crib of crossed blocking standing on the dirt">
+          <!-- a trestle bent end-on; timber on a bank: stringers on cribs -->
+          <svg class="dg" data-view="trestlecrib" viewBox="0 0 740 330" data-name="Trestle and crib" role="img" aria-label="Left: a trestle bent end-on, two upright posts on the cavern floor, a cap, two stringers under the ties and rails. Right: banked track on stringers, each stringer on a crib of crossed blocking standing on the dirt">
             <g data-rock="0 300 380 30"></g>
             <rect class="dirt" x="380" y="300" width="360" height="30"/>
             <text x="180" y="22" text-anchor="middle">Trestle, across a cavern</text>
@@ -584,72 +584,73 @@
             <text x="180" y="322" text-anchor="middle">cavern floor, 5–15 m down</text>
             <g id="crib"></g>
           </svg>
-          <!-- 4: a switch from above, drawn by the script -->
-          <svg class="dg" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
+          <!-- a switch from above, drawn by the script -->
+          <svg class="dg" data-view="switch" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
             <g id="switch"></g>
           </svg>
           <!-- chapters 2 to 4, drawn by the script. None of it is in the game yet: rounds W1b to W5 build it, so correct these then -->
-          <!-- 5: a bent beside a wall bracket, looking along the track (1 m = 40 px) -->
-          <svg class="dg side" data-chapter="1" viewBox="0 0 760 400" data-name="Bracket" role="img" aria-label="Left, a bent: two posts and a cap hold the track up from the floor. Right, a bracket: an arm out of a socket in the rock wall, with a slanting strut under it, holds the track from the side with open air below">
-            <clipPath id="clip-wall"><path d="M400,0 L468,0 L482,60 L476,120 L484,200 L476,290 L484,372 L760,372 L760,400 L400,400 Z"/></clipPath>
-            <g data-rock="0 372 380 28"></g>
-            <g data-rock="400 0 360 400" clip-path="url(#clip-wall)"></g>
+          <!-- side supports: brackets, ledges cut in rock, shelves held by timber, the helix core -->
+          <svg class="dg side" data-view="bracket" data-chapter="1" viewBox="0 0 760 360" data-name="Bracket" role="img" aria-label="Track on brackets. From the side: a row of arms and struts fixed to a rock wall, the floor far below. End-on: an arm out of a socket in the wall with a slanting strut under it, the track on top">
             <g id="bracket"></g>
           </svg>
-          <!-- 6: a track down a cavern's wall, seen from out in the cavern -->
-          <svg class="dg side" data-chapter="1" viewBox="0 0 760 290" data-name="Cavern wall" role="img" aria-label="A track running down along a cavern's wall, seen from inside the cavern: on brackets where the floor is far below, then on bents where the floor is close">
-            <g data-rock="0 32 760 218"></g>
-            <rect class="dirt" x="0" y="250" width="760" height="40"/>
-            <g id="cavernwall"></g>
+          <svg class="dg side" data-view="ledges" data-chapter="1" viewBox="0 0 760 346" data-name="Ledges" role="img" aria-label="Three ledges cut into a rock wall, seen end-on: a broad one with the track on gravel, a narrower one with a timber kerb holding the gravel in, and a deep one with the rock hanging over it and posts along its open edge">
+            <g id="ledges"></g>
           </svg>
-          <!-- 7: a helix sliced down the middle, and from above -->
-          <svg class="dg side" data-chapter="1" viewBox="0 0 760 420" data-name="Helix core" role="img" aria-label="Left, a helix sliced in half: a ring-shaped timber tower stands just inside the spiral, with an arm and a strut out to each turn of track. Right, the same from above: the circle of track outside, the ring of core posts inside it, arms between them">
+          <svg class="dg side" data-view="shelves" data-chapter="1" viewBox="0 0 760 346" data-name="Shelves" role="img" aria-label="Three shelves held by timber, seen end-on: a half shelf with its outer side on an arm and strut, a timber shelf of planks on arms and struts, and a corner shelf with one long strut from the wall up into the roof">
+            <g id="shelves"></g>
+          </svg>
+          <svg class="dg side" data-view="helix" data-chapter="1" viewBox="0 0 760 420" data-name="Helix core" role="img" aria-label="Left, a helix sliced in half: a ring-shaped timber tower stands just inside the spiral, with an arm and a strut out to each turn of track. Right, the same from above: the circle of track outside, the ring of core posts inside it, arms between them">
             <g data-rock="0 374 430 46"></g>
             <g id="helixcore"></g>
           </svg>
-          <!-- 8: ledges and shelves, looking along the track -->
-          <svg class="dg side" data-chapter="1" viewBox="0 0 760 504" data-name="Ledges and shelves" role="img" aria-label="Six ways to carry the track along a rock wall, seen end-on: gravel on a broad ledge, gravel held by a timber kerb, a half shelf with its outer side on a strut, a deep ledge with posts up to the overhanging rock, a timber shelf of planks on arms and struts, and a corner shelf with one long strut from the wall up into the roof">
-            <g id="shelves"></g>
-          </svg>
-          <!-- 9: the rock sliced open, not to scale -->
-          <svg class="dg side" data-chapter="2" viewBox="0 0 760 450" data-name="The big cut" role="img" aria-label="The rock sliced open, the track running downhill from left to right: through a timbered drift, out into a cavern on a tall trestle, along the cavern's floor, through a winding cave, over a chasm on a strutted bridge, and into another drift. A second line runs on a ledge along the cavern's back wall">
+          <!-- caves: the rock sliced open, then each kind of place -->
+          <svg class="dg side" data-view="bigcut" data-chapter="2" viewBox="0 0 760 450" data-name="The big cut" role="img" aria-label="The rock sliced open, the track running downhill from left to right: through a timbered drift, out into a cavern on a tall trestle, along the cavern's floor, through a winding cave, over a chasm on a strutted bridge, and into another drift. A second line runs on a ledge along the cavern's back wall">
             <g id="cutrock"></g>
             <g id="bigcut"></g>
           </svg>
-          <!-- 10: tall trestles -->
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 420" data-name="Tall trestle" role="img" aria-label="Two tall trestles seen end-on. Left, three storeys straight up, each with two posts and an X brace. Right, a taller one whose legs spread toward the floor">
+          <svg class="dg side" data-view="cave" data-chapter="2" viewBox="0 0 760 370" data-name="Cave" role="img" aria-label="A cave. From above: a winding passage that pinches and swells, the track following it, a side passage leading off. End-on: a rough round hollow about as wide as it is tall, the track on gravel on its floor">
+            <g id="cavetypes1"></g>
+          </svg>
+          <svg class="dg side" data-view="cavern" data-chapter="2" viewBox="0 0 760 370" data-name="Cavern" role="img" aria-label="A cavern. From the side: a big uneven room with a roof above and a floor below, the track crossing on a trestle, a cave opening low in the far wall. End-on: the trestle in the middle of the room, another line on a bracket on the wall">
+            <g id="cavetypes2"></g>
+          </svg>
+          <svg class="dg side" data-view="chasm" data-chapter="2" viewBox="0 0 760 370" data-name="Chasm" role="img" aria-label="A chasm. From the side: a narrow crack, very tall, the track crossing on a strutted bridge with no floor in sight. End-on: the track running along one of its walls on a half shelf">
+            <g id="cavetypes3"></g>
+          </svg>
+          <svg class="dg side" data-view="drift" data-chapter="2" viewBox="0 0 760 370" data-name="Drift" role="img" aria-label="A drift. From the side: a straight square tunnel with a timber set every few metres, joined by girts, a lamp on each. End-on: flat floor, straight walls, flat roof, two posts and a cap">
+            <g id="cavetypes4"></g>
+          </svg>
+          <!-- crossings: trestles in storeys, the bridges, the rock piers -->
+          <svg class="dg side" data-view="trestle" data-chapter="3" viewBox="0 0 760 375" data-name="Trestle" role="img" aria-label="A trestle in three storeys, straight up. From the side: upright posts joined by girts at each storey. End-on: two posts, with a level timber and an X brace in each storey">
+            <g id="trestle"></g>
+          </svg>
+          <svg class="dg side" data-view="talltrestle" data-chapter="3" viewBox="0 0 760 375" data-name="Tall trestle" role="img" aria-label="A taller trestle in four storeys. From the side: a row of legs joined by girts. End-on: the two legs spread apart toward the floor, with a level timber and an X brace in each storey">
             <g id="talltrestle"></g>
           </svg>
-          <!-- 11: bridges from wall to wall -->
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 342" data-name="Bridges" role="img" aria-label="Three bridges from the side, each held only by the two walls of a chasm: plain beams over a narrow crack, struts from both walls under a wider one, and braced timber frames beside the track over the widest">
-            <g id="bridges"></g>
-          </svg>
-          <!-- 12 to 14: each bridge taken apart, from the side and end-on -->
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 360" data-name="Beam bridge" role="img" aria-label="A beam bridge with its parts named. From the side: main beams laid across a narrow crack, their ends in sockets in the rock, with the stringers, ties and rails on top. End-on: one main beam under each rail">
+          <svg class="dg side" data-view="beambridge" data-chapter="3" viewBox="0 0 760 360" data-name="Beam bridge" role="img" aria-label="A beam bridge with its parts named. From the side: main beams laid across a narrow crack, their ends in sockets in the rock, with the stringers, ties and rails on top. End-on: one main beam under each rail">
             <g id="beamparts"></g>
           </svg>
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 360" data-name="Strutted bridge" role="img" aria-label="A strutted bridge with its parts named. From the side: long and short struts lean out of sockets in both walls, the long ones meeting a level straining beam under the middle of the track. End-on: a pair of struts, one under each rail">
+          <svg class="dg side" data-view="strutbridge" data-chapter="3" viewBox="0 0 760 360" data-name="Strutted bridge" role="img" aria-label="A strutted bridge with its parts named. From the side: long and short struts lean out of sockets in both walls, the long ones meeting a level straining beam under the middle of the track. End-on: a pair of struts, one under each rail">
             <g id="strutparts"></g>
           </svg>
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 360" data-name="Braced bridge" role="img" aria-label="A braced bridge with its parts named. From the side: a frame of top beam, bottom beam, posts and diagonals. End-on: a frame on each side of the track, joined under it by cross beams that carry the stringers">
+          <svg class="dg side" data-view="bracedbridge" data-chapter="3" viewBox="0 0 760 360" data-name="Braced bridge" role="img" aria-label="A braced bridge with its parts named. From the side: a frame of top beam, bottom beam, posts and diagonals. End-on: a frame on each side of the track, joined under it by cross beams that carry the stringers">
             <g id="bracedparts"></g>
           </svg>
-          <!-- 15: rock piers -->
-          <svg class="dg side" data-chapter="3" viewBox="0 0 760 352" data-name="Rock pier" role="img" aria-label="Two piers in wide chasms, from the side: a rough natural column with timber blocking on top, and a column cut square with a timber cap and struts">
+          <svg class="dg side" data-view="pier" data-chapter="3" viewBox="0 0 760 352" data-name="Rock pier" role="img" aria-label="Two piers in wide chasms, from the side: a rough natural column with timber blocking on top, and a column cut square with a timber cap and struts">
             <g id="rockpier"></g>
           </svg>
-          <!-- 16 to 18: the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
-          <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
+          <!-- the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
+          <svg class="dg side" data-view="cartside" data-chapter="4" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
             <g id="cartside"></g>
           </svg>
-          <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Front, cut open" role="img" aria-label="The cart cut open across an axle, from the front: plank walls, a beaten steel floor, the bottom plate under it, two bearing brackets with round housings on the axle, a wheel on each rail with its flange on the inner side">
+          <svg class="dg side" data-view="cartcut" data-chapter="4" viewBox="0 0 760 470" data-name="Front, cut open" role="img" aria-label="The cart cut open across an axle, from the front: plank walls, a beaten steel floor, the bottom plate under it, two bearing brackets with round housings on the axle, a wheel on each rail with its flange on the inner side">
             <g id="cartcut"></g>
           </svg>
-          <svg class="dg side" data-chapter="4" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
+          <svg class="dg side" data-view="cartwheel" data-chapter="4" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
             <g id="cartwheel"></g>
           </svg>
-          <!-- 19: the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
-          <svg class="dg side" data-chapter="4" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
+          <!-- the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
+          <svg class="dg side" data-view="headlight" data-chapter="4" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
             <g id="headlight"></g>
           </svg>
           <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -943,62 +944,8 @@ PLANNED
     function say(g, x, y, s, anchor, head) { el(g, "text", { x: x, y: y, "text-anchor": anchor || "start", "class": head ? "head" : "" }).textContent = s; }
     function lead(g, x1, y1, x2, y2) { el(g, "line", { "class": "lead", x1: x1, y1: y1, x2: x2, y2: y2 }); }
 
-    // a bent beside a bracket, the same track on both
-    var br = document.getElementById("bracket");
-    function track(cx, y) {
-      [-28, 28].forEach(function (d) { box(br, "tm2", "stringer", cx + d - 6, y - 12, 12, 12); });
-      box(br, "tie", "tie", cx - 52, y - 18, 104, 6);
-      [-28, 28].forEach(function (d) { box(br, "rail", "rail", cx + d - 3, y - 26, 6, 8); });
-    }
-    beam(br, "tm2", "bent trestle", 122, 150, 218, 340, 7);
-    beam(br, "tm2", "bent trestle", 218, 150, 122, 340, 7);
-    box(br, "tm", "post bent trestle", 116, 122, 12, 250);
-    box(br, "tm", "post bent trestle", 212, 122, 12, 250);
-    box(br, "tm", "cap bent trestle", 112, 110, 116, 12);
-    track(170, 110);
-    box(br, "hole", "socket bracket", 440, 103, 40, 26);
-    beam(br, "tm2", "strut bracket sidesup", 473, 240, 604, 120, 11);
-    box(br, "tm", "arm bracket sidesup", 446, 110, 178, 12);
-    track(562, 110);
-    say(br, 170, 28, "Held from below: a bent", "middle", true);
-    say(br, 618, 28, "Held from the side: a bracket", "middle", true);
-    [[256, 97, "track", 224], [256, 120, "cap", 230], [256, 190, "post", 226], [256, 280, "X brace", 190], [662, 97, "track", 616], [662, 120, "arm", 626], [662, 190, "strut", 536]].forEach(function (l) {
-      say(br, l[0], l[1], l[2]);
-      lead(br, l[0] - 4, l[1] - 4, l[3], l[1] - 4);
-    });
-    say(br, 428, 120, "socket", "end");
-    lead(br, 431, 116, 441, 116);
-    say(br, 440, 320, "rock wall", "middle");
-    say(br, 630, 290, "open air, no posts", "middle");
-    say(br, 170, 391, "cavern floor", "middle");
-    say(br, 620, 391, "cavern floor, far below", "middle");
-
-    // a track down a cavern's wall: brackets end-on, then bents from the side
-    var hw = document.getElementById("cavernwall"), OVER = 520, y;
-    function wallY(x) { return 92 + x * .135; }
-    for (x = 20; x < 760; x += 40) {
-      y = wallY(x);
-      if (x < OVER) {
-        box(hw, "tm2", "strut bracket sidesup", x - 3.5, y + 12, 7, 24);
-        box(hw, "tm", "arm bracket sidesup", x - 5, y + 5, 10, 9);
-      } else {
-        box(hw, "tm", "post bent trestle", x - 3.5, y + 12, 7, 240 - y);
-        box(hw, "tm", "cap bent trestle", x - 5, y + 5, 10, 9);
-      }
-    }
-    beam(hw, "tm2", "stringer", 0, wallY(0) + 3, 760, wallY(760) + 3, 5);
-    for (x = 5; x < 760; x += 10) box(hw, "tie", "tie", x - 2, wallY(x) - 3, 4, 3);
-    beam(hw, "rail", "rail", 0, wallY(0) - 5, 760, wallY(760) - 5, 4);
-    el(hw, "line", { "class": "dim", x1: OVER, y1: 34, x2: OVER, y2: 250 });
-    say(hw, 260, 21, "On brackets: the floor is far below", "middle", true);
-    say(hw, 640, 21, "On bents: the floor is close", "middle", true);
-    say(hw, 14, 76, "downhill \u2192");
-    say(hw, 240, 222, "no posts under the track here", "middle");
-    say(hw, 300, 62, "rock wall, right behind the track", "middle");
-    say(hw, 380, 274, "cavern floor", "middle");
-
     // a helix core: sliced down the middle (1 m = 9 px, the helix 40 m across), and from above
-    var hc = document.getElementById("helixcore"), MID = 215, M = 9, turns = [[1, 80], [-1, 147], [1, 215], [-1, 282]], k;
+    var hc = document.getElementById("helixcore"), MID = 215, M = 9, turns = [[1, 80], [-1, 147], [1, 215], [-1, 282]], k, y;
     for (k = 0; k < 3; k++) el(hc, "line", { "class": "turn", "data-term": "helix", x1: MID + turns[k][0] * 20 * M, y1: turns[k][1], x2: MID + turns[k + 1][0] * 20 * M, y2: turns[k + 1][1] });
     [-1, 1].forEach(function (d) {
       var out = MID + d * 17.4 * M, inn = MID + d * 15 * M;
@@ -1389,8 +1336,8 @@ PLANNED
     say(bc, 70, 162, "cut by people", "middle");
     say(bc, 330, 152, "another line, on a ledge", "middle");
     lead(bc, 330, 139, 330, 120);
-    say(bc, 100, 384, "tall trestle", "middle");
-    lead(bc, 130, 374, 168, 328);
+    say(bc, 100, 384, "trestle", "middle");
+    lead(bc, 118, 374, 166, 328);
     say(bc, 350, 292, "on the floor: gravel", "middle");
     lead(bc, 356, 279, 362, 262);
     say(bc, 476, 132, "a way on, no track", "middle");
@@ -1399,8 +1346,52 @@ PLANNED
     say(bc, 620, 436, "no floor in sight", "middle");
     say(bc, 14, 436, "not to scale");
 
-    // ledges and shelves, looking along the track: six panels
-    var sh = document.getElementById("shelves");
+    // two pictures of one thing side by side: 500 wide and 252 wide, each with a caption
+    function twoUp(id, H, leftDraw, rightDraw, leftName, rightName) {
+      var g = document.getElementById(id);
+      [[0, 500, leftDraw, leftName], [508, 252, rightDraw, rightName]].forEach(function (q) {
+        var clip = "clip-cave" + (++clips);
+        el(el(g, "clipPath", { id: clip }), "rect", { x: q[0], y: 0, width: q[1], height: H });
+        var part = el(g, "g", { "clip-path": "url(#" + clip + ")" });
+        el(part, "rect", { "class": "air", x: q[0], y: 0, width: q[1], height: H });
+        q[2](part);
+        say(g, q[0] + q[1] / 2, H + 19, q[3], "middle", true);
+      });
+    }
+
+    // brackets: along a wall from the side, and one end-on
+    twoUp("bracket", 330, function (g) {
+      rockFill(el(g, "g", {}), [0, 0, 500, 330]);
+      var p = pen(g, 250, 132, 24), i;
+      for (i = -2; i <= 2; i++) {
+        p.box("hole", "socket bracket", i * 4 - .25, i * 4 + .25, -4.1, -3.5);
+        p.box("tm2", "strut bracket sidesup", i * 4 - .13, i * 4 + .13, -3.8, -.95);
+        p.box("tm", "arm bracket sidesup", i * 4 - .15, i * 4 + .15, -.95, -.65);
+      }
+      p.side(-11, 11);
+      el(g, "rect", { "class": "glow", x: 0, y: 240, width: 500, height: 90, fill: "url(#deepdark)" });
+      p.tag(0, 3.6, "rock wall, right behind the track", 0, 3.6, "middle");
+      p.tag(-6, 1.7, "stringer", -5.4, -.5, "middle");
+      p.tag(.9, -2, "arm, end-on", .15, -.85);
+      p.tag(-3, -2.6, "strut", -3.87, -2.5);
+      p.tag(6, -5.2, "socket", 7.8, -3.9, "middle");
+      p.tag(0, -7, "the floor is far below: no posts", 0, -7, "middle");
+    }, function (g) {
+      var p = pen(g, 618, 132, 24);
+      p.rock([[-6, 7], [-1.9, 7], [-2.2, 4], [-1.8, 1.5], [-2, -1], [-1.7, -3], [-2, -5], [-1.8, -9], [-6, -9]]);
+      p.box("hole", "socket bracket", -3.1, -1.95, -1.1, -.5);
+      p.beam("hole", "socket bracket", -2.5, -4.3, -1.8, -3.75, .55);
+      p.beam("tm2", "strut bracket sidesup", -2.2, -4, 1.8, -1.05);
+      p.box("tm", "arm bracket sidesup", -2.95, 2.2, -.95, -.65);
+      p.track();
+      p.tag(2.3, .8, "track", 1.3, -.28);
+      p.tag(2.9, -.9, "arm", 2.2, -.8);
+      p.tag(1.4, -3.6, "strut", .2, -2.3);
+      p.tag(-3.2, -2.4, "socket", -2.8, -1.1, "middle");
+      p.tag(2.4, -6, "open air", 2.4, -6, "middle");
+    }, "Along the wall, from the side", "End-on, along the track");
+
+    // ledges cut in the rock, and shelves held by timber: three panels each, looking along the track
     function panel(g, i, cols, w, h, name, when, draw) {
       var x0 = (i % cols) * (w + 8), y0 = Math.floor(i / cols) * (h + 46), id = "clip-cave" + (++clips);
       el(el(g, "clipPath", { id: id }), "rect", { x: x0, y: y0, width: w, height: h });
@@ -1410,94 +1401,130 @@ PLANNED
       say(g, x0 + w / 2, y0 + h + 17, name, "middle", true);
       say(g, x0 + w / 2, y0 + h + 33, when, "middle");
     }
-    function shelf(i, name, when, dx, draw) { panel(sh, i, 3, 248, 208, name, when, function (g, x0, y0) { draw(pen(g, x0 + dx, y0 + 112, 18)); }); }
-    shelf(0, "Ledge", "where the shelf is broad", 124, function (p) {
-      p.rock([[-8, 7], [-3.4, 7], [-3.7, 4], [-3.4, 1.5], [-3.5, -.6], [4.6, -.6], [4.9, -2.4], [4.3, -6], [-8, -6]]);
+    function shelf(id, i, name, when, dx, draw) {
+      panel(document.getElementById(id), i, 3, 248, 300, name, when, function (g, x0) { draw(pen(g, x0 + dx, 150, 24)); });
+    }
+    shelf("ledges", 0, "Ledge", "where the shelf is broad", 124, function (p) {
+      p.rock([[-8, 7], [-3.4, 7], [-3.7, 4], [-3.4, 1.5], [-3.5, -.6], [4.3, -.6], [4.6, -2.4], [4, -4.6], [4.3, -7], [-8, -7]]);
       p.track("gravel");
+      p.tag(.4, 2.2, "gravel bed", -1.2, -.4, "middle");
+      p.tag(0, -3, "shelf, cut in the rock", 0, -3, "middle");
     });
-    shelf(1, "Ledge with a kerb", "where the edge is close to the rails", 124, function (p) {
-      p.rock([[-8, 7], [-2.8, 7], [-3.2, 4], [-2.9, 1.5], [-3, -.6], [2.5, -.6], [2.8, -2.4], [2.2, -6], [-8, -6]]);
+    shelf("ledges", 1, "Ledge with a kerb", "where the edge is close to the rails", 124, function (p) {
+      p.rock([[-8, 7], [-2.8, 7], [-3.2, 4], [-2.9, 1.5], [-3, -.6], [2.5, -.6], [2.8, -2.4], [2.2, -4.6], [2.5, -7], [-8, -7]]);
       p.track("gravel", 1.75);
       p.box("tm", "kerb ledge", 1.75, 2.05, -.6, -.3);
       p.box("tm2", "kerb ledge", 2.05, 2.25, -1.2, -.1);
+      p.tag(2.7, 1.3, "kerb", 2.2, -.2);
+      p.tag(-.6, 2.2, "gravel bed", -1.2, -.4, "middle");
+      p.tag(.8, -3, "peg, into the rock", 2.12, -1.1, "middle");
     });
-    shelf(2, "Half shelf", "where the wall is too steep for a full one", 124, function (p) {
-      p.rock([[-8, 7], [-2.2, 7], [-2.6, 4], [-2.3, 1.5], [-2.4, -.95], [.1, -.95], [.3, -2.6], [-.2, -4.4], [.1, -6], [-8, -6]]);
-      p.beam("tm2", "strut halfshelf sidesup", -.1, -3.6, 1.8, -1);
-      p.box("tm", "arm halfshelf sidesup", -2.2, 2.2, -.95, -.65);
-      p.track();
-    });
-    shelf(3, "Deep ledge", "a steep wall, rock to spare above", 108, function (p) {
-      p.rock([[-8, 7], [3.2, 7], [3.5, 4.8], [3, 3.5], [1, 3.9], [-1.4, 4], [-2.8, 3], [-3, 1], [-3, -.6], [3, -.6], [3.2, -2.6], [2.8, -4.4], [3.1, -6], [-8, -6]]);
+    shelf("ledges", 2, "Deep ledge", "a steep wall, rock to spare above", 108, function (p) {
+      p.rock([[-8, 7], [3.2, 7], [3.5, 4.8], [3, 3.5], [1, 3.9], [-1.4, 4], [-2.8, 3], [-3, 1], [-3, -.6], [3, -.6], [3.2, -2.6], [2.8, -4.4], [3.1, -7], [-8, -7]]);
       p.track("gravel", 1.85);
       p.box("tm2", "kerb deepledge", 1.85, 2.15, -.6, -.3);
       p.box("tm", "post deepledge", 2.15, 2.45, -1.1, 3.85);
       p.lamp(2, 1.9);
+      p.tag(0, 5.2, "the rock overhangs", 0, 5.2, "middle");
+      p.tag(3.4, 1.4, "post", 2.45, 1.1);
+      p.tag(3.6, -.1, "kerb", 2.1, -.4);
+      p.tag(0, -3, "floor, cut into the wall", 0, -3, "middle");
     });
-    shelf(4, "Timber shelf", "a steep wall, no rock to spare", 124, function (p) {
-      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.9, 1.5], [-2.1, -1], [-1.8, -3], [-2.1, -6], [-8, -6]]);
+    shelf("shelves", 0, "Half shelf", "where the wall is too steep for a ledge", 124, function (p) {
+      p.rock([[-8, 7], [-2.2, 7], [-2.6, 4], [-2.3, 1.5], [-2.4, -.95], [.1, -.95], [.3, -2.6], [-.2, -4.4], [.1, -7], [-8, -7]]);
+      p.beam("tm2", "strut halfshelf sidesup", -.1, -3.6, 1.8, -1);
+      p.box("tm", "arm halfshelf sidesup", -2.2, 2.2, -.95, -.65);
+      p.track();
+      p.tag(2.8, .7, "arm", 2.1, -.75);
+      p.tag(2.2, -3.1, "strut", 1, -2.2);
+      p.tag(-2.3, -3, "a narrow cut", -1.2, -1, "middle");
+    });
+    shelf("shelves", 1, "Timber shelf", "a steep wall, no rock to spare", 124, function (p) {
+      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.9, 1.5], [-2.1, -1], [-1.8, -3], [-2.1, -7], [-8, -7]]);
       p.beam("tm2", "strut timbershelf sidesup", -2.1, -3.9, 1.9, -1.15);
       p.box("tm", "arm timbershelf sidesup", -2.9, 2.3, -1.1, -.8);
       for (var i = 0; i < 14; i++) p.box("tm2", "timbershelf sidesup", -1.95 + i * .3, -1.65 + i * .3, -.8, -.65);
       p.track();
+      p.tag(2, 1.2, "plank deck", 2, -.7);
+      p.tag(3, -1.8, "arm", 2.3, -1);
+      p.tag(1.6, -3.8, "strut", .3, -2.3);
     });
-    shelf(5, "Corner shelf", "along a wall, close under a roof", 84, function (p) {
-      p.rock([[-8, 7], [10, 7], [10, 4.3], [7, 4.6], [4.4, 4.1], [1, 4.2], [-2, 3.8], [-1.8, 1.8], [-1.6, -.5], [-1.8, -3], [-1.6, -6], [-8, -6]]);
+    shelf("shelves", 2, "Corner shelf", "along a wall, close under a roof", 84, function (p) {
+      p.rock([[-8, 7], [10, 7], [10, 4.3], [7, 4.6], [4.4, 4.1], [1, 4.2], [-2, 3.8], [-1.8, 1.8], [-1.6, -.5], [-1.8, -3], [-1.6, -7], [-8, -7]]);
       p.beam("tm", "longstrut cornershelf sidesup", -2.1, -5.2, 6.6, 4.9);
       p.beam("tm2", "strut cornershelf sidesup", -1.4, -1.05, .5, -2);
       p.box("tm", "arm cornershelf sidesup", -2.7, 2.2, -.95, -.65);
       p.track();
+      p.tag(4, -.2, "long strut", 3.1, .75);
+      p.tag(3, -1.9, "arm", 2.1, -.9);
+      p.tag(1.2, -3.4, "short brace", -.2, -1.7);
+      p.tag(2, 5.1, "roof", 2, 5.1, "middle");
+      p.tag(-2.6, 1.2, "wall", -2.6, 1.2, "middle");
     });
 
-    // tall trestles end-on: storeys straight up, and spreading legs for the tallest
-    var tt = document.getElementById("talltrestle");
-    rockShape(tt, [[0, 372], [120, 376], [250, 370], [420, 378], [600, 371], [760, 376], [760, 420], [0, 420]]);
-    (function () {
-      var p = pen(tt, 190, 146, 16), q = pen(tt, 540, 62, 16), ST = 4.6, top, i;
-      for (i = 0; i < 3; i++) {
-        top = -.65 - i * ST;
-        p.beam("tm2", "storey tiered", -1.05, top - .4, 1.05, top - ST + .1, .16);
-        p.beam("tm2", "storey tiered", 1.05, top - .4, -1.05, top - ST + .1, .16);
-        [-1.2, 1.2].forEach(function (x) { p.box("tm", "post tiered storey", x - .15, x + .15, top - ST - (i === 2 ? .4 : 0), top - .3); });
-        p.box("tm", i ? "storey tiered" : "cap tiered", -1.35, 1.35, top - .3, top);
+    // trestles in storeys, from the side and end-on: straight up, and on spreading legs (lean: metres out per metre down)
+    function storeys(id, n, lean, S, TY, term, post, tags) {
+      var ST = 4.6, foot = -.65 - n * ST, H = 345;
+      function half(y) { return 1.2 + (-y - .65) * lean; }
+      function ground(g, x0, w) {
+        var y = TY - foot * S;
+        rockShape(g, [[x0, y - 2], [x0 + w * .2, y + 3], [x0 + w * .45, y - 3], [x0 + w * .7, y + 2], [x0 + w, y - 2], [x0 + w, H], [x0, H]]);
       }
-      p.track();
-      p.lamp(1.5, -1.2);
-      function half(y) { return 1.2 + (-y - .65) * .16; }
-      for (i = 0; i < 4; i++) {
-        top = -.65 - i * ST;
-        q.beam("tm2", "storey tiered", -half(top), top - .4, half(top - ST), top - ST + .1, .16);
-        q.beam("tm2", "storey tiered", half(top), top - .4, -half(top - ST), top - ST + .1, .16);
-        q.box("tm", i ? "storey tiered" : "cap tiered", -half(top) - .3, half(top) + .3, top - .3, top);
-      }
-      [-1, 1].forEach(function (d) { q.beam("tm", "leg tiered", d * half(-.95), -.95, d * half(-19.8), -19.8); });
-      q.track();
-      q.lamp(1.75, -1.2);
-    })();
-    say(tt, 190, 24, "The usual one: straight up", "middle", true);
-    say(tt, 540, 24, "The very tallest: spreading legs", "middle", true);
-    [[244, 163, "cap", 214], [244, 205, "X brace", 196], [244, 239, "one storey", 212], [244, 330, "post", 212]].forEach(function (l) {
-      say(tt, l[0], l[1], l[2]);
-      lead(tt, l[0] - 4, l[1] - 4, l[3], l[1] - 4);
-    });
-    say(tt, 622, 230, "leg");
-    lead(tt, 618, 226, 586, 226);
-    say(tt, 380, 408, "cavern floor", "middle");
-
-    // three bridges, from the side
-    var bg = document.getElementById("bridges");
-    function bridge(x0, w, gap, name, when, draw) {
-      var id = "clip-cave" + (++clips), H = 300, a = x0 + w / 2 - gap / 2, b = x0 + w / 2 + gap / 2;
-      el(el(bg, "clipPath", { id: id }), "rect", { x: x0, y: 0, width: w, height: H });
-      var g = el(bg, "g", { "clip-path": "url(#" + id + ")" });
-      el(g, "rect", { "class": "air", x: x0, y: 0, width: w, height: H });
-      rockShape(g, [[x0, 0], [a + 5, 0], [a - 3, 50], [a, 112], [a + 4, 170], [a - 4, 230], [a + 5, H], [x0, H]]);
-      rockShape(g, [[x0 + w, 0], [b - 4, 0], [b + 4, 60], [b, 112], [b - 5, 180], [b + 4, 240], [b - 3, H], [x0 + w, H]]);
-      el(g, "rect", { "class": "glow", x: x0, y: H - 90, width: w, height: 90, fill: "url(#deepdark)" });
-      draw(pen(g, x0 + w / 2, 112, 13), gap / 2 / 13, w / 2 / 13);
-      say(bg, x0 + w / 2, H + 17, name, "middle", true);
-      say(bg, x0 + w / 2, H + 33, when, "middle");
+      twoUp(id, H, function (g) {
+        ground(g, 0, 500);
+        var p = pen(g, 250, TY, S), w = 250 / S, m = Math.floor(w / 4), i, k;
+        for (k = 1; k < n; k++) p.box("tm2", "girt " + term, -w, w, -.65 - k * ST - .5, -.65 - k * ST - .3);
+        for (i = -m; i <= m; i++) {
+          p.box("tm", post + " " + term, i * 4 - .15, i * 4 + .15, foot - .5, -.95);
+          for (k = 0; k < n; k++) p.box("tm", (k ? "storey " : "cap ") + term, i * 4 - .2, i * 4 + .2, -.65 - k * ST - .3, -.65 - k * ST);
+          if (i % 4 === 0) p.lamp(i * 4 + .35, -1.3);
+        }
+        p.side(-w, w);
+        tags(p, null, half, foot);
+      }, function (g) {
+        ground(g, 508, 252);
+        var p = pen(g, 592, TY, S), k, top;
+        for (k = 0; k < n; k++) {
+          top = -.65 - k * ST;
+          [-1, 1].forEach(function (d) { p.beam("tm2", "xbrace " + term, -d * (half(top) - .15), top - .4, d * (half(top - ST) - .15), top - ST + .1, .16); });
+          p.box("tm", (k ? "storey " : "cap ") + term, -half(top) - .2, half(top) + .2, top - .3, top);
+        }
+        [-1, 1].forEach(function (d) { p.beam("tm", post + " " + term, d * half(-.95), -.95, d * half(foot - .5), foot - .5); });
+        p.track();
+        p.lamp(1.6, -1.25);
+        tags(null, p, half, foot);
+      }, "From the side", "End-on, along the track");
     }
+    storeys("trestle", 3, 0, 16, 80, "tiered", "post", function (side, end, half, foot) {
+      if (side) {
+        side.tag(-2, 2.6, "stringer", -1.6, -.45, "middle");
+        side.tag(6, 2.6, "cap, end-on", 4.1, -.8, "middle");
+        side.tag(2, -7.6, "girt, frame to frame", 2, -5.7, "middle");
+        side.tag(-5.2, -11.9, "post", -4.15, -11.6, "end");
+        side.tag(0, foot - 1.6, "cavern floor", 0, foot - 1.6, "middle");
+      } else {
+        end.tag(3, 1.2, "track", 1.3, -.28);
+        end.tag(3, -2.4, "X brace", .75, -2.2);
+        end.tag(3, -5.2, "level timber", 1.4, -5.4);
+        end.tag(3, -7.8, "one storey", 1.2, -7.8);
+        end.tag(3, -12.4, "post, upright", 1.35, -12.4);
+      }
+    });
+    storeys("talltrestle", 4, .16, 14, 50, "talltrestle", "leg", function (side, end, half, foot) {
+      if (side) {
+        side.tag(-2, 1.9, "stringer", -1.6, -.45, "middle");
+        side.tag(2, -7.8, "girt, frame to frame", 2, -5.8, "middle");
+        side.tag(-5.2, -15.9, "leg", -4.15, -15.6, "end");
+        side.tag(0, foot - 1.5, "cavern floor", 0, foot - 1.5, "middle");
+      } else {
+        end.tag(3.4, .8, "track", 1.3, -.28);
+        end.tag(4.6, -4.4, "X brace", 1, -4.2);
+        end.tag(4.9, -7.8, "level timber", 2, -5.5);
+        end.tag(5.6, -12.4, "leg, spreading", half(-12.4) + .1, -12.2);
+        end.tag(0, foot - 1.5, "a wider stance", 0, foot - 1.5, "middle");
+      }
+    });
+
     // each bridge from the side (r: half the gap, w: half the picture) and end-on, in metres
     function socket(p, x, y, h) { [-1, 1].forEach(function (d) { p.box("hole", "socket", d * x - .5, d * x + .5, y - h, y); }); }
     var BRIDGES = [
@@ -1548,25 +1575,21 @@ PLANNED
         p.lamp(-1.6, 1.6);
       }]
     ];
-    [[0, 180, 62], [188, 252, 142], [448, 312, 218]].forEach(function (q, i) { bridge(q[0], q[1], q[2], BRIDGES[i][0], BRIDGES[i][1], BRIDGES[i][2]); });
 
     // a bridge taken apart: the side with its parts named, and the same end-on
     function apart(id, i, r, sideTags, endTags) {
-      var g = document.getElementById(id), H = 330, S = 24, TY = 132, a = 250 - r * S, b = 250 + r * S, clip = "clip-cave" + (++clips);
-      el(el(g, "clipPath", { id: clip }), "rect", { x: 0, y: 0, width: 500, height: H });
-      var left = el(g, "g", { "clip-path": "url(#" + clip + ")" });
-      el(left, "rect", { "class": "air", x: 0, y: 0, width: 500, height: H });
-      rockShape(left, [[0, 0], [a + 4, 0], [a - 4, 60], [a, TY], [a + 5, 200], [a - 4, 270], [a + 4, H], [0, H]]);
-      rockShape(left, [[500, 0], [b - 3, 0], [b + 4, 50], [b, TY], [b - 5, 210], [b + 4, 280], [b - 3, H], [500, H]]);
-      var p = pen(left, 250, TY, S);
-      BRIDGES[i][2](p, r, 250 / S);
-      sideTags(p, r);
-      el(g, "rect", { "class": "air", x: 508, y: 0, width: 252, height: H });
-      p = pen(g, 590, TY, S);
-      BRIDGES[i][3](p);
-      endTags(p);
-      say(g, 250, H + 19, "From the side", "middle", true);
-      say(g, 634, H + 19, "End-on, along the track", "middle", true);
+      var H = 330, S = 24, TY = 132, a = 250 - r * S, b = 250 + r * S;
+      twoUp(id, H, function (g) {
+        rockShape(g, [[0, 0], [a + 4, 0], [a - 4, 60], [a, TY], [a + 5, 200], [a - 4, 270], [a + 4, H], [0, H]]);
+        rockShape(g, [[500, 0], [b - 3, 0], [b + 4, 50], [b, TY], [b - 5, 210], [b + 4, 280], [b - 3, H], [500, H]]);
+        var p = pen(g, 250, TY, S);
+        BRIDGES[i][2](p, r, 250 / S);
+        sideTags(p, r);
+      }, function (g) {
+        var p = pen(g, 590, TY, S);
+        BRIDGES[i][3](p);
+        endTags(p, g);
+      }, "From the side: " + BRIDGES[i][1], "End-on, along the track");
     }
     apart("beamparts", 0, 2.6, function (p, r) {
       p.tag(0, 2.2, "rail and ties", 0, 0, "middle");
@@ -1574,12 +1597,12 @@ PLANNED
       p.tag(0, -2.6, "main beam", 0, -1.1, "middle");
       p.tag(5.8, -2.8, "socket, cut in the rock", r + 1.5, -1.1, "middle");
       p.tag(0, -6, "open air", 0, -6, "middle");
-    }, function (p) {
+    }, function (p, g) {
       p.tag(1.9, .6, "rail", .75, -.1);
       p.tag(1.9, -.15, "tie", 1.3, -.28);
       p.tag(1.9, -.9, "stringer", .85, -.5);
       p.tag(1.9, -1.9, "main beam,", .9, -1);
-      say(document.getElementById("beamparts"), 590 + 1.9 * 24, 132 + 2.5 * 24, "one per rail");
+      say(g, 590 + 1.9 * 24, 132 + 2.5 * 24, "one per rail");
     });
     apart("strutparts", 1, 5.46, function (p, r) {
       p.tag(0, 2.2, "stringer, under each rail", .2, -.45, "middle");
@@ -1587,11 +1610,11 @@ PLANNED
       p.tag(-.2, -5.4, "long strut", -4.1, -5, "start");
       p.tag(-1.6, -3.6, "short strut", -4.6, -2.3, "start");
       p.tag(8, -5.8, "socket", r + .4, -7, "middle");
-    }, function (p) {
+    }, function (p, g) {
       p.tag(1.9, .1, "track", 1.3, -.28);
       p.tag(1.9, -.9, "straining beam", .85, -.8);
       p.tag(1.9, -4, "long struts,", .85, -3.9);
-      say(document.getElementById("strutparts"), 590 + 1.9 * 24, 132 + 4.6 * 24, "one per rail");
+      say(g, 590 + 1.9 * 24, 132 + 4.6 * 24, "one per rail");
     });
     apart("bracedparts", 2, 8.38, function (p, r) {
       p.tag(0, 4.6, "top beam", 0, 3.3, "middle");
@@ -1609,6 +1632,147 @@ PLANNED
       p.tag(0, -3.2, "cross beam, frame to frame", 0, -.95, "middle");
       p.tag(2.5, -2, "bottom beam", 2, -1.25);
     });
+
+    // the four places, two pictures each, not to scale
+    function rockWith(g, x0, w, H, term, hollow) {
+      rockFill(el(g, "g", {}), [x0, 0, w, H]);
+      el(g, "polygon", { "class": "hollow", "data-term": term, points: pts(hollow) });
+    }
+    // a cave from above, winding, with the track following it
+    twoUp("cavetypes1", 340, function (g) {
+      function mid(x) { return 176 + 52 * Math.sin(x / 78) + 14 * Math.sin(x / 31); }
+      function slope(x) { return Math.atan2(mid(x + 1) - mid(x - 1), 2); }
+      var upper = [], lower = [], x, a, gravel = [[], []], rails = [[], []], wide;
+      for (x = -20; x <= 520; x += 20) {
+        wide = 44 + 10 * Math.sin(x / 23) + 8 * Math.sin(x / 47 + 2);
+        upper.push([x, mid(x) - wide]);
+        lower.unshift([x, mid(x) + wide + 6 * Math.sin(x / 17)]);
+      }
+      rockWith(g, 0, 500, 340, "cave", upper.concat(lower));
+      el(g, "polygon", { "class": "hollow", "data-term": "cave", points: "318,112 336,100 330,74 352,40 380,-4 412,-4 384,48 366,82 376,112" });
+      for (x = -10; x <= 510; x += 5) {
+        a = slope(x);
+        [-1, 1].forEach(function (d, i) {
+          gravel[i].push([x - Math.sin(a) * d * 19, mid(x) + Math.cos(a) * d * 19]);
+          rails[i].push([x - Math.sin(a) * d * 7, mid(x) + Math.cos(a) * d * 7]);
+        });
+      }
+      el(g, "polygon", { "class": "bal", "data-term": "ballast", points: pts(gravel[0].concat(gravel[1].reverse())) });
+      for (x = 0; x < 505; x += 10) {
+        a = slope(x);
+        beam(g, "tie", "tie", x + Math.sin(a) * 13, mid(x) - Math.cos(a) * 13, x - Math.sin(a) * 13, mid(x) + Math.cos(a) * 13, 4);
+      }
+      rails.forEach(function (r) { el(g, "polyline", { "class": "railp", style: "stroke-width:2.5", "data-term": "rail", points: pts(r) }); });
+      say(g, 130, 316, "it winds, pinches and swells", "middle");
+      say(g, 436, 72, "a side passage", "middle");
+      lead(g, 394, 68, 376, 62);
+      say(g, 250, 24, "rock on every side", "middle");
+    }, function (g) {
+      var p = pen(g, 634, 214, 24);
+      rockWith(g, 508, 252, 340, "cave", [[-3, -.6], [-3.9, .7], [-3.6, 2.6], [-2.7, 4.2], [-1, 4.6], [.4, 5.4], [2.2, 4.7], [3.2, 3.3], [4.1, 1.9], [3.7, .2], [3, -.6]].map(function (q) { return [634 + q[0] * 24, 214 - q[1] * 24]; }));
+      p.track("gravel");
+      p.tag(0, 2.6, "about as wide", 0, 2.6, "middle");
+      p.tag(0, 2, "as it is tall", 0, 2, "middle");
+      p.tag(0, -2.4, "gravel on the cave's floor", .9, -.5, "middle");
+    }, "From above", "End-on, along the track");
+
+    // a cavern from the side and end-on: a trestle through the middle, openings at any height
+    twoUp("cavetypes2", 340, function (g) {
+      var S = 8, TY = 150, p = pen(g, 250, TY, S), i, foot, floor = [[56, 296], [120, 304], [190, 290], [260, 300], [330, 284], [400, 292], [446, 276]];
+      rockWith(g, 0, 500, 340, "cavern", [[0, 112], [50, 116], [62, 78], [104, 54], [150, 62], [196, 34], [262, 26], [318, 44], [366, 32], [420, 60], [446, 92], [452, 116], [500, 112], [500, 156], [450, 156], [458, 196], [440, 226], [500, 238], [500, 272], [446, 276]].concat(floor.slice().reverse(), [[48, 250], [60, 206], [50, 155], [0, 155]]));
+      for (i = -24; i <= 24; i += 4) {
+        foot = -(along(floor, 250 + i * S) - TY) / S;
+        p.box("tm", "post tiered", i - .2, i + .2, foot - .3, -.95);
+        p.box("tm", "cap tiered", i - .4, i + .4, -1, -.65);
+      }
+      [-6, -11.5].forEach(function (y) { p.box("tm2", "girt tiered", -24, 24, y - .15, y + .15); });
+      p.side(-32, 32);
+      [-16, 0, 16].forEach(function (x) { p.lamp(x + .6, -1.6); });
+      say(g, 250, 60, "roof", "middle");
+      say(g, 250, 322, "floor, uneven", "middle");
+      say(g, 250, 112, "a trestle carries the track across", "middle");
+      say(g, 474, 258, "a cave", "middle");
+      say(g, 24, 106, "drift", "middle");
+    }, function (g) {
+      var p = pen(g, 650, 150, 8), k;
+      rockWith(g, 508, 252, 340, "cavern", [[530, 120], [546, 70], [590, 40], [640, 46], [690, 24], [730, 60], [744, 110], [736, 170], [748, 230], [728, 290], [670, 300], [610, 288], [556, 298], [528, 250], [540, 190]]);
+      for (k = 0; k < 3; k++) {
+        p.box("tm", "storey tiered", -1.5, 1.5, -1 - k * 5.8, -.65 - k * 5.8);
+        [-1, 1].forEach(function (d) { p.beam("tm2", "xbrace tiered", -d, -1.1 - k * 5.8, d, -6.2 - k * 5.8, .2); });
+      }
+      [-1.2, 1.2].forEach(function (x) { p.box("tm", "post tiered", x - .18, x + .18, -18.6, -.9); });
+      p.track();
+      // another line on a bracket on the far wall
+      var q = pen(g, 558, 196, 8);
+      q.beam("tm2", "strut bracket sidesup", -2.2, -4, 1.8, -1.05);
+      q.box("tm", "arm bracket sidesup", -2.95, 2.2, -.95, -.65);
+      q.track();
+      say(g, 650, 112, "your track", "middle");
+      lead(g, 650, 117, 650, 145);
+      say(g, 590, 236, "another line", "middle");
+      lead(g, 588, 223, 566, 204);
+      say(g, 690, 76, "wide open", "middle");
+    }, "From the side", "End-on, along the track");
+
+    // a chasm: crossed from wall to wall, and followed along one wall
+    twoUp("cavetypes3", 340, function (g) {
+      var p = pen(g, 250, 150, 13);
+      rockWith(g, 0, 500, 340, "chasm", [[238, 0], [256, 0], [276, 44], [308, 96], [321, 150], [317, 220], [325, 280], [320, 340], [176, 340], [182, 270], [175, 210], [179, 150], [196, 90], [226, 40]]);
+      BRIDGES[1][2](p, 5.46, 250 / 13);
+      el(g, "polygon", { "class": "glow", points: "182,230 318,230 325,280 320,340 176,340 182,270", fill: "url(#deepdark)" });
+      say(g, 90, 110, "wall", "middle");
+      say(g, 410, 110, "wall", "middle");
+      say(g, 250, 108, "a bridge,", "middle");
+      say(g, 250, 124, "wall to wall", "middle");
+      say(g, 250, 326, "no floor in sight", "middle");
+    }, function (g) {
+      var p = pen(g, 622, 170, 18);
+      rockWith(g, 508, 252, 340, "chasm", [[646, 0], [664, 0], [676, 50], [700, 110], [712, 170], [704, 240], [714, 340], [626, 340], [618, 252], [627, 216], [624, 187], [580, 187], [582, 140], [596, 96], [626, 44]]);
+      p.beam("tm2", "strut halfshelf sidesup", -.1, -3.6, 1.8, -1);
+      p.box("tm", "arm halfshelf sidesup", -2.2, 2.2, -.95, -.65);
+      p.track();
+      el(g, "polygon", { "class": "glow", points: "619,260 706,260 714,340 626,340", fill: "url(#deepdark)" });
+      say(g, 560, 250, "a half shelf", "middle");
+      lead(g, 566, 237, 590, 186);
+      say(g, 664, 110, "narrow,", "middle");
+      say(g, 664, 126, "very tall", "middle");
+    }, "Crossing it, from the side", "Along its wall, end-on");
+
+    // a drift: the square cut, timber sets all the way
+    twoUp("cavetypes4", 340, function (g) {
+      var p = pen(g, 250, 206, 24), i;
+      rockWith(g, 0, 500, 340, "drift", [[0, 104], [500, 104], [500, 220.4], [0, 220.4]]);
+      p.box("tm2", "girt set drift", -11, 11, 3.2, 3.4);
+      for (i = -8; i <= 8; i += 4) {
+        [-1, 1].forEach(function (d) { p.beam("tm2", "knee set drift", i + d * .15, 2.65, i + d * .75, 3.2, .18); });
+        p.box("tm", "post set drift", i - .15, i + .15, -.8, 3.45);
+        p.box("tm", "cap set drift", i - .15, i + .15, 3.45, 3.75);
+        p.lamp(i + .3, 2.1);
+      }
+      p.box("bal", "ballast", -11, 11, -.6, -.25);
+      for (i = -10.5; i < 11; i += 1) p.box("tie", "tie", i - .12, i + .12, -.35, -.2);
+      p.box("rail", "rail", -11, 11, -.2, 0);
+      p.tag(0, 5.8, "flat roof, cut by people", 0, 5.8, "middle");
+      p.tag(2, 4.9, "girt", 2, 3.35, "middle");
+      p.tag(-2, 4.9, "cap, end-on", -.1, 3.6, "middle");
+      p.tag(-5.1, .8, "a set", -4.15, 1, "end");
+      p.tag(2.9, .8, "the next set", 3.85, 1, "end");
+      p.tag(0, -2.6, "gravel on a flat floor", 0, -.5, "middle");
+    }, function (g) {
+      var p = pen(g, 634, 206, 24);
+      rockWith(g, 508, 252, 340, "drift", [[-2.6, -.6], [-2.65, 3.6], [-2.35, 4.1], [2.4, 4.15], [2.65, 3.7], [2.6, -.6]].map(function (q) { return [634 + q[0] * 24, 206 - q[1] * 24]; }));
+      [-1.9, 1.9].forEach(function (x) { p.box("tm", "post set drift", x - .15, x + .15, -.8, 3.45); });
+      p.box("tm", "cap set drift", -2.2, 2.2, 3.45, 3.75);
+      [-1, 1].forEach(function (d) {
+        p.box("tm2", "girt set drift", d > 0 ? 1.55 : -1.75, d > 0 ? 1.75 : -1.55, 3.2, 3.4);
+        p.beam("tm2", "knee set drift", d * 1.72, 2.75, d * 1.1, 3.38, .18);
+      });
+      p.lamp(-1.6, 2.1);
+      p.track("gravel", 1.75);
+      p.tag(0, 5.4, "flatter than a cave's roof", 0, 5.4, "middle");
+      p.tag(.2, 1.4, "a set", .2, 1.4, "middle");
+      p.tag(0, -2.6, "straight walls, flat floor", 0, -2.6, "middle");
+    }, "From the side", "End-on, along the track");
 
     // rock piers, from the side
     var rp = document.getElementById("rockpier");
@@ -1651,81 +1815,83 @@ PLANNED
     });
 
     var TERMS = [
-      ["set", "timber", 0, "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
-      ["post", "timber", 0, "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
-      ["cap", "timber", 0, "Cap", "The beam across the tops of two posts. A set's cap spans the tunnel 3.45 m above the rails, clear of the chase camera; a bent's cap carries the stringers."],
-      ["girt", "timber", 1, "Girt", "A 0.2 m timber running along the track from one set's post to the next, just under the caps. It ties the sets into one frame. In the end-on view you see it end-on."],
-      ["knee", "timber", 1, "Knee brace", "A short timber at 45° in the corner between a post and the girt, with 0.6 m legs. It keeps the set from racking."],
-      ["lamp", "timber", 1, "Lamp", "Lamps hang on the timber: on the posts of a timbered stretch, on the cap ends of every fourth bent across a cavern. Most of your light comes from them."],
-      ["stretch", "timber", 1, "Timbered stretch", "A length of tunnel, 150 to 400 m, lined with sets every 4 m. About a third of the mine is timbered; the seed decides where."],
-      ["bent", "timber", 2, "Bent", "One frame of a trestle: two posts standing on the ground, cross-braced, with a cap on top. A bent every 4 m across a cavern."],
-      ["trestle", "timber", 2, "Trestle", "A timber bridge: bents carrying stringers, the ties on the stringers. It takes the track across a cavern."],
-      ["stringer", "timber", 2, "Stringer", "A long timber along the track under each rail. On a trestle the stringers rest on the bents' caps; on steep track they rest on cribs. The ties sit on them."],
-      ["crib", "timber", 2, "Crib", "A tower of short timbers in crossed courses, built up from the floor to a stringer. Where the track climbs or drops more than 8°, or banks more than 12°, the whole piece rides on stringers and cribs instead of gravel."],
-      ["blocking", "timber", 2, "Blocking", "Short packing timbers, 0.2 m stock. A crib is built of blocking laid in alternating courses: a long bar, then two end-on blocks, then a long bar."],
-      ["rail", "track", 0, "Rail", "Two steel rails per track, spiked to the ties. At a gap one or both are missing for a stretch: keep your speed and the cart flies it."],
-      ["tie", "track", 0, "Tie", "A timber crosspiece under the rails, about one a metre. In a switch the ties run long, under both routes, until the routes part."],
-      ["ballast", "track", 0, "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
-      ["switch", "track", 3, "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
-      ["frog", "track", 3, "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
-      ["sidesup", "side", 4, "Side support", "Anything that holds the track from beside it instead of from below. A bracket on a rock wall is one, the core inside a helix another, and the ledges and shelves are more."],
-      ["bracket", "side", 4, "Bracket", "One arm and one strut, fixed to a rock wall. It carries track that runs close along a wall with the floor far below, where posts would have to be very tall."],
-      ["arm", "side", 4, "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
-      ["strut", "side", 4, "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
-      ["socket", "side", 4, "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
-      ["core", "side", 6, "Core", "The timber tower inside a helix, with an arm and a strut out to every turn. Posts straight down from an upper turn would be in the way of a cart on the turn below, so the core stands inside the spiral instead."],
-      ["helix", "side", 6, "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
-      ["headlight", "cart", 18, "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
-      ["lens", "cart", 18, "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
-      ["can", "cart", 18, "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
-      ["bezel", "cart", 18, "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
-      ["hood", "cart", 18, "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
-      ["tub", "body", 15, "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
-      ["plank", "body", 15, "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
-      ["tubrim", "body", 15, "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
-      ["cornercap", "body", 15, "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
-      ["strap", "body", 15, "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
-      ["rivet", "body", 15, "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
-      ["cartfloor", "body", 16, "Floor", "Beaten steel, laid inside the tub."],
-      ["bottomplate", "body", 15, "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
-      ["bearing", "wheels", 16, "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
-      ["axle", "wheels", 16, "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
-      ["wheel", "wheels", 17, "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
-      ["tread", "wheels", 17, "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
-      ["flange", "wheels", 17, "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
-      ["web", "wheels", 17, "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
-      ["hub", "wheels", 17, "Hub", "The thick centre of the wheel, where the axle goes in."],
-      ["cave", "places", 8, "Cave", "A natural passage winding through the rock, about as wide as it is tall, with rock close on every side. The track runs along its floor."],
-      ["cavern", "places", 8, "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
-      ["chasm", "places", 8, "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
-      ["drift", "places", 8, "Drift", "A tunnel people dug through solid rock, where there was no hollow to follow. It is cut square, with a flat floor, and timbered all the way. Drift is the miners' own word."],
-      ["line2", "places", 8, "Another line", "Yours is not the only track down here. Other lines run in and out of the same caves, and split and merge with yours."],
-      ["ledge", "shelves", 7, "Ledge", "A shelf of rock along a wall, with the track on its gravel bed and a drop on the open side."],
-      ["kerb", "shelves", 7, "Kerb", "A low timber along the edge of a ledge, pegged into the rock. It keeps the gravel from going over where the edge is close to the rails."],
-      ["halfshelf", "shelves", 7, "Half shelf", "Where a wall is too steep for a full ledge: the inner side of the track rests on a narrow cut in the rock, the outer side on an arm and a strut."],
-      ["deepledge", "shelves", 7, "Deep ledge", "A ledge cut so far into a steep wall that the rock hangs over the track, like half a tunnel. Posts along the open edge help hold up the rock above."],
-      ["timbershelf", "shelves", 7, "Timber shelf", "A deck of planks on arms and struts, all of it standing out from the wall. For a steep wall with no rock to spare."],
-      ["cornershelf", "shelves", 7, "Corner shelf", "For track along a wall and close under a roof. The arm comes out of the wall, and one long strut ties the wall, the arm and the roof together."],
-      ["longstrut", "shelves", 7, "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
-      ["tiered", "cross", 9, "Tall trestle", "A trestle too high for one set of posts, so it is built in storeys. The usual one goes straight up; the very tallest stand on legs that spread toward the floor."],
-      ["storey", "cross", 9, "Storey", "One level of a tall trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],
-      ["leg", "cross", 9, "Leg", "A post that leans. Only the very tallest trestles have them, for a wider stance at the floor."],
-      ["bridge", "cross", 10, "Bridge", "Timber from wall to wall across a chasm. Nothing stands on the floor, so it does not matter how deep the chasm is."],
-      ["beambridge", "cross", 11, "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
-      ["mainbeam", "cross", 11, "Main beam", "The thick timber of a beam bridge, one under each rail. Its ends lie in sockets in the two walls, and the stringers rest on it."],
-      ["strutbridge", "cross", 12, "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
-      ["straining", "cross", 12, "Straining beam", "The level timber under the middle of a strutted bridge. The long struts push against its two ends, so they hold each other up."],
-      ["bracedbridge", "cross", 13, "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings. You ride between the two frames."],
-      ["topbeam", "cross", 13, "Top beam", "The timber along the top of a braced bridge's frame."],
-      ["bottombeam", "cross", 13, "Bottom beam", "The timber along the foot of a braced bridge's frame, from wall to wall. The cross beams rest on it."],
-      ["crossbeam", "cross", 13, "Cross beam", "A timber across a braced bridge, from one frame to the other, under the track. The stringers lie on the cross beams."],
-      ["diagonal", "cross", 13, "Diagonal", "A slanting timber between two posts of a braced bridge's frame. The diagonals stop the frame folding flat."],
-      ["pier", "cross", 14, "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
-      ["roughpier", "cross", 14, "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
-      ["cutpier", "cross", 14, "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
+      ["set", "timber", "set", "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
+      ["post", "timber", "set", "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
+      ["cap", "timber", "set", "Cap", "The beam across the tops of two posts. A set's cap spans the tunnel 3.45 m above the rails, clear of the chase camera; a bent's cap carries the stringers."],
+      ["girt", "timber", "wall", "Girt", "A 0.2 m timber running along the track from one set's post to the next, just under the caps. It ties the sets into one frame. In the end-on view you see it end-on."],
+      ["knee", "timber", "wall", "Knee brace", "A short timber at 45° in the corner between a post and the girt, with 0.6 m legs. It keeps the set from racking."],
+      ["lamp", "timber", "wall", "Lamp", "Lamps hang on the timber: on the posts of a timbered stretch, on the cap ends of every fourth bent across a cavern. Most of your light comes from them."],
+      ["stretch", "timber", "wall", "Timbered stretch", "A length of tunnel, 150 to 400 m, lined with sets every 4 m. About a third of the mine is timbered; the seed decides where."],
+      ["bent", "timber", "trestlecrib", "Bent", "One frame of a trestle: two posts standing on the ground, cross-braced, with a cap on top. A bent every 4 m across a cavern."],
+      ["trestle", "timber", "trestlecrib", "Trestle", "A timber bridge: bents carrying stringers, the ties on the stringers. It takes the track across a cavern."],
+      ["stringer", "timber", "trestlecrib", "Stringer", "A long timber along the track under each rail. On a trestle the stringers rest on the bents' caps; on steep track they rest on cribs. The ties sit on them."],
+      ["crib", "timber", "trestlecrib", "Crib", "A tower of short timbers in crossed courses, built up from the floor to a stringer. Where the track climbs or drops more than 8°, or banks more than 12°, the whole piece rides on stringers and cribs instead of gravel."],
+      ["blocking", "timber", "trestlecrib", "Blocking", "Short packing timbers, 0.2 m stock. A crib is built of blocking laid in alternating courses: a long bar, then two end-on blocks, then a long bar."],
+      ["rail", "track", "set", "Rail", "Two steel rails per track, spiked to the ties. At a gap one or both are missing for a stretch: keep your speed and the cart flies it."],
+      ["tie", "track", "set", "Tie", "A timber crosspiece under the rails, about one a metre. In a switch the ties run long, under both routes, until the routes part."],
+      ["ballast", "track", "set", "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
+      ["switch", "track", "switch", "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
+      ["frog", "track", "switch", "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
+      ["sidesup", "side", "bracket", "Side support", "Anything that holds the track from beside it instead of from below. A bracket on a rock wall is one, the core inside a helix another, and the ledges and shelves are more."],
+      ["bracket", "side", "bracket", "Bracket", "One arm and one strut, fixed to a rock wall. It carries track that runs close along a wall with the floor far below, where posts would have to be very tall."],
+      ["arm", "side", "bracket", "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
+      ["strut", "side", "bracket", "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the core. It stops the arm bending. A knee brace is a small one."],
+      ["socket", "side", "bracket", "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
+      ["core", "side", "helix", "Core", "The timber tower inside a helix, with an arm and a strut out to every turn. Posts straight down from an upper turn would be in the way of a cart on the turn below, so the core stands inside the spiral instead."],
+      ["helix", "side", "helix", "Helix", "A spiral of track going down, 36 to 90 m across, each turn passing over the one below."],
+      ["headlight", "cart", "headlight", "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
+      ["lens", "cart", "headlight", "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
+      ["can", "cart", "headlight", "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
+      ["bezel", "cart", "headlight", "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
+      ["hood", "cart", "headlight", "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
+      ["tub", "body", "cartside", "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
+      ["plank", "body", "cartside", "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
+      ["tubrim", "body", "cartside", "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
+      ["cornercap", "body", "cartside", "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
+      ["strap", "body", "cartside", "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
+      ["rivet", "body", "cartside", "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
+      ["cartfloor", "body", "cartcut", "Floor", "Beaten steel, laid inside the tub."],
+      ["bottomplate", "body", "cartside", "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
+      ["bearing", "wheels", "cartcut", "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
+      ["axle", "wheels", "cartcut", "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
+      ["wheel", "wheels", "cartwheel", "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
+      ["tread", "wheels", "cartwheel", "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
+      ["flange", "wheels", "cartwheel", "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
+      ["web", "wheels", "cartwheel", "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
+      ["hub", "wheels", "cartwheel", "Hub", "The thick centre of the wheel, where the axle goes in."],
+      ["cave", "places", "cave", "Cave", "A natural passage winding through the rock, about as wide as it is tall, with rock close on every side. The track runs along its floor."],
+      ["cavern", "places", "cavern", "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
+      ["chasm", "places", "chasm", "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
+      ["drift", "places", "drift", "Drift", "A tunnel people dug through solid rock, where there was no hollow to follow. It is cut square, with a flat floor, and timbered all the way. Drift is the miners' own word."],
+      ["line2", "places", "bigcut", "Another line", "Yours is not the only track down here. Other lines run in and out of the same caves, and split and merge with yours."],
+      ["ledge", "shelves", "ledges", "Ledge", "A shelf of rock along a wall, with the track on its gravel bed and a drop on the open side."],
+      ["kerb", "shelves", "ledges", "Kerb", "A low timber along the edge of a ledge, pegged into the rock. It keeps the gravel from going over where the edge is close to the rails."],
+      ["halfshelf", "shelves", "shelves", "Half shelf", "Where a wall is too steep for a full ledge: the inner side of the track rests on a narrow cut in the rock, the outer side on an arm and a strut."],
+      ["deepledge", "shelves", "ledges", "Deep ledge", "A ledge cut so far into a steep wall that the rock hangs over the track, like half a tunnel. Posts along the open edge help hold up the rock above."],
+      ["timbershelf", "shelves", "shelves", "Timber shelf", "A deck of planks on arms and struts, all of it standing out from the wall. For a steep wall with no rock to spare."],
+      ["cornershelf", "shelves", "shelves", "Corner shelf", "For track along a wall and close under a roof. The arm comes out of the wall, and one long strut ties the wall, the arm and the roof together."],
+      ["longstrut", "shelves", "shelves", "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
+      ["tiered", "cross", "trestle", "Trestle in storeys", "A trestle too high for one set of posts, so it is built up in storeys, straight up, each one like the one below."],
+      ["talltrestle", "cross", "talltrestle", "Tall trestle", "The very tallest trestle. It is built in storeys too, but on legs that spread toward the floor."],
+      ["storey", "cross", "trestle", "Storey", "One level of a trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],
+      ["leg", "cross", "talltrestle", "Leg", "A post that leans. Only a tall trestle has them, for a wider stance at the floor."],
+      ["xbrace", "cross", "trestle", "X brace", "Two thin timbers crossed between the posts of a storey. They keep it from swaying sideways."],
+      ["bridge", "cross", "beambridge", "Bridge", "Timber from wall to wall across a chasm. Nothing stands on the floor, so it does not matter how deep the chasm is."],
+      ["beambridge", "cross", "beambridge", "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
+      ["mainbeam", "cross", "beambridge", "Main beam", "The thick timber of a beam bridge, one under each rail. Its ends lie in sockets in the two walls, and the stringers rest on it."],
+      ["strutbridge", "cross", "strutbridge", "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
+      ["straining", "cross", "strutbridge", "Straining beam", "The level timber under the middle of a strutted bridge. The long struts push against its two ends, so they hold each other up."],
+      ["bracedbridge", "cross", "bracedbridge", "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings. You ride between the two frames."],
+      ["topbeam", "cross", "bracedbridge", "Top beam", "The timber along the top of a braced bridge's frame."],
+      ["bottombeam", "cross", "bracedbridge", "Bottom beam", "The timber along the foot of a braced bridge's frame, from wall to wall. The cross beams rest on it."],
+      ["crossbeam", "cross", "bracedbridge", "Cross beam", "A timber across a braced bridge, from one frame to the other, under the track. The stringers lie on the cross beams."],
+      ["diagonal", "cross", "bracedbridge", "Diagonal", "A slanting timber between two posts of a braced bridge's frame. The diagonals stop the frame folding flat."],
+      ["pier", "cross", "pier", "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
+      ["roughpier", "cross", "pier", "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
+      ["cutpier", "cross", "pier", "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
     ];
     // up in December only, as in the game
-    if (noel) TERMS.push(["xmas", "body", 15, "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
+    if (noel) TERMS.push(["xmas", "body", "cartside", "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
     var byId = {}, buttons = {};
     TERMS.forEach(function (t) {
       byId[t[0]] = t;
@@ -1761,6 +1927,7 @@ PLANNED
         if (p) pick(p.getAttribute("data-term").split(" ")[0], false);
       });
     });
+    function viewAt(id) { return views.map(function (v) { return v.getAttribute("data-view"); }).indexOf(id); }
     function show(i) {
       current = i;
       var chapter = chapterOf(views[i]);
@@ -1797,7 +1964,7 @@ PLANNED
       }
       picked = id;
       var t = byId[id];
-      if (fromList && !views[current].querySelector('[data-term~="' + id + '"]')) show(t[2]);
+      if (fromList && !views[current].querySelector('[data-term~="' + id + '"]')) show(viewAt(t[2]));
       for (var k in buttons) buttons[k].setAttribute("aria-pressed", k === id ? "true" : "false");
       nameEl.textContent = t[3];
       textEl.textContent = t[4];

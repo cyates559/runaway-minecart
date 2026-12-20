@@ -299,12 +299,11 @@ Approved by the user after the regrouping (*"yes agreed"*, with the bridge break
 the same message) and deployed 2026-12-19. The answers are in DECISIONS ("the words
 of the world, and how each support looks"), the agreed sketches in `notes/rounds/w1a-sketches.html`.
 
-- The Field Guide has five chapters (user, after the first preview): Timber and track; **Side
-  supports** (bracket, cavern wall, helix core, ledges and shelves); **Caves** (the big cut);
-  **Crossings** (tall trestle, bridges side by side, each bridge taken apart, rock pier); The cart.
-  Views are numbered from 0 in page order (a name's third field in `TERMS`): 4 to 7, 8, 9 to 14,
-  15 to 18. 28 new names; the open
-  hall drawing and its six names are gone.
+- The Field Guide has five chapters (user): Timber and track; **Side supports** (bracket, ledges,
+  shelves, helix core); **Caves** (the big cut, cave, cavern, chasm, drift); **Crossings** (trestle,
+  tall trestle, beam, strutted and braced bridge, rock pier); The cart. Each drawing has a
+  `data-view` id and a name in `TERMS` gives the id of its home drawing, so tabs can be moved
+  without renumbering. `twoUp` makes the two-picture layout most tabs share.
 - Drawn by the page's script: `pen(g, cx, cy, S)` draws in metres with the track's middle at the
   top of the rails as (0, 0); timber, ties, stringers and stances are the game's sizes
   (`timber.rs`); `rockShape` cuts the faceted rock to a shape. The big cut is not to scale.

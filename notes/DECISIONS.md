@@ -1083,3 +1083,12 @@ The user asked: *"are "caves" going to be actually somewhat useful to lay track 
 
 - **Tracks cross the noise caves, follow the big hollows, and some links are caves** (chosen, the recommendation). Noise caves are crossed and looked into. Tracks run for long stretches inside chasms and caverns, which have height to spare for a steady fall. Some links of the graph get a natural cave bore in place of a timbered drift, so the cart does ride in a cave at the track's own grade; it comes from the seed and the place because the graph does. Offered and not chosen: the same without track-made caves; also flattening the noise caves 3.5 times; noise caves that themselves descend.
 - The noise caves keep their slope as built (`cave_flatness` 1).
+
+## 2026-12-20 (user, grilled by env-retro-4-views): one headless camera for any field, `hollows --md`
+
+For RETRO "Retro of impl-w2" items 2 and 8a. All four recommendations chosen.
+
+- **The headless camera takes any rock field and an eye, with the game's look**: the game's mesher (faceted rock), the field's own face colours, the game's dim ambient, a lamp at the eye in place of the headlight, and the game's grey fog at 180 m. Offered and not chosen: the same brighter with no fog; plain grey with only the facets new.
+- **The debug colours stay**: rock seen from behind red, nothing at all magenta; a healthy view shows neither.
+- **One camera**: the track pictures (`replay` views, note captures, `map` views) take the same look, same file names and sizes.
+- **`hollows --md` prints Markdown on stdout** (each setting's tables and lines, ready to paste into the notes), in place of the plain lines; no file.

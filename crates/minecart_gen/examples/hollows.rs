@@ -9,13 +9,18 @@
 //! For each setting (`--set few|some|many`, all three by default) it writes
 //! `<set>_top.png` (seen from above through one layer of the world), `<set>_side.png` (seen
 //! from the side through a slab 30 m thick), `<set>_<kind>.png` (a view from inside one hollow
-//! of each kind, lit from the eye) and one `index.html` with the pictures and the numbers:
-//! how much of the world is air, how much of that air is within a support's reach, and what
-//! the rock costs to build. `--no-views` and `--no-cost` skip the slow parts.
+//! of each kind, taken by the game's headless camera, `minecart_gen::camera`) and one
+//! `index.html` with the pictures and the numbers: how much of the world is air, how much of
+//! that air is within a support's reach, how connected it is, and what the rock costs to
+//! build. `--no-views` and `--no-cost` skip the slow parts. `--slopes` measures how a cave
+//! runs for a descending track instead. `--md` prints the numbers as Markdown (headings,
+//! tables, paragraphs) ready to paste into the notes, the timings on stderr.
 
 use std::time::Instant;
 
 use glam::DVec3;
+use minecart_gen::camera::{par_rows as rows, snapshot_field};
+use minecart_gen::density::{DensityField, DensityParams};
 use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
 use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
 use minecart_gen::replay::write_png;
@@ -42,34 +47,6 @@ fn colour(k: Kind) -> [u8; 3] {
 
 fn index(k: Kind) -> usize {
     Kind::ALL.iter().position(|x| *x == k).unwrap()
-}
-
-/// Run `f(row)` for every row on all cores, in order.
-fn rows<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut out: Vec<(usize, T)> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                s.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if i >= n {
-                            return mine;
-                        }
-                        mine.push((i, f(i)));
-                    }
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().unwrap())
-            .collect()
-    });
-    out.sort_by_key(|(i, _)| *i);
-    out.into_iter().map(|(_, t)| t).collect()
 }
 
 fn blend(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
@@ -241,7 +218,7 @@ fn count(region: &Region) -> Counts {
                     } else {
                         t.out += 1;
                         if std::env::var("HOLLOWS_OUT").is_ok() && t.out % 40 == 1 {
-                            println!("   out of reach: {} at {p:.0}", kind.name());
+                            eprintln!("   out of reach: {} at {p:.0}", kind.name());
                         }
                     }
                 }
@@ -373,6 +350,29 @@ impl Field for Rock<'_> {
         } else {
             BlockClass::Mixed
         }
+    }
+}
+
+/// [`Rock`] in the game's face colours (strata, floor dirt, ambient occlusion; no track, so no
+/// gravel), for the views.
+struct Seen<'a> {
+    region: &'a Region,
+    look: DensityField,
+}
+
+impl Field for Seen<'_> {
+    fn density(&self, p: DVec3) -> f64 {
+        Rock(self.region).density(p)
+    }
+    fn shade(&self, c: DVec3, n: DVec3) -> [f32; 3] {
+        self.shade_probed(c, n, &|p| self.density(p) > 0.0)
+    }
+    fn shade_probed(&self, c: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
+        let occlusion = self.look.occlusion(c, n, solid);
+        self.look.shade_at(c, n, occlusion, None)
+    }
+    fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
+        Rock(self.region).classify(centre, half_diag)
     }
 }
 
@@ -538,80 +538,16 @@ fn stand(region: &Region, kind: Kind) -> Option<(DVec3, DVec3)> {
     Some((eye, look.1))
 }
 
-/// A view from `eye` along `dir`, lit by a lamp at the eye. A sketch of the shapes, not the
-/// game's look (no facets, no roughness).
-fn view(region: &Region, eye: DVec3, dir: DVec3, w: usize, h: usize) -> Vec<[u8; 3]> {
-    let right = dir.cross(DVec3::Y).normalize();
-    let up = right.cross(dir);
-    let tan = (40.0f64).to_radians().tan();
-    let sd = |p: DVec3| region.sd(p).0;
-    rows(h, |j| {
-        (0..w)
-            .map(|i| {
-                let u = (i as f64 + 0.5) / w as f64 * 2.0 - 1.0;
-                let v = 1.0 - (j as f64 + 0.5) / h as f64 * 2.0;
-                let ray = (dir + right * u * tan + up * v * tan * h as f64 / w as f64).normalize();
-                let mut t = 0.2;
-                let mut last = 0.0;
-                let mut hit = false;
-                while t < 220.0 {
-                    let d = sd(eye + ray * t);
-                    if d >= 0.0 {
-                        hit = true;
-                        break;
-                    }
-                    last = t;
-                    t += (-d * 0.6).clamp(0.2, 3.0);
-                }
-                let dark = [8, 7, 10];
-                if !hit {
-                    return dark;
-                }
-                // The surface is between the last point in air and this one in rock.
-                for _ in 0..7 {
-                    let m = (last + t) * 0.5;
-                    if sd(eye + ray * m) >= 0.0 {
-                        t = m;
-                    } else {
-                        last = m;
-                    }
-                }
-                let p = eye + ray * t;
-                let e = 0.35;
-                let n = DVec3::new(
-                    sd(p + DVec3::X * e) - sd(p - DVec3::X * e),
-                    sd(p + DVec3::Y * e) - sd(p - DVec3::Y * e),
-                    sd(p + DVec3::Z * e) - sd(p - DVec3::Z * e),
-                );
-                let n = if n.length_squared() > 1e-12 {
-                    -n.normalize()
-                } else {
-                    -ray
-                };
-                let facing = n.dot(-ray).max(0.0);
-                let lamp = 1.0 / (1.0 + (t / 80.0) * (t / 80.0));
-                // Floors a little lighter than walls and roofs, so the shapes read.
-                let lie = 0.85 + 0.15 * n.y;
-                let band = ((p.y / 3.0).floor() as i64).rem_euclid(3) as f64 * 0.04;
-                let light = (0.22 + 0.78 * facing) * lamp * lie * (0.92 + band);
-                let fog = (t / 200.0).clamp(0.0, 1.0).powi(2);
-                let base = [205.0 * light, 175.0 * light, 150.0 * light];
-                let c = [base[0] as u8, base[1] as u8, base[2] as u8];
-                blend(c, dark, fog)
-            })
-            .collect::<Vec<_>>()
-    })
-    .into_iter()
-    .flatten()
-    .collect()
-}
-
 /// How a cave runs, for a track that only goes down: the slope of the caves, and how far a
 /// track could follow one from a point picked at random, going the downhill way, before the
 /// cave ends, widens into something else, climbs, or falls steeper than `steep` degrees.
-fn slopes(seed: u64) {
-    println!("caves and a descending track (seed {seed}, the amount even at 'some'):");
-    println!("  sheet/cave flatness | cave slope: median, share under 4, 4 to 10, over 10 deg | a run within 0 to 10 deg down: median, 1 in 4 over, 1 in 10 over | fall per 100 m of such runs");
+fn slopes(seed: u64, say: &Say) {
+    say.head(
+        &format!("caves and a descending track (seed {seed}, the amount even at 'some'):"),
+        &format!("### Caves and a descending track (seed {seed}, the amount even at 'some')"),
+    );
+    say.plain("  sheet/cave flatness | cave slope: median, share under 4, 4 to 10, over 10 deg | a run within 0 to 10 deg down: median, 1 in 4 over, 1 in 10 over | fall per 100 m of such runs");
+    let mut table = Vec::new();
     for (flat, cave_flat) in [(1.5, 1.0), (1.5, 2.0), (1.5, 3.5), (2.5, 3.5), (1.5, 6.0)] {
         let params = HollowParams {
             flatness: flat,
@@ -667,19 +603,98 @@ fn slopes(seed: u64) {
         let at =
             |v: &Vec<f64>, f: f64| v.get((v.len() as f64 * f) as usize).copied().unwrap_or(0.0);
         let (len, fall): (f64, f64) = all.iter().fold((0.0, 0.0), |s, a| (s.0 + a.1, s.1 + a.2));
-        println!(
-            "  {flat:.1} / {cave_flat:.1} | {:.0} deg, {:.0} %, {:.0} %, {:.0} % | {:.0} m, {:.0} m, {:.0} m | {:.1} m ({} points)",
-            at(&pitch, 0.5),
-            share(0.0, 4.0),
-            share(4.0, 10.0),
-            share(10.0, 91.0),
-            at(&runs, 0.5),
-            at(&runs, 0.75),
-            at(&runs, 0.9),
-            100.0 * fall / len.max(1.0),
-            all.len()
-        );
+        let row = vec![
+            format!("{flat:.1} / {cave_flat:.1}"),
+            format!("{:.0} deg", at(&pitch, 0.5)),
+            format!("{:.0} %", share(0.0, 4.0)),
+            format!("{:.0} %", share(4.0, 10.0)),
+            format!("{:.0} %", share(10.0, 91.0)),
+            format!("{:.0} m", at(&runs, 0.5)),
+            format!("{:.0} m", at(&runs, 0.75)),
+            format!("{:.0} m", at(&runs, 0.9)),
+            format!("{:.1} m", 100.0 * fall / len.max(1.0)),
+            all.len().to_string(),
+        ];
+        say.plain(&format!(
+            "  {} | {}, {}, {}, {} | {}, {}, {} | {} ({} points)",
+            row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9]
+        ));
+        table.push(row);
     }
+    say.table(
+        &[
+            "Sheet / cave flatness",
+            "Cave slope, median",
+            "Under 4 deg",
+            "4 to 10 deg",
+            "Over 10 deg",
+            "Run at 0 to 10 deg down, median",
+            "1 in 4 over",
+            "1 in 10 over",
+            "Fall per 100 m of such runs",
+            "Points",
+        ],
+        &table,
+    );
+}
+
+/// Where the tool's words go (RETRO "Retro of impl-w2" item 8a): plain lines on stdout, or
+/// with `--md` Markdown on stdout, ready to paste into the notes, and the progress (timings,
+/// files written) on stderr.
+struct Say {
+    md: bool,
+}
+
+impl Say {
+    /// A heading.
+    fn head(&self, plain: &str, md: &str) {
+        if self.md {
+            println!("\n{md}\n");
+        } else {
+            println!("{plain}");
+        }
+    }
+    /// A finding: a plain line, or a Markdown paragraph.
+    fn line(&self, plain: &str, md: &str) {
+        if self.md {
+            println!("{md}\n");
+        } else {
+            println!("{plain}");
+        }
+    }
+    /// A line only the plain form prints (the Markdown has it in a table).
+    fn plain(&self, s: &str) {
+        if !self.md {
+            println!("{s}");
+        }
+    }
+    /// How long a step took, what was written: stdout plain, stderr with `--md`.
+    fn progress(&self, s: &str) {
+        if self.md {
+            eprintln!("{s}");
+        } else {
+            println!("{s}");
+        }
+    }
+    /// A Markdown table (first column left, the rest right); nothing in the plain form.
+    fn table(&self, header: &[&str], rows: &[Vec<String>]) {
+        if self.md {
+            print!("{}", md_table(header, rows));
+            println!();
+        }
+    }
+}
+
+fn md_table(header: &[&str], rows: &[Vec<String>]) -> String {
+    let mut out = format!("| {} |\n|", header.join(" | "));
+    for i in 0..header.len() {
+        out += if i == 0 { " --- |" } else { " ---: |" };
+    }
+    out.push('\n');
+    for r in rows {
+        out += &format!("| {} |\n", r.join(" | "));
+    }
+    out
 }
 
 fn pct(a: usize, b: usize) -> String {
@@ -695,6 +710,7 @@ fn main() {
     let mut sets = vec!["few", "some", "many"];
     let mut out = String::from("screenshots/w2/ribbon");
     let (mut views, mut costs, mut wide) = (true, true, true);
+    let (mut do_slopes, mut say) = (false, Say { md: false });
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -715,13 +731,15 @@ fn main() {
             "--no-views" => views = false,
             "--no-cost" => costs = false,
             "--no-wide" => wide = false,
-            "--slopes" => {
-                slopes(seed);
-                return;
-            }
+            "--slopes" => do_slopes = true,
+            "--md" => say.md = true,
             other => panic!("unknown argument {other}"),
         }
         i += 1;
+    }
+    if do_slopes {
+        slopes(seed, &say);
+        return;
     }
     std::fs::create_dir_all(&out).unwrap();
     let lo = DVec3::new(-BOX_ACROSS / 2.0, -BOX_DEEP - 200.0, -BOX_ACROSS / 2.0);
@@ -741,8 +759,8 @@ fn main() {
          <span class=k style='background:rgb(90,170,250)'></span>cavern\
          <span class=k style='background:rgb(235,95,200)'></span>chasm\
          <span class=k style='background:rgb(110,225,120)'></span>sited big cavern.\
-         The white bar is 100 m; the faint lines are 100 m apart. The inside views are sketches of the shapes \
-         (a lamp at the eye, no roughness, no timber), not the game's look.</p>\n"
+         The white bar is 100 m; the faint lines are 100 m apart. The inside views are the game's headless camera \
+         (its faceted rock, ambient and fog, a lamp at the eye in place of the headlight); the hollows have no roughness yet and no timber.</p>\n"
     );
     for set in sets {
         let params = HollowParams::named(set)
@@ -751,9 +769,10 @@ fn main() {
         let hollows = Hollows::new(seed, params);
         let region = hollows.region(lo - DVec3::splat(260.0), hi + DVec3::splat(260.0));
         let region = Region { lo, hi, ..region };
-        println!(
-            "== {set} (seed {seed}): {} sited caverns in the box",
-            hollows.sites_in(lo, hi).len()
+        let sites = hollows.sites_in(lo, hi).len();
+        say.head(
+            &format!("== {set} (seed {seed}): {sites} sited caverns in the box"),
+            &format!("### Setting: {set} (seed {seed})\n\n{sites} sited caverns in the box."),
         );
         html += &format!("<h2>Setting: {set}</h2>\n");
 
@@ -785,8 +804,12 @@ fn main() {
         let t = Instant::now();
         let c = count(&region);
         let air: usize = c.air.iter().sum();
-        println!("   counted in {:.1} s", t.elapsed().as_secs_f64());
-        println!("   air: {} of the box", pct(air, c.points));
+        say.progress(&format!("   counted in {:.1} s", t.elapsed().as_secs_f64()));
+        say.line(
+            &format!("   air: {} of the box", pct(air, c.points)),
+            &format!("**{} of this piece of world is air.**", pct(air, c.points)),
+        );
+        let mut table = Vec::new();
         html += &format!(
             "<p><b>{} of this piece of world is air.</b></p>",
             pct(air, c.points)
@@ -794,7 +817,7 @@ fn main() {
         html += "<table><tr><th>Kind</th><th>Share of the world</th><th>Where a cart fits (3 m of air overhead): held whichever way a track runs (a floor within 16 m or a wall within 6.5 m)</th><th>Only as a gap a bridge spans (36 m)</th><th>Out of every support's reach</th></tr>\n";
         for k in Kind::ALL {
             let (a, t) = (c.air[index(k)], c.tame[index(k)]);
-            println!(
+            say.plain(&format!(
                 "   {:13} {:>7} of the box; held {}, gap only {}, out of reach {} (of {} points)",
                 k.name(),
                 pct(a, c.points),
@@ -802,7 +825,15 @@ fn main() {
                 pct(t.gap, t.n),
                 pct(t.out, t.n),
                 t.n
-            );
+            ));
+            table.push(vec![
+                k.name().to_string(),
+                pct(a, c.points),
+                pct(t.held, t.n),
+                pct(t.gap, t.n),
+                pct(t.out, t.n),
+                t.n.to_string(),
+            ]);
             html += &format!(
                 "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
                 k.name(),
@@ -813,6 +844,17 @@ fn main() {
             );
         }
         html += "</table>\n";
+        say.table(
+            &[
+                "Kind",
+                "Share of the world",
+                "Held (floor within 16 m or wall within 6.5 m)",
+                "Gap only (36 m)",
+                "Out of reach",
+                "Points asked",
+            ],
+            &table,
+        );
         let t = Instant::now();
         let j = joined(&region);
         let line = format!(
@@ -824,17 +866,21 @@ fn main() {
             j.median_span,
             j.long * 100.0
         );
-        println!("   joined ({:.1} s): {line}", t.elapsed().as_secs_f64());
+        say.progress(&format!("   joined in {:.1} s", t.elapsed().as_secs_f64()));
+        say.line(
+            &format!("   joined: {line}"),
+            &format!("**How connected:** {line}"),
+        );
         html += &format!("<p><b>How connected:</b> {line}</p>\n");
 
         if costs {
             let t = Instant::now();
             let k = cost(&region);
-            println!(
+            say.progress(&format!(
                 "   meshed {} chunks in {:.1} s",
                 k.chunks,
                 t.elapsed().as_secs_f64()
-            );
+            ));
             let line = format!(
                 "{} of {} chunks (25.6 m cubes) hold rock surface. Building one of those: {:.1} ms on average, {:.1} ms the slowest (the game's budget is 50 ms; a tunnel chunk takes about 5 ms today); a chunk of solid rock {:.2} ms. Triangles: {:.0} a surface chunk on average, {} the most. If every hollow within the 210 m the game draws were built: {:.0} triangles on average, {} at the most. If only those within 60 m: {:.0} on average, {} at the most. (The game's budget is 500,000 alive.) Skipping deep rock was checked against sampling every point on {} chunks: {} differed.",
                 k.with_surface,
@@ -851,29 +897,37 @@ fn main() {
                 k.checked,
                 k.differed
             );
-            println!("   {line}");
+            say.line(
+                &format!("   {line}"),
+                &format!("**Cost of the rock** (one thread a chunk): {line}"),
+            );
             html += &format!(
                 "<p><b>Cost of the rock</b> (measured here, one thread a chunk): {line}</p>\n"
             );
         }
 
         if views {
+            let seen = Seen {
+                region: &region,
+                look: DensityField::empty(seed, DensityParams::default()),
+            };
             html += "<div class=row>";
             for k in Kind::ALL {
                 let Some((eye, dir)) = stand(&region, k) else {
-                    println!("   no {} to stand in", k.name());
+                    say.line(
+                        &format!("   no {} to stand in", k.name()),
+                        &format!("No {} to stand in.", k.name()),
+                    );
                     continue;
                 };
                 let (w, h) = (800, 450);
-                let px = view(&region, eye, dir, w, h);
+                let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, dir, &[], (w, h));
                 let name = k.name().replace(' ', "_");
                 write_png(format!("{out}/{set}_{name}.png").as_ref(), &px, w, h).unwrap();
-                println!(
-                    "   view of a {} from ({:.0}, {:.0}, {:.0})",
-                    k.name(),
-                    eye.x,
-                    eye.y,
-                    eye.z
+                let at = format!("({:.0}, {:.0}, {:.0})", eye.x, eye.y, eye.z);
+                say.line(
+                    &format!("   view of a {} from {at}", k.name()),
+                    &format!("![Inside a {} at {at}]({set}_{name}-small.png)", k.name()),
                 );
                 html += &format!(
                     "<figure><img src='{set}_{name}.png'><figcaption>Inside a {}, at ({:.0}, {:.0}, {:.0}).</figcaption></figure>",
@@ -942,8 +996,8 @@ fn main() {
              <img src='regions_top.png'>\n",
             params.amount, params.amount_spread, params.amount_wave
         );
-        println!("== regions: wrote the wide map");
+        say.progress("== regions: wrote the wide map");
     }
     std::fs::write(format!("{out}/index.html"), html).unwrap();
-    println!("wrote {out}/index.html");
+    say.progress(&format!("wrote {out}/index.html"));
 }

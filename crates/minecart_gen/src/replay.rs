@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 
 use glam::DVec3;
 
+pub use crate::camera::Paint;
+use crate::camera::{mesh_chunks, Scene, REACH};
 use crate::density::{level_basis, segment_timbered, DensityField, DensityParams};
 use crate::halls::{HallPlace, Opens};
 use crate::mesh::{mesh_chunk_styled, ChunkCoord};
@@ -847,19 +849,12 @@ pub fn probe(r: &Replay, s: f64, islands: bool) -> String {
 /// Size of a [`snapshot`], pixels.
 pub const SNAP_SIZE: (usize, usize) = (400, 225);
 
-/// A software camera over the chunks the game would hold ([`Replay::held`]): the picture from
-/// `eye` looking along `forward`, row by row. Rock is grey (lit from the eye, fading with
-/// distance), rock seen from behind (an open shell: a chunk is missing in front of it) red,
-/// nothing at all magenta.
+/// The headless camera ([`crate::camera`]) over the chunks the game would hold
+/// ([`Replay::held`]): the picture from `eye` looking along `forward`, row by row, with the
+/// game's rock, light and fog. Rock seen from behind (an open shell: a chunk is missing in
+/// front of it) is red, nothing at all magenta.
 pub fn snapshot(r: &Replay, eye: DVec3, forward: DVec3) -> Vec<[u8; 3]> {
     snapshot_with(r, eye, forward, &[], SNAP_SIZE)
-}
-
-/// A coloured triangle drawn into a [`snapshot_with`] picture with the rock: rails, timber.
-#[derive(Clone, Copy, Debug)]
-pub struct Paint {
-    pub tri: [DVec3; 3],
-    pub colour: [u8; 3],
 }
 
 /// A square-sawn beam from `a` to `b`, `w` wide and `h` tall about `up`, as [`Paint`].
@@ -916,30 +911,6 @@ pub fn paint_timber(beams: &[crate::timber::Beam]) -> Vec<Paint> {
     out
 }
 
-/// Where the ray from `eye` along `dir` meets the triangle: the distance and how the triangle
-/// faces the ray (the dot of its normal with `dir`).
-#[inline]
-fn ray_tri(eye: DVec3, dir: DVec3, tri: &[DVec3; 3]) -> Option<(f64, f64)> {
-    let (e1, e2) = (tri[1] - tri[0], tri[2] - tri[0]);
-    let hh = dir.cross(e2);
-    let a = e1.dot(hh);
-    if a.abs() < 1e-9 {
-        return None;
-    }
-    let sv = eye - tri[0];
-    let uu = sv.dot(hh) / a;
-    if !(0.0..=1.0).contains(&uu) {
-        return None;
-    }
-    let q = sv.cross(e1);
-    let vv = dir.dot(q) / a;
-    if vv < 0.0 || uu + vv > 1.0 {
-        return None;
-    }
-    let t = e2.dot(q) / a;
-    (t > 0.2).then(|| (t, e1.cross(e2).normalize().dot(dir)))
-}
-
 /// [`snapshot`] at another size, with `paint` drawn among the rock (lit like it, in its own
 /// colours).
 pub fn snapshot_with(
@@ -947,114 +918,26 @@ pub fn snapshot_with(
     eye: DVec3,
     forward: DVec3,
     paint: &[Paint],
-    (w, h): (usize, usize),
+    size: (usize, usize),
 ) -> Vec<[u8; 3]> {
     let cell = r.field.params.cell_size;
-    // The paint in groups with a bounding sphere each, like the chunks.
-    let groups: Vec<(DVec3, f64, &[Paint])> = paint
-        .chunks(48)
-        .map(|g| {
-            let n = (g.len() * 3) as f64;
-            let centre = g.iter().flat_map(|p| p.tri).sum::<DVec3>() / n;
-            let radius = g
-                .iter()
-                .flat_map(|p| p.tri)
-                .map(|p| p.distance(centre))
-                .fold(0.0, f64::max);
-            (centre, radius, g)
-        })
-        .collect();
-    let chunks: Vec<(DVec3, f64, Vec<DVec3>)> = r
+    let style = r.field.params.mesh_style;
+    let half_diag = ChunkCoord::size(cell) * 0.5 * 3f64.sqrt();
+    let near: Vec<ChunkCoord> = r
         .held
         .keys()
-        .filter_map(|c| {
-            let m = mesh_chunk_styled(
-                &r.field.chunk_field(*c),
-                *c,
-                cell,
-                r.field.params.mesh_style,
-            );
-            if m.is_empty() {
-                return None;
-            }
-            let o = c.origin(cell);
-            let tris: Vec<DVec3> = m
-                .positions
-                .iter()
-                .map(|p| {
-                    r.field
-                        .to_world(o + DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64))
-                })
-                .collect();
-            let centre = tris.iter().copied().sum::<DVec3>() / tris.len() as f64;
-            let radius = tris.iter().map(|p| p.distance(centre)).fold(0.0, f64::max);
-            (centre.distance(eye) < 260.0).then_some((centre, radius, tris))
-        })
+        .copied()
+        .filter(|c| r.field.to_world(c.centre(cell)).distance(eye) < REACH + half_diag)
         .collect();
-    let forward = forward.normalize();
-    let right = forward.cross(DVec3::Y).normalize();
-    let up = right.cross(forward);
-    let tan = (40.0f64).to_radians().tan();
-    let mut out = Vec::with_capacity(w * h);
-    for j in 0..h {
-        for i in 0..w {
-            let u = (2.0 * (i as f64 + 0.5) / w as f64 - 1.0) * tan * w as f64 / h as f64;
-            let v = (1.0 - 2.0 * (j as f64 + 0.5) / h as f64) * tan;
-            let dir = (forward + right * u + up * v).normalize();
-            let mut best: Option<(f64, f64)> = None;
-            for (centre, radius, tris) in &chunks {
-                let to = *centre - eye;
-                let t = to.dot(dir);
-                if t < -radius || (to - dir * t).length() > *radius {
-                    continue;
-                }
-                for tri in tris.as_chunks::<3>().0 {
-                    if let Some((t, facing)) = ray_tri(eye, dir, tri) {
-                        if best.is_none_or(|b| t < b.0) {
-                            best = Some((t, facing));
-                        }
-                    }
-                }
-            }
-            let mut painted: Option<[u8; 3]> = None;
-            for (centre, radius, group) in &groups {
-                let to = *centre - eye;
-                let t = to.dot(dir);
-                if t < -radius || (to - dir * t).length() > *radius {
-                    continue;
-                }
-                for p in *group {
-                    if let Some((t, facing)) = ray_tri(eye, dir, &p.tri) {
-                        if best.is_none_or(|b| t < b.0) {
-                            best = Some((t, facing));
-                            let fade = (1.0 - t / 220.0).clamp(0.15, 1.0);
-                            let lit = (0.45 + 0.55 * facing.abs()) * fade;
-                            painted = Some(p.colour.map(|c| (c as f64 * lit) as u8));
-                        }
-                    }
-                }
-            }
-            if let Some(c) = painted {
-                out.push(c);
-                continue;
-            }
-            out.push(match best {
-                None => [255, 0, 255],
-                Some((t, facing)) => {
-                    let fade = (1.0 - t / 220.0).clamp(0.15, 1.0);
-                    let lit = (0.35 + 0.65 * facing.abs()) * fade;
-                    let g = (lit * 235.0) as u8;
-                    // The mesher winds its triangles so the normal points into the air.
-                    if facing > 0.0 {
-                        [g.max(90), 0, 0]
-                    } else {
-                        [g, g, g]
-                    }
-                }
-            });
-        }
+    let field = &r.field;
+    let mut scene = Scene::new();
+    for m in mesh_chunks(&near, |c| {
+        mesh_chunk_styled(&field.chunk_field(c), c, cell, style)
+    }) {
+        scene.add_mesh(&m, |p| field.to_world(p));
     }
-    out
+    scene.add_paint(paint);
+    scene.shoot(eye, forward, size)
 }
 
 /// Eight [`snapshot`]s from 2.2 m over the rails at `s` into `dir`, as PNG files a pane can

@@ -1973,6 +1973,30 @@ impl DensityField {
         out
     }
 
+    /// Cheap ambient occlusion for a face at `centroid` with outward `normal` (any one space,
+    /// `solid` answering in it): the share of seven probes a short way out along (and around)
+    /// the normal that are inside rock. A crevice or a floor-wall corner darkens; an open wall
+    /// does not. 0 when [`DensityParams::ao_strength`] is 0. For [`Self::shade_at`].
+    pub fn occlusion(&self, centroid: DVec3, normal: DVec3, solid: &dyn Fn(DVec3) -> bool) -> f64 {
+        if self.params.ao_strength <= 0.0 {
+            return 0.0;
+        }
+        let reach = self.params.ao_reach;
+        let u = normal.any_orthonormal_vector();
+        let v = normal.cross(u);
+        let probes = [
+            normal * (0.35 * reach),
+            normal * (0.7 * reach),
+            normal * (1.4 * reach),
+            (normal * 0.6 + u * 0.8).normalize() * (0.8 * reach),
+            (normal * 0.6 - u * 0.8).normalize() * (0.8 * reach),
+            (normal * 0.6 + v * 0.8).normalize() * (0.8 * reach),
+            (normal * 0.6 - v * 0.8).normalize() * (0.8 * reach),
+        ];
+        let n_solid = probes.iter().filter(|d| solid(centroid + **d)).count();
+        n_solid as f64 / probes.len() as f64
+    }
+
     /// Face colour (sRGB) at a surface point with the given outward normal and occlusion in
     /// `[0, 1]`: rock strata by height with a per-band tint, floor dirt where the face points
     /// up, the Trap's darker brown, a per-face jitter, and the occlusion darkening.
@@ -2134,26 +2158,7 @@ impl Field for ChunkField<'_> {
         normal: DVec3,
         solid: &dyn Fn(DVec3) -> bool,
     ) -> [f32; 3] {
-        // Cheap ambient occlusion: how many probes a short way out along (and around) the
-        // normal are inside rock. A crevice or a floor-wall corner darkens; an open wall does not.
-        let reach = self.field.params.ao_reach;
-        let occlusion = if self.field.params.ao_strength > 0.0 {
-            let u = normal.any_orthonormal_vector();
-            let v = normal.cross(u);
-            let probes = [
-                normal * (0.35 * reach),
-                normal * (0.7 * reach),
-                normal * (1.4 * reach),
-                (normal * 0.6 + u * 0.8).normalize() * (0.8 * reach),
-                (normal * 0.6 - u * 0.8).normalize() * (0.8 * reach),
-                (normal * 0.6 + v * 0.8).normalize() * (0.8 * reach),
-                (normal * 0.6 - v * 0.8).normalize() * (0.8 * reach),
-            ];
-            let n_solid = probes.iter().filter(|d| solid(centroid + **d)).count();
-            n_solid as f64 / probes.len() as f64
-        } else {
-            0.0
-        };
+        let occlusion = self.field.occlusion(centroid, normal, solid);
         let centroid_w = self.field.to_world(centroid);
         let normal_w = self.field.rot * normal;
         let local = self.field.carve_sd(&self.idx, centroid_w).1;

@@ -51,6 +51,9 @@ pub enum Kind {
     Strutted,
     /// 3B: a bridge of braced frames up both sides of the track.
     Framed,
+    /// 3B with a strut from a socket in each wall up under each side frame (the user's
+    /// idea, 2026-12-19).
+    FramedStrutted,
     /// 4A: a natural column of rock, timber blocking on top.
     PierRough,
     /// 4B: a squared column with a timber cap.
@@ -267,7 +270,7 @@ impl Run<'_> {
                 out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
                 out
             }
-            Kind::Framed => {
+            Kind::Framed | Kind::FramedStrutted => {
                 let mut out = Built::new();
                 // A floor beam out to the frames; between the ends a post up each side.
                 out.beams
@@ -323,6 +326,20 @@ impl Run<'_> {
                 out.add(self.wall_struts(0.1, 60));
             }
             Kind::Framed => out.add(self.truss_bay(k, n)),
+            Kind::FramedStrutted => {
+                out.add(self.truss_bay(k, n));
+                if k == 0 && n >= 4 {
+                    // Under the second post from each end, so the strut meets the bottom
+                    // beam where a post stands on it.
+                    let post = (n as f64 * 0.28).round().max(1.0);
+                    out.add(self.struts_to(
+                        post / n as f64,
+                        TRUSS_X,
+                        TIE_UNDERSIDE - TIMBER - CHORD - 0.05,
+                        80,
+                    ));
+                }
+            }
             Kind::PierRough | Kind::PierSquared if k == 0 => {
                 out.add(self.wall_struts(0.12, 55));
                 out.add(self.pier(self.kind == Kind::PierSquared));
@@ -368,6 +385,12 @@ impl Run<'_> {
     /// Struts from sockets in both walls up to the stringers, their heads at the fraction `t`
     /// of the run from each end, 45 degrees under the level.
     fn wall_struts(&self, t: f64, part: u64) -> Built {
+        self.struts_to(t, GAUGE_HALF, TIE_UNDERSIDE - TIMBER - 0.05, part)
+    }
+
+    /// The same struts with their heads `x` to either side of the centre line and `y` above
+    /// the rail plane.
+    fn struts_to(&self, t: f64, x: f64, y: f64, part: u64) -> Built {
         let mut out = Built::new();
         let mut i = 0;
         for (t, toward) in [(t, -1.0f64), (1.0 - t, 1.0)] {
@@ -376,8 +399,7 @@ impl Run<'_> {
             let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
             let dir = (along * toward - up).normalize();
             for side in [-1.0f64, 1.0] {
-                let head =
-                    f.pos + f.right * (side * GAUGE_HALF) + f.up * (TIE_UNDERSIDE - TIMBER - 0.05);
+                let head = f.pos + f.right * (side * x) + f.up * y;
                 i += 1;
                 match self.rock.hit(head + dir * 0.4, dir, STRUT_REACH) {
                     Some(hit) => {

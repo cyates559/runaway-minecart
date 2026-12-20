@@ -949,3 +949,8 @@ Through the question dialog, on sketches drawn for it. **The sketches are `notes
 **The stacked trestle is in the guide** (the user: *"I think the helix core could also be used outside the helix to stack tracks... good idea?"*, then *"and yes add the stacked trestle"*): a straight tower beside the tracks with arms out to one track above another, on one side or both, and the helix core as the same tower bent into a ring, on one tab in place of "Helix core". Whether the game builds it is not decided: the user talks it through with W1b (OPEN_QUESTIONS).
 
 The pane's own, not asked: the split of 1D and 1E by how much rock there is above (from the option text of a dialog the user answered in their own words).
+
+## 2026-12-19 (user, to impl-w1b): the yard's lap ends in a drop; a braced bridge with struts stands beside the plain one
+
+- *"after each run through the test track we should have a nice drop"*. Built at the end of the lap, after the last station: the size is the pane's placeholder (18 degrees steeper than the yard's descent, the steep end of the game's own drops at the start of a run; it falls 24 m; the planner's model predicts 21.5 m/s after it without the brake), the user's to change after riding.
+- *"do the rename and the strutted braced bridge first"*: the yard's stations carry the Field Guide's names (trestle, tall trestle, bracket, braced bridge; the game's own trestle is "trestle, one storey"), and the user's idea of struts under the braced bridge is built as station 17 beside the plain one (16) to compare. Whether it stays is not decided.

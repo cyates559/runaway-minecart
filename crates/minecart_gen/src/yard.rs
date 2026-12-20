@@ -130,6 +130,10 @@ pub const COLUMN_TOP_ROUGH: f64 = -1.1;
 pub const COLUMN_HALF_SQUARED: f64 = 1.5;
 pub const COLUMN_TOP_SQUARED: f64 = -0.82;
 
+/// How much steeper than the yard's descent the drop at the end of a lap is, degrees (the
+/// game's drops are 10 to 18 at the start of a run). A placeholder.
+pub const LAP_DROP_DEG: f64 = 18.0;
+
 /// One lap: its pieces in order, its stations, its length.
 pub struct Lap {
     pub pieces: Vec<Piece>,
@@ -249,7 +253,7 @@ pub fn lap() -> &'static Lap {
             x_off: 0.0,
         };
         lap.hall(
-            "trestle",
+            "trestle, one storey",
             Hold::Trestle,
             60.0,
             centred(13.0, 10.0, 11.0),
@@ -257,14 +261,14 @@ pub fn lap() -> &'static Lap {
         );
         // Trestles in storeys (2A, 2C).
         lap.hall(
-            "tiered trestle",
+            "trestle",
             Hold::New(Kind::Tiered),
             52.0,
             centred(11.0, 13.0, 9.0),
             Work::None,
         );
         lap.hall(
-            "spreading trestle",
+            "tall trestle",
             Hold::New(Kind::Spread),
             44.0,
             centred(13.0, 26.0, 9.0),
@@ -310,7 +314,7 @@ pub fn lap() -> &'static Lap {
             Work::Shelf { edge: -0.1 },
         );
         lap.hall(
-            "wall brackets",
+            "bracket",
             Hold::New(Kind::Bracket),
             44.0,
             wall_hall(10.0, 18.0, 11.0),
@@ -333,7 +337,13 @@ pub fn lap() -> &'static Lap {
         // Bridges wall to wall (3C, 3A, 3B) and rock piers (4A, 4B).
         lap.crossing("beam bridge", Kind::Beams, 7.0, Work::Crossing);
         lap.crossing("strutted bridge", Kind::Strutted, 16.0, Work::Crossing);
-        lap.crossing("framed bridge", Kind::Framed, 28.0, Work::Crossing);
+        lap.crossing("braced bridge", Kind::Framed, 28.0, Work::Crossing);
+        lap.crossing(
+            "braced bridge with struts",
+            Kind::FramedStrutted,
+            28.0,
+            Work::Crossing,
+        );
         lap.crossing(
             "rock pier, rough",
             Kind::PierRough,
@@ -346,6 +356,15 @@ pub fn lap() -> &'static Lap {
             30.0,
             Work::Column { squared: true },
         );
+        // The end of a lap: a drop, as steep and as long as the game's own steepest at the
+        // start of a run (user, 2026-12-19: "after each run through the test track we should
+        // have a nice drop"), and a straight to settle on before the first station comes again.
+        lap.push(Piece::Drop {
+            drop_angle: LAP_DROP_DEG.to_radians(),
+            ramp_len: 20.0,
+            hold_len: 40.0,
+        });
+        lap.push(Piece::Straight { len: 30.0 });
         lap
     })
 }

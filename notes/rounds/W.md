@@ -203,8 +203,8 @@ The yard grill's answers are in DECISIONS ("the test yard, how it is reached and
 holds"); which supports exist and how each looks is site-w1a's grill (DECISIONS "the words of
 the world, and how each support looks", sketches `notes/rounds/w1a-sketches.html`).
 
-**The yard** (`minecart_gen::yard`): a fixed lap of 46 pieces, 2,411 m, falling 130 m a lap at
-3 degrees, repeating forever; 18 stations with a plain tunnel and a gentle S-bend between each.
+**The yard** (`minecart_gen::yard`): a fixed lap of 52 pieces, 2,667 m, falling 162 m a lap (the last two pieces are a drop, 18 degrees steeper than the descent, 20 m ramps and a 40 m hold, falling 24 m, and a 30 m straight: the user, 2026-12-19; the predicted speed without the brake peaks at 21.5 m/s after it, 15.3 before it was added) at
+3 degrees, repeating forever; 19 stations (named in the Field Guide's words since 2026-12-19: station 4 is "trestle, one storey", 5 "trestle", 6 "tall trestle", 11 "bracket", 16 "braced bridge"; the rock piers are now 18 and 19) with a plain tunnel and a gentle S-bend between each.
 `PlanParams::yard()` turns it on (`PlanParams.yard`, `SpaceParams.yard`, both off by default:
 no seed and no golden changes).
 
@@ -250,20 +250,21 @@ the station has, the pane's placeholders, not decisions):
 | 2 | timber sets | | the game's | 0.8, 3.2, 3.3, 4.0 | 28,624 | 20 |
 | 3 | cribs on a grade | | the game's | 0.7, 3.5, 3.0, 4.1 | 20,026 | 17 |
 | 4 | trestle | | the game's bent, one storey however tall | 10.5, 12.5, 13.4, 10.3 | 78,922 | 46 |
-| 5 | tiered trestle | 2A | plumb posts, a girt and an X brace every 3.2 m | 13.4, 10.1, 10.1, 9.0 | 60,908 | 66 |
-| 6 | spreading trestle | 2C | legs leaning out 0.2 m a metre, girts and X braces | 26.4, 12.2, 13.8, 10.4 | 82,818 | 48 |
+| 5 | trestle | 2A | plumb posts, a girt and an X brace every 3.2 m | 13.4, 10.1, 10.1, 9.0 | 60,908 | 66 |
+| 6 | tall trestle | 2C | legs leaning out 0.2 m a metre, girts and X braces | 26.4, 12.2, 13.8, 10.4 | 82,818 | 48 |
 | 7 | ledge, bare shelf | 1A | gravel; the edge 3.4 m from the centre line | 0.4, 3.0, 19.6, 13.2 | 112,562 | 84 |
 | 8 | ledge with a kerb | 1B | gravel, a kerb timber and stakes; the edge 1.9 m out | 1.0, 3.5, 18.4, 13.4 | 109,942 | 49 |
 | 9 | ledge under the rock, posts | 1D | gravel, a kerb, a post every 4 m up to the rock; the edge 2.1 m out | 0.7, 3.1, 17.9, 4.1 | 101,944 | 63 |
 | 10 | half shelf | 1C | rock under the inner rail, arm and strut under the outer | 0.3, 3.8, 16.4, 6.9 | 67,692 | 50 |
-| 11 | wall brackets | guide | arm from a socket, strut 50 degrees under the level; the wall 3.2 m away | 18.3, 3.1, 17.2, 6.5 | 63,226 | 49 |
+| 11 | bracket | guide | arm from a socket, strut 50 degrees under the level; the wall 3.2 m away | 18.3, 3.1, 17.2, 6.5 | 63,226 | 49 |
 | 12 | timber shelf | 1E | the bracket with a plank deck, no railing | 18.6, 3.2, 16.2, 7.8 | 70,428 | 67 |
 | 13 | corner shelf | 1F | arm, long strut 36 degrees off plumb from the wall below into the roof, short brace | 18.2, 4.1, 10.5, 5.8 | 54,806 | 48 |
 | 14 | beam bridge | 3C | two long beams under the stringers; 7 m across | 24.4, 13.3, 12.5, 13.2 | 53,398 | 36 |
 | 15 | strutted bridge | 3A | struts from sockets in both walls, a straining beam; 16 m | 24.8, 11.6, 11.8, 13.6 | 63,172 | 65 |
-| 16 | framed bridge | 3B | braced frames 1.9 m either side, 2.7 m over the rails; 28 m | 24.7, 13.3, 12.6, 14.5 | 86,852 | 59 |
-| 17 | rock pier, rough | 4A | a round column, cribs on top, struts from the walls; 30 m, two spans | 1.1, 11.5, 11.9, 11.7 | 87,392 | 57 |
-| 18 | rock pier, squared | 4B | a squared column, a cap, struts fanning from it; 30 m | 0.6, 11.2, 12.2, 12.2 | 92,602 | 76 |
+| 16 | braced bridge | 3B | braced frames 1.9 m either side, 2.7 m over the rails; 28 m | 24.7, 13.3, 12.6, 14.5 | 86,852 | 59 |
+| 17 | braced bridge with struts | 3B + the user's idea | the same frames, a strut from a socket in each wall up under the second post of each frame (12.3 m long); 28 m | 24.3, 11.7, 11.8, 12.5 | 79,400 | 47 |
+| 18 | rock pier, rough | 4A | a round column, cribs on top, struts from the walls; 30 m, two spans | 1.1, 11.5, 11.9, 11.7 | 87,392 | 57 |
+| 19 | rock pier, squared | 4B | a squared column, a cap, struts fanning from it; 30 m | 0.6, 11.2, 12.2, 12.2 | 92,602 | 76 |
 
 From the supports' test: the cart's space is clear by 0.10 m at the least (the caps under the
 ties; the deck's planks 0.04 m) on every station; the longest single timbers are the

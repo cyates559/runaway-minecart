@@ -1,26 +1,31 @@
 //! The hollows of the one world (round W2, user 2026-12-20): rock or air at any point from the
 //! seed and the place alone, with no track and no history.
 //!
-//! Four kinds, in the Field Guide's words:
+//! **One formula** (the user: "a formula where a cave could turn into a chasm following rules
+//! that allow tracks to be placed (mostly?) everywhere"). Every hollow is a **ribbon** of air:
+//! it lies along a surface that winds and tilts through the rock (where one noise is zero), it
+//! has a thin dimension across that surface and a wide dimension along it (a band of a second,
+//! slower noise), and both change as it goes. The Field Guide's words describe one thing:
 //!
-//! - **Caves**: winding passages a few metres across, in regions (labyrinths that need not
-//!   all connect). Where two noise surfaces cross is a curve; the passage is the tube round it.
-//! - **Caverns**: low wide rooms, one sheet of them per layer of the world. Floor to roof is
-//!   never more than [`HollowParams::cavern_height`], so a floor is always within a trestle's
-//!   reach of any track in one.
-//! - **Chasms**: deep cracks, narrow and tall, along the zero line of a noise seen from above.
-//!   Never wider than [`HollowParams::chasm_width`], so a wall is always within a bracket's
-//!   reach.
-//! - **Sited caverns**: the rare big irregular rooms, at places picked by the seed on a
-//!   jittered lattice (the pattern of `world.rs`). These are the "wild" part: their middle is
-//!   out of every support's reach, and the track layout routes through them on purpose.
+//! - narrow both ways: a **cave**;
+//! - wide and lying flat: a **cavern**;
+//! - wide and standing on edge: a **chasm**.
 //!
-//! The first three are **tame**: any straight track through them is within some support's
-//! reach (DECISIONS 2026-12-20: a floor within 16 m, a wall within 6.5 m, or a gap of 36 m at
-//! most). `examples/hollows.rs` measures that.
+//! **Tame by one rule**: the thin dimension is capped by the ribbon's own tilt, so that
+//! wherever a track is in it, a floor is within a trestle's reach or a wall within a
+//! bracket's (DECISIONS 2026-12-20: 16 m and 6.5 m). Lying flat it is at most
+//! [`HollowParams::tall`] floor to roof, on edge at most [`HollowParams::wide`] wall to wall.
+//!
+//! The exception is the **sited caverns**: rare big irregular rooms at places picked by the
+//! seed on a jittered lattice, whose middle is out of every support's reach; the track layout
+//! knows where they are and routes through them on purpose.
+//!
+//! How hollow the world is changes slowly from region to region round
+//! [`HollowParams::amount`], the one dial.
 //!
 //! [`Region::sd`] is in metres, positive in rock and negative in air, and is at most a rough
 //! distance: good enough to skip deep rock when a chunk is sampled, not a true distance field.
+//! `examples/hollows.rs` draws and measures all of this.
 //!
 //! Bevy-free (SPEC §14). Nothing in the game reads this yet.
 
@@ -29,22 +34,20 @@ use glam::DVec3;
 use crate::noise::gradient_noise;
 use crate::rng::{fnv1a, hash3, mix64, Rng};
 
-const P_CAVE_A: u64 = fnv1a("cave a");
-const P_CAVE_B: u64 = fnv1a("cave b");
-const P_CAVE_R: u64 = fnv1a("cave radius");
-const P_CAVE_M: u64 = fnv1a("cave region");
-const P_CAVERN_Y: u64 = fnv1a("cavern height");
-const P_CAVERN_T: u64 = fnv1a("cavern room");
-const P_CAVERN_ROOF: u64 = fnv1a("cavern roof");
-const P_CHASM_LINE: u64 = fnv1a("chasm line");
-const P_CHASM_M: u64 = fnv1a("chasm place");
-const P_CHASM_D: u64 = fnv1a("chasm depth");
+const P_SHEET: u64 = fnv1a("ribbon sheet");
+const P_BAND: u64 = fnv1a("ribbon band");
+const P_WIDTH: u64 = fnv1a("ribbon width");
+const P_THIN: u64 = fnv1a("ribbon thin");
+const P_PLACE: u64 = fnv1a("ribbon place");
+const P_AMOUNT: u64 = fnv1a("hollow amount");
+const P_PILLAR: u64 = fnv1a("ribbon pillar");
 const P_SITE: u64 = fnv1a("cavern site");
 const P_SITE_WARP: u64 = fnv1a("cavern site warp");
 
-/// "No hollow of this kind anywhere near": a distance no reach asks past.
+/// "No hollow anywhere near": a distance no reach asks past.
 const FAR: f64 = 60.0;
 
+/// What a point of air is called, by the shape of the ribbon there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Cave,
@@ -68,29 +71,31 @@ impl Kind {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HollowParams {
-    /// How much of the world has caves, caverns and chasms: 0 none, 1 nearly everywhere. Each
-    /// is the share of a slow noise that lets the kind exist.
-    pub caves: f64,
-    pub caverns: f64,
-    pub chasms: f64,
-    /// A cave's radius, metres (least, most), and the wavelength of its winding.
-    pub cave_radius: (f64, f64),
-    pub cave_wave: f64,
-    /// The size of a region of caves, metres.
-    pub cave_region: f64,
-    /// The tallest a cavern is, floor to roof, and the size of a room seen from above.
-    pub cavern_height: f64,
-    pub cavern_wave: f64,
-    /// The spacing of the rock pillars left standing in a cavern, about.
-    pub cavern_pillars: f64,
-    /// One sheet of caverns per layer this tall.
-    pub cavern_layer: f64,
-    /// The widest a chasm is, the wavelength of its line, its depth (least, most), and the
-    /// height of the band of the world each set of chasms lives in.
-    pub chasm_width: f64,
-    pub chasm_wave: f64,
-    pub chasm_depth: (f64, f64),
-    pub chasm_band: f64,
+    /// The dial: how hollow the world is, 0 solid rock, 1 hollow nearly everywhere. The
+    /// middle of what the regions vary round.
+    pub amount: f64,
+    /// How far a region's amount strays from the dial, and the size of a region, metres.
+    pub amount_spread: f64,
+    pub amount_wave: f64,
+    /// The size of one system of hollows within a region, metres.
+    pub place_wave: f64,
+    /// The wavelength of the surface a ribbon lies along, metres: how tightly it winds.
+    pub sheet_wave: f64,
+    /// Over 1 the surfaces lie flatter (more caverns), under 1 they stand up (more chasms).
+    pub flatness: f64,
+    /// The thin dimension's cap: floor to roof where the ribbon lies flat, wall to wall where
+    /// it stands on edge. From the reaches: a trestle's 16 m and the cart's headroom; twice a
+    /// bracket's 6.5 m.
+    pub tall: f64,
+    pub wide: f64,
+    /// The least the thin dimension is (a cave's bore), metres.
+    pub thin_least: f64,
+    /// The widest a ribbon spreads along its surface, metres, and how much of the ribbons'
+    /// length is spread wide rather than a cave (0 all caves, 1 all wide).
+    pub spread: f64,
+    pub spread_share: f64,
+    /// The spacing of the rock pillars left standing in a wide ribbon, about.
+    pub pillars: f64,
     /// Sited caverns: the lattice's cell seen from above and its layer height, the chance a
     /// cell holds one, and a lobe's radii (across least and most, up least and most).
     pub site_cell: f64,
@@ -107,51 +112,52 @@ impl Default for HollowParams {
 }
 
 impl HollowParams {
-    /// The middle setting.
+    /// The middle setting, varying by region from nearly solid to a labyrinth.
     pub fn some() -> Self {
         Self {
-            caves: 0.40,
-            caverns: 0.20,
-            chasms: 0.30,
-            cave_radius: (2.2, 4.5),
-            cave_wave: 85.0,
-            cave_region: 380.0,
-            cavern_height: 14.0,
-            cavern_wave: 115.0,
-            cavern_pillars: 36.0,
-            cavern_layer: 70.0,
-            chasm_width: 12.0,
-            chasm_wave: 320.0,
-            chasm_depth: (45.0, 110.0),
-            chasm_band: 180.0,
+            amount: 0.55,
+            amount_spread: 0.30,
+            amount_wave: 1300.0,
+            place_wave: 380.0,
+            sheet_wave: 95.0,
+            flatness: 1.5,
+            tall: 18.0,
+            wide: 12.0,
+            thin_least: 4.5,
+            spread: 150.0,
+            spread_share: 0.45,
+            pillars: 36.0,
             site_cell: 520.0,
             site_layer: 160.0,
-            site_fill: 0.5,
+            site_fill: 0.32,
             site_across: (30.0, 60.0),
             site_up: (18.0, 32.0),
         }
     }
 
-    /// Mostly rock: a hollow is an event.
+    /// The dial turned down: mostly rock.
     pub fn few() -> Self {
         Self {
-            caves: 0.22,
-            caverns: 0.10,
-            chasms: 0.18,
-            site_fill: 0.3,
+            amount: 0.35,
+            site_fill: 0.2,
             ..Self::some()
         }
     }
 
-    /// A labyrinth: rarely far from a hollow.
+    /// The dial turned up: rarely far from a hollow.
     pub fn many() -> Self {
         Self {
-            caves: 0.62,
-            caverns: 0.34,
-            chasms: 0.44,
-            cave_wave: 70.0,
-            site_fill: 0.7,
+            amount: 0.75,
+            site_fill: 0.45,
             ..Self::some()
+        }
+    }
+
+    /// The same amount everywhere (no regions), for comparing settings.
+    pub fn even(self) -> Self {
+        Self {
+            amount_spread: 0.0,
+            ..self
         }
     }
 
@@ -165,7 +171,7 @@ impl HollowParams {
     }
 }
 
-/// A slow noise in about [-0.6, 0.6] lets a kind exist where it is over this.
+/// A slow noise in about [-0.6, 0.6] lets hollows exist where it is over this.
 fn gate(share: f64) -> f64 {
     0.42 - 0.84 * share.clamp(0.0, 1.0)
 }
@@ -316,97 +322,89 @@ impl Hollows {
         }
     }
 
-    /// Caves: the tube round the curve where two noises are both zero.
-    pub fn cave_sd(&self, p: DVec3) -> f64 {
+    /// How hollow the world is round `p`: the dial, moved by the region.
+    pub fn amount_at(&self, p: DVec3) -> f64 {
         let h = &self.params;
-        let thr = gate(h.caves);
-        let m = gradient_noise(self.key(P_CAVE_M), p / h.cave_region);
+        if h.amount_spread == 0.0 {
+            return h.amount;
+        }
+        let n = gradient_noise(self.key(P_AMOUNT), p / h.amount_wave);
+        (h.amount + h.amount_spread * (n / 0.5).clamp(-1.0, 1.0)).clamp(0.0, 1.0)
+    }
+
+    /// The ribbons: metres into the rock (positive) or the air (negative), roughly, and what
+    /// the ribbon is called there.
+    pub fn ribbon_sd(&self, p: DVec3) -> (f64, Kind) {
+        let h = &self.params;
+        let thr = gate(self.amount_at(p));
+        let m = gradient_noise(self.key(P_PLACE), p / h.place_wave);
         if m < thr - 0.08 {
-            // The gate's slope is under 2 per region, so no cave is nearer than this.
-            return ((thr - m) * h.cave_region * 0.5).min(FAR);
+            // The gate's slope is under 2 per wavelength, so no hollow is nearer than this.
+            return (((thr - m) * h.place_wave * 0.4).min(FAR), Kind::Cave);
         }
-        let q = DVec3::new(p.x, p.y * 1.3, p.z) / h.cave_wave;
-        let a = gradient_noise(self.key(P_CAVE_A), q);
-        let b = gradient_noise(self.key(P_CAVE_B), q + DVec3::splat(31.7));
-        // A noise of wavelength L changes by about 1.2 per L near its zero.
-        let d = (a * a + b * b).sqrt() * h.cave_wave / 1.2;
-        let t = 0.5 + 0.9 * gradient_noise(self.key(P_CAVE_R), p / 70.0);
-        let r = h.cave_radius.0 + (h.cave_radius.1 - h.cave_radius.0) * t.clamp(0.0, 1.0);
-        // A region's caves pinch shut toward its edge.
+        // The surface the ribbon lies along, and how far `p` is from it: the noise over its
+        // own slope.
+        let ks = self.key(P_SHEET);
+        let stretch = DVec3::new(1.0, h.flatness, 1.0);
+        let q = p * stretch / h.sheet_wave;
+        let e = 1.2;
+        let a = gradient_noise(ks, q);
+        let g = DVec3::new(
+            gradient_noise(ks, q + DVec3::X * (e / h.sheet_wave)) - a,
+            gradient_noise(ks, q + DVec3::Y * (e * h.flatness / h.sheet_wave)) - a,
+            gradient_noise(ks, q + DVec3::Z * (e / h.sheet_wave)) - a,
+        ) / e;
+        let slope = g.length();
+        // Where the noise is nearly flat the surface is a blob, not a sheet: pinched shut.
+        let least = 0.9 / h.sheet_wave;
+        let across = a.abs() / slope.max(least) + (least - slope).max(0.0) * h.sheet_wave * 14.0;
+        if across > FAR {
+            return (FAR, Kind::Cave);
+        }
+        // The tilt: 1 lying flat, 0 on edge. The cap on the thin dimension follows it, so a
+        // floor or a wall is always in reach: `tall` up and down or `wide` across, whichever
+        // lets the ribbon be thicker, with a tenth to spare.
+        let flat = if slope > 1e-9 {
+            (g.y / slope).abs()
+        } else {
+            1.0
+        };
+        let edge = (1.0 - flat * flat).sqrt();
+        let cap = 0.9 * (h.tall * flat).max(h.wide * edge);
+        let t = 0.5 + 0.9 * gradient_noise(self.key(P_THIN), p / 75.0);
+        let thin = h.thin_least + (cap - h.thin_least).max(0.0) * t.clamp(0.0, 1.0);
+        // The band along the surface: a cave where it is as narrow as the ribbon is thin,
+        // a cavern or a chasm where it spreads.
+        let w = 0.5 + gradient_noise(self.key(P_WIDTH), p / 240.0);
+        let wide = smooth(1.0 - h.spread_share - 0.15, 1.0 - h.spread_share + 0.2, w);
+        let half_band = 0.5 * (thin + (h.spread - thin).max(0.0) * wide * wide);
+        let band_wave = 330.0;
+        let b = gradient_noise(self.key(P_BAND), p / band_wave + DVec3::splat(31.7));
+        let along = b.abs() * band_wave / 1.2 - half_band;
+        // A system of hollows pinches shut toward its edge.
         let open = smooth(thr - 0.08, thr + 0.06, m);
-        (d - r * open + (1.0 - open) * 2.0).min(FAR)
-    }
-
-    /// Caverns: per layer one sheet, air between a floor and a roof at most `cavern_height`
-    /// apart.
-    pub fn cavern_sd(&self, p: DVec3) -> f64 {
-        let h = &self.params;
-        let layer = (p.y / h.cavern_layer).floor();
-        let l = layer as i64 as u64;
-        let lift = h.cavern_layer * 0.5 - h.cavern_height - 2.0;
-        let flat = DVec3::new(p.x, 0.0, p.z);
-        let ky = hash3(self.seed, l, P_CAVERN_Y);
-        let kt = hash3(self.seed, l, P_CAVERN_T);
-        let thr = gate(h.caverns);
-        let m = gradient_noise(kt, flat / h.cavern_wave + DVec3::new(0.0, 0.37, 0.0));
-        if m <= thr {
-            return ((thr - m) * h.cavern_wave * 0.5 + 1.0).min(FAR);
+        let ex = across - 0.5 * thin * open + (1.0 - open) * 2.0;
+        let mut d = if ex > 0.0 && along > 0.0 {
+            ex.hypot(along)
+        } else {
+            ex.max(along)
+        };
+        let kind = if half_band < thin * 0.9 {
+            Kind::Cave
+        } else if flat >= std::f64::consts::FRAC_1_SQRT_2 {
+            Kind::Cavern
+        } else {
+            Kind::Chasm
+        };
+        // Pillars of rock left standing where the ribbon is spread wide.
+        if kind != Kind::Cave && d < 0.0 {
+            let pil = gradient_noise(
+                self.key(P_PILLAR),
+                DVec3::new(p.x, p.y * 0.25, p.z) / h.pillars,
+            );
+            d = d.max((pil - 0.46) * h.pillars * 0.6);
         }
-        let mid = (layer + 0.5) * h.cavern_layer
-            + lift * 1.6 * gradient_noise(ky, flat / 330.0 + DVec3::new(0.0, 0.61, 0.0));
-        // The walls are steep (full height a little way in), the roof rolls between 60 % and
-        // all of the height, the floor is nearly level.
-        let tall = h.cavern_height * smooth(thr, thr + 0.07, m);
-        let kr = self.key(P_CAVERN_ROOF);
-        // The floor rolls a metre or so; the roof between 60 % and all of the height.
-        let roll = gradient_noise(kr ^ 1, flat / 21.0 + DVec3::new(0.0, 0.17, 0.0));
-        let floor = mid - 0.4 * tall + 1.3 * roll * (tall / h.cavern_height);
-        let bump = 0.8 + 0.33 * gradient_noise(kr, p / 34.0);
-        let roof = mid + 0.6 * tall * bump.clamp(0.4, 1.0);
-        let room = (floor - p.y).max(p.y - roof);
-        // Pillars of rock left standing, floor to roof, thicker at both ends than at the waist.
-        let pil = gradient_noise(kr ^ l, flat / h.cavern_pillars + DVec3::new(0.0, 0.71, 0.0));
-        let u = ((p.y - floor) / (roof - floor).max(1.0)).clamp(0.0, 1.0) * 2.0 - 1.0;
-        room.max((pil - 0.44 + 0.13 * u * u) * h.cavern_pillars * 0.6)
-    }
-
-    /// Chasms: a crack along the zero line of a noise seen from above, in bands of the world.
-    pub fn chasm_sd(&self, p: DVec3) -> f64 {
-        let h = &self.params;
-        let band = (p.y / h.chasm_band).floor();
-        let b = band as i64 as u64;
-        let km = hash3(self.seed, b, P_CHASM_M);
-        let flat = DVec3::new(p.x, 0.0, p.z);
-        let thr = gate(h.chasms);
-        let m = gradient_noise(km, flat / 520.0 + DVec3::new(0.0, 0.43, 0.0));
-        if m <= thr {
-            return ((thr - m) * 260.0 + 1.0).min(FAR);
-        }
-        let kd = hash3(self.seed, b, P_CHASM_D);
-        let t = 0.5 + 0.9 * gradient_noise(kd, flat / 410.0 + DVec3::new(0.0, 0.29, 0.0));
-        let depth = h.chasm_depth.0 + (h.chasm_depth.1 - h.chasm_depth.0) * t.clamp(0.0, 1.0);
-        let mid = (band + 0.5) * h.chasm_band;
-        let up = (p.y - mid) / (depth * 0.5);
-        if up.abs() >= 1.0 {
-            return ((up.abs() - 1.0) * depth * 0.5 + 0.5).min(FAR);
-        }
-        // The crack leans a little: the line is read further over the lower the point.
-        let kl = hash3(self.seed, b, P_CHASM_LINE);
-        let lean = DVec3::new(0.12, 0.0, 0.05) * (p.y - mid);
-        let q = (flat + lean) / h.chasm_wave + DVec3::new(0.0, 0.53, 0.0);
-        let e = 1.5 / h.chasm_wave;
-        let c = gradient_noise(kl, q);
-        let gx = gradient_noise(kl, q + DVec3::new(e, 0.0, 0.0)) - c;
-        let gz = gradient_noise(kl, q + DVec3::new(0.0, 0.0, e)) - c;
-        let slope = (gx * gx + gz * gz).sqrt() / 1.5;
-        // Where the noise is nearly flat the line is not a crack but a blob (or two lines
-        // crossing): the chasm pinches shut there.
-        let least = 0.9 / h.chasm_wave;
-        let d = c.abs() / slope.max(least) + (least - slope).max(0.0) * h.chasm_wave * 14.0;
-        // Widest in the middle of its depth, a crack at top and bottom; shut toward its ends.
-        let open = smooth(thr, thr + 0.1, m);
-        let half = 0.5 * h.chasm_width * (0.35 + 0.65 * (1.0 - up * up).sqrt()) * open;
-        (d - half + (1.0 - open)).min(FAR)
+        (d.min(FAR), kind)
     }
 }
 
@@ -427,15 +425,15 @@ impl Region {
             if p.cmplt(s.lo - DVec3::splat(FAR)).any() || p.cmpgt(s.hi + DVec3::splat(FAR)).any() {
                 continue;
             }
-            let warp = 5.0 * gradient_noise(self.hollows.key(P_SITE_WARP) ^ s.id, p / 24.0)
-                + 2.0 * gradient_noise(self.hollows.key(P_SITE_WARP) ^ s.id, p / 9.0);
+            let key = self.hollows.key(P_SITE_WARP) ^ s.id;
+            let warp = 5.0 * gradient_noise(key, p / 24.0) + 2.0 * gradient_noise(key, p / 9.0);
             let mut d = FAR;
             for l in &s.lobes {
                 let q = (p - l.centre) / l.radii;
                 let least = l.radii.x.min(l.radii.y).min(l.radii.z);
                 d = d.min((q.length() - 1.0) * least);
             }
-            // The level floor: a little uneven, never warped.
+            // The level floor: never warped.
             let d = (d + warp).max(s.floor - p.y);
             best = best.min(d);
         }
@@ -445,30 +443,18 @@ impl Region {
     /// Metres to the nearest air (positive, in rock) or into it (negative), roughly, and the
     /// kind of hollow that is nearest.
     pub fn sd(&self, p: DVec3) -> (f64, Kind) {
-        let h = &self.hollows;
-        let mut best = (h.cave_sd(p), Kind::Cave);
-        for (d, k) in [
-            (h.cavern_sd(p), Kind::Cavern),
-            (h.chasm_sd(p), Kind::Chasm),
-            (self.sited_sd(p), Kind::Sited),
-        ] {
-            if d < best.0 {
-                best = (d, k);
-            }
+        let ribbon = self.hollows.ribbon_sd(p);
+        let sited = self.sited_sd(p);
+        if sited < ribbon.0 {
+            (sited, Kind::Sited)
+        } else {
+            ribbon
         }
-        best
     }
 
     /// The same without the sited caverns: the tame hollows alone.
     pub fn tame_sd(&self, p: DVec3) -> (f64, Kind) {
-        let h = &self.hollows;
-        let mut best = (h.cave_sd(p), Kind::Cave);
-        for (d, k) in [(h.cavern_sd(p), Kind::Cavern), (h.chasm_sd(p), Kind::Chasm)] {
-            if d < best.0 {
-                best = (d, k);
-            }
-        }
-        best
+        self.hollows.ribbon_sd(p)
     }
 
     /// What is at a point: the kind of hollow, or `None` in rock.
@@ -506,17 +492,17 @@ mod tests {
         }
     }
 
-    /// Every setting has every kind, and more of each from few to many.
+    /// Every setting has every kind, and more air the further the dial is turned.
     #[test]
-    fn the_settings_differ_and_hold_every_kind() {
-        let pts = points(60_000);
-        let mut last = [0usize; 4];
+    fn the_dial_turns_and_every_kind_is_there() {
+        let pts = points(120_000);
+        let mut last = 0usize;
         for params in [
             HollowParams::few(),
             HollowParams::some(),
             HollowParams::many(),
         ] {
-            let h = Hollows::new(3, params);
+            let h = Hollows::new(3, params.even());
             let r = h.region(DVec3::new(-1000.0, -1600.0, -1000.0), DVec3::splat(1000.0));
             let mut count = [0usize; 4];
             for &p in &pts {
@@ -525,61 +511,43 @@ mod tests {
                 }
             }
             for (i, k) in Kind::ALL.iter().enumerate() {
-                assert!(count[i] > 0, "no {} in {params:?}", k.name());
-                assert!(
-                    count[i] >= last[i],
-                    "{} shrank: {count:?} after {last:?}",
-                    k.name()
-                );
+                assert!(count[i] > 0, "no {} at amount {}", k.name(), params.amount);
             }
             let air: usize = count.iter().sum();
             assert!(
-                air * 4 < pts.len(),
-                "more than a quarter of the world is air"
+                air > last,
+                "no more air at amount {}: {air} after {last}",
+                params.amount
             );
-            last = count;
+            assert!(air * 5 < pts.len(), "more than a fifth of the world is air");
+            last = air;
         }
     }
 
-    /// A cavern is never taller than its limit and a chasm never wider, which is what makes
-    /// them tame.
+    /// The one rule: wherever a cart fits in a ribbon (3 m of air over it), rock is within a
+    /// trestle's 16 m under it or a bracket's 6.5 m beside it, but for a few spots in a
+    /// hundred where two ribbons meet (the tool counts those as gaps a bridge spans).
     #[test]
-    fn caverns_are_low_and_chasms_narrow() {
-        let params = HollowParams::many();
-        let h = Hollows::new(11, params);
-        let mut seen = (0, 0);
-        let mut worst = 0;
-        for p in points(200_000) {
-            if h.cavern_sd(p) < 0.0 {
-                seen.0 += 1;
-                let up = (1..40).find(|i| h.cavern_sd(p + DVec3::Y * *i as f64) >= 0.0);
-                let down = (1..40).find(|i| h.cavern_sd(p - DVec3::Y * *i as f64) >= 0.0);
-                let tall = (up.unwrap() + down.unwrap()) as f64;
-                assert!(
-                    tall <= params.cavern_height + 2.0,
-                    "a cavern {tall} m tall at {p}"
-                );
+    fn a_floor_or_a_wall_is_in_reach_in_a_ribbon() {
+        let h = Hollows::new(11, HollowParams::many());
+        let rock = |q: DVec3| h.ribbon_sd(q).0 >= 0.0;
+        let (mut seen, mut held) = (0, 0);
+        for p in points(150_000) {
+            if rock(p) || (1..=3).any(|i| rock(p + DVec3::Y * i as f64)) {
+                continue;
             }
-            if h.chasm_sd(p) < 0.0 {
-                seen.1 += 1;
-                // Some way across it, rock is within the width.
-                let wall = (1..40)
-                    .find(|i| {
-                        (0..16).any(|a| {
-                            let a = a as f64 * std::f64::consts::FRAC_PI_8;
-                            let dir = DVec3::new(a.cos(), 0.0, a.sin());
-                            h.chasm_sd(p + dir * *i as f64) >= 0.0
-                        })
-                    })
-                    .unwrap_or(40);
-                worst = worst.max(wall);
+            seen += 1;
+            let floor = (1..=16).any(|i| rock(p - DVec3::Y * i as f64));
+            let wall = (0..16).any(|a| {
+                let a = a as f64 * std::f64::consts::FRAC_PI_8;
+                let dir = DVec3::new(a.cos(), 0.0, a.sin());
+                (1..=13).any(|i| rock(p + dir * i as f64 * 0.5))
+            });
+            if floor || wall {
+                held += 1;
             }
         }
-        assert!(seen.0 > 50 && seen.1 > 20, "too few to judge: {seen:?}");
-        // A wall within a bracket's reach (6.5 m) of any point of a chasm.
-        assert!(
-            worst <= 6,
-            "a point of a chasm {worst} m from its nearest wall ({seen:?})"
-        );
+        assert!(seen > 500, "too few to judge: {seen}");
+        assert!(held * 100 >= seen * 97, "held {held} of {seen}");
     }
 }

@@ -1,7 +1,9 @@
-//! The hollows of the one world on paper (round W2, first look): no track, no window.
+//! The hollows of the one world on paper (round W2, first look): no track, no window. The
+//! page has the dial at three places with the same amount everywhere (few, some, many), and
+//! one wide map of the world as it is meant: the amount changing by region.
 //!
 //! ```text
-//! cargo run --release -p minecart_gen --example hollows -- --seed 1 --out screenshots/w2/hollows
+//! cargo run --release -p minecart_gen --example hollows -- --seed 1 --out screenshots/w2/ribbon
 //! ```
 //!
 //! For each setting (`--set few|some|many`, all three by default) it writes
@@ -222,8 +224,12 @@ fn count(region: &Region) -> Counts {
                 let p =
                     region.lo + DVec3::new(i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5) * step;
                 let Some(kind) = region.at(p) else { continue };
-                let t = &mut tame[index(kind)];
                 air[index(kind)] += 1;
+                // Only where a cart fits is asked what reaches it: 3 m of air overhead.
+                if (1..=3).any(|i| region.at(p + DVec3::Y * i as f64).is_none()) {
+                    continue;
+                }
+                let t = &mut tame[index(kind)];
                 // Every other point each way is asked what reaches it.
                 if i % 2 == 0 && j % 2 == 0 && k % 2 == 0 {
                     let (held, gap) = tame_at(region, p, kind != Kind::Sited);
@@ -522,8 +528,8 @@ fn pct(a: usize, b: usize) -> String {
 fn main() {
     let mut seed = 1u64;
     let mut sets = vec!["few", "some", "many"];
-    let mut out = String::from("screenshots/w2/hollows");
-    let (mut views, mut costs) = (true, true);
+    let mut out = String::from("screenshots/w2/ribbon");
+    let (mut views, mut costs, mut wide) = (true, true, true);
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -543,6 +549,7 @@ fn main() {
             }
             "--no-views" => views = false,
             "--no-cost" => costs = false,
+            "--no-wide" => wide = false,
             other => panic!("unknown argument {other}"),
         }
         i += 1;
@@ -559,8 +566,8 @@ fn main() {
          .k{display:inline-block;width:12px;height:12px;margin:0 4px 0 12px}</style>\n",
     );
     html += &format!(
-        "<h1>W2, first look: the hollows alone (seed {seed})</h1>\
-         <p>No track yet. One piece of world, {BOX_ACROSS:.0} m square seen from above and {BOX_DEEP:.0} m deep, at three settings.\
+        "<h1>W2, first look, second page: one formula for every hollow (seed {seed})</h1>\
+         <p>No track yet. One piece of world, {BOX_ACROSS:.0} m square seen from above and {BOX_DEEP:.0} m deep, with the dial at three places (the same amount everywhere, to compare them); the wide map at the end is the world as meant, the amount changing by region. Every hollow but the sited big caverns is one ribbon of air: a cave where it is narrow, a cavern where it spreads lying flat, a chasm where it spreads standing on edge.\
          <span class=k style='background:rgb(240,190,70)'></span>cave\
          <span class=k style='background:rgb(90,170,250)'></span>cavern\
          <span class=k style='background:rgb(235,95,200)'></span>chasm\
@@ -569,7 +576,9 @@ fn main() {
          (a lamp at the eye, no roughness, no timber), not the game's look.</p>\n"
     );
     for set in sets {
-        let params = HollowParams::named(set).expect("--set few|some|many");
+        let params = HollowParams::named(set)
+            .expect("--set few|some|many")
+            .even();
         let hollows = Hollows::new(seed, params);
         let region = hollows.region(lo - DVec3::splat(260.0), hi + DVec3::splat(260.0));
         let region = Region { lo, hi, ..region };
@@ -580,10 +589,11 @@ fn main() {
         html += &format!("<h2>Setting: {set}</h2>\n");
 
         // Seen from above through one layer of caverns, in the middle of the box's depth.
-        let layer = ((lo.y + BOX_DEEP * 0.5) / params.cavern_layer).floor() * params.cavern_layer;
+        let slab = 70.0;
+        let layer = lo.y + BOX_DEEP * 0.5 - slab * 0.5;
         let (w, h) = ((BOX_ACROSS / 2.0) as usize, (BOX_ACROSS / 2.0) as usize);
-        let top = xray(&region, w, h, params.cavern_layer, |u, v, d| {
-            DVec3::new(lo.x + u, layer + params.cavern_layer - d, lo.z + v)
+        let top = xray(&region, w, h, slab, |u, v, d| {
+            DVec3::new(lo.x + u, layer + slab - d, lo.z + v)
         });
         write_png(format!("{out}/{set}_top.png").as_ref(), &top, w * 2, h * 2).unwrap();
         let hs = (BOX_DEEP / 2.0) as usize;
@@ -600,7 +610,7 @@ fn main() {
         html += &format!(
             "<div class=row><figure><img src='{set}_top.png'><figcaption>From above, through the {:.0} m of depth from {:.0} to {:.0} m.</figcaption></figure>\
              <figure><img src='{set}_side.png'><figcaption>From the side, through a slab 30 m thick; the top edge is {:.0} m, the bottom {:.0} m.</figcaption></figure></div>\n",
-            params.cavern_layer, layer + params.cavern_layer, layer, hi.y, lo.y
+            slab, layer + slab, layer, hi.y, lo.y
         );
 
         let t = Instant::now();
@@ -612,7 +622,7 @@ fn main() {
             "<p><b>{} of this piece of world is air.</b></p>",
             pct(air, c.points)
         );
-        html += "<table><tr><th>Kind</th><th>Share of the world</th><th>Held whichever way a track runs (a floor within 16 m or a wall within 6.5 m)</th><th>Only as a gap a bridge spans (36 m)</th><th>Out of every support's reach</th></tr>\n";
+        html += "<table><tr><th>Kind</th><th>Share of the world</th><th>Where a cart fits (3 m of air overhead): held whichever way a track runs (a floor within 16 m or a wall within 6.5 m)</th><th>Only as a gap a bridge spans (36 m)</th><th>Out of every support's reach</th></tr>\n";
         for k in Kind::ALL {
             let (a, t) = (c.air[index(k)], c.tame[index(k)]);
             println!(
@@ -690,6 +700,67 @@ fn main() {
             }
             html += "</div>\n";
         }
+    }
+    if wide {
+        // The world as meant: the amount by region, 4 km square, each pixel 4 m, through 70 m.
+        let params = HollowParams::some();
+        let hollows = Hollows::new(seed, params);
+        let half = 2000.0;
+        let (a, b) = (DVec3::new(-half, lo.y, -half), DVec3::new(half, hi.y, half));
+        let region = hollows.region(a, b);
+        let y = lo.y + BOX_DEEP * 0.5 + 35.0;
+        let n = (half / 2.0) as usize;
+        let lines = rows(n, |j| {
+            (0..n)
+                .map(|i| {
+                    let mut air = [0.0f64; 4];
+                    let mut d = 2.0;
+                    while d < 70.0 {
+                        let p = DVec3::new(
+                            a.x + i as f64 * 4.0 + 2.0,
+                            y - d,
+                            a.z + j as f64 * 4.0 + 2.0,
+                        );
+                        if let Some(k) = region.at(p) {
+                            air[index(k)] += 4.0;
+                        }
+                        d += 4.0;
+                    }
+                    let (best, most) =
+                        air.iter()
+                            .enumerate()
+                            .fold((0, 0.0), |b, (i, a)| if *a > b.1 { (i, *a) } else { b });
+                    let mut c = if most > 0.0 {
+                        blend(ROCK, colour(Kind::ALL[best]), 0.5 + 0.5 * most / 14.0)
+                    } else {
+                        // The rock a little lighter where the region is more hollow.
+                        let q = DVec3::new(a.x + i as f64 * 4.0, y - 35.0, a.z + j as f64 * 4.0);
+                        blend(ROCK, [90, 84, 96], hollows.amount_at(q) * 0.6)
+                    };
+                    if (i * 4) % 500 == 0 || (j * 4) % 500 == 0 {
+                        c = blend(c, [120, 120, 130], 0.25);
+                    }
+                    c
+                })
+                .collect::<Vec<_>>()
+        });
+        let mut px = Vec::with_capacity(n * n * 4);
+        for line in &lines {
+            for _ in 0..2 {
+                for c in line {
+                    px.push(*c);
+                    px.push(*c);
+                }
+            }
+        }
+        write_png(format!("{out}/regions_top.png").as_ref(), &px, n * 2, n * 2).unwrap();
+        html += &format!(
+            "<h2>The world as meant: the amount by region</h2>\
+             <p>4 km square from above, through 70 m of depth; the lines are 500 m apart. The dial is at 'some' ({:.2}); a region strays up to {:.2} either way over about {:.0} m, from nearly solid rock to a labyrinth like 'many'. The rock is drawn a little lighter where the region is more hollow.</p>\
+             <img src='regions_top.png'>\n",
+            params.amount, params.amount_spread, params.amount_wave
+        );
+        println!("== regions: wrote the wide map");
     }
     std::fs::write(format!("{out}/index.html"), html).unwrap();
     println!("wrote {out}/index.html");

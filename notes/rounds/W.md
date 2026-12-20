@@ -517,3 +517,34 @@ How "in reach" is counted: a point of air is **held** if rock is within 16 m und
 - The share of caverns drives it: a cavern 100 m square is about 16 chunks, about 110,000 triangles.
 
 **Not done:** the track's own carve and the rock's roughness are not in this field (W3 joins `hollows` to `density`); the sited caverns' shape is the pane's first guess; nothing varies with depth; the settings were tuned on seed 1 alone.
+
+### W2, first look, second page: one formula (impl-w2, 2026-12-20). Built, not looked at by the user yet
+
+The user's answers on the first page are in DECISIONS ("one formula, hollow by region"). The four separate rules of the section above are gone from the code (the first page's pictures stay in `screenshots/w2/hollows/`, untracked; its code is commit b324144).
+
+**What is built** (`hollows.rs`, `Hollows::ribbon_sd`): every hollow but the sited caverns is a **ribbon** of air. It lies along the surface where one noise is zero (wavelength 95 m, the world squeezed 1.5 times up and down so more of it lies flat), is as thick as its tilt allows, and spreads along that surface inside a band of a second, slower noise (to 150 m; narrow for about half its length). A point is called a cave where the band is as narrow as the ribbon is thin, a cavern where it spreads lying flatter than 45 degrees, a chasm where it spreads steeper. Rock pillars stand in the spread parts.
+
+- **The one rule** (`tall` 18 m, `wide` 12 m): the thin dimension is capped at nine tenths of 18 m times how flat the ribbon lies or 12 m times how upright, whichever is more. So lying flat it is 16 m floor to roof at most, on edge 11 m wall to wall, and at the worst tilt about 9 m.
+- **The dial and the regions** (`amount`, `amount_spread`, `amount_wave`): `few()`, `some()`, `many()` are the dial at 0.35, 0.55, 0.75; a region strays up to 0.30 either way over about 1,300 m (`amount_at`). `even()` switches the regions off, which the page does for its three comparisons.
+- The sited caverns are as before, fewer (a third of the cells of a lattice 520 m by 160 m at "some").
+- The tool writes `screenshots/w2/ribbon/index.html`: the three comparisons, then one map 4 km square of the world as meant (amount by region). Where a cart fits is now counted as 3 m of air overhead. `--no-wide` skips the wide map.
+- Tests: the same answer from any region; the dial adds air and every kind is there; in a ribbon, wherever a cart fits, a floor is within 16 m or a wall within 6.5 m for at least 97 points in 100 (seed 11, "many").
+
+**Measured** (the tool, seed 1, the same box, the amount even, 2026-12-20):
+
+| | few | some | many |
+|---|---|---|---|
+| Air, share of the world | 1.2 % | 2.3 % | 3.4 % |
+| of it cave / cavern / chasm / sited | 0.2 / 0.6 / 0.4 / 0.0 | 0.3 / 1.1 / 0.8 / 0.1 | 0.3 / 1.7 / 1.1 / 0.2 |
+| Sited caverns in the box | 1 | 3 | 8 |
+| Ribbon, where a cart fits: held by a floor or a wall | 100.0 % | 100.0 % | 100.0 % |
+| Sited cavern: points out of reach | 24 % | 31 % | 27 % |
+| Chunks with rock surface, of 2,560 | 213 | 523 | 787 |
+| Building one, average / slowest, ms | 11 / 34 | 13 / 48 | 15 / 48 |
+| Triangles a surface chunk, average / most | 4,640 / 20,592 | 6,207 / 30,044 | 7,463 / 31,842 |
+| Triangles if everything within 210 m were built, average | 0.33 million | 1.5 million | 3.3 million |
+| Triangles if only what is within 60 m, average / most | 800 / 8,400 | 20,000 / 67,000 | 42,000 / 124,000 |
+
+Against the first page at the same names: less air (the ribbon's "many" is about the four kinds' "some"), no gaps left between two hollows of different kinds, a chunk of solid rock under 1 ms (the place gate is asked first), and about half the triangles. **One chunk in 366 differed** at "many" when deep rock was skipped by the rough distance: the skip is not safe as written and needs a true bound before the game uses it (W3).
+
+**Seen by the pane in the pictures, for the user to judge:** the ribbons are shells of domes and bowls (a cavern on top tipping over into a chasm at its rim), so from above a cavern is often ringed by chasm; caves are long gentle strands, fewer and less tangled than the first page's; the regions show on the wide map but softly.

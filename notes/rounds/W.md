@@ -309,7 +309,7 @@ draws it).
 
 **Next, in this order:**
 
-1. **The feet not in rock on a turned lap** ("Starting at a station" above): find why, fix it, and make the test check several starts, not one. Until then "every foot in rock" holds only at the lap's own start.
+1. *(Done by impl-w1b-b: "W1b continued" below.)* **The feet not in rock on a turned lap** ("Starting at a station" above): find why, fix it, and make the test check several starts, not one. Until then "every foot in rock" holds only at the lap's own start.
 2. **The reaches**, the user's on the yard, each offered number built and measured first: how tall before a trestle is in storeys and then on spreading legs; how wide each bridge spans (beam, strutted, braced, the piers' spans); how far a bracket and each shelf stand off; the gap between a stacked trestle's levels and the height of the track along its top. Every size in `supports.rs` and `yard.rs` is a placeholder (5.4 m and 3.25 m for the stack are the Field Guide's sketch numbers).
 3. **The choice of a support from the query alone** (each station is told its support today; `wall_side`, `ground`, `kerb_point` and the braced bridge's own struts are the parts that exist).
 4. Write which supports stay (all) and how far each reaches to DECISIONS and here; then the user says whether W1 is finished and whether W2 starts.
@@ -324,6 +324,25 @@ draws it).
 - With the lap 4.2 km long, the map tool's whole-yard run with views takes long; `--station <n>` draws one (the map tool's `--station` draws one station; the game's starts the lap there).
 - The older pictures in `screenshots\w1b\` carry station names and numbers from before the renames.
 - A new batch of play-test notes after a context summary goes to a fresh pane (PROCESS-playtest); the user twice let this pane take small batches on what it had just built.
+
+## W1b continued (impl-w1b-b, 2026-12-19)
+
+### The feet not in rock: found and fixed (hand-off item 1)
+
+It was neither `solid_at` nor the ray: both agree with the mesh. Four things in `supports.rs` trusted the first rock a ray met, and the roughness decided whether that went wrong:
+
+| What stood in the air | Why | Now |
+|---|---|---|
+| A ledge's stake or post (stations 8, 9) | Where the side hollow opens, a knob of the rough face was read as the shelf; the kerb point lay in the air beside it | Rock at the ray's own start is not a shelf; the shelf is read under the kerb itself; no rock under it, no post |
+| A leg, a strut, a bracket's socket | The member's line clipped a nub (the corner of one lattice cell) and ended in the air behind it; sinking on 2 m or 4 m never met rock | `anchor`: a nub with air behind holds nothing, the line goes on to the rock behind |
+| A mouth bent's foot (under any tall support's ends) | The game's bent puts the foot 0.6 m under the ground found; that point can be a neighbouring cell that is air, or a crack one cell wide | The ground under each post is the rock that holds (`footing`), and is taken lower until the meshed rock has the foot |
+| A bridge's bearing block, a pier's crib | The check point 0.5 m under the ground, same cause | Blocking is stacked down to rock that holds |
+
+Found on the way, same family (a station "not sound", no foot in the air): a half shelf whose rock rises over the arm's height under the centre line (the wall was looked for from inside the rock; with the ledge and the bent fixed, 20 of the 27 turned starts still failed, most of them this way, which the three starts tried before did not show); a bracket's strut whose head is already on rock (none is built); a corner shelf's strut starting in the rock at a mouth; a bearing block 4.3 m tall at a mouth whose rough face stands back (`BEARING_DEPTH` 3 m to 5 m).
+
+**The test** (`every_support_stands_on_its_station`) now builds every station in three seeds' roughness and on two laps (the second lap lies 244 m lower, in other rock): 144 station builds in 0.5 s. `YARD_SEEDS`, `YARD_LAPS` and `YARD_FIRST` widen it. **Measured 2026-12-19:** 60 seeds by 4 laps (5,760 station builds), and the lap turned to each of the 27 stations (3 seeds, 2 laps each): every member finds rock, every foot is in the meshed rock, the cart's space is clear.
+
+Not changed: the game's own trestle in a hall (`timber::bent` with the app's ground) still puts a foot 0.6 m under the ray's ground with no check; W2 should send it through `footing` when it builds supports anywhere.
 
 ## W1a: as built (site-w1a, 2026-12-19)
 

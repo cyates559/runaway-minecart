@@ -45,3 +45,13 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Open sky is dropped** (DECISIONS 2026-12-20). If it returns it must not change how the world is made.
 - **A lookup in words for any coordinates**: offered a second time as part of the first look, not chosen.
 - **What a fixed world costs the feel** (track no longer sized to the arriving speed): told to the user, unmeasured; W2 reports the speeds at merges.
+
+## Left open by W2's second grill (impl-w2-b, 2026-12-20)
+
+- ~~**The limits on a spiral that cuts into a cavern**~~ and ~~**the helix core as a showpiece**~~ (the section above): settled, DECISIONS 2026-12-20 "the network of track": no special rule, no core.
+- **The Field Guide still draws the helix core** (`site/index.html`, the "In a ring: the core of a helix" panel and the "Core" term). A site pane (Opus) removes it on the user's word; the stacked trestle's own drawing stays.
+- **Chosen on the implementer's pages, not asked yet** (each needs a picture): how strongly the layout seeks the hollows; how many lines exist side by side (zero to three in view); the length under which a hop of rock is a natural bore (guess 60 m); bridge or trestle over a short hollow, both rules drawn; how often each of the five ways of seeing another line comes up; the speed range at each depth.
+- **The joins between supports** (a trestle carrying a bridge's end, brackets into a trestle, a ledge into a bridge): a round on the test yard after W2 and before W3, not planned in detail.
+- **A level crossing's danger** (a runaway cart crossing the player's path), and the rail gaps of the crossing piece itself (W4).
+- **A three-way merge** brings two lines into the player's at once: how it reads at speed is unseen (W4).
+- **"Just a tad under half" in a hollow at 2.5 % air** is unproven; a blind track gets 2.8 %.

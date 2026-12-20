@@ -73,7 +73,7 @@ come first to allow for more cavern geometries"*).
 | Rock pier left standing, short spans between | the floor far below | wide deep chasms | no |
 | Corner shelf (added by the user) | a wall beside and the roof above | along a wall, close under a roof | no |
 | ~~Hung from the roof~~ | | | dropped by the user 2026-12-19 |
-| Helix core (posts inside the spiral) | the floor below | a spiral in a cavern | no (drawn on the site) |
+| ~~Helix core (posts inside the spiral)~~ | | | dropped by the user 2026-12-20: a spiral is an ordinary piece held by the supports above |
 
 The versions of each support and where each is used: DECISIONS 2026-12-19 (site-w1a), drawn in
 `notes/rounds/w1a-sketches.html`.
@@ -153,6 +153,10 @@ junctions, the solved links, line starts, blockages. It reports, over many seeds
 "how connected are the caves?" or "can a track follow a cave?" to get a table.
 
 Exit: the user looks at the maps and the numbers and says go, change, or stop.
+
+### W2j: the joins, on the test yard
+
+Added by the user's answers of 2026-12-20 (DECISIONS, "the network of track through the hollows"): supports hand over to one another along a track, "grabbing onto whatever is available". W2 decides where each hand-over falls; this round builds the timber of each join (a trestle carrying a bridge's end, brackets into a trestle, a ledge into a bridge) in `supports.rs` and puts it on the yard for the user to ride. Its own grill first; not planned further.
 
 ### W3: one line in the game
 

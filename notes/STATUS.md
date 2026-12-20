@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W2's first look is approved (user, 2026-12-20): the hollows are one ribbon formula from the seed and the place (`minecart_gen::hollows`), with sited big caverns. **W2's second look, tracks through the hollows**, is with `impl-w2-b` (Fable, Gaia, `X:\Games\minecart` on main): grill, then junctions, links and the numbers, headless (`notes/rounds/W2.md`, "Hand-off to `impl-w2-b`"). Never `impl-t1` before W5 is approved.
+**Next step:** W2's second look, tracks through the hollows. `impl-w2-b` grilled it with the user and wrote the brief (2026-12-20); a fresh Fable pane, **`impl-w2-c`, builds it on the user's word**: a rough layout page, then the solver page (`notes/rounds/W2.md`, "W2, second look: the grill"). After W2, the joins on the yard (W.md, W2j). Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -40,6 +40,6 @@
 | 31 | `linux-build` | Side pane (Opus, Gaia; worktree `X:\Games\minecart-linux`, branch `linux-build`): a Linux download for v0.5.0 | Published on v0.5.0 2026-12-19; the site button is `site-w1a`'s. PROCESS-release, DECISIONS 2026-12-19 "a Linux download" |
 | 32 | `impl-w1b-b` | Round W1b continued (Fable, Gaia, `X:\Games\minecart` on main): the feet fault, the reaches, the choice of a support | Done, W1 finished on the user's word 2026-12-20; handed off to `impl-w2`. `notes/rounds/W1.md` "W1b continued" and "W1 is finished" |
 | 33 | `impl-w2` | Round W2, first look (Fable, Gaia): the grill, the hollows alone | Approved 2026-12-20; handed off to `impl-w2-b`. `notes/rounds/W2.md` "W2: the grill and the plan" to "Hand-off to `impl-w2-b`" |
-| 34 | `impl-w2-b` | Round W2, second look (Fable, Gaia, `X:\Games\minecart` on main): tracks through the hollows | Starting. `notes/rounds/W2.md` "Hand-off to `impl-w2-b`" |
+| 34 | `impl-w2-b` | Round W2, second look: the grill and the brief only (the user's word), no code but a measurement (`examples/blind.rs`) | Grill done 2026-12-20; `impl-w2-c` not spawned yet. `notes/rounds/W2.md` "W2, second look: the grill" |
 | 35 | `env-retro-4` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4`): the impl-w2 retro items for scripts, the grill skill and the notes | Done 2026-12-20, all on main. `notes/RETRO.md` "What changed (env-retro-4)" |
 | 36 | `env-retro-4-views` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4-views`): the impl-w2 retro items in Rust (a headless view of any field, `--md`) | Done 2026-12-20, on main: `minecart_gen::camera`, `hollows --md`. `notes/RETRO.md` "What changed (env-retro-4-views)" |

@@ -5,6 +5,9 @@
 #                                  unformatted file never blocks a commit), and the cargo steps are
 #                                  skipped when no staged file is Rust, a manifest, the toolchain or
 #                                  a golden file (a notes-only commit)
+#   .\scripts\check.ps1 -Since <ref>   push mode (scripts\push.ps1): the cargo steps are skipped when no
+#                                  Rust, manifest, toolchain or golden file differs from <ref>
+#                                  (what the remote already has), files not yet committed included
 #   .\scripts\check.ps1 -Force     run everything even if this tree already passed
 # It remembers the tree it last passed on (RETRO "review-r10" item 5: the tests ran twice per
 # commit, once by hand and once in the hook): after a green run it writes a key into
@@ -16,10 +19,44 @@
 # Every run, the hook's too, first checks that notes\STATUS.md is within its length limit.
 # Installed as the pre-commit hook by scripts\install-hooks.ps1; `git commit --no-verify` skips it.
 # Run it before every push to GitHub regardless: CI goes red on the same three commands.
-param([switch]$NoTest, [switch]$Staged, [switch]$Force)
+param([switch]$NoTest, [switch]$Staged, [switch]$Force, [string]$Since = "")
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+# One agent per checkout (RETRO "impl-r10-5" item 1: two panes shared X:\Games\minecart, one
+# committed with `git add -A` six times and the last time found three of the other's Rust files
+# in its tree). In hook mode, ask herdr which agents sit in this checkout; with more than one,
+# the commit goes through only if its files were named by path (`git commit -m ... -- <paths>`),
+# which git shows the hook as a temporary index file (next-index-<pid>.lock; a plain commit has
+# .git/index, `commit -a` has index.lock). A merge, rebase or cherry-pick being finished cannot
+# name paths and passes. Where herdr cannot be asked (a contributor's clone, CI, a pane over
+# plain SSH) there is nothing to count and the commit passes.
+function Test-SharedCheckout {
+    . "$PSScriptRoot\herdr-lib.ps1"
+    $agents = Get-HerdrAgents
+    if ($null -eq $agents) { return }
+    $here = $root.TrimEnd('\', '/').Replace('/', '\')
+    $inHere = @($agents | Where-Object {
+        $c = "$($_.cwd)".TrimEnd('\', '/').Replace('/', '\')
+        $c -and ($c -ieq $here -or $c.StartsWith("$here\", [System.StringComparison]::OrdinalIgnoreCase))
+    })
+    if ($inHere.Count -lt 2) { return }
+    $names = ($inHere | ForEach-Object { if ($_.name) { $_.name } else { "pane $($_.pane_id)" } }) -join ", "
+    $gitDir = (git rev-parse --absolute-git-dir).Trim()
+    foreach ($mark in "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply") {
+        if (Test-Path (Join-Path $gitDir $mark)) { return }
+    }
+    if ("$($env:GIT_INDEX_FILE)" -match 'next-index-\d+\.lock$') {
+        Write-Host "check: $($inHere.Count) agents share this checkout ($names); files named by path, going on"
+        return
+    }
+    Write-Host "check: REFUSED: $($inHere.Count) agents share this checkout ($names), so a commit of 'everything staged' may take another pane's files." -ForegroundColor Red
+    Write-Host "check: name your files:   git commit -m `"...`" -- <path> <path>   (a new file: git add <path> first, then the same commit)" -ForegroundColor Yellow
+    Write-Host "check: or work in your own worktree: notes\PROCESS-gaia.md, 'One checkout per pane'" -ForegroundColor Yellow
+    exit 1
+}
+if ($Staged) { Test-SharedCheckout }
 
 # notes\STATUS.md stays light (RETRO "review-r10" item 4: it had grown to 32 KB in 38 lines, read
 # first by every pane). One short row per pane with a pointer to its round file; when the file
@@ -47,6 +84,18 @@ if ($Staged) {
     }
     if (-not $rust) {
         Write-Host "check: no Rust, manifest or golden change staged; cargo steps skipped"
+        exit 0
+    }
+}
+
+if ($Since -and -not $Force) {
+    $changed = @(git diff --name-only $Since) + @(git ls-files --others --exclude-standard)
+    if ($LASTEXITCODE -ne 0) { Write-Host "check: cannot compare with $Since" -ForegroundColor Red; exit 1 }
+    $rust = $changed | Where-Object {
+        $_ -match '\.rs$' -or $_ -match '(^|/)Cargo\.(toml|lock)$' -or $_ -match 'rust-toolchain' -or $_ -match '/golden/'
+    }
+    if (-not $rust) {
+        Write-Host "check: no Rust, manifest or golden file differs from $Since; cargo steps skipped"
         exit 0
     }
 }

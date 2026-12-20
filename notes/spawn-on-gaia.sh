@@ -2,6 +2,9 @@
 # Start the next Fable pane of the relay on Gaia (the user's Windows desktop, herdr machine
 # `Gaia`, checkout X:\Games\minecart) from a pane on Cronus, hand it its kickoff prompt, then
 # close the calling pane. The new pane is split off the user's minecart terminal there.
+# It puts the new agent in X:\Games\minecart, the round's folder: use it to hand a round to Gaia.
+# A side pane needs its own worktree (notes/PROCESS-gaia.md): from a pane on Gaia use
+# notes\spawn-on-gaia.ps1, which makes one. SPAWN_FROM_PANE must name a pane that exists there.
 # Usage: notes/spawn-on-gaia.sh <agent-name> "<kickoff prompt>" [--keep]
 set -euo pipefail
 

@@ -880,3 +880,14 @@ Round 1 of W1b's grill, through the question dialog; no numbers were offered (no
 - **One line, station after station**: a single track with no switches; each support has its own station (one hollow, one support), with plain tunnel between stations (offered: hollows shared by several supports in a row; switches that pick the station).
 - **The lap repeats forever**: after the last station the same stations come again, lower down (offered: a buffer stop, then restart).
 - **The supports the game has stand on the yard too, first on the lap**: the timber set, the trestle, the crib, the gravel bed, so the new ones are compared with them on the same ride (offered: new supports only).
+
+## 2026-12-19 (user, grilled by env-retro-3): one checkout per pane
+
+The retro of impl-r10-5, item 1 (*"tbh I thought we were already using worktrees but I realize we never talked through that"*). One dialog, four questions. Measured for it that afternoon in the new worktree `X:\Games\minecart-retro`: a cold `cargo build` 15 min 47 s and 10.2 GB; a rebuild after a change in the game crate 16 s; a second worktree's first build into an already-filled shared build folder 56 s (whether two worktrees alternating in one folder rebuild each time was not measured: the one reading was spoiled by an edit).
+
+- **The round's pane stays in `X:\Games\minecart`**, on main, and hands the folder to the next round's pane; every other pane gets its own worktree. The Start Menu shortcut and `play.ps1` are unchanged and nothing is built twice (offered: every pane moves out and the user plays only what is landed on main, a second build of 16 to 56 s per update; every pane moves out and the shortcut follows the round's folder).
+- **Each side pane has its own build folder** (offered and recommended by the pane: one shared build folder for side panes, 56 s instead of 15 min 47 s for a first build; the user chose separate folders).
+- **A pane removes its own worktree before it is closed**: *"before the owning pane is closed it must remove its worktree. we could build a cleanup skill"* (offered: the next spawn removes finished worktrees by itself; listed and removed on the user's word; only when asked). Built as the `close-pane` skill and `scripts\close-pane.ps1`.
+- **A real spawn test was allowed**: a throwaway agent `spawn-test` in a new tab with its own worktree, closed and removed again by the pane.
+
+The pane's own, not the user's: worktrees are `X:\Games\minecart-<agent-name>` on a branch named after the agent; a side pane lands on main with `scripts\push.ps1 -Land` (rebase onto main, the gate, fast-forward main in the round's folder, both remotes; `-Merge` for the site's long-lived branch); the commit hook refuses a plain commit in a folder herdr shows more than one agent in, and passes one that names its files; where herdr cannot be asked, it passes.

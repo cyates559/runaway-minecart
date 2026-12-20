@@ -7,6 +7,9 @@
 #       [-Merge]                  with -Land: merge main into the branch instead of rebasing onto
 #                                 it (a long-lived branch such as the site's)
 #       [-DryRun]                 print the git commands, run none
+#       [-Quiet]                  for a pane (RETRO "impl-w2" item 1): the gate runs as check.ps1 -Quiet,
+#                                 and git's own output is shown only for a command that fails; the
+#                                 push: lines and the report stay. Never pipe this script to shorten it.
 #
 # The remotes: `zeus` is the private one (SSH), `github` the public one, whose push runs CI and,
 # when site/** changed, deploys the website. There is no remote named origin.
@@ -17,7 +20,7 @@
 # and if one of its edited files is in the way the fast-forward is skipped: the remotes still get
 # the commits and that checkout picks them up at its own next push.ps1.
 # Never a force push. Exit code 0 only when both remotes have the commits.
-param([switch]$Land, [switch]$Merge, [switch]$DryRun)
+param([switch]$Land, [switch]$Merge, [switch]$DryRun, [switch]$Quiet)
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -29,9 +32,11 @@ function Invoke-Git {
     $shown = "git " + $(if ($In) { "-C $In " }) + ($GitArgs -join ' ')
     Write-Host "push: $shown" -ForegroundColor Cyan
     if ($DryRun) { return $true }
-    if ($In) { & git -C $In @GitArgs 2>&1 | ForEach-Object { Write-Host "  $_" } }
-    else { & git @GitArgs 2>&1 | ForEach-Object { Write-Host "  $_" } }
-    return ($LASTEXITCODE -eq 0)
+    if ($In) { $out = @(& git -C $In @GitArgs 2>&1 | ForEach-Object { "$_" }) }
+    else { $out = @(& git @GitArgs 2>&1 | ForEach-Object { "$_" }) }
+    $ok = ($LASTEXITCODE -eq 0)
+    if (-not $Quiet -or -not $ok) { $out | ForEach-Object { Write-Host "  $_" } }
+    return $ok
 }
 
 function Stop-Push([string]$why) {
@@ -81,7 +86,7 @@ if ($branch -eq "main") {
 # The gate, against what zeus already has.
 Write-Host "push: the gate (scripts\check.ps1 -Since FETCH_HEAD)" -ForegroundColor Cyan
 if (-not $DryRun) {
-    & "$PSScriptRoot\check.ps1" -Since FETCH_HEAD
+    & "$PSScriptRoot\check.ps1" -Since FETCH_HEAD -Quiet:$Quiet
     if ($LASTEXITCODE -ne 0) { Stop-Push "the gate failed; nothing was pushed" }
 }
 

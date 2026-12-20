@@ -9,6 +9,10 @@
 #                                  Rust, manifest, toolchain or golden file differs from <ref>
 #                                  (what the remote already has), files not yet committed included
 #   .\scripts\check.ps1 -Force     run everything even if this tree already passed
+#   .\scripts\check.ps1 -Quiet     for a pane (RETRO "impl-w2" item 1): only the `check:` lines, and on
+#                                  a failure the first error or failing test; cargo's whole output
+#                                  goes to target\check-last.log. The exit code is the real one, so
+#                                  never pipe this script through grep or tail to shorten it.
 # It remembers the tree it last passed on (RETRO "review-r10" item 5: the tests ran twice per
 # commit, once by hand and once in the hook): after a green run it writes a key into
 # target\check-passed.txt, a hash of the git tree of the files as they are on disk (tracked,
@@ -19,7 +23,7 @@
 # Every run, the hook's too, first checks that notes\STATUS.md is within its length limit.
 # Installed as the pre-commit hook by scripts\install-hooks.ps1; `git commit --no-verify` skips it.
 # Run it before every push to GitHub regardless: CI goes red on the same three commands.
-param([switch]$NoTest, [switch]$Staged, [switch]$Force, [string]$Since = "")
+param([switch]$NoTest, [switch]$Staged, [switch]$Force, [switch]$Quiet, [string]$Since = "")
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -103,6 +107,8 @@ if ($Since -and -not $Force) {
 # --- the remembered pass -------------------------------------------------------------------
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root "target" }
 $stampFile = Join-Path $targetDir "check-passed.txt"
+$logFile = Join-Path $targetDir "check-last.log"
+if ($Quiet -and (Test-Path $logFile)) { Remove-Item $logFile -Force }
 $toolchain = ((rustc -vV 2>$null) -join "|") + "|" + $env:RUSTFLAGS
 
 function Get-Key([string]$tree) {
@@ -162,11 +168,36 @@ function Save-Pass {
     Set-Content -Path $stampFile -Value ($keep + $line) -Encoding ascii
 }
 
+function Show-FirstFailure([string[]]$lines) {
+    # The first error, warning-as-error, fmt diff or failing test, and the test summary.
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^(error|warning)(\[\w+\])?:|^Diff in |panicked at|^---- .+ stdout ----|^unformatted staged') { $start = $i; break }
+    }
+    if ($start -lt 0) { $start = [Math]::Max(0, $lines.Count - 30) }
+    $end = [Math]::Min($lines.Count, $start + 40) - 1
+    $lines[$start..$end] | ForEach-Object { Write-Host "  $_" }
+    if ($end + 1 -lt $lines.Count) {
+        $lines[($end + 1)..($lines.Count - 1)] | Where-Object { $_ -match '^test result: FAILED|^error: test failed|^    \S+::\S+\s*$' } |
+            Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
+    }
+}
+
 function Invoke-Step($name, [scriptblock]$cmd) {
     Write-Host "check: $name" -ForegroundColor Cyan
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    & $cmd
-    $code = $LASTEXITCODE
+    if ($Quiet) {
+        # Everything (cargo's progress on stderr, Write-Host) goes to the log; the exit code is
+        # cargo's own, read before anything else runs.
+        if (-not (Test-Path $targetDir)) { New-Item -ItemType Directory -Force $targetDir | Out-Null }
+        $out = @(& $cmd *>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+        Add-Content -Path $logFile -Value (@("=== $name") + $out) -Encoding UTF8
+        if ($code -ne 0) { Show-FirstFailure $out; Write-Host "check: the whole output is in $logFile" -ForegroundColor Yellow }
+    } else {
+        & $cmd
+        $code = $LASTEXITCODE
+    }
     if ($code -ne 0) {
         Write-Host ("check: {0} FAILED (exit {1}) after {2:n0} s" -f $name, $code, $sw.Elapsed.TotalSeconds) -ForegroundColor Red
         Write-Host "check: fix it, or skip the hook once with: git commit --no-verify" -ForegroundColor Yellow

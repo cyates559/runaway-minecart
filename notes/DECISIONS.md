@@ -1148,3 +1148,9 @@ Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "the second sketch": 32.5 %
 
 - **A natural bore counts towards "in a hollow".** Asked "Do natural bores count towards 'in a hollow' after all? With them the sketch is at 44 %; without, 32.5 %", the user: *"yes"*. This changes the earlier reading (bores apart from the target): the target "a little under half" is now measured as hollow plus natural bore. The bore's length (60 m here) is still the pane's working number.
 - **Line starts as often as they come up, about one node in six, are welcome.** Asked whether a line start (a siding with a buffer stop, a line that begins and later merges into yours) is welcome that often or nearly every line should come from another line, the user: *"yes"* (welcome). So the sketch need not balance splits against merges by removing line starts.
+
+## 2026-12-20 (user, to impl-w2-c on the second pass): four or more lines in view is not bad in itself; the limit is the GPU budget
+
+Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "second pass": four or more other lines in view 11 % of a ride in B and 21 % in C; 19 to 31 km of other track within 210 m of the cart).
+
+- Asked whether "none to three other lines in view" is still the limit, the user: *"four or more lines being visible at once isn't (necessarily) bad. The question I'd have is would that be too much for the GPU budget?"* So the count of lines in view is no longer a limit of its own; what bounds it is what can be built and drawn (the 500,000 triangle budget). The pane's working figures, from earlier rounds and not re-run: track about 200 triangles a metre (L1), a tunnel's rock about 470 a metre and a cavern's 3,300 (R10). Not yet measured: how many metres of other track are in view at once.

@@ -1167,3 +1167,10 @@ Measured for it, 2026-12-20: `roam --numbers --only busy --tune radius=...` (W2.
 
 - **No radius was ever agreed.** The user asked whether 18 m had been; it had not (18 m was the pane's drawing number; DECISIONS 2026-12-20 "only the steepness changes with depth" left the value to feel).
 - **The user rides the turns before the round goes further.** Asked "Want me to build those two turns on the test yard, or carry on assuming 25 m for now?", the user: *"yes"*. Built as the yard's curves lap (`--curves`): banked half turns of 35, 25 and 18 m, then full turns of 25 and 18 m, at 20 m/s on a grade of 6.5 degrees. The 35 m turn and the full turns are the pane's additions.
+
+## 2026-12-21 (user, after riding the curves lap): a banked turn of 18 m at 20 m/s is not too tight
+
+Ridden: `--curves` (W2.md, "the curves to feel": half turns of 35, 25 and 18 m radius and full turns of 25 and 18 m, banked 40 degrees, at about 20 m/s; build a3682c8).
+
+- The user: *"None of the turns I went through were too tight, they felt nice. the widest turns are a little less fun but are okay."* So **18 m is allowed as the tightest turn of a line at this speed**, and the sketch's 18 m stands on the user's word rather than the pane's guess. Nothing tighter was ridden, so nothing tighter is decided.
+- Seen on that ride, for the pane to find: *"My cart went through a random wall"* (where is not known; the lap's full turns pass 12.7 m under themselves, and the lap repeats lower down).

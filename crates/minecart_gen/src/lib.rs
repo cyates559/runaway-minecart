@@ -15,6 +15,7 @@ pub mod network;
 pub mod noise;
 pub mod replay;
 pub mod rng;
+pub mod roam;
 pub mod space;
 pub mod supports;
 pub mod timber;

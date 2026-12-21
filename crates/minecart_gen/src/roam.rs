@@ -1,0 +1,573 @@
+//! The network of track through the hollows, second sketch (round W2, second look; the
+//! user's model of 2026-12-20): lines head any way, nodes are places the track goes on
+//! purpose and only some are junctions, and steepness comes from depth within a band.
+//!
+//! **Nodes** come from the seed and the place alone: the world is cut into cells and each
+//! cell picks its own node, the best spot of hollow in it; a cell of solid rock has a node
+//! only sometimes. **Links** run from a node to nodes below it that its fall can reach. Which
+//! links exist: every node's line runs on to the lower node it likes best, and a share of
+//! the nodes ask for a second line out, to a node no line has reached if there is one. So a
+//! node is a waypoint, a split, a merge (of two lines, sometimes three) or a level crossing;
+//! a node no line reaches is a line's start, and only a node with no lower node in reach is
+//! a line's end. A **link's track** depends on its two ends
+//! alone: it leaves one, roams through the most air it can find, turning any way, and comes
+//! home to the other, its length set by the height it has to lose.
+//!
+//! `examples/roam.rs` draws and measures it. Bevy-free (SPEC §14); nothing in the game reads
+//! this.
+
+use std::collections::HashMap;
+
+use glam::DVec3;
+
+use crate::hollows::{Hollows, Kind, Region};
+use crate::rng::{fnv1a, mix64, Rng};
+
+const P_NODE: u64 = fnv1a("roam node");
+const P_PAIR: u64 = fnv1a("roam pair");
+const P_WANT: u64 = fnv1a("roam want");
+const P_LINK: u64 = fnv1a("roam link");
+
+/// A step of a link's track, metres.
+pub const STEP: f64 = 3.0;
+
+/// A cell of the world: across x, down the layers (higher is up), across z.
+pub type Cell = [i64; 3];
+
+fn cell_key(c: Cell) -> u64 {
+    let mut h = 0x0A0A_17E5u64;
+    for v in c {
+        h = mix64(h ^ (v as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    }
+    h
+}
+
+/// Today's base descent (SPEC §13: 4° + 0.8° · ln(1 + dist / 250 m)) read from depth: a ride
+/// falls about 0.114 m a metre, so 250 m of ride is about 28.5 m of depth. Degrees.
+pub fn grade_at(depth: f64) -> f64 {
+    4.0 + 0.8 * (1.0 + depth.max(0.0) / 28.5).ln()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoamParams {
+    /// A cell seen from above, and the height of a layer of cells, metres.
+    pub cell: f64,
+    pub layer: f64,
+    /// Places tried in a cell for its node.
+    pub tries: u32,
+    /// The chance that a cell with no hollow has a node all the same, in rock.
+    pub rock_nodes: f64,
+    /// A link holds the steepness of its depth within this, degrees either side.
+    pub band: f64,
+    /// The tightest turn, metres.
+    pub radius: f64,
+    /// How far ahead a link looks for air, metres.
+    pub look: f64,
+    /// A link loses between these heights, metres.
+    pub fall: (f64, f64),
+    /// The share of nodes that ask for a second line out.
+    pub second_out: f64,
+    /// The most lines into one node (2: merges of two; 3: three-way merges too).
+    pub most_in: usize,
+    /// Off: a link runs straight home without roaming (the baseline).
+    pub roam: bool,
+}
+
+impl Default for RoamParams {
+    fn default() -> Self {
+        Self {
+            cell: 150.0,
+            layer: 22.0,
+            tries: 40,
+            rock_nodes: 0.2,
+            band: 1.5,
+            radius: 18.0,
+            look: 36.0,
+            fall: (9.0, 40.0),
+            second_out: 0.6,
+            most_in: 3,
+            roam: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Node {
+    pub cell: Cell,
+    pub p: DVec3,
+    pub in_air: bool,
+}
+
+/// What a node is, by its lines in and out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NodeKind {
+    /// No line in: a line begins here.
+    Start,
+    /// No line out: a line ends here.
+    End,
+    /// One in, one out: the track passes on purpose, no choice.
+    Waypoint,
+    /// One in, two out.
+    Split,
+    /// Two in, one out.
+    Merge,
+    /// Two in, two out: two lines cross on the level, no choice.
+    Crossing,
+    /// Two or three in, two out: lines merge and the one line splits again at once.
+    MergeSplit,
+}
+
+/// The nodes and links of a box of the world. Links of nodes nearer the box's edge than
+/// [`Roam::margin`] may differ from what a larger box would give.
+#[derive(Clone, Debug, Default)]
+pub struct Web {
+    pub nodes: HashMap<Cell, Node>,
+    pub outs: HashMap<Cell, Vec<Cell>>,
+    pub ins: HashMap<Cell, Vec<Cell>>,
+}
+
+impl Web {
+    pub fn kind(&self, c: Cell) -> NodeKind {
+        let n_in = self.ins.get(&c).map_or(0, Vec::len);
+        let n_out = self.outs.get(&c).map_or(0, Vec::len);
+        match (n_in, n_out) {
+            (_, 0) => NodeKind::End,
+            (0, _) => NodeKind::Start,
+            (1, 1) => NodeKind::Waypoint,
+            (1, _) => NodeKind::Split,
+            // Three nodes in ten with two lines each way are level crossings (the pane's share).
+            (2, 2) if cell_key(c) % 10 < 3 => NodeKind::Crossing,
+            (_, 1) => NodeKind::Merge,
+            _ => NodeKind::MergeSplit,
+        }
+    }
+}
+
+/// A link's track: points [`STEP`] apart, and whether it came home within its band.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub pts: Vec<DVec3>,
+    pub len: f64,
+    /// Radians turned along it.
+    pub turned: f64,
+    /// It reached its end node at the node's height (within 2 m) holding the band.
+    pub home: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roam {
+    pub seed: u64,
+    pub params: RoamParams,
+    pub hollows: Hollows,
+}
+
+impl Roam {
+    pub fn new(seed: u64, params: RoamParams, hollows: Hollows) -> Self {
+        Self {
+            seed,
+            params,
+            hollows,
+        }
+    }
+
+    pub fn cell_of(&self, p: DVec3) -> Cell {
+        let q = &self.params;
+        [
+            (p.x / q.cell).floor() as i64,
+            (p.y / q.layer).floor() as i64,
+            (p.z / q.cell).floor() as i64,
+        ]
+    }
+
+    /// The node of a cell, if it has one: the best spot of hollow in it.
+    pub fn node(&self, cell: Cell) -> Option<Node> {
+        let q = &self.params;
+        let lo = DVec3::new(
+            cell[0] as f64 * q.cell,
+            cell[1] as f64 * q.layer,
+            cell[2] as f64 * q.cell,
+        );
+        let size = DVec3::new(q.cell, q.layer, q.cell);
+        let region = self.hollows.region(lo, lo + size);
+        let mut rng = Rng::new(self.seed, cell_key(cell), P_NODE);
+        let rock_ok = rng.chance(q.rock_nodes);
+        let mut best: Option<(f64, DVec3, bool)> = None;
+        for _ in 0..q.tries {
+            let p = lo + size * DVec3::new(rng.unit(), rng.unit(), rng.unit());
+            let (d, k) = region.sd(p);
+            let (score, air) = if d < -1.5 {
+                let kind = match k {
+                    Kind::Sited => 5.0,
+                    Kind::Cavern | Kind::Chasm => 3.0,
+                    Kind::Cave => 2.0,
+                };
+                (kind + (-d).min(6.0) / 6.0, true)
+            } else {
+                (-(d + 1.5).min(60.0) / 10.0, false)
+            };
+            if best.is_none_or(|b| score > b.0) {
+                best = Some((score, p, air));
+            }
+        }
+        let (_, p, in_air) = best?;
+        (in_air || rock_ok).then_some(Node { cell, p, in_air })
+    }
+
+    /// The longest a link can be, seen from above, metres.
+    pub fn reach(&self) -> f64 {
+        self.params.fall.1 / (grade_at(100.0) - self.params.band).to_radians().tan()
+    }
+
+    /// How far inside a box's edge a node must be for its links to be the world's own: a
+    /// node's lines depend on the nodes it can reach and on who else can reach those.
+    pub fn margin(&self) -> f64 {
+        3.0 * (self.reach() + self.params.cell)
+    }
+
+    /// How well a link from `a` down to `b` would do, or `None` if `a`'s fall cannot reach
+    /// `b`: the same for both ends.
+    fn liking(&self, a: &Node, b: &Node) -> Option<f64> {
+        let q = &self.params;
+        let fall = a.p.y - b.p.y;
+        if fall < q.fall.0 || fall > q.fall.1 {
+            return None;
+        }
+        let across = (a.p.x - b.p.x).hypot(a.p.z - b.p.z);
+        let g = grade_at(-0.5 * (a.p.y + b.p.y));
+        // The band takes up what the turn for home costs; past that the node is out of reach.
+        if across > 0.95 * fall / g.to_radians().tan() - 10.0 || across < 20.0 {
+            return None;
+        }
+        // Room to roam: the track about one and a half times the straight line.
+        let room = fall / g.to_radians().tan() / across;
+        let chance = Rng::new(
+            self.seed,
+            cell_key(a.cell) ^ cell_key(b.cell).rotate_left(23),
+            P_PAIR,
+        )
+        .unit();
+        Some(1.0 - (room / 1.6).ln().abs() + 0.5 * chance + if b.in_air { 0.4 } else { 0.0 })
+    }
+
+    /// The nodes of a box and the links agreed among them.
+    pub fn web(&self, lo: DVec3, hi: DVec3) -> Web {
+        let q = &self.params;
+        let (c0, c1) = (self.cell_of(lo), self.cell_of(hi));
+        let mut cells = Vec::new();
+        for x in c0[0]..=c1[0] {
+            for y in c0[1]..=c1[1] {
+                for z in c0[2]..=c1[2] {
+                    cells.push([x, y, z]);
+                }
+            }
+        }
+        let found = crate::camera::par_rows(cells.len(), |i| self.node(cells[i]));
+        let mut web = Web::default();
+        for n in found.into_iter().flatten() {
+            web.nodes.insert(n.cell, n);
+        }
+        // Every lower node a node's fall can reach, best liked first.
+        let side = (self.reach() / q.cell).ceil() as i64;
+        let (down0, down1) = (
+            (q.fall.0 / q.layer).floor() as i64,
+            (q.fall.1 / q.layer).ceil() as i64 + 1,
+        );
+        let ids: Vec<Cell> = {
+            let mut v: Vec<Cell> = web.nodes.keys().copied().collect();
+            v.sort_unstable();
+            v
+        };
+        let likes: Vec<Vec<(f64, Cell)>> = crate::camera::par_rows(ids.len(), |i| {
+            let a = &web.nodes[&ids[i]];
+            let mut v = Vec::new();
+            for dx in -side..=side {
+                for dz in -side..=side {
+                    for dy in down0..=down1 {
+                        let c = [a.cell[0] + dx, a.cell[1] - dy, a.cell[2] + dz];
+                        if let Some(b) = web.nodes.get(&c) {
+                            if let Some(w) = self.liking(a, b) {
+                                v.push((w, c));
+                            }
+                        }
+                    }
+                }
+            }
+            v.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
+            v
+        });
+        let wants_two = |c: Cell| Rng::new(self.seed, cell_key(c), P_WANT).chance(q.second_out);
+        // First, every node's line runs on to the lower node it likes best: nothing that can
+        // reach a lower node is a line's end, and no node is asked to wait its turn.
+        for (i, a) in ids.iter().enumerate() {
+            if let Some((_, b)) = likes[i].first() {
+                web.outs.entry(*a).or_default().push(*b);
+                web.ins.entry(*b).or_default().push(*a);
+            }
+        }
+        // Then a node that wants a second line out asks for one: a node no line has reached
+        // if it can reach one, else the next it likes. A node takes the best liked of those
+        // who ask, up to `most_in` lines in.
+        let first_ins: HashMap<Cell, usize> = web.ins.iter().map(|(c, v)| (*c, v.len())).collect();
+        let mut asks: HashMap<Cell, Vec<(f64, Cell)>> = HashMap::new();
+        for (i, a) in ids.iter().enumerate() {
+            if likes[i].len() < 2 || !wants_two(*a) {
+                continue;
+            }
+            let rest = &likes[i][1..];
+            let pick = rest
+                .iter()
+                .find(|(_, b)| !first_ins.contains_key(b))
+                .or_else(|| {
+                    rest.iter()
+                        .find(|(_, b)| first_ins.get(b).is_some_and(|n| *n < q.most_in))
+                });
+            if let Some((w, b)) = pick {
+                asks.entry(*b).or_default().push((*w, *a));
+            }
+        }
+        let mut order: Vec<Cell> = asks.keys().copied().collect();
+        order.sort_unstable();
+        for b in order {
+            let mut v = asks.remove(&b).unwrap();
+            v.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
+            for (_, a) in v {
+                let ins = web.ins.entry(b).or_default();
+                if ins.len() >= q.most_in {
+                    break;
+                }
+                ins.push(a);
+                web.outs.entry(a).or_default().push(b);
+            }
+        }
+        web
+    }
+
+    /// The track of the link from `a` down to `b`: it roams through the most air it finds,
+    /// turning any way, and comes home to `b` as its fall runs out.
+    pub fn track(&self, a: &Node, b: &Node) -> Track {
+        let q = &self.params;
+        let grow = DVec3::splat(self.reach() + 60.0);
+        let region = self
+            .hollows
+            .region(a.p.min(b.p) - grow, a.p.max(b.p) + grow);
+        let mut rng = Rng::new(
+            self.seed,
+            cell_key(a.cell) ^ cell_key(b.cell).rotate_left(23),
+            P_LINK,
+        );
+        let to_b = |p: DVec3| (b.p.x - p.x).hypot(b.p.z - p.z);
+        let bearing = |p: DVec3| (b.p.z - p.z).atan2(b.p.x - p.x);
+        let most = STEP / q.radius;
+        let turns = [-most, -0.5 * most, 0.0, 0.5 * most, most];
+        // Roaming is over when the way home needs the track that is left at the depth's own
+        // grade; the band then takes up what the turn towards home costs or saves.
+        let left = |p: DVec3| (p.y - b.p.y).max(0.0) / grade_at(-p.y).to_radians().tan();
+        let off = |p: DVec3, yaw: f64| {
+            let d = (b.p.z - p.z).atan2(b.p.x - p.x) - yaw;
+            ((d + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI)
+                .abs()
+        };
+        // Turning round to face home costs about the arc, and a little more to line up.
+        let must_home =
+            |p: DVec3, yaw: f64| to_b(p) + q.radius * (1.3 * off(p, yaw) + 0.5) > left(p);
+        let step = |p: DVec3, yaw: f64, grade: f64| {
+            let g = grade.to_radians();
+            p + DVec3::new(yaw.cos() * g.cos(), -g.sin(), yaw.sin() * g.cos()) * STEP
+        };
+        let mut p = a.p;
+        let mut yaw = bearing(p) + if q.roam { rng.range(-1.2, 1.2) } else { 0.0 };
+        let mut pts = vec![p];
+        let mut turned = 0.0;
+        let mut home = true;
+        let mut homing = false;
+        let horizon = (q.look / STEP).round().max(2.0) as usize;
+        let limit = (3.0 * self.reach() / STEP) as usize + 200;
+        while pts.len() < limit {
+            let across = to_b(p);
+            if across < STEP * 3.0 && (p.y - b.p.y) < 2.0 {
+                break;
+            }
+            let g = grade_at(-p.y);
+            homing = homing || !q.roam || must_home(p, yaw);
+            let (turn, grade) = if homing {
+                // Home: turn towards the node and fall as the height left asks. With more
+                // height left than the band's steepest loses on the way, go round the node
+                // first (a loop loses height in a small space).
+                let need = ((p.y - b.p.y) / across).atan().to_degrees();
+                let mut d = bearing(p) - yaw;
+                if need > g + q.band {
+                    d += std::f64::consts::FRAC_PI_2
+                        + if across > 2.0 * q.radius { 0.35 } else { 0.0 };
+                }
+                d = (d + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+                    - std::f64::consts::PI;
+                // Close in, as tight as the game's least arc (8 m), or it would circle the node.
+                let tight = if across < 3.0 * q.radius && need <= g + q.band {
+                    STEP / 8.0
+                } else {
+                    most
+                };
+                (d.clamp(-tight, tight), need.clamp(g - q.band, g + q.band))
+            } else {
+                // Roam: look ahead, keep the ways with the most air, take the first step of
+                // the best.
+                let mut beam: Vec<(DVec3, f64, f64, f64)> = vec![(p, yaw, 0.0, 0.0)];
+                for depth in 0..horizon {
+                    let mut next = Vec::with_capacity(beam.len() * turns.len());
+                    for &(bp, byaw, score, first) in &beam {
+                        for &t in &turns {
+                            let np = step(bp, byaw + t, grade_at(-bp.y));
+                            let d = region.sd(np).0;
+                            let gain = if d < 0.0 { STEP } else { -0.02 * d.min(60.0) }
+                                - 0.15 * t.abs() / most
+                                - if must_home(np, byaw + t) { 1.0 } else { 0.0 };
+                            next.push((
+                                np,
+                                byaw + t,
+                                score + gain,
+                                if depth == 0 { t } else { first },
+                            ));
+                        }
+                    }
+                    next.sort_by(|x, y| y.2.total_cmp(&x.2));
+                    next.truncate(20);
+                    beam = next;
+                }
+                let turn = beam
+                    .iter()
+                    .max_by(|x, y| {
+                        let end = |s: &(DVec3, f64, f64, f64)| {
+                            s.2 - 0.2 * region.sd(s.0).0.clamp(0.0, 60.0)
+                        };
+                        end(x).total_cmp(&end(y))
+                    })
+                    .map_or(0.0, |s| s.3);
+                (turn, g)
+            };
+            yaw += turn;
+            turned += turn.abs();
+            p = step(p, yaw, grade);
+            pts.push(p);
+        }
+        if (p.y - b.p.y).abs() > 2.0 || to_b(p) > STEP * 3.0 {
+            home = false;
+        }
+        pts.push(b.p);
+        Track {
+            len: (pts.len() - 1) as f64 * STEP,
+            pts,
+            turned,
+            home,
+        }
+    }
+
+    /// What the hollows are at a point: 0 in rock, else 1 + the kind's place in `Kind::ALL`.
+    pub fn kind_at(region: &Region, p: DVec3) -> u8 {
+        let (d, k) = region.sd(p);
+        if d < 0.0 {
+            1 + Kind::ALL.iter().position(|x| *x == k).unwrap() as u8
+        } else {
+            0
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hollows::HollowParams;
+
+    fn roam(seed: u64) -> Roam {
+        Roam::new(
+            seed,
+            RoamParams::default(),
+            Hollows::new(seed, HollowParams::some()),
+        )
+    }
+
+    /// A node is the same whatever box it is asked through, and so are the links of a node
+    /// further inside the box than the margin.
+    #[test]
+    fn nodes_and_links_come_from_the_seed_and_the_place_alone() {
+        let r = roam(6);
+        let m = r.margin();
+        let mid = DVec3::new(300.0, -600.0, -200.0);
+        let half = DVec3::new(260.0, 60.0, 260.0);
+        let grow = |extra: f64| DVec3::new(m + extra, 0.25 * m + extra, m + extra);
+        let small = r.web(mid - half - grow(0.0), mid + half + grow(0.0));
+        let large = r.web(mid - half - grow(450.0), mid + half + grow(450.0));
+        let mut seen = 0;
+        for (c, n) in &small.nodes {
+            assert_eq!(large.nodes.get(c), Some(n));
+            assert_eq!(r.node(*c), Some(*n));
+            if n.p.cmpge(mid - half).all() && n.p.cmple(mid + half).all() {
+                seen += 1;
+                assert_eq!(small.outs.get(c), large.outs.get(c), "out of {c:?}");
+                assert_eq!(small.ins.get(c), large.ins.get(c), "into {c:?}");
+            }
+        }
+        assert!(seen > 20, "only {seen} nodes inside");
+    }
+
+    /// Lines in and out are one or two, both ends of a link agree, and every link goes down.
+    #[test]
+    fn a_node_has_one_or_two_lines_each_way() {
+        let r = roam(2);
+        let web = r.web(
+            DVec3::new(-900.0, -800.0, -900.0),
+            DVec3::new(900.0, -400.0, 900.0),
+        );
+        assert!(web.nodes.len() > 300, "{} nodes", web.nodes.len());
+        let mut links = 0;
+        for (a, outs) in &web.outs {
+            assert!(!outs.is_empty() && outs.len() <= 2);
+            for b in outs {
+                links += 1;
+                assert!(web.ins[b].contains(a));
+                assert!(web.nodes[b].p.y < web.nodes[a].p.y);
+            }
+        }
+        for ins in web.ins.values() {
+            assert!(!ins.is_empty());
+        }
+        assert!(links > 300, "{links} links");
+    }
+
+    /// A link's track leaves its node, falls all the way and comes home, and is the same
+    /// asked twice.
+    #[test]
+    fn a_track_roams_and_comes_home() {
+        let r = roam(3);
+        let web = r.web(
+            DVec3::new(-500.0, -700.0, -500.0),
+            DVec3::new(500.0, -500.0, 500.0),
+        );
+        let (mut n, mut homes) = (0, 0);
+        let mut cells: Vec<&Cell> = web.outs.keys().collect();
+        cells.sort_unstable();
+        for a in cells.into_iter().take(40) {
+            let b = web.outs[a][0];
+            let t = r.track(&web.nodes[a], &web.nodes[&b]);
+            n += 1;
+            homes += t.home as usize;
+            if !t.home {
+                let e = t.pts[t.pts.len() - 2];
+                let z = web.nodes[&b].p;
+                println!(
+                    "missed: {:.1} m high, {:.1} m off, track {:.0} m, straight {:.0} m",
+                    e.y - z.y,
+                    (e.x - z.x).hypot(e.z - z.z),
+                    t.len,
+                    (web.nodes[a].p - z).length()
+                );
+            }
+            assert_eq!(t.pts[0], web.nodes[a].p);
+            assert_eq!(*t.pts.last().unwrap(), web.nodes[&b].p);
+            for w in t.pts[..t.pts.len() - 1].windows(2) {
+                assert!(w[1].y < w[0].y);
+            }
+            assert_eq!(t, r.track(&web.nodes[a], &web.nodes[&b]));
+        }
+        assert!(homes * 10 >= n * 9, "{homes} of {n} tracks came home");
+    }
+}

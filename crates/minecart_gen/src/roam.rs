@@ -423,23 +423,64 @@ impl Roam {
         let bearing = |p: DVec3| (b.p.z - p.z).atan2(b.p.x - p.x);
         let most = STEP / q.radius;
         let turns = [-most, -0.5 * most, 0.0, 0.5 * most, most];
-        // Roaming is over when the way home needs the track that is left at the depth's own
-        // grade; the band then takes up what the turn towards home costs or saves.
-        let left = |p: DVec3| (p.y - b.p.y).max(0.0) / grade_at(-p.y).to_radians().tan();
-        let off = |p: DVec3, yaw: f64| {
-            let d = (b.p.z - p.z).atan2(b.p.x - p.x) - yaw;
-            ((d + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI)
-                .abs()
+        // The shortest way home at the turn radius, seen from above: an arc to one side, then
+        // straight at the node. Its length, the arc's angle and the arc's side.
+        let way = |p: DVec3, yaw: f64| -> (f64, f64, f64) {
+            let mut best = (f64::INFINITY, 0.0, 1.0);
+            for side in [1.0, -1.0] {
+                let (cx, cz) = (
+                    p.x - side * q.radius * yaw.sin(),
+                    p.z + side * q.radius * yaw.cos(),
+                );
+                let d = (b.p.x - cx).hypot(b.p.z - cz);
+                // A node a step inside the turn is still on it: the steps are 3 m long.
+                if d < q.radius - 1.5 * STEP {
+                    continue;
+                }
+                let at_b = (b.p.z - cz).atan2(b.p.x - cx);
+                let at_p = (p.z - cz).atan2(p.x - cx);
+                let arc = (side * (at_b - side * (q.radius / d).min(1.0).acos() - at_p))
+                    .rem_euclid(std::f64::consts::TAU);
+                let len = q.radius * arc + (d * d - q.radius * q.radius).max(0.0).sqrt();
+                if len < best.0 {
+                    best = (len, arc, side);
+                }
+            }
+            best
         };
-        // Turning round to face home costs about the arc, and a little more to line up.
-        let must_home =
-            |p: DVec3, yaw: f64| to_b(p) + q.radius * (1.3 * off(p, yaw) + 0.5) > left(p);
+        // Roaming is over when the way home needs the track that is left at the depth's own
+        // grade; the band then takes up the rest.
+        let left = |p: DVec3| (p.y - b.p.y).max(0.0) / grade_at(-p.y).to_radians().tan();
+        let must_home = |p: DVec3, yaw: f64| way(p, yaw).0 + STEP > left(p);
+        // A place the track may roam to: some way home from it loses the height left within
+        // the band. The shortest way must not be too long (it jumps longer when the node
+        // comes inside the turn); and where it is too short there must be room to lengthen
+        // it, by a loop that fits or by roaming on with the node still far off.
+        let can_home = |p: DVec3, yaw: f64| {
+            let g = grade_at(-p.y);
+            let h = (p.y - b.p.y).max(0.0);
+            let longest = h / (g - 0.8 * q.band).to_radians().tan();
+            let shortest = h / (g + 0.8 * q.band).to_radians().tan();
+            let d = way(p, yaw).0;
+            d <= longest
+                && (d >= shortest
+                    || d + std::f64::consts::TAU * q.radius <= longest
+                    || to_b(p) >= 3.0 * q.radius)
+        };
         let step = |p: DVec3, yaw: f64, grade: f64| {
             let g = grade.to_radians();
             p + DVec3::new(yaw.cos() * g.cos(), -g.sin(), yaw.sin() * g.cos()) * STEP
         };
         let mut p = a.p;
         let mut yaw = bearing(p) + if q.roam { rng.range(-1.2, 1.2) } else { 0.0 };
+        // A first heading with no way home in the band gives way to one that has (the
+        // nearest of sixteen), else to the node's bearing.
+        if !can_home(p, yaw) {
+            yaw = (1..=16)
+                .flat_map(|k| [yaw + 0.39 * k as f64, yaw - 0.39 * k as f64])
+                .find(|y| can_home(p, *y))
+                .unwrap_or(bearing(p));
+        }
         let mut pts = vec![p];
         let mut turned = 0.0;
         let mut home = true;
@@ -454,24 +495,17 @@ impl Roam {
             let g = grade_at(-p.y);
             homing = homing || !q.roam || must_home(p, yaw);
             let (turn, grade) = if homing {
-                // Home: turn towards the node and fall as the height left asks. With more
-                // height left than the band's steepest loses on the way, go round the node
-                // first (a loop loses height in a small space).
-                let need = ((p.y - b.p.y) / across).atan().to_degrees();
-                let mut d = bearing(p) - yaw;
-                if need > g + q.band {
-                    d += std::f64::consts::FRAC_PI_2
-                        + if across > 2.0 * q.radius { 0.35 } else { 0.0 };
-                }
-                d = (d + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-                    - std::f64::consts::PI;
-                // Close in, as tight as the game's least arc (8 m), or it would circle the node.
-                let tight = if across < 3.0 * q.radius && need <= g + q.band {
-                    STEP / 8.0
+                // Home: the arc, then straight at the node, falling as the height left asks.
+                // With more height left than the band's steepest loses on the way, keep
+                // turning: a loop loses height in a small space.
+                let (len, arc, side) = way(p, yaw);
+                let need = ((p.y - b.p.y) / len.max(STEP)).atan().to_degrees();
+                let turn = if need > g + q.band {
+                    side * most
                 } else {
-                    most
+                    side * arc.min(most)
                 };
-                (d.clamp(-tight, tight), need.clamp(g - q.band, g + q.band))
+                (turn, need.clamp(g - q.band, g + q.band))
             } else {
                 // Roam: look ahead, keep the ways with the most air, take the first step of
                 // the best.
@@ -481,6 +515,9 @@ impl Roam {
                     for &(bp, byaw, score, first) in &beam {
                         for &t in &turns {
                             let np = step(bp, byaw + t, grade_at(-bp.y));
+                            if !can_home(np, byaw + t) {
+                                continue;
+                            }
                             let d = region.sd(np).0;
                             let gain = if d < 0.0 { STEP } else { -0.02 * d.min(60.0) }
                                 - 0.15 * t.abs() / most
@@ -495,6 +532,9 @@ impl Roam {
                     }
                     next.sort_by(|x, y| y.2.total_cmp(&x.2));
                     next.truncate(20);
+                    if next.is_empty() {
+                        break;
+                    }
                     beam = next;
                 }
                 let turn = beam
@@ -506,6 +546,11 @@ impl Roam {
                         end(x).total_cmp(&end(y))
                     })
                     .map_or(0.0, |s| s.3);
+                // No step keeps a way home: go home from here.
+                homing = !can_home(step(p, yaw + turn, g), yaw + turn);
+                if homing {
+                    continue;
+                }
                 (turn, g)
             };
             yaw += turn;
@@ -617,6 +662,15 @@ mod tests {
             if !t.home {
                 let e = t.pts[t.pts.len() - 2];
                 let z = web.nodes[&b].p;
+                if std::env::var("ROAM_TRACE").is_ok() {
+                    for (k, q) in t.pts.iter().enumerate() {
+                        println!(
+                            "  {k} across {:.0} high {:.1}",
+                            (q.x - z.x).hypot(q.z - z.z),
+                            q.y - z.y
+                        );
+                    }
+                }
                 println!(
                     "missed: {:.1} m high, {:.1} m off, track {:.0} m, straight {:.0} m",
                     e.y - z.y,

@@ -55,3 +55,9 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **A level crossing's danger** (a runaway cart crossing the player's path), and the rail gaps of the crossing piece itself (W4).
 - **A three-way merge** brings two lines into the player's at once: how it reads at speed is unseen (W4).
 - **"Just a tad under half" in a hollow at 2.5 % air** is unproven; a blind track gets 2.8 %.
+
+## Left open by impl-w2-c (2026-12-21)
+
+- **A wall of rock drawn across the track on the curves lap** (`--curves`, seed 1, s = 2362 m, session `2026-12-21_10-34-31`): the rock is open there, the drawn mesh is not; cause not found (W2.md, "The curves lap ridden"). To find before the network puts lines beside one another in the game.
+- **A turn tighter than 18 m** was not ridden; 18 m "felt nice" and wide turns "a little less fun" (DECISIONS 2026-12-21). A 12 m turn on the curves lap would say whether the hollow share can go higher.
+- **What other lines cost to draw** (W2.md, "the user aims for layout C"): triangles a metre of track, full and plain, and the timber under it, to measure when the first other line is built.

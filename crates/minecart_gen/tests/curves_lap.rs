@@ -15,7 +15,7 @@ fn the_curves_lap_is_laid_in_rock() {
     let params = PlanParams::curves();
     let mut planner = Planner::new(1, params);
     let mut track = Track::new();
-    let end = yard::LAP_START + lap.len * 1.3;
+    let end = yard::LAP_START + lap.len * 2.6;
     planner.plan_to(&mut track, end);
     let field = DensityField::new_with_space(&track, 1, DensityParams::default(), params.space);
     assert!(yard::stations_between(0.0, end).is_empty());
@@ -27,13 +27,17 @@ fn the_curves_lap_is_laid_in_rock() {
     let pts: Vec<_> = (0..(end as usize - 2))
         .map(|s| track.eval(s as f64 + 1.0).unwrap())
         .collect();
+    let mut blocked = Vec::new();
     for (s, f) in pts.iter().enumerate() {
-        assert!(
-            field.density(f.pos + f.up * 0.5) < 0.0,
-            "rock over the rails at {s} m"
-        );
+        for up in [0.5, 1.5, 2.5] {
+            if field.density(f.pos + f.up * up) >= 0.0 {
+                blocked.push((s, up));
+            }
+        }
         yard::stretch_at(s as f64);
     }
+    println!("rock in the cart's way at (m along, m over the rails): {blocked:?}");
+    assert!(blocked.is_empty());
     // A track's own turns pass over one another with room for a tunnel each.
     let mut nearest = f64::INFINITY;
     for a in (0..pts.len()).step_by(3) {

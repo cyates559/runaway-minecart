@@ -64,6 +64,6 @@ These are parked here so they don't hold up the current phase. Promote one to th
 
 ## Left open by impl-w2-d's grill on turns, banking and switches (2026-12-21)
 
-- **The dials of the bank formula** (the range of the pull, the most bank, the tightest radius, how fast the bank rolls in): set by the user on the second curves lap (W2.md, "the second curves lap").
+- **The dials of the bank formula** are set at 20 m/s by three laps (DECISIONS 2026-12-21). Open: where the wrong-way tilt's limit lies between 12 and 28 degrees and how it tightens with speed; the upper ends of radius, bank, roll and pull (none found); the same in Physical mode (ridden in Kinematic only).
 - **A lean held from a turn read as a choice at a split inside that turn** (R6 found it; the user allows splits in turns, DECISIONS 2026-12-21): to play-test when the first split in a turn is ridden (W3 or W4).
 - **How flat "flat until the ties part" is**: the pane's 30 degrees of pull on the shared stretch (71 m radius at 20 m/s) is a working number, not ridden as a real switch; the lap has one leg alone, no second track.

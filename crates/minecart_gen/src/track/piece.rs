@@ -99,7 +99,9 @@ pub enum Piece {
     /// rider to lean against. With `lead_len > 0`
     /// it is a way out of a switch: flat and no tighter than `lead_radius` for `lead_len`
     /// metres, while the two tracks share their ties, and only then tightening and banking.
-    /// The bank is the caller's, from the radius and the speed there ([`bank_for`]).
+    /// The bank is the caller's, from the radius and the speed there ([`bank_for`]); a
+    /// negative one is rolled the wrong way (adverse), and `bank + pull` is still the
+    /// balanced bank.
     Bend {
         radius: f64,
         angle: f64,
@@ -416,9 +418,10 @@ fn arc_profiles(radius: f64, angle: f64, bank_in: f64, bank_ease: f64) -> PieceP
 
 /// The bank of a turn of `radius` ridden at `speed`, radians (the one formula, DECISIONS
 /// 2026-12-21): the bank that balances the turn, less the `pull` left for the rider to lean
-/// against, never under zero and never over `most`.
-pub fn bank_for(radius: f64, speed: f64, pull: f64, most: f64) -> f64 {
-    ((speed * speed / (radius * 9.81)).atan() - pull).clamp(0.0, most)
+/// against, never over `most`. A pull larger than the balanced bank gives a negative bank:
+/// the track rolled the wrong way (an adverse bank), never by more than `adverse`.
+pub fn bank_for(radius: f64, speed: f64, pull: f64, most: f64, adverse: f64) -> f64 {
+    ((speed * speed / (radius * 9.81)).atan() - pull).clamp(-adverse, most)
 }
 
 /// [`Piece::Bend`]. Along an ease the direction of the pull on the cart swings evenly from
@@ -436,7 +439,7 @@ fn bend_profiles(
     lead_radius: f64,
 ) -> PieceProfiles {
     assert!(radius > 0.0 && angle != 0.0 && ease > 0.0 && lead_len >= 0.0);
-    assert!(bank >= 0.0 && pull >= 0.0 && bank + pull < std::f64::consts::FRAC_PI_2);
+    assert!(pull >= 0.0 && bank + pull >= 0.0 && bank + pull < std::f64::consts::FRAC_PI_2);
     const STEPS: usize = 16;
     let turn = angle.abs();
     let kappa = 1.0 / radius;
@@ -522,14 +525,35 @@ mod tests {
     /// and banks over the same metres; as a switch leg it is flat and gentle first.
     #[test]
     fn a_bend_banks_as_it_tightens_and_a_leg_starts_flat() {
-        let bank = bank_for(12.0, 20.0, 26f64.to_radians(), 1.3);
+        let bank = bank_for(12.0, 20.0, 26f64.to_radians(), 1.3, 0.0);
         assert!(
             (bank.to_degrees() - 47.6).abs() < 0.1,
             "{}",
             bank.to_degrees()
         );
-        assert_eq!(bank_for(500.0, 5.0, 0.3, 1.3), 0.0);
-        assert_eq!(bank_for(8.0, 30.0, 0.0, 1.0), 1.0);
+        assert_eq!(bank_for(500.0, 5.0, 0.3, 1.3, 0.0), 0.0);
+        assert_eq!(bank_for(8.0, 30.0, 0.0, 1.0, 0.0), 1.0);
+        // More pull than the turn has: rolled the wrong way, as far as allowed.
+        let wrong = bank_for(100.0, 20.0, 34f64.to_radians(), 1.3, 0.5);
+        assert!(
+            (wrong.to_degrees() + 11.8).abs() < 0.1,
+            "{}",
+            wrong.to_degrees()
+        );
+        assert_eq!(bank_for(100.0, 20.0, 1.2, 1.3, 0.3), -0.3);
+        let adverse = Piece::Bend {
+            radius: 100.0,
+            angle: 1.5,
+            bank: wrong,
+            pull: 34f64.to_radians(),
+            ease: 12.0,
+            lead_len: 0.0,
+            lead_radius: 0.0,
+        }
+        .profiles();
+        assert!((adverse.yaw_rate.total() - 1.5).abs() < 1e-12);
+        // A left turn rolled the wrong way raises the left rail: positive geometric bank.
+        assert!((adverse.bank.value(adverse.len() / 2.0) + wrong).abs() < 1e-12);
         let p = Piece::Bend {
             radius: 12.0,
             angle: -std::f64::consts::PI,

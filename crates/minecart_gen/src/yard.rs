@@ -243,8 +243,10 @@ pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
     LAP.get_or_init(|| {
         let curves = CURVES.load(std::sync::atomic::Ordering::Relaxed);
-        let lap = if curves == 2 {
-            build_curves2()
+        let lap = if curves == 3 {
+            build_curves2(&CURVES_LAP3)
+        } else if curves == 2 {
+            build_curves2(&CURVES_LAP2)
         } else if curves == 1 {
             build_curves()
         } else if REACHES.load(std::sync::atomic::Ordering::Relaxed) {
@@ -578,7 +580,8 @@ fn build() -> Lap {
     }
 }
 
-/// Which curves to feel the lap is ([`use_curves`]): 0 none, 1 the first lap, 2 the second.
+/// Which curves to feel the lap is ([`use_curves`]): 0 none, 1 the first lap, 2 the second,
+/// 3 the third.
 static CURVES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// Make the lap the curves to feel (round W2, user 2026-12-21: how tight a turn may be at
@@ -586,7 +589,8 @@ static CURVES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0)
 /// stations and no hollows, plain tunnel on the grade a deep line falls at. Call it before
 /// anything asks for the lap, as [`start_at_station`]; ride it with
 /// [`crate::track::PlanParams::curves`]. `lap` 1 is the first lap ([`CURVES_LAP`], ridden
-/// 2026-12-21), 2 the second ([`CURVES_LAP2`]).
+/// 2026-12-21), 2 the second ([`CURVES_LAP2`], ridden the same day), 3 the third
+/// ([`CURVES_LAP3`]).
 pub fn use_curves(lap: u8) {
     CURVES.store(lap, std::sync::atomic::Ordering::Relaxed);
 }
@@ -695,6 +699,50 @@ pub const CURVES_LAP2: [Curve2; 6] = [
         lead: 18.0,
     },
 ];
+/// The third curves lap (user, 2026-12-21, after the second: none of its turns was too hard;
+/// "make different adverse options for me to find the limit in that direction"): quarter
+/// turns that pull more than any ridden (the most was 25 degrees), by being flat or rolled
+/// the wrong way, with one tight banked turn of the same pull to tell the pull from the
+/// roll. In order of the pull: 34, 34, 40, 40, 46, 50 degrees; an unleaned cart lifts its
+/// wheels past 39, a fully leaned one goes over past 62.
+pub const CURVES_LAP3: [Curve2; 6] = [
+    Curve2 {
+        radius: 60.0,
+        degrees: 90.0,
+        pull: 34.2,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 100.0,
+        degrees: -90.0,
+        pull: 34.2,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 18.0,
+        degrees: 180.0,
+        pull: 40.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 60.0,
+        degrees: -90.0,
+        pull: 40.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 60.0,
+        degrees: 90.0,
+        pull: 46.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 100.0,
+        degrees: -90.0,
+        pull: 50.0,
+        lead: 0.0,
+    },
+];
 /// The tightest a switch leg turns while its ties are shared, metres: a flat turn that pulls
 /// 30 degrees at [`CURVES_SPEED`].
 pub const CURVES_LEAD_RADIUS: f64 = 71.0;
@@ -709,6 +757,7 @@ impl Curve2 {
             self.radius,
             CURVES_SPEED,
             self.pull.to_radians(),
+            std::f64::consts::FRAC_PI_2,
             std::f64::consts::FRAC_PI_2,
         )
     }
@@ -730,8 +779,98 @@ impl Curve2 {
     }
 }
 
-/// The second curves lap: [`CURVES_LAP2`] on the first lap's grade and straights.
-fn build_curves2() -> Lap {
+/// What the HUD says of a curve of this kind.
+fn curve_words(piece: &Piece) -> Option<String> {
+    match *piece {
+        Piece::BankedSweeper {
+            radius,
+            angle,
+            bank,
+            ..
+        } => Some(format!(
+            "{radius:.0} m, {}, banked {:.0}",
+            turn_words(angle),
+            bank.to_degrees()
+        )),
+        Piece::Bend {
+            radius,
+            angle,
+            bank,
+            pull,
+            lead_len,
+            ..
+        } => {
+            let roll = bank.to_degrees();
+            let banked = if roll.abs() < 0.5 {
+                "flat".to_string()
+            } else if roll < 0.0 {
+                format!("rolled {:.0} the wrong way", -roll)
+            } else {
+                format!("banked {roll:.0}")
+            };
+            Some(format!(
+                "{}{radius:.0} m, {}, {banked}, pulls {:.0}",
+                if lead_len > 0.0 { "switch leg, " } else { "" },
+                turn_words(angle),
+                pull.to_degrees()
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn turn_words(angle: f64) -> String {
+    let side = if angle > 0.0 { "left" } else { "right" };
+    let deg = angle.abs().to_degrees();
+    if (deg - 360.0).abs() < 1.0 {
+        format!("full turn {side}")
+    } else if (deg - 180.0).abs() < 1.0 {
+        format!("half turn {side}")
+    } else if (deg - 90.0).abs() < 1.0 {
+        format!("quarter turn {side}")
+    } else {
+        format!("{deg:.0} degrees {side}")
+    }
+}
+
+/// On a curves lap: the caption of the curve at `s`, or of the one the straight at `s` leads
+/// into ("lap 1, curve 3 of 6: 12 m, half turn left, banked 64, pulls 10"); the lap's last
+/// stretch says the next lap is coming.
+pub fn curve_caption(s: f64) -> Option<String> {
+    if CURVES.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        return None;
+    }
+    let (k, x) = lap_of(s)?;
+    let lap = lap();
+    let total = lap
+        .pieces
+        .iter()
+        .filter(|p| curve_words(p).is_some())
+        .count();
+    let (mut at, mut no) = (0.0, 0);
+    let mut coming: Option<String> = None;
+    for (i, piece) in lap.pieces.iter().enumerate() {
+        let end = at + piece.len();
+        if let Some(words) = curve_words(piece) {
+            no += 1;
+            if x < end {
+                let pre = if x < at { "next: " } else { "" };
+                return Some(format!(
+                    "lap {}, {pre}curve {no} of {total}: {words}",
+                    k + 1
+                ));
+            }
+        } else if x < end && lap.pieces[i + 1..].iter().all(|p| curve_words(p).is_none()) {
+            coming = Some(format!("lap {} done, lap {} next", k + 1, k + 2));
+            break;
+        }
+        at = end;
+    }
+    coming
+}
+
+/// A lap of [`Curve2`]s on the first lap's grade and straights.
+fn build_curves2(curves: &[Curve2]) -> Lap {
     let mut lap = Lap {
         pieces: Vec::new(),
         stations: Vec::new(),
@@ -743,7 +882,7 @@ fn build_curves2() -> Lap {
         pitch_delta: steeper,
     });
     lap.push(Piece::Straight { len: 60.0 });
-    for curve in CURVES_LAP2 {
+    for curve in curves {
         lap.push(curve.piece());
         lap.push(Piece::Straight { len: 60.0 });
     }
@@ -1059,14 +1198,23 @@ mod tests {
         assert!((at.pitch - PITCH_DEG.to_radians()).abs() < 1e-9);
     }
 
-    /// The second curves lap chains and falls all the way; no curve pulls more than the 50
-    /// degrees the planner allows, and none pulls far past what it was built to (run with
-    /// `--nocapture` for the table).
+    /// The second and third curves laps chain and fall all the way; no curve pulls more than
+    /// the 50 degrees the planner allows, and none pulls far past what it was built to (run
+    /// with `--nocapture` for the table).
     #[test]
     fn the_second_curves_lap_is_ridable() {
+        ridable(&CURVES_LAP2);
+    }
+
+    #[test]
+    fn the_third_curves_lap_is_ridable() {
+        ridable(&CURVES_LAP3);
+    }
+
+    fn ridable(curves: &[Curve2]) {
         use crate::track::{Band, SpeedModel, Turtle, TurtleState};
         use glam::DVec3;
-        let lap = build_curves2();
+        let lap = build_curves2(curves);
         let model = SpeedModel::default();
         let mut at = TurtleState::new(DVec3::ZERO, 0.0, PITCH_DEG.to_radians());
         let mut band = Band {
@@ -1078,7 +1226,7 @@ mod tests {
             let (samples, end) = Turtle::integrate(at, piece);
             let bands = model.integrate(&samples, band, 1.0);
             if let Piece::Bend { radius, bank, .. } = piece {
-                let c = CURVES_LAP2[curve];
+                let c = curves[curve];
                 let mid = samples.len() / 2;
                 let most = samples
                     .iter()
@@ -1105,7 +1253,8 @@ mod tests {
                     piece.len(),
                     at.pos.y - end.pos.y
                 );
-                assert!(most < 50.0, "curve {} pulls {most:.0} degrees", curve + 1);
+                assert!(most < 50.5, "curve {} pulls {most:.0} degrees", curve + 1);
+                assert!(curve_words(piece).is_some());
                 assert!(
                     most < c.pull.max(30.0) + 4.0,
                     "curve {} pulls {most:.0} degrees, built for {}",
@@ -1119,7 +1268,7 @@ mod tests {
             assert!(band.lo > 8.0, "the cart slows to {:.1} m/s", band.lo);
             at = end;
         }
-        assert_eq!(curve, CURVES_LAP2.len());
+        assert_eq!(curve, curves.len());
         assert!((at.pitch - PITCH_DEG.to_radians()).abs() < 1e-9);
     }
 

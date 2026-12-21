@@ -57,6 +57,8 @@ pub struct RoamParams {
     pub tries: u32,
     /// The chance that a cell with no hollow has a node all the same, in rock.
     pub rock_nodes: f64,
+    /// The share of cells with a hollow that have a node (1: all of them).
+    pub air_nodes: f64,
     /// A link holds the steepness of its depth within this, degrees either side.
     pub band: f64,
     /// The tightest turn, metres.
@@ -82,6 +84,7 @@ impl Default for RoamParams {
             layer: 22.0,
             tries: 40,
             rock_nodes: 0.2,
+            air_nodes: 1.0,
             band: 1.5,
             radius: 18.0,
             look: 36.0,
@@ -194,6 +197,7 @@ impl Roam {
         let region = self.hollows.region(lo, lo + size);
         let mut rng = Rng::new(self.seed, cell_key(cell), P_NODE);
         let rock_ok = rng.chance(q.rock_nodes);
+        let air_ok = rng.chance(q.air_nodes);
         let mut best: Option<(f64, DVec3, bool)> = None;
         for _ in 0..q.tries {
             let p = lo + size * DVec3::new(rng.unit(), rng.unit(), rng.unit());
@@ -213,7 +217,7 @@ impl Roam {
             }
         }
         let (_, p, in_air) = best?;
-        (in_air || rock_ok).then_some(Node { cell, p, in_air })
+        (if in_air { air_ok } else { rock_ok }).then_some(Node { cell, p, in_air })
     }
 
     /// The longest a link can be, seen from above, metres.

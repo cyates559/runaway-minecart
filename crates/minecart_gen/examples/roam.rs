@@ -287,6 +287,10 @@ struct Views {
     from_hollow: usize,
     /// Metres of other track within `VIEW` of the cart, summed over the places.
     near_track: f64,
+    /// Metres of other track in view at each place.
+    seen: Vec<f64>,
+    /// Those metres summed, by how far off: under 60 m, 60 to 120 m, beyond.
+    bands: [f64; 3],
 }
 
 impl Views {
@@ -297,6 +301,10 @@ impl Views {
         }
         self.from_hollow += o.from_hollow;
         self.near_track += o.near_track;
+        self.seen.extend(o.seen);
+        for i in 0..3 {
+            self.bands[i] += o.bands[i];
+        }
     }
 }
 
@@ -348,6 +356,7 @@ fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
             );
             let can_see = region.sd(p).0 < WINDOW + 1.5;
             let mut near_track = 0.0;
+            let mut bands = [0.0f64; 3];
             let mut visible: Vec<(Cell, Cell)> = Vec::new();
             for (m, mid) in near.iter().zip(&pairs) {
                 // The ride's own last and next links are its own line.
@@ -356,11 +365,12 @@ fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
                 let mut seen = false;
                 for j in (0..m.track.pts.len()).step_by(2) {
                     let q = m.track.pts[j];
-                    if (q - p).length() > VIEW {
+                    let far = (q - p).length();
+                    if far > VIEW {
                         continue;
                     }
                     near_track += 2.0 * STEP;
-                    if own || seen || !can_see || !m.open[j] {
+                    if own || !can_see || !m.open[j] {
                         continue;
                     }
                     // A line that leaves or joins this link is its own business near the
@@ -368,8 +378,15 @@ fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
                     let from_shared = (mid.0 == id.0 || mid.0 == id.1) && (j as f64) * STEP < 40.0
                         || (mid.1 == id.0 || mid.1 == id.1)
                             && ((m.track.pts.len() - 1 - j) as f64) * STEP < 40.0;
-                    if !from_shared && clear(&region, eye, q + DVec3::Y) {
-                        seen = true;
+                    if clear(&region, eye, q + DVec3::Y) {
+                        bands[if far < 60.0 {
+                            0
+                        } else if far < 120.0 {
+                            1
+                        } else {
+                            2
+                        }] += 2.0 * STEP;
+                        seen = seen || !from_shared;
                     }
                 }
                 if seen {
@@ -393,9 +410,13 @@ fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
             }
             group.sort_unstable();
             group.dedup();
-            (group.len().min(4), l.kind[i] > 0, near_track)
+            (group.len().min(4), l.kind[i] > 0, near_track, bands)
         });
-        for (lines, in_hollow, near_track) in per {
+        for (lines, in_hollow, near_track, bands) in per {
+            v.seen.push(bands.iter().sum());
+            for i in 0..3 {
+                v.bands[i] += bands[i];
+            }
             v.eyes += 1;
             v.lines[lines] += 1;
             v.from_hollow += (lines > 0 && in_hollow) as usize;
@@ -703,6 +724,10 @@ fn main() {
         }
         i += 2;
     }
+    // `--numbers` leaves the lines in view out unless `--view-rides` is given too.
+    if numbers && !v.iter().any(|a| a == "--view-rides") {
+        view_rides = 0;
+    }
     std::fs::create_dir_all(&out).unwrap();
     let mut tuned = RoamParams::default();
     for kv in tune.split(',').filter(|s| !s.is_empty()) {
@@ -715,6 +740,7 @@ fn main() {
             "radius" => tuned.radius = v,
             "look" => tuned.look = v,
             "rock" => tuned.rock_nodes = v,
+            "air" => tuned.air_nodes = v,
             "second" => tuned.second_out = v,
             "fall0" => tuned.fall.0 = v,
             "fall1" => tuned.fall.1 = v,
@@ -750,6 +776,15 @@ fn main() {
                 second_out: 1.0,
                 rock_nodes: 0.05,
                 long: 3.0,
+                ..RoamParams::default()
+            },
+        },
+        Layout {
+            name: "thin",
+            title: "D: roaming, thinner",
+            what: "As B, but one node in four asks for a second line out instead of six in ten: fewer lines through each hollow, and fewer choices.",
+            params: RoamParams {
+                second_out: 0.25,
                 ..RoamParams::default()
             },
         },
@@ -804,7 +839,7 @@ fn main() {
             });
             let mut shown = Vec::new();
             for (n, (t, r)) in per.into_iter().enumerate() {
-                if n < view_rides && !numbers {
+                if n < view_rides {
                     seen.merge(views(&world, &t.path, view_km * 1000.0));
                 }
                 tally.merge(t);
@@ -932,6 +967,8 @@ fn main() {
         );
         if seen.eyes > 0 {
             let e = seen.eyes as f64;
+            seen.seen.sort_by(f64::total_cmp);
+            let all: f64 = seen.bands.iter().sum::<f64>().max(1e-9);
             cell(
                 "**Other lines in view**: none / 1 / 2 / 3 / 4 or more, % of the ride (the target: none to three; the lattice of page 1: 93 / 5 / 2 / 1 / 0)",
                 format!(
@@ -944,6 +981,33 @@ fn main() {
                 format!(
                     "{:.0} %",
                     100.0 * seen.from_hollow as f64 / (seen.eyes - seen.lines[0]).max(1) as f64
+                ),
+            );
+            cell(
+                "**Other track in view at once, m**: average / 1 place in 10 over / 1 in 100 over / most",
+                format!(
+                    "**{:.0} / {:.0} / {:.0} / {:.0}**",
+                    seen.seen.iter().sum::<f64>() / e,
+                    pct(&seen.seen, 0.9),
+                    pct(&seen.seen, 0.99),
+                    pct(&seen.seen, 1.0)
+                ),
+            );
+            cell(
+                "of it under 60 m off / 60 to 120 m / beyond, %",
+                seen.bands
+                    .iter()
+                    .map(|b| format!("{:.0}", 100.0 * b / all))
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+            );
+            cell(
+                "**That track as triangles, at 200 a metre** (rails, ties and spikes, no timber under it; the budget for everything is 500,000): average / 1 in 100 over / most",
+                format!(
+                    "**{:.0}k / {:.0}k / {:.0}k**",
+                    0.2 * seen.seen.iter().sum::<f64>() / e,
+                    0.2 * pct(&seen.seen, 0.99),
+                    0.2 * pct(&seen.seen, 1.0)
                 ),
             );
             cell(

@@ -158,6 +158,18 @@ Exit: the user looks at the maps and the numbers and says go, change, or stop.
 
 Added by the user's answers of 2026-12-20 (DECISIONS, "the network of track through the hollows"): supports hand over to one another along a track, "grabbing onto whatever is available". W2 decides where each hand-over falls; this round builds the timber of each join (a trestle carrying a bridge's end, brackets into a trestle, a ledge into a bridge) in `supports.rs` and puts it on the yard for the user to ride. Its own grill first; not planned further.
 
+### W2p: pieces and junctions (proposed by the user, 2026-12-21; not grilled, not planned in detail)
+
+After W2j and before W3 (DECISIONS 2026-12-21, "a round for pieces and junctions"). Its own grill first, each idea drawn and then ridden on the test yard's curves lap (`--curves`, W2.md "the curves to feel"), as the turns were. What is on the table:
+
+- **Turns and banking as one formula.** The user: turns can be far tighter than the 18 m ridden if the bank makes up for it. Facts for the grill: every piece is already a set of rate profiles (yaw, pitch, bank) run through one integrator (`track/piece.rs`, `turtle.rs`), so "one formula" is a question of what the planner may ask for, not of new machinery; bank is capped at 40 degrees (`PlanParams.bank_max`) and the cart may tilt 50 more (`theta_curve_max`); at 20 m/s the bank that needs no tilt is 66 degrees at 18 m and 74 at 12 m. W2 measured what a tighter turn buys: layout C is 38 % in a hollow or bore at 18 m, 46 % at 12 m.
+- **Pieces that turn or wait in a small space** (the pane's list, which the user liked): hairpins and switchbacks, tight spirals down a cavern, a slow stretch before a tight turn.
+- **Junctions:** a double crossover; a level crossing with side routes (the user's "side channel routes", to be drawn before it is named); junctions that take lines at wider angles than a switch's 26 degrees.
+- **Freer height** (drops, crests, short climbs inside a link): W2's stand-in says it brings every link home and adds splits (W2.md, "Would more kinds of piece help?").
+- **One formula for all pieces instead of a list of kinds:** asked by the user as a question, not decided.
+
+**What it touches:** W2's solver page is built from pieces, so whatever of this is decided before that page is built saves building it twice; the turn-and-bank rule most of all.
+
 ### W3: one line in the game
 
 The link solver replaces the forward-growing planner for a single line with no junction

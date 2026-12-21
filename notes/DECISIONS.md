@@ -1174,3 +1174,15 @@ Ridden: `--curves` (W2.md, "the curves to feel": half turns of 35, 25 and 18 m r
 
 - The user: *"None of the turns I went through were too tight, they felt nice. the widest turns are a little less fun but are okay."* So **18 m is allowed as the tightest turn of a line at this speed**, and the sketch's 18 m stands on the user's word rather than the pane's guess. Nothing tighter was ridden, so nothing tighter is decided.
 - Seen on that ride, for the pane to find: *"My cart went through a random wall"* (where is not known; the lap's full turns pass 12.7 m under themselves, and the lap repeats lower down).
+
+## 2026-12-21 (user, to impl-w2-c): a round for pieces and junctions after W2j and before W3; ideas, not yet grilled
+
+Measured for it, 2026-12-21: W2.md, "Would more kinds of piece help?" (freer height brings every link home and adds splits; the hollow share hangs on how long a line stays in a small hollow; a 12 m turn gives 46 %).
+
+The user's words, to be grilled in that round (nothing here is decided beyond "there is such a round"):
+
+- *"Joins first? because I have ideas for joins. Would love to see a double crossover in the game. hairpins sound great."* (The pane reads "joins" here as junctions of track; W2j's joins are the timber where one support hands over to the next. To confirm with the user.)
+- *"honestly turns can get way tighter than they were in our curves test (but have to be compensated with banking)... we should take some time to grill on that as well, like turns+banking could probably just be one formula..."*
+- *"We could have level crossings with side channel routes (idk if that's the right term).."*
+- *"I do think it's worth considering if we should combine track pieces into more of a formula instead of separate pieces each with their own formula... but maybe thats unneccesary...I'm just asking."*
+- *"Should we take some notes for another round after W2J (before W3)?"* Taken: W.md, "W2p".

@@ -16,7 +16,9 @@ $programs = [Environment]::GetFolderPath('Programs')
 $shell = New-Object -ComObject WScript.Shell
 # The dev build, and the test yard of round W1b (user, 2026-12-19): the same launch with --yard.
 foreach ($item in @(@("Runaway Minecart (dev)", "", "Runaway Minecart, dev build, launched as a copy so builds keep working"),
-                    @("Runaway Minecart (yard)", " --yard", "Runaway Minecart, the test yard: a fixed lap of track, a station per support"))) {
+                    @("Runaway Minecart (yard)", " --yard", "Runaway Minecart, the test yard: a fixed lap of track, a station per support"),
+                    # The curves to feel of round W2 (user, 2026-12-21): the same launch with --curves.
+                    @("Runaway Minecart (curves)", " --curves", "Runaway Minecart, the curves to feel: banked turns of 35, 25 and 18 m at 20 m/s"))) {
     $lnk = Join-Path $programs ($item[0] + ".lnk")
     $s = $shell.CreateShortcut($lnk)
     $s.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"

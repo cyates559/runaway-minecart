@@ -1154,3 +1154,9 @@ Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "the second sketch": 32.5 %
 Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "second pass": four or more other lines in view 11 % of a ride in B and 21 % in C; 19 to 31 km of other track within 210 m of the cart).
 
 - Asked whether "none to three other lines in view" is still the limit, the user: *"four or more lines being visible at once isn't (necessarily) bad. The question I'd have is would that be too much for the GPU budget?"* So the count of lines in view is no longer a limit of its own; what bounds it is what can be built and drawn (the 500,000 triangle budget). The pane's working figures, from earlier rounds and not re-run: track about 200 triangles a metre (L1), a tunnel's rock about 470 a metre and a cavern's 3,300 (R10). Not yet measured: how many metres of other track are in view at once.
+
+## 2026-12-20 (user, to impl-w2-c on the third pass): aim for layout C, the busier network
+
+Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "third pass": C is 51.6 % of a ride in a hollow or bore, 3.5 splits a km, other track in view 45,000 triangles on average and about 280,000 one place in 100; B 41.5 %, 1.8 splits, 17,000 and 108,000).
+
+- **C is the direction.** The user: *"lets aim high for C. B and D sound like they would honestly be fine but C sound like it might be the magic I'm looking for..."* So the sketch goes on from C (nodes about 100 m apart, links falling 6 to 27 m, every node splitting, next to no nodes in solid rock), and its knots of track in view are to be brought inside the budget. B and D are the fallback the user would accept.

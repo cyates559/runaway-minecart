@@ -11,8 +11,8 @@
 //! cut), `<name>_rides.png` (rides unrolled) and one `index.html` with the pictures and the
 //! numbers, taken over `--seeds` seeds (from 1) and `--rides` rides of `--km` km a seed. The
 //! table is also printed as Markdown. `--numbers` skips the pictures; `--only <name>`;
-//! `--tune cell=150,layer=22,band=1.5,radius=18,look=36,rock=0.2,second=0.6,fall0=9,fall1=30`
-//! changes the layout named `roam`.
+//! `--tune cell=100,layer=15,band=1.5,radius=18,look=36,rock=0.05,air=1,apart=0,second=1,fall0=6,fall1=27,long=3,in=3`
+//! changes the layout named `busy` (C, the defaults).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -741,6 +741,7 @@ fn main() {
             "look" => tuned.look = v,
             "rock" => tuned.rock_nodes = v,
             "air" => tuned.air_nodes = v,
+            "apart" => tuned.apart = v,
             "second" => tuned.second_out = v,
             "fall0" => tuned.fall.0 = v,
             "fall1" => tuned.fall.1 = v,
@@ -756,28 +757,20 @@ fn main() {
             what: "The nodes in the hollows, each link running straight to its end node: what placing the nodes alone buys.",
             params: RoamParams {
                 roam: false,
-                ..RoamParams::default()
+                ..RoamParams::calm()
             },
         },
         Layout {
             name: "roam",
             title: "B: roaming",
             what: "The same nodes and links; each link roams through the most air it finds, turning any way, and comes home to its end node as its fall runs out.",
-            params: tuned,
+            params: RoamParams::calm(),
         },
         Layout {
             name: "busy",
             title: "C: roaming, busier",
             what: "Nodes closer together (cells 100 m square and 15 m tall, a link falling 6 to 27 m), every node asking for a second line out, and next to no nodes in solid rock: about as many splits as today.",
-            params: RoamParams {
-                cell: 100.0,
-                layer: 15.0,
-                fall: (6.0, 27.0),
-                second_out: 1.0,
-                rock_nodes: 0.05,
-                long: 3.0,
-                ..RoamParams::default()
-            },
+            params: tuned,
         },
         Layout {
             name: "thin",
@@ -785,7 +778,7 @@ fn main() {
             what: "As B, but one node in four asks for a second line out instead of six in ten: fewer lines through each hollow, and fewer choices.",
             params: RoamParams {
                 second_out: 0.25,
-                ..RoamParams::default()
+                ..RoamParams::calm()
             },
         },
     ];
@@ -1076,7 +1069,7 @@ fn main() {
     if only.is_some() || numbers {
         return;
     }
-    let p = RoamParams::default();
+    let p = RoamParams::calm();
     let key = |c: [u8; 3], s: &str| {
         format!(
             "<span class=k style='background:rgb({},{},{})'></span>{s}",

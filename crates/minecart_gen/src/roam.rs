@@ -59,6 +59,9 @@ pub struct RoamParams {
     pub rock_nodes: f64,
     /// The share of cells with a hollow that have a node (1: all of them).
     pub air_nodes: f64,
+    /// Of two nodes nearer than this, metres, only one stays (0: all stay): it keeps a big
+    /// hollow, where many cells each find a spot, from filling with lines.
+    pub apart: f64,
     /// A link holds the steepness of its depth within this, degrees either side.
     pub band: f64,
     /// The tightest turn, metres.
@@ -78,13 +81,32 @@ pub struct RoamParams {
 }
 
 impl Default for RoamParams {
+    /// The busier network the user chose to aim for (DECISIONS 2026-12-20, "aim for layout
+    /// C"): nodes about 100 m apart, every node asking for a second line out.
     fn default() -> Self {
+        Self {
+            cell: 100.0,
+            layer: 15.0,
+            fall: (6.0, 27.0),
+            second_out: 1.0,
+            rock_nodes: 0.05,
+            long: 3.0,
+            ..Self::calm()
+        }
+    }
+}
+
+impl RoamParams {
+    /// The calmer network of the first pass (layout B): nodes about 150 m apart, six in ten
+    /// asking for a second line out, a node in one solid cell in five.
+    pub fn calm() -> Self {
         Self {
             cell: 150.0,
             layer: 22.0,
             tries: 40,
             rock_nodes: 0.2,
             air_nodes: 1.0,
+            apart: 0.0,
             band: 1.5,
             radius: 18.0,
             look: 36.0,
@@ -271,8 +293,35 @@ impl Roam {
         }
         let found = crate::camera::par_rows(cells.len(), |i| self.node(cells[i]));
         let mut web = Web::default();
-        for n in found.into_iter().flatten() {
-            web.nodes.insert(n.cell, n);
+        let all: HashMap<Cell, Node> = found.into_iter().flatten().map(|n| (n.cell, n)).collect();
+        // Of two nodes too near one another the one its cell's draw favours stays. A node
+        // gives way to any nearer cell's choice, kept or not, so this is settled by the
+        // cells next to it alone.
+        let rank = |c: Cell| mix64(cell_key(c) ^ self.seed.rotate_left(17));
+        let (near_xz, near_y) = (
+            (q.apart / q.cell).ceil() as i64,
+            (q.apart / q.layer).ceil() as i64,
+        );
+        for (c, n) in &all {
+            let mut stays = true;
+            if q.apart > 0.0 {
+                'near: for dx in -near_xz..=near_xz {
+                    for dy in -near_y..=near_y {
+                        for dz in -near_xz..=near_xz {
+                            let o = [c[0] + dx, c[1] + dy, c[2] + dz];
+                            if let Some(m) = all.get(&o) {
+                                if o != *c && (m.p - n.p).length() < q.apart && rank(o) > rank(*c) {
+                                    stays = false;
+                                    break 'near;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if stays {
+                web.nodes.insert(*c, *n);
+            }
         }
         // Every lower node a node's fall can reach, best liked first.
         let side = (self.reach() / q.cell).ceil() as i64;

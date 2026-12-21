@@ -3355,7 +3355,8 @@ fn final_turn_sign(piece: Piece) -> Option<f64> {
         Piece::Arc { angle, .. }
         | Piece::BankedSweeper { angle, .. }
         | Piece::AdverseBank { angle, .. }
-        | Piece::Helix { angle, .. } => Some(angle.signum()),
+        | Piece::Helix { angle, .. }
+        | Piece::Bend { angle, .. } => Some(angle.signum()),
         // An S-bend ends with the opposite turn.
         Piece::SBend { angle, .. } => Some(-angle.signum()),
         Piece::Fork { side, .. } => Some(side.signum()),

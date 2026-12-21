@@ -249,6 +249,19 @@ fn describe(piece: &Piece) -> String {
         ),
         Piece::Grade { len, pitch_delta } => format!("{len:.0} m, {:+.1}°", deg(pitch_delta)),
         Piece::Fork { radius, angle, .. } => format!("R {radius:.0}, {:.0}°", deg(angle)),
+        Piece::Bend {
+            radius,
+            angle,
+            bank,
+            pull,
+            lead_len,
+            ..
+        } => format!(
+            "R {radius:.0}, {:+.0}°, bank {:.0}°, pull {:.0}°, lead {lead_len:.0}",
+            deg(angle),
+            deg(bank),
+            deg(pull)
+        ),
         Piece::Jump {
             lip_angle,
             lip_len,

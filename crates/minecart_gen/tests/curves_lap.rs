@@ -1,4 +1,4 @@
-//! The test yard's curves lap (round W2), in a process of its own: the yard's lap is built
+//! The test yard's first curves lap (round W2), in a process of its own: the yard's lap is built
 //! once in a process, so this must not share one with the yard's other tests.
 
 use minecart_gen::density::{DensityField, DensityParams};
@@ -9,7 +9,7 @@ use minecart_gen::yard;
 /// questions answer without a station to name, and the full turns clear their own track.
 #[test]
 fn the_curves_lap_is_laid_in_rock() {
-    yard::use_curves();
+    yard::use_curves(1);
     let lap = yard::lap();
     assert!(lap.stations.is_empty());
     let params = PlanParams::curves();

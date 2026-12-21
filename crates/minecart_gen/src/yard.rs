@@ -242,7 +242,10 @@ fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
 pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
     LAP.get_or_init(|| {
-        let lap = if CURVES.load(std::sync::atomic::Ordering::Relaxed) {
+        let curves = CURVES.load(std::sync::atomic::Ordering::Relaxed);
+        let lap = if curves == 2 {
+            build_curves2()
+        } else if curves == 1 {
             build_curves()
         } else if REACHES.load(std::sync::atomic::Ordering::Relaxed) {
             build_reaches()
@@ -575,16 +578,17 @@ fn build() -> Lap {
     }
 }
 
-/// Whether the lap is the curves to feel ([`use_curves`]).
-static CURVES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Which curves to feel the lap is ([`use_curves`]): 0 none, 1 the first lap, 2 the second.
+static CURVES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// Make the lap the curves to feel (round W2, user 2026-12-21: how tight a turn may be at
 /// speed decides how much of a ride is in a hollow, and only riding one can judge it): no
 /// stations and no hollows, plain tunnel on the grade a deep line falls at. Call it before
 /// anything asks for the lap, as [`start_at_station`]; ride it with
-/// [`crate::track::PlanParams::curves`].
-pub fn use_curves() {
-    CURVES.store(true, std::sync::atomic::Ordering::Relaxed);
+/// [`crate::track::PlanParams::curves`]. `lap` 1 is the first lap ([`CURVES_LAP`], ridden
+/// 2026-12-21), 2 the second ([`CURVES_LAP2`]).
+pub fn use_curves(lap: u8) {
+    CURVES.store(lap, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The grade of the curves lap, degrees: what a line falls at about 600 m down.
@@ -626,6 +630,121 @@ fn build_curves() -> Lap {
             bank: 40.0_f64.to_radians(),
             bank_ease: 12.0,
         });
+        lap.push(Piece::Straight { len: 60.0 });
+    }
+    lap.push(Piece::Grade {
+        len: 30.0,
+        pitch_delta: -steeper,
+    });
+    lap
+}
+
+/// A curve of the second curves lap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Curve2 {
+    /// Radius, metres, and degrees turned (positive: left).
+    pub radius: f64,
+    pub degrees: f64,
+    /// The pull left for the rider to lean against at [`CURVES_SPEED`], degrees: the bank
+    /// is the balanced bank less this ([`crate::track::bank_for`]).
+    pub pull: f64,
+    /// A switch leg's flat start, metres (0: an ordinary turn), no tighter than
+    /// [`CURVES_LEAD_RADIUS`].
+    pub lead: f64,
+}
+
+/// The second curves lap in order (DECISIONS 2026-12-21, "a second curves lap sets the
+/// dials by feel"): each differs in one thing from a turn already ridden. 18 m at a pull of
+/// 10 degrees (the first lap's pulled 26); 12 m at 26 and at 10; 8 m at 26; a full turn of
+/// 12 m; a switch leg alone, 18 m flat and gentle and then a 12 m turn.
+pub const CURVES_LAP2: [Curve2; 6] = [
+    Curve2 {
+        radius: 18.0,
+        degrees: 180.0,
+        pull: 10.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 12.0,
+        degrees: -180.0,
+        pull: 26.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 12.0,
+        degrees: 180.0,
+        pull: 10.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 8.0,
+        degrees: -180.0,
+        pull: 26.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 12.0,
+        degrees: 360.0,
+        pull: 26.0,
+        lead: 0.0,
+    },
+    Curve2 {
+        radius: 12.0,
+        degrees: -150.0,
+        pull: 26.0,
+        lead: 18.0,
+    },
+];
+/// The tightest a switch leg turns while its ties are shared, metres: a flat turn that pulls
+/// 30 degrees at [`CURVES_SPEED`].
+pub const CURVES_LEAD_RADIUS: f64 = 71.0;
+/// The length a bend of the second lap tightens and banks over, metres (the first lap's
+/// bank ease).
+pub const CURVES_EASE: f64 = 12.0;
+
+impl Curve2 {
+    /// The bank, radians.
+    pub fn bank(&self) -> f64 {
+        crate::track::bank_for(
+            self.radius,
+            CURVES_SPEED,
+            self.pull.to_radians(),
+            std::f64::consts::FRAC_PI_2,
+        )
+    }
+
+    pub fn piece(&self) -> Piece {
+        Piece::Bend {
+            radius: self.radius,
+            angle: self.degrees.to_radians(),
+            bank: self.bank(),
+            pull: self.pull.to_radians(),
+            ease: CURVES_EASE,
+            lead_len: self.lead,
+            lead_radius: if self.lead > 0.0 {
+                CURVES_LEAD_RADIUS
+            } else {
+                0.0
+            },
+        }
+    }
+}
+
+/// The second curves lap: [`CURVES_LAP2`] on the first lap's grade and straights.
+fn build_curves2() -> Lap {
+    let mut lap = Lap {
+        pieces: Vec::new(),
+        stations: Vec::new(),
+        len: 0.0,
+    };
+    let steeper = (CURVES_PITCH_DEG - PITCH_DEG).to_radians();
+    lap.push(Piece::Grade {
+        len: 30.0,
+        pitch_delta: steeper,
+    });
+    lap.push(Piece::Straight { len: 60.0 });
+    for curve in CURVES_LAP2 {
+        lap.push(curve.piece());
         lap.push(Piece::Straight { len: 60.0 });
     }
     lap.push(Piece::Grade {
@@ -937,6 +1056,70 @@ mod tests {
             at = end;
         }
         assert_eq!(curve, CURVES_LAP.len());
+        assert!((at.pitch - PITCH_DEG.to_radians()).abs() < 1e-9);
+    }
+
+    /// The second curves lap chains and falls all the way; no curve pulls more than the 50
+    /// degrees the planner allows, and none pulls far past what it was built to (run with
+    /// `--nocapture` for the table).
+    #[test]
+    fn the_second_curves_lap_is_ridable() {
+        use crate::track::{Band, SpeedModel, Turtle, TurtleState};
+        use glam::DVec3;
+        let lap = build_curves2();
+        let model = SpeedModel::default();
+        let mut at = TurtleState::new(DVec3::ZERO, 0.0, PITCH_DEG.to_radians());
+        let mut band = Band {
+            lo: CURVES_SPEED,
+            hi: CURVES_SPEED,
+        };
+        let mut curve = 0;
+        for piece in &lap.pieces {
+            let (samples, end) = Turtle::integrate(at, piece);
+            let bands = model.integrate(&samples, band, 1.0);
+            if let Piece::Bend { radius, bank, .. } = piece {
+                let c = CURVES_LAP2[curve];
+                let mid = samples.len() / 2;
+                let most = samples
+                    .iter()
+                    .zip(&bands)
+                    .map(|(s, b)| model.tilt(&s.frame, b.hi).to_degrees())
+                    .fold(0.0, f64::max);
+                println!(
+                    "curve {}: radius {radius} m, {} degrees, banked {:.0}, in at {:.1} m/s, {:.1} m/s in the middle, {:.1} g sideways, pull past the bank {:.0} degrees in the middle and {most:.0} at the most, the bank rolls at up to {:.0} degrees a second, {:.0} m long, falls {:.1} m",
+                    curve + 1,
+                    c.degrees,
+                    bank.to_degrees(),
+                    band.hi,
+                    bands[mid].hi,
+                    bands[mid].hi.powi(2) / radius / 9.81,
+                    model.tilt(&samples[mid].frame, bands[mid].hi).to_degrees(),
+                    samples
+                        .windows(2)
+                        .map(|w| {
+                            let roll = w[0].frame.up.angle_between(w[1].frame.up).to_degrees();
+                            let yaw = w[0].frame.tangent.angle_between(w[1].frame.tangent);
+                            (roll - yaw.to_degrees()).max(0.0) / (w[1].s - w[0].s) * band.hi
+                        })
+                        .fold(0.0, f64::max),
+                    piece.len(),
+                    at.pos.y - end.pos.y
+                );
+                assert!(most < 50.0, "curve {} pulls {most:.0} degrees", curve + 1);
+                assert!(
+                    most < c.pull.max(30.0) + 4.0,
+                    "curve {} pulls {most:.0} degrees, built for {}",
+                    curve + 1,
+                    c.pull
+                );
+                curve += 1;
+            }
+            assert!(end.pos.y < at.pos.y, "the lap climbs");
+            band = *bands.last().unwrap();
+            assert!(band.lo > 8.0, "the cart slows to {:.1} m/s", band.lo);
+            at = end;
+        }
+        assert_eq!(curve, CURVES_LAP2.len());
         assert!((at.pitch - PITCH_DEG.to_radians()).abs() < 1e-9);
     }
 

@@ -59,5 +59,11 @@ These are parked here so they don't hold up the current phase. Promote one to th
 ## Left open by impl-w2-c (2026-12-21)
 
 - **A wall of rock drawn across the track on the curves lap** (`--curves`, seed 1, s = 2362 m, session `2026-12-21_10-34-31`): the rock is open there, the drawn mesh is not; cause not found (W2.md, "The curves lap ridden"). To find before the network puts lines beside one another in the game.
-- **A turn tighter than 18 m** was not ridden; 18 m "felt nice" and wide turns "a little less fun" (DECISIONS 2026-12-21). A 12 m turn on the curves lap would say whether the hollow share can go higher.
+- **A turn tighter than 18 m** was not ridden; 18 m "felt nice" and wide turns "a little less fun" (DECISIONS 2026-12-21). Turns of 12 m and 8 m are on the second curves lap (impl-w2-d, below).
 - **What other lines cost to draw** (W2.md, "the user aims for layout C"): triangles a metre of track, full and plain, and the timber under it, to measure when the first other line is built.
+
+## Left open by impl-w2-d's grill on turns, banking and switches (2026-12-21)
+
+- **The dials of the bank formula** (the range of the pull, the most bank, the tightest radius, how fast the bank rolls in): set by the user on the second curves lap (W2.md, "the second curves lap").
+- **A lean held from a turn read as a choice at a split inside that turn** (R6 found it; the user allows splits in turns, DECISIONS 2026-12-21): to play-test when the first split in a turn is ridden (W3 or W4).
+- **How flat "flat until the ties part" is**: the pane's 30 degrees of pull on the shared stretch (71 m radius at 20 m/s) is a working number, not ridden as a real switch; the lap has one leg alone, no second track.

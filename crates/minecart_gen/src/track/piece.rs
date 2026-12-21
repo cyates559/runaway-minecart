@@ -91,6 +91,24 @@ pub enum Piece {
     /// separation geometry (`switch_sep_len`), long enough that the two are at least `clearance`
     /// apart when the clearance check resumes at `clearance_path_skip`.
     Fork { side: f64, radius: f64, angle: f64 },
+    /// A turn as the one world lays it (round W2, DECISIONS 2026-12-21 "turns and banking
+    /// are one formula"): `radius` through `angle` (positive = left), banked `bank` into the
+    /// turn. Along the `ease` metres into and out of the turn the bank rolls evenly and the
+    /// turn tightens just as fast as keeps the pull on the cart from running ahead of the
+    /// bank: the pull past the bank grows evenly to `pull`, what the steady part leaves the
+    /// rider to lean against. With `lead_len > 0`
+    /// it is a way out of a switch: flat and no tighter than `lead_radius` for `lead_len`
+    /// metres, while the two tracks share their ties, and only then tightening and banking.
+    /// The bank is the caller's, from the radius and the speed there ([`bank_for`]).
+    Bend {
+        radius: f64,
+        angle: f64,
+        bank: f64,
+        pull: f64,
+        ease: f64,
+        lead_len: f64,
+        lead_radius: f64,
+    },
     /// A full gap (SPEC §7.2, R6): straight and unbanked. The track pitches up by `lip_angle`
     /// over `lip_len` into a lip where both rails end; across the next `gap_len` the reference
     /// line pitches back down by `lip_angle` (nobody rides it: the cart flies from the lip and
@@ -148,6 +166,15 @@ impl Piece {
                 radius,
                 angle,
             } => arc_profiles(radius, side.signum() * angle.abs(), 0.0, EASE_LEN),
+            Piece::Bend {
+                radius,
+                angle,
+                bank,
+                pull,
+                ease,
+                lead_len,
+                lead_radius,
+            } => bend_profiles(radius, angle, bank, pull, ease, lead_len, lead_radius),
             Piece::SBend {
                 radius,
                 angle,
@@ -304,6 +331,7 @@ impl Piece {
                 | Piece::AdverseBank { .. }
                 | Piece::Helix { .. }
                 | Piece::Fork { .. }
+                | Piece::Bend { .. }
         )
     }
 
@@ -325,7 +353,8 @@ impl Piece {
             | Piece::BankedSweeper { radius, .. }
             | Piece::AdverseBank { radius, .. }
             | Piece::Helix { radius, .. }
-            | Piece::Fork { radius, .. } => Some(*radius),
+            | Piece::Fork { radius, .. }
+            | Piece::Bend { radius, .. } => Some(*radius),
             _ => None,
         }
     }
@@ -351,6 +380,8 @@ impl Piece {
             Piece::Grade { .. } => "Grade (shallower)",
             Piece::Fork { side, .. } if *side > 0.0 => "Fork left",
             Piece::Fork { .. } => "Fork right",
+            Piece::Bend { lead_len, .. } if *lead_len > 0.0 => "Switch leg",
+            Piece::Bend { .. } => "Bend",
             Piece::Jump { .. } => "Jump",
         }
     }
@@ -383,9 +414,163 @@ fn arc_profiles(radius: f64, angle: f64, bank_in: f64, bank_ease: f64) -> PieceP
     }
 }
 
+/// The bank of a turn of `radius` ridden at `speed`, radians (the one formula, DECISIONS
+/// 2026-12-21): the bank that balances the turn, less the `pull` left for the rider to lean
+/// against, never under zero and never over `most`.
+pub fn bank_for(radius: f64, speed: f64, pull: f64, most: f64) -> f64 {
+    ((speed * speed / (radius * 9.81)).atan() - pull).clamp(0.0, most)
+}
+
+/// [`Piece::Bend`]. Along an ease the direction of the pull on the cart swings evenly from
+/// straight down to where the steady turn holds it, the bank rolls evenly with it (a steady
+/// roll, `bank / ease` a metre), and the curvature is whatever gives that pull: gentle at
+/// first, tightening fastest at the end. So the pull past the bank grows evenly to `pull`
+/// and never passes it.
+fn bend_profiles(
+    radius: f64,
+    angle: f64,
+    bank: f64,
+    pull: f64,
+    ease: f64,
+    lead_len: f64,
+    lead_radius: f64,
+) -> PieceProfiles {
+    assert!(radius > 0.0 && angle != 0.0 && ease > 0.0 && lead_len >= 0.0);
+    assert!(bank >= 0.0 && pull >= 0.0 && bank + pull < std::f64::consts::FRAC_PI_2);
+    const STEPS: usize = 16;
+    let turn = angle.abs();
+    let kappa = 1.0 / radius;
+    // The steady part's balanced bank tells the speed: v²/g = radius · tan(bank + pull).
+    let full = bank + pull;
+    let side = radius * full.tan();
+    // The lead: eased in over at most EASE_LEN, then held, flat.
+    let (lead_kappa, lead_ease) = if lead_len > 0.0 {
+        assert!(lead_radius >= radius, "a lead is no tighter than its turn");
+        (1.0 / lead_radius, EASE_LEN.min(lead_len / 2.0))
+    } else {
+        (0.0, 0.0)
+    };
+    // The curvature and the bank `t` of the way (0 to 1) through an ease up from `k0`.
+    let eased = |k0: f64, t: f64| {
+        if full < 0.02 {
+            // Next to no pull at all (a wide turn, a slow line): a plain ramp.
+            return (k0 + (kappa - k0) * t, bank * t);
+        }
+        let from = (k0 * side).atan();
+        (((from + (full - from) * t).tan() / side), bank * t)
+    };
+    let sign = angle.signum();
+    let mut yaw = vec![(0.0, 0.0)];
+    let mut roll = vec![(0.0, 0.0)];
+    if lead_len > 0.0 {
+        yaw.push((lead_ease, sign * lead_kappa));
+        yaw.push((lead_len, sign * lead_kappa));
+        roll.push((lead_len, 0.0));
+    }
+    // Positive bank raises the left rail; a left turn wants the right rail higher.
+    for i in 1..=STEPS {
+        let t = i as f64 / STEPS as f64;
+        let (k, b) = eased(lead_kappa, t);
+        yaw.push((lead_len + ease * t, sign * k));
+        roll.push((lead_len + ease * t, -sign * b));
+    }
+    // The way out mirrors an ease from straight; the steady part makes up the angle.
+    let out: Vec<(f64, f64, f64)> = (0..STEPS)
+        .map(|i| {
+            let t = 1.0 - i as f64 / STEPS as f64;
+            let (k, b) = eased(0.0, t);
+            (ease * (1.0 - t), k, b)
+        })
+        .chain([(ease, 0.0, 0.0)])
+        .collect();
+    let area = |pts: &[(f64, f64)]| -> f64 {
+        pts.windows(2)
+            .map(|w| 0.5 * (w[0].1 + w[1].1).abs() * (w[1].0 - w[0].0))
+            .sum()
+    };
+    let out_turn: f64 = out
+        .windows(2)
+        .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
+        .sum();
+    let hold = (turn - area(&yaw) - out_turn) / kappa;
+    assert!(
+        hold >= 0.0,
+        "a bend of {:.0} degrees is too short for its eases",
+        turn.to_degrees()
+    );
+    let at = lead_len + ease + hold;
+    for (i, (x, k, b)) in out.iter().enumerate() {
+        if i == 0 && hold < 1e-9 {
+            continue;
+        }
+        yaw.push((at + x, sign * k));
+        roll.push((at + x, -sign * b));
+    }
+    let len = at + ease;
+    PieceProfiles {
+        yaw_rate: Profile::lines(yaw),
+        pitch_rate: Profile::constant(len, 0.0),
+        bank: Profile::lines(roll),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bend turns by its angle, holds its radius and its bank in the middle, and tightens
+    /// and banks over the same metres; as a switch leg it is flat and gentle first.
+    #[test]
+    fn a_bend_banks_as_it_tightens_and_a_leg_starts_flat() {
+        let bank = bank_for(12.0, 20.0, 26f64.to_radians(), 1.3);
+        assert!(
+            (bank.to_degrees() - 47.6).abs() < 0.1,
+            "{}",
+            bank.to_degrees()
+        );
+        assert_eq!(bank_for(500.0, 5.0, 0.3, 1.3), 0.0);
+        assert_eq!(bank_for(8.0, 30.0, 0.0, 1.0), 1.0);
+        let p = Piece::Bend {
+            radius: 12.0,
+            angle: -std::f64::consts::PI,
+            bank,
+            pull: 26f64.to_radians(),
+            ease: 12.0,
+            lead_len: 0.0,
+            lead_radius: 0.0,
+        }
+        .profiles();
+        assert!((p.yaw_rate.total() + std::f64::consts::PI).abs() < 1e-12);
+        assert!((p.yaw_rate.value(p.len() / 2.0) + 1.0 / 12.0).abs() < 1e-12);
+        // A right turn raises the left rail: positive geometric bank.
+        assert!((p.bank.value(p.len() / 2.0) - bank).abs() < 1e-12);
+        // On the way in the bank rolls evenly and the pull past it never passes the steady
+        // part's 26 degrees.
+        let side_g = 12.0 * (bank + 26f64.to_radians()).tan();
+        for i in 0..=48 {
+            let x = i as f64 * 0.25;
+            assert!((p.bank.value(x) - bank * x / 12.0).abs() < 1e-9);
+            let past = (p.yaw_rate.value(x).abs() * side_g).atan() - p.bank.value(x);
+            assert!(past.to_degrees() < 26.5, "{x} m in: {}", past.to_degrees());
+        }
+        assert_eq!(p.bank.value(p.len()), 0.0);
+        let leg = Piece::Bend {
+            radius: 12.0,
+            angle: 2.0,
+            bank,
+            pull: 26f64.to_radians(),
+            ease: 12.0,
+            lead_len: 18.0,
+            lead_radius: 71.0,
+        }
+        .profiles();
+        assert!((leg.yaw_rate.total() - 2.0).abs() < 1e-12);
+        assert!((leg.yaw_rate.value(10.0) - 1.0 / 71.0).abs() < 1e-12);
+        assert_eq!(leg.bank.value(18.0), 0.0);
+        assert!((leg.bank.value(leg.len() - 13.0) + bank).abs() < 1e-12);
+        assert_eq!(leg.yaw_rate.len(), leg.bank.len());
+        assert_eq!(leg.yaw_rate.len(), leg.pitch_rate.len());
+    }
 
     #[test]
     fn arc_turns_by_its_angle_and_has_its_radius() {

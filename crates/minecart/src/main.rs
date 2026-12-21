@@ -57,8 +57,11 @@ pub struct RunSeed(pub u64);
 /// --yard                the test yard (round W1b): a fixed lap of track across made-up hollows, a station per
 ///                       support, in place of the seed's mine; no runaway cart, so the brake may stop the cart
 /// --station <n>         the test yard begun at station n (its lap turned so that station comes first)
-/// --curves              the curves to feel (round W2) in place of the yard's stations: banked half turns of
-///                       35, 25 and 18 m radius, then full turns of 25 and 18 m, begun at 20 m/s
+/// --curves              the second curves to feel (round W2) in place of the yard's stations, begun at 20 m/s:
+///                       half turns of 18, 12, 12 and 8 m banked by the one formula, a full turn of 12 m, a
+///                       switch leg alone (`minecart_gen::yard::CURVES_LAP2`)
+/// --curves1             the first curves lap: half turns of 35, 25 and 18 m banked 40 degrees, then full
+///                       turns of 25 and 18 m
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
@@ -214,9 +217,9 @@ fn parse_cli() -> CliOptions {
             opts.fullscreen = true;
         } else if args[i] == "--yard" {
             opts.yard = true;
-        } else if args[i] == "--curves" {
+        } else if args[i] == "--curves" || args[i] == "--curves1" {
             // The lap is built once, on first use: say which it is before anything asks.
-            minecart_gen::yard::use_curves();
+            minecart_gen::yard::use_curves(if args[i] == "--curves1" { 1 } else { 2 });
             opts.yard = true;
             opts.curves = true;
         } else if let Some(v) = value(&mut i, "--station") {

@@ -64,6 +64,9 @@ pub struct RoamParams {
     /// Of two nodes nearer than this, metres, only one stays (0: all stay): it keeps a big
     /// hollow, where many cells each find a spot, from filling with lines.
     pub apart: f64,
+    /// How far off a node's heading a line may arrive or leave, radians ([`FORK`]; more
+    /// stands for junctions that take lines at wider angles, as a crossing does).
+    pub fork: f64,
     /// A link holds the steepness of its depth within this, degrees either side.
     pub band: f64,
     /// The tightest turn, metres.
@@ -109,6 +112,7 @@ impl RoamParams {
             rock_nodes: 0.2,
             air_nodes: 1.0,
             apart: 0.0,
+            fork: FORK,
             band: 1.5,
             radius: 18.0,
             look: 36.0,
@@ -474,8 +478,8 @@ impl Roam {
             let longest = h / (g - 0.7 * q.band).to_radians().tan();
             let shortest = h / (g + 0.7 * q.band).to_radians().tan();
             let far = (a.p.x - b.p.x).hypot(a.p.z - b.p.z) >= 4.0 * q.radius;
-            [-FORK, FORK].iter().all(|x| {
-                [-FORK, FORK].iter().all(|y| {
+            [-q.fork, q.fork].iter().all(|x| {
+                [-q.fork, q.fork].iter().all(|y| {
                     let way = way_home(a.p, a.yaw + x, b.p, b.yaw + y, q.radius).0;
                     // Short enough for the fall; and where it is too short, room to lengthen
                     // it: a loop that fits, or roaming on with the node still far off.
@@ -563,8 +567,8 @@ impl Roam {
             P_LINK,
         );
         let r = q.radius;
-        let yaw0 = a.yaw + rng.range(-FORK, FORK);
-        let yaw1 = b.yaw + rng.range(-FORK, FORK);
+        let yaw0 = a.yaw + rng.range(-q.fork, q.fork);
+        let yaw1 = b.yaw + rng.range(-q.fork, q.fork);
         let to_b = |p: DVec3| (b.p.x - p.x).hypot(b.p.z - p.z);
         let most = STEP / r;
         let turns = [-most, -0.5 * most, 0.0, 0.5 * most, most];

@@ -737,6 +737,7 @@ fn main() {
             "cell" => tuned.cell = v,
             "layer" => tuned.layer = v,
             "band" => tuned.band = v,
+            "fork" => tuned.fork = v,
             "radius" => tuned.radius = v,
             "look" => tuned.look = v,
             "rock" => tuned.rock_nodes = v,

@@ -424,12 +424,18 @@ pub fn bank_for(radius: f64, speed: f64, pull: f64, most: f64, adverse: f64) -> 
     ((speed * speed / (radius * 9.81)).atan() - pull).clamp(-adverse, most)
 }
 
-/// [`Piece::Bend`]. Along an ease the direction of the pull on the cart swings evenly from
-/// straight down to where the steady turn holds it, the bank rolls evenly with it (a steady
-/// roll, `bank / ease` a metre), and the curvature is whatever gives that pull: gentle at
-/// first, tightening fastest at the end. So the pull past the bank grows evenly to `pull`
-/// and never passes it.
-fn bend_profiles(
+/// The corners of a [`Piece::Bend`]: the curvature and the bank up to the end of the ease in
+/// (signed), the ease out as `(metres into it, curvature, bank)` unsigned, and the length of
+/// the steady part between them, which is negative when the angle is too small for the
+/// eases.
+type BendParts = (Vec<(f64, f64)>, Vec<(f64, f64)>, Vec<(f64, f64, f64)>, f64);
+
+/// Along an ease the direction of the pull on the cart swings evenly from straight down to
+/// where the steady turn holds it, the bank rolls evenly with it (a steady roll,
+/// `bank / ease` a metre), and the curvature is whatever gives that pull: gentle at first,
+/// tightening fastest at the end. So the pull past the bank grows evenly to `pull` and
+/// never passes it.
+fn bend_parts(
     radius: f64,
     angle: f64,
     bank: f64,
@@ -437,7 +443,7 @@ fn bend_profiles(
     ease: f64,
     lead_len: f64,
     lead_radius: f64,
-) -> PieceProfiles {
+) -> BendParts {
     assert!(radius > 0.0 && angle != 0.0 && ease > 0.0 && lead_len >= 0.0);
     assert!(pull >= 0.0 && bank + pull >= 0.0 && bank + pull < std::f64::consts::FRAC_PI_2);
     const STEPS: usize = 16;
@@ -486,21 +492,43 @@ fn bend_profiles(
         })
         .chain([(ease, 0.0, 0.0)])
         .collect();
-    let area = |pts: &[(f64, f64)]| -> f64 {
-        pts.windows(2)
-            .map(|w| 0.5 * (w[0].1 + w[1].1).abs() * (w[1].0 - w[0].0))
-            .sum()
-    };
+    let in_turn: f64 = yaw
+        .windows(2)
+        .map(|w| 0.5 * (w[0].1 + w[1].1).abs() * (w[1].0 - w[0].0))
+        .sum();
     let out_turn: f64 = out
         .windows(2)
         .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
         .sum();
-    let hold = (turn - area(&yaw) - out_turn) / kappa;
+    let hold = (turn - in_turn - out_turn) / kappa;
+    (yaw, roll, out, hold)
+}
+
+/// How many metres of steady turn a [`Piece::Bend`] of these numbers has between its eases:
+/// negative when the angle is too small for them (a wider radius is needed).
+pub fn bend_spare(radius: f64, angle: f64, bank: f64, pull: f64, ease: f64) -> f64 {
+    bend_parts(radius, angle, bank, pull, ease, 0.0, 0.0).3
+}
+
+/// [`Piece::Bend`].
+fn bend_profiles(
+    radius: f64,
+    angle: f64,
+    bank: f64,
+    pull: f64,
+    ease: f64,
+    lead_len: f64,
+    lead_radius: f64,
+) -> PieceProfiles {
+    let (mut yaw, mut roll, out, hold) =
+        bend_parts(radius, angle, bank, pull, ease, lead_len, lead_radius);
     assert!(
-        hold >= 0.0,
-        "a bend of {:.0} degrees is too short for its eases",
-        turn.to_degrees()
+        hold >= -1e-9,
+        "a bend of {:.1} degrees is too short for its eases",
+        angle.abs().to_degrees()
     );
+    let hold = hold.max(0.0);
+    let sign = angle.signum();
     let at = lead_len + ease + hold;
     for (i, (x, k, b)) in out.iter().enumerate() {
         if i == 0 && hold < 1e-9 {

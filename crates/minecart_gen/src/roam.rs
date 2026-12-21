@@ -83,6 +83,9 @@ pub struct RoamParams {
     pub most_in: usize,
     /// Off: a link runs straight home without roaming (the baseline).
     pub roam: bool,
+    /// A link's track is real pieces from the link solver ([`crate::link`]) instead of the
+    /// sketch's steps; `radius` is then the tightest bend.
+    pub real: bool,
 }
 
 impl Default for RoamParams {
@@ -121,6 +124,7 @@ impl RoamParams {
             second_out: 0.6,
             most_in: 3,
             roam: true,
+            real: false,
         }
     }
 }
@@ -142,7 +146,7 @@ pub const FORK: f64 = 0.22;
 /// The shortest way from a place and heading to another seen from above, with turns of
 /// radius `r`: an arc, a straight and an arc. Its length, the first arc's side and angle, the
 /// straight's heading and length, the last arc's side and angle.
-fn way_home(
+pub(crate) fn way_home(
     p: DVec3,
     yaw: f64,
     to: DVec3,
@@ -240,6 +244,10 @@ pub struct Track {
     pub turned: f64,
     /// It reached its end node at the node's height (within 2 m) holding the band.
     pub home: bool,
+    /// Of a link of real pieces: why it is not as it should be, the speeds it arrives with
+    /// (the band's slow and fast end) and the coasting speed of the node's depth, m/s, and
+    /// the most pull past the bank along it, degrees.
+    pub real: Option<(Option<crate::link::Miss>, f64, f64, f64, f64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -478,6 +486,19 @@ impl Roam {
             let longest = h / (g - 0.7 * q.band).to_radians().tan();
             let shortest = h / (g + 0.7 * q.band).to_radians().tan();
             let far = (a.p.x - b.p.x).hypot(a.p.z - b.p.z) >= 4.0 * q.radius;
+            if q.real {
+                // Real pieces leave and arrive on the headings themselves, by a lead and
+                // a grade at each end, and their bends are wider than their radius.
+                let d = crate::link::Dials::default();
+                let t = d.lead_len + d.grade_len;
+                let r = crate::link::wide(q.radius);
+                let dir = |yaw: f64| DVec3::new(yaw.cos(), 0.0, yaw.sin());
+                let (pa, pb) = (a.p + dir(a.yaw) * t, b.p - dir(b.yaw) * t);
+                let way = 2.0 * t + way_home(pa, a.yaw, pb, b.yaw, r).0;
+                let far = (pa.x - pb.x).hypot(pa.z - pb.z) >= 4.0 * r;
+                return way <= longest
+                    && (way >= shortest || way + std::f64::consts::TAU * r <= longest || far);
+            }
             [-q.fork, q.fork].iter().all(|x| {
                 [-q.fork, q.fork].iter().all(|y| {
                     let way = way_home(a.p, a.yaw + x, b.p, b.yaw + y, q.radius).0;
@@ -689,6 +710,103 @@ impl Roam {
             pts,
             turned,
             home,
+            real: None,
+        }
+    }
+
+    /// The ends of the link from `a` to `b` at its two nodes: at a level crossing the two
+    /// lines pass at an angle; at a split the ways out part by leads, the leftmost to the
+    /// left; at a merge the ways in join by leads.
+    pub fn ends(&self, web: &Web, a: Cell, b: Cell) -> (crate::link::End, crate::link::End) {
+        use crate::link::End;
+        let end = |at: Cell, others: &[Cell], this: Cell, crossing: bool| -> End {
+            let i = others.iter().position(|c| *c == this).unwrap_or(0);
+            if crossing {
+                return End {
+                    turn: if i == 0 {
+                        self.params.fork
+                    } else {
+                        -self.params.fork
+                    },
+                    lead: 0.0,
+                };
+            }
+            if others.len() < 2 {
+                return End::default();
+            }
+            // Where the other node of each line lies off this node's heading: the nodes'
+            // yaw rises to the right, so the least is the leftmost.
+            let n = &web.nodes[&at];
+            let off = |c: &Cell| {
+                let d = web.nodes[c].p - n.p;
+                n.yaw.cos() * d.z - n.yaw.sin() * d.x
+            };
+            let mut order: Vec<Cell> = others.to_vec();
+            order.sort_by(|x, y| off(x).total_cmp(&off(y)).then(x.cmp(y)));
+            let rank = order.iter().position(|c| *c == this).unwrap();
+            let lead = if rank == 0 {
+                1.0
+            } else if rank == order.len() - 1 {
+                -1.0
+            } else {
+                0.0
+            };
+            End { turn: 0.0, lead }
+        };
+        let none: Vec<Cell> = Vec::new();
+        let outs = web.outs.get(&a).unwrap_or(&none);
+        let ins = web.ins.get(&b).unwrap_or(&none);
+        // A crossing's line keeps its side: the line that came in first goes out first.
+        (
+            end(a, outs, b, web.kind(a) == NodeKind::Crossing),
+            end(b, ins, a, web.kind(b) == NodeKind::Crossing),
+        )
+    }
+
+    /// The link from `a` to `b` as real pieces ([`crate::link::solve`]).
+    pub fn link(&self, web: &Web, a: Cell, b: Cell) -> crate::link::Link {
+        let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
+        let grow = DVec3::splat(self.reach() + 60.0);
+        let region = self
+            .hollows
+            .region(na.p.min(nb.p) - grow, na.p.max(nb.p) + grow);
+        let (from_end, to_end) = self.ends(web, a, b);
+        let dials = crate::link::Dials {
+            radius: self.params.radius,
+            band: self.params.band,
+            roam: self.params.roam,
+            ..Default::default()
+        };
+        crate::link::solve(
+            crate::link::Ask {
+                from: na.p,
+                from_yaw: na.yaw,
+                from_end,
+                to: nb.p,
+                to_yaw: nb.yaw,
+                to_end,
+                region: &region,
+                rng: Rng::new(self.seed, cell_key(a) ^ cell_key(b).rotate_left(23), P_LINK),
+            },
+            &dials,
+        )
+    }
+
+    /// The track of the link from `a` to `b` in `web`: the sketch's ([`Roam::track`]), or
+    /// with `real` the link solver's pieces sampled as the sketch's points are.
+    pub fn track_in(&self, web: &Web, a: Cell, b: Cell) -> Track {
+        if !self.params.real {
+            return self.track(&web.nodes[&a], &web.nodes[&b]);
+        }
+        let link = self.link(web, a, b);
+        let pts = link.points(web.nodes[&b].p);
+        let last = link.bands.last().copied().unwrap_or_default();
+        Track {
+            len: (pts.len() - 1) as f64 * STEP,
+            pts,
+            turned: link.turned,
+            home: link.miss.is_none(),
+            real: Some((link.miss, last.lo, last.hi, link.speed_home, link.pull_most)),
         }
     }
 
@@ -811,5 +929,62 @@ mod tests {
         // About one link in ten still misses its grade (W2.md, "nodes with a heading"): a
         // node none of whose links suits its heading keeps the one it likes best.
         assert!(homes * 10 >= n * 8, "{homes} of {n} tracks came home");
+    }
+}
+
+#[cfg(test)]
+mod probe {
+    use super::*;
+    use crate::hollows::HollowParams;
+
+    #[test]
+    #[ignore]
+    fn probe_real_links() {
+        let r = Roam::new(
+            3,
+            RoamParams {
+                real: true,
+                radius: 12.0,
+                ..RoamParams::default()
+            },
+            Hollows::new(3, HollowParams::some()),
+        );
+        let web = r.web(
+            DVec3::new(-700.0, -750.0, -700.0),
+            DVec3::new(700.0, -450.0, 700.0),
+        );
+        let mut cells: Vec<&Cell> = web.outs.keys().collect();
+        cells.sort_unstable();
+        let mut n = 0;
+        for a in cells {
+            for b in &web.outs[a] {
+                let (na, nb) = (&web.nodes[a], &web.nodes[b]);
+                if na.p.x.abs() > 300.0 || na.p.z.abs() > 300.0 {
+                    continue;
+                }
+                let l = r.link(&web, *a, *b);
+                let g = grade_at(-0.5 * (na.p.y + nb.p.y));
+                let h = na.p.y - nb.p.y;
+                let (e0, e1) = r.ends(&web, *a, *b);
+                let roamed = l.pieces.len();
+                println!(
+                    "{:?} len {:.0} across {:.0} fall {:.1} wants {:.0}..{:.0} grade {:.1} pieces {roamed} leads {} {} sketchway {:.0}",
+                    l.miss,
+                    l.len(),
+                    (na.p.x - nb.p.x).hypot(na.p.z - nb.p.z),
+                    h,
+                    h / (g + 1.5).to_radians().tan(),
+                    h / (g - 1.5).to_radians().tan(),
+                    l.grade,
+                    e0.lead,
+                    e1.lead,
+                    way_home(na.p, na.yaw, nb.p, nb.yaw, 12.0).0,
+                );
+                n += 1;
+                if n > 70 {
+                    return;
+                }
+            }
+        }
     }
 }

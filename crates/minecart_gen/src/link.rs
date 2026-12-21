@@ -1,0 +1,576 @@
+//! The link solver (round W2, second look, page 2): a link of the network as real track
+//! pieces, from one node's place and heading exactly onto the next one's.
+//!
+//! One description for every stretch (DECISIONS 2026-12-21): a link is bends, straights and
+//! two grades. A bend's bank is the one formula's ([`bank_for`]): the bank that balances its
+//! radius at the speed of its depth, less a pull drawn for that bend. A way out of a split
+//! or into a merge begins or ends with a **lead**: flat and gentle while the two tracks
+//! share their ties.
+//!
+//! The link leaves its node, roams through the air it finds with real bends, and comes home
+//! by a bend, a straight and a bend whose two free numbers, with the grade it holds between
+//! its ends, are solved so that the track ends on the far node to the centimetre.
+//!
+//! Bevy-free (SPEC §14); `examples/roam.rs` measures it. Nothing in the game reads it yet.
+
+use glam::{DMat3, DVec3};
+
+use crate::hollows::Region;
+use crate::rng::Rng;
+use crate::roam::{grade_at, way_home, STEP};
+use crate::track::{
+    bank_for, bend_spare, Band, Piece, Sample, SpeedModel, Turtle, TurtleState, EASE_LEN,
+};
+
+/// The dials of a link's pieces, as ridden on the curves laps at 20 m/s (DECISIONS
+/// 2026-12-21, three entries).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dials {
+    /// The tightest bend, metres.
+    pub radius: f64,
+    /// A bend's pull is drawn between these, radians.
+    pub pull: (f64, f64),
+    /// The most bank, and the most the wrong way, radians.
+    pub bank_most: f64,
+    pub adverse_most: f64,
+    /// The fastest a bank rolls in, radians a second.
+    pub roll: f64,
+    /// A lead: its length, metres, and the pull its flat turn may have, radians.
+    pub lead_len: f64,
+    pub lead_pull: f64,
+    /// The length of the grade at each end of a link, metres.
+    pub grade_len: f64,
+    /// A link holds the steepness of its depth within this, degrees either side.
+    pub band: f64,
+    /// Off: the link comes straight home without roaming.
+    pub roam: bool,
+}
+
+impl Default for Dials {
+    fn default() -> Self {
+        let deg = f64::to_radians;
+        Self {
+            radius: 12.0,
+            pull: (0.0, deg(40.0)),
+            bank_most: deg(64.0),
+            adverse_most: deg(12.0),
+            roll: deg(100.0),
+            lead_len: 20.0,
+            lead_pull: deg(30.0),
+            grade_len: 10.0,
+            band: 1.5,
+            roam: true,
+        }
+    }
+}
+
+/// The speed a cart coasts at on the grade of a depth, m/s: where the grade's pull and the
+/// speed model's losses meet on a straight.
+pub fn speed_at(depth: f64) -> f64 {
+    let m = SpeedModel::default();
+    let g = grade_at(depth).to_radians();
+    ((m.gravity * g.sin() - m.c_rr * m.gravity * g.cos()) / m.c_drag)
+        .max(1.0)
+        .sqrt()
+}
+
+/// One end of a link at its node.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct End {
+    /// How far off the node's heading the link passes it, radians as the node's yaw is
+    /// counted (a level crossing's two lines).
+    pub turn: f64,
+    /// The lead at this end: +1 curving left, −1 right, 0 none.
+    pub lead: f64,
+}
+
+/// Why a link is not as it should be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Miss {
+    /// No bend, straight and bend was found that ends on the node.
+    NoWay,
+    /// It ends on the node, but steeper than the band of its depth allows.
+    Steep,
+    /// It ends on the node, but gentler than the band allows.
+    Gentle,
+}
+
+/// A solved link.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub pieces: Vec<Piece>,
+    pub samples: Vec<Sample>,
+    /// The speed model's band along `samples`, begun at the coasting speed of the first
+    /// node's depth.
+    pub bands: Vec<Band>,
+    pub miss: Option<Miss>,
+    /// How far from the node it ends, metres (a centimetre or less unless `NoWay`).
+    pub off: f64,
+    /// The grade it holds between its ends, degrees down.
+    pub grade: f64,
+    /// The coasting speed of the far node's depth, m/s.
+    pub speed_home: f64,
+    /// The most pull past the bank along it at the band's fast end, degrees.
+    pub pull_most: f64,
+    /// Radians turned along it.
+    pub turned: f64,
+}
+
+impl Link {
+    pub fn len(&self) -> f64 {
+        self.samples.last().map_or(0.0, |s| s.s - self.samples[0].s)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+
+    /// Points [`STEP`] apart along it, the last the node itself.
+    pub fn points(&self, home: DVec3) -> Vec<DVec3> {
+        let s0 = self.samples[0].s;
+        let mut out = Vec::new();
+        let mut next = 0.0;
+        for smp in &self.samples {
+            if smp.s - s0 >= next {
+                out.push(smp.frame.pos);
+                next += STEP;
+            }
+        }
+        out.push(home);
+        out
+    }
+}
+
+/// The turtle's yaw for a heading as the nodes count it (their yaw `a` heads along
+/// `(cos a, sin a)` in x and z).
+fn turtle_yaw(node_yaw: f64) -> f64 {
+    -std::f64::consts::FRAC_PI_2 - node_yaw
+}
+
+/// A bend through `angle` (the turtle's: positive left) at the tightest radius its eases
+/// fit, banked by the formula for the speed `v`; `None` for next to no angle.
+pub fn bend(angle: f64, v: f64, pull: f64, d: &Dials) -> Option<Piece> {
+    if angle.abs() < 0.01 {
+        return None;
+    }
+    let make = |radius: f64| {
+        let bank = bank_for(radius, v, pull, d.bank_most, d.adverse_most);
+        // What is left to lean against once the bank has been kept within its ends.
+        let pull = (v * v / (radius * 9.81)).atan() - bank;
+        let ease = EASE_LEN.max(bank.abs() * v / d.roll);
+        (radius, bank, pull, ease)
+    };
+    let spare = |radius: f64| {
+        let (r, bank, pull, ease) = make(radius);
+        bend_spare(r, angle, bank, pull, ease)
+    };
+    let mut radius = d.radius;
+    if spare(radius) < 0.0 {
+        let (mut lo, mut hi) = (radius, radius * 2.0);
+        while spare(hi) < 0.0 && hi < 1e6 {
+            lo = hi;
+            hi *= 2.0;
+        }
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if spare(mid) < 0.0 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        radius = hi;
+    }
+    let (radius, bank, pull, ease) = make(radius);
+    Some(Piece::Bend {
+        radius,
+        angle,
+        bank,
+        pull,
+        ease,
+        lead_len: 0.0,
+        lead_radius: 0.0,
+    })
+}
+
+/// A lead: flat, no tighter than a flat turn that pulls `lead_pull` at `v`.
+fn lead(side: f64, v: f64, d: &Dials) -> Option<Piece> {
+    if side == 0.0 {
+        return None;
+    }
+    let radius = (v * v / (9.81 * d.lead_pull.tan())).max(d.radius);
+    Some(Piece::Fork {
+        side,
+        radius,
+        angle: (d.lead_len - EASE_LEN) / radius,
+    })
+}
+
+fn grade(len: f64, delta: f64) -> Piece {
+    if delta.abs() < 1e-7 {
+        Piece::Straight { len }
+    } else {
+        Piece::Grade {
+            len,
+            pitch_delta: delta,
+        }
+    }
+}
+
+fn run(start: TurtleState, pieces: &[Piece]) -> TurtleState {
+    let mut at = start;
+    for p in pieces {
+        at = Turtle::integrate(at, p).1;
+    }
+    at
+}
+
+/// How wide a bend of the tightest radius is seen from above, with its eases, metres: the
+/// radius the rough way home is reckoned with.
+pub(crate) fn wide(radius: f64) -> f64 {
+    1.25 * radius + 4.0
+}
+
+/// What the solver knows of a link before it solves it.
+pub struct Ask<'a> {
+    pub from: DVec3,
+    pub from_yaw: f64,
+    pub from_end: End,
+    pub to: DVec3,
+    pub to_yaw: f64,
+    pub to_end: End,
+    /// The hollows round the link, to roam through.
+    pub region: &'a Region,
+    /// The draws of this link.
+    pub rng: Rng,
+}
+
+/// Solve a link.
+pub fn solve(ask: Ask, d: &Dials) -> Link {
+    use std::f64::consts::TAU;
+    let Ask {
+        from,
+        from_yaw,
+        from_end,
+        to,
+        to_yaw,
+        to_end,
+        region,
+        mut rng,
+    } = ask;
+    let (g0, g1) = (grade_at(-from.y), grade_at(-to.y));
+    let g = 0.5 * (g0 + g1);
+    let (p0, p1) = (-g0.to_radians(), -g1.to_radians());
+    let (v0, v1) = (speed_at(-from.y), speed_at(-to.y));
+    let v = 0.5 * (v0 + v1);
+    let tan = |deg: f64| deg.to_radians().tan();
+    let (psi0, psi1) = (from_yaw + from_end.turn, to_yaw + to_end.turn);
+    let start = TurtleState::new(from, turtle_yaw(psi0), p0);
+    let lead_out = lead(from_end.lead, v0, d);
+    let lead_in = lead(to_end.lead, v1, d);
+    let draw = |rng: &mut Rng| rng.range(d.pull.0, d.pull.1);
+
+    // The head: the lead out and the grade onto the link's own steepness.
+    let head = |pm: f64| -> Vec<Piece> {
+        let mut v = Vec::new();
+        v.extend(lead_out);
+        v.push(grade(d.grade_len, pm - p0));
+        v
+    };
+    // The tail, and where it begins if it is to end on the node: its heading there as the
+    // nodes count it, and how far it carries.
+    let tail = |pm: f64| -> Vec<Piece> {
+        let mut v = vec![grade(d.grade_len, p1 - pm)];
+        v.extend(lead_in);
+        v
+    };
+    let tail_turn: f64 = lead_in.map_or(0.0, |p| p.profiles().yaw_rate.total());
+    // The turtle turns left by `tail_turn`; the nodes' yaw falls by as much.
+    let psi_tail = psi1 + tail_turn;
+    let tail_from = |pm: f64| {
+        let end = run(
+            TurtleState::new(DVec3::ZERO, turtle_yaw(psi_tail), pm),
+            &tail(pm),
+        );
+        to - end.pos
+    };
+
+    // Roaming, at the depth's own grade: real bends and straights through the most air,
+    // while some way home still loses the height left within the band.
+    let pm0 = -g.to_radians();
+    let r = wide(d.radius);
+    let home_at = tail_from(pm0);
+    let way =
+        |p: DVec3, yaw: f64| way_home(p, -std::f64::consts::FRAC_PI_2 - yaw, home_at, psi_tail, r);
+    let left = |p: DVec3| (p.y - home_at.y).max(0.0);
+    let can_home = |p: DVec3, yaw: f64| {
+        let h = left(p);
+        let longest = h / tan(g - 0.7 * d.band);
+        let shortest = h / tan(g + 0.7 * d.band);
+        let w = way(p, yaw).0;
+        let far = (home_at.x - p.x).hypot(home_at.z - p.z) >= 4.0 * r;
+        // A loop of the tightest radius, with its eases, is what going round once costs.
+        w <= longest && (w >= shortest || w + TAU * d.radius + 20.0 <= longest || far)
+    };
+    let must_home = |p: DVec3, yaw: f64| way(p, yaw).0 + 25.0 > left(p) / tan(g);
+    let air = |samples: &[Sample]| -> f64 {
+        samples
+            .iter()
+            .step_by(12)
+            .map(|s| {
+                let dist = region.sd(s.frame.pos).0;
+                if dist < 0.0 {
+                    STEP
+                } else {
+                    -0.02 * dist.min(60.0)
+                }
+            })
+            .sum()
+    };
+    let mut roamed: Vec<Piece> = Vec::new();
+    let mut at = run(start, &head(pm0));
+    if d.roam {
+        for _ in 0..40 {
+            if must_home(at.pos, at.yaw) {
+                break;
+            }
+            let pulls = [draw(&mut rng), draw(&mut rng)];
+            let mut moves: Vec<Piece> = vec![Piece::Straight { len: 15.0 }];
+            for (i, deg) in [50.0_f64, 100.0].into_iter().enumerate() {
+                for side in [1.0, -1.0] {
+                    moves.extend(bend(side * deg.to_radians(), v, pulls[i], d));
+                }
+            }
+            // The best first move by the air along it and along the best move after it.
+            let mut best: Option<(f64, Piece, TurtleState)> = None;
+            for m in &moves {
+                let (samples, end) = Turtle::integrate(at, m);
+                if !can_home(end.pos, end.yaw) {
+                    continue;
+                }
+                let turn_cost = |p: &Piece| if p.turns() { 1.5 } else { 0.0 };
+                let mut score = air(&samples) - turn_cost(m);
+                if !must_home(end.pos, end.yaw) {
+                    let after = moves
+                        .iter()
+                        .filter_map(|n| {
+                            let (s2, e2) = Turtle::integrate(end, n);
+                            can_home(e2.pos, e2.yaw).then(|| air(&s2) - turn_cost(n))
+                        })
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    if after.is_finite() {
+                        score += after;
+                    }
+                }
+                if best.as_ref().is_none_or(|b| score > b.0) {
+                    best = Some((score, *m, end));
+                }
+            }
+            let Some((_, m, end)) = best else {
+                break;
+            };
+            roamed.push(m);
+            at = end;
+        }
+    }
+
+    // Home: a bend, a straight and a bend. The rough way gives the sides and a first guess;
+    // the first bend's angle, the straight's length and the link's own grade are then
+    // solved so that the whole chain ends on the node.
+    let (_, s0, arc0, _, straight0, s1, arc1) = way(at.pos, at.yaw);
+    let psi_h = -std::f64::consts::FRAC_PI_2 - at.yaw;
+    // The last bend turns whatever is left: psi_tail = psi_h + s0·a0 + s1·a1 + whole turns.
+    let whole = ((s1 * arc1 - (psi_tail - psi_h - s0 * arc0)) / TAU).round();
+    let pulls = (draw(&mut rng), draw(&mut rng));
+    let chain = |x: DVec3, loops: f64| -> Vec<Piece> {
+        let (a0, len, pm) = (x.x, x.y, x.z);
+        let a1 = s1 * (psi_tail - psi_h - s0 * a0 + TAU * whole);
+        let mut v = head(pm);
+        v.extend(roamed.iter().copied());
+        // The nodes' yaw rises to the right of the turtle: a turn of side +1 is a right turn.
+        v.extend(bend(-s0 * (a0 + TAU * loops), 0.5 * (v0 + v1), pulls.0, d));
+        v.push(Piece::Straight { len: len.max(0.01) });
+        v.extend(bend(-s1 * a1, 0.5 * (v0 + v1), pulls.1, d));
+        v.extend(tail(pm));
+        v
+    };
+    let miss_of = |x: DVec3, loops: f64| run(start, &chain(x, loops)).pos - to;
+    let mut found: Option<(DVec3, f64, f64, f64)> = None;
+    for loops in [0.0, 1.0, 2.0] {
+        let rough = (start.pos - to).length().max(60.0) + TAU * r * loops;
+        let mut x = DVec3::new(
+            arc0,
+            straight0,
+            -((from.y - to.y) / rough.max(1.0)).clamp(0.02, 0.5).asin(),
+        );
+        let mut off = f64::INFINITY;
+        for _ in 0..40 {
+            let f = miss_of(x, loops);
+            off = f.length();
+            if off < 0.005 {
+                break;
+            }
+            let h = DVec3::new(1e-4, 1e-3, 1e-5);
+            let col = |k: usize| {
+                let mut y = x;
+                y[k] += h[k];
+                (miss_of(y, loops) - f) / h[k]
+            };
+            let j = DMat3::from_cols(col(0), col(1), col(2));
+            if j.determinant().abs() < 1e-9 {
+                break;
+            }
+            let step = -(j.inverse() * f);
+            let step = step.clamp(DVec3::new(-0.4, -25.0, -0.04), DVec3::new(0.4, 25.0, 0.04));
+            x += step;
+            x.z = x.z.clamp(-0.6, -0.005);
+        }
+        let ok = off < 0.02 && x.y >= 0.0;
+        let grade = -x.z.to_degrees();
+        // How far outside the band of its depth; a link that is not on its node at all
+        // is worse than any that is.
+        let outside = if ok {
+            (grade - (g + d.band)).max((g - d.band) - grade).max(0.0)
+        } else {
+            1e3 + off
+        };
+        if found.as_ref().is_none_or(|f| outside < f.3) {
+            found = Some((x, loops, if ok { off } else { off.max(1.0) }, outside));
+        }
+        // A link too steep for its band goes round once more; anything else is settled.
+        if !(ok && grade > g + d.band) {
+            break;
+        }
+    }
+    let (x, loops, off, _) = found.unwrap();
+    let pieces = chain(x, loops);
+    let grade = -x.z.to_degrees();
+    let miss = if off >= 0.02 {
+        Some(Miss::NoWay)
+    } else if grade > g + d.band + 1e-6 {
+        Some(Miss::Steep)
+    } else if grade < g - d.band - 1e-6 {
+        Some(Miss::Gentle)
+    } else {
+        None
+    };
+
+    let mut samples: Vec<Sample> = Vec::new();
+    let mut at = start;
+    let mut turned = 0.0;
+    for p in &pieces {
+        let (s, end) = Turtle::integrate(at, p);
+        turned += (end.yaw - at.yaw).abs();
+        samples.extend(if samples.is_empty() { &s[..] } else { &s[1..] });
+        at = end;
+    }
+    let model = SpeedModel::default();
+    let bands = model.integrate(&samples, Band { lo: v0, hi: v0 }, 1.0);
+    let pull_most = samples
+        .iter()
+        .zip(&bands)
+        .map(|(s, b)| model.tilt(&s.frame, b.hi).to_degrees())
+        .fold(0.0, f64::max);
+    Link {
+        pieces,
+        samples,
+        bands,
+        miss,
+        off: (at.pos - to).length(),
+        grade,
+        speed_home: v1,
+        pull_most,
+        turned,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hollows::{HollowParams, Hollows};
+
+    fn ask<'a>(region: &'a Region, to: DVec3, to_yaw: f64, ends: (End, End)) -> Ask<'a> {
+        Ask {
+            from: DVec3::new(0.0, -600.0, 0.0),
+            from_yaw: 0.3,
+            from_end: ends.0,
+            to,
+            to_yaw,
+            to_end: ends.1,
+            region,
+            rng: Rng::new(7, 11, 13),
+        }
+    }
+
+    /// A bend takes the tightest radius its eases fit: the dial's for a wide angle, a wider
+    /// one for a small angle, and the same piece asked twice.
+    #[test]
+    fn a_bend_is_as_tight_as_its_angle_allows() {
+        let d = Dials::default();
+        let wide = bend(2.0, 20.0, 0.3, &d).unwrap();
+        assert_eq!(wide.radius(), Some(d.radius));
+        let small = bend(-0.2, 20.0, 0.3, &d).unwrap();
+        assert!(small.radius().unwrap() > 2.0 * d.radius, "{small:?}");
+        assert!((small.profiles().yaw_rate.total() + 0.2).abs() < 1e-9);
+        assert!(bend(0.001, 20.0, 0.3, &d).is_none());
+        // Nearly the same angle, nearly the same piece: the solver leans on that.
+        let near = bend(-0.2001, 20.0, 0.3, &d).unwrap();
+        assert!((near.len() - small.len()).abs() < 0.05);
+    }
+
+    /// Links end on their node to the centimetre, on its heading and its grade, whatever
+    /// the leads at their ends, and hold the band of their depth.
+    #[test]
+    fn a_link_of_real_pieces_ends_on_its_node() {
+        let hollows = Hollows::new(3, HollowParams::some());
+        let region = hollows.region(
+            DVec3::new(-400.0, -700.0, -400.0),
+            DVec3::new(400.0, -500.0, 400.0),
+        );
+        let d = Dials::default();
+        let none = End::default();
+        let left = End {
+            turn: 0.0,
+            lead: 1.0,
+        };
+        let right = End {
+            turn: 0.0,
+            lead: -1.0,
+        };
+        let cases = [
+            (DVec3::new(120.0, -616.0, 60.0), 0.9, (none, none)),
+            (DVec3::new(-90.0, -626.0, 80.0), 3.0, (left, right)),
+            (DVec3::new(40.0, -622.0, -110.0), -1.2, (right, left)),
+            (DVec3::new(150.0, -620.0, -20.0), 0.0, (left, none)),
+        ];
+        for (to, to_yaw, ends) in cases {
+            let link = solve(ask(&region, to, to_yaw, ends), &d);
+            println!(
+                "to {to:?}: {:?}, off {:.3} m, {:.0} m long, grade {:.1}, arrives {:.1} to {:.1} m/s for {:.1}, most pull {:.0}, {} pieces",
+                link.miss,
+                link.off,
+                link.len(),
+                link.grade,
+                link.bands.last().unwrap().lo,
+                link.bands.last().unwrap().hi,
+                link.speed_home,
+                link.pull_most,
+                link.pieces.len()
+            );
+            assert_eq!(link.miss, None);
+            assert!(link.off < 0.02);
+            let last = link.samples.last().unwrap().frame;
+            let want = DVec3::new(to_yaw.cos(), 0.0, to_yaw.sin());
+            let flat = DVec3::new(last.tangent.x, 0.0, last.tangent.z).normalize();
+            assert!(flat.dot(want) > 0.99999, "heading {flat:?} for {want:?}");
+            let pitch = -last.tangent.y.asin().to_degrees();
+            assert!((pitch - grade_at(-to.y)).abs() < 1e-6, "pitch {pitch}");
+            assert!(link
+                .samples
+                .windows(2)
+                .all(|w| w[1].frame.pos.y < w[0].frame.pos.y));
+            assert!(link.pull_most < 50.0);
+            assert_eq!(link, solve(ask(&region, to, to_yaw, ends), &d));
+        }
+    }
+}

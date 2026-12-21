@@ -10,6 +10,7 @@ pub mod choose;
 pub mod density;
 pub mod halls;
 pub mod hollows;
+pub mod link;
 pub mod mesh;
 pub mod network;
 pub mod noise;

@@ -118,7 +118,7 @@ impl World {
         if let Some(l) = self.links.lock().unwrap().get(&(a, b)) {
             return l.clone();
         }
-        let track = self.roam.track(&self.web.nodes[&a], &self.web.nodes[&b]);
+        let track = self.roam.track_in(&self.web, a, b);
         let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
         for p in &track.pts {
             lo = lo.min(*p);
@@ -153,6 +153,13 @@ struct Tally {
     lengths: Vec<f64>,
     turned: f64,
     missed: usize,
+    /// Of links of real pieces: those with no way home, too steep, too gentle; how far off
+    /// the coasting speed of its depth each arrives (slow end, fast end), m/s; the most
+    /// pull along each, degrees.
+    why: [usize; 3],
+    slow: Vec<f64>,
+    fast: Vec<f64>,
+    pulls: Vec<f64>,
     links: usize,
     /// Rides that came to a line's end, and those that ended behind a split (a blockage on
     /// one way out of a junction) rather than with no choice before them.
@@ -178,6 +185,12 @@ impl Tally {
         self.lengths.extend(o.lengths);
         self.turned += o.turned;
         self.missed += o.missed;
+        for i in 0..3 {
+            self.why[i] += o.why[i];
+        }
+        self.slow.extend(o.slow);
+        self.fast.extend(o.fast);
+        self.pulls.extend(o.pulls);
         self.links += o.links;
         self.ended += o.ended;
         self.ended_after_split += o.ended_after_split;
@@ -230,6 +243,20 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng, t: &mut Tally) -
         t.lengths.push(l.track.len);
         t.turned += l.track.turned;
         t.missed += !l.track.home as usize;
+        if let Some((miss, lo, hi, want, pull)) = l.track.real {
+            use minecart_gen::link::Miss;
+            match miss {
+                Some(Miss::NoWay) => t.why[0] += 1,
+                Some(Miss::Steep) => t.why[1] += 1,
+                Some(Miss::Gentle) => t.why[2] += 1,
+                None => {}
+            }
+            if miss.is_none() {
+                t.slow.push(lo - want);
+                t.fast.push(hi - want);
+                t.pulls.push(pull);
+            }
+        }
         kinds.extend(&l.kind[..l.kind.len() - 1]);
         from = Some(at);
         at = to;
@@ -739,6 +766,7 @@ fn main() {
             "band" => tuned.band = v,
             "fork" => tuned.fork = v,
             "radius" => tuned.radius = v,
+            "real" => tuned.real = v != 0.0,
             "look" => tuned.look = v,
             "rock" => tuned.rock_nodes = v,
             "air" => tuned.air_nodes = v,
@@ -939,6 +967,39 @@ fn main() {
                 100.0 * tally.missed as f64 / tally.links.max(1) as f64
             ),
         );
+        if !tally.pulls.is_empty() {
+            let n = tally.links.max(1) as f64;
+            tally.slow.sort_by(f64::total_cmp);
+            tally.fast.sort_by(f64::total_cmp);
+            tally.pulls.sort_by(f64::total_cmp);
+            cell(
+                "Real pieces: links with no way onto their node / too steep for the band / too gentle",
+                format!(
+                    "{:.1} % / {:.1} % / {:.1} %",
+                    100.0 * tally.why[0] as f64 / n,
+                    100.0 * tally.why[1] as f64 / n,
+                    100.0 * tally.why[2] as f64 / n
+                ),
+            );
+            cell(
+                "Real pieces: a cart that left at its node's coasting speed arrives off the next node's by, m/s: slowest 1 in 20 / median / fastest 1 in 20",
+                format!(
+                    "{:+.1} / {:+.1} / {:+.1}",
+                    pct(&tally.slow, 0.05),
+                    pct(&tally.fast, 0.5),
+                    pct(&tally.fast, 0.95)
+                ),
+            );
+            cell(
+                "Real pieces: the most pull past the bank along a link, degrees: median / 1 in 20 over / most",
+                format!(
+                    "{:.0} / {:.0} / {:.0}",
+                    pct(&tally.pulls, 0.5),
+                    pct(&tally.pulls, 0.95),
+                    pct(&tally.pulls, 1.0)
+                ),
+            );
+        }
         cell(
             "**Rides that came to a line's end** before their length (of them behind a split, so a blockage the player could have avoided)",
             format!("**{} of {}** ({})", tally.ended, tally.rides, tally.ended_after_split),

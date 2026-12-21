@@ -57,6 +57,8 @@ pub struct RunSeed(pub u64);
 /// --yard                the test yard (round W1b): a fixed lap of track across made-up hollows, a station per
 ///                       support, in place of the seed's mine; no runaway cart, so the brake may stop the cart
 /// --station <n>         the test yard begun at station n (its lap turned so that station comes first)
+/// --curves              the curves to feel (round W2) in place of the yard's stations: banked half turns of
+///                       35, 25 and 18 m radius, then full turns of 25 and 18 m, begun at 20 m/s
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
@@ -104,6 +106,8 @@ pub struct CliOptions {
     pub cull_beyond: Option<f64>,
     pub rebase_at: Option<f64>,
     pub yard: bool,
+    /// The yard's lap is the curves to feel (`--curves`).
+    pub curves: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -210,6 +214,11 @@ fn parse_cli() -> CliOptions {
             opts.fullscreen = true;
         } else if args[i] == "--yard" {
             opts.yard = true;
+        } else if args[i] == "--curves" {
+            // The lap is built once, on first use: say which it is before anything asks.
+            minecart_gen::yard::use_curves();
+            opts.yard = true;
+            opts.curves = true;
         } else if let Some(v) = value(&mut i, "--station") {
             // The lap is built once, on first use: say where it begins before anything asks.
             if let Ok(no) = v.parse::<usize>() {
@@ -300,7 +309,9 @@ fn main() {
     let seed = cli
         .seed
         .unwrap_or_else(|| if cli.yard { 1 } else { random_seed() });
-    let plan = if cli.yard {
+    let plan = if cli.curves {
+        minecart_gen::track::PlanParams::curves()
+    } else if cli.yard {
         minecart_gen::track::PlanParams::yard()
     } else {
         minecart_gen::track::PlanParams::default()

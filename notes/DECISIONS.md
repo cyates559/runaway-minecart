@@ -1160,3 +1160,10 @@ Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "second pass": four or more
 Measured for it, 2026-12-20: `roam --seed 1` (W2.md, "third pass": C is 51.6 % of a ride in a hollow or bore, 3.5 splits a km, other track in view 45,000 triangles on average and about 280,000 one place in 100; B 41.5 %, 1.8 splits, 17,000 and 108,000).
 
 - **C is the direction.** The user: *"lets aim high for C. B and D sound like they would honestly be fine but C sound like it might be the magic I'm looking for..."* So the sketch goes on from C (nodes about 100 m apart, links falling 6 to 27 m, every node splitting, next to no nodes in solid rock), and its knots of track in view are to be brought inside the budget. B and D are the fallback the user would accept.
+
+## 2026-12-21 (user, to impl-w2-c): how tight a turn may be is to be felt on the test yard first
+
+Measured for it, 2026-12-20: `roam --numbers --only busy --tune radius=...` (W2.md, "how wide a curve is": layout C is 41 % in a hollow or bore with turns no tighter than 18 m, 33 % at 25 m, 23 % at 50 m).
+
+- **No radius was ever agreed.** The user asked whether 18 m had been; it had not (18 m was the pane's drawing number; DECISIONS 2026-12-20 "only the steepness changes with depth" left the value to feel).
+- **The user rides the turns before the round goes further.** Asked "Want me to build those two turns on the test yard, or carry on assuming 25 m for now?", the user: *"yes"*. Built as the yard's curves lap (`--curves`): banked half turns of 35, 25 and 18 m, then full turns of 25 and 18 m, at 20 m/s on a grade of 6.5 degrees. The 35 m turn and the full turns are the pane's additions.

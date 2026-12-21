@@ -242,7 +242,9 @@ fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
 pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
     LAP.get_or_init(|| {
-        let lap = if REACHES.load(std::sync::atomic::Ordering::Relaxed) {
+        let lap = if CURVES.load(std::sync::atomic::Ordering::Relaxed) {
+            build_curves()
+        } else if REACHES.load(std::sync::atomic::Ordering::Relaxed) {
             build_reaches()
         } else {
             build()
@@ -573,6 +575,66 @@ fn build() -> Lap {
     }
 }
 
+/// Whether the lap is the curves to feel ([`use_curves`]).
+static CURVES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Make the lap the curves to feel (round W2, user 2026-12-21: how tight a turn may be at
+/// speed decides how much of a ride is in a hollow, and only riding one can judge it): no
+/// stations and no hollows, plain tunnel on the grade a deep line falls at. Call it before
+/// anything asks for the lap, as [`start_at_station`]; ride it with
+/// [`crate::track::PlanParams::curves`].
+pub fn use_curves() {
+    CURVES.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The grade of the curves lap, degrees: what a line falls at about 600 m down.
+pub const CURVES_PITCH_DEG: f64 = -6.5;
+/// The speed the curves lap is begun at, m/s: about what a cart coasts at on that grade.
+pub const CURVES_SPEED: f64 = 20.0;
+/// The curves of the lap in order: radius in metres, degrees turned (positive: left).
+pub const CURVES_LAP: [(f64, f64); 8] = [
+    (35.0, 180.0),
+    (35.0, -180.0),
+    (25.0, 180.0),
+    (25.0, -180.0),
+    (18.0, 180.0),
+    (18.0, -180.0),
+    (25.0, 360.0),
+    (18.0, -360.0),
+];
+
+/// The curves lap: after a grade down to [`CURVES_PITCH_DEG`], banked half turns of 35, 25
+/// and 18 m radius, left then right, then a full turn of 25 m and one of 18 m (a line
+/// looping over itself), 60 m of straight between them; every curve banked 40 degrees (the
+/// game's most). The last piece lifts the grade back, so the lap repeats.
+fn build_curves() -> Lap {
+    let mut lap = Lap {
+        pieces: Vec::new(),
+        stations: Vec::new(),
+        len: 0.0,
+    };
+    let steeper = (CURVES_PITCH_DEG - PITCH_DEG).to_radians();
+    lap.push(Piece::Grade {
+        len: 30.0,
+        pitch_delta: steeper,
+    });
+    lap.push(Piece::Straight { len: 60.0 });
+    for (radius, degrees) in CURVES_LAP {
+        lap.push(Piece::BankedSweeper {
+            radius,
+            angle: degrees.to_radians(),
+            bank: 40.0_f64.to_radians(),
+            bank_ease: 12.0,
+        });
+        lap.push(Piece::Straight { len: 60.0 });
+    }
+    lap.push(Piece::Grade {
+        len: 30.0,
+        pitch_delta: -steeper,
+    });
+    lap
+}
+
 /// The station the lap begins with (0: as built).
 static FIRST_STATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -830,6 +892,53 @@ mod tests {
     use super::*;
     use crate::density::{segment_timbered, DensityField, DensityParams};
     use crate::track::{PlanParams, Planner, Track};
+
+    /// The curves lap chains, falls all the way, and its curves are ridable by the speed
+    /// model's own measure at the speed it is begun at (run with `--nocapture` for the table).
+    #[test]
+    fn the_curves_lap_is_ridable() {
+        use crate::track::{Band, SpeedModel, Turtle, TurtleState};
+        use glam::DVec3;
+        let lap = build_curves();
+        let model = SpeedModel::default();
+        let mut at = TurtleState::new(DVec3::ZERO, 0.0, PITCH_DEG.to_radians());
+        let mut band = Band {
+            lo: CURVES_SPEED,
+            hi: CURVES_SPEED,
+        };
+        let mut curve = 0;
+        for piece in &lap.pieces {
+            let (samples, end) = Turtle::integrate(at, piece);
+            let bands = model.integrate(&samples, band, 1.0);
+            if let Piece::BankedSweeper { radius, .. } = piece {
+                let mid = samples.len() / 2;
+                let v = bands[mid].hi;
+                let tilt = model.tilt(&samples[mid].frame, v).to_degrees();
+                println!(
+                    "curve {}: radius {radius} m, {} degrees, in at {:.1} m/s, {:.1} m/s in the middle, {:.2} g sideways, tilt past the bank {tilt:.0} degrees, {:.0} m long, falls {:.1} m",
+                    curve + 1,
+                    CURVES_LAP[curve].1,
+                    band.hi,
+                    v,
+                    v * v / radius / 9.81,
+                    piece.len(),
+                    at.pos.y - end.pos.y
+                );
+                assert!(
+                    tilt < 50.0,
+                    "curve {} tilts the cart {tilt:.0} degrees",
+                    curve + 1
+                );
+                curve += 1;
+            }
+            assert!(end.pos.y < at.pos.y, "the lap climbs");
+            band = *bands.last().unwrap();
+            assert!(band.lo > 8.0, "the cart slows to {:.1} m/s", band.lo);
+            at = end;
+        }
+        assert_eq!(curve, CURVES_LAP.len());
+        assert!((at.pitch - PITCH_DEG.to_radians()).abs() < 1e-9);
+    }
 
     fn planned(dist: f64) -> (Planner, Track) {
         let mut planner = Planner::new(1, PlanParams::yard());

@@ -347,6 +347,15 @@ impl PlanParams {
         }
     }
 
+    /// The test yard's curves to feel (`crate::yard::use_curves`, to be called first): the
+    /// yard begun at the speed a cart coasts at on a deep line's grade.
+    pub fn curves() -> Self {
+        Self {
+            v_start: crate::yard::CURVES_SPEED,
+            ..Self::yard()
+        }
+    }
+
     /// The shortest a Trap may be: where the two branches of a switch have parted enough
     /// for the dead end to have a tunnel of its own. 10 m short of the fork piece's end the
     /// centrelines are 9.1 m apart at the least (37 switches of 40 seeds; 7.3 m at 15 m short,

@@ -1186,3 +1186,10 @@ The user's words, to be grilled in that round (nothing here is decided beyond "t
 - *"We could have level crossings with side channel routes (idk if that's the right term).."*
 - *"I do think it's worth considering if we should combine track pieces into more of a formula instead of separate pieces each with their own formula... but maybe thats unneccesary...I'm just asking."*
 - *"Should we take some notes for another round after W2J (before W3)?"* Taken: W.md, "W2p".
+
+## 2026-12-21 (user, to impl-w2-c): the grill on turns and banking goes to a fresh pane now; switches to be looked at by the same light
+
+- **"Joins" was a misreading, cleared up:** *"ah I thought joins refered to track merging...whoops."* W2j stays the timber where supports hand over; the user's junction ideas (the double crossover, the crossing with side routes) are W2p's.
+- **A fresh pane grills turns and banking now, before the solver's real pieces:** *"I think we should start the grill on turns and banking just as you suggested, but we should open a fresh pane for this as I'm happy with what you've produced, I just want to nail down the rest of the plan.."* Spawned as `impl-w2-d` (brief: W2.md, "Hand-off to impl-w2-d").
+- **Switches, to be put to the same grill:** *"We should evaluate if switch tracks have too many rules around them because they should mostly follow the same rules/formula as turns in my mind... not sure if that causes other issues... maybe the switch piece should be more minimal and/or tunable like the curves, it's really just a single point where the track splits in terms of mechanics, at least in my mind (tell me if I'm oversimplifying)..."*
+- **The joins (W2j) in a second pane at once:** offered by the user if it is not more complicated: *"maybe the joins can be started in another pane simultaneously (but if that's more complicated I can be patient and wait for after the grilling)..."* The pane's answer: wait. W.md has W2 decide where each hand-over falls, and that is the solver page, not built; and two grills at once would both want the user.

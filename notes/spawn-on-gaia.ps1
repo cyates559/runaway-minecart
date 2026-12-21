@@ -193,7 +193,8 @@ if (-not $DryRun) {
         $info = Get-PaneInfo $pane
     } while ((Get-Date) -lt $deadline -and ($null -eq $info -or -not $info.cwd))
     if ($null -eq $info) { throw "pane $pane does not exist" }
-    if ($info.agent_status -and $InPane) { throw "pane $pane already runs an agent ($($info.agent_status)); -InPane needs a pane at its shell prompt" }
+    # A plain shell reports agent_status "unknown" and no agent (herdr, 2026-12-21).
+    if (($info.agent -or ($info.agent_status -and $info.agent_status -ne "unknown")) -and $InPane) { throw "pane $pane already runs an agent ($($info.agent_status)); -InPane needs a pane at its shell prompt" }
     if (-not $info.cwd -or ($info.cwd.TrimEnd('\', '/') -ine $Cwd.TrimEnd('\', '/'))) {
         Write-Host "pane is in $($info.cwd); changing to $Cwd"
         Invoke-Herdr @("pane", "run", $pane, "cd `"$Cwd`"") | Out-Null

@@ -84,6 +84,8 @@ struct Link {
     track: Track,
     /// For every point: 0 in rock, else 1 + the kind's index.
     kind: Vec<u8>,
+    /// For every point: in a hollow or within a window's depth of one.
+    open: Vec<bool>,
 }
 
 struct World {
@@ -128,7 +130,12 @@ impl World {
             .iter()
             .map(|p| Roam::kind_at(&region, *p))
             .collect();
-        let l = Arc::new(Link { track, kind });
+        let open = track
+            .pts
+            .iter()
+            .map(|p| region.sd(*p).0 < WINDOW + 1.5)
+            .collect();
+        let l = Arc::new(Link { track, kind, open });
         self.links.lock().unwrap().insert((a, b), l.clone());
         l
     }
@@ -153,6 +160,8 @@ struct Tally {
     ended_after_split: usize,
     rides: usize,
     left_box: usize,
+    /// The links of the one ride this tally began with (not merged).
+    path: Vec<(Cell, Cell)>,
 }
 
 impl Tally {
@@ -216,6 +225,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng, t: &mut Tally) -
         };
         last_was_split = outs.len() == 2 && kind != NodeKind::Crossing;
         let l = world.link(at, to);
+        t.path.push((at, to));
         t.links += 1;
         t.lengths.push(l.track.len);
         t.turned += l.track.turned;
@@ -245,6 +255,154 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng, t: &mut Tally) -
         run += STEP;
     }
     (kinds, marks)
+}
+
+/// How far a line can be seen, metres, and how much of a sight line's ends may be rock (a
+/// drift's wall open onto a hollow is a window).
+const VIEW: f64 = 210.0;
+const WINDOW: f64 = 3.0;
+
+/// Is the straight line from `a` to `b` clear of rock, the first and last metres not counted?
+fn clear(region: &Region, a: DVec3, b: DVec3) -> bool {
+    let len = (b - a).length();
+    let dir = (b - a) / len.max(1e-9);
+    let mut t = WINDOW;
+    while t < len - WINDOW {
+        let d = region.sd(a + dir * t).0;
+        if d >= 0.0 {
+            return false;
+        }
+        t += (-d).max(1.5);
+    }
+    true
+}
+
+/// Other lines along a ride.
+#[derive(Default)]
+struct Views {
+    eyes: usize,
+    /// Places with 0, 1, 2, 3, 4 or more other lines in view.
+    lines: [usize; 5],
+    /// Of the places with a line in view: the cart is in a hollow there.
+    from_hollow: usize,
+    /// Metres of other track within `VIEW` of the cart, summed over the places.
+    near_track: f64,
+}
+
+impl Views {
+    fn merge(&mut self, o: Views) {
+        self.eyes += o.eyes;
+        for i in 0..5 {
+            self.lines[i] += o.lines[i];
+        }
+        self.from_hollow += o.from_hollow;
+        self.near_track += o.near_track;
+    }
+}
+
+/// Other lines in view along the first `metres` of a ride, looked for every 30 m.
+fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
+    let mut v = Views::default();
+    let mut ridden = 0.0;
+    // Links from nodes this near can come within view (the few long links of stranded nodes
+    // from further off are missed).
+    let flat = VIEW + world.roam.reach() / world.roam.params.long.max(1.0);
+    let grow = DVec3::new(flat, VIEW + world.roam.params.fall.1, flat);
+    for (n, id) in path.iter().enumerate() {
+        if ridden >= metres {
+            break;
+        }
+        let l = world.link(id.0, id.1);
+        ridden += l.track.len;
+        let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+        for p in &l.track.pts {
+            lo = lo.min(*p);
+            hi = hi.max(*p);
+        }
+        let mut pairs: Vec<(Cell, Cell)> = world
+            .web
+            .nodes
+            .values()
+            .filter(|node| node.p.cmpge(lo - grow).all() && node.p.cmple(hi + grow).all())
+            .flat_map(|node| {
+                world
+                    .web
+                    .outs
+                    .get(&node.cell)
+                    .into_iter()
+                    .flatten()
+                    .map(|b| (node.cell, *b))
+            })
+            .filter(|m| m != id)
+            .collect();
+        pairs.sort_unstable();
+        let near: Vec<Arc<Link>> = rows(pairs.len(), |i| world.link(pairs[i].0, pairs[i].1));
+        let eyes: Vec<usize> = (0..l.track.pts.len() - 1).step_by(10).collect();
+        let per = rows(eyes.len(), |e| {
+            let i = eyes[e];
+            let p = l.track.pts[i];
+            let eye = p + DVec3::Y * 1.5;
+            let region = world.roam.hollows.region(
+                eye - DVec3::splat(VIEW + 2.0),
+                eye + DVec3::splat(VIEW + 2.0),
+            );
+            let can_see = region.sd(p).0 < WINDOW + 1.5;
+            let mut near_track = 0.0;
+            let mut visible: Vec<(Cell, Cell)> = Vec::new();
+            for (m, mid) in near.iter().zip(&pairs) {
+                // The ride's own last and next links are its own line.
+                let own =
+                    (n > 0 && *mid == path[n - 1]) || (n + 1 < path.len() && *mid == path[n + 1]);
+                let mut seen = false;
+                for j in (0..m.track.pts.len()).step_by(2) {
+                    let q = m.track.pts[j];
+                    if (q - p).length() > VIEW {
+                        continue;
+                    }
+                    near_track += 2.0 * STEP;
+                    if own || seen || !can_see || !m.open[j] {
+                        continue;
+                    }
+                    // A line that leaves or joins this link is its own business near the
+                    // node they share.
+                    let from_shared = (mid.0 == id.0 || mid.0 == id.1) && (j as f64) * STEP < 40.0
+                        || (mid.1 == id.0 || mid.1 == id.1)
+                            && ((m.track.pts.len() - 1 - j) as f64) * STEP < 40.0;
+                    if !from_shared && clear(&region, eye, q + DVec3::Y) {
+                        seen = true;
+                    }
+                }
+                if seen {
+                    visible.push(*mid);
+                }
+            }
+            // Lines, not links: links in view that join one another are one line.
+            let mut group: Vec<usize> = (0..visible.len()).collect();
+            for a in 0..visible.len() {
+                for b in 0..a {
+                    let (x, y) = (visible[a], visible[b]);
+                    if x.0 == y.0 || x.0 == y.1 || x.1 == y.0 || x.1 == y.1 {
+                        let (ga, gb) = (group[a], group[b]);
+                        for g in &mut group {
+                            if *g == ga {
+                                *g = gb;
+                            }
+                        }
+                    }
+                }
+            }
+            group.sort_unstable();
+            group.dedup();
+            (group.len().min(4), l.kind[i] > 0, near_track)
+        });
+        for (lines, in_hollow, near_track) in per {
+            v.eyes += 1;
+            v.lines[lines] += 1;
+            v.from_hollow += (lines > 0 && in_hollow) as usize;
+            v.near_track += near_track;
+        }
+    }
+    v
 }
 
 /// Nodes near the top of the box's middle that have a line out.
@@ -362,7 +520,9 @@ fn maps(world: &World, out: &str, name: &str) {
     let lo = mid - DVec3::new(long / 2.0, deep / 2.0, wide / 2.0);
     let hi = mid + DVec3::new(long / 2.0, deep / 2.0, wide / 2.0);
     let region = world.roam.hollows.region(lo, hi);
-    let reach = world.roam.reach() + 40.0;
+    // Links from nodes this near can cross the map (not the few long links of stranded nodes).
+    let flat = world.roam.reach() / world.roam.params.long.max(1.0) + 40.0;
+    let reach = DVec3::new(flat, world.roam.params.fall.1 + 10.0, flat);
     let mut links: Vec<Arc<Link>> = Vec::new();
     let mut cells: Vec<(Cell, NodeKind)> = Vec::new();
     let mut ids: Vec<&Cell> = world.web.nodes.keys().collect();
@@ -371,7 +531,7 @@ fn maps(world: &World, out: &str, name: &str) {
         .into_iter()
         .filter(|c| {
             let p = world.web.nodes[*c].p;
-            p.cmpge(lo - DVec3::splat(reach)).all() && p.cmple(hi + DVec3::splat(reach)).all()
+            p.cmpge(lo - reach).all() && p.cmple(hi + reach).all()
         })
         .copied()
         .collect();
@@ -519,6 +679,7 @@ fn main() {
     let mut out = String::from("screenshots/w2/roam");
     let mut only: Option<String> = None;
     let (mut numbers, mut tune, bore) = (false, String::new(), 60.0);
+    let (mut view_rides, mut view_km) = (2usize, 3.0);
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -531,6 +692,8 @@ fn main() {
             "--out" => out = next,
             "--only" => only = Some(next),
             "--tune" => tune = next,
+            "--view-rides" => view_rides = next.parse().expect("--view-rides <n>"),
+            "--view-km" => view_km = next.parse().expect("--view-km <n>"),
             "--numbers" => {
                 numbers = true;
                 i += 1;
@@ -555,6 +718,7 @@ fn main() {
             "second" => tuned.second_out = v,
             "fall0" => tuned.fall.0 = v,
             "fall1" => tuned.fall.1 = v,
+            "long" => tuned.long = v,
             "in" => tuned.most_in = v as usize,
             other => panic!("--tune: unknown key {other}"),
         }
@@ -575,6 +739,20 @@ fn main() {
             what: "The same nodes and links; each link roams through the most air it finds, turning any way, and comes home to its end node as its fall runs out.",
             params: tuned,
         },
+        Layout {
+            name: "busy",
+            title: "C: roaming, busier",
+            what: "Nodes closer together (cells 100 m square and 15 m tall, a link falling 6 to 27 m), every node asking for a second line out, and next to no nodes in solid rock: about as many splits as today.",
+            params: RoamParams {
+                cell: 100.0,
+                layer: 15.0,
+                fall: (6.0, 27.0),
+                second_out: 1.0,
+                rock_nodes: 0.05,
+                long: 3.0,
+                ..RoamParams::default()
+            },
+        },
     ];
     // The piece of world the rides stay in.
     let (lo, hi) = (
@@ -594,6 +772,7 @@ fn main() {
         let mut census = [0usize; 7];
         let mut in_air = (0usize, 0usize);
         let mut volume = 0.0;
+        let mut seen = Views::default();
         for s in seed..seed + seeds {
             let world = World::new(
                 Roam::new(s, lay.params, Hollows::new(s, HollowParams::some())),
@@ -624,7 +803,10 @@ fn main() {
                 (t, r)
             });
             let mut shown = Vec::new();
-            for (t, r) in per {
+            for (n, (t, r)) in per.into_iter().enumerate() {
+                if n < view_rides && !numbers {
+                    seen.merge(views(&world, &t.path, view_km * 1000.0));
+                }
                 tally.merge(t);
                 if shown.len() < 6 {
                     shown.push(r);
@@ -646,7 +828,16 @@ fn main() {
             None => table.push((name.to_string(), vec![value])),
         };
         cell(
-            "**Of a ride, in a hollow** (the target: a little under half; the lattice of page 1: 11 %; a line with no node to reach: 40 %)",
+            "**Of a ride, in a hollow or a natural bore** (the target: a little under half; a bore here is rock under 60 m between two hollows)",
+            format!(
+                "**{:.1} %**",
+                100.0 * (tally.in_kind.iter().sum::<f64>()
+                    + tally.rocks.iter().filter(|r| **r < bore).sum::<f64>())
+                    / tally.metres
+            ),
+        );
+        cell(
+            "**Of a ride, in a hollow** (the lattice of page 1: 11 %; a line with no node to reach: 40 %)",
             format!("**{:.1} %**", 100.0 * tally.in_kind.iter().sum::<f64>() / tally.metres),
         );
         cell(
@@ -739,6 +930,27 @@ fn main() {
             "Nodes standing in a hollow",
             format!("{:.0} %", 100.0 * in_air.0 as f64 / in_air.1.max(1) as f64),
         );
+        if seen.eyes > 0 {
+            let e = seen.eyes as f64;
+            cell(
+                "**Other lines in view**: none / 1 / 2 / 3 / 4 or more, % of the ride (the target: none to three; the lattice of page 1: 93 / 5 / 2 / 1 / 0)",
+                format!(
+                    "**{}**",
+                    seen.lines.iter().map(|n| format!("{:.0}", 100.0 * *n as f64 / e)).collect::<Vec<_>>().join(" / ")
+                ),
+            );
+            cell(
+                "Of the places with a line in view, the cart is in a hollow",
+                format!(
+                    "{:.0} %",
+                    100.0 * seen.from_hollow as f64 / (seen.eyes - seen.lines[0]).max(1) as f64
+                ),
+            );
+            cell(
+                "Other track within 210 m of the cart, km",
+                format!("{:.1}", seen.near_track / e / 1000.0),
+            );
+        }
         cell(
             "Nodes within 210 m of a point, on average",
             format!(
@@ -819,10 +1031,10 @@ fn main() {
     html += &format!(
         "<h1>W2, second look: the network, second sketch (seed {seed})</h1>\
          <p><b>What this is.</b> Your model on paper: lines head any way, nodes are places the track goes on purpose and only some are junctions, and steepness comes from depth ({:.1} degrees at 400 m down, {:.1} at 1,200 m, held within {:.1} degrees either side). Still a sketch: no real track pieces, no supports, no speeds; the hollows are the rock you approved.</p>\
-         <dl><dt>Node</dt><dd>A place the track goes on purpose. The world is cut into cells {:.0} m square and {:.0} m tall; each cell picks its own node, the best spot of hollow in it (a sited big cavern first); a cell of solid rock has a node one time in five. So any piece of the world gives the same nodes, whatever was asked before.</dd>\
+         <dl><dt>Node</dt><dd>A place the track goes on purpose. The world is cut into cells {:.0} m square and {:.0} m tall; each cell picks its own node, the best spot of hollow in it (a sited big cavern first); a cell of solid rock has a node one time in five. A node with no lower node in reach falls up to twice as far to find one, so no line ends where the rider had no choice. So any piece of the world gives the same nodes, whatever was asked before.</dd>\
          <dt>What a node is</dt><dd>By its lines in and out: {} (one in, two out), {} (two or three in, one out), {} (two or three in, two out), {} (two in, two out, three times in ten: two lines cross on the level, no choice), {} (one in, one out), {} (no line in), {} (no line out: no lower node in reach).</dd>\
          <dt>Link</dt><dd>The track from a node to a lower one. Every node's line runs on to the lower node it likes best (one its fall can reach, with room to roam, in a hollow); six nodes in ten ask for a second line out, to a node no line has reached if there is one. A link's track depends on its two ends alone: it leaves one, roams through the most air it finds, turning any way (no tighter than {:.0} m), loops if it likes, and comes home to the other as its fall runs out.</dd></dl>\
-         <p>Hollows: {}{}{}{}. The white bar is 100 m, the faint lines are 100 m apart. The numbers are over {seeds} seeds, {n_rides} rides of {km:.0} km a seed taking a way at random at every split.</p>\n",
+         <p>Hollows: {}{}{}{}. The white bar is 100 m, the faint lines are 100 m apart. The numbers are over {seeds} seeds, {n_rides} rides of {km:.0} km a seed taking a way at random at every split; lines in view on {view_rides} of those rides a seed for {view_km:.0} km each, looked for every 30 m (a line is in view when some point of it is within 210 m of the cart and the straight line between is clear of rock, the first and last 3 m not counted; links that join one another are one line).</p>\n",
         grade_at(400.0),
         grade_at(1200.0),
         p.band,

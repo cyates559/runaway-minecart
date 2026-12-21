@@ -65,6 +65,8 @@ pub struct RoamParams {
     pub look: f64,
     /// A link loses between these heights, metres.
     pub fall: (f64, f64),
+    /// A node with no lower node in reach may fall this many times further to find one.
+    pub long: f64,
     /// The share of nodes that ask for a second line out.
     pub second_out: f64,
     /// The most lines into one node (2: merges of two; 3: three-way merges too).
@@ -84,6 +86,7 @@ impl Default for RoamParams {
             radius: 18.0,
             look: 36.0,
             fall: (9.0, 40.0),
+            long: 2.0,
             second_out: 0.6,
             most_in: 3,
             roam: true,
@@ -215,7 +218,8 @@ impl Roam {
 
     /// The longest a link can be, seen from above, metres.
     pub fn reach(&self) -> f64 {
-        self.params.fall.1 / (grade_at(100.0) - self.params.band).to_radians().tan()
+        self.params.long.max(1.0) * self.params.fall.1
+            / (grade_at(100.0) - self.params.band).to_radians().tan()
     }
 
     /// How far inside a box's edge a node must be for its links to be the world's own: a
@@ -226,10 +230,10 @@ impl Roam {
 
     /// How well a link from `a` down to `b` would do, or `None` if `a`'s fall cannot reach
     /// `b`: the same for both ends.
-    fn liking(&self, a: &Node, b: &Node) -> Option<f64> {
+    fn liking(&self, a: &Node, b: &Node, long: f64) -> Option<f64> {
         let q = &self.params;
         let fall = a.p.y - b.p.y;
-        if fall < q.fall.0 || fall > q.fall.1 {
+        if fall < q.fall.0 || fall > long * q.fall.1 {
             return None;
         }
         let across = (a.p.x - b.p.x).hypot(a.p.z - b.p.z);
@@ -270,7 +274,7 @@ impl Roam {
         let side = (self.reach() / q.cell).ceil() as i64;
         let (down0, down1) = (
             (q.fall.0 / q.layer).floor() as i64,
-            (q.fall.1 / q.layer).ceil() as i64 + 1,
+            (q.long.max(1.0) * q.fall.1 / q.layer).ceil() as i64 + 1,
         );
         let ids: Vec<Cell> = {
             let mut v: Vec<Cell> = web.nodes.keys().copied().collect();
@@ -280,16 +284,23 @@ impl Roam {
         let likes: Vec<Vec<(f64, Cell)>> = crate::camera::par_rows(ids.len(), |i| {
             let a = &web.nodes[&ids[i]];
             let mut v = Vec::new();
-            for dx in -side..=side {
-                for dz in -side..=side {
-                    for dy in down0..=down1 {
-                        let c = [a.cell[0] + dx, a.cell[1] - dy, a.cell[2] + dz];
-                        if let Some(b) = web.nodes.get(&c) {
-                            if let Some(w) = self.liking(a, b) {
-                                v.push((w, c));
+            // A node with no lower node in reach falls further to find one, so that a line
+            // does not end where the player had no choice.
+            for long in [1.0, q.long] {
+                for dx in -side..=side {
+                    for dz in -side..=side {
+                        for dy in down0..=down1 {
+                            let c = [a.cell[0] + dx, a.cell[1] - dy, a.cell[2] + dz];
+                            if let Some(b) = web.nodes.get(&c) {
+                                if let Some(w) = self.liking(a, b, long) {
+                                    v.push((w, c));
+                                }
                             }
                         }
                     }
+                }
+                if !v.is_empty() || long >= q.long {
+                    break;
                 }
             }
             v.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));

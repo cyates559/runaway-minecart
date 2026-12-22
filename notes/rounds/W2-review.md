@@ -80,8 +80,13 @@ What I would do: use a share of 0.3 as a working number, show the user a flyover
 | `lback=1,llong=1,lfly=0.3,lcross=0.1` | 2.5, 3.5 | 0.83 | 0.3 | 0.24 | 4.2 % |
 | `lback=1,llong=1,lfly=0.2,lcross=0.05` | 2.8, 3.9 | 0.61 | 0.1 | 0.26 | 3.7 % |
 | `lback=1`, no long links, no flyovers | 2.5, 3.6 | 0 | 0.9 | 0 | 1.5 % |
+| none of these dials | 1.4, 3.1 | 0 | 0.2 | 0 | 0 % |
+| `lback=1,lfly=0.3`, no long links | 1.4, 2.7 | 0.93 | 1.0 | 0 | 1.5 % |
+| `lback=1,llong=1,lfly=0.3` | 1.9, 3.3 | 0.81 | 0.8 | 0.21 | 0.5 % |
+| the same, `lfly=0.5` | 1.4, 2.7 | 1.34 | 0.9 | 0.22 | 0.5 % |
+| `lback=1,llong=1,lfly=0.3,lsecond=1` | 1.7, 2.7 | 0.95 | 1.3 | 0.03 | 0 % |
 
-- So turning back gives more splits and two to three times the flyovers, and costs long links and links off their slope. Off the slope breaks requirement 30, so it cannot be switched on as it is; item 6 says how to get it cleanly.
+- So turning back gives two to four times the flyovers, and costs long links and links off their slope. It gives more splits only while there are no long links (1.4 to 2.5 a km); with them it gives none (2.6 to 2.5 at `lcross=0.1`, 2.2 to 1.9 at 0.3). *(Corrected the same day: the first answer said "more splits" without that limit and left out the last five rows of the table.)* Off the slope breaks requirement 30, so it cannot be switched on as it is; item 6 says how to get it cleanly.
 - 0.3 and 0.5 cannot be told apart: about 12 and 16 flyovers were ridden.
 - Why the goals fight: a ride passes 5.6 nodes a km and each node does one thing. A split every 270 m needs 3.7 of them; add a flyover and a few level crossings a km and nothing is left for plain nodes or long links. The way out is a node that does two things (item 6).
 - If you must ask now, in plain words: "Where two tracks meet, they can join, so you get a choice, or one can pass over the other, so you see a track go by but get no choice. How often do you want the second kind: about once a minute and a half of riding, or about once every three minutes with a few more choices?" (at 20 m/s: 0.6 and 0.3 a km). I would recommend the first, once the network can give it without losing splits.
@@ -101,7 +106,7 @@ What I would do from the requirements alone: layers of nodes a link's fall apart
 
 ### What it gives
 
-**1. Directions, the user's first concern.** A small model of mine (400 nodes a row, links not yet solved as real track). Headings are counted in twelve parts of the compass; 1.0 is an even spread.
+**1. Directions, the user's first concern.** A small model of mine: 100 nodes a row, straight ways, no real track. Headings are counted in twelve parts of the compass; 1.0 is an even spread.
 
 | How far a node may stand from the middle of its square | Least and most used direction | Ways down a node has: one / two / three or more | Nodes no line can reach |
 |---|---|---|---|
@@ -110,19 +115,21 @@ What I would do from the requirements alone: layers of nodes a link's fall apart
 | 77 m | 0.6 and 1.3 | 16 / 45 / 39 % | 0 |
 | 110 m (anywhere) | 0.7 and 1.5 | 21 / 39 / 40 % | 0 |
 
-A nudge of 45 m still leaves four favoured directions; it takes about 77 m to lose them, and boxes with fixed neighbours do not stand that. In my run of the real lattice, `nudge=45,warp=90,warpscale=400` already puts 9.7 % of links off their slope, because each link must take the neighbour it is given. Here a node picks among the ways whose length suits its slope.
+Real rides on today's lattice are milder than the first row, because links bend: in my runs the middling ride heads to 11 of the 12 for at least a fiftieth of its length. Read the table as how the ways lie, not as how a ride feels. A nudge of 45 m still leaves four favoured directions; it takes about 77 m to lose them, and boxes with fixed neighbours do not stand that. In my run of the real lattice, `nudge=45,warp=90,warpscale=400` already puts 9.7 % of links off their slope, because each link must take the neighbour it is given. Here a node would pick among the ways whose length suits its slope; my model assumes that, and proof 1 has to show it.
 
-**2. Splits.** The rule that no line turns back under the line it came by falls away: the line in is in the upper half of the cell, the line out in the lower half. That rule is what costs the splits (batch 1, item 5: 1.4 a km with it, 2.5 without, no long links in either).
+**2. Splits.** The rule that no line turns back under the line it came by falls away: the line in is in the upper half of the cell, the line out in the lower half. On today's lattice that rule costs splits only while there are no long links (1.4 a km with it, 2.5 without). With long links those splits are already won back (2.6 with it, 2.5 without), so the two gains do not add up; what turning back still gives there is flyovers (0.83 a km against 0.22). How many splits the cells would give is not measured.
 
-**3. Room for spirals and laps.** A node with one line in and one out needs no junction, so its whole cell, about 200 m across, can hold a spiral or a lap. No free column is needed, and pushing nodes about no longer takes the room away.
+**3. Room for spirals and laps.** A node with one line in and one out needs no junction, so its line may turn as it likes in the whole cell, and pushing nodes about no longer takes that room away. But a cell is only one gap high, about 21 m of fall: two turns at the most, less what the way in and out takes. A spiral of three coils has to run down through three cells one under the other, at a place that lies in all three. I have not counted such places.
 
 **4. A node that does two things** (this also works on today's lattice, and I would try it first). At a flyover, add one curve from the lower line, before the crossing, to the upper line, after it. Finding 14 says such a side route needs about 100 m to make up 5.5 m of height. That is so from the upper line to the lower. The other way, the curve cuts the corner, and what it saves in length nearly equals the 5.5 m. By hand, at 6.5 degrees with the lines at a right angle:
 
 | Leaves and joins this far from the crossing | Length of the curve | It falls | Its slope (band 5.0 to 8.0) |
 |---|---|---|---|
-| 60 m | 94 m | 8.2 m | 5.0 degrees, at the edge |
-| 70 m | 110 m | 10.4 m | 5.4 degrees |
+| 60 m | 94 m | 8.2 m | 4.96 degrees, just outside |
+| 70 m | 110 m | 10.5 m | 5.4 degrees |
 | 80 m | 126 m | 12.7 m | 5.8 degrees |
+
+80 m holds the band at every depth, 70 m from about 100 m down.
 
 So one place has a track over a track, a choice for whoever rides the lower line, and a merge for whoever rides the upper. It is close to the user's "crossing with side routes". Flyovers then stop costing splits one for one, which changes the question in item 5.
 
@@ -137,7 +144,7 @@ So one place has a track over a track, a choice for whoever rides the lower line
 2. No unjoined pair within the clearance, on a sample, with every pair checked, as your lattice test does.
 3. Two lines in and two out in one cell keep clear of each other when one turns back. This is a check among at most four links that share a node.
 4. Every node has a line out, and no more than two in or two out, by a rule that asks only near neighbours. Some nodes may have no line in: lines may begin below the top (suggestion 26, "probably fine").
-5. A spiral fits in the cell of a node with one line in and one out, and there are enough such nodes. With turning back allowed they were only 7 % of nodes on today's lattice.
+5. There are enough places for a spiral: inside three cells one under the other, about 45 m wide, the middle node with one line in and one out. With turning back allowed such nodes were only 7 % on today's lattice.
 6. The nearest-node test comes out the same on two machines, ties included.
 
 ### If you keep the lattice as it is
@@ -148,4 +155,4 @@ Do two things: the side curve at flyovers, and `lcross` down to 0.1 or less. Do 
 
 Ask nothing about the skeleton yet. Show rides from above, today's and the new one's, once step 1 has passed: "Do these rides still look as if they follow a grid?" They have twice judged by pictures and never by the construction.
 
-Could not check: real track in these cells, the look, the cost in triangles, the side curve with a real switch at each end (its flat start makes the curve a little tighter than I reckoned).
+Not checked: real track in these cells, the look, the cost in triangles, the side curve with a real switch at each end. I am testing the first and the last with your link solver now and send the numbers when I have them. Start nothing on the cells before that.

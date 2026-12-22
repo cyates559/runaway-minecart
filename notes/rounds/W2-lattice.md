@@ -249,6 +249,61 @@ In the test's box with half the share (29 flyovers of 330 nodes): the two lines 
 - *(Mended the same day: a short link bows before it loops, below. At shares 0.15 and 0.3 no link goes round a loop and the tightest bend is 12 m; nothing else in the table moved.)* As first landed, one link in 100 ridden went round a loop of 8 m radius: a link already short for its fall that must lose 2.75 m more.
 - **Not measured:** the caves at a flyover (impl-w2-d's layer makes the room); more than one seed; flyovers without long links or in the slow weave.
 
+## The side curve at a flyover (built, off unless asked: `--tune lslip=1` in `examples/roam`)
+
+Asked by `impl-w2-d` on 2026-12-22 after the review's item 6 ("a node that does two things"), built with `review-w2`'s numbers for the bare curve. **Build it for the look, not for the split count** (`impl-w2-d`, the same day): it turned out so.
+
+**What it is** (`Lattice::slip`, `LatticeParams.slip`: the share of flyovers that are asked for one). A curve from the lower line, before the crossing, to the upper line, after it: whoever rides the lower line meets a split, whoever rides the upper line a merge, where a track already passes over a track. It brings two nodes, the **split** and the **merge**, each 60 to 90 m from the crossing, and makes five links of two: what is left of the lower line's link, a straight stretch from the split to the crossing, the curve, a straight stretch from the crossing to the merge, what is left of the upper line's link. At the two new nodes the line runs straight on and the curve parts from it by a lead, as at a turnout. The new nodes have made-up cells (`Lattice::slip_cell`, `slip_of`: far outside the lattice's own, unique, the same on every machine).
+
+**Why it is only where it is proved.** The lower line's link into a flyover loses a layer's 21.3 m and 2.75 m more in about 155 m of straight line: 172 m of track at the band's steep end. With 60 m or more of that a straight stretch, what is left of the link has to be 18 to 26 % longer than the straight line between its own two nodes, in a little over half a link's ground. The solver has two ways there and little between: the short way (too steep, often by under a degree) and the way round a loop (too gentle). A bow adds 10 m at most (traced on six that fail: 88 m to 98 m with 12 m bends, then the jump to 167 m). The upper line's link out of the flyover is the same. So a side curve exists at the flyovers whose falls happen to be kind, and nowhere else; the curve itself never fails.
+
+**How one is proved** (`Lattice::slip`, `slip_plans`, `laid`, `woven`, `link_by`):
+
+- The places that might do are listed by the lattice alone (the two distances from the crossing, 60 to 90 m; the stretches 0, 0.7 or 1.4 degrees steeper than the depth's own slope, `review-w2`'s finding), those first whose leftover links fit their slope band laid plainly with one of the bends the solver tries, then those that lack 10 m of track or less.
+- The flyover and its four nodes are put in a web of their own (with the nodes their lines go to), and the five links are solved there as `Lattice::link` solves them first: plain, then, for what is left of a link, one bow whose angle is sought by halving between too steep and too gentle, with bends of 18 or 12 m. Each must be on its nodes, within its slope band and inside its ground, and the curve 10 m from the flyover's two other links. The first set of places that passes is the side curve; a flyover goes without once three places of one of its new nodes have failed.
+- **Nothing else in the lattice hangs on a side curve**, so nothing else has to be proved: both lines pass the crossing headed as they would without one; a line's end at a node looks past a new node to the node the line had (`Roam::ends`); there is none where a long link is laid beside a link that would be cut (out of the node the lower line comes from, into the node the upper line goes to). And the five links hang on no other side curve: of flyovers next to each other that are both asked, only the one with the least key is tried.
+
+### Measured
+
+The lattice's probe (`LAT_TUNE=swingdeep=150,long=1 cargo test --release -p minecart_gen --lib probe_slips -- --ignored --nocapture`: seed 4, a box of 1.4 km by 200 m of depth, half the two-by-two nodes flyovers, every one asked):
+
+- **Of 189 flyovers asked, 54 have a side curve** (29 %): 112 are first among their neighbours, 78 of those have places worth trying, 54 are proved. With 3 flyovers in 10 instead of 5 (the rides below) it is over a third: about 1,085 side curves in a web of 42,250 nodes.
+- Of the 21 whose four nodes have all their lines in the box, every one of the five links is on its nodes, in its band and in its ground. What is left of a link: 72 to 168 m (middling 127 and 149), 8 and 7 of 21 bowed. The stretches: 66 to 91 m. The curve: 115 to 145 m (middling 134), always a bend, a straight and a bend.
+- The curve comes within 20 m of a track it shares no node with, and within 6.1 m of a line it has left 40 m behind (`review-w2` reckoned 6.7 m).
+
+Rides (`examples/roam --only lattice --numbers --rides 12 --km 3 --tune lattice=1,swingdeep=150,llong=1,lfly=0.3,...`: 4 seeds, 48 rides of 3 km). A different web sends a ride other ways, so 0.1 or 0.2 between two columns is noise.
+
+| | Level crossings 0.3 | with side curves | Level crossings 0.1 | with side curves |
+|---|---|---|---|---|
+| Splits a km | 2.4 | 2.6 | 2.8 | 2.8 |
+| Merges a km | 3.1 | 3.3 | 3.3 | 3.6 |
+| Level crossings a km | 0.4 | 0.4 | 0.1 | 0.1 |
+| Flyovers passed a km | 0.4 | 0.3 | 0.4 | 0.3 |
+| Real links with no way onto their node / too steep / too gentle | 0 / 0 / 0.1 % | 0 / 0 / 0 | 0 / 0 / 0.1 % | 0 / 0 / 0.1 % |
+| A link, shortest 1 in 20 | 159 m | 126 m | 162 m | 120 m |
+| Rides that came to a line's end | 0 of 48 | 0 of 48 | 0 of 48 | 0 of 48 |
+| Of all nodes: split / merge / level crossing / merge and split / flyover, % | 22 / 21 / 7 / 37 / 7 | 23 / 23 / 6 / 35 / 6 | 22 / 21 / 2 / 41 / 7 | 23 / 23 / 2 / 39 / 6 |
+| Working out the web of 42,250 nodes | 2 s | 67 s | 2 s | 77 s |
+
+- **Level crossings at 0.1 beside 0.3** (asked with this job): 0.4 more splits a km and 0.2 more merges, 0.1 level crossings a km instead of 0.4.
+- **Side curves move the counts by a tenth or two**, as said. Fewer flyovers are passed because half of those who come to one on the lower line take the curve.
+- The 0.1 % of links too gentle is there without side curves (this tool counts four seeds; the flyover's table above, one).
+
+### What it costs
+
+One try at a link takes 10 ms (the solver walks the whole chain sample by sample, four times for every step of its search), and a flyover's proof is 8 to 60 tries: the web of 42,250 nodes takes 67 s on 12 threads against 2 s. Two things would cut it, neither built: a turtle that gives only where a chain ends, for the search (about half); and a better guess of which places hold, so that fewer are tried (two places in three that are tried first fail).
+
+### Tests
+
+- `a_side_curve_leaves_the_lower_line_and_joins_the_upper` (new): on a sample of 26 side curves, every node of the web without them stands as it did and has its kind, and every link but the two a side curve cuts has the ends and the box it had; no flyover next to one with a side curve has one; of the six with all their lines in the box, the new nodes are a split and a merge, the five links and the flyover's two others are on their nodes, in their bands and in their ground, the pieces are one track at the new nodes, the stretches are straight and 5.5 m one over the other at the crossing, and the curve keeps 4.5 m from a line it has left 40 m behind (6.6 m measured) and 10 m from any other track (21 m). It is slow: 10 to 35 s.
+- `a_line_through_a_node_keeps_its_diagonal` (new), for a fault found on the way: where the headings turn fast with depth, 1 two-by-two node in 400 sends a line back down the side one came in by (a line was made to come to it). A flyover there stepped 5.5 m in height. Such a node is a merge and a split whatever its draw (`Lattice::pass`).
+
+### What is left
+
+- **Where there is none.** 2 flyovers in 3 go without: a neighbour that is asked too (27 % at 3 flyovers in 10, 41 % at 5 in 10), a long link beside, or no places that hold. More would have one if the two cut links had less to lose (a flyover's lower line 2.75 m under its node and its upper line 2.75 m over is what costs), not by trying harder.
+- **Not looked at:** the bank at the two switches, the caves and supports at the new nodes (`impl-w2-d`'s layer; it reads cells only as keys, so the made-up ones are safe), more than one seed for the probe, the slow weave, flyovers without long links.
+- `examples/grown` has no key for it (it was `impl-w2-d`'s that day): `"lslip" => roam_params.lat.slip = v`.
+
 ## Nodes far off the grid (held 2026-12-22 on impl-w2-d's word; one part landed, the rest behind a dial that is off)
 
 **Where it stands.** `impl-w2-d` held this item after the reviewer's answer on the skeleton (`notes/rounds/W2-review.md`, item 6): a push of 45 m still leaves four favoured directions (about 77 m loses them), so pushing further in today's lattice is the part most likely to be replaced. **Landed and on by default: a short link bows before it loops.** Landed behind `LatticeParams.hold` (off; `--tune lhold=1` in `examples/roam`, `hold=1` in the lattice's probe; not in `examples/grown`, which was `impl-w2-d`'s that day): a node kept to the ground its links allow, at a height its links ask. It is not finished and has no test of its own.

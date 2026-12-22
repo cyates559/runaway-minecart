@@ -66,6 +66,7 @@ const P_WARP_Z: u64 = fnv1a("lattice warp z");
 const P_LINK: u64 = fnv1a("lattice link");
 const P_BACK: u64 = fnv1a("lattice back");
 const P_LONG: u64 = fnv1a("lattice long");
+const P_SLIP: u64 = fnv1a("lattice slip");
 
 /// The four ways down from a node (and up), as steps in x and z: their headings are 45,
 /// 135, 225 and 315 degrees as the nodes count yaw.
@@ -91,6 +92,62 @@ const SETTLE_OVER: f64 = 15.0;
 /// with wide bends is taken to be longer than one with tight bends.
 const GUESS_LEAD: f64 = 25.0;
 const GUESS_WIDE: f64 = 30.0;
+
+/// The second number of the made-up cell of a side curve's node is this and more; a place
+/// of the lattice has nought or less there.
+const SLIP_Y: i64 = 1 << 40;
+/// A side curve keeps within this of its flyover beyond its own two nodes, metres seen
+/// from above.
+const SLIP_MARGIN: f64 = 6.0;
+/// A side curve is not tried where what it leaves of a link would have to bow for more
+/// than this much more track, metres (a bow in half a link's ground gives about that; past
+/// it the solver has only the way round a loop); and a flyover goes without once this many
+/// places of one of its two new nodes, or of the two together, have failed.
+const SLIP_BOW: f64 = 10.0;
+const SLIP_TRIES: usize = 3;
+/// A plain way this much longer than the way with the tightest bends goes round a loop.
+const SLIP_LOOP: f64 = 30.0;
+/// A side curve keeps this far from the two links of its flyover that it does not touch,
+/// metres.
+const SLIP_CLEAR: f64 = 10.0;
+
+/// The nodes of a web before their links are joined up ([`Lattice::laid`]): those that have
+/// lines, where each node stands and whether in a hollow (the ring round them too), and
+/// the lines of each of the first: in, out, and its heading.
+struct Laid {
+    cells: Vec<Cell>,
+    at: HashMap<Cell, (DVec3, bool)>,
+    lines: Vec<(Vec<Cell>, Vec<Cell>, f64)>,
+}
+
+/// One value a row, on every thread; on this one alone if `serial` (a web that is made
+/// while another is).
+fn rows<T: Send>(serial: bool, n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    if serial {
+        (0..n).map(f).collect()
+    } else {
+        crate::camera::par_rows(n, f)
+    }
+}
+
+/// A flyover's side curve ([`Lattice::slip`]): the two nodes it brings, and the nodes the
+/// two lines it joins come from and go to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slip {
+    /// The split on the lower line before the crossing, and the merge on the upper line
+    /// after it. Neither is a place of the lattice: their cells are made up
+    /// ([`Lattice::slip_of`]).
+    pub split: Node,
+    pub merge: Node,
+    /// The node the lower line comes from and the node the upper line goes to.
+    pub from: Cell,
+    pub to: Cell,
+    /// The flyover, the node its lower line goes on to and the node its upper line comes
+    /// from.
+    pub at: Cell,
+    pub down: Cell,
+    pub up: Cell,
+}
 
 /// One edge of the ground a node is kept to, seen from above.
 #[derive(Clone, Copy, Debug)]
@@ -141,6 +198,10 @@ pub struct LatticeParams {
     pub cross: f64,
     /// How far apart in height the two lines of a flyover pass at their node, metres.
     pub over: f64,
+    /// Of the flyovers, the share with a **side curve** ([`Lattice::slip`]): from the lower
+    /// line before the crossing to the upper line after it, so the place is a split for
+    /// whoever rides the lower line and a merge for whoever rides the upper.
+    pub slip: f64,
     /// The field of headings: it swings this many turns either side, over about this many
     /// metres sideways and this many in depth.
     pub swing: f64,
@@ -270,6 +331,51 @@ impl<'a> Lattice<'a> {
 
     pub fn above(c: Cell, i: usize) -> Cell {
         [c[0] + DIRS[i].0, c[1] + 1, c[2] + DIRS[i].1]
+    }
+
+    /// The made-up cell of a side curve's node: of the flyover `f`, on its line to or from
+    /// the node on side `i` of it, the split before the crossing or the merge after it. It
+    /// lies two quadrants off the flyover on that side, so that seen from either end of the
+    /// line it is on the line's own diagonal, as the flyover's rule of which line is over
+    /// asks; its second number tells the flyover's layer, the side and which of the two.
+    pub fn slip_cell(f: Cell, i: usize, merge: bool) -> Cell {
+        let code = i as i64 + if merge { 4 } else { 0 };
+        [
+            f[0] + 2 * DIRS[i].0,
+            SLIP_Y + 8 * Self::layer(f) + code,
+            f[2] + 2 * DIRS[i].1,
+        ]
+    }
+
+    /// Of a made-up cell ([`Self::slip_cell`]): its flyover, the side, and whether it is the
+    /// merge. `None` for a place of the lattice.
+    pub fn slip_of(c: Cell) -> Option<(Cell, usize, bool)> {
+        if c[1] < SLIP_Y {
+            return None;
+        }
+        let (k, code) = ((c[1] - SLIP_Y) / 8, ((c[1] - SLIP_Y) % 8) as usize);
+        let i = code % 4;
+        Some((
+            [c[0] - 2 * DIRS[i].0, -k, c[2] - 2 * DIRS[i].1],
+            i,
+            code >= 4,
+        ))
+    }
+
+    /// The layer of a cell, or of its flyover if it is a side curve's node.
+    pub fn level(c: Cell) -> i64 {
+        Self::slip_of(c).map_or(Self::layer(c), |x| Self::layer(x.0))
+    }
+
+    /// The layer over the gap that the link from `a` to `b` lies in: a side curve and what
+    /// is over its flyover count to the gap over the flyover, what is under to the gap
+    /// under it.
+    fn gap(a: Cell, b: Cell) -> i64 {
+        match (Self::slip_of(a), Self::slip_of(b)) {
+            (None, None) => Self::layer(a),
+            (Some((f, _, true)), _) | (None, Some((f, _, true))) => Self::layer(f),
+            (Some((f, _, false)), _) | (None, Some((f, _, false))) => Self::layer(f) - 1,
+        }
     }
 
     /// Where a cell stands in the lattice before any bending.
@@ -420,18 +526,327 @@ impl<'a> Lattice<'a> {
     /// What a node is whose two lines in come from the layer over it and whose two lines
     /// out go to the layer under it, by its own draw: a flyover, a level crossing, or a
     /// merge and a split at once. (The draw's tenths are the cell network's, so that with
-    /// no flyovers the level crossings are where they were.)
+    /// no flyovers the level crossings are where they were.) Its lines run straight through
+    /// only where each can keep its diagonal: a node that sends a line back down the side
+    /// one came in by (1 in 400 of such nodes where the headings turn fast with depth: a
+    /// line was made to come to it) is a merge and a split whatever its draw.
     pub fn pass(&self, c: Cell) -> crate::roam::NodeKind {
         use crate::roam::NodeKind;
         let key = cell_key(c);
         let u = ((key % 10) as f64 + ((key / 10) % 1000) as f64 / 1000.0) / 10.0;
-        if u >= 1.0 - self.q.fly {
+        let kind = if u >= 1.0 - self.q.fly {
             NodeKind::Flyover
         } else if u < self.q.cross {
             NodeKind::Crossing
         } else {
+            return NodeKind::MergeSplit;
+        };
+        let side = |x: Cell| (x[0] - c[0], x[2] - c[2]);
+        let ins = self.ins_how(c).0;
+        let back = |m: Cell| ins.iter().any(|u| side(*u) == side(m));
+        if self.outs_near(c).into_iter().any(back) {
             NodeKind::MergeSplit
+        } else {
+            kind
         }
+    }
+
+    /// Is this node asked for a side curve: a flyover, and its own draw says so
+    /// ([`LatticeParams::slip`]).
+    fn slip_asked(&self, f: Cell) -> bool {
+        use crate::roam::NodeKind;
+        self.q.slip > 0.0
+            && Self::valid(f)
+            && self.ins_how(f).0.len() == 2
+            && self.outs_near(f).len() == 2
+            && self.pass(f) == NodeKind::Flyover
+            && Rng::new(self.roam.seed, cell_key(f), P_SLIP).chance(self.q.slip)
+    }
+
+    /// The **side curve** of a flyover, if it has one ([`LatticeParams::slip`], by its own
+    /// draw, and where one holds): a curve from the lower line, before the crossing, to the
+    /// upper line, after it. It cuts the corner between the two, so it is shorter than the
+    /// way through the crossing by about what the lower line is under the upper, and holds
+    /// its slope.
+    ///
+    /// It brings two nodes: a **split** on the lower line and a **merge** on the upper,
+    /// each 60 to 90 m from the crossing on the straight line through it. So the two links
+    /// it touches are each two: what is left of the link,
+    /// and a straight stretch between the new node and the crossing. Those three pieces
+    /// share one fall, and what is left of a link has to lose its part of it in a little
+    /// over half the link's ground: it is the piece that fails.
+    ///
+    /// So a side curve is **proved** before it is: the flyover and its four nodes are put
+    /// in a web of their own, the sets of places that might do ([`Self::slip_plans`]) are
+    /// taken in turn, and the first by which the five new links are solved as
+    /// [`Self::link`] solves them first (plain, then bowed a little), each on its nodes,
+    /// within its slope band and inside its ground, with the curve [`SLIP_CLEAR`] from the
+    /// flyover's two other links, is the side curve.
+    ///
+    /// Nothing else in the lattice hangs on a side curve: both lines pass the crossing
+    /// headed as they would without one, a line's end at a node looks past a new node to
+    /// the node the line had ([`crate::roam::Roam::ends`]), and there is none where a long
+    /// link is laid beside a link that would be cut. And the five hang on no other side
+    /// curve: of flyovers next to each other that are both asked, only the one with the
+    /// least key is tried. From the lattice round the flyover alone, whatever the box that
+    /// is asked.
+    pub fn slip(&self, f: Cell) -> Option<Slip> {
+        if !self.slip_asked(f) {
+            return None;
+        }
+        if !self.slip_first(f) {
+            return None;
+        }
+        let plans = self.slip_plans(f);
+        let first = plans.first()?;
+        // The flyover and its four nodes with their lines, and the nodes those lines go to.
+        let five = vec![f, first.from, first.to, first.up, first.down];
+        let mut ring: Vec<Cell> = five
+            .iter()
+            .flat_map(|c| self.ins(*c).into_iter().chain(self.outs(*c)))
+            .filter(|c| !five.contains(c))
+            .collect();
+        ring.sort_unstable();
+        ring.dedup();
+        let laid = self.laid(five, &ring, true);
+        let roam = self.roam;
+        // What is known of a place of the split, of a place of the merge.
+        let mut lows: Vec<(DVec3, bool)> = Vec::new();
+        let mut highs: Vec<(DVec3, bool)> = Vec::new();
+        let known = |v: &[(DVec3, bool)], p: DVec3| v.iter().find(|x| x.0 == p).map(|x| x.1);
+        let failed = |v: &[(DVec3, bool)]| v.iter().filter(|x| !x.1).count() >= SLIP_TRIES;
+        let mut misses = 0;
+        for s in plans {
+            let (was_low, was_high) = (known(&lows, s.split.p), known(&highs, s.merge.p));
+            if was_low == Some(false) || was_high == Some(false) {
+                continue;
+            }
+            let web = self.woven(&laid, &HashMap::from([(f, s)]));
+            let ok = |a: Cell, b: Cell| Self::link_by(roam, &web, a, b, true).1;
+            let (a, b) = (s.split.cell, s.merge.cell);
+            let low = || ok(s.from, a) && ok(a, f);
+            let high = || ok(f, b) && ok(b, s.to);
+            if was_low.is_none() {
+                let good = low();
+                lows.push((s.split.p, good));
+                if !good {
+                    if failed(&lows) {
+                        return None;
+                    }
+                    continue;
+                }
+            }
+            if was_high.is_none() {
+                let good = high();
+                highs.push((s.merge.p, good));
+                if !good {
+                    if failed(&highs) {
+                        return None;
+                    }
+                    continue;
+                }
+            }
+            // All five in this very web (a line proved beside another place of the other
+            // node is solved again here), and the curve clear of the flyover's two links
+            // that are as they were.
+            let all = (was_low.is_none() || low()) && (was_high.is_none() || high()) && {
+                let (curve, good) = Self::link_by(roam, &web, a, b, true);
+                let pts = curve.points(s.merge.p);
+                let clear = |x: Cell, y: Cell| {
+                    let other = Self::link(roam, &web, x, y).points(web.nodes[&y].p);
+                    let near = |p: &DVec3| other.iter().any(|o| o.distance(*p) < SLIP_CLEAR);
+                    !pts.iter().any(near)
+                };
+                good && clear(f, s.down) && clear(s.up, f)
+            };
+            if all {
+                return Some(s);
+            }
+            misses += 1;
+            if misses == SLIP_TRIES {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// Of the flyovers next to this one that are asked for a side curve, has none a lesser
+    /// key.
+    fn slip_first(&self, f: Cell) -> bool {
+        let mine = (cell_key(f), f);
+        let mut beside = self.ins_how(f).0;
+        beside.extend(self.outs_near(f));
+        !beside
+            .into_iter()
+            .any(|c| (cell_key(c), c) < mine && self.slip_asked(c))
+    }
+
+    /// The side curves a flyover might have, the likeliest first, by the places of the
+    /// flyover and its four nodes alone: of the distances of the two new nodes from the
+    /// crossing and of the stretches' slopes within the band, the sets by which the curve
+    /// would hold its slope band and neither of the two links that are left would be too
+    /// long for its fall or have more than [`SLIP_BOW`] to bow for; those with least to bow
+    /// for first.
+    fn slip_plans(&self, f: Cell) -> Vec<Slip> {
+        use crate::roam::NodeKind;
+        let q = &self.q;
+        let (ins, outs) = (self.ins_how(f).0, self.outs_near(f));
+        // The upper line lies along the diagonal on which the two numbers of a step from
+        // the flyover have one sign.
+        let arm = |x: Cell| (x[0] - f[0]) * (x[2] - f[2]);
+        let pick = |v: &[Cell], over: bool| v.iter().copied().find(|x| (arm(*x) > 0) == over);
+        let (Some(from), Some(down), Some(up), Some(to)) = (
+            pick(&ins, false),
+            pick(&outs, false),
+            pick(&ins, true),
+            pick(&outs, true),
+        ) else {
+            return Vec::new();
+        };
+        let stand = |c: Cell| self.stand(c);
+        let (pf, pa, pb) = (stand(f), stand(from), stand(to));
+        let flat = |d: DVec3| DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
+        // Both lines pass the crossing headed as they would with no side curve: along the
+        // mean of the way in and the way out.
+        let low = flat(flat(pf - pa) + flat(stand(down) - pf));
+        let high = flat(flat(pf - stand(up)) + flat(pb - pf));
+        // A long link out of the node the lower line comes from, or into the node the
+        // upper line goes to, is laid beside the very link that would be cut, and near
+        // where the curve begins or ends: no side curve there.
+        if self.long(from).is_some() || self.ins(to).len() > self.ins_how(to).0.len() {
+            return Vec::new();
+        }
+        let yaw = |d: DVec3| d.z.atan2(d.x);
+        let leaves = self.bearings(from, &stand).1;
+        let arrives = self.bearings(to, &stand).0;
+        let (Some(leaves), Some(arrives)) = (
+            leaves.iter().find(|e| e.0 == f).map(|e| e.1),
+            arrives.iter().find(|e| e.0 == f).map(|e| e.1),
+        ) else {
+            return Vec::new();
+        };
+        let (Some(i), Some(j)) = (
+            (0..4).find(|i| Self::above(f, *i) == from),
+            (0..4).find(|j| Self::under(f, *j) == to),
+        ) else {
+            return Vec::new();
+        };
+        // What a line does at its other node: it runs straight through a flyover or a
+        // level crossing (under the one, if it is the lower line here, and over if the
+        // upper), and parts or joins by a lead anywhere else that has two lines that way.
+        let kind = |c: Cell| {
+            let two = self.ins_how(c).0.len() == 2 && self.outs_near(c).len() == 2;
+            if two {
+                self.pass(c)
+            } else {
+                NodeKind::MergeSplit
+            }
+        };
+        let half = 0.5 * q.over;
+        let flies = |c: Cell| {
+            if kind(c) == NodeKind::Flyover {
+                half
+            } else {
+                0.0
+            }
+        };
+        let top = pa - DVec3::Y * flies(from);
+        let foot = pb + DVec3::Y * flies(to);
+        let lead = |c: Cell, lines: usize| {
+            if kind(c) == NodeKind::MergeSplit && lines == 2 {
+                20.0
+            } else {
+                0.0
+            }
+        };
+        let ends_low = 10.0 + lead(from, self.outs(from).len());
+        let ends_high = 10.0 + lead(to, self.ins(to).len());
+        let (g, band) = (grade_at(-pf.y), self.roam.params.band);
+        let tan = |deg: f64| deg.to_radians().tan();
+        // The slope of the middle of a link, degrees: its two ends (`ends` metres in all:
+        // a lead of 20 m, a change of slope of 10 m) lie at the depth's own slope, so a link
+        // that is gentle on the whole is gentler still in its middle.
+        let middle = |fall: f64, len: f64, ends: f64| {
+            ((fall - ends * tan(g)) / (len - ends).max(1.0))
+                .atan()
+                .to_degrees()
+        };
+        // What is left of a link, from its plain ways with each of the bends the solver
+        // tries (the way round a loop, much longer than the tightest way, is none of them):
+        // nothing if it is too gentle even at its shortest; else how much more track than
+        // the longest of them it needs to come under the band's steep end, and for one
+        // that fits as it is, how far its slope is off the depth's own.
+        let lack = |fall: f64, from: (DVec3, f64), to: (DVec3, f64), ends: f64| -> Option<f64> {
+            let way = |r: f64| Self::ways(from.0, from.1, to.0, to.1, r).1;
+            let tight = way(12.0);
+            if !tight.is_finite() || middle(fall, tight, ends) < g - band + 0.1 {
+                return None;
+            }
+            let short: Vec<f64> = [q.radius, 22.0, 18.0, 15.0, 12.0]
+                .into_iter()
+                .map(way)
+                .filter(|l| *l <= tight + SLIP_LOOP)
+                .collect();
+            let off = |l: &f64| (middle(fall, *l, ends) - g).abs();
+            let best = short.iter().map(off).fold(f64::INFINITY, f64::min);
+            if best <= band - 0.2 {
+                return Some(0.1 * best);
+            }
+            let need = (fall - ends * tan(g)) / tan(g + band - 0.1) + ends;
+            let lack = need - short.iter().copied().fold(tight, f64::max);
+            (lack <= SLIP_BOW).then_some(1.0 + lack.max(0.0))
+        };
+        // A stretch between a new node and the crossing: straight, its middle this much
+        // steeper than the depth's own slope.
+        let fall = |d: f64, s: f64| 10.0 * tan(g) + (d - 10.0) * tan(g + s);
+        let grid = || {
+            [60.0, 65.0, 70.0, 75.0, 80.0, 90.0]
+                .into_iter()
+                .flat_map(|d| [0.7, 1.4, 0.0].map(|s| (d, s)))
+        };
+        let lows: Vec<(f64, DVec3)> = grid()
+            .filter_map(|(d, s)| {
+                let a = pf - d * low + DVec3::Y * (fall(d, s) - half);
+                let cost = lack(top.y - a.y, (top, leaves), (a, yaw(low)), ends_low)?;
+                Some((cost + 0.001 * d, a))
+            })
+            .collect();
+        let highs: Vec<(f64, DVec3)> = grid()
+            .filter_map(|(d, s)| {
+                let b = pf + d * high + DVec3::Y * (half - fall(d, s));
+                let cost = lack(b.y - foot.y, (b, yaw(high)), (foot, arrives), ends_high)?;
+                Some((cost + 0.001 * d, b))
+            })
+            .collect();
+        let mut plans: Vec<(f64, DVec3, DVec3)> = Vec::new();
+        for (cost_a, a) in &lows {
+            for (cost_b, b) in &highs {
+                let curve = Self::guess(*a, yaw(low), *b, yaw(high), q.radius).1;
+                let slope = middle(a.y - b.y, curve, 50.0);
+                if curve.is_finite() && (slope - g).abs() <= band - 0.3 {
+                    plans.push((cost_a + cost_b + 0.1 * (slope - g).abs(), *a, *b));
+                }
+            }
+        }
+        plans.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let node = |cell: Cell, p: DVec3, d: DVec3| Node {
+            cell,
+            p,
+            in_air: self.in_air(p),
+            yaw: yaw(d),
+        };
+        plans
+            .into_iter()
+            .map(|(_, a, b)| Slip {
+                split: node(Self::slip_cell(f, i, false), a, low),
+                merge: node(Self::slip_cell(f, j, true), b, high),
+                from,
+                to,
+                at: f,
+                down,
+                up,
+            })
+            .collect()
     }
 
     /// Is the link from `a` to `b` a long one.
@@ -460,9 +875,13 @@ impl<'a> Lattice<'a> {
     /// Where a node stands, and whether in a hollow.
     pub fn place(&self, c: Cell) -> (DVec3, bool) {
         let p = self.stand(c);
+        (p, self.in_air(p))
+    }
+
+    fn in_air(&self, p: DVec3) -> bool {
         let reach = DVec3::splat(2.0);
         let region = self.roam.hollows.region(p - reach, p + reach);
-        (p, region.sd(p).0 < -1.5)
+        region.sd(p).0 < -1.5
     }
 
     /// Where a node stands, without asking whether it is in a hollow: [`Self::flat`], and
@@ -705,14 +1124,17 @@ impl<'a> Lattice<'a> {
     /// covers what the solver's easing adds), and its length with bends of `radius`, which
     /// is never taken for more than [`GUESS_WIDE`] over the shortest.
     fn guess(a: DVec3, from: f64, b: DVec3, to: f64, radius: f64) -> (f64, f64) {
+        let (tight, wide) = Self::ways(a, from, b, to, radius);
+        (tight + SETTLE_OVER, wide.clamp(tight, tight + GUESS_WIDE))
+    }
+
+    /// The two lengths [`Self::guess`] is made from, as they come: with bends of 12 m and
+    /// with bends of `radius` (infinite where no such way is).
+    fn ways(a: DVec3, from: f64, b: DVec3, to: f64, radius: f64) -> (f64, f64) {
         let dir = |y: f64| DVec3::new(y.cos(), 0.0, y.sin());
         let (p0, p1) = (a + GUESS_LEAD * dir(from), b - GUESS_LEAD * dir(to));
         let way = |r: f64| 2.0 * GUESS_LEAD + crate::roam::way_home_by(p0, from, p1, to, r, None).0;
-        let tight = way(12.0);
-        (
-            tight + SETTLE_OVER,
-            way(radius).clamp(tight, tight + GUESS_WIDE),
-        )
+        (way(12.0), way(radius))
     }
 
     /// How far from its two nodes, seen from above, a long link from `c` may go and still
@@ -829,8 +1251,8 @@ impl<'a> Lattice<'a> {
         let sides = ins.iter().chain(&outs).map(|x| side(x.0));
         let (left, right) = sides.fold((0.0_f64, 0.0_f64), |(l, r), s| (l.min(s), r.max(s)));
         yaw = wrap(mean + 0.5 * (left + right));
-        let passes = self.pass(c) != crate::roam::NodeKind::MergeSplit;
-        if ins.len() == 2 && outs.len() == 2 && passes {
+        let two = ins.len() == 2 && outs.len() == 2;
+        if two && self.pass(c) != crate::roam::NodeKind::MergeSplit {
             let through = flat(ins[0].0 + outs[0].0) + flat(ins[1].0 + outs[1].0);
             if through.length() > 0.2 {
                 yaw = through.z.atan2(through.x);
@@ -849,8 +1271,8 @@ impl<'a> Lattice<'a> {
         place: &dyn Fn(Cell) -> DVec3,
     ) -> (Vec<(Cell, f64)>, Vec<(Cell, f64)>) {
         let (ins, outs, yaw) = self.near(c, place);
-        let passes = self.pass(c) != crate::roam::NodeKind::MergeSplit;
-        let through = ins.len() == 2 && outs.len() == 2 && passes;
+        let two = ins.len() == 2 && outs.len() == 2;
+        let through = two && self.pass(c) != crate::roam::NodeKind::MergeSplit;
         let of = |i: usize| {
             let t = if through {
                 ins[i].0 + outs[i].0
@@ -871,6 +1293,11 @@ impl<'a> Lattice<'a> {
 
     /// The node of a cell, whole: place and heading.
     pub fn node(&self, c: Cell) -> Option<Node> {
+        if let Some((f, _, merge)) = Self::slip_of(c) {
+            let s = self.slip(f)?;
+            let n = if merge { s.merge } else { s.split };
+            return (n.cell == c).then_some(n);
+        }
         if !Self::valid(c) {
             return None;
         }
@@ -908,12 +1335,36 @@ impl<'a> Lattice<'a> {
                 }
             }
         }
-        let placed = crate::camera::par_rows(cells.len(), |i| lat.place(cells[i]));
-        let at: HashMap<Cell, (DVec3, bool)> = cells.iter().copied().zip(placed).collect();
-        let place = |c: Cell| at.get(&c).map_or_else(|| lat.place(c).0, |x| x.0);
-        let lines = crate::camera::par_rows(cells.len(), |i| lat.lines(cells[i], &place));
+        let laid = lat.laid(cells, &[], false);
+        // The side curves of the flyovers in the web. (A link to a node outside it is left
+        // out whether or not that node has one.)
+        let slips: HashMap<Cell, Slip> = if q.slip <= 0.0 {
+            HashMap::new()
+        } else {
+            let found = rows(false, laid.cells.len(), |i| lat.slip(laid.cells[i]));
+            let found = laid.cells.iter().zip(found);
+            found.filter_map(|(c, s)| Some((*c, s?))).collect()
+        };
+        lat.woven(&laid, &slips)
+    }
+
+    /// Where these nodes stand, and the lines of each. The nodes of `ring` are only
+    /// placed: lines to them are kept, they have none of their own.
+    fn laid(&self, cells: Vec<Cell>, ring: &[Cell], serial: bool) -> Laid {
+        let all: Vec<Cell> = cells.iter().chain(ring).copied().collect();
+        let placed = rows(serial, all.len(), |i| self.place(all[i]));
+        let at: HashMap<Cell, (DVec3, bool)> = all.iter().copied().zip(placed).collect();
+        let place = |c: Cell| at.get(&c).map_or_else(|| self.place(c).0, |x| x.0);
+        let lines = rows(serial, cells.len(), |i| self.lines(cells[i], &place));
+        Laid { cells, at, lines }
+    }
+
+    /// The web of nodes that are laid, with these side curves.
+    fn woven(&self, laid: &Laid, slips: &HashMap<Cell, Slip>) -> Web {
+        let at = &laid.at;
+        let slip = |c: Cell| -> Option<Slip> { slips.get(&c).copied() };
         let mut web = Web::default();
-        for (c, (ins, outs, yaw)) in cells.iter().zip(lines) {
+        for (c, (ins, outs, yaw)) in laid.cells.iter().zip(&laid.lines) {
             let (p, in_air) = at[c];
             web.nodes.insert(
                 *c,
@@ -921,7 +1372,7 @@ impl<'a> Lattice<'a> {
                     cell: *c,
                     p,
                     in_air,
-                    yaw,
+                    yaw: *yaw,
                 },
             );
             // Only links whose other end is in the web too: those of the nodes at its rim
@@ -932,18 +1383,64 @@ impl<'a> Lattice<'a> {
                 let kind = if long {
                     crate::roam::NodeKind::MergeSplit
                 } else {
-                    lat.pass(*c)
+                    self.pass(*c)
                 };
                 web.set.insert(*c, kind);
             }
-            let ins: Vec<Cell> = ins.into_iter().filter(|u| at.contains_key(u)).collect();
-            let outs: Vec<Cell> = outs.into_iter().filter(|m| at.contains_key(m)).collect();
+            // A link that a side curve cuts goes to the curve's node on it: the lower line
+            // of a flyover comes in from its split, the upper goes out to its merge.
+            let arm = |a: Cell, b: Cell| (b[0] - a[0]) * (b[2] - a[2]);
+            let foot = |a: Cell, b: Cell| match arm(a, b) {
+                s if s > 0 => slip(a).map_or(b, |x| x.merge.cell),
+                s if s < 0 => slip(b).map_or(b, |x| x.split.cell),
+                _ => b,
+            };
+            let top = |a: Cell, b: Cell| match arm(a, b) {
+                s if s > 0 => slip(a).map_or(a, |x| x.merge.cell),
+                s if s < 0 => slip(b).map_or(a, |x| x.split.cell),
+                _ => a,
+            };
+            let there = |x: &Cell| at.contains_key(&Self::slip_of(*x).map_or(*x, |s| s.0));
+            let ins: Vec<Cell> = ins.iter().map(|u| top(*u, *c)).filter(there).collect();
+            let outs: Vec<Cell> = outs.iter().map(|m| foot(*c, *m)).filter(there).collect();
             if !ins.is_empty() {
                 web.ins.insert(*c, ins);
             }
             if !outs.is_empty() {
                 web.outs.insert(*c, outs);
             }
+        }
+        // The nodes that are only placed (their heading is not asked for).
+        for (c, (p, in_air)) in at {
+            web.nodes.entry(*c).or_insert(Node {
+                cell: *c,
+                p: *p,
+                in_air: *in_air,
+                yaw: 0.0,
+            });
+        }
+        // The side curves' own nodes, with their lines in order from left to right.
+        for (f, s) in slips {
+            let (a, b) = (s.split, s.merge);
+            let side = |n: &Node, d: DVec3| wrap(d.z.atan2(d.x) - n.yaw);
+            let across = b.p - a.p;
+            let ordered = |n: &Node, other: Cell| {
+                if side(n, across) < 0.0 {
+                    vec![other, *f]
+                } else {
+                    vec![*f, other]
+                }
+            };
+            web.outs.insert(a.cell, ordered(&a, b.cell));
+            web.ins.insert(b.cell, ordered(&b, a.cell));
+            if at.contains_key(&s.from) {
+                web.ins.insert(a.cell, vec![s.from]);
+            }
+            if at.contains_key(&s.to) {
+                web.outs.insert(b.cell, vec![s.to]);
+            }
+            web.nodes.insert(a.cell, a);
+            web.nodes.insert(b.cell, b);
         }
         web
     }
@@ -956,12 +1453,25 @@ impl<'a> Lattice<'a> {
             let zone = self.q.long_zone.min(self.long_room(a));
             return Pen::zone_only(web.nodes[&a].p, web.nodes[&b].p, zone);
         }
+        // A side curve keeps within reach of its flyover; what it cuts off a link keeps to
+        // that link's box.
+        let at = |c: Cell| web.nodes.get(&c).map_or_else(|| self.stand(c), |n| n.p);
+        let (a, b) = match (Self::slip_of(a), Self::slip_of(b)) {
+            (Some((f, _, false)), Some(_)) => {
+                let mid = at(f);
+                let far = |c: Cell| (at(c).x - mid.x).hypot(at(c).z - mid.z);
+                return Pen::zone_only(mid, mid, far(a).max(far(b)) + SLIP_MARGIN);
+            }
+            (Some((f, i, false)), _) | (_, Some((f, i, false))) => (Self::above(f, i), f),
+            (Some((f, i, true)), _) | (_, Some((f, i, true))) => (f, Self::under(f, i)),
+            (None, None) => (a, b),
+        };
         let k = Self::layer(a);
         Pen {
             quad: [
-                web.nodes[&a].p,
+                at(a),
                 self.corner(b[0], a[2], k),
-                web.nodes[&b].p,
+                at(b),
                 self.corner(a[0], b[2], k),
             ],
             zone: self.q.zone,
@@ -1002,7 +1512,7 @@ impl<'a> Lattice<'a> {
         f: impl FnOnce(link::Ask, &Dials, &Pen) -> T,
     ) -> T {
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
-        let k = Self::layer(a);
+        let k = Self::gap(a, b);
         let lat = Lattice::new(roam, k, k + 1);
         let pen = lat.pen(web, a, b);
         let q = &lat.q;
@@ -1045,8 +1555,18 @@ impl<'a> Lattice<'a> {
     /// fall (or by its own draw, with `sweep`); round a loop only if nothing else holds the
     /// slope band. With `roam` it first tries roaming for air inside its box.
     pub fn link(roam: &Roam, web: &Web, a: Cell, b: Cell) -> Link {
+        Self::link_by(roam, web, a, b, false).0
+    }
+
+    /// [`Self::link`], and whether the link is known to be as it should: on its nodes,
+    /// within its slope band and inside its box. With `quick` only the first of what
+    /// `link` tries is tried (the plain link, then a few bows with bends of 12 m or
+    /// wider): where that finds a link, `link` finds one too.
+    fn link_by(roam: &Roam, web: &Web, a: Cell, b: Cell, quick: bool) -> (Link, bool) {
         if Self::is_long(a, b) {
-            return Self::long_link(roam, web, a, b);
+            let l = Self::long_link(roam, web, a, b);
+            let good = l.miss.is_none();
+            return (l, good);
         }
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let q = &roam.params.lat;
@@ -1061,7 +1581,7 @@ impl<'a> Lattice<'a> {
         if q.roam {
             let (l, kept) = Self::attempt(roam, web, (a, b), radii[0], (true, false), &[]);
             if l.miss.is_none() && kept {
-                return l;
+                return (l, true);
             }
         }
         // A bow to one side: one bend laid before the way home.
@@ -1078,7 +1598,7 @@ impl<'a> Lattice<'a> {
             let mut rng = Rng::new(roam.seed, key, P_LINK ^ 1);
             let angle = rng.range(0.3 * q.sweep, q.sweep) * rng.sign();
             if let Some(l) = radii.iter().find_map(|r| bow(*r, angle)) {
-                return l;
+                return (l, true);
             }
         }
         // The plain link with the widest bends that fit; one that is not as it should be is
@@ -1088,7 +1608,7 @@ impl<'a> Lattice<'a> {
         for r in &radii {
             let (l, kept) = Self::attempt(roam, web, (a, b), *r, (false, false), &[]);
             if l.miss.is_none() && kept {
-                return l;
+                return (l, true);
             }
             steep |= l.miss == Some(Miss::Steep);
             let better =
@@ -1157,20 +1677,73 @@ impl<'a> Lattice<'a> {
             let tight: Vec<f64> = radii.iter().copied().filter(|r| *r < 12.0).collect();
             let small = [20.0_f64, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0];
             let large = [100.0_f64, 120.0, 140.0];
+            let few: Vec<f64> = wide
+                .iter()
+                .copied()
+                .filter(|r| *r == radii[0] || *r == 18.0 || *r == 12.0)
+                .collect();
+            // What a side curve leaves of a link is half a link with a whole link's
+            // turning to do, and most are too short for their fall: one bow, its angle
+            // sought between too steep and too gentle, with the widest bends that do it.
+            if Self::slip_of(a).is_some() != Self::slip_of(b).is_some() {
+                let sought = few.iter().filter(|r| **r <= 18.0).find_map(|r| {
+                    let dials = Dials {
+                        radius: *r,
+                        ..Default::default()
+                    };
+                    let mut best: Option<Link> = None;
+                    for sign in [1.0, -1.0] {
+                        let (mut least, mut most) = (5.0_f64, 115.0_f64);
+                        for _ in 0..6 {
+                            let deg = 0.5 * (least + most);
+                            let Some(first) = link::bend(sign * deg.to_radians(), v, 0.0, &dials)
+                            else {
+                                least = deg;
+                                continue;
+                            };
+                            let ways = (false, false);
+                            let (l, kept) = Self::attempt(roam, web, (a, b), *r, ways, &[first]);
+                            match (l.miss, kept) {
+                                (None, true) => {
+                                    if best.as_ref().is_none_or(|x| l.turned < x.turned) {
+                                        best = Some(l);
+                                    }
+                                    break;
+                                }
+                                (Some(Miss::Steep), _) => least = deg,
+                                _ => most = deg,
+                            }
+                        }
+                    }
+                    best
+                });
+                if let Some(l) = sought {
+                    return (l, true);
+                }
+                if quick {
+                    return (spare.unwrap().0, false);
+                }
+            }
+            if quick {
+                return match bows(&few, &[30.0, 50.0, 70.0]) {
+                    Some(l) => (l, true),
+                    None => (spare.unwrap().0, false),
+                };
+            }
             for set in [&wide, &tight] {
                 let found = bows(set, &small)
                     .or_else(|| bows(set, &large))
                     .or_else(|| round(set))
                     .or_else(|| looped(set, true));
                 if let Some(l) = found {
-                    return l;
+                    return (l, true);
                 }
             }
             if let Some(l) = looped(&radii, false) {
-                return l;
+                return (l, false);
             }
         }
-        spare.unwrap().0
+        (spare.unwrap().0, false)
     }
 
     /// A long link as real pieces: from `a` down to the node two layers under it, within
@@ -1890,6 +2463,7 @@ mod tests {
                 "warp" => q.warp = v,
                 "warpscale" => q.warp_scale = v,
                 "fly" => q.fly = v,
+                "slip" => q.slip = v,
                 "sweep" => q.sweep = v,
                 "len" => q.len = v,
                 "zone" => q.zone = v,
@@ -2090,6 +2664,437 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Where two lines run straight through a node (a level crossing, a flyover) each keeps
+    /// its diagonal of the lattice, so a flyover's line is over on both sides of the node or
+    /// under on both; also where the headings turn fast with depth and a line is now and
+    /// then made to come to a node that sends one back down the same side.
+    #[test]
+    fn a_line_through_a_node_keeps_its_diagonal() {
+        use crate::roam::NodeKind;
+        let mut r = roam_long(2, 1.0);
+        (r.params.lat.swing_deep, r.params.lat.fly) = (150.0, 0.6);
+        let (lo, hi) = (
+            DVec3::new(-1500.0, -900.0, -1500.0),
+            DVec3::new(1500.0, -500.0, 1500.0),
+        );
+        let web = r.web(lo, hi);
+        let (mut through, mut back) = (0, 0);
+        for (c, ins) in &web.ins {
+            let Some(outs) = web.outs.get(c) else {
+                continue;
+            };
+            let near = |v: &[Cell]| v.iter().all(|x| (x[1] - c[1]).abs() == 1);
+            if ins.len() != 2 || outs.len() != 2 || !near(ins) || !near(outs) {
+                continue;
+            }
+            let arm = |x: &Cell| (x[0] - c[0], x[2] - c[2]);
+            let turns = outs.iter().any(|m| ins.iter().any(|u| arm(u) == arm(m)));
+            back += usize::from(turns);
+            if web.passes(*c) {
+                through += 1;
+                assert!(
+                    !turns,
+                    "{c:?} is a {:?} and turns a line back",
+                    web.kind(*c)
+                );
+                for i in 0..2 {
+                    let (x, y) = (arm(&ins[i]), arm(&outs[i]));
+                    assert_eq!(x.0 * x.1, y.0 * y.1, "{c:?}: a line changes diagonal");
+                }
+            } else {
+                assert_eq!(web.kind(*c), NodeKind::MergeSplit);
+            }
+        }
+        println!("{through} nodes with lines straight through; {back} that turn a line back");
+        assert!(through > 500 && back > 0, "{through} {back}");
+    }
+
+    /// How the four arms of a node with two lines each way lie: do its two lines in come
+    /// from opposite sides, and does each line that runs through keep its diagonal.
+    #[test]
+    #[ignore]
+    fn probe_arms() {
+        let (mut nodes, mut opposite, mut turns) = (0, 0, 0);
+        for seed in 1..=6 {
+            let mut r = tuned(seed);
+            r.params.lat.fly = 1.0;
+            r.params.lat.cross = 0.0;
+            let (lo, hi) = (
+                DVec3::new(-1500.0, -900.0, -1500.0),
+                DVec3::new(1500.0, -500.0, 1500.0),
+            );
+            let web = r.web(lo, hi);
+            for (c, ins) in &web.ins {
+                let Some(outs) = web.outs.get(c) else {
+                    continue;
+                };
+                let near = |v: &[Cell]| v.iter().all(|x| (x[1] - c[1]).abs() == 1);
+                if ins.len() != 2 || outs.len() != 2 || !near(ins) || !near(outs) {
+                    continue;
+                }
+                nodes += 1;
+                let arm = |x: &Cell| (x[0] - c[0], x[2] - c[2]);
+                let (a, b) = (arm(&ins[0]), arm(&ins[1]));
+                opposite += usize::from(a.0 + b.0 == 0 && a.1 + b.1 == 0);
+                // Each line: the first in to the first out.
+                for i in 0..2 {
+                    let (x, y) = (arm(&ins[i]), arm(&outs[i]));
+                    turns += usize::from(x.0 * x.1 != y.0 * y.1);
+                }
+            }
+        }
+        println!(
+            "ARMS: {nodes} nodes with two lines each way; {opposite} have their lines in from opposite sides; {turns} lines through such a node change diagonal"
+        );
+    }
+
+    /// A flyover's side curve ([`Lattice::slip`]). Its split is on the lower line before
+    /// the crossing and its merge on the upper line after it; the stretches between them
+    /// and the crossing are straight, the lower one ending under the upper one's start;
+    /// the curve, the stretches and what is left of the two links are one track at the new
+    /// nodes, and all seven links of the flyover are on their nodes, within their slope
+    /// bands and inside their ground; the curve keeps clear of the two lines once it has
+    /// left them, and of every other track. No flyover next to one that has a side curve
+    /// has one. Nothing else in the web changes: every node stands as it did, and every
+    /// link but the two that a side curve cuts has the ends and the box it had. A side
+    /// curve's node asked for alone is the web's.
+    #[test]
+    fn a_side_curve_leaves_the_lower_line_and_joins_the_upper() {
+        use crate::roam::NodeKind;
+        let mut plain = roam_long(4, 1.0);
+        (plain.params.lat.swing_deep, plain.params.lat.fly) = (150.0, 0.5);
+        let mut r = plain;
+        r.params.lat.slip = 1.0;
+        let over = r.params.lat.over;
+        let (lo, hi) = (
+            DVec3::new(-450.0, -660.0, -450.0),
+            DVec3::new(450.0, -520.0, 450.0),
+        );
+        let (was, web) = (plain.web(lo, hi), r.web(lo, hi));
+        let lat = Lattice::new(&r, 0, 1);
+        let new = |f: Cell, merge: bool| {
+            (0..4)
+                .map(|i| Lattice::slip_cell(f, i, merge))
+                .find(|c| web.nodes.contains_key(c))
+        };
+        let mut curved: Vec<(Cell, Cell, Cell)> = was
+            .nodes
+            .keys()
+            .filter_map(|f| Some((*f, new(*f, false)?, new(*f, true)?)))
+            .collect();
+        curved.sort_unstable();
+        assert_eq!(web.nodes.len(), was.nodes.len() + 2 * curved.len());
+        let has = |c: &Cell| curved.iter().any(|x| x.0 == *c);
+        for (c, n) in &was.nodes {
+            assert_eq!(web.nodes.get(c), Some(n));
+            // (A flyover at the web's rim, whose lines in are not in the web, has its own
+            // split for a line in.)
+            if !has(c) {
+                assert_eq!(was.kind(*c), web.kind(*c), "the kind of {c:?}");
+            }
+        }
+        // Has this node all its lines in the web (those at its rim have not), and has this
+        // flyover's side curve its four nodes so.
+        let full = |c: &Cell| {
+            let n = |m: &HashMap<Cell, Vec<Cell>>| m.get(c).map_or(0, Vec::len);
+            n(&was.ins) == lat.ins(*c).len() && n(&was.outs) == lat.outs(*c).len()
+        };
+        let whole = |f: &Cell| lat.ins(*f).iter().chain(&lat.outs(*f)).all(full);
+        let (mut same, mut cut) = (0, 0);
+        for (a, v) in &was.outs {
+            for b in v {
+                // (A side curve at the web's rim has a node where the web has none.)
+                if (has(a) && !whole(a)) || (has(b) && !whole(b)) {
+                    continue;
+                }
+                if !web.outs[a].contains(b) {
+                    // The lower line into a flyover, or the upper line out of one.
+                    let arm = (b[0] - a[0]) * (b[2] - a[2]);
+                    assert!(if arm < 0 { has(b) } else { has(a) }, "{a:?} to {b:?}");
+                    cut += 1;
+                    continue;
+                }
+                same += 1;
+                assert_eq!(plain.ends(&was, *a, *b), r.ends(&web, *a, *b));
+                assert_eq!(lat.pen(&was, *a, *b), lat.pen(&web, *a, *b));
+            }
+        }
+        assert!(
+            cut <= 2 * curved.len(),
+            "{cut} links cut by {}",
+            curved.len()
+        );
+        let mut pairs: Vec<(Cell, Cell)> = web
+            .outs
+            .iter()
+            .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+            .collect();
+        pairs.sort_unstable();
+        let links = crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
+        let at: HashMap<(Cell, Cell), (&Link, Vec<DVec3>)> = pairs
+            .iter()
+            .zip(&links)
+            .map(|(k, l)| (*k, (l, l.points(web.nodes[&k.1].p))))
+            .collect();
+        let (mut seen, mut beside, mut apart) = (0, f64::INFINITY, f64::INFINITY);
+        for (f, a, b) in &curved {
+            let (f, a, b) = (*f, *a, *b);
+            let mut round = lat.ins(f);
+            round.extend(lat.outs(f));
+            assert!(!round.iter().any(has), "two side curves at {f:?}");
+            if !whole(&f) {
+                continue;
+            }
+            seen += 1;
+            assert_eq!(web.kind(f), NodeKind::Flyover);
+            assert_eq!(web.kind(a), NodeKind::Split, "{f:?}");
+            assert_eq!(web.kind(b), NodeKind::Merge, "{f:?}");
+            let (from, to) = (web.ins[&a][0], web.outs[&b][0]);
+            let up = *web.ins[&f].iter().find(|c| **c != a).unwrap();
+            let down = *web.outs[&f].iter().find(|c| **c != b).unwrap();
+            for k in [
+                (from, a),
+                (a, f),
+                (a, b),
+                (f, b),
+                (b, to),
+                (f, down),
+                (up, f),
+            ] {
+                let l = at[&k].0;
+                assert!(l.miss.is_none(), "{k:?}: {:?} at {:.2}", l.miss, l.grade);
+                assert!(l.off < 0.02, "{k:?} ends {} m off", l.off);
+                let pen = lat.pen(&web, k.0, k.1);
+                let kept = l.samples.iter().step_by(8).all(|s| pen.holds(s.frame.pos));
+                assert!(kept, "{k:?} leaves its ground");
+            }
+            let ends = |k: (Cell, Cell)| (at[&k].1[0], *at[&k].1.last().unwrap());
+            let joined = |p: DVec3, q: DVec3| assert!(p.distance(q) < 0.05, "{f:?}: {p} and {q}");
+            joined(ends((from, a)).1, ends((a, f)).0);
+            joined(ends((from, a)).1, ends((a, b)).0);
+            joined(ends((a, b)).1, ends((b, to)).0);
+            joined(ends((f, b)).1, ends((b, to)).0);
+            let turned = at[&(a, f)].0.turned.max(at[&(f, b)].0.turned);
+            assert!(turned < 0.02, "{f:?}: a stretch turns {turned}");
+            let height = ends((f, b)).0.y - ends((a, f)).1.y;
+            assert!((height - over).abs() < 0.3, "{f:?}: {height}");
+            // The curve against every other track near it: one it shares a node with, more
+            // than 40 m from that node, and one it does not.
+            let here = web.nodes[&f].p;
+            for (k, (_, other)) in &at {
+                if *k == (a, b) || web.nodes[&k.0].p.distance(here) > 450.0 {
+                    continue;
+                }
+                let shared: Vec<DVec3> = [k.0, k.1]
+                    .iter()
+                    .filter(|n| **n == a || **n == b)
+                    .map(|n| web.nodes[n].p)
+                    .collect();
+                for p in &at[&(a, b)].1 {
+                    let gap = other
+                        .iter()
+                        .fold(f64::INFINITY, |m, o| m.min(p.distance(*o)));
+                    if shared.is_empty() {
+                        apart = apart.min(gap);
+                    } else if shared.iter().all(|n| p.distance(*n) > 40.0) {
+                        beside = beside.min(gap);
+                    }
+                }
+            }
+            if seen == 1 {
+                assert_eq!(r.node(a), Some(web.nodes[&a]));
+                assert_eq!(r.node(b), Some(web.nodes[&b]));
+            }
+        }
+        println!(
+            "{} side curves, {seen} with all their lines in the web; the curve comes within {beside:.1} m of a line it has left 40 m behind and within {apart:.1} m of any other track; {same} links as they were",
+            curved.len()
+        );
+        assert!(seen >= 3, "{seen} side curves");
+        assert!(same > 200, "{same}");
+        assert!(beside >= 4.5, "{beside}");
+        assert!(apart >= 10.0, "{apart}");
+    }
+
+    /// What the side curves of a sample's flyovers are like: the five links of each, and
+    /// how near a curve comes to a track it is not joined to.
+    #[test]
+    #[ignore]
+    fn probe_slips() {
+        use crate::roam::NodeKind;
+        let seed = std::env::var("LAT_SEED").map_or(4, |s| s.parse().unwrap());
+        let mut r = tuned(seed);
+        if r.params.lat.fly == 0.0 {
+            r.params.lat.fly = 0.5;
+        }
+        if r.params.lat.slip == 0.0 {
+            r.params.lat.slip = 1.0;
+        }
+        let (lo, hi) = (
+            DVec3::new(-700.0, -700.0, -700.0),
+            DVec3::new(700.0, -500.0, 700.0),
+        );
+        let t = std::time::Instant::now();
+        let web = r.web(lo, hi);
+        let web_secs = t.elapsed().as_secs_f64();
+        let mut pairs: Vec<(Cell, Cell)> = web
+            .outs
+            .iter()
+            .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+            .collect();
+        pairs.sort_unstable();
+        let links = crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
+        let pts: Vec<Vec<DVec3>> = pairs
+            .iter()
+            .zip(&links)
+            .map(|((_, b), l)| l.points(web.nodes[b].p))
+            .collect();
+        let flyovers = web
+            .nodes
+            .keys()
+            .filter(|c| web.kind(**c) == NodeKind::Flyover)
+            .count();
+        let role = |a: Cell, b: Cell| match (Lattice::slip_of(a), Lattice::slip_of(b)) {
+            (None, None) => None,
+            (Some(_), Some(_)) => Some(2),
+            (None, Some((_, _, false))) => Some(0),
+            (Some((_, _, false)), None) => Some(1),
+            (None, Some((_, _, true))) => Some(3),
+            (Some((_, _, true)), None) => Some(4),
+        };
+        let names = [
+            "what is left of the lower line's link",
+            "the stretch to the crossing",
+            "the side curve",
+            "the stretch from the crossing",
+            "what is left of the upper line's link",
+        ];
+        let mut rows = [(); 5].map(|_| {
+            (
+                0usize,
+                0usize,
+                0usize,
+                0usize,
+                0usize,
+                Vec::<f64>::new(),
+                0usize,
+            )
+        });
+        let lat = Lattice::new(&r, 0, 1);
+        let full = |c: &Cell| {
+            let n = |m: &HashMap<Cell, Vec<Cell>>| m.get(c).map_or(0, Vec::len);
+            n(&web.ins) == lat.ins(*c).len() && n(&web.outs) == lat.outs(*c).len()
+        };
+        let whole = |f: Cell| {
+            let mut round = lat.ins(f);
+            round.extend(lat.outs(f));
+            web.kind(f) == NodeKind::Flyover && round.iter().all(full)
+        };
+        let asked = web.nodes.keys().filter(|c| lat.slip_asked(**c)).count();
+        let first: Vec<Cell> = web
+            .nodes
+            .keys()
+            .copied()
+            .filter(|c| lat.slip_asked(*c) && lat.slip_first(*c))
+            .collect();
+        let planned = first
+            .iter()
+            .filter(|c| !lat.slip_plans(**c).is_empty())
+            .count();
+        println!(
+            "SLIPS of {asked} asked, {} are first among their neighbours, and {planned} of those have places to try",
+            first.len()
+        );
+        let (mut nearest, mut beside) = (f64::INFINITY, f64::INFINITY);
+        let none = ([0; 3], [0; 3]);
+        let mut worst = (f64::INFINITY, none, none, DVec3::ZERO);
+        for (i, ((a, b), l)) in pairs.iter().zip(&links).enumerate() {
+            let Some(x) = role(*a, *b) else {
+                continue;
+            };
+            // Only of a flyover that has all its lines in this web, and whose four nodes
+            // have theirs.
+            let f = Lattice::slip_of(*a).or(Lattice::slip_of(*b)).unwrap().0;
+            if !whole(f) {
+                continue;
+            }
+            let row = &mut rows[x];
+            row.0 += 1;
+            row.1 += usize::from(l.miss == Some(Miss::Gentle));
+            row.2 += usize::from(l.miss == Some(Miss::Steep));
+            row.3 += usize::from(l.miss == Some(Miss::NoWay));
+            row.4 += usize::from(l.how != How::Plain);
+            row.5.push(l.len());
+            let pen = Lattice::new(&r, 0, 1).pen(&web, *a, *b);
+            row.6 += usize::from(!l.samples.iter().step_by(8).all(|s| pen.holds(s.frame.pos)));
+            if l.miss.is_some() && std::env::var("LAT_SHOW").is_ok() {
+                let (na, nb) = (&web.nodes[a], &web.nodes[b]);
+                let (e0, e1) = r.ends(&web, *a, *b);
+                let flat = (nb.p - na.p) * DVec3::new(1.0, 0.0, 1.0);
+                let (least, wide) = Lattice::guess(
+                    na.p,
+                    na.yaw + e0.turn,
+                    nb.p,
+                    nb.yaw + e1.turn,
+                    r.params.lat.radius,
+                );
+                println!(
+                    "SHOW {}: {:?} {:?} len {:.0} grade {:.2} for {:.2}; fall {:.1} (rises {:.1} {:.1}), straight line {:.0} at {:.2}, headings {:.2} {:.2}, leads {} {}; guessed {:.0} to {:.0}; {:?} {:?}",
+                    names[x], l.how, l.miss, l.len(), l.grade, grade_at(-na.p.y),
+                    na.p.y - nb.p.y, e0.rise, e1.rise, flat.length(), flat.z.atan2(flat.x),
+                    na.yaw + e0.turn, nb.yaw + e1.turn, e0.lead, e1.lead, least, wide,
+                    web.kind(*a), web.kind(*b)
+                );
+            }
+            if x != 2 {
+                continue;
+            }
+            // The side curve against every other track: one that shares no node with it,
+            // and one that does, further than 25 m from the node they share.
+            for (j, (c, d)) in pairs.iter().enumerate() {
+                if j == i || web.nodes[c].p.distance(web.nodes[a].p) > 500.0 {
+                    continue;
+                }
+                let shared: Vec<DVec3> = [c, d]
+                    .into_iter()
+                    .filter(|n| *n == a || *n == b)
+                    .map(|n| web.nodes[n].p)
+                    .collect();
+                for p in &pts[i] {
+                    for o in &pts[j] {
+                        let gap = p.distance(*o);
+                        if shared.is_empty() {
+                            nearest = nearest.min(gap);
+                        } else if shared.iter().all(|n| p.distance(*n) > 40.0) {
+                            beside = beside.min(gap);
+                        }
+                        if shared.is_empty() && gap < worst.0 {
+                            worst = (gap, (*a, *b), (*c, *d), *p);
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "SLIPS seed {seed}: {flyovers} flyovers, {asked} asked for a side curve, {} have one in the web, {} of those with all their lines in it; the web took {web_secs:.0} s",
+            web.nodes.keys().filter(|c| matches!(Lattice::slip_of(**c), Some((_, _, false)))).count(),
+            rows[2].0
+        );
+        for (name, row) in names.iter().zip(&mut rows) {
+            row.5.sort_by(f64::total_cmp);
+            let mid = row.5.get(row.5.len() / 2).copied().unwrap_or(0.0);
+            println!(
+                "SLIPS {name}: {} links; too gentle {}, too steep {}, not home {}; not a plain bend, straight and bend {}; out of its ground {}; length {:.0} to {:.0}, middling {mid:.0}",
+                row.0, row.1, row.2, row.3, row.4, row.6,
+                row.5.first().copied().unwrap_or(0.0), row.5.last().copied().unwrap_or(0.0)
+            );
+        }
+        println!(
+            "SLIPS a side curve comes within {nearest:.1} m of a track it shares no node with, and within {beside:.1} m of one it does, further than 40 m from that node"
+        );
+        println!("SLIPS the nearest: {worst:?}");
     }
 
     /// What the long links of a sample are like.

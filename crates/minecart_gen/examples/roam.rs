@@ -803,6 +803,7 @@ fn main() {
             "lcross" => tuned.lat.cross = v,
             "lover" => tuned.lat.over = v,
             "lhold" => tuned.lat.hold = v > 0.5,
+            "lslip" => tuned.lat.slip = v,
             "swingdeep" => tuned.lat.swing_deep = v,
             "jitter" => tuned.lat.jitter = v,
             "warp" => tuned.lat.warp = v,

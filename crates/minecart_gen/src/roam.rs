@@ -145,6 +145,7 @@ impl RoamParams {
                 long_mix: (0.4, 0.3),
                 long_zone: 65.0,
                 fly: 0.0,
+                slip: 0.0,
                 cross: 0.3,
                 over: 5.5,
                 swing: 1.0,
@@ -351,7 +352,7 @@ impl Roam {
     pub fn node(&self, cell: Cell) -> Option<Node> {
         use crate::lattice::Lattice;
         if self.params.lattice {
-            let k = Lattice::layer(cell);
+            let k = Lattice::level(cell);
             return Lattice::new(self, k, k).node(cell);
         }
         let q = &self.params;
@@ -808,13 +809,30 @@ impl Roam {
         use crate::link::End;
         let end = |at: Cell, others: &[Cell], this: Cell, crossing: bool| -> End {
             let i = others.iter().position(|c| *c == this).unwrap_or(0);
+            // Where a line's other node stands. Of a line that a flyover's side curve cuts
+            // it is the node the line had before, not the curve's node on the way to it
+            // (seen from the flyover itself, the node past its own split or merge): so
+            // nothing at a node of the lattice hangs on a side curve.
+            let slip_of = crate::lattice::Lattice::slip_of;
+            let far = |c: Cell| -> DVec3 {
+                let past = |m: &HashMap<Cell, Vec<Cell>>| {
+                    m.get(&c).and_then(|v| v.first().copied()).unwrap_or(c)
+                };
+                let c = match slip_of(c) {
+                    Some((f, _, _)) if f != at && slip_of(at).is_none() => f,
+                    Some((_, _, false)) if slip_of(at).is_none() => past(&web.ins),
+                    Some((_, _, true)) if slip_of(at).is_none() => past(&web.outs),
+                    _ => c,
+                };
+                web.nodes[&c].p
+            };
             if crossing && self.params.lattice {
                 // The lattice's two lines each run straight over: this one passes along
                 // the mean of its way in and its way out.
                 let n = &web.nodes[&at];
                 let flat = |d: DVec3| DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
-                let through = flat(n.p - web.nodes[&web.ins[&at][i]].p)
-                    + flat(web.nodes[&web.outs[&at][i]].p - n.p);
+                let (u, m) = (web.ins[&at][i], web.outs[&at][i]);
+                let through = flat(n.p - far(u)) + flat(far(m) - n.p);
                 // At a flyover the line along one diagonal of the lattice passes over
                 // the line along the other, whichever node it is: a link between two
                 // flyovers then passes both over, or both under.
@@ -847,9 +865,20 @@ impl Roam {
             // yaw rises to the right, so the least is the leftmost.
             let n = &web.nodes[&at];
             let off = |c: &Cell| {
-                let d = web.nodes[c].p - n.p;
+                let d = far(*c) - n.p;
                 n.yaw.cos() * d.z - n.yaw.sin() * d.x
             };
+            // A flyover's side curve leaves its line, and joins the other, as a turnout:
+            // the line runs straight on and the curve parts from it by a lead.
+            if let Some((f, _, _)) = crate::lattice::Lattice::slip_of(at) {
+                if this == f {
+                    return End::default();
+                }
+                return End {
+                    lead: if off(&this) < off(&f) { 1.0 } else { -1.0 },
+                    ..End::default()
+                };
+            }
             // The lattice's long link lies right under or over this node: it parts to the
             // side its sister's far node is not on.
             let long = |c: &Cell| self.params.lattice && (c[1] - at[1]).abs() == 2;

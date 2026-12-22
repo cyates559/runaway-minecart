@@ -21,7 +21,7 @@ use minecart_gen::camera::{
     chunks_within, mesh_chunks, par_rows as rows, snapshot_field, triangles_in_sight, Paint,
 };
 use minecart_gen::density::{DensityField, DensityParams};
-use minecart_gen::grown::{Air, GrowParams, Grown, Hold, Made, Strand};
+use minecart_gen::grown::{Air, GrowParams, Grown, Hold, Made, Strand, Well};
 use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
 use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
 use minecart_gen::replay::{paint_beam, write_png};
@@ -486,6 +486,8 @@ struct Tally {
     how: [usize; 7],
     /// Of each long link ridden, the least height between two passes of it.
     own: Vec<f64>,
+    /// Wells ridden round: what a track circles where it comes back over itself.
+    wells: usize,
     /// Every bend ridden: radius, metres, and angle, radians.
     bends: Vec<(f64, f64)>,
     /// A ride: how many of the twelve points of the compass it heads to for at least a
@@ -546,6 +548,7 @@ impl Tally {
             self.how[i] += o.how[i];
         }
         self.own.extend(o.own);
+        self.wells += o.wells;
         self.bends.extend(o.bends);
         self.compass.extend(o.compass);
         self.crow.extend(o.crow);
@@ -588,6 +591,7 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         t.missed += !laid.home as usize;
         t.how[laid.how] += 1;
         t.own.extend(laid.own);
+        t.wells += Well::round(*key, &laid.pts, q).len();
         t.sister += look.sister;
         t.bends.extend(&laid.bends);
         for w in laid.pts.windows(2) {
@@ -1285,6 +1289,305 @@ fn views(
     shown
 }
 
+/// Pictures from the cart along the long link that leaves `cell` (`--long x,layer,z`):
+/// seven places along it, each looking ahead and, where it is at a well, into the well.
+fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str) {
+    let key = (cell, [cell[0], cell[1] - 2, cell[2]]);
+    let leaves = world
+        .web
+        .outs
+        .get(&cell)
+        .is_some_and(|o| o.contains(&key.1));
+    assert!(leaves, "no long link leaves {cell:?}");
+    let l = world.laid(key);
+    let (lo, hi) = bounds(&l.pts);
+    let pad = DVec3::splat(minecart_gen::camera::REACH + 10.0);
+    let g = world.grown(vi, q, lo - pad, hi + pad, 0.0);
+    let kind = [
+        "plain",
+        "bowed",
+        "roamed",
+        "looped",
+        "spiral",
+        "switchback",
+        "oval",
+    ][l.how];
+    eprintln!(
+        "a {kind} from {cell:?} at ({:.0}, {:.0}, {:.0}): {:.0} m of track",
+        l.pts[0].x,
+        l.pts[0].y,
+        l.pts[0].z,
+        (l.pts.len() - 1) as f64 * STEP
+    );
+    let wells: Vec<&Well> = g.wells.iter().filter(|w| w.key == key).collect();
+    for w in &wells {
+        eprintln!(
+            "   a well {:.0} m long, {:.1} m to its wall, {:.0} m from roof to floor, round points {} to {}",
+            w.a.distance(w.b) + 2.0 * w.radius,
+            w.radius,
+            2.0 * w.half,
+            w.round.0,
+            w.round.1
+        );
+    }
+    let seen = Seen {
+        rock: Rock(&g),
+        look: DensityField::empty(world.roam.seed, DensityParams::default()),
+    };
+    let n = l.pts.len();
+    for (k, share) in [0.06, 0.2, 0.34, 0.48, 0.62, 0.76, 0.9].iter().enumerate() {
+        let i = ((n as f64 * share) as usize).min(n - 2);
+        let eye = l.pts[i] + DVec3::Y * 1.7;
+        let way = (l.pts[i + 1] - l.pts[i]).normalize();
+        // Into the well it is at: towards the middle line, a little down.
+        let into = wells
+            .iter()
+            .filter(|w| i >= w.round.0 && i <= w.round.1)
+            .map(|w| {
+                let ab = w.b - w.a;
+                let t = ((eye - w.a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                let to = w.a + ab * t - eye;
+                DVec3::new(to.x, 0.0, to.z)
+            })
+            .find(|to| to.length() > 1.0)
+            .map(|to| (to.normalize() * 0.94 + way * 0.25 - DVec3::Y * 0.3).normalize());
+        for (tag, ahead) in [("", Some(way)), ("_in", into)] {
+            let Some(ahead) = ahead else {
+                continue;
+            };
+            let paint = rails(&g, eye, 200.0);
+            let (w, h) = (800, 450);
+            let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
+            let file = format!("{kind}_{k}{tag}.png");
+            write_png(format!("{out}/{file}").as_ref(), &px, w, h).unwrap();
+            eprintln!(
+                "   {file}: {:.0} m along, at ({:.0}, {:.0}, {:.0})",
+                i as f64 * STEP,
+                eye.x,
+                eye.y,
+                eye.z
+            );
+        }
+    }
+}
+
+/// A track that falls 1 in 10 from `from`, heading along +X at first: each piece is metres
+/// of track and the radius it turns to the right at (0: straight).
+fn turtle(from: DVec3, pieces: &[(f64, f64)]) -> Vec<DVec3> {
+    let (mut p, mut heading) = (from, 0.0f64);
+    let mut out = vec![p];
+    for &(len, radius) in pieces {
+        let n = (len / STEP).ceil();
+        let (level, fall) = (0.995 * len / n, 0.0995 * len / n);
+        for _ in 0..n as usize {
+            let turn = if radius > 0.0 { level / radius } else { 0.0 };
+            heading += 0.5 * turn;
+            p += DVec3::new(heading.cos(), 0.0, heading.sin()) * level - DVec3::Y * fall;
+            heading += 0.5 * turn;
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// A track that comes back over itself, by hand, before the network has any (`--demo
+/// spiral` or `--demo lap`), in rock with no hollows: the well it goes round, from the cart.
+fn demo_round(out: &str, what: &str, q: &GrowParams) {
+    let seed = 33;
+    let hollows = Hollows::new(
+        seed,
+        HollowParams {
+            amount: 0.0,
+            amount_spread: 0.0,
+            site_fill: 0.0,
+            thin_least: 0.0,
+            tall: 0.0,
+            wide: 0.0,
+            spread: 0.0,
+            ..HollowParams::some()
+        },
+    );
+    let region = hollows.region(DVec3::splat(-700.0), DVec3::splat(700.0));
+    let q = GrowParams {
+        zone_share: 0.0,
+        system: 0.0,
+        view_chance: 0.0,
+        ..*q
+    };
+    let node = DVec3::new(0.0, -300.0, 0.0);
+    let coil = std::f64::consts::TAU * 12.0 / 0.995;
+    // The line into the node, and the long link out of it. Each view: a name, how far
+    // along the link the cart is, and how far it looks to its right and down (degrees).
+    let way_in: Vec<DVec3> = (0..=30)
+        .rev()
+        .map(|i| {
+            let s = i as f64 * STEP;
+            node - DVec3::X * (s * 0.995) + DVec3::Y * (s * 0.0995)
+        })
+        .collect();
+    type Shot = (&'static str, f64, f64, f64);
+    let (link, views): (Vec<DVec3>, Vec<Shot>) = match what {
+        "spiral" => (
+            turtle(node, &[(30.0, 0.0), (3.5 * coil, 12.0), (60.0, 0.0)]),
+            vec![
+                ("coming_in", 12.0, 0.0, 0.0),
+                ("first_coil", 30.0 + 0.3 * coil, 0.0, 0.0),
+                ("first_coil_across", 30.0 + 0.3 * coil, 65.0, 22.0),
+                ("second_coil", 30.0 + 1.5 * coil, 0.0, 0.0),
+                ("second_coil_across", 30.0 + 1.5 * coil, 65.0, 0.0),
+                ("third_coil_up", 30.0 + 2.6 * coil, 70.0, -30.0),
+            ],
+        ),
+        "lap" => (
+            turtle(
+                node,
+                &[
+                    (30.0, 0.0),
+                    (0.5 * coil, 12.0),
+                    (60.0, 0.0),
+                    (0.5 * coil, 12.0),
+                    (160.0, 0.0),
+                ],
+            ),
+            vec![
+                ("at_the_node", 0.0, 0.0, 0.0),
+                ("at_the_node_across", 3.0, 55.0, 20.0),
+                ("first_turn", 30.0 + 0.25 * coil, 0.0, 0.0),
+                ("far_leg", 30.0 + 0.5 * coil + 15.0, 0.0, 0.0),
+                ("far_leg_across", 30.0 + 0.5 * coil + 15.0, 70.0, 0.0),
+                ("under_the_way_in", 30.0 + coil + 75.0, 0.0, 0.0),
+            ],
+        ),
+        other => panic!("--demo spiral or lap, not {other}"),
+    };
+    let (up, here, down) = ([0, 1, 0], [0, 0, 0], [0, -2, 0]);
+    let strands = vec![
+        Strand::new(seed, &q, &region, (up, here), way_in),
+        Strand::new(seed, &q, &region, (here, down), link.clone()),
+    ];
+    let g = Grown::new(seed, q, region, strands);
+    for w in &g.wells {
+        eprintln!(
+            "a well {:.0} m long, {:.1} m to its wall, {:.0} m from roof to floor",
+            w.a.distance(w.b) + 2.0 * w.radius,
+            w.radius,
+            2.0 * w.half
+        );
+    }
+    let seen = Seen {
+        rock: Rock(&g),
+        look: DensityField::empty(seed, DensityParams::default()),
+    };
+    for (name, along, right, down) in views {
+        let i = ((along / STEP) as usize).min(link.len() - 2);
+        let eye = link[i] + DVec3::Y * 1.7;
+        let way = (link[i + 1] - link[i]).normalize();
+        let side = DVec3::new(-way.z, 0.0, way.x).normalize();
+        let level = (way * right.to_radians().cos() + side * right.to_radians().sin()).normalize();
+        let ahead =
+            (level * down.to_radians().cos() - DVec3::Y * down.to_radians().sin()).normalize();
+        let paint = rails(&g, eye, 200.0);
+        let (w, h) = (800, 450);
+        let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
+        write_png(format!("{out}/{what}_{name}.png").as_ref(), &px, w, h).unwrap();
+        eprintln!("{what}_{name}.png: {along:.0} m along the link");
+    }
+}
+
+/// A flyover by hand, before the network has any (`--demo flyover`): two lines cross at a
+/// node in cavey rock, one `over` metres above the other, and the cart looks at it from
+/// both. Rock with no hollows, every track with a cave of its own.
+fn demo_flyover(out: &str, over: f64, q: &GrowParams) {
+    let seed = 31;
+    let hollows = Hollows::new(
+        seed,
+        HollowParams {
+            amount: 0.0,
+            amount_spread: 0.0,
+            site_fill: 0.0,
+            thin_least: 0.0,
+            tall: 0.0,
+            wide: 0.0,
+            spread: 0.0,
+            ..HollowParams::some()
+        },
+    );
+    let region = hollows.region(DVec3::splat(-700.0), DVec3::splat(700.0));
+    // A negative `over`: the same in solid rock, where only the crossing has a room.
+    let (over, name) = (over.abs(), if over < 0.0 { "rock" } else { "flyover" });
+    let q = GrowParams {
+        zone_share: if name == "rock" { 0.0 } else { 1.0 },
+        zone_open: 0.5,
+        system: 0.0,
+        view_chance: 0.0,
+        ..*q
+    };
+    // Falling 6 degrees through `pass`, 150 m either side of it.
+    let line = |pass: DVec3, dir: DVec3, from: f64, to: f64| -> Vec<DVec3> {
+        let n = ((to - from) / STEP) as usize;
+        (0..=n)
+            .map(|i| {
+                let s = from + i as f64 * STEP;
+                pass + dir * (s * 0.9945) - DVec3::Y * (s * 0.1045)
+            })
+            .collect()
+    };
+    let node = [9, 0, 9];
+    let top = DVec3::new(0.0, -300.0 + 0.5 * over, 0.0);
+    let low = DVec3::new(0.0, -300.0 - 0.5 * over, 0.0);
+    let strands = vec![
+        Strand::new(
+            seed,
+            &q,
+            &region,
+            ([0, 0, 0], node),
+            line(top, DVec3::X, -150.0, 0.0),
+        ),
+        Strand::new(
+            seed,
+            &q,
+            &region,
+            (node, [1, 0, 0]),
+            line(top, DVec3::X, 0.0, 150.0),
+        ),
+        Strand::new(
+            seed,
+            &q,
+            &region,
+            ([2, 0, 0], node),
+            line(low, DVec3::Z, -150.0, 0.0),
+        ),
+        Strand::new(
+            seed,
+            &q,
+            &region,
+            (node, [3, 0, 0]),
+            line(low, DVec3::Z, 0.0, 150.0),
+        ),
+    ];
+    let g = Grown::new(seed, q, region, strands);
+    let seen = Seen {
+        rock: Rock(&g),
+        look: DensityField::empty(seed, DensityParams::default()),
+    };
+    let shots = [
+        ("over_far", top, DVec3::X, 34.0),
+        ("over_near", top, DVec3::X, 12.0),
+        ("under_far", low, DVec3::Z, 34.0),
+        ("under_near", low, DVec3::Z, 12.0),
+    ];
+    for (shot, pass, dir, back) in shots {
+        let at = pass - dir * (back * 0.9945) + DVec3::Y * (back * 0.1045);
+        let eye = at + DVec3::Y * 1.7;
+        let ahead = (dir * 0.9945 - DVec3::Y * 0.1045).normalize();
+        let paint = rails(&g, eye, 200.0);
+        let (w, h) = (800, 450);
+        let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
+        write_png(format!("{out}/{name}_{shot}.png").as_ref(), &px, w, h).unwrap();
+        eprintln!("{name}_{shot}.png: {back} m before the crossing");
+    }
+}
+
 fn starts(world: &World, n: usize, rng: &mut Rng) -> Vec<Cell> {
     let mut ids: Vec<Cell> = world
         .web
@@ -1310,6 +1613,9 @@ fn main() {
     let mut out = String::from("screenshots/w2/grown");
     let mut only: Option<String> = None;
     let (mut numbers, mut tune) = (false, String::new());
+    let mut demo: Option<f64> = None;
+    let mut demo_what: Option<String> = None;
+    let mut long: Option<Cell> = None;
     let (mut view_rides, mut n_cost, mut n_views) = (2usize, 36usize, 10usize);
     let mut n_sight = 12usize;
     let v: Vec<String> = std::env::args().skip(1).collect();
@@ -1328,6 +1634,15 @@ fn main() {
             "--cost" => n_cost = next.parse().expect("--cost <n>"),
             "--sight" => n_sight = next.parse().expect("--sight <n>"),
             "--views" => n_views = next.parse().expect("--views <n>"),
+            "--demo-flyover" => demo = Some(next.parse().expect("--demo-flyover <metres>")),
+            "--demo" => demo_what = Some(next),
+            "--long" => {
+                let c: Vec<i64> = next
+                    .split(',')
+                    .map(|x| x.parse().expect("--long x,layer,z"))
+                    .collect();
+                long = Some([c[0], c[1], c[2]]);
+            }
             "--numbers" => {
                 numbers = true;
                 i += 1;
@@ -1408,10 +1723,19 @@ fn main() {
             "room" => tuned.room = v,
             "reach" => tuned.room_reach = v,
             "between" => tuned.between = v,
+            "well" => tuned.well = v,
             "tall" => rock.tall = v,
             "wide" => rock.wide = v,
             other => panic!("--tune: unknown key {other}"),
         }
+    }
+    if let Some(over) = demo {
+        demo_flyover(&out, over, &tuned);
+        return;
+    }
+    if let Some(what) = demo_what {
+        demo_round(&out, &what, &tuned);
+        return;
     }
     let variants = [
         Variant {
@@ -1462,6 +1786,12 @@ fn main() {
         DVec3::new(-2000.0, -350.0 - 160.0 * km - 120.0, -2000.0),
         DVec3::new(2000.0, -350.0, 2000.0),
     );
+    if let Some(cell) = long {
+        let (vi, var) = chosen[0];
+        let roam = Roam::new(seed, roam_params, Hollows::new(seed, var.rock));
+        long_views(&World::new(roam, lo, hi), vi, &var.grow, cell, &out);
+        return;
+    }
     let t0 = Instant::now();
     let mut tallies: Vec<Tally> = vec![Tally::default(); variants.len()];
     let mut pictures: Vec<(usize, Vec<(String, String)>)> = Vec::new();
@@ -1828,6 +2158,10 @@ fn main() {
                 }
             )
         },
+    );
+    row(
+        "Wells ridden round, a km: where a track comes back over itself the ground it circles is open, so every pass sees the others",
+        &|t| format!("{:.2}", t.wells as f64 / (t.metres / 1000.0).max(1e-9)),
     );
     row(
         "Bends of 10 degrees or more: the tightest; the radius half the turning is tighter than; 1 in 10 of it, m; degrees turned a km",

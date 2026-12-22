@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 use crate::choose::{BRACED_REACH, ON_GROUND, WALL_FIT};
 use crate::hollows::{Kind, Region};
@@ -55,6 +55,8 @@ const ROOMY: f64 = 4.6;
 const NOISE_SPREAD: f64 = 0.26;
 /// A spread cave's long side wanders in and out by this share of itself at the most.
 const EDGE_PLAY: f64 = 1.3;
+/// A well's wall is this much as rough as a cave's (the ledge round it is narrow).
+const WELL_ROUGH: f64 = 0.35;
 
 /// The dials of the third layer. Lengths in metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -124,6 +126,12 @@ pub struct GrowParams {
     pub rough: f64,
     /// How tall a cave is against its radius, least and most.
     pub tall: (f64, f64),
+    /// A track that goes round and comes back over itself (a spiral, a lap) goes round a
+    /// **well**: the ground it circles is open from over its highest pass to under its
+    /// lowest, the wall this far inside the rails' middle line, so that the track is on a
+    /// ledge half in the open and every pass sees the others across it. The track has no
+    /// cave of its own there. Negative: no wells.
+    pub well: f64,
 }
 
 impl Default for GrowParams {
@@ -157,6 +165,7 @@ impl Default for GrowParams {
             view_chance: 0.03,
             rough: 0.22,
             tall: (0.6, 1.25),
+            well: 0.6,
         }
     }
 }
@@ -177,6 +186,7 @@ impl GrowParams {
             system: 0.0,
             zone_share: 0.0,
             view_chance: 0.0,
+            well: -1.0,
             ..Self::default()
         }
     }
@@ -280,6 +290,131 @@ pub struct Chamber {
     strands: (u32, u32),
 }
 
+/// The open ground a track goes round where it comes back over itself
+/// ([`GrowParams::well`]): the well down a spiral, the pit inside a lap. Upright.
+#[derive(Clone, Copy, Debug)]
+pub struct Well {
+    /// Its middle line from above (one point for a round well), at its middle height.
+    pub a: DVec3,
+    pub b: DVec3,
+    /// From that line to its wall, and from its middle height to its roof and floor.
+    pub radius: f64,
+    pub half: f64,
+    /// The link that goes round it, and the points of it that do, first and last.
+    pub key: (Cell, Cell),
+    pub round: (usize, usize),
+}
+
+/// Where a track comes back over or under itself going the same way, having gone once
+/// round: each such stretch as its first point, the point a lap after its last, and one
+/// whole lap from its middle (first and last point).
+fn laps(pts: &[DVec3]) -> Vec<[usize; 4]> {
+    let n = pts.len();
+    let (least, most) = ((36.0 / STEP) as usize, (330.0 / STEP) as usize);
+    let flat = |p: DVec3| DVec2::new(p.x, p.z);
+    // Each point's lap: the first point after it that is over or under it, going its way.
+    let lap: Vec<Option<usize>> = (0..n)
+        .map(|i| {
+            if i + 1 >= n {
+                return None;
+            }
+            let a = flat(pts[i]);
+            let way = (flat(pts[i + 1]) - a).normalize_or_zero();
+            (i + least..(i + most).min(n - 1)).find(|&j| {
+                let (b, c) = (flat(pts[j]), flat(pts[j + 1]));
+                let bc = c - b;
+                let t = ((a - b).dot(bc) / bc.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                (b + bc * t).distance(a) < 1.5
+                    && bc.normalize_or_zero().dot(way) > 0.7
+                    && (pts[i].y - pts[j].y).abs() > 3.0
+            })
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        let Some(j) = lap[i] else {
+            i += 1;
+            continue;
+        };
+        // As far as the lap stays the same length, about.
+        let (first, mut last, mut last_lap) = (i, i, j);
+        while let Some(Some(k)) = lap.get(last + 1) {
+            if (*k as i64 - last as i64 - 1 - (last_lap as i64 - last as i64)).abs() > 4 {
+                break;
+            }
+            last += 1;
+            last_lap = *k;
+        }
+        let mid = (first + last) / 2;
+        out.push([first, last_lap, mid, lap[mid].unwrap_or(j)]);
+        i = last + 1;
+    }
+    out
+}
+
+impl Well {
+    /// The wells of one link's track (`pts` as [`Strand::pts`]): one for every stretch of
+    /// it that goes round and comes back over itself. From the track alone.
+    pub fn round(key: (Cell, Cell), pts: &[DVec3], q: &GrowParams) -> Vec<Well> {
+        if q.well < 0.0 {
+            return Vec::new();
+        }
+        laps(pts)
+            .into_iter()
+            .filter_map(|[first, end, from, to]| {
+                let (a, b, radius) = Self::of(&pts[from..=to], q.well)?;
+                // From over its highest pass to under its lowest.
+                let (top, floor) = (pts[first].y + 4.5, pts[end].y - 1.5);
+                let mid = 0.5 * (top + floor);
+                Some(Well {
+                    a: DVec3::new(a.x, mid, a.y),
+                    b: DVec3::new(b.x, mid, b.y),
+                    radius,
+                    half: 0.5 * (top - floor),
+                    key,
+                    round: (first, end),
+                })
+            })
+            .collect()
+    }
+
+    /// The well a track goes round over the lap `ring` (closed, seen from above), if that
+    /// is a simple one: a circle, or two half turns with straights between.
+    fn of(ring: &[DVec3], inset: f64) -> Option<(DVec2, DVec2, f64)> {
+        let n = ring.len() as f64;
+        let flat = |p: &DVec3| DVec2::new(p.x, p.z);
+        let m = ring.iter().map(flat).sum::<DVec2>() / n;
+        // Its long way, by the spread of its points.
+        let (mut sxx, mut sxz, mut szz) = (0.0, 0.0, 0.0);
+        for p in ring {
+            let d = flat(p) - m;
+            sxx += d.x * d.x;
+            sxz += d.x * d.y;
+            szz += d.y * d.y;
+        }
+        let turn = 0.5 * (2.0 * sxz).atan2(sxx - szz);
+        let u = DVec2::new(turn.cos(), turn.sin());
+        let v = u.perp();
+        let reach = |w: DVec2| {
+            ring.iter()
+                .map(|p| (flat(p) - m).dot(w).abs())
+                .fold(0.0, f64::max)
+        };
+        let half = (reach(u) - reach(v)).max(0.0);
+        let (a, b) = (m - u * half, m + u * half);
+        let from = |p: &DVec3| {
+            let q = flat(p);
+            let ab = b - a;
+            let t = ((q - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            (a + ab * t).distance(q)
+        };
+        let near = ring.iter().map(from).fold(f64::INFINITY, f64::min);
+        let far = ring.iter().map(from).fold(0.0, f64::max);
+        (near >= 7.0 && far <= 34.0 && far - near <= 5.0).then_some((a, b, near - inset))
+    }
+}
+
 /// The tracks' layer at a point: the nearest air of the cuts and of the grown caves and
 /// chambers (metres, positive in rock; the caves already held back by kept rock), the
 /// nearest rock kept under a track (negative inside it), and how far the hollows' walls
@@ -298,6 +433,7 @@ const NEAR_MOST: usize = 16;
 enum Ref {
     Seg(u32, u32),
     Chamber(u32),
+    Well(u32),
 }
 
 fn smooth(a: f64, b: f64, x: f64) -> f64 {
@@ -458,6 +594,7 @@ pub struct Grown {
     pub region: Region,
     pub strands: Vec<Strand>,
     pub chambers: Vec<Chamber>,
+    pub wells: Vec<Well>,
     by_key: HashMap<(Cell, Cell), usize>,
     grid: HashMap<[i32; 3], Vec<Ref>>,
 }
@@ -497,6 +634,17 @@ impl Grown {
             .enumerate()
             .map(|(i, s)| (s.key, i))
             .collect();
+
+        // Wells: what a track goes round where it comes back over itself, and the stretch
+        // of it that goes round (which has no cave of its own).
+        let mut wells: Vec<Well> = Vec::new();
+        let mut round: Vec<Vec<(usize, usize)>> = vec![Vec::new(); strands.len()];
+        for (si, s) in strands.iter().enumerate() {
+            for w in Well::round(s.key, &s.pts, q) {
+                round[si].push(w.round);
+                wells.push(w);
+            }
+        }
 
         // Chambers: where two tracks that share no node pass near each other.
         let mut chambers = Vec::new();
@@ -598,14 +746,31 @@ impl Grown {
             })
             .collect();
         let mut at_node: HashMap<Cell, (f64, usize)> = HashMap::new();
+        let mut heights: HashMap<Cell, (f64, f64)> = HashMap::new();
         for (s, o) in strands.iter().zip(&tapered) {
             if o.is_empty() {
                 continue;
             }
-            for (cell, v) in [(s.key.0, o[0]), (s.key.1, o[o.len() - 1])] {
+            let last = o.len() - 1;
+            for (cell, v, y) in [
+                (s.key.0, o[0], s.pts[0].y),
+                (s.key.1, o[last], s.pts[last].y),
+            ] {
                 let e = at_node.entry(cell).or_insert((0.0, 0));
                 e.0 = e.0.max(v);
                 e.1 += 1;
+                let h = heights.entry(cell).or_insert((y, y));
+                *h = (h.0.min(y), h.1.max(y));
+            }
+        }
+        // Where lines pass one over the other at a node (a flyover) the rock is open
+        // whatever it is, so that each is in the other's sight.
+        if q.room > 0.0 {
+            for (cell, (low, high)) in &heights {
+                if high - low > 3.0 {
+                    let e = at_node.get_mut(cell).unwrap();
+                    e.0 = e.0.max(q.room);
+                }
             }
         }
         for (s, o) in strands.iter().zip(&mut tapered) {
@@ -628,6 +793,16 @@ impl Grown {
                 }
             }
             Strand::spread(o, q.taper);
+        }
+        // Round a well the track is on its ledge: no cave of its own there, and one that
+        // tapers to nothing towards it.
+        for (o, round) in tapered.iter_mut().zip(&round) {
+            for &(first, end) in round {
+                for (k, v) in o.iter_mut().enumerate() {
+                    let away = first.saturating_sub(k).max(k.saturating_sub(end));
+                    *v = v.min(away as f64 * STEP / q.taper.max(STEP));
+                }
+            }
         }
 
         // A junction's room reaches between its lines: where two lines leave a junction in
@@ -814,6 +989,11 @@ impl Grown {
             let e = DVec3::new(r, r * c.tall.max(1.0), r);
             put(c.a.min(c.b) - e, c.a.max(c.b) + e, Ref::Chamber(ci as u32));
         }
+        for (wi, w) in wells.iter().enumerate() {
+            let r = w.radius * (1.0 + WELL_ROUGH * q.rough) + SKIN;
+            let e = DVec3::new(r, w.half + SKIN, r);
+            put(w.a.min(w.b) - e, w.a.max(w.b) + e, Ref::Well(wi as u32));
+        }
 
         Self {
             seed,
@@ -821,6 +1001,7 @@ impl Grown {
             region,
             strands,
             chambers,
+            wells,
             by_key,
             grid,
         }
@@ -943,6 +1124,23 @@ impl Grown {
                         .fold(f64::INFINITY, |m, s| m.min(s.2));
                     chambers = chambers.min(d.max(-foot));
                 }
+                Ref::Well(wi) => {
+                    let w = &self.wells[wi as usize];
+                    let t = along(DVec3::new(p.x, w.a.y, p.z), w.a, w.b);
+                    let m = w.a + (w.b - w.a) * t;
+                    let nr = play.get_or_insert_with(|| self.play_at(p))[0];
+                    // Upright, its roof and floor meeting its wall in a round.
+                    let wall =
+                        (p.x - m.x).hypot(p.z - m.z) - w.radius * (1.0 + WELL_ROUGH * q.rough * nr);
+                    let ends = (p.y - m.y).abs() - w.half;
+                    let r = 3.0f64.min(0.5 * w.radius);
+                    let (ex, ey) = (wall + r, ends + r);
+                    let d = ex.max(0.0).hypot(ey.max(0.0)) + ex.max(ey).min(0.0) - r;
+                    // Held back by the rock kept under every track, its own too: the track
+                    // goes round it on a ledge.
+                    let foot = by[..n].iter().fold(f64::INFINITY, |m, s| m.min(s.2));
+                    chambers = chambers.min(d.max(-foot));
+                }
             }
         }
         // A cave is held back by the rock kept under every track but its own.
@@ -987,7 +1185,8 @@ impl Grown {
 
     /// What every point of a strand is in, by the room round it in the field as it is: in a
     /// hollow; in a cave (three ways of five beside and over the cart are open past a
-    /// bore's width, whoever opened them); in a bore of its own; or in its cut.
+    /// bore's width, whoever opened them; or two, one of them for 12 m: a ledge on the wall
+    /// of a big room); in a bore of its own; or in its cut.
     pub fn made(&self, s: &Strand) -> Vec<Made> {
         (0..s.pts.len())
             .map(|i| {
@@ -1004,11 +1203,14 @@ impl Grown {
                     (right + DVec3::Y).normalize(),
                     (DVec3::Y - right).normalize(),
                 ];
-                let roomy = ways
-                    .iter()
-                    .filter(|w| self.sd(at + **w * ROOMY).0 < 0.0)
-                    .count();
-                if roomy >= 3 {
+                let roomy: Vec<DVec3> = ways
+                    .into_iter()
+                    .filter(|w| self.sd(at + *w * ROOMY).0 < 0.0)
+                    .collect();
+                // On a ledge: two ways open, one of them into a big room.
+                let ledge =
+                    roomy.len() == 2 && roomy.iter().any(|w| self.sd(at + *w * 12.0).0 < 0.0);
+                if roomy.len() >= 3 || ledge {
                     Made::Cave
                 } else if s.across[i] > 0.0 {
                     Made::Bore
@@ -1154,6 +1356,139 @@ mod tests {
 
     fn region(h: &Hollows) -> Region {
         h.region(DVec3::splat(-600.0), DVec3::splat(600.0))
+    }
+
+    /// A track that falls 1 in 10 from `from`, heading along +X at first: each piece is
+    /// metres of track and the radius it turns to the right at (0: straight).
+    fn turtle(from: DVec3, pieces: &[(f64, f64)]) -> Vec<DVec3> {
+        let (mut p, mut heading) = (from, 0.0f64);
+        let mut out = vec![p];
+        for &(len, radius) in pieces {
+            // Whole steps, each a little under STEP, so that a piece is as long as asked.
+            let n = (len / STEP).ceil();
+            let (level, fall) = (0.995 * len / n, 0.0995 * len / n);
+            for _ in 0..n as usize {
+                let turn = if radius > 0.0 { level / radius } else { 0.0 };
+                heading += 0.5 * turn;
+                p += DVec3::new(heading.cos(), 0.0, heading.sin()) * level - DVec3::Y * fall;
+                heading += 0.5 * turn;
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    /// The field of one track in rock with no hollows and no caves but a well's.
+    fn alone(seed: u64, pts: Vec<DVec3>) -> (Grown, (Cell, Cell)) {
+        let h = solid(seed);
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let key = ([0, 0, 0], [0, -2, 0]);
+        let s = Strand::new(seed, &q, &region(&h), key, pts);
+        (Grown::new(seed, q, region(&h), vec![s]), key)
+    }
+
+    #[test]
+    fn a_spiral_goes_round_a_well_and_every_coil_sees_the_next() {
+        // 30 m in, three and a half turns of 12 m to the right, 30 m out.
+        let coil = std::f64::consts::TAU * 12.0 / 0.995;
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let (g, key) = alone(
+            31,
+            turtle(from, &[(30.0, 0.0), (3.5 * coil, 12.0), (30.0, 0.0)]),
+        );
+        let s = g.strand(key).unwrap();
+        assert_eq!(g.wells.len(), 1, "{:?}", g.wells);
+        let w = g.wells[0];
+        let middle = DVec3::new(30.0, w.a.y, 12.0);
+        assert!(
+            w.a.distance(w.b) < 1.5 && w.a.distance(middle) < 1.0,
+            "{w:?}"
+        );
+        assert!((w.radius - 11.4).abs() < 0.5, "{w:?}");
+        // The rails have ground under them all the way, and the wall outside them stands.
+        let (first, last) = (10, 10 + (3.5 * coil / STEP) as usize);
+        for (i, p) in s.pts.iter().enumerate() {
+            let floor = g.free(*p + DVec3::Y * 0.5, -DVec3::Y, 8.0).map(|d| d - 0.5);
+            assert!(
+                floor.is_some_and(|f| f < ON_GROUND),
+                "floor {floor:?} at {i}"
+            );
+            if i > first && i < last {
+                assert!(
+                    g.sd(*p - s.right(i) * 5.0 + DVec3::Y * 1.3).0 > 0.0,
+                    "the wall outside at {i}"
+                );
+                assert!(g.sd(*p + s.right(i) * 5.0 + DVec3::Y * 1.3).0 < 0.0);
+            }
+        }
+        // From the second coil: the track half a coil on and half a coil back, across the
+        // well, and the coil after that under it.
+        let (k, half) = (first + (coil / STEP) as usize, (0.5 * coil / STEP) as usize);
+        let eye = s.pts[k] + DVec3::Y * 1.7;
+        for to in [k + half, k - half, k + 3 * half] {
+            assert!(g.clear(eye, s.pts[to] + DVec3::Y * 0.5), "from {k} to {to}");
+        }
+        // It counts as out of a drift there, and it is on the ground.
+        let made = g.made(s);
+        assert_eq!(made[k], Made::Cave);
+        assert_eq!(g.holds(s, &made, TRESTLE)[k], Hold::Ground);
+    }
+
+    #[test]
+    fn a_lap_goes_round_a_pit_and_sees_its_far_side() {
+        // 30 m in, a half turn, 60 m back, a half turn, 60 m out under the way in, and on.
+        let half = std::f64::consts::PI * 12.0 / 0.995;
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let pieces = [
+            (30.0, 0.0),
+            (half, 12.0),
+            (60.0, 0.0),
+            (half, 12.0),
+            (100.0, 0.0),
+        ];
+        let (g, key) = alone(32, turtle(from, &pieces));
+        let s = g.strand(key).unwrap();
+        assert_eq!(g.wells.len(), 1, "{:?}", g.wells);
+        let w = g.wells[0];
+        let (lo, hi) = if w.a.x < w.b.x {
+            (w.a, w.b)
+        } else {
+            (w.b, w.a)
+        };
+        assert!(
+            (lo.x + 30.0).abs() < 2.0 && (hi.x - 30.0).abs() < 2.0,
+            "{w:?}"
+        );
+        assert!(
+            (lo.z - 12.0).abs() < 1.0 && (hi.z - 12.0).abs() < 1.0,
+            "{w:?}"
+        );
+        assert!((w.radius - 11.4).abs() < 0.6, "{w:?}");
+        for (i, p) in s.pts.iter().enumerate() {
+            let floor = g.free(*p + DVec3::Y * 0.5, -DVec3::Y, 8.0).map(|d| d - 0.5);
+            assert!(
+                floor.is_some_and(|f| f < ON_GROUND),
+                "floor {floor:?} at {i}"
+            );
+        }
+        // From the way in, the far leg across the pit; from the far leg, the way out
+        // under the way in.
+        let near = |x: f64, z: f64, from: usize| {
+            (from..s.pts.len())
+                .find(|i| (s.pts[*i].x - x).abs() < 1.6 && (s.pts[*i].z - z).abs() < 1.6)
+                .unwrap()
+        };
+        let (way_in, far, out) = (near(15.0, 0.0, 0), near(15.0, 24.0, 0), near(15.0, 0.0, 30));
+        assert!(s.pts[way_in].y - s.pts[out].y > 15.0);
+        let eye = DVec3::Y * 1.7;
+        assert!(g.clear(s.pts[way_in] + eye, s.pts[far] + DVec3::Y * 0.5));
+        assert!(g.clear(s.pts[far] + eye, s.pts[out] + DVec3::Y * 0.5));
+        assert!(g.clear(s.pts[far] + eye, s.pts[way_in] + DVec3::Y * 0.5));
     }
 
     #[test]
@@ -1404,6 +1739,140 @@ mod tests {
         // The track with the cave is not held back by its own kept rock.
         let u = kept.strand(kb).unwrap();
         assert!(u.across.iter().all(|r| *r > 3.0));
+    }
+
+    #[test]
+    fn a_track_that_passes_close_over_another_in_open_rock_rides_a_bridge_of_rock() {
+        // Two tracks cross at right angles, one 6 m over the other, each with a cave of its
+        // own (a flyover in open rock). The one above keeps rock under its rails all the
+        // way over, the one below has its room clear under it, and each is in sight of the
+        // other on the way in.
+        let h = solid(21);
+        let r = region(&h);
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let (ka, kb) = (([0, 0, 0], [1, 0, 0]), ([5, 0, 0], [6, 0, 0]));
+        let level = |from: DVec3, dir: DVec3| -> Vec<DVec3> {
+            (0..=60).map(|i| from + dir * (i as f64 * STEP)).collect()
+        };
+        let mut over = Strand::new(
+            21,
+            &q,
+            &r,
+            ka,
+            level(DVec3::new(-90.0, -300.0, 0.0), DVec3::X),
+        );
+        let mut under = Strand::new(
+            21,
+            &q,
+            &r,
+            kb,
+            level(DVec3::new(0.0, -306.0, -90.0), DVec3::Z),
+        );
+        over.raw.iter_mut().for_each(|o| *o = 0.85);
+        under.raw.iter_mut().for_each(|o| *o = 0.85);
+        let g = Grown::new(21, q, r.clone(), vec![over, under]);
+        let (so, su) = (g.strand(ka).unwrap(), g.strand(kb).unwrap());
+        let (top, low) = (DVec3::new(0.0, -300.0, 0.0), DVec3::new(0.0, -306.0, 0.0));
+        // Both carts' rooms are open where they cross.
+        assert!(g.sd(top + DVec3::Y * q.cut_up).0 < 0.0);
+        assert!(g.sd(low + DVec3::Y * q.cut_up).0 < 0.0);
+        // Under the upper rails there is rock all the way over the lower track's cave: at
+        // least a metre of it at its thinnest, over the lower track's middle.
+        for p in &so.pts {
+            if p.x.abs() <= 12.0 {
+                let floor = g.free(*p + DVec3::Y * 0.5, -DVec3::Y, 8.0).map(|d| d - 0.5);
+                assert!(
+                    floor.is_some_and(|f| f <= ON_GROUND),
+                    "floor {floor:?} at x {:.0}",
+                    p.x
+                );
+            }
+        }
+        let rock: f64 = (0..60)
+            .map(|k| top - DVec3::Y * (0.1 * k as f64))
+            .filter(|p| g.sd(*p).0 > 0.0)
+            .count() as f64
+            * 0.1;
+        assert!(rock >= 1.0, "{rock:.1} m of rock under the upper rails");
+        // Elsewhere its own cave may leave it on a trestle or a wall; over the crossing it
+        // is on the ground.
+        let made = g.made(so);
+        let holds = g.holds(so, &made, TRESTLE);
+        for (p, x) in so.pts.iter().zip(&holds) {
+            assert!(
+                p.x.abs() > 12.0 || *x == Hold::Ground,
+                "{x:?} at x {:.0}",
+                p.x
+            );
+        }
+        // The lower track's cave is open under the bridge on both sides of it.
+        for side in [-5.0, 5.0] {
+            assert!(
+                g.sd(low + DVec3::new(side, 2.0, 0.0)).0 < 0.0,
+                "side {side}"
+            );
+        }
+        assert!(su.across.iter().all(|r| *r > 3.0));
+    }
+
+    #[test]
+    fn at_a_flyover_each_line_sees_the_other_on_its_way_in_whatever_the_rock() {
+        // The same crossing as a node of the web: two lines in and two out, the two that
+        // run over 6 m above the two that run under. It is a room, in solid rock too.
+        let h = solid(22);
+        let r = region(&h);
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let node = [9, 0, 9];
+        let level = |from: DVec3, dir: DVec3| -> Vec<DVec3> {
+            (0..=30).map(|i| from + dir * (i as f64 * STEP)).collect()
+        };
+        let (top, low) = (DVec3::new(0.0, -300.0, 0.0), DVec3::new(0.0, -306.0, 0.0));
+        let ends = [
+            ([0, 0, 0], node, level(top - DVec3::X * 90.0, DVec3::X)),
+            (node, [1, 0, 0], level(top, DVec3::X)),
+            ([2, 0, 0], node, level(low - DVec3::Z * 90.0, DVec3::Z)),
+            (node, [3, 0, 0], level(low, DVec3::Z)),
+        ];
+        let strands = ends
+            .into_iter()
+            .map(|(a, b, pts)| Strand::new(22, &q, &r, (a, b), pts))
+            .collect();
+        let g = Grown::new(22, q, r.clone(), strands);
+        let eye = DVec3::Y * 1.5;
+        // 24 m before the crossing each cart sees the other track 12 m before it crosses.
+        assert!(g.clear(
+            top - DVec3::X * 24.0 + eye,
+            low - DVec3::Z * 12.0 + DVec3::Y * 0.5
+        ));
+        assert!(g.clear(
+            low - DVec3::Z * 24.0 + eye,
+            top - DVec3::X * 12.0 + DVec3::Y * 0.5
+        ));
+        // What the upper track stands on over the crossing: rock, or nothing within a
+        // beam bridge's span of rock on both sides.
+        let s = g.strand(([0, 0, 0], node)).unwrap();
+        let made = g.made(s);
+        let holds = g.holds(s, &made, TRESTLE);
+        let gap = holds
+            .iter()
+            .rev()
+            .take_while(|x| !matches!(x, Hold::Cut | Hold::Ground))
+            .count() as f64
+            * STEP;
+        assert!(
+            gap <= 13.0,
+            "{gap:.0} m without ground before the crossing: {holds:?}"
+        );
     }
 
     #[test]

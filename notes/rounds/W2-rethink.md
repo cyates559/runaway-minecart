@@ -1,0 +1,134 @@
+# W2: the world rethought, in three layers (impl-w2-d, from 2026-12-21)
+
+On paper only: nothing in the game changes in this round. It follows the user's words of 2026-12-21 (DECISIONS, "the last four open points of the requirements; the first thing to try" and "the rethink may use more panes and machines"): the requirements are exact (`notes/rounds/W-requirements.md`), any part of the world may be rethought against them, and the first thing to try is *"Bigger caves first, then tracks, and then expand the caves around the tracks (maybe to purposefully put extra tracks in view)"*.
+
+The three layers, each from the seed and the place alone and each knowing only the layers before it:
+
+1. **The hollows** (`minecart_gen::hollows`), which know nothing of the track.
+2. **The tracks** (`minecart_gen::roam` for the network, `minecart_gen::link` for a link's real pieces), which may look at the hollows.
+3. **The rock near each track shaped for it** (`minecart_gen::grown`, new): caves grown round the tracks.
+
+## The first try: caves grown round the tracks. Built, measured, not judged by the user yet
+
+**What `minecart_gen::grown` does.** It takes the links near a place (each as its rail points every 3 m, a `Strand`) and gives one field of rock and air for all three layers (`Grown::sd`), from four things:
+
+- **The cut**: every track, mined or not, has room for the cart (2.4 m radius, centred 1.3 m over the rails). Where nothing else opens the rock, that is a mined drift.
+- **The swell**: where a track is in a hollow or beside one, the hollow's own walls move out round it by up to `swell` metres, fading to nothing `swell_reach` from the track and held back under the rails, so the floor stays about where it was. This is "expand the caves around the tracks" taken literally: the shape is the hollow's own, larger.
+- **A cave of the track's own**: how open the rock is at a rail point runs from 0 to 1. It is 1 in a hollow, falls with distance from one (`near`), and is `zone_open` in zones of cavey rock (`zone_share` of the world, from the place alone). It then spreads along the track, falling to nothing over `taper` metres, through the nodes too. Above `drift_under` the track has a cave: a natural bore (3.4 m) at the low end, up to `most` (11 m radius) at the high end, rough-walled, its floor a little or well under the rails and the track anywhere between its walls, all from the place.
+- **Chambers**: where two tracks that share no node pass within `view` (40 m) of each other, a chamber may join them (the chance `view_chance`), so that each is in the other's sight.
+- **Rock kept under every track** (added after the page below was drawn, so not in its numbers): a bar of rock 1.8 m in radius under the rails that another track's cave, a chamber or a swollen hollow may not take. A track that crosses them rides a ledge or a bridge of rock (the user: *"the track could also come with rock piers"*). A track's own cave and the hollows as they were are not held back.
+
+`Grown::made` says what each rail point is in (mined drift, natural bore, cave, a hollow of the first layer) from the room round it in the finished field; `Grown::holds` says what would hold it by the supports' reaches (the drift's floor, the ground within 1.8 m, a trestle's floor within 16 m, a wall within 7.5 m, a bridge where nothing is in reach for at most 36 m, and "piers" where it is longer than that). The field near a track is the same whatever other links are handed in, provided every link that comes within `GrowParams::far` is among them (tested).
+
+**How to run.** `cargo run --release -p minecart_gen --example grown -- [--seed 1] [--seeds 1] [--rides 12] [--km 3] [--numbers] [--only none,less,grown,more,tall] [--tune key=value,...] [--view-rides 2] [--cost 36] [--cost-far 0] [--views 7] [--out screenshots/w2/grown]`. It rides the network with real pieces (8 m turns), prints the table as Markdown and writes `index.html` with maps and views from the cart. `--tune` takes the network's dials (`cell layer fall0 fall1 long second air rocknodes apart in radius`), the growth's (`near swell sreach zone zopen wave bore most taper view chance rough drift`) and the hollows' caps (`tall wide`). Pictures are in `screenshots/w2/grown` (not tracked).
+
+### What it found
+
+All measured 2026-12-21 with the tool above, seed 1: the network's table from runs of 6 rides of 2 km, the rest from the page's run (8 rides, 17 km a setting, on the thinner network of the table's last column; settings A nothing grown, B the cave carries on 12 m after a hollow, C 20 m, D every dial up and 35 m, E as C on hollows twice as thick). Small samples: good for the size of things, not for the last digit. The page is `screenshots/w2/grown/index.html`.
+
+**1. How much of a ride is in the open is now a dial.** With nothing grown 25 % of a ride is out of a mined drift; at B, C and D it is 53 %, 59 % and 75 %. The first dials tried were far too generous (74 to 98 %), because hollows are never far from a track: the dial that matters is `taper`, how far a cave carries on along the track.
+
+**2. The busy network (layout C) does not work with real track, and no dial of this layer can mend that.** Nobody had measured how near real tracks come to each other.
+
+| The network, real pieces, nothing grown | busy C (cells 100 m, layers 15 m, falls 6 to 27 m) | cells 200 m | cells 150 m, layers 22 m, falls 9 to 40 m |
+|---|---|---|---|
+| Nodes a cubic km | 1,830 | 580 | 659 |
+| The nearest track of a link not joined to yours: at a middling place, at 1 place in 4, at 1 in 10 | **13 m**, 8 m, 5 m | 36, 20, 10 | 26, 15, 8 |
+| Two tracks run through each other away from a node (within 3.5 m seen from above and 4.5 m in height), a km | **12.1** | 2.0 | 2.8 |
+| Another track passes over or under with room (4.5 to 30 m), a km | 38.7 | 7.3 | 10.4 |
+| A link: median, 1 in 10 over | 207 m, 252 m | 222, 663 | 279, 363 |
+| Splits, merges a km | 2.8, 3.1 | 1.1, 1.8 | 2.0, 1.8 |
+| Links that miss their slope band | 3.4 % | 10.3 % | 4.7 % |
+
+- On the busy layout another track is 13 m away at a typical spot, and a track runs through another every 80 m of riding. Grown caves there merge into one space: 74 to 88 % of a ride open at any setting, up to 10 % of it with nothing in reach to stand on.
+- Thinning the network to a third leaves 2 to 3 run-throughs a km and costs half the splits.
+- **Why (reasoned, not measured):** every line falls about 1 m in 9, so a column of rock 100 m tall holds about 900 m of each line that passes down through it. A network that fills space with links about 200 m long therefore has a track every 15 to 35 m whatever its dials, and tracks laid without knowing of each other cross all the time. For such a network, how often junctions come and how crowded the rock is are one number: twice the junctions is four times the track.
+
+**3. Most links carry tight ovals.** The maps show them on most links: the solver lays ovals and loops to use up length between nodes that are too close for their fall, and to find air. With caves coming to the track, the track no longer has to hunt for air.
+
+**4. The rock is dear exactly where the tracks are.** Triangles of rock in the chunks within 60 m of the cart (the earlier pages' measure of "only what is near the track is built"; the budget for everything in view is 500,000):
+
+| | average | most |
+|---|---|---|
+| The hollows alone, along the rides (24 places) | 318,000 | 652,000 |
+| With every track's cut, nothing grown (A) | 452,000 | 906,000 |
+| With caves grown (C) | 462,000 | 847,000 |
+| The hollows alone, 400 m to the side of the rides (24 places, an earlier run) | 56,000 | 310,000 |
+| The first look's page, at places with no regard to any track ("some") | 19,000 | 66,000 |
+
+The first look measured where no track is. Nodes sit in hollows and links seek them, so a ride lives where the hollows are thickest, and there the approved hollows alone are over the budget at the worst place before any track, timber or grown cave. The cuts of the other tracks near by add about 130,000 more: the network again. Growing caves adds almost nothing. (If everything within 210 m were built it is about 7 million for the hollows and 10 to 11 million with the tracks, 2 places, an earlier run.)
+
+**5. Stays are short.** With nothing grown a stay in a hollow is 15 m at the median (under a second) and a drift 48 m: the ride flickers. Growing caves lengthens the stays (39 m at B, 51 m at C, 147 m at D) but not the drifts (30 to 36 m), because the hollows as approved are many thin sheets that a track meets every 60 m or so.
+
+**6. What holds the track** at C: the drift's floor 40 %, the ground 15 %, a trestle 35 %, a wall 4 %, a bridge 5 %, nothing in reach 0.6 % (a stretch every 8 km, 54 m at the longest). With nothing grown no stretch is out of reach. A trestle that reaches 20 m instead of 16 m (the user's offer) changes little at C (bridges 5 % to 4 %) and halves "nothing in reach" where there is more open air (D: 1.4 % to 0.6 %; E: 4.7 % to 2.5 %).
+
+**7. Other lines in sight.** With nothing grown 74 % of places see no other line. At C 46 % see none and 21 % see four or more, with about 300 m of other track in sight on average and 860 m at one place in ten.
+
+**8. Taller hollows (E)**, the user's question *"if the highest track is 16m off the ground, then why is the highest cavern also 16m?"*: with the hollows twice as thick a ride is 37 % in a hollow of the first layer (22 % before) and every link fits its slope band (5 % missed before), and four or more other lines are in sight at half the places. The price: 4.7 % of the ride has nothing in reach (a stretch every 1.2 km, 96 m at the longest), bridges carry 12 %, and the rock near the cart is 518,000 triangles on average.
+
+### What follows from it (impl-w2-d's reading)
+
+- Layer 3 does what the user asked of it. Its dials can only be set once layers 1 and 2 are right, because both of them push everything into the open.
+- **Layer 2 has to change first.** Tracks must be kept clear of each other, and by construction, not by luck or by repair: see the lattice below.
+- **Layer 1 is too busy where it matters.** The user's own word points the way: *"maybe small caves are mostly just made for tracks"*. If the first layer is fewer and bigger hollows (caverns, chasms, the big sited caverns) and the small caves are the tracks' own (layer 3), the rock is cheaper where the tracks run, stays are longer, and the labyrinth is carried by the track caves that join the big hollows. Not built or measured yet; the hollows' dials exist (`HollowParams`).
+- The cost has to be measured as **what is in sight from the cart within 210 m**, not as what lies within a distance. Not built yet.
+
+## The plan for layer 2: the network as a warped lattice. Designed, not built
+
+*impl-w2-d's design under the user's word that any part may be rethought. It is a suggestion until the user has seen it on paper.*
+
+**The idea.** Give every link a box of rock of its own, so that two tracks can only meet at a node. Then nothing has to be avoided, a link still hangs on its two ends alone, and any spot is known from the seed and the place with no order of working-out at all.
+
+**The lattice.** Layers of nodes lie one under another, a link's fall apart. In a layer the nodes stand on a square grid of side `A`; the next layer's nodes stand under the middles of those squares, the layer after under the corners again (the stacking of a body-centred crystal). Every node has four nodes under it, one in each quadrant round it, and four over it. A link runs from a node to one of the four under it, and its box is that quadrant of the square, between the two layers:
+
+- two links of the same gap between layers are in different quadrants, or meet at their node;
+- a link of the gap below is either joined at the shared node or a whole layer lower;
+- the same quadrant is used again in the same direction two layers down, about 40 m below.
+
+So every pair of tracks is joined at a node, or at least a layer apart in height, or in another box. No rule about other links is needed.
+
+**Which of the four.** A smooth field of headings, from the place: one angle from noise (a plain number, so the field has no whirls where it is undefined), turning through every direction over a few kilometres and with depth. Each node ranks the four nodes under it by how near they lie to its heading.
+
+- **First line:** every node sends one to the nearest. Always, so no line ends.
+- **Second line:** to the second nearest, by a chance (the dial for how often splits come), and only while that node has fewer than two lines in.
+- **No node is left without a line in:** where none of the nodes over a node sends it a first line, the first of them (in a fixed order) whose second choice it is sends its second line whatever the chance says.
+
+Each of these asks only about a node's four neighbours above and their four below, so nothing is walked from the top and no choice waits on another. While the field turns less than a quarter turn across the four nodes over any node (about 0.005 radians a metre at most), every node has one or two lines in and one or two out. Kinds follow from the counts as today (`Web::kind`): a split, a merge, a crossing or a merge that splits again. Two lines in from behind-left and behind-right with two out ahead is a level crossing by itself. A third line out (a three-way switch) is a dial to add.
+
+**Headings at a node.** A link has to leave along its node's heading and arrive along the next one's, and its straight line lies up to 45° off that for a first line and up to 90° for a second: gentle S-curves, and hooks of up to about 110° for the worst second lines. A node's heading may therefore be the mean of its own lines' directions instead of the field's, which halves those turns. Either is known from the node's neighbours alone.
+
+**The node's zone.** Within about 50 m of a node its lines run together and apart again, and there, and only there, a link may be in a sister link's box. That zone is where junction designs live (a line that flies over its sister before it joins, a double crossover: round W2p), each worked out from the lines of that node alone.
+
+**Spirals have a place of their own.** The column of rock straight under a node, down to the node two layers below it, is touched by no link's middle: a spiral from one to the other (two turns of about 28 m radius at 6.5°) is a link that fits the same discipline. Not in the first build.
+
+**Not a grid to the eye.** The whole lattice is bent by a smooth displacement from the place (tens of metres sideways over a kilometre) and every node is nudged by its own hash; a node may also move a little towards a hollow. The link between two nodes is a sweep through its box, not the straight line. Lines head every way over a long ride because the field of headings does.
+
+**Sizes to start from.** Quadrants 110 m square, so a link's straight line is about 155 m and its track about 180 m; a layer's gap is that track's fall at the depth's slope (16 m at 5°, 20 m at 6.5°), found for any depth from the slope rule alone. That is about 1,000 nodes a cubic km against the busy layout's 1,830, and about 0.3 km of track in a 100 m cube against 0.7. A node comes every 180 m of riding and each can be a split and a merge at once, so the goal of a split about every 270 m is met with a second line at two nodes in three.
+
+**What it gives up, and what it keeps.**
+
+- Nodes no longer sit where the hollows are (a suggestion, not a requirement): caves come to the nodes instead, as junction rooms (layer 3).
+- Tracks cross over and under each other only where it is built on purpose; today's 39 crossings a km are luck. Other lines are in sight at junctions, where sister lines run in to a merge or away from a split, and two layers down in tall hollows. A track not joined to yours is never nearer than about 40 m. A denser stacking was weighed (every layer with a node on every grid point: twice the track, a line 20 m over and under every line): set aside for its cost, and because crossings can be built on purpose in a node's zone.
+- Links need no ovals to use up length: the lattice hands each link the right length for its fall, within the slope band. Tight turns, spirals and switchbacks become things placed on purpose, where a box meets a big hollow.
+- A level crossing is a node with two lines in and two out that cross without a choice; the user's "crossing with side routes" and "double crossover" are that node with a choice (their own round, W2p).
+
+## Job for `impl-w2-lattice` (side pane, its own worktree)
+
+**Build the lattice above as the network's second layout, on paper, and show that it does what the plan claims.** No grill with the user: the design is impl-w2-d's under the user's word (DECISIONS 2026-12-21, "the rethink may use more panes and machines"); park questions in `notes/OPEN_QUESTIONS.md` and tell `impl-w2-d` (`scripts\tell.ps1`). Do not open question dialogs with the user. Your page is shown to the user by `impl-w2-d`.
+
+1. **Read first:** `notes/rounds/W-requirements.md` (what is fixed, what is a goal, what is free), this file, `crates/minecart_gen/src/roam.rs` (the network of cells: `RoamParams`, `Node`, `Web`, `Roam::web`, `ends`, `link`), `src/link.rs` (the solver: `Ask`, `Dials`, `solve`), `examples/grown.rs` (the measures you will be judged by).
+2. **The layout.** A second way for `Roam::web` to make its `Web` (nodes, `outs`, `ins`), chosen by a dial in `RoamParams` so that every tool runs on either (`--tune lattice=1` in `examples/roam.rs` and `examples/grown.rs`). Node ids stay `Cell`. Layer heights from the slope rule (`grade_at`) for any depth without walking down from the top more than a fixed, cheap sum. `Roam::margin` can be a couple of squares for the lattice (the cell network needs 4 km; that is why its webs take 30 s).
+3. **The links.** `Roam::link` as today, through `link::solve`, kept inside the link's box: the solver's roaming must not leave it, and most links should need no roaming at all (a bend, a straight, a bend). A box is the four-cornered patch between its two nodes and the two bent grid points beside them, so that neighbouring boxes share their edges exactly; outside a node's zone a link keeps a margin from its box's edges. Set the gap between layers so that the middle link sits in the middle of its slope band. Where a link is too short for its fall, prefer a gentle wiggle to a loop; count how many links need either.
+4. **Measure, against the cell network** (`examples/grown.rs --only none --numbers`, more seeds and rides than this file's samples): tracks that run through each other a km (the claim: none), the nearest unjoined track, splits and merges a km against the dial for second lines, links outside their slope band, rides that meet a line's end (none), lines that begin below the top, the spread of headings over long rides, the tightest and the typical turn, how much of a ride is in a hollow with nothing grown. Add what is missing to the tool.
+5. **Test:** the web of a box is the same inside a larger box; every node has a line out, and a line in unless it is in the top layer; no node has more than two lines in or two out; every link's track stays in its box; no two tracks of a sample come within the clearance away from a node.
+6. **Draw:** the maps of `examples/roam.rs` (from above, from the side) for the lattice beside the cell network, and a page with the table. Look at your own pictures before you report.
+7. **Yours to decide and to say:** the lattice's sizes, the field of headings, the bending, how a link is shaped in its box. If the body-centred stacking turns out wrong, say why and what you used instead: the requirement is that tracks cannot meet away from a node by construction, not this lattice.
+8. **Not yours:** `src/grown.rs` and the caves (impl-w2-d); the hollows' dials; the game. Land in small steps (`.\scripts\push.ps1 -Land`); `examples/grown.rs` is shared, so tell `impl-w2-d` before a large change to it.
+
+## Still to build in the rethink (impl-w2-d, unless handed on)
+
+- Layer 1 as fewer, bigger hollows, measured for cost and for how a ride reads.
+- The cost as what is in sight from the cart within 210 m.
+- Layer 3 on the lattice: junction rooms at nodes, sister lines sharing a cave on the way in to a merge, the dials set.
+- What holds the track, with the real choice of support (`choose`, `around` read the game's own field today), and rock kept under a track where nothing is in reach (the user's "the track could also come with rock piers").
+- The page for the user.

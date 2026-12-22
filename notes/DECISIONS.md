@@ -1271,3 +1271,10 @@ Answers to the four points of "Still to decide" in `notes/rounds/W-requirements.
 - **"Smoothness is guarded first" is folded into "it runs on ordinary PCs"**: *"yes"*.
 
 The pane's reading of the user's words on multiplayer, not asked: the world must come out the same on two machines, so nothing in it may depend on the order things were built in or on one machine's arithmetic. Multiplayer itself stays a later idea (2026-12-19).
+
+## 2026-12-21 (user, to impl-w2-d): the rethink may use more panes and machines
+
+While the first try of the three layers was being built and measured, the user: *"continue sorry. please feel free to pool as many resources as needed for this, including using other panes and other machines via herdr."* It follows their word of the same day that any part of the world may be rethought (*"you could even use as many panes as you want and think as long and deep as you want about it"*).
+
+- This is the user's word for rule zero for the rethink on paper: `impl-w2-d` may start side panes for parts of it, each in its own worktree, and says which and why when it does.
+- The pane's reading, not asked: it covers work on paper for W2 (measuring, drawing, the generation code behind it). It does not cover a change to the game, a release or the website, and what the panes build is a suggestion until the user has seen it on a page (`notes/rounds/W2-rethink.md`).

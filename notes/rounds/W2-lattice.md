@@ -124,3 +124,75 @@ Whether a network that is a grid from above is acceptable if the ride does not f
 - **Quadrants longer along the heading than across** (say 140 by 80 m) make the S gentle, but then lines can only head one way through a patch of lattice; patches with different headings would have to be stitched together.
 - **Fewer shared headings**: at a junction with two lines each way, treat it as a crossing with a choice (the user's "crossing with side routes", "double crossover", round W2p): both lines run straight over and the choice is a short connecting curve between them. Then no link is an S, and the weave becomes straight diagonals crossing.
 - **A stronger, slower twist of the whole lattice** (turning the grid itself by region) hides the rows over long distances without stretching single links.
+
+# Job 2: the lattice's ride (2026-12-22)
+
+The job is in `notes/rounds/W2-rethink.md`, "Job 2 for `impl-w2-lattice`", with two items added after the user saw the three layers' page (a flyover; nodes far off the grid). Order: the long link (below, landed), the flyover, nodes far off the grid, junction styles, the fast weave as the default. One item at a time, each landed and told to impl-w2-d.
+
+## The long link (built, off unless asked: `--tune llong=1`)
+
+**In one paragraph.** A node with one line out may send a second line straight down, to the node two layers under it. That line has 43 m to fall and no distance to cover, so it goes round on the spot: a **spiral**, a **switchback** or an **oval**, within 65 m of its column. It is where a track passes over itself (7.7 m between two passes at the least, on the rides measured). With every long link there may be, in the fast weave (`swingdeep=150`), a ride meets one every 1.5 km and its splits go from 1.4 to 2.5 a km; no link leaves its slope band, no two tracks run through each other and no long link comes within 5 m of itself or of the two lines it shares a junction with. **One thing is not yet guarded:** how near a track that is not joined to it may come (see "What is left").
+
+**Words.** *Column*: the line straight down through a node. *Top* and *foot*: a long link's two nodes. *Sister*: the other line out of the top, or the other line into the foot. *Zone*: how far from its two nodes, seen from above, a long link may go (65 m).
+
+**Why not the job's rule.** The job asked for a turn-back whose middle node has no other line (A to M to L, L two layers under A) to become one long link. Counted first (`probe_turn_backs`, seed 1, 12,800 nodes, fast weave): that case is 0.23 % of nodes, about one in 80 km of ride, so it could not give the splits back. What does cost the splits: the rule that no line turns back bars a node's second way at 30 % of nodes in the fast weave (16 % in the slow one), so 47 % of nodes have one line out (32 %).
+
+**Tried and dropped: taking the barred way** (the dial `back`, `--tune lback=`, left at 0). With every barred way taken, nodes with one line out fall to 26 %, but 1.5 % of links are then too long for their fall (a line that goes sideways to a node it would otherwise have reached from above: 231 to 284 m for a 21 m fall) and bends of 18 m or tighter go from 5 % to 11 % of all bends.
+
+**Built instead** (`Lattice::long`): a node with one line out to the layer under it sends a long link to the node two layers under it, if that node has one line in from the layer over it, by the top node's own draw (`long`, the share: 0 by default). Room for one at 20 % of nodes in the fast weave, 12 % in the slow. Why it keeps the lattice's claims:
+
+- **No node has more than two lines either way**, and whether a long link exists hangs on the ordinary links alone, never on another long link.
+- **The four boxes round its column are empty or its sisters'.** In the gap under the top node, the only link in those boxes is the top's one line out; in the gap over the foot node, the foot's one line in.
+- **A node's heading ignores its long links**, so nothing about the ordinary links changes when the dial is turned (except that the top's line out, where it has to bow, bows to its own side of the junction).
+- **A node with a long link is never a level crossing** (`Web::no_cross`): a long link has no line to run straight over into.
+
+**Its track** (`Lattice::long_link`). At each junction the long link leaves to the side its sister is not on, and its first turns go that way. Then one of:
+
+- a **spiral**: whole turns of one circle (radius 12, 13.5, 15 or 16.5 m), one to four of them;
+- a **switchback**: a half turn of 12 m radius, a leg of 40 to 70 m back past the node, a half turn, a leg out again under the first;
+- an **oval**: the same with 16.5 m turns and legs of 5 to 35 m.
+
+Which, by the link's own draw (`long_mix`: 4 in 10 spirals, 3 switchbacks, 3 ovals); the other two if that one cannot be laid. Then the way home (a bend, a straight, a bend), whose last bend turns away from the sister at the foot, round once more if that is what fits. Each shape is tried in many sizes; the ones whose length is nearest the slope of the depth and whose turns stay in the zone are solved first, and the first that is clear is taken. A second, wider search (turns in eighths, a tighter way home) runs only where the first finds nothing.
+
+**Clear** means: on its node, in its slope band, in its zone, and wherever two passes of track are within 5 m of each other seen from above they are 5 m apart in height (`APART`; the job asked 4.5 m within 3.5 m). That holds between the long link and itself and between it and each sister, away from the 25 m round the junction they share.
+
+**The link solver** gained: the sides of the two bends of the way home may be fixed (`Ask::sides`), and each may go round whole turns besides (`Ask::laps`: a spiral is then one bend about one middle, where separate bends would creep forward by their eases); the rough way home is on offer before anything is solved (`link::rough_way`), which is what ranks the sizes; `How` has `Spiral`, `Switchback`, `Oval`.
+
+### Measured
+
+Seed 1, 12 rides of 3 km (37 km a column), real pieces, nothing grown: `cargo run --release -p minecart_gen --example grown -- --only none --numbers --cost 0 --view-rides 0 --rides 12 --km 3 --tune lattice=1,swingdeep=150,llong=1`.
+
+| | Fast weave, no long links | half of them (`llong=0.5`) | **every one (`llong=1`)** | Slow weave, every one |
+|---|---|---|---|---|
+| Splits, merges a km of ride (goal 3.7 each) | 1.4, 3.1 | 2.2, 3.3 | **2.5, 3.7** | 3.1, 3.4 |
+| Long links a km of ride: spirals, switchbacks, ovals | none | 0.24, 0.03, 0.03 | 0.27, 0.16, 0.24 | 0.11, 0.19, 0.08 |
+| The least height between two passes of a long link, one over the other | | 7.7 m | 7.7 m | 7.8 m |
+| Links that miss their slope band | 0 | 0 | 0 | 0 |
+| Two tracks run through each other, a km | 0 | 0 | 0 | 0 |
+| Two tracks that share a node within 5 m of each other further than 40 m from it, a km | 0 | 0 | 0 | 0 |
+| The nearest track of a link not joined to the ride's | 35 m | 25 m | 25 m | 36 m |
+| The tightest bend; the radius half the turning is tighter than | 15; 30 m | 12; 22 m | 12; 16 m | 12; 22 m |
+| Degrees turned a km | 601 | 812 | 1,007 | 848 |
+| Compass points of 12 a ride heads to (the middling ride, the least) | 11, 9 | 12, 9 | 12, 9 | 9, 7 |
+| A ride ends this far from its start, of its length | 18 % | 15 % | 17 % | 56 % |
+| Nodes: one line in and out / split / merge / merge and split / level crossing | 24 / 27 / 29 / 14 / 6 % | 14 / 24 / 26 / 29 / 6 % | 8 / 20 / 21 / 45 / 6 % | 3 / 21 / 12 / 49 / 14 % |
+
+A dozen rides meet about 25 long links: good for the size of things, not for the mix.
+
+Every long link of six boxes of 1.8 km by 320 m of depth (`LAT_SEED=1 LAT_TUNE=swingdeep=150,long=1 cargo test --release -p minecart_gen probe_long -- --ignored --nocapture`; seeds 1, 2, 4 and 6 in the fast weave, 3 in the slow, 5 between; second lines 0.5, 0.8 and 1.0): **2,229 long links, every one on its node, in its slope band, clear of itself and of its sisters; one touches the edge of its zone** (65.0 m). Track 304 to 433 m, 368 at the middle (the band allows 306 to 491 for that fall). Full turns 1.6 to 3.9, 2.3 at the middle. Furthest from its nodes: 54 m at the middle, 9 in 10 under 59 m. Of seed 1's 368: 199 spirals, 119 ovals, 50 switchbacks; the switchback is the largest of the three and is the one most often given up for another.
+
+Maps: `cargo run --release -p minecart_gen --example roam -- --only lattice --seeds 1 --rides 6 --km 3 --view-rides 0 --tune swingdeep=150,llong=1 --out screenshots/w2/lattice_long` (not tracked). From above a long link is a small knot of loops beside a node. To find one to look at, the probe above names two of each shape with their place (seed 1 in the tests' settings: a spiral at -221, -474, 437, node `[-2, -26, 4]`; a switchback at -2, -474, 216, node `[0, -26, 2]`; an oval at -335, -537, -108, node `[-3, -29, -1]`).
+
+### Tests (`cargo test --release -p minecart_gen lattice`)
+
+- `every_node_has_one_or_two_lines_each_way` now counts long links (none, every one, half): one or two lines out, at most two in, a line in from the layer over it for every node below the top (so none begins a line), every link down one layer across one quadrant or two layers in its own column, what a node sends the other end takes.
+- `long_links_keep_to_their_column_and_clear_of_what_they_pass` (new): in a box of the fast weave with every long link, each is a spiral, a switchback or an oval (all three occur), ends on its node in its band, keeps to its zone and between its nodes' heights, keeps `APART` from itself and from its sisters; and with them in, no two tracks that share no node come within 20 m.
+- `the_web_of_a_box_is_the_same_inside_a_larger_box` runs with long links and compares the kinds of nodes too.
+
+### What is left
+
+- **A track that is not joined to a long link is kept away only by how the lattice usually lies, not by a rule.** A long link may be anywhere within 65 m of its two nodes; the nearest node that is not its own (in the layer between) stands 144 m off at the middle and 124 m at the least in seed 1, and that node's links may be anywhere within 60 m of it. So in the worst case the two zones touch. Measured, the nearest such track was 25 m (35 m without long links) and the test's box holds 20 m. **With nodes nudged far off the grid (`nudge=45`) it will not hold.** To be mended with that item: a long link only where its column has the room, and its zone cut to the room there is.
+- **Cost:** 368 long links take 10 s on every core of this machine, many times an ordinary link, because each solves up to 26 sizes of each shape until one is clear. Fine on paper; too slow for the game as it is.
+- **Not measured:** rides longer than 3 km or more than one seed of rides; the caves round a long link (impl-w2-d); a cart's speed down a spiral in the game's own model (the solver's speed band is held); the top of the world.
+- **The goal of a split every 270 m is not met by this alone:** 2.5 a km is one every 400 m. The item on the fast weave as the default looks at second lines and the share of level crossings.
+

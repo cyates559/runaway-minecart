@@ -100,8 +100,11 @@ struct Variant {
 struct Laid {
     pts: Vec<DVec3>,
     home: bool,
-    /// How the solver shaped it: plain, bowed, roamed, looped.
+    /// How the solver shaped it: plain, bowed, roamed, looped; a long link's spiral,
+    /// switchback, oval.
     how: usize,
+    /// A long link: the least height between two passes of it, one over the other.
+    own: Option<f64>,
     /// Its bends: radius, metres, and angle, radians.
     bends: Vec<(f64, f64)>,
 }
@@ -212,7 +215,12 @@ impl World {
                 How::Swept => 1,
                 How::Roamed => 2,
                 How::Looped => 3,
+                How::Spiral => 4,
+                How::Switchback => 5,
+                How::Oval => 6,
             },
+            own: minecart_gen::lattice::Lattice::is_long(key.0, key.1)
+                .then(|| minecart_gen::lattice::nearest_to_itself(&link.points(DVec3::ZERO))),
             bends: link
                 .pieces
                 .iter()
@@ -473,8 +481,11 @@ struct Tally {
     /// and a split at once, a level crossing, a line's start or end.
     kinds: [usize; 6],
     sister: usize,
-    /// Links by how the solver shaped them: plain, bowed, roamed, looped.
-    how: [usize; 4],
+    /// Links by how the solver shaped them: plain, bowed, roamed, looped; long links as
+    /// spirals, switchbacks, ovals.
+    how: [usize; 7],
+    /// Of each long link ridden, the least height between two passes of it.
+    own: Vec<f64>,
     /// Every bend ridden: radius, metres, and angle, radians.
     bends: Vec<(f64, f64)>,
     /// A ride: how many of the twelve points of the compass it heads to for at least a
@@ -531,9 +542,10 @@ impl Tally {
             self.kinds[i] += o.kinds[i];
         }
         self.sister += o.sister;
-        for i in 0..4 {
+        for i in 0..7 {
             self.how[i] += o.how[i];
         }
+        self.own.extend(o.own);
         self.bends.extend(o.bends);
         self.compass.extend(o.compass);
         self.crow.extend(o.crow);
@@ -575,6 +587,7 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         t.links += 1;
         t.missed += !laid.home as usize;
         t.how[laid.how] += 1;
+        t.own.extend(laid.own);
         t.sister += look.sister;
         t.bends.extend(&laid.bends);
         for w in laid.pts.windows(2) {
@@ -1351,6 +1364,10 @@ fn main() {
             "quad" => roam_params.lat.quad = v,
             "len" => roam_params.lat.len = v,
             "lsecond" => roam_params.lat.second = v,
+            "llong" => roam_params.lat.long = v,
+            "lspiral" => roam_params.lat.long_mix.0 = v,
+            "lswitch" => roam_params.lat.long_mix.1 = v,
+            "lback" => roam_params.lat.back = v,
             "swing" => roam_params.lat.swing = v,
             "swingscale" => roam_params.lat.swing_scale = v,
             "swingdeep" => roam_params.lat.swing_deep = v,
@@ -1791,6 +1808,24 @@ fn main() {
                 t.how[1] as f64 / n,
                 t.how[2] as f64 / n,
                 t.how[3] as f64 / n
+            )
+        },
+    );
+    row(
+        "Long links a km of ride: spirals, switchbacks, ovals; the least height between two passes of one, one over the other, m",
+        &|t| {
+            let km = (t.metres / 1000.0).max(1e-9);
+            let least = t.own.iter().copied().fold(f64::INFINITY, f64::min);
+            format!(
+                "{:.2}, {:.2}, {:.2}; {}",
+                t.how[4] as f64 / km,
+                t.how[5] as f64 / km,
+                t.how[6] as f64 / km,
+                if least.is_finite() {
+                    format!("{least:.1}")
+                } else {
+                    "none passes over itself".into()
+                }
             )
         },
     );

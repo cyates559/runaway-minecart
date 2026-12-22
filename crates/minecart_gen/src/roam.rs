@@ -140,6 +140,10 @@ impl RoamParams {
                 quad: 110.0,
                 len: 187.0,
                 second: 0.8,
+                back: 0.0,
+                long: 0.0,
+                long_mix: (0.4, 0.3),
+                long_zone: 65.0,
                 swing: 1.0,
                 swing_scale: 5000.0,
                 swing_deep: 1500.0,
@@ -184,10 +188,29 @@ pub(crate) fn way_home(
     yaw1: f64,
     r: f64,
 ) -> (f64, f64, f64, f64, f64, f64, f64) {
+    way_home_by(p, yaw, to, yaw1, r, None)
+}
+
+/// [`way_home`] with the sides of its two arcs given (`only`): the shortest way that turns
+/// to those sides, of infinite length if there is none.
+pub(crate) fn way_home_by(
+    p: DVec3,
+    yaw: f64,
+    to: DVec3,
+    yaw1: f64,
+    r: f64,
+    only: Option<(f64, f64)>,
+) -> (f64, f64, f64, f64, f64, f64, f64) {
     use std::f64::consts::TAU;
     let mut best = (f64::INFINITY, 1.0, 0.0, yaw, 0.0, 1.0, 0.0);
+    if let Some((s0, s1)) = only {
+        best = (f64::INFINITY, s0, 0.0, yaw, 0.0, s1, 0.0);
+    }
     for s0 in [1.0, -1.0] {
         for s1 in [1.0, -1.0] {
+            if only.is_some_and(|o| o != (s0, s1)) {
+                continue;
+            }
             let (cx, cz) = (p.x - s0 * r * yaw.sin(), p.z + s0 * r * yaw.cos());
             let (ex, ez) = (to.x - s1 * r * yaw1.sin(), to.z + s1 * r * yaw1.cos());
             let d = (ex - cx).hypot(ez - cz);
@@ -247,6 +270,9 @@ pub struct Web {
     pub nodes: HashMap<Cell, Node>,
     pub outs: HashMap<Cell, Vec<Cell>>,
     pub ins: HashMap<Cell, Vec<Cell>>,
+    /// Nodes that are no level crossing whatever their draw (the lattice: a node with a
+    /// long link, [`crate::lattice::Lattice::long`]).
+    pub no_cross: std::collections::HashSet<Cell>,
 }
 
 impl Web {
@@ -258,7 +284,7 @@ impl Web {
             (0, _) => NodeKind::Start,
             (1, 1) => NodeKind::Waypoint,
             (1, _) => NodeKind::Split,
-            (2, 2) if crosses(c) => NodeKind::Crossing,
+            (2, 2) if crosses(c) && !self.no_cross.contains(&c) => NodeKind::Crossing,
             (_, 1) => NodeKind::Merge,
             _ => NodeKind::MergeSplit,
         }
@@ -799,6 +825,19 @@ impl Roam {
                 let d = web.nodes[c].p - n.p;
                 n.yaw.cos() * d.z - n.yaw.sin() * d.x
             };
+            // The lattice's long link lies right under or over this node: it parts to the
+            // side its sister's far node is not on.
+            let long = |c: &Cell| self.params.lattice && (c[1] - at[1]).abs() == 2;
+            if let (Some(_), Some(near)) = (
+                others.iter().find(|c| long(c)),
+                others.iter().find(|c| !long(c)),
+            ) {
+                let lead = if off(near) < 0.0 { 1.0 } else { -1.0 };
+                return End {
+                    turn: 0.0,
+                    lead: if long(&this) { -lead } else { lead },
+                };
+            }
             let mut order: Vec<Cell> = others.to_vec();
             order.sort_by(|x, y| off(x).total_cmp(&off(y)).then(x.cmp(y)));
             let rank = order.iter().position(|c| *c == this).unwrap();
@@ -850,6 +889,8 @@ impl Roam {
                 rng: Rng::new(self.seed, cell_key(a) ^ cell_key(b).rotate_left(23), P_LINK),
                 pen: None,
                 first: &[],
+                sides: None,
+                laps: (0.0, 0.0),
             },
             &dials,
         )

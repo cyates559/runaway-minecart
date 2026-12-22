@@ -24,10 +24,18 @@
 //! ([`crate::link`]), kept inside its box; a link too short for its fall bows out to one
 //! side to lengthen itself before it would go round a loop.
 //!
+//! **A long link** (off unless [`LatticeParams::long`] is set) runs from a node straight
+//! down to the node two layers under it, where the first has one line out and the second
+//! one line in, so that no node has more than two lines either way. It has two gaps' fall
+//! to lose over no distance at all, so it goes round: a spiral, a switchback or an oval,
+//! within a zone of its column that no track it is not joined to can reach. It is where a
+//! track passes over itself.
+//!
 //! Bevy-free (SPEC §14). `examples/roam.rs` and `examples/grown.rs` draw and measure it
-//! with `--tune lattice=1` (in `grown` its dials are `quad len lsecond swing swingscale
-//! swingdeep jitter warp warpscale heave nudge seek lradius lzone margin sweep lroam`);
-//! nothing in the game reads it. What it was found to do: `notes/rounds/W2-lattice.md`.
+//! with `--tune lattice=1` (in `grown` its dials are `quad len lsecond llong lspiral lswitch
+//! lback swing swingscale swingdeep jitter warp warpscale heave nudge seek lradius lzone
+//! margin sweep lroam`); nothing in the game reads it. What it was found to do:
+//! `notes/rounds/W2-lattice.md`.
 
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
@@ -35,7 +43,7 @@ use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 use glam::DVec3;
 
 use crate::hollows::Kind;
-use crate::link::{self, Dials, Link, Miss, Pen};
+use crate::link::{self, Dials, How, Link, Miss, Pen};
 use crate::noise::gradient_noise;
 use crate::rng::{fnv1a, Rng};
 use crate::roam::{cell_key, grade_at, Cell, Node, Roam, Web};
@@ -50,6 +58,8 @@ const P_WARP_X: u64 = fnv1a("lattice warp x");
 const P_WARP_Y: u64 = fnv1a("lattice warp y");
 const P_WARP_Z: u64 = fnv1a("lattice warp z");
 const P_LINK: u64 = fnv1a("lattice link");
+const P_BACK: u64 = fnv1a("lattice back");
+const P_LONG: u64 = fnv1a("lattice long");
 
 /// The four ways down from a node (and up), as steps in x and z: their headings are 45,
 /// 135, 225 and 315 degrees as the nodes count yaw.
@@ -74,6 +84,19 @@ pub struct LatticeParams {
     pub len: f64,
     /// The chance that a node asks for a second line out.
     pub second: f64,
+    /// The chance that a node takes a way that turns back under a line it may have come by
+    /// (0: such a way is always left out).
+    pub back: f64,
+    /// The chance that a node with one line out sends a second straight down, to the node
+    /// two layers under it, if that node has one line in: a **long link**.
+    pub long: f64,
+    /// Of the long links, the share that are spirals and the share that are switchbacks;
+    /// the rest are ovals.
+    pub long_mix: (f64, f64),
+    /// A long link keeps within this of its two nodes, seen from above, metres. The nearest
+    /// node that is not one of its own stands a quadrant's diagonal off, and a track not
+    /// joined to the long link keeps within `zone` of such a node or in a box further off.
+    pub long_zone: f64,
     /// The field of headings: it swings this many turns either side, over about this many
     /// metres sideways and this many in depth.
     pub swing: f64,
@@ -258,12 +281,16 @@ impl<'a> Lattice<'a> {
         let mut order = [0usize, 1, 2, 3];
         order.sort_by(|a, b| offs[*a].total_cmp(&offs[*b]).then(a.cmp(b)));
         let top = Self::layer(c) == 0;
-        let mut kept = order[..2]
-            .iter()
-            .copied()
-            .filter(|&i| top || self.off(Self::above(c, i), (i + 2) % 4) >= FRAC_PI_2);
-        let first = kept.next().unwrap_or(order[0]);
-        (first, kept.next())
+        let back = |i: usize| !top && self.off(Self::above(c, i), (i + 2) % 4) < FRAC_PI_2;
+        let open = || Rng::new(self.roam.seed, cell_key(c), P_BACK).chance(self.q.back);
+        match (back(order[0]), back(order[1])) {
+            (false, false) => (order[0], Some(order[1])),
+            (false, true) => (order[0], open().then_some(order[1])),
+            (true, false) if open() => (order[0], Some(order[1])),
+            (true, false) => (order[1], None),
+            // Both ways turn back: the nearer is taken alone.
+            (true, true) => (order[0], None),
+        }
     }
 
     fn wants(&self, c: Cell) -> bool {
@@ -310,16 +337,50 @@ impl<'a> Lattice<'a> {
         (vec![Self::above(c, i)], 2)
     }
 
-    pub fn ins(&self, c: Cell) -> Vec<Cell> {
-        self.ins_how(c).0
-    }
-
-    /// The nodes `c` sends a line to.
-    pub fn outs(&self, c: Cell) -> Vec<Cell> {
+    /// The nodes of the layer under `c` that it sends a line to.
+    fn outs_near(&self, c: Cell) -> Vec<Cell> {
         (0..4)
             .map(|i| Self::under(c, i))
-            .filter(|m| self.ins(*m).contains(&c))
+            .filter(|m| self.ins_how(*m).0.contains(&c))
             .collect()
+    }
+
+    /// The node two layers under `c` that it sends a **long link** to, if it does: by its
+    /// own draw, where it has one line out to the layer under it and that node one line in
+    /// from the layer over it, so that neither has more than two. Whether one exists hangs
+    /// on the other links alone, never on another long link.
+    pub fn long(&self, c: Cell) -> Option<Cell> {
+        if self.q.long <= 0.0 || !Self::valid(c) {
+            return None;
+        }
+        let l = [c[0], c[1] - 2, c[2]];
+        (Rng::new(self.roam.seed, cell_key(c), P_LONG).chance(self.q.long)
+            && self.outs_near(c).len() == 1
+            && self.ins_how(l).0.len() == 1)
+            .then_some(l)
+    }
+
+    /// Is the link from `a` to `b` a long one.
+    pub fn is_long(a: Cell, b: Cell) -> bool {
+        a[1] - b[1] == 2
+    }
+
+    /// The nodes that send a line to `c`: those of the layer over it, then the node two
+    /// layers over it if that sends a long link.
+    pub fn ins(&self, c: Cell) -> Vec<Cell> {
+        let mut v = self.ins_how(c).0;
+        let a = [c[0], c[1] + 2, c[2]];
+        if self.long(a) == Some(c) {
+            v.push(a);
+        }
+        v
+    }
+
+    /// The nodes `c` sends a line to: those of the layer under it, then its long link's.
+    pub fn outs(&self, c: Cell) -> Vec<Cell> {
+        let mut v = self.outs_near(c);
+        v.extend(self.long(c));
+        v
     }
 
     /// Where a node stands, and whether in a hollow: its bent grid point, nudged by its own
@@ -358,17 +419,20 @@ impl<'a> Lattice<'a> {
     /// that turns most at the node turns as little as may be.
     /// Lines are in order of their direction from left to right; at a level crossing the
     /// heading is midway between the two lines, each of which runs straight over
-    /// (the first in to the first out).
+    /// (the first in to the first out). A long link comes last and has no say in the
+    /// heading: it lies right over or under the node and turns onto whatever heading it
+    /// finds.
     pub fn lines(&self, c: Cell, place: &dyn Fn(Cell) -> DVec3) -> (Vec<Cell>, Vec<Cell>, f64) {
         let p = place(c);
         let flat = |d: DVec3| DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
         let mut ins: Vec<(DVec3, Cell)> = self
-            .ins(c)
+            .ins_how(c)
+            .0
             .into_iter()
             .map(|u| (flat(p - place(u)), u))
             .collect();
         let mut outs: Vec<(DVec3, Cell)> = self
-            .outs(c)
+            .outs_near(c)
             .into_iter()
             .map(|m| (flat(place(m) - p), m))
             .collect();
@@ -391,11 +455,14 @@ impl<'a> Lattice<'a> {
                 yaw = through.z.atan2(through.x);
             }
         }
-        (
-            ins.into_iter().map(|x| x.1).collect(),
-            outs.into_iter().map(|x| x.1).collect(),
-            yaw,
-        )
+        let mut ins: Vec<Cell> = ins.into_iter().map(|x| x.1).collect();
+        let mut outs: Vec<Cell> = outs.into_iter().map(|x| x.1).collect();
+        let over = [c[0], c[1] + 2, c[2]];
+        if self.long(over) == Some(c) {
+            ins.push(over);
+        }
+        outs.extend(self.long(c));
+        (ins, outs, yaw)
     }
 
     /// The node of a cell, whole: place and heading.
@@ -454,6 +521,11 @@ impl<'a> Lattice<'a> {
             );
             // Only links whose other end is in the web too: those of the nodes at its rim
             // are left out.
+            if ins.iter().any(|u| Self::is_long(*u, *c))
+                || outs.iter().any(|m| Self::is_long(*c, *m))
+            {
+                web.no_cross.insert(*c);
+            }
             let ins: Vec<Cell> = ins.into_iter().filter(|u| at.contains_key(u)).collect();
             let outs: Vec<Cell> = outs.into_iter().filter(|m| at.contains_key(m)).collect();
             if !ins.is_empty() {
@@ -467,8 +539,12 @@ impl<'a> Lattice<'a> {
     }
 
     /// The box of the link from `a` down to `b`: its two nodes and the two bent grid points
-    /// beside them.
+    /// beside them. A long link has no box: it keeps within the zone of its two nodes,
+    /// which stand one over the other, where no track that is not joined to it can be.
     pub fn pen(&self, web: &Web, a: Cell, b: Cell) -> Pen {
+        if Self::is_long(a, b) {
+            return Pen::zone_only(web.nodes[&a].p, web.nodes[&b].p, self.q.long_zone);
+        }
         let k = Self::layer(a);
         Pen {
             quad: [
@@ -487,11 +563,33 @@ impl<'a> Lattice<'a> {
     pub fn attempt(
         roam: &Roam,
         web: &Web,
-        (a, b): (Cell, Cell),
+        ab: (Cell, Cell),
         radius: f64,
-        (roaming, loops): (bool, bool),
+        ways: (bool, bool),
         first: &[Piece],
     ) -> (Link, bool) {
+        let turns = (None, (0.0, 0.0));
+        Self::asked(roam, web, ab, (radius, ways), first, turns, Self::solved)
+    }
+
+    fn solved(ask: link::Ask, dials: &Dials, pen: &Pen) -> (Link, bool) {
+        let l = link::solve(ask, dials);
+        let kept = l.samples.iter().step_by(8).all(|s| pen.holds(s.frame.pos));
+        (l, kept)
+    }
+
+    /// What the solver is asked for the link from `a` to `b`, handed to `f` with its dials
+    /// and its box: bends no tighter than `radius`, `first` laid first, and of the way
+    /// home the sides of its two bends and the whole turns they go round besides.
+    fn asked<T>(
+        roam: &Roam,
+        web: &Web,
+        (a, b): (Cell, Cell),
+        (radius, (roaming, loops)): (f64, (bool, bool)),
+        first: &[Piece],
+        (sides, laps): (Option<(f64, f64)>, (f64, f64)),
+        f: impl FnOnce(link::Ask, &Dials, &Pen) -> T,
+    ) -> T {
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let k = Self::layer(a);
         let lat = Lattice::new(roam, k, k + 1);
@@ -514,23 +612,21 @@ impl<'a> Lattice<'a> {
             fine: true,
             ..Default::default()
         };
-        let l = link::solve(
-            link::Ask {
-                from: na.p,
-                from_yaw: na.yaw,
-                from_end,
-                to: nb.p,
-                to_yaw: nb.yaw,
-                to_end,
-                region: &region,
-                rng: Rng::new(roam.seed, cell_key(a) ^ cell_key(b).rotate_left(23), P_LINK),
-                pen: Some(pen),
-                first,
-            },
-            &dials,
-        );
-        let kept = l.samples.iter().step_by(8).all(|s| pen.holds(s.frame.pos));
-        (l, kept)
+        let ask = link::Ask {
+            from: na.p,
+            from_yaw: na.yaw,
+            from_end,
+            to: nb.p,
+            to_yaw: nb.yaw,
+            to_end,
+            region: &region,
+            rng: Rng::new(roam.seed, cell_key(a) ^ cell_key(b).rotate_left(23), P_LINK),
+            pen: Some(pen),
+            first,
+            sides,
+            laps,
+        };
+        f(ask, &dials, &pen)
     }
 
     /// The link from `a` to `b` as real pieces, in its box: a bend, a straight and a bend
@@ -538,6 +634,9 @@ impl<'a> Lattice<'a> {
     /// fall (or by its own draw, with `sweep`); round a loop only if nothing else holds the
     /// slope band. With `roam` it first tries roaming for air inside its box.
     pub fn link(roam: &Roam, web: &Web, a: Cell, b: Cell) -> Link {
+        if Self::is_long(a, b) {
+            return Self::long_link(roam, web, a, b);
+        }
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let q = &roam.params.lat;
         let key = cell_key(a) ^ cell_key(b).rotate_left(23);
@@ -588,15 +687,26 @@ impl<'a> Lattice<'a> {
             }
         }
         if steep {
-            for deg in [20.0_f64, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0] {
-                for r in &radii {
-                    let both = [1.0, -1.0].map(|s| bow(*r, s * deg.to_radians()));
-                    let best = both
-                        .into_iter()
-                        .flatten()
-                        .min_by(|x, y| x.turned.total_cmp(&y.turned));
-                    if let Some(l) = best {
-                        return l;
+            // Beside a long link it bows to its own side of the junction (a turtle's angle
+            // is to the left, as a lead of +1 is), away from the long link's turns, if it
+            // can.
+            let lead = roam.ends(web, a, b).0.lead;
+            let beside = web.outs[&a].iter().any(|m| Self::is_long(a, *m));
+            let ways: &[&[f64]] = if beside && lead != 0.0 {
+                &[&[lead], &[-lead]]
+            } else {
+                &[&[1.0, -1.0]]
+            };
+            for way in ways {
+                for deg in [20.0_f64, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0] {
+                    for r in &radii {
+                        let best = way
+                            .iter()
+                            .filter_map(|s| bow(*r, s * deg.to_radians()))
+                            .min_by(|x, y| x.turned.total_cmp(&y.turned));
+                        if let Some(l) = best {
+                            return l;
+                        }
                     }
                 }
             }
@@ -610,6 +720,261 @@ impl<'a> Lattice<'a> {
         }
         spare.unwrap().0
     }
+
+    /// A long link as real pieces: from `a` down to the node two layers under it, within
+    /// [`LatticeParams::long_zone`] of the two, where no track that is not joined to it
+    /// can be. It begins by going round away from its sister at `a`: a **spiral** (whole
+    /// turns of a circle of 12 to 16 m), a **switchback** (a tight half turn, a long leg
+    /// back past the node, a half turn, a leg out again under the first) or an **oval**
+    /// (the same with wider turns and shorter legs). Which, by its own draw; the others if
+    /// that one cannot be laid. Then the way home, whose last bend turns away from its
+    /// sister at `b`, going round once more if that is what keeps it clear. It keeps
+    /// [`APART`] from itself and from its sisters and holds its slope band.
+    fn long_link(roam: &Roam, web: &Web, a: Cell, b: Cell) -> Link {
+        let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
+        let q = &roam.params.lat;
+        let key = cell_key(a) ^ cell_key(b).rotate_left(23);
+        let mut rng = Rng::new(roam.seed, key, P_LONG ^ 1);
+        let v = 0.5 * (link::speed_at(-na.p.y) + link::speed_at(-nb.p.y));
+        let g = 0.5 * (grade_at(-na.p.y) + grade_at(-nb.p.y));
+        // The track that loses this fall at the slope of its depth.
+        let want = (na.p.y - nb.p.y) / g.to_radians().tan();
+        let (from_end, to_end) = roam.ends(web, a, b);
+        // The sides its turns keep to (+1 right): away from its sister at each end (at
+        // the rim of a web, where the sister is not in it, by its draw).
+        let any = rng.sign();
+        let side = |lead: f64| if lead == 0.0 { any } else { -lead };
+        let (top, foot) = (side(from_end.lead), side(to_end.lead));
+        // Its sisters: the other line out of `a` and the other line into `b`.
+        let none: Vec<Cell> = Vec::new();
+        let mut sisters: Vec<(DVec3, Vec<DVec3>)> = Vec::new();
+        for m in web.outs.get(&a).unwrap_or(&none) {
+            if *m != b {
+                let l = Self::link(roam, web, a, *m);
+                sisters.push((na.p, l.points(web.nodes[m].p)));
+            }
+        }
+        for u in web.ins.get(&b).unwrap_or(&none) {
+            if *u != a {
+                let l = Self::link(roam, web, *u, b);
+                sisters.push((nb.p, l.points(nb.p)));
+            }
+        }
+        let bend = |r: f64, turns: f64| -> Option<Piece> {
+            let dials = Dials {
+                radius: r,
+                ..Default::default()
+            };
+            // To the `top` side; the turtle's angles are to the left.
+            link::bend(-top * TAU * turns, v, 0.0, &dials)
+        };
+        let pick = rng.unit();
+        let order = if pick < q.long_mix.0 {
+            [How::Spiral, How::Oval, How::Switchback]
+        } else if pick < q.long_mix.0 + q.long_mix.1 {
+            [How::Switchback, How::Oval, How::Spiral]
+        } else {
+            [How::Oval, How::Spiral, How::Switchback]
+        };
+        let turn = rng.below(4) as usize;
+        let mut spare: Option<(u8, Link)> = None;
+        // A second, wider pass where the first finds nothing clear: turns in eighths, and
+        // a tighter way home.
+        for wide in [false, true] {
+            let parts = |home: f64| -> Vec<(f64, f64)> {
+                let quarters = [0.0, 0.25, 0.5, 0.75];
+                if wide {
+                    let eighths = quarters.map(|p| p + 0.125);
+                    let tight = quarters.iter().map(|p| (*p, 12.0));
+                    let more = eighths.iter().flat_map(|p| [(*p, home), (*p, 12.0)]);
+                    tight.chain(more).collect()
+                } else {
+                    quarters.map(|p| (p, home)).to_vec()
+                }
+            };
+            for how in order {
+                // What it goes round first, each with the radius of its way home and whether
+                // the first bend of the way home may go round with it (a spiral's whole turns
+                // are then one bend with the way home's own, about one middle).
+                let mut firsts: Vec<(f64, Vec<Piece>, f64, bool)> = Vec::new();
+                match how {
+                    How::Spiral => {
+                        let radii = [12.0, 13.5, 15.0, 16.5];
+                        for i in 0..4 {
+                            let r = radii[(i + turn) % 4];
+                            if !wide {
+                                firsts.push((i.min(1) as f64, Vec::new(), r, true));
+                            }
+                            for n in 1..=4 {
+                                for (part, home) in parts(r.min(13.5)) {
+                                    let rank = 0.1 + i.min(1) as f64 + 0.1 * part;
+                                    firsts.extend(
+                                        bend(r, n as f64 + part)
+                                            .map(|b| (rank, vec![b], home, false)),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        let (r, legs): (f64, [f64; 4]) = if how == How::Switchback {
+                            (12.0, [70.0, 60.0, 50.0, 40.0])
+                        } else {
+                            (16.5, [35.0, 25.0, 15.0, 5.0])
+                        };
+                        for leg in legs {
+                            for (part, home) in parts(r.min(13.5)) {
+                                let (Some(half), Some(more)) =
+                                    (bend(r, 0.5), bend(r, part.max(0.02)))
+                                else {
+                                    continue;
+                                };
+                                let leg = Piece::Straight { len: leg };
+                                let mut first = vec![half, leg, half, leg];
+                                if part > 0.0 {
+                                    first.push(more);
+                                }
+                                firsts.push((0.1 * part, first, home, false));
+                            }
+                        }
+                    }
+                }
+                // Every way of each, with the track it would make by the rough way home, so
+                // that the ones nearest the slope of the depth are solved first: (rank, what
+                // is laid first, the home's radius, its sides, the whole turns of its bends).
+                type Try = (f64, usize, f64, (f64, f64), (f64, f64));
+                let mut tries: Vec<Try> = Vec::new();
+                for (i, (rank, first, home, round)) in firsts.iter().enumerate() {
+                    let laid: f64 = first.iter().map(|p| p.len()).sum();
+                    for (s0, s1) in [(top, foot), (-top, foot), (top, -foot), (-top, -foot)] {
+                        // Its first turns are away from its sister: a spiral whose turns are
+                        // the way home's own begins to that side.
+                        if *round && s0 != top {
+                            continue;
+                        }
+                        let ways = (*home, (false, false));
+                        let turns = (Some((s0, s1)), (0.0, 0.0));
+                        let rough =
+                            Self::asked(roam, web, (a, b), ways, first, turns, |ask, d, _| {
+                                link::rough_way(&ask, d)
+                            });
+                        // No way; or one with next to no straight between its bends, which
+                        // bends with eases cannot make; or one that leaves its zone.
+                        let out = rough.mids.iter().any(|m| {
+                            let from = |n: DVec3| (m.x - n.x).hypot(m.z - n.z);
+                            from(na.p).min(from(nb.p)) + rough.radius > q.long_zone + 3.0
+                        });
+                        if !rough.len.is_finite() || rough.straight < 8.0 || out {
+                            continue;
+                        }
+                        for n0 in if *round { 1..=4 } else { 0..=0 } {
+                            for n1 in 0..=1 {
+                                let turns = (n0 as f64, n1 as f64);
+                                let len = 60.0
+                                    + laid
+                                    + rough.len
+                                    + (turns.0 + turns.1) * (TAU * home + 2.0);
+                                let off = (len / want - 1.0).abs();
+                                if off < 0.17 {
+                                    // A last bend to its sister's side is the last resort.
+                                    let rank = rank
+                                        + off
+                                        + if s1 == foot { 0.0 } else { 2.0 }
+                                        + if s0 == top { 0.0 } else { 0.05 };
+                                    tries.push((rank, i, *home, (s0, s1), turns));
+                                }
+                            }
+                        }
+                    }
+                }
+                // The best of those whose last bend turns away from the sister, then a few of
+                // the others: now and then it is the sister that comes round the far side.
+                tries.sort_by(|x, y| x.0.total_cmp(&y.0));
+                let (mut fair, mut other) = (0, 0);
+                tries.retain(|t| {
+                    let n = if t.3 .1 == foot {
+                        &mut fair
+                    } else {
+                        &mut other
+                    };
+                    *n += 1;
+                    *n <= if t.3 .1 == foot { 18 } else { 8 } * if wide { 2 } else { 1 }
+                });
+                for (_, i, home, sides, turns) in tries {
+                    let ways = (home, (false, false));
+                    let turns = (Some(sides), turns);
+                    let (mut l, kept) =
+                        Self::asked(roam, web, (a, b), ways, &firsts[i].1, turns, Self::solved);
+                    l.how = how;
+                    let pts = l.points(nb.p);
+                    let clear = l.miss.is_none()
+                        && kept
+                        && clear_of_itself(&pts)
+                        && sisters.iter().all(|(node, s)| clear_of(&pts, s, *node));
+                    let score = l.miss.is_none() as u8 * 4 + kept as u8 * 2 + clear as u8;
+                    if score == 7 {
+                        return l;
+                    }
+                    if spare.as_ref().is_none_or(|x| score > x.0) {
+                        spare = Some((score, l));
+                    }
+                }
+            }
+        }
+        match spare {
+            Some((_, l)) => l,
+            // Nothing could even be tried: the plain way down, whatever it is like.
+            None => Self::attempt(roam, web, (a, b), q.radius.min(12.0), (false, true), &[]).0,
+        }
+    }
+}
+
+/// Two passes of track are apart if they are this far apart in height, or this far apart
+/// seen from above, metres (the stacked trestle of W1 holds levels 4.5 m apart and more).
+pub const APART: f64 = 5.0;
+
+/// Within this of the node two tracks share they are one junction, metres.
+pub const JUNCTION: f64 = 25.0;
+
+fn near(p: DVec3, o: DVec3) -> bool {
+    (p.x - o.x).hypot(p.z - o.z) < APART && (p.y - o.y).abs() < APART
+}
+
+/// Does a track (points [`crate::roam::STEP`] apart) keep [`APART`] from itself: wherever
+/// two passes of it are within that seen from above, they are that far apart in height.
+pub fn clear_of_itself(pts: &[DVec3]) -> bool {
+    // Passes: points more than 36 m apart along the track.
+    let skip = (36.0 / crate::roam::STEP).ceil() as usize;
+    (0..pts.len()).all(|i| {
+        pts[(i + skip).min(pts.len())..]
+            .iter()
+            .all(|o| !near(pts[i], *o))
+    })
+}
+
+/// The least height between two passes of a track that are within 3.5 m of each other seen
+/// from above, metres: infinite if it never passes over itself.
+pub fn nearest_to_itself(pts: &[DVec3]) -> f64 {
+    let skip = (36.0 / crate::roam::STEP).ceil() as usize;
+    let mut least = f64::INFINITY;
+    for i in 0..pts.len() {
+        for o in &pts[(i + skip).min(pts.len())..] {
+            if (pts[i].x - o.x).hypot(pts[i].z - o.z) < 3.5 {
+                least = least.min((pts[i].y - o.y).abs());
+            }
+        }
+    }
+    least
+}
+
+/// Does a track keep [`APART`] from another that it shares `node` with, away from the
+/// junction itself.
+pub fn clear_of(pts: &[DVec3], other: &[DVec3], node: DVec3) -> bool {
+    pts.iter().all(|p| {
+        other
+            .iter()
+            .all(|o| (p.distance(node) < JUNCTION && o.distance(node) < JUNCTION) || !near(*p, *o))
+    })
 }
 
 #[cfg(test)]
@@ -630,6 +995,13 @@ mod tests {
             },
             Hollows::new(seed, HollowParams::some()),
         )
+    }
+
+    /// With a share of the nodes that may send a long link sending one.
+    fn roam_long(seed: u64, long: f64) -> Roam {
+        let mut r = roam(seed);
+        r.params.lat.long = long;
+        r
     }
 
     /// Layers are a middling link's fall apart at their own depth's slope, at any depth,
@@ -655,7 +1027,7 @@ mod tests {
     /// web's.
     #[test]
     fn the_web_of_a_box_is_the_same_inside_a_larger_box() {
-        let r = roam(6);
+        let r = roam_long(6, 0.7);
         let mid = DVec3::new(300.0, -600.0, -200.0);
         let half = DVec3::new(450.0, 60.0, 450.0);
         let m = r.margin();
@@ -669,6 +1041,7 @@ mod tests {
                 assert_eq!(large.nodes.get(c), Some(n));
                 assert_eq!(small.outs.get(c), large.outs.get(c), "out of {c:?}");
                 assert_eq!(small.ins.get(c), large.ins.get(c), "into {c:?}");
+                assert_eq!(small.kind(*c), large.kind(*c), "the kind of {c:?}");
                 if seen % 7 == 0 {
                     assert_eq!(r.node(*c), Some(*n));
                 }
@@ -678,16 +1051,17 @@ mod tests {
     }
 
     /// Every node has a line out, and a line in unless it is in the top layer; none has
-    /// more than two either way; every link goes down one layer across one quadrant; no
-    /// line turns back under the line it came by; no line had to be sent outside its
-    /// sender's two choices.
+    /// more than two either way; every link goes down one layer across one quadrant, or two
+    /// layers in its own column (a long link); no line turns back under the line it came
+    /// by; no line had to be sent outside its sender's two choices. With no long links, with
+    /// every one there may be and with half of them.
     #[test]
     fn every_node_has_one_or_two_lines_each_way() {
-        for seed in [1, 2, 3] {
-            let r = roam(seed);
+        for (seed, share) in [(1, 0.0), (2, 1.0), (3, 0.5)] {
+            let r = roam_long(seed, share);
             // No hollows are asked: the links hang on the lattice alone.
             let lat = Lattice::new(&r, 0, 60);
-            let (mut nodes, mut two_out, mut two_in, mut made) = (0, 0, 0, 0);
+            let (mut nodes, mut two_out, mut two_in, mut made, mut long) = (0, 0, 0, 0, 0);
             for k in [0, 1, 2, 20, 21, 40, 41] {
                 for x in -60..60 {
                     for z in -60..60 {
@@ -696,31 +1070,45 @@ mod tests {
                             continue;
                         }
                         nodes += 1;
-                        let (ins, how) = lat.ins_how(c);
-                        let outs = lat.outs(c);
+                        let (near, how) = lat.ins_how(c);
+                        let (ins, outs) = (lat.ins(c), lat.outs(c));
                         assert!((1..=2).contains(&outs.len()), "{c:?} sends {outs:?}");
                         assert!(ins.len() <= 2, "{c:?} takes {ins:?}");
                         assert_eq!(ins.is_empty(), k == 0, "{c:?} takes {ins:?}");
+                        assert!(!near.is_empty() || k == 0, "{c:?} begins a line");
                         assert!(how < 2, "{c:?} was sent a line outside the two choices");
                         made += (how == 1) as usize;
                         two_out += (outs.len() == 2) as usize;
                         two_in += (ins.len() == 2) as usize;
                         for m in &outs {
+                            // What it sends, the other end takes.
+                            assert!(lat.ins(*m).contains(&c), "{c:?} to {m:?}");
+                            if Lattice::is_long(c, *m) {
+                                long += 1;
+                                assert_eq!(*m, [c[0], c[1] - 2, c[2]]);
+                                assert_eq!(lat.long(c), Some(*m));
+                                continue;
+                            }
                             assert_eq!(m[1], c[1] - 1);
                             assert_eq!(((m[0] - c[0]).abs(), (m[2] - c[2]).abs()), (1, 1));
                             // Not back under a line in.
                             let back = [m[0], c[1] + 1, m[2]];
                             assert!(!ins.contains(&back), "{c:?} turns back to {m:?}");
                         }
+                        for u in &ins {
+                            assert!(lat.outs(*u).contains(&c), "{u:?} to {c:?}");
+                        }
                     }
                 }
             }
             assert!(nodes > 20_000);
+            assert_eq!(long == 0, share == 0.0, "{long} long links");
             println!(
-                "seed {seed}: {nodes} nodes, two out {:.1} %, two in {:.1} %, sent a second line whatever its chance {:.2} %",
+                "seed {seed}, long {share}: {nodes} nodes, two out {:.1} %, two in {:.1} %, sent a second line whatever its chance {:.2} %, a long link out {:.1} %",
                 100.0 * two_out as f64 / nodes as f64,
                 100.0 * two_in as f64 / nodes as f64,
-                100.0 * made as f64 / nodes as f64
+                100.0 * made as f64 / nodes as f64,
+                100.0 * long as f64 / nodes as f64
             );
         }
     }
@@ -729,7 +1117,22 @@ mod tests {
     /// no two tracks that share no node come within 20 m of each other.
     #[test]
     fn tracks_stay_in_their_boxes_and_clear_of_each_other() {
-        let r = roam(4);
+        tracks_hold(roam(4), 0);
+    }
+
+    /// The same with every long link there may be, in the fast weave by depth: a long
+    /// link's track ends on its node within its slope band, keeps within its zone of its
+    /// two nodes and between their heights, and keeps [`APART`] from itself and from the
+    /// two lines it shares a node with.
+    #[test]
+    fn long_links_keep_to_their_column_and_clear_of_what_they_pass() {
+        let mut r = roam_long(4, 1.0);
+        r.params.lat.swing_deep = 150.0;
+        tracks_hold(r, 20);
+    }
+
+    /// The claims of a box of links; at least `long` of them long ones.
+    fn tracks_hold(r: Roam, long: usize) {
         let (lo, hi) = (
             DVec3::new(-330.0, -640.0, -330.0),
             DVec3::new(330.0, -520.0, 330.0),
@@ -744,18 +1147,45 @@ mod tests {
         assert!(pairs.len() > 150, "{} links", pairs.len());
         let links = crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
         let (mut plain, mut out) = (0, 0.0_f64);
+        let (mut longs, mut shapes) = (0, [0; 3]);
         for ((a, b), l) in pairs.iter().zip(&links) {
             assert_eq!(l.miss, None, "{a:?} to {b:?}");
             assert!(l.off < 0.02);
             plain += (l.how == How::Plain) as usize;
             let pen = Lattice::new(&r, -a[1], -a[1] + 1).pen(&web, *a, *b);
             let (top, bottom) = (web.nodes[a].p.y, web.nodes[b].p.y);
+            if Lattice::is_long(*a, *b) {
+                longs += 1;
+                let kinds = [How::Spiral, How::Switchback, How::Oval];
+                let kind = kinds.iter().position(|h| *h == l.how);
+                shapes[kind.unwrap_or_else(|| panic!("{a:?} to {b:?} is {:?}", l.how))] += 1;
+                let pts = l.points(web.nodes[b].p);
+                assert!(clear_of_itself(&pts), "{a:?} to {b:?} comes near itself");
+                assert!(nearest_to_itself(&pts) >= APART);
+                for (i, (x, y)) in pairs.iter().enumerate() {
+                    let node = if x == a { *a } else { *b };
+                    if (x == a) != (y == b) {
+                        let other = links[i].points(web.nodes[y].p);
+                        assert!(
+                            clear_of(&pts, &other, web.nodes[&node].p),
+                            "{a:?} to {b:?} comes near {x:?} to {y:?}"
+                        );
+                    }
+                }
+            }
             for s in l.samples.iter().step_by(4) {
                 let p = s.frame.pos;
                 // Half a metre of grace: the link checks itself at every other of these.
-                let grace = Pen {
-                    margin: pen.margin - 0.5,
-                    ..pen
+                let grace = if Lattice::is_long(*a, *b) {
+                    Pen {
+                        zone: pen.zone + 0.5,
+                        ..pen
+                    }
+                } else {
+                    Pen {
+                        margin: pen.margin - 0.5,
+                        ..pen
+                    }
                 };
                 assert!(grace.holds(p), "{a:?} to {b:?} leaves its box at {p:?}");
                 assert!(
@@ -763,14 +1193,19 @@ mod tests {
                     "{a:?} to {b:?}: {} outside {top} to {bottom}",
                     p.y
                 );
-                if pen.inside(p) < 0.0 {
+                if !Lattice::is_long(*a, *b) && pen.inside(p) < 0.0 {
                     out = out.max(-pen.inside(p));
                 }
             }
         }
-        assert!(plain * 10 >= pairs.len() * 9, "{plain} plain links");
+        assert!(
+            plain * 10 >= (pairs.len() - longs) * 9,
+            "{plain} plain links"
+        );
+        assert!(longs >= long, "{longs} long links");
+        assert!(long == 0 || shapes.iter().all(|n| *n > 0), "{shapes:?}");
         println!(
-            "{} links, {plain} plain; the furthest outside its box near a node: {out:.1} m",
+            "{} links, {plain} plain, {longs} long (spirals, switchbacks, ovals: {shapes:?}); the furthest outside its box near a node: {out:.1} m",
             pairs.len()
         );
         // The nearest two tracks that share no node.
@@ -798,11 +1233,34 @@ mod tests {
         assert!(nearest > 20.0, "{nearest}");
     }
 
+    /// A roam with the lattice's dials set from `LAT_TUNE` (`key=value,...`), for the probes.
+    fn tuned(seed: u64) -> Roam {
+        let mut r = roam(seed);
+        for kv in std::env::var("LAT_TUNE").unwrap_or_default().split(',') {
+            let Some((k, v)) = kv.split_once('=') else {
+                continue;
+            };
+            let v: f64 = v.parse().unwrap();
+            let q = &mut r.params.lat;
+            match k {
+                "swingdeep" => q.swing_deep = v,
+                "lsecond" => q.second = v,
+                "back" => q.back = v,
+                "long" => q.long = v,
+                "spiral" => q.long_mix.0 = v,
+                "switch" => q.long_mix.1 = v,
+                "jitter" => q.jitter = v,
+                _ => panic!("no dial {k}"),
+            }
+        }
+        r
+    }
+
     /// What the links of a sample are like.
     #[test]
     #[ignore]
     fn probe_links() {
-        let r = roam(4);
+        let r = tuned(4);
         let (lo, hi) = (
             DVec3::new(-700.0, -700.0, -700.0),
             DVec3::new(700.0, -500.0, 700.0),
@@ -884,6 +1342,227 @@ mod tests {
                     100.0 * acc as f64 / total as f64
                 );
             }
+        }
+    }
+
+    /// What the long links of a sample are like.
+    #[test]
+    #[ignore]
+    fn probe_long() {
+        let seed = std::env::var("LAT_SEED").map_or(4, |s| s.parse().unwrap());
+        let r = tuned(seed);
+        let (lo, hi) = (
+            DVec3::new(-900.0, -760.0, -900.0),
+            DVec3::new(900.0, -440.0, 900.0),
+        );
+        let web = r.web(lo, hi);
+        let mut pairs: Vec<(Cell, Cell)> = web
+            .outs
+            .iter()
+            .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+            .filter(|(a, b)| Lattice::is_long(*a, *b))
+            .collect();
+        pairs.sort_unstable();
+        let t = std::time::Instant::now();
+        let links = crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
+        let secs = t.elapsed().as_secs_f64();
+        let mut hows: HashMap<(How, Option<Miss>, bool, bool, bool), usize> = HashMap::new();
+        let mut lens: Vec<f64> = Vec::new();
+        let mut turns: Vec<f64> = Vec::new();
+        for ((a, b), l) in pairs.iter().zip(&links) {
+            let pen = Lattice::new(&r, -a[1], -a[1] + 2).pen(&web, *a, *b);
+            let kept = l.samples.iter().step_by(4).all(|s| pen.holds(s.frame.pos));
+            let pts = l.points(web.nodes[b].p);
+            let own = clear_of_itself(&pts);
+            let mut sis = true;
+            let mut clash = |o: &Link, home: DVec3, node: DVec3, which: &str| {
+                let o_pts = o.points(home);
+                if clear_of(&pts, &o_pts, node) {
+                    return;
+                }
+                sis = false;
+                for (i, p) in pts.iter().enumerate() {
+                    for (j, q) in o_pts.iter().enumerate() {
+                        if !(p.distance(node) < JUNCTION && q.distance(node) < JUNCTION)
+                            && near(*p, *q)
+                        {
+                            println!(
+                                "     near its sister {which} ({:?}): {:.0} m along it and {:.0} m along the sister, {:.0} and {:.0} m from the node, {:.1} m apart from above, {:.1} m in height",
+                                o.how, i as f64 * STEP, j as f64 * STEP, p.distance(node), q.distance(node),
+                                (p.x - q.x).hypot(p.z - q.z), p.y - q.y
+                            );
+                            return;
+                        }
+                    }
+                }
+            };
+            for m in &web.outs[a] {
+                if m != b {
+                    clash(
+                        &r.link(&web, *a, *m),
+                        web.nodes[m].p,
+                        web.nodes[a].p,
+                        "out of the top",
+                    );
+                }
+            }
+            for u in &web.ins[b] {
+                if u != a {
+                    clash(
+                        &r.link(&web, *u, *b),
+                        web.nodes[b].p,
+                        web.nodes[b].p,
+                        "into the foot",
+                    );
+                }
+            }
+            *hows.entry((l.how, l.miss, kept, own, sis)).or_default() += 1;
+            lens.push(l.len());
+            turns.push(l.turned / TAU);
+            if l.miss.is_some() || !kept || !own || !sis {
+                let (na, nb) = (&web.nodes[a], &web.nodes[b]);
+                println!(
+                    "{a:?}->{b:?} {:?} {:?} kept {kept} own {own} sisters {sis}: len {:.0}, fall {:.1}, apart {:.1}, yaws {:.2} {:.2}, ends {:?}",
+                    l.how, l.miss, l.len(), na.p.y - nb.p.y,
+                    (na.p.x - nb.p.x).hypot(na.p.z - nb.p.z), na.yaw, nb.yaw, r.ends(&web, *a, *b)
+                );
+                let far = l
+                    .samples
+                    .iter()
+                    .map(|s| pen.from_node(s.frame.pos))
+                    .fold(0.0, f64::max);
+                let ps: Vec<String> = l
+                    .pieces
+                    .iter()
+                    .map(|p| match p {
+                        Piece::Bend { radius, angle, .. } => format!(
+                            "bend {:.0} deg r {radius:.1} ({:.0} m)",
+                            angle.to_degrees(),
+                            p.len()
+                        ),
+                        Piece::Straight { len } => format!("straight {len:.0}"),
+                        _ => format!("{} {:.0}", p.name(), p.len()),
+                    })
+                    .collect();
+                println!(
+                    "     furthest from its nodes {far:.1}, off {:.2}, grade {:.2}: {}",
+                    l.off,
+                    l.grade,
+                    ps.join(", ")
+                );
+            }
+        }
+        // One of each shape to go and look at; how far they reach from their nodes; how
+        // near the nearest node that is not theirs stands.
+        let from = |p: DVec3, n: DVec3| (p.x - n.x).hypot(p.z - n.z);
+        let (mut shown, mut far, mut next) = ([0; 3], Vec::new(), Vec::new());
+        for ((a, b), l) in pairs.iter().zip(&links) {
+            let (na, nb) = (web.nodes[a].p, web.nodes[b].p);
+            let reach = |s: &crate::track::Sample| from(s.frame.pos, na).min(from(s.frame.pos, nb));
+            far.push(l.samples.iter().map(reach).fold(0.0, f64::max));
+            let mids = DIRS.map(|(dx, dz)| [a[0] + dx, a[1] - 1, a[2] + dz]);
+            let near = mids
+                .iter()
+                .filter_map(|m| web.nodes.get(m))
+                .map(|m| from(m.p, na).min(from(m.p, nb)));
+            next.push(near.fold(f64::INFINITY, f64::min));
+            let kind = [How::Spiral, How::Switchback, How::Oval]
+                .iter()
+                .position(|h| *h == l.how);
+            if let Some(k) = kind.filter(|k| shown[*k] < 2 && na.length() < 700.0) {
+                shown[k] += 1;
+                println!(
+                    "  a {:?}: {a:?} at ({:.0}, {:.0}, {:.0}) down to {b:?}, {:.0} m of track",
+                    l.how,
+                    na.x,
+                    na.y,
+                    na.z,
+                    l.len()
+                );
+            }
+        }
+        far.sort_by(f64::total_cmp);
+        next.sort_by(f64::total_cmp);
+        lens.sort_by(f64::total_cmp);
+        turns.sort_by(f64::total_cmp);
+        let at = |v: &[f64], q: f64| v[((v.len() - 1) as f64 * q) as usize];
+        println!(
+            "the furthest a long link goes from its nodes, seen from above: median {:.0}, 9 in 10 under {:.0}, most {:.1} m; the nearest node of the layer between: least {:.0}, 1 in 10 under {:.0}, 1 in 4 under {:.0}, median {:.0} m",
+            at(&far, 0.5), at(&far, 0.9), at(&far, 1.0), next[0], at(&next, 0.1), at(&next, 0.25), at(&next, 0.5)
+        );
+        println!(
+            "{} long links of {} nodes in {secs:.1} s; length min {:.0}, median {:.0}, max {:.0}; turns min {:.1}, median {:.1}, max {:.1}",
+            pairs.len(), web.nodes.len(), lens[0], at(&lens, 0.5), at(&lens, 1.0),
+            turns[0], at(&turns, 0.5), at(&turns, 1.0)
+        );
+        let mut hv: Vec<_> = hows.into_iter().collect();
+        hv.sort_by_key(|x| std::cmp::Reverse(x.1));
+        for (k, n) in hv {
+            println!(
+                "  {n:5}  {k:?}  (shape, miss, in its zone, clear of itself, clear of its sisters)"
+            );
+        }
+    }
+
+    /// How often a line would turn back, and how often there is room for a long link.
+    #[test]
+    #[ignore]
+    fn probe_turn_backs() {
+        for deep in [1500.0, 300.0, 150.0] {
+            let mut r = tuned(1);
+            r.params.lat.swing_deep = deep;
+            let lat = Lattice::new(&r, 0, 60);
+            let (mut n, mut v1, mut v2, mut both) = (0usize, 0usize, 0usize, 0usize);
+            let (mut clean, mut clean_first, mut back2, mut room, mut room_x) =
+                (0usize, 0usize, 0usize, 0usize, 0usize);
+            let (mut one_out, mut one_in) = (0usize, 0usize);
+            for k in [20, 21, 22, 23, 40, 41, 42, 43] {
+                for x in -40..40 {
+                    for z in -40..40 {
+                        let c = [x, -k, z];
+                        if !Lattice::valid(c) {
+                            continue;
+                        }
+                        n += 1;
+                        let offs = [0, 1, 2, 3].map(|i| lat.off(c, i));
+                        let mut order = [0usize, 1, 2, 3];
+                        order.sort_by(|a, b| offs[*a].total_cmp(&offs[*b]).then(a.cmp(b)));
+                        let veto =
+                            |i: usize| lat.off(Lattice::above(c, i), (i + 2) % 4) < FRAC_PI_2;
+                        let (a, b) = (veto(order[0]), veto(order[1]));
+                        v1 += a as usize;
+                        v2 += b as usize;
+                        both += (a && b) as usize;
+                        let ins = lat.ins(c);
+                        let outs = lat.outs(c);
+                        one_out += (outs.len() == 1) as usize;
+                        one_in += (ins.len() == 1) as usize;
+                        for (rank, i) in order[..2].iter().enumerate() {
+                            if veto(*i) && ins == vec![Lattice::above(c, *i)] && outs.len() == 1 {
+                                clean += 1;
+                                clean_first += (rank == 0) as usize;
+                            }
+                        }
+                        // A line that does turn back as two links today.
+                        for m in &outs {
+                            back2 += ins.contains(&[m[0], c[1] + 1, m[2]]) as usize;
+                        }
+                        // Room for a line straight down two layers: one line out here, one
+                        // line in there.
+                        let l = [x, -k - 2, z];
+                        if outs.len() == 1 && lat.ins(l).len() == 1 {
+                            room += 1;
+                            room_x +=
+                                (!crate::roam::crosses(c) && !crate::roam::crosses(l)) as usize;
+                        }
+                    }
+                }
+            }
+            let pc = |x: usize| 100.0 * x as f64 / n as f64;
+            println!(
+                "swing_deep {deep}: {n} nodes; nearest way barred {:.1} %, second {:.1} %, both {:.1} %; one line out {:.1} %, one in {:.1} %; a clean turn-back {:.2} % (of them by the nearest way {:.2} %); turns back as two links today {:.2} %; room for a line two layers straight down {:.1} % (neither end a crossing by its draw {:.1} %)",
+                pc(v1), pc(v2), pc(both), pc(one_out), pc(one_in), pc(clean), pc(clean_first), pc(back2), pc(room), pc(room_x)
+            );
         }
     }
 }

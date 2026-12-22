@@ -77,7 +77,9 @@ For the user, when the lattice's page is shown (none blocks the caves on it):
 - **A link between two junctions is an S with two corners of 60 to 70 degrees on bends of 18 to 26 m**, because two lines that share a node leave it on one heading. The way to mend it without leaving the lattice is the user's own junction ideas (a crossing with side routes, a double crossover: both lines run straight through and the choice is a short curve between them), which belong to round W2p. Until then: are such S links fine to ride? (Bends of 18 m "felt nice", DECISIONS 2026-12-21.)
 - **A ride on the lattice keeps its direction for kilometres** (a 3 km ride ends two thirds of its length from its start; on the cell network a fifth). The headings may not turn faster without breaking the rule that every node has one or two lines each way. Fine, or should lines wander more?
 
+- **(Added 2026-12-22, job 2.) How often should a ride come to a spiral, a switchback or an oval, and in what mix?** A long link is a second way out of a junction that goes round on the spot down to the node two layers under it. With every one the lattice has room for, a ride meets one every 1.5 km; the draw is 4 spirals, 3 switchbacks, 3 ovals in 10 (as laid, about 5, 1 and 3: a switchback is often too large for its place). Recommended: every one there is room for, and the mix judged once the caves round them can be seen.
+
 For the next pane on the network:
 
 - Not measured on the lattice: more than one seed, rides over 3 km, the top of the world (layers 0 to 2), `seek`, `lroam` and `sweep` (built, off).
-- Not built: a spiral in the column under a node, three-way switches, junction designs in a node's zone (the plan's, not this job's).
+- Not built: three-way switches, junction designs in a node's zone (the plan's, not this job's). (A spiral in the column under a node is built: the long link.)

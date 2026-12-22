@@ -17,7 +17,7 @@ use glam::{DMat3, DVec3};
 
 use crate::hollows::Region;
 use crate::rng::Rng;
-use crate::roam::{grade_at, way_home, STEP};
+use crate::roam::{grade_at, way_home_by, STEP};
 use crate::track::{
     bank_for, bend_spare, Band, Piece, Sample, SpeedModel, Turtle, TurtleState, EASE_LEN,
 };
@@ -118,6 +118,13 @@ pub enum How {
     Roamed,
     /// It went round at least once to use up height.
     Looped,
+    /// The lattice's long links ([`crate::lattice::Lattice::long`]), down two layers in
+    /// one column: round and round on one spot,
+    Spiral,
+    /// out and back under itself by hairpins,
+    Switchback,
+    /// or once round a wide lap.
+    Oval,
 }
 
 /// The box a link has to itself, seen from above (the lattice, [`crate::lattice`]): four
@@ -131,6 +138,15 @@ pub struct Pen {
 }
 
 impl Pen {
+    /// No box at all: only within `zone` of either node.
+    pub fn zone_only(a: DVec3, b: DVec3, zone: f64) -> Self {
+        Self {
+            quad: [a, a, b, b],
+            zone,
+            margin: f64::INFINITY,
+        }
+    }
+
     /// How far inside the box's edges `p` is seen from above, metres (negative: outside).
     pub fn inside(&self, p: DVec3) -> f64 {
         let q = &self.quad;
@@ -323,6 +339,60 @@ pub struct Ask<'a> {
     pub pen: Option<Pen>,
     /// Pieces to lay after the head, before any roaming and the way home.
     pub first: &'a [Piece],
+    /// The sides the two bends of the way home turn to, if they are not free: +1 to the
+    /// right, -1 to the left.
+    pub sides: Option<(f64, f64)>,
+    /// Whole turns the first and the last bend of the way home go round besides.
+    pub laps: (f64, f64),
+}
+
+/// The rough way home of a link from the end of its head and its first pieces, before
+/// anything is solved: what [`solve`] starts from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rough {
+    /// Its length, metres: infinite if the sides asked have no way.
+    pub len: f64,
+    /// The length of its straight.
+    pub straight: f64,
+    /// The middles of its two turns and their radius.
+    pub mids: [DVec3; 2],
+    pub radius: f64,
+}
+
+pub fn rough_way(ask: &Ask, d: &Dials) -> Rough {
+    let (g0, g1) = (grade_at(-ask.from.y), grade_at(-ask.to.y));
+    let pm = -(0.5 * (g0 + g1)).to_radians();
+    let (p0, p1) = (-g0.to_radians(), -g1.to_radians());
+    let (psi0, psi1) = (
+        ask.from_yaw + ask.from_end.turn,
+        ask.to_yaw + ask.to_end.turn,
+    );
+    let mut at = TurtleState::new(ask.from, turtle_yaw(psi0), p0);
+    let lead_out = lead(ask.from_end.lead, speed_at(-ask.from.y), d);
+    at = run(at, &lead_out.into_iter().collect::<Vec<_>>());
+    at = run(at, &[grade(d.grade_len, pm - p0)]);
+    at = run(at, ask.first);
+    let lead_in = lead(ask.to_end.lead, speed_at(-ask.to.y), d);
+    let psi_tail = psi1 + lead_in.map_or(0.0, |p| p.profiles().yaw_rate.total());
+    let mut tail = vec![grade(d.grade_len, p1 - pm)];
+    tail.extend(lead_in);
+    let end = run(
+        TurtleState::new(DVec3::ZERO, turtle_yaw(psi_tail), pm),
+        &tail,
+    );
+    let yaw = -std::f64::consts::FRAC_PI_2 - at.yaw;
+    let (r, home) = (wide(d.radius), ask.to - end.pos);
+    let w = way_home_by(at.pos, yaw, home, psi_tail, r, ask.sides);
+    let (s0, s1) = (w.1, w.5);
+    Rough {
+        len: w.0,
+        straight: w.4,
+        mids: [
+            at.pos + s0 * r * DVec3::new(-yaw.sin(), 0.0, yaw.cos()),
+            home + s1 * r * DVec3::new(-psi_tail.sin(), 0.0, psi_tail.cos()),
+        ],
+        radius: r,
+    }
 }
 
 /// Solve a link.
@@ -339,6 +409,8 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         mut rng,
         pen,
         first,
+        sides,
+        laps,
     } = ask;
     let (g0, g1) = (grade_at(-from.y), grade_at(-to.y));
     let g = 0.5 * (g0 + g1);
@@ -382,8 +454,10 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
     let pm0 = -g.to_radians();
     let r = wide(d.radius);
     let home_at = tail_from(pm0);
-    let way =
-        |p: DVec3, yaw: f64| way_home(p, -std::f64::consts::FRAC_PI_2 - yaw, home_at, psi_tail, r);
+    let way = |p: DVec3, yaw: f64| {
+        let yaw = -std::f64::consts::FRAC_PI_2 - yaw;
+        way_home_by(p, yaw, home_at, psi_tail, r, sides)
+    };
     let left = |p: DVec3| (p.y - home_at.y).max(0.0);
     let can_home = |p: DVec3, yaw: f64| {
         let h = left(p);
@@ -494,7 +568,7 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
     // Home: a bend, a straight and a bend. The rough way gives the sides and a first guess;
     // the first bend's angle, the straight's length and the link's own grade are then
     // solved so that the whole chain ends on the node.
-    let (_, s0, arc0, _, straight0, s1, arc1) = way(at.pos, at.yaw);
+    let (rough_way, s0, arc0, _, straight0, s1, arc1) = way(at.pos, at.yaw);
     let psi_h = -std::f64::consts::FRAC_PI_2 - at.yaw;
     // The last bend turns whatever is left: psi_tail = psi_h + s0·a0 + s1·a1 + whole turns.
     let whole = ((s1 * arc1 - (psi_tail - psi_h - s0 * arc0)) / TAU).round();
@@ -507,23 +581,36 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         // The nodes' yaw rises to the right of the turtle: a turn of side +1 is a right turn.
         let least = if d.fine { 1e-6 } else { 0.01 };
         let vm = 0.5 * (v0 + v1);
-        v.extend(bend_over(least, -s0 * (a0 + TAU * loops), vm, pulls.0, d));
+        v.extend(bend_over(
+            least,
+            -s0 * (a0 + TAU * (loops + laps.0)),
+            vm,
+            pulls.0,
+            d,
+        ));
         v.push(Piece::Straight { len: len.max(0.01) });
-        v.extend(bend_over(least, -s1 * a1, vm, pulls.1, d));
+        v.extend(bend_over(least, -s1 * (a1 + TAU * laps.1), vm, pulls.1, d));
         v.extend(tail(pm));
         v
     };
     let miss_of = |x: DVec3, loops: f64| run(start, &chain(x, loops)).pos - to;
     let mut found: Option<(DVec3, f64, f64, f64)> = None;
     for loops in [0.0, 1.0, 2.0] {
-        let rough = (start.pos - to).length().max(60.0) + TAU * r * loops;
+        let before: f64 = roamed.iter().map(|p| p.len()).sum();
+        let round = laps.0 + laps.1;
+        let rough = if before + round > 0.0 {
+            2.0 * (d.lead_len + d.grade_len) + before + rough_way.min(1e3) + TAU * d.radius * round
+        } else {
+            (start.pos - to).length().max(60.0)
+        } + TAU * r * loops;
         let mut x = DVec3::new(
             arc0,
             straight0,
             -((from.y - to.y) / rough.max(1.0)).clamp(0.02, 0.5).asin(),
         );
         let mut off = f64::INFINITY;
-        for _ in 0..40 {
+        // With the sides given there may be no way at all: nothing to solve then.
+        for _ in 0..if rough_way.is_finite() { 40 } else { 0 } {
             let f = miss_of(x, loops);
             off = f.length();
             if off < 0.005 {
@@ -630,6 +717,8 @@ mod tests {
             rng: Rng::new(7, 11, 13),
             pen: None,
             first: &[],
+            sides: None,
+            laps: (0.0, 0.0),
         }
     }
 

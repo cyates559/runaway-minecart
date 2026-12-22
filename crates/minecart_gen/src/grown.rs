@@ -106,6 +106,12 @@ pub struct GrowParams {
     pub drift_under: f64,
     /// The length of track over which a cave goes from its widest to nothing.
     pub taper: f64,
+    /// A junction in open rock is a room: where three lines or more meet and any of them
+    /// has a cave, every one of them is at least this open there (0 to 1; 0 none), less
+    /// along each line to nothing `room_reach` from the junction. It keeps the lines that
+    /// meet in each other's sight.
+    pub room: f64,
+    pub room_reach: f64,
     /// Two tracks that pass this near each other (and are not joined at a node) may get a
     /// chamber between them; the chance of it.
     pub view: f64,
@@ -140,6 +146,8 @@ impl Default for GrowParams {
             foot_down: 2.0,
             drift_under: 0.1,
             taper: 20.0,
+            room: 0.85,
+            room_reach: 45.0,
             view: 40.0,
             view_chance: 0.03,
             rough: 0.22,
@@ -175,6 +183,7 @@ impl GrowParams {
     pub fn far(&self) -> f64 {
         (self.widest() * EDGE_PLAY * (1.0 + self.rough)).max(self.swell_reach)
             + 2.0 * self.taper
+            + self.room_reach
             + self.view
             + 70.0
     }
@@ -579,14 +588,15 @@ impl Grown {
                 o
             })
             .collect();
-        let mut at_node: HashMap<Cell, f64> = HashMap::new();
+        let mut at_node: HashMap<Cell, (f64, usize)> = HashMap::new();
         for (s, o) in strands.iter().zip(&tapered) {
             if o.is_empty() {
                 continue;
             }
             for (cell, v) in [(s.key.0, o[0]), (s.key.1, o[o.len() - 1])] {
-                let e = at_node.entry(cell).or_insert(0.0);
-                *e = e.max(v);
+                let e = at_node.entry(cell).or_insert((0.0, 0));
+                e.0 = e.0.max(v);
+                e.1 += 1;
             }
         }
         for (s, o) in strands.iter().zip(&mut tapered) {
@@ -594,8 +604,20 @@ impl Grown {
                 continue;
             }
             let last = o.len() - 1;
-            o[0] = o[0].max(at_node[&s.key.0]);
-            o[last] = o[last].max(at_node[&s.key.1]);
+            for (cell, from_start) in [(s.key.0, true), (s.key.1, false)] {
+                let (open, lines) = at_node[&cell];
+                let at = if from_start { 0 } else { last };
+                o[at] = o[at].max(open);
+                // A junction in open rock is a room.
+                if q.room > 0.0 && lines >= 3 && open >= q.drift_under {
+                    let reach = (q.room_reach / STEP).ceil() as usize;
+                    for k in 0..=reach.min(last) {
+                        let j = if from_start { k } else { last - k };
+                        let v = q.room * (1.0 - k as f64 * STEP / q.room_reach);
+                        o[j] = o[j].max(v);
+                    }
+                }
+            }
             Strand::spread(o, q.taper);
         }
 
@@ -1091,6 +1113,7 @@ mod tests {
         let h = solid(5);
         let q = GrowParams {
             zone_share: 0.0,
+            system: 0.0,
             ..GrowParams::default()
         };
         let pts = line(DVec3::new(0.0, -300.0, 0.0), DVec3::X, 240.0);
@@ -1122,6 +1145,7 @@ mod tests {
         let h = solid(6);
         let q = GrowParams {
             zone_share: 1.0,
+            system: 0.0,
             zone_open: 1.0,
             ..GrowParams::default()
         };
@@ -1156,6 +1180,7 @@ mod tests {
         let h = solid(7);
         let q = GrowParams {
             zone_share: 0.5,
+            system: 0.0,
             zone_wave: 60.0,
             ..GrowParams::default()
         };
@@ -1194,6 +1219,7 @@ mod tests {
         );
         let q = GrowParams {
             zone_share: 0.0,
+            system: 0.0,
             view_chance: 0.0,
             ..GrowParams::default()
         };
@@ -1252,6 +1278,7 @@ mod tests {
         let r = region(&h);
         let q = GrowParams {
             zone_share: 0.0,
+            system: 0.0,
             view_chance: 0.0,
             ..GrowParams::default()
         };
@@ -1308,10 +1335,69 @@ mod tests {
     }
 
     #[test]
+    fn a_junction_in_open_rock_is_a_room_and_a_plain_node_is_not() {
+        // Three lines meet at a node, each with a narrow cave: at the node they are as
+        // open as the room dial says, and a room's reach along each line they are back to
+        // their own. Two lines that only pass through a node keep their own all the way.
+        let h = solid(9);
+        let r = region(&h);
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let node = DVec3::new(0.0, -300.0, 0.0);
+        let (top, left, right): (Cell, Cell, Cell) = ([0, 0, 0], [1, 0, 0], [2, 0, 0]);
+        let mid: Cell = [3, 0, 0];
+        let arm = |key: (Cell, Cell), from: DVec3, dir: DVec3, backwards: bool| {
+            let mut pts = line(from, dir, 150.0);
+            if backwards {
+                pts.reverse();
+            }
+            let mut s = Strand::new(9, &q, &r, key, pts);
+            s.raw.iter_mut().for_each(|o| *o = 0.3);
+            s
+        };
+        let build = |arms: Vec<Strand>| Grown::new(9, q, r.clone(), arms);
+        let ahead = DVec3::new(0.6, 0.0, 0.8);
+        let aside = DVec3::new(-0.6, 0.0, 0.8);
+        // A line in from behind (its last point the node) and two out ahead.
+        let behind = node - DVec3::Z * (150.0 * 0.9945) + DVec3::Y * (150.0 * 0.1045);
+        let junction = build(vec![
+            arm((top, mid), behind, DVec3::Z, false),
+            arm((mid, left), node, aside, false),
+            arm((mid, right), node, ahead, false),
+        ]);
+        let reach = (q.room_reach / STEP).ceil() as usize + 1;
+        for key in [(mid, left), (mid, right)] {
+            let s = junction.strand(key).unwrap();
+            assert!((s.open[0] - q.room).abs() < 1e-9, "{}", s.open[0]);
+            assert!(
+                (s.open[reach + 8] - 0.3).abs() < 1e-9,
+                "{}",
+                s.open[reach + 8]
+            );
+            assert!(s.across[0] > s.across[reach + 8]);
+        }
+        let s = junction.strand((top, mid)).unwrap();
+        let last = s.open.len() - 1;
+        assert!((s.open[last] - q.room).abs() < 1e-9);
+        // Only two lines at the node: no room.
+        let plain = build(vec![
+            arm((top, mid), behind, DVec3::Z, false),
+            arm((mid, right), node, ahead, false),
+        ]);
+        let s = plain.strand((mid, right)).unwrap();
+        assert!((s.open[0] - 0.3).abs() < 1e-9, "{}", s.open[0]);
+    }
+
+    #[test]
     fn two_tracks_that_pass_near_get_a_chamber_and_see_each_other() {
         let h = solid(8);
         let q = GrowParams {
             zone_share: 0.0,
+            system: 0.0,
             view_chance: 1.0,
             ..GrowParams::default()
         };

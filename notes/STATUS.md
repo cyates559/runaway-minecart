@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W2's rethink in three layers, **`impl-w2-d`** (Fable, `X:\Games\minecart` on main; `notes/rounds/W2-rethink.md`): caves grown round the tracks are built and measured (`minecart_gen::grown`); they showed the busy network runs tracks through each other 12 times a km, so the network is being rebuilt as a lattice by side pane `impl-w2-lattice`. Then the hollows (fewer, bigger), the cost in sight, and a page for the user. Never `impl-t1` before W5 is approved.
+**Next step:** W2's rethink in three layers (`notes/rounds/W2-rethink.md`). **`impl-w2-lattice`** (side pane, own worktree) finishes the network as a lattice: its tests pass, measures and maps are owed. **`impl-w2-d`** (`X:\Games\minecart` on main) has the caves (caverns and chasms, opened by the hollows' own regions, a room at a junction) and waits for the lattice to set their dials and draw the user's page. Both stopped once at the Fable limit. Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

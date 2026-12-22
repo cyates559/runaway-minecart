@@ -93,9 +93,8 @@ pub struct LatticeParams {
     /// Of the long links, the share that are spirals and the share that are switchbacks;
     /// the rest are ovals.
     pub long_mix: (f64, f64),
-    /// A long link keeps within this of its two nodes, seen from above, metres. The nearest
-    /// node that is not one of its own stands a quadrant's diagonal off, and a track not
-    /// joined to the long link keeps within `zone` of such a node or in a box further off.
+    /// A long link keeps within this of its two nodes, seen from above, metres, or within
+    /// the room its column has if that is less ([`Lattice::long_room`]).
     pub long_zone: f64,
     /// The field of headings: it swings this many turns either side, over about this many
     /// metres sideways and this many in depth.
@@ -347,8 +346,9 @@ impl<'a> Lattice<'a> {
 
     /// The node two layers under `c` that it sends a **long link** to, if it does: by its
     /// own draw, where it has one line out to the layer under it and that node one line in
-    /// from the layer over it, so that neither has more than two. Whether one exists hangs
-    /// on the other links alone, never on another long link.
+    /// from the layer over it, so that neither has more than two, and where its column has
+    /// the room ([`Self::long_room`]). Whether one exists hangs on the other links and on
+    /// where the nodes round it stand, never on another long link.
     pub fn long(&self, c: Cell) -> Option<Cell> {
         if self.q.long <= 0.0 || !Self::valid(c) {
             return None;
@@ -356,7 +356,8 @@ impl<'a> Lattice<'a> {
         let l = [c[0], c[1] - 2, c[2]];
         (Rng::new(self.roam.seed, cell_key(c), P_LONG).chance(self.q.long)
             && self.outs_near(c).len() == 1
-            && self.ins_how(l).0.len() == 1)
+            && self.ins_how(l).0.len() == 1
+            && self.long_room(c) >= LONG_NEED)
             .then_some(l)
     }
 
@@ -412,6 +413,78 @@ impl<'a> Lattice<'a> {
         }
         let (_, p, air) = best.unwrap();
         (p, air)
+    }
+
+    /// Where a node stands, without asking whether it is in a hollow.
+    pub fn stand(&self, c: Cell) -> DVec3 {
+        let q = &self.q;
+        if q.seek > 1 {
+            return self.place(c).0;
+        }
+        let mut rng = Rng::new(self.roam.seed, cell_key(c), P_NUDGE);
+        let (r, a) = (q.nudge * rng.unit().sqrt(), rng.range(0.0, TAU));
+        let up = rng.range(-q.nudge_y, q.nudge_y);
+        self.bent(self.grid(c)) + DVec3::new(r * a.cos(), up, r * a.sin())
+    }
+
+    /// How far from its two nodes, seen from above, a long link from `c` may go and still
+    /// be [`LONG_CLEAR`] from any track it is not joined to, metres. Such a track is a link
+    /// of one of the nodes round the column (in the four columns across a quadrant: the
+    /// layer between, the layer over the top and the layer under the foot; and the four
+    /// beside each of the long link's own nodes). It keeps to its box, which is outside the
+    /// ring of the four boxes round the column, or within `zone` of its node; or it is a
+    /// long link itself, with this same room.
+    pub fn long_room(&self, c: Cell) -> f64 {
+        let q = &self.q;
+        let k = Self::layer(c);
+        let l = [c[0], c[1] - 2, c[2]];
+        let ends = [self.stand(c), self.stand(l)];
+        let flat = |p: DVec3| glam::DVec2::new(p.x, p.z);
+        let from = |p: DVec3| {
+            ends.map(|e| flat(e).distance(flat(p)))
+                .into_iter()
+                .fold(f64::INFINITY, f64::min)
+        };
+        // To the stretch from `u` to `v`.
+        let from_edge = |u: DVec3, v: DVec3| {
+            ends.map(|e| {
+                let (e, u, v) = (flat(e), flat(u), flat(v));
+                let t = ((e - u).dot(v - u) / (v - u).length_squared().max(1e-9)).clamp(0.0, 1.0);
+                e.distance(u + t * (v - u))
+            })
+            .into_iter()
+            .fold(f64::INFINITY, f64::min)
+        };
+        // From a node that is not its own: that node's ordinary links keep within `zone`
+        // of it; a long link of that node's has this same rule, so the two share what is
+        // between them.
+        let by_node = |p: DVec3| (from(p) - q.zone - LONG_CLEAR).min(0.5 * (from(p) - LONG_CLEAR));
+        let mut room = f64::INFINITY;
+        for (i, (dx, dz)) in DIRS.into_iter().enumerate() {
+            // The node of the layer between on this side, and the edges of the ring to it;
+            // the nodes over and under it, which may send it a long link or be sent its.
+            let mid = self.stand(Self::under(c, i));
+            room = room.min(by_node(mid));
+            for other in [Self::above(c, i), Self::under(l, i)] {
+                if Self::valid(other) {
+                    room = room.min(by_node(self.stand(other)));
+                }
+            }
+            for gap in [k, k + 1] {
+                for (x, z) in [(c[0] + dx, c[2]), (c[0], c[2] + dz)] {
+                    room = room.min(from_edge(self.corner(x, z, gap), mid) - LONG_CLEAR);
+                }
+            }
+            // The nodes beside the long link's own, two quadrants off, and the edge of
+            // their boxes that runs out to them from the ring.
+            let (sx, sz) = ((dx + dz) / 2, (dz - dx) / 2);
+            for (gap, layer) in [(k, c[1]), (k + 1, l[1])] {
+                let beside = self.stand([c[0] + 2 * sx, layer, c[2] + 2 * sz]);
+                let edge = from_edge(self.corner(c[0] + sx, c[2] + sz, gap), beside);
+                room = room.min(by_node(beside)).min(edge - LONG_CLEAR);
+            }
+        }
+        room
     }
 
     /// A node's lines in and out in the order the web keeps them, and its heading: midway
@@ -543,7 +616,8 @@ impl<'a> Lattice<'a> {
     /// which stand one over the other, where no track that is not joined to it can be.
     pub fn pen(&self, web: &Web, a: Cell, b: Cell) -> Pen {
         if Self::is_long(a, b) {
-            return Pen::zone_only(web.nodes[&a].p, web.nodes[&b].p, self.q.long_zone);
+            let zone = self.q.long_zone.min(self.long_room(a));
+            return Pen::zone_only(web.nodes[&a].p, web.nodes[&b].p, zone);
         }
         let k = Self::layer(a);
         Pen {
@@ -733,6 +807,8 @@ impl<'a> Lattice<'a> {
     fn long_link(roam: &Roam, web: &Web, a: Cell, b: Cell) -> Link {
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let q = &roam.params.lat;
+        let k = Self::layer(a);
+        let zone = Lattice::new(roam, k, k + 2).pen(web, a, b).zone;
         let key = cell_key(a) ^ cell_key(b).rotate_left(23);
         let mut rng = Rng::new(roam.seed, key, P_LONG ^ 1);
         let v = 0.5 * (link::speed_at(-na.p.y) + link::speed_at(-nb.p.y));
@@ -862,7 +938,7 @@ impl<'a> Lattice<'a> {
                         // bends with eases cannot make; or one that leaves its zone.
                         let out = rough.mids.iter().any(|m| {
                             let from = |n: DVec3| (m.x - n.x).hypot(m.z - n.z);
-                            from(na.p).min(from(nb.p)) + rough.radius > q.long_zone + 3.0
+                            from(na.p).min(from(nb.p)) + rough.radius > zone + 3.0
                         });
                         if !rough.len.is_finite() || rough.straight < 8.0 || out {
                             continue;
@@ -928,6 +1004,14 @@ impl<'a> Lattice<'a> {
         }
     }
 }
+
+/// A long link keeps this far, seen from above, from where any track it is not joined to
+/// may be, metres.
+pub const LONG_CLEAR: f64 = 12.0;
+
+/// The least room a long link is laid in, metres ([`Lattice::long_room`]): a column with
+/// less has none.
+pub const LONG_NEED: f64 = 55.0;
 
 /// Two passes of track are apart if they are this far apart in height, or this far apart
 /// seen from above, metres (the stacked trestle of W1 holds levels 4.5 m apart and more).
@@ -1233,6 +1317,90 @@ mod tests {
         assert!(nearest > 20.0, "{nearest}");
     }
 
+    /// Where a track that is not joined to a long link may be (inside its box, or within
+    /// its zone of its nodes) is [`LONG_CLEAR`] and more, seen from above, from where the
+    /// long link may be, however far the nodes are pushed off the grid. A long link has no
+    /// less than [`LONG_NEED`] of room.
+    #[test]
+    fn nothing_that_is_not_joined_to_a_long_link_can_reach_it() {
+        let pushes = [
+            (4, 10.0, 40.0, 600.0),
+            (5, 25.0, 60.0, 500.0),
+            (6, 45.0, 90.0, 400.0),
+        ];
+        for (seed, nudge, warp, scale) in pushes {
+            let mut r = roam_long(seed, 1.0);
+            let q = &mut r.params.lat;
+            (q.swing_deep, q.nudge, q.warp, q.warp_scale) = (150.0, nudge, warp, scale);
+            let (lo, hi) = (
+                DVec3::new(-900.0, -640.0, -900.0),
+                DVec3::new(900.0, -480.0, 900.0),
+            );
+            let web = r.web(lo, hi);
+            let lat = Lattice::around(&r, lo, hi);
+            for (c, n) in web.nodes.iter().take(40) {
+                assert_eq!(lat.stand(*c), n.p);
+            }
+            let mut pairs: Vec<(Cell, Cell)> = web
+                .outs
+                .iter()
+                .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+                .collect();
+            pairs.sort_unstable();
+            let pens: Vec<Pen> = pairs.iter().map(|(a, b)| lat.pen(&web, *a, *b)).collect();
+            let (mut longs, mut tight) = (0, f64::INFINITY);
+            for (i, (a, b)) in pairs.iter().enumerate() {
+                // Away from the rim of the web, where a node's links are not all there.
+                let top = web.nodes[a].p;
+                if !Lattice::is_long(*a, *b) || top.x.abs().max(top.z.abs()) > 500.0 {
+                    continue;
+                }
+                longs += 1;
+                let zone = pens[i].zone;
+                tight = tight.min(zone);
+                assert!(
+                    zone >= LONG_NEED && zone <= r.params.lat.long_zone,
+                    "{zone}"
+                );
+                let k = Lattice::layer(*a);
+                // Whatever is not joined to it and shares some of its height.
+                let others: Vec<usize> = (0..pairs.len())
+                    .filter(|j| {
+                        let (x, y) = pairs[*j];
+                        let joined = x == *a || x == *b || y == *a || y == *b;
+                        !joined && Lattice::layer(x) <= k + 1 && Lattice::layer(y) > k
+                    })
+                    .filter(|j| web.nodes[&pairs[*j].0].p.distance(top) < 600.0)
+                    .collect();
+                assert!(others.len() > 8);
+                let reach = zone + LONG_CLEAR - 0.5;
+                let n = (reach / 3.0).ceil() as i64;
+                for node in [pens[i].quad[0], pens[i].quad[2]] {
+                    for ix in -n..=n {
+                        for iz in -n..=n {
+                            let d = DVec3::new(ix as f64 * 3.0, 0.0, iz as f64 * 3.0);
+                            if d.length() > reach {
+                                continue;
+                            }
+                            for j in &others {
+                                assert!(
+                                    !pens[*j].holds(node + d),
+                                    "{:?} may come within {:.0} m of a node of the long link from {a:?}",
+                                    pairs[*j],
+                                    d.length()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            println!("seed {seed}, nudge {nudge}: {longs} long links, the least zone {tight:.1} m");
+            // Pushed far, few columns have the room; pushed furthest, next to none.
+            let least = [30, 3, 0][nudge as usize / 20];
+            assert!(longs >= least, "{longs} long links");
+        }
+    }
+
     /// A roam with the lattice's dials set from `LAT_TUNE` (`key=value,...`), for the probes.
     fn tuned(seed: u64) -> Roam {
         let mut r = roam(seed);
@@ -1445,7 +1613,8 @@ mod tests {
                     })
                     .collect();
                 println!(
-                    "     furthest from its nodes {far:.1}, off {:.2}, grade {:.2}: {}",
+                    "     zone {:.1}, furthest from its nodes {far:.1}, off {:.2}, grade {:.2}: {}",
+                    pen.zone,
                     l.off,
                     l.grade,
                     ps.join(", ")
@@ -1456,10 +1625,12 @@ mod tests {
         // near the nearest node that is not theirs stands.
         let from = |p: DVec3, n: DVec3| (p.x - n.x).hypot(p.z - n.z);
         let (mut shown, mut far, mut next) = ([0; 3], Vec::new(), Vec::new());
+        let mut zones: Vec<f64> = Vec::new();
         for ((a, b), l) in pairs.iter().zip(&links) {
             let (na, nb) = (web.nodes[a].p, web.nodes[b].p);
             let reach = |s: &crate::track::Sample| from(s.frame.pos, na).min(from(s.frame.pos, nb));
             far.push(l.samples.iter().map(reach).fold(0.0, f64::max));
+            zones.push(Lattice::new(&r, -a[1], -a[1] + 2).pen(&web, *a, *b).zone);
             let mids = DIRS.map(|(dx, dz)| [a[0] + dx, a[1] - 1, a[2] + dz]);
             let near = mids
                 .iter()
@@ -1483,6 +1654,14 @@ mod tests {
         }
         far.sort_by(f64::total_cmp);
         next.sort_by(f64::total_cmp);
+        zones.sort_by(f64::total_cmp);
+        println!(
+            "a long link's zone: least {:.1}, 1 in 10 under {:.1}, 1 in 4 under {:.1}, median {:.1} m",
+            zones[0],
+            zones[zones.len() / 10],
+            zones[zones.len() / 4],
+            zones[zones.len() / 2]
+        );
         lens.sort_by(f64::total_cmp);
         turns.sort_by(f64::total_cmp);
         let at = |v: &[f64], q: f64| v[((v.len() - 1) as f64 * q) as usize];

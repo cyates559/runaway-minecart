@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W2's second look: **`impl-w2-d`** (Fable, `X:\Games\minecart` on main): the link solver lays real links, but a ride is 35 % in a hollow or bore against the sketch's 46; 8 m turns and hairpins did not raise it (`notes/rounds/W2.md`, "small spaces; why real links are in rock"). Next, on the user's word: a search that follows a hollow's line, or hollows shaped for track; then the rest of page 2. After W2: W2j, W2p, W3 (W.md). Never `impl-t1` before W5 is approved.
+**Next step:** W2's second look, **`impl-w2-d`** (Fable, `X:\Games\minecart` on main): real links are 35 % in a hollow or bore against the sketch's 46 (`notes/rounds/W2.md`). The user is making the world's requirements exact (`notes/rounds/W-requirements.md`: sorted into requirements, goals, suggestions; "Still to decide" and the conflicts not yet gone through); then the world may be rethought against them, with more panes on the user's word. Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

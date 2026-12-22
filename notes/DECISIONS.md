@@ -1237,3 +1237,26 @@ Agreed (the pane's answer, then *"yes, lets try it"*):
 - **Turns of 8 m in the solver**, tried on the user's word (ridden on the second curves lap).
 - **Pieces, supports and hollows are one system** and that is still the plan. Today only "the hollows shape the track" is built; supports do not yet limit a link, and the hollows' sizes change only by hand, after a measurement.
 - A slow stretch before a tight turn was not decided (the dialog was closed); it waits for W2p.
+
+## 2026-12-21 (user, to impl-w2-d, on the list of requirements): which are requirements, which goals, which suggestions
+
+The user asked for the world's requirements as a list (*"I want to make sure we have developed a list of requirements for the world at this point. I want to see if I can cull anything from them or add anything to them... Show me the list of requirements, we'll make sure it's exact, and then I'll let you rethink any part of the world you want, you could even use as many panes as you want and think as long and deep as you want about it."*), was shown 36 numbered items (`notes/rounds/W-requirements.md`, commit 31f8df7) and answered by number. **Anything not named stays a requirement**: *"if I didn't explicitly mention a number, then yes we keep it as a requirement."* The user has not yet been through the list's "not decided" and "pull against each other" parts: *"G is hard to read with the numbers."*
+
+- **3, the start**: *"by "one fixed start" what I mean is actually want the tracks to have infinite starting points at the top of the world, but the playable cart to always start on the same one (for now)."*
+- **4, the look**: *"a bit vague, I can compromise on the look, but we'd have to grill through it."*
+- **7, one formula for the hollows and the sited caverns**: *"not a requirement, more a suggestion I brought up to solve a problem."*
+- **9 and 10, tame hollows sized to the supports**: *"not hard requirements, more suggestions to help guide us to the other goals."* And: *"if the highest track is 16m off the ground, then why is the highest cavern also 16m?"* (The pane's answer: the cap comes from the tame rule, that a track may pass at any height without looking, so a track under the roof must still reach the floor; it uses only the trestle's and the bracket's reach.)
+- **11, small caves and big hollows**: *"I would love for tracks to naturally travel through small caves. This goes back to the "shared formula" (smarter track vs hollows shaped for the track)... so maybe small caves are mostly just made for tracks."* And: *"big hollows being followed is not a requirement."*
+- **C, the supports**: *"I love all this, but I don't know that we're taking advantage of all this, maybe the track needs to be able to cut its own ledges and shelves into the rock, the track could also come with rock piers. and I have no restriction on the helix core other than it follows the normal trestle rules. we can have a short amount of helix core as long as it meets the height reqirements of a trestle... I also think we could raise the trestle max to 18 or 20m if it improves the result."* This lifts "no helix core" (2026-12-20) to "a core that keeps to the trestle's rules"; nothing is built and the website is not changed.
+- **18, nodes that are not junctions**: *"a suggestion not a requirement."*
+- **21, a split every 270 m and as many merges**: *"a goal not requirement."*
+- **25, lines meeting in a big sited cavern**: *"not a hard requirement, neither is the existence of the "big sited cavern"... meeting at a big sited cavern is a suggestion to meet the goal of having many lines in view."*
+- **26, line starts**: *"probably fine but not a hard requirement, goes back to that same goal I believe."*
+- **27, blockages**: *"an extra flexibility allowed after some junctions in my mind, that's why i brought it up."*
+- **28 and 29, half a ride in a hollow and the busy layout**: *"goals not requirements."*
+- **31, speeds at a merge**: *"yes but emphasis on "like"."*
+- **34, the switch**: *"maybe we can allow slight rotation of that flat section (it not being able to bend would still be true though)... only if that helps, and I would want to test the feel of that in a test yard."*
+- **35, pieces**: *"yes but if any other ideas come up for pieces let me know."*
+- **36, smoothness first**: *"not sure what that means or where that one came from, we can re-discuss."* (It is 2026-12-18's "guard smoothness first": how smoothly the game runs, `notes/rounds/R10.5.md`, "What must not get worse".)
+
+The pane's readings, put to the user in its reply and not yet confirmed: the rock near a track may be shaped for it (a cave made round it, a ledge or shelf cut for it, a rock pier left under it), still from the seed and the place; lines may also begin below the top (26); of 27 the firm half is that no line ends ahead of the player without a choice before it; the switch's shared stretch stays one unbent plane that may be tilted a little as a whole.

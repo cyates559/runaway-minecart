@@ -234,38 +234,7 @@ pub fn choose_with(
     let field = rock;
     let site = site(field, eval, s0, s1);
     let (r0, r1) = site.open.unwrap_or((s0, s1));
-    let gap = site.gap - GAP_SLACK;
-    let mut families = Vec::new();
-    match site.open {
-        None if site.drop => families.push(Family::Ledge),
-        None => {}
-        Some(_) if site.half => families.push(Family::HalfShelf),
-        Some(_) => {
-            if let Some((_, _, span)) = site.column {
-                if span - GAP_SLACK <= PIER_REACH {
-                    families.push(Family::Pier);
-                }
-            } else if site.banks {
-                if gap <= BEAM_REACH {
-                    families.push(Family::Beams);
-                }
-                if gap <= STRUTTED_REACH {
-                    families.push(Family::Strutted);
-                }
-                if gap <= BRACED_REACH {
-                    families.push(Family::Braced);
-                }
-            }
-            if site.column.is_none() {
-                if site.wall.is_some_and(|d| d <= WALL_FIT) {
-                    families.push(Family::Wall);
-                }
-                if site.floor.is_some() {
-                    families.push(Family::Trestle);
-                }
-            }
-        }
-    }
+    let families = families_of(&site);
     // Build each: what stands, and what it takes.
     let timber = |kind: Kind| {
         let built = Run {
@@ -309,6 +278,73 @@ pub fn choose_with(
         timber: fits.first().map_or(0.0, |f| f.2 .1),
         fits: fits.iter().map(|f| (f.0, f.1)).collect(),
     }
+}
+
+/// The families a site admits, before any support of them is built in it.
+fn families_of(site: &Site) -> Vec<Family> {
+    let gap = site.gap - GAP_SLACK;
+    let mut families = Vec::new();
+    match site.open {
+        None if site.drop => families.push(Family::Ledge),
+        None => {}
+        Some(_) if site.half => families.push(Family::HalfShelf),
+        Some(_) => {
+            if let Some((_, _, span)) = site.column {
+                if span - GAP_SLACK <= PIER_REACH {
+                    families.push(Family::Pier);
+                }
+            } else if site.banks {
+                if gap <= BEAM_REACH {
+                    families.push(Family::Beams);
+                }
+                if gap <= STRUTTED_REACH {
+                    families.push(Family::Strutted);
+                }
+                if gap <= BRACED_REACH {
+                    families.push(Family::Braced);
+                }
+            }
+            if site.column.is_none() {
+                if site.wall.is_some_and(|d| d <= WALL_FIT) {
+                    families.push(Family::Wall);
+                }
+                if site.floor.is_some() {
+                    families.push(Family::Trestle);
+                }
+            }
+        }
+    }
+    families
+}
+
+/// For a tool to print why a stretch is held as it is: its site as read, and of every kind
+/// of every family the site admits, whether it stands in the rock as built there and
+/// whether `clear` lets it.
+pub fn why(
+    rock: &dyn Rock,
+    eval: &dyn Fn(f64) -> Frame,
+    s0: f64,
+    s1: f64,
+    clear: &Clear,
+) -> (Site, Vec<(Kind, bool, bool)>) {
+    let site = site(rock, eval, s0, s1);
+    let (r0, r1) = site.open.unwrap_or((s0, s1));
+    let mut out = Vec::new();
+    for family in families_of(&site) {
+        for &kind in family.kinds() {
+            let built = Run {
+                kind,
+                s0: r0,
+                s1: r1,
+                eval,
+                rock,
+                key: 0,
+            }
+            .all();
+            out.push((kind, built.sound, clear(&built, r0, r1)));
+        }
+    }
+    (site, out)
 }
 
 /// What holds one stretch of a length of track ([`along`]).
@@ -366,6 +402,11 @@ pub const WINDOW: f64 = 12.0;
 const ONE_SUPPORT: f64 = 16.0;
 /// A ledge is looked for along a stretch of ground at least this long.
 const LEDGE_MIN: f64 = 6.0;
+/// Along a long open stretch the draw among a family's members holds for this far.
+const DRAW_FOR: f64 = 48.0;
+/// Ground under the rails for less than this, with air before it and after it, is a sliver
+/// and no bank (a frame's spacing).
+const SLIVER: f64 = 4.0;
 
 /// The bridge for a gap of `len` metres between two supports, if any spans it.
 fn span_for(len: f64) -> Option<Kind> {
@@ -393,9 +434,27 @@ pub fn along(
 ) -> Vec<Held> {
     let n = ((s1 - s0) / STEP).round().max(1.0) as usize;
     let at = |i: usize| s0 + (s1 - s0) * i as f64 / n as f64;
-    let off: Vec<bool> = (0..=n)
+    let mut off: Vec<bool> = (0..=n)
         .map(|i| floor_under(rock, &eval(at(i)), ON_GROUND + 1.0).is_none_or(|d| d > ON_GROUND))
         .collect();
+    // A sliver of rock under the rails with air before it and after it is no bank: nothing
+    // can be seated on it, so it does not part the open stretch it stands in (a support
+    // there may still use it, as a column).
+    let sliver = (SLIVER * n as f64 / (s1 - s0).max(1e-9)).round() as usize;
+    let mut i = 0;
+    while i <= n {
+        if off[i] {
+            i += 1;
+            continue;
+        }
+        let a = i;
+        while i <= n && !off[i] {
+            i += 1;
+        }
+        if a > 0 && i <= n && i - a < sliver {
+            off[a..i].fill(true);
+        }
+    }
     let mut out: Vec<Held> = Vec::new();
     // A stretch on the ground: the track's bed alone, or a ledge where there is a drop
     // beside it (read in windows, as an open part is).
@@ -526,16 +585,32 @@ pub fn open_part(
         })
         .filter(|c| c.site.open.is_some());
     if len <= ONE_SUPPORT {
-        return vec![whole.as_ref().and_then(one).unwrap_or(Held {
+        // One support; or, where nothing that fits the rock may be there (a half shelf
+        // whose posts would stand in a lower lap's way), a bridge from bank to bank.
+        let held = whole.as_ref().and_then(one).or_else(|| {
+            let kind = span_for(len)?;
+            run(kind, r0, r1, false).map(|timber| Held {
+                s0: r0,
+                s1: r1,
+                by: By::Span(kind),
+                timber,
+            })
+        });
+        return vec![held.unwrap_or(Held {
             s0: r0,
             s1: r1,
             by: By::Nothing,
             timber: 0.0,
         })];
     }
-    // Window by window, every window drawing among a family's members as the first does.
+    // Window by window. The draw among a family's members is the same for a few windows
+    // running ([`DRAW_FOR`]) and then made again, so that a long way round a wall is not
+    // one kind of timber from end to end, nor another at every window.
     let m = (len / WINDOW).ceil().max(1.0) as usize;
-    let pick = Some(r0.to_bits());
+    let draw_of = |w0: f64| {
+        let block = ((w0 - r0 + 1e-6) / DRAW_FOR).floor() as u64;
+        Some(crate::rng::hash3(r0.to_bits(), block, 0x51a7))
+    };
     let mut windows: Vec<Held> = Vec::new();
     // A window nothing fits is read again in halves, down to about a frame's spacing, so
     // that a support ends where the rock it needs does and not at the window's end.
@@ -549,7 +624,7 @@ pub fn open_part(
         })
         .collect();
     while let Some((w0, w1)) = todo.pop() {
-        let c = choose_with(rock, eval, w0, w1, seed, pick, clear);
+        let c = choose_with(rock, eval, w0, w1, seed, draw_of(w0), clear);
         let plain = |a: f64, b: f64, by: By| Held {
             s0: a,
             s1: b,

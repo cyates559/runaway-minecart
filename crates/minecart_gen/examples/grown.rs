@@ -99,6 +99,8 @@ struct Variant {
 /// A link's track as laid by the solver.
 struct Laid {
     pts: Vec<DVec3>,
+    /// The rail plane's up at each of them: the track's bank.
+    ups: Vec<DVec3>,
     home: bool,
     /// How the solver shaped it: plain, bowed, roamed, looped; a long link's spiral,
     /// switchback, oval.
@@ -209,6 +211,7 @@ impl World {
         use minecart_gen::track::Piece;
         let l = Arc::new(Laid {
             pts: link.points(self.web.nodes[&key.1].p),
+            ups: link.ups(),
             home: link.miss.is_none(),
             how: match link.how {
                 How::Plain => 0,
@@ -278,7 +281,9 @@ impl World {
         let (lo, hi) = bounds(&l.pts);
         let pad = DVec3::splat(q.near + 8.0);
         let region = self.roam.hollows.region(lo - pad, hi + pad);
-        let s = Arc::new(Strand::new(self.roam.seed, q, &region, key, l.pts.clone()));
+        let s = Arc::new(
+            Strand::new(self.roam.seed, q, &region, key, l.pts.clone()).banked(l.ups.clone()),
+        );
         self.strands.lock().unwrap().insert((vi, key), s.clone());
         s
     }
@@ -1129,23 +1134,26 @@ fn rails(g: &Grown, eye: DVec3, within: f64) -> Vec<Paint> {
             if pair[0].distance(eye) > within {
                 continue;
             }
-            let side = s.right(i) * 0.5;
-            for sign in [-1.0, 1.0] {
+            // The rail plane at each end of the piece, banked as the track is.
+            let ((r0, u0), (r1, u1)) = (s.across_at(i, 0.0), s.across_at(i, 1.0));
+            for side in [-0.5, 0.5] {
                 out.extend(paint_beam(
-                    pair[0] + side * sign + DVec3::Y * 0.12,
-                    pair[1] + side * sign + DVec3::Y * 0.12,
-                    DVec3::Y,
+                    pair[0] + r0 * side + u0 * 0.12,
+                    pair[1] + r1 * side + u1 * 0.12,
+                    u0,
                     0.09,
                     0.12,
                     [150, 150, 160],
                 ));
             }
             for k in 0..3 {
-                let p = pair[0] + (pair[1] - pair[0]) * (k as f64 / 3.0);
+                let t = k as f64 / 3.0;
+                let (r, u) = s.across_at(i, t);
+                let p = pair[0] + (pair[1] - pair[0]) * t;
                 out.extend(paint_beam(
-                    p - side * 1.7,
-                    p + side * 1.7,
-                    DVec3::Y,
+                    p - r * 0.85,
+                    p + r * 0.85,
+                    u,
                     0.24,
                     0.14,
                     [112, 80, 50],
@@ -1298,7 +1306,7 @@ fn views(
 
 /// Pictures from the cart along the long link that leaves `cell` (`--long x,layer,z`):
 /// seven places along it, each looking ahead and, where it is at a well, into the well.
-fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str) {
+fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str, pictures: bool) {
     let key = (cell, [cell[0], cell[1] - 2, cell[2]]);
     let leaves = world
         .web
@@ -1342,9 +1350,79 @@ fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str) {
         look: DensityField::empty(world.roam.seed, DensityParams::default()),
     };
     let n = l.pts.len();
+    let wood = timber(&g, &[key], &l.pts);
+    // With `--numbers`: what holds it, what is under the rails every 6 m where it goes
+    // round a well, and no pictures.
+    if !pictures {
+        // The link from above every 12 m, with its own cave's size there.
+        if let Some(s) = g.strands.iter().find(|s| s.key == key) {
+            for i in (0..n).step_by(4) {
+                eprintln!(
+                    "   own {:5.0} m: at ({:6.1}, {:6.1}, {:6.1}), open {:4.2}, its cave {:4.1} m to a side and {:4.1} m up and down",
+                    i as f64 * STEP,
+                    s.pts[i].x,
+                    s.pts[i].y,
+                    s.pts[i].z,
+                    s.open[i],
+                    s.across[i],
+                    s.up[i]
+                );
+            }
+        }
+        // Every other track that comes near a well of it: where, how high, how big a cave.
+        for w in &wells {
+            let mid = (w.a + w.b) * 0.5;
+            for s in g.strands.iter().filter(|s| s.key != key) {
+                let near: Vec<usize> = (0..s.pts.len())
+                    .filter(|&i| {
+                        (s.pts[i].x - mid.x).hypot(s.pts[i].z - mid.z) < w.far + 14.0
+                            && (s.pts[i].y - mid.y).abs() < w.half + 14.0
+                    })
+                    .collect();
+                let (Some(&i0), Some(&i1)) = (near.first(), near.last()) else {
+                    continue;
+                };
+                let cave = near.iter().map(|&i| s.across[i]).fold(0.0, f64::max);
+                eprintln!(
+                    "   beside the well: {:?}, its {:.0} to {:.0} m, {:.1} to {:.1} m over the well's lowest pass, its cave up to {:.1} m to a side",
+                    s.key,
+                    i0 as f64 * STEP,
+                    i1 as f64 * STEP,
+                    s.pts[i1].y.min(s.pts[i0].y) - w.low,
+                    s.pts[i1].y.max(s.pts[i0].y) - w.low,
+                    cave
+                );
+            }
+        }
+        for w in &wells {
+            for i in (w.round.0..=w.round.1.min(n - 1)).step_by(2) {
+                let p = l.pts[i];
+                let (low, out) = g.well_low(w, p);
+                let t = ((p - w.a).dot(w.b - w.a) / (w.b - w.a).length_squared().max(1e-9))
+                    .clamp(0.0, 1.0);
+                let m = w.a + (w.b - w.a) * t;
+                let from = (p.x - m.x).hypot(p.z - m.z);
+                // Straight down from the rails: how far to rock, and what the air is.
+                let floor = (0..60)
+                    .map(|k| 0.5 * k as f64)
+                    .find(|d| g.sd(p - DVec3::Y * *d).0 > 0.0);
+                eprintln!(
+                    "   {:5.0} m: {:5.1} m from the middle, the lowest lap there {:5.1} m out and {:5.1} m under; rock {} under the rails; the air 3 m under them is {:?}",
+                    i as f64 * STEP,
+                    from,
+                    out,
+                    p.y - low,
+                    floor.map_or("not within 30 m".into(), |d| format!("{d:.1} m")),
+                    g.sd(p - DVec3::Y * 3.0)
+                );
+            }
+        }
+        return;
+    }
     for (k, share) in [0.06, 0.2, 0.34, 0.48, 0.62, 0.76, 0.9].iter().enumerate() {
         let i = ((n as f64 * share) as usize).min(n - 2);
-        let eye = l.pts[i] + DVec3::Y * 1.7;
+        // The rider's eye leans with the cart.
+        let eye = l.pts[i] + l.ups[i] * 1.7;
         let way = (l.pts[i + 1] - l.pts[i]).normalize();
         // Into the well it is at: towards the middle line, a little down.
         let into = wells
@@ -1362,7 +1440,8 @@ fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str) {
             let Some(ahead) = ahead else {
                 continue;
             };
-            let paint = rails(&g, eye, 200.0);
+            let mut paint = rails(&g, eye, 200.0);
+            paint.extend(wood.iter().copied());
             let (w, h) = (800, 450);
             let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
             let file = format!("{kind}_{k}{tag}.png");
@@ -1397,8 +1476,102 @@ fn turtle(from: DVec3, pieces: &[(f64, f64)]) -> Vec<DVec3> {
     out
 }
 
+/// A spiral to the right that tightens as it goes down, falling 1 in 10: from `from`
+/// heading along +X, `turns` whole turns from the radius `r0`, each `tighter` metres
+/// tighter than the one over it. Points [`STEP`] apart.
+fn tightening(from: DVec3, r0: f64, tighter: f64, turns: f64) -> Vec<DVec3> {
+    let (mut p, mut heading, mut r) = (from, 0.0f64, r0);
+    let mut out = vec![p];
+    let (level, fall) = (0.995 * STEP, 0.0995 * STEP);
+    while heading < turns * std::f64::consts::TAU {
+        let turn = level / r;
+        heading += 0.5 * turn;
+        p += DVec3::new(heading.cos(), 0.0, heading.sin()) * level - DVec3::Y * fall;
+        heading += 0.5 * turn;
+        r -= tighter * turn / std::f64::consts::TAU;
+        out.push(p);
+    }
+    out
+}
+
+/// The rail plane's up along a hand-made track, banked as the solver banks a turn: the
+/// bank that balances it at `speed`, less `pull` degrees left to lean against, 64 degrees
+/// at the most, rolling in and out over about 12 m.
+fn lean(pts: &[DVec3], speed: f64, pull: f64) -> Vec<DVec3> {
+    let n = pts.len();
+    let flat = |v: DVec3| DVec3::new(v.x, 0.0, v.z).normalize_or(DVec3::X);
+    let way = |i: usize| pts[(i + 1).min(n - 1)] - pts[i.min(n - 2)];
+    // What each point asks, degrees, to the right positive.
+    let asked: Vec<f64> = (0..n)
+        .map(|i| {
+            if i == 0 || i + 1 >= n {
+                return 0.0;
+            }
+            let (a, b) = (flat(way(i - 1)), flat(way(i)));
+            let turn = (a.x * b.z - a.z * b.x).clamp(-1.0, 1.0).asin() / STEP;
+            let balanced = (speed * speed * turn.abs() / 9.81).atan().to_degrees();
+            (balanced - pull).clamp(0.0, 64.0) * turn.signum()
+        })
+        .collect();
+    (0..n)
+        .map(|i| {
+            let (lo, hi) = (i.saturating_sub(2), (i + 2).min(n - 1));
+            let bank = (asked[lo..=hi].iter().sum::<f64>() / (hi - lo + 1) as f64).to_radians();
+            let (right, up) = minecart_gen::density::level_basis(way(i).normalize_or(DVec3::X));
+            up * bank.cos() + right * bank.sin()
+        })
+        .collect()
+}
+
+/// The timber that holds the strands of the field, as paint: each link's supports as they
+/// are chosen from the rock ([`Grown::held`]). `tell`: the links to say it of, stretch by
+/// stretch. `round`: only the strands that come within 60 m of these points.
+fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
+    let mut beams = Vec::new();
+    for s in &g.strands {
+        let near = round.is_empty()
+            || s.pts
+                .iter()
+                .step_by(4)
+                .any(|p| round.iter().step_by(4).any(|r| r.distance(*p) < 60.0));
+        if !near {
+            continue;
+        }
+        let held = g.held(s.key);
+        if tell.contains(&s.key) {
+            eprintln!("what holds {:?}:", s.key);
+            for h in &held {
+                eprintln!(
+                    "  {:6.1} to {:6.1} m: {:?}, {:.0} m of timber",
+                    h.s0, h.s1, h.by, h.timber
+                );
+                // Where nothing holds it: the site as read, and of each kind it admits
+                // whether it stands in the rock and whether it is clear of the carts.
+                if h.by == minecart_gen::choose::By::Nothing {
+                    if let Some(why) = g.why(s.key, h.s0, h.s1) {
+                        let site = &why.site;
+                        eprintln!(
+                            "      open {:?}, banks {}, gap {:.1}, floor {:?}, wall {:?}, column {:?}, half {}",
+                            site.open, site.banks, site.gap, site.floor, site.wall, site.column, site.half
+                        );
+                        for (kind, sound, clear) in &why.kinds {
+                            eprintln!("      {kind:?}: stands {sound}, clear {clear}");
+                        }
+                        for (kind, hit) in &why.spans {
+                            eprintln!("      a span of {kind:?}: in the way of {hit:?}");
+                        }
+                    }
+                }
+            }
+        }
+        beams.extend(g.timber(s.key, &held));
+    }
+    minecart_gen::replay::paint_timber(&beams)
+}
+
 /// A track that comes back over itself, by hand, before the network has any (`--demo
-/// spiral` or `--demo lap`), in rock with no hollows: the well it goes round, from the cart.
+/// spiral`, `--demo funnel` or `--demo lap`), in rock with no hollows: the well it goes
+/// round, from the cart and from the middle of the well, with the timber that holds it.
 fn demo_round(out: &str, what: &str, q: &GrowParams) {
     let seed = 33;
     let hollows = Hollows::new(
@@ -1465,12 +1638,34 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
                 ("under_the_way_in", 30.0 + coil + 75.0, 0.0, 0.0),
             ],
         ),
-        other => panic!("--demo spiral or lap, not {other}"),
+        "funnel" => {
+            // 30 m in, two and a half turns from 16.5 m, each 3.3 m tighter, 60 m out.
+            let mut pts = turtle(node, &[(30.0, 0.0)]);
+            let top = *pts.last().unwrap();
+            pts.extend(tightening(top, 16.5, 3.3, 2.5).into_iter().skip(1));
+            let (a, b) = (pts[pts.len() - 2], pts[pts.len() - 1]);
+            let way = (b - a).normalize();
+            pts.extend((1..=20).map(|k| b + way * (k as f64 * STEP)));
+            (
+                pts,
+                vec![
+                    ("coming_in", 12.0, 0.0, 0.0),
+                    ("first_coil", 55.0, 0.0, 0.0),
+                    ("first_coil_across", 55.0, 65.0, 25.0),
+                    ("second_coil", 150.0, 0.0, 0.0),
+                    ("second_coil_across", 150.0, 65.0, 10.0),
+                    ("third_coil_up", 215.0, 70.0, -30.0),
+                ],
+            )
+        }
+        other => panic!("--demo spiral, funnel or lap, not {other}"),
     };
     let (up, here, down) = ([0, 1, 0], [0, 0, 0], [0, -2, 0]);
+    // Banked as real track is: for 20 m/s, 15 degrees left to lean against.
+    let ups = lean(&link, 20.0, 15.0);
     let strands = vec![
         Strand::new(seed, &q, &region, (up, here), way_in),
-        Strand::new(seed, &q, &region, (here, down), link.clone()),
+        Strand::new(seed, &q, &region, (here, down), link.clone()).banked(ups.clone()),
     ];
     let g = Grown::new(seed, q, region, strands);
     for w in &g.wells {
@@ -1485,19 +1680,52 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
         rock: Rock(&g),
         look: DensityField::empty(seed, DensityParams::default()),
     };
+    let wood = timber(&g, &[(up, here), (here, down)], &[]);
+    let (w, h) = (800, 450);
     for (name, along, right, down) in views {
         let i = ((along / STEP) as usize).min(link.len() - 2);
-        let eye = link[i] + DVec3::Y * 1.7;
+        // The rider's eye leans with the cart.
+        let eye = link[i] + ups[i] * 1.7;
         let way = (link[i + 1] - link[i]).normalize();
         let side = DVec3::new(-way.z, 0.0, way.x).normalize();
         let level = (way * right.to_radians().cos() + side * right.to_radians().sin()).normalize();
         let ahead =
             (level * down.to_radians().cos() - DVec3::Y * down.to_radians().sin()).normalize();
-        let paint = rails(&g, eye, 200.0);
-        let (w, h) = (800, 450);
+        let mut paint = rails(&g, eye, 200.0);
+        paint.extend(wood.iter().copied());
         let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
         write_png(format!("{out}/{what}_{name}.png").as_ref(), &px, w, h).unwrap();
         eprintln!("{what}_{name}.png: {along:.0} m along the link");
+    }
+    // From the middle of the well, where no cart is: the whole of it at a look, at three
+    // heights and looking three ways.
+    if let Some(well) = g.wells.first() {
+        let mid = 0.5 * (well.a + well.b);
+        let shots = [
+            ("high", well.half - 6.0, 0.0, 20.0),
+            ("middle", 0.0, 120.0, 5.0),
+            ("low", 4.0 - well.half, 240.0, -25.0),
+        ];
+        for (name, lift, turn, down) in shots {
+            let eye = mid + DVec3::Y * lift;
+            let (turn, down): (f64, f64) = (f64::to_radians(turn), f64::to_radians(down));
+            let ahead = DVec3::new(
+                turn.cos() * down.cos(),
+                -down.sin(),
+                turn.sin() * down.cos(),
+            );
+            let mut paint = rails(&g, eye, 200.0);
+            paint.extend(wood.iter().copied());
+            let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
+            write_png(
+                format!("{out}/{what}_from_the_middle_{name}.png").as_ref(),
+                &px,
+                w,
+                h,
+            )
+            .unwrap();
+            eprintln!("{what}_from_the_middle_{name}.png");
+        }
     }
 }
 
@@ -1583,11 +1811,14 @@ fn demo_flyover(out: &str, over: f64, q: &GrowParams) {
         ("under_far", low, DVec3::Z, 34.0),
         ("under_near", low, DVec3::Z, 12.0),
     ];
+    let keys: Vec<(Cell, Cell)> = g.strands.iter().map(|s| s.key).collect();
+    let wood = timber(&g, &keys, &[]);
     for (shot, pass, dir, back) in shots {
         let at = pass - dir * (back * 0.9945) + DVec3::Y * (back * 0.1045);
         let eye = at + DVec3::Y * 1.7;
         let ahead = (dir * 0.9945 - DVec3::Y * 0.1045).normalize();
-        let paint = rails(&g, eye, 200.0);
+        let mut paint = rails(&g, eye, 200.0);
+        paint.extend(wood.iter().copied());
         let (w, h) = (800, 450);
         let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
         write_png(format!("{out}/{name}_{shot}.png").as_ref(), &px, w, h).unwrap();
@@ -1799,7 +2030,14 @@ fn main() {
     if let Some(cell) = long {
         let (vi, var) = chosen[0];
         let roam = Roam::new(seed, roam_params, Hollows::new(seed, var.rock));
-        long_views(&World::new(roam, lo, hi), vi, &var.grow, cell, &out);
+        long_views(
+            &World::new(roam, lo, hi),
+            vi,
+            &var.grow,
+            cell,
+            &out,
+            !numbers,
+        );
         return;
     }
     let t0 = Instant::now();

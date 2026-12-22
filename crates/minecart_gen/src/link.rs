@@ -228,6 +228,22 @@ impl Link {
         out.push(home + DVec3::Y * self.lift);
         out
     }
+
+    /// The rail plane's up at every point of [`Link::points`]: the track's bank there (at
+    /// its last point as at its last sample).
+    pub fn ups(&self) -> Vec<DVec3> {
+        let s0 = self.samples[0].s;
+        let mut out = Vec::new();
+        let mut next = 0.0;
+        for smp in &self.samples {
+            if smp.s - s0 >= next {
+                out.push(smp.frame.up);
+                next += STEP;
+            }
+        }
+        out.push(self.samples[self.samples.len() - 1].frame.up);
+        out
+    }
 }
 
 /// The turtle's yaw for a heading as the nodes count it (their yaw `a` heads along

@@ -31,7 +31,7 @@ use crate::noise::gradient_noise;
 use crate::rng::{fnv1a, hash3};
 use crate::roam::{Cell, STEP};
 use crate::supports::{Built, Rock, FRAME_SPACING, TRESTLE_MAX};
-use crate::timber::Beam;
+use crate::timber::{Beam, CRIB_TIMBER, GAUGE_HALF, TIE_UNDERSIDE, TIMBER};
 use crate::track::Frame;
 
 const P_ZONE: u64 = fnv1a("grown-zone");
@@ -106,8 +106,9 @@ pub struct GrowParams {
     /// ground, a bank or a buttress, never a bar with air under it (user, 2026-12-22: rock
     /// is no bridge). Other tracks' caves, chambers and the swell of a hollow do not take
     /// it; the track's own cave, a well and the hollows as they were are not held back by
-    /// it. Nor is the cave of a track that passes `over` metres or more under this one:
-    /// over that cave this track is in the air, and timber carries it.
+    /// it. Nor is the cave of a track that passes `over` metres or more under this one
+    /// (by degrees, from a metre less to a metre more): over that cave this track is in
+    /// the air, and timber carries it.
     pub foot: f64,
     pub foot_down: f64,
     pub foot_deep: f64,
@@ -141,12 +142,15 @@ pub struct GrowParams {
     /// the open. The track has no cave of its own there. Negative: no wells.
     pub well: f64,
     /// No rock is kept under a track in a well, and its wall is not cut for each pass:
-    /// rock carries one level, the others are on timber (user, 2026-12-22). So the wall
-    /// leans back as it rises, `well_lean` metres a metre over the lowest pass and
-    /// `well_off` from the rails at the most (within a bracket's reach), and wanders in
-    /// and out by `well_play`. A track that tightens as it goes down stands off a plumb
-    /// wall by itself: the wall is never nearer than its highest pass asks.
-    pub well_lean: f64,
+    /// rock carries one level, the others are on timber (user, 2026-12-22). The wall is
+    /// plumb, and wanders in and out by `well_play`. Where the passes lie one over the
+    /// other (one radius) the lowest is on the ledge and the wall stands back from every
+    /// pass over it: from `well_rise` metres over the lowest pass it steps out, to
+    /// `well_off` from the rails (within a bracket's reach; not a slope, which would put a
+    /// half shelf over the ledge). Where the track tightens as it goes down, its highest
+    /// pass is on the ledge and every pass under it stands off the wall by itself: the
+    /// wall is never nearer than the highest pass asks.
+    pub well_rise: f64,
     pub well_off: f64,
     pub well_play: f64,
     /// A junction (three or more lines at one place) lies on its cave's floor: within this
@@ -190,7 +194,7 @@ impl Default for GrowParams {
             rough: 0.22,
             tall: (0.6, 1.25),
             well: 0.6,
-            well_lean: 0.22,
+            well_rise: 2.0,
             well_off: 4.5,
             well_play: 1.5,
             node_floor: 15.0,
@@ -302,6 +306,9 @@ pub struct Strand {
     /// The stretches of it that go round a well ([`Well::round`]), first point and last.
     /// No rock is kept under them in the well.
     pub round: Vec<(usize, usize)>,
+    /// The rail plane's up at every point, where the track's bank is known
+    /// ([`Strand::banked`]); empty: level across.
+    pub ups: Vec<DVec3>,
 }
 
 /// A chamber between two tracks that pass near each other, or a piece of a junction's room
@@ -334,12 +341,19 @@ pub struct Well {
     pub radius: f64,
     pub low: f64,
     pub half: f64,
-    /// The wall is nowhere nearer its middle line than this: what the highest pass asks
-    /// (more than `radius` where the track tightens as it goes down).
+    /// Over the lowest lap's ledge the wall is no nearer its middle line than this: what
+    /// the highest pass asks (more than `radius` where the track tightens as it goes
+    /// down, or comes in wide).
     pub least: f64,
     /// The link that goes round it, and the points of it that do, first and last.
     pub key: (Cell, Cell),
     pub round: (usize, usize),
+    /// The points of its lowest lap, first and last. The ledge under that lap follows it,
+    /// down and in and out: the wall is reckoned from the lowest lap's rails where they
+    /// pass nearest ([`Grown::well_low`]), which no real lap keeps to a circle.
+    pub lowest: (usize, usize),
+    /// The farthest the lowest lap is from the middle line.
+    pub far: f64,
 }
 
 /// A later pass of a track counts as over or under an earlier one when it is this near it
@@ -371,7 +385,8 @@ fn laps(pts: &[DVec3], near: f64) -> Vec<[usize; 4]> {
                 let (b, c) = (flat(pts[j]), flat(pts[j + 1]));
                 let bc = c - b;
                 let t = ((a - b).dot(bc) / bc.length_squared().max(1e-9)).clamp(0.0, 1.0);
-                (bc.normalize_or_zero().dot(way) > 0.7 && (pts[i].y - pts[j].y).abs() > 3.0)
+                // (Within 25 degrees: a way out that crosses under a coil is no lap of it.)
+                (bc.normalize_or_zero().dot(way) > 0.9 && (pts[i].y - pts[j].y).abs() > 3.0)
                     .then(|| (b + bc * t).distance(a))
             };
             let last = (i + most).min(n - 1);
@@ -399,8 +414,13 @@ fn laps(pts: &[DVec3], near: f64) -> Vec<[usize; 4]> {
             last += 1;
             last_lap = *k;
         }
-        let mid = (first + last) / 2;
-        out.push([first, last_lap, mid, lap[mid].unwrap_or(j)]);
+        // Over itself for a good way, or it is a crossing and no going round: 15 m on the
+        // same line, 36 m beside it.
+        let run = if near <= LAP_SAME { 6 } else { 12 };
+        if last - first + 1 >= run {
+            let mid = (first + last) / 2;
+            out.push([first, last_lap, mid, lap[mid].unwrap_or(j)]);
+        }
         i = last + 1;
     }
     out
@@ -443,17 +463,25 @@ impl Well {
                     least: highest - q.well,
                     key,
                     round: (first, end),
+                    lowest: (end.saturating_sub(lap).max(first), end),
+                    far: pts[end.saturating_sub(lap).max(first)..=end]
+                        .iter()
+                        .map(|p| from_line(DVec2::new(p.x, p.z), a, b))
+                        .fold(0.0, f64::max),
                 })
             })
             .collect()
     }
 
     /// How far the wall is from the well's middle line at the height `y`, before the
-    /// rock's own play: nearest at the lowest pass, leaning back above it
-    /// ([`GrowParams::well_lean`]).
-    pub fn wall(&self, y: f64, q: &GrowParams) -> f64 {
-        let back = (q.well_lean * (y - self.low)).clamp(0.0, (q.well_off + q.well).max(0.0));
-        (self.radius + back).max(self.least)
+    /// rock's own play, on the side where the lowest lap's rails are at the height `low`
+    /// and `out` from the middle line: at that lap's ledge, and stepped back over it
+    /// ([`GrowParams::well_rise`]) a bracket's reach from that lap's rails or as far as the
+    /// highest pass asks, whichever is further.
+    pub fn wall(&self, y: f64, (low, out): (f64, f64), q: &GrowParams) -> f64 {
+        let ledge = out - q.well;
+        let back = (q.well_off + q.well).max(0.0).max(self.least - ledge);
+        ledge + back * smooth(low + q.well_rise, low + q.well_rise + 2.5, y)
     }
 
     /// The middle line of the well a track goes round over the lap `ring` (closed or
@@ -538,6 +566,29 @@ enum Ref {
     Seg(u32, u32),
     Chamber(u32),
     Well(u32),
+}
+
+/// Why a stretch of a link's track is held as it is, for a tool to print ([`Grown::why`]).
+pub struct Why {
+    pub site: choose::Site,
+    /// Every kind the site admits: whether it stands in the rock, whether it is clear of
+    /// every cart's space.
+    pub kinds: Vec<(crate::supports::Kind, bool, bool)>,
+    /// A bridge over the stretch from the support before it to the one after, of beams and
+    /// braced: the cart's space it would be in, if any.
+    pub spans: Vec<(crate::supports::Kind, Option<InWay>)>,
+}
+
+/// The cart's space a beam is in: the link, the point of it, and whether that is the stretch
+/// the beam's own support holds.
+pub type InWay = ((Cell, Cell), usize, bool);
+
+/// How far the rock kept under a track draws back out of a cave it passes `higher` metres
+/// over: not at all a metre short of [`GrowParams::over`], wholly a metre past it (the
+/// rock carries one level, timber the next), and in between by degrees, so that the kept
+/// rock tapers away along two tracks that part in height and does not end in a cliff.
+fn passes_over(higher: f64, q: &GrowParams) -> f64 {
+    12.0 * smooth(q.over - 1.0, q.over + 1.0, higher)
 }
 
 fn smooth(a: f64, b: f64, x: f64) -> f64 {
@@ -665,9 +716,32 @@ impl Strand {
             lat: vec![DVec3::X; n],
             made: vec![Made::Drift; n],
             round: Vec::new(),
+            ups: Vec::new(),
         };
         s.lat = (0..n).map(|i| s.right(i)).collect();
         s
+    }
+
+    /// The same strand with its track's bank: the rail plane's up at every point (a link's
+    /// frames). Without it the track is taken to be level across.
+    pub fn banked(mut self, ups: Vec<DVec3>) -> Self {
+        if ups.len() == self.pts.len() {
+            self.ups = ups;
+        }
+        self
+    }
+
+    /// The rail plane across the track on the segment from point `i`, `t` of the way to
+    /// the next: to the right and up, banked as the track is.
+    pub fn across_at(&self, i: usize, t: f64) -> (DVec3, DVec3) {
+        let tangent = (self.pts[i + 1] - self.pts[i]).normalize_or(DVec3::X);
+        let (right, up) = level_basis(tangent);
+        if self.ups.is_empty() {
+            return (right, up);
+        }
+        let lean = self.ups[i].lerp(self.ups[i + 1], t);
+        let up = (lean - tangent * lean.dot(tangent)).normalize_or(up);
+        (tangent.cross(up), up)
     }
 
     /// The level way to the right of the rails at point `i`.
@@ -689,10 +763,41 @@ impl Strand {
         (n - 2) as f64 * STEP + self.pts[n - 2].distance(self.pts[n - 1])
     }
 
-    /// The rails' place and heading `s` metres along the track, as a level frame: no bank.
-    /// What holds the track is built level (W1: over 12 degrees the bed stays level and
-    /// the high rail rides on cribs), so this is the frame the supports are asked with.
+    /// The bed `s` metres along the track, as a level frame: what holds the track is built
+    /// level (W1: over 12 degrees the bed stays level and the high rail rides on cribs),
+    /// so this is the frame the supports are asked with. Under banked track it lies lower
+    /// than the rails' middle by as much as the low side of the cart's space dips, so that
+    /// no timber of the bed is in that space.
     pub fn frame(&self, s: f64) -> Frame {
+        let (i, t, f) = self.rails(s);
+        if self.ups.is_empty() {
+            return f;
+        }
+        let dip = self.across_at(i, t).1.dot(f.right).abs();
+        Frame {
+            pos: f.pos - f.up * (crate::density::ENVELOPE_HALF_WIDTH * dip),
+            ..f
+        }
+    }
+
+    /// The rails `s` metres along the track, banked as the track is.
+    pub fn frame_banked(&self, s: f64) -> Frame {
+        let (i, t, f) = self.rails(s);
+        if self.ups.is_empty() {
+            return f;
+        }
+        let lean = self.across_at(i, t).1;
+        let up = (lean - f.tangent * lean.dot(f.tangent)).normalize_or(f.up);
+        Frame {
+            up,
+            right: f.tangent.cross(up),
+            ..f
+        }
+    }
+
+    /// The rails' middle and heading `s` metres along the track, level across, with the
+    /// segment it is on and how far along that.
+    fn rails(&self, s: f64) -> (usize, f64, Frame) {
         let n = self.pts.len();
         let i = ((s / STEP).floor().max(0.0) as usize).min(n.saturating_sub(2));
         let len = if i + 2 == n {
@@ -716,13 +821,17 @@ impl Strand {
             + m2 * (3.0 * t2 - 2.0 * t))
             .normalize_or((p2 - p1).normalize_or(DVec3::X));
         let (right, up) = level_basis(tangent);
-        Frame {
-            pos,
-            tangent,
-            up,
-            right,
-            curvature: DVec3::ZERO,
-        }
+        (
+            i,
+            t,
+            Frame {
+                pos,
+                tangent,
+                up,
+                right,
+                curvature: DVec3::ZERO,
+            },
+        )
     }
 
     /// Spreads `open` along the track: a cave narrows to nothing over [`GrowParams::taper`].
@@ -1189,7 +1298,7 @@ impl Grown {
             put(c.a.min(c.b) - e, c.a.max(c.b) + e, Ref::Chamber(ci as u32));
         }
         for (wi, w) in wells.iter().enumerate() {
-            let widest = w.wall(w.a.y + w.half, q) + q.well_play.abs();
+            let widest = w.wall(w.a.y + w.half, (w.low, w.far), q) + q.well_play.abs();
             let r = widest * (1.0 + WELL_ROUGH * q.rough) + SKIN;
             let e = DVec3::new(r, w.half + SKIN, r);
             put(w.a.min(w.b) - e, w.a.max(w.b) + e, Ref::Well(wi as u32));
@@ -1337,12 +1446,10 @@ impl Grown {
                     // those that pass over it.
                     let foot = by[..n]
                         .iter()
-                        .filter(|s| {
-                            s.strand != c.strands.0
-                                && s.strand != c.strands.1
-                                && s.rails < mid.y + q.over
-                        })
-                        .fold(f64::INFINITY, |m, s| m.min(s.foot));
+                        .filter(|s| s.strand != c.strands.0 && s.strand != c.strands.1)
+                        .fold(f64::INFINITY, |m, s| {
+                            m.min(s.foot + passes_over(s.rails - mid.y, q))
+                        });
                     chambers = chambers.min(d.max(-foot));
                 }
                 Ref::Well(wi) => {
@@ -1350,10 +1457,11 @@ impl Grown {
                     let t = along(DVec3::new(p.x, w.a.y, p.z), w.a, w.b);
                     let m = w.a + (w.b - w.a) * t;
                     let [nr, _, nw] = *play.get_or_insert_with(|| self.play_at(p));
-                    // Upright, its wall leaning back as it rises and wandering in and out,
-                    // its roof and floor meeting its wall in a round.
-                    let out =
-                        (w.wall(p.y, q) + q.well_play * nw) * (1.0 + WELL_ROUGH * q.rough * nr);
+                    // Upright, its wall stepped back over the lowest lap's ledge and
+                    // wandering in and out, its roof and floor meeting its wall in a round.
+                    let low = self.well_low(w, p);
+                    let out = (w.wall(p.y, low, q) + q.well_play * nw)
+                        * (1.0 + WELL_ROUGH * q.rough * nr);
                     let wall = (p.x - m.x).hypot(p.z - m.z) - out;
                     let ends = (p.y - m.y).abs() - w.half;
                     let r = 3.0f64.min(0.5 * w.radius);
@@ -1376,8 +1484,10 @@ impl Grown {
             let others = by[..n]
                 .iter()
                 .enumerate()
-                .filter(|(j, o)| *j != k && o.rails < s.rails + q.over)
-                .fold(f64::INFINITY, |m, (_, o)| m.min(o.foot));
+                .filter(|(j, _)| *j != k)
+                .fold(f64::INFINITY, |m, (_, o)| {
+                    m.min(o.foot + passes_over(o.rails - s.rails, q))
+                });
             grown = grown.min(s.cave.max(-others));
         }
         Some(Near {
@@ -1386,6 +1496,34 @@ impl Grown {
             foot,
             swell,
         })
+    }
+
+    /// A well's lowest lap where it passes nearest `p`, seen from above: its rails' height
+    /// there and how far it is from the well's middle line. Its ledge is under it.
+    pub fn well_low(&self, w: &Well, p: DVec3) -> (f64, f64) {
+        let Some(&si) = self.by_key.get(&w.key) else {
+            return (w.low, w.radius + self.params.well);
+        };
+        let pts = &self.strands[si].pts;
+        let (a, b) = (w.lowest.0, w.lowest.1.min(pts.len() - 1));
+        let at = DVec2::new(p.x, p.z);
+        let line = (DVec2::new(w.a.x, w.a.z), DVec2::new(w.b.x, w.b.z));
+        let mut best = (f64::INFINITY, (w.low, w.radius + self.params.well));
+        for pair in pts[a..=b].windows(2) {
+            let (u, v) = (
+                DVec2::new(pair[0].x, pair[0].z),
+                DVec2::new(pair[1].x, pair[1].z),
+            );
+            let uv = v - u;
+            let t = ((at - u).dot(uv) / uv.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            let foot = u + uv * t;
+            let d = foot.distance_squared(at);
+            if d < best.0 {
+                let low = pair[0].y + (pair[1].y - pair[0].y) * t;
+                best = (d, (low, from_line(foot, line.0, line.1)));
+            }
+        }
+        best.1
     }
 
     /// Metres to the nearest air (positive, in rock) or into it (negative), roughly, and
@@ -1540,37 +1678,63 @@ impl Grown {
         out.into_iter().map(|h| h.unwrap()).collect()
     }
 
-    /// Whether `p` is in a cart's way on any track: within [`WAY`] of the line [`WAY_UP`]
-    /// over its rails. Not counted: the points `from..=to` of each strand in `own` (a
-    /// support stands under and beside its own track there).
-    pub fn in_way(&self, p: DVec3, own: &[(usize, usize, usize)]) -> bool {
-        let Some(refs) = self.grid.get(&grid_of(p)) else {
-            return false;
-        };
-        let up = DVec3::Y * WAY_UP;
-        refs.iter().any(|r| {
-            let Ref::Seg(si, i) = *r else {
-                return false;
-            };
-            let (si, i) = (si as usize, i as usize);
-            if own
-                .iter()
-                .any(|&(o, from, to)| si == o && i + 1 >= from && i <= to)
-            {
-                return false;
-            }
-            let s = &self.strands[si];
-            let (a, b) = (s.pts[i] + up, s.pts[i + 1] + up);
-            let t = along(p, a, b);
-            p.distance(a + (b - a) * t) < WAY
-        })
+    /// Whether a beam, with its thickness, is clear of the cart's space on every track: a
+    /// box across each track's rail plane as that track is banked ([`WAY`]: its half width,
+    /// and how high over the rails). Along the points `from..=to` of a strand in `own` (the
+    /// stretch the beam's own support holds) the box is the one W1's supports are built
+    /// round ([`WAY_OWN`]); nothing is let off.
+    pub fn beam_clear(&self, b: &Beam, own: &[(usize, usize, usize)]) -> bool {
+        self.in_way_of(b, own).is_none()
     }
 
-    /// Whether a beam of a support is clear of every track's way, the stretches in `own`
-    /// not counted ([`Grown::in_way`]).
-    pub fn beam_clear(&self, b: &Beam, own: &[(usize, usize, usize)]) -> bool {
-        let steps = (b.len() / 0.4).ceil().max(1.0) as usize;
-        (0..=steps).all(|k| !self.in_way(b.a.lerp(b.b, k as f64 / steps as f64), own))
+    /// The cart's space a beam is in, if any ([`Grown::beam_clear`]): the strand, the point
+    /// of it, and whether that is the stretch the beam's own support holds.
+    pub fn in_way_of(
+        &self,
+        b: &Beam,
+        own: &[(usize, usize, usize)],
+    ) -> Option<(usize, usize, bool)> {
+        // The beam's half extent along any way across it.
+        let dir = (b.b - b.a).normalize_or_zero();
+        let u = (b.up - dir * b.up.dot(dir)).normalize_or_zero();
+        let v = dir.cross(u);
+        let ext = |n: DVec3| 0.5 * (b.h * u.dot(n).abs() + b.w * v.dot(n).abs());
+        let steps = (b.len() / 0.25).ceil().max(1.0) as usize;
+        for k in 0..=steps {
+            let p = b.a.lerp(b.b, k as f64 / steps as f64);
+            let Some(refs) = self.grid.get(&grid_of(p)) else {
+                continue;
+            };
+            for r in refs {
+                let Ref::Seg(si, i) = *r else {
+                    continue;
+                };
+                let (si, i) = (si as usize, i as usize);
+                let s = &self.strands[si];
+                let (a, c) = (s.pts[i], s.pts[i + 1]);
+                let t = along(p, a, c);
+                let rel = p - a.lerp(c, t);
+                if rel.length_squared() > 36.0 {
+                    continue;
+                }
+                // Past the segment's end it is the next segment's to judge (a little is
+                // shared, so that the outside of a bend is not missed).
+                let tangent = (c - a).normalize_or(DVec3::X);
+                if rel.dot(tangent).abs() > 0.3 + ext(tangent) {
+                    continue;
+                }
+                let (right, up) = s.across_at(i, t);
+                let (x, y) = (rel.dot(right), rel.dot(up));
+                let mine = own
+                    .iter()
+                    .any(|&(o, from, to)| si == o && i + 1 >= from && i <= to);
+                let (half, high) = if mine { WAY_OWN } else { WAY };
+                if x.abs() < half + ext(right) && y > -0.1 - ext(up) && y < high + ext(up) {
+                    return Some((si, i, mine));
+                }
+            }
+        }
+        None
     }
 
     /// The other strands that end at the place strand `si` ends at (`start`: starts at),
@@ -1668,14 +1832,26 @@ impl Grown {
     /// A strand's level frame by metres along it ([`Strand::frame`]), carried on into the
     /// lines `before` and `after` it where it is asked before its start or past its end.
     fn frame_at(&self, si: usize, around: (Option<usize>, Option<usize>), at: f64) -> Frame {
+        let (s, at) = self.strand_at(si, around, at);
+        s.frame(at)
+    }
+
+    /// The strand that has the metre `at` of strand `si`'s line (itself, or the line before
+    /// or after it), and the metre along that one.
+    fn strand_at(
+        &self,
+        si: usize,
+        around: (Option<usize>, Option<usize>),
+        at: f64,
+    ) -> (&Strand, f64) {
         let s = &self.strands[si];
         match around {
             (Some(p), _) if at < 0.0 => {
                 let t = &self.strands[p];
-                t.frame(t.length() + at)
+                (t, t.length() + at)
             }
-            (_, Some(n)) if at > s.length() => self.strands[n].frame(at - s.length()),
-            _ => s.frame(at),
+            (_, Some(n)) if at > s.length() => (&self.strands[n], at - s.length()),
+            _ => (s, at),
         }
     }
 
@@ -1714,28 +1890,10 @@ impl Grown {
             .collect();
         let from = before.last().map_or(0.0, |h| h.s1.clamp(0.0, len));
         let to = after.first().map_or(len, |h| h.s0.clamp(from, len));
-        // A support may stand near its own track for the stretch it holds and a little
-        // either side, and near the lines joined to it at a node where it is by that node.
-        let ends = [self.joined(si, true), self.joined(si, false)];
-        let near = (HELD_NEAR / STEP).ceil() as usize;
+        // No timber in any cart's space: its own track's, another pass of its own, a line
+        // joined to it at a node, any other track's.
         let clear = |built: &Built, a: f64, b: f64| {
-            let mut own = vec![Self::own(si, a, b)];
-            for (joined, by_it) in [
-                (&ends[0], a - HELD_NEAR <= 0.0),
-                (&ends[1], b + HELD_NEAR >= len),
-            ] {
-                if !by_it {
-                    continue;
-                }
-                for &(o, starts) in joined {
-                    let n = self.strands[o].pts.len();
-                    own.push(if starts {
-                        (o, 0, near)
-                    } else {
-                        (o, n.saturating_sub(near + 1), n)
-                    });
-                }
-            }
+            let own = [Self::own(si, a, b)];
             built.beams.iter().all(|beam| self.beam_clear(beam, &own))
         };
         let seed = hash3(self.seed, fnv1a_key(s.key), P_HELD);
@@ -1745,6 +1903,43 @@ impl Grown {
         }
         out.extend(after);
         out
+    }
+
+    /// For a tool to print why a stretch of a link's track is held as it is: the site as
+    /// the chooser reads it, and of every kind it admits there whether it stands in the
+    /// rock and whether it is clear of every cart's space ([`choose::why`]).
+    pub fn why(&self, key: (Cell, Cell), s0: f64, s1: f64) -> Option<Why> {
+        use crate::supports::{Kind, Run};
+        let &si = self.by_key.get(&key)?;
+        let around = (self.through(si, true), self.through(si, false));
+        let eval = |at: f64| self.frame_at(si, around, at);
+        let own = [Self::own(si, s0, s1)];
+        let clear = |built: &Built, a: f64, b: f64| {
+            let own = [Self::own(si, a, b)];
+            built.beams.iter().all(|beam| self.beam_clear(beam, &own))
+        };
+        let (site, kinds) = choose::why(self, &eval, s0, s1, &clear);
+        let spans = [Kind::Beams, Kind::FramedPlain]
+            .into_iter()
+            .map(|kind| {
+                let built = Run {
+                    kind,
+                    s0,
+                    s1,
+                    eval: &eval,
+                    rock: self,
+                    key: 0,
+                }
+                .all();
+                let hit = built
+                    .beams
+                    .iter()
+                    .find_map(|beam| self.in_way_of(beam, &own))
+                    .map(|(o, i, mine)| (self.strands[o].key, i, mine));
+                (kind, hit)
+            })
+            .collect();
+        Some(Why { site, kinds, spans })
     }
 
     /// The timber of a link's track as [`Grown::held`] gave it: every support and span as
@@ -1776,26 +1971,60 @@ impl Grown {
             if !in_air {
                 continue;
             }
+            // The stringers under the rails as the track is banked, and under them blocking
+            // down to the level bed where the bank lifts them off it.
             let bays = ((h.s1 - h.s0) / FRAME_SPACING).ceil().max(1.0) as usize;
             let at = |k: usize| h.s0 + (h.s1 - h.s0) * k as f64 / bays as f64;
-            for k in 0..bays {
-                out.extend(crate::timber::stringers(
-                    &eval(at(k)),
-                    &eval(at(k + 1)),
-                    (hash3(id, n, P_HELD + 1), k as u64),
-                ));
+            let banked = |at: f64| {
+                let (s, at) = self.strand_at(si, around, at);
+                s.frame_banked(at)
+            };
+            let key = hash3(id, n, P_HELD + 1);
+            for k in 0..=bays {
+                let (rails, bed) = (banked(at(k)), eval(at(k)));
+                if k < bays {
+                    out.extend(crate::timber::stringers(
+                        &rails,
+                        &banked(at(k + 1)),
+                        (key, k as u64),
+                    ));
+                }
+                for (j, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                    let top = rails.pos
+                        + rails.right * (side * GAUGE_HALF)
+                        + rails.up * (TIE_UNDERSIDE - TIMBER);
+                    let x = (top - bed.pos).dot(bed.right);
+                    let foot = bed.pos + bed.right * x + bed.up * TIE_UNDERSIDE;
+                    if (top - foot).dot(bed.up) > 0.15 {
+                        out.push(Beam {
+                            a: foot,
+                            b: top,
+                            up: bed.tangent,
+                            w: CRIB_TIMBER,
+                            h: CRIB_TIMBER,
+                            key: (key, k as u64, 30 + j as u64),
+                        });
+                    }
+                }
             }
         }
         out
     }
 }
 
-/// A cart's way: nothing of another track's support comes within `WAY` metres of the line
-/// `WAY_UP` over the rails (the cart's own space, 1.1 m either side and to 1.3 m over the
-/// rails, and the room a set leaves over it, 3.45 m).
-pub const WAY: f64 = 2.0;
-pub const WAY_UP: f64 = 1.5;
-/// A support's own track is not in its way for this far either side of its stretch.
+/// The cart's space on a track that no timber may be in ([`Grown::beam_clear`]): metres
+/// either side of the rails' middle and over the rails, across the rail plane as the track
+/// is banked, from the ties' top up. Any track's: the cart and its rider, and the chase
+/// camera's eye 2.8 m over the rails (`camera.rs`), with a little to spare at the sides.
+pub const WAY: (f64, f64) = (1.25, 3.3);
+/// The same for the track a support holds: the clearance envelope its timber is built
+/// round (W1: `density::ENVELOPE_HALF_WIDTH`, `ENVELOPE_ABOVE`; a set's cap and a braced
+/// bridge's top are over it).
+pub const WAY_OWN: (f64, f64) = (
+    crate::density::ENVELOPE_HALF_WIDTH,
+    crate::density::ENVELOPE_ABOVE,
+);
+/// A support's own track is its own for this far either side of the stretch it holds.
 const HELD_NEAR: f64 = 12.0;
 /// Through a node the track is read this far to either side of it for the ground.
 const THROUGH_FAR: f64 = 80.0;
@@ -1934,16 +2163,29 @@ mod tests {
             "{w:?}"
         );
         assert!((w.radius - 11.4).abs() < 0.5, "{w:?}");
-        // The wall is nearest the rails at the lowest pass and leans back above it, within
-        // a bracket's reach.
+        // The wall is nearest the rails at the lowest lap's ledge and steps back above it,
+        // within a bracket's reach.
         let q = g.params;
+        let lap = (w.low, w.radius + q.well);
         assert!(
-            (w.wall(w.low, &q) - w.radius).abs() < 0.2,
+            (w.wall(w.low, lap, &q) - w.radius).abs() < 0.2,
             "{} {w:?}",
-            w.wall(w.low, &q)
+            w.wall(w.low, lap, &q)
         );
-        assert!(w.wall(w.low + 9.0, &q) > w.radius + 1.5);
-        assert!(w.wall(w.low + 60.0, &q) <= w.radius + q.well_off + q.well + 1e-9);
+        assert!(w.wall(w.low + 9.0, lap, &q) > w.radius + 1.5);
+        assert!(w.wall(w.low + 60.0, lap, &q) <= w.radius + q.well_off + q.well + 1e-9);
+        // The ledge follows the lowest lap, down and in and out: half a turn before its
+        // end the lap is half a coil's fall higher, and so is the ledge on that side of
+        // the well, as far from the middle as the rails are.
+        let (l0, l1) = w.lowest;
+        let half_way = s.pts[(l0 + l1) / 2];
+        let (low_there, out_there) = g.well_low(&w, half_way);
+        assert!(
+            (low_there - half_way.y).abs() < 0.2,
+            "{low_there} {half_way}"
+        );
+        assert!(low_there > w.low + 2.5, "{low_there} {}", w.low);
+        assert!((out_there - 12.0).abs() < 0.5, "{out_there}");
         // The well is open inside the track all the way down, and the rock stands outside.
         let (first, last) = (10, 10 + (3.5 * coil / STEP) as usize);
         for (i, p) in s.pts.iter().enumerate() {
@@ -2393,14 +2635,19 @@ mod tests {
             matches!(over_it.by, By::Support(_) | By::Span(_)),
             "{over_it:?}"
         );
-        // None of its timber is in the lower track's way.
+        // None of its timber is in the lower cart's space: no beam comes into the box
+        // over the lower rails, the cart's and the camera's.
         let beams = g.timber(ka, &held);
         assert!(!beams.is_empty());
+        let upper = [(g.by_key[&ka], 0, usize::MAX)];
         for b in &beams {
+            assert!(g.beam_clear(b, &upper), "{b:?}");
             for k in 0..=20 {
-                let p = b.a.lerp(b.b, k as f64 / 20.0);
-                let d = (p - (low + DVec3::Y * WAY_UP)).with_z(0.0).length();
-                assert!(d >= WAY - 0.05, "a beam {d:.2} m from the lower cart's way");
+                let p = b.a.lerp(b.b, k as f64 / 20.0) - low;
+                assert!(
+                    p.x.abs() > WAY.0 || p.y < -0.1 || p.y > WAY.1,
+                    "a beam at {p:.2} from the lower rails"
+                );
             }
         }
         // The lower track is held all the way (by what its own cave leaves it), and its

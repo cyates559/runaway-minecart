@@ -11,6 +11,9 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 5 | The flyover question for the user | CHANGE: not yet |
 | 6 | Is the lattice the right skeleton | AGREE: keep it, and push its nodes 45 m off the grid with `hold`. (First answer, to drop the grid: withdrawn, tested and wrong) |
 | 7 | A junction lies on its cave's floor | AGREE until W2j, CHANGE as a rule of the world |
+| 8 | What holds a track over a track, second build (`7d9f04a`) | AGREE on the cart's space, on one ledge for laps of one size and on the search next. CHANGE: rock hangs, and a spiral that tightens has rock under two levels |
+| 9 | Three questions for the user on spirals and supports | CHANGE: redraw first, then one question |
+| 10 | The side curve at a flyover (`98bfa1b`) | AGREE: built right, leave it off until W2p. Level crossings stay at 0.3 |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -162,3 +165,54 @@ What I would do: let a junction stand on timber where the rock gives no floor; u
 - Supports overlap nowhere now: 8.3 and 8.5 km, seeds 1 and 2.
 - Track that nothing holds: 1.5 and 0.5 % on the long links, 0.1 % on the others. Three of seed 1's four such stretches begin 13 or 14 m from a junction where a long link leaves it, with the floor 17 to 22 m below.
 - The cart's box turned with the bank is not in that commit: 66 of 112 and 75 of 99 supports reach into their own cart's box.
+
+# Batch 2 (2026-12-22): items 8, 9 and 10
+
+How it was measured: a copy of `7d9f04a` with probes of mine, nothing of it committed. "Hand-made" means impl-w2-d's own drawings at its seed 33. "The long links" means the 26 long links with their middle in a box of 660 by 150 by 660 m, 500 to 650 m down, seeds 1 and 2 (9.4 km). Four readers of mine worked beside this, one of them reading the page as the user would, and a sceptic checked what that one found. impl-w2-d redrew its pictures with its new search while I was at it, so what is said of a picture is of the one drawn for `7d9f04a`.
+
+## Item 9. The questions for the user: CHANGE, redraw first and then ask one
+
+What I would do: the user gave the rule themselves on 22 December and was promised a drawing of our reading of it. Show a drawing that keeps the rule, ask which spiral they want, settle the rest without them.
+
+**To mend before the user sees the page:**
+
+1. **B (each lap tighter) has rock under two levels at once.** Where one pass lies over another in the shaft, both are on rock for 48 of 144 m; in A (one size) for 12 of 201 m. Cause: a ledge is laid under the whole last lap (`Well.lowest`). Where the track tightens there should be none. With `well_rise` at -100 (no ledge) and `well_off` 3: rock to 82 m, brackets to 165, beams over the way out to 177, brackets to 213, then the floor; 5 stretches, nothing unheld, never rock under both, 492 m of timber. That is the user's own picture: half the first lap on rock, then the track leaves the wall as it tightens.
+2. **Rock hangs**, against the page's "no rock hangs over a track" and "rock never bridges open air".
+   - A: the bank under the way in goes 40 m down through the shaft and every lap below bores through it, which leaves blocks 2.5 to 2.8 m thick over the lap below (at 102, 177 and 255 m).
+   - The real spiral [-2,-26,4]: from 93 to 99 m the lap runs on a block 1.8 m thick at its thinnest, 8 m of air under it, open on both sides.
+   - The long links: 23 of 26 have track on a slab under 6 m thick with air under it; nine of those slabs are bars open on both sides (117 m).
+3. **The long beams across the shaft are corner shelves in the wrong place.** The seed alone picks them. DECISIONS: "along a wall with a roof close above", and "within a family the rock's detail decides where it can". In A their struts are 28 to 30 m long: 276 of 863 m of timber for 24 m of track. With a roof required within 7 m of the rails A takes 651 m and the shaft is open.
+4. The page contradicts itself (rock "at one level only", then top and bottom both rock), says B's middle laps are on timber (not as drawn), that B tightens to 10 m (it is 8.2), shows a half shelf under the caption "on the rock ledge", and tells the user that 22 changes of support are too many, which is theirs to say.
+5. The pictures are dark, and A and B are not shown from the same places.
+
+**The questions:** 1, the rule: do not ask; four of its five parts are the user's own words, and the choice of drawing confirms the fifth. Rock at the rim and at the foot is fine as long as a lap on timber lies between. 2, the spiral's shape: ask this one, without the timber totals (3.5 laps against 2.5, and B's was low because rock carried two thirds of it). 3, a shaft whose foot opens into a cavern: do not ask; they settled it on 20 December (*"A spiral can meet a cavern if it can be supported essentially by the existing support system"*, *"I don't want any special rules for the helix"*). The wording I would send is in impl-w2-d's tell file. The hand-over search need not come before the page, but the three spirals need redrawing anyway; then show the real one before and after, and let the user say how often a support should change.
+
+## Item 8. What was built on batch 1
+
+- **Laps of one size: impl-w2-d is right and my item 1 was wrong.** A first lap on a ledge puts rock over every lap below it, so only the last can be on rock.
+- **The cart's space: AGREE.** Recount on batch 1's 79 links (17 km): no support in another track's cart space, 1 of 161 grazes its own (141 of 211 before), none overlap. Stringers and blocking counted too: 0 of 5,407 beams.
+- **Held by nothing:** 0.9 and 0.0 % (seed 1, long and ordinary links), 0.6 and 0.0 % (seed 2). On the long links it is five stretches, all on laps and a switchback, each from 13 or 14 m to 28 to 41 m after the junction. The floor is 18 to 22 m down there (a trestle reaches 16), no wall is near, and the sister line's cart is in the truss's way. My idea, not tried: where a long link leaves a junction, let the cave's floor fall no deeper than 16 m under it until the two lines are 40 m from the node.
+- **The game's camera** (5.8 m back, 2.8 m over the rails) comes within 0.3 m of the track's own support in one place on the 26 long links: inside a truss, 11 of its 23 m, where the track leans 36 degrees.
+
+**A remedy for the hanging rock (my idea, tried in my copy; `ROOF=7` beside it):**
+
+| On the long links, seeds 1 and 2 together | As built | 1. A bank is kept only where it stands on rock all the way down | 1, and 2. a thin roof left between two caves under a track is cut away where it is a bar | 1, and 2. cut away where it is open on any side |
+|---|---|---|---|---|
+| Bars, open on both sides | 9, 117 m | 4, 51 m | 1, 18 m | 0 |
+| Slabs under 6 m, open on one side | 39, 360 m | 34, 288 m | 32, 282 m | 0 |
+| Held by nothing (batch 1's links) | 0.9, 0.0, 0.6, 0.0 % | not counted | the same | the same |
+
+- A loses all its hanging blocks by the first half alone.
+- **It needs the search.** With the windows of `7d9f04a`, 45 m of the page's real spiral then goes unheld (25 to 70 m): the bank that seated the truss is gone, and the windows step over a bracket that stands at 52 to 57 m. That leaves gaps of 27 and 13 m, both within a truss's reach. Not run with the search.
+- Worth a test of its own: no rock with air under it right over or under a track in a shaft. Today's spiral test looks at one point.
+
+## Item 10. The side curve at a flyover (`98bfa1b`): AGREE, leave it off until W2p
+
+What I would do: the user's own junction ideas, "the crossing with side routes" among them, are W2p's (DECISIONS). So keep what is built, show it to them there, and spend no more on it now.
+
+- Its two tests pass here (11 s). I did not run the probe or its rides again.
+- **Keep level crossings at 0.3.** The user: *"I like level crossings"*. Going to 0.1 leaves one in 10 km, and I measure less for it than impl-w2-lattice did: 2.6 and 2.6 splits a km at 0.3 against 2.8 and 2.7 at 0.1 (seeds 1 and 2, 60 rides of 3.1 km each), not 2.4 against 2.8.
+- **Correction to item 6:** all my ride counts there were at level crossings 0.1. At the default of 0.3 the network gives a split about every 385 m, not every 350.
+- **Tried and ruled out: the curve the other way round**, off the upper line and down onto the lower. The two links it cuts would mostly fit (at 570 m down, -9 to +25 % more track than their straight line, against +25 to +69 % today). But the curve has 5.5 m more to lose. Kept 6 m clear of both lines, with at most one bow before the way home, it held at none of 36 settings 570 and 1,200 m down, and at 1 of 18 at 300 m.
+- If more flyovers should have one: draw the flyovers from the nodes where a curve holds, instead of trying harder at those drawn. Not tested, and it proves more nodes.
+- For W3: by impl-w2-lattice's numbers a proof takes 0.1 to 0.6 s on one thread, so in the game it has to run well ahead of the player and off the main thread.

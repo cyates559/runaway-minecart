@@ -9,7 +9,8 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 3 | What "in a track's way" means | WRONG |
 | 4 | Spirals that tighten as they go down | CHANGE |
 | 5 | The flyover question for the user | CHANGE: not yet |
-| 6 | Is the lattice the right skeleton | CHANGE: keep the layers, give the rock to nodes instead of links, drop the grid |
+| 6 | Is the lattice the right skeleton | AGREE: keep it, and push its nodes 45 m off the grid with `hold`. (First answer, to drop the grid: withdrawn, tested and wrong) |
+| 7 | A junction lies on its cave's floor | AGREE until W2j, CHANGE as a rule of the world |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -93,66 +94,71 @@ What I would do: use a share of 0.3 as a working number, show the user a flyover
 
 Could not check: how any of this looks (I drew nothing), more than one seed for the table in item 5, more than two for items 2 and 3.
 
-## Item 6. Is the lattice the right skeleton? CHANGE: keep its layers and its idea that every piece of rock has one owner; drop the square grid and the box per link. Until you have decided, hold back "nodes far off the grid" (Job 2, item 5): it stretches the part I would replace.
+## Item 6, first answer: withdrawn the day it was sent (2026-12-22)
 
-What I would do from the requirements alone: layers of nodes a link's fall apart, the nodes of a layer anywhere (no grid), and the rock shared out among the nodes, not among the links.
+It said: keep the layers, drop the grid and the box per link, put the nodes anywhere in squares of 220 m, let each own the rock nearest to it and let a link pass from one node's rock to the next. That came from a model with straight ways and no real track, and the real link solver refutes it (below). Also withdrawn with it: a table of side curves worked out by hand, and the advice to tell the user that the four directions stay visible in a ride. The full text is in commit `847951e`.
 
-### The construction
+## Item 6, second answer: AGREE with finding 13, keep the lattice. My first answer was WRONG
 
-- **Nodes.** One in every square of about 220 m, but anywhere in the middle 70 % of it, by its own draw. The same number a cubic km as now.
-- **A node's cell.** All the points nearer to it, seen from above, than to any other node of its layer, from half a gap over it to half a gap under it. Found from the 25 squares round a point, so any spot is known from the seed and the place.
-- **A link** goes from its upper node to its lower node where their cells overlap, and passes from one cell to the other at the middle height, at a point drawn inside that overlap (its gate). Over the gate it keeps to the upper node's cell, under it to the lower's.
-- **Why no two unjoined tracks meet.** Every point has one owner. The tracks in a cell are the last halves of its node's lines in and the first halves of its lines out, all joined there. Tracks of two cells can only be close through a wall (keep a margin) or through the level between two layers: there a link stays inside its overlap while it is within half the wanted clearance of the middle height. For 4.5 m that is about 20 m of track either side of the gate; the other 70 m at each end are free in the whole cell. Today a link is free within 60 m of its node.
+I tested the construction I had proposed (no grid, the rock shared out among the nodes) with your real link solver. It fails where your lattice holds. **You held "nodes far off the grid" because of that answer. Please take it up again once the side curve is done.**
 
-### What it gives
+**Why mine fails.** The lines at a switch share one heading, so a link that has to turn far at its two ends together comes out too long for its fall. On a grid most nodes have two ways down that turn little. With nodes anywhere, most have one or none:
 
-**1. Directions, the user's first concern.** A small model of mine: 100 nodes a row, straight ways, no real track. Headings are counted in twelve parts of the compass; 1.0 is an even spread.
+| Nodes off the grid by up to | Nodes with two good ways down or more (seeds 1, 2) | Splits a km |
+|---|---|---|
+| 0 m | 80, 70 % | 3.8, 2.9 |
+| 20 m | 73, 62 % | 3.3, 2.8 |
+| 44 m | 47, 40 % | 2.2, 1.5 |
+| 77 m | 17, 12 % | 0.4, 0.0 |
 
-| How far a node may stand from the middle of its square | Least and most used direction | Ways down a node has: one / two / three or more | Nodes no line can reach |
+That is after I had repaired it as well as I could. As first sketched, 43 to 51 % of the links could not be laid at 77 m. Packing the nodes closer does not help: 0.7, 0.7, 0.6 and 0 splits a km in squares of 220, 185, 160 and 130 m (seed 1).
+
+**What your lattice gives.** 60 rides of 3 km a seed, all between 540 and 960 m down, `long=1,fly=0.3,cross=0.1,swingdeep=150`:
+
+| | Now (nodes pushed 10 m) | Pushed 45 m, `hold=1` | Pushed 45 m, `warp=90,warpscale=400`, no `hold` |
 |---|---|---|---|
-| 0 (the bare lattice) | 0.0 and 3.0 | 0 / 0 / 100 % | 0 |
-| 44 m (about your `nudge=45`) | 0.2 and 2.4 | 0 / 4 / 96 % | 0 |
-| 77 m | 0.6 and 1.3 | 16 / 45 / 39 % | 0 |
-| 110 m (anywhere) | 0.7 and 1.5 | 21 / 39 / 40 % | 0 |
+| Splits a km (seeds 1, 2, 3) | 2.8, 2.7, 3.0 | 2.9, 2.8, 3.0 | 1.4, 1.6, 1.8 |
+| Long links a km | 0.66, 0.61, 0.59 | 0.68, 0.63, 0.60 | 0.01 (seed 1) |
+| Flyovers a km | 0.19, 0.30, 0.25 | 0.19, 0.29, 0.24 | 0.25 (seed 1) |
+| Links off their slope | 0 | 0 of 2,702 | 6.4 % (seed 1) |
+| Links whose straight line runs within 5 degrees of one of the grid's four directions (11 % if there were no grid) | 83, 81 % (seeds 1, 2) | 54, 52 % (seeds 1, 3) | 24 % (seed 1) |
 
-Real rides on today's lattice are milder than the first row, because links bend: in my runs the middling ride heads to 11 of the 12 for at least a fiftieth of its length. Read the table as how the ways lie, not as how a ride feels. A nudge of 45 m still leaves four favoured directions; it takes about 77 m to lose them, and boxes with fixed neighbours do not stand that. In my run of the real lattice, `nudge=45,warp=90,warpscale=400` already puts 9.7 % of links off their slope, because each link must take the neighbour it is given. Here a node would pick among the ways whose length suits its slope; my model assumes that, and proof 1 has to show it.
+- **Take `hold` with a push of 45 m.** It costs nothing on a ride, leaves the ride's directions as they are, and hides the grid better. Two things come first, both named by impl-w2-lattice: measure the gap between links of different layers, now that the nodes of a layer no longer stand at one height, and write its test. It is also slower: 99 and 161 s against 27 and 31 s for the same number of rides, on a shared machine.
+- **Do not bend it further.** `hold` with `warp=90,warpscale=400` (seed 1): 2.4 splits and 0.44 long links a km, 1.2 % of links off their slope.
 
-**2. Splits.** The rule that no line turns back under the line it came by falls away: the line in is in the upper half of the cell, the line out in the lower half. On today's lattice that rule costs splits only while there are no long links (1.4 a km with it, 2.5 without). With long links those splits are already won back (2.6 with it, 2.5 without), so the two gains do not add up; what turning back still gives there is flyovers (0.83 a km against 0.22). How many splits the cells would give is not measured.
+**The user's first concern** (*"always forward or to the side"*). Where a ride heads one link (180 m) later:
 
-**3. Room for spirals and laps.** A node with one line in and one out needs no junction, so its line may turn as it likes in the whole cell, and pushing nodes about no longer takes that room away. But a cell is only one gap high, about 21 m of fall: two turns at the most, less what the way in and out takes. A spiral of three coils has to run down through three cells one under the other, at a place that lies in all three. I have not counted such places.
+| | Forward | To a side | Back | A ride's favourite quarter of the compass holds |
+|---|---|---|---|---|
+| Headings as first built (`swingdeep=1500`; seeds 1, 2) | 62, 62 % | 27, 28 % | 11, 10 % | 56, 62 % of it |
+| Now (seeds 1, 2, 3) | 43, 48, 49 % | 45, 41, 40 % | 12, 11, 11 % | 37, 40, 40 % |
+| No preference at all | 25 % | 50 % | 25 % | 25 % |
 
-**4. A node that does two things** (this also works on today's lattice, and I would try it first). At a flyover, add one curve from the lower line, before the crossing, to the upper line, after it. Finding 14 says such a side route needs about 100 m to make up 5.5 m of height. That is so from the upper line to the lower. The other way, the curve cuts the corner, and what it saves in length nearly equals the 5.5 m. By hand, at 6.5 degrees with the lines at a right angle:
+So the turning headings answer most of it, and a ride still turns back about half as often as chance would have it. I had written "tell the user plainly that the four directions stay visible in a ride". That was wrong: they show from above, in the lines between nodes, not in where a ride goes.
 
-| Leaves and joins this far from the crossing | Length of the curve | It falls | Its slope (band 5.0 to 8.0) |
-|---|---|---|---|
-| 60 m | 94 m | 8.2 m | 4.96 degrees, just outside |
-| 70 m | 110 m | 10.5 m | 5.4 degrees |
-| 80 m | 126 m | 12.7 m | 5.8 degrees |
+**A split every 270 m (goal 21, 3.7 a km) did not come together with long links and flyovers** in anything I tried: 2.7 to 3.3 a km. Only without both, with lines allowed to turn back, did it reach 3.4 and 3.8. No gain from a lattice a seventh smaller (2.2, hardly any long links left), nodes closer with links as long as now (2.3), or a second line asked of every node (2.9). This needs no new question: the user took 2.4 splits a km when they picked every spiral and lap there is room for.
 
-80 m holds the band at every depth, 70 m from about 100 m down.
+**`back` trades one for the other.** At 0.5, flyovers rise to 0.53 and 0.59 a km, long links fall to 0.44 and 0.40, splits stay at 2.7 and 2.8. But 0.8 and 1.3 % of the links leave their slope (0.9 and 2.1 % with `hold`), all of them links that turn 90 degrees or more at their two ends together. I tried a limit on that turning; it removes a third to a half of the misses. Leave `back` at 0 until those links are mended.
 
-So one place has a track over a track, a choice for whoever rides the lower line, and a merge for whoever rides the upper. It is close to the user's "crossing with side routes". Flyovers then stop costing splits one for one, which changes the question in item 5.
+**The side curve at a flyover.** The numbers are with impl-w2-lattice.
+- Between two straight lines your solver lays it at every depth from 75 m out, if the stretches beside the crossing are 0.7 degrees steeper than the depth's own slope. My table by hand was too hopeful.
+- Beside today's links as they lie it is clear of all other track at 4 flyovers in 10 at best, so the flyover's own links have to be laid for it. impl-w2-lattice is doing that.
+- It gives back about half the splits that flyovers cost, not all, as I had written: whoever rides the upper line meets a merge. By reckoning that is 0.12 splits a km at today's number of flyovers. Build it for the look, not for goal 21.
 
-### What it does not give
+**For the user, when you show the lattice again:** rides from above, as first built beside `nudge=45,hold=1`, and one question: "Do these rides still look as if they follow a grid?"
 
-- **Unrelated lines do not pass over each other by chance.** I expected they would. With straight ways from node to gate to node I counted none in about 185 km of model track, two ways of counting. The cells allow it (an upper half may lie over a neighbour's lower half, 5 to 20 m apart), but a link has to be bent there on purpose, by looking at its neighbours in a fixed order. The user has allowed that (suggestion 17, "Yes, loosen it"). So the user's second concern is still met by flyovers, spirals and laps first.
-- Unjoined tracks may come nearer than today's 36 m. That is good for lines in view, and bad for triangles and for trestles that reach down into the cell below.
+Not checked: how any of it looks (I drew nothing), other depths, caves grown round a held lattice.
 
-### What has to be proved, the cheapest first
+## Item 7. A junction lies on its cave's floor (`GrowParams.node_floor`, 15 m): AGREE until W2j, CHANGE as a rule of the world
 
-1. The real link solver finds a way for nearly every link inside the two cells and its slope band. If not, nothing else matters. Test: nodes and gates as above, the solver as it is, count the misses. Stop if they are over about 1 % after a second choice of gate.
-2. No unjoined pair within the clearance, on a sample, with every pair checked, as your lattice test does.
-3. Two lines in and two out in one cell keep clear of each other when one turns back. This is a check among at most four links that share a node.
-4. Every node has a line out, and no more than two in or two out, by a rule that asks only near neighbours. Some nodes may have no line in: lines may begin below the top (suggestion 26, "probably fine").
-5. There are enough places for a spiral: inside three cells one under the other, about 45 m wide, the middle node with one line in and one out. With turning back allowed such nodes were only 7 % on today's lattice.
-6. The nearest-node test comes out the same on two machines, ties included.
+What I would do: let a junction stand on timber where the rock gives no floor; until the timber of a join is built, keep it on the ground.
 
-### If you keep the lattice as it is
+- It helps a little and I found no harm. The first 18 m of every line at 114 junctions, with the rule and without (seeds 1, 2): on the ground 95, 97 % against 90, 96 %; held by nothing 1.3, 1.8 % against 2.9, 2.3 %.
+- As a rule it goes against the user: *"forks are allowed inside halls"* (2026-12-17, DECISIONS), and requirement 34 has a switch "anywhere, in a turn too". Write it into W2j's job as a stand-in that goes when the timber of a join exists.
+- It does not reach everywhere: at seven line ends on seed 1, all where a long link leaves, the node is still in the air. About two thirds of that track is in natural hollow.
 
-Do two things: the side curve at flyovers, and `lcross` down to 0.1 or less. Do not push the nodes past what the slope band allows, and tell the user plainly that the four directions stay visible in a ride.
+## Recount on `154a70a` (batch 1, item 2)
 
-### For the user
-
-Ask nothing about the skeleton yet. Show rides from above, today's and the new one's, once step 1 has passed: "Do these rides still look as if they follow a grid?" They have twice judged by pictures and never by the construction.
-
-Not checked: real track in these cells, the look, the cost in triangles, the side curve with a real switch at each end. I am testing the first and the last with your link solver now and send the numbers when I have them. Start nothing on the cells before that.
+- Supports overlap nowhere now: 8.3 and 8.5 km, seeds 1 and 2.
+- Track that nothing holds: 1.5 and 0.5 % on the long links, 0.1 % on the others. Three of seed 1's four such stretches begin 13 or 14 m from a junction where a long link leaves it, with the floor 17 to 22 m below.
+- The cart's box turned with the bank is not in that commit: 66 of 112 and 75 of 99 supports reach into their own cart's box.

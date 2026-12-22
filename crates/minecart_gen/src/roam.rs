@@ -987,4 +987,80 @@ mod probe {
             }
         }
     }
+
+    /// Where along a real link the air is: the first and last 30 m (lead and grade), and
+    /// the rest by tenths of the link.
+    #[test]
+    #[ignore]
+    fn probe_air_along() {
+        let radius: f64 = std::env::var("PROBE_RADIUS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8.0);
+        let r = Roam::new(
+            3,
+            RoamParams {
+                real: true,
+                radius,
+                roam: std::env::var("PROBE_NOROAM").is_err(),
+                ..RoamParams::default()
+            },
+            Hollows::new(3, HollowParams::some()),
+        );
+        let web = r.web(
+            DVec3::new(-800.0, -800.0, -800.0),
+            DVec3::new(800.0, -400.0, 800.0),
+        );
+        let mut cells: Vec<&Cell> = web.outs.keys().collect();
+        cells.sort_unstable();
+        let (mut ends, mut mid) = ([0.0_f64; 2], [[0.0_f64; 2]; 10]);
+        let (mut total, mut n, mut pieces) = ([0.0_f64; 2], 0, 0);
+        for a in cells {
+            for b in &web.outs[a] {
+                let (na, nb) = (&web.nodes[a], &web.nodes[b]);
+                if na.p.x.abs() > 400.0 || na.p.z.abs() > 400.0 {
+                    continue;
+                }
+                let l = r.link(&web, *a, *b);
+                if l.miss.is_some() {
+                    continue;
+                }
+                let grow = DVec3::splat(r.reach() + 200.0);
+                let region = r
+                    .hollows
+                    .region(na.p.min(nb.p) - grow, na.p.max(nb.p) + grow);
+                let len = l.len();
+                let s0 = l.samples[0].s;
+                for smp in l.samples.iter().step_by(8) {
+                    let s = smp.s - s0;
+                    let air = (region.sd(smp.frame.pos).0 < 0.0) as usize as f64;
+                    total[0] += air;
+                    total[1] += 1.0;
+                    if s < 30.0 || s > len - 30.0 {
+                        ends[0] += air;
+                        ends[1] += 1.0;
+                    } else {
+                        let t = (((s - 30.0) / (len - 60.0)) * 10.0).min(9.0) as usize;
+                        mid[t][0] += air;
+                        mid[t][1] += 1.0;
+                    }
+                }
+                n += 1;
+                pieces += l.pieces.len();
+            }
+        }
+        println!(
+            "links {n}, pieces a link {:.1}, in air {:.1} %",
+            pieces as f64 / n as f64,
+            100.0 * total[0] / total[1]
+        );
+        println!(
+            "ends (30 m each): {:.1} % in air, {:.0} % of the track",
+            100.0 * ends[0] / ends[1],
+            100.0 * ends[1] / total[1]
+        );
+        for (i, m) in mid.iter().enumerate() {
+            println!("tenth {i}: {:.1} %", 100.0 * m[0] / m[1]);
+        }
+    }
 }

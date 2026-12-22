@@ -1223,3 +1223,17 @@ Ridden: `--curves` at 1cc7b10 plus the third lap's changes (session `notes/playt
 - **Only curve 6 was too much** (100 m, rolled 28 degrees the wrong way, pulling 50), flagged on both laps: *"this is the only one that's too intense"*; *"just to double confirm, this one here again. It's just a tiny bit too intense"*. So a pull of 46 degrees with 12 degrees of wrong-way tilt (curve 5) is allowed, and so is a tight banked turn pulling 40 (curve 3).
 - **It was the wrong-way tilt, not the lean.** Asked which of the two made curve 6 too intense: *"the wrong way tilt was too extreme for that speed"*. So the wrong-way tilt has a limit of its own, by speed: 12 degrees is fine at 20 m/s, 28 is not, and it tightens as lines get faster (the user's expectation of the ride before). The pane's working numbers until they are ridden again: the most wrong-way tilt 15 degrees at 20 m/s; the most pull 46 degrees.
 - **The dials as they stand after three laps, all at 20 m/s:** radius down to 8 m; bank up to 64 degrees; a roll of up to 103 degrees a second; a pull from zero to 46 degrees; wrong-way tilt up to 12 degrees. None of the upper ends but the wrong-way tilt has been found.
+
+## 2026-12-21 (user, with impl-w2-d): no new pieces for small spaces; the hairpin, switchback, oval and spiral are what the solver lays, not kinds of piece
+
+Shown `screenshots/w2/small/index.html` (`examples/small.rs`: a hairpin, a switchback, an oval and a spiral as real pieces at 20 m/s, against the sizes of the hollows), the user closed the question dialog and wrote:
+
+- *"All of the items on the page seem fine, my thoughts are, wouldn't those be naturally created by the planner/link solver given the limitations we've already set? Why do we need, for example, the hairpin? wouldn't it get naturally created in certain situations or is it more helpful to have these premade options?"*
+- *"In my mind the pieces and the hollows are one system.. the pieces and the support types that are available inform the rules for the hollows and the hollows informs the track layout... is that still the plan?"*
+
+Agreed (the pane's answer, then *"yes, lets try it"*):
+
+- **No new kinds of piece.** The solver's pieces are the straight, the bend, the grade and the lead. A hairpin is a bend of 180 degrees, a switchback bends left and right with straights between, an oval bends all one way, a spiral is one bend past a full turn. The search may try such a shape as one move.
+- **Turns of 8 m in the solver**, tried on the user's word (ridden on the second curves lap).
+- **Pieces, supports and hollows are one system** and that is still the plan. Today only "the hollows shape the track" is built; supports do not yet limit a link, and the hollows' sizes change only by hand, after a measurement.
+- A slow stretch before a tight turn was not decided (the dialog was closed); it waits for W2p.

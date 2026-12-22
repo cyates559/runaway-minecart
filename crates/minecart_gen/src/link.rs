@@ -44,6 +44,9 @@ pub struct Dials {
     pub band: f64,
     /// Off: the link comes straight home without roaming.
     pub roam: bool,
+    /// Roaming may lay a hairpin's half turn, a leg of a switchback or a lap of an oval
+    /// as one move.
+    pub shapes: bool,
 }
 
 impl Default for Dials {
@@ -60,6 +63,7 @@ impl Default for Dials {
             grade_len: 10.0,
             band: 1.5,
             roam: true,
+            shapes: true,
         }
     }
 }
@@ -334,42 +338,71 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
             if must_home(at.pos, at.yaw) {
                 break;
             }
-            let pulls = [draw(&mut rng), draw(&mut rng)];
-            let mut moves: Vec<Piece> = vec![Piece::Straight { len: 15.0 }];
-            for (i, deg) in [50.0_f64, 100.0].into_iter().enumerate() {
+            let pulls = [draw(&mut rng), draw(&mut rng), draw(&mut rng)];
+            // The moves: a straight, a bend either way, and the shapes that turn in a
+            // small space as one move each, so that a search two moves deep finds them: a
+            // half turn (a hairpin), a leg of a switchback, a lap of an oval.
+            let mut moves: Vec<Vec<Piece>> = vec![
+                vec![Piece::Straight { len: 15.0 }],
+                vec![Piece::Straight { len: 40.0 }],
+            ];
+            for (i, deg) in [50.0_f64, 100.0, 180.0].into_iter().enumerate() {
                 for side in [1.0, -1.0] {
-                    moves.extend(bend(side * deg.to_radians(), v, pulls[i], d));
+                    moves.extend(bend(side * deg.to_radians(), v, pulls[i], d).map(|b| vec![b]));
                 }
             }
+            let simple = moves.len();
+            if d.shapes {
+                for side in [1.0, -1.0] {
+                    let half = |way: f64| bend(way * std::f64::consts::PI, v, pulls[2], d);
+                    for leg in [20.0, 40.0] {
+                        let leg = Piece::Straight { len: leg };
+                        if let (Some(a), Some(b)) = (half(side), half(-side)) {
+                            moves.push(vec![a, leg, b]);
+                            moves.push(vec![a, leg, a, leg]);
+                        }
+                    }
+                }
+            }
+            let go = |from: TurtleState, m: &[Piece]| -> (f64, TurtleState) {
+                let (mut at, mut sum) = (from, 0.0);
+                for p in m {
+                    let (samples, end) = Turtle::integrate(at, p);
+                    sum += air(&samples) - if p.turns() { 1.5 } else { 0.0 };
+                    at = end;
+                }
+                (sum, at)
+            };
             // The best first move by the air along it and along the best move after it.
-            let mut best: Option<(f64, Piece, TurtleState)> = None;
-            for m in &moves {
-                let (samples, end) = Turtle::integrate(at, m);
+            let mut best: Option<(f64, usize, TurtleState)> = None;
+            for (i, m) in moves.iter().enumerate() {
+                let (mut score, end) = go(at, m);
                 if !can_home(end.pos, end.yaw) {
                     continue;
                 }
-                let turn_cost = |p: &Piece| if p.turns() { 1.5 } else { 0.0 };
-                let mut score = air(&samples) - turn_cost(m);
                 if !must_home(end.pos, end.yaw) {
-                    let after = moves
+                    let after = moves[..simple]
                         .iter()
                         .filter_map(|n| {
-                            let (s2, e2) = Turtle::integrate(end, n);
-                            can_home(e2.pos, e2.yaw).then(|| air(&s2) - turn_cost(n))
+                            let (s2, e2) = go(end, n);
+                            can_home(e2.pos, e2.yaw).then_some(s2)
                         })
                         .fold(f64::NEG_INFINITY, f64::max);
                     if after.is_finite() {
                         score += after;
                     }
                 }
+                // Per metre, so that a long move is not chosen for its length alone.
+                let len: f64 = m.iter().map(|p| p.len()).sum::<f64>() + 30.0;
+                let score = score / len;
                 if best.as_ref().is_none_or(|b| score > b.0) {
-                    best = Some((score, *m, end));
+                    best = Some((score, i, end));
                 }
             }
-            let Some((_, m, end)) = best else {
+            let Some((_, i, end)) = best else {
                 break;
             };
-            roamed.push(m);
+            roamed.extend(moves[i].iter().copied());
             at = end;
         }
     }

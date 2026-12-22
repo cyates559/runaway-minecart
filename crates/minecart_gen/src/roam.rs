@@ -144,6 +144,9 @@ impl RoamParams {
                 long: 0.0,
                 long_mix: (0.4, 0.3),
                 long_zone: 65.0,
+                fly: 0.0,
+                cross: 0.3,
+                over: 5.5,
                 swing: 1.0,
                 swing_scale: 5000.0,
                 swing_deep: 1500.0,
@@ -259,6 +262,9 @@ pub enum NodeKind {
     Merge,
     /// Two in, two out: two lines cross on the level, no choice.
     Crossing,
+    /// Two in, two out: two lines pass one over the other and are not joined, no choice
+    /// (the lattice, [`crate::lattice::LatticeParams::fly`]).
+    Flyover,
     /// Two or three in, two out: lines merge and the one line splits again at once.
     MergeSplit,
 }
@@ -270,12 +276,19 @@ pub struct Web {
     pub nodes: HashMap<Cell, Node>,
     pub outs: HashMap<Cell, Vec<Cell>>,
     pub ins: HashMap<Cell, Vec<Cell>>,
-    /// Nodes that are no level crossing whatever their draw (the lattice: a node with a
-    /// long link, [`crate::lattice::Lattice::long`]).
-    pub no_cross: std::collections::HashSet<Cell>,
+    /// What the nodes with two lines each way are, where the network says so itself (the
+    /// lattice: [`crate::lattice::Lattice::pass`]; a node with a long link is a merge and
+    /// a split at once).
+    pub set: HashMap<Cell, NodeKind>,
 }
 
 impl Web {
+    /// Do the two lines of this node each run straight through it, the first line in to
+    /// the first line out: a level crossing or a flyover, where a ride has no choice.
+    pub fn passes(&self, c: Cell) -> bool {
+        matches!(self.kind(c), NodeKind::Crossing | NodeKind::Flyover)
+    }
+
     pub fn kind(&self, c: Cell) -> NodeKind {
         let n_in = self.ins.get(&c).map_or(0, Vec::len);
         let n_out = self.outs.get(&c).map_or(0, Vec::len);
@@ -284,7 +297,8 @@ impl Web {
             (0, _) => NodeKind::Start,
             (1, 1) => NodeKind::Waypoint,
             (1, _) => NodeKind::Split,
-            (2, 2) if crosses(c) && !self.no_cross.contains(&c) => NodeKind::Crossing,
+            (2, 2) if self.set.contains_key(&c) => self.set[&c],
+            (2, 2) if crosses(c) => NodeKind::Crossing,
             (_, 1) => NodeKind::Merge,
             _ => NodeKind::MergeSplit,
         }
@@ -800,9 +814,19 @@ impl Roam {
                 let flat = |d: DVec3| DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
                 let through = flat(n.p - web.nodes[&web.ins[&at][i]].p)
                     + flat(web.nodes[&web.outs[&at][i]].p - n.p);
+                // At a flyover the line along one diagonal of the lattice passes over
+                // the line along the other, whichever node it is: a link between two
+                // flyovers then passes both over, or both under.
+                let over = (this[0] - at[0]) * (this[2] - at[2]) > 0;
+                let rise = match web.kind(at) {
+                    NodeKind::Flyover if over => 0.5 * self.params.lat.over,
+                    NodeKind::Flyover => -0.5 * self.params.lat.over,
+                    _ => 0.0,
+                };
                 return End {
                     turn: crate::lattice::wrap(through.z.atan2(through.x) - n.yaw),
                     lead: 0.0,
+                    rise,
                 };
             }
             if crossing {
@@ -812,7 +836,7 @@ impl Roam {
                     } else {
                         -self.params.fork
                     },
-                    lead: 0.0,
+                    ..End::default()
                 };
             }
             if others.len() < 2 {
@@ -834,8 +858,8 @@ impl Roam {
             ) {
                 let lead = if off(near) < 0.0 { 1.0 } else { -1.0 };
                 return End {
-                    turn: 0.0,
                     lead: if long(&this) { -lead } else { lead },
+                    ..End::default()
                 };
             }
             let mut order: Vec<Cell> = others.to_vec();
@@ -848,15 +872,18 @@ impl Roam {
             } else {
                 0.0
             };
-            End { turn: 0.0, lead }
+            End {
+                lead,
+                ..End::default()
+            }
         };
         let none: Vec<Cell> = Vec::new();
         let outs = web.outs.get(&a).unwrap_or(&none);
         let ins = web.ins.get(&b).unwrap_or(&none);
         // A crossing's line keeps its side: the line that came in first goes out first.
         (
-            end(a, outs, b, web.kind(a) == NodeKind::Crossing),
-            end(b, ins, a, web.kind(b) == NodeKind::Crossing),
+            end(a, outs, b, web.passes(a)),
+            end(b, ins, a, web.passes(b)),
         )
     }
 

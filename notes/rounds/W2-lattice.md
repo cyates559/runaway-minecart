@@ -144,7 +144,7 @@ The job is in `notes/rounds/W2-rethink.md`, "Job 2 for `impl-w2-lattice`", with 
 - **No node has more than two lines either way**, and whether a long link exists hangs on the ordinary links alone, never on another long link.
 - **The four boxes round its column are empty or its sisters'.** In the gap under the top node, the only link in those boxes is the top's one line out; in the gap over the foot node, the foot's one line in.
 - **A node's heading ignores its long links**, so nothing about the ordinary links changes when the dial is turned (except that the top's line out, where it has to bow, bows to its own side of the junction).
-- **A node with a long link is never a level crossing** (`Web::no_cross`): a long link has no line to run straight over into.
+- **A node with a long link is never a level crossing** (nor a flyover; `Web::set`): a long link has no line to run straight over into.
 - **Nothing that is not joined to it can reach it** (`Lattice::long_room`, added after the first landing). A track that is not joined to a long link is a link of one of the nodes round its column: the four of the layer between, the four over and the four under those, and the four beside each of its own two nodes. Such a link keeps inside its box, and all those boxes lie outside the ring of the four boxes round the column, or within 60 m of its node; or it is a long link itself, under this same rule. So a long link's zone is the least of 65 m, the distance to each of those nodes less 60 m, half the distance to each (two long links share what is between them) and the distance to the ring's edges, each less a clearance of 12 m (`LONG_CLEAR`). A column with less than 55 m of room (`LONG_NEED`) has no long link. All of it is known from where sixteen nodes stand.
 
 **Its track** (`Lattice::long_link`). At each junction the long link leaves to the side its sister is not on, and its first turns go that way. Then one of:
@@ -199,4 +199,53 @@ Maps: `cargo run --release -p minecart_gen --example roam -- --only lattice --se
 - **Cost:** 350 long links take 10 s on every core of this machine, many times an ordinary link, because each solves up to 26 sizes of each shape until one is clear. Fine on paper; too slow for the game as it is.
 - **Not measured:** rides longer than 3 km or more than one seed of rides; the caves round a long link (impl-w2-d); a cart's speed down a spiral in the game's own model (the solver's speed band is held); the top of the world.
 - **The goal of a split every 270 m is not met by this alone:** 2.5 a km is one every 400 m. The item on the fast weave as the default looks at second lines and the share of level crossings.
+
+## The flyover (built, off unless asked: `--tune lfly=0.3`)
+
+**In one paragraph.** At a node with two lines each way, each from the layer over it and to the layer under it, the two lines may pass one over the other, 5.5 m apart, and not be joined: a flyover. A ride runs straight through, as at a level crossing, and sees the other line cross over or under it. Every claim holds with half of those nodes flyovers; what it costs is a split and a merge each, more links that bow, and now and then a small loop. **In the fast weave such nodes are only 2 in 10 of all nodes, so even with half of them flyovers a ride meets one every 2.3 km.**
+
+**The share** is impl-w2-d's change of the job (2026-12-22): of every two-by-two node with no long link, a share are flyovers (`fly`, `--tune lfly=`, 0 by default), a share level crossings (`cross`, `lcross=`, 0.3 as before), the rest a merge and a split at once. One draw a node (`Lattice::pass`); with no flyovers the level crossings are the nodes they were.
+
+**How it is laid.** Each of the node's four links ends over or under the node's place by half of `over` (5.5 m, `lover=`): `End::rise`, which the link solver adds to the place it is asked to leave or reach; `Link::points` ends there too, so the caves see two tracks 5.5 m apart at one node. The node's cell is in all four links' keys as before. `NodeKind::Flyover`; `Web::passes` says whether a node's lines run straight through (a level crossing or a flyover).
+
+**Which line goes over is not drawn: the line along one diagonal of the lattice always passes over the line along the other.** A link keeps its diagonal from end to end, so a link between two flyovers passes both over or both under and falls what any link falls. With a draw, one link in four between two flyovers would have had to climb from an under line to an over line: 5.5 m less fall in 21 m, which is off the slope band for any link of middling length and cannot be mended by lengthening. As built, a link next to one flyover falls 2.75 m more or less than its gap, which a bow takes up.
+
+### Measured
+
+Seed 1, 12 rides of 3 km, nothing grown, the fast weave with every long link (`--tune lattice=1,swingdeep=150,llong=1,lfly=...`); level crossings 3 in 10 of the two-by-two nodes throughout.
+
+| The flyovers' share | 0 | 0.15 | 0.3 | 0.5 |
+|---|---|---|---|---|
+| Flyovers ridden over or under, a km | 0 | 0.11 | 0.32 | 0.43 |
+| Level crossings ridden over, a km | 0.3 | 0.3 | 0.3 | 0.3 |
+| Splits, merges a km of ride | 2.5, 3.7 | 2.3, 3.6 | 2.2, 3.3 | 2.1, 3.2 |
+| Of the nodes: flyovers / level crossings / a merge and a split at once | 0 / 6 / 44 % | 3 / 6 / 40 % | 6 / 6 / 37 % | 10 / 6 / 33 % |
+| Links that miss their slope band | 0 | 0 | 0 | 0 |
+| Two tracks run through each other, a km | 0 | 0 | 0 | 0 |
+| Links that bow / go round a loop | 7 / 0 % | 8 / 1 % | 12 / 1 % | 15 / 0 % |
+| The tightest bend | 12 m | 8 m | 8 m | 12 m |
+| Long links a km | 0.61 | 0.57 | 0.64 | 0.73 |
+| Compass points of 12 (the middling ride, the least); ends this far from its start | 12, 9; 17 % | 12, 9; 21 % | 12, 9; 18 % | 12, 10; 15 % |
+
+**What would give a flyover about every kilometre.** The two-by-two nodes a flyover can stand at are 2 in 10 of all nodes in the fast weave (the rule that no line turns back takes the second way out of many nodes), so a larger share alone does not: at 0.7, with every such node a flyover or a level crossing, 14 % of nodes are flyovers and the dozen rides met one 0.43 times a km again (a small sample: about 16 flyovers ridden). More second lines do, and cost splits and long links, because all three want the same nodes:
+
+| | Flyovers 0.5, second lines 0.8 (as above) | Flyovers 0.5, second lines 1.0 (`lsecond=1`) | Flyovers 1.0, no level crossings, second lines 1.0 |
+|---|---|---|---|
+| Flyovers ridden, a km | 0.43 | 0.87 | 1.65 |
+| Level crossings ridden, a km | 0.3 | 0.5 | 0 |
+| Splits, merges a km | 2.1, 3.2 | 1.8, 2.9 | 1.6, 2.6 |
+| Long links a km | 0.73 | 0.32 | 0.35 |
+| Of the nodes: flyovers | 10 % | 16 % | 31 % |
+| Links that miss their slope band; that bow; the tightest bend | 0; 15 %; 12 m | 0; 18 %; 8 m | 0; 26 %; 10 m |
+
+In the test's box with half the share (29 flyovers of 330 nodes): the two lines are 5.5 m apart at the node and never under 4.9 m apart in height where one is within 3.5 m of the other seen from above; no link is off its band.
+
+### Tests
+
+- `flyovers_pass_one_over_the_other` (new): with half the two-by-two nodes flyovers, the web's nodes and links are what they were and only kinds change, from a merge and a split at once to a flyover; every link ends where it should in its band; a link between two flyovers has the same rise at both ends; at each flyover each line is one track, the two are `over` apart within 0.3 m about the node's place, and nowhere within 4.5 m in height while within 3.5 m from above.
+
+### What is left
+
+- **A loop of 8 m radius now and then** (1 link in 100 ridden at shares 0.15 and 0.3): a link already short for its fall that must lose 2.75 m more goes round a loop, the solver's last resort, and that loop takes the tightest radius first. For the item on nodes far off the grid (a bow before a loop, no bend under 12 m unless nothing else fits).
+- **Not measured:** the caves at a flyover (impl-w2-d's layer makes the room); more than one seed; flyovers without long links or in the slow weave.
 

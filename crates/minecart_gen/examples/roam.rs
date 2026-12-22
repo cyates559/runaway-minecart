@@ -46,6 +46,7 @@ fn node_colour(k: NodeKind) -> [u8; 3] {
         NodeKind::Split => [255, 235, 60],
         NodeKind::Merge => [60, 235, 235],
         NodeKind::Crossing => [255, 90, 90],
+        NodeKind::Flyover => [255, 110, 220],
         NodeKind::MergeSplit => [255, 160, 60],
         NodeKind::Waypoint => [170, 170, 180],
         NodeKind::Start => [120, 255, 120],
@@ -53,7 +54,7 @@ fn node_colour(k: NodeKind) -> [u8; 3] {
     }
 }
 
-const KINDS: [(NodeKind, &str); 7] = [
+const KINDS: [(NodeKind, &str); 8] = [
     (NodeKind::Split, "split"),
     (NodeKind::Merge, "merge"),
     (NodeKind::Crossing, "level crossing"),
@@ -61,6 +62,7 @@ const KINDS: [(NodeKind, &str); 7] = [
     (NodeKind::Start, "line start"),
     (NodeKind::End, "line end"),
     (NodeKind::MergeSplit, "merge and split"),
+    (NodeKind::Flyover, "flyover"),
 ];
 
 fn index(k: Kind) -> usize {
@@ -151,7 +153,7 @@ struct Tally {
     stays: Vec<f64>,
     rocks: Vec<f64>,
     /// Nodes passed, by kind (in `KINDS` order).
-    passed: [usize; 7],
+    passed: [usize; 8],
     lengths: Vec<f64>,
     turned: f64,
     missed: usize,
@@ -179,7 +181,7 @@ impl Tally {
         for i in 0..4 {
             self.in_kind[i] += o.in_kind[i];
         }
-        for i in 0..7 {
+        for i in 0..8 {
             self.passed[i] += o.passed[i];
         }
         self.stays.extend(o.stays);
@@ -228,8 +230,9 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng, t: &mut Tally) -
             break;
         };
         let to = match kind {
-            // Two lines cross: the one that came in first goes out first.
-            NodeKind::Crossing => {
+            // Two lines cross, on the level or one over the other: the one that came in
+            // first goes out first.
+            NodeKind::Crossing | NodeKind::Flyover => {
                 let i = world.web.ins[&at]
                     .iter()
                     .position(|c| Some(*c) == from)
@@ -238,7 +241,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng, t: &mut Tally) -
             }
             _ => outs[rng.below(outs.len() as u64) as usize],
         };
-        last_was_split = outs.len() == 2 && kind != NodeKind::Crossing;
+        last_was_split = outs.len() == 2 && !world.web.passes(at);
         let l = world.link(at, to);
         t.path.push((at, to));
         t.links += 1;
@@ -796,6 +799,9 @@ fn main() {
             "lspiral" => tuned.lat.long_mix.0 = v,
             "lswitch" => tuned.lat.long_mix.1 = v,
             "lback" => tuned.lat.back = v,
+            "lfly" => tuned.lat.fly = v,
+            "lcross" => tuned.lat.cross = v,
+            "lover" => tuned.lat.over = v,
             "swingdeep" => tuned.lat.swing_deep = v,
             "jitter" => tuned.lat.jitter = v,
             "warp" => tuned.lat.warp = v,
@@ -866,7 +872,7 @@ fn main() {
         titles.push(lay.title);
         let t0 = Instant::now();
         let mut tally = Tally::default();
-        let mut census = [0usize; 7];
+        let mut census = [0usize; 8];
         let mut in_air = (0usize, 0usize);
         let mut volume = 0.0;
         let mut seen = Views::default();
@@ -978,13 +984,14 @@ fn main() {
             ),
         );
         cell(
-            "**Passed a km of ride: splits, merges, level crossings, waypoints** (a node where lines merge and split at once counts as both; today: 3.7 splits, no merges)",
+            "**Passed a km of ride: splits, merges, level crossings, waypoints, flyovers** (a node where lines merge and split at once counts as both; today: 3.7 splits, no merges)",
             format!(
-                "**{:.1}, {:.1}, {:.1}, {:.1}**",
+                "**{:.1}, {:.1}, {:.1}, {:.1}, {:.1}**",
                 (tally.passed[0] + tally.passed[6]) as f64 / k,
                 (tally.passed[1] + tally.passed[6]) as f64 / k,
                 tally.passed[2] as f64 / k,
-                tally.passed[3] as f64 / k
+                tally.passed[3] as f64 / k,
+                tally.passed[7] as f64 / k
             ),
         );
         cell(
@@ -1049,7 +1056,7 @@ fn main() {
             format!("{}", tally.left_box),
         );
         cell(
-            "Of all nodes, %: split / merge / level crossing / waypoint / line start / line end / merge and split",
+            "Of all nodes, %: split / merge / level crossing / waypoint / line start / line end / merge and split / flyover",
             census
                 .iter()
                 .map(|c| format!("{:.0}", 100.0 * *c as f64 / total.max(1) as f64))

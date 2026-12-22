@@ -397,10 +397,12 @@ impl World {
 /// One ride from `start`: a way at random at every split, straight over at a crossing.
 struct Ride {
     path: Vec<(Cell, Cell)>,
-    /// Splits and merges passed (a node that is both counts as both), and level crossings.
+    /// Splits and merges passed (a node that is both counts as both), level crossings and
+    /// flyovers.
     splits: usize,
     merges: usize,
     crossings: usize,
+    flyovers: usize,
     ended: bool,
     left_box: bool,
 }
@@ -411,6 +413,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng) -> Ride {
         splits: 0,
         merges: 0,
         crossings: 0,
+        flyovers: 0,
         ended: false,
         left_box: false,
     };
@@ -430,6 +433,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng) -> Ride {
                     r.merges += 1;
                 }
                 NodeKind::Crossing => r.crossings += 1,
+                NodeKind::Flyover => r.flyovers += 1,
                 _ => {}
             }
         }
@@ -438,7 +442,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng) -> Ride {
             break;
         };
         let to = match kind {
-            NodeKind::Crossing => {
+            NodeKind::Crossing | NodeKind::Flyover => {
                 let i = world.web.ins[&at]
                     .iter()
                     .position(|c| Some(*c) == from)
@@ -477,9 +481,10 @@ struct Tally {
     splits: usize,
     merges: usize,
     crossings: usize,
+    flyovers: usize,
     /// Nodes in the box by what they are: one line in and one out, a split, a merge, a merge
-    /// and a split at once, a level crossing, a line's start or end.
-    kinds: [usize; 6],
+    /// and a split at once, a level crossing, a line's start or end, a flyover.
+    kinds: [usize; 7],
     sister: usize,
     /// Links by how the solver shaped them: plain, bowed, roamed, looped; long links as
     /// spirals, switchbacks, ovals.
@@ -540,9 +545,10 @@ impl Tally {
         self.splits += o.splits;
         self.merges += o.merges;
         self.crossings += o.crossings;
-        for i in 0..6 {
+        for i in 0..7 {
             self.kinds[i] += o.kinds[i];
         }
+        self.flyovers += o.flyovers;
         self.sister += o.sister;
         for i in 0..7 {
             self.how[i] += o.how[i];
@@ -578,6 +584,7 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         splits: r.splits,
         merges: r.merges,
         crossings: r.crossings,
+        flyovers: r.flyovers,
         ..Tally::default()
     };
     let mut made: Vec<Made> = Vec::new();
@@ -1683,6 +1690,9 @@ fn main() {
             "lspiral" => roam_params.lat.long_mix.0 = v,
             "lswitch" => roam_params.lat.long_mix.1 = v,
             "lback" => roam_params.lat.back = v,
+            "lfly" => roam_params.lat.fly = v,
+            "lcross" => roam_params.lat.cross = v,
+            "lover" => roam_params.lat.over = v,
             "swing" => roam_params.lat.swing = v,
             "swingscale" => roam_params.lat.swing_scale = v,
             "swingdeep" => roam_params.lat.swing_deep = v,
@@ -1836,6 +1846,7 @@ fn main() {
                     NodeKind::MergeSplit => 3,
                     NodeKind::Crossing => 4,
                     NodeKind::Start | NodeKind::End => 5,
+                    NodeKind::Flyover => 6,
                 };
                 tallies[*vi].kinds[kind] += 1;
             }
@@ -2229,6 +2240,17 @@ fn main() {
                 t.kinds[4] as f64 / n,
                 t.kinds[5] as f64 / n,
                 t.crossings as f64 / (t.metres / 1000.0).max(1e-9)
+            )
+        },
+    );
+    row(
+        "Flyovers (two lines pass one over the other, not joined): of the nodes; ridden over or under, a km",
+        &|t| {
+            let n = t.kinds.iter().sum::<usize>().max(1) as f64 / 100.0;
+            format!(
+                "{:.0} %; {:.2}",
+                t.kinds[6] as f64 / n,
+                t.flyovers as f64 / (t.metres / 1000.0).max(1e-9)
             )
         },
     );

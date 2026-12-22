@@ -94,6 +94,9 @@ pub struct End {
     pub turn: f64,
     /// The lead at this end: +1 curving left, −1 right, 0 none.
     pub lead: f64,
+    /// How far above its node's place the link passes it, metres: one of the two lines of a
+    /// flyover, which pass one over the other at their node and are not joined.
+    pub rise: f64,
 }
 
 /// Why a link is not as it should be.
@@ -197,6 +200,8 @@ pub struct Link {
     /// Radians turned along it.
     pub turned: f64,
     pub how: How,
+    /// How far above its far node's place it ends, metres ([`End::rise`]).
+    pub lift: f64,
 }
 
 impl Link {
@@ -208,7 +213,8 @@ impl Link {
         self.samples.is_empty()
     }
 
-    /// Points [`STEP`] apart along it, the last the node itself.
+    /// Points [`STEP`] apart along it, the last where it ends: its far node's place `home`,
+    /// or over or under that at a flyover.
     pub fn points(&self, home: DVec3) -> Vec<DVec3> {
         let s0 = self.samples[0].s;
         let mut out = Vec::new();
@@ -219,7 +225,7 @@ impl Link {
                 next += STEP;
             }
         }
-        out.push(home);
+        out.push(home + DVec3::Y * self.lift);
         out
     }
 }
@@ -412,6 +418,8 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         sides,
         laps,
     } = ask;
+    // Where it passes its nodes: over or under their places at a flyover.
+    let (from, to) = (from + DVec3::Y * from_end.rise, to + DVec3::Y * to_end.rise);
     let (g0, g1) = (grade_at(-from.y), grade_at(-to.y));
     let g = 0.5 * (g0 + g1);
     let (p0, p1) = (-g0.to_radians(), -g1.to_radians());
@@ -697,6 +705,7 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         pull_most,
         turned,
         how,
+        lift: to_end.rise,
     }
 }
 
@@ -750,12 +759,12 @@ mod tests {
         let d = Dials::default();
         let none = End::default();
         let left = End {
-            turn: 0.0,
             lead: 1.0,
+            ..End::default()
         };
         let right = End {
-            turn: 0.0,
             lead: -1.0,
+            ..End::default()
         };
         let cases = [
             (DVec3::new(120.0, -616.0, 60.0), 0.9, (none, none)),

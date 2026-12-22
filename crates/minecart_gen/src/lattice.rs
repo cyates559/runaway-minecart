@@ -31,11 +31,17 @@
 //! within a zone of its column that no track it is not joined to can reach. It is where a
 //! track passes over itself.
 //!
+//! **A flyover** (off unless [`LatticeParams::fly`] is set) is a node with two lines each
+//! way whose lines each run straight through, as at a level crossing, but one over the
+//! other and not joined: each link ends over or under the node's place by half of
+//! [`LatticeParams::over`]. The line along one diagonal of the lattice is always the one
+//! over, so a link between two flyovers never has to climb from an under line to an over.
+//!
 //! Bevy-free (SPEC §14). `examples/roam.rs` and `examples/grown.rs` draw and measure it
 //! with `--tune lattice=1` (in `grown` its dials are `quad len lsecond llong lspiral lswitch
-//! lback swing swingscale swingdeep jitter warp warpscale heave nudge seek lradius lzone
-//! margin sweep lroam`); nothing in the game reads it. What it was found to do:
-//! `notes/rounds/W2-lattice.md`.
+//! lback lfly lcross lover swing swingscale swingdeep jitter warp warpscale heave nudge seek
+//! lradius lzone margin sweep lroam`); nothing in the game reads it. What it was found to
+//! do: `notes/rounds/W2-lattice.md`.
 
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
@@ -96,6 +102,13 @@ pub struct LatticeParams {
     /// A long link keeps within this of its two nodes, seen from above, metres, or within
     /// the room its column has if that is less ([`Lattice::long_room`]).
     pub long_zone: f64,
+    /// Of the nodes with two lines each way and no long link, the share that are
+    /// **flyovers** (the two lines pass one over the other, `over` apart, not joined) and
+    /// the share that are level crossings; the rest are a merge and a split at once.
+    pub fly: f64,
+    pub cross: f64,
+    /// How far apart in height the two lines of a flyover pass at their node, metres.
+    pub over: f64,
     /// The field of headings: it swings this many turns either side, over about this many
     /// metres sideways and this many in depth.
     pub swing: f64,
@@ -361,6 +374,23 @@ impl<'a> Lattice<'a> {
             .then_some(l)
     }
 
+    /// What a node is whose two lines in come from the layer over it and whose two lines
+    /// out go to the layer under it, by its own draw: a flyover, a level crossing, or a
+    /// merge and a split at once. (The draw's tenths are the cell network's, so that with
+    /// no flyovers the level crossings are where they were.)
+    pub fn pass(&self, c: Cell) -> crate::roam::NodeKind {
+        use crate::roam::NodeKind;
+        let key = cell_key(c);
+        let u = ((key % 10) as f64 + ((key / 10) % 1000) as f64 / 1000.0) / 10.0;
+        if u >= 1.0 - self.q.fly {
+            NodeKind::Flyover
+        } else if u < self.q.cross {
+            NodeKind::Crossing
+        } else {
+            NodeKind::MergeSplit
+        }
+    }
+
     /// Is the link from `a` to `b` a long one.
     pub fn is_long(a: Cell, b: Cell) -> bool {
         a[1] - b[1] == 2
@@ -522,7 +552,8 @@ impl<'a> Lattice<'a> {
         let sides = ins.iter().chain(&outs).map(|x| side(x.0));
         let (left, right) = sides.fold((0.0_f64, 0.0_f64), |(l, r), s| (l.min(s), r.max(s)));
         yaw = wrap(mean + 0.5 * (left + right));
-        if ins.len() == 2 && outs.len() == 2 && crate::roam::crosses(c) {
+        let passes = self.pass(c) != crate::roam::NodeKind::MergeSplit;
+        if ins.len() == 2 && outs.len() == 2 && passes {
             let through = flat(ins[0].0 + outs[0].0) + flat(ins[1].0 + outs[1].0);
             if through.length() > 0.2 {
                 yaw = through.z.atan2(through.x);
@@ -594,10 +625,15 @@ impl<'a> Lattice<'a> {
             );
             // Only links whose other end is in the web too: those of the nodes at its rim
             // are left out.
-            if ins.iter().any(|u| Self::is_long(*u, *c))
-                || outs.iter().any(|m| Self::is_long(*c, *m))
-            {
-                web.no_cross.insert(*c);
+            if ins.len() == 2 && outs.len() == 2 {
+                let long = ins.iter().any(|u| Self::is_long(*u, *c))
+                    || outs.iter().any(|m| Self::is_long(*c, *m));
+                let kind = if long {
+                    crate::roam::NodeKind::MergeSplit
+                } else {
+                    lat.pass(*c)
+                };
+                web.set.insert(*c, kind);
             }
             let ins: Vec<Cell> = ins.into_iter().filter(|u| at.contains_key(u)).collect();
             let outs: Vec<Cell> = outs.into_iter().filter(|m| at.contains_key(m)).collect();
@@ -1315,6 +1351,95 @@ mod tests {
             "the nearest two tracks that share no node: {nearest:.1} m (points {STEP} m apart)"
         );
         assert!(nearest > 20.0, "{nearest}");
+    }
+
+    /// At a flyover the two lines pass `over` apart at the node, one diagonal of the
+    /// lattice always over the other, and nowhere are they within 4.5 m in height while
+    /// within 3.5 m of each other seen from above. With half the two-by-two nodes
+    /// flyovers the web is what it was but for their kind, and every link still ends
+    /// where it should within its slope band.
+    #[test]
+    fn flyovers_pass_one_over_the_other() {
+        use crate::roam::NodeKind;
+        let mut plain = roam_long(4, 1.0);
+        plain.params.lat.swing_deep = 150.0;
+        let mut r = roam_long(4, 1.0);
+        (r.params.lat.swing_deep, r.params.lat.fly) = (150.0, 0.5);
+        let over = r.params.lat.over;
+        let (lo, hi) = (
+            DVec3::new(-330.0, -640.0, -330.0),
+            DVec3::new(330.0, -520.0, 330.0),
+        );
+        let (was, web) = (plain.web(lo, hi), r.web(lo, hi));
+        assert_eq!(was.outs, web.outs);
+        assert_eq!(was.ins, web.ins);
+        for (c, n) in &web.nodes {
+            assert_eq!(was.nodes[c].p, n.p);
+            let (old, new) = (was.kind(*c), web.kind(*c));
+            assert!(
+                new == old || (new == NodeKind::Flyover && old == NodeKind::MergeSplit),
+                "{c:?} was {old:?} and is {new:?}"
+            );
+        }
+        let mut pairs: Vec<(Cell, Cell)> = web
+            .outs
+            .iter()
+            .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+            .collect();
+        pairs.sort_unstable();
+        let links = crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
+        let at: HashMap<(Cell, Cell), Vec<DVec3>> = pairs
+            .iter()
+            .zip(&links)
+            .map(|(k, l)| (*k, l.points(web.nodes[&k.1].p)))
+            .collect();
+        let (mut missed, mut bowed) = (0, 0);
+        for ((a, b), l) in pairs.iter().zip(&links) {
+            missed += l.miss.is_some() as usize;
+            bowed += (l.how == How::Swept) as usize;
+            assert!(l.off < 0.02, "{a:?} to {b:?} ends {} m off", l.off);
+            // A link between two flyovers passes both over, or both under.
+            let (e0, e1) = r.ends(&web, *a, *b);
+            assert!(e0.rise * e1.rise >= 0.0, "{a:?} to {b:?}: {e0:?}, {e1:?}");
+        }
+        let (mut flyovers, mut least) = (0, f64::INFINITY);
+        for (c, n) in &web.nodes {
+            if web.kind(*c) != NodeKind::Flyover {
+                continue;
+            }
+            flyovers += 1;
+            let (ins, outs) = (&web.ins[c], &web.outs[c]);
+            // Each line: its link in and its link out, joined at its own height.
+            let line = |i: usize| (&at[&(ins[i], *c)], &at[&(*c, outs[i])]);
+            let height = |i: usize| {
+                let (i_n, out) = line(i);
+                let (end, start) = (*i_n.last().unwrap(), out[0]);
+                assert!(
+                    end.distance(start) < 0.05,
+                    "{c:?}: line {i} is not one track"
+                );
+                assert!((end.x - n.p.x).hypot(end.z - n.p.z) < 0.05);
+                end.y - n.p.y
+            };
+            let (h0, h1) = (height(0), height(1));
+            assert!(((h0 - h1).abs() - over).abs() < 0.3, "{c:?}: {h0} and {h1}");
+            assert!((h0 + h1).abs() < 0.3, "{c:?}: {h0} and {h1}");
+            for p in line(0).0.iter().chain(line(0).1) {
+                for o in line(1).0.iter().chain(line(1).1) {
+                    if (p.x - o.x).hypot(p.z - o.z) < 3.5 {
+                        least = least.min((p.y - o.y).abs());
+                    }
+                }
+            }
+        }
+        println!(
+            "{flyovers} flyovers of {} nodes; the least height between their two lines where one is over the other: {least:.1} m; {} links, {missed} off their band, {bowed} bowed",
+            web.nodes.len(),
+            pairs.len()
+        );
+        assert!(flyovers >= 10, "{flyovers} flyovers");
+        assert!(least >= 4.5, "{least}");
+        assert_eq!(missed, 0);
     }
 
     /// Where a track that is not joined to a long link may be (inside its box, or within

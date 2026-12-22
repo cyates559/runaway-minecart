@@ -90,12 +90,25 @@ The hollows as approved fill about a fortieth of the rock. The 25 % of a ride in
 
 The share is a dial again, by region, with no steering for hollows and no junctions counted yet. The caves themselves are cheap (about 25,000 to 50,000 triangles near a place); what is dear is the first layer where it is thick, and spacing its sheets twice as far apart takes a third off the worst place and makes the stays in the open long (4 to 20 seconds at 20 m/s) instead of flickering.
 
+**11. What is in view, against the budget** (2026-12-22). "Within 60 m" counts rock the cart cannot see and misses what it sees far off, so `--example lines` now also counts the chunks a look from the cart ends in, out to 210 m: 6,000 looks all round, and those within 55° of the way ahead (a camera looking down the track). A chunk counts whole once one look ends in it, so this is over what is seen. Three places on each of 24 lines; rock only, against 500,000 for everything in view:
+
+| The setting | In view ahead: average, most | where the cart is in the open, in a drift | All round (to be built): average, most |
+|---|---|---|---|
+| nothing grown | 37,000, 235,000 | 142,000, 33,000 | 72,000, 546,000 |
+| caves grown, as set | 84,000, 552,000 | 121,000, 38,000 | 168,000, 880,000 |
+| caves that never spread (`gspread=0`) | 71,000, 479,000 | 100,000, 34,000 | 141,000, 794,000 |
+| caverns to 40 m wide, chasms to 36 m deep (`cwide=40,deep=36`) | 78,000, 524,000 | 111,000, 37,000 | 154,000, 829,000 |
+
+- A typical place in the open has about a quarter of the budget in rock ahead of the cart, a drift under a tenth.
+- The worst of the 72 places is at the budget with rock alone, whether or not the caves spread: it is a thick system of the first layer seen through the track's cave. That is to be held by how far the game draws in the open and by the first layer's amount where it is thickest, in W3; it does not hang on the caves' shapes.
+- Spacing the first layer's sheets twice as far apart is not the way: seen from above (`--example hollows -- --tune sheet=190`, pictures in `screenshots/w2/hollows-sheet190` beside `hollows-approved`) the systems fall apart into separate rooms and their joining caves into stray arcs, against the requirement that the hollows read as one labyrinth.
+
 ### What follows from it (impl-w2-d's reading)
 
 - Layer 3 does what the user asked of it. Its dials can only be set once layers 1 and 2 are right, because both of them push everything into the open.
 - **Layer 2 has to change first.** Tracks must be kept clear of each other, and by construction, not by luck or by repair: see the lattice below.
-- **Layer 1 is too busy where it matters.** The user's own word points the way: *"maybe small caves are mostly just made for tracks"*. If the first layer is fewer and bigger hollows (caverns, chasms, the big sited caverns) and the small caves are the tracks' own (layer 3), the rock is cheaper where the tracks run, stays are longer, and the labyrinth is carried by the track caves that join the big hollows. Not built or measured yet; the hollows' dials exist (`HollowParams`).
-- The cost has to be measured as **what is in sight from the cart within 210 m**, not as what lies within a distance. Not built yet.
+- **Layer 1 stays as approved, for now** (changed 2026-12-22 by findings 9 to 11). It was "too busy where it matters" only because the old network put its tracks where the hollows are thickest; a lattice track meets it a fortieth of the time. The user's word *"maybe small caves are mostly just made for tracks"* is what the third layer now does, by the first layer's own regions. Thinning the first layer was tried and breaks its look (finding 11).
+- The cost is measured as **what is in view from the cart within 210 m** (finding 11), on straight lines so far; on the lattice's real rides once it lands.
 
 ## The plan for layer 2: the network as a warped lattice. Designed, not built
 

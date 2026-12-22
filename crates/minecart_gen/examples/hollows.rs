@@ -709,6 +709,9 @@ fn main() {
     let mut seed = 1u64;
     let mut sets = vec!["few", "some", "many"];
     let mut out = String::from("screenshots/w2/ribbon");
+    // Dials changed for a trial, on top of every setting: `--tune sheet=190,tall=26` (the
+    // rethink of 2026-12-21, "fewer, bigger").
+    let mut tune = String::new();
     let (mut views, mut costs, mut wide) = (true, true, true);
     let (mut do_slopes, mut say) = (false, Say { md: false });
     let v: Vec<String> = std::env::args().skip(1).collect();
@@ -726,6 +729,10 @@ fn main() {
             }
             "--out" => {
                 out = next;
+                i += 1;
+            }
+            "--tune" => {
+                tune = next;
                 i += 1;
             }
             "--no-views" => views = false,
@@ -763,9 +770,24 @@ fn main() {
          (its faceted rock, ambient and fog, a lamp at the eye in place of the headlight); the hollows have no roughness yet and no timber.</p>\n"
     );
     for set in sets {
-        let params = HollowParams::named(set)
+        let mut params = HollowParams::named(set)
             .expect("--set few|some|many")
             .even();
+        for pair in tune.split(',').filter(|s| !s.is_empty()) {
+            let (k, v) = pair.split_once('=').expect("--tune key=value");
+            let v: f64 = v.parse().expect("--tune value");
+            match k {
+                "place" => params.place_wave = v,
+                "sheet" => params.sheet_wave = v,
+                "tall" => params.tall = v,
+                "wide" => params.wide = v,
+                "least" => params.thin_least = v,
+                "spread" => params.spread = v,
+                "share" => params.spread_share = v,
+                "link" => params.link = v,
+                other => panic!("--tune: unknown key {other}"),
+            }
+        }
         let hollows = Hollows::new(seed, params);
         let region = hollows.region(lo - DVec3::splat(260.0), hi + DVec3::splat(260.0));
         let region = Region { lo, hi, ..region };

@@ -115,6 +115,9 @@ struct Look {
     /// How far each point is from the nearest track of a link that shares no node with
     /// this one (60 where none is nearer).
     other: Vec<f32>,
+    /// The track's own cave at each point: half its width and half its height (0 in a
+    /// drift).
+    shape: Vec<(f32, f32)>,
 }
 
 /// What has been worked out for a link under a setting, kept.
@@ -332,6 +335,12 @@ impl World {
             through: nearest.values().filter(|e| e.0).count(),
             over: nearest.values().filter(|e| e.1 && !e.0).count(),
             other,
+            shape: s
+                .across
+                .iter()
+                .zip(&s.up)
+                .map(|(a, u)| (*a as f32, *u as f32))
+                .collect(),
         });
         self.looks.lock().unwrap().insert((vi, key), look.clone());
         look
@@ -923,13 +932,23 @@ fn views(
     let mut pts: Vec<DVec3> = Vec::new();
     let mut made: Vec<Made> = Vec::new();
     let mut holds: Vec<Hold> = Vec::new();
+    let mut shape: Vec<(f32, f32)> = Vec::new();
     for key in &r.path {
         let (l, look) = (world.laid(*key), world.look(vi, q, *key));
         let m = l.pts.len() - 1;
         pts.extend(&l.pts[..m]);
         made.extend(&look.made[..m]);
         holds.extend(&look.holds[0][..m]);
+        shape.extend(&look.shape[..m]);
     }
+    // The place where the track's own cave is most of something, a little before it.
+    let most = |of: &dyn Fn((f32, f32)) -> f32| -> Option<usize> {
+        let last = pts.len().saturating_sub(12);
+        (30..last.max(30))
+            .filter(|i| of(shape[*i]) > 0.0)
+            .max_by(|a, b| of(shape[*a]).total_cmp(&of(shape[*b])))
+            .map(|i| i.saturating_sub(4))
+    };
     // A place well inside a run of what is asked for.
     let find = |is: &dyn Fn(usize) -> bool, from: usize| -> Option<usize> {
         let mut i = from;
@@ -942,6 +961,14 @@ fn views(
         None
     };
     let mut wanted: Vec<(String, Option<usize>)> = vec![
+        (
+            "where the track's own cave spreads widest (a cavern)".into(),
+            most(&|(a, u)| if a > 2.0 * u { a } else { 0.0 }),
+        ),
+        (
+            "where the track's own cave is deepest (a chasm)".into(),
+            most(&|(a, u)| if u > 2.0 * a { u } else { 0.0 }),
+        ),
         (
             "in a cave grown round the track".into(),
             find(&|i| made[i] == Made::Cave && holds[i] == Hold::Ground, 30),
@@ -1094,6 +1121,14 @@ fn main() {
             "view" => tuned.view = v,
             "chance" => tuned.view_chance = v,
             "rough" => tuned.rough = v,
+            "cavern" => tuned.cavern.0 = v,
+            "cwide" => tuned.cavern.1 = v,
+            "chasm" => tuned.chasm.0 = v,
+            "deep" => tuned.chasm.1 = v,
+            "spread" => tuned.spread_share = v,
+            "flat" => tuned.flat_share = v,
+            "pillars" => tuned.pillars = v,
+            "foot" => tuned.foot = v,
             "tall" => rock.tall = v,
             "wide" => rock.wide = v,
             other => panic!("--tune: unknown key {other}"),

@@ -38,6 +38,11 @@ const P_FLOOR: u64 = fnv1a("grown-floor");
 const P_SIDE: u64 = fnv1a("grown-side");
 const P_ROUGH: u64 = fnv1a("grown-rough");
 const P_VIEW: u64 = fnv1a("grown-view");
+const P_WIDE: u64 = fnv1a("grown-wide");
+const P_KIND: u64 = fnv1a("grown-kind");
+const P_BAND: u64 = fnv1a("grown-band");
+const P_WAVE: u64 = fnv1a("grown-wave");
+const P_PILLAR: u64 = fnv1a("grown-pillar");
 
 /// The side of a cell of the field's index, metres.
 const GRID: f64 = 16.0;
@@ -48,6 +53,8 @@ const SKIN: f64 = 2.5;
 const ROOMY: f64 = 4.6;
 /// Gradient noise is about normal with this spread (measured: `the_zone_dial_is_a_share`).
 const NOISE_SPREAD: f64 = 0.26;
+/// A spread cave's long side wanders in and out by this share of itself at the most.
+const EDGE_PLAY: f64 = 1.3;
 
 /// The dials of the third layer. Lengths in metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,9 +73,19 @@ pub struct GrowParams {
     pub zone_share: f64,
     /// How open a cave in such a zone is (0 to 1).
     pub zone_open: f64,
-    /// A cave's radius seen from above: a natural bore's, and the widest.
+    /// A cave's radius where it is a tube: a natural bore's, and the widest.
     pub bore: f64,
     pub most: f64,
+    /// Where a cave spreads it is a cavern (lying flat: floor to roof and wall to wall at
+    /// the most) or a chasm (on edge: wall to wall and top to bottom at the most), as the
+    /// ribbons of the first layer are.
+    pub cavern: (f64, f64),
+    pub chasm: (f64, f64),
+    /// How much of the caves' length is spread, and how much of that lies flat.
+    pub spread_share: f64,
+    pub flat_share: f64,
+    /// The spacing of the rock pillars left standing in a wide cavern, about.
+    pub pillars: f64,
     /// The room every track has, mined or not: its radius, and how far over the rails its
     /// middle is.
     pub cut: f64,
@@ -103,7 +120,12 @@ impl Default for GrowParams {
             zone_share: 0.05,
             zone_open: 0.55,
             bore: 3.4,
-            most: 11.0,
+            most: 7.5,
+            cavern: (16.0, 70.0),
+            chasm: (11.0, 60.0),
+            spread_share: 0.45,
+            flat_share: 0.6,
+            pillars: 30.0,
             cut: 2.4,
             cut_up: 1.3,
             foot: 1.8,
@@ -119,6 +141,13 @@ impl Default for GrowParams {
 }
 
 impl GrowParams {
+    /// The furthest a cave reaches from its middle line, before its roughness.
+    fn widest(&self) -> f64 {
+        (0.5 * self.cavern.1)
+            .max(0.5 * self.chasm.1)
+            .max(self.most * self.tall.1.max(1.0))
+    }
+
     /// Nothing grown: every track in its cut, as before this layer.
     pub fn none() -> Self {
         Self {
@@ -135,7 +164,7 @@ impl GrowParams {
     /// cave's width hangs on what is open within a taper along the track, and that on the
     /// chambers of the lines joined there, a taper further.)
     pub fn far(&self) -> f64 {
-        (self.most * self.tall.1.max(1.0) * (1.0 + self.rough)).max(self.swell_reach)
+        (self.widest() * EDGE_PLAY * (1.0 + self.rough)).max(self.swell_reach)
             + 2.0 * self.taper
             + self.view
             + 70.0
@@ -200,11 +229,12 @@ pub struct Strand {
     raw: Vec<f64>,
     /// How open the rock is round each point: 0 a mined drift, 1 the widest cave.
     pub open: Vec<f64>,
-    /// The cave at each point: its radius seen from above (0 in a drift), its middle, and
-    /// how tall it is against that radius.
-    pub radius: Vec<f64>,
+    /// The cave at each point: half its width across the track and half its height (both 0
+    /// in a drift), its middle, and the level way to the right of the rails.
+    pub across: Vec<f64>,
+    pub up: Vec<f64>,
     pub centre: Vec<DVec3>,
-    pub tall: Vec<f64>,
+    pub lat: Vec<DVec3>,
     /// What each point is in by the strand's own cave alone; [`Grown::made`] reads it from
     /// the field as it is, other tracks' caves and the swollen hollows with it.
     pub made: Vec<Made>,
@@ -348,16 +378,19 @@ impl Strand {
             })
             .collect();
         let n = pts.len();
-        Self {
+        let mut s = Self {
             key,
             pts,
             open: raw.clone(),
             raw,
-            radius: vec![0.0; n],
+            across: vec![0.0; n],
+            up: vec![0.0; n],
             centre: vec![DVec3::ZERO; n],
-            tall: vec![1.0; n],
+            lat: vec![DVec3::X; n],
             made: vec![Made::Drift; n],
-        }
+        };
+        s.lat = (0..n).map(|i| s.right(i)).collect();
+        s
     }
 
     /// The level way to the right of the rails at point `i`.
@@ -556,9 +589,9 @@ impl Grown {
                 let at = p + DVec3::Y * q.cut_up;
                 let hollow = region.sd(at);
                 if o < q.drift_under {
-                    s.radius[i] = 0.0;
+                    s.across[i] = 0.0;
+                    s.up[i] = 0.0;
                     s.centre[i] = at;
-                    s.tall[i] = 1.0;
                     s.made[i] = if hollow.0 < 0.0 {
                         Made::Hollow(hollow.1)
                     } else {
@@ -567,27 +600,54 @@ impl Grown {
                     continue;
                 }
                 let u = (o - q.drift_under) / (1.0 - q.drift_under);
-                let size = 0.5 + 0.5 * gradient_noise(key(P_SIZE), p / 55.0) / 0.6;
-                let big = q.bore + (q.most - q.bore) * (0.4 + 0.6 * size.clamp(0.0, 1.0));
+                let unit = |purpose: u64, wave: f64| {
+                    (0.5 + 0.5 * gradient_noise(key(purpose), p / wave) / 0.6).clamp(0.0, 1.0)
+                };
+                // The tube: a bore where the rock is barely open, wider where it is more.
+                let big = q.bore + (q.most - q.bore) * (0.4 + 0.6 * unit(P_SIZE, 55.0));
                 let r = q.bore + (big - q.bore) * smooth(0.15, 1.0, u);
-                let t01 = (0.5 + 0.5 * gradient_noise(key(P_TALL), p / 70.0) / 0.6).clamp(0.0, 1.0);
+                let t01 = unit(P_TALL, 70.0);
                 let tall = q.tall.0 + (q.tall.1 - q.tall.0) * t01;
+                // Where it spreads, and which way: flat (a cavern) or on edge (a chasm). Near
+                // the line between the two kinds it stays a tube, so one turns into the
+                // other through a cave.
+                let kind = gradient_noise(key(P_KIND), p / 300.0);
+                let flat_over = noise_over(q.flat_share);
+                let w = 0.5 + gradient_noise(key(P_WIDE), p / 240.0);
+                let wide = smooth(1.0 - q.spread_share - 0.15, 1.0 - q.spread_share + 0.2, w)
+                    * smooth(0.0, 0.05, (kind - flat_over).abs())
+                    * smooth(0.4, 1.0, u);
+                let flat = kind > flat_over;
+                let (thin_most, band_most) = if flat { q.cavern } else { q.chasm };
+                let grow = |from: f64, to: f64, by: f64| from + (to - from).max(0.0) * by;
+                let (across, up) = if flat {
+                    (
+                        grow(r, 0.5 * band_most, wide * wide),
+                        grow(r * tall, 0.5 * thin_most, t01 * wide),
+                    )
+                } else {
+                    (
+                        grow(r, 0.5 * thin_most, t01 * wide),
+                        grow(r * tall, 0.5 * band_most, wide * wide),
+                    )
+                };
                 // The floor: mostly near the rails, now and then well under them.
-                let f01 =
-                    (0.5 + 0.5 * gradient_noise(key(P_FLOOR), p / 45.0) / 0.6).clamp(0.0, 1.0);
-                let half = r * tall;
-                let floor = (0.08 + 0.6 * f01 * f01) * half;
-                // Beside: the track anywhere between the cave's walls.
-                let side = gradient_noise(key(P_SIDE), p / 60.0) / 0.6;
-                let room = (r - q.cut - 0.3).max(0.0);
-                let right = s.right(i);
-                s.radius[i] = r;
-                s.tall[i] = tall;
-                s.centre[i] =
-                    p + DVec3::Y * (half - floor) + right * (0.75 * side.clamp(-1.0, 1.0) * room);
+                let f01 = unit(P_FLOOR, 45.0);
+                let floor = ((0.08 + 0.6 * f01 * f01) * up).min(6.0);
+                // Beside: the track anywhere between the cave's walls; in a chasm along
+                // one wall or the other, and at any height in it.
+                let side = (gradient_noise(key(P_SIDE), p / 60.0) / 0.6).clamp(-1.0, 1.0);
+                let room = (across - q.cut - 0.4).max(0.0);
+                let chasm = if flat { 0.0 } else { wide };
+                let beside = 0.75 * side + (side * 3.0).clamp(-1.0, 1.0) * 0.25 * chasm;
+                let high = (2.0 * unit(P_WAVE, 110.0) - 1.0) * 0.9 * (up - q.cut - 0.6).max(0.0);
+                let lift = (up - floor) * (1.0 - chasm) + (q.cut_up + high) * chasm;
+                s.across[i] = across;
+                s.up[i] = up;
+                s.centre[i] = p + DVec3::Y * lift + s.lat[i] * (beside * room);
                 s.made[i] = if hollow.0 < 0.0 {
                     Made::Hollow(hollow.1)
-                } else if r < q.bore + 1.2 {
+                } else if across.min(up) < q.bore + 1.2 && across.max(up) < q.bore + 2.4 {
                     Made::Bore
                 } else {
                     Made::Cave
@@ -625,9 +685,10 @@ impl Grown {
                         lo.y.min(a.y.min(b.y) - q.cut_up - q.foot_down - q.foot - SKIN);
                 }
                 for j in [i, i + 1] {
-                    if s.radius[j] > 0.0 {
-                        let r = s.radius[j] * swell + SKIN;
-                        let e = DVec3::new(r, r * s.tall[j].max(1.0), r);
+                    if s.across[j] > 0.0 {
+                        let play = EDGE_PLAY * swell;
+                        let (w, h) = (s.across[j] * play + SKIN, s.up[j] * play + SKIN);
+                        let e = DVec3::new(w, h, w);
                         lo = lo.min(s.centre[j] - e);
                         hi = hi.max(s.centre[j] + e);
                     }
@@ -662,19 +723,26 @@ impl Grown {
         0.65 * gradient_noise(k, p / 11.0) + 0.35 * gradient_noise(k ^ 0x9E37, p / 4.5)
     }
 
+    /// The rock's play at `p`, each about -1 to 1: how rough it is, how far a spread cave's
+    /// long side wanders, and how its slot waves.
+    fn play_at(&self, p: DVec3) -> [f64; 3] {
+        let key = |purpose: u64| hash3(self.seed, 0, purpose);
+        [
+            self.rough_at(p),
+            (gradient_noise(key(P_BAND), p / 60.0) / 0.6).clamp(-1.0, 1.0),
+            (gradient_noise(key(P_WAVE), p / 35.0) / 0.6).clamp(-1.0, 1.0),
+        ]
+    }
+
     /// What the tracks' layer does at `p`. `None` where no track is near.
     fn near(&self, p: DVec3) -> Option<Near> {
         let refs = self.grid.get(&grid_of(p))?;
         let q = &self.params;
         let mut cut = f64::INFINITY;
         let mut swell: f64 = 0.0;
-        let mut rough: Option<f64> = None;
-        // A blob: `v` from its middle, `r` across, `tall` times that up and down.
-        let mut blob = |v: DVec3, r: f64, tall: f64| -> f64 {
-            let n = *rough.get_or_insert_with(|| self.rough_at(p));
-            let w = DVec3::new(v.x, v.y / tall, v.z);
-            (w.length() - r * (1.0 + q.rough * n)) * tall.min(1.0)
-        };
+        // The rock's own play at `p`, asked once and only if a cave is near.
+        let mut play: Option<[f64; 3]> = None;
+        let mut pillar: Option<f64> = None;
         // Every strand near: its cave and the rock kept under it. A cell's strands come one
         // after another, each with its segments together.
         let mut by: [(u32, f64, f64); NEAR_MOST] =
@@ -710,22 +778,51 @@ impl Grown {
                         let t = along(p, fa, fb);
                         mine.2 = mine.2.min((p - (fa + (fb - fa) * t)).length() - q.foot);
                     }
-                    let (ra, rb) = (s.radius[i], s.radius[i + 1]);
-                    if ra > 0.0 || rb > 0.0 {
+                    let (wa, wb) = (s.across[i], s.across[i + 1]);
+                    if wa > 0.0 || wb > 0.0 {
+                        // The cave's section there: a rounded slot, `across` to each side
+                        // and `up` above and below its middle, its thin way fully round.
                         let (ca, cb) = (s.centre[i], s.centre[i + 1]);
                         let t = along(p, ca, cb);
-                        let d = blob(
-                            p - (ca + (cb - ca) * t),
-                            ra + (rb - ra) * t,
-                            s.tall[i] + (s.tall[i + 1] - s.tall[i]) * t,
-                        );
+                        let v = p - (ca + (cb - ca) * t);
+                        let across = wa + (wb - wa) * t;
+                        let up = s.up[i] + (s.up[i + 1] - s.up[i]) * t;
+                        let lat = (s.lat[i] + (s.lat[i + 1] - s.lat[i]) * t).normalize_or(s.lat[i]);
+                        let (x, y, z) = (v.dot(lat), v.y, v.dot(DVec3::Y.cross(lat)));
+                        let [nr, nb, nw] = *play.get_or_insert_with(|| self.play_at(p));
+                        let r = across.min(up);
+                        // The long way wanders in and out and the slot waves, the more the
+                        // more it is spread.
+                        let spread = (across.max(up) / r.max(1e-6) - 1.0).clamp(0.0, 1.0);
+                        let wander = 1.0 + (EDGE_PLAY - 1.0) * nb * spread;
+                        let wave = 0.25 * r * nw * spread;
+                        let (dx, dy) = if across >= up {
+                            ((x.abs() - (across * wander - r)).max(0.0), (y - wave).abs())
+                        } else {
+                            ((x - wave).abs(), (y.abs() - (up * wander - r)).max(0.0))
+                        };
+                        let mut d = (dx * dx + dy * dy + z * z).sqrt() - r * (1.0 + q.rough * nr);
+                        // Pillars of rock left standing where a cavern is spread wide.
+                        if d < 0.0 && across > 2.0 * up && q.pillars > 0.0 {
+                            let pil = *pillar.get_or_insert_with(|| {
+                                gradient_noise(
+                                    hash3(self.seed, 0, P_PILLAR),
+                                    DVec3::new(p.x, p.y * 0.25, p.z) / q.pillars,
+                                )
+                            });
+                            d = d.max((pil - 0.46) * q.pillars * 0.6);
+                        }
                         mine.1 = mine.1.min(d);
                     }
                 }
                 Ref::Chamber(ci) => {
                     let c = &self.chambers[ci as usize];
                     let t = along(p, c.a, c.b);
-                    let d = blob(p - (c.a + (c.b - c.a) * t), c.radius, c.tall);
+                    // A blob: `radius` across, `tall` times that up and down.
+                    let v = p - (c.a + (c.b - c.a) * t);
+                    let nr = play.get_or_insert_with(|| self.play_at(p))[0];
+                    let w = DVec3::new(v.x, v.y / c.tall, v.z);
+                    let d = (w.length() - c.radius * (1.0 + q.rough * nr)) * c.tall.min(1.0);
                     // Held back by the rock kept under every track but its own two.
                     let foot = by[..n]
                         .iter()
@@ -800,7 +897,7 @@ impl Grown {
                     .count();
                 if roomy >= 3 {
                     Made::Cave
-                } else if s.radius[i] > 0.0 {
+                } else if s.across[i] > 0.0 {
                     Made::Bore
                 } else {
                     Made::Drift
@@ -1188,7 +1285,7 @@ mod tests {
         );
         // The track with the cave is not held back by its own kept rock.
         let u = kept.strand(kb).unwrap();
-        assert!(u.radius.iter().all(|r| *r > 3.0));
+        assert!(u.across.iter().all(|r| *r > 3.0));
     }
 
     #[test]

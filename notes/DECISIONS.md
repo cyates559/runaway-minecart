@@ -1260,3 +1260,14 @@ The user asked for the world's requirements as a list (*"I want to make sure we 
 - **36, smoothness first**: *"not sure what that means or where that one came from, we can re-discuss."* (It is 2026-12-18's "guard smoothness first": how smoothly the game runs, `notes/rounds/R10.5.md`, "What must not get worse".)
 
 The pane's readings, put to the user in its reply and not yet confirmed: the rock near a track may be shaped for it (a cave made round it, a ledge or shelf cut for it, a rock pier left under it), still from the seed and the place; lines may also begin below the top (26); of 27 the firm half is that no line ends ahead of the player without a choice before it; the switch's shared stretch stays one unbent plane that may be tilted a little as a whole.
+
+## 2026-12-21 (user, to impl-w2-d): the last four open points of the requirements; the first thing to try
+
+Answers to the four points of "Still to decide" in `notes/rounds/W-requirements.md` (commit 9f81b5e), three in talk and one in a dialog.
+
+- **The order, and the first thing to try** (asked what counts as "in a hollow" once a cave can be made for the track; the pane had proposed big hollows first, the track second, the track's own caves last): *"you're right. Bigger caves first, then tracks, and then expand the caves around the tracks ( maybe to purposefully put extra tracks in view.)... that's probably the first thing we should try. The target of just under half becomes more of a choice(we can tune) and less of a goal"*. So how much of a ride is in a hollow is a dial now, not a goal.
+- **Height may change freely inside a link** (drops, crests, short climbs, as long as the link as a whole follows its depth's slope and the cart keeps to its speed range): *"yes"*.
+- **"A link depends on its two end nodes alone" is the pane's means and may be loosened.** First asked as "a requirement, or my way of making 'any spot is known' true?", the user: *"can you ask again?"*. Asked again in a dialog in plain words (a stretch of track may also look at the other stretches within a fixed distance of it, in a fixed order, so that stretches keep clear of each other, cross on purpose and come into view on purpose, at the cost of more computing on arrival; offered: keep it strict), the user chose **"Yes, loosen it"** and put the requirement in their own words: *"I could travel to a given spot in the game, and it wouldn't matter how I got there or if I teleported (this would be important for something like multiplayer in my mind, two players seeing the same thing without having to sync the world, just their position/speed)"*.
+- **"Smoothness is guarded first" is folded into "it runs on ordinary PCs"**: *"yes"*.
+
+The pane's reading of the user's words on multiplayer, not asked: the world must come out the same on two machines, so nothing in it may depend on the order things were built in or on one machine's arithmetic. Multiplayer itself stays a later idea (2026-12-19).

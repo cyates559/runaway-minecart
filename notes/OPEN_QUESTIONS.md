@@ -67,3 +67,17 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **The dials of the bank formula** are set at 20 m/s by three laps (DECISIONS 2026-12-21). Open: where the wrong-way tilt's limit lies between 12 and 28 degrees and how it tightens with speed; the upper ends of radius, bank, roll and pull (none found); the same in Physical mode (ridden in Kinematic only).
 - **A lean held from a turn read as a choice at a split inside that turn** (R6 found it; the user allows splits in turns, DECISIONS 2026-12-21): to play-test when the first split in a turn is ridden (W3 or W4).
 - **How flat "flat until the ties part" is**: the pane's 30 degrees of pull on the shared stretch (71 m radius at 20 m/s) is a working number, not ridden as a real switch; the lap has one leg alone, no second track.
+
+## Left open by impl-w2-lattice (2026-12-22; `notes/rounds/W2-lattice.md`)
+
+For the user, when the lattice's page is shown (none blocks the caves on it):
+
+- **From above the lattice is plainly a grid** (a weave like a chain-link fence, nodes in rows; from the side, nodes in columns). Bending it harder does not hide it and costs tighter bends. A rider does not see the map. Is a network that is a grid on the map acceptable if the ride does not feel like one, or must the grid go? (The pane's recommendation: ride it on paper first, in the views from the cart that impl-w2-d draws, before judging by the map.)
+- **Three junctions in ten with two lines each way are level crossings**, where there is no choice (the cell network's share, kept). With that share a split comes every 290 m at best and every 385 m as built, against the goal of 270 m. Fewer crossings, or smaller quadrants (about 100 m)? (Recommended: fewer crossings first; it costs nothing.)
+- **A link between two junctions is an S with two corners of 60 to 70 degrees on bends of 18 to 26 m**, because two lines that share a node leave it on one heading. The way to mend it without leaving the lattice is the user's own junction ideas (a crossing with side routes, a double crossover: both lines run straight through and the choice is a short curve between them), which belong to round W2p. Until then: are such S links fine to ride? (Bends of 18 m "felt nice", DECISIONS 2026-12-21.)
+- **A ride on the lattice keeps its direction for kilometres** (a 3 km ride ends two thirds of its length from its start; on the cell network a fifth). The headings may not turn faster without breaking the rule that every node has one or two lines each way. Fine, or should lines wander more?
+
+For the next pane on the network:
+
+- Not measured on the lattice: more than one seed, rides over 3 km, the top of the world (layers 0 to 2), `seek`, `lroam` and `sweep` (built, off).
+- Not built: a spiral in the column under a node, three-way switches, junction designs in a node's zone (the plan's, not this job's).

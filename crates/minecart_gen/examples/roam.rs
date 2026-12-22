@@ -12,7 +12,9 @@
 //! numbers, taken over `--seeds` seeds (from 1) and `--rides` rides of `--km` km a seed. The
 //! table is also printed as Markdown. `--numbers` skips the pictures; `--only <name>`;
 //! `--tune cell=100,layer=15,band=1.5,radius=18,look=36,rock=0.05,air=1,apart=0,second=1,fall0=6,fall1=27,long=3,in=3`
-//! changes the layout named `busy` (C, the defaults).
+//! changes the layout named `busy` (C, the defaults); `lattice=1` makes it the warped lattice
+//! (`minecart_gen::lattice`), which is also the layout named `lattice` (E); `--only` takes
+//! several names with commas.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -341,7 +343,7 @@ fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
     let mut ridden = 0.0;
     // Links from nodes this near can come within view (the few long links of stranded nodes
     // from further off are missed).
-    let flat = VIEW + world.roam.reach() / world.roam.params.long.max(1.0);
+    let flat = VIEW + reach_flat(world);
     let grow = DVec3::new(flat, VIEW + world.roam.params.fall.1, flat);
     for (n, id) in path.iter().enumerate() {
         if ridden >= metres {
@@ -451,6 +453,17 @@ fn views(world: &World, path: &[(Cell, Cell)], metres: f64) -> Views {
         }
     }
     v
+}
+
+/// How far a link of this network runs seen from above (not the few long links of the
+/// cell network's stranded nodes).
+fn reach_flat(world: &World) -> f64 {
+    let p = &world.roam.params;
+    if p.lattice {
+        world.roam.reach()
+    } else {
+        world.roam.reach() / p.long.max(1.0)
+    }
 }
 
 /// Nodes near the top of the box's middle that have a line out.
@@ -569,7 +582,7 @@ fn maps(world: &World, out: &str, name: &str) {
     let hi = mid + DVec3::new(long / 2.0, deep / 2.0, wide / 2.0);
     let region = world.roam.hollows.region(lo, hi);
     // Links from nodes this near can cross the map (not the few long links of stranded nodes).
-    let flat = world.roam.reach() / world.roam.params.long.max(1.0) + 40.0;
+    let flat = reach_flat(world) + 40.0;
     let reach = DVec3::new(flat, world.roam.params.fall.1 + 10.0, flat);
     let mut links: Vec<Arc<Link>> = Vec::new();
     let mut cells: Vec<(Cell, NodeKind)> = Vec::new();
@@ -776,6 +789,14 @@ fn main() {
             "fall1" => tuned.fall.1 = v,
             "long" => tuned.long = v,
             "in" => tuned.most_in = v as usize,
+            "lattice" => tuned.lattice = v != 0.0,
+            "quad" => tuned.lat.quad = v,
+            "lsecond" => tuned.lat.second = v,
+            "jitter" => tuned.lat.jitter = v,
+            "warp" => tuned.lat.warp = v,
+            "warpscale" => tuned.lat.warp_scale = v,
+            "nudge" => tuned.lat.nudge = v,
+            "sweep" => tuned.lat.sweep = v,
             other => panic!("--tune: unknown key {other}"),
         }
     }
@@ -810,6 +831,17 @@ fn main() {
                 ..RoamParams::calm()
             },
         },
+        Layout {
+            name: "lattice",
+            title: "E: the lattice",
+            what: "The network as a warped lattice (the rethink of 2026-12-21): layers of nodes a link's fall apart, each node sending one or two lines to the four nodes under it, every link in a box of its own, real pieces.",
+            params: RoamParams {
+                lattice: true,
+                real: true,
+                radius: 8.0,
+                ..tuned
+            },
+        },
     ];
     // The piece of world the rides stay in.
     let (lo, hi) = (
@@ -820,7 +852,10 @@ fn main() {
     let mut titles = Vec::new();
     let mut html_layouts = String::new();
     for lay in &layouts {
-        if only.as_ref().is_some_and(|o| o != lay.name) {
+        if only
+            .as_ref()
+            .is_some_and(|o| !o.split(',').any(|n| n == lay.name))
+        {
             continue;
         }
         titles.push(lay.title);

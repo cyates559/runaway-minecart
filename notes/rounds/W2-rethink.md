@@ -151,6 +151,8 @@ Each of these asks only about a node's four neighbours above and their four belo
 
 ## Job for `impl-w2-lattice` (side pane, its own worktree)
 
+*Done 2026-12-22: built, measured, on main. What it is and what it found: `notes/rounds/W2-lattice.md`.*
+
 **Build the lattice above as the network's second layout, on paper, and show that it does what the plan claims.** No grill with the user: the design is impl-w2-d's under the user's word (DECISIONS 2026-12-21, "the rethink may use more panes and machines"); park questions in `notes/OPEN_QUESTIONS.md` and tell `impl-w2-d` (`scripts\tell.ps1`). Do not open question dialogs with the user. Your page is shown to the user by `impl-w2-d`.
 
 1. **Read first:** `notes/rounds/W-requirements.md` (what is fixed, what is a goal, what is free), this file, `crates/minecart_gen/src/roam.rs` (the network of cells: `RoamParams`, `Node`, `Web`, `Roam::web`, `ends`, `link`), `src/link.rs` (the solver: `Ask`, `Dials`, `solve`), `examples/grown.rs` (the measures you will be judged by).

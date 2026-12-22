@@ -25,7 +25,9 @@
 //! side to lengthen itself before it would go round a loop.
 //!
 //! Bevy-free (SPEC §14). `examples/roam.rs` and `examples/grown.rs` draw and measure it
-//! with `--tune lattice=1`; nothing in the game reads it.
+//! with `--tune lattice=1` (in `grown` its dials are `quad len lsecond swing swingscale
+//! swingdeep jitter warp warpscale heave nudge seek lradius lzone margin sweep lroam`);
+//! nothing in the game reads it. What it was found to do: `notes/rounds/W2-lattice.md`.
 
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};

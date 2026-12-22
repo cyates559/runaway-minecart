@@ -1278,3 +1278,7 @@ While the first try of the three layers was being built and measured, the user: 
 
 - This is the user's word for rule zero for the rethink on paper: `impl-w2-d` may start side panes for parts of it, each in its own worktree, and says which and why when it does.
 - The pane's reading, not asked: it covers work on paper for W2 (measuring, drawing, the generation code behind it). It does not cover a change to the game, a release or the website, and what the panes build is a suggestion until the user has seen it on a page (`notes/rounds/W2-rethink.md`).
+
+## 2026-12-22 (user, to impl-w2-d): the helper pane finishes its own job
+
+Both panes stopped at the Fable usage limit at about 23:21 on 2026-12-21, the helper `impl-w2-lattice` with the lattice passing its tests but unmeasured, undrawn and uncommitted. Asked in a dialog how its work should be finished (offered: `impl-w2-d` takes it over and the helper is closed, recommended for the limit's sake; the helper finishes; pause the rethink until the limit resets on 25 December), the user chose **"Let the helper finish"**: the user decides in the helper's own limit dialog how it goes on, and `impl-w2-d` carries on with the caves and waits for the lattice to land.

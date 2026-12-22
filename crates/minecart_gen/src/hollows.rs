@@ -363,6 +363,18 @@ impl Hollows {
         (h.amount + h.amount_spread * (n / 0.5).clamp(-1.0, 1.0)).clamp(0.0, 1.0)
     }
 
+    /// How far inside a system of hollows `p` is, 0 outside and 1 well inside: the gate the
+    /// ribbons open by, moved `deeper` into the system (0 its very edge; the gate's noise
+    /// is in about -0.6 to 0.6). The third layer opens the tracks' caves by it, so that a
+    /// region's amount is one dial for both (`crate::grown`).
+    pub fn system_at(&self, p: DVec3, deeper: f64) -> f64 {
+        let h = &self.params;
+        let p = DVec3::new(p.x, p.y + h.lean.0 * p.x + h.lean.1 * p.z, p.z);
+        let thr = gate(self.amount_at(p)) + deeper;
+        let m = gradient_noise(self.key(P_PLACE), p / h.place_wave);
+        smooth(thr - 0.08, thr + 0.06, m)
+    }
+
     /// The slow noise whose zero surface a ribbon spreads along; a cave runs where this and
     /// the sheet's noise are both zero.
     fn band(&self, p: DVec3) -> f64 {

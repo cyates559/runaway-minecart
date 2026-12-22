@@ -67,8 +67,14 @@ pub struct GrowParams {
     /// to nothing `swell_reach` from the track.
     pub swell: f64,
     pub swell_reach: f64,
-    /// Zones of cavey rock, where a track has a cave of its own with no hollow near: how
-    /// far across they are and the share of the rock they take.
+    /// Inside a system of hollows (the first layer's own gate, by region) a track has a
+    /// cave of its own with no hollow near: how open it is at the least (0 to 1; 0 none),
+    /// and how much deeper in the system than its edge the caves begin (0 at the edge; the
+    /// gate's noise is in about -0.6 to 0.6). More open in places `zone_wave` across.
+    pub system: f64,
+    pub system_in: f64,
+    /// Zones of cavey rock besides, with no regard to the systems: how far across they are
+    /// and the share of the rock they take.
     pub zone_wave: f64,
     pub zone_share: f64,
     /// How open a cave in such a zone is (0 to 1).
@@ -116,8 +122,10 @@ impl Default for GrowParams {
             near: 6.0,
             swell: 6.0,
             swell_reach: 22.0,
+            system: 0.5,
+            system_in: 0.1,
             zone_wave: 240.0,
-            zone_share: 0.05,
+            zone_share: 0.0,
             zone_open: 0.55,
             bore: 3.4,
             most: 7.5,
@@ -153,6 +161,7 @@ impl GrowParams {
         Self {
             near: 0.0,
             swell: 0.0,
+            system: 0.0,
             zone_share: 0.0,
             view_chance: 0.0,
             ..Self::default()
@@ -369,7 +378,17 @@ impl Strand {
                         }
                     }
                 }
-                // Cavey rock.
+                // Inside a system of hollows: a cave of the track's own, more open in places.
+                if q.system > 0.0 {
+                    let inside = region.hollows.system_at(at, q.system_in);
+                    if inside > 0.0 {
+                        let more = (0.5
+                            + 0.5 * gradient_noise(zone_key ^ 0x5EED, at / q.zone_wave) / 0.6)
+                            .clamp(0.0, 1.0);
+                        open = open.max(inside * (q.system + (1.0 - q.system) * more));
+                    }
+                }
+                // Cavey rock besides.
                 if q.zone_share > 0.0 {
                     let z = gradient_noise(zone_key, at / q.zone_wave);
                     open = open.max(q.zone_open * smooth(over - 0.03, over + 0.05, z));

@@ -77,6 +77,18 @@ The first look measured where no track is. Nodes sit in hollows and links seek t
 
 The hollows as approved fill about a fortieth of the rock. The 25 % of a ride in a hollow before today came from putting the nodes in hollows and steering for them. On the lattice a ride meets the first layer's hollows for a few seconds a kilometre, so what a ride is in will be made almost wholly by the third layer; and where the hollows are thick, they alone are over the budget (621,000 at the worst of 24 places), which thinner settings halve.
 
+**10. Caves grown by the first layer's own regions put such a line about half in the open** (2026-12-21, after 9). A track now has a cave of its own wherever it is inside a system of hollows (`Hollows::system_at`, the same gate by region that opens the ribbons; `GrowParams::system`, and `system_in` for how deep in a system the caves begin), so a region's amount is one dial for both layers. The same 60 lines, `--example lines -- --grow`:
+
+| The setting | Not in a mined drift | A natural stretch: median (1 in 10 under, over) | A drift: median | Held by: the cut's floor / the ground / a trestle / a wall / a bridge / nothing in reach | Triangles within 60 m: average, most (the hollows alone) |
+|---|---|---|---|---|---|
+| nothing grown | 2.9 % | 12 m (6, 33) | 129 m | 96.5 / 1.0 / 2.0 / 0.3 / 0.0 / 0.10 % | 111,000, 644,000 (87,000, 621,000) |
+| caves grown, as set (`deeper` 0.1) | 51.6 % | 66 m (15, 420) | 165 m | 48.4 / 30.8 / 19.0 / 1.0 / 0.5 / 0.28 % | 134,000, 639,000 (87,000, 621,000) |
+| caves beginning deeper in a system (`deeper=0.2`) | 40.8 % | 45 m (12, 303) | 132 m | 59.2 / 24.4 / 14.9 / 0.8 / 0.5 / 0.28 % | 129,000, 638,000 |
+| caves from a system's very edge (`deeper=0.0`) | 63.1 % | 270 m (36, 558) | 192 m | 36.9 / 37.5 / 23.7 / 1.1 / 0.5 / 0.28 % | 139,000, 645,000 |
+| as set, the first layer's sheets twice as far apart (`sheet=190`) | 49.9 % | 243 m (36, 429) | 252 m | 50.1 / 30.1 / 18.5 / 1.0 / 0.2 / 0.14 % | 89,000, 424,000 (41,000, 277,000) |
+
+The share is a dial again, by region, with no steering for hollows and no junctions counted yet. The caves themselves are cheap (about 25,000 to 50,000 triangles near a place); what is dear is the first layer where it is thick, and spacing its sheets twice as far apart takes a third off the worst place and makes the stays in the open long (4 to 20 seconds at 20 m/s) instead of flickering.
+
 ### What follows from it (impl-w2-d's reading)
 
 - Layer 3 does what the user asked of it. Its dials can only be set once layers 1 and 2 are right, because both of them push everything into the open.

@@ -1,24 +1,49 @@
-//! What the first layer gives a track that does not seek it (round W2, the rethink of
-//! 2026-12-21): straight lines falling at their depth's slope through the hollows, any way,
-//! anywhere. A network laid on a lattice (`notes/rounds/W2-rethink.md`) meets the hollows
-//! like this, so this is what its rides have before any cave is grown for them, and what
-//! the rock near them costs. No window, nothing of the game changes.
+//! What a track that does not seek the hollows is in (round W2, the rethink of 2026-12-21):
+//! straight lines falling at their depth's slope through the world, any way, anywhere. A
+//! network laid on a lattice (`notes/rounds/W2-rethink.md`) meets the hollows like this, so
+//! this is what its rides have between their junctions, and what the rock near them costs:
+//! the first layer alone, or with the caves grown round the lines (`--grow`). No window,
+//! nothing of the game changes.
 //!
 //! `cargo run --release -p minecart_gen --example lines -- [--seed 1] [--lines 60] [--km 1]
-//!  [--cost 24] [--tune key=value,...]`
+//!  [--cost 24] [--grow] [--head] [--tune key=value,...]`
 //!
-//! `--tune` takes the hollows' dials: `amount place sheet flat tall wide least spread share
-//! link pinch fill`. It prints one row of a Markdown table a run; `--head` prints the heads.
+//! `--tune` takes the hollows' dials (`amount place sheet flat tall wide least spread share
+//! link pinch fill`) and, for `--grow`, the third layer's (`system deeper taper near swell
+//! most cavern cwide chasm deep gspread gflat zone`). It prints one row of a Markdown table
+//! a run; `--head` prints the heads first.
 
 use glam::DVec3;
 use minecart_gen::camera::{chunks_within, mesh_chunks};
 use minecart_gen::grown::{GrowParams, Grown, Hold, Made, Strand};
-use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
+use minecart_gen::hollows::{HollowParams, Hollows, Region};
 use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, Field, MeshStyle};
 use minecart_gen::rng::{fnv1a, Rng};
 use minecart_gen::roam::{grade_at, STEP};
 
 const CELL: f64 = 0.8;
+
+/// The hollows and the tracks' layer as the mesher sees them.
+struct Rock<'a>(&'a Grown);
+
+impl Field for Rock<'_> {
+    fn density(&self, p: DVec3) -> f64 {
+        self.0.sd(p).0
+    }
+    fn shade(&self, _c: DVec3, _n: DVec3) -> [f32; 3] {
+        [0.5, 0.5, 0.5]
+    }
+    fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
+        // The hollows' `sd` is a rough distance: trust it only with room to spare.
+        if self.0.region.sd(centre).0 > half_diag * 2.0 + 2.0
+            && self.0.no_track_within(centre, half_diag + 1.0)
+        {
+            BlockClass::Solid
+        } else {
+            BlockClass::Mixed
+        }
+    }
+}
 
 /// The hollows alone.
 struct Bare<'a>(&'a Region);
@@ -49,6 +74,19 @@ fn spread(v: &mut [f64]) -> (f64, f64, f64) {
     (at(0.1), at(0.5), at(0.9))
 }
 
+fn tris<F: Field + Sync>(field: &F, eye: DVec3) -> f64 {
+    let coords: Vec<_> = chunks_within(eye, 60.0, CELL)
+        .into_iter()
+        .filter(|c| c.centre(CELL).distance(eye) <= 60.0)
+        .collect();
+    mesh_chunks(&coords, |c| {
+        mesh_chunk_styled(field, c, CELL, MeshStyle::Lattice)
+    })
+    .iter()
+    .map(|m| m.triangles())
+    .sum::<usize>() as f64
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |name: &str| -> Option<String> {
@@ -56,12 +94,18 @@ fn main() {
             .position(|a| a == name)
             .and_then(|i| args.get(i + 1).cloned())
     };
+    let has = |name: &str| args.iter().any(|a| a == name);
     let num = |name: &str, or: f64| arg(name).map_or(or, |v| v.parse().expect(name));
     let seed = num("--seed", 1.0) as u64;
     let lines = num("--lines", 60.0) as usize;
     let km = num("--km", 1.0);
     let cost = num("--cost", 24.0) as usize;
     let mut rock = HollowParams::default();
+    let mut grow = if has("--grow") {
+        GrowParams::default()
+    } else {
+        GrowParams::none()
+    };
     let tune = arg("--tune").unwrap_or_default();
     for pair in tune.split(',').filter(|s| !s.is_empty()) {
         let (k, v) = pair.split_once('=').expect("--tune key=value");
@@ -79,21 +123,34 @@ fn main() {
             "link" => rock.link = v,
             "pinch" => rock.pinch = v,
             "fill" => rock.site_fill = v,
+            "system" => grow.system = v,
+            "deeper" => grow.system_in = v,
+            "taper" => grow.taper = v,
+            "near" => grow.near = v,
+            "swell" => grow.swell = v,
+            "most" => grow.most = v,
+            "cavern" => grow.cavern.0 = v,
+            "cwide" => grow.cavern.1 = v,
+            "chasm" => grow.chasm.0 = v,
+            "deep" => grow.chasm.1 = v,
+            "gspread" => grow.spread_share = v,
+            "gflat" => grow.flat_share = v,
+            "zone" => grow.zone_share = v,
             other => panic!("--tune: unknown key {other}"),
         }
     }
-    if args.iter().any(|a| a == "--head") {
-        println!("| The hollows | Of a line in a hollow: cave / cavern / chasm / big cavern | all | A stay in a hollow: 1 in 10 under, median, 1 in 10 over, m | The rock between two stays: the same | Held by: the cut's floor / the ground / a trestle (16 m) / a wall / a bridge / nothing in reach | Triangles of rock within 60 m: average, most |");
+    if has("--head") {
+        println!("| The setting | Of a line: a mined drift / a natural bore / a grown cave / a hollow of the first layer | not in a drift | A natural stretch: 1 in 10 under, median, 1 in 10 over, m | A drift: the same | Held by: the cut's floor / the ground / a trestle (16 m) / a wall / a bridge / nothing in reach | Triangles of rock within 60 m: average, most (the hollows alone) |");
         println!("|---|---|---|---|---|---|---|");
     }
     let hollows = Hollows::new(seed, rock);
     let mut rng = Rng::new(seed, 0, fnv1a("lines"));
     let n = (km * 1000.0 / STEP) as usize;
-    let mut share = [0usize; 5];
+    let mut share = [0usize; 4];
     let mut holds = [0usize; 6];
     let (mut stays, mut gaps): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
     let mut total = 0usize;
-    let mut eyes: Vec<DVec3> = Vec::new();
+    let (mut all, mut bare): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
     for li in 0..lines {
         // Anywhere, any way, falling as its depth says.
         let mut p = DVec3::new(
@@ -108,15 +165,14 @@ fn main() {
             let g = grade_at(-p.y).to_radians();
             p += DVec3::new(yaw.cos() * g.cos(), -g.sin(), yaw.sin() * g.cos()) * STEP;
         }
-        let pad = DVec3::splat(80.0);
+        let pad = DVec3::splat(120.0);
         let (lo, hi) = pts
             .iter()
             .fold((pts[0], pts[0]), |(lo, hi), q| (lo.min(*q), hi.max(*q)));
         let region = hollows.region(lo - pad, hi + pad);
-        let none = GrowParams::none();
         let key = ([li as i64, 0, 0], [li as i64, 1, 0]);
-        let strand = Strand::new(seed, &none, &region, key, pts.clone());
-        let g = Grown::new(seed, none, region, vec![strand]);
+        let strand = Strand::new(seed, &grow, &region, key, pts.clone());
+        let g = Grown::new(seed, grow, region, vec![strand]);
         let s = g.strand(key).expect("the line's strand");
         let made = g.made(s);
         let held = g.holds(s, &made, 16.0);
@@ -126,14 +182,12 @@ fn main() {
         let mut first = true;
         for (m, h) in made.iter().zip(&held) {
             total += 1;
-            let k = match m {
-                Made::Hollow(Kind::Cave) => 0,
-                Made::Hollow(Kind::Cavern) => 1,
-                Made::Hollow(Kind::Chasm) => 2,
-                Made::Hollow(Kind::Sited) => 3,
-                _ => 4,
-            };
-            share[k] += 1;
+            share[match m {
+                Made::Drift => 0,
+                Made::Bore => 1,
+                Made::Cave => 2,
+                Made::Hollow(_) => 3,
+            }] += 1;
             holds[match h {
                 Hold::Cut => 0,
                 Hold::Ground => 1,
@@ -142,8 +196,8 @@ fn main() {
                 Hold::Bridge => 4,
                 Hold::Pier => 5,
             }] += 1;
-            let inside = k < 4;
-            if was == Some(inside) {
+            let natural = m.natural();
+            if was == Some(natural) {
                 run += 1;
             } else {
                 if let Some(w) = was {
@@ -156,45 +210,35 @@ fn main() {
                     }
                     first = false;
                 }
-                was = Some(inside);
+                was = Some(natural);
                 run = 1;
             }
         }
+        // The rock near the line: the chunks whose middles are within 60 m of its middle.
         if li < cost {
-            eyes.push(pts[n / 2]);
+            let eye = pts[n / 2];
+            all.push(tris(&Rock(&g), eye));
+            bare.push(tris(&Bare(&g.region), eye));
         }
     }
-    // The rock near the lines: the chunks whose middles are within 60 m.
-    let mut tris: Vec<f64> = eyes
-        .iter()
-        .map(|eye| {
-            let pad = DVec3::splat(100.0);
-            let region = hollows.region(*eye - pad, *eye + pad);
-            let coords: Vec<_> = chunks_within(*eye, 60.0, CELL)
-                .into_iter()
-                .filter(|c| c.centre(CELL).distance(*eye) <= 60.0)
-                .collect();
-            mesh_chunks(&coords, |c| {
-                mesh_chunk_styled(&Bare(&region), c, CELL, MeshStyle::Lattice)
-            })
-            .iter()
-            .map(|m| m.triangles())
-            .sum::<usize>() as f64
-        })
-        .collect();
     let pct = |k: usize| 100.0 * k as f64 / total.max(1) as f64;
     let (s, g) = (spread(&mut stays), spread(&mut gaps));
-    let average = tris.iter().sum::<f64>() / tris.len().max(1) as f64;
-    let most = tris.iter().cloned().fold(0.0, f64::max);
-    tris.clear();
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64 / 1000.0;
+    let most = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max) / 1000.0;
+    let name = match (has("--grow"), tune.is_empty()) {
+        (false, true) => "as approved, nothing grown".to_string(),
+        (true, true) => "caves grown".to_string(),
+        (false, false) => format!("nothing grown, {tune}"),
+        (true, false) => format!("caves grown, {tune}"),
+    };
     println!(
-        "| {} | {:.1} / {:.1} / {:.1} / {:.1} % | **{:.1} %** | {:.0}, {:.0}, {:.0} | {:.0}, {:.0}, {:.0} | {:.1} / {:.1} / {:.1} / {:.1} / {:.1} / **{:.2}** % | {:.0},000, {:.0},000 |",
-        if tune.is_empty() { "as approved" } else { &tune },
+        "| {} | {:.1} / {:.1} / {:.1} / {:.1} % | **{:.1} %** | {:.0}, {:.0}, {:.0} | {:.0}, {:.0}, {:.0} | {:.1} / {:.1} / {:.1} / {:.1} / {:.1} / **{:.2}** % | {:.0},000, {:.0},000 ({:.0},000, {:.0},000) |",
+        name,
         pct(share[0]),
         pct(share[1]),
         pct(share[2]),
         pct(share[3]),
-        pct(share[0] + share[1] + share[2] + share[3]),
+        pct(share[1] + share[2] + share[3]),
         s.0,
         s.1,
         s.2,
@@ -207,7 +251,9 @@ fn main() {
         pct(holds[3]),
         pct(holds[4]),
         pct(holds[5]),
-        average / 1000.0,
-        most / 1000.0,
+        mean(&all),
+        most(&all),
+        mean(&bare),
+        most(&bare),
     );
 }

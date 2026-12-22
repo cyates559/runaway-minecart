@@ -14,7 +14,7 @@ The three layers, each from the seed and the place alone and each knowing only t
 
 - **The cut**: every track, mined or not, has room for the cart (2.4 m radius, centred 1.3 m over the rails). Where nothing else opens the rock, that is a mined drift.
 - **The swell**: where a track is in a hollow or beside one, the hollow's own walls move out round it by up to `swell` metres, fading to nothing `swell_reach` from the track and held back under the rails, so the floor stays about where it was. This is "expand the caves around the tracks" taken literally: the shape is the hollow's own, larger.
-- **A cave of the track's own**: how open the rock is at a rail point runs from 0 to 1. It is 1 in a hollow, falls with distance from one (`near`), and is `zone_open` in zones of cavey rock (`zone_share` of the world, from the place alone). It then spreads along the track, falling to nothing over `taper` metres, through the nodes too. Above `drift_under` the track has a cave: a natural bore (3.4 m) at the low end, up to `most` (11 m radius) at the high end, rough-walled, its floor a little or well under the rails and the track anywhere between its walls, all from the place.
+- **A cave of the track's own**: how open the rock is at a rail point runs from 0 to 1. It is 1 in a hollow, falls with distance from one (`near`), and is `zone_open` in zones of cavey rock (`zone_share` of the world, from the place alone). It then spreads along the track, falling to nothing over `taper` metres, through the nodes too. Above `drift_under` the track has a cave: a natural bore (3.4 m) at the low end, a tube up to `most` (7.5 m radius) at the high end, rough-walled, its floor a little or well under the rails and the track anywhere between its walls, all from the place. **Where it is most open it spreads as the first layer's ribbons do** (added after the page below): into a cavern (lying flat, to 16 m floor to roof and 70 m wall to wall, pillars left standing) or a chasm (on edge, to 11 m wall to wall and 60 m top to bottom, the track along one wall), which of the two and how much from the place; `spread_share` and `flat_share` are the dials.
 - **Chambers**: where two tracks that share no node pass within `view` (40 m) of each other, a chamber may join them (the chance `view_chance`), so that each is in the other's sight.
 - **Rock kept under every track** (added after the page below was drawn, so not in its numbers): a bar of rock 1.8 m in radius under the rails that another track's cave, a chamber or a swollen hollow may not take. A track that crosses them rides a ledge or a bridge of rock (the user: *"the track could also come with rock piers"*). A track's own cave and the hollows as they were are not held back.
 
@@ -65,6 +65,17 @@ The first look measured where no track is. Nodes sit in hollows and links seek t
 **7. Other lines in sight.** With nothing grown 74 % of places see no other line. At C 46 % see none and 21 % see four or more, with about 300 m of other track in sight on average and 860 m at one place in ten.
 
 **8. Taller hollows (E)**, the user's question *"if the highest track is 16m off the ground, then why is the highest cavern also 16m?"*: with the hollows twice as thick a ride is 37 % in a hollow of the first layer (22 % before) and every link fits its slope band (5 % missed before), and four or more other lines are in sight at half the places. The price: 4.7 % of the ride has nothing in reach (a stretch every 1.2 km, 96 m at the longest), bridges carry 12 %, and the rock near the cart is 518,000 triangles on average.
+
+**9. A track that does not seek the hollows hardly meets them.** `cargo run --release -p minecart_gen --example lines` lays straight lines falling at their depth's slope, anywhere and any way (60 lines of 1 km, seed 1; the rock's cost at 24 of them):
+
+| The hollows | Of a line in a hollow | A stay: median (1 in 10 under, over) | Rock between two stays: median | Triangles within 60 m: average, most |
+|---|---|---|---|---|
+| as approved | 2.4 % | 9 m (6, 30) | 129 m | 87,000, 621,000 |
+| the sheets twice as far apart (`sheet=190`) | 1.6 % | 12 m (3, 36) | 240 m | 41,000, 277,000 |
+| that, thicker and spread wider (`sheet=190,tall=26,wide=16,spread=220`) | 2.4 % | 12 m (6, 42) | 234 m | 58,000, 316,000 |
+| `sheet=260,tall=30,wide=18,spread=260` | 2.0 % | 15 m (9, 63) | 213 m | 55,000, 283,000 |
+
+The hollows as approved fill about a fortieth of the rock. The 25 % of a ride in a hollow before today came from putting the nodes in hollows and steering for them. On the lattice a ride meets the first layer's hollows for a few seconds a kilometre, so what a ride is in will be made almost wholly by the third layer; and where the hollows are thick, they alone are over the budget (621,000 at the worst of 24 places), which thinner settings halve.
 
 ### What follows from it (impl-w2-d's reading)
 

@@ -1304,3 +1304,13 @@ Shown `screenshots/w2/rethink.html`, "A track over a track" (a spiral round a sh
   - Suggestion (their "could"): a spiral's turn may tighten so that the next lap stands off the wall and is carried from it.
   - It joins the user's words of 2026-12-20, which stand: *"the supports (wall supports, bridges, trestles) should all be able to transition to/from one another to create a more natural feel of just grabbing onto whatever is available, and I think the helix is just another track piece that would follow this rule"*.
   - The pane's reading, to be confirmed with a drawing before anything is built: the first lap on a ledge cut into the shaft's wall; the next lap tighter, 3 to 6.5 m off the wall, on brackets or a timber shelf; laps under that on trestles from the shaft's floor (or a stacked trestle, three levels at most); the lowest on the floor. What `impl-w2-d` built this morning (every pass on a ledge of kept rock, a bar of kept rock under a track that crosses a cave) does not meet it.
+
+## 2026-12-22 (user, to impl-w2-d): a second model reviews the pane's decisions
+
+*"what if I told you I'd like you to run every decision you make to another claude pane running Opus 5.6... the tokens are essentially free right now and I'm wondering if using a different, newer model can help you review your ideas and refine them more?"*
+
+- Taken as the user's word for one reviewer pane (rule zero): **`review-w2`**, Opus 5.6, worktree `X:\Games\minecart-review-w2`, spawned by `impl-w2-d` the same hour. It reviews and builds nothing; its log is `notes/rounds/W2-review.md`.
+- What `impl-w2-d` sends it (the pane's reading of "every decision"; the user may widen or narrow it): every rule about the world and every dial before it is built on; every question before it goes to the user; every job before it goes to the helper pane; every commit's diff. Not sent: the small choices inside a design already reviewed.
+- The user, the same hour: *"i set opus to effort max ultracode on. it's a new model that came out literally yesterday."* So the reviewer is the newer model, at the highest effort, and may fan out agents of its own (ultracode); its limit is Opus's, not the Fable limit the two building panes share. (`impl-w2-d` had first written here that Opus 5.6 was not a newer model: wrong, from what it knew of the models before that release.)
+- Each item is sent as the problem and the evidence, and the reviewer is asked for its own answer before it weighs the pane's, so that its view is not led by the pane's reasoning.
+- Whether this becomes the way every round is worked is not decided (asked once it has been seen to help).

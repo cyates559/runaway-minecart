@@ -13,13 +13,11 @@
 //! most cavern cwide chasm deep gspread gflat zone`). It prints one row of a Markdown table
 //! a run; `--head` prints the heads first.
 
-use std::collections::BTreeSet;
-
 use glam::DVec3;
-use minecart_gen::camera::{chunks_within, mesh_chunks, par_rows};
+use minecart_gen::camera::{chunks_within, mesh_chunks, triangles_in_sight};
 use minecart_gen::grown::{GrowParams, Grown, Hold, Made, Strand};
 use minecart_gen::hollows::{HollowParams, Hollows, Region};
-use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
+use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, Field, MeshStyle};
 use minecart_gen::rng::{fnv1a, Rng};
 use minecart_gen::roam::{grade_at, STEP};
 
@@ -74,67 +72,6 @@ fn spread(v: &mut [f64]) -> (f64, f64, f64) {
     v.sort_by(f64::total_cmp);
     let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
     (at(0.1), at(0.5), at(0.9))
-}
-
-/// The triangles of the chunks that hold rock in sight from `eye` within `reach`: `rays`
-/// looks spread evenly over every way, each marched through the air until it meets rock.
-/// A chunk counts whole once any look ends in it, so this is over what is seen, never
-/// under.
-///
-/// Two counts: all round (what would have to be built), and within 55 degrees of `ahead`
-/// (what a camera looking down the track has in view at once).
-fn in_sight<F: Field + Sync>(
-    field: &F,
-    eye: DVec3,
-    ahead: DVec3,
-    reach: f64,
-    rays: usize,
-) -> (f64, f64) {
-    let golden = std::f64::consts::PI * (3.0 - 5f64.sqrt());
-    let cone = 55f64.to_radians().cos();
-    let ends = par_rows(rays, |i| {
-        let y = 1.0 - 2.0 * (i as f64 + 0.5) / rays as f64;
-        let r = (1.0 - y * y).sqrt();
-        let a = golden * i as f64;
-        let dir = DVec3::new(r * a.cos(), y, r * a.sin());
-        let mut t = 0.0;
-        while t < reach {
-            let d = field.density(eye + dir * t);
-            if d >= 0.0 {
-                // A surface on a chunk's border is meshed on both sides of it.
-                return Some((
-                    [
-                        ChunkCoord::of_point(eye + dir * t, CELL),
-                        ChunkCoord::of_point(eye + dir * (t + 0.8), CELL),
-                    ],
-                    dir.dot(ahead) >= cone,
-                ));
-            }
-            t += (0.6 * d.abs()).clamp(0.4, 3.0);
-        }
-        None
-    });
-    let (mut seen, mut front): (BTreeSet<ChunkCoord>, BTreeSet<ChunkCoord>) = Default::default();
-    for (chunks, in_front) in ends.into_iter().flatten() {
-        for c in chunks {
-            seen.insert(c);
-            if in_front {
-                front.insert(c);
-            }
-        }
-    }
-    let coords: Vec<ChunkCoord> = seen.into_iter().collect();
-    let each = par_rows(coords.len(), |i| {
-        mesh_chunk_styled(field, coords[i], CELL, MeshStyle::Lattice).triangles()
-    });
-    let all = each.iter().sum::<usize>() as f64;
-    let ahead = coords
-        .iter()
-        .zip(&each)
-        .filter(|(c, _)| front.contains(c))
-        .map(|(_, n)| *n)
-        .sum::<usize>() as f64;
-    (all, ahead)
 }
 
 fn tris<F: Field + Sync>(field: &F, eye: DVec3) -> f64 {
@@ -288,9 +225,10 @@ fn main() {
             for k in [n / 4, n / 2, 3 * n / 4] {
                 let eye = pts[k] + DVec3::Y * 1.7;
                 let ahead = (pts[k + 1] - pts[k]).normalize();
-                let (round, front) = in_sight(&Rock(&g), eye, ahead, 210.0, 6000);
-                sight.push(round);
-                view.push(front);
+                let (round, front) =
+                    triangles_in_sight(&Rock(&g), eye, ahead, 55.0, 210.0, 6000, CELL);
+                sight.push(round as f64);
+                view.push(front as f64);
                 sight_in.push(made[k].natural());
             }
         }

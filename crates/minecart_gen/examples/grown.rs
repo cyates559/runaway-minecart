@@ -17,7 +17,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use glam::DVec3;
-use minecart_gen::camera::{chunks_within, mesh_chunks, par_rows as rows, snapshot_field, Paint};
+use minecart_gen::camera::{
+    chunks_within, mesh_chunks, par_rows as rows, snapshot_field, triangles_in_sight, Paint,
+};
 use minecart_gen::density::{DensityField, DensityParams};
 use minecart_gen::grown::{Air, GrowParams, Grown, Hold, Made, Strand};
 use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
@@ -480,9 +482,15 @@ struct Tally {
     eyes: usize,
     lines: [usize; 5],
     seen: Vec<f64>,
-    /// Triangles of rock within the game's view: all three layers, and the hollows alone.
+    /// Metres of a ride in a cave of the track's own that is a passage, a cavern (18 m wide
+    /// or more and half again as wide as tall) and a chasm (18 m tall or more and half
+    /// again as tall as wide).
+    shapes: [f64; 3],
+    /// Triangles of rock within 60 m: all three layers, and the hollows alone.
     tris: Vec<(usize, usize)>,
-    tris_far: Vec<(usize, usize)>,
+    /// Triangles of rock in sight within the game's view ([`in_view`]): all round, ahead,
+    /// and whether the cart is out of a drift there.
+    in_view: Vec<(usize, usize, bool)>,
 }
 
 impl Tally {
@@ -528,7 +536,10 @@ impl Tally {
         }
         self.seen.extend(o.seen);
         self.tris.extend(o.tris);
-        self.tris_far.extend(o.tris_far);
+        self.in_view.extend(o.in_view);
+        for i in 0..3 {
+            self.shapes[i] += o.shapes[i];
+        }
     }
 }
 
@@ -565,6 +576,19 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         t.other.extend(&look.other);
         t.link_len.push((look.made.len() - 1) as f64 * STEP);
         let n = look.made.len() - 1;
+        for i in 0..n {
+            if look.made[i] == Made::Cave {
+                let (across, up) = look.shape[i];
+                let kind = if across >= 9.0 && across >= 1.5 * up {
+                    1
+                } else if up >= 9.0 && up >= 1.5 * across {
+                    2
+                } else {
+                    0
+                };
+                t.shapes[kind] += STEP;
+            }
+        }
         made.extend(&look.made[..n]);
         for k in 0..2 {
             holds[k].extend(&look.holds[k][..n]);
@@ -800,6 +824,35 @@ fn cost(
                 tris_of(&Rock(&g), &coords),
                 tris_of(&Bare(&g.region), &coords),
             )
+        })
+        .collect()
+}
+
+/// The rock in sight from `n` places of a ride within the game's view
+/// ([`triangles_in_sight`]): all round, ahead, and whether the cart is out of a drift there.
+fn in_view(
+    world: &World,
+    vi: usize,
+    q: &GrowParams,
+    r: &Ride,
+    n: usize,
+) -> Vec<(usize, usize, bool)> {
+    let places: Vec<((Cell, Cell), usize)> = r
+        .path
+        .iter()
+        .flat_map(|k| (0..world.laid(*k).pts.len() - 1).map(move |i| (*k, i)))
+        .collect();
+    (0..n)
+        .map(|k| {
+            let (key, i) = places[(places.len() - 1) * (2 * k + 1) / (2 * n)];
+            let l = world.laid(key);
+            let eye = l.pts[i] + DVec3::Y * 1.7;
+            let ahead = (l.pts[i + 1] - l.pts[i]).normalize();
+            let pad = DVec3::splat(VIEW + 30.0);
+            let g = world.grown(vi, q, eye - pad, eye + pad, 0.0);
+            let open = g.strand(key).is_some_and(|s| s.made[i] != Made::Drift);
+            let (all, front) = triangles_in_sight(&Rock(&g), eye, ahead, 55.0, VIEW, 6000, CELL);
+            (all, front, open)
         })
         .collect()
 }
@@ -1140,7 +1193,7 @@ fn main() {
     let mut only: Option<String> = None;
     let (mut numbers, mut tune) = (false, String::new());
     let (mut view_rides, mut n_cost, mut n_views) = (2usize, 36usize, 7usize);
-    let mut n_cost_far = 0usize;
+    let mut n_sight = 12usize;
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -1155,7 +1208,7 @@ fn main() {
             "--tune" => tune = next,
             "--view-rides" => view_rides = next.parse().expect("--view-rides <n>"),
             "--cost" => n_cost = next.parse().expect("--cost <n>"),
-            "--cost-far" => n_cost_far = next.parse().expect("--cost-far <n>"),
+            "--sight" => n_sight = next.parse().expect("--sight <n>"),
             "--views" => n_views = next.parse().expect("--views <n>"),
             "--numbers" => {
                 numbers = true;
@@ -1228,6 +1281,10 @@ fn main() {
             "flat" => tuned.flat_share = v,
             "pillars" => tuned.pillars = v,
             "foot" => tuned.foot = v,
+            "system" => tuned.system = v,
+            "deeper" => tuned.system_in = v,
+            "room" => tuned.room = v,
+            "reach" => tuned.room_reach = v,
             "tall" => rock.tall = v,
             "wide" => rock.wide = v,
             other => panic!("--tune: unknown key {other}"),
@@ -1356,15 +1413,18 @@ fn main() {
                     t0.elapsed().as_secs_f64()
                 );
             }
-            if n_cost > 0 {
+            if n_cost + n_sight > 0 {
                 // Places spread over all the rides.
                 for (n, r) in rides.iter().enumerate() {
                     let places = n_cost / rides.len() + (n < n_cost % rides.len()) as usize;
                     let got = cost(world, *vi, &var.grow, r, places, 60.0);
                     tallies[*vi].tris.extend(got);
                 }
-                let far = cost(world, *vi, &var.grow, &rides[0], n_cost_far, VIEW);
-                tallies[*vi].tris_far.extend(far);
+                for (n, r) in rides.iter().enumerate() {
+                    let places = n_sight / rides.len() + (n < n_sight % rides.len()) as usize;
+                    let got = in_view(world, *vi, &var.grow, r, places);
+                    tallies[*vi].in_view.extend(got);
+                }
                 eprintln!(
                     "seed {s} {}: cost in {:.0} s",
                     var.name,
@@ -1421,6 +1481,17 @@ fn main() {
         &|t| share(t.made[1], t),
     );
     row("in a cave grown round the track", &|t| share(t.made[2], t));
+    row(
+        "that cave as a passage / a cavern (18 m wide or more, half again as wide as tall) / a chasm (18 m tall or more, half again as tall as wide)",
+        &|t| {
+            format!(
+                "{} / {} / {}",
+                share(t.shapes[0], t),
+                share(t.shapes[1], t),
+                share(t.shapes[2], t)
+            )
+        },
+    );
     row(
         "in a hollow of the first layer: cave / cavern / chasm / big cavern",
         &|t| {
@@ -1564,9 +1635,41 @@ fn main() {
         "**Triangles of rock within 60 m** (budget for everything in view 500,000): average, most (the hollows alone: average, most)",
         &|t| tris(&t.tris),
     );
+    // What is in sight within 210 m, as thousands: average, most, and the averages where the
+    // cart is in the open and in a drift.
+    let seen = |v: &[(usize, usize, bool)], of: &dyn Fn(&(usize, usize, bool)) -> usize| {
+        if v.is_empty() {
+            return "not measured".to_string();
+        }
+        let mean = |open: Option<bool>| {
+            let part: Vec<usize> = v
+                .iter()
+                .filter(|x| open.is_none_or(|o| o == x.2))
+                .map(of)
+                .collect();
+            match part.len() {
+                0 => "none".to_string(),
+                n => format!(
+                    "{:.0},000",
+                    part.iter().sum::<usize>() as f64 / n as f64 / 1000.0
+                ),
+            }
+        };
+        format!(
+            "**{}**, {:.0},000 ({}, {})",
+            mean(None),
+            v.iter().map(of).max().unwrap() as f64 / 1000.0,
+            mean(Some(true)),
+            mean(Some(false))
+        )
+    };
     row(
-        "Triangles of rock if all within 210 m were built: average, most (the hollows alone)",
-        &|t| tris(&t.tris_far),
+        "**Triangles of rock in view ahead within 210 m** (the chunks a look within 55 degrees of the way ahead ends in): average, most (average where the cart is in the open, in a drift)",
+        &|t| seen(&t.in_view, &|x| x.1),
+    );
+    row(
+        "The same all round (what would be built): average, most (in the open, in a drift)",
+        &|t| seen(&t.in_view, &|x| x.0),
     );
     row("Splits, merges a km of ride", &|t| {
         let km = (t.metres / 1000.0).max(1e-9);

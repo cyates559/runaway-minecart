@@ -346,6 +346,66 @@ pub fn mesh_chunks(
         .collect()
 }
 
+/// The triangles of the chunks that hold rock in sight of `eye` within `reach`: `rays` looks
+/// spread evenly over every way, each marched through the air until it meets rock (the
+/// field's density taken as a rough distance, metres). A chunk counts whole once any look
+/// ends in it, so this is over what is seen, never under.
+///
+/// Two counts: all round (what would have to be built), and in the chunks a look within
+/// `cone_deg` of `ahead` ends in (what a camera looking down the track has in view at once).
+pub fn triangles_in_sight<F: Field + Sync>(
+    field: &F,
+    eye: DVec3,
+    ahead: DVec3,
+    cone_deg: f64,
+    reach: f64,
+    rays: usize,
+    cell: f64,
+) -> (usize, usize) {
+    let golden = std::f64::consts::PI * (3.0 - 5f64.sqrt());
+    let cone = cone_deg.to_radians().cos();
+    let ends = par_rows(rays, |i| {
+        let y = 1.0 - 2.0 * (i as f64 + 0.5) / rays as f64;
+        let r = (1.0 - y * y).sqrt();
+        let a = golden * i as f64;
+        let dir = DVec3::new(r * a.cos(), y, r * a.sin());
+        let mut t = 0.0;
+        while t < reach {
+            let d = field.density(eye + dir * t);
+            if d >= 0.0 {
+                // A surface on a chunk's border is meshed on both sides of it.
+                return Some((
+                    [
+                        ChunkCoord::of_point(eye + dir * t, cell),
+                        ChunkCoord::of_point(eye + dir * (t + cell), cell),
+                    ],
+                    dir.dot(ahead) >= cone,
+                ));
+            }
+            t += (0.6 * d.abs()).clamp(0.5 * cell, 3.0);
+        }
+        None
+    });
+    let mut seen: std::collections::BTreeMap<ChunkCoord, bool> = Default::default();
+    for (chunks, in_front) in ends.into_iter().flatten() {
+        for c in chunks {
+            *seen.entry(c).or_default() |= in_front;
+        }
+    }
+    let coords: Vec<(ChunkCoord, bool)> = seen.into_iter().collect();
+    let each = par_rows(coords.len(), |i| {
+        mesh_chunk_styled(field, coords[i].0, cell, MeshStyle::Lattice).triangles()
+    });
+    let all = each.iter().sum();
+    let front = coords
+        .iter()
+        .zip(&each)
+        .filter(|((_, in_front), _)| *in_front)
+        .map(|(_, n)| *n)
+        .sum();
+    (all, front)
+}
+
 /// The picture of `field` (its grid space the world's) from `eye` along `forward`, `size`
 /// pixels, with `paint` among the rock: every chunk within [`REACH`] of the eye meshed in
 /// `style` with cells of `cell` metres.

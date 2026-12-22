@@ -156,6 +156,7 @@ impl RoamParams {
                 heave: 4.0,
                 nudge: 10.0,
                 nudge_y: 0.5,
+                hold: false,
                 seek: 0,
                 radius: 30.0,
                 zone: 60.0,

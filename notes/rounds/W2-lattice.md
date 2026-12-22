@@ -246,6 +246,36 @@ In the test's box with half the share (29 flyovers of 330 nodes): the two lines 
 
 ### What is left
 
-- **A loop of 8 m radius now and then** (1 link in 100 ridden at shares 0.15 and 0.3): a link already short for its fall that must lose 2.75 m more goes round a loop, the solver's last resort, and that loop takes the tightest radius first. For the item on nodes far off the grid (a bow before a loop, no bend under 12 m unless nothing else fits).
+- *(Mended the same day: a short link bows before it loops, below. At shares 0.15 and 0.3 no link goes round a loop and the tightest bend is 12 m; nothing else in the table moved.)* As first landed, one link in 100 ridden went round a loop of 8 m radius: a link already short for its fall that must lose 2.75 m more.
 - **Not measured:** the caves at a flyover (impl-w2-d's layer makes the room); more than one seed; flyovers without long links or in the slow weave.
+
+## Nodes far off the grid (held 2026-12-22 on impl-w2-d's word; one part landed, the rest behind a dial that is off)
+
+**Where it stands.** `impl-w2-d` held this item after the reviewer's answer on the skeleton (`notes/rounds/W2-review.md`, item 6): a push of 45 m still leaves four favoured directions (about 77 m loses them), so pushing further in today's lattice is the part most likely to be replaced. **Landed and on by default: a short link bows before it loops.** Landed behind `LatticeParams.hold` (off; `--tune lhold=1` in `examples/roam`, `hold=1` in the lattice's probe; not in `examples/grown`, which was `impl-w2-d`'s that day): a node kept to the ground its links allow, at a height its links ask. It is not finished and has no test of its own.
+
+**A short link bows before it loops** (`Lattice::link`). A link too short for its fall tries, with bends of 12 m or wider: a bow of 20 to 80 degrees to one side, then of 100 to 140, then the way home with its two bends on the sides that make it longer, then a loop of 12 m or wider. Only then the same with bends of 10 and 8 m. Before, a bow of 20 degrees with an 8 m bend came before a bow of 30 with a wide one, and a loop took the tightest bend first.
+
+**Why a pushed node breaks links** (the lattice's probe, seed 4, a box of 1.4 km by 200 m of depth, the fast weave, every long link; `LAT_TUNE=... cargo test --release -p minecart_gen --lib probe_links -- --ignored --nocapture`). Every link off its band was too long for its fall, never too short. They are the S-shaped links whose straight line lies 55 to 60 degrees off both nodes' headings: 45 to 70 m longer than the straight line between their nodes, so a link whose nodes are 180 m apart is already at risk (3 % of those, half of those 220 m apart). A long link has no room at all once its neighbours may stand 45 m nearer.
+
+| Nodes pushed by up to | Off their band | Bow | Round a loop | Long links, of all links | Tightest bend | Nearest two tracks that share no node |
+|---|---|---|---|---|---|---|
+| 10 m (the default), as it was | 0 | 7.7 % | 0 | 8.1 % | 12 m | 35 m |
+| 20 m | 0.1 % | 13.9 % | 0.1 % | 4.8 % | 8 m | 31 m |
+| 30 m | 0.9 % | 19.4 % | 0.2 % | 1.5 % | 8 m | 28 m |
+| 45 m | 4.7 % | 20.3 % | 0.8 % | 0.1 % | 8 m | 19 m |
+| 45 m, and the lattice bent 90 m over 400 m | 10.9 % | 19.4 % | 1.1 % | 0.4 % | 8 m | 9 m |
+| bent 90 m over 400 m alone | 1.5 % | 17.9 % | 0.6 % | 2.7 % | 8 m | 28 m |
+| 45 m, layers further apart (`len` 200 / 210 / 220) | 0.9 / 0.2 / 0.1 % | 27 / 36 / 41 % | 2.4 / 3.0 / 6.1 % | 0.2 % | 8 m | about 20 m |
+| 45 m, a short link bows before it loops | 4.7 % | 21.0 % | 0 | 0.1 % | 8 m at 1 bend in 500 | 19 m |
+| **45 m, held (`hold`)** | **0.2 %** | 13.4 % | 0 | **8.7 %** | 10 m at 1 bend in 500 | 27 m |
+| 10 m, held | 0 | 4.4 % | 0 | 8.7 % | 12 m | 35 m |
+
+(The held rows count a wider sample, 1,994 links against about 1,500 to 1,700, because the web of a box reaches further when nodes may be moved.)
+
+**What `hold` does** (`Lattice::flat`, `rules`, `kept`, `settle`, `guess`):
+
+- **Ground.** A node's own draw is moved, by as little as does it, inside these edges, each made from bent grid points and from which links there are, never from where another node stands, so two nodes each inside their own ground hold what is between them: at least 0.65 of a quadrant's diagonal between any two nodes a quadrant off each way; at most 1.4 of it between two that are linked (each keeps within half of that of the middle between their grid points); the two nodes of a column that asks for a long link within 8 m of their grid points, and the twelve nodes round it far enough off for the room a long link needs (`Lattice::long_asked` is `long` without the room, so it hangs on no node's place).
+- **Height.** A node stands up to 5 m over or under its layer. For each of its links a guess of the shortest it can be laid (straight on for 25 m at each end, between those a bend, a straight and a bend of 12 m, and 15 m more: as measured, a link laid with 8 m bends is within 15 m of that at 99 links in 100) gives the least fall it can have; what its fall on the layers has over that is its margin; the node at its top may sink by half the margin and the node at its foot rise by half, and if the margin is less than nothing they must move apart by half of what lacks each. Within that the node takes 0.7 of the mean of what its links ask for a middling slope.
+
+**What is left, if it is taken up again.** 4 links of 1,994 still too gentle (a node with a line in and a line out both too long stands midway and one of them loses). Nothing measured on rides: not the points of the compass, not how straight a ride runs, not whether the grid still shows. No test of its own, and the reasoning that links of different gaps keep 15 m apart (finding 13 of `W2-rethink.md`) leans on nodes of one layer standing at one height, which `hold` moves by up to 5 m each: to be measured before it is switched on. Its numbers (0.65, 1.4, 8 m, 0.7, 5 m, 15 m) were set once and not turned.
 

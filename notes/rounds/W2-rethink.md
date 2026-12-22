@@ -123,6 +123,31 @@ From the page's own run (seed 1, 17 km a column, the headings turning faster wit
 - **Windows between tracks that are not joined do nothing on the lattice**: the nearest such track is the one two layers down in the same column, 35 to 42 m under, a steep look from a cart. Not pursued.
 - Not measured: more than one seed for the views and the cost; the supports themselves (the reading here is by probes, not the chooser of W1).
 
+**13. The user's two concerns with the lattice, checked** (2026-12-22, after the page; DECISIONS, "two concerns with the lattice"). Rides traced from above are now drawn by `examples/grown` (`<setting>_paths.png`); six rides of 4 km, seed 1, nothing grown, `--tune lattice=1,...`:
+
+| | as first built | `swingdeep=150,lsecond=1` | and `nudge=45` | and `warp=90,warpscale=400` |
+|---|---|---|---|---|
+| Of the 12 points of the compass a ride heads to (middling, least); how far it ends from its start | 7, 7; 60 % | 12, 12; 14 % | 12, 11; 12 % | 12, 11; 16 % |
+| Splits, merges a km | 2.8, 3.3 | 2.1, 3.3 | 1.9, 3.1 | 1.9, 3.2 |
+| Links off their band; run-throughs; the nearest an unjoined track comes | not read | not read | 4.7 %; 0; 25 m | 5.6 %; 0; 19 m |
+| Tightest bend; degrees turned a km | not read | not read | 8 m; 687 | 8 m; 739 |
+
+- ***"the player isn't traveling in a random direction, always forward or to the side"*: right.** As first built every ride is a staircase heading one way. With the headings turning by depth a ride curls through every direction, but every link is still one step along one of four diagonals: octagons and battlements (pictures in `screenshots/w2/paths-*`). With the nodes far off the grid as well the grid no longer shows in a ride; what it costs is in the table, and the solver's small loops appear where two nodes come too close.
+- ***"we won't ever get a track going under another track or above another track"*: right**, and by construction: every link is in a box of its own. Of the nodes 9 to 14 % are level crossings (0.4 to 1.0 ridden over a km) and 22 to 33 % a merge and a split at once.
+
+Two facts say what is free (the pane's reasoning; to be held by a test wherever they are leaned on):
+
+- **A line that keeps falling cannot meet itself.** Two points of one line are apart in height by the grade times the track between them, so within 4.5 m of height they are within 45 to 60 m of track; a track comes back to itself in that length only by a full circle tighter than 4.5 m / (2π · grade): about 10 m, 16 m at the gentle edge of the band at the top. A spiral, a stack of hairpins or any loop is safe in itself whatever its shape.
+- **Links of different gaps cannot meet except near a node they share.** Within 4.5 m of the layer between them, the upper link is within 60 m of its end node and the lower within 60 m of its start node, and the nodes of one layer are 200 m apart. Where a link passes over a link of the next gap they are therefore 15 m or more apart in height. The boxes are needed only between links of one gap.
+
+What follows: a track passing **closely** over another (5 to 12 m) can only be had of a line over itself (a loop, a spiral, a switchback: Job 2's long links) or at a node, where two lines that would cross on the level pass one over the other (a **flyover**, item 4 of Job 2). Crossings 15 m and more apart could be had everywhere by shifting each layer's grid against the last; not pursued, they would show only in very tall caves.
+
+**Decided by the pane: the lattice stays as the skeleton; its nodes go far off the grid; it gets flyovers and the long links.** Considered and set aside:
+
+- *Every line a shifted copy of one master curve* (lanes side by side, crossovers between them). Safe by the first fact's reckoning and full of close crossings wherever the curve turns, with flowing lines; but all lines at one depth turn together, so a choice at a split changes nothing of the ride's shape.
+- *Every line wandering in a patch of ground of its own, with crossovers between patches.* Free shapes and many loops; a new network to build, its crossovers safe only by checking each against its neighbours, and its shapes those of Job 2's long links anyway.
+- *Two lattices woven half a gap apart.* A close crossing in every box, but only while links run straight through the middles of their boxes, which is the grid look again.
+
 ### What follows from it (impl-w2-d's reading)
 
 - Layer 3 does what the user asked of it. Its dials can only be set once layers 1 and 2 are right, because both of them push everything into the open.
@@ -212,6 +237,11 @@ So a ride that heads every way is a dial. What it costs is splits: the rule agai
    Dials: the share of clean turn-backs that become long links, and the mix of the three. Where M has other lines, leave the way out as today.
 2. **Junction styles.** At a node with two lines out, or two in, the node's heading by its own draw: midway between them (a wye, as now), along the first line (a turnout: the first runs straight on, the second hooks away), or along the second. Links then come as a straight, a C, an S or a hook. Requirement 22 names wye and turnout both.
 3. **The weave by depth as the default** (`swing_deep` about 150 m) once 1 has given the splits back; say what `lsecond` 0.8 and 1.0 give against the goal of a split every 270 m, and add a dial for how many two-by-two nodes are level crossings if that is what holds it under.
+
+**Added 2026-12-22, after the user saw the page** (finding 13; their words: *"the player isn't traveling in a random direction, always forward or to the side"* and *"I like level crossings, but it's not the only type of crossing I want to see"*). "The grid seen from above is not the problem to mend" above was wrong as far as it shows in a ride. Do these two after 1 and before 2 and 3:
+
+4. **A flyover.** At a two-by-two node that would be a level crossing, by the node's own draw (a dial for the share; begin at two in three), the two lines pass one over the other: the same two straight-over lines, each on its own heading, one `over` (5.5 m, a dial) above the other at the node's place, not joined. Each link's end at such a node is the node's place raised or lowered by half of `over` (an `End` with a rise is the least change I can see; a link's points must then end there too). The line above falls that much less on its way in and that much more on its way out: say how many links leave their band for it, and let which line goes over be chosen by what keeps both nearest their band if the draw alone costs much. A `NodeKind` of its own; a ride runs straight over, as at a level crossing. **Tests:** at the node the two tracks are `over` apart within 0.3 m; nowhere else are they within 4.5 m in height while within 3.5 m from above; the web is otherwise unchanged. **Rows:** flyovers ridden a km. If two-by-two nodes are too few for a flyover about every kilometre of ride, say what would give it (turning merge-and-split nodes into crossings costs splits).
+5. **Nodes far off the grid.** `nudge=45` (and `warp=90,warpscale=400`) take the grid out of a ride but put 5 % of links off their band, bring the solver's small loops in and bends down to 8 m (finding 13's table). Make it hold: a node's nudge kept to what its links' lengths allow at its depth, a bow before a loop, no bend under 12 m unless nothing else fits. Then it is the default, with the weave by depth.
 
 **Keep:** every claim's test. **New tests:** a long link stays in its column (its two boxes, or within the zone for a spiral); its own legs and coils keep 4.5 m in height wherever they are within 3.5 m of each other seen from above; every node still has one or two lines in and out, and none begins below the top. **New rows** in the table of `examples/grown.rs`: long links a km by kind; the nearest a long link comes to itself. Add rows only there (impl-w2-d is changing its settings and pictures): pull before you edit it.
 

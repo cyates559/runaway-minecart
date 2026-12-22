@@ -1282,3 +1282,13 @@ While the first try of the three layers was being built and measured, the user: 
 ## 2026-12-22 (user, to impl-w2-d): the helper pane finishes its own job
 
 Both panes stopped at the Fable usage limit at about 23:21 on 2026-12-21, the helper `impl-w2-lattice` with the lattice passing its tests but unmeasured, undrawn and uncommitted. Asked in a dialog how its work should be finished (offered: `impl-w2-d` takes it over and the helper is closed, recommended for the limit's sake; the helper finishes; pause the rethink until the limit resets on 25 December), the user chose **"Let the helper finish"**: the user decides in the helper's own limit dialog how it goes on, and `impl-w2-d` carries on with the caves and waits for the lattice to land.
+
+## 2026-12-22 (user, on the page of the three layers, asked by impl-w2-d): two concerns with the lattice; the caves at about half a ride
+
+Asked whether the world's tracks should be built as the lattice (two tracks can only meet at a junction; a grid from above; 95 % of links the same shape), the user picked none of the options and wrote:
+
+> *"My concern with the grid is that the player isn't traveling in a random direction, always forward or to the side (that's how I'm reading it, correct me if I'm wrong). My other concern is that if tracks are only allowed to cross each other at level crossings, we won't ever get a track going under another track or above another track (this makes the world more busy in a good way)... I like level crossings, but it's not the only type of crossing I want to see."*
+
+- **Not a yes to the lattice yet.** Both concerns are requirements already on the list: 19 (a line heads any way) and 24 (other lines shown on purpose, "over or under" among them). The pane's reading: the lattice stands or falls by whether it can meet both.
+- **Over and under crossings are wanted, and seen**, beside level crossings: *"it's not the only type of crossing I want to see"*. As built the lattice has none nearer than 35 m, all inside rock (`notes/rounds/W2-lattice.md`).
+- **How much of a ride is out of a mined drift: about half, the page's setting C** (the user's pick; a choice to tune, not a goal: W-requirements, suggestion 28). `GrowParams.system_in` 0.25.

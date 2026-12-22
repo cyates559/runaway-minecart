@@ -389,9 +389,10 @@ impl World {
 /// One ride from `start`: a way at random at every split, straight over at a crossing.
 struct Ride {
     path: Vec<(Cell, Cell)>,
-    /// Splits and merges passed (a node that is both counts as both).
+    /// Splits and merges passed (a node that is both counts as both), and level crossings.
     splits: usize,
     merges: usize,
+    crossings: usize,
     ended: bool,
     left_box: bool,
 }
@@ -401,6 +402,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng) -> Ride {
         path: Vec::new(),
         splits: 0,
         merges: 0,
+        crossings: 0,
         ended: false,
         left_box: false,
     };
@@ -419,6 +421,7 @@ fn ride(world: &World, start: Cell, metres: f64, rng: &mut Rng) -> Ride {
                     r.splits += 1;
                     r.merges += 1;
                 }
+                NodeKind::Crossing => r.crossings += 1,
                 _ => {}
             }
         }
@@ -465,6 +468,10 @@ struct Tally {
     left_box: usize,
     splits: usize,
     merges: usize,
+    crossings: usize,
+    /// Nodes in the box by what they are: one line in and one out, a split, a merge, a merge
+    /// and a split at once, a level crossing, a line's start or end.
+    kinds: [usize; 6],
     sister: usize,
     /// Links by how the solver shaped them: plain, bowed, roamed, looped.
     how: [usize; 4],
@@ -519,6 +526,10 @@ impl Tally {
         self.left_box += o.left_box;
         self.splits += o.splits;
         self.merges += o.merges;
+        self.crossings += o.crossings;
+        for i in 0..6 {
+            self.kinds[i] += o.kinds[i];
+        }
         self.sister += o.sister;
         for i in 0..4 {
             self.how[i] += o.how[i];
@@ -551,6 +562,7 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         left_box: r.left_box as usize,
         splits: r.splits,
         merges: r.merges,
+        crossings: r.crossings,
         ..Tally::default()
     };
     let mut made: Vec<Made> = Vec::new();
@@ -1016,6 +1028,75 @@ fn strips(out: &str, name: &str, rides: &[Vec<Made>]) {
     write_png(format!("{out}/{name}_rides.png").as_ref(), &px, w, h).unwrap();
 }
 
+/// The rides from above, each in a colour of its own and fading from pale to full as it goes
+/// down: a white dot where it begins, a dark one at every node it passes, a bar of 500 m.
+fn paths(out: &str, name: &str, world: &World, rides: &[Ride]) {
+    const HUES: [[u8; 3]; 8] = [
+        [255, 140, 50],
+        [90, 190, 255],
+        [130, 220, 110],
+        [240, 100, 170],
+        [250, 215, 80],
+        [170, 140, 255],
+        [90, 215, 200],
+        [235, 235, 235],
+    ];
+    let lines: Vec<Vec<DVec3>> = rides
+        .iter()
+        .map(|r| {
+            r.path
+                .iter()
+                .flat_map(|k| world.laid(*k).pts.clone())
+                .collect()
+        })
+        .collect();
+    let all: Vec<DVec3> = lines.iter().flatten().copied().collect();
+    if all.is_empty() {
+        return;
+    }
+    let (lo, hi) = bounds(&all);
+    let size = 1400usize;
+    let side = (hi.x - lo.x).max(hi.z - lo.z) + 200.0;
+    let (mid, s) = (0.5 * (lo + hi), size as f64 / side);
+    let at = |p: DVec3| {
+        (
+            (p.x - mid.x) * s + size as f64 / 2.0,
+            (p.z - mid.z) * s + size as f64 / 2.0,
+        )
+    };
+    let mut c = Canvas {
+        px: vec![[22, 21, 26]; size * size],
+        w: size,
+        h: size,
+    };
+    for (n, line) in lines.iter().enumerate() {
+        for (i, w) in line.windows(2).enumerate() {
+            let t = 0.45 + 0.55 * i as f64 / line.len() as f64;
+            c.seg(at(w[0]), at(w[1]), 1, blend([22, 21, 26], HUES[n % 8], t));
+        }
+    }
+    for (r, line) in rides.iter().zip(&lines) {
+        for (a, _) in r.path.iter().skip(1) {
+            let (x, y) = at(world.web.nodes[a].p);
+            c.dot(x, y, 2, [12, 12, 14]);
+        }
+        if let Some(p) = line.first() {
+            let (x, y) = at(*p);
+            c.dot(x, y, 5, [255, 255, 255]);
+        }
+    }
+    let y = size as f64 - 28.0;
+    c.seg((28.0, y), (28.0 + 500.0 * s, y), 2, [255, 255, 255]);
+    write_png(
+        format!("{out}/{name}_paths.png").as_ref(),
+        &c.px,
+        size,
+        size,
+    )
+    .unwrap();
+    eprintln!("{name}: the rides from above, {:.0} m across", side);
+}
+
 /// Rails and ties of every strand near `eye`, as paint.
 fn rails(g: &Grown, eye: DVec3, within: f64) -> Vec<Paint> {
     let mut out = Vec::new();
@@ -1401,6 +1482,15 @@ fn main() {
                 tallies[*vi].nodes[0] += 1;
                 tallies[*vi].nodes[1] += !world.web.ins.contains_key(&n.cell) as usize;
                 tallies[*vi].nodes[2] += !world.web.outs.contains_key(&n.cell) as usize;
+                let kind = match world.web.kind(n.cell) {
+                    NodeKind::Waypoint => 0,
+                    NodeKind::Split => 1,
+                    NodeKind::Merge => 2,
+                    NodeKind::MergeSplit => 3,
+                    NodeKind::Crossing => 4,
+                    NodeKind::Start | NodeKind::End => 5,
+                };
+                tallies[*vi].kinds[kind] += 1;
             }
             tallies[*vi].volume += (hi - lo).x * (hi - lo).y * (hi - lo).z;
             let mut unrolled = Vec::new();
@@ -1440,6 +1530,9 @@ fn main() {
                     var.name,
                     t0.elapsed().as_secs_f64()
                 );
+            }
+            if s == seed {
+                paths(&out, var.name, world, &rides);
             }
             if !numbers && s == seed {
                 strips(&out, var.name, &unrolled);
@@ -1751,6 +1844,22 @@ fn main() {
                 t.nodes[0] as f64 / (t.volume / 1e9).max(1e-9),
                 t.nodes[1] as f64 / n,
                 t.nodes[2] as f64 / n
+            )
+        },
+    );
+    row(
+        "Of the nodes: one line in and one out / a split / a merge / a merge and a split at once / a level crossing / a line's start or end; level crossings ridden over, a km",
+        &|t| {
+            let n = t.kinds.iter().sum::<usize>().max(1) as f64 / 100.0;
+            format!(
+                "{:.0} / {:.0} / {:.0} / {:.0} / {:.0} / {:.0} %; {:.1}",
+                t.kinds[0] as f64 / n,
+                t.kinds[1] as f64 / n,
+                t.kinds[2] as f64 / n,
+                t.kinds[3] as f64 / n,
+                t.kinds[4] as f64 / n,
+                t.kinds[5] as f64 / n,
+                t.crossings as f64 / (t.metres / 1000.0).max(1e-9)
             )
         },
     );

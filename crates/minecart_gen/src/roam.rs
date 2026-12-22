@@ -36,12 +36,17 @@ pub const STEP: f64 = 3.0;
 /// A cell of the world: across x, down the layers (higher is up), across z.
 pub type Cell = [i64; 3];
 
-fn cell_key(c: Cell) -> u64 {
+pub(crate) fn cell_key(c: Cell) -> u64 {
     let mut h = 0x0A0A_17E5u64;
     for v in c {
         h = mix64(h ^ (v as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     }
     h
+}
+
+/// Of the nodes with two lines each way, three in ten are level crossings (the pane's share).
+pub(crate) fn crosses(c: Cell) -> bool {
+    cell_key(c) % 10 < 3
 }
 
 /// Today's base descent (SPEC §13: 4° + 0.8° · ln(1 + dist / 250 m)) read from depth: a ride
@@ -86,6 +91,11 @@ pub struct RoamParams {
     /// A link's track is real pieces from the link solver ([`crate::link`]) instead of the
     /// sketch's steps; `radius` is then the tightest bend.
     pub real: bool,
+    /// The network is the warped lattice ([`crate::lattice`]) instead of the cells: its
+    /// nodes, links and tracks come from `lat`, `band` and `radius` (the tightest bend a
+    /// link may fall back to), and its tracks are always real pieces.
+    pub lattice: bool,
+    pub lat: crate::lattice::LatticeParams,
 }
 
 impl Default for RoamParams {
@@ -125,6 +135,27 @@ impl RoamParams {
             most_in: 3,
             roam: true,
             real: false,
+            lattice: false,
+            lat: crate::lattice::LatticeParams {
+                quad: 110.0,
+                len: 187.0,
+                second: 0.8,
+                swing: 1.0,
+                swing_scale: 5000.0,
+                swing_deep: 1500.0,
+                jitter: 0.3,
+                warp: 40.0,
+                warp_scale: 600.0,
+                heave: 4.0,
+                nudge: 10.0,
+                nudge_y: 0.5,
+                seek: 0,
+                radius: 30.0,
+                zone: 60.0,
+                margin: 0.0,
+                sweep: 0.0,
+                roam: false,
+            },
         }
     }
 }
@@ -227,8 +258,7 @@ impl Web {
             (0, _) => NodeKind::Start,
             (1, 1) => NodeKind::Waypoint,
             (1, _) => NodeKind::Split,
-            // Three nodes in ten with two lines each way are level crossings (the pane's share).
-            (2, 2) if cell_key(c) % 10 < 3 => NodeKind::Crossing,
+            (2, 2) if crosses(c) => NodeKind::Crossing,
             (_, 1) => NodeKind::Merge,
             _ => NodeKind::MergeSplit,
         }
@@ -275,8 +305,14 @@ impl Roam {
         ]
     }
 
-    /// The node of a cell, if it has one: the best spot of hollow in it.
+    /// The node of a cell, if it has one: the best spot of hollow in it (the lattice: the
+    /// node of that place of the lattice, heading and all).
     pub fn node(&self, cell: Cell) -> Option<Node> {
+        use crate::lattice::Lattice;
+        if self.params.lattice {
+            let k = Lattice::layer(cell);
+            return Lattice::new(self, k, k).node(cell);
+        }
         let q = &self.params;
         let lo = DVec3::new(
             cell[0] as f64 * q.cell,
@@ -347,6 +383,9 @@ impl Roam {
 
     /// The longest a link can be, seen from above, metres.
     pub fn reach(&self) -> f64 {
+        if self.params.lattice {
+            return 2.0 * self.params.lat.quad;
+        }
         self.params.long.max(1.0) * self.params.fall.1
             / (grade_at(100.0) - self.params.band).to_radians().tan()
     }
@@ -354,6 +393,10 @@ impl Roam {
     /// How far inside a box's edge a node must be for its links to be the world's own: a
     /// node's lines depend on the nodes it can reach and on who else can reach those.
     pub fn margin(&self) -> f64 {
+        // The lattice's links hang on the place alone: room for a link to lie in is enough.
+        if self.params.lattice {
+            return 2.0 * self.params.lat.quad;
+        }
         3.0 * (self.reach() + self.params.cell)
     }
 
@@ -384,6 +427,9 @@ impl Roam {
 
     /// The nodes of a box and the links agreed among them.
     pub fn web(&self, lo: DVec3, hi: DVec3) -> Web {
+        if self.params.lattice {
+            return crate::lattice::Lattice::web(self, lo, hi);
+        }
         let q = &self.params;
         let (c0, c1) = (self.cell_of(lo), self.cell_of(hi));
         let mut cells = Vec::new();
@@ -721,6 +767,18 @@ impl Roam {
         use crate::link::End;
         let end = |at: Cell, others: &[Cell], this: Cell, crossing: bool| -> End {
             let i = others.iter().position(|c| *c == this).unwrap_or(0);
+            if crossing && self.params.lattice {
+                // The lattice's two lines each run straight over: this one passes along
+                // the mean of its way in and its way out.
+                let n = &web.nodes[&at];
+                let flat = |d: DVec3| DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
+                let through = flat(n.p - web.nodes[&web.ins[&at][i]].p)
+                    + flat(web.nodes[&web.outs[&at][i]].p - n.p);
+                return End {
+                    turn: crate::lattice::wrap(through.z.atan2(through.x) - n.yaw),
+                    lead: 0.0,
+                };
+            }
             if crossing {
                 return End {
                     turn: if i == 0 {
@@ -765,6 +823,9 @@ impl Roam {
 
     /// The link from `a` to `b` as real pieces ([`crate::link::solve`]).
     pub fn link(&self, web: &Web, a: Cell, b: Cell) -> crate::link::Link {
+        if self.params.lattice {
+            return crate::lattice::Lattice::link(self, web, a, b);
+        }
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let grow = DVec3::splat(self.reach() + 60.0);
         let region = self
@@ -787,6 +848,8 @@ impl Roam {
                 to_end,
                 region: &region,
                 rng: Rng::new(self.seed, cell_key(a) ^ cell_key(b).rotate_left(23), P_LINK),
+                pen: None,
+                first: &[],
             },
             &dials,
         )
@@ -795,7 +858,7 @@ impl Roam {
     /// The track of the link from `a` to `b` in `web`: the sketch's ([`Roam::track`]), or
     /// with `real` the link solver's pieces sampled as the sketch's points are.
     pub fn track_in(&self, web: &Web, a: Cell, b: Cell) -> Track {
-        if !self.params.real {
+        if !self.params.real && !self.params.lattice {
             return self.track(&web.nodes[&a], &web.nodes[&b]);
         }
         let link = self.link(web, a, b);

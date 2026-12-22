@@ -98,6 +98,10 @@ struct Variant {
 struct Laid {
     pts: Vec<DVec3>,
     home: bool,
+    /// How the solver shaped it: plain, bowed, roamed, looped.
+    how: usize,
+    /// Its bends: radius, metres, and angle, radians.
+    bends: Vec<(f64, f64)>,
 }
 
 /// What a link is in and what holds it, under one variant.
@@ -118,6 +122,9 @@ struct Look {
     /// The track's own cave at each point: half its width and half its height (0 in a
     /// drift).
     shape: Vec<(f32, f32)>,
+    /// Links that do share a node with this one and come within 5 m of it further than
+    /// 40 m from that node.
+    sister: usize,
 }
 
 /// What has been worked out for a link under a setting, kept.
@@ -193,9 +200,25 @@ impl World {
             return l.clone();
         }
         let link = self.roam.link(&self.web, key.0, key.1);
+        use minecart_gen::link::How;
+        use minecart_gen::track::Piece;
         let l = Arc::new(Laid {
             pts: link.points(self.web.nodes[&key.1].p),
             home: link.miss.is_none(),
+            how: match link.how {
+                How::Plain => 0,
+                How::Swept => 1,
+                How::Roamed => 2,
+                How::Looped => 3,
+            },
+            bends: link
+                .pieces
+                .iter()
+                .filter_map(|p| match p {
+                    Piece::Bend { radius, angle, .. } => Some((*radius, angle.abs())),
+                    _ => None,
+                })
+                .collect(),
         });
         self.laid.lock().unwrap().insert(key, l.clone());
         l
@@ -286,9 +309,22 @@ impl World {
             ]
         };
         let mut bins: HashMap<[i32; 3], Vec<(u32, DVec3)>> = HashMap::new();
+        let mut sister = 0;
         for (si, o) in g.strands.iter().enumerate() {
-            let joined =
-                o.key.0 == key.0 || o.key.0 == key.1 || o.key.1 == key.0 || o.key.1 == key.1;
+            let shared = [key.0, key.1]
+                .into_iter()
+                .find(|c| o.key != key && (o.key.0 == *c || o.key.1 == *c));
+            if let Some(c) = shared {
+                let node = self.web.nodes[&c].p;
+                let far = |p: &DVec3| (p.x - node.x).hypot(p.z - node.z) > 40.0;
+                let near = s.pts.iter().filter(|p| far(p)).any(|p| {
+                    o.pts.iter().any(|x| {
+                        far(x) && (p.x - x.x).hypot(p.z - x.z) < 5.0 && (p.y - x.y).abs() < 4.5
+                    })
+                });
+                sister += near as usize;
+            }
+            let joined = shared.is_some() || o.key == key;
             if !joined {
                 for p in &o.pts {
                     bins.entry(bin(*p)).or_default().push((si as u32, *p));
@@ -341,6 +377,7 @@ impl World {
                 .zip(&s.up)
                 .map(|(a, u)| (*a as f32, *u as f32))
                 .collect(),
+            sister,
         });
         self.looks.lock().unwrap().insert((vi, key), look.clone());
         look
@@ -426,6 +463,18 @@ struct Tally {
     left_box: usize,
     splits: usize,
     merges: usize,
+    sister: usize,
+    /// Links by how the solver shaped them: plain, bowed, roamed, looped.
+    how: [usize; 4],
+    /// Every bend ridden: radius, metres, and angle, radians.
+    bends: Vec<(f64, f64)>,
+    /// A ride: how many of the twelve points of the compass it heads to for at least a
+    /// fiftieth of its length, and how far it ends from its start for its length.
+    compass: Vec<f64>,
+    crow: Vec<f64>,
+    /// Nodes in the box, those with no line in, those with no line out; the box, m^3.
+    nodes: [usize; 3],
+    volume: f64,
     /// Other track in sight: eyes, eyes with 0, 1, 2, 3, 4 or more other lines, and the
     /// metres of other track seen from each eye.
     eyes: usize,
@@ -462,6 +511,17 @@ impl Tally {
         self.left_box += o.left_box;
         self.splits += o.splits;
         self.merges += o.merges;
+        self.sister += o.sister;
+        for i in 0..4 {
+            self.how[i] += o.how[i];
+        }
+        self.bends.extend(o.bends);
+        self.compass.extend(o.compass);
+        self.crow.extend(o.crow);
+        for i in 0..3 {
+            self.nodes[i] += o.nodes[i];
+        }
+        self.volume += o.volume;
         self.eyes += o.eyes;
         for i in 0..5 {
             self.lines[i] += o.lines[i];
@@ -484,10 +544,21 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
     };
     let mut made: Vec<Made> = Vec::new();
     let mut holds: [Vec<Hold>; 2] = [Vec::new(), Vec::new()];
+    let mut heads = [0usize; 12];
+    let mut ends: Option<(DVec3, DVec3)> = None;
     for key in &r.path {
         let look = world.look(vi, q, *key);
+        let laid = world.laid(*key);
         t.links += 1;
-        t.missed += !world.laid(*key).home as usize;
+        t.missed += !laid.home as usize;
+        t.how[laid.how] += 1;
+        t.sister += look.sister;
+        t.bends.extend(&laid.bends);
+        for w in laid.pts.windows(2) {
+            let yaw = (w[1].z - w[0].z).atan2(w[1].x - w[0].x);
+            heads[((yaw / std::f64::consts::TAU).rem_euclid(1.0) * 12.0) as usize % 12] += 1;
+        }
+        ends = Some((ends.map_or(laid.pts[0], |e| e.0), *laid.pts.last().unwrap()));
         t.chambers += look.chambers;
         t.through += look.through;
         t.over += look.over;
@@ -500,6 +571,16 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         }
     }
     t.metres = made.len() as f64 * STEP;
+    if let Some((a, b)) = ends {
+        // Only rides that ran their length say how a long ride heads.
+        if !r.left_box && !r.ended {
+            let all: usize = heads.iter().sum();
+            t.compass
+                .push(heads.iter().filter(|h| **h * 50 >= all).count() as f64);
+            t.crow
+                .push((b.x - a.x).hypot(b.z - a.z) / t.metres.max(1.0));
+        }
+    }
     for m in &made {
         t.made[made_index(*m)] += STEP;
     }
@@ -1108,6 +1189,24 @@ fn main() {
             "rocknodes" => roam_params.rock_nodes = v,
             "apart" => roam_params.apart = v,
             "in" => roam_params.most_in = v as usize,
+            "lattice" => roam_params.lattice = v != 0.0,
+            "quad" => roam_params.lat.quad = v,
+            "len" => roam_params.lat.len = v,
+            "lsecond" => roam_params.lat.second = v,
+            "swing" => roam_params.lat.swing = v,
+            "swingscale" => roam_params.lat.swing_scale = v,
+            "swingdeep" => roam_params.lat.swing_deep = v,
+            "jitter" => roam_params.lat.jitter = v,
+            "warp" => roam_params.lat.warp = v,
+            "warpscale" => roam_params.lat.warp_scale = v,
+            "heave" => roam_params.lat.heave = v,
+            "nudge" => roam_params.lat.nudge = v,
+            "seek" => roam_params.lat.seek = v as u32,
+            "lradius" => roam_params.lat.radius = v,
+            "lzone" => roam_params.lat.zone = v,
+            "margin" => roam_params.lat.margin = v,
+            "sweep" => roam_params.lat.sweep = v,
+            "lroam" => roam_params.lat.roam = v != 0.0,
             "near" => tuned.near = v,
             "swell" => tuned.swell = v,
             "sreach" => tuned.swell_reach = v,
@@ -1231,6 +1330,12 @@ fn main() {
                 ride(world, st[i], km * 1000.0, &mut rng)
             });
             let per = rows(rides.len(), |i| along(world, *vi, &var.grow, &rides[i]));
+            for n in world.web.nodes.values().filter(|n| world.inside(n.p)) {
+                tallies[*vi].nodes[0] += 1;
+                tallies[*vi].nodes[1] += !world.web.ins.contains_key(&n.cell) as usize;
+                tallies[*vi].nodes[2] += !world.web.outs.contains_key(&n.cell) as usize;
+            }
+            tallies[*vi].volume += (hi - lo).x * (hi - lo).y * (hi - lo).z;
             let mut unrolled = Vec::new();
             for (t, made) in per {
                 tallies[*vi].merge(t);
@@ -1398,6 +1503,14 @@ fn main() {
         "Another track passes over or under with room (4.5 to 30 m), a km",
         &|t| format!("{:.1}", t.over as f64 / (t.metres / 1000.0).max(1e-9)),
     );
+    row(
+        "The nearest any track of a link not joined to the ride's comes, m (60: none within 60)",
+        &|t| format!("{:.0}", t.other.iter().fold(60.0_f32, |a, b| a.min(*b))),
+    );
+    row(
+        "Two tracks that do share a node within 5 m of each other further than 40 m from it, a km",
+        &|t| format!("{:.1}", t.sister as f64 / (t.metres / 1000.0).max(1e-9)),
+    );
     row("A link: median, 1 in 10 over, m", &|t| {
         t.link_len.sort_by(f64::total_cmp);
         format!("{:.0}, {:.0}", pct(&t.link_len, 0.5), pct(&t.link_len, 0.9))
@@ -1462,6 +1575,72 @@ fn main() {
     row("Links that miss their slope band", &|t| {
         format!("{:.1} %", 100.0 * t.missed as f64 / t.links.max(1) as f64)
     });
+    row(
+        "Links by shape: a bend, a straight and a bend / bowed to one side first / roamed for air / round a loop",
+        &|t| {
+            let n = t.links.max(1) as f64 / 100.0;
+            format!(
+                "{:.0} / {:.0} / {:.0} / {:.0} %",
+                t.how[0] as f64 / n,
+                t.how[1] as f64 / n,
+                t.how[2] as f64 / n,
+                t.how[3] as f64 / n
+            )
+        },
+    );
+    row(
+        "Bends of 10 degrees or more: the tightest; the radius half the turning is tighter than; 1 in 10 of it, m; degrees turned a km",
+        &|t| {
+            let mut v: Vec<(f64, f64)> = t.bends.iter().copied().filter(|b| b.1 >= 10f64.to_radians()).collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let all: f64 = v.iter().map(|b| b.1).sum();
+            let at = |q: f64| {
+                let mut acc = 0.0;
+                for (r, a) in &v {
+                    acc += a;
+                    if acc >= q * all {
+                        return *r;
+                    }
+                }
+                0.0
+            };
+            format!(
+                "{:.0}; {:.0}; {:.0}; {:.0}",
+                v.first().map_or(0.0, |b| b.0),
+                at(0.5),
+                at(0.1),
+                t.bends.iter().map(|b| b.1).sum::<f64>().to_degrees() / (t.metres / 1000.0).max(1e-9)
+            )
+        },
+    );
+    row(
+        "A ride that ran its length: of the 12 points of the compass, how many it heads to (the middling ride, the least); how far it ends from its start for its length",
+        &|t| {
+            if t.compass.is_empty() {
+                return "no ride ran its length".into();
+            }
+            t.compass.sort_by(f64::total_cmp);
+            t.crow.sort_by(f64::total_cmp);
+            format!(
+                "{:.0}, {:.0}; {:.0} %",
+                pct(&t.compass, 0.5),
+                pct(&t.compass, 0.0),
+                100.0 * pct(&t.crow, 0.5)
+            )
+        },
+    );
+    row(
+        "Nodes in the box: a cubic km; with no line in (a line begins); with no line out (a line ends)",
+        &|t| {
+            let n = t.nodes[0].max(1) as f64 / 100.0;
+            format!(
+                "{:.0}; {:.1} %; {:.2} %",
+                t.nodes[0] as f64 / (t.volume / 1e9).max(1e-9),
+                t.nodes[1] as f64 / n,
+                t.nodes[2] as f64 / n
+            )
+        },
+    );
     row("Rides, km ridden; rides that met a line's end", &|t| {
         format!("{}, {:.0}; {}", t.rides, t.metres / 1000.0, t.ended)
     });

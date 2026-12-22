@@ -11,6 +11,7 @@ pub mod density;
 pub mod grown;
 pub mod halls;
 pub mod hollows;
+pub mod lattice;
 pub mod link;
 pub mod mesh;
 pub mod network;

@@ -47,6 +47,12 @@ pub struct Dials {
     /// Roaming may lay a hairpin's half turn, a leg of a switchback or a lap of an oval
     /// as one move.
     pub shapes: bool,
+    /// A link too steep for its band may go round once or twice more to use up height.
+    pub loops: bool,
+    /// The two bends of the way home may be as slight as they come (off: a bend of under
+    /// 0.01 radians is left out, and a link that runs nearly straight from node to node
+    /// may then find no way onto its end).
+    pub fine: bool,
 }
 
 impl Default for Dials {
@@ -64,6 +70,8 @@ impl Default for Dials {
             band: 1.5,
             roam: true,
             shapes: true,
+            loops: true,
+            fine: false,
         }
     }
 }
@@ -99,6 +107,60 @@ pub enum Miss {
     Gentle,
 }
 
+/// How a link came by its shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum How {
+    /// A bend, a straight and a bend between its ends.
+    Plain,
+    /// Pieces laid first on purpose ([`Ask::first`]), then home.
+    Swept,
+    /// It roamed for air, then home.
+    Roamed,
+    /// It went round at least once to use up height.
+    Looped,
+}
+
+/// The box a link has to itself, seen from above (the lattice, [`crate::lattice`]): four
+/// corners in order round it, the link's two nodes the first and the third. Within `zone` of
+/// either node the link may be anywhere; elsewhere it keeps `margin` inside the box's edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pen {
+    pub quad: [DVec3; 4],
+    pub zone: f64,
+    pub margin: f64,
+}
+
+impl Pen {
+    /// How far inside the box's edges `p` is seen from above, metres (negative: outside).
+    pub fn inside(&self, p: DVec3) -> f64 {
+        let q = &self.quad;
+        let area: f64 = (0..4)
+            .map(|i| {
+                let (a, b) = (q[i], q[(i + 1) % 4]);
+                a.x * b.z - b.x * a.z
+            })
+            .sum();
+        let way = area.signum();
+        (0..4)
+            .map(|i| {
+                let (a, b) = (q[i], q[(i + 1) % 4]);
+                let (ex, ez) = (b.x - a.x, b.z - a.z);
+                way * (ex * (p.z - a.z) - ez * (p.x - a.x)) / ex.hypot(ez).max(1e-9)
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// How far `p` is from the nearer of the two nodes, seen from above.
+    pub fn from_node(&self, p: DVec3) -> f64 {
+        let d = |n: DVec3| (p.x - n.x).hypot(p.z - n.z);
+        d(self.quad[0]).min(d(self.quad[2]))
+    }
+
+    pub fn holds(&self, p: DVec3) -> bool {
+        self.from_node(p) <= self.zone || self.inside(p) >= self.margin
+    }
+}
+
 /// A solved link.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Link {
@@ -118,6 +180,7 @@ pub struct Link {
     pub pull_most: f64,
     /// Radians turned along it.
     pub turned: f64,
+    pub how: How,
 }
 
 impl Link {
@@ -154,7 +217,12 @@ fn turtle_yaw(node_yaw: f64) -> f64 {
 /// A bend through `angle` (the turtle's: positive left) at the tightest radius its eases
 /// fit, banked by the formula for the speed `v`; `None` for next to no angle.
 pub fn bend(angle: f64, v: f64, pull: f64, d: &Dials) -> Option<Piece> {
-    if angle.abs() < 0.01 {
+    bend_over(0.01, angle, v, pull, d)
+}
+
+/// [`bend`], with the least angle that still makes a piece given.
+fn bend_over(least: f64, angle: f64, v: f64, pull: f64, d: &Dials) -> Option<Piece> {
+    if angle.abs() < least {
         return None;
     }
     let make = |radius: f64| {
@@ -184,6 +252,10 @@ pub fn bend(angle: f64, v: f64, pull: f64, d: &Dials) -> Option<Piece> {
             }
         }
         radius = hi;
+        // So slight that no radius fits its eases: no bend.
+        if spare(radius) < 0.0 {
+            return None;
+        }
     }
     let (radius, bank, pull, ease) = make(radius);
     Some(Piece::Bend {
@@ -247,6 +319,10 @@ pub struct Ask<'a> {
     pub region: &'a Region,
     /// The draws of this link.
     pub rng: Rng,
+    /// The box roaming must keep to, if the link has one.
+    pub pen: Option<Pen>,
+    /// Pieces to lay after the head, before any roaming and the way home.
+    pub first: &'a [Piece],
 }
 
 /// Solve a link.
@@ -261,6 +337,8 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         to_end,
         region,
         mut rng,
+        pen,
+        first,
     } = ask;
     let (g0, g1) = (grade_at(-from.y), grade_at(-to.y));
     let g = 0.5 * (g0 + g1);
@@ -331,8 +409,8 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
             })
             .sum()
     };
-    let mut roamed: Vec<Piece> = Vec::new();
-    let mut at = run(start, &head(pm0));
+    let mut roamed: Vec<Piece> = first.to_vec();
+    let mut at = run(run(start, &head(pm0)), first);
     if d.roam {
         for _ in 0..40 {
             if must_home(at.pos, at.yaw) {
@@ -369,6 +447,12 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
                 for p in m {
                     let (samples, end) = Turtle::integrate(at, p);
                     sum += air(&samples) - if p.turns() { 1.5 } else { 0.0 };
+                    // A move that leaves the link's box is no move.
+                    if let Some(pen) = &pen {
+                        if !samples.iter().step_by(8).all(|s| pen.holds(s.frame.pos)) {
+                            sum = f64::NEG_INFINITY;
+                        }
+                    }
                     at = end;
                 }
                 (sum, at)
@@ -377,7 +461,7 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
             let mut best: Option<(f64, usize, TurtleState)> = None;
             for (i, m) in moves.iter().enumerate() {
                 let (mut score, end) = go(at, m);
-                if !can_home(end.pos, end.yaw) {
+                if !score.is_finite() || !can_home(end.pos, end.yaw) {
                     continue;
                 }
                 if !must_home(end.pos, end.yaw) {
@@ -385,7 +469,7 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
                         .iter()
                         .filter_map(|n| {
                             let (s2, e2) = go(end, n);
-                            can_home(e2.pos, e2.yaw).then_some(s2)
+                            (s2.is_finite() && can_home(e2.pos, e2.yaw)).then_some(s2)
                         })
                         .fold(f64::NEG_INFINITY, f64::max);
                     if after.is_finite() {
@@ -421,9 +505,11 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         let mut v = head(pm);
         v.extend(roamed.iter().copied());
         // The nodes' yaw rises to the right of the turtle: a turn of side +1 is a right turn.
-        v.extend(bend(-s0 * (a0 + TAU * loops), 0.5 * (v0 + v1), pulls.0, d));
+        let least = if d.fine { 1e-6 } else { 0.01 };
+        let vm = 0.5 * (v0 + v1);
+        v.extend(bend_over(least, -s0 * (a0 + TAU * loops), vm, pulls.0, d));
         v.push(Piece::Straight { len: len.max(0.01) });
-        v.extend(bend(-s1 * a1, 0.5 * (v0 + v1), pulls.1, d));
+        v.extend(bend_over(least, -s1 * a1, vm, pulls.1, d));
         v.extend(tail(pm));
         v
     };
@@ -471,11 +557,20 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
             found = Some((x, loops, if ok { off } else { off.max(1.0) }, outside));
         }
         // A link too steep for its band goes round once more; anything else is settled.
-        if !(ok && grade > g + d.band) {
+        if !(d.loops && ok && grade > g + d.band) {
             break;
         }
     }
     let (x, loops, off, _) = found.unwrap();
+    let how = if loops > 0.0 {
+        How::Looped
+    } else if roamed.len() > first.len() {
+        How::Roamed
+    } else if !first.is_empty() {
+        How::Swept
+    } else {
+        How::Plain
+    };
     let pieces = chain(x, loops);
     let grade = -x.z.to_degrees();
     let miss = if off >= 0.02 {
@@ -514,6 +609,7 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
         speed_home: v1,
         pull_most,
         turned,
+        how,
     }
 }
 
@@ -532,6 +628,8 @@ mod tests {
             to_end: ends.1,
             region,
             rng: Rng::new(7, 11, 13),
+            pen: None,
+            first: &[],
         }
     }
 

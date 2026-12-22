@@ -164,6 +164,41 @@ Each of these asks only about a node's four neighbours above and their four belo
 7. **Yours to decide and to say:** the lattice's sizes, the field of headings, the bending, how a link is shaped in its box. If the body-centred stacking turns out wrong, say why and what you used instead: the requirement is that tracks cannot meet away from a node by construction, not this lattice.
 8. **Not yours:** `src/grown.rs` and the caves (impl-w2-d); the hollows' dials; the game. Land in small steps (`.\scripts\push.ps1 -Land`); `examples/grown.rs` is shared, so tell `impl-w2-d` before a large change to it.
 
+## Job 2 for `impl-w2-lattice`: the lattice's ride (2026-12-22)
+
+Under the same word of the user and the same rules as the first job (no dialogs; park questions; your results are shown to the user by `impl-w2-d`).
+
+**Why.** The lattice holds every claim and the caves run on it. What is weak is the ride, by your own account: a ride heads one way for kilometres, a link between two junctions is always the same S, and nothing ever turns back or loops. That is against requirement 19 (*"a line heads any way, turns by any amount, and may loop over itself"*), the user's own list of what the solver should lay (hairpins, switchbacks, spirals down a cavern) and the goal of a split every 270 m. The grid seen from above is not the problem to mend: a rider has no map.
+
+**Measured by impl-w2-d** (seed 1, 12 rides of 3 km, nothing grown, `--tune lattice=1,...`): the headings may turn fast with depth, only sideways they may not.
+
+| | as built (`swingdeep=1500`) | `swingdeep=300` | `swingdeep=150` | `swingdeep=150,lsecond=1` |
+|---|---|---|---|---|
+| Of the 12 points of the compass a ride heads to (middling, least); how far it ends from its start | 7, 6; 64 % | 8, 6; 60 % | 11, 9; 18 % | 11, 11; 19 % |
+| Splits, merges a km | 2.6, 3.1 | 2.1, 3.3 | 1.4, 3.1 | 2.2, 3.6 |
+| Run-throughs; nearest unjoined track; links off their band | 0; 36 m; 0 | 0; 35; 0 | 0; 35; 0 | 0; 33; 0 |
+| Links plain / bowed | 88 / 12 % | 87 / 13 | 95 / 5 | 96 / 4 |
+| Tightest bend; degrees turned a km | 18 m; 642 | 12; 637 | 15; 601 | 18; 624 |
+
+So a ride that heads every way is a dial. What it costs is splits: the rule against turning back leaves a way out more often.
+
+**Words.** A **turn-back**: a line A → M → L where L is the node two layers under A, so the second link would run back under the first, in the same quadrant one gap lower. Today that way is left out. A **long link**: one link from a node to the node two layers under it, with two gaps' fall (about 375 m of track).
+
+1. **A turn-back becomes a long link, where it is clean.** Where M has no other line (its one line in is from A, its one line out would be to L), lay one long link from A to L and M is no longer a node. No node gains or loses a line: L's line in comes from A instead of from M. Both boxes of that quadrant's column are empty then, by your own rule, and the long link owns them. Its shape by its own draw, three kinds:
+   - a **switchback**: out along the diagonal, a hairpin near the far corner, back under itself. The two legs lie side by side by the hairpin's width until they are 4.5 m apart in height; after that they may run one over the other (the stacked trestle of W1 holds levels 4.5 to 6.5 m apart; further apart they are two tracks).
+   - an **oval**: one wide loop through the quadrant, back to A's column 36 m lower.
+   - a **spiral**: a helix in A's own column, 12 to 20 m radius, its coils at least 4.5 m apart in height, clear of A's other line out at its top and of L's other line in at its foot.
+
+   Dials: the share of clean turn-backs that become long links, and the mix of the three. Where M has other lines, leave the way out as today.
+2. **Junction styles.** At a node with two lines out, or two in, the node's heading by its own draw: midway between them (a wye, as now), along the first line (a turnout: the first runs straight on, the second hooks away), or along the second. Links then come as a straight, a C, an S or a hook. Requirement 22 names wye and turnout both.
+3. **The weave by depth as the default** (`swing_deep` about 150 m) once 1 has given the splits back; say what `lsecond` 0.8 and 1.0 give against the goal of a split every 270 m, and add a dial for how many two-by-two nodes are level crossings if that is what holds it under.
+
+**Keep:** every claim's test. **New tests:** a long link stays in its column (its two boxes, or within the zone for a spiral); its own legs and coils keep 4.5 m in height wherever they are within 3.5 m of each other seen from above; every node still has one or two lines in and out, and none begins below the top. **New rows** in the table of `examples/grown.rs`: long links a km by kind; the nearest a long link comes to itself. Add rows only there (impl-w2-d is changing its settings and pictures): pull before you edit it.
+
+**How:** one item at a time, each landed (`.\scripts\push.ps1 -Land`) and told to `impl-w2-d` before the next; small runs. The Fable limit is shared and was hit once: if an item turns out large, land what holds and say what is left.
+
+**Not yours:** the caves and `src/grown.rs`; the page for the user; sisters running side by side after a split (a junction design, round W2p).
+
 ## Still to build in the rethink (impl-w2-d, unless handed on)
 
 - Layer 1 as fewer, bigger hollows, measured for cost and for how a ride reads.

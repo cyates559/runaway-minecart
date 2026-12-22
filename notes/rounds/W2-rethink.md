@@ -103,6 +103,26 @@ The share is a dial again, by region, with no steering for hollows and no juncti
 - The worst of the 72 places is at the budget with rock alone, whether or not the caves spread: it is a thick system of the first layer seen through the track's cave. That is to be held by how far the game draws in the open and by the first layer's amount where it is thickest, in W3; it does not hang on the caves' shapes.
 - Spacing the first layer's sheets twice as far apart is not the way: seen from above (`--example hollows -- --tune sheet=190`, pictures in `screenshots/w2/hollows-sheet190` beside `hollows-approved`) the systems fall apart into separate rooms and their joining caves into stray arcs, against the requirement that the hollows read as one labyrinth.
 
+**12. The three layers together, on the lattice** (2026-12-22; the lattice: `notes/rounds/W2-lattice.md`). The page: `screenshots/w2/rethink.html` (a start page by hand) and `screenshots/w2/layers/index.html`, made by
+
+`cargo run --release -p minecart_gen --example grown -- --rides 8 --km 2 --cost 16 --sight 12 --out screenshots/w2/layers --tune lattice=1,swingdeep=150,lsecond=1` (15 minutes, most of it the cart views; `--numbers` for the table alone).
+
+How much of the rock is cavey along the tracks is one dial (`GrowParams.system_in`, `--tune deeper=`): how narrowly the first layer's systems of hollows are counted. Three seeds, 8 rides of 2 km each (51 km a column), the lattice as first built:
+
+| `deeper=` | Of a ride, not in a mined drift | The track's own cave as a passage / a cavern / a chasm | A natural stretch: median, 1 in 4 over, 1 in 10 over, m | A mined drift: the same |
+|---|---|---|---|---|
+| 0.4 (the page's B) | 34 % | 20 / 2.7 / 1.0 % | 81, 126, 333 | 180, 309, 483 |
+| **0.25 (as set, C)** | **48 %** | 31 / 4.0 / 2.3 % | 84, 276, 642 | 150, 294, 441 |
+| 0.1 (D) | 65 % | 44 / 5.2 / 4.5 % | 147, 513, 807 | 159, 246, 369 |
+
+From the page's own run (seed 1, 17 km a column, the headings turning faster with depth), at C: 43 % of the ride out of a drift; what holds the track: the drift's floor 57 %, the ground 27 %, a trestle 15 %, a wall and a bridge under 1 % together, **nothing out of a support's reach** at 16 m or at 20 m (so the trestle can stay at 16 m); another line in sight at 43 % of places (two at 17 %), about 55 m of other track in sight on average; rock in view ahead within 210 m 86,000 triangles on average and 232,000 at the most of 12 places (132,000 where the cart is in the open, 21,000 in a drift); no two tracks through each other, none off its slope band.
+
+- **A junction in open rock is a room that reaches between its lines** (`GrowParams.between`, 70 m): the rock between two lines that leave a junction, or two that come into it, is open while both are in the room and no further apart than that. Before it each line kept a tube of its own and the other was out of sight 15 m from the junction. With it, on a sample that was 68 % in the open, one other line was in sight at 31 % of places and two at 2 %; now, at 43 % in the open, one at 26 % and two at 17 %.
+- **A ride that heads every way is a dial of the lattice** (`swingdeep=150`: the field of headings turning with depth): 11 of 12 points of the compass on a 3 km ride, every claim of the lattice holding. The table is in "Job 2" below.
+- **Most of a track's own cave is a passage** 7 to 15 m across; caverns and chasms are about a sixth of it. More of them is one dial (`spread=`); not judged.
+- **Windows between tracks that are not joined do nothing on the lattice**: the nearest such track is the one two layers down in the same column, 35 to 42 m under, a steep look from a cart. Not pursued.
+- Not measured: more than one seed for the views and the cost; the supports themselves (the reading here is by probes, not the chooser of W1).
+
 ### What follows from it (impl-w2-d's reading)
 
 - Layer 3 does what the user asked of it. Its dials can only be set once layers 1 and 2 are right, because both of them push everything into the open.
@@ -201,8 +221,9 @@ So a ride that heads every way is a dial. What it costs is splits: the rule agai
 
 ## Still to build in the rethink (impl-w2-d, unless handed on)
 
-- Layer 1 as fewer, bigger hollows, measured for cost and for how a ride reads.
-- The cost as what is in sight from the cart within 210 m.
-- Layer 3 on the lattice: junction rooms at nodes, sister lines sharing a cave on the way in to a merge, the dials set.
-- What holds the track, with the real choice of support (`choose`, `around` read the game's own field today), and rock kept under a track where nothing is in reach (the user's "the track could also come with rock piers").
-- The page for the user.
+Done since this list was first written: layer 1 tried thinner and kept as approved (finding 11); the cost as what is in view (11, 12); layer 3 on the lattice with junction rooms (12); the page (12), shown to the user 2026-12-22.
+
+- The lattice's ride (Job 2, `impl-w2-lattice`), then the page once more on it, with the caves round a switchback, an oval and a spiral looked at (a spiral wants a shaft, a switchback a tall hall).
+- What holds the track, with the real choice of support (`choose`, `around` read the game's own field today), and rock kept under a track where nothing is in reach (the user's "the track could also come with rock piers"). Nothing was out of reach on the lattice's samples.
+- Other lines in view on purpose beyond the junction rooms: sisters side by side after a split (a junction design, W2p), a tall hall where a line two layers down runs under.
+- The worst places for the budget are thick systems of the first layer seen through a track's cave: how far the game draws in the open, in W3.

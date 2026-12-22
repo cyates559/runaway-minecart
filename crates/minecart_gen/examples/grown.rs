@@ -368,7 +368,7 @@ impl World {
             chambers: g
                 .chambers
                 .iter()
-                .filter(|c| c.between.0 == key || c.between.1 == key)
+                .filter(|c| !c.room && (c.between.0 == key || c.between.1 == key))
                 .count(),
             through: nearest.values().filter(|e| e.0).count(),
             over: nearest.values().filter(|e| e.1 && !e.0).count(),
@@ -1067,6 +1067,8 @@ fn views(
     let mut made: Vec<Made> = Vec::new();
     let mut holds: Vec<Hold> = Vec::new();
     let mut shape: Vec<(f32, f32)> = Vec::new();
+    // Where each link of the ride ends, and what kind of node that is.
+    let mut nodes: Vec<(usize, NodeKind)> = Vec::new();
     for key in &r.path {
         let (l, look) = (world.laid(*key), world.look(vi, q, *key));
         let m = l.pts.len() - 1;
@@ -1074,7 +1076,17 @@ fn views(
         made.extend(&look.made[..m]);
         holds.extend(&look.holds[0][..m]);
         shape.extend(&look.shape[..m]);
+        nodes.push((pts.len(), world.web.kind(key.1)));
     }
+    // A node of a kind that lies in open rock, seen from `back` points before it.
+    let junction = |kinds: &[NodeKind], back: usize| -> Option<usize> {
+        nodes
+            .iter()
+            .find(|(i, k)| {
+                kinds.contains(k) && *i >= 30 && *i + 12 < pts.len() && made[*i] != Made::Drift
+            })
+            .map(|(i, _)| i - back)
+    };
     // The place where the track's own cave is most of something, a little before it.
     let most = |of: &dyn Fn((f32, f32)) -> f32| -> Option<usize> {
         let last = pts.len().saturating_sub(12);
@@ -1095,6 +1107,18 @@ fn views(
         None
     };
     let mut wanted: Vec<(String, Option<usize>)> = vec![
+        (
+            "24 m before a split in open rock".into(),
+            junction(&[NodeKind::Split, NodeKind::MergeSplit], 8),
+        ),
+        (
+            "36 m before a merge in open rock".into(),
+            junction(&[NodeKind::Merge], 12),
+        ),
+        (
+            "24 m before a level crossing in open rock".into(),
+            junction(&[NodeKind::Crossing], 8),
+        ),
         (
             "where the track's own cave spreads widest (a cavern)".into(),
             most(&|(a, u)| if a > 2.0 * u { a } else { 0.0 }),
@@ -1192,7 +1216,7 @@ fn main() {
     let mut out = String::from("screenshots/w2/grown");
     let mut only: Option<String> = None;
     let (mut numbers, mut tune) = (false, String::new());
-    let (mut view_rides, mut n_cost, mut n_views) = (2usize, 36usize, 7usize);
+    let (mut view_rides, mut n_cost, mut n_views) = (2usize, 36usize, 10usize);
     let mut n_sight = 12usize;
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -1285,6 +1309,7 @@ fn main() {
             "deeper" => tuned.system_in = v,
             "room" => tuned.room = v,
             "reach" => tuned.room_reach = v,
+            "between" => tuned.between = v,
             "tall" => rock.tall = v,
             "wide" => rock.wide = v,
             other => panic!("--tune: unknown key {other}"),
@@ -1294,51 +1319,36 @@ fn main() {
         Variant {
             name: "none",
             title: "A: nothing grown",
-            what: "The hollows and the tracks as they were this morning: a track is in a hollow only where it happens to pass through one, and in a mined drift everywhere else.",
+            what: "The first layer's hollows and the tracks alone: a track is in a hollow only where it happens to pass through one, and in a mined drift everywhere else.",
             grow: GrowParams::none(),
             rock,
         },
         Variant {
-            name: "less",
-            title: "B: a little",
-            what: "A hollow swells by up to 6 m round a track in or near it; a track leaving a hollow keeps a cave of its own for about 12 m more; one twentieth of the rock is cavey.",
+            name: "fewer",
+            title: "B: fewer caves",
+            what: "A track has a cave of its own where it runs through one of the first layer's systems of hollows, the systems counted narrowly.",
             grow: GrowParams {
-                taper: 12.0,
+                system_in: tuned.system_in + 0.15,
                 ..tuned
             },
             rock,
         },
         Variant {
             name: "grown",
-            title: "C: grown",
-            what: "As B, the cave carrying on for about 20 m after a hollow.",
+            title: "C: as set",
+            what: "The same, the systems counted as set.",
             grow: tuned,
             rock,
         },
         Variant {
             name: "more",
-            title: "D: a lot",
-            what: "Swelling up to 9 m; the cave carrying on for about 35 m; an eighth of the rock cavey; twice the chambers.",
+            title: "D: more caves",
+            what: "The same, the systems counted widely.",
             grow: GrowParams {
-                near: 10.0,
-                swell: 9.0,
-                zone_share: 0.12,
-                view_chance: 2.0 * tuned.view_chance,
-                taper: 35.0,
+                system_in: tuned.system_in - 0.15,
                 ..tuned
             },
             rock,
-        },
-        Variant {
-            name: "tall",
-            title: "E: C on taller hollows",
-            what: "As C, on hollows allowed twice as thick: caverns to 32 m floor to roof, chasms to 22 m wall to wall (the cap of 16 m lifted).",
-            grow: tuned,
-            rock: HollowParams {
-                tall: 2.0 * rock.tall,
-                wide: 2.0 * rock.wide,
-                ..rock
-            },
         },
     ];
     let chosen: Vec<(usize, &Variant)> = variants
@@ -1793,10 +1803,13 @@ img{max-width:100%;display:block}figure{margin:10px 0}figcaption{color:#aaa;font
 .key span{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 4px 0 12px}</style>\n",
     );
     html += "<h1>W2: the world in three layers. Caves grown round the tracks</h1>\n";
-    html += "<p>First the hollows, which know nothing of the track. Then the tracks, which may look at the hollows. Then the rock near each track is shaped for it: a hollow swells out round a track that is in it or beside it; a track that leaves a hollow keeps a cave of its own that narrows to nothing; in zones of cavey rock it has a small cave with no hollow near; where two tracks pass within 40 m of each other a chamber may join them, so that each is in the other's sight. Everywhere else the track runs in a mined drift. How much of each is a dial.</p>\n";
+    html += "<p>Three layers, each known from the seed and the place alone. <b>First the hollows</b>, as approved, which know nothing of the track. <b>Then the tracks</b>. <b>Then the caves</b>: the rock near each track is shaped for it.</p>\n<ul>\
+<li>Where a track runs through one of the first layer's systems of hollows it has a cave of its own: a passage 7 to 15 m across, which spreads here into a cavern (to 70 m wide and 16 m tall, pillars left standing) and there into a chasm (to 60 m deep). Outside the systems it runs in a mined drift. So one dial by region, the amount of hollow, serves both layers.</li>\
+<li>A junction in open rock is a room: the rock between two lines that part there, or two that meet there, is open until they are 70 m apart, so the line not taken stays in sight.</li>\
+<li>A hollow of the first layer swells by up to 6 m round a track in it or beside it.</li>\
+<li>Rock is kept under every track: another track's cave does not take it.</li></ul>\n";
     html += &format!(
-        "<p>Made by <code>cargo run --release -p minecart_gen --example grown</code>: {seeds} seed(s) from {seed}, {n_rides} rides of {km} km a seed, real pieces, turns of {} m or wider, the network with <code>--tune {tune}</code> (empty: the busy layout C). Other lines in sight: the first {view_rides} rides, 1.5 km each, a place every 30 m. Triangles within 60 m: {n_cost} places spread over the rides. Nothing holds the track in these pictures: no timber is drawn, only rails and ties.</p>\n",
-        roam_params.radius
+        "<p>Made by <code>cargo run --release -p minecart_gen --example grown</code>: {seeds} seed(s) from {seed}, {n_rides} rides of {km} km a seed, real pieces, the network with <code>--tune {tune}</code> (empty: the earlier busy layout C). Other lines in sight: the first {view_rides} rides, 1.5 km each, a place every 30 m. Triangles within 60 m: {n_cost} places spread over the rides; in view within 210 m: {n_sight} places. Nothing holds the track in these pictures: no timber is drawn, only rails and ties.</p>\n"
     );
     html += "<h2>The numbers</h2>\n<table><tr><th></th>";
     for (_, v) in &chosen {

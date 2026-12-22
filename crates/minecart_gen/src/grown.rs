@@ -112,6 +112,10 @@ pub struct GrowParams {
     /// meet in each other's sight.
     pub room: f64,
     pub room_reach: f64,
+    /// In such a room the rock between two lines that leave the junction, or two that come
+    /// into it, is open for as long as both are in the room and no further apart than this,
+    /// metres (0: each line keeps a cave of its own), so the line not taken stays in sight.
+    pub between: f64,
     /// Two tracks that pass this near each other (and are not joined at a node) may get a
     /// chamber between them; the chance of it.
     pub view: f64,
@@ -129,7 +133,7 @@ impl Default for GrowParams {
             swell: 6.0,
             swell_reach: 22.0,
             system: 0.5,
-            system_in: 0.1,
+            system_in: 0.25,
             zone_wave: 240.0,
             zone_share: 0.0,
             zone_open: 0.55,
@@ -147,7 +151,8 @@ impl Default for GrowParams {
             drift_under: 0.1,
             taper: 20.0,
             room: 0.85,
-            room_reach: 45.0,
+            room_reach: 55.0,
+            between: 70.0,
             view: 40.0,
             view_chance: 0.03,
             rough: 0.22,
@@ -258,7 +263,8 @@ pub struct Strand {
     pub made: Vec<Made>,
 }
 
-/// A chamber between two tracks that pass near each other.
+/// A chamber between two tracks that pass near each other, or a piece of a junction's room
+/// between two of its lines.
 #[derive(Clone, Copy, Debug)]
 pub struct Chamber {
     pub a: DVec3,
@@ -269,6 +275,8 @@ pub struct Chamber {
     pub apart: f64,
     /// The two links it joins, and their places in [`Grown::strands`].
     pub between: ((Cell, Cell), (Cell, Cell)),
+    /// A piece of a junction's room ([`GrowParams::between`]): its two links share a node.
+    pub room: bool,
     strands: (u32, u32),
 }
 
@@ -566,6 +574,7 @@ impl Grown {
                     tall,
                     apart: d,
                     between: (ka, kb),
+                    room: false,
                     strands: (sa, sb),
                 });
                 for (s, at) in [(sa, ia), (sb, ib)] {
@@ -619,6 +628,69 @@ impl Grown {
                 }
             }
             Strand::spread(o, q.taper);
+        }
+
+        // A junction's room reaches between its lines: where two lines leave a junction in
+        // open rock, or two come into it, the rock between them is open for as long as both
+        // are still open and no further apart than `between`. Pieces every 6 m along the two,
+        // each from one line to the other at the same distance from the junction, so the
+        // room's floor falls (or rises) with both.
+        if q.room > 0.0 && q.between > 0.0 {
+            let mut lines_at: HashMap<Cell, Vec<(u32, bool)>> = HashMap::new();
+            for (si, s) in strands.iter().enumerate() {
+                if s.pts.len() >= 2 {
+                    lines_at.entry(s.key.0).or_default().push((si as u32, true));
+                    lines_at
+                        .entry(s.key.1)
+                        .or_default()
+                        .push((si as u32, false));
+                }
+            }
+            let mut cells: Vec<Cell> = lines_at.keys().copied().collect();
+            cells.sort_unstable();
+            for cell in cells {
+                let (open, lines) = at_node[&cell];
+                if lines < 3 || open < q.drift_under {
+                    continue;
+                }
+                let mut there = lines_at[&cell].clone();
+                there.sort_unstable_by_key(|(si, _)| strands[*si as usize].key);
+                for (x, &(sa, from_a)) in there.iter().enumerate() {
+                    for &(sb, from_b) in &there[x + 1..] {
+                        if from_a != from_b {
+                            continue;
+                        }
+                        let (a, b) = (&strands[sa as usize], &strands[sb as usize]);
+                        let (oa, ob) = (&tapered[sa as usize], &tapered[sb as usize]);
+                        let (na, nb) = (a.pts.len() - 1, b.pts.len() - 1);
+                        let mut k = 2;
+                        while k <= na.min(nb) {
+                            let (ia, ib) = if from_a { (k, k) } else { (na - k, nb - k) };
+                            let (pa, pb) = (a.pts[ia], b.pts[ib]);
+                            let apart = pa.distance(pb);
+                            if apart > q.between || oa[ia] < q.drift_under || ob[ib] < q.drift_under
+                            {
+                                break;
+                            }
+                            let radius = (5.5 + 0.09 * apart).min(11.0);
+                            let tall = 0.8;
+                            // Its floor a little under the rails.
+                            let up = DVec3::Y * (tall * radius - 1.5);
+                            chambers.push(Chamber {
+                                a: pa + up,
+                                b: pb + up,
+                                radius,
+                                tall,
+                                apart,
+                                between: (a.key, b.key),
+                                room: true,
+                                strands: (sa, sb),
+                            });
+                            k += 2;
+                        }
+                    }
+                }
+            }
         }
 
         // The cave at every point.
@@ -1383,6 +1455,34 @@ mod tests {
         let s = junction.strand((top, mid)).unwrap();
         let last = s.open.len() - 1;
         assert!((s.open[last] - q.room).abs() < 1e-9);
+        // The room reaches between the two lines out: 30 m on, halfway between them is air
+        // and each sees the other. With that dial at nothing each keeps a cave of its own.
+        let across = |g: &Grown| {
+            let (a, b) = (
+                g.strand((mid, left)).unwrap(),
+                g.strand((mid, right)).unwrap(),
+            );
+            (a.pts[10] + DVec3::Y * 1.5, b.pts[10] + DVec3::Y * 1.5)
+        };
+        let (pa, pb) = across(&junction);
+        assert!(pa.distance(pb) > 30.0, "{}", pa.distance(pb));
+        assert!(junction.sd((pa + pb) * 0.5).0 < 0.0);
+        assert!(junction.clear(pa, pb));
+        assert!(junction.chambers.iter().all(|c| c.room));
+        let each_its_own = Grown::new(
+            9,
+            GrowParams { between: 0.0, ..q },
+            r.clone(),
+            vec![
+                arm((top, mid), behind, DVec3::Z, false),
+                arm((mid, left), node, aside, false),
+                arm((mid, right), node, ahead, false),
+            ],
+        );
+        let (pa, pb) = across(&each_its_own);
+        assert!(each_its_own.sd((pa + pb) * 0.5).0 > 0.0);
+        assert!(!each_its_own.clear(pa, pb));
+        assert!(each_its_own.chambers.is_empty());
         // Only two lines at the node: no room.
         let plain = build(vec![
             arm((top, mid), behind, DVec3::Z, false),

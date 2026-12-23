@@ -14,6 +14,10 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 8 | What holds a track over a track, second build (`7d9f04a`) | AGREE on the cart's space, on one ledge for laps of one size and on the search next. CHANGE: rock hangs, and a spiral that tightens has rock under two levels |
 | 9 | Three questions for the user on spirals and supports | CHANGE: redraw first, then one question |
 | 10 | The side curve at a flyover (`98bfa1b`) | AGREE: built right, leave it off until W2p. Level crossings stay at 0.3 |
+| 11 | Nodes pushed 45 m and held (9e8aeec) | AGREE; two small mends and a test at three depths before it is switched on |
+| 12 | A landing of rock under a junction | AGREE as a stand-in; mend its hanging edge, thin rock over caves, natural caverns |
+| 13 | 40 m of lead before a lap | NO; hairpins of two sizes, 16.5 then 10 m |
+| 14 | Faults in the timber before the redraw | Measured, five of them |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -216,3 +220,45 @@ What I would do: the user's own junction ideas, "the crossing with side routes" 
 - **Tried and ruled out: the curve the other way round**, off the upper line and down onto the lower. The two links it cuts would mostly fit (at 570 m down, -9 to +25 % more track than their straight line, against +25 to +69 % today). But the curve has 5.5 m more to lose. Kept 6 m clear of both lines, with at most one bow before the way home, it held at none of 36 settings 570 and 1,200 m down, and at 1 of 18 at 300 m.
 - If more flyovers should have one: draw the flyovers from the nodes where a curve holds, instead of trying harder at those drawn. Not tested, and it proves more nodes.
 - For W3: by impl-w2-lattice's numbers a proof takes 0.1 to 0.6 s on one thread, so in the game it has to run well ahead of the player and off the main thread.
+
+# Batch 3 (2026-12-22): items 11 to 14
+
+Measured in my own copies: 9e8aeec with impl-w2-d's working files of 17:13 (the landing in), `lattice=1,swingdeep=150,llong=1,lfly=0.15`, every link in a box 660 m wide and 150 m deep round 575 m down (20 to 23 km a seed). My usage limit ran out here, so four code readers were stopped unfinished (the one search, the rock rules, the user's words, the lattice code), and nothing was drawn.
+
+## Item 12, the landing: AGREE as a stand-in, with three changes
+
+- **It does its job.** Held by nothing, landing off and on: seed 1 84 m and 0, seed 2 190 m and 92. Seeds 3, 4, 5 with it on: 111, 0, 120 m.
+- **CHANGE 1, its edge hangs over a track that runs beside it.** Of 2,136 m of track right under a landing (five seeds), 243 m have no rock at all on one side of their cut and 723 m under 3 m: a shelf of rock over the lower track, which is "how is all this rock holding up all the track". My idea: where a lower track runs along under the edge, end the landing short of its cut, or carry it 3 m past it.
+- **CHANGE 2, thin rock over a cave.** 2.1 % of the places under landings on seed 1 and 1.1 % on seed 2 have under 6 m of rock with a cave's air under it. Same rule as your thin roofs.
+- **CHANGE 3, natural caverns.** All five stretches longer than 10 m that are still unheld (48 to 92 m; seeds 2, 3, 5) cross or graze a cavern of the first layer, its floor 19 to 44 m down and no wall in reach. Neither the landing nor a lead can mend them, and seed 1 has none, so your table does not show them. The user: "we can cut into (or add) rock", "the track could also come with rock piers"; and for hollows deeper than 20 m, "bridges, brackets and piers". So: piers of added rock from the cavern's floor with trusses between, and at a junction the landing itself down to that floor. On seed 3 part of it looks like the thin-roof rule taking away the only rock in reach (not tested with that rule off): cut a roof only where something can hold the track afterwards.
+
+## Item 13, the lead: NO. Hairpins of two sizes instead (the helper's own half measure, taken further)
+
+- 40 m of lead does not fit, as the helper worked out. But the lap needs no lead if it tightens: **first hairpin 16.5 m, second 10 m** (`long_link`, the two `bend(r, 0.5)`). The lower leg then runs 13 m inside the upper one and the junction stands on the pit's rim, not over it. It is the user's sentence, "the turn could get tighter and find supports on the wall", with pieces the solver has.
+- **Tried with the real solver:** all 218 long links near the start of seed 1 still lay clean, 120 of them laps (98 today).
+- **Held by nothing, landing OFF, every long link asked to be a lap:** seed 1 289 m to 0; seed 2 413 to 170, and what is left there is ordinary links, none over its own pit.
+- **Its cost is in your layer:** `laps` takes a later pass within 5 m (`LAP_NEAR`), so 12 of 15 such laps lost their pit. With that at 14 m, and 14 for the 6.5 in `Well::of`, every one has a pit and no junction over its own pit is unheld, but 3 of 26 are unheld for 56 to 64 m in mid lap: the pit has to be fitted to a lap that tightens, as you did for the funnel.
+- **Order for the helper:** the two mends of item 11; the two hairpins; then junction styles. The landing stays for junctions over another cave.
+
+## Item 11, nodes pushed 45 m and held (9e8aeec): AGREE to keep it; two small mends before it is switched on
+
+- It holds on fresh seeds: 5 to 8 at 600 m, 0 of 4,834 links off their slope, layers 27 to 31 m apart.
+- **With flyovers on (0.3), 14 of 11,069 links are too gentle**, each with one flyover at an end: `Lattice::margin` leaves out the 2.75 m by which a flyover's lines pass over and under its node. Counted, 0 of 6,418 where 10 missed.
+- **4 links in about 15,000 leave their box by 30 to 35 m** (seed 1, [-1,-9,7] to [0,-10,6]): `link_by` tries other ways round only for a link that is too steep. Letting it try them for one outside its box mends all four. None came within 22 m of a track it does not join.
+- **Near the top the layers are nearer:** 15.5 m at the least at 100 to 200 m down (seed 5), not 29. Finding 13 asks for 15. The test runs one seed at 580 m; as written it fails on seed 5 at 100 m and on seeds 5 and 6 at 200 m. Run it at three depths, with flyovers.
+- For W3: `Lattice::pass` draws from the cell without the seed, so every world asks for its flyovers at the same places.
+
+## Item 14, faults in the timber, before the redraw
+
+Measured in Rust on the same tree (line numbers move, so by function):
+
+- **Stringers come up through the ties on banked bends** (`Grown::timber`): 100 of 108 on A, 82 of 82 on B, up to 0.17 m over the ties' underside; 905 of 1,712 on real long links, 5 of 1,854 on ordinary ones. Your tool draws the ties higher than the game does, so the pictures hide it. Shorter bays on bends.
+- **A rail over a drop that is read as ground:** the lap at 74 to 76 m (15 m deep) and 177 to 182 m (4 m), B at 26 to 28 m (6 m). On real long links the rock is more than 1 m under a rail's bed on 288 of 5,883 m.
+- **A straight beam bridge on a bend:** on B at 168 to 176 m the rails are up to 0.47 m beside the beams over half its length.
+- **The timber shelf is refused on banked track by a test that is too strict** (`Grown::in_way_of` compares along the cart's axes only). Do not mend that alone: with an exact test it returns (0 to 499 m on seed 1's long links) and the timber doubles, 10.1 to 20.1 km. It needs its weight in the draw first (requirement 13).
+- **One truss banked 63 degrees** (seed 1) has its caps in the camera's way for 5 m. A level truss on a steep bank should not be offered.
+- No rock stands in the leaning cart's space on seed 1 (0.03 m to spare at the least).
+
+## Not checked
+
+The one search itself; the two machines (requirement 1 already asks for it, so W3 is late enough); how a landing looks. Before the user sees the page, look at one junction over its own pit yourself. The dialog as you word it is fine.

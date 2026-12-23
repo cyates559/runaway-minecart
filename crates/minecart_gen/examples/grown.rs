@@ -24,7 +24,7 @@ use minecart_gen::density::{DensityField, DensityParams};
 use minecart_gen::grown::{
     Air, GrowParams, Grown, Hold, Made, Strand, Well, LANDING_MOST, LANDING_REACH,
 };
-use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
+use minecart_gen::hollows::{HollowParams, Hollows, Kind, Lobe, Region, Site};
 use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
 use minecart_gen::replay::{paint_beam, write_png};
 use minecart_gen::rng::Rng;
@@ -1869,6 +1869,17 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
                 ) {
                     if let Some(why) = g.why(s.key, h.s0, h.s1) {
                         let site = &why.site;
+                        // What the air under its middle is, 3, 8 and 20 m down.
+                        let mid = s.frame(0.5 * (h.s0 + h.s1)).pos;
+                        let under: Vec<String> = [3.0, 8.0, 20.0]
+                            .iter()
+                            .map(|d| format!("{:?}", g.sd(mid - DVec3::Y * *d)))
+                            .collect();
+                        eprintln!(
+                            "      under it: {}; its junctions' landings: {:?}",
+                            under.join(", "),
+                            s.lands
+                        );
                         eprintln!(
                             "      open {:?}, banks {}, gap {:.1}, floor {:?}, wall {:?}, column {:?}, half {}, bow {:.2}",
                             site.open, site.banks, site.gap, site.floor, site.wall, site.column, site.half, site.bow
@@ -2198,6 +2209,115 @@ fn demo_flyover(out: &str, over: f64, q: &GrowParams, numbers: bool) {
     }
 }
 
+/// "Bridge or trestle", by hand (`--demo-over <metres>`): a straight track over a hollow
+/// about that far across with its floor 10 m under the rails, in rock with no other
+/// hollows, held under each of the three rules there are: a trestle wherever one stands
+/// (`trestle`), whichever needs the least timber between two banks and a trestle in a hall
+/// too long for one bridge (`least`, as built), bridges wherever a chain with them needs
+/// less (`bridges`). Each from beside the track, from near one bank, from the floor and as
+/// the cart comes to it. `numbers`: only what holds the track.
+fn demo_over(out: &str, across: f64, q: &GrowParams, numbers: bool) {
+    let seed = 35;
+    let hollows = Hollows::new(
+        seed,
+        HollowParams {
+            amount: 0.0,
+            amount_spread: 0.0,
+            site_fill: 0.0,
+            thin_least: 0.0,
+            tall: 0.0,
+            wide: 0.0,
+            spread: 0.0,
+            ..HollowParams::some()
+        },
+    );
+    let mut region = hollows.region(DVec3::splat(-700.0), DVec3::splat(700.0));
+    // The hollow: one lobe lying across the track, with a level floor.
+    let mid = DVec3::new(0.0, -300.0, 0.0);
+    let centre = mid - DVec3::Y * 3.0;
+    let radii = DVec3::new(0.5 * across, 16.0, 55.0);
+    region.sites.push(Site {
+        id: 1,
+        cell: [0, 0, 0],
+        lobes: vec![Lobe { centre, radii }],
+        floor: mid.y - 10.0,
+        lo: centre - radii - DVec3::splat(8.0),
+        hi: centre + radii + DVec3::splat(8.0),
+    });
+    // Falling 6 degrees along +X through the hollow's middle.
+    let (level, fall) = (0.9945, 0.1045);
+    let reach = 0.5 * across + 110.0;
+    let n = (2.0 * reach / STEP) as usize;
+    let pts: Vec<DVec3> = (0..=n)
+        .map(|i| {
+            let s = i as f64 * STEP - reach;
+            mid + DVec3::X * (s * level) - DVec3::Y * (s * fall)
+        })
+        .collect();
+    let key: (Cell, Cell) = ([0, 0, 0], [1, 0, 0]);
+    let rules = [
+        ("trestle", true, false),
+        ("least", false, false),
+        ("bridges", false, true),
+    ];
+    for (rule, trestle_first, bridge_over) in rules {
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            trestle_first,
+            bridge_over,
+            ..*q
+        };
+        let strands = vec![Strand::new(seed, &q, &region, key, pts.clone())];
+        let g = Grown::new(seed, q, region.clone(), strands);
+        eprintln!("--- over {across:.0} m, rule {rule}:");
+        let wood = timber(&g, &[key], &[]);
+        if numbers {
+            continue;
+        }
+        let seen = Seen {
+            rock: Rock(&g),
+            look: DensityField::empty(seed, DensityParams::default()),
+        };
+        // The cart's eye 22 m before the hollow's middle line meets its bank.
+        let before = ((reach - 0.5 * across - 22.0) / STEP) as usize;
+        let cart = pts[before] + DVec3::Y * 1.7;
+        let shots = [
+            (
+                "side",
+                mid + DVec3::new(0.0, -1.0, -0.8 * across),
+                mid - DVec3::Y * 4.0,
+            ),
+            (
+                "oblique",
+                mid + DVec3::new(-0.35 * across, -2.5, -15.0),
+                mid + DVec3::new(0.2 * across, -5.0, 0.0),
+            ),
+            (
+                "floor",
+                mid + DVec3::new(-0.25 * across, -8.4, -11.0),
+                mid + DVec3::new(0.1 * across, -1.5, 0.0),
+            ),
+            ("coming", cart, cart + DVec3::X * level - DVec3::Y * fall),
+        ];
+        let (w, h) = (800, 450);
+        for (name, eye, to) in shots {
+            if g.sd(eye).0 > 0.0 {
+                eprintln!("{name}: the eye would be in rock, left out");
+                continue;
+            }
+            let ahead = (to - eye).normalize();
+            let mut paint = rails(&g, eye, 200.0);
+            paint.extend(wood.iter().copied());
+            let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
+            let file = format!("{out}/over{across:.0}_{rule}_{name}.png");
+            write_lit(&file, &px, w, h);
+            eprintln!("{file}");
+        }
+    }
+}
+
 fn starts(world: &World, n: usize, rng: &mut Rng) -> Vec<Cell> {
     let mut ids: Vec<Cell> = world
         .web
@@ -2225,6 +2345,7 @@ fn main() {
     let (mut numbers, mut tune) = (false, String::new());
     let mut held = false;
     let mut demo: Option<f64> = None;
+    let mut demo_over_m: Option<f64> = None;
     let mut demo_what: Option<String> = None;
     let mut looks: Vec<f64> = Vec::new();
     let mut long: Option<Cell> = None;
@@ -2254,6 +2375,7 @@ fn main() {
             "--sight" => n_sight = next.parse().expect("--sight <n>"),
             "--views" => n_views = next.parse().expect("--views <n>"),
             "--demo-flyover" => demo = Some(next.parse().expect("--demo-flyover <metres>")),
+            "--demo-over" => demo_over_m = Some(next.parse().expect("--demo-over <metres>")),
             "--demo" => demo_what = Some(next),
             "--long" => {
                 let c: Vec<i64> = next
@@ -2359,6 +2481,7 @@ fn main() {
             "between" => tuned.between = v,
             "well" => tuned.well = v,
             "bridgeover" => tuned.bridge_over = v > 0.5,
+            "trestlefirst" => tuned.trestle_first = v > 0.5,
             "roof" => tuned.roof = v,
             "wellshell" => tuned.well_shell = v,
             "landing" => tuned.landing = v,
@@ -2380,6 +2503,10 @@ fn main() {
     }
     if let Some(over) = demo {
         demo_flyover(&out, over, &tuned, numbers);
+        return;
+    }
+    if let Some(across) = demo_over_m {
+        demo_over(&out, across, &tuned, numbers);
         return;
     }
     if let Some(what) = demo_what {

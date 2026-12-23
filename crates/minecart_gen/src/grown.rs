@@ -169,6 +169,9 @@ pub struct GrowParams {
     /// along the track then needs less timber ([`choose::Chain`]): trusses from one trestle
     /// tower to the next. Off until the user has seen both ("bridge or trestle").
     pub bridge_over: bool,
+    /// No bridge where a trestle stands ([`choose::Chain::trestle_first`]): the other rule
+    /// offered for "bridge or trestle". Off.
+    pub trestle_first: bool,
     /// Rock carries a track as a bank, a ledge or a half shelf, never as a bridge (user,
     /// 2026-12-22). Where the rock under the rails is thinner than this over 2 m or more
     /// of air and open to a side at its own height (a bar across a cave, the lip of a
@@ -235,6 +238,7 @@ impl Default for GrowParams {
             tight: 0.0,
             node_floor: 15.0,
             bridge_over: false,
+            trestle_first: false,
             roof: 6.0,
             well_shell: 4.0,
             landing: 7.0,
@@ -2433,6 +2437,7 @@ impl Grown {
         let seed = hash3(self.seed, fnv1a_key((sa.key.1, sb.key.1)), P_HELD + 2);
         let chain = choose::Chain {
             bridge_over: self.params.bridge_over,
+            trestle_first: self.params.trestle_first,
         };
         choose::open_part(self, &eval, (g0, g1), (r0, r1), seed, &clear, chain)
     }
@@ -2518,6 +2523,7 @@ impl Grown {
         let seed = hash3(self.seed, fnv1a_key(self.strands[si].key), P_HELD);
         let chain = choose::Chain {
             bridge_over: self.params.bridge_over,
+            trestle_first: self.params.trestle_first,
         };
         choose::along(self, &eval, from, to, seed, &clear, chain)
     }

@@ -358,8 +358,12 @@ fn chosen(
         fits.push((family, least, (pick.0, pick.1), pick.2));
     }
     fits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    // With `trestle_first` no braced bridge where a trestle stands. The short beam bridges
+    // stay: the rule offered was "a braced bridge only where the floor is too deep for a
+    // trestle" (OPEN_QUESTIONS), and over a gap of 12 to 24 m a trestle needs three to four
+    // times a beam bridge's timber (review-w2, 23 December).
     if trestle_first && fits.iter().any(|f| f.0 == Family::Trestle) {
-        fits.retain(|f| !matches!(f.0, Family::Beams | Family::Strutted | Family::Braced));
+        fits.retain(|f| f.0 != Family::Braced);
     }
     let (b0, b1) = fits.first().map_or((r0, r1), |f| f.3);
     Choice {
@@ -372,8 +376,12 @@ fn chosen(
     }
 }
 
-/// How far back from a bank as read a bridge's end may be seated, whole metres ([`chosen`]).
+/// How far back from a bank as read a bridge's end may be seated, whole metres ([`chosen`],
+/// [`open_part`]).
 const SEAT_BACK: usize = 3;
+/// The same for a bridge's end on a bay of ground inside an open part: half a bay at the
+/// most, so that two bridges seated back onto one bay of ground do not lie over each other.
+const SEAT_IN: usize = 2;
 
 /// What a draw is keyed by for a stretch that begins `at` metres along: the whole metre, so
 /// that the last bits of a length do not change it (review-w2, 22 December: links longer
@@ -572,10 +580,12 @@ pub struct Chain {
     /// trestle" (OPEN_QUESTIONS); off until they have seen both.
     pub bridge_over: bool,
     /// The other rule offered for that question (DECISIONS 2026-12-20, "a bridge only where
-    /// the floor is deeper than a trestle's 16 m"): no bridge where a trestle stands, however
-    /// little timber the bridge needs; a wall's supports and a half shelf still go before a
-    /// trestle by their timber. It overrides `bridge_over`. Off: over a short gap between
-    /// two banks whichever needs the least timber.
+    /// the floor is deeper than a trestle's 16 m"): no braced bridge where a trestle stands,
+    /// however little timber the bridge needs, and where the floor is too deep for a trestle
+    /// under a part of a hollow only, a bridge over that part from tower to tower and not
+    /// over all of it. The short beam bridges, a wall's supports and a half shelf still go
+    /// before a trestle by their timber. It overrides `bridge_over`. Off: over a short gap
+    /// between two banks whichever needs the least timber.
     pub trestle_first: bool,
 }
 
@@ -753,6 +763,10 @@ fn as_built(run: &Run, stand: bool, clear: &Clear) -> Option<f64> {
 const HAND_OVER: f64 = 40.0;
 /// What a metre of track that nothing holds costs there: more than any support.
 const UNHELD: f64 = 1.0e4;
+/// What a bridge costs more there whose end on the ground finds no rock under it, in metres
+/// of timber: more than seating a bridge elsewhere or a few bays of another support, far
+/// less than leaving its stretch to nothing.
+const LOOSE_END: f64 = 200.0;
 /// What a metre under a member of a family costs more there for each place it comes after
 /// the first in the seed's draw, in metres of timber: over a whole [`DRAW_FOR`] it is worth
 /// a hand-over to the member drawn, over a few metres it is not.
@@ -796,6 +810,52 @@ pub fn open_part(
             clear,
         )
     };
+    // Whether the ground lies under the rails at the part's start and at its end. Where it
+    // does not, the end is the track's own, in the air, and what holds the track there is
+    // the next link's to say (a junction's landing; W2j).
+    let banks = (!off_ground(rock, &eval(r0)), !off_ground(rock, &eval(r1)));
+    // A bridge over `a..b`: its kind, its timber as built and where its ends are. An end that
+    // lies on the ground (`on`) bears on the rock there. Where it finds none under it (a
+    // bank that runs askew of the track: the banks are read under the rails, a truss's seats
+    // are 1.9 m to each side of them), the end is taken back over the ground a metre at a
+    // time, the least first, up to `back`, as [`chosen`] does; an end on a support rests
+    // on its timber and is where it is. (review-w2, 23 December: of the bridges this search
+    // laid over a deep hollow with a bank askew, every truss of 26 m and more ended 1.5 to
+    // 2.5 m short of the rock on one side.) The first that is seated is the bridge: timber
+    // in a cart's way is in it a metre further back too. Where no end finds a seat that far
+    // back the bridge is kept where it was, rather than leave the track to nothing, and
+    // said not to be seated (the last of what is given): dearer in the search by
+    // [`LOOSE_END`], and for a tool to count as not held ([`crate::grown::Grown::loose`]).
+    type Span = (Kind, f64, (f64, f64), bool);
+    let span = |a: f64, b: f64, on: (bool, bool), back: (usize, usize)| -> Option<Span> {
+        let built = |a: f64, b: f64, kind: Kind, seated: bool| -> Option<Span> {
+            let timber = run(kind, a, b, false)?;
+            let kind = strutted(kind, &|k| run(k, a, b, false).is_some());
+            Some((kind, timber, (a, b), seated))
+        };
+        let most = (if on.0 { back.0 } else { 0 }, if on.1 { back.1 } else { 0 });
+        for total in 0..=most.0 + most.1 {
+            for d0 in total.saturating_sub(most.1)..=total.min(most.0) {
+                let (a, b) = ((a - d0 as f64).max(lo), (b + (total - d0) as f64).min(hi));
+                let Some(kind) = span_for(eval, a, b) else {
+                    continue;
+                };
+                let ends = Run {
+                    kind,
+                    s0: a,
+                    s1: b,
+                    eval,
+                    rock,
+                    key: 0,
+                };
+                if (on.0 && !ends.seated(false)) || (on.1 && !ends.seated(true)) {
+                    continue;
+                }
+                return built(a, b, kind, true);
+            }
+        }
+        built(a, b, span_for(eval, a, b)?, false)
+    };
     // One support for all of it, a little of the ground either side read with it so that a
     // gap has its banks.
     let whole = (len <= BRACED_REACH + GAP_SLACK + 2.0 * STEP)
@@ -815,10 +875,10 @@ pub fn open_part(
         // One support; or, where nothing that fits the rock may be there (a half shelf
         // whose posts would stand in a lower lap's way), a bridge from bank to bank.
         let held = whole.as_ref().and_then(one).or_else(|| {
-            let kind = span_for(eval, r0, r1)?;
-            run(kind, r0, r1, false).map(|timber| Held {
-                s0: r0,
-                s1: r1,
+            let (kind, timber, (s0, s1), _) = span(r0, r1, banks, (SEAT_BACK, SEAT_BACK))?;
+            Some(Held {
+                s0,
+                s1,
                 by: By::Span(kind),
                 timber,
             })
@@ -937,22 +997,26 @@ pub fn open_part(
             (false, kinds)
         })
         .collect();
-    // A bridge from one position to another, seated at its ends: its kind and timber, if
-    // one spans that far clear of every cart's space. Built once.
-    type Bridges = HashMap<(usize, usize), Option<(Kind, f64)>>;
+    // A bridge from one position to another, seated at its ends: its kind, its timber and
+    // where its ends are ([`span`]), if one spans that far clear of every cart's space.
+    // `grounded`: it starts from the ground and not from a support. Its far end lies on
+    // the ground where a bay of ground follows, and at the part's end. Built once.
+    type Bridges = HashMap<(usize, usize, bool), Option<Span>>;
     let bridges: RefCell<Bridges> = RefCell::new(HashMap::new());
-    let bridge = |i: usize, j: usize| -> Option<(Kind, f64)> {
-        if let Some(&known) = bridges.borrow().get(&(i, j)) {
+    let bridge = |i: usize, j: usize, grounded: bool| -> Option<Span> {
+        if let Some(&known) = bridges.borrow().get(&(i, j, grounded)) {
             return known;
         }
-        let found = span_for(eval, at(i), at(j)).and_then(|kind| {
-            let timber = run(kind, at(i), at(j), false)?;
-            Some((
-                strutted(kind, &|k| run(k, at(i), at(j), false).is_some()),
-                timber,
-            ))
-        });
-        bridges.borrow_mut().insert((i, j), found);
+        let on = (
+            grounded && (i > 0 || banks.0),
+            if j == n { banks.1 } else { bays[j].0 },
+        );
+        let back = (
+            if i == 0 { SEAT_BACK } else { SEAT_IN },
+            if j == n { SEAT_BACK } else { SEAT_IN },
+        );
+        let found = span(at(i), at(j), on, back);
+        bridges.borrow_mut().insert((i, j, grounded), found);
         found
     };
     // The cheapest chain. Where it stands at a position: 0 on the ground or at the part's
@@ -963,7 +1027,8 @@ pub fn open_part(
         Ground,
         Nothing,
         Run(Kind),
-        Bridge(Kind, f64),
+        /// Its kind, its timber, its two ends along the track.
+        Bridge(Kind, f64, (f64, f64)),
     }
     let mut kinds: Vec<Kind> = Vec::new();
     for (_, admitted) in &bays {
@@ -1029,8 +1094,14 @@ pub fn open_part(
                     if !over && (*ground || !admitted.is_empty()) {
                         break;
                     }
-                    if let Some((kind, timber)) = bridge(k, j) {
-                        relax(j, 1, cost + HAND_OVER + timber, Step::Bridge(kind, timber));
+                    if let Some((kind, timber, ends, seated)) = bridge(k, j, s == 0) {
+                        let loose = if seated { 0.0 } else { LOOSE_END };
+                        relax(
+                            j,
+                            1,
+                            cost + HAND_OVER + timber + loose,
+                            Step::Bridge(kind, timber, ends),
+                        );
                     }
                 }
             }
@@ -1077,7 +1148,12 @@ pub fn open_part(
         match step {
             Step::Ground => parts.push(plain(a, b, By::Ground, 0.0)),
             Step::Nothing => parts.push(plain(a, b, By::Nothing, 0.0)),
-            Step::Bridge(kind, timber) => parts.push(plain(a, b, By::Span(kind), timber)),
+            Step::Bridge(kind, timber, (s0, s1)) => parts.push(Held {
+                s0,
+                s1,
+                by: By::Span(kind),
+                timber,
+            }),
             Step::Run(kind) => {
                 let mut stack = vec![(a, b)];
                 while let Some((a, b)) = stack.pop() {
@@ -1111,15 +1187,41 @@ pub fn open_part(
         if !(held(before) && held(after)) {
             continue;
         }
-        let (a, b) = (parts[k].s0, parts[k].s1);
-        if let Some((kind, timber)) =
-            span_for(eval, a, b).and_then(|kind| run(kind, a, b, false).map(|t| (kind, t)))
-        {
-            let kind = strutted(kind, &|k| run(k, a, b, false).is_some());
-            parts[k].by = By::Span(kind);
-            parts[k].timber = timber;
+        // Its end lies on the ground beside a stretch of ground and at the part's own end.
+        let grounded = |h: Option<&Held>, bank: bool| h.map_or(bank, |h| h.by == By::Ground);
+        let on = (grounded(before, banks.0), grounded(after, banks.1));
+        let back = (
+            if before.is_none() { SEAT_BACK } else { SEAT_IN },
+            if after.is_none() { SEAT_BACK } else { SEAT_IN },
+        );
+        if let Some((kind, timber, (s0, s1), _)) = span(parts[k].s0, parts[k].s1, on, back) {
+            parts[k] = Held {
+                s0,
+                s1,
+                by: By::Span(kind),
+                timber,
+            };
         }
     }
+    // A bridge seated back lies over the ground it bears on: that much of the ground beside
+    // it is the bridge's.
+    for k in 0..parts.len() {
+        if !matches!(parts[k].by, By::Span(_)) {
+            continue;
+        }
+        let (a, b) = (parts[k].s0, parts[k].s1);
+        if let Some(before) = k.checked_sub(1).map(|j| &mut parts[j]) {
+            if before.by == By::Ground {
+                before.s1 = before.s1.min(a);
+            }
+        }
+        if let Some(after) = parts.get_mut(k + 1) {
+            if after.by == By::Ground {
+                after.s0 = after.s0.max(b);
+            }
+        }
+    }
+    parts.retain(|h| h.by != By::Ground || h.s1 - h.s0 > 1e-6);
     // One support for all of it, where there is one, rather than a chain that leaves a
     // stretch unheld; otherwise whichever costs less, a hand-over counted as in the search.
     let held = |h: &[Held]| h.iter().all(|h| h.by != By::Nothing);
@@ -1131,8 +1233,16 @@ pub fn open_part(
             })
             .sum::<f64>()
     };
+    // With `trestle_first` a truss over all of it does not take the place of a chain that
+    // holds every metre with a trestle in it: there the truss is for the part whose floor is
+    // too deep for a trestle, from tower to tower, and the chain has it.
+    let is = |h: &Held, family: Family| matches!(h.by, By::Support(k) | By::Span(k) if Family::of(k) == Some(family));
+    let towers = how.trestle_first && parts.iter().any(|h| is(h, Family::Trestle));
     match whole.as_ref().and_then(one) {
-        Some(w) if !held(&parts) || w.timber + HAND_OVER <= cost(&parts) => vec![w],
+        Some(w) if !held(&parts) => vec![w],
+        Some(w) if w.timber + HAND_OVER <= cost(&parts) && !(towers && is(&w, Family::Braced)) => {
+            vec![w]
+        }
         _ => parts,
     }
 }
@@ -1460,24 +1570,16 @@ mod tests {
             right: DVec3::Z.cross(DVec3::Y),
             curvature: DVec3::ZERO,
         };
-        let over = |deep: f64, trestle_first: bool| -> Vec<By> {
+        let over = |rock: &dyn Rock, wide: f64, trestle_first: bool| -> Vec<By> {
             let chain = Chain {
                 trestle_first,
                 ..Chain::default()
             };
-            along(
-                &Chasm(30.0, deep),
-                &eval,
-                -30.0,
-                60.0,
-                7,
-                &|_, _, _| true,
-                chain,
-            )
-            .iter()
-            .filter(|h| h.s1 > 2.0 && h.s0 < 28.0)
-            .map(|h| h.by)
-            .collect()
+            along(rock, &eval, -30.0, 60.0, 7, &|_, _, _| true, chain)
+                .iter()
+                .filter(|h| h.s1 > 2.0 && h.s0 < wide - 2.0)
+                .map(|h| h.by)
+                .collect()
         };
         let bridge = |by: &By| {
             matches!(
@@ -1485,12 +1587,62 @@ mod tests {
                 By::Span(_) | By::Support(Kind::Framed | Kind::FramedPlain)
             )
         };
-        let least = over(10.0, false);
+        let least = over(&Chasm(30.0, 10.0), 30.0, false);
         assert!(least.len() == 1 && bridge(&least[0]), "{least:?}");
-        let first = over(10.0, true);
+        let first = over(&Chasm(30.0, 10.0), 30.0, true);
         assert_eq!(first, vec![By::Support(Kind::Trestle)]);
-        let deep = over(18.0, true);
+        let deep = over(&Chasm(30.0, 18.0), 30.0, true);
         assert!(deep.len() == 1 && bridge(&deep[0]), "{deep:?}");
+        // The rule is about the truss: a short gap keeps its beam bridge under either (over
+        // 12 m a trestle needs three times its timber; review-w2, 23 December).
+        for trestle_first in [false, true] {
+            let short = over(&Chasm(12.0, 10.0), 12.0, trestle_first);
+            assert!(
+                matches!(short[..], [By::Support(Kind::Beams | Kind::Strutted)]),
+                "{trestle_first}: {short:?}"
+            );
+        }
+        // A pit too deep for a trestle in the floor of a hollow that is not: by the least
+        // timber one truss over all of it; with a trestle first, trestles, and a bridge from
+        // tower to tower over the pit alone.
+        let pit = Pit(34.0, 15.0, (15.0, 19.0), 40.0);
+        let least = over(&pit, 34.0, false);
+        assert!(
+            matches!(least[..], [By::Support(Kind::Framed | Kind::FramedPlain)]),
+            "{least:?}"
+        );
+        let first = over(&pit, 34.0, true);
+        let trestles = first
+            .iter()
+            .filter(|by| **by == By::Support(Kind::Trestle))
+            .count();
+        let spans = first.iter().filter(|by| matches!(by, By::Span(_))).count();
+        assert!(trestles == 2 && spans == 1 && first.len() == 3, "{first:?}");
+    }
+
+    /// [`Chasm`] with a pit in its floor: between its third numbers along the track the
+    /// floor is its fourth number down.
+    struct Pit(f64, f64, (f64, f64), f64);
+
+    impl Rock for Pit {
+        fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+            (0..=(max / 0.05) as usize)
+                .map(|i| from + dir * (i as f64 * 0.05))
+                .find(|&p| self.solid(p))
+        }
+
+        fn solid(&self, p: DVec3) -> bool {
+            let floor = if p.z > self.2 .0 && p.z < self.2 .1 {
+                self.3
+            } else {
+                self.1
+            };
+            p.y < if p.z > 0.0 && p.z < self.0 {
+                -floor
+            } else {
+                0.0
+            }
+        }
     }
 
     /// [`Chasm`], its far bank its third number further on to the right of the track's
@@ -1513,7 +1665,10 @@ mod tests {
     /// A bridge's seat lies back from a bank that runs askew of the track: the banks are
     /// read under the rails, a truss's seats are 1.9 m to each side of them, and with one
     /// of the four over air the truss had not stood at all, so a trestle took a hollow a
-    /// bridge was lighter over. Its end is a metre or two further back, on rock.
+    /// bridge was lighter over. Its end is a metre or two further back, on rock. The same
+    /// where the floor is out of a trestle's reach (19 m down): there the bridge comes from
+    /// the search along the open part, which asked for no rock under its ends, and it ended
+    /// 1.5 m short of the bank on one side (review-w2, 23 December).
     #[test]
     fn a_bridge_is_seated_back_from_a_bank_that_runs_askew() {
         let eval = |s: f64| Frame {
@@ -1537,30 +1692,33 @@ mod tests {
             .filter(|h| h.s1 > 2.0 && h.s0 < 28.0)
             .collect()
         };
-        let square = over(&Chasm(30.0, 10.0));
-        let askew = over(&Askew(30.0, 10.0, 1.5));
-        for held in [&square, &askew] {
+        for deep in [10.0, 19.0, 30.0] {
+            let square = over(&Chasm(30.0, deep));
+            let askew = over(&Askew(30.0, deep, 1.5));
+            for held in [&square, &askew] {
+                assert!(
+                    matches!(held[..], [h] if h.by == By::Support(Kind::Framed)
+                        || h.by == By::Span(Kind::Framed)),
+                    "{deep} m deep: {held:?}"
+                );
+            }
             assert!(
-                matches!(held[..], [h] if h.by == By::Support(Kind::Framed)),
-                "{held:?}"
+                askew[0].s1 > square[0].s1 + 0.9 && askew[0].s1 < square[0].s1 + 3.1,
+                "{deep} m deep: {square:?} {askew:?}"
             );
+            // As built over that stretch it stands: every seat on rock.
+            let rock = Askew(30.0, deep, 1.5);
+            let built = Run {
+                kind: Kind::Framed,
+                s0: askew[0].s0,
+                s1: askew[0].s1,
+                eval: &eval,
+                rock: &rock,
+                key: 0,
+            }
+            .all();
+            assert!(built.sound, "{deep} m deep");
         }
-        assert!(
-            askew[0].s1 > square[0].s1 + 0.9 && askew[0].s1 < square[0].s1 + 3.1,
-            "{square:?} {askew:?}"
-        );
-        // As built over that stretch it stands: every seat on rock.
-        let rock = Askew(30.0, 10.0, 1.5);
-        let built = Run {
-            kind: Kind::Framed,
-            s0: askew[0].s0,
-            s1: askew[0].s1,
-            eval: &eval,
-            rock: &rock,
-            key: 0,
-        }
-        .all();
-        assert!(built.sound);
     }
 
     /// A bridge is straight and the track on it may not be: long beams only where the track

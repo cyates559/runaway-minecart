@@ -371,7 +371,7 @@ pub struct Strand {
     /// How much of its junction's **standing** each point has, 0 to 1: the landing's place,
     /// at every junction whether it has a landing or not. There the rock under the rails is
     /// kept from every well, room and cave that is not of one of the junction's own lines,
-    /// straight down as far as a landing goes. It fills no hollow of the first layer and
+    /// straight down for [`Strand::stand_deep`]. It fills no hollow of the first layer and
     /// does not hold back the junction's own caves: those the supports answer for, and a
     /// landing where they cannot ([`Grown::wants_landing`]). Without it another track's
     /// cave took the ground from under a junction, and nothing in the catalogue carries
@@ -379,6 +379,12 @@ pub struct Strand {
     pub stand: Vec<f64>,
     /// Which end's junction that standing is: its first point's (`true`) or its last's.
     pub stand_from: Vec<bool>,
+    /// How far down a standing at either of its ends goes: [`STAND_SHARE`] of the way to
+    /// the junction under its own, which in the lattice is two layers on, twice what a link
+    /// falls in a layer. As deep as a landing (70 m) it was a wall through that lower
+    /// junction's own rooms and hid a quarter of the pairs of lines near the top from each
+    /// other, and it held no more track (review-w2, batch 5).
+    pub stand_deep: f64,
     /// How far to each side a whole landing reaches there: [`LANDING_SIDE`], or as much
     /// more or less as keeps its edge off a track that runs along under it
     /// ([`LANDING_PAST`]).
@@ -477,6 +483,35 @@ pub const LANDING_MOST: f64 = 12.5;
 /// no thin roof is left under one (review-w2, item 12; the user, 2026-12-21: "we can cut
 /// into (or add) rock", "the track could also come with rock piers").
 pub const LANDING_DEEP: f64 = 70.0;
+/// A junction's standing goes this share of the way down to the junction under it
+/// ([`Strand::stand_deep`]), and no less and no more than this, metres (the rock kept under
+/// a track is 40 m deep itself).
+pub const STAND_SHARE: f64 = 2.0 / 3.0;
+pub const STAND_DEEP: (f64, f64) = (20.0, 40.0);
+/// Past a room or a chamber a line's own cave goes back to its own floor over this far
+/// along the track ([`Grown::new`], "in a room").
+const ROOM_PAST: f64 = 15.0;
+/// In a chasm the wall carries the track: the nearer wall is no further from the rails'
+/// middle line than this, as the cave is made. Its roughness and the slot's wave add up to
+/// half its half width, 2.6 m of an 11 m chasm, and a bracket fits a wall read 7.5 m off
+/// at its furthest (`choose::WALL_FIT`).
+const CHASM_WALL: f64 = 4.5;
+/// Where a cave's floor is this far under the rails it is still a trestle's to reach, and
+/// from twice that it is a wall's alone: between them the chasm's rule comes in by degrees.
+const TRESTLE_FLOOR: f64 = 6.0;
+/// A hollow of the first layer this near a track (through rock, with what it swells by)
+/// may have taken the wall beside it: no chasm of the track's own there, and by degrees
+/// over the next 6 m.
+const HOLLOW_NEAR: f64 = 14.0;
+/// A bracket's arm lies in the ties' plane and finds a wall 9 m along it at the most: banked
+/// 50 degrees that is under 6 m to the side. From the first of these banks to the second,
+/// degrees, a track's own cave stops being a chasm under it.
+const BANK_WALL: (f64, f64) = (20.0, 35.0);
+/// A chamber between two tracks slopes from one to the other. Where the lower is further
+/// under the upper than this times as far as it is beside it, the chamber's floor would
+/// fall away under the upper track faster than a trestle follows: there is none. (A shaft
+/// straight down onto a lower line wants a ledge for the upper one on its wall: not built.)
+const VIEW_STEEP: f64 = 1.0;
 
 /// The tracks' points, binned from above, to ask what passes under a point.
 struct Under {
@@ -1021,6 +1056,12 @@ impl Strand {
             })
             .collect();
         let n = pts.len();
+        let layers = (key.0[1] - key.1[1]).abs().max(1) as f64;
+        let fall = match (pts.first(), pts.last()) {
+            (Some(a), Some(b)) => (a.y - b.y).abs(),
+            _ => 0.0,
+        };
+        let stand_deep = (STAND_SHARE * 2.0 * fall / layers).clamp(STAND_DEEP.0, STAND_DEEP.1);
         let mut s = Self {
             key,
             pts,
@@ -1039,6 +1080,7 @@ impl Strand {
             landing: vec![0.0; n],
             stand: vec![0.0; n],
             stand_from: vec![true; n],
+            stand_deep,
             landing_side: vec![LANDING_SIDE; n],
             lands: [true; 2],
         };
@@ -1333,6 +1375,14 @@ impl Grown {
                 if chance >= q.view_chance {
                     continue;
                 }
+                // None where one passes steeply over the other ([`VIEW_STEEP`]).
+                let (pa, pb) = (
+                    strands[sa as usize].pts[ia as usize],
+                    strands[sb as usize].pts[ib as usize],
+                );
+                if (pa.y - pb.y).abs() > VIEW_STEEP * (pa.x - pb.x).hypot(pa.z - pb.z) {
+                    continue;
+                }
                 let radius = (0.28 * d + 4.5).clamp(6.0, 13.0);
                 let tall = 0.75;
                 // Its floor a little under the rails where it lies level.
@@ -1623,6 +1673,25 @@ impl Grown {
             }
         }
 
+        // In a room: how much each point of a line is in a piece of its junction's room or in
+        // a chamber between two tracks (1 inside it, less past it, nothing [`ROOM_PAST`]
+        // further). A room takes the wall from beside the rails, so there the line's own
+        // cave is no chasm under it: its floor stays where a trestle reaches.
+        let mut roomy: Vec<Vec<f64>> = strands.iter().map(|s| vec![0.0; s.pts.len()]).collect();
+        for c in &chambers {
+            let reach = c.radius * (1.0 + q.rough) + 2.0;
+            for si in [c.strands.0 as usize, c.strands.1 as usize] {
+                for (i, p) in strands[si].pts.iter().enumerate() {
+                    let at = *p + DVec3::Y * q.cut_up;
+                    let d = at.distance(c.a + (c.b - c.a) * along(at, c.a, c.b));
+                    let w = 1.0 - smooth(reach, reach + ROOM_PAST, d);
+                    if w > roomy[si][i] {
+                        roomy[si][i] = w;
+                    }
+                }
+            }
+        }
+
         // The cave at every point.
         let key = |purpose: u64| hash3(seed, 0, purpose);
         for (si, (s, open)) in strands.iter_mut().zip(tapered).enumerate() {
@@ -1692,13 +1761,35 @@ impl Grown {
                 let least = (0.08 * up).min(1.0);
                 let floor = least + (floor - least).max(0.0) * own;
                 // Beside: the track anywhere between the cave's walls; in a chasm along
-                // one wall or the other, and at any height in it.
+                // one wall or the other, and at any height in it. A chasm's wall is what
+                // carries the track, so there is none under a line where it has no wall to
+                // count on: in a room; near a hollow of the first layer, which opens the
+                // wall beside it; on a bend banked past what a bracket's arm reaches a wall
+                // at (the arm lies in the ties' plane). There the floor stays a trestle's.
                 let side = (gradient_noise(key(P_SIDE), p / 60.0) / 0.6).clamp(-1.0, 1.0);
-                let room = (across - q.cut - 0.4).max(0.0);
-                let chasm = if flat { 0.0 } else { wide * own };
+                let by_hollow = 1.0 - smooth(HOLLOW_NEAR, HOLLOW_NEAR + 6.0, hollow.0);
+                let bank = s
+                    .ups
+                    .get(i)
+                    .map_or(0.0, |u| u.y.clamp(-1.0, 1.0).acos().to_degrees());
+                let on_bend = smooth(BANK_WALL.0, BANK_WALL.1, bank);
+                let chasm = if flat {
+                    0.0
+                } else {
+                    wide * own * (1.0 - roomy[si][i]) * (1.0 - by_hollow) * (1.0 - on_bend)
+                };
                 let beside = 0.75 * side + (side * 3.0).clamp(-1.0, 1.0) * 0.25 * chasm;
                 let high = (2.0 * unit(P_WAVE, 110.0) - 1.0) * 0.9 * (up - q.cut - 0.6).max(0.0);
                 let lift = (up - floor) * (1.0 - chasm) + (q.cut_up + high) * chasm;
+                // Where the floor is past a trestle's reach it is a wall that carries the
+                // track: the cave is no wider there than leaves the nearer wall within
+                // [`CHASM_WALL`] of the rails, wherever between its walls the track is.
+                let deep = up - lift;
+                let b = beside.abs().min(0.999);
+                let fit = (CHASM_WALL - (q.cut + 0.4) * b) / (1.0 - b);
+                let wall = smooth(TRESTLE_FLOOR, 2.0 * TRESTLE_FLOOR, deep);
+                let across = across - (across - fit).max(0.0) * wall;
+                let room = (across - q.cut - 0.4).max(0.0);
                 s.across[i] = across;
                 s.up[i] = up;
                 s.centre[i] = p + DVec3::Y * lift + s.lat[i] * (beside * room);
@@ -1750,8 +1841,10 @@ impl Grown {
                 let mut lo = a.min(b) - DVec3::splat(reach);
                 let mut hi = a.max(b) + DVec3::splat(reach);
                 if q.foot > 0.0 {
-                    let deep = if landed {
+                    let deep = if s.landing[i] > 0.0 || s.landing[i + 1] > 0.0 {
                         q.foot_deep.max(LANDING_DEEP)
+                    } else if landed {
+                        q.foot_deep.max(s.stand_deep)
                     } else {
                         q.foot_deep
                     };
@@ -2001,13 +2094,14 @@ impl Grown {
                         if land > 0.0 {
                             landing = landing.min(d + (1.0 - land) * (wide + 2.0));
                         }
-                        // The standing alone, the same shape by its own weight.
+                        // The standing alone, the same shape by its own weight and to
+                        // its own depth.
                         let stand = s.stand[i] + (s.stand[i + 1] - s.stand[i]) * t;
                         if stand > 0.0 {
                             let wide = q.foot + (side - q.foot) * stand;
                             let aside =
                                 ((p.x - top.x).hypot(p.z - top.z) - (wide - q.foot)).max(0.0);
-                            let deep = q.foot_deep + (LANDING_DEEP - q.foot_deep).max(0.0) * stand;
+                            let deep = s.stand_deep;
                             let d = if p.y >= top.y {
                                 aside.hypot(p.y - top.y) - q.foot
                             } else {
@@ -2255,6 +2349,80 @@ impl Grown {
                 }
             })
             .collect()
+    }
+
+    /// For a tool: what has air at `p`, each with about how far inside it `p` is: the first
+    /// layer's hollow, the rooms and chambers, the wells, and the caves of the strands near
+    /// (by their plain section, without the rock's play). What holds any of them back
+    /// there is not reckoned: [`Grown::sd`] says whether `p` is air.
+    pub fn whose(&self, p: DVec3) -> Vec<String> {
+        let mut out = Vec::new();
+        let (d, kind) = self.region.sd(p);
+        if d < 0.0 {
+            out.push(format!("hollow {kind:?} {:.1}", -d));
+        }
+        let Some(refs) = self.grid.get(&grid_of(p)) else {
+            return out;
+        };
+        let mut named: Vec<(String, f64)> = Vec::new();
+        let mut name = |what: String, d: f64| {
+            if d < 0.0 {
+                match named.iter_mut().find(|n| n.0 == what) {
+                    Some(n) => n.1 = n.1.min(d),
+                    None => named.push((what, d)),
+                }
+            }
+        };
+        for r in refs {
+            match *r {
+                Ref::Seg(si, i) => {
+                    let (s, i) = (&self.strands[si as usize], i as usize);
+                    let (wa, wb) = (s.across[i], s.across[i + 1]);
+                    if wa <= 0.0 && wb <= 0.0 {
+                        continue;
+                    }
+                    let (ca, cb) = (s.centre[i], s.centre[i + 1]);
+                    let t = along(p, ca, cb);
+                    let v = p - (ca + (cb - ca) * t);
+                    let across = wa + (wb - wa) * t;
+                    let up = s.up[i] + (s.up[i + 1] - s.up[i]) * t;
+                    let lat = (s.lat[i] + (s.lat[i + 1] - s.lat[i]) * t).normalize_or(s.lat[i]);
+                    let (x, y, z) = (v.dot(lat), v.y, v.dot(DVec3::Y.cross(lat)));
+                    let r = across.min(up);
+                    let (dx, dy) = if across >= up {
+                        ((x.abs() - (across - r)).max(0.0), y.abs())
+                    } else {
+                        (x.abs(), (y.abs() - (up - r)).max(0.0))
+                    };
+                    name(
+                        format!("cave of {:?}", s.key),
+                        (dx * dx + dy * dy + z * z).sqrt() - r,
+                    );
+                }
+                Ref::Chamber(ci) => {
+                    let c = &self.chambers[ci as usize];
+                    let v = p - (c.a + (c.b - c.a) * along(p, c.a, c.b));
+                    let d = DVec3::new(v.x, v.y / c.tall, v.z).length() - c.radius;
+                    let what = if c.room { "room" } else { "chamber" };
+                    name(format!("{what} of {:?}", c.between), d);
+                }
+                Ref::Well(wi) => {
+                    let w = &self.wells[wi as usize];
+                    let t = along(DVec3::new(p.x, w.a.y, p.z), w.a, w.b);
+                    let m = w.a + (w.b - w.a) * t;
+                    let wall = (p.x - m.x).hypot(p.z - m.z)
+                        - w.wall(p.y, self.well_low(w, p), &self.params);
+                    let ends = (p.y - m.y).abs() - w.half;
+                    name(format!("well of {:?}", w.key), wall.max(ends));
+                }
+            }
+        }
+        out.extend(
+            named
+                .into_iter()
+                .map(|(what, d)| format!("{what} {:.1}", -d)),
+        );
+        out
     }
 
     /// Whether nothing of any track is within `r` of `centre` (so the field there is the
@@ -2662,6 +2830,55 @@ impl Grown {
                 .iter()
                 .any(|h| h.by == choose::By::Nothing && out(h.s0).min(out(h.s1)) < LANDING_REACH)
         })
+    }
+
+    /// Of the stretches [`Grown::held`] gave for a link, which are bridges with a loose
+    /// end: one that rests on no support's timber and finds no rock under it
+    /// ([`crate::supports::Run::seated`]). That is an end on a bank that steps back
+    /// further than a bridge is seated back, and an end at the link's own end with nothing
+    /// under the junction there, which the chooser calls held whatever lies under it. For a
+    /// tool to count as not held, so that either shows (review-w2, 23 December: without
+    /// the standing 58 line ends near the top stopped at 23 junctions over open air).
+    pub fn loose(&self, key: (Cell, Cell), held: &[Held]) -> Vec<bool> {
+        use crate::supports::Run;
+        let Some(&si) = self.by_key.get(&key) else {
+            return vec![false; held.len()];
+        };
+        let around = (self.through(si, true), self.through(si, false));
+        let eval = |at: f64| self.frame_at(si, around, at);
+        // The stretch beside an end carries it: a support that is no ledge (a ledge is
+        // the ground), or another bridge, ending where this one begins.
+        let carries = |h: Option<&Held>, at: f64, after: bool| {
+            h.is_some_and(|h| {
+                let timber = match h.by {
+                    choose::By::Support(kind) => {
+                        choose::Family::of(kind) != Some(choose::Family::Ledge)
+                    }
+                    choose::By::Span(_) => true,
+                    choose::By::Ground | choose::By::Nothing => false,
+                };
+                timber && (if after { h.s0 } else { h.s1 } - at).abs() < 1e-6
+            })
+        };
+        held.iter()
+            .enumerate()
+            .map(|(k, h)| {
+                let choose::By::Span(kind) = h.by else {
+                    return false;
+                };
+                let run = Run {
+                    kind,
+                    s0: h.s0,
+                    s1: h.s1,
+                    eval: &eval,
+                    rock: self,
+                    key: 0,
+                };
+                let before = k.checked_sub(1).and_then(|j| held.get(j));
+                (!carries(before, h.s0, false) && !run.seated(false))
+                    || (!carries(held.get(k + 1), h.s1, true) && !run.seated(true))
+            })
+            .collect()
     }
 
     /// For a tool to print why a stretch of a link's track is held as it is: the site as
@@ -3491,6 +3708,17 @@ mod tests {
         assert!(g.sd(under).0 > 0.5, "{:?}", g.sd(under));
         let beside = under + DVec3::Z * 16.0;
         assert!(g.sd(beside).0 < -1.0, "{:?}", g.sd(beside));
+        // It goes down two thirds of the way to the junction under it and no further (here
+        // the least, 20 m, from 2 m under the rails): a metre under its foot the shaft is
+        // open again.
+        assert!(
+            (s.stand_deep - STAND_DEEP.0).abs() < 1e-9,
+            "{}",
+            s.stand_deep
+        );
+        let foot = from + DVec3::X * 9.0 - DVec3::Y * (0.9 + g.params.foot_down + s.stand_deep);
+        assert!(g.sd(foot + DVec3::Y * 2.0).0 > 0.5);
+        assert!(g.sd(foot - DVec3::Y).0 < 0.0, "{:?}", g.sd(foot - DVec3::Y));
         // And the line lies on it: the ground holds its first 20 m.
         let held = g.held((here, on_to));
         assert!(
@@ -3879,6 +4107,191 @@ mod tests {
         for p in &s.pts {
             assert!(g.sd(*p + DVec3::Y * q.cut_up).0 < 0.0);
         }
+    }
+
+    /// Where a track's own cave is a chasm, its floor past a trestle's reach, the track is
+    /// within a bracket's reach of one of its walls wherever between them it runs: the
+    /// chasm is narrower where the track crosses from one wall to the other. (Seed 1 of the
+    /// network, 23 December: 36 m of a link in the middle of a chasm of its own 13.6 m wide
+    /// and 32 to 40 m deep under it, held by nothing.)
+    #[test]
+    fn in_a_chasm_of_its_own_a_track_keeps_a_wall_in_reach() {
+        let h = solid(6);
+        let q = GrowParams {
+            zone_share: 1.0,
+            system: 0.0,
+            zone_open: 1.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let r = region(&h);
+        let (mut deep, mut between) = (0, 0);
+        for k in 0..12i64 {
+            let from = DVec3::new(-250.0, -100.0 - 40.0 * k as f64, -220.0 + 40.0 * k as f64);
+            let key = ([k, 0, 0], [k, -1, 0]);
+            let s = Strand::new(6, &q, &r, key, line(from, DVec3::X, 480.0));
+            let g = Grown::new(6, q, r.clone(), vec![s]);
+            let s = g.strand(key).unwrap();
+            for i in 0..s.pts.len() {
+                let off = s.centre[i] - s.pts[i];
+                if s.up[i] - off.y < 2.0 * TRESTLE_FLOOR {
+                    continue;
+                }
+                deep += 1;
+                let aside = off.dot(s.lat[i]).abs();
+                between += usize::from(aside < 1.0);
+                assert!(
+                    s.across[i] - aside <= CHASM_WALL + 1e-6,
+                    "line {k}, point {i}: {} to a wall, the track {aside} from its middle",
+                    s.across[i]
+                );
+            }
+        }
+        // Not for nothing: there are chasms, and places in them where the track is between
+        // the walls.
+        assert!(deep > 100 && between > 0, "{deep} deep, {between} between");
+    }
+
+    /// In its junction's room a line has no chasm under it: the room takes the wall from
+    /// beside the rails, so the line's own floor stays where a trestle stands; past the
+    /// room it has chasms as anywhere. (Seed 1 of the network, 23 December: 24 m of a line
+    /// 17 to 41 m before its junction over 17 m of its own chasm, the nearest wall 8 m
+    /// off across the room.)
+    #[test]
+    fn in_a_room_no_chasm_opens_under_a_line() {
+        let h = solid(9);
+        let r = region(&h);
+        let q = GrowParams {
+            zone_share: 1.0,
+            system: 0.0,
+            zone_open: 1.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let floor = |s: &Strand, i: usize| s.up[i] - (s.centre[i].y - s.pts[i].y);
+        let (mut inside, mut chasms) = (0, 0);
+        for k in 0..8i64 {
+            let node = DVec3::new(
+                -260.0 + 20.0 * k as f64,
+                -120.0 - 50.0 * k as f64,
+                30.0 * k as f64 - 100.0,
+            );
+            let (top, mid, left, right): (Cell, Cell, Cell, Cell) =
+                ([k, 1, 0], [k, 0, 0], [k, -1, 0], [k, -1, 1]);
+            let on = turtle(node, &[(300.0, 0.0)]);
+            let off: Vec<DVec3> = turtle(node, &[(12.0, 0.0), (60.0, 40.0), (230.0, 0.0)])
+                .into_iter()
+                .map(|p| DVec3::new(p.x, p.y, 2.0 * node.z - p.z))
+                .collect();
+            let [way_in, _, _] = fork(node);
+            let strands = [((top, mid), way_in), ((mid, left), on), ((mid, right), off)]
+                .into_iter()
+                .map(|(key, pts)| Strand::new(9, &q, &r, key, pts))
+                .collect();
+            let g = Grown::new(9, q, r.clone(), strands);
+            assert!(!g.chambers.is_empty());
+            for key in [(mid, left), (mid, right)] {
+                let s = g.strand(key).unwrap();
+                for i in 0..s.pts.len() {
+                    let at = s.pts[i] + DVec3::Y * q.cut_up;
+                    // How far outside the nearest piece of the room this point is.
+                    let out = g
+                        .chambers
+                        .iter()
+                        .map(|c| {
+                            at.distance(c.a + (c.b - c.a) * along(at, c.a, c.b))
+                                - (c.radius * (1.0 + q.rough) + 2.0)
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    if out <= 0.0 {
+                        inside += 1;
+                        assert!(
+                            floor(s, i) <= TRESTLE_FLOOR + 1e-9,
+                            "fork {k}, {key:?}, point {i}: its floor {} m under it",
+                            floor(s, i)
+                        );
+                    } else if out > ROOM_PAST && floor(s, i) > 2.0 * TRESTLE_FLOOR {
+                        chasms += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            inside > 200 && chasms > 20,
+            "{inside} in rooms, {chasms} over chasms past them"
+        );
+    }
+
+    /// Nor does a chasm open under a track near a hollow of the first layer, which takes
+    /// the wall from beside it, nor on a bend banked past what a bracket's arm reaches a
+    /// wall at. (Seed 1 of the network, 23 December: 28 m of a link over 33 m of its own
+    /// chasm, a hollow open on its right and the track banked 30 to 50 degrees.)
+    #[test]
+    fn near_a_hollow_and_on_a_banked_bend_no_chasm_opens_under_a_track() {
+        let q = GrowParams {
+            zone_share: 1.0,
+            system: 0.0,
+            zone_open: 1.0,
+            view_chance: 0.0,
+            ..GrowParams::default()
+        };
+        let floor = |s: &Strand, i: usize| s.up[i] - (s.centre[i].y - s.pts[i].y);
+        // The real rock, caves everywhere.
+        let h = Hollows::new(11, HollowParams::some());
+        let r = region(&h);
+        let (mut near, mut chasms) = (0, 0);
+        for k in 0..10i64 {
+            let from = DVec3::new(-400.0, -150.0 - 40.0 * k as f64, -300.0 + 60.0 * k as f64);
+            let key = ([k, 0, 0], [k, -1, 0]);
+            let s = Strand::new(11, &q, &r, key, line(from, DVec3::X, 780.0));
+            let g = Grown::new(11, q, r.clone(), vec![s]);
+            let s = g.strand(key).unwrap();
+            for i in (0..s.pts.len()).filter(|&i| s.across[i] > 0.0) {
+                let d = r.sd(s.pts[i] + DVec3::Y * q.cut_up).0;
+                if d < HOLLOW_NEAR {
+                    near += 1;
+                    assert!(
+                        floor(s, i) <= TRESTLE_FLOOR + 1e-9,
+                        "line {k}, point {i}, {d} m from a hollow: its floor {} m under it",
+                        floor(s, i)
+                    );
+                } else if d > HOLLOW_NEAR + 6.0 && floor(s, i) > 2.0 * TRESTLE_FLOOR {
+                    chasms += 1;
+                }
+            }
+        }
+        assert!(
+            near > 50 && chasms > 20,
+            "{near} near hollows, {chasms} over chasms"
+        );
+        // Rock with no hollows: the same lines level, with chasms under them, and banked
+        // 40 degrees all along, with none.
+        let h = solid(6);
+        let r = region(&h);
+        let tilted = DVec3::new(0.0, 40.0f64.to_radians().cos(), 40.0f64.to_radians().sin());
+        let mut level = 0;
+        for k in 0..12i64 {
+            let from = DVec3::new(-250.0, -100.0 - 40.0 * k as f64, -220.0 + 40.0 * k as f64);
+            let key = ([k, 0, 0], [k, -1, 0]);
+            let pts = line(from, DVec3::X, 480.0);
+            let flat = Strand::new(6, &q, &r, key, pts.clone());
+            let banked = Strand::new(6, &q, &r, key, pts.clone()).banked(vec![tilted; pts.len()]);
+            let g = Grown::new(6, q, r.clone(), vec![flat]);
+            let s = g.strand(key).unwrap();
+            level += (0..s.pts.len())
+                .filter(|&i| floor(s, i) > 2.0 * TRESTLE_FLOOR)
+                .count();
+            let g = Grown::new(6, q, r.clone(), vec![banked]);
+            let s = g.strand(key).unwrap();
+            for i in 0..s.pts.len() {
+                assert!(
+                    floor(s, i) <= TRESTLE_FLOOR + 1e-9,
+                    "line {k}, point {i}, banked: its floor {} m under it",
+                    floor(s, i)
+                );
+            }
+        }
+        assert!(level > 100, "{level} over chasms when level");
     }
 
     #[test]
@@ -4313,16 +4726,27 @@ mod tests {
             view_chance: 1.0,
             ..GrowParams::default()
         };
-        // One along x, one along z, 30 m under it where they cross.
+        // One along x; the other bends past it, 24 m to its side and 20 m under it where
+        // they are nearest: in from above on the one hand, on down on the other.
         let a = line(DVec3::new(-120.0, -300.0, 0.0), DVec3::X, 240.0);
-        let b = line(DVec3::new(0.0, -330.0, -120.0), DVec3::Z, 240.0);
+        let nearest = DVec3::new(0.0, -332.6, 24.0);
+        let away = turtle(nearest, &[(90.0, 40.0)]);
+        let b: Vec<DVec3> = away[1..]
+            .iter()
+            .rev()
+            .map(|p| DVec3::new(-p.x, 2.0 * nearest.y - p.y, p.z))
+            .chain(away.iter().copied())
+            .collect();
         let (ka, kb) = (([0, 0, 0], [1, 0, 0]), ([5, 0, 0], [6, 0, 0]));
         let r = region(&h);
         let g = Grown::new(
             8,
             q,
             r.clone(),
-            vec![Strand::new(8, &q, &r, ka, a), Strand::new(8, &q, &r, kb, b)],
+            vec![
+                Strand::new(8, &q, &r, ka, a.clone()),
+                Strand::new(8, &q, &r, kb, b),
+            ],
         );
         assert_eq!(g.chambers.len(), 1);
         let c = g.chambers[0];
@@ -4335,11 +4759,25 @@ mod tests {
             .iter()
             .any(|p| sb.pts.iter().any(|o| g.clear(eye(*p), eye(*o))));
         assert!(seen);
-        // The upper one is held over the chamber: nothing asks for piers.
-        for s in [sa, sb] {
-            let holds = g.holds(s, &g.made(s), TRESTLE);
-            assert!(!holds.contains(&Hold::Pier), "{holds:?}");
+        // Both are held all the way, the upper one through the chamber: its floor slopes
+        // off to the lower one no faster than a trestle follows.
+        for key in [ka, kb] {
+            let held = g.held(key);
+            assert!(held.iter().all(|h| h.by != By::Nothing), "{held:?}");
         }
+        // One that crosses 30 m right under the other gets none: that would be a shaft
+        // under the upper one, its floor out of every support's reach.
+        let under = line(DVec3::new(0.0, -330.0, -120.0), DVec3::Z, 240.0);
+        let steep = Grown::new(
+            8,
+            q,
+            r.clone(),
+            vec![
+                Strand::new(8, &q, &r, ka, a),
+                Strand::new(8, &q, &r, kb, under),
+            ],
+        );
+        assert!(steep.chambers.is_empty());
         // With no chance of a chamber they are two drifts and blind to each other.
         let blind = Grown::new(
             8,

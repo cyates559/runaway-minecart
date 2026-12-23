@@ -658,6 +658,24 @@ impl Run<'_> {
         out
     }
 
+    /// Whether a bridge of this kind finds rock to bear on at the run's start (`far`: at its
+    /// end): under both long beams of a beam bridge, under both bottom chords of a truss,
+    /// which lie [`TRUSS_X`] to each side of the rails. A bridge between two supports rests
+    /// on their timber; an end that lies on the ground needs this (`choose::open_part`;
+    /// review-w2, 23 December: bridges from the search ended up to 2.5 m short of a bank
+    /// that runs askew).
+    pub fn seated(&self, far: bool) -> bool {
+        let past = BEARING - 0.6;
+        let (x, top) = match self.kind {
+            Kind::Beams => (GAUGE_HALF, TIE_UNDERSIDE - TIMBER - LONG_BEAM.1),
+            Kind::Framed | Kind::FramedPlain => (TRUSS_X, TIE_UNDERSIDE - TIMBER - CHORD),
+            _ => return true,
+        };
+        [-1.0f64, 1.0]
+            .into_iter()
+            .all(|side| self.bearing(far, past, side * x, top, 0).sound)
+    }
+
     /// Beams along the track under each rail from the fraction `t0` to `t1` of the run, their
     /// tops under the stringers; at the run's ends they bear on the rock.
     fn long_beams(

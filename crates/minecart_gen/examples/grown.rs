@@ -143,10 +143,13 @@ struct Timbered {
     /// open, a cut ledge, a half shelf, timber from the wall, a trestle, a bridge, a rock
     /// pier, nothing.
     on: [f64; 9],
-    /// Each support and bridge that begins on this link: its length and its timber, m.
-    each: Vec<(f64, f64)>,
-    /// Each stretch of it nothing holds, m.
+    /// Each support and bridge that begins on this link: its length and its timber, m, and
+    /// 5 for a trestle, 6 for a bridge, 0 for any other.
+    each: Vec<(f64, f64, u8)>,
+    /// Each stretch of it nothing holds, m: with those under a bridge that has a loose end
+    /// (`Grown::loose`), which are in `loose` too.
     bare: Vec<f64>,
+    loose: Vec<f64>,
 }
 
 /// What has been worked out for a link under a setting, kept.
@@ -486,11 +489,23 @@ impl World {
         let made = g.made(s);
         let len = s.length();
         let mut t = Timbered::default();
-        for h in g.held(key) {
+        let held = g.held(key);
+        let loose = g.loose(key, &held);
+        for (h, loose) in held.into_iter().zip(loose) {
             let (a, b) = (h.s0.max(0.0), h.s1.min(len));
-            // A bare ledge is rock: no support to build and no hand-over.
+            // A bare ledge is rock: no support to build and no hand-over. A trestle is 5,
+            // a bridge 6, as in `on`; anything else 0.
             if h.timber > 0.0 && (0.0..len).contains(&h.s0) {
-                t.each.push((h.s1 - h.s0, h.timber));
+                let what = match h.by {
+                    By::Support(kind) => match Family::of(kind) {
+                        Some(Family::Trestle) => 5,
+                        Some(Family::Beams | Family::Strutted | Family::Braced) => 6,
+                        _ => 0,
+                    },
+                    By::Span(_) => 6,
+                    By::Ground | By::Nothing => 0,
+                };
+                t.each.push((h.s1 - h.s0, h.timber, what));
             }
             if b <= a {
                 continue;
@@ -557,6 +572,19 @@ impl World {
                 }
                 eprintln!("{say}");
                 t.bare.push(b - a);
+            }
+            // A bridge with an end that rests on no timber and has no rock under it: the
+            // chooser calls it held; here it is not.
+            if loose {
+                let p = s.pts[((0.5 * (a + b) / STEP) as usize).min(s.pts.len() - 1)];
+                eprintln!(
+                    "loose {key:?} {:.0} to {:.0} of {len:.0} m at ({:.0}, {:.0}, {:.0}): {:?}",
+                    h.s0, h.s1, p.x, p.y, p.z, h.by
+                );
+                t.bare.push(b - a);
+                t.loose.push(b - a);
+                t.on[8] += b - a;
+                continue;
             }
             let on = match h.by {
                 By::Ground => {
@@ -694,6 +722,9 @@ struct Tally {
     /// fiftieth of its length, and how far it ends from its start for its length.
     compass: Vec<f64>,
     crow: Vec<f64>,
+    /// Steps of a ride after which, 180 m on, it heads the same way (within 45 degrees),
+    /// to a side, back.
+    ahead: [f64; 3],
     /// Nodes in the box, those with no line in, those with no line out; the box, m^3.
     nodes: [usize; 3],
     volume: f64,
@@ -715,8 +746,9 @@ struct Tally {
     /// on, each support and bridge ridden, its length and timber, and each stretch
     /// nothing holds.
     on: [f64; 9],
-    each: Vec<(f64, f64)>,
+    each: Vec<(f64, f64, u8)>,
     bare: Vec<f64>,
+    loose: Vec<f64>,
 }
 
 impl Tally {
@@ -758,6 +790,9 @@ impl Tally {
         self.wells += o.wells;
         self.bends.extend(o.bends);
         self.compass.extend(o.compass);
+        for i in 0..3 {
+            self.ahead[i] += o.ahead[i];
+        }
         self.crow.extend(o.crow);
         for i in 0..3 {
             self.nodes[i] += o.nodes[i];
@@ -778,6 +813,7 @@ impl Tally {
         }
         self.each.extend(o.each);
         self.bare.extend(o.bare);
+        self.loose.extend(o.loose);
     }
 }
 
@@ -797,6 +833,7 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride, held: bool) -> (Tal
     let mut made: Vec<Made> = Vec::new();
     let mut holds: [Vec<Hold>; 2] = [Vec::new(), Vec::new()];
     let mut heads = [0usize; 12];
+    let mut yaws: Vec<f64> = Vec::new();
     let mut ends: Option<(DVec3, DVec3)> = None;
     for key in &r.path {
         let look = world.look(vi, q, *key);
@@ -811,6 +848,9 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride, held: bool) -> (Tal
         for w in laid.pts.windows(2) {
             let yaw = (w[1].z - w[0].z).atan2(w[1].x - w[0].x);
             heads[((yaw / std::f64::consts::TAU).rem_euclid(1.0) * 12.0) as usize % 12] += 1;
+            if (w[1].x - w[0].x).hypot(w[1].z - w[0].z) > 1e-6 {
+                yaws.push(yaw.to_degrees());
+            }
         }
         ends = Some((ends.map_or(laid.pts[0], |e| e.0), *laid.pts.last().unwrap()));
         t.chambers += look.chambers;
@@ -843,9 +883,17 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride, held: bool) -> (Tal
             }
             t.each.extend(&timbered.each);
             t.bare.extend(&timbered.bare);
+            t.loose.extend(&timbered.loose);
         }
     }
     t.metres = made.len() as f64 * STEP;
+    // Where the ride heads 180 m on against where it heads now, at every step (as
+    // `examples/roam` counts it).
+    let lag = (180.0 / STEP) as usize;
+    for i in 0..yaws.len().saturating_sub(lag) {
+        let d = ((yaws[i + lag] - yaws[i] + 180.0).rem_euclid(360.0) - 180.0).abs();
+        t.ahead[usize::from(d >= 45.0) + usize::from(d >= 135.0)] += 1.0;
+    }
     if let Some((a, b)) = ends {
         // Only rides that ran their length say how a long ride heads.
         if !r.left_box && !r.ended {
@@ -1889,6 +1937,117 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
                             under.join(", "),
                             s.lands
                         );
+                        // Its standing and what of its kept rock is given up, at its
+                        // start, middle and end; and the other tracks near under its
+                        // middle (within 14 m from above, 3 to 60 m down).
+                        let at = |m: f64| ((m / STEP).round() as usize).min(s.pts.len() - 1);
+                        let three = [h.s0, 0.5 * (h.s0 + h.s1), h.s1].map(at);
+                        let lower: Vec<String> = g
+                            .strands
+                            .iter()
+                            .filter(|o| o.key != s.key)
+                            .filter_map(|o| {
+                                // With how far its own cave there reaches up, against
+                                // these rails (+ over them).
+                                o.pts
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, p)| (p.x - mid.x).hypot(p.z - mid.z) < 14.0)
+                                    .map(|(j, p)| (mid.y - p.y, j))
+                                    .filter(|(d, _)| (3.0..60.0).contains(d))
+                                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                                    .map(|(d, j)| {
+                                        format!(
+                                            "{:?} {d:.0} m down (its cave {:.1} x {:.1}, to {:+.0})",
+                                            o.key,
+                                            o.across[j],
+                                            o.up[j],
+                                            o.centre[j].y + o.up[j] - mid.y
+                                        )
+                                    })
+                            })
+                            .collect();
+                        eprintln!(
+                            "      standing {:.2?}, given up {:.1?}; under its middle: {}",
+                            three.map(|i| s.stand[i]),
+                            three.map(|i| s.unkept[i]),
+                            if lower.is_empty() {
+                                "no other track".to_string()
+                            } else {
+                                lower.join(", ")
+                            }
+                        );
+                        // Its own cave there: half its width and height, how far its
+                        // middle is over the rails and to a side, how far its floor is
+                        // under them; and the room pieces and view chambers within reach
+                        // of its middle, each with how far its floor is under the rails.
+                        let own: Vec<String> = three
+                            .iter()
+                            .map(|&i| {
+                                let off = s.centre[i] - s.pts[i];
+                                format!(
+                                    "{:.1} x {:.1}, {:+.1} up, {:+.1} aside, floor {:.1} under",
+                                    s.across[i],
+                                    s.up[i],
+                                    off.y,
+                                    off.dot(s.lat[i]),
+                                    s.up[i] - off.y
+                                )
+                            })
+                            .collect();
+                        let rooms: Vec<String> = g
+                            .chambers
+                            .iter()
+                            .filter_map(|c| {
+                                let ab = c.b - c.a;
+                                let t = ((mid - c.a).dot(ab) / ab.length_squared().max(1e-9))
+                                    .clamp(0.0, 1.0);
+                                let m = c.a + ab * t;
+                                let d = (mid.x - m.x).hypot(mid.z - m.z);
+                                (d < c.radius + 4.0 && (mid.y - m.y).abs() < 30.0).then(|| {
+                                    format!(
+                                        "{} {:.0} m off, radius {:.0}, floor {:.1} under",
+                                        if c.room { "room" } else { "view" },
+                                        d,
+                                        c.radius,
+                                        mid.y - (m.y - c.radius * c.tall)
+                                    )
+                                })
+                            })
+                            .take(4)
+                            .collect();
+                        eprintln!(
+                            "      its own cave: {}; {} m long; near its middle: {}",
+                            own.join(" | "),
+                            (s.pts.len() - 1) as f64 * STEP,
+                            if rooms.is_empty() {
+                                "no room".to_string()
+                            } else {
+                                rooms.join(", ")
+                            }
+                        );
+                        // Every 6 m along it: the track's bank, how far the rock is to
+                        // the left and to the right at the arm's height (level, to
+                        // 20 m), and whose air it is 7 m out on each side.
+                        let mut m = h.s0;
+                        while m <= h.s1 {
+                            let f = s.frame_banked(m);
+                            let from = f.pos - DVec3::Y * 0.4;
+                            let level = DVec3::new(f.right.x, 0.0, f.right.z).normalize();
+                            let wall = |dir: DVec3| match g.free(from, dir, 20.0) {
+                                Some(d) => format!("{d:.1}"),
+                                None => "none".to_string(),
+                            };
+                            eprintln!(
+                                "      at {m:.0} m, banked {:.0}: rock left {}, right {}; left: {}; right: {}",
+                                f.up.y.clamp(-1.0, 1.0).acos().to_degrees(),
+                                wall(-level),
+                                wall(level),
+                                g.whose(from - level * 7.0).join(", "),
+                                g.whose(from + level * 7.0).join(", ")
+                            );
+                            m += 6.0;
+                        }
                         eprintln!(
                             "      open {:?}, banks {}, gap {:.1}, floor {:?}, wall {:?}, column {:?}, half {}, bow {:.2}",
                             site.open, site.banks, site.gap, site.floor, site.wall, site.column, site.half, site.bow
@@ -2844,11 +3003,17 @@ fn main() {
             },
         );
         row(
-            "A stretch nothing holds: how many a km, the longest, m",
+            "A stretch nothing holds: how many a km, the longest, m; of them under a bridge with an end on no rock: how many, metres",
             &|t| {
                 let km = (t.on.iter().sum::<f64>() / 1000.0).max(1e-9);
                 t.bare.sort_by(f64::total_cmp);
-                format!("{:.2}, {:.0}", t.bare.len() as f64 / km, pct(&t.bare, 1.0))
+                format!(
+                    "{:.2}, {:.0}; {}, {:.0}",
+                    t.bare.len() as f64 / km,
+                    pct(&t.bare, 1.0),
+                    t.loose.len(),
+                    t.loose.iter().sum::<f64>()
+                )
             },
         );
         row(
@@ -2874,6 +3039,24 @@ fn main() {
                     pct(&len, 0.9),
                     pct(&len, 1.0)
                 )
+            },
+        );
+        row(
+            "Trestles a km, of them longer than 24 m, the longest, m; bridges a km, of them longer than 13 m (trusses), the longest, m",
+            &|t| {
+                let km = (t.on.iter().sum::<f64>() / 1000.0).max(1e-9);
+                let of = |what: u8, over: f64| {
+                    let mut len: Vec<f64> =
+                        t.each.iter().filter(|e| e.2 == what).map(|e| e.0).collect();
+                    len.sort_by(f64::total_cmp);
+                    format!(
+                        "{:.2}, {:.2}, {:.0}",
+                        len.len() as f64 / km,
+                        len.iter().filter(|l| **l > over).count() as f64 / km,
+                        pct(&len, 1.0)
+                    )
+                };
+                format!("{}; {}", of(5, 24.0), of(6, 13.0))
             },
         );
     }
@@ -3069,6 +3252,18 @@ fn main() {
                 pct(&t.compass, 0.5),
                 pct(&t.compass, 0.0),
                 100.0 * pct(&t.crow, 0.5)
+            )
+        },
+    );
+    row(
+        "180 m on, a ride heads the same way (within 45 degrees) / to a side / back, % (any way at all: 25 / 50 / 25)",
+        &|t| {
+            let all = t.ahead.iter().sum::<f64>().max(1.0) / 100.0;
+            format!(
+                "{:.0} / {:.0} / {:.0}",
+                t.ahead[0] / all,
+                t.ahead[1] / all,
+                t.ahead[2] / all
             )
         },
     );

@@ -14,10 +14,12 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 8 | What holds a track over a track, second build (`7d9f04a`) | AGREE on the cart's space, on one ledge for laps of one size and on the search next. CHANGE: rock hangs, and a spiral that tightens has rock under two levels |
 | 9 | Three questions for the user on spirals and supports | CHANGE: redraw first, then one question |
 | 10 | The side curve at a flyover (`98bfa1b`) | AGREE: built right, leave it off until W2p. Level crossings stay at 0.3 |
-| 11 | Nodes pushed 45 m and held (9e8aeec) | AGREE; two small mends and a test at three depths before it is switched on |
-| 12 | A landing of rock under a junction | AGREE as a stand-in; mend its hanging edge, thin rock over caves, natural caverns |
-| 13 | 40 m of lead before a lap | NO; hairpins of two sizes, 16.5 then 10 m |
+| 11 | Nodes pushed 45 m and held (9e8aeec; mends b446f77) | The mends: AGREE. Not ready all the same: two lines that share a junction cross 50 to 60 m from it (I missed it) |
+| 12 | A landing of rock under a junction | CHANGE: only at the junctions that need one, 10 of 184. (My advice to carry it down to a cavern's floor everywhere: withdrawn) |
+| 13 | 40 m of lead before a lap | NO; hairpins of two sizes: an oval 16.5 then 10 m, a switchback 18 then 8 m |
 | 14 | Faults in the timber before the redraw | Measured, five of them |
+| 15 | Laps of two hairpin sizes (580b559) | AGREE; near the top, measure "under" by the link's own fall |
+| 16 | Finding 17 (8cc8ecb): the timber's faults mended, a pit for a lap that tightens | AGREE; half the laps get no pit, the bridge with struts is missing over deep hollows, a member is drawn without its timber |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -230,7 +232,7 @@ Measured in my own copies: 9e8aeec with impl-w2-d's working files of 17:13 (the 
 - **It does its job.** Held by nothing, landing off and on: seed 1 84 m and 0, seed 2 190 m and 92. Seeds 3, 4, 5 with it on: 111, 0, 120 m.
 - **CHANGE 1, its edge hangs over a track that runs beside it.** Of 2,136 m of track right under a landing (five seeds), 243 m have no rock at all on one side of their cut and 723 m under 3 m: a shelf of rock over the lower track, which is "how is all this rock holding up all the track". My idea: where a lower track runs along under the edge, end the landing short of its cut, or carry it 3 m past it.
 - **CHANGE 2, thin rock over a cave.** 2.1 % of the places under landings on seed 1 and 1.1 % on seed 2 have under 6 m of rock with a cave's air under it. Same rule as your thin roofs.
-- **CHANGE 3, natural caverns.** All five stretches longer than 10 m that are still unheld (48 to 92 m; seeds 2, 3, 5) cross or graze a cavern of the first layer, its floor 19 to 44 m down and no wall in reach. Neither the landing nor a lead can mend them, and seed 1 has none, so your table does not show them. The user: "we can cut into (or add) rock", "the track could also come with rock piers"; and for hollows deeper than 20 m, "bridges, brackets and piers". So: piers of added rock from the cavern's floor with trusses between, and at a junction the landing itself down to that floor. On seed 3 part of it looks like the thin-roof rule taking away the only rock in reach (not tested with that rule off): cut a roof only where something can hold the track afterwards.
+- **CHANGE 3, natural caverns. (Partly withdrawn: a landing down to the floor at every junction cuts caverns in two, and "cut a roof only where something can hold the track afterwards" goes against "rock is no bridge". See "Batch 3, the rest".)** All five stretches longer than 10 m that are still unheld (48 to 92 m; seeds 2, 3, 5) cross or graze a cavern of the first layer, its floor 19 to 44 m down and no wall in reach. Neither the landing nor a lead can mend them, and seed 1 has none, so your table does not show them. The user: "we can cut into (or add) rock", "the track could also come with rock piers"; and for hollows deeper than 20 m, "bridges, brackets and piers". So: piers of added rock from the cavern's floor with trusses between, and at a junction the landing itself down to that floor. On seed 3 part of it looks like the thin-roof rule taking away the only rock in reach (not tested with that rule off): cut a roof only where something can hold the track afterwards.
 
 ## Item 13, the lead: NO. Hairpins of two sizes instead (the helper's own half measure, taken further)
 
@@ -240,7 +242,7 @@ Measured in my own copies: 9e8aeec with impl-w2-d's working files of 17:13 (the 
 - **Its cost is in your layer:** `laps` takes a later pass within 5 m (`LAP_NEAR`), so 12 of 15 such laps lost their pit. With that at 14 m, and 14 for the 6.5 in `Well::of`, every one has a pit and no junction over its own pit is unheld, but 3 of 26 are unheld for 56 to 64 m in mid lap: the pit has to be fitted to a lap that tightens, as you did for the funnel.
 - **Order for the helper:** the two mends of item 11; the two hairpins; then junction styles. The landing stays for junctions over another cave.
 
-## Item 11, nodes pushed 45 m and held (9e8aeec): AGREE to keep it; two small mends before it is switched on
+## Item 11, nodes pushed 45 m and held (9e8aeec): AGREE to keep it; two small mends before it is switched on (and a third fault, found later: "Batch 3, the rest")
 
 - It holds on fresh seeds: 5 to 8 at 600 m, 0 of 4,834 links off their slope, layers 27 to 31 m apart.
 - **With flyovers on (0.3), 14 of 11,069 links are too gentle**, each with one flyover at an end: `Lattice::margin` leaves out the 2.75 m by which a flyover's lines pass over and under its node. Counted, 0 of 6,418 where 10 missed.
@@ -262,3 +264,51 @@ Measured in Rust on the same tree (line numbers move, so by function):
 ## Not checked
 
 The one search itself; the two machines (requirement 1 already asks for it, so W3 is late enough); how a landing looks. Before the user sees the page, look at one junction over its own pit yourself. The dialog as you word it is fine.
+
+# Batch 3, the rest (2026-12-22, evening): items 11 to 13 again, 15 and 16
+
+The four stopped code readers were run again, each followed by a sceptic; what they found was then measured in Rust, and what is here held up. Measured on 8cc8ecb unless said; seeds 1 / 2 / 3, about 575 m down.
+
+## Item 12 again, the landing: CHANGE. Only where it is needed
+
+Every line that touches a junction in a box 660 m wide and 150 m deep (27 to 34 km a seed), laps of two sizes with their pits:
+
+| | No landing | At every junction (as built) | Only where needed |
+|---|---|---|---|
+| Nothing holds | 64 / 211 / 214 m | 48 / 100 / 149 m | 64 / 147 / 149 m |
+| Natural hollows filled with rock | 0 | 7.4 / 4.7 / 7.1 % | 0.0 / 0.7 / 2.0 % |
+| Of the track, on timber | 22.3 / 14.2 / 22.5 % | 16.6 / 9.9 / 17.1 % | 22.1 / 13.6 / 21.9 % |
+
+- Needed: where, with no landing, a stretch nothing holds lies within 60 m. 1 of 69, 5 of 52, 4 of 63 junctions (15 of 184 with laps of one size).
+- Most others stand on their own cave's floor. Their block goes on down through the roof of the cavern below: under [-2,-34,-2] on seed 1 it cuts a cavern in two, 54 m under the junction. The user chose junctions inside the big caverns (20 December), "forks are allowed inside halls" (17 December).
+- At a lap's own pit it also puts the upper track behind a blank wall of rock, seen from the pit. A lap that tightens can still need one: [0,-26,2] on seed 1 has nothing under it from 11 to 27 m.
+- Do: `held` with no landings, then landings at the junctions that need one. Not measured: how two lines' supports stand beside each other there until W2j.
+
+## Item 11 again, nodes pushed and held: the mends are right, a third fault is not mended
+
+- b446f77, both mends: AGREE, measured.
+- **Two ordinary lines that share a junction cross each other 50 to 60 m from it** (within 5 m from above and in height): held, 80 of 2,740 pairs on two seeds and two depths, 73 of them within 2 m; today's nodes, none of 1,390. About one in 4 to 5 km near the top. `tracks_in` skips pairs that share a node, so no test sees it. A checker's mend, tried in Python only: between 30 and 62 m from a shared node a link keeps to its own side of the node's heading.
+- **It does not hide the grid.** Half the junctions move under 11 m; 29 % of the track lies within 10 degrees of the grid's directions with and without. My idea, each junction's heading turned by up to 35 degrees: 23 %, and 20 % on rides (27 today). From above the brick pattern is weaker, not gone, and rides look nearly alike. After the mend, not before.
+- Far down: 5 of 3,410 links too gentle at 5 km (`link_by` keeps the widest bend, not the nearest miss), and long links that hit the other line at their junction (2 of 112 at 5 km).
+
+## Item 15, laps of two hairpin sizes (580b559): AGREE
+
+- 16.5 and 10 m is right for ovals. For switchbacks it was not: 24 of 25 still passed under a line into their junction; with 18 and 8 m 1 of 22. Built so.
+- `LAP_UNDER`, 35 m, is about a long link's whole fall near the top (34 to 39 m), so its own foot spoils the choice: laps under a line in, 25 of 86 on seed 1 by the 35 m, 16 by 0.8 of the fall.
+
+## Item 16, finding 17 (8cc8ecb): AGREE, with these
+
+The 24 tests of `grown::` and `choose::` pass in my checkout. The timber's mends (chords and shims, a rail over a drop, how straight a bridge must be, the camera's way): read, no fault found.
+
+- **Half the laps that tighten get no pit:** 33 of 65 have one. 24 of the others fail `far <= 34.0` in `Well::tightened`, 5 `slot`, 3 `inner`.
+- **The timber shelf (474 m of timber for 20 m of track): draw a member with odds of one over its own timber, together with the exact clearance test.** Timber a km, seeds 1 / 2: 1,278 / 912 m as built, 1,085 / 908 so; track on a timber shelf 298 / 70 and 87 / 61 m. A cap on a member's timber drops the timber shelf from the world; the exact test alone gives 1,827 / 1,292 m.
+- **WRONG: the braced bridge has lost the struts the user chose** (DECISIONS:964, 1002) over hollows 26 to 34 m across that are too deep for a trestle: `span_for` gives only the plain one. Build the one with struts where it is clear, reckoned at the plain one's timber.
+- Thin roofs (measured on f2bfd42, the rule is the same): a flyover's upper line can lie on a slab 0.75 m thick (1 of 10), because 15 m are spared at every link's end; and the cut takes 160 to 228 m of sound rock a seed, because it is widened to its neighbours.
+- The draw hangs on the last bits of a length (`to_bits`): links longer by 1 in 10^13 change 22 of 74 supports; keyed to a whole metre, 2 of 73.
+- Requirement 16 (a natural bore through under 60 m of rock) is not built: 2.0 short mined drifts a km.
+- Bridge or trestle: over 18 to 34 m with the floor 6 to 14 m under, a bridge stands whichever way `bridge_over` is set. The switch matters only past 39 m, so a pair of pictures of the real spiral does not show the case left open.
+- The website says "minecart.exe --seed 18 is the same track for everyone"; the one test of it runs on Windows only. To be run once on zeus.
+
+**Checked and dropped:** bridges' ends in the air (29 of 29 seats beside rock have rock under both beams); a higher price for leaving the draw; beam bridges over niches.
+
+**The page and the dialog** (sent before it went to the user): the third picture of the rides is a setting that was ruled out; spirals and laps in one question; a hollow of 30 m and a hall of 60 m for "bridge or trestle".

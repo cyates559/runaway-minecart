@@ -134,6 +134,19 @@ struct Look {
     sister: usize,
 }
 
+/// What holds a link's track, by the supports themselves ([`Grown::held`], `--held`).
+#[derive(Default)]
+struct Timbered {
+    /// Metres of the link on: rock under the rails in a drift, rock under the rails in the
+    /// open, a cut ledge, a half shelf, timber from the wall, a trestle, a bridge, a rock
+    /// pier, nothing.
+    on: [f64; 9],
+    /// Each support and bridge that begins on this link: its length and its timber, m.
+    each: Vec<(f64, f64)>,
+    /// Each stretch of it nothing holds, m.
+    bare: Vec<f64>,
+}
+
 /// What has been worked out for a link under a setting, kept.
 type Kept<T> = Mutex<HashMap<(usize, (Cell, Cell)), Arc<T>>>;
 
@@ -148,6 +161,7 @@ struct World {
     laid: Mutex<HashMap<(Cell, Cell), Arc<Laid>>>,
     strands: Kept<Strand>,
     looks: Kept<Look>,
+    timbered: Kept<Timbered>,
 }
 
 fn bucket_of(p: DVec3) -> [i32; 3] {
@@ -195,6 +209,7 @@ impl World {
             laid: Mutex::new(HashMap::new()),
             strands: Mutex::new(HashMap::new()),
             looks: Mutex::new(HashMap::new()),
+            timbered: Mutex::new(HashMap::new()),
         }
     }
 
@@ -397,6 +412,122 @@ impl World {
         self.looks.lock().unwrap().insert((vi, key), look.clone());
         look
     }
+
+    /// What holds a link's track, by the supports themselves. A support that crosses a
+    /// node is counted with the link it begins on; the metres are the link's own.
+    fn timbered(&self, vi: usize, q: &GrowParams, key: (Cell, Cell)) -> Arc<Timbered> {
+        use minecart_gen::choose::{By, Family};
+        if let Some(t) = self.timbered.lock().unwrap().get(&(vi, key)) {
+            return t.clone();
+        }
+        let l = self.laid(key);
+        let (lo, hi) = bounds(&l.pts);
+        let g = self.grown(vi, q, lo, hi, 30.0);
+        let s = g.strand(key).expect("the link's own strand");
+        let made = g.made(s);
+        let len = s.length();
+        let mut t = Timbered::default();
+        for h in g.held(key) {
+            let (a, b) = (h.s0.max(0.0), h.s1.min(len));
+            // A bare ledge is rock: no support to build and no hand-over.
+            if h.timber > 0.0 && (0.0..len).contains(&h.s0) {
+                t.each.push((h.s1 - h.s0, h.timber));
+            }
+            if b <= a {
+                continue;
+            }
+            // A stretch nothing holds: where, how the chooser reads it, and of each kind
+            // it admits whether it stands in the rock and is clear of every cart.
+            if h.by == By::Nothing {
+                let p = s.pts[((0.5 * (a + b) / STEP) as usize).min(s.pts.len() - 1)];
+                let mut say = format!(
+                    "unheld {key:?} {:.0} to {:.0} of {len:.0} m at ({:.0}, {:.0}, {:.0})",
+                    h.s0, h.s1, p.x, p.y, p.z
+                );
+                if let Some(why) = g.why(key, h.s0, h.s1) {
+                    let w = &why.site;
+                    say += &format!(
+                        ": banks {}, gap {:.0}, floor {:?}, wall {:?}, column {}, half {};",
+                        w.banks,
+                        w.gap,
+                        w.floor.map(|d| d.round()),
+                        w.wall.map(|d| d.round()),
+                        w.column.is_some(),
+                        w.half
+                    );
+                    for (kind, sound, clear) in &why.kinds {
+                        say += &format!(" {kind:?} stands {sound} clear {clear},");
+                    }
+                    for (kind, hit) in &why.spans {
+                        say += &format!(" span {kind:?} in the way of {hit:?},");
+                    }
+                }
+                // What opened the ground under it: what is under the rails at its middle,
+                // down to 60 m, how many lines meet at each end of the link, and the well
+                // it is over, if it is over one.
+                let what = |d: f64| match g.sd(p - DVec3::Y * d) {
+                    (sd, _) if sd > 0.0 => "rock".to_string(),
+                    (_, air) => format!("{air:?}"),
+                };
+                say += " under the rails:";
+                let mut from = 2.0;
+                let mut d = 3.0;
+                while d <= 60.0 {
+                    if d == 60.0 || what(d) != what(from) {
+                        say += &format!(" {} to {d:.0} m,", what(from));
+                        from = d;
+                    }
+                    d += 1.0;
+                }
+                let lines = |c: Cell| {
+                    g.strands
+                        .iter()
+                        .filter(|o| o.key.0 == c || o.key.1 == c)
+                        .count()
+                };
+                say += &format!(" lines at its ends {} and {}", lines(key.0), lines(key.1));
+                let over = g.wells.iter().find(|w| {
+                    let t = ((p - w.a).dot(w.b - w.a) / (w.b - w.a).length_squared().max(1e-9))
+                        .clamp(0.0, 1.0);
+                    let m = w.a + (w.b - w.a) * t;
+                    (p.x - m.x).hypot(p.z - m.z) < w.radius + q.well_off + q.well
+                        && (p.y - m.y).abs() < w.half
+                });
+                if let Some(w) = over {
+                    say += &format!(", over the well of {:?}", w.key);
+                }
+                eprintln!("{say}");
+                t.bare.push(b - a);
+            }
+            let on = match h.by {
+                By::Ground => {
+                    // Metre by metre: in a drift or in the open.
+                    let n = ((b - a).ceil() as usize).max(1);
+                    let step = (b - a) / n as f64;
+                    for i in 0..n {
+                        let at = a + step * (i as f64 + 0.5);
+                        let k = ((at / STEP) as usize).min(made.len() - 1);
+                        t.on[(made[k] != Made::Drift) as usize] += step;
+                    }
+                    continue;
+                }
+                By::Support(kind) => match Family::of(kind) {
+                    Some(Family::Ledge) => 2,
+                    Some(Family::HalfShelf) => 3,
+                    Some(Family::Wall) => 4,
+                    Some(Family::Trestle) => 5,
+                    Some(Family::Pier) => 7,
+                    _ => 6,
+                },
+                By::Span(_) => 6,
+                By::Nothing => 8,
+            };
+            t.on[on] += b - a;
+        }
+        let t = Arc::new(t);
+        self.timbered.lock().unwrap().insert((vi, key), t.clone());
+        t
+    }
 }
 
 /// One ride from `start`: a way at random at every split, straight over at a crossing.
@@ -521,6 +652,12 @@ struct Tally {
     /// Triangles of rock in sight within the game's view ([`in_view`]): all round, ahead,
     /// and whether the cart is out of a drift there.
     in_view: Vec<(usize, usize, bool)>,
+    /// By the supports themselves (`--held`, [`Timbered`]): metres by what the track is
+    /// on, each support and bridge ridden, its length and timber, and each stretch
+    /// nothing holds.
+    on: [f64; 9],
+    each: Vec<(f64, f64)>,
+    bare: Vec<f64>,
 }
 
 impl Tally {
@@ -577,11 +714,17 @@ impl Tally {
         for i in 0..3 {
             self.shapes[i] += o.shapes[i];
         }
+        for i in 0..9 {
+            self.on[i] += o.on[i];
+        }
+        self.each.extend(o.each);
+        self.bare.extend(o.bare);
     }
 }
 
-/// What a ride is in and held by, point by point; its tally.
-fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made>) {
+/// What a ride is in and held by, point by point; its tally. `held`: the supports
+/// themselves are chosen and counted too, which is slow.
+fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride, held: bool) -> (Tally, Vec<Made>) {
     let mut t = Tally {
         rides: 1,
         ended: r.ended as usize,
@@ -633,6 +776,14 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride) -> (Tally, Vec<Made
         made.extend(&look.made[..n]);
         for k in 0..2 {
             holds[k].extend(&look.holds[k][..n]);
+        }
+        if held {
+            let timbered = world.timbered(vi, q, *key);
+            for i in 0..9 {
+                t.on[i] += timbered.on[i];
+            }
+            t.each.extend(&timbered.each);
+            t.bare.extend(&timbered.bare);
         }
     }
     t.metres = made.len() as f64 * STEP;
@@ -1406,13 +1557,28 @@ fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str, p
                 let floor = (0..60)
                     .map(|k| 0.5 * k as f64)
                     .find(|d| g.sd(p - DVec3::Y * *d).0 > 0.0);
+                // Level from under the ties, away from the well's middle and towards it:
+                // how far to the wall.
+                let away = DVec3::new(p.x - m.x, 0.0, p.z - m.z).normalize_or(DVec3::X);
+                let arm = p - DVec3::Y * 0.4;
+                let wall = |dir: DVec3| {
+                    g.free(arm, dir, 30.0)
+                        .map_or("none within 30 m".into(), |d| format!("{d:.1} m"))
+                };
+                // What the air is where the well's own wall should stand, 7 m outwards.
+                let beyond = match g.sd(arm + away * 7.0) {
+                    (d, _) if d > 0.0 => "rock".to_string(),
+                    (_, air) => format!("{air:?}"),
+                };
                 eprintln!(
-                    "   {:5.0} m: {:5.1} m from the middle, the lowest lap there {:5.1} m out and {:5.1} m under; rock {} under the rails; the air 3 m under them is {:?}",
+                    "   {:5.0} m: {:5.1} m from the middle, the lowest lap there {:5.1} m out and {:5.1} m under; rock {} under the rails; the wall {} outwards ({beyond} 7 m out), {} inwards; the air 3 m under them is {:?}",
                     i as f64 * STEP,
                     from,
                     out,
                     p.y - low,
                     floor.map_or("not within 30 m".into(), |d| format!("{d:.1} m")),
+                    wall(away),
+                    wall(-away),
                     g.sd(p - DVec3::Y * 3.0)
                 );
             }
@@ -1445,7 +1611,7 @@ fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str, p
             let (w, h) = (800, 450);
             let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
             let file = format!("{kind}_{k}{tag}.png");
-            write_png(format!("{out}/{file}").as_ref(), &px, w, h).unwrap();
+            write_lit(&format!("{out}/{file}"), &px, w, h);
             eprintln!(
                 "   {file}: {:.0} m along, at ({:.0}, {:.0}, {:.0})",
                 i as f64 * STEP,
@@ -1523,6 +1689,31 @@ fn lean(pts: &[DVec3], speed: f64, pull: f64) -> Vec<DVec3> {
         .collect()
 }
 
+/// Writes a picture of what holds a track, its darks lifted: the camera's lamp is at the
+/// eye and dims with distance, and a shaft's far wall and the timber on it are 25 m off.
+/// What is brighter stays brighter.
+fn write_lit(path: &str, px: &[[u8; 3]], w: usize, h: usize) {
+    let lit: Vec<[u8; 3]> = px
+        .iter()
+        .map(|c| c.map(|v| ((v as f64 / 255.0).powf(0.6) * 255.0).round() as u8))
+        .collect();
+    write_png(path.as_ref(), &lit, w, h).unwrap();
+}
+
+/// How far along a track it has turned `turns` times round, seen from above.
+fn at_turns(pts: &[DVec3], turns: f64) -> f64 {
+    let mut done = 0.0;
+    for i in 1..pts.len() - 1 {
+        let (a, b) = (pts[i] - pts[i - 1], pts[i + 1] - pts[i]);
+        let turn = (a.x * b.z - a.z * b.x).atan2(a.x * b.x + a.z * b.z);
+        done += turn.abs();
+        if done >= turns * std::f64::consts::TAU {
+            return i as f64 * STEP;
+        }
+    }
+    (pts.len() - 2) as f64 * STEP
+}
+
 /// The timber that holds the strands of the field, as paint: each link's supports as they
 /// are chosen from the rock ([`Grown::held`]). `tell`: the links to say it of, stretch by
 /// stretch. `round`: only the strands that come within 60 m of these points.
@@ -1545,9 +1736,13 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
                     "  {:6.1} to {:6.1} m: {:?}, {:.0} m of timber",
                     h.s0, h.s1, h.by, h.timber
                 );
-                // Where nothing holds it: the site as read, and of each kind it admits
-                // whether it stands in the rock and whether it is clear of the carts.
-                if h.by == minecart_gen::choose::By::Nothing {
+                // Where nothing holds it, or a bridge does where no bank is: the site as
+                // read, and of each kind it admits whether it stands in the rock and
+                // whether it is clear of the carts.
+                if matches!(
+                    h.by,
+                    minecart_gen::choose::By::Nothing | minecart_gen::choose::By::Span(_)
+                ) {
                     if let Some(why) = g.why(s.key, h.s0, h.s1) {
                         let site = &why.site;
                         eprintln!(
@@ -1572,7 +1767,10 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
 /// A track that comes back over itself, by hand, before the network has any (`--demo
 /// spiral`, `--demo funnel` or `--demo lap`), in rock with no hollows: the well it goes
 /// round, from the cart and from the middle of the well, with the timber that holds it.
-fn demo_round(out: &str, what: &str, q: &GrowParams) {
+/// A spiral and a funnel are drawn from the same places: on the first lap and on the
+/// second looking across the shaft, and on the third looking up it. `numbers`: only what
+/// holds the track, no pictures.
+fn demo_round(out: &str, what: &str, q: &GrowParams, numbers: bool) {
     let seed = 33;
     let hollows = Hollows::new(
         seed,
@@ -1606,18 +1804,28 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
         })
         .collect();
     type Shot = (&'static str, f64, f64, f64);
+    // The same places on any track that goes round a shaft, by how far it has turned.
+    let laps = |link: &[DVec3]| -> Vec<Shot> {
+        let (one, two, three) = (
+            at_turns(link, 0.3),
+            at_turns(link, 1.5),
+            at_turns(link, 2.3),
+        );
+        vec![
+            ("coming_in", 12.0, 0.0, 0.0),
+            ("lap1_ahead", one, 0.0, 0.0),
+            ("lap1_across", one, 65.0, 22.0),
+            ("lap2_ahead", two, 0.0, 0.0),
+            ("lap2_across", two, 65.0, 5.0),
+            ("lap3_up", three, 70.0, -30.0),
+        ]
+    };
     let (link, views): (Vec<DVec3>, Vec<Shot>) = match what {
-        "spiral" => (
-            turtle(node, &[(30.0, 0.0), (3.5 * coil, 12.0), (60.0, 0.0)]),
-            vec![
-                ("coming_in", 12.0, 0.0, 0.0),
-                ("first_coil", 30.0 + 0.3 * coil, 0.0, 0.0),
-                ("first_coil_across", 30.0 + 0.3 * coil, 65.0, 22.0),
-                ("second_coil", 30.0 + 1.5 * coil, 0.0, 0.0),
-                ("second_coil_across", 30.0 + 1.5 * coil, 65.0, 0.0),
-                ("third_coil_up", 30.0 + 2.6 * coil, 70.0, -30.0),
-            ],
-        ),
+        "spiral" => {
+            let pts = turtle(node, &[(30.0, 0.0), (3.5 * coil, 12.0), (60.0, 0.0)]);
+            let views = laps(&pts);
+            (pts, views)
+        }
         "lap" => (
             turtle(
                 node,
@@ -1646,17 +1854,8 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
             let (a, b) = (pts[pts.len() - 2], pts[pts.len() - 1]);
             let way = (b - a).normalize();
             pts.extend((1..=20).map(|k| b + way * (k as f64 * STEP)));
-            (
-                pts,
-                vec![
-                    ("coming_in", 12.0, 0.0, 0.0),
-                    ("first_coil", 55.0, 0.0, 0.0),
-                    ("first_coil_across", 55.0, 65.0, 25.0),
-                    ("second_coil", 150.0, 0.0, 0.0),
-                    ("second_coil_across", 150.0, 65.0, 10.0),
-                    ("third_coil_up", 215.0, 70.0, -30.0),
-                ],
-            )
+            let views = laps(&pts);
+            (pts, views)
         }
         other => panic!("--demo spiral, funnel or lap, not {other}"),
     };
@@ -1681,6 +1880,9 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
         look: DensityField::empty(seed, DensityParams::default()),
     };
     let wood = timber(&g, &[(up, here), (here, down)], &[]);
+    if numbers {
+        return;
+    }
     let (w, h) = (800, 450);
     for (name, along, right, down) in views {
         let i = ((along / STEP) as usize).min(link.len() - 2);
@@ -1694,7 +1896,7 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
         let mut paint = rails(&g, eye, 200.0);
         paint.extend(wood.iter().copied());
         let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
-        write_png(format!("{out}/{what}_{name}.png").as_ref(), &px, w, h).unwrap();
+        write_lit(&format!("{out}/{what}_{name}.png"), &px, w, h);
         eprintln!("{what}_{name}.png: {along:.0} m along the link");
     }
     // From the middle of the well, where no cart is: the whole of it at a look, at three
@@ -1717,13 +1919,12 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
             let mut paint = rails(&g, eye, 200.0);
             paint.extend(wood.iter().copied());
             let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
-            write_png(
-                format!("{out}/{what}_from_the_middle_{name}.png").as_ref(),
+            write_lit(
+                &format!("{out}/{what}_from_the_middle_{name}.png"),
                 &px,
                 w,
                 h,
-            )
-            .unwrap();
+            );
             eprintln!("{what}_from_the_middle_{name}.png");
         }
     }
@@ -1731,8 +1932,9 @@ fn demo_round(out: &str, what: &str, q: &GrowParams) {
 
 /// A flyover by hand, before the network has any (`--demo flyover`): two lines cross at a
 /// node in cavey rock, one `over` metres above the other, and the cart looks at it from
-/// both. Rock with no hollows, every track with a cave of its own.
-fn demo_flyover(out: &str, over: f64, q: &GrowParams) {
+/// both. Rock with no hollows, every track with a cave of its own. `numbers`: only what
+/// holds the tracks, no pictures.
+fn demo_flyover(out: &str, over: f64, q: &GrowParams, numbers: bool) {
     let seed = 31;
     let hollows = Hollows::new(
         seed,
@@ -1813,6 +2015,9 @@ fn demo_flyover(out: &str, over: f64, q: &GrowParams) {
     ];
     let keys: Vec<(Cell, Cell)> = g.strands.iter().map(|s| s.key).collect();
     let wood = timber(&g, &keys, &[]);
+    if numbers {
+        return;
+    }
     for (shot, pass, dir, back) in shots {
         let at = pass - dir * (back * 0.9945) + DVec3::Y * (back * 0.1045);
         let eye = at + DVec3::Y * 1.7;
@@ -1821,7 +2026,7 @@ fn demo_flyover(out: &str, over: f64, q: &GrowParams) {
         paint.extend(wood.iter().copied());
         let (w, h) = (800, 450);
         let px = snapshot_field(&seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
-        write_png(format!("{out}/{name}_{shot}.png").as_ref(), &px, w, h).unwrap();
+        write_lit(&format!("{out}/{name}_{shot}.png"), &px, w, h);
         eprintln!("{name}_{shot}.png: {back} m before the crossing");
     }
 }
@@ -1851,6 +2056,7 @@ fn main() {
     let mut out = String::from("screenshots/w2/grown");
     let mut only: Option<String> = None;
     let (mut numbers, mut tune) = (false, String::new());
+    let mut held = false;
     let mut demo: Option<f64> = None;
     let mut demo_what: Option<String> = None;
     let mut long: Option<Cell> = None;
@@ -1883,6 +2089,11 @@ fn main() {
             }
             "--numbers" => {
                 numbers = true;
+                i += 1;
+                continue;
+            }
+            "--held" => {
+                held = true;
                 i += 1;
                 continue;
             }
@@ -1965,17 +2176,23 @@ fn main() {
             "reach" => tuned.room_reach = v,
             "between" => tuned.between = v,
             "well" => tuned.well = v,
+            "bridgeover" => tuned.bridge_over = v > 0.5,
+            "roof" => tuned.roof = v,
+            "wellshell" => tuned.well_shell = v,
+            "landing" => tuned.landing = v,
+            "lslip" => roam_params.lat.slip = v,
+            "lhold" => roam_params.lat.hold = v > 0.5,
             "tall" => rock.tall = v,
             "wide" => rock.wide = v,
             other => panic!("--tune: unknown key {other}"),
         }
     }
     if let Some(over) = demo {
-        demo_flyover(&out, over, &tuned);
+        demo_flyover(&out, over, &tuned, numbers);
         return;
     }
     if let Some(what) = demo_what {
-        demo_round(&out, &what, &tuned);
+        demo_round(&out, &what, &tuned, numbers);
         return;
     }
     let variants = [
@@ -2072,7 +2289,9 @@ fn main() {
                 let mut rng = Rng::new(s, i as u64, 8);
                 ride(world, st[i], km * 1000.0, &mut rng)
             });
-            let per = rows(rides.len(), |i| along(world, *vi, &var.grow, &rides[i]));
+            let per = rows(rides.len(), |i| {
+                along(world, *vi, &var.grow, &rides[i], held)
+            });
             for n in world.web.nodes.values().filter(|n| world.inside(n.p)) {
                 tallies[*vi].nodes[0] += 1;
                 tallies[*vi].nodes[1] += !world.web.ins.contains_key(&n.cell) as usize;
@@ -2258,6 +2477,60 @@ fn main() {
             )
         },
     );
+    if held {
+        row(
+            "**By the supports themselves, built**: rock under the rails in a drift / rock under the rails in the open / a cut ledge / a half shelf / timber from the wall / a trestle / a bridge / a rock pier / nothing",
+            &|t| {
+                let m = t.on.iter().sum::<f64>().max(1.0) / 100.0;
+                let o = t.on;
+                format!(
+                    "{:.1} / {:.1} / {:.1} / {:.1} / {:.1} / {:.1} / {:.1} / {:.1} / **{:.2}** %",
+                    o[0] / m,
+                    o[1] / m,
+                    o[2] / m,
+                    o[3] / m,
+                    o[4] / m,
+                    o[5] / m,
+                    o[6] / m,
+                    o[7] / m,
+                    o[8] / m
+                )
+            },
+        );
+        row(
+            "A stretch nothing holds: how many a km, the longest, m",
+            &|t| {
+                let km = (t.on.iter().sum::<f64>() / 1000.0).max(1e-9);
+                t.bare.sort_by(f64::total_cmp);
+                format!("{:.2}, {:.0}", t.bare.len() as f64 / km, pct(&t.bare, 1.0))
+            },
+        );
+        row(
+            "Supports and bridges of timber a km (each one a hand-over); those under 8 m long, a km; metres of timber a km",
+            &|t| {
+                let km = (t.on.iter().sum::<f64>() / 1000.0).max(1e-9);
+                format!(
+                    "{:.1}; {:.1}; {:.0}",
+                    t.each.len() as f64 / km,
+                    t.each.iter().filter(|e| e.0 < 8.0).count() as f64 / km,
+                    t.each.iter().map(|e| e.1).sum::<f64>() / km
+                )
+            },
+        );
+        row(
+            "A support or bridge: its length at the median, 1 in 10 and the longest, m",
+            &|t| {
+                let mut len: Vec<f64> = t.each.iter().map(|e| e.0).collect();
+                len.sort_by(f64::total_cmp);
+                format!(
+                    "{:.0}, {:.0}, {:.0}",
+                    pct(&len, 0.5),
+                    pct(&len, 0.9),
+                    pct(&len, 1.0)
+                )
+            },
+        );
+    }
     row("Chambers joining the ride's track to another, a km", &|t| {
         format!("{:.1}", t.chambers as f64 / (t.metres / 1000.0).max(1e-9))
     });

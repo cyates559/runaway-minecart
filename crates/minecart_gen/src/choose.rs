@@ -10,10 +10,13 @@
 //!
 //! Bevy-free (SPEC §14).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use glam::DVec3;
 
 use crate::around::EYE;
-use crate::supports::{ground, kerb_point, wall_side, Built, Kind, Rock, Run};
+use crate::supports::{ground, kerb_point, wall_side, Built, Kind, Rock, Run, FRAME_SPACING};
 use crate::timber::{Beam, POST_X};
 use crate::track::Frame;
 
@@ -420,9 +423,20 @@ fn span_for(len: f64) -> Option<Kind> {
     }
 }
 
+/// How the search along an open part ([`open_part`]) may bridge.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Chain {
+    /// A bridge may take the place of supports that stand, where the chain then needs less
+    /// timber: a truss from one trestle tower to the next instead of a bent every 4 m. Off:
+    /// a bridge only over a stretch nothing else holds (and over a short gap between two
+    /// banks, where it is one of the supports that fit). The user's open question "bridge or
+    /// trestle" (OPEN_QUESTIONS); off until they have seen both.
+    pub bridge_over: bool,
+}
+
 /// What holds the track from `s0` to `s1`, stretch by stretch in order: the ground where it
-/// lies under the rails, and over every open part the supports that fit there with the
-/// least timber, one handing over to the next where the rock changes ([`WINDOW`]). `clear`
+/// lies under the rails, and over every open part the cheapest chain of the supports that
+/// fit there, one handing over to the next where the rock changes ([`open_part`]). `clear`
 /// as in [`choose_with`].
 pub fn along(
     rock: &dyn Rock,
@@ -431,6 +445,7 @@ pub fn along(
     s1: f64,
     seed: u64,
     clear: &Clear,
+    chain: Chain,
 ) -> Vec<Held> {
     let n = ((s1 - s0) / STEP).round().max(1.0) as usize;
     let at = |i: usize| s0 + (s1 - s0) * i as f64 / n as f64;
@@ -508,7 +523,15 @@ pub fn along(
         let (r0, r1) = (at(a.saturating_sub(1)).max(from), at(i.min(n)));
         // The ground it may be read with: from the open part before it to the one after.
         let next = (i..=n).find(|&j| off[j]).map_or(s1, |j| at(j - 1));
-        let part = open_part(rock, eval, (from, next.max(r1)), (r0, r1), seed, clear);
+        let part = open_part(
+            rock,
+            eval,
+            (from, next.max(r1)),
+            (r0, r1),
+            seed,
+            clear,
+            chain,
+        );
         // A support stands where it was built, which is where the rock was found to open:
         // within a metre of where this reading has it.
         let (p0, p1) = (
@@ -520,18 +543,77 @@ pub fn along(
         from = p1.max(from);
     }
     ground(&mut out, from, s1);
-    // Ground beside ground is one stretch.
+    // Ground beside ground is one stretch, and so are two stretches of a ledge of one kind,
+    // where one run of it stands over both.
     let mut joined: Vec<Held> = Vec::with_capacity(out.len());
     for h in out {
-        match joined.last_mut() {
-            Some(last) if last.by == By::Ground && h.by == By::Ground && h.s0 - last.s1 < 1e-6 => {
-                last.s1 = last.s1.max(h.s1)
+        let Some(last) = joined.last_mut() else {
+            joined.push(h);
+            continue;
+        };
+        let beside = (h.s0 - last.s1).abs() < 1e-6;
+        match (last.by, h.by) {
+            (By::Ground, By::Ground) if h.s0 - last.s1 < 1e-6 => last.s1 = last.s1.max(h.s1),
+            (By::Support(a), By::Support(b))
+                if a == b && beside && Family::of(a) == Some(Family::Ledge) =>
+            {
+                let run = Run {
+                    kind: a,
+                    s0: last.s0,
+                    s1: h.s1,
+                    eval,
+                    rock,
+                    key: 0,
+                };
+                match as_built(&run, true, clear) {
+                    Some(timber) => {
+                        last.s1 = h.s1;
+                        last.timber = timber;
+                    }
+                    None => joined.push(h),
+                }
             }
             _ => joined.push(h),
         }
     }
     joined
 }
+
+/// The timber of a run as built, if it may be there: its feet in the rock where it has to
+/// `stand` by itself, and none of its timber in a cart's space. `clear` is asked frame by
+/// frame and bay by bay, each with its own few metres of the track, so that a long run round
+/// a spiral is not let off the lap under it.
+fn as_built(run: &Run, stand: bool, clear: &Clear) -> Option<f64> {
+    let (pitch, n) = run.pitch();
+    let at = |k: u64| run.s0 + pitch * k as f64;
+    let mut timber = 0.0;
+    for k in 0..=n {
+        let frame = run.frame(k);
+        let (a, b) = ((at(k) - pitch).max(run.s0), (at(k) + pitch).min(run.s1));
+        if (stand && !frame.sound) || !clear(&frame, a, b) {
+            return None;
+        }
+        timber += frame.beams.iter().map(|b| b.len()).sum::<f64>();
+        if k < n {
+            let bay = run.bay(k);
+            if (stand && !bay.sound) || !clear(&bay, at(k), at(k + 1)) {
+                return None;
+            }
+            timber += bay.beams.iter().map(|b| b.len()).sum::<f64>();
+        }
+    }
+    Some(timber)
+}
+
+/// What beginning a support or a bridge costs in the search along an open part, in metres of
+/// timber: a joint to build where it meets the one before, and a frame more.
+const HAND_OVER: f64 = 40.0;
+/// What a metre of track that nothing holds costs there: more than any support.
+const UNHELD: f64 = 1.0e4;
+/// What a metre under a member of a family costs more there for each place it comes after
+/// the first in the seed's draw, in metres of timber: over a whole [`DRAW_FOR`] it is worth
+/// a hand-over to the member drawn, over a few metres it is not.
+const OFF_DRAW: f64 = 1.0;
 
 /// [`along`] for one open part `r0..r1` of the track `lo..hi`: the ground lies under the
 /// rails at its two ends (or the track's own end is there). What it gives depends on the
@@ -543,6 +625,7 @@ pub fn open_part(
     (r0, r1): (f64, f64),
     seed: u64,
     clear: &Clear,
+    how: Chain,
 ) -> Vec<Held> {
     let len = r1 - r0;
     // A choice's support where it was built.
@@ -557,17 +640,18 @@ pub fn open_part(
     // The timber of one run of `kind` over `a..b` as built, if it may be there: clear of
     // every track's way, and with its feet in the rock if it has to `stand` by itself.
     let run = |kind: Kind, a: f64, b: f64, stand: bool| {
-        let built = Run {
-            kind,
-            s0: a,
-            s1: b,
-            eval,
-            rock,
-            key: 0,
-        }
-        .all();
-        ((built.sound || !stand) && clear(&built, a, b))
-            .then(|| built.beams.iter().map(|b| b.len()).sum::<f64>() + 0.0)
+        as_built(
+            &Run {
+                kind,
+                s0: a,
+                s1: b,
+                eval,
+                rock,
+                key: 0,
+            },
+            stand,
+            clear,
+        )
     };
     // One support for all of it, a little of the ground either side read with it so that a
     // gap has its banks.
@@ -603,88 +687,263 @@ pub fn open_part(
             timber: 0.0,
         })];
     }
-    // Window by window. The draw among a family's members is the same for a few windows
-    // running ([`DRAW_FOR`]) and then made again, so that a long way round a wall is not
-    // one kind of timber from end to end, nor another at every window.
-    let m = (len / WINDOW).ceil().max(1.0) as usize;
-    let draw_of = |w0: f64| {
-        let block = ((w0 - r0 + 1e-6) / DRAW_FOR).floor() as u64;
-        Some(crate::rng::hash3(r0.to_bits(), block, 0x51a7))
+    // One search along the whole open part (review-w2, item 2), where windows used to choose
+    // each for itself and changed support every few metres. Positions a frame apart; each
+    // bay is the ground, or under a support of a kind that stands there, or under nothing;
+    // a bridge goes from any position to any within its reach, seated at both ends on the
+    // ground or on a support. The cheapest chain wins: its timber, and [`HAND_OVER`] for
+    // every support or bridge begun.
+    let base = FRAME_SPACING - 1e-9;
+    let n = (len / base).ceil().max(1.0) as usize;
+    let at = |k: usize| if k >= n { r1 } else { r0 + base * k as f64 };
+    // A frame (`bay` false) or a bay of a run of `kind` at these positions: its timber, or
+    // `None` where it may not be (no footing, or timber in a cart's space). Built once.
+    type Pieces = HashMap<(Kind, usize, bool), Option<f64>>;
+    let pieces: RefCell<Pieces> = RefCell::new(HashMap::new());
+    let piece = |kind: Kind, k: usize, bay: bool| -> Option<f64> {
+        if let Some(&known) = pieces.borrow().get(&(kind, k, bay)) {
+            return known;
+        }
+        // The run they are taken from: a frame apart from the part's start, and the part's
+        // last bay, which is shorter, by itself.
+        let last = n == 1 || (bay && k == n - 1) || (!bay && k == n);
+        let (s0, s1, i) = if last {
+            (at(n - 1), r1, k - (n - 1))
+        } else {
+            (r0, at(n - 1), k)
+        };
+        let run = Run {
+            kind,
+            s0,
+            s1,
+            eval,
+            rock,
+            key: 0,
+        };
+        let (built, a, b) = if bay {
+            (run.bay(i as u64), at(k), at(k + 1))
+        } else {
+            (run.frame(i as u64), at(k.saturating_sub(1)), at(k + 1))
+        };
+        let timber = (built.sound && clear(&built, a, b))
+            .then(|| built.beams.iter().map(|b| b.len()).sum::<f64>() + 0.0);
+        pieces.borrow_mut().insert((kind, k, bay), timber);
+        timber
     };
-    let mut windows: Vec<Held> = Vec::new();
-    // A window nothing fits is read again in halves, down to about a frame's spacing, so
-    // that a support ends where the rock it needs does and not at the window's end.
-    let mut todo: Vec<(f64, f64)> = (0..m)
-        .rev()
+    // What a bay admits: the ground and nothing else, or the kinds of running support its
+    // rock fits (a half shelf, the wall's, a trestle). Every member of a family that stands
+    // is a way to hold the bay, each at the family's least timber there (a family is chosen
+    // by what it needs, its member by the seed) and a little dearer the later it comes in
+    // the order drawn for this stretch ([`DRAW_FOR`], [`OFF_DRAW`]). So a long way round a
+    // wall is not one kind of timber from end to end, and a run changes its kind where the
+    // draw does only if the new kind stands long enough to be worth a hand-over. Each: the
+    // kind built, the kind whose timber it is reckoned at, its place in the draw.
+    let sites: Vec<Site> = (0..n).map(|k| site(rock, eval, at(k), at(k + 1))).collect();
+    type Bay = (bool, Vec<(Kind, Kind, usize)>);
+    let bays: Vec<Bay> = (0..n)
         .map(|k| {
-            (
-                r0 + len * k as f64 / m as f64,
-                r0 + len * (k + 1) as f64 / m as f64,
-            )
+            let site = &sites[k];
+            if site.open.is_none() {
+                return (true, Vec::new());
+            }
+            // A half shelf carries on for one bay past the rock it rests on, so that the
+            // support before it or after it is not one bay long.
+            let beside = |j: Option<usize>| {
+                j.and_then(|j| sites.get(j))
+                    .is_some_and(|s| s.open.is_some() && s.half)
+            };
+            let mut families = families_of(site);
+            if !site.half && (beside(k.checked_sub(1)) || beside(Some(k + 1))) {
+                families.insert(0, Family::HalfShelf);
+            }
+            let stands = |kind: Kind| {
+                Some(piece(kind, k, false)? + piece(kind, k, true)? + piece(kind, k + 1, false)?)
+            };
+            let block = ((at(k) - r0 + 1e-6) / DRAW_FOR).floor() as u64;
+            let draw =
+                crate::rng::hash3(seed, crate::rng::hash3(r0.to_bits(), block, 0x51a7), 0x5c4);
+            let mut kinds = Vec::new();
+            for family in families {
+                if !matches!(family, Family::HalfShelf | Family::Wall | Family::Trestle) {
+                    continue;
+                }
+                // The members in the order drawn: from one of them on, forwards or back.
+                let members = family.kinds();
+                let m = members.len() as u64;
+                let (first, back) = (draw % m, (draw / m) % 2 == 1);
+                let order =
+                    (0..m).map(|i| members[((first + if back { m - i } else { i }) % m) as usize]);
+                let standing: Vec<(Kind, f64, usize)> = order
+                    .enumerate()
+                    .filter_map(|(place, kind)| stands(kind).map(|t| (kind, t, place)))
+                    .collect();
+                let Some(least) = standing
+                    .iter()
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|s| s.0)
+                else {
+                    continue;
+                };
+                kinds.extend(
+                    standing
+                        .iter()
+                        .map(|&(kind, _, place)| (kind, least, place)),
+                );
+            }
+            (false, kinds)
         })
         .collect();
-    while let Some((w0, w1)) = todo.pop() {
-        let c = choose_with(rock, eval, w0, w1, seed, draw_of(w0), clear);
-        let plain = |a: f64, b: f64, by: By| Held {
-            s0: a,
-            s1: b,
-            by,
-            timber: 0.0,
-        };
-        let Some((o0, o1)) = c.site.open else {
-            windows.push(plain(w0, w1, By::Ground));
-            continue;
-        };
-        let Some(held) = one(&c) else {
-            if w1 - w0 > 1.5 * crate::supports::FRAME_SPACING {
-                let mid = 0.5 * (w0 + w1);
-                todo.push((mid, w1));
-                todo.push((w0, mid));
-            } else {
-                windows.push(plain(w0, w1, By::Nothing));
+    // A bridge from one position to another, seated at its ends: its kind and timber, if
+    // one spans that far clear of every cart's space. Built once.
+    type Bridges = HashMap<(usize, usize), Option<(Kind, f64)>>;
+    let bridges: RefCell<Bridges> = RefCell::new(HashMap::new());
+    let bridge = |i: usize, j: usize| -> Option<(Kind, f64)> {
+        if let Some(&known) = bridges.borrow().get(&(i, j)) {
+            return known;
+        }
+        let found = span_for(at(j) - at(i))
+            .and_then(|kind| run(kind, at(i), at(j), false).map(|t| (kind, t)));
+        bridges.borrow_mut().insert((i, j), found);
+        found
+    };
+    // The cheapest chain. Where it stands at a position: 0 on the ground or at the part's
+    // start, 1 at a bridge's far end, 2 after a bay nothing holds, 3 and up on a support of
+    // one kind.
+    #[derive(Clone, Copy)]
+    enum Step {
+        Ground,
+        Nothing,
+        Run(Kind),
+        Bridge(Kind, f64),
+    }
+    let mut kinds: Vec<Kind> = Vec::new();
+    for (_, admitted) in &bays {
+        for &(kind, _, _) in admitted {
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
             }
-            continue;
+        }
+    }
+    let states = 3 + kinds.len();
+    let mut best = vec![vec![f64::INFINITY; states]; n + 1];
+    let mut came: Vec<Vec<Option<(usize, usize, Step)>>> = vec![vec![None; states]; n + 1];
+    best[0][0] = 0.0;
+    for k in 0..n {
+        for s in 0..states {
+            let cost = best[k][s];
+            if !cost.is_finite() {
+                continue;
+            }
+            let mut relax = |to: usize, state: usize, c: f64, step: Step| {
+                if c < best[to][state] {
+                    best[to][state] = c;
+                    came[to][state] = Some((k, s, step));
+                }
+            };
+            let (ground, admitted) = &bays[k];
+            if *ground {
+                relax(k + 1, 0, cost, Step::Ground);
+            } else {
+                for &(kind, least, place) in admitted {
+                    let (Some(frame0), Some(bay), Some(frame1)) = (
+                        piece(least, k, false),
+                        piece(least, k, true),
+                        piece(least, k + 1, false),
+                    ) else {
+                        continue;
+                    };
+                    let state = 3 + kinds.iter().position(|&x| x == kind).unwrap_or(0);
+                    let begun = if s == state { 0.0 } else { HAND_OVER + frame0 };
+                    let off = OFF_DRAW * place as f64 * (at(k + 1) - at(k));
+                    relax(
+                        k + 1,
+                        state,
+                        cost + begun + bay + frame1 + off,
+                        Step::Run(kind),
+                    );
+                }
+                // Nothing under it: never at a bridge's far end, which needs a seat.
+                if s != 1 {
+                    relax(k + 1, 2, cost + UNHELD * (at(k + 1) - at(k)), Step::Nothing);
+                }
+            }
+            // A bridge from here, where here is a seat: the ground, the part's start, a
+            // support. Its far end is one too: after it only the ground or a support. Over
+            // bays nothing else holds, or over any where a bridge may take a support's place.
+            if s == 0 || s >= 3 {
+                for j in k + 1..=n {
+                    if at(j) - at(k) > BRACED_REACH {
+                        break;
+                    }
+                    let (ground, admitted) = &bays[j - 1];
+                    if !how.bridge_over && (*ground || !admitted.is_empty()) {
+                        break;
+                    }
+                    if let Some((kind, timber)) = bridge(k, j) {
+                        relax(j, 1, cost + HAND_OVER + timber, Step::Bridge(kind, timber));
+                    }
+                }
+            }
+        }
+    }
+    let mut state = (0..states)
+        .min_by(|&a, &b| best[n][a].total_cmp(&best[n][b]))
+        .unwrap_or(0);
+    let mut chain: Vec<(usize, usize, Step)> = Vec::new();
+    let mut k = n;
+    while k > 0 {
+        let Some((from, before, step)) = came[k][state] else {
+            break;
         };
-        // The window's support, and the ground this reading found before and after it.
-        if o0 - w0 > 1e-6 {
-            windows.push(plain(w0, o0, By::Ground));
-        }
-        windows.push(held);
-        if w1 - o1 > 1e-6 {
-            windows.push(plain(o1, w1, By::Ground));
-        }
+        chain.push((from, k, step));
+        (k, state) = (from, before);
     }
-    // Neighbours alike are one: the ground and a stretch nothing reaches as they are, a
-    // support if one run of it stands over all of them (else in halves of them).
-    let alike = |a: &Held, b: &Held| a.by == b.by && (a.s1 - b.s0).abs() < 1e-6;
-    let mut groups: Vec<Vec<Held>> = Vec::new();
-    for h in windows {
-        match groups.last_mut() {
-            Some(g) if alike(g.last().unwrap(), &h) => g.push(h),
-            _ => groups.push(vec![h]),
-        }
+    chain.reverse();
+    if k != 0 {
+        chain = vec![(0, n, Step::Nothing)];
     }
+    // The chain as stretches: bays alike are one, and a support is built whole and tested
+    // as built (in halves where that fails, though its bays stood one by one).
     let mut parts: Vec<Held> = Vec::new();
-    let mut stack: Vec<Vec<Held>> = groups.into_iter().rev().collect();
-    while let Some(g) = stack.pop() {
-        let (first, last) = (g[0], g[g.len() - 1]);
-        let by = first.by;
-        let joined = match by {
-            _ if g.len() == 1 => Some(first.timber),
-            By::Support(kind) => run(kind, first.s0, last.s1, true),
-            _ => Some(0.0),
+    let plain = |a: usize, b: usize, by: By, timber: f64| Held {
+        s0: at(a),
+        s1: at(b),
+        by,
+        timber,
+    };
+    let mut i = 0;
+    while i < chain.len() {
+        let (a, mut b, step) = chain[i];
+        let alike = |x: Step, y: Step| match (x, y) {
+            (Step::Ground, Step::Ground) | (Step::Nothing, Step::Nothing) => true,
+            (Step::Run(p), Step::Run(q)) => p == q,
+            _ => false,
         };
-        match joined {
-            Some(timber) => parts.push(Held {
-                s0: first.s0,
-                s1: last.s1,
-                by,
-                timber,
-            }),
-            None => {
-                let (a, b) = g.split_at(g.len() / 2);
-                stack.push(b.to_vec());
-                stack.push(a.to_vec());
+        while i + 1 < chain.len() && alike(step, chain[i + 1].2) {
+            i += 1;
+            b = chain[i].1;
+        }
+        i += 1;
+        match step {
+            Step::Ground => parts.push(plain(a, b, By::Ground, 0.0)),
+            Step::Nothing => parts.push(plain(a, b, By::Nothing, 0.0)),
+            Step::Bridge(kind, timber) => parts.push(plain(a, b, By::Span(kind), timber)),
+            Step::Run(kind) => {
+                let mut stack = vec![(a, b)];
+                while let Some((a, b)) = stack.pop() {
+                    match run(kind, at(a), at(b), true) {
+                        Some(timber) => parts.push(plain(a, b, By::Support(kind), timber)),
+                        None if b - a > 1 => {
+                            let mid = (a + b) / 2;
+                            stack.push((mid, b));
+                            stack.push((a, mid));
+                        }
+                        None => match parts.last_mut() {
+                            Some(last) if last.by == By::Nothing => last.s1 = at(b),
+                            _ => parts.push(plain(a, b, By::Nothing, 0.0)),
+                        },
+                    }
+                }
             }
         }
     }
@@ -710,15 +969,19 @@ pub fn open_part(
             parts[k].timber = timber;
         }
     }
-    // One support with its feet in the rock, where there is one, rather than windows that
-    // leave a span or nothing; otherwise the least timber.
-    let sound = |h: &[Held]| {
+    // One support for all of it, where there is one, rather than a chain that leaves a
+    // stretch unheld; otherwise whichever costs less, a hand-over counted as in the search.
+    let held = |h: &[Held]| h.iter().all(|h| h.by != By::Nothing);
+    let cost = |h: &[Held]| {
         h.iter()
-            .all(|h| matches!(h.by, By::Support(_) | By::Ground))
+            .map(|h| match h.by {
+                By::Support(_) | By::Span(_) => h.timber + HAND_OVER,
+                By::Ground | By::Nothing => 0.0,
+            })
+            .sum::<f64>()
     };
-    let total = |h: &[Held]| h.iter().map(|h| h.timber).sum::<f64>();
     match whole.as_ref().and_then(one) {
-        Some(w) if !sound(&parts) || w.timber <= total(&parts) => vec![w],
+        Some(w) if !held(&parts) || w.timber + HAND_OVER <= cost(&parts) => vec![w],
         _ => parts,
     }
 }
@@ -848,7 +1111,15 @@ mod tests {
             right: DVec3::Z.cross(DVec3::Y),
             curvature: DVec3::ZERO,
         };
-        let held = along(&Wall, &eval, 0.0, 170.0, 7, &|_, _, _| true);
+        let held = along(
+            &Wall,
+            &eval,
+            0.0,
+            170.0,
+            7,
+            &|_, _, _| true,
+            Chain::default(),
+        );
         for h in &held {
             println!(
                 "{:6.1} to {:6.1}: {:?}, {:.0} m of timber",
@@ -892,5 +1163,28 @@ mod tests {
             at(40.0)
         );
         assert_eq!(family(at(90.0)), Some(Family::Trestle), "{:?}", at(90.0));
+        // The chain is searched as a whole, with a cost to every hand-over: one support of
+        // each kind the rock asks for, not one at every change of a few metres.
+        assert!(
+            held.iter().filter(|h| h.by != By::Ground).count() <= 5,
+            "{held:#?}"
+        );
+        // Where a bridge may take the place of supports that stand, the same track is held
+        // with less timber, on towers with trusses between them, and nothing is unheld.
+        let over = along(
+            &Wall,
+            &eval,
+            0.0,
+            170.0,
+            7,
+            &|_, _, _| true,
+            Chain { bridge_over: true },
+        );
+        let timber = |held: &[Held]| held.iter().map(|h| h.timber).sum::<f64>();
+        assert!(over.iter().all(|h| h.by != By::Nothing), "{over:#?}");
+        assert!(over.windows(2).all(|w| (w[0].s1 - w[1].s0).abs() < 1e-6));
+        assert!(timber(&over) < 0.8 * timber(&held), "{over:#?}");
+        let spans = |held: &[Held]| held.iter().filter(|h| matches!(h.by, By::Span(_))).count();
+        assert!(spans(&over) > spans(&held), "{over:#?}");
     }
 }

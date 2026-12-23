@@ -180,6 +180,10 @@ pub const CORNER_STRUT_DEG: f64 = 36.0;
 /// open side (the cart's clearance is 1.1 m), and how far past it the arm ends.
 pub const CORNER_STRUT_X: f64 = 1.8;
 pub const CORNER_ARM_PAST: f64 = 0.4;
+/// A corner shelf's place is "along a wall with a roof close above" (DECISIONS, 2026-12-19):
+/// its long strut has to meet the roof within this, metres over the arm. In a tall shaft it
+/// found a roof 15 m up and its strut was 28 to 30 m long (review-w2, batch 2).
+pub const CORNER_ROOF: f64 = 7.0;
 /// Lighter stock for struts and braces.
 pub const STRUT: f64 = 0.24;
 /// A ledge's kerb and posts stand this far inside the shelf's edge.
@@ -1045,16 +1049,16 @@ fn corner(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
     let rise = (-right * (side * a.sin()) + up * a.cos()).normalize();
     let cross = c - f.right * (side * CORNER_STRUT_X) + f.tangent * TIMBER;
     // An end that starts in the rock (the floor close under the arm at a mouth) is held there.
-    let end = |from: DVec3, dir: DVec3| {
+    let end = |from: DVec3, dir: DVec3, reach: f64| {
         if rock.solid(from) {
             Some(from)
         } else {
-            anchor(rock, from, dir, STRUT_REACH).map(|(_, foot)| foot)
+            anchor(rock, from, dir, reach).map(|(_, foot)| foot)
         }
     };
     match (
-        end(cross + rise * 0.5, rise),
-        end(cross - rise * 0.5, -rise),
+        end(cross + rise * 0.5, rise, CORNER_ROOF / a.cos()),
+        end(cross - rise * 0.5, -rise, STRUT_REACH),
     ) {
         (Some(top), Some(bottom)) => {
             out.beams.push(beam(

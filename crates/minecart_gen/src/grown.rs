@@ -158,6 +158,31 @@ pub struct GrowParams {
     /// as far again it goes back to its own. No switch stands in the air of a cave made
     /// for it. 0: off.
     pub node_floor: f64,
+    /// A bridge may take the place of supports that stand, where the chain of supports
+    /// along the track then needs less timber ([`choose::Chain`]): trusses from one trestle
+    /// tower to the next. Off until the user has seen both ("bridge or trestle").
+    pub bridge_over: bool,
+    /// Rock carries a track as a bank, a ledge or a half shelf, never as a bridge (user,
+    /// 2026-12-22). Where the rock under the rails is thinner than this over 2 m or more
+    /// of air and open to a side at its own height (a bar across a cave, the lip of a
+    /// shelf), it is cut away and timber carries the track. Not within `node_floor` of a
+    /// link's end. 0: off.
+    pub roof: f64,
+    /// A well keeps its wall: this much rock outside it, as high as the well is, that no
+    /// room, no chamber, no track's cave and no swelling of a hollow opens. A track's own
+    /// cut goes through it, and a hollow of the first layer that crosses the well was there
+    /// first. The wall is what the laps' timber takes hold of. 0: off.
+    pub well_shell: f64,
+    /// A junction stands on a **landing**: where two lines of a junction run side by side,
+    /// nearer than this, both lie on rock, [`LANDING_SIDE`] to each side of each and
+    /// straight down, less as they part (none 5 m further apart) and none past
+    /// [`LANDING_REACH`] from the junction. Nothing in the catalogue of supports carries
+    /// two lines, so until the round on junctions' timber (W2j) rock does. No well, no
+    /// room, no chamber, no track's cave (the line's own neither) and no swelling of a
+    /// hollow opens it. A track that passes [`LANDING_OVER`] or more under it tunnels
+    /// through; where one passes nearer under, the landing draws back from over it. The
+    /// hollows of the first layer were there first. 0: off.
+    pub landing: f64,
 }
 
 impl Default for GrowParams {
@@ -198,6 +223,10 @@ impl Default for GrowParams {
             well_off: 4.5,
             well_play: 1.5,
             node_floor: 15.0,
+            bridge_over: false,
+            roof: 6.0,
+            well_shell: 4.0,
+            landing: 7.0,
         }
     }
 }
@@ -309,6 +338,21 @@ pub struct Strand {
     /// The rail plane's up at every point, where the track's bank is known
     /// ([`Strand::banked`]); empty: level across.
     pub ups: Vec<DVec3>,
+    /// How far the rock kept under each point is drawn in, metres: 0 where it stands, more
+    /// than its width where a track passes under the point, its own lower lap too (set by
+    /// [`Grown::new`], which knows the other tracks). Kept rock over another track would
+    /// hang as a block between the two: there timber carries the upper one.
+    pub unkept: Vec<f64>,
+    /// How far under the rails the rock is cut away at each point; 0: not at all. A thin
+    /// roof of rock left under a track over a cave, open to a side, is no bridge
+    /// ([`GrowParams::roof`]; set by [`Grown::new`], from the field as it is).
+    pub slot: Vec<f64>,
+    /// How far to the left and to the right of the rails that cut reaches: the track's own
+    /// room where a wall stands beside the rails, [`SLOT_SIDE`] where the roof goes on.
+    pub slot_side: Vec<[f64; 2]>,
+    /// How much of a junction's landing each point has, 0 to 1 ([`GrowParams::landing`]; set
+    /// by [`Grown::new`], which knows the other lines of the junction).
+    pub landing: Vec<f64>,
 }
 
 /// A chamber between two tracks that pass near each other, or a piece of a junction's room
@@ -362,6 +406,75 @@ pub struct Well {
 /// down.
 const LAP_SAME: f64 = 1.5;
 const LAP_NEAR: f64 = 5.0;
+/// A track is under another where its rails are this far below the other's or more: two
+/// lines side by side at a junction are not.
+const UNDER_LEAST: f64 = 2.0;
+/// Where a thin roof under a track is cut away ([`GrowParams::roof`]): this far to a side
+/// of the rails where the roof goes on there, so that no fin of it is left beside them.
+pub const SLOT_SIDE: f64 = 4.5;
+/// A junction's landing ([`GrowParams::landing`]) reaches this far to each side of a line.
+pub const LANDING_SIDE: f64 = 7.0;
+/// No landing further than this along a line from its junction; it lessens over the last
+/// 15 m.
+pub const LANDING_REACH: f64 = 60.0;
+/// A landing stands over a track that passes this far under its rails or further: the
+/// lower track's cut then has sound rock over it ([`GrowParams::roof`]).
+pub const LANDING_OVER: f64 = 10.0;
+/// A track this little under a landing's rails cuts a groove in it and leaves no roof:
+/// from here to [`LANDING_OVER`] under them it would leave a thin one.
+const LANDING_UNDER: f64 = 4.0;
+
+/// The tracks' points, binned from above, to ask what passes under a point.
+struct Under {
+    cell: f64,
+    bins: HashMap<[i32; 2], Vec<(u32, u32)>>,
+}
+
+impl Under {
+    /// `reach`: the furthest, seen from above, that [`Under::nearest`] is asked about.
+    fn new(strands: &[Strand], reach: f64) -> Self {
+        let mut bins: HashMap<[i32; 2], Vec<(u32, u32)>> = HashMap::new();
+        for (si, s) in strands.iter().enumerate() {
+            for (i, p) in s.pts.iter().enumerate() {
+                let at = [(p.x / reach).floor() as i32, (p.z / reach).floor() as i32];
+                bins.entry(at).or_default().push((si as u32, i as u32));
+            }
+        }
+        Self { cell: reach, bins }
+    }
+
+    /// Seen from above, how near any track's point comes to point `i` of strand `si`,
+    /// of those between `lo` and `hi` metres under it; infinite if none within the reach.
+    /// Along its own line a track is not under itself: a lap is 36 m at the least.
+    fn nearest(&self, strands: &[Strand], si: usize, i: usize, (lo, hi): (f64, f64)) -> f64 {
+        let own = (30.0 / STEP) as usize;
+        let p = strands[si].pts[i];
+        let c = [
+            (p.x / self.cell).floor() as i32,
+            (p.z / self.cell).floor() as i32,
+        ];
+        let mut least = f64::INFINITY;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let Some(bin) = self.bins.get(&[c[0] + dx, c[1] + dz]) else {
+                    continue;
+                };
+                for &(ti, j) in bin {
+                    let (ti, j) = (ti as usize, j as usize);
+                    if ti == si && i.abs_diff(j) <= own {
+                        continue;
+                    }
+                    let o = strands[ti].pts[j];
+                    let under = p.y - o.y;
+                    if under >= lo && under <= hi {
+                        least = least.min((p.x - o.x).hypot(p.z - o.z));
+                    }
+                }
+            }
+        }
+        least
+    }
+}
 
 /// Where a track comes back over or under itself going the same way, having gone once
 /// round: each such stretch as its first point, the point a lap after its last, and one
@@ -481,7 +594,12 @@ impl Well {
     pub fn wall(&self, y: f64, (low, out): (f64, f64), q: &GrowParams) -> f64 {
         let ledge = out - q.well;
         let back = (q.well_off + q.well).max(0.0).max(self.least - ledge);
-        ledge + back * smooth(low + q.well_rise, low + q.well_rise + 2.5, y)
+        let rise = smooth(low + q.well_rise, low + q.well_rise + 2.5, y);
+        // Rock carries one level. Where the track tightens as it goes down, its highest
+        // pass rides the rim's rock, so its lowest lap has no ledge: the wall stands back
+        // from it all the way down and it comes down on timber, onto the floor.
+        let rim = smooth(1.5, 3.5, self.least - self.radius);
+        ledge + back * (rise + (1.0 - rise) * rim)
     }
 
     /// The middle line of the well a track goes round over the lap `ring` (closed or
@@ -717,6 +835,10 @@ impl Strand {
             made: vec![Made::Drift; n],
             round: Vec::new(),
             ups: Vec::new(),
+            unkept: vec![0.0; n],
+            slot: vec![0.0; n],
+            slot_side: vec![[0.0; 2]; n],
+            landing: vec![0.0; n],
         };
         s.lat = (0..n).map(|i| s.right(i)).collect();
         s
@@ -911,6 +1033,30 @@ impl Grown {
                 wells.push(w);
             }
             s.round = round[si].clone();
+        }
+
+        // The rock kept under a track stands only where no track passes under it (its own
+        // lower lap, the line under a flyover): there the lower track's cut would leave a
+        // block of it hanging between the two. Seen from above, a lower track nearer than
+        // its cut and the kept rock's width together takes all of it away, and it comes
+        // back over the next 4 m.
+        let under = Under::new(&strands, q.cut + LANDING_SIDE + 4.0);
+        {
+            let reach = q.cut + q.foot + 4.0;
+            let unkept: Vec<Vec<f64>> = (0..strands.len())
+                .map(|si| {
+                    (0..strands[si].pts.len())
+                        .map(|i| {
+                            let least = under.nearest(&strands, si, i, (UNDER_LEAST, q.foot_deep));
+                            let gone = 1.0 - smooth(q.cut + q.foot, reach, least);
+                            gone * (q.foot + 2.0)
+                        })
+                        .collect()
+                })
+                .collect();
+            for (s, u) in strands.iter_mut().zip(unkept) {
+                s.unkept = u;
+            }
         }
 
         // Chambers: where two tracks that share no node pass near each other.
@@ -1115,6 +1261,60 @@ impl Grown {
                 })
             })
             .collect();
+
+        // A junction's landing ([`GrowParams::landing`]): how much of it every point has,
+        // by how near the other lines of its junction run.
+        if q.landing > 0.0 && q.foot > 0.0 {
+            let reach = (LANDING_REACH / STEP) as usize;
+            let mut landing: Vec<Vec<f64>> =
+                strands.iter().map(|s| vec![0.0; s.pts.len()]).collect();
+            for (si, s) in strands.iter().enumerate() {
+                let last = s.pts.len().saturating_sub(1);
+                for (e, (cell, from)) in [(s.key.0, true), (s.key.1, false)].into_iter().enumerate()
+                {
+                    if !junction[si][e] {
+                        continue;
+                    }
+                    let here = end_of(si as u32, from);
+                    for k in 0..=reach.min(last) {
+                        let i = if from { k } else { last - k };
+                        let p = s.pts[i];
+                        // The nearest of the other lines joined there, each as far along
+                        // as a landing reaches and a little more.
+                        let mut gap = f64::INFINITY;
+                        for &(o, of) in &lines_at[&cell] {
+                            let other = &strands[o as usize].pts;
+                            if (o as usize == si && of == from)
+                                || end_of(o, of).distance(here) >= JOIN_NEAR
+                            {
+                                continue;
+                            }
+                            let n = other.len() - 1;
+                            for j in 0..(reach + 4).min(n) {
+                                let (a, b) = if of {
+                                    (other[j], other[j + 1])
+                                } else {
+                                    (other[n - j], other[n - j - 1])
+                                };
+                                gap = gap.min(p.distance(a + (b - a) * along(p, a, b)));
+                            }
+                        }
+                        let beside = 1.0 - smooth(q.landing, q.landing + 5.0, gap);
+                        let far =
+                            1.0 - smooth(LANDING_REACH - 15.0, LANDING_REACH, k as f64 * STEP);
+                        // No wider than leaves a track that passes near under it clear of
+                        // it: over that track a landing would be a thin roof.
+                        let low = under.nearest(&strands, si, i, (LANDING_UNDER, LANDING_OVER));
+                        let clear =
+                            ((low - q.cut - q.foot) / (LANDING_SIDE - q.foot)).clamp(0.0, 1.0);
+                        landing[si][i] = landing[si][i].max(beside * far).min(clear);
+                    }
+                }
+            }
+            for (s, l) in strands.iter_mut().zip(landing) {
+                s.landing = l;
+            }
+        }
         if q.room > 0.0 && q.between > 0.0 {
             let mut cells: Vec<Cell> = lines_at.keys().copied().collect();
             cells.sort_unstable();
@@ -1275,6 +1475,17 @@ impl Grown {
                 } else {
                     q.cut + SKIN
                 };
+                // Room for a thin roof cut away under it, and for a landing.
+                let reach = if q.roof > 0.0 {
+                    reach.max(SLOT_SIDE + SKIN)
+                } else {
+                    reach
+                };
+                let reach = if s.landing[i] > 0.0 || s.landing[i + 1] > 0.0 {
+                    reach.max(LANDING_SIDE + SKIN)
+                } else {
+                    reach
+                };
                 let mut lo = a.min(b) - DVec3::splat(reach);
                 let mut hi = a.max(b) + DVec3::splat(reach);
                 if q.foot > 0.0 {
@@ -1299,12 +1510,12 @@ impl Grown {
         }
         for (wi, w) in wells.iter().enumerate() {
             let widest = w.wall(w.a.y + w.half, (w.low, w.far), q) + q.well_play.abs();
-            let r = widest * (1.0 + WELL_ROUGH * q.rough) + SKIN;
+            let r = widest * (1.0 + WELL_ROUGH * q.rough) + q.well_shell.max(0.0) + SKIN;
             let e = DVec3::new(r, w.half + SKIN, r);
             put(w.a.min(w.b) - e, w.a.max(w.b) + e, Ref::Well(wi as u32));
         }
 
-        Self {
+        let mut g = Self {
             seed,
             params,
             region,
@@ -1314,7 +1525,102 @@ impl Grown {
             by_key,
             grid,
             lines_at,
+        };
+        g.cut_roofs();
+        g
+    }
+
+    /// Sets every strand's [`Strand::slot`] and [`Strand::slot_side`] from the field as it
+    /// stands without them.
+    fn cut_roofs(&mut self) {
+        let q = self.params;
+        if q.roof <= 0.0 {
+            return;
         }
+        let me = &*self;
+        let slots: Vec<(Vec<f64>, Vec<[f64; 2]>)> = me
+            .strands
+            .iter()
+            .map(|s| {
+                let n = s.pts.len();
+                let ends = (q.node_floor / STEP).ceil() as usize;
+                let cuts: Vec<(f64, [f64; 2])> = (0..n)
+                    .map(|i| {
+                        if i < ends || i + ends >= n {
+                            (0.0, [0.0; 2])
+                        } else {
+                            me.thin_roof(s, i)
+                        }
+                    })
+                    .collect();
+                // A point beside one that is cut is cut as deep, and as wide if it was not
+                // cut itself: a segment is cut only where both its ends are.
+                let beside = |i: usize| &cuts[i.saturating_sub(1)..(i + 2).min(n)];
+                let deep = (0..n)
+                    .map(|i| beside(i).iter().fold(0.0, |m: f64, c| m.max(c.0)))
+                    .collect();
+                let wide = (0..n)
+                    .map(|i| {
+                        if cuts[i].0 > 0.0 {
+                            return cuts[i].1;
+                        }
+                        beside(i).iter().fold([0.0; 2], |m: [f64; 2], c| {
+                            [m[0].max(c.1[0]), m[1].max(c.1[1])]
+                        })
+                    })
+                    .collect();
+                (deep, wide)
+            })
+            .collect();
+        for (s, (deep, wide)) in self.strands.iter_mut().zip(slots) {
+            s.slot = deep;
+            s.slot_side = wide;
+        }
+    }
+
+    /// How far under the rails at point `i` of `s` a thin roof has to be cut away
+    /// ([`GrowParams::roof`]), and how far to the left and to the right of the rails; 0:
+    /// the rock under the rails stands, or there is none.
+    fn thin_roof(&self, s: &Strand, i: usize) -> (f64, [f64; 2]) {
+        const STANDS: (f64, [f64; 2]) = (0.0, [0.0; 2]);
+        let (p, q) = (s.pts[i], &self.params);
+        let solid = |y: f64| self.sd(DVec3::new(p.x, y, p.z)).0 > 0.0;
+        // The rock the track lies on, if it does.
+        let mut y = p.y - 0.4;
+        while !solid(y) && p.y - y < ON_GROUND {
+            y -= 0.2;
+        }
+        let (mut thick, mut air) = (0.0, 0.0);
+        while thick < q.roof && solid(y) {
+            y -= 0.25;
+            thick += 0.25;
+        }
+        let under = p.y - y;
+        while thick < q.roof && air < 2.0 && !solid(y) {
+            y -= 0.25;
+            air += 0.25;
+        }
+        if thick <= 0.0 || thick >= q.roof || air < 2.0 {
+            return STANDS;
+        }
+        // Open to a side at its own height: a bar, or the lip of a shelf.
+        let mid = p - DVec3::Y * (under - 0.5 * thick);
+        let right = s.right(i);
+        if self.sd(mid + right * SLOT_SIDE).0 > 0.0 && self.sd(mid - right * SLOT_SIDE).0 > 0.0 {
+            return STANDS;
+        }
+        // As wide as the track's own room, and wider on a side where what is beside the
+        // rails is more of the same roof, with air over it. A wall beside the rails stays
+        // whole: cut under, it would hang over the cut as a lip.
+        let reach = |side: f64| {
+            let beside = p + right * (side * 0.5 * (q.cut + SLOT_SIDE)) + DVec3::Y;
+            if self.sd(beside).0 > 0.0 {
+                q.cut.min(SLOT_SIDE)
+            } else {
+                SLOT_SIDE
+            }
+        };
+        (under + 0.5, [reach(-1.0), reach(1.0)])
     }
 
     pub fn strand(&self, key: (Cell, Cell)) -> Option<&Strand> {
@@ -1351,7 +1657,11 @@ impl Grown {
         // after another, each with its segments together.
         let mut by = [Kept::NONE; NEAR_MOST];
         let mut n = 0usize;
-        let mut chambers = f64::INFINITY;
+        // The chambers' air, the wells' own, and the rock kept outside the wells' walls
+        // (negative in it).
+        let (mut rooms, mut wells, mut shell) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        // The junctions' landings (negative in one): rock that nothing grown opens.
+        let mut landing = f64::INFINITY;
         let down = DVec3::Y * (q.cut_up + q.foot_down);
         for r in refs {
             match *r {
@@ -1375,6 +1685,15 @@ impl Grown {
                         by[n].strand = si;
                         n += 1;
                     }
+                    // A thin roof cut away under it ([`Strand::slot`]): from the rails down.
+                    let deep = s.slot[i].min(s.slot[i + 1]);
+                    if deep > 0.0 {
+                        let rails = c.y - q.cut_up;
+                        let k = usize::from((p - c).dot(s.lat[i]) > 0.0);
+                        let wide = s.slot_side[i][k].min(s.slot_side[i + 1][k]);
+                        let aside = (p.x - c.x).hypot(p.z - c.z) - wide;
+                        cut = cut.min(aside.max(p.y - rails).max(rails - deep - p.y));
+                    }
                     let mine = &mut by[n - 1];
                     if dist < mine.near {
                         mine.near = dist;
@@ -1384,16 +1703,28 @@ impl Grown {
                         let (fa, fb) = (a - down, b - down);
                         let t = along(p, fa, fb);
                         let top = fa + (fb - fa) * t;
-                        // Rounded on top, straight down under it.
+                        // Rounded on top, straight down under it, and flat between its
+                        // rounds where it is a junction's landing ([`Strand::landing`]).
+                        let land = s.landing[i] + (s.landing[i + 1] - s.landing[i]) * t;
+                        let wide = q.foot + (LANDING_SIDE - q.foot) * land;
+                        let aside = ((p.x - top.x).hypot(p.z - top.z) - (wide - q.foot)).max(0.0);
                         let d = if p.y >= top.y {
-                            (p - top).length() - q.foot
+                            aside.hypot(p.y - top.y) - q.foot
                         } else {
-                            ((p.x - top.x).hypot(p.z - top.z) - q.foot)
-                                .max(top.y - q.foot_deep - p.y)
+                            (aside - q.foot).max(top.y - q.foot_deep - p.y)
                         };
-                        mine.foot = mine.foot.min(d);
-                        if !s.round.iter().any(|&(first, end)| i >= first && i < end) {
-                            mine.lead = mine.lead.min(d);
+                        // None of it where a track passes under ([`Strand::unkept`]), but a
+                        // landing stands.
+                        let gone = s.unkept[i] + (s.unkept[i + 1] - s.unkept[i]) * t;
+                        let kept = d + gone * (1.0 - land);
+                        mine.foot = mine.foot.min(kept);
+                        let round = s.round.iter().any(|&(first, end)| i >= first && i < end);
+                        if !round {
+                            mine.lead = mine.lead.min(kept);
+                        }
+                        // The landing alone: all of it at 1, none of it at 0.
+                        if land > 0.0 {
+                            landing = landing.min(d + (1.0 - land) * (wide + 2.0));
                         }
                     }
                     let (wa, wb) = (s.across[i], s.across[i + 1]);
@@ -1450,7 +1781,7 @@ impl Grown {
                         .fold(f64::INFINITY, |m, s| {
                             m.min(s.foot + passes_over(s.rails - mid.y, q))
                         });
-                    chambers = chambers.min(d.max(-foot));
+                    rooms = rooms.min(d.max(-foot).max(-landing));
                 }
                 Ref::Well(wi) => {
                     let w = &self.wells[wi as usize];
@@ -1471,10 +1802,18 @@ impl Grown {
                     // stretch that goes round a well: what the wall and the floor give
                     // that stretch is what holds it, and timber where they give nothing.
                     let foot = by[..n].iter().fold(f64::INFINITY, |m, s| m.min(s.lead));
-                    chambers = chambers.min(d.max(-foot));
+                    wells = wells.min(d.max(-foot).max(-landing));
+                    // Its wall kept: so much rock outside it, as high as the well is.
+                    if q.well_shell > 0.0 {
+                        shell = shell.min((wall - q.well_shell).max(-wall).max(ends));
+                    }
                 }
             }
         }
+        // A well keeps its wall ([`GrowParams::well_shell`]): no room, no chamber and no
+        // track's cave opens it, only the tracks' own cuts, and the hollows that were
+        // there before any track.
+        let chambers = wells.min(rooms.max(-shell));
         // A cave is held back by the rock kept under every track but its own and those
         // that pass over it.
         let mut grown = chambers;
@@ -1488,12 +1827,12 @@ impl Grown {
                 .fold(f64::INFINITY, |m, (_, o)| {
                     m.min(o.foot + passes_over(o.rails - s.rails, q))
                 });
-            grown = grown.min(s.cave.max(-others));
+            grown = grown.min(s.cave.max(-others).max(-shell).max(-landing));
         }
         Some(Near {
             cut,
             grown,
-            foot,
+            foot: foot.min(shell).min(landing),
             swell,
         })
     }
@@ -1826,7 +2165,10 @@ impl Grown {
             built.beams.iter().all(|beam| self.beam_clear(beam, &own))
         };
         let seed = hash3(self.seed, fnv1a_key((sa.key.1, sb.key.1)), P_HELD + 2);
-        choose::open_part(self, &eval, (g0, g1), (r0, r1), seed, &clear)
+        let chain = choose::Chain {
+            bridge_over: self.params.bridge_over,
+        };
+        choose::open_part(self, &eval, (g0, g1), (r0, r1), seed, &clear, chain)
     }
 
     /// A strand's level frame by metres along it ([`Strand::frame`]), carried on into the
@@ -1899,7 +2241,10 @@ impl Grown {
         let seed = hash3(self.seed, fnv1a_key(s.key), P_HELD);
         let mut out = before;
         if to - from > 1e-6 {
-            out.extend(choose::along(self, &eval, from, to, seed, &clear));
+            let chain = choose::Chain {
+                bridge_over: self.params.bridge_over,
+            };
+            out.extend(choose::along(self, &eval, from, to, seed, &clear, chain));
         }
         out.extend(after);
         out
@@ -2244,6 +2589,252 @@ mod tests {
         kinds.sort();
         kinds.dedup();
         assert!(kinds.len() >= 2, "{kinds:?}");
+    }
+
+    /// Rock carries one level of track, timber the next (user, 2026-12-22), in a shaft
+    /// with laps of one size and in one whose track tightens as it goes down, each with
+    /// its way in: no block of rock hangs over or under a track (upright through every
+    /// point of the tracks, what rock there is stands on the shaft's floor, reaches its
+    /// roof, or is as thick as sound rock: the wall over the mouth of the way out), and
+    /// where the track tightens the rim carries the first lap and nothing but timber the
+    /// laps under it, down to the floor.
+    #[test]
+    fn no_rock_hangs_in_a_shaft_and_rock_carries_one_level_of_it() {
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let coil = std::f64::consts::TAU * 12.0 / 0.995;
+        let even = turtle(from, &[(30.0, 0.0), (3.5 * coil, 12.0), (60.0, 0.0)]);
+        // Two and a half turns from 16.5 m, 3.3 m tighter each, a quarter turn at a time.
+        let mut pieces = vec![(30.0, 0.0)];
+        pieces.extend((0..10).map(|k| {
+            let r = 16.5 - 0.825 * (k as f64 + 0.5);
+            (std::f64::consts::FRAC_PI_2 * r / 0.995, r)
+        }));
+        let turns: f64 = pieces[1..].iter().map(|p| p.0).sum();
+        pieces.push((60.0, 0.0));
+        let tighter = turtle(from, &pieces);
+        let thin = GrowParams::default().roof;
+        // The last: the shaft of laps of one size without the rule that cuts a thin roof
+        // away, where the ledge under the lowest lap is a thin roof over the way out.
+        for (what, link, roof) in [
+            ("laps of one size", even.clone(), thin),
+            ("laps that tighten", tighter, thin),
+            ("laps of one size, thin roofs left", even, 0.0),
+        ] {
+            let h = solid(31);
+            // The wall plain, so that what is found is the rule and not the rock's play.
+            let q = GrowParams {
+                zone_share: 0.0,
+                system: 0.0,
+                view_chance: 0.0,
+                rough: 0.0,
+                well_play: 0.0,
+                roof,
+                ..GrowParams::default()
+            };
+            let way_in: Vec<DVec3> = (0..=30)
+                .rev()
+                .map(|i| {
+                    let s = i as f64 * STEP;
+                    from - DVec3::X * (s * 0.995) + DVec3::Y * (s * 0.0995)
+                })
+                .collect();
+            let (up, here, down) = ([0, 1, 0], [0, 0, 0], [0, -2, 0]);
+            let strands = vec![
+                Strand::new(31, &q, &region(&h), (up, here), way_in),
+                Strand::new(31, &q, &region(&h), (here, down), link),
+            ];
+            let g = Grown::new(31, q, region(&h), strands);
+            assert_eq!(g.wells.len(), 1, "{what}: {:?}", g.wells);
+            let w = g.wells[0];
+            let (floor, top) = (w.a.y - w.half, w.a.y + w.half);
+            let mut hangs = Vec::new();
+            for s in &g.strands {
+                for (i, p) in s.pts.iter().enumerate() {
+                    let out = (p.x - w.a.x).hypot(p.z - w.a.z);
+                    if out > w.least + q.well_off + 8.0 {
+                        continue;
+                    }
+                    // Upright through the point, from over the floor to under the roof.
+                    let n = ((top - floor - 1.0) / 0.25) as usize;
+                    let rock: Vec<bool> = (0..=n)
+                        .map(|k| g.sd(DVec3::new(p.x, floor + 0.5 + 0.25 * k as f64, p.z)).0 > 0.0)
+                        .collect();
+                    let mut k = 0;
+                    while k <= n {
+                        if !rock[k] {
+                            k += 1;
+                            continue;
+                        }
+                        let a = k;
+                        while k <= n && rock[k] {
+                            k += 1;
+                        }
+                        if a > 0 && k <= n && 0.25 * ((k - a) as f64) < thin {
+                            // With the whole column from the floor up, for whoever reads
+                            // the failure: what each stretch of it is.
+                            let what_at = |j: usize| {
+                                let at = DVec3::new(p.x, floor + 0.5 + 0.25 * j as f64, p.z);
+                                match g.sd(at) {
+                                    (d, _) if d > 0.0 => "rock",
+                                    (_, Air::Cut) => "cut",
+                                    (_, Air::Grown) => "grown",
+                                    (_, Air::Hollow(_)) => "hollow",
+                                }
+                            };
+                            let mut column = String::new();
+                            let mut from = 0;
+                            for j in 1..=n + 1 {
+                                if j > n || what_at(j) != what_at(from) {
+                                    column += &format!(
+                                        " {} to {:.1},",
+                                        what_at(from),
+                                        0.5 + 0.25 * j as f64
+                                    );
+                                    from = j;
+                                }
+                            }
+                            hangs.push(format!(
+                                "{:?} point {i}, {out:.1} m from the middle, rails {:.1} m over the floor: rock from {:.1} to {:.1} m over the floor; the column from 0.5 m up:{column}",
+                                s.key,
+                                p.y - floor,
+                                0.5 + 0.25 * a as f64,
+                                0.5 + 0.25 * k as f64,
+                            ));
+                        }
+                    }
+                }
+            }
+            if roof == 0.0 {
+                assert!(!hangs.is_empty(), "{what}: this test finds no thin roof");
+                continue;
+            }
+            assert!(hangs.is_empty(), "{what}: {hangs:#?}");
+            if what == "laps that tighten" {
+                // From a lap and a half down to 3 m over the floor: no rock under the rails.
+                let s = g.strand((here, down)).unwrap();
+                let (a, b) = (
+                    ((30.0 + 0.6 * turns) / STEP) as usize,
+                    ((30.0 + turns) / STEP) as usize,
+                );
+                let on_rock: Vec<usize> = (a..b)
+                    .filter(|&i| s.pts[i].y > floor + 3.0)
+                    .filter(|&i| {
+                        [0.6, 1.2, 1.8]
+                            .iter()
+                            .any(|d| g.sd(s.pts[i] - DVec3::Y * *d).0 > 0.0)
+                    })
+                    .collect();
+                assert!(on_rock.is_empty(), "on rock at {on_rock:?}");
+                // And its first lap starts on the rim's rock.
+                let first = s.pts[(40.0 / STEP) as usize];
+                assert!(
+                    g.sd(first - DVec3::Y * 1.2).0 > 0.0,
+                    "the rim under the first lap"
+                );
+            }
+        }
+    }
+
+    /// A junction over its own lap's pit stands on a landing: rock under both lines while
+    /// they run side by side, and the lower pass in a tunnel through it with sound rock
+    /// over it. Without the rule the junction hangs over the pit.
+    #[test]
+    fn a_junction_over_a_pit_stands_on_a_landing() {
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let half = std::f64::consts::PI * 12.0 / 0.995;
+        // An oval that begins its round at the node: 30 m out, back 60 m beside itself, and
+        // on under its way in, its node and its own first 30 m, a lap lower.
+        let lap = turtle(
+            from,
+            &[
+                (30.0, 0.0),
+                (half, 12.0),
+                (60.0, 0.0),
+                (half, 12.0),
+                (120.0, 0.0),
+            ],
+        );
+        // The sister leaves beside it and bears off to the left.
+        let sister: Vec<DVec3> = turtle(from, &[(12.0, 0.0), (60.0, 40.0)])
+            .into_iter()
+            .map(|p| DVec3::new(p.x, p.y, -p.z))
+            .collect();
+        let way_in: Vec<DVec3> = (0..=30)
+            .rev()
+            .map(|i| {
+                let s = i as f64 * STEP;
+                from - DVec3::X * (s * 0.995) + DVec3::Y * (s * 0.0995)
+            })
+            .collect();
+        let (up, here, down, aside) = ([0, 1, 0], [0, 0, 0], [0, -2, 0], [1, -1, 1]);
+        let build = |landing: f64| {
+            let h = solid(37);
+            let q = GrowParams {
+                zone_share: 0.0,
+                system: 0.0,
+                view_chance: 0.0,
+                rough: 0.0,
+                well_play: 0.0,
+                landing,
+                ..GrowParams::default()
+            };
+            let strands = vec![
+                Strand::new(37, &q, &region(&h), (up, here), way_in.clone()),
+                Strand::new(37, &q, &region(&h), (here, down), lap.clone()),
+                Strand::new(37, &q, &region(&h), (here, aside), sister.clone()),
+            ];
+            Grown::new(37, q, region(&h), strands)
+        };
+        // Rock under the rails, under the track's own cut.
+        let on_rock = |g: &Grown, p: DVec3| g.sd(p - DVec3::Y * 1.5).0 > 0.0;
+        let g = build(GrowParams::default().landing);
+        assert_eq!(g.wells.len(), 1, "{:?}", g.wells);
+        // Side by side for the first 30 m: both on rock.
+        for key in [(here, down), (here, aside)] {
+            let s = g.strand(key).unwrap();
+            for (i, p) in s.pts.iter().enumerate().take(11) {
+                assert!(on_rock(&g, *p), "{key:?} point {i} is not on rock");
+            }
+        }
+        // The lower pass under them: in its own cut, and rock from over it to the junction.
+        let s = g.strand((here, down)).unwrap();
+        let under: Vec<DVec3> = s
+            .pts
+            .iter()
+            .copied()
+            .filter(|p| p.y < from.y - 10.0 && p.z.abs() < 1.0 && (0.0..=24.0).contains(&p.x))
+            .collect();
+        assert!(
+            under.len() >= 6,
+            "the lower pass under the junction: {under:?}"
+        );
+        for p in under {
+            assert!(
+                matches!(g.sd(p + DVec3::Y * 1.3), (d, Air::Cut) if d < 0.0),
+                "the lower pass is not in its cut at x {:.0}",
+                p.x
+            );
+            let mut y = p.y + 4.2;
+            while y <= from.y - 0.1 * p.x - 1.5 {
+                assert!(
+                    g.sd(DVec3::new(p.x, y, p.z)).0 > 0.0,
+                    "air {:.1} m over the lower pass at x {:.0}",
+                    y - p.y,
+                    p.x
+                );
+                y += 0.5;
+            }
+        }
+        // Beside the landing the pit is as open as it was: the junction looks into it.
+        let beside = DVec3::new(15.0, from.y - 4.0, 12.0);
+        assert!(g.sd(beside).0 < 0.0, "the pit is shut beside the junction");
+        // Without the rule the junction hangs over its pit.
+        let bare = build(0.0);
+        let s = bare.strand((here, down)).unwrap();
+        assert!(
+            (3..=9).any(|i| !on_rock(&bare, s.pts[i])),
+            "this test finds no junction over a pit"
+        );
     }
 
     #[test]

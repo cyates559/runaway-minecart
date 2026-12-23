@@ -20,8 +20,17 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 14 | Faults in the timber before the redraw | Measured, five of them |
 | 15 | Laps of two hairpin sizes (580b559) | AGREE; near the top, measure "under" by the link's own fall |
 | 16 | Finding 17 (8cc8ecb): the timber's faults mended, a pit for a lap that tightens | AGREE; half the laps get no pit, the bridge with struts is missing over deep hollows, a member is drawn without its timber |
-| 17 | Held nodes mended (40ad4bc), then the own-side rule always on (4af0472) | AGREE. Today's lattice had the same fault at flyovers near the top (my miss). Open: a long link can run through the line into its foot, 2 of 1,150 |
-| 18 | Finding 18 (2185773): landings only where needed, the draw by timber, struts back | AGREE by reading the code; not measured |
+| 17 | Held nodes mended (40ad4bc), then the own-side rule always on (4af0472) | AGREE on held nodes. CHANGE 4af0472 (my request): beside a long link the rule sends an ordinary link round a loop into it; see batch 5 |
+| 18 | Finding 18 (2185773): landings only where needed, the draw by timber, struts back | CHANGE (first "AGREE by reading"): a junction over another track's cave got no landing. Mended by the standing, item 20 |
+| 19 | Finding 19 (3b1d81b): a bridge seated back, "a trestle first" | CHANGE: a bridge from the search can end over air (on hand-made rock; none on 26 km of real links), blocking piled up where a trestle stands. Mended in c2f6b3b but for the half shelf offered alone |
+| 20 | Finding 20 (d38df1e): the standing, a junction's rock under any other track's cave | AGREE; its depth from 70 m to two thirds of the way to the next junction below |
+| 21 | The page of 23 December and its dialog | CHANGE, taken: three questions, not four; "bridge or trestle" two answers, not three; the network's rides set beside today's game |
+| 22 | impl-w2-lattice's three mends for long links that ran through a neighbour | AGREE on the solver's line and on 3 m of slack; the narrower rule (my idea) has a fault, a softer one is clean |
+| 23 | What was built on batch 5 (c2f6b3b, finding 21) | AGREE |
+| 24 | Five rules for a track's own cave | Four AGREE; "no view between two lines on a steep pair" WRONG, it closed every view there is. Taken out (773d57c) |
+| 25 | The page and the dialog again, read whole | CHANGE, taken: what a yes to the network gives up, two wrong numbers of mine, a picture of rock over rock |
+| 26 | Links too gentle for their depth | AGREE: no cheap mend but `hold` |
+| 27 | A line into a flyover beside the line out on its side (315896a) | AGREE by reading; my own count is running |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -322,14 +331,14 @@ The 24 tests of `grown::` and `choose::` pass in my checkout. The timber's mends
 "Touch" is under 2.5 m apart from above and under 3.3 m in height, wherever not both lines are within `junction_at` of their node.
 
 - **WRONG until 4af0472, in the lattice as it stood: two lines out of a flyover ran through each other, 20 to 200 m down.** `fly=0.3`: 5 of 263, 5 of 148, 1 of 126, 1 of 110 pairs on seeds 1, 3, 4, 6, none on 2 and 5; `fly=0.15`: 2 of 137 and 3 of 148 on seeds 1 and 3. The upper line starts 2.75 m higher, goes a long way round to lose it and comes back 24 to 45 m from the node. My "none of 1,390" had flyovers off and left out the first 36 m of each line.
-- The own-side rule cures it without `hold`: none on seeds 1, 3, 4, 6 (tried before 4af0472, the same rule). 4af0472 itself: read, not run by me.
+- The own-side rule cures it without `hold`: none on seeds 1, 3, 4, 6 (tried before 4af0472, the same rule). 4af0472 itself, run since: 890 pairs near the top, none near.
 - With `hold`: no two ordinary lines out of one node or into one touch (seeds 1, 3, 4, 6, 8 down to 660 m; 5, 7, 1 at 1.3, 3 and 5 km). A line in and a line out of one flyover come within 4.1 and 5.0 m (seeds 1, 3), no nearer.
-- **A long link and the ordinary line into its foot: 2 of 1,150 touch on today's lattice** (seeds 1 to 4, 20 m to 5 km down; both 1.3 to 2.0 km down, 1.3 and 1.7 m from above), 0 of 926 with `hold`; one more with `hold` on seed 7 at 3 km. So "3.7 m at the least" does not hold. No mend proven yet.
+- **A long link and the ordinary line into its foot: 2 of 1,150 touch on today's lattice** (seeds 1 to 4, 20 m to 5 km down; both 1.3 to 2.0 km down, 1.3 and 1.7 m from above), 0 of 926 with `hold`; one more with `hold` on seed 7 at 3 km. So "3.7 m at the least" does not hold. The cause and the mend: batch 5, item 22.
 - **The heading count in `probe_held` took in a line from each link's end to the world's origin** (`points(DVec3::ZERO)`). Without it: track within 10 degrees of x or z 28.3 % today, 23.1 % turned (seed 1); in the 30 m next to a junction 45 to 47 % and 30 %.
-- **Turned headings change the map, not the ride.** 180 m on, a ride heads the same way, to a side, back: 50, 40, 11 % today, 47, 42, 11 held, 46, 43, 11 turned (impl-w2-lattice, four seeds). The user's words were "always forward or to the side". The idea was mine and I put it too high in the order; it is built, off, and needs no more work until the user has seen the maps.
+- **Turned headings change the map, not where a ride goes.** (Corrected in batch 5: the turning from one junction to the next does change.) 180 m on, a ride heads the same way, to a side, back: 50, 40, 11 % today, 47, 42, 11 held, 46, 43, 11 turned (impl-w2-lattice, four seeds). The user's words were "always forward or to the side". The idea was mine and I put it too high in the order; it is built, off, and needs no more work until the user has seen the maps.
 - The wider berth (13 m) for a lap: not needed now that a landing stands only where a junction needs one.
 
-## Item 18, finding 18 (2185773): AGREE by reading
+## Item 18, finding 18 (2185773): AGREE by reading (wrong: CHANGE, see batch 5)
 
 Each change does what its note says and the two new tests cover the faults I had reported. **Not measured:** `wants_landing` asks a junction's own lines only, where I had read the whole field, so a junction whose ground another track's cave takes away may be missed; how two lines' supports stand beside each other; the count under the new rules.
 
@@ -341,4 +350,125 @@ Each change does what its note says and the two new tests cover the faults I had
 
 ## Stopped by the limit
 
-Four checks were stopped unfinished: the own-side rule, the long link's mend, the turn's design, what the long ways round are like to ride. Their files are in `target/review-h2-side`, `-long`, `-turn`, `-ride` of this worktree (not tracked).
+(Their results were read later and are in batch 5.) Four checks were stopped unfinished: the own-side rule, the long link's mend, the turn's design, what the long ways round are like to ride. Their files are in `target/review-h2-side`, `-long`, `-turn`, `-ride` of this worktree (not tracked).
+
+# Batch 5 (2026-12-23, night): items 19 to 22, and what batch 4 left open
+
+## Item 20, the standing (d38df1e, finding 20): AGREE, but not so deep
+
+500 m boxes, `lfly=0.15`. "Open": share in the air of the points 4.5 to 10 m beside the first 40 m of a junction's lines, 1.5 to 7 m up. "In sight": pairs of a junction's lines that see each other 24 m out.
+
+| | No standing, no landing | 70 m deep, as built | 28 m |
+|---|---|---|---|
+| Held by nothing, 500 to 650 m down, seeds 1 / 2 / 3 | 90 / 72 / 250 m | 48 / 0 / 90 | 48 / 0 / 90, the same stretches |
+| Held by nothing, 50 to 200 m down, seeds 1 / 2 | 510 / 462 m | 58 / 61 | 63 / 61 |
+| Open, deep | 22.6 / 15.5 / 31.4 % | 18.2 / 13.4 / 26.5 | 20.7 / 15.2 / 29.5 |
+| Open, near the top | 41.6 / 37.6 % | 28.9 / 26.3 | 35.8 / 32.1 |
+| In sight, deep (of 594) | 401 | 378 | 394 |
+| In sight, near the top (of 498) | 354 | 266 | 327 |
+| Timber near the top, m a km | 2,613 / 1,942 | 1,675 / 1,243 | 2,038 / 1,499 |
+
+- **Its depth: two thirds of the way to the next junction in the column** (24 m near the top, 28 m at 600 m), not 70 and not 40. 224 of 244 junctions have another right under them, 36 m under near the top and 42 m at 600 m, and a 70 m standing walls up that one's rooms. The user asked to see other lines and allowed forks inside halls.
+- A lower track's tunnel through a standing: agreed, a pillar with a bore through it, no second shelf. `STAND_MOST` 4: enough.
+- **What 70 m does, in one cut:** seed 2, [2,-8,0], across its line to [1,-9,1] 12 m out. The room of the junction below, 25 m wide and 20 m high without a standing and with one of 28 m, is solid rock with two bores in it. Of 34 open junctions near the top (seeds 1, 2) 8 and 6 lose more than half of their open space, at 28 m 3 and 1.
+- **28 m leaves no more rock hanging than no standing at all**, but for 2 % in one box: edges in the open of rock with air over and under it, within 40 m of a junction, 4,160 / 3,876 m near the top and 1,082 / 1,272 / 2,708 deep without; 3,160 / 3,178 and 862 / 1,300 / 2,382 at 28 m. 20 m is too little: there the block itself hangs.
+- **It is worth more than the count of "held by nothing" says.** A bridge that stops at a junction is called held whatever is under that end. Without the standing 58 line ends near the top (569 m of bridge, seeds 1 and 2) stop at 23 junctions with no rock within 6 m, and at 22 of them no other line stands on anything. With it none; at 28 m one, 11 m, beside a line that stands.
+- **Thin rock under a track** (every metre of the five boxes, 72.6 km): 135 m lie on a plate under 6 m thick that ends in open air 2 to 17 m to a side; 84 m without a standing, 141 m at 28 m. The clearest: seed 2, [2,-8,0], both lines 12 to 18 m out, 1.2 m of rock over 13 m of a natural cavern. `thin_roof` looks 4.5 m to each side and calls the plate sound; mend, not tried: 12 m. (Wrong twice the same night, both corrected: "2 m of rock at 4 junctions near the top", whose lines stand on timber, then "none".)
+- What stays unheld deep down is 41 to 133 m out from a junction, none at one.
+
+## Item 19, finding 19 (3b1d81b): CHANGE
+
+Measured by a helper on hand-made and random rock, gone over by a sceptic, then counted by me on real track.
+
+- **New, a fault still in d38df1e: stacks of blocking where a trestle stands.** Where the ground lies under one side of the rails only, `families_of` offers the half shelf and nothing else (`choose.rs:411`); where that cannot stand the search bridges the bay. Seed 1, [-1,-29,-1] to [-1,-31,-1], 121 to 125 m: a 4 m bridge on 278 m of timber, where a trestle stands clear on 19. Mend, tried on 77 km: offer the trestle there only where no half shelf stands. 18 places change, no half shelf is lost, 1.6 % less timber, 14 m less unheld. Offered always, 384 m of half shelves turn into trestles. The page's spiral is the same either way.
+- **A bridge from the search can end over air.** Seating a bridge back is in `choose::chosen` only; the bridges of `along` (`choose.rs:949`, 819, 1116) never ask for rock under an end. On hand-made rock whose bank steps back beside the ties, all 12 straight trusses of 26 m and more end over air on one side. **On 26 km of real links none** (15 ends on the ground), so it is not urgent. A mend must keep a bridge where no seat is found within 3 m, or track goes unheld.
+- **`trestlefirst`** lets a bridge over the whole gap stand where only some bays are too deep for a trestle, which the rule as offered allows and its own text does not. Made stricter bay by bay it must touch only a whole-gap choice that is a bridge, or rock piers and wall supports go too.
+- Holds: the draw by timber (6.5 m of timber a metre of wall, 12.2 with even odds), struts on the long bridge, the clearance test, no gap and no overlap on 174 km and on 77 km of real links.
+- **Heavy members: no fault.** The 12 m beam bridge at 323 m of timber on the real spiral stands on cribs up to 5 m high; no trestle stands there. A bent of that height takes about a third; worth having in W2j, a crib to 2 m and a bent above.
+
+## Item 21, the page and the dialog: three questions
+
+- **Spirals and laps** (each turn tighter, the same, both): ask it. Both shafts are about 33 m across, so B does not need more room, as the page said.
+- **Bridge or trestle: two answers, not three.** On real track (d38df1e, five boxes, 70.2 km) "a trestle wherever one can stand" is today's world but for 8 places:
+
+| | Least timber, as built | A trestle wherever one can stand | Bridges between towers (`bridgeover`) |
+|---|---|---|---|
+| Places that differ | | 8 (146 m) | 74 (917 m) |
+| On trestles / on bridges | 1,866 / 1,041 m | 2,012 / 895 | 1,253 / 1,618 |
+| Trestles longer than 24 m | 21 | 22 | 9 |
+| Timber a km | 1,138 m | 1,148 | 981 |
+
+  Recommend "as built": the user cut the braced bridge at 36 m so that halls get trestles, and "bridges between towers" undoes that. The 30 m hollow of the page's picture hardly occurs.
+- **How often tracks cross one over the other:** do not ask. The share goes to 0.3, as many flyovers as level crossings, 0.1 split a km less; how often is right is for riding.
+- **The network:** ask it, and answer their worry first. Counted alike (48 rides of 3 km each; the network at `fly=0.3`, seeds 1 and 2; held and turned, seed 1):
+
+| Further on, the same way / to a side / back, % | Today's game | The network | Held and turned | Any way at all |
+|---|---|---|---|---|
+| 60 m | 87 / 13 / 0 | 50 / 41 / 8 | 50 / 39 / 11 | 25 / 50 / 25 |
+| 180 m | 53 / 44 / 3 | 47 / 41 / 11 | 40 / 45 / 14 | |
+| 500 m | 30 / 51 / 18 | 28 / 50 / 22 | 27 / 49 / 25 | |
+| 1,000 m | 24 / 53 / 23 | 26 / 50 / 24 | 25 / 51 / 24 | |
+| Turned a km | 430 degrees | about 1,050 | about 1,150 | |
+
+(The last column is one world, seed 1, which gives 45 / 42 / 13 as it stands: moving and turning takes 4 or 5 points off, not 7. Corrected in batch 6.)
+
+They read the map right: from one junction to the next a ride goes on the same way (about 6 in 10) or a quarter turn to one side, never back (0 of 3,175). But a ride is no more one-way than in the game they know, and half a kilometre on it heads any way. It turns more than twice as much, which no page said.
+
+- **Correction to batch 4:** with headings turned, the change of heading from one junction to the next is a multiple of 45 degrees half the time (chance 44 %), where it is 99.8 % today. So they do change the ride from junction to junction, not where it goes.
+
+## Item 22, a long link through the line at its foot: found and mended
+
+- **Cause** (`link.rs`, the solver): a step can make the straight's length negative; it is laid as 0.01 m, the search stops and the way counts as none. The clear way was there and was not found. **Mend:** `x.y = x.y.max(0.02);` after the clamp of `x.z`. Of 3,832 ways found before, none is lost or changed. Of 7 long links in 3,596 that touched a neighbour, 2 stay.
+- **Seed 2, [-7,-65,1] to [-7,-67,1]: the own-side rule's own doing** (always on since 4af0472, at my request). The ordinary link beside the spiral went round a loop to keep its side, into the spiral. Two more by impl-w2-lattice (seeds 4 and 3).
+- **My first cure, the rule only between two ordinary links, has a fault too:** seed 4, [-3,-65,5] to [-4,-66,6] then runs through the spiral into the same node.
+- **The softer rule:** beside a long link the rule is asked of the plain link and the bows; only if none keeps it, it is dropped at that end. No loop for its sake.
+- **Seed 5, [-1,-209,5] to [-1,-211,5]** has no clear way in its room; up to 3 m out of it (9 m stay to any other track): AGREE.
+- **The three together: landed as 44bef2f.** 72 boxes at `fly=0.3` (today's lattice seeds 1 to 8, held seeds 1 to 4; 5 to 200, 500 to 660, 1,300, 1,900, 2,900 and 4,900 m down), every two lines of one node, leaving out only where both are within `junction_at`: 74,297 pairs, 17,796 of them with a long link. Carts touch on none. Three come within 5 m, all a line into a flyover beside the line out on its side near the top (one of them on today's lattice). Counted with my version of the softer rule; impl-w2-lattice's code lays the same 4,408 links in eight of the boxes to the last bit, and main has that code.
+- **Left, and older than these mends:** ordinary links too gentle for their depth, 33 of 34,142, by up to 0.9 degrees; 21 of them in one box (seed 3, 4,900 to 5,000 m down, 21 of 392), which has 154 long links where the other seeds have 40 to 86. No long link of 4,621. impl-w2-lattice takes them next.
+
+# Batch 6 (2026-12-23, night): items 23 to 26, the last check before the user is asked
+
+## Item 23, what was built on batch 5 (c2f6b3b, finding 21): AGREE, read in the code
+
+- A bridge from the search is seated on rock at an end that lies on the ground, kept (and dearer) where no seat is found; `trestle_first` drops the braced bridge only; the standing goes two thirds of the way to the next junction below; a bridge with an end on nothing is counted as unheld (`Grown::loose`).
+- Left for after the dialog: the half shelf offered alone, `thin_roof` at 12 m.
+
+## Item 24, five new rules for the caves, two of them not shown to me first: four AGREE, one WRONG and taken out
+
+- **Rule 3, no view between two lines on a steep pair: it closed every view there is.** 50 to 200 m down, seeds 1 / 2 (500 m boxes): 19 to 0 and 9 to 0. Of 4,731 pairs of lines within 40 m, 4,728 are steeper than 1 in 1: one line passes over another, it hardly ever passes beside it. Another line in sight 41.8 to 29.5 % and 43.3 to 31.8 %. The user asked for other lines shown on purpose. It had been made for one stretch of 16 m. Out since 773d57c, before the counts for the page.
+- **Rules 1, 2, 4, 5** (a floor or a wall in reach of a track's own cave): they cost next to nothing. Own cave's floor more than 12 m under the rails 1.3 / 0.1 % with none of them, 0.8 / 0.1 with rule 4, 1.1 / 0.0 with rule 5; a drop of more than 12 m beside the rails 8.6 / 6.0 %, 8.4 / 6.0, 8.5 / 5.9. The drops a rider sees come from the hollows, the shafts and the views.
+- **My idea for the views, not built: set the shaft to one side.** Both ends of the chamber moved the same way along the upper track's level side by its radius less 3 m, towards the lower track, or to the inside of the bend where that lies right under. The upper track then keeps a wall 3 m from its rails. Seeds 1 / 2 near the top:
+
+| | Views | Nothing holds | Bridges with a loose end | Timber, m a km |
+|---|---|---|---|---|
+| With rule 3 | 0 / 0 | 62 / 31 m | 32 / 0 m | 1,545 / 1,283 |
+| Without it, as on main | 19 / 9 | 63 / 31 m | 74 / 0 m | 1,729 / 1,442 |
+| The shaft set to one side | 19 / 9 | 63 / 31 m | 32 / 0 m | 1,713 / 1,392 |
+
+- **Why views stop about 500 m down, and what follows (my idea):** a line passes over another two layers up, 36 m near the top, 42 at 600 m, 48 at 5 km, and `view` is 40 m. So in a box 500 to 650 m down only 340 pairs of lines lie within 40 m and 2,486 within 45, about as many as near the top within 40. With `view` 50 m and the shaft set to one side, seed 1: out of a mined drift 41 to 62 % (near the top 57 to 61), nothing holds 16 to 32 m of 12 km (104 m if the shaft is not set to one side), timber 920 to 1,195 m a km. Seed 2, the shaft not to one side: 24 to 44 %, nothing unheld either way, 20 m of bridge with a loose end, timber 760 to 946. So: `view` two layers and 5 m more at every depth, the shaft to one side first, and then the draw (3 in 100) down until a ride is at the half the user set.
+
+## Item 25, the page and the dialog: CHANGE, taken
+
+Three helpers read the page against its pictures, the notes and the code; a fourth tried to refute them. What bore on the questions:
+
+- **Spirals:** "it asks more lean with every lap" was not so (both are banked to leave the same). What grows in the spiral that tightens is the press into the cart. By the game's own speed model a cart slows down on both: A 3.2 times its weight at the top and 2.4 at the bottom, B 2.4 and 3.4. (My first figure for B, 5.0, was for a cart held at 20 m/s.) A was drawn with three and a half laps and B with two and a half, and the page did not say it. One pair of pictures was not the same view, on my own advice.
+- **A yes to the network takes the place of layout C**, which the user picked themselves: a choice about every 400 m (C 290, the game today 270), fewer lines in view, junctions no longer inside the hollows. The page did not say so; it does now.
+- **"The same way 180 m on: 40 % with the junctions moved and turned, 47 as it stands" was my number and oversold it.** The 40 is one world, which gives 45 as it stands; over four worlds (impl-w2-lattice) 46 and 50. "It never comes straight back" holds between two ordinary stretches; a spiral or a lap turns a ride right round about 1 time in 4.
+- **Bridge or trestle:** the recommendation (long trestles) goes against the user's own rule of least timber, and that the cut to 36 m was *for* trestles is the pane's reading. Both are said now. Bridges between towers were never offered on 20 December; they are the pane's own idea.
+- **The counts began 350 m down** (`examples/grown.rs`, `roam.rs`), so nothing in them was from the first 3.7 km of a ride. Added: a run from the top (`--top`).
+- **Rock over rock in the real spiral** (seed 1, [-2,-26,4]): 16 m of its first lap, 93 to 109 m, lie on a rock shelf right over the last lap where it leaves through its tunnel, which is what the user ruled out. Cause: `Grown::well_low` takes the ledge from the lowest *lap*, and the way out still runs under that lap's start. Mend, tried: take the way out's height for the ledge where it passes within `cut + foot` from above. The first lap then hangs on brackets to 102 m, and the 7 m of rock left lie 4.5 m beside the way out. **Withdrawn once counted:** on two boxes 500 to 650 m down (seeds 1 / 2) it takes rock over rock from 237 to 213 m and from 135 to 129 m, for 921 to 979 and 760 to 974 m of timber a km. What the count shows as built: 17 of 21 spirals and loops have some, 372 m of 7.6 km (5 %), all but 9 m of it with the lower pass in its own tunnel, so no shelf hangs over a shelf in an open shaft there.
+
+## Item 26, links too gentle for their depth (impl-w2-lattice): AGREE, no cheap mend
+
+29 of 22,847 ordinary links as the lattice stands (21 of them in one place 4.9 km down), 4 of 11,295 with the nodes held; no link too steep. The cure is `hold`. With it a line into a flyover can still touch the line out on its side (6 of 820 near the top): impl-w2-lattice takes that next.
+
+## For after the dialog: rock piers, where nothing else holds (not built; the user's suggestion of 21 December)
+
+- Tried in a copy: no added rock at junctions at all, and a pier of rock under what is left unheld. In three boxes 500 to 650 m down nothing is unheld; near the top 509 / 446 m become 0 / 14 m.
+- Not ready to build. The columns end 72 m under the rails whatever is there, not on the first floor; 4 of 25 stand over a lower pass, 3 of them over the line's own lap, which the user ruled out; timber near the top is 2,383 / 1,695 m a km against 1,527 / 1,185 with a junction's kept rock. So: keep the standing, and a pier only as the last resort, down to the first floor, never over a pass of its own line.
+- `World::lands` asks a junction's own lines alone and missed one: seed 1, [6,-28,-6], 8 to 10 m of rock over 30 m of cave. The smallest mend: ask the field with every track near.
+- Timber was blocked by another line at 17 of 24 such stretches. The real cure is timber made for two lines (W2j).
+
+## Item 27, a line into a flyover beside the line out on its side (315896a): AGREE by reading, my own count is running
+
+At a node whose two lines run straight through, a line out keeps 2.5 m ahead of the node and a line in as far behind it, 32 to 62 m from it. impl-w2-lattice counted 8,939 pairs with the nodes moved and as many moved and turned: carts touch on none. My trial rule had made one pair of lines out touch; this one asks all four lines of the node.

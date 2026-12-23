@@ -591,7 +591,6 @@ With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 26
 
 ### Owed
 
-- Not landed when the usage limit was reached: `--starts cells` and the row "180 m on" in `examples/roam` are committed on the branch `impl-w2-lattice` (see `git log`); land with `scripts\push.ps1 -Land -Quiet` if main does not have them.
 - The long link beside the line into its foot (`review-w2`'s point 3): waiting for its helper's mend.
 - The time it takes.
 - Not measured: more than four seeds, depths over 700 m, with laps that tighten or the side curve.

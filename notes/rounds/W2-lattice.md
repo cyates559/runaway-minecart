@@ -428,3 +428,51 @@ The review agreed to keep it and found two faults and a test too narrow. All thr
 - **One case nothing mends:** the two nodes stand one over the other, so where the foot's heading is near the reverse of the top's, the last 40 m into the foot lie under the first 40 m out of the top. Not counted.
 - **A half measure of a few lines:** a second hairpin of another radius than the first (12 and 16.5 m) lays the lower pass 9 m beside the node's line instead of under it, in the same room. The junction is then off its own lower pass, though only by 9 m; where the track then first passes over itself hangs on the way home, not known without building.
 
+## Laps of two hairpin sizes (built 2026-12-22, behind its dial, off: `--tune ltight=1` in `examples/roam`)
+
+The review's answer to the section above ("no lead; the lap tightens instead"), ordered by `review-w2` and confirmed by `impl-w2-d`.
+
+**In one paragraph.** A switchback's and an oval's lap is a hairpin, a leg, a hairpin and a leg. With both hairpins of one size the second leg comes back right under the link's first stretch and its node. With the second hairpin tighter than the first it comes back to the inside of the first stretch: about 17 m beside it for a switchback (hairpins of 18 then 8 m) and 10.5 m for an oval (16.5 then 10 m). The junction then stands on the rim of the lap, not over its lower pass.
+
+- **The dial** is the hairpins themselves: `LatticeParams.lap_switchback` and `.lap_oval`, each (first, second) in metres of radius; as they stand (12, 12) and (16.5, 16.5). `LAP_TIGHT` holds the review's sizes. Keys: `ltight=1` in `examples/roam`; `tight=1` in the lattice's own probes, with `sfirst`, `ssecond`, `ofirst`, `osecond` for trials. `examples/grown` is `impl-w2-d`'s and gets its key there.
+- **A way that leaves its junction alone is preferred.** Of the ways that are as they should be (on their node, in their slope band, in their room, clear of themselves and of their sisters), a lap that tightens takes the first that passes under neither its own first 40 m nor the last 50 m of a line into its node (`under_its_start`, `passes_under`: 2 to 35 m lower and within 8.2 m seen from above, the review's measure). Where no way does, it takes the first that is as it should be, so the shape is kept.
+- The way home and everything else of a long link are unchanged, and so is every link while the dial is off.
+
+### Measured (seed 1, 350 long links in a box 1,800 m wide 440 to 760 m down, `swingdeep=150,long=1,fly=0.15`; `probe_long`)
+
+| | As they stand | Hairpins of two sizes |
+|---|---|---|
+| Spirals, switchbacks, ovals laid | 190, 48, 112 | 180, 28, 142 |
+| Long links not as they should be | 0 | 0 |
+| Switchbacks with under 20 m of track before the first place a later pass going the same way lies within 5 m under it | all 48 | none of 28 |
+| Ovals with under 20 m before it | all 112 | 5 of 142 |
+| Switchbacks: the nearest pass 8 to 30 m under the node, seen from above | 2.2 m (median) | 17.3 m |
+| Ovals: the same | 5.6 m | 16.2 m (within 8 m on 11 of 142) |
+| Switchbacks that pass under the last 50 m of a line into their node | 41 of 48 | 0 of 28 |
+| Ovals that do | 96 of 112 | 16 of 142 |
+| Switchbacks that pass under their own first 40 m | 48 of 48 | 10 of 28 |
+| Ovals that do | 112 of 112 | 74 of 142 |
+
+- **What is left under a lap's own start is mostly its way home**, one level further down (about 29 m under the first 10 m, 7 to 8 m off seen from above): the link's foot is under its top, so its last turn comes round near there. It is not the lap's own lower leg.
+- **Fewer switchbacks** (28 against 48): the first hairpin of 18 m reaches 55 m from the node, which is the least room a long link has. The rest come out as ovals, so there are as many laps (170 against 160).
+- **Tried for ovals and not taken:** 16.5 then 8 m (127 laid, 71 under their own start, 15 under a line in) and 18 then 10 m (120, 61, 15). Tried first for switchbacks, as the review first had it: 16.5 then 10 m (30 laid, 25 under a line into their node).
+- **Rides** (four seeds, 48 rides of 3 km, `llong=1,lfly=0.15`, with and without `ltight=1`): splits, merges, level crossings, flyovers a km 2.7, 3.3, 0.4, 0.2 both; no real link off its slope; no ride to a line's end; 10 s against 7.
+
+### Places to look at (seed 1, `swingdeep=150,llong=1,lfly=0.15,ltight=1`)
+
+- A switchback: from [9, -31, -3], at (1008, -580, -331), 376 m of track. It was a switchback before.
+- An oval: from [0, -36, 0], at (10, -685, -9), 340 m. It was an oval before.
+- An oval: from [4, -36, 2], at (433, -685, 242), 395 m. It was an oval before.
+- The switchback `impl-w2-d` first looked at, from [0, -26, 2], is an oval now (366 m). So are those from [3, -27, -3], [4, -34, 0], [0, -26, -6] and [-3, -23, 1].
+
+### Tests
+
+`a_lap_that_tightens_comes_back_beside_its_start`: with the review's sizes every claim of a box of links still holds (seed 4); each lap begins with the two hairpins asked for; 22 of 26 laps have 60 m or more of track before the first place a later pass going the same way lies within 5 m under it (none of 25 has 20 m with hairpins of one size); 3 of 26 pass under a line into their node (21 of 25).
+
+### What is left
+
+- **The pits are `impl-w2-d`'s**: a later pass counted from 14 m beside, and the wall fitted to a lap that tightens. Until then the growth layer finds no lap in most of these (its `LAP_NEAR` is 5 m).
+- **Not measured:** seeds other than 1 (and 4 in the test); depths other than 440 to 760 m; with nodes pushed 45 m and held; how a lap with an 8 m hairpin rides.
+- A long link now asks for the lines into its top node as well as for its sisters, when the dial is on: 19 s against 12 for the 350 links of the probe.
+- **Proposed by `review-w2` as the job after this, waiting for `impl-w2-d`'s word:** turn each junction's heading by its own draw, up to 35 degrees, cut back where a link would miss, with `hold`. Its count: track within 10 degrees of the grid's axes 29 % to 23 % (22 % would be no grid at all).
+

@@ -144,6 +144,8 @@ impl RoamParams {
                 long: 0.0,
                 long_mix: (0.4, 0.3),
                 long_zone: 65.0,
+                lap_switchback: (12.0, 12.0),
+                lap_oval: (16.5, 16.5),
                 fly: 0.0,
                 slip: 0.0,
                 cross: 0.3,

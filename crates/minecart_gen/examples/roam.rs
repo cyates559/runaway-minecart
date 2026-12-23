@@ -804,6 +804,12 @@ fn main() {
             "lover" => tuned.lat.over = v,
             "lhold" => tuned.lat.hold = v > 0.5,
             "lslip" => tuned.lat.slip = v,
+            "ltight" => {
+                if v > 0.5 {
+                    [tuned.lat.lap_switchback, tuned.lat.lap_oval] =
+                        minecart_gen::lattice::LAP_TIGHT;
+                }
+            }
             "swingdeep" => tuned.lat.swing_deep = v,
             "jitter" => tuned.lat.jitter = v,
             "warp" => tuned.lat.warp = v,

@@ -201,6 +201,14 @@ pub struct LatticeParams {
     /// A long link keeps within this of its two nodes, seen from above, metres, or within
     /// the room its column has if that is less ([`Lattice::long_room`]).
     pub long_zone: f64,
+    /// The two hairpins of a switchback's lap and of an oval's, metres of radius: the
+    /// first, then the second. Of one size (12 and 12, 16.5 and 16.5: as they stand) the
+    /// lap's lower leg comes back right under the link's first stretch and its node. With
+    /// the second the tighter ([`LAP_TIGHT`]) it comes back to the inside of the first,
+    /// and the link then takes a way that passes under neither its own start nor a line
+    /// into its node, where it has one ([`passes_under`]).
+    pub lap_switchback: (f64, f64),
+    pub lap_oval: (f64, f64),
     /// Of the nodes with two lines each way and no long link, the share that are
     /// **flyovers** (the two lines pass one over the other, `over` apart, not joined) and
     /// the share that are level crossings; the rest are a merge and a split at once.
@@ -1851,6 +1859,13 @@ impl<'a> Lattice<'a> {
     /// that one cannot be laid. Then the way home, whose last bend turns away from its
     /// sister at `b`, going round once more if that is what keeps it clear. It keeps
     /// [`APART`] from itself and from its sisters and holds its slope band.
+    ///
+    /// A switchback's and an oval's lap is a hairpin, a leg, a hairpin and a leg. With
+    /// hairpins of one size the second leg lies right under the link's first stretch and
+    /// its node. With the second the tighter ([`LatticeParams::lap_switchback`],
+    /// [`LatticeParams::lap_oval`]) it lies to the inside of them, and of the ways that
+    /// are as they should be the link takes the first that passes under neither its own
+    /// start nor a line into `a` ([`under_its_start`], [`passes_under`]), if there is one.
     fn long_link(roam: &Roam, web: &Web, a: Cell, b: Cell) -> Link {
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let q = &roam.params.lat;
@@ -1881,6 +1896,25 @@ impl<'a> Lattice<'a> {
             if *u != a {
                 let l = Self::link(roam, web, *u, b);
                 sisters.push((nb.p, l.points(nb.p)));
+            }
+        }
+        // A lap's two hairpins, and whether the second is the tighter.
+        let hairpins = |how: How| {
+            if how == How::Switchback {
+                q.lap_switchback
+            } else {
+                q.lap_oval
+            }
+        };
+        let tightens = |how: How| how != How::Spiral && hairpins(how).1 < hairpins(how).0;
+        // The last [`LAP_INTO`] metres of each line into `a`: what a lap that tightens
+        // had better not pass under.
+        let mut into: Vec<DVec3> = Vec::new();
+        if tightens(How::Switchback) || tightens(How::Oval) {
+            let last = (LAP_INTO / crate::roam::STEP).ceil() as usize + 1;
+            for u in web.ins.get(&a).unwrap_or(&none) {
+                let pts = Self::link(roam, web, *u, a).points(na.p);
+                into.extend(&pts[pts.len().saturating_sub(last)..]);
             }
         }
         let bend = |r: f64, turns: f64| -> Option<Piece> {
@@ -1945,15 +1979,20 @@ impl<'a> Lattice<'a> {
                         } else {
                             (16.5, [35.0, 25.0, 15.0, 5.0])
                         };
+                        // Two hairpins of one size bring the second leg back onto the
+                        // first stretch's own line, one lap lower: right under the node.
+                        // With the second the tighter, the leg comes back to the inside
+                        // of that line.
+                        let (wide, tight) = hairpins(how);
                         for leg in legs {
                             for (part, home) in parts(r.min(13.5)) {
-                                let (Some(half), Some(more)) =
-                                    (bend(r, 0.5), bend(r, part.max(0.02)))
+                                let (Some(half), Some(back), Some(more)) =
+                                    (bend(wide, 0.5), bend(tight, 0.5), bend(r, part.max(0.02)))
                                 else {
                                     continue;
                                 };
                                 let leg = Piece::Straight { len: leg };
-                                let mut first = vec![half, leg, half, leg];
+                                let mut first = vec![half, leg, back, leg];
                                 if part > 0.0 {
                                     first.push(more);
                                 }
@@ -2023,6 +2062,10 @@ impl<'a> Lattice<'a> {
                     *n += 1;
                     *n <= if t.3 .1 == foot { 18 } else { 8 } * if wide { 2 } else { 1 }
                 });
+                // Of a lap that tightens: the first way that is as it should be and passes
+                // under neither its own start nor a line into its node; failing that, the
+                // first that is as it should be.
+                let mut under: Option<Link> = None;
                 for (_, i, home, sides, turns) in tries {
                     let ways = (home, (false, false));
                     let turns = (Some(sides), turns);
@@ -2036,11 +2079,18 @@ impl<'a> Lattice<'a> {
                         && sisters.iter().all(|(node, s)| clear_of(&pts, s, *node));
                     let score = l.miss.is_none() as u8 * 4 + kept as u8 * 2 + clear as u8;
                     if score == 7 {
-                        return l;
-                    }
-                    if spare.as_ref().is_none_or(|x| score > x.0) {
+                        let alone =
+                            !tightens(how) || !(under_its_start(&pts) || passes_under(&into, &pts));
+                        if alone {
+                            return l;
+                        }
+                        under.get_or_insert(l);
+                    } else if spare.as_ref().is_none_or(|x| score > x.0) {
                         spare = Some((score, l));
                     }
+                }
+                if let Some(l) = under {
+                    return l;
                 }
             }
         }
@@ -2055,6 +2105,21 @@ impl<'a> Lattice<'a> {
 /// A long link keeps this far, seen from above, from where any track it is not joined to
 /// may be, metres.
 pub const LONG_CLEAR: f64 = 12.0;
+
+/// The hairpins of a lap that tightens, metres of radius: a switchback's two, an oval's
+/// two ([`LatticeParams::lap_switchback`], [`LatticeParams::lap_oval`]). A switchback's
+/// lower leg then runs about 20 m to the inside of its first stretch, an oval's 10.5 m.
+pub const LAP_TIGHT: [(f64, f64); 2] = [(18.0, 8.0), (16.5, 10.0)];
+
+/// What a lap that tightens had better not pass under ([`passes_under`]): its own first
+/// [`LAP_OWN`] metres and the last [`LAP_INTO`] metres of a line into its node, within
+/// [`LAP_CLEAR`] seen from above (the distance at which the caves take a track's rock away)
+/// and [`LAP_UNDER`] metres lower. (The link's foot is under its top, two layers down:
+/// about 43 m.)
+pub const LAP_CLEAR: f64 = 8.2;
+pub const LAP_UNDER: (f64, f64) = (2.0, 35.0);
+pub const LAP_OWN: f64 = 40.0;
+pub const LAP_INTO: f64 = 50.0;
 
 /// The least room a long link is laid in, metres ([`Lattice::long_room`]): a column with
 /// less has none.
@@ -2096,6 +2161,27 @@ pub fn nearest_to_itself(pts: &[DVec3]) -> f64 {
         }
     }
     least
+}
+
+/// Does some point of `pts` lie under a point of `over`: [`LAP_UNDER`] metres lower and
+/// within [`LAP_CLEAR`] of it seen from above. Whatever its heading: the caves take a
+/// track's rock away from under it that near, lap or crossing.
+pub fn passes_under(over: &[DVec3], pts: &[DVec3]) -> bool {
+    over.iter().any(|p| {
+        pts.iter().any(|o| {
+            (LAP_UNDER.0..=LAP_UNDER.1).contains(&(p.y - o.y))
+                && (p.x - o.x).hypot(p.z - o.z) < LAP_CLEAR
+        })
+    })
+}
+
+/// Does a track (points [`crate::roam::STEP`] apart) pass under its own first
+/// [`LAP_OWN`] metres ([`passes_under`]) more than 36 m of track further on.
+pub fn under_its_start(pts: &[DVec3]) -> bool {
+    let skip = (36.0 / crate::roam::STEP).ceil() as usize;
+    let first = (LAP_OWN / crate::roam::STEP) as usize;
+    (0..=first.min(pts.len() - 1))
+        .any(|i| passes_under(&pts[i..=i], &pts[(i + skip).min(pts.len())..]))
 }
 
 /// Does a track keep [`APART`] from another that it shares `node` with, away from the
@@ -2249,6 +2335,90 @@ mod tests {
     #[test]
     fn tracks_stay_in_their_boxes_and_clear_of_each_other() {
         tracks_hold(roam(4), 0, 0.9);
+    }
+
+    /// A lap whose second hairpin is tighter than its first ([`LAP_TIGHT`]) comes back
+    /// beside its first stretch, not under it. With them every claim of a box of links
+    /// still holds, and of the switchbacks and ovals in it:
+    ///
+    /// - each begins with the two hairpins asked for;
+    /// - three in four have 60 m or more of track before the first place where a later
+    ///   pass going the same way lies within 5 m under or over it (the growth layer's own
+    ///   measure of a lap; 22 of 26 here), where with hairpins of one size none has 20 m;
+    /// - under one in four passes under the last 50 m of a line into its node, where with
+    ///   hairpins of one size over six in ten do.
+    #[test]
+    fn a_lap_that_tightens_comes_back_beside_its_start() {
+        let made = |tight: bool| {
+            let mut r = roam_long(4, 1.0);
+            r.params.lat.swing_deep = 150.0;
+            if tight {
+                [r.params.lat.lap_switchback, r.params.lat.lap_oval] = LAP_TIGHT;
+            }
+            r
+        };
+        tracks_hold(made(true), 20, 0.9);
+        let (lo, hi) = (
+            DVec3::new(-330.0, -640.0, -330.0),
+            DVec3::new(330.0, -520.0, 330.0),
+        );
+        for tight in [false, true] {
+            let r = made(tight);
+            let web = r.web(lo, hi);
+            let mut pairs: Vec<(Cell, Cell)> = web
+                .outs
+                .iter()
+                .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+                .filter(|(a, b)| Lattice::is_long(*a, *b))
+                .collect();
+            pairs.sort_unstable();
+            let links =
+                crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
+            let (mut laps, mut plain, mut under) = (0, 0, 0);
+            for ((a, b), l) in pairs.iter().zip(&links) {
+                let asked = match l.how {
+                    How::Switchback => r.params.lat.lap_switchback,
+                    How::Oval => r.params.lat.lap_oval,
+                    _ => continue,
+                };
+                laps += 1;
+                let halves: Vec<f64> = l
+                    .pieces
+                    .iter()
+                    .filter_map(|p| match p {
+                        Piece::Bend { radius, angle, .. }
+                            if (angle.abs() - std::f64::consts::PI).abs() < 1e-6 =>
+                        {
+                            Some(*radius)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!((halves[0], halves[1]), asked, "{a:?} to {b:?}");
+                let pts = l.points(web.nodes[b].p);
+                let before = first_over(&pts, 5.0);
+                assert!(tight || before < 20.0, "{a:?} to {b:?}: {before}");
+                plain += (before >= 60.0) as usize;
+                let last = (LAP_INTO / STEP).ceil() as usize + 1;
+                let mut into: Vec<DVec3> = Vec::new();
+                for u in web.ins.get(a).into_iter().flatten() {
+                    let o = r.link(&web, *u, *a).points(web.nodes[a].p);
+                    into.extend(&o[o.len().saturating_sub(last)..]);
+                }
+                under += passes_under(&into, &pts) as usize;
+            }
+            println!(
+                "hairpins {:?} and {:?}: {laps} laps, {plain} with 60 m or more before they first lie over themselves, {under} under a line into their node",
+                r.params.lat.lap_switchback, r.params.lat.lap_oval
+            );
+            assert!(laps >= 15, "{laps} laps");
+            if tight {
+                assert!(plain * 4 >= laps * 3, "{plain} of {laps}");
+                assert!(under * 4 < laps, "{under} of {laps}");
+            } else {
+                assert!(under * 10 > laps * 6, "{under} of {laps}");
+            }
+        }
     }
 
     /// The same with every long link there may be, in the fast weave by depth: a long
@@ -2634,6 +2804,15 @@ mod tests {
                 "warpscale" => q.warp_scale = v,
                 "fly" => q.fly = v,
                 "slip" => q.slip = v,
+                "tight" => {
+                    if v > 0.5 {
+                        [q.lap_switchback, q.lap_oval] = LAP_TIGHT;
+                    }
+                }
+                "sfirst" => q.lap_switchback.0 = v,
+                "ssecond" => q.lap_switchback.1 = v,
+                "ofirst" => q.lap_oval.0 = v,
+                "osecond" => q.lap_oval.1 = v,
                 "sweep" => q.sweep = v,
                 "len" => q.len = v,
                 "zone" => q.zone = v,
@@ -3424,6 +3603,41 @@ mod tests {
         println!("SLIPS the nearest: {worst:?}");
     }
 
+    /// The track before a track first passes over a later pass of itself that goes the same
+    /// way, metres, as the growth layer finds a lap (`grown::laps`): up to the first of its
+    /// points (they are [`STEP`] apart) that has a piece of the track 36 to 330 m further
+    /// on within `near` of it seen from above, more than 3 m off it in height and heading
+    /// within 25 degrees of its own. Infinite if it never does.
+    fn first_over(pts: &[DVec3], near: f64) -> f64 {
+        let (least, most) = ((36.0 / STEP) as usize, (330.0 / STEP) as usize);
+        let flat = |p: DVec3| glam::DVec2::new(p.x, p.z);
+        let over = |i: usize| {
+            let a = flat(pts[i]);
+            let way = (flat(pts[i + 1]) - a).normalize_or_zero();
+            (i + least..(i + most).min(pts.len() - 1)).any(|j| {
+                let (b, c) = (flat(pts[j]), flat(pts[j + 1]));
+                let bc = c - b;
+                let t = ((a - b).dot(bc) / bc.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                bc.normalize_or_zero().dot(way) > 0.9
+                    && (pts[i].y - pts[j].y).abs() > 3.0
+                    && (b + bc * t).distance(a) < near
+            })
+        };
+        (0..pts.len() - 1)
+            .find(|i| over(*i))
+            .map_or(f64::INFINITY, |i| i as f64 * STEP)
+    }
+
+    /// How near a track's first lap down comes under its own start, seen from above,
+    /// metres: of its points 8 to 30 m lower than its first.
+    fn under_its_node(pts: &[DVec3]) -> f64 {
+        let top = pts[0];
+        pts.iter()
+            .filter(|p| (8.0..=30.0).contains(&(top.y - p.y)))
+            .map(|p| (p.x - top.x).hypot(p.z - top.z))
+            .fold(f64::INFINITY, f64::min)
+    }
+
     /// What the long links of a sample are like.
     #[test]
     #[ignore]
@@ -3531,6 +3745,103 @@ mod tests {
                     ps.join(", ")
                 );
             }
+        }
+        // `LAT_SHOW` names nodes to tell of ("x,layer,z;x,layer,z"): what their long link is.
+        let show = std::env::var("LAT_SHOW").unwrap_or_default();
+        for c in show.split(';').filter(|c| !c.is_empty()) {
+            let v: Vec<i64> = c.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            let a = [v[0], v[1], v[2]];
+            match pairs.iter().position(|x| x.0 == a) {
+                Some(i) => {
+                    let (l, b) = (&links[i], pairs[i].1);
+                    let pts = l.points(web.nodes[&b].p);
+                    let p = web.nodes[&a].p;
+                    println!(
+                        "SHOW {a:?} at ({:.0}, {:.0}, {:.0}): {:?}, {:.0} m of track, {:?}; {:.0} m before it first runs over a later pass going its way within 5 m, {:.1} m from its node to the nearest pass 8 to 30 m under it; clear of its start: {}",
+                        p.x, p.y, p.z, l.how, l.len(), l.miss, first_over(&pts, 5.0),
+                        under_its_node(&pts), !under_its_start(&pts)
+                    );
+                }
+                None => println!("SHOW {a:?}: no long link from it in this box"),
+            }
+        }
+        // By shape: the track before a long link first passes over itself, and how near
+        // its first lap down comes under its own node.
+        for how in [How::Spiral, How::Switchback, How::Oval] {
+            let (mut plain, mut under) = (Vec::new(), Vec::new());
+            let (mut astart, mut ainto) = (0, 0);
+            let q = &r.params.lat;
+            let tight = q.lap_switchback.1 < q.lap_switchback.0 || q.lap_oval.1 < q.lap_oval.0;
+            for ((a, b), l) in pairs.iter().zip(&links) {
+                if l.how == how {
+                    let pts = l.points(web.nodes[b].p);
+                    plain.push(first_over(&pts, 5.0));
+                    under.push(under_its_node(&pts));
+                    astart += under_its_start(&pts) as usize;
+                    if tight && how != How::Spiral && under_its_start(&pts) {
+                        // Where along its start, and what of it lies under that.
+                        let skip = (36.0 / STEP).ceil() as usize;
+                        let hit = (0..=14).find_map(|i| {
+                            (i + skip..pts.len())
+                                .find(|j| passes_under(&pts[i..=i], &pts[*j..=*j]))
+                                .map(|j| (i, j))
+                        });
+                        if let Some((i, j)) = hit {
+                            println!(
+                                "UNDER {a:?} {how:?}: its point {:.0} m along has the point {:.0} m along {:.1} m under it, {:.1} m off from above",
+                                i as f64 * STEP,
+                                j as f64 * STEP,
+                                pts[i].y - pts[j].y,
+                                (pts[i].x - pts[j].x).hypot(pts[i].z - pts[j].z)
+                            );
+                        }
+                    }
+                    let last = (LAP_INTO / STEP).ceil() as usize + 1;
+                    let mut into: Vec<DVec3> = Vec::new();
+                    for u in web.ins.get(a).into_iter().flatten() {
+                        let o = r.link(&web, *u, *a).points(web.nodes[a].p);
+                        into.extend(&o[o.len().saturating_sub(last)..]);
+                    }
+                    ainto += passes_under(&into, &pts) as usize;
+                    if how != How::Spiral && first_over(&pts, 5.0) < 20.0 && tight {
+                        let ps: Vec<String> = l
+                            .pieces
+                            .iter()
+                            .map(|p| match p {
+                                Piece::Bend { radius, angle, .. } => {
+                                    format!("bend {:.0} r {radius:.1}", angle.to_degrees())
+                                }
+                                Piece::Straight { len } => format!("straight {len:.0}"),
+                                _ => format!("{} {:.0}", p.name(), p.len()),
+                            })
+                            .collect();
+                        println!(
+                            "LAPS {a:?} {how:?} passes over itself {:.0} m from its node ({:.1} m under its node): {}",
+                            first_over(&pts, 5.0),
+                            under_its_node(&pts),
+                            ps.join(", ")
+                        );
+                    }
+                }
+            }
+            if plain.is_empty() {
+                continue;
+            }
+            plain.sort_by(f64::total_cmp);
+            under.sort_by(f64::total_cmp);
+            let at = |v: &[f64], q: f64| v[((v.len() - 1) as f64 * q) as usize];
+            println!(
+                "LAPS {how:?} ({}): track before it first passes over a later pass going its way, within 5 m: least {:.0}, 1 in 4 under {:.0}, median {:.0} m, under 20 m on {}; any pass 8 to 30 m under its node, seen from above: least {:.1}, 1 in 4 under {:.1}, median {:.1} m, within 8 m on {}; under its own first 40 m: {astart}; under the last 50 m of a line into its node: {ainto}",
+                plain.len(),
+                plain[0],
+                at(&plain, 0.25),
+                at(&plain, 0.5),
+                plain.iter().filter(|x| **x < 20.0).count(),
+                under[0],
+                at(&under, 0.25),
+                at(&under, 0.5),
+                under.iter().filter(|x| **x < 8.0).count(),
+            );
         }
         // One of each shape to go and look at; how far they reach from their nodes; how
         // near the nearest node that is not theirs stands.

@@ -482,3 +482,17 @@ Three helpers read the page against its pictures, the notes and the code; a four
 ## Item 27, a line into a flyover beside the line out on its side (315896a): AGREE
 
 At a node whose two lines run straight through, a line out keeps 2.5 m ahead of the node and a line in as far behind it, 32 to 62 m from it. impl-w2-lattice counted 8,939 pairs with the nodes moved and as many moved and turned: carts touch on none. My trial rule had made one pair of lines out touch; this one asks all four lines of the node. Counted with my own tool, 5 to 200 m down, every kind of pair of lines of one node: moved 11,463 pairs (seeds 1, 4, 9, 16, 20), moved and turned 11,447, as the lattice stands 4,418 (seeds 1, 4). Carts touch on none; one pair in each of the first two comes within 5.2 m. No link off its slope.
+
+## Item 28, the finished page and the dialog, read once more (04:02): the numbers right, one MUST
+
+- **Every row of the new tables was reckoned again** from impl-w2-d's nine count files (three worlds from the top, three from 350 m down, three with bridges between towers): right. Trifles: 7 bends over a deep shaft, not 8 (18 places in all).
+- **MUST: the table of what a yes gives up left out the largest thing.** Of a ride, in the hollows of the first layer the user approved: layout C as sketched 36 % (W2.md:339), as real track 21 % (W2.md:612), the new network 2.5 % (1.9 to 3.5 in six counts), in the big caverns 0.4 %. What else is open (47 to 54 %) is caves grown round the tracks. The share became a dial on 21 December, so no rule is broken, but it belongs in the table and in question 3. Sent at 04:02; whether it was taken I have not seen.
+- **Bridge or trestle:** the recommendation (long trestles) stands on the user's own words of 20 December ("in response to that consequence lets cut off the braced bridge before 44m"; the consequence was a bridge and not a trestle). The pane's reading is only that it holds in halls wider than one bridge.
+- **1.1 % of a ride held by nothing in one world** is no reason to hold the question on the network: agreed.
+- **To count next (not done):** the lattice's own dial `seek` (the push of a junction goes to a spot of hollow) with `nudge=45,hold=1`: junctions in a hollow, the share of a ride in one, `hold`'s tests.
+
+## Item 29, a wall that supports stand on sometimes hangs (found on the page's picture `spiral_2_in`)
+
+- `well_shell` keeps 4 m of a shaft's wall against other caves, but only as high as the shaft. Where a deeper cave lies behind it and under it, a curtain of rock is left with the brackets on it. On the page's real spiral 18 of 105 m; in four boxes (seeds 1, 2, near the top and 500 to 650 m down) 270 of 8,470 m of track on a wall's supports, 3 %, half of it in shafts. (My first count said 42 m on the spiral: the probe had taken the open side of a half shelf for its wall.)
+- **Tried and wrong:** a support asks that its wall stands. 60 m of that spiral are then held by nothing.
+- **Tried and right:** the kept wall gets a foot. Under the shaft's floor it goes on down 24 m, half a metre thicker for every metre. The spiral: none hangs, timber 1,647 to 1,276 m, nothing unheld. The four boxes: hanging in shafts 135 to 69 m, elsewhere 135 to 129; timber 1,729 / 1,442 / 921 / 760 to 1,663 / 1,446 / 917 / 701 m a km; held by nothing the same; open rock round a junction near the top 39.4 / 34.4 to 38.4 / 33.1 %. For after the dialog.

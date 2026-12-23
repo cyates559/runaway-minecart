@@ -583,6 +583,22 @@ impl<'a> Lattice<'a> {
         }
     }
 
+    /// How far over its node `at` the link from `a` to `b` passes it, metres (under it:
+    /// negative): half of [`LatticeParams::over`] at a flyover, where the line along one
+    /// diagonal of the lattice passes over the line along the other
+    /// ([`crate::roam::Roam::ends`]), and nothing at any other node.
+    fn flies(&self, at: Cell, a: Cell, b: Cell) -> f64 {
+        use crate::roam::NodeKind;
+        let two = self.ins_how(at).0.len() == 2 && self.outs_near(at).len() == 2;
+        if !two || self.pass(at) != NodeKind::Flyover {
+            0.0
+        } else if (b[0] - a[0]) * (b[2] - a[2]) > 0 {
+            0.5 * self.q.over
+        } else {
+            -0.5 * self.q.over
+        }
+    }
+
     /// Is this node asked for a side curve: a flyover, and its own draw says so
     /// ([`LatticeParams::slip`]).
     fn slip_asked(&self, f: Cell) -> bool {
@@ -1103,6 +1119,10 @@ impl<'a> Lattice<'a> {
     ///   the slope band, but for its ends, which lie at the depth's own slope
     ///   ([`SETTLE_ENDS`]).
     /// - **Asked:** the fall that its length with wide bends has at the depth's own slope.
+    ///
+    /// Its fall is from where it leaves its top to where it comes to its foot: at a
+    /// flyover that is half of [`LatticeParams::over`] above or below the node
+    /// ([`Self::flies`]).
     fn margin(&self, a: Cell, b: Cell) -> (f64, f64) {
         if let Some(m) = self.margins.read().unwrap().get(&(a, b)) {
             return *m;
@@ -1123,7 +1143,7 @@ impl<'a> Lattice<'a> {
         // A lead where its node has two lines that side.
         let leads = (self.outs(a).len() == 2) as u8 + (self.ins(b).len() == 2) as u8;
         let ends = SETTLE_ENDS.0 + SETTLE_ENDS.1 * f64::from(leads);
-        let fall = pa.y - pb.y;
+        let fall = pa.y + self.flies(a, a, b) - pb.y - self.flies(b, a, b);
         let m = (
             fall - ends * own - (least - ends).max(0.0) * gentle,
             wide * own - fall,
@@ -1675,22 +1695,25 @@ impl<'a> Lattice<'a> {
         // The plain link with the widest bends that fit; one that is not as it should be is
         // kept in case nothing better comes.
         let mut spare: Option<(Link, bool)> = None;
-        let mut steep = false;
+        let (mut steep, mut astray) = (false, false);
         for r in &radii {
             let (l, kept) = Self::attempt(roam, web, (a, b), *r, (false, false), &[]);
             if l.miss.is_none() && kept {
                 return (l, true);
             }
             steep |= l.miss == Some(Miss::Steep);
+            astray |= l.miss.is_none() && !kept;
             let better =
                 |old: &(Link, bool)| (l.miss.is_none(), kept) > (old.0.miss.is_none(), old.1);
             if spare.as_ref().is_none_or(better) {
                 spare = Some((l, kept));
             }
         }
-        if steep {
+        if steep || astray {
             // Too short for its fall: it lengthens itself. A bow before a loop, and no bend
-            // under 12 m unless nothing else fits.
+            // under 12 m unless nothing else fits. One that holds its slope but leaves its
+            // box (its two ends ask for a way home that swings wide: 4 links in 15,000
+            // with the nodes pushed 45 m) tries the same other ways round.
             // Beside a long link it bows to its own side of the junction (a turtle's angle
             // is to the left, as a lead of +1 is), away from the long link's turns, if it
             // can.
@@ -1810,8 +1833,10 @@ impl<'a> Lattice<'a> {
                     return (l, true);
                 }
             }
-            if let Some(l) = looped(&radii, false) {
-                return (l, false);
+            if steep {
+                if let Some(l) = looped(&radii, false) {
+                    return (l, false);
+                }
             }
         }
         (spare.unwrap().0, false)
@@ -2241,27 +2266,48 @@ mod tests {
     /// ([`LatticeParams::hold`]: each kept to the ground its links allow, at the height its
     /// links ask, up to [`SETTLE_MOST`] off its layer). The nodes of a layer then no longer
     /// stand at one height, so what keeps links of different layers apart is measured:
-    /// two that share no node are nowhere within 20 m of each other, and where one passes
-    /// over the other they are 20 m or more apart in height (29 m on four seeds). Every
-    /// link whose two nodes have all their lines in the web holds its slope band.
+    /// two that share no node are nowhere within 15 m of each other, and where one passes
+    /// over the other they are 15 m or more apart in height, which is what the caves
+    /// count on. At three depths, since the layers are nearer each other near the top (on
+    /// three seeds 16.5 m at the least 60 to 260 m down, 28 m at 500 to 700 m), and with
+    /// three in ten of the two-by-two nodes flyovers, whose lines pass 2.75 m over and
+    /// under their node. Every link whose two nodes have all their lines in the web holds
+    /// its slope band, and every link keeps to its box.
     #[test]
     fn nodes_pushed_far_off_the_grid_are_held() {
-        let mut r = roam_long(4, 1.0);
-        (r.params.lat.swing_deep, r.params.lat.nudge) = (150.0, 45.0);
-        r.params.lat.hold = true;
-        let (across, over) = tracks_hold(r, 20, 0.75);
-        assert!(across > 20.0, "{across}");
-        assert!(over >= 20.0, "{over}");
+        for (heights, long) in [
+            ((-240.0, -120.0), 0),
+            ((-640.0, -520.0), 20),
+            ((-1260.0, -1140.0), 0),
+        ] {
+            let mut r = roam_long(4, 1.0);
+            (r.params.lat.swing_deep, r.params.lat.nudge) = (150.0, 45.0);
+            (r.params.lat.hold, r.params.lat.fly) = (true, 0.3);
+            let (nearest, across, over) = tracks_in(r, heights, long, 0.75);
+            assert!(nearest > 15.0, "{heights:?}: {nearest}");
+            assert!(across > 15.0, "{heights:?}: {across}");
+            assert!(over >= 15.0, "{heights:?}: {over}");
+        }
     }
 
-    /// The claims of a box of links; at least `long` of them long ones and this share of
-    /// the others a plain bend, straight and bend. Of two links of different layers that
-    /// share no node (long links left out), it gives the least they are apart, and the
-    /// least height between them where one passes within 5 m of the other seen from above.
+    /// [`tracks_in`] in the box most of these tests use, 520 to 640 m down, where two tracks
+    /// that share no node are nowhere within 20 m of each other. It gives the last two of
+    /// what `tracks_in` gives.
     fn tracks_hold(r: Roam, long: usize, plain_share: f64) -> (f64, f64) {
+        let (nearest, across, over) = tracks_in(r, (-640.0, -520.0), long, plain_share);
+        assert!(nearest > 20.0, "{nearest}");
+        (across, over)
+    }
+
+    /// The claims of a box of links between these heights; at least `long` of them long
+    /// ones and this share of the others a plain bend, straight and bend. It gives the
+    /// least that two links which share no node are apart; the same of two of different
+    /// layers (long links left out); and the least height between two such where one
+    /// passes within 5 m of the other seen from above.
+    fn tracks_in(r: Roam, heights: (f64, f64), long: usize, plain_share: f64) -> (f64, f64, f64) {
         let (lo, hi) = (
-            DVec3::new(-330.0, -640.0, -330.0),
-            DVec3::new(330.0, -520.0, 330.0),
+            DVec3::new(-330.0, heights.0, -330.0),
+            DVec3::new(330.0, heights.1, 330.0),
         );
         let web = r.web(lo, hi);
         let mut pairs: Vec<(Cell, Cell)> = web
@@ -2294,7 +2340,10 @@ mod tests {
             assert!(l.off < 0.02);
             plain += (l.how == How::Plain) as usize;
             let pen = Lattice::new(&r, -a[1], -a[1] + 1).pen(&web, *a, *b);
-            let (top, bottom) = (web.nodes[a].p.y, web.nodes[b].p.y);
+            // Where it leaves its top and comes to its foot: at a flyover over or under the
+            // node.
+            let (from, to) = r.ends(&web, *a, *b);
+            let (top, bottom) = (web.nodes[a].p.y + from.rise, web.nodes[b].p.y + to.rise);
             if Lattice::is_long(*a, *b) {
                 longs += 1;
                 let kinds = [How::Spiral, How::Switchback, How::Oval];
@@ -2386,8 +2435,7 @@ mod tests {
         println!(
             "the nearest two tracks that share no node: {nearest:.1} m (points {STEP} m apart); of different layers {across:.1} m, and {over:.1} m in height where one passes over the other"
         );
-        assert!(nearest > 20.0, "{nearest}");
-        (across, over)
+        (nearest, across, over)
     }
 
     /// At a flyover the two lines pass `over` apart at the node, one diagonal of the
@@ -3048,11 +3096,14 @@ mod tests {
     fn probe_held() {
         let seeds = std::env::var("LAT_SEEDS").unwrap_or_else(|_| "4".into());
         for seed in seeds.split(',').map(|s| s.parse::<u64>().unwrap()) {
-            // `LAT_TUNE` sets the dials (the usual: `swingdeep=150,long=1,nudge=45,hold=1`).
+            // `LAT_TUNE` sets the dials (the usual: `swingdeep=150,long=1,nudge=45,hold=1`),
+            // `LAT_Y` the heights the box lies between (`-700,-500`).
             let r = tuned(seed);
+            let y = std::env::var("LAT_Y").unwrap_or_else(|_| "-700,-500".into());
+            let y: Vec<f64> = y.split(',').map(|v| v.parse().unwrap()).collect();
             let (lo, hi) = (
-                DVec3::new(-700.0, -700.0, -700.0),
-                DVec3::new(700.0, -500.0, 700.0),
+                DVec3::new(-700.0, y[0], -700.0),
+                DVec3::new(700.0, y[1], 700.0),
             );
             let t = std::time::Instant::now();
             let web = r.web(lo, hi);
@@ -3085,6 +3136,32 @@ mod tests {
             let flats = crate::camera::par_rows(cells.len(), |i| lat.flat(cells[i]));
             let flats: HashMap<Cell, DVec3> = cells.iter().copied().zip(flats).collect();
             let (mut missed, mut chords, mut grid) = (0, Vec::new(), 0);
+            let mut out = (0, 0.0_f64);
+            for ((a, b), l) in pairs.iter().zip(&links) {
+                let pen = Lattice::new(&r, -a[1], -a[1] + 1).pen(&web, *a, *b);
+                let grace = Pen {
+                    margin: pen.margin - 0.5,
+                    ..pen
+                };
+                let far = l
+                    .samples
+                    .iter()
+                    .step_by(4)
+                    .filter(|s| !grace.holds(s.frame.pos))
+                    .map(|s| -pen.inside(s.frame.pos))
+                    .fold(0.0, f64::max);
+                if far > 0.0 {
+                    out = (out.0 + 1, out.1.max(far));
+                    println!(
+                        "HELD {a:?} to {b:?} ({:?}) leaves its box by {far:.0} m",
+                        l.how
+                    );
+                }
+            }
+            println!(
+                "HELD seed {seed}: {} links leave their box, the furthest by {:.0} m",
+                out.0, out.1
+            );
             let mut ups: Vec<f64> = cells
                 .iter()
                 .map(|c| (web.nodes[c].p.y - flats[c].y).abs())

@@ -385,6 +385,23 @@ Rides (`examples/roam --only lattice --numbers --rides 12 --km 3 --tune lattice=
 
 **A web's rim** (true without `hold` too; it was hidden while links had fall to spare). The web of a box leaves out a line whose other node is outside it. A node at the rim that has lost a line is then laid as another kind than it is (a node with two lines each way as a start, with its lines parting by a lead where they should run straight through), so **a link at a web's rim is not the link the same two nodes have in a larger web**. With `hold` such a link can also miss its slope, since its nodes' heights were reckoned for the headings it really has. Whoever lays links from a web (W3) must take a box a node's reach larger than what it uses, and use only links whose two nodes have all their lines (`Lattice::ins`, `outs` say how many there are).
 
+### Mended after the review (2026-12-22, `review-w2`'s batch 3, "nodes pushed 45 m and held")
+
+The review agreed to keep it and found two faults and a test too narrow. All three reproduced here, then mended. Measured with `LAT_TUNE=swingdeep=150,long=1,nudge=45,hold=1,fly=0.3`, seeds 1, 5 and 6, a box 1,400 m wide, 60 to 260 m down and 500 to 700 m down (`probe_held`, which now takes `LAT_Y` and counts links outside their box).
+
+| | Before | After |
+|---|---|---|
+| Links too gentle beside a flyover (seeds 1 and 5: of 2,406 near the top, of 2,357 deep) | 1, 2 | 0, 0 (and 0 of 2,419 on seed 6) |
+| Links outside their box | 1 (seed 1 near the top, by 30 m) | 0 |
+| Two links of different layers that share no node, at the least, near the top: seeds 1, 5, 6 | 21.0, 16.0 m | 21.3, 16.5, 22.0 m |
+| The same 500 to 700 m down | 29.5, 28.1 m | 28.4, 29.0, 27.8 m |
+
+- **A flyover's 2.75 m was left out of a link's least fall.** At a flyover a line leaves or arrives 2.75 m over or under the node, so a link with one flyover at an end has that much more or less fall than its nodes' heights say. `Lattice::margin` now counts it (`Lattice::flies`).
+- **A link that held its slope but left its box had nothing else to try.** `link_by` tried a bow, the long way round and a loop only for a link too steep. It now tries the same for one outside its box (and gives no loop outside its box for it).
+- **The test runs at three depths with flyovers** (`nodes_pushed_far_off_the_grid_are_held`: 120 to 240 m, 520 to 640 m and 1,140 to 1,260 m down, three in ten of the two-by-two nodes flyovers). It asks for 15 m between links of different layers that share no node, which is what the caves count on (W2-rethink.md, finding 13); it measures 21.9, 27.2 and 32.7 m. The layers are nearer each other near the top because the slope is gentler there. It takes 34 s where it took 9.
+- **Rides as before** (four seeds, 48 rides of 3 km, `nudge=45,lhold=1,lfly=0.3`): splits, merges, level crossings, flyovers a km 2.4, 3.1, 0.4, 0.4; no real link off its slope; 27 s.
+- **Left for W3, as the review says:** `Lattice::pass` draws a node's kind from its cell without the seed, so every world has its flyovers and level crossings at the same cells. Mixing the seed in is two lines, but it moves every flyover `impl-w2-d` has drawn, so it waits.
+
 **What is left.**
 
 - **Whether a ride looks less like a grid** is not measured here: the second row above is of links, not of rides. By the review's count `hold` does not spread a ride's directions any better (the weave by depth does that); it hides the rows of nodes.

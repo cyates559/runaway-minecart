@@ -494,8 +494,33 @@ None of the 17,796 pairs with a long link comes within 5 m. The three that do ar
 
 **Known and not mended:**
 
-- **Ordinary links too gentle for their depth, older than these mends:** 33 of 34,142 by the review's count (29 of 22,847 as it stands, 4 of 11,295 held), by up to 0.9 degrees; no long link of 4,621. All are plain links 196 to 252 m long between nodes 123 to 189 m apart. 21 of the 29 are in one box (seed 3, 4,900 to 5,000 m down: 21 of its 392 ordinary links; that box has 154 long links where the other seven seeds have 40 to 86). The nearest the top: seed 1, [6,-30,0] to [7,-31,-1], 559 m down, 228 m at 4.78 degrees. One cause is known: without `hold` the 2.75 m by which a flyover's lines pass over and under their node do not count in a link's least fall (`Lattice::margin`). Whether that is all of it, and why seed 3's box has so many, is not looked into. The tests that claim no link is off its slope look at boxes down to 1,260 m. The review's list: `X:\Games\minecart-review-w2\target\review-h6\out\c5\*.txt`, lines with `OFF`.
-- **A line into a flyover and the line out on its side** come within 5 m outside their junction on 3 pairs of the review's 72 boxes, all 20 to 200 m down: held seed 1 at [3,-3,5] and seed 4 at [3,-1,3], as it stands seed 1 at [-4,-8,0]. Carts touch on none there (in the first 70 m with `hold` the review had 6 of 820 that do, the nearest 1.7 m from above and 2.3 m in height). `sisters_cross` looks at two lines out or two lines in only; a line in against a line out is to be added to it.
+- **Ordinary links too gentle for their depth, older than these mends** (looked into 2026-12-23; no cheap cure as the lattice stands, a test counts them). 33 of 34,142 by the review's count (29 of 22,847 as it stands, 4 of 11,295 held), by up to 0.9 degrees; no long link of 4,621. 21 of the 29 are in one box: seed 3, 4,880 to 5,000 m down.
+  - **Cause:** a link's first and last 30 m lie at the depth's own slope, and the rest must hold the band. With a layer's fall (a link of 170 m at the depth's slope) that lets a link be about 213 m of track. Where the field of headings turns from one pair of diagonals to the next, a node's heading is along a diagonal, so one line into it comes in a quarter turn off its straight line; with its other end an eighth turn off the same way such a link is 216 to 264 m at the least (bends of 8 m, on straight lines of 147 to 186 m). In that box the field turns right across it (154 long links where other seeds have 40 to 86). The 2.75 m of a flyover is a second, smaller cause (1 of the 21).
+  - **What cures it is `hold`,** which sets each node at the height its links ask: in that box 17 of 286 ordinary links are too gentle as it stands, 2 of 286 pushed and held, 1 with the headings turned as well (`probe_held`, a wider box: 21 of 392, 3 of 507, 1 of 507). What is left with `hold` is a node at the most it may move off its layer (5 m, `SETTLE_MOST`) or a link 7 m longer than `hold` guessed (bends ease over 14 m down there; `SETTLE_OVER` was measured higher up). As the lattice stands a node cannot move, and nothing else I found shortens such a link.
+  - **It is a fault of slope only.** Such a link is the best of ways that all miss, and 3 of the 17 leave their box as well (by 1.6, 4.2 and 7.7 m); none comes within 36 m of an ordinary link it shares no node with.
+  - **Test:** `links_too_gentle_for_their_depth_are_counted_five_km_down`: that box, as it stands at most one ordinary link in 14, held at most one in 100, none too gentle by a degree, none too steep, every one home, none within 20 m of an ordinary link it does not join. The other tests look no deeper than 1,260 m, where no link is off its slope.
+- **A line into a flyover and the line out on its side:** mended, next section.
+
+### A line into a flyover and the line out on its side (found by `review-w2`; mended 2026-12-23)
+
+At a flyover the two lines run straight through, so a line in and the other line's way out are on one side of the node. Near the top the line that leaves 2.75 m over the node is soon as low as the line that came in 2.75 m under it, and a link's box lets it go anywhere within 60 m of a node. Nothing looked at such a pair: `sisters_cross` asks two lines out or two lines in.
+
+- **The measure:** `in_and_out_cross` (tests), the same as `sisters_cross` for a line into a node and a line out of it: within 5 m seen from above and in height, leaving out only where both are within the junction; marked where carts would touch.
+- **The mend** (`Keep::ahead`, under the dial `sides`, on): at a node whose two lines run straight through (a flyover, a level crossing), from 32 to 62 m from it, a line out keeps 2.5 m or more ahead of the node along its heading and a line in as far behind it. Like the own-side rule it hangs on the link and its node alone.
+- **Counted** (`probe_held`, `swingdeep=150,long=1,fly=0.3`, a box 1,400 m wide, 5 to 200 m down; every pair of a line in and a line out of one node, all of them at flyovers):
+
+| | Seeds | Pairs | Within 5 m before | carts touch | Within 5 m now | carts touch |
+|---|---|---|---|---|---|---|
+| As it stands | 1, 4 | 2,689 | 1 | 0 | 0 | 0 |
+| Pushed and held | 1, 4, 9, 16, 20 | 8,939 | 8 | 1 | 1 (4.7 m apart) | 0 |
+| Held and turned 35 degrees | 1, 4 | 3,439 | 6 | 2 | 1 (5.2 m apart) | 0 |
+| Held and turned 35 degrees | 9, 16, 20 | 5,500 | not counted | | 0 | 0 |
+
+- **Deeper, with the rule:** none of 2,869 pairs turned and 1,979 as it stands at 500 to 700 m (seeds 1 and 3); none of 478 and 351 at 4.9 km (seed 3).
+- **No harm found:** in those boxes no link more misses its slope or leaves its box, and no two lines out of one node or into one come within 5 m. It lays 2 of 1,011 links another way as it stands, 12 of 1,275 held and 14 of 1,275 turned (seed 1, near the top); all but three of those 28 become shorter, by 42 to 123 m: the long way round that came back past the node is no longer taken. Rides are the same (4 seeds, 48 rides of 3 km: every row as before, as it stands and turned).
+- **Tests:** `two_lines_of_one_node_keep_clear_of_each_other` asks that no line in and line out come near (seeds 1 and 3, no `hold`); the helper of `nodes_pushed_far_off_the_grid_are_held` and `junction_headings_turned_by_a_draw_hold`, and of every test of a box of links, asks that carts touch on none.
+- **Not the same count as the review's** (6 of 820 where carts touch in the first 70 m, `hold`, the same five seeds): mine leaves out the places where both lines are within the junction, as `clear_of` does, and found 1 where carts touch.
+- **Not measured:** seeds other than these, `fly` other than 0.3, and the two pairs that stay within 5 m were not drawn.
 
 ## Junction styles (built in part, then held 2026-12-22 on impl-w2-d's word; not on main)
 

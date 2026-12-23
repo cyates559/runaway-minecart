@@ -20,6 +20,8 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 14 | Faults in the timber before the redraw | Measured, five of them |
 | 15 | Laps of two hairpin sizes (580b559) | AGREE; near the top, measure "under" by the link's own fall |
 | 16 | Finding 17 (8cc8ecb): the timber's faults mended, a pit for a lap that tightens | AGREE; half the laps get no pit, the bridge with struts is missing over deep hollows, a member is drawn without its timber |
+| 17 | Held nodes mended (40ad4bc), then the own-side rule always on (4af0472) | AGREE. Today's lattice had the same fault at flyovers near the top (my miss). Open: a long link can run through the line into its foot, 2 of 1,150 |
+| 18 | Finding 18 (2185773): landings only where needed, the draw by timber, struts back | AGREE by reading the code; not measured |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -312,3 +314,31 @@ The 24 tests of `grown::` and `choose::` pass in my checkout. The timber's mends
 **Checked and dropped:** bridges' ends in the air (29 of 29 seats beside rock have rock under both beams); a higher price for leaving the draw; beam bridges over niches.
 
 **The page and the dialog** (sent before it went to the user): the third picture of the rides is a setting that was ruled out; spirals and laps in one question; a hollow of 30 m and a hall of 60 m for "bridge or trestle".
+
+# Batch 4 (2026-12-22, night): items 17 and 18. Cut short by the usage limit
+
+## Item 17, two lines of one junction (40ad4bc, 4af0472): AGREE
+
+"Touch" is under 2.5 m apart from above and under 3.3 m in height, wherever not both lines are within `junction_at` of their node.
+
+- **WRONG until 4af0472, in the lattice as it stood: two lines out of a flyover ran through each other, 20 to 200 m down.** `fly=0.3`: 5 of 263, 5 of 148, 1 of 126, 1 of 110 pairs on seeds 1, 3, 4, 6, none on 2 and 5; `fly=0.15`: 2 of 137 and 3 of 148 on seeds 1 and 3. The upper line starts 2.75 m higher, goes a long way round to lose it and comes back 24 to 45 m from the node. My "none of 1,390" had flyovers off and left out the first 36 m of each line.
+- The own-side rule cures it without `hold`: none on seeds 1, 3, 4, 6 (tried before 4af0472, the same rule). 4af0472 itself: read, not run by me.
+- With `hold`: no two ordinary lines out of one node or into one touch (seeds 1, 3, 4, 6, 8 down to 660 m; 5, 7, 1 at 1.3, 3 and 5 km). A line in and a line out of one flyover come within 4.1 and 5.0 m (seeds 1, 3), no nearer.
+- **A long link and the ordinary line into its foot: 2 of 1,150 touch on today's lattice** (seeds 1 to 4, 20 m to 5 km down; both 1.3 to 2.0 km down, 1.3 and 1.7 m from above), 0 of 926 with `hold`; one more with `hold` on seed 7 at 3 km. So "3.7 m at the least" does not hold. No mend proven yet.
+- **The heading count in `probe_held` took in a line from each link's end to the world's origin** (`points(DVec3::ZERO)`). Without it: track within 10 degrees of x or z 28.3 % today, 23.1 % turned (seed 1); in the 30 m next to a junction 45 to 47 % and 30 %.
+- **Turned headings change the map, not the ride.** 180 m on, a ride heads the same way, to a side, back: 50, 40, 11 % today, 47, 42, 11 held, 46, 43, 11 turned (impl-w2-lattice, four seeds). The user's words were "always forward or to the side". The idea was mine and I put it too high in the order; it is built, off, and needs no more work until the user has seen the maps.
+- The wider berth (13 m) for a lap: not needed now that a landing stands only where a junction needs one.
+
+## Item 18, finding 18 (2185773): AGREE by reading
+
+Each change does what its note says and the two new tests cover the faults I had reported. **Not measured:** `wants_landing` asks a junction's own lines only, where I had read the whole field, so a junction whose ground another track's cave takes away may be missed; how two lines' supports stand beside each other; the count under the new rules.
+
+## On nobody's list
+
+- **The three-way switch.** Requirement 22, the user's: "Switch shapes: wye, turnout, three-way"; "there are three ways in the current game..." (DECISIONS:1113). The lattice sends out two lines at most, and round W2p's list (W.md) does not name it. Put it there and say on the page that it is missing.
+- **The network itself is in no planned dialog.** They have said neither yes nor no (DECISIONS:1288-1292). When the maps are ready, ask whether the world's tracks should be built on this network, and say both things: over a 3 km ride it heads to every point of the compass; from one stretch to the next it goes on forward or to a side nine times in ten.
+- By a checker's reading, not checked by me: lines shown across a hollow or through a window (two of the user's five ways, DECISIONS:1105) are not in the network either.
+
+## Stopped by the limit
+
+Four checks were stopped unfinished: the own-side rule, the long link's mend, the turn's design, what the long ways round are like to ride. Their files are in `target/review-h2-side`, `-long`, `-turn`, `-ride` of this worktree (not tracked).

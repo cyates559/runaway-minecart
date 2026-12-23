@@ -650,6 +650,6 @@ With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 26
 
 ### Owed
 
-- **Not mended, mostly with `hold`:** a line into a flyover and the line out of it on the same side can touch (`review-w2`, 2026-12-23: with `hold` 6 of 820 such pairs in the first 70 m, seeds 1, 4, 9, 16, 20, the nearest 1.7 m from above and 2.3 m in height; without `hold` none of 586 touch, and one pair comes within 5 m). `sisters_cross` looks at two lines out or two lines in only: a line in against a line out is to be added to it and to the held nodes' test before `hold` is ever switched on. The review's trial rule (from 32 to 62 m from the node the upper line out stays 2.5 m ahead of it, the lower line in 2.5 m behind) leaves 1 of 820 and makes one pair of lines out touch.
-- The time it takes.
+- **Mended since (315896a):** a line into a flyover and the line out of it on the same side, which could touch with `hold` (the section "A line into a flyover and the line out on its side").
+- **The time it takes, looked at 2026-12-23 and left:** four seeds of 12 rides of 3 km build in 59 s held and turned, against 20 s as the lattice stands (the same machine, the same hour). About half of the difference is placing the nodes of the measured box: 7 s for its 43,000 nodes a seed against under 1 s, which is 0.16 ms a node and nothing in the game, where a few hundred are placed at a time. The other half is the links: 11 s against 4.5 s for a seed's rides, since a turned heading asks a bow or a way round more often. Not looked into further; it matters for W3 only if links are laid on the main thread.
 - Not measured: more than four seeds, depths over 700 m, with laps that tighten or the side curve.

@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). R10 approved 2026-12-18; the release is v0.5.0. On 2026-12-19 the user stopped R10.5 and went back to the drawing board: one world from the seed and the place, a graph of track through caves, in rounds W1 to W5 (`notes/rounds/W.md`, SPEC §18, DECISIONS 2026-12-19).
-**Next step:** W2's rethink in three layers (`notes/rounds/W2-rethink.md`, finding 22). The page `screenshots/w2/rethink.html` is counted and reviewed. **`impl-w2-d`** (main) asks the user three things (a spiral's shape; long trestles or bridges between towers; the lattice, as it stands or moved and turned), then builds the waiting mends and recounts. **`impl-w2-lattice`** waits for the answers. **`review-w2`** (Opus 5.6) reviews. Never `impl-t1` before W5 is approved.
+**Next step:** W2's rethink in three layers (`notes/rounds/W2-rethink.md`, findings 22, 23). The user, 2026-12-23: spirals in both shapes, long trestles through wide halls; the lattice **not decided** (they asked what changed since layout C; DECISIONS). **`impl-w2-d`** (main) has answered in plain words and builds nothing until the user says go, change or stop. **`impl-w2-lattice`** and **`review-w2`** (Opus 5.6) hold. Never `impl-t1` before W5 is approved.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced. Note 4 of that session (20,399 m) is traced: `notes/rounds/R10-review.md`, last section; it is a world-model case for R10.5.
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

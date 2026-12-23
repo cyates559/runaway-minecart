@@ -449,7 +449,7 @@ A lead may be no tighter than a flat turn is allowed at the depth's speed, so fa
 
 - **Measured** (`hold`, 4.9 to 5 km down, `probe_long` with `LAT_Y=-5000,-4900`): long links not clear of the other line at one of their nodes, by the probe's own test, 26 of 171 on seed 1 and 19 of 122 on seed 2 (one of those also out of its room). All but one a seed were 23 to 26 m from the node.
 - **The mend:** `junction_at(depth)`: 25 m down to about 250 m, 26.5 m at 600 m, 27.8 m at 1,300 m, 30.0 m at 5 km, 31.2 m at 10 km (where two leads have parted by 5 m, and 4 m more; `probe_junction` prints it). `clear_of` uses it. After: 1 of 171 and 1 of 122, and the probe takes half as long (38 and 24 s against 72 and 52), since a long link no longer goes through every try.
-- **What is left, and it is older than `hold`:** a long link whose way home comes within 5 m of the line into its foot 50 to 58 m of track before that node, 3.7 to 5.0 m apart seen from above and 1.0 to 1.4 m in height. One a seed in those two boxes at 5 km; 1 of 479 and 0 of 499 at 440 to 760 m with `hold`; 1 of 283 at 90 to 260 m down **as the lattice stands** (seed 1, no `hold`), and none of 350 at 440 to 760 m. The two tracks run side by side there on their way to one merge. Every way the long link tries fails against that sister, so the one laid is its best. Not mended: it would take a way home that is asked to stay on the long link's own side of its foot for its last 60 m of track.
+- **What is left, and it is older than `hold`:** a long link whose way home comes within 5 m of the line into its foot 50 to 58 m of track before that node, 3.7 to 5.0 m apart seen from above and 1.0 to 1.4 m in height. One a seed in those two boxes at 5 km; 1 of 479 and 0 of 499 at 440 to 760 m with `hold`; 1 of 283 at 90 to 260 m down **as the lattice stands** (seed 1, no `hold`), and none of 350 at 440 to 760 m. The two tracks run side by side there on their way to one merge. Every way the long link tries fails against that sister, so the one laid is its best. **Mended 2026-12-23, and it was worse than written here** (carts would touch on some): see "A long link through a line it shares a node with" below.
 
 ### Two smaller things from the same review (2026-12-22)
 
@@ -462,6 +462,40 @@ A lead may be no tighter than a flat turn is allowed at the depth's speed, so fa
 - Its numbers (0.65, 1.4, 8 m, 0.7, 5 m, 15 m) were set once and not turned; only the long links' room was. Tried and not taken: linked nodes at most 1.3 or 1.2 of a diagonal apart instead of 1.4 (before the rise was built, 1.2 left no link too gentle, at 55 % of links along the grid against 45 %).
 - A node asked for alone, outside a web, asks about every node within six links of it. Not timed.
 - The lattice bent harder with `hold` (`warp=90,warpscale=400`) leaves 1.2 % of links off their slope by the review's count: not to be done. `back` stays at 0 (the review: links that turn 90 degrees or more at both ends together are not mended).
+
+### A long link through a line it shares a node with (found and traced by `review-w2`; mended 2026-12-23)
+
+What the section above leaves as "what is left" was a real fault. By the review's count on the lattice as it stands 4 of 1,482 long links ran so near a line they share a node with that carts would touch (seeds 1 to 6, 20 m to 5 km down), and 3 of 2,114 with `hold`. Three causes, each with its mend.
+
+1. **The solver gave up on ways that exist** (`link.rs`). A step of its solve can make the straight between the way home's two bends shorter than nothing. `chain` lays such a straight 0.01 m long whatever its number, so its length no longer moves the end, the determinant is nothing and the way came back as no way at all: 45 of 61 and 63 of 82 ways at two failing nodes, the clear ones among them. **Mend (the review's, one line):** the straight is kept over nothing between steps. By the review's count none of 3,832 ways found before is lost or changed, one failed way in three is now found, no ordinary link of 581 is laid another way and about 1 long link in 17 is. The ways that have no answer now run all 40 steps (the review has a rule to stop them early; not taken, rides take no longer).
+2. **The own-side rule's own doing** (4af0472). An ordinary link beside a long link went round a loop to reach its own side of their node, and the loop stood over or under the long link's first 35 m (2.4 and 3.5 m from above, 4.8 and 4.9 m in height on two of 453 long links in my boxes; 1.5 and 0.7 m on the review's). The long link is laid after its sisters and had no clear way left.
+   - First try, the review's, built and measured: the rule not asked at an end beside a long link. It cleared those three and made a new one (seed 4: the ordinary line from [-3,-65,5] 4.1 m beside the spiral into [-4,-66,6] at the same height, 50 m before their node).
+   - **What is built, the review's softer rule:** beside a long link the rule is asked of the plain link and of the bows only. A link that would have to go the long way round or round a loop to keep it is laid without the rule at that end (`Keep::eased`, `Lattice::ordinary`). In my boxes 1 ordinary link in 8,532 is.
+3. **No way in its room at all** (one link: seed 5, [-1,-209,5] to [-1,-211,5], 5 km down; it ran 0.5 m from the line into its foot seen from above, 2.4 m in height). I printed all 121 ways it tries. Down there a bend eases in and out over about 14 m, and the middle of its spiral and the middle of its last bend stand nearer each other than that: every way home on its own side ends with the straight at nothing and 0.3 to 7 m off its node. With the widest spiral (16.5 m) the own-side way solves and is clear of both sisters, but 1.8 m out of its room (58.7 m from its nodes; the room is 56.9 m). Every way round the sister's side runs through the sister, which comes in along the node's own heading for its last 40 m. **Mend:** of the ways that are not as they should be, a long link takes one that is on its nodes and its slope, clear of itself and of its sisters and up to 3 m out of its room (`LONG_SLACK`), before one that is in its room and through its sister. A long link keeps 12 m from where any track it is not joined to may be (`LONG_CLEAR`), so 9 m are left. About one long link in 1,500. Not built: laying such a link as the two ordinary links it replaced, or asking more room of a long link where carts are fast (the review: no need).
+
+**Measured with all three** (`swingdeep=150,long=1,fly=0.3`, and with `nudge=45,hold=1`; `probe_long`, `probe_held`):
+
+| | With the three mends |
+|---|---|
+| Long links, seven boxes 1,800 m wide (as it stands: 90 to 260 m seed 1, 1.2 to 1.4 km seed 4, 1.5 to 1.7 km seed 2, 2.9 to 3 km seed 3, 4.9 to 5 km seed 5; held: 440 to 760 m seed 1, 4.9 to 5 km seed 2) | 1,764: none within 5 m of a line it shares a node with outside their junction (seven of them were, before), none near itself, none off its slope; one 1.8 m out of its room |
+| Ordinary links, eight boxes 1,400 m wide (as it stands seeds 1 and 3, held seeds 1 and 2; 20 to 200 m and 500 to 700 m down) | 8,532: none out of its box, none off its own side, 1 laid without the rule beside a long link; of 2,749 pairs of lines out of one node and 2,940 into one, none within 5 m outside their junction |
+| Rides, four seeds, 48 rides of 3 km | as before: splits, merges, level crossings, flyovers a km 2.5, 3.1, 0.4, 0.4; a link 180 m at the median; no ride to a line's end; 12 s as it stands, 40 s held (the machine was busy) |
+
+**Test:** `long_links_that_found_no_clear_way_are_clear_of_their_sisters`: six real cases, each in a box of 900 m round its node (two of the first cause, three of the second, the one of the third). All six are on their nodes, in their slope band and clear of themselves and of their sisters; five are in their rooms and the sixth is out by no more than `LONG_SLACK`. Checked by hand: the first two fail without the solver's line, the next three with the rule asked of every way.
+
+**The review's own count of the three together** (`review-w2`, 2026-12-23; 72 boxes: as it stands seeds 1 to 8, held seeds 1 to 4; 5 to 200, 500 to 660, 1,300, 1,900, 2,900 and 4,900 m down; every two lines of one node, leaving out only where both are within `junction_at`; eight of the boxes laid again with this tree's two files, every point of 4,408 links the same):
+
+| | Pairs of lines of one node | of them with a long link | Within 5 m | Carts would touch |
+|---|---|---|---|---|
+| As it stands | 49,421 | 11,202 | 1 | 0 |
+| Held | 24,876 | 6,594 | 2 | 0 |
+
+None of the 17,796 pairs with a long link comes within 5 m. The three that do are a line into a flyover and the line out on its side (below).
+
+**Known and not mended:**
+
+- **Ordinary links too gentle for their depth, older than these mends:** 33 of 34,142 by the review's count (29 of 22,847 as it stands, 4 of 11,295 held), by up to 0.9 degrees; no long link of 4,621. All are plain links 196 to 252 m long between nodes 123 to 189 m apart. 21 of the 29 are in one box (seed 3, 4,900 to 5,000 m down: 21 of its 392 ordinary links; that box has 154 long links where the other seven seeds have 40 to 86). The nearest the top: seed 1, [6,-30,0] to [7,-31,-1], 559 m down, 228 m at 4.78 degrees. One cause is known: without `hold` the 2.75 m by which a flyover's lines pass over and under their node do not count in a link's least fall (`Lattice::margin`). Whether that is all of it, and why seed 3's box has so many, is not looked into. The tests that claim no link is off its slope look at boxes down to 1,260 m. The review's list: `X:\Games\minecart-review-w2\target\review-h6\out\c5\*.txt`, lines with `OFF`.
+- **A line into a flyover and the line out on its side** come within 5 m outside their junction on 3 pairs of the review's 72 boxes, all 20 to 200 m down: held seed 1 at [3,-3,5] and seed 4 at [3,-1,3], as it stands seed 1 at [-4,-8,0]. Carts touch on none there (in the first 70 m with `hold` the review had 6 of 820 that do, the nearest 1.7 m from above and 2.3 m in height). `sisters_cross` looks at two lines out or two lines in only; a line in against a line out is to be added to it.
 
 ## Junction styles (built in part, then held 2026-12-22 on impl-w2-d's word; not on main)
 
@@ -545,7 +579,7 @@ With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 26
 - A long link now asks for the lines into its top node as well as for its sisters, when the dial is on: 19 s against 12 for the 350 links of the probe.
 - **Next, on `impl-w2-d`'s word (2026-12-22): junction headings turned by their own draw** (the section below).
 
-## Junction headings turned by a draw (`LatticeParams.turn`, degrees; `lturn` in `examples/roam`, `turn` in the lattice's probes; built, off, in the working tree with its test)
+## Junction headings turned by a draw (`LatticeParams.turn`, degrees; `lturn` in `examples/roam`, `turn` in the lattice's probes; built, off, on main with its test)
 
 `review-w2`'s idea, taken up on `impl-w2-d`'s word (2026-12-22). On this grid a junction's heading is midway between its lines, which is always along x or z; a link runs along a diagonal from node to node, so every link is an S with both ends along x or z. That is the brick pattern seen from above. With `hold`, each junction's heading is turned by its own draw, up to `turn` degrees either way; not at a level crossing or a flyover, whose lines run straight through.
 
@@ -591,6 +625,6 @@ With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 26
 
 ### Owed
 
-- The long link beside the line into its foot (`review-w2`'s point 3): waiting for its helper's mend.
+- **Not mended, mostly with `hold`:** a line into a flyover and the line out of it on the same side can touch (`review-w2`, 2026-12-23: with `hold` 6 of 820 such pairs in the first 70 m, seeds 1, 4, 9, 16, 20, the nearest 1.7 m from above and 2.3 m in height; without `hold` none of 586 touch, and one pair comes within 5 m). `sisters_cross` looks at two lines out or two lines in only: a line in against a line out is to be added to it and to the held nodes' test before `hold` is ever switched on. The review's trial rule (from 32 to 62 m from the node the upper line out stays 2.5 m ahead of it, the lower line in 2.5 m behind) leaves 1 of 820 and makes one pair of lines out touch.
 - The time it takes.
 - Not measured: more than four seeds, depths over 700 m, with laps that tighten or the side curve.

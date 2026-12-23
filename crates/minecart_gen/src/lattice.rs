@@ -1737,6 +1737,11 @@ impl<'a> Lattice<'a> {
         (l, kept)
     }
 
+    /// [`Self::solved`] without the own-side rule beside a long link ([`Keep::eased`]).
+    fn solved_eased(ask: link::Ask, dials: &Dials, keep: &Keep) -> (Link, bool) {
+        Self::solved(ask, dials, &keep.eased())
+    }
+
     /// What the solver is asked for the link from `a` to `b`, handed to `f` with its dials
     /// and its box: bends no tighter than `radius`, `first` laid first, and of the way
     /// home the sides of its two bends and the whole turns they go round besides.
@@ -1804,6 +1809,13 @@ impl<'a> Lattice<'a> {
             && !Self::is_long(a, b)
             && Self::slip_of(a).is_none()
             && Self::slip_of(b).is_none();
+        // The ends at which the link's other line is a long link ([`Keep::eased`]).
+        let none: Vec<Cell> = Vec::new();
+        let lines = |of: Option<&Vec<Cell>>| of.unwrap_or(&none).clone();
+        let beside = [
+            lines(web.outs.get(&a)).iter().any(|m| Self::is_long(a, *m)),
+            lines(web.ins.get(&b)).iter().any(|u| Self::is_long(*u, b)),
+        ];
         let keep = Keep {
             pen,
             sides: if plain {
@@ -1811,6 +1823,7 @@ impl<'a> Lattice<'a> {
             } else {
                 [None, None]
             },
+            beside,
             every: if q.turn > 0.0 { 4 } else { 8 },
         };
         f(ask, &dials, &keep)
@@ -1828,12 +1841,52 @@ impl<'a> Lattice<'a> {
     /// within its slope band and inside its box. With `quick` only the first of what
     /// `link` tries is tried (the plain link, then a few bows with bends of 12 m or
     /// wider): where that finds a link, `link` finds one too.
+    ///
+    /// Beside a long link (the other line out of `a`, or into `b`) the own-side rule
+    /// ([`Keep`]) is asked of the plain link and of the bows only. A link that would have
+    /// to go the long way round or round a loop to keep to its own side there is laid
+    /// without the rule at that end instead ([`Keep::eased`]): such a loop stood over or
+    /// under the long link's first stretch, and no way of the long link was clear of it.
+    /// The long link keeps clear of its sisters by itself ([`Self::long_link`]).
     fn link_by(roam: &Roam, web: &Web, a: Cell, b: Cell, quick: bool) -> (Link, bool) {
         if Self::is_long(a, b) {
             let l = Self::long_link(roam, web, a, b);
             let good = l.miss.is_none();
             return (l, good);
         }
+        let keep = Self::keep(roam, web, a, b);
+        if (0..2).any(|i| keep.beside[i] && keep.sides[i].is_some()) {
+            let (l, good) = Self::ordinary(roam, web, a, b, quick, Some(false));
+            if good {
+                return (l, true);
+            }
+            return Self::ordinary(roam, web, a, b, quick, Some(true));
+        }
+        Self::ordinary(roam, web, a, b, quick, None)
+    }
+
+    /// [`Self::link_by`] of an ordinary link. `beside` is `None` where no long link is
+    /// beside it. Beside one: `Some(false)` asks the own-side rule at every end and tries
+    /// the plain link and the bows only; `Some(true)` leaves the rule out beside the long
+    /// link and tries everything.
+    fn ordinary(
+        roam: &Roam,
+        web: &Web,
+        a: Cell,
+        b: Cell,
+        quick: bool,
+        beside: Option<bool>,
+    ) -> (Link, bool) {
+        let solve: fn(link::Ask, &Dials, &Keep) -> (Link, bool) = if beside == Some(true) {
+            Self::solved_eased
+        } else {
+            Self::solved
+        };
+        let all = beside != Some(false);
+        let attempt = |radius: f64, ways: (bool, bool), first: &[Piece]| {
+            let turns = (None, (0.0, 0.0));
+            Self::asked(roam, web, (a, b), (radius, ways), first, turns, solve)
+        };
         let (na, nb) = (&web.nodes[&a], &web.nodes[&b]);
         let q = &roam.params.lat;
         let key = cell_key(a) ^ cell_key(b).rotate_left(23);
@@ -1845,7 +1898,7 @@ impl<'a> Lattice<'a> {
             }
         }
         if q.roam {
-            let (l, kept) = Self::attempt(roam, web, (a, b), radii[0], (true, false), &[]);
+            let (l, kept) = attempt(radii[0], (true, false), &[]);
             if l.miss.is_none() && kept {
                 return (l, true);
             }
@@ -1857,7 +1910,7 @@ impl<'a> Lattice<'a> {
                 ..Default::default()
             };
             let first = [link::bend(angle, v, 0.0, &dials)?];
-            let (l, kept) = Self::attempt(roam, web, (a, b), radius, (false, false), &first);
+            let (l, kept) = attempt(radius, (false, false), &first);
             (l.miss.is_none() && kept).then_some(l)
         };
         if q.sweep > 0.0 {
@@ -1882,7 +1935,7 @@ impl<'a> Lattice<'a> {
         let mut spare: Option<(Link, bool)> = None;
         let (mut steep, mut astray) = (false, false);
         for r in &radii {
-            let (l, kept) = Self::attempt(roam, web, (a, b), *r, (false, false), &[]);
+            let (l, kept) = attempt(*r, (false, false), &[]);
             if l.miss.is_none() && kept {
                 return (l, true);
             }
@@ -1904,8 +1957,8 @@ impl<'a> Lattice<'a> {
             // is to the left, as a lead of +1 is), away from the long link's turns, if it
             // can.
             let lead = roam.ends(web, a, b).0.lead;
-            let beside = web.outs[&a].iter().any(|m| Self::is_long(a, *m));
-            let ways: &[&[f64]] = if beside && lead != 0.0 {
+            let long_out = web.outs[&a].iter().any(|m| Self::is_long(a, *m));
+            let ways: &[&[f64]] = if long_out && lead != 0.0 {
                 &[&[lead], &[-lead]]
             } else {
                 &[&[1.0, -1.0]]
@@ -1934,8 +1987,7 @@ impl<'a> Lattice<'a> {
                         .filter_map(|sides| {
                             let turns = (Some(sides), (0.0, 0.0));
                             let ask = (*r, (false, false));
-                            let (l, kept) =
-                                Self::asked(roam, web, (a, b), ask, &[], turns, Self::solved);
+                            let (l, kept) = Self::asked(roam, web, (a, b), ask, &[], turns, solve);
                             (l.miss.is_none() && kept).then_some(l)
                         })
                         .min_by(|x, y| x.turned.total_cmp(&y.turned));
@@ -1949,7 +2001,7 @@ impl<'a> Lattice<'a> {
             // first, since a loop is more track than most links are short of.
             let looped = |set: &[f64], in_box: bool| -> Option<Link> {
                 set.iter().rev().find_map(|r| {
-                    let (l, kept) = Self::attempt(roam, web, (a, b), *r, (false, true), &[]);
+                    let (l, kept) = attempt(*r, (false, true), &[]);
                     (l.miss.is_none() && (kept || !in_box)).then_some(l)
                 })
             };
@@ -1982,7 +2034,7 @@ impl<'a> Lattice<'a> {
                                 continue;
                             };
                             let ways = (false, false);
-                            let (l, kept) = Self::attempt(roam, web, (a, b), *r, ways, &[first]);
+                            let (l, kept) = attempt(*r, ways, &[first]);
                             match (l.miss, kept) {
                                 (None, true) => {
                                     if best.as_ref().is_none_or(|x| l.turned < x.turned) {
@@ -2011,15 +2063,16 @@ impl<'a> Lattice<'a> {
                 };
             }
             for set in [&wide, &tight] {
-                let found = bows(set, &small)
-                    .or_else(|| bows(set, &large))
-                    .or_else(|| round(set))
-                    .or_else(|| looped(set, true));
+                let found = bows(set, &small).or_else(|| bows(set, &large));
+                let found = match found {
+                    None if all => round(set).or_else(|| looped(set, true)),
+                    found => found,
+                };
                 if let Some(l) = found {
                     return (l, true);
                 }
             }
-            if steep {
+            if steep && all {
                 if let Some(l) = looped(&radii, false) {
                     return (l, false);
                 }
@@ -2251,11 +2304,22 @@ impl<'a> Lattice<'a> {
                         Self::asked(roam, web, (a, b), ways, &firsts[i].1, turns, Self::solved);
                     l.how = how;
                     let pts = l.points(nb.p);
-                    let clear = l.miss.is_none()
-                        && kept
-                        && clear_of_itself(&pts)
+                    let free = clear_of_itself(&pts)
                         && sisters.iter().all(|(node, s)| clear_of(&pts, s, *node));
-                    let score = l.miss.is_none() as u8 * 4 + kept as u8 * 2 + clear as u8;
+                    // Of the ways that are not as they should be, the least harm: on its
+                    // nodes and its slope; then clear of itself and of its sisters, though
+                    // up to [`LONG_SLACK`] out of its room; then in its room.
+                    let from = |p: DVec3, n: DVec3| (p.x - n.x).hypot(p.z - n.z);
+                    let near_room = kept
+                        || l.samples.iter().all(|s| {
+                            let p = s.frame.pos;
+                            from(p, na.p).min(from(p, nb.p)) <= zone + LONG_SLACK
+                        });
+                    let score = if l.miss.is_none() && kept && free {
+                        7
+                    } else {
+                        l.miss.is_none() as u8 * 4 + (free && near_room) as u8 * 2 + kept as u8
+                    };
                     if score == 7 {
                         let alone = !tightens(how)
                             || !(under_its_start(&pts)
@@ -2301,6 +2365,8 @@ pub struct Keep {
     /// At each end where the link has a sister: the node's place and heading, and the side
     /// of that heading the link keeps to (+1: the right).
     pub sides: [Option<(DVec3, f64, f64)>; 2],
+    /// At each end: is the link's other line there a long link ([`Self::eased`]).
+    pub beside: [bool; 2],
     /// The link is checked at every so many of its samples: 8, and 4 where junction
     /// headings are turned ([`LatticeParams::turn`]), since a link that leaves its node far
     /// off its straight line comes back into its box late and can graze the box's edge
@@ -2309,6 +2375,19 @@ pub struct Keep {
 }
 
 impl Keep {
+    /// The same without the own-side rule at an end where the link's other line is a long
+    /// link: what an ordinary link is held to there if neither the plain link nor a bow
+    /// keeps to its own side ([`Lattice::link`]).
+    pub fn eased(&self) -> Keep {
+        let mut keep = *self;
+        for i in 0..2 {
+            if keep.beside[i] {
+                keep.sides[i] = None;
+            }
+        }
+        keep
+    }
+
     /// Does a link keep to it, checked at every [`Self::every`] of its samples.
     pub fn keeps(&self, l: &Link) -> bool {
         l.samples
@@ -2349,6 +2428,15 @@ pub const TURN_OFF: f64 = 75.0 * std::f64::consts::PI / 180.0;
 /// A long link keeps this far, seen from above, from where any track it is not joined to
 /// may be, metres.
 pub const LONG_CLEAR: f64 = 12.0;
+
+/// A long link that finds no way in its room that is clear of the lines it shares a node
+/// with takes one that is clear of them and up to this far out of its room, metres, rather
+/// than one through its sister: nothing it is not joined to then comes within
+/// [`LONG_CLEAR`] less this, seen from above. One long link in about 1,500 needs it (5 km
+/// down, where bends ease in and out over 14 m and the middles of its turns stand nearer
+/// than that: no way home on its own side had a straight left, and the next wider turn
+/// was 1.8 m out of its room).
+pub const LONG_SLACK: f64 = 3.0;
 
 /// The hairpins of a lap that tightens, metres of radius: a switchback's two, an oval's
 /// two ([`LatticeParams::lap_switchback`], [`LatticeParams::lap_oval`]). A switchback's
@@ -2709,6 +2797,79 @@ mod tests {
         let mut r = roam_long(4, 1.0);
         r.params.lat.swing_deep = 150.0;
         tracks_hold(r, 20, 0.85);
+    }
+
+    /// Long links that found no way clear of a line they share a node with are clear of
+    /// it, 1.2 to 3 km down. Two causes, both found by `review-w2`.
+    ///
+    /// The first two ran through the ordinary line into their foot (1.7 m from it seen
+    /// from above and 0.8 m in height; 1.3 and 1.1 m). Every way that would have been
+    /// clear had come back from the solver as no way at all, 45 of 61 and 63 of 82 tries:
+    /// a step had made the straight between the way home's two bends shorter than
+    /// nothing, and the solver gave up there ([`crate::link`]: the straight is now kept
+    /// over nothing between steps).
+    ///
+    /// The next three had an ordinary sister out of their top that went round a loop to
+    /// reach its own side of the node ([`Keep`]), over or under the long link's first
+    /// 35 m (2.4 to 3.5 m from it seen from above, 4.8 and 4.9 m in height; on the third
+    /// 1.5 and 0.7 m). The own-side rule is for two ordinary lines and is no longer asked
+    /// at an end whose other line is a long link.
+    ///
+    /// The last, 5 km down, has no way in its room at all that is clear of the line into
+    /// its foot (0.5 m from it seen from above, 2.4 m in height). It takes one that is
+    /// clear, up to [`LONG_SLACK`] out of its room (1.8 m), where it took one through
+    /// that line. All six are on their nodes, within their slope band and clear of
+    /// themselves.
+    #[test]
+    fn long_links_that_found_no_clear_way_are_clear_of_their_sisters() {
+        for (seed, a) in [
+            (2, [2, -92, -6]),
+            (4, [0, -66, 6]),
+            (4, [-6, -58, 8]),
+            (3, [3, -133, -9]),
+            (2, [-7, -65, 1]),
+            (5, [-1, -209, 5]),
+        ] {
+            let mut r = roam_long(seed, 1.0);
+            (r.params.lat.swing_deep, r.params.lat.fly) = (150.0, 0.3);
+            let q = r.params.lat;
+            let b = [a[0], a[1] - 2, a[2]];
+            let (x, z) = (a[0] as f64 * q.quad, a[2] as f64 * q.quad);
+            let (top, foot) = (layer_depth(-a[1] - 3, q.len), layer_depth(-b[1] + 3, q.len));
+            let web = r.web(
+                DVec3::new(x - 450.0, -foot, z - 450.0),
+                DVec3::new(x + 450.0, -top, z + 450.0),
+            );
+            assert!(web.outs[&a].contains(&b), "{a:?} has a long link");
+            let (na, nb) = (web.nodes[&a].p, web.nodes[&b].p);
+            let l = r.link(&web, a, b);
+            let pts = l.points(nb);
+            assert!(l.miss.is_none(), "{a:?}: {:?}", l.miss);
+            assert!(clear_of_itself(&pts), "{a:?} near itself");
+            let pen = Lattice::new(&r, -a[1], -a[1] + 2).pen(&web, a, b);
+            let far = l.samples.iter().map(|s| pen.from_node(s.frame.pos));
+            let out = far.fold(0.0, f64::max) - pen.zone;
+            if seed == 5 {
+                assert!(
+                    out > 0.0 && out <= LONG_SLACK,
+                    "{a:?}: {out} out of its room"
+                );
+            } else {
+                assert!(out <= 0.0, "{a:?}: {out} out of its room");
+            }
+            let mut sisters = 0;
+            for u in web.ins[&b].iter().filter(|u| **u != a) {
+                let o = r.link(&web, *u, b).points(nb);
+                assert!(clear_of(&pts, &o, nb), "{a:?} and the line from {u:?}");
+                sisters += 1;
+            }
+            for m in web.outs[&a].iter().filter(|m| **m != b) {
+                let o = r.link(&web, a, *m).points(web.nodes[m].p);
+                assert!(clear_of(&pts, &o, na), "{a:?} and the line to {m:?}");
+                sisters += 1;
+            }
+            assert!(sisters >= 1, "{a:?} has a sister");
+        }
     }
 
     /// The same with the nodes pushed up to 45 m off the grid and held
@@ -3797,18 +3958,24 @@ mod tests {
                 "HELD seed {seed}: {} links leave their box, the furthest by {:.1} m",
                 out.0, out.1
             );
-            // Links that are in their box but not on their own side of a node.
-            let aside = pairs
-                .iter()
-                .zip(&links)
-                .filter(|((a, b), l)| {
-                    let keep = Lattice::keep(&r, &web, *a, *b);
-                    let on = |p: DVec3| keep.holds(p) || !keep.pen.holds(p);
-                    !l.samples.iter().step_by(8).all(|s| on(s.frame.pos))
-                })
-                .count();
+            // Links that are in their box but not on their own side of a node: beside a
+            // long link, where the rule is left out for a link that cannot keep it by a
+            // bow, and anywhere else.
+            let (mut aside, mut eased) = (0, 0);
+            for ((a, b), l) in pairs.iter().zip(&links) {
+                let keep = Lattice::keep(&r, &web, *a, *b);
+                let on = |k: &Keep| {
+                    let ok = |p: DVec3| k.holds(p) || !k.pen.holds(p);
+                    l.samples.iter().step_by(8).all(|s| ok(s.frame.pos))
+                };
+                if !on(&keep.eased()) {
+                    aside += 1;
+                } else if !on(&keep) {
+                    eased += 1;
+                }
+            }
             println!(
-                "HELD seed {seed}: {aside} of {} links are not on their own side of a node 32 to 62 m from it",
+                "HELD seed {seed}: {aside} of {} links are not on their own side of a node 32 to 62 m from it; {eased} more beside a long link, where the rule is left out",
                 pairs.len()
             );
             // Two lines out of one node, or into one, that cross.

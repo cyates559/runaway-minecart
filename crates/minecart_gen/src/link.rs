@@ -654,6 +654,11 @@ pub fn solve(ask: Ask, d: &Dials) -> Link {
             let step = step.clamp(DVec3::new(-0.4, -25.0, -0.04), DVec3::new(0.4, 25.0, 0.04));
             x += step;
             x.z = x.z.clamp(-0.6, -0.005);
+            // The straight is kept over nothing: `chain` lays a shorter one 0.01 m long
+            // whatever its number, so its length would no longer move the end, the
+            // determinant would be nothing and the way would be given up, though the next
+            // steps find it (a long link's clear ways home came back as no way at all).
+            x.y = x.y.max(0.02);
         }
         let ok = off < 0.02 && x.y >= 0.0;
         let grade = -x.z.to_degrees();

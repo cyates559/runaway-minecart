@@ -4,7 +4,11 @@
 //!
 //! cargo run --release -p minecart_gen --example grown -- [--seed 1] [--seeds 1] [--rides 12]
 //!     [--km 3] [--out screenshots/w2/grown] [--numbers] [--only <name>] [--tune key=value,...]
-//!     [--view-rides 2] [--cost 6] [--views 6]
+//!     [--view-rides 2] [--cost 6] [--views 6] [--top 350]
+//!
+//! The rides begin within 120 m under `--top` (metres down). Unless it is given that is 350 m
+//! down, so the first kilometres of a ride from the surface are in no count: ask for
+//! `--top 20` to have them (review-w2, 2026-12-23).
 //!
 //! Rides the network with real pieces and says, for each setting of the third layer: what a
 //! ride is in (a mined drift, a natural bore, a grown cave, a hollow), what holds the track
@@ -749,6 +753,8 @@ struct Tally {
     each: Vec<(f64, f64, u8)>,
     bare: Vec<f64>,
     loose: Vec<f64>,
+    /// Of every ride, how far down it begins and how far down it ends, m.
+    deep: Vec<(f64, f64)>,
 }
 
 impl Tally {
@@ -814,6 +820,7 @@ impl Tally {
         self.each.extend(o.each);
         self.bare.extend(o.bare);
         self.loose.extend(o.loose);
+        self.deep.extend(o.deep);
     }
 }
 
@@ -895,6 +902,7 @@ fn along(world: &World, vi: usize, q: &GrowParams, r: &Ride, held: bool) -> (Tal
         t.ahead[usize::from(d >= 45.0) + usize::from(d >= 135.0)] += 1.0;
     }
     if let Some((a, b)) = ends {
+        t.deep.push((-a.y, -b.y));
         // Only rides that ran their length say how a long ride heads.
         if !r.left_box && !r.ended {
             let all: usize = heads.iter().sum();
@@ -2517,6 +2525,7 @@ fn starts(world: &World, n: usize, rng: &mut Rng) -> Vec<Cell> {
 
 fn main() {
     let (mut seed, mut seeds, mut n_rides, mut km) = (1u64, 1u64, 12usize, 3.0);
+    let mut top = 350.0f64;
     let mut out = String::from("screenshots/w2/grown");
     let mut only: Option<String> = None;
     let (mut numbers, mut tune) = (false, String::new());
@@ -2538,6 +2547,7 @@ fn main() {
             "--seeds" => seeds = next.parse().expect("--seeds <n>"),
             "--rides" => n_rides = next.parse().expect("--rides <n>"),
             "--km" => km = next.parse().expect("--km <n>"),
+            "--top" => top = next.parse().expect("--top <metres down>"),
             "--out" => out = next,
             "--look" => {
                 looks = next
@@ -2737,10 +2747,10 @@ fn main() {
                 .is_none_or(|o| o.split(',').any(|n| n == v.name))
         })
         .collect();
-    // The piece of world the rides stay in.
+    // The piece of world the rides stay in. They begin within 120 m under its top.
     let (lo, hi) = (
-        DVec3::new(-2000.0, -350.0 - 160.0 * km - 120.0, -2000.0),
-        DVec3::new(2000.0, -350.0, 2000.0),
+        DVec3::new(-2000.0, -top - 160.0 * km - 120.0, -2000.0),
+        DVec3::new(2000.0, -top, 2000.0),
     );
     if let Some(key) = one_link {
         let (vi, var) = chosen[0];
@@ -3318,6 +3328,20 @@ fn main() {
     row("Rides, km ridden; rides that met a line's end", &|t| {
         format!("{}, {:.0}; {}", t.rides, t.metres / 1000.0, t.ended)
     });
+    row(
+        "How far down the rides begin (the highest, the lowest) and end (the highest, the lowest), m",
+        &|t| {
+            let ends = |f: &dyn Fn(&(f64, f64)) -> f64| {
+                let v: Vec<f64> = t.deep.iter().map(f).collect();
+                (
+                    v.iter().copied().fold(f64::INFINITY, f64::min),
+                    v.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                )
+            };
+            let (b, e) = (ends(&|d| d.0), ends(&|d| d.1));
+            format!("{:.0}, {:.0}; {:.0}, {:.0}", b.0, b.1, e.0, e.1)
+        },
+    );
 
     let mut md = String::from("| |");
     for (_, v) in &chosen {

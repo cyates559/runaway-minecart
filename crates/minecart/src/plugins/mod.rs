@@ -16,6 +16,7 @@ pub mod menus;
 pub mod meshes;
 pub mod run;
 pub mod runaway;
+pub mod set_lights;
 pub mod shots;
 pub mod sparks;
 pub mod terrain;

@@ -58,6 +58,30 @@ impl CartLights {
             ));
         }
     }
+
+    /// Spawn a track chunk's set lights (`set_lights.rs`) as children, with the cart string's
+    /// shared materials: the wire and one entity per bulb colour, casting no shadows.
+    pub fn spawn_set_lights(
+        &self,
+        parent: &mut ChildSpawnerCommands,
+        wire: Handle<Mesh>,
+        bulbs: [Handle<Mesh>; 5],
+    ) {
+        parent.spawn((
+            Name::new("Set lights wire"),
+            Mesh3d(wire),
+            MeshMaterial3d(self.wire_mat.clone()),
+            bevy::light::NotShadowCaster,
+        ));
+        for (mesh, mat) in bulbs.into_iter().zip(&self.bulb_mats) {
+            parent.spawn((
+                Name::new("Set lights bulbs"),
+                Mesh3d(mesh),
+                MeshMaterial3d(mat.clone()),
+                bevy::light::NotShadowCaster,
+            ));
+        }
+    }
 }
 
 fn setup_lights(
@@ -148,5 +172,21 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         assert!(meshes.get(&lights.wire).is_some());
         assert!(lights.bulbs.iter().all(|h| meshes.get(h).is_some()));
+
+        // The tunnel sets' string shares the materials (review of PR #2).
+        let chunk = app
+            .world_mut()
+            .commands()
+            .spawn(Transform::default())
+            .with_children(|c| {
+                lights.spawn_set_lights(c, lights.wire.clone(), lights.bulbs.clone())
+            })
+            .id();
+        app.world_mut().flush();
+        let children = app.world().get::<Children>(chunk).expect("the set lights");
+        assert_eq!(children.len(), 1 + LIGHT_COLOURS.len());
+        for c in children.iter() {
+            assert!(app.world().get::<bevy::light::NotShadowCaster>(c).is_some());
+        }
     }
 }

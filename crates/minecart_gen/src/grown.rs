@@ -172,8 +172,8 @@ pub struct GrowParams {
     /// Rock carries a track as a bank, a ledge or a half shelf, never as a bridge (user,
     /// 2026-12-22). Where the rock under the rails is thinner than this over 2 m or more
     /// of air and open to a side at its own height (a bar across a cave, the lip of a
-    /// shelf), it is cut away and timber carries the track. Not within `node_floor` of a
-    /// link's end. 0: off.
+    /// shelf), it is cut away and timber carries the track. Not where a junction's landing
+    /// stands, which is rock on purpose. 0: off.
     pub roof: f64,
     /// A well keeps its wall: this much rock outside it, as high as the well is, that no
     /// room, no chamber, no track's cave and no swelling of a hollow opens. A track's own
@@ -187,8 +187,11 @@ pub struct GrowParams {
     /// two lines, so until the round on junctions' timber (W2j) rock does. No well, no
     /// room, no chamber, no track's cave (the line's own neither) and no swelling of a
     /// hollow opens it. A track that passes [`LANDING_OVER`] or more under it tunnels
-    /// through; where one passes nearer under, the landing draws back from over it. The
-    /// hollows of the first layer were there first. 0: off.
+    /// through; where one passes nearer under, the landing draws back from over it. It is
+    /// added rock: a hollow of the first layer does not open it either ([`LANDING_DEEP`]).
+    /// So it stands only at the junctions that need one ([`Strand::lands`],
+    /// [`Grown::wants_landing`]): at the others the supports that stand are the junction's,
+    /// and its hollow stays as it was. 0: off.
     pub landing: f64,
 }
 
@@ -365,6 +368,11 @@ pub struct Strand {
     /// more or less as keeps its edge off a track that runs along under it
     /// ([`LANDING_PAST`]).
     pub landing_side: Vec<f64>,
+    /// Whether the junction at its first and at its last point may stand on a landing
+    /// ([`GrowParams::landing`]). Whoever makes the strands says so, the same on every
+    /// line of a junction, by what [`Grown::wants_landing`] answers for it
+    /// ([`Strand::landed`]). As made: both, so a junction made by hand has its landing.
+    pub lands: [bool; 2],
 }
 
 /// A chamber between two tracks that pass near each other, or a piece of a junction's room
@@ -434,6 +442,9 @@ pub const LANDING_SIDE: f64 = 7.0;
 /// No landing further than this along a line from its junction; it lessens over the last
 /// 15 m.
 pub const LANDING_REACH: f64 = 60.0;
+/// To know whether a junction needs a landing, each of its lines is read this far from it
+/// ([`Grown::wants_landing`]): the landing's reach and a support's hand-over more.
+pub const LANDING_READ: f64 = 100.0;
 /// A landing stands over a track that passes this far under its rails or further: the
 /// lower track's cut then has sound rock over it ([`GrowParams::roof`]).
 pub const LANDING_OVER: f64 = 10.0;
@@ -1001,9 +1012,17 @@ impl Strand {
             slot_side: vec![[0.0; 2]; n],
             landing: vec![0.0; n],
             landing_side: vec![LANDING_SIDE; n],
+            lands: [true; 2],
         };
         s.lat = (0..n).map(|i| s.right(i)).collect();
         s
+    }
+
+    /// The same strand, with whether the junctions at its first and at its last point may
+    /// stand on a landing ([`Strand::lands`]).
+    pub fn landed(mut self, ends: [bool; 2]) -> Self {
+        self.lands = ends;
+        self
     }
 
     /// The same strand with its track's bank: the rail plane's up at every point (a link's
@@ -1434,7 +1453,7 @@ impl Grown {
                 let last = s.pts.len().saturating_sub(1);
                 for (e, (cell, from)) in [(s.key.0, true), (s.key.1, false)].into_iter().enumerate()
                 {
-                    if !junction[si][e] {
+                    if !junction[si][e] || !s.lands[e] {
                         continue;
                     }
                     let here = end_of(si as u32, from);
@@ -1747,10 +1766,11 @@ impl Grown {
             .iter()
             .map(|s| {
                 let n = s.pts.len();
-                let ends = (q.node_floor / STEP).ceil() as usize;
+                // A link's ends are not spared: a flyover's upper line lay on a slab
+                // 0.75 m thick over 4.8 m of air (review-w2, 22 December).
                 let cuts: Vec<(f64, [f64; 2])> = (0..n)
                     .map(|i| {
-                        if i < ends || i + ends >= n {
+                        if s.landing[i] > 0.0 {
                             (0.0, [0.0; 2])
                         } else {
                             me.thin_roof(s, i)
@@ -2006,10 +2026,16 @@ impl Grown {
                     let r = 3.0f64.min(0.5 * w.radius);
                     let (ex, ey) = (wall + r, ends + r);
                     let d = ex.max(0.0).hypot(ey.max(0.0)) + ex.max(ey).min(0.0) - r;
-                    // Held back by the rock kept under every track, but not under a
-                    // stretch that goes round a well: what the wall and the floor give
-                    // that stretch is what holds it, and timber where they give nothing.
-                    let foot = by[..n].iter().fold(f64::INFINITY, |m, s| m.min(s.lead));
+                    // Held back by the rock kept under its own track's way in and way out,
+                    // but not under a stretch that goes round a well: what the wall and
+                    // the floor give that stretch is what holds it, and timber where they
+                    // give nothing. Nor under another track that crosses it: kept rock
+                    // there would be a wall across the well, rock as a bridge (the user,
+                    // 22 December: "can rocks be a bridge ... no").
+                    let foot = by[..n]
+                        .iter()
+                        .filter(|s| self.strands[s.strand as usize].key == w.key)
+                        .fold(f64::INFINITY, |m, s| m.min(s.lead));
                     wells = wells.min(d.max(-foot).max(-landing));
                     // Its wall kept: so much rock outside it, as high as the well is.
                     if q.well_shell > 0.0 {
@@ -2289,7 +2315,22 @@ impl Grown {
                     .any(|&(o, from, to)| si == o && i + 1 >= from && i <= to);
                 let (half, high) = if mine { WAY_OWN } else { WAY };
                 if x.abs() < half + ext(right) && y > -0.1 - ext(up) && y < high + ext(up) {
-                    return Some((si, i, mine));
+                    // So far the timber's size was read along the cart's own two ways only,
+                    // which takes a strut that passes a corner of the cart's space aslant
+                    // to be in it. The timber's own two ways across are tried as well: clear
+                    // along either, it is clear (review-w2, 22 December: without this the
+                    // heavier supports of a family were the ones let through).
+                    let tan = right.cross(up);
+                    let mid = a.lerp(c, t) + up * (0.5 * (high - 0.1));
+                    let apart = [u, v].iter().any(|n| {
+                        let cart = half * right.dot(*n).abs()
+                            + 0.5 * (high + 0.1) * up.dot(*n).abs()
+                            + 0.4 * tan.dot(*n).abs();
+                        (p - mid).dot(*n).abs() > cart + ext(*n)
+                    });
+                    if !apart {
+                        return Some((si, i, mine));
+                    }
                 }
                 // The camera's way, level whatever the bank ([`CAMERA_WAY`]).
                 let (level, plumb) = level_basis(tangent);
@@ -2433,10 +2474,8 @@ impl Grown {
         let Some(&si) = self.by_key.get(&key) else {
             return Vec::new();
         };
-        let s = &self.strands[si];
-        let len = s.length();
+        let len = self.strands[si].length();
         let around = (self.through(si, true), self.through(si, false));
-        let eval = |at: f64| self.frame_at(si, around, at);
         // The parts through the nodes at its two ends, in its own metres.
         let before: Vec<Held> = around
             .0
@@ -2457,22 +2496,82 @@ impl Grown {
             .collect();
         let from = before.last().map_or(0.0, |h| h.s1.clamp(0.0, len));
         let to = after.first().map_or(len, |h| h.s0.clamp(from, len));
+        let mut out = before;
+        if to - from > 1e-6 {
+            out.extend(self.held_between(si, from, to));
+        }
+        out.extend(after);
+        out
+    }
+
+    /// What holds the metres `from` to `to` of a strand's own track ([`Grown::held`], which
+    /// adds the parts through the nodes at its ends).
+    fn held_between(&self, si: usize, from: f64, to: f64) -> Vec<Held> {
+        let around = (self.through(si, true), self.through(si, false));
+        let eval = |at: f64| self.frame_at(si, around, at);
         // No timber in any cart's space: its own track's, another pass of its own, a line
         // joined to it at a node, any other track's.
         let clear = |built: &Built, a: f64, b: f64| {
             let own = [Self::own(si, a, b)];
             built.beams.iter().all(|beam| self.beam_clear(beam, &own))
         };
-        let seed = hash3(self.seed, fnv1a_key(s.key), P_HELD);
-        let mut out = before;
-        if to - from > 1e-6 {
-            let chain = choose::Chain {
-                bridge_over: self.params.bridge_over,
-            };
-            out.extend(choose::along(self, &eval, from, to, seed, &clear, chain));
-        }
-        out.extend(after);
-        out
+        let seed = hash3(self.seed, fnv1a_key(self.strands[si].key), P_HELD);
+        let chain = choose::Chain {
+            bridge_over: self.params.bridge_over,
+        };
+        choose::along(self, &eval, from, to, seed, &clear, chain)
+    }
+
+    /// Whether the junction at `cell` needs a landing ([`GrowParams::landing`]). Asked of
+    /// a field grown round that junction's own lines **without** landings: does nothing
+    /// hold some stretch of one of them within [`LANDING_REACH`] of the junction? Each line
+    /// is read for [`LANDING_READ`] from the junction, so that a support may hand over
+    /// past the landing's end. Where every line is held, by the ground or by its own
+    /// supports, the junction keeps them and its hollow stays open (review-w2, 22
+    /// December: 10 of 184 junctions need one, and one at every junction filled 5 to 7 %
+    /// of the natural hollows about them and took a quarter of the timber away). The
+    /// answer is the junction's alone, whatever box is being built: its lines, the first
+    /// layer and the seed.
+    pub fn wants_landing(&self, cell: Cell) -> bool {
+        let Some(lines) = self.lines_at.get(&cell) else {
+            return false;
+        };
+        let end_of = |si: u32, from: bool| {
+            let pts = &self.strands[si as usize].pts;
+            if from {
+                pts[0]
+            } else {
+                pts[pts.len() - 1]
+            }
+        };
+        lines.iter().any(|&(si, from)| {
+            let here = end_of(si, from);
+            let joined = lines
+                .iter()
+                .filter(|(o, f)| end_of(*o, *f).distance(here) < JOIN_NEAR)
+                .count();
+            if joined < 3 {
+                return false;
+            }
+            let si = si as usize;
+            let s = &self.strands[si];
+            let len = s.length();
+            let read = LANDING_READ.min(len);
+            let (a, b) = if from { (0.0, read) } else { (len - read, len) };
+            // How far from the junction a metre of the line is.
+            let out = |at: f64| if from { at } else { len - at };
+            // On the ground all the way: nothing to hold.
+            let n = (LANDING_REACH.min(len) / STEP).ceil() as usize;
+            let off = (0..=n).any(|i| {
+                let at = LANDING_REACH.min(len) * i as f64 / n.max(1) as f64;
+                let at = if from { at } else { len - at };
+                choose::off_ground(self, &s.frame(at))
+            });
+            off && self
+                .held_between(si, a, b)
+                .iter()
+                .any(|h| h.by == choose::By::Nothing && out(h.s0).min(out(h.s1)) < LANDING_REACH)
+        })
     }
 
     /// For a tool to print why a stretch of a link's track is held as it is: the site as
@@ -3176,6 +3275,81 @@ mod tests {
             (3..=9).any(|i| !on_rock(&bare, s.pts[i])),
             "this test finds no junction over a pit"
         );
+        // Brackets off the pit's wall hold it even so: it is not one that needs a landing.
+        assert!(!bare.wants_landing(here), "{:?}", bare.held((here, down)));
+    }
+
+    /// A landing stands only where a junction needs one: where, grown without, nothing
+    /// holds one of its lines near it. A fork in solid rock needs none, and has none where
+    /// its lines say so.
+    #[test]
+    fn a_landing_only_where_a_junction_needs_one() {
+        let h = solid(43);
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let (up, here, on_to, aside) = ([0, 1, 0], [0, 0, 0], [1, -1, 0], [1, -1, 1]);
+        let build = |landing: f64, lands: bool| {
+            let q = GrowParams {
+                zone_share: 0.0,
+                system: 0.0,
+                view_chance: 0.0,
+                rough: 0.0,
+                landing,
+                ..GrowParams::default()
+            };
+            let [way_in, on, off] = fork(from);
+            let strands = [
+                ((up, here), way_in),
+                ((here, on_to), on),
+                ((here, aside), off),
+            ]
+            .into_iter()
+            .map(|(key, pts)| Strand::new(43, &q, &region(&h), key, pts).landed([lands; 2]))
+            .collect();
+            Grown::new(43, q, region(&h), strands)
+        };
+        let bare = build(0.0, true);
+        assert!(!bare.wants_landing(here), "a fork in solid rock");
+        // The end of a line is no junction, and nowhere is none.
+        assert!(!bare.wants_landing(up) && !bare.wants_landing([9, 9, 9]));
+        let most = |g: &Grown| {
+            let s = g.strand((here, on_to)).unwrap();
+            s.landing.iter().copied().fold(0.0, f64::max)
+        };
+        let landing = GrowParams::default().landing;
+        assert_eq!(most(&build(landing, false)), 0.0);
+        assert!(most(&build(landing, true)) > 0.9);
+
+        // A junction at the rim of a shaft 50 m across, and its line in comes over the
+        // shaft: no wall in reach, the floor too far under a trestle, the far rim further
+        // than a truss spans.
+        let coil = std::f64::consts::TAU * 25.0 / 0.995;
+        let spiral = turtle(from, &[(3.0 * coil, 25.0), (60.0, 0.0)]);
+        let quarter = std::f64::consts::FRAC_PI_2 * 10.0 / 0.995;
+        let over: Vec<DVec3> = turtle(from, &[(quarter, 10.0), (90.0, 0.0)])
+            .into_iter()
+            .rev()
+            .map(|p| DVec3::new(-p.x, 2.0 * from.y - p.y, p.z))
+            .collect();
+        let [_, _, off] = fork(from);
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            rough: 0.0,
+            landing: 0.0,
+            ..GrowParams::default()
+        };
+        let strands = [
+            ((up, here), over),
+            ((here, on_to), spiral),
+            ((here, aside), off),
+        ]
+        .into_iter()
+        .map(|(key, pts)| Strand::new(43, &q, &region(&h), key, pts))
+        .collect();
+        let bare = Grown::new(43, q, region(&h), strands);
+        assert_eq!(bare.wells.len(), 1, "{:?}", bare.wells);
+        assert!(bare.wants_landing(here), "{:?}", bare.held((up, here)));
     }
 
     /// A junction's two lines out, side by side, with the line in: the one runs straight

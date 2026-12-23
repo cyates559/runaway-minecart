@@ -21,7 +21,9 @@ use minecart_gen::camera::{
     chunks_within, mesh_chunks, par_rows as rows, snapshot_field, triangles_in_sight, Paint,
 };
 use minecart_gen::density::{DensityField, DensityParams};
-use minecart_gen::grown::{Air, GrowParams, Grown, Hold, Made, Strand, Well};
+use minecart_gen::grown::{
+    Air, GrowParams, Grown, Hold, Made, Strand, Well, LANDING_MOST, LANDING_REACH,
+};
 use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
 use minecart_gen::mesh::{mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
 use minecart_gen::replay::{paint_beam, write_png};
@@ -162,6 +164,8 @@ struct World {
     strands: Kept<Strand>,
     looks: Kept<Look>,
     timbered: Kept<Timbered>,
+    /// Whether each junction asked about needs a landing ([`World::lands`]).
+    lands: Mutex<HashMap<(usize, Cell), bool>>,
 }
 
 fn bucket_of(p: DVec3) -> [i32; 3] {
@@ -210,6 +214,7 @@ impl World {
             strands: Mutex::new(HashMap::new()),
             looks: Mutex::new(HashMap::new()),
             timbered: Mutex::new(HashMap::new()),
+            lands: Mutex::new(HashMap::new()),
         }
     }
 
@@ -303,11 +308,52 @@ impl World {
         s
     }
 
+    /// Whether the junction at `cell` stands on a landing: the junction's own answer,
+    /// whatever box is being built ([`Grown::wants_landing`], asked of a field of its own
+    /// lines grown without landings). Worked out once.
+    fn lands(&self, vi: usize, q: &GrowParams, cell: Cell) -> bool {
+        if q.landing <= 0.0 {
+            return false;
+        }
+        if let Some(&known) = self.lands.lock().unwrap().get(&(vi, cell)) {
+            return known;
+        }
+        let none = Vec::new();
+        let keys: Vec<(Cell, Cell)> = (self.web.ins.get(&cell).unwrap_or(&none).iter())
+            .map(|from| (*from, cell))
+            .chain((self.web.outs.get(&cell).unwrap_or(&none).iter()).map(|to| (cell, *to)))
+            .collect();
+        let wants = keys.len() >= 3 && {
+            let lines: Vec<Strand> = keys
+                .iter()
+                .map(|key| (*self.strand(vi, q, *key)).clone())
+                .collect();
+            let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+            for s in &lines {
+                let (a, b) = bounds(&s.pts);
+                (lo, hi) = (lo.min(a), hi.max(b));
+            }
+            let grow = DVec3::splat(80.0);
+            let region = self.roam.hollows.region(lo - grow, hi + grow);
+            let bare = GrowParams { landing: 0.0, ..*q };
+            Grown::new(self.roam.seed, bare, region, lines).wants_landing(cell)
+        };
+        self.lands.lock().unwrap().insert((vi, cell), wants);
+        wants
+    }
+
     /// The field of the three layers in a box, and `pad` round it.
     fn grown(&self, vi: usize, q: &GrowParams, lo: DVec3, hi: DVec3, pad: f64) -> Grown {
         let pairs = self.pairs_near(lo, hi, q.far() + pad);
         // A link whose track in fact stays away is left out.
         let far = q.far() + pad;
+        // A landing changes the field only where its own rock is, no further than this
+        // from its junction: one further from where the field is asked is not asked about.
+        let reach = pad + LANDING_REACH + LANDING_MOST + 8.0;
+        let lands = |cell: Cell| {
+            (self.web.nodes.get(&cell)).is_some_and(|n| off_box(n.p, lo, hi) <= reach)
+                && self.lands(vi, q, cell)
+        };
         let strands: Vec<Strand> = rows(pairs.len(), |i| self.strand(vi, q, pairs[i]))
             .into_iter()
             .filter(|s| {
@@ -315,6 +361,10 @@ impl World {
                 (lo - b).max(a - hi).max_element() <= far
             })
             .map(|s| (*s).clone())
+            .map(|s| {
+                let ends = [lands(s.key.0), lands(s.key.1)];
+                s.landed(ends)
+            })
             .collect();
         let grow = DVec3::splat(pad + 40.0);
         let region = self.roam.hollows.region(lo - grow, hi + grow);
@@ -1864,6 +1914,8 @@ fn demo_round(out: &str, what: &str, q: &GrowParams, numbers: bool, looks: &[f64
         zone_share: 0.0,
         system: 0.0,
         view_chance: 0.0,
+        // A lap that tightens has its well only with the dial on.
+        tight: if what == "tight" { 21.0 } else { q.tight },
         ..*q
     };
     let node = DVec3::new(0.0, -300.0, 0.0);
@@ -1931,7 +1983,36 @@ fn demo_round(out: &str, what: &str, q: &GrowParams, numbers: bool, looks: &[f64
             let views = laps(&pts);
             (pts, views)
         }
-        other => panic!("--demo spiral, funnel or lap, not {other}"),
+        "tight" => {
+            // The lattice's oval with hairpins of two sizes (`lattice::LAP_TIGHT`): 36 m
+            // in, a half turn of 16.5 m, 40 m back, a half turn of 10 m, and out again
+            // 13 m to the inside of the way in.
+            let half = |r: f64| std::f64::consts::PI * r / 0.995;
+            let (wide, tight) = (half(16.5), half(10.0));
+            let down = 36.0 + wide + 40.0 + tight;
+            (
+                turtle(
+                    node,
+                    &[
+                        (36.0, 0.0),
+                        (wide, 16.5),
+                        (40.0, 0.0),
+                        (tight, 10.0),
+                        (150.0, 0.0),
+                    ],
+                ),
+                vec![
+                    ("at_the_node", 3.0, 0.0, 0.0),
+                    ("at_the_node_across", 9.0, 60.0, 25.0),
+                    ("wide_turn", 36.0 + 0.5 * wide, 0.0, 0.0),
+                    ("far_leg_across", 36.0 + wide + 20.0, 70.0, 10.0),
+                    ("tight_turn", 36.0 + wide + 40.0 + 0.4 * tight, 0.0, 0.0),
+                    ("coming_down", down + 14.0, 0.0, 0.0),
+                    ("coming_down_up", down + 30.0, -65.0, -35.0),
+                ],
+            )
+        }
+        other => panic!("--demo spiral, funnel, lap or tight, not {other}"),
     };
     let (up, here, down) = ([0, 1, 0], [0, 0, 0], [0, -2, 0]);
     // Banked as real track is: for 20 m/s, 15 degrees left to lean against.
@@ -2435,6 +2516,15 @@ fn main() {
                 var.name,
                 t0.elapsed().as_secs_f64()
             );
+            {
+                let lands = world.lands.lock().unwrap();
+                let asked = lands.keys().filter(|k| k.0 == *vi).count();
+                let yes = lands.iter().filter(|(k, v)| k.0 == *vi && **v).count();
+                println!(
+                    "seed {s} {}: {yes} of {asked} junctions near the rides stand on a landing",
+                    var.name
+                );
+            }
             for r in rides.iter().take(view_rides) {
                 sights(world, *vi, &var.grow, r, 1500.0, &mut tallies[*vi]);
             }

@@ -312,8 +312,9 @@ pub fn choose_with(
             continue;
         }
         let least = stand.iter().map(|s| s.1).fold(f64::INFINITY, f64::min);
-        let draw = pick.unwrap_or(r0.to_bits());
-        let pick = stand[(crate::rng::hash3(seed, draw, 0x5c4) % stand.len() as u64) as usize];
+        let draw = crate::rng::hash3(seed, pick.unwrap_or(draw_key(r0)), 0x5c4);
+        let timbers: Vec<f64> = stand.iter().map(|s| s.1).collect();
+        let pick = stand[drawn(&timbers, r1 - r0, draw)];
         fits.push((family, least, pick));
     }
     fits.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -325,6 +326,32 @@ pub fn choose_with(
         timber: fits.first().map_or(0.0, |f| f.2 .1),
         fits: fits.iter().map(|f| (f.0, f.1)).collect(),
     }
+}
+
+/// What a draw is keyed by for a stretch that begins `at` metres along: the whole metre, so
+/// that the last bits of a length do not change it (review-w2, 22 December: links longer
+/// by one part in 10^13 changed 22 of 74 supports, which is also most of what made two
+/// machines differ).
+fn draw_key(at: f64) -> u64 {
+    at.round() as i64 as u64
+}
+
+/// Which of a family's members that stand is drawn: the seed's choice, with odds of one
+/// over what each needs, its metres of timber and one more for every metre of track it
+/// carries. So the seed chooses where the rock leaves it open (the user, 20 December) and
+/// mostly chooses little timber (the user's first rule, "least timber"): a timber shelf,
+/// 22 m of timber a metre, had been drawn as often as a bracket, 3.4, and stood where a
+/// low trestle needed a tenth of it (review-w2, 22 December). The extra metre keeps a
+/// kerb, which needs almost nothing, about as likely as a bare ledge, which needs nothing.
+fn drawn(timbers: &[f64], length: f64, draw: u64) -> usize {
+    let odds = |t: f64| 1.0 / (t + length.max(1.0));
+    let mut u = (draw % 100_000) as f64 / 100_000.0 * timbers.iter().map(|t| odds(*t)).sum::<f64>();
+    let mut at = 0;
+    while at + 1 < timbers.len() && u >= odds(timbers[at]) {
+        u -= odds(timbers[at]);
+        at += 1;
+    }
+    at
 }
 
 /// The families a site admits, before any support of them is built in it.
@@ -474,6 +501,20 @@ fn span_for(eval: &dyn Fn(f64) -> Frame, a: f64, b: f64) -> Option<Kind> {
     }
 }
 
+/// A long bridge as built: the truss with struts under its ends wherever the rock takes
+/// them and they stand clear (`stands`), the plain truss elsewhere. The user chose the
+/// braced bridge with struts ("second bridge is better", "should have the bottom struts",
+/// 20 December); it is reckoned at the plain truss's timber, so that the struts never lose
+/// it the place to something lighter (review-w2, 22 December: over a hollow 30 m across
+/// and 18 m deep none had struts).
+fn strutted(kind: Kind, stands: &dyn Fn(Kind) -> bool) -> Kind {
+    if kind == Kind::FramedPlain && stands(Kind::Framed) {
+        Kind::Framed
+    } else {
+        kind
+    }
+}
+
 /// How the search along an open part ([`open_part`]) may bridge.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Chain {
@@ -537,7 +578,7 @@ pub fn along(
                 a + (b - a) * (k + 1) as f64 / m as f64,
             );
             let ledge = (b - a >= LEDGE_MIN)
-                .then(|| choose_with(rock, eval, w0, w1, seed, Some(a.to_bits()), clear))
+                .then(|| choose_with(rock, eval, w0, w1, seed, Some(draw_key(a)), clear))
                 .filter(|c| c.site.open.is_none())
                 .and_then(|c| c.kind.map(|kind| (kind, c.timber)));
             let h = Held {
@@ -810,21 +851,19 @@ pub fn open_part(
             };
             let block = ((at(k) - r0 + 1e-6) / DRAW_FOR).floor() as u64;
             let draw =
-                crate::rng::hash3(seed, crate::rng::hash3(r0.to_bits(), block, 0x51a7), 0x5c4);
+                crate::rng::hash3(seed, crate::rng::hash3(draw_key(r0), block, 0x51a7), 0x5c4);
             let mut kinds = Vec::new();
             for family in families {
                 if !matches!(family, Family::HalfShelf | Family::Wall | Family::Trestle) {
                     continue;
                 }
-                // The members in the order drawn: from one of them on, forwards or back.
-                let members = family.kinds();
-                let m = members.len() as u64;
-                let (first, back) = (draw % m, (draw / m) % 2 == 1);
-                let order =
-                    (0..m).map(|i| members[((first + if back { m - i } else { i }) % m) as usize]);
-                let standing: Vec<(Kind, f64, usize)> = order
-                    .enumerate()
-                    .filter_map(|(place, kind)| stands(kind).map(|t| (kind, t, place)))
+                // The members that stand, in the order drawn: from one of them on, forwards
+                // or back. Which one is first goes by how little timber each needs
+                // ([`drawn`]).
+                let standing: Vec<(Kind, f64)> = family
+                    .kinds()
+                    .iter()
+                    .filter_map(|&kind| stands(kind).map(|t| (kind, t)))
                     .collect();
                 let Some(least) = standing
                     .iter()
@@ -833,11 +872,14 @@ pub fn open_part(
                 else {
                     continue;
                 };
-                kinds.extend(
-                    standing
-                        .iter()
-                        .map(|&(kind, _, place)| (kind, least, place)),
-                );
+                let timbers: Vec<f64> = standing.iter().map(|s| s.1).collect();
+                let m = standing.len();
+                let first = drawn(&timbers, at(k + 1) - at(k), draw);
+                let back = (draw / 100_000) % 2 == 1;
+                kinds.extend(standing.iter().enumerate().map(|(i, &(kind, _))| {
+                    let place = if back { first + m - i } else { i + m - first } % m;
+                    (kind, least, place)
+                }));
             }
             (false, kinds)
         })
@@ -850,8 +892,13 @@ pub fn open_part(
         if let Some(&known) = bridges.borrow().get(&(i, j)) {
             return known;
         }
-        let found = span_for(eval, at(i), at(j))
-            .and_then(|kind| run(kind, at(i), at(j), false).map(|t| (kind, t)));
+        let found = span_for(eval, at(i), at(j)).and_then(|kind| {
+            let timber = run(kind, at(i), at(j), false)?;
+            Some((
+                strutted(kind, &|k| run(k, at(i), at(j), false).is_some()),
+                timber,
+            ))
+        });
         bridges.borrow_mut().insert((i, j), found);
         found
     };
@@ -1014,6 +1061,7 @@ pub fn open_part(
         if let Some((kind, timber)) =
             span_for(eval, a, b).and_then(|kind| run(kind, a, b, false).map(|t| (kind, t)))
         {
+            let kind = strutted(kind, &|k| run(k, a, b, false).is_some());
             parts[k].by = By::Span(kind);
             parts[k].timber = timber;
         }
@@ -1291,6 +1339,51 @@ mod tests {
                 right: tangent.cross(DVec3::Y),
                 curvature: DVec3::ZERO,
             }
+        }
+    }
+
+    /// Rock up to the height 0, but for a chasm across a track that heads +Z: from 0 to
+    /// its first number along the track, its floor its second number down.
+    struct Chasm(f64, f64);
+
+    impl Rock for Chasm {
+        fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+            (0..=(max / 0.05) as usize)
+                .map(|i| from + dir * (i as f64 * 0.05))
+                .find(|&p| self.solid(p))
+        }
+
+        fn solid(&self, p: DVec3) -> bool {
+            p.y < if p.z > 0.0 && p.z < self.0 {
+                -self.1
+            } else {
+                0.0
+            }
+        }
+    }
+
+    /// The long bridge has its struts wherever the rock takes them (the user, 20 December:
+    /// "second bridge is better", "should have the bottom struts"; review-w2, 22 December:
+    /// over a chasm 30 m across and 18 m deep it had none, the plain truss being lighter).
+    #[test]
+    fn a_long_bridge_over_a_chasm_has_struts() {
+        let eval = |s: f64| Frame {
+            pos: DVec3::new(0.0, 0.3, s),
+            tangent: DVec3::Z,
+            up: DVec3::Y,
+            right: DVec3::Z.cross(DVec3::Y),
+            curvature: DVec3::ZERO,
+        };
+        for bridge_over in [false, true] {
+            let rock = Chasm(30.0, 18.0);
+            let chain = Chain { bridge_over };
+            let held = along(&rock, &eval, -30.0, 60.0, 7, &|_, _, _| true, chain);
+            let over: Vec<&Held> = held.iter().filter(|h| h.s1 > 2.0 && h.s0 < 28.0).collect();
+            assert!(
+                matches!(over[..], [h] if h.by == By::Span(Kind::Framed)
+                    || h.by == By::Support(Kind::Framed)),
+                "{held:?}"
+            );
         }
     }
 

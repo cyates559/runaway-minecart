@@ -2846,10 +2846,28 @@ impl Grown {
         };
         let around = (self.through(si, true), self.through(si, false));
         let eval = |at: f64| self.frame_at(si, around, at);
+        let len = self.strands[si].length();
+        // A bridge that crosses the node at an end of the link has its other end in the
+        // next link, and what is beside that end is not in this link's answer: the whole
+        // of the open part across the node says ([`Grown::through_part`]), in this
+        // link's metres.
+        let bridge = |h: &Held| matches!(h.by, choose::By::Span(_));
+        let mut across: Vec<Held> = Vec::new();
+        if held.iter().any(|h| bridge(h) && h.s0 < -1e-6) {
+            across.extend(around.0.map_or(Vec::new(), |p| self.through_part(p, si)));
+        }
+        if held.iter().any(|h| bridge(h) && h.s1 > len + 1e-6) {
+            let after = around.1.map_or(Vec::new(), |n| self.through_part(si, n));
+            across.extend(after.into_iter().map(|h| Held {
+                s0: h.s0 + len,
+                s1: h.s1 + len,
+                ..h
+            }));
+        }
         // The stretch beside an end carries it: a support that is no ledge (a ledge is
         // the ground), or another bridge, ending where this one begins.
-        let carries = |h: Option<&Held>, at: f64, after: bool| {
-            h.is_some_and(|h| {
+        let carried = |at: f64, after: bool| {
+            held.iter().chain(&across).any(|h| {
                 let timber = match h.by {
                     choose::By::Support(kind) => {
                         choose::Family::of(kind) != Some(choose::Family::Ledge)
@@ -2861,8 +2879,7 @@ impl Grown {
             })
         };
         held.iter()
-            .enumerate()
-            .map(|(k, h)| {
+            .map(|h| {
                 let choose::By::Span(kind) = h.by else {
                     return false;
                 };
@@ -2874,9 +2891,8 @@ impl Grown {
                     rock: self,
                     key: 0,
                 };
-                let before = k.checked_sub(1).and_then(|j| held.get(j));
-                (!carries(before, h.s0, false) && !run.seated(false))
-                    || (!carries(held.get(k + 1), h.s1, true) && !run.seated(true))
+                (!carried(h.s0, false) && !run.seated(false))
+                    || (!carried(h.s1, true) && !run.seated(true))
             })
             .collect()
     }

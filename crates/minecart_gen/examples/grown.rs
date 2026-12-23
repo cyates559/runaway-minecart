@@ -1912,10 +1912,19 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
         let held = g.held(s.key);
         if tell.contains(&s.key) {
             eprintln!("what holds {:?}:", s.key);
-            for h in &held {
+            let loose = g.loose(s.key, &held);
+            for (h, loose) in held.iter().zip(loose) {
                 eprintln!(
-                    "  {:6.1} to {:6.1} m: {:?}, {:.0} m of timber",
-                    h.s0, h.s1, h.by, h.timber
+                    "  {:6.1} to {:6.1} m: {:?}, {:.0} m of timber{}",
+                    h.s0,
+                    h.s1,
+                    h.by,
+                    h.timber,
+                    if loose {
+                        " (a bridge with an end on no rock: counted as not held)"
+                    } else {
+                        ""
+                    }
                 );
                 // Where nothing holds it, or a bridge does where no bank is: the site as
                 // read, and of each kind it admits whether it stands in the rock and

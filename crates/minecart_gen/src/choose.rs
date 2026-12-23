@@ -118,6 +118,8 @@ pub struct Site {
     pub overhang: bool,
     /// The ground lies under one side of the rails and not under the other (a half shelf).
     pub half: bool,
+    /// How far the track's middle leaves the straight line across the open part ([`bow`]).
+    pub bow: f64,
 }
 
 /// The floor straight under the rails at `f`, metres under the rail plane, if there is one
@@ -125,6 +127,44 @@ pub struct Site {
 pub fn floor_under(rock: &dyn Rock, f: &Frame, reach: f64) -> Option<f64> {
     rock.hit(f.pos + DVec3::Y * EYE, -DVec3::Y, reach + EYE)
         .map(|hit| f.pos.y - hit.y)
+}
+
+/// Half a tie's length (the app's `TIE_HALF_WIDTH`): a tie bears on the ground at both ends.
+pub const TIE_END: f64 = 0.65;
+
+/// Whether the track at `f` is off the ground: no rock within [`ON_GROUND`] under the rails'
+/// middle, or none under one end of the ties. A rail over a drop is not on the ground,
+/// whatever lies under the middle (review-w2, item 14).
+pub fn off_ground(rock: &dyn Rock, f: &Frame) -> bool {
+    floor_under(rock, f, ON_GROUND + 1.0).is_none_or(|d| d > ON_GROUND)
+        || [-TIE_END, TIE_END]
+            .into_iter()
+            .any(|x| ground(rock, f, x).is_none_or(|g| g <= -ON_GROUND))
+}
+
+/// A bridge is straight from seat to seat and the track on it is not: how far the rails'
+/// middle may leave the bridge's line, seen from above (review-w2, item 14). A beam bridge
+/// lays more long beams on the side the track bows to, as chords are laid on a real curve
+/// (`supports::DECK_STEP`), up to a deck of this bow: as much as a beam's reach of track
+/// bows on a 12 m turn, a deck 2.7 m wide. A strutted bridge's beams and struts lie under
+/// the two rails only. A framed bridge is built bay by bay along the track, and is still a
+/// bridge while it bends no more than this.
+pub const DECK_BOW: f64 = 1.8;
+pub const STRUT_BOW: f64 = 0.15;
+pub const TRUSS_BOW: f64 = 0.5;
+
+/// How far the track's middle leaves the straight line from `a` to `b`, seen from above.
+pub fn bow(eval: &dyn Fn(f64) -> Frame, a: f64, b: f64) -> f64 {
+    let (pa, pb) = (eval(a).pos, eval(b).pos);
+    let (cx, cz) = (pb.x - pa.x, pb.z - pa.z);
+    let len = cx.hypot(cz).max(1e-9);
+    let n = ((b - a) / STEP).ceil().max(1.0) as usize;
+    (1..n)
+        .map(|i| {
+            let p = eval(a + (b - a) * i as f64 / n as f64).pos - pa;
+            (p.x * cz - p.z * cx).abs() / len
+        })
+        .fold(0.0, f64::max)
 }
 
 /// Reads the stretch from `s0` to `s1`.
@@ -135,7 +175,9 @@ pub fn site(rock: &dyn Rock, eval: &dyn Fn(f64) -> Frame, s0: f64, s1: f64) -> S
     let floors: Vec<Option<f64>> = (0..=n)
         .map(|i| floor_under(rock, &eval(at(i)), 60.0))
         .collect();
-    let off = |i: usize| floors[i].is_none_or(|d| d > ON_GROUND);
+    // Off the ground: under the rails' middle, or under one end of the ties.
+    let offs: Vec<bool> = (0..=n).map(|i| off_ground(rock, &eval(at(i)))).collect();
+    let off = |i: usize| offs[i];
     let first = (0..=n).find(|&i| off(i));
     let last = (0..=n).rev().find(|&i| off(i));
     let mut out = Site {
@@ -148,6 +190,7 @@ pub fn site(rock: &dyn Rock, eval: &dyn Fn(f64) -> Frame, s0: f64, s1: f64) -> S
         drop: false,
         overhang: false,
         half: false,
+        bow: 0.0,
     };
     let (Some(a), Some(b)) = (first, last) else {
         // On the ground: is there a drop beside it, and rock over its edge.
@@ -168,6 +211,7 @@ pub fn site(rock: &dyn Rock, eval: &dyn Fn(f64) -> Frame, s0: f64, s1: f64) -> S
     out.banks = a > 0 && b < n;
     out.gap = at(b) - at(a) + STEP;
     out.open = Some((at(a.saturating_sub(1)), at((b + 1).min(n))));
+    out.bow = bow(eval, at(a.saturating_sub(1)), at((b + 1).min(n)));
     let one_side = (a..=b)
         .filter(|&i| {
             let f = eval(at(i));
@@ -297,13 +341,14 @@ fn families_of(site: &Site) -> Vec<Family> {
                     families.push(Family::Pier);
                 }
             } else if site.banks {
-                if gap <= BEAM_REACH {
+                // A bridge is straight: only where the track is, nearly ([`bow`]).
+                if gap <= BEAM_REACH && site.bow <= DECK_BOW {
                     families.push(Family::Beams);
                 }
-                if gap <= STRUTTED_REACH {
+                if gap <= STRUTTED_REACH && site.bow <= STRUT_BOW {
                     families.push(Family::Strutted);
                 }
-                if gap <= BRACED_REACH {
+                if gap <= BRACED_REACH && site.bow <= TRUSS_BOW {
                     families.push(Family::Braced);
                 }
             }
@@ -411,12 +456,18 @@ const DRAW_FOR: f64 = 48.0;
 /// and no bank (a frame's spacing).
 const SLIVER: f64 = 4.0;
 
-/// The bridge for a gap of `len` metres between two supports, if any spans it.
-fn span_for(len: f64) -> Option<Kind> {
-    let gap = len - GAP_SLACK;
-    if gap <= BEAM_REACH {
+/// The bridge for the gap from `a` to `b` along the track between two supports, if any
+/// spans it: long beams where the track is straight enough for them ([`DECK_BOW`]), a plain
+/// truss where it is for that ([`TRUSS_BOW`]), nothing on a bend tighter than either.
+fn span_for(eval: &dyn Fn(f64) -> Frame, a: f64, b: f64) -> Option<Kind> {
+    let gap = b - a - GAP_SLACK;
+    if gap > BRACED_REACH {
+        return None;
+    }
+    let bow = bow(eval, a, b);
+    if gap <= BEAM_REACH && bow <= DECK_BOW {
         Some(Kind::Beams)
-    } else if gap <= BRACED_REACH {
+    } else if bow <= TRUSS_BOW {
         Some(Kind::FramedPlain)
     } else {
         None
@@ -449,9 +500,7 @@ pub fn along(
 ) -> Vec<Held> {
     let n = ((s1 - s0) / STEP).round().max(1.0) as usize;
     let at = |i: usize| s0 + (s1 - s0) * i as f64 / n as f64;
-    let mut off: Vec<bool> = (0..=n)
-        .map(|i| floor_under(rock, &eval(at(i)), ON_GROUND + 1.0).is_none_or(|d| d > ON_GROUND))
-        .collect();
+    let mut off: Vec<bool> = (0..=n).map(|i| off_ground(rock, &eval(at(i)))).collect();
     // A sliver of rock under the rails with air before it and after it is no bank: nothing
     // can be seated on it, so it does not part the open stretch it stands in (a support
     // there may still use it, as a column).
@@ -672,7 +721,7 @@ pub fn open_part(
         // One support; or, where nothing that fits the rock may be there (a half shelf
         // whose posts would stand in a lower lap's way), a bridge from bank to bank.
         let held = whole.as_ref().and_then(one).or_else(|| {
-            let kind = span_for(len)?;
+            let kind = span_for(eval, r0, r1)?;
             run(kind, r0, r1, false).map(|timber| Held {
                 s0: r0,
                 s1: r1,
@@ -801,7 +850,7 @@ pub fn open_part(
         if let Some(&known) = bridges.borrow().get(&(i, j)) {
             return known;
         }
-        let found = span_for(at(j) - at(i))
+        let found = span_for(eval, at(i), at(j))
             .and_then(|kind| run(kind, at(i), at(j), false).map(|t| (kind, t)));
         bridges.borrow_mut().insert((i, j), found);
         found
@@ -963,7 +1012,7 @@ pub fn open_part(
         }
         let (a, b) = (parts[k].s0, parts[k].s1);
         if let Some((kind, timber)) =
-            span_for(b - a).and_then(|kind| run(kind, a, b, false).map(|t| (kind, t)))
+            span_for(eval, a, b).and_then(|kind| run(kind, a, b, false).map(|t| (kind, t)))
         {
             parts[k].by = By::Span(kind);
             parts[k].timber = timber;
@@ -1186,5 +1235,124 @@ mod tests {
         assert!(timber(&over) < 0.8 * timber(&held), "{over:#?}");
         let spans = |held: &[Held]| held.iter().filter(|h| matches!(h.by, By::Span(_))).count();
         assert!(spans(&over) > spans(&held), "{over:#?}");
+    }
+
+    /// Rock under everything with `x` less than its number, up to the height 0; air beside
+    /// it and over it. A rim that runs along a track heading +Z.
+    struct Rim(f64);
+
+    impl Rock for Rim {
+        fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+            (0..=(max / 0.02) as usize)
+                .map(|i| from + dir * (i as f64 * 0.02))
+                .find(|&p| self.solid(p))
+        }
+
+        fn solid(&self, p: DVec3) -> bool {
+            p.y < 0.0 && p.x < self.0
+        }
+    }
+
+    /// A rail over a drop is not on the ground, whatever is under the rails' middle
+    /// (review-w2, item 14: a lap's rail ran 15 m over its pit and was read as on rock).
+    #[test]
+    fn a_rail_over_a_drop_is_not_on_the_ground() {
+        let f = Frame {
+            pos: DVec3::new(0.0, 0.3, 0.0),
+            tangent: DVec3::Z,
+            up: DVec3::Y,
+            right: DVec3::Z.cross(DVec3::Y),
+            curvature: DVec3::ZERO,
+        };
+        // The rim 0.3 m beside the middle: rock under the middle, none under one rail.
+        assert!(floor_under(&Rim(0.3), &f, 3.0).is_some_and(|d| d < ON_GROUND));
+        assert!(off_ground(&Rim(0.3), &f));
+        // The rim past the ties' ends: on the ground. No rock under the middle: off it.
+        assert!(!off_ground(&Rim(1.0), &f));
+        assert!(off_ground(&Rim(-1.0), &f));
+        // And the stretch is read as a half shelf's: the ground under one side only.
+        let eval = |s: f64| Frame {
+            pos: DVec3::new(0.0, 0.3, s),
+            ..f
+        };
+        let read = site(&Rim(0.3), &eval, 0.0, 12.0);
+        assert!(read.open.is_some() && read.half, "{read:?}");
+    }
+
+    /// A level track that turns at `r` metres (to its right).
+    fn round(r: f64) -> impl Fn(f64) -> Frame {
+        move |s: f64| {
+            let a = s / r;
+            let tangent = DVec3::new(a.cos(), 0.0, a.sin());
+            Frame {
+                pos: DVec3::new(r * a.sin(), 0.0, r * (1.0 - a.cos())),
+                tangent,
+                up: DVec3::Y,
+                right: tangent.cross(DVec3::Y),
+                curvature: DVec3::ZERO,
+            }
+        }
+    }
+
+    /// A bridge is straight and the track on it may not be: long beams only where the track
+    /// bows no more than a deck is wide off their line ([`DECK_BOW`]), a truss where under
+    /// half a metre, nothing on a bend tighter than that (review-w2, item 14: the rails of
+    /// a bridge on a bend ran 0.47 m beside its beams).
+    #[test]
+    fn a_bridge_is_offered_only_where_the_track_is_straight_enough() {
+        let straight = round(1e7);
+        assert!(bow(&straight, 0.0, 30.0) < 1e-3);
+        assert!((bow(&round(12.0), 0.0, 8.0) - 0.66).abs() < 0.03);
+        assert_eq!(span_for(&straight, 0.0, 10.0), Some(Kind::Beams));
+        assert_eq!(span_for(&straight, 0.0, 30.0), Some(Kind::FramedPlain));
+        assert_eq!(span_for(&straight, 0.0, 40.0), None);
+        // On a 12 m turn beams as far as they reach; on an 8 m turn 12.5 m bows 2.4 m off
+        // their line, which no deck is wide enough for.
+        assert_eq!(span_for(&round(12.0), 0.0, 8.0), Some(Kind::Beams));
+        assert_eq!(span_for(&round(12.0), 0.0, 13.0), Some(Kind::Beams));
+        assert_eq!(span_for(&round(8.0), 0.0, 12.5), None);
+        // A truss on a gentle bend, not on one where it would bend over half a metre.
+        assert_eq!(span_for(&round(100.0), 0.0, 18.0), Some(Kind::FramedPlain));
+        assert_eq!(span_for(&round(40.0), 0.0, 20.0), None);
+    }
+
+    /// A beam bridge on a bend lays more long beams on the side the track bows to: all the
+    /// way over, each rail runs within a beam's width of a long beam's middle. On straight
+    /// track it is the two beams it was.
+    #[test]
+    fn a_beam_bridge_on_a_bend_has_a_beam_near_each_rail() {
+        use crate::timber::GAUGE_HALF;
+        let long = |eval: &dyn Fn(f64) -> Frame| -> Vec<Beam> {
+            Run {
+                kind: Kind::Beams,
+                s0: 0.0,
+                s1: 8.0,
+                eval,
+                rock: &Rim(-1e6),
+                key: 0,
+            }
+            .all()
+            .beams
+            .into_iter()
+            .filter(|b| b.len() > 6.0)
+            .collect()
+        };
+        assert_eq!(long(&round(1e7)).len(), 2);
+        let eval = round(12.0);
+        let beams = long(&eval);
+        assert_eq!(beams.len(), 5, "{beams:?}");
+        // The plan distance from a point to a beam's middle line.
+        let beside = |p: DVec3, b: &Beam| {
+            let (d, to) = (b.b - b.a, p - b.a);
+            (to.x * d.z - to.z * d.x).abs() / d.x.hypot(d.z)
+        };
+        for i in 0..=16 {
+            let f = eval(8.0 * i as f64 / 16.0);
+            for x in [-GAUGE_HALF, GAUGE_HALF] {
+                let rail = f.pos + f.right * x;
+                let near = beams.iter().map(|b| beside(rail, b)).fold(9.0, f64::min);
+                assert!(near < 0.24, "a rail {near:.2} m from any beam at {i}");
+            }
+        }
     }
 }

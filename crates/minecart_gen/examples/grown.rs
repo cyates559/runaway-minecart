@@ -1285,28 +1285,31 @@ fn rails(g: &Grown, eye: DVec3, within: f64) -> Vec<Paint> {
             if pair[0].distance(eye) > within {
                 continue;
             }
-            // The rail plane at each end of the piece, banked as the track is.
+            // The rail plane at each end of the piece, banked as the track is. Rails and
+            // ties where the game lays them (the rails' tops in the rail plane, the ties
+            // under them, 0.6 m apart), so that timber that comes up through them shows.
+            use minecart_gen::timber::{GAUGE_HALF, RAIL_HEIGHT, TIE_THICKNESS};
             let ((r0, u0), (r1, u1)) = (s.across_at(i, 0.0), s.across_at(i, 1.0));
-            for side in [-0.5, 0.5] {
+            for side in [-GAUGE_HALF, GAUGE_HALF] {
                 out.extend(paint_beam(
-                    pair[0] + r0 * side + u0 * 0.12,
-                    pair[1] + r1 * side + u1 * 0.12,
+                    pair[0] + r0 * side - u0 * (0.5 * RAIL_HEIGHT),
+                    pair[1] + r1 * side - u1 * (0.5 * RAIL_HEIGHT),
                     u0,
                     0.09,
-                    0.12,
+                    RAIL_HEIGHT,
                     [150, 150, 160],
                 ));
             }
-            for k in 0..3 {
-                let t = k as f64 / 3.0;
+            for k in 0..5 {
+                let t = k as f64 / 5.0;
                 let (r, u) = s.across_at(i, t);
-                let p = pair[0] + (pair[1] - pair[0]) * t;
+                let p = pair[0] + (pair[1] - pair[0]) * t - u * (RAIL_HEIGHT + 0.5 * TIE_THICKNESS);
                 out.extend(paint_beam(
-                    p - r * 0.85,
-                    p + r * 0.85,
+                    p - r * minecart_gen::choose::TIE_END,
+                    p + r * minecart_gen::choose::TIE_END,
                     u,
-                    0.24,
-                    0.14,
+                    0.2,
+                    TIE_THICKNESS,
                     [112, 80, 50],
                 ));
             }
@@ -1623,6 +1626,77 @@ fn long_views(world: &World, vi: usize, q: &GrowParams, cell: Cell, out: &str, p
     }
 }
 
+/// `--look <metres>,..`: places along a track (its points and its bank at each), each from
+/// beside the track and from under it on the side the air is, from over it, and as the
+/// cart comes to it. Written as `<to>_at_<metres>_<view>.png`.
+fn look_shots(
+    g: &Grown,
+    seen: &Seen,
+    (pts, ups): (&[DVec3], &[DVec3]),
+    wood: &[Paint],
+    looks: &[f64],
+    to: &str,
+) {
+    let (w, h) = (800, 450);
+    for &m in looks {
+        let i = ((m / STEP) as usize).clamp(4, pts.len() - 2);
+        let spot = pts[i];
+        let way = (pts[i + 1] - pts[i]).normalize();
+        let side = DVec3::new(-way.z, 0.0, way.x).normalize();
+        let air = |to: DVec3| g.sd(spot + to * 5.0 + DVec3::Y).0;
+        let open = if air(side) < air(-side) { side } else { -side };
+        let shots = [
+            ("beside", spot + open * 6.0 + DVec3::Y * 2.0 - way * 5.0),
+            ("under", spot + open * 4.5 - DVec3::Y * 2.5 - way * 4.0),
+            ("over", spot + open * 3.0 + DVec3::Y * 9.0 - way * 6.0),
+            ("coming", pts[i - 4] + ups[i - 4] * 1.7),
+        ];
+        for (name, eye) in shots {
+            if g.sd(eye).0 > 0.0 {
+                eprintln!("at {m:.0} m, {name}: the eye would be in rock, left out");
+                continue;
+            }
+            let ahead = (spot + DVec3::Y * 0.3 - eye).normalize();
+            let mut paint = rails(g, eye, 200.0);
+            paint.extend(wood.iter().copied());
+            let px = snapshot_field(seen, CELL, MeshStyle::Lattice, eye, ahead, &paint, (w, h));
+            let file = format!("{to}_at_{m:.0}_{name}.png");
+            write_lit(&file, &px, w, h);
+            eprintln!("{file}");
+        }
+    }
+}
+
+/// `--link <cell>:<cell> --look <metres>,..`: one link of the network as it is laid, what
+/// holds it, and those places along it ([`look_shots`]).
+fn link_views(
+    world: &World,
+    vi: usize,
+    q: &GrowParams,
+    key: (Cell, Cell),
+    looks: &[f64],
+    out: &str,
+) {
+    let l = world.laid(key);
+    let (lo, hi) = bounds(&l.pts);
+    let pad = DVec3::splat(minecart_gen::camera::REACH + 10.0);
+    let g = world.grown(vi, q, lo - pad, hi + pad, 0.0);
+    eprintln!(
+        "{key:?} from ({:.0}, {:.0}, {:.0}): {:.0} m of track",
+        l.pts[0].x,
+        l.pts[0].y,
+        l.pts[0].z,
+        (l.pts.len() - 1) as f64 * STEP
+    );
+    let seen = Seen {
+        rock: Rock(&g),
+        look: DensityField::empty(world.roam.seed, DensityParams::default()),
+    };
+    let wood = timber(&g, &[key], &l.pts);
+    let name = format!("{out}/link_{}_{}_{}", key.0[0], -key.0[1], key.0[2]);
+    look_shots(&g, &seen, (&l.pts, &l.ups), &wood, looks, &name);
+}
+
 /// A track that falls 1 in 10 from `from`, heading along +X at first: each piece is metres
 /// of track and the radius it turns to the right at (0: straight).
 fn turtle(from: DVec3, pieces: &[(f64, f64)]) -> Vec<DVec3> {
@@ -1746,14 +1820,14 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
                     if let Some(why) = g.why(s.key, h.s0, h.s1) {
                         let site = &why.site;
                         eprintln!(
-                            "      open {:?}, banks {}, gap {:.1}, floor {:?}, wall {:?}, column {:?}, half {}",
-                            site.open, site.banks, site.gap, site.floor, site.wall, site.column, site.half
+                            "      open {:?}, banks {}, gap {:.1}, floor {:?}, wall {:?}, column {:?}, half {}, bow {:.2}",
+                            site.open, site.banks, site.gap, site.floor, site.wall, site.column, site.half, site.bow
                         );
                         for (kind, sound, clear) in &why.kinds {
                             eprintln!("      {kind:?}: stands {sound}, clear {clear}");
                         }
                         for (kind, hit) in &why.spans {
-                            eprintln!("      a span of {kind:?}: in the way of {hit:?}");
+                            eprintln!("      {kind:?} as one run: in the way of {hit:?}");
                         }
                     }
                 }
@@ -1770,7 +1844,7 @@ fn timber(g: &Grown, tell: &[(Cell, Cell)], round: &[DVec3]) -> Vec<Paint> {
 /// A spiral and a funnel are drawn from the same places: on the first lap and on the
 /// second looking across the shaft, and on the third looking up it. `numbers`: only what
 /// holds the track, no pictures.
-fn demo_round(out: &str, what: &str, q: &GrowParams, numbers: bool) {
+fn demo_round(out: &str, what: &str, q: &GrowParams, numbers: bool, looks: &[f64]) {
     let seed = 33;
     let hollows = Hollows::new(
         seed,
@@ -1884,6 +1958,18 @@ fn demo_round(out: &str, what: &str, q: &GrowParams, numbers: bool) {
         return;
     }
     let (w, h) = (800, 450);
+    // `--look <metres>,..`: only those places along the link.
+    if !looks.is_empty() {
+        look_shots(
+            &g,
+            &seen,
+            (&link, &ups),
+            &wood,
+            looks,
+            &format!("{out}/{what}"),
+        );
+        return;
+    }
     for (name, along, right, down) in views {
         let i = ((along / STEP) as usize).min(link.len() - 2);
         // The rider's eye leans with the cart.
@@ -2059,7 +2145,9 @@ fn main() {
     let mut held = false;
     let mut demo: Option<f64> = None;
     let mut demo_what: Option<String> = None;
+    let mut looks: Vec<f64> = Vec::new();
     let mut long: Option<Cell> = None;
+    let mut one_link: Option<(Cell, Cell)> = None;
     let (mut view_rides, mut n_cost, mut n_views) = (2usize, 36usize, 10usize);
     let mut n_sight = 12usize;
     let v: Vec<String> = std::env::args().skip(1).collect();
@@ -2072,6 +2160,12 @@ fn main() {
             "--rides" => n_rides = next.parse().expect("--rides <n>"),
             "--km" => km = next.parse().expect("--km <n>"),
             "--out" => out = next,
+            "--look" => {
+                looks = next
+                    .split(',')
+                    .map(|m| m.parse().expect("--look <metres>,.."))
+                    .collect()
+            }
             "--only" => only = Some(next),
             "--tune" => tune = next,
             "--view-rides" => view_rides = next.parse().expect("--view-rides <n>"),
@@ -2086,6 +2180,13 @@ fn main() {
                     .map(|x| x.parse().expect("--long x,layer,z"))
                     .collect();
                 long = Some([c[0], c[1], c[2]]);
+            }
+            "--link" => {
+                let c: Vec<i64> = next
+                    .split([',', ':'])
+                    .map(|x| x.parse().expect("--link x,layer,z:x,layer,z"))
+                    .collect();
+                one_link = Some(([c[0], c[1], c[2]], [c[3], c[4], c[5]]));
             }
             "--numbers" => {
                 numbers = true;
@@ -2182,6 +2283,15 @@ fn main() {
             "landing" => tuned.landing = v,
             "lslip" => roam_params.lat.slip = v,
             "lhold" => roam_params.lat.hold = v > 0.5,
+            // Laps of two hairpin sizes, and their wells with them.
+            "ltight" => {
+                if v > 0.5 {
+                    [roam_params.lat.lap_switchback, roam_params.lat.lap_oval] =
+                        minecart_gen::lattice::LAP_TIGHT;
+                    tuned.tight = 21.0;
+                }
+            }
+            "tight" => tuned.tight = v,
             "tall" => rock.tall = v,
             "wide" => rock.wide = v,
             other => panic!("--tune: unknown key {other}"),
@@ -2192,7 +2302,7 @@ fn main() {
         return;
     }
     if let Some(what) = demo_what {
-        demo_round(&out, &what, &tuned, numbers);
+        demo_round(&out, &what, &tuned, numbers, &looks);
         return;
     }
     let variants = [
@@ -2244,6 +2354,13 @@ fn main() {
         DVec3::new(-2000.0, -350.0 - 160.0 * km - 120.0, -2000.0),
         DVec3::new(2000.0, -350.0, 2000.0),
     );
+    if let Some(key) = one_link {
+        let (vi, var) = chosen[0];
+        let roam = Roam::new(seed, roam_params, Hollows::new(seed, var.rock));
+        let world = World::new(roam, lo, hi);
+        link_views(&world, vi, &var.grow, key, &looks, &out);
+        return;
+    }
     if let Some(cell) = long {
         let (vi, var) = chosen[0];
         let roam = Roam::new(seed, roam_params, Hollows::new(seed, var.rock));

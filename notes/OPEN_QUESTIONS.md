@@ -84,3 +84,9 @@ For the next pane on the network:
 
 - Not measured on the lattice: more than one seed, rides over 3 km, the top of the world (layers 0 to 2), `seek`, `lroam` and `sweep` (built, off).
 - Not built: three-way switches, junction designs in a node's zone (the plan's, not this job's). (A spiral in the column under a node is built: the long link.)
+
+## The same world on every machine (for W3; found 2026-12-22 by impl-w2-d)
+
+- Windows (Gaia) and Linux (zeus) do not build exactly the same world from the same seed today: the arithmetic differs from about the twelfth digit (the system's own `sin`, `cos`, `powf`), and now and then that flips a choice, such as which support holds a stretch of track. Each machine agrees with itself.
+- The user's requirement, in their words: "two players seeing the same thing without having to sync the world". So before the world is built in the game on more than one kind of machine: one pure-Rust maths library for the generation crate (`libm`) in place of the system's, and a test that compares a digest of a piece of the world against a number written down (review-w2: requirement 1 already asks for it; W3 is late enough).
+- Until then: a before and an after, and all the pictures of one place, are made on one machine.

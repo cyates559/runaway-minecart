@@ -153,6 +153,13 @@ pub struct GrowParams {
     pub well_rise: f64,
     pub well_off: f64,
     pub well_play: f64,
+    /// A lap that tightens (a hairpin, a leg, a tighter hairpin, a leg:
+    /// `lattice::LAP_TIGHT`) comes back to the inside of its first stretch, not under it.
+    /// It still goes round a well where the later pass runs within this far of the first,
+    /// seen from above ([`Well::tightened`]): the first lap rides the rim on its ledge and
+    /// what follows is inside, on timber and the floor. 0: off (only a track that comes
+    /// back over itself goes round a well).
+    pub tight: f64,
     /// A junction (three or more lines at one place) lies on its cave's floor: within this
     /// far of it along each line the line's own cave has its floor at the rails, and over
     /// as far again it goes back to its own. No switch stands in the air of a cave made
@@ -222,6 +229,7 @@ impl Default for GrowParams {
             well_rise: 2.0,
             well_off: 4.5,
             well_play: 1.5,
+            tight: 0.0,
             node_floor: 15.0,
             bridge_over: false,
             roof: 6.0,
@@ -353,6 +361,10 @@ pub struct Strand {
     /// How much of a junction's landing each point has, 0 to 1 ([`GrowParams::landing`]; set
     /// by [`Grown::new`], which knows the other lines of the junction).
     pub landing: Vec<f64>,
+    /// How far to each side a whole landing reaches there: [`LANDING_SIDE`], or as much
+    /// more or less as keeps its edge off a track that runs along under it
+    /// ([`LANDING_PAST`]).
+    pub landing_side: Vec<f64>,
 }
 
 /// A chamber between two tracks that pass near each other, or a piece of a junction's room
@@ -394,10 +406,15 @@ pub struct Well {
     pub round: (usize, usize),
     /// The points of its lowest lap, first and last. The ledge under that lap follows it,
     /// down and in and out: the wall is reckoned from the lowest lap's rails where they
-    /// pass nearest ([`Grown::well_low`]), which no real lap keeps to a circle.
+    /// pass nearest ([`Grown::well_low`]), which no real lap keeps to a circle. (Of a lap
+    /// that tightens, [`Well::tightened`], it is the first lap: the rim.)
     pub lowest: (usize, usize),
     /// The farthest the lowest lap is from the middle line.
     pub far: f64,
+    /// The ledge lap's end is joined to its start by a wall: the rim of a lap that
+    /// tightens does not come back to where it began, and its well does not open behind
+    /// its start, where the line into its junction runs.
+    pub closed: bool,
 }
 
 /// A later pass of a track counts as over or under an earlier one when it is this near it
@@ -423,6 +440,17 @@ pub const LANDING_OVER: f64 = 10.0;
 /// A track this little under a landing's rails cuts a groove in it and leaves no roof:
 /// from here to [`LANDING_OVER`] under them it would leave a thin one.
 const LANDING_UNDER: f64 = 4.0;
+/// A landing's edge is not over a track that runs along under it, nor a thin wall beside
+/// it: it is carried this far past that track's cut, as far as [`LANDING_MOST`] to a side,
+/// or it ends short of the cut (review-w2, item 12: of the track right under landings a
+/// third ran under their edges, with under 3 m of rock on one side of its cut or none).
+const LANDING_PAST: f64 = 3.0;
+pub const LANDING_MOST: f64 = 12.5;
+/// A landing is added rock: it stands this far down at the least, through a hollow of the
+/// first layer too, so that a junction in a cavern stands on a column from its floor and
+/// no thin roof is left under one (review-w2, item 12; the user, 2026-12-21: "we can cut
+/// into (or add) rock", "the track could also come with rock piers").
+pub const LANDING_DEEP: f64 = 70.0;
 
 /// The tracks' points, binned from above, to ask what passes under a point.
 struct Under {
@@ -473,6 +501,45 @@ impl Under {
             }
         }
         least
+    }
+
+    /// The tracks that pass under point `i` of strand `si` where a section across it there
+    /// meets them (within a step along it), `lo` to `hi` metres under it: how far to the
+    /// side each is, seen from above. As in [`Under::nearest`], not its own line near by.
+    fn section(&self, strands: &[Strand], si: usize, i: usize, (lo, hi): (f64, f64)) -> Vec<f64> {
+        let own = (30.0 / STEP) as usize;
+        let s = &strands[si];
+        let p = s.pts[i];
+        let (before, after) = (
+            s.pts[i.saturating_sub(1)],
+            s.pts[(i + 1).min(s.pts.len() - 1)],
+        );
+        let way = DVec2::new(after.x - before.x, after.z - before.z).normalize_or_zero();
+        let c = [
+            (p.x / self.cell).floor() as i32,
+            (p.z / self.cell).floor() as i32,
+        ];
+        let mut out = Vec::new();
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let Some(bin) = self.bins.get(&[c[0] + dx, c[1] + dz]) else {
+                    continue;
+                };
+                for &(ti, j) in bin {
+                    let (ti, j) = (ti as usize, j as usize);
+                    if ti == si && i.abs_diff(j) <= own {
+                        continue;
+                    }
+                    let o = strands[ti].pts[j];
+                    let under = p.y - o.y;
+                    let to = DVec2::new(o.x - p.x, o.z - p.z);
+                    if under >= lo && under <= hi && to.dot(way).abs() <= STEP {
+                        out.push(to.perp_dot(way).abs());
+                    }
+                }
+            }
+        }
+        out
     }
 }
 
@@ -550,7 +617,7 @@ impl Well {
         if found.is_empty() {
             found = laps(pts, LAP_NEAR);
         }
-        found
+        let mut wells: Vec<Well> = found
             .into_iter()
             .filter_map(|[first, end, from, to]| {
                 let (a, b) = Self::of(&pts[from..=to])?;
@@ -581,9 +648,96 @@ impl Well {
                         .iter()
                         .map(|p| from_line(DVec2::new(p.x, p.z), a, b))
                         .fold(0.0, f64::max),
+                    closed: false,
                 })
             })
-            .collect()
+            .collect();
+        // A lap that tightens ([`GrowParams::tight`]): one that goes round nothing found
+        // above.
+        if q.tight > LAP_NEAR {
+            for lap in laps(pts, q.tight) {
+                if wells
+                    .iter()
+                    .all(|w| lap[1] < w.round.0 || lap[0] > w.round.1)
+                {
+                    wells.extend(Self::tightened(key, pts, lap, q));
+                }
+            }
+        }
+        wells
+    }
+
+    /// The well of a lap whose later pass runs to the inside of its first
+    /// ([`GrowParams::tight`]; `lap` as [`laps`] gives it): a hairpin, a leg, a tighter
+    /// hairpin and a leg, as `lattice::LAP_TIGHT` lays them. Its middle line lies midway
+    /// between the later pass and the far leg, so it is inside the track all the way round.
+    /// The ledge is under the first lap (the rim), wherever it runs; what comes after is
+    /// inside the well, on timber and then on its floor. Rock carries one level: the
+    /// highest.
+    fn tightened(
+        key: (Cell, Cell),
+        pts: &[DVec3],
+        [first, end, from, to]: [usize; 4],
+        q: &GrowParams,
+    ) -> Option<Well> {
+        let flat = |p: &DVec3| DVec2::new(p.x, p.z);
+        let ring = &pts[from..=to];
+        // Its long way: the way its two passes head where they run side by side (the
+        // spread of a lap with hairpins of two sizes lies askew of its legs).
+        let way = |i: usize| (flat(&pts[i + 1]) - flat(&pts[i])).normalize_or_zero();
+        let legs = (way(from) + way(to)).normalize_or_zero();
+        let u = if legs == DVec2::ZERO {
+            long_way(ring).1
+        } else {
+            legs
+        };
+        // Across the lap, from its first pass towards the later one beside it.
+        let side = (flat(&pts[to]) - flat(&pts[from])).dot(u.perp());
+        let v = u.perp() * side.signum();
+        let across = |p: &DVec3| (flat(p) - flat(&pts[from])).dot(v);
+        let (inner, outer) = (
+            across(&pts[to]),
+            ring.iter().map(across).fold(0.0, f64::max),
+        );
+        // Half the room between the later pass and the far leg: the tighter hairpin.
+        let slot = 0.5 * (outer - inner);
+        let mid = flat(&pts[from]) + v * (0.5 * (inner + outer));
+        let along = |p: &DVec3| (flat(p) - mid).dot(u);
+        let (lo, hi) = ring
+            .iter()
+            .map(along)
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| {
+                (l.min(s), h.max(s))
+            });
+        let reach = (0.5 * (hi - lo) - slot).max(0.0);
+        let centre = mid + u * (0.5 * (lo + hi));
+        let (a, b) = (centre - u * reach, centre + u * reach);
+        // The rim: the first lap, as far as the later pass comes beside its start.
+        let rim = (first, (first + (to - from)).min(end));
+        let outs: Vec<f64> = pts[rim.0..=rim.1]
+            .iter()
+            .map(|p| from_line(flat(p), a, b))
+            .collect();
+        let far = outs.iter().copied().fold(0.0, f64::max);
+        if !(inner > LAP_SAME && slot >= 5.0 && far <= 34.0) {
+            return None;
+        }
+        let mean = outs.iter().sum::<f64>() / outs.len() as f64;
+        let (top, floor) = (pts[first].y + 4.5, pts[end].y - 1.5);
+        let y = 0.5 * (top + floor);
+        Some(Well {
+            a: DVec3::new(a.x, y, a.y),
+            b: DVec3::new(b.x, y, b.y),
+            radius: mean - q.well,
+            low: pts[end].y,
+            half: 0.5 * (top - floor),
+            least: mean - q.well,
+            key,
+            round: (first, end),
+            lowest: rim,
+            far,
+            closed: true,
+        })
     }
 
     /// How far the wall is from the well's middle line at the height `y`, before the
@@ -606,19 +760,8 @@ impl Well {
     /// nearly, seen from above), if that is a simple one: a circle, or two half turns with
     /// straights between.
     fn of(ring: &[DVec3]) -> Option<(DVec2, DVec2)> {
-        let n = ring.len() as f64;
         let flat = |p: &DVec3| DVec2::new(p.x, p.z);
-        let m = ring.iter().map(flat).sum::<DVec2>() / n;
-        // Its long way, by the spread of its points.
-        let (mut sxx, mut sxz, mut szz) = (0.0, 0.0, 0.0);
-        for p in ring {
-            let d = flat(p) - m;
-            sxx += d.x * d.x;
-            sxz += d.x * d.y;
-            szz += d.y * d.y;
-        }
-        let turn = 0.5 * (2.0 * sxz).atan2(sxx - szz);
-        let u = DVec2::new(turn.cos(), turn.sin());
+        let (m, u) = long_way(ring);
         let v = u.perp();
         let reach = |w: DVec2| {
             ring.iter()
@@ -632,6 +775,21 @@ impl Well {
         let far = ring.iter().map(from).fold(0.0, f64::max);
         (near >= 5.0 && far <= 34.0 && far - near <= 6.5).then_some((a, b))
     }
+}
+
+/// The middle of some points seen from above, and their long way by their spread.
+fn long_way(ring: &[DVec3]) -> (DVec2, DVec2) {
+    let flat = |p: &DVec3| DVec2::new(p.x, p.z);
+    let m = ring.iter().map(flat).sum::<DVec2>() / ring.len() as f64;
+    let (mut sxx, mut sxz, mut szz) = (0.0, 0.0, 0.0);
+    for p in ring {
+        let d = flat(p) - m;
+        sxx += d.x * d.x;
+        sxz += d.x * d.y;
+        szz += d.y * d.y;
+    }
+    let turn = 0.5 * (2.0 * sxz).atan2(sxx - szz);
+    (m, DVec2::new(turn.cos(), turn.sin()))
 }
 
 /// How far `p` is from the line from `a` to `b`, all seen from above.
@@ -650,6 +808,9 @@ struct Near {
     grown: f64,
     foot: f64,
     swell: f64,
+    /// The nearest landing's rock alone (negative inside it): added rock, which a hollow
+    /// of the first layer does not open either ([`LANDING_DEEP`]).
+    land: f64,
 }
 
 /// The most strands told apart at one point; any more share the last one's place.
@@ -692,8 +853,8 @@ pub struct Why {
     /// Every kind the site admits: whether it stands in the rock, whether it is clear of
     /// every cart's space.
     pub kinds: Vec<(crate::supports::Kind, bool, bool)>,
-    /// A bridge over the stretch from the support before it to the one after, of beams and
-    /// braced: the cart's space it would be in, if any.
+    /// Each of those kinds, and a bridge of beams and a plain truss, as one run over the
+    /// whole stretch: the cart's space its timber would be in, if any.
     pub spans: Vec<(crate::supports::Kind, Option<InWay>)>,
 }
 
@@ -839,6 +1000,7 @@ impl Strand {
             slot: vec![0.0; n],
             slot_side: vec![[0.0; 2]; n],
             landing: vec![0.0; n],
+            landing_side: vec![LANDING_SIDE; n],
         };
         s.lat = (0..n).map(|i| s.right(i)).collect();
         s
@@ -1040,7 +1202,7 @@ impl Grown {
         // block of it hanging between the two. Seen from above, a lower track nearer than
         // its cut and the kept rock's width together takes all of it away, and it comes
         // back over the next 4 m.
-        let under = Under::new(&strands, q.cut + LANDING_SIDE + 4.0);
+        let under = Under::new(&strands, q.cut + LANDING_MOST + 4.0);
         {
             let reach = q.cut + q.foot + 4.0;
             let unkept: Vec<Vec<f64>> = (0..strands.len())
@@ -1311,8 +1473,44 @@ impl Grown {
                     }
                 }
             }
-            for (s, l) in strands.iter_mut().zip(landing) {
+            // How far to each side: its edge off every track that runs along under it and
+            // through its rock ([`LANDING_PAST`]).
+            let sides: Vec<Vec<f64>> = (0..strands.len())
+                .map(|si| {
+                    (0..strands[si].pts.len())
+                        .map(|i| {
+                            if landing[si][i] <= 0.0 {
+                                return LANDING_SIDE;
+                            }
+                            let lower =
+                                under.section(&strands, si, i, (LANDING_OVER, LANDING_DEEP));
+                            // The tracks an edge there would be over, or a thin wall beside.
+                            let over = |edge: f64| {
+                                lower.iter().copied().filter(move |&d| {
+                                    edge > d - q.cut && edge < d + q.cut + LANDING_PAST
+                                })
+                            };
+                            // Carried past them all, where that is not too wide.
+                            let mut edge = LANDING_SIDE;
+                            while let Some(d) = over(edge).reduce(f64::max) {
+                                edge = d + q.cut + LANDING_PAST;
+                            }
+                            if edge <= LANDING_MOST {
+                                return edge;
+                            }
+                            // Or ended short of the nearest of them.
+                            let mut edge = LANDING_SIDE;
+                            while let Some(d) = over(edge).reduce(f64::min) {
+                                edge = d - q.cut;
+                            }
+                            edge.max(q.foot)
+                        })
+                        .collect()
+                })
+                .collect();
+            for ((s, l), side) in strands.iter_mut().zip(landing).zip(sides) {
                 s.landing = l;
+                s.landing_side = side;
             }
         }
         if q.room > 0.0 && q.between > 0.0 {
@@ -1481,15 +1679,21 @@ impl Grown {
                 } else {
                     reach
                 };
-                let reach = if s.landing[i] > 0.0 || s.landing[i + 1] > 0.0 {
-                    reach.max(LANDING_SIDE + SKIN)
+                let landed = s.landing[i] > 0.0 || s.landing[i + 1] > 0.0;
+                let reach = if landed {
+                    reach.max(s.landing_side[i].max(s.landing_side[i + 1]) + SKIN)
                 } else {
                     reach
                 };
                 let mut lo = a.min(b) - DVec3::splat(reach);
                 let mut hi = a.max(b) + DVec3::splat(reach);
                 if q.foot > 0.0 {
-                    lo.y = lo.y.min(a.y.min(b.y) - q.cut_up - q.foot_deep - SKIN);
+                    let deep = if landed {
+                        q.foot_deep.max(LANDING_DEEP)
+                    } else {
+                        q.foot_deep
+                    };
+                    lo.y = lo.y.min(a.y.min(b.y) - q.cut_up - deep - SKIN);
                 }
                 for j in [i, i + 1] {
                     if s.across[j] > 0.0 {
@@ -1706,12 +1910,16 @@ impl Grown {
                         // Rounded on top, straight down under it, and flat between its
                         // rounds where it is a junction's landing ([`Strand::landing`]).
                         let land = s.landing[i] + (s.landing[i + 1] - s.landing[i]) * t;
-                        let wide = q.foot + (LANDING_SIDE - q.foot) * land;
+                        let side =
+                            s.landing_side[i] + (s.landing_side[i + 1] - s.landing_side[i]) * t;
+                        let wide = q.foot + (side - q.foot) * land;
                         let aside = ((p.x - top.x).hypot(p.z - top.z) - (wide - q.foot)).max(0.0);
+                        // A landing stands deeper than the rock kept under a track does.
+                        let deep = q.foot_deep + (LANDING_DEEP - q.foot_deep).max(0.0) * land;
                         let d = if p.y >= top.y {
                             aside.hypot(p.y - top.y) - q.foot
                         } else {
-                            (aside - q.foot).max(top.y - q.foot_deep - p.y)
+                            (aside - q.foot).max(top.y - deep - p.y)
                         };
                         // None of it where a track passes under ([`Strand::unkept`]), but a
                         // landing stands.
@@ -1834,6 +2042,7 @@ impl Grown {
             grown,
             foot: foot.min(shell).min(landing),
             swell,
+            land: landing,
         })
     }
 
@@ -1848,18 +2057,27 @@ impl Grown {
         let at = DVec2::new(p.x, p.z);
         let line = (DVec2::new(w.a.x, w.a.z), DVec2::new(w.b.x, w.b.z));
         let mut best = (f64::INFINITY, (w.low, w.radius + self.params.well));
-        for pair in pts[a..=b].windows(2) {
-            let (u, v) = (
-                DVec2::new(pair[0].x, pair[0].z),
-                DVec2::new(pair[1].x, pair[1].z),
-            );
+        // Its pieces, and the wall from its end back to its start where it is closed: that
+        // one is plumb to the roof (no pass is under it to step back over) and stands
+        // further in than the wall wanders, so that nothing opens behind it.
+        let pieces = pts[a..=b]
+            .windows(2)
+            .map(|pair| (pair[0], pair[1], false))
+            .chain(w.closed.then(|| (pts[b], pts[a], true)));
+        for (from, to, closing) in pieces {
+            let (u, v) = (DVec2::new(from.x, from.z), DVec2::new(to.x, to.z));
             let uv = v - u;
             let t = ((at - u).dot(uv) / uv.length_squared().max(1e-9)).clamp(0.0, 1.0);
             let foot = u + uv * t;
             let d = foot.distance_squared(at);
             if d < best.0 {
-                let low = pair[0].y + (pair[1].y - pair[0].y) * t;
-                best = (d, (low, from_line(foot, line.0, line.1)));
+                let out = from_line(foot, line.0, line.1);
+                best = if closing {
+                    let inset = 1.0 + self.params.well_play.abs();
+                    (d, (w.a.y + w.half + 10.0, out - inset))
+                } else {
+                    (d, (from.y + (to.y - from.y) * t, out))
+                };
             }
         }
         best.1
@@ -1872,7 +2090,9 @@ impl Grown {
         let Some(n) = self.near(p) else {
             return (d, Air::Hollow(kind));
         };
-        // The hollow as it was, and swollen where no track's kept rock is.
+        // The hollow as it was, but for a landing's rock standing in it, and swollen where
+        // no track's kept rock is.
+        let d = d.max(-n.land);
         let swollen = d.min((d - n.swell).max(-n.foot));
         if n.cut <= n.grown && n.cut < swollen {
             (n.cut, Air::Cut)
@@ -2071,6 +2291,13 @@ impl Grown {
                 if x.abs() < half + ext(right) && y > -0.1 - ext(up) && y < high + ext(up) {
                     return Some((si, i, mine));
                 }
+                // The camera's way, level whatever the bank ([`CAMERA_WAY`]).
+                let (level, plumb) = level_basis(tangent);
+                let (x, y) = (rel.dot(level), rel.dot(plumb));
+                let (half, low, high) = CAMERA_WAY;
+                if x.abs() < half + ext(level) && y > low - ext(plumb) && y < high + ext(plumb) {
+                    return Some((si, i, mine));
+                }
             }
         }
         None
@@ -2138,9 +2365,7 @@ impl Grown {
                 sb.frame(t)
             }
         };
-        let off = |t: f64| {
-            choose::floor_under(self, &eval(t), ON_GROUND + 1.0).is_none_or(|d| d > ON_GROUND)
-        };
+        let off = |t: f64| choose::off_ground(self, &eval(t));
         if !off(0.0) {
             return Vec::new();
         }
@@ -2264,7 +2489,14 @@ impl Grown {
             built.beams.iter().all(|beam| self.beam_clear(beam, &own))
         };
         let (site, kinds) = choose::why(self, &eval, s0, s1, &clear);
-        let spans = [Kind::Beams, Kind::FramedPlain]
+        // Of every kind the site admits, and of the two bridges: whose way it is in.
+        let mut asked: Vec<Kind> = kinds.iter().map(|k| k.0).collect();
+        for kind in [Kind::Beams, Kind::FramedPlain] {
+            if !asked.contains(&kind) {
+                asked.push(kind);
+            }
+        }
+        let spans = asked
             .into_iter()
             .map(|kind| {
                 let built = Run {
@@ -2318,26 +2550,61 @@ impl Grown {
             }
             // The stringers under the rails as the track is banked, and under them blocking
             // down to the level bed where the bank lifts them off it.
-            let bays = ((h.s1 - h.s0) / FRAME_SPACING).ceil().max(1.0) as usize;
-            let at = |k: usize| h.s0 + (h.s1 - h.s0) * k as f64 / bays as f64;
             let banked = |at: f64| {
                 let (s, at) = self.strand_at(si, around, at);
                 s.frame_banked(at)
             };
+            // A bay is a frame long, its ends on the support's frames.
+            let bays = ((h.s1 - h.s0) / FRAME_SPACING).ceil().max(1.0) as usize;
+            let at = |k: usize| h.s0 + (h.s1 - h.s0) * k as f64 / bays as f64;
             let key = hash3(id, n, P_HELD + 1);
+            // Each bay's two stringers as they are laid on a bend ([`chord`]).
+            let laid: Vec<[(f64, f64); 2]> = (0..bays)
+                .map(|k| {
+                    let (f0, f1) = (banked(at(k)), banked(at(k + 1)));
+                    let mid = banked(0.5 * (at(k) + at(k + 1)));
+                    [-GAUGE_HALF, GAUGE_HALF].map(|x| chord(&f0, &mid, &f1, x))
+                })
+                .collect();
             for k in 0..=bays {
                 let (rails, bed) = (banked(at(k)), eval(at(k)));
                 if k < bays {
-                    out.extend(crate::timber::stringers(
-                        &rails,
-                        &banked(at(k + 1)),
-                        (key, k as u64),
-                    ));
+                    let next = banked(at(k + 1));
+                    let stringers = crate::timber::stringers(&rails, &next, (key, k as u64));
+                    for (j, mut beam) in stringers.into_iter().enumerate() {
+                        let (aside, down) = laid[k][j];
+                        beam.a += rails.right * aside - rails.up * down;
+                        beam.b += next.right * aside - next.up * down;
+                        // Shims under the ties at its ends, where it lies lower than they.
+                        if down > SHIM_LEAST {
+                            let dir = (beam.b - beam.a).normalize_or(rails.tangent);
+                            let ends = [(beam.a, rails.up, 1.0), (beam.b, next.up, -1.0)];
+                            for (e, (end, up, way)) in ends.into_iter().enumerate() {
+                                let from = end + up * (0.5 * TIMBER + 0.46 * down);
+                                out.push(Beam {
+                                    a: from + dir * (way * 0.05),
+                                    b: from + dir * (way * SHIM_LONG),
+                                    up,
+                                    w: crate::timber::STRINGER_W,
+                                    h: 0.92 * down,
+                                    key: (key, k as u64, 40 + 2 * j as u64 + e as u64),
+                                });
+                            }
+                        }
+                        out.push(beam);
+                    }
                 }
                 for (j, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+                    // The stringers that meet at this frame: the lower of them is blocked up.
+                    let here = [k.checked_sub(1), (k < bays).then_some(k)]
+                        .into_iter()
+                        .flatten()
+                        .map(|bay| laid[bay][j]);
+                    let down = here.clone().map(|l| l.1).fold(0.0, f64::max);
+                    let aside = here.map(|l| l.0).next().unwrap_or(0.0);
                     let top = rails.pos
-                        + rails.right * (side * GAUGE_HALF)
-                        + rails.up * (TIE_UNDERSIDE - TIMBER);
+                        + rails.right * (side * GAUGE_HALF + aside)
+                        + rails.up * (TIE_UNDERSIDE - TIMBER - down);
                     let x = (top - bed.pos).dot(bed.right);
                     let foot = bed.pos + bed.right * x + bed.up * TIE_UNDERSIDE;
                     if (top - foot).dot(bed.up) > 0.15 {
@@ -2369,6 +2636,29 @@ pub const WAY_OWN: (f64, f64) = (
     crate::density::ENVELOPE_HALF_WIDTH,
     crate::density::ENVELOPE_ABOVE,
 );
+/// The chase camera's way over any track: it rides level over the rails' middle whatever
+/// the bank (`camera.rs`, `chase_arm`: 2.8 m up by the level up), so this is a level box:
+/// its half width, and from how high to how high over the rails' middle. Under banked
+/// track a support's level bed lies lower, and a cap across the track that clears the
+/// camera on level track comes down into its way (review-w2, item 14: a truss on a bank
+/// of 63 degrees).
+pub const CAMERA_WAY: (f64, f64, f64) = (0.6, 1.5, 2.95);
+/// A stringer lower than the ties by more than this at its ends has shims there, this long.
+const SHIM_LEAST: f64 = 0.03;
+const SHIM_LONG: f64 = 0.45;
+
+/// How a stringer is laid on a bend, `x` metres across from the rails' middle, between the
+/// rails' frames at its two ends and in its middle. It is straight and the ties follow the
+/// bend: with its ends up under the ties, a stringer on a banked bend would come up through
+/// them in mid bay (review-w2, item 14: 0.17 m on a 12 m turn). So it is laid as a chord
+/// is on a real curve: moved across the track by the first number (half its bow, so that the
+/// rail stays over it as nearly as may be) and lowered by the second, until its middle only
+/// touches the ties; at its ends the ties lie on shims.
+pub fn chord(f0: &Frame, mid: &Frame, f1: &Frame, x: f64) -> (f64, f64) {
+    let under = |f: &Frame| f.pos + f.right * x + f.up * TIE_UNDERSIDE;
+    let off = under(mid) - 0.5 * (under(f0) + under(f1));
+    (0.5 * off.dot(mid.right), (-off.dot(mid.up)).max(0.0))
+}
 /// A support's own track is its own for this far either side of the stretch it holds.
 const HELD_NEAR: f64 = 12.0;
 /// Through a node the track is read this far to either side of it for the ground.
@@ -2735,6 +3025,57 @@ mod tests {
         }
     }
 
+    /// A stringer on a banked bend lies under the ties from end to end: laid as a chord, its
+    /// middle touches them and nowhere does it come up through them (review-w2, item 14:
+    /// with its ends up under the ties it stood 0.17 m into them on a 12 m turn).
+    #[test]
+    fn a_stringer_on_a_banked_bend_stays_under_the_ties() {
+        // A 12 m turn to the right, banked 60 degrees, falling 1 in 10.
+        let (r, bank) = (12.0f64, 60.0f64.to_radians());
+        let frame = |s: f64| {
+            let a = s / r;
+            let tangent = DVec3::new(a.cos(), -0.1, a.sin()).normalize();
+            let (right, up) = level_basis(tangent);
+            let up = up * bank.cos() + right * bank.sin();
+            Frame {
+                pos: DVec3::new(r * a.sin(), -0.1 * s, r * (1.0 - a.cos())),
+                tangent,
+                up,
+                right: tangent.cross(up),
+                curvature: DVec3::ZERO,
+            }
+        };
+        let (f0, mid, f1) = (frame(0.0), frame(2.0), frame(4.0));
+        for x in [-GAUGE_HALF, GAUGE_HALF] {
+            let (aside, down) = chord(&f0, &mid, &f1, x);
+            // As laid with its ends under the ties it would stand this far into them.
+            assert!(down > 0.1 && down < 0.2, "{down}");
+            assert!(aside.abs() > 0.03 && aside.abs() < 0.12, "{aside}");
+            // The top of the stringer as laid, along its length, against the ties' undersides.
+            let top = |f: &Frame| f.pos + f.right * (x + aside) + f.up * (TIE_UNDERSIDE - down);
+            let (a, b) = (top(&f0), top(&f1));
+            let mut least = f64::INFINITY;
+            for i in 0..=20 {
+                let t = i as f64 / 20.0;
+                let here = frame(4.0 * t);
+                let over = (a.lerp(b, t) - (here.pos + here.up * TIE_UNDERSIDE)).dot(here.up);
+                assert!(over < 0.005, "{over} over the ties' undersides at {t}");
+                least = least.min(-over);
+            }
+            assert!(least < 0.01, "its middle {least} under the ties");
+        }
+        // On straight track it is laid as it was.
+        let straight = |s: f64| Frame {
+            pos: DVec3::X * s,
+            tangent: DVec3::X,
+            up: DVec3::Y,
+            right: DVec3::X.cross(DVec3::Y),
+            curvature: DVec3::ZERO,
+        };
+        let laid = chord(&straight(0.0), &straight(2.0), &straight(4.0), GAUGE_HALF);
+        assert!(laid.0.abs() < 1e-9 && laid.1.abs() < 1e-9, "{laid:?}");
+    }
+
     /// A junction over its own lap's pit stands on a landing: rock under both lines while
     /// they run side by side, and the lower pass in a tunnel through it with sound rock
     /// over it. Without the rule the junction hangs over the pit.
@@ -2837,6 +3178,123 @@ mod tests {
         );
     }
 
+    /// A junction's two lines out, side by side, with the line in: the one runs straight
+    /// on along +X, the other bears off to its left.
+    fn fork(from: DVec3) -> [Vec<DVec3>; 3] {
+        let on = turtle(from, &[(120.0, 0.0)]);
+        let off: Vec<DVec3> = turtle(from, &[(12.0, 0.0), (60.0, 40.0)])
+            .into_iter()
+            .map(|p| DVec3::new(p.x, p.y, 2.0 * from.z - p.z))
+            .collect();
+        let way_in: Vec<DVec3> = (0..=30)
+            .rev()
+            .map(|i| {
+                let s = i as f64 * STEP;
+                from - DVec3::X * (s * 0.995) + DVec3::Y * (s * 0.0995)
+            })
+            .collect();
+        [way_in, on, off]
+    }
+
+    /// A landing's edge is not over a track that runs along under it, nor a thin wall
+    /// beside it: it is carried 3 m past that track's cut, or where that is too wide it
+    /// ends short of the cut (review-w2, item 12).
+    #[test]
+    fn a_landing_keeps_its_edge_off_a_track_that_runs_under_it() {
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let [way_in, on, off] = fork(from);
+        let (up, here, down, aside) = ([0, 1, 0], [0, 0, 0], [0, -2, 0], [1, -1, 1]);
+        // A track `beside` metres to the right of the line straight on, 12 m under it.
+        let side = |beside: f64| {
+            let h = solid(41);
+            let q = GrowParams {
+                zone_share: 0.0,
+                system: 0.0,
+                view_chance: 0.0,
+                ..GrowParams::default()
+            };
+            let lower = line(from + DVec3::new(-40.0, -8.0, beside), DVec3::X, 160.0);
+            let strands = vec![
+                Strand::new(41, &q, &region(&h), (up, here), way_in.clone()),
+                Strand::new(41, &q, &region(&h), (here, down), on.clone()),
+                Strand::new(41, &q, &region(&h), (here, aside), off.clone()),
+                Strand::new(41, &q, &region(&h), ([5, -1, 5], [6, -2, 5]), lower),
+            ];
+            let g = Grown::new(41, q, region(&h), strands);
+            let s = g.strand((here, down)).unwrap();
+            assert!(s.landing[4] > 0.9, "no landing: {}", s.landing[4]);
+            (s.landing_side[4], q.cut)
+        };
+        // Under the edge: carried 3 m past its cut.
+        let (wide, cut) = side(6.0);
+        assert!((wide - (6.0 + cut + 3.0)).abs() < 0.2, "{wide}");
+        // Too far out for that: ended short of its cut.
+        let (wide, cut) = side(9.0);
+        assert!((wide - (9.0 - cut)).abs() < 0.2, "{wide}");
+        // Well inside the landing, or well outside it: as wide as it was.
+        assert_eq!(side(0.5).0, LANDING_SIDE);
+        assert_eq!(side(16.0).0, LANDING_SIDE);
+    }
+
+    /// A landing is added rock: a junction over a hollow of the first layer stands on a
+    /// column from the hollow's floor, where without the landing it hangs over the hollow
+    /// (review-w2, item 12; the user: "we can cut into (or add) rock").
+    #[test]
+    fn a_junction_over_a_hollow_stands_on_added_rock() {
+        let seed = 5;
+        let h = Hollows::new(seed, HollowParams::some());
+        let r = region(&h);
+        // The place deepest inside a hollow, of a grid of places.
+        let mut best = (0.0, DVec3::ZERO);
+        for x in (-300..=300).step_by(15) {
+            for y in (-450..=-150).step_by(10) {
+                for z in (-300..=300).step_by(15) {
+                    let p = DVec3::new(x as f64, y as f64, z as f64);
+                    let d = r.sd(p).0;
+                    if d < best.0 {
+                        best = (d, p);
+                    }
+                }
+            }
+        }
+        let (inside, hollow) = best;
+        assert!(inside < -3.0, "no hollow in this rock: {inside}");
+        // The junction 6 m over that place and 6 m before it.
+        let from = hollow + DVec3::new(-6.0, 6.0, 0.0);
+        let [way_in, on, off] = fork(from);
+        let (up, here, down, aside) = ([0, 1, 0], [0, 0, 0], [0, -2, 0], [1, -1, 1]);
+        let build = |landing: f64| {
+            let q = GrowParams {
+                zone_share: 0.0,
+                system: 0.0,
+                view_chance: 0.0,
+                landing,
+                ..GrowParams::default()
+            };
+            let strands = vec![
+                Strand::new(seed, &q, &r, (up, here), way_in.clone()),
+                Strand::new(seed, &q, &r, (here, down), on.clone()),
+                Strand::new(seed, &q, &r, (here, aside), off.clone()),
+            ];
+            Grown::new(seed, q, region(&h), strands)
+        };
+        let bare = build(0.0);
+        assert!(
+            bare.sd(hollow).0 < 0.0,
+            "the hollow is shut without a landing"
+        );
+        let g = build(GrowParams::default().landing);
+        let s = g.strand((here, down)).unwrap();
+        assert!(s.landing[2] > 0.9, "no landing: {}", s.landing[2]);
+        // Rock under the junction where the hollow was, and to both sides of the line.
+        for z in [-4.0, 0.0, 4.0] {
+            let p = hollow + DVec3::Z * z;
+            assert!(g.sd(p).0 > 0.0, "air under the junction, {z} m aside");
+        }
+        // The track's own cut is open over it.
+        assert!(matches!(g.sd(s.pts[2] + DVec3::Y * 1.3), (d, _) if d < 0.0));
+    }
+
     #[test]
     fn a_lap_goes_round_a_pit_and_sees_its_far_side() {
         // 30 m in, a half turn, 60 m back, a half turn, 60 m out under the way in, and on.
@@ -2898,6 +3356,114 @@ mod tests {
         assert!(g.clear(s.pts[way_in] + eye, s.pts[far] + DVec3::Y * 0.5));
         assert!(g.clear(s.pts[far] + eye, s.pts[out] + DVec3::Y * 0.5));
         assert!(g.clear(s.pts[far] + eye, s.pts[way_in] + DVec3::Y * 0.5));
+    }
+
+    /// A lap that tightens (`lattice::LAP_TIGHT`: a hairpin of 16.5 m, a leg, one of 10 m,
+    /// a leg) comes back 13 m to the inside of its first stretch, not under it. With
+    /// [`GrowParams::tight`] it goes round a well all the same: the first lap rides the
+    /// rim on rock, the leg after it comes down inside on timber, and the well does not
+    /// open behind the lap's start, where the line into its junction runs.
+    #[test]
+    fn a_lap_that_tightens_rides_its_rim_and_comes_down_inside() {
+        let half = |r: f64| std::f64::consts::PI * r / 0.995;
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let pieces = [
+            (36.0, 0.0),
+            (half(16.5), 16.5),
+            (40.0, 0.0),
+            (half(10.0), 10.0),
+            (130.0, 0.0),
+        ];
+        let pts = turtle(from, &pieces);
+        // Without the dial it goes round nothing.
+        assert!(alone(34, pts.clone()).0.wells.is_empty());
+        let h = solid(34);
+        let q = GrowParams {
+            zone_share: 0.0,
+            system: 0.0,
+            view_chance: 0.0,
+            tight: 21.0,
+            ..GrowParams::default()
+        };
+        let key = ([0, 0, 0], [0, -2, 0]);
+        let strand = Strand::new(34, &q, &region(&h), key, pts);
+        let g = Grown::new(34, q, region(&h), vec![strand]);
+        let s = g.strand(key).unwrap();
+        assert_eq!(g.wells.len(), 1, "{:?}", g.wells);
+        let w = g.wells[0];
+        // Its middle line: midway between the far leg (33 m to the right of the first
+        // stretch) and the leg that comes back (13 m), from the one hairpin to the other.
+        let (lo, hi) = if w.a.x < w.b.x {
+            (w.a, w.b)
+        } else {
+            (w.b, w.a)
+        };
+        assert!(
+            (lo.z - 23.0).abs() < 1.0 && (hi.z - 23.0).abs() < 1.0,
+            "{w:?}"
+        );
+        assert!(
+            (lo.x + 4.0).abs() < 2.5 && (hi.x - 42.5).abs() < 2.5,
+            "{w:?}"
+        );
+        // The ledge is under the first lap, and its end is walled back to its start.
+        assert!(
+            w.closed && w.lowest.0 == w.round.0 && w.lowest.1 < w.round.1,
+            "{w:?}"
+        );
+        let held = g.held(key);
+        for h in &held {
+            println!(
+                "{:6.1} to {:6.1}: {:?}, {:.0} m",
+                h.s0, h.s1, h.by, h.timber
+            );
+        }
+        assert!(held.iter().all(|h| h.by != By::Nothing), "a stretch unheld");
+        let at = |m: f64| held.iter().find(|h| h.s0 <= m && m < h.s1).unwrap();
+        // The first stretch, the wide hairpin and the far leg are on the rim's rock.
+        for m in [10.0, 60.0, 110.0] {
+            let on_rock = match at(m).by {
+                By::Ground => true,
+                By::Support(k) => {
+                    matches!(Family::of(k), Some(Family::Ledge | Family::HalfShelf))
+                }
+                _ => false,
+            };
+            assert!(on_rock, "at {m} m: {:?}", at(m));
+        }
+        // The leg that comes back is inside the well: on timber over its floor, then on it.
+        assert!(
+            matches!(at(188.0).by, By::Support(_) | By::Span(_)),
+            "{:?}",
+            at(188.0)
+        );
+        assert_eq!(held.last().unwrap().by, By::Ground);
+        // The well is open between the first stretch and the leg that comes back, the rock
+        // stands under the first stretch, and nothing opens behind the lap's start.
+        assert!(g.sd(DVec3::new(22.0, -310.0, 7.0)).0 < 0.0);
+        assert!(g.sd(DVec3::new(22.0, -310.0, -0.8)).0 > 0.0);
+        // (From 8 m to that side on, the air over the leg that comes back, on its ledge.)
+        for x in [-3.0, -6.0, -10.0] {
+            for z in [1.5, 3.0, 5.0] {
+                for y in [-303.0, -310.0, -318.0] {
+                    let p = DVec3::new(x, y, z);
+                    assert!(g.sd(p).0 > 0.0, "air behind the lap's start at {p}");
+                }
+            }
+        }
+        // From the first stretch, the far leg across the well; from the far leg, the
+        // first stretch and the leg that comes back, 16 m under the first.
+        let near = |x: f64, z: f64| {
+            (0..s.pts.len())
+                .find(|i| (s.pts[*i].x - x).abs() < 1.6 && (s.pts[*i].z - z).abs() < 1.6)
+                .unwrap()
+        };
+        let (first, far, lower) = (near(21.0, 0.0), near(21.0, 33.0), near(24.0, 13.0));
+        assert!(s.pts[first].y - s.pts[lower].y > 12.0);
+        let eye = DVec3::Y * 1.7;
+        assert!(g.clear(s.pts[first] + eye, s.pts[far] + DVec3::Y * 0.5));
+        assert!(g.clear(s.pts[far] + eye, s.pts[first] + DVec3::Y * 0.5));
+        assert!(g.clear(s.pts[far] + eye, s.pts[lower] + DVec3::Y * 0.5));
     }
 
     #[test]

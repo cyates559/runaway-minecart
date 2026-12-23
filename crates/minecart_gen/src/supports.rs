@@ -190,6 +190,9 @@ pub const STRUT: f64 = 0.24;
 pub const KERB_IN: f64 = 0.3;
 /// A bridge's long beams (3C) and a framed bridge's chords: width, height.
 pub const LONG_BEAM: (f64, f64) = (0.34, 0.46);
+/// A beam bridge on a bend is a deck of long beams no further apart than this, as wide as
+/// the rails wander off the line between its seats.
+pub const DECK_STEP: f64 = 0.4;
 pub const CHORD: f64 = 0.3;
 /// A framed bridge's frames stand this far from the centre line (as a set's posts, and as the
 /// Field Guide draws them), and its top chord this high
@@ -546,7 +549,30 @@ impl Run<'_> {
             }
             Kind::TimberShelf => out.add(deck(&f0, &f1, self.rock, (self.key, k))),
             Kind::Beams if k == 0 => {
-                out.add(self.long_beams(0.0, 1.0, GAUGE_HALF, LONG_BEAM, 0.0, 50));
+                let (left, right) = self.bows();
+                // A rail is over its own beam still while the track is this near the line
+                // from seat to seat: a beam under each rail.
+                if left.max(right) < 0.5 * LONG_BEAM.0 - 0.05 {
+                    out.add(self.long_beams(0.0, 1.0, GAUGE_HALF, LONG_BEAM, 0.0, 50));
+                } else {
+                    // On a bend the track leaves that line and the beams are straight: a
+                    // deck of them, laid as chords are on a real curve, from under the one
+                    // rail at the seats to under the other in the middle, so that the ties
+                    // lie on beams all the way over (review-w2, item 14: the rails ran up to
+                    // 0.47 m beside the two beams of a bridge on a bend).
+                    let (lo, hi) = (-GAUGE_HALF - left, GAUGE_HALF + right);
+                    let n = ((hi - lo) / DECK_STEP).ceil().max(1.0) as u64;
+                    for j in 0..=n {
+                        let part = 50 + 4 * j;
+                        out.add(self.long_beam(
+                            (0.0, 1.0),
+                            lo + (hi - lo) * j as f64 / n as f64,
+                            LONG_BEAM,
+                            0.0,
+                            [part, part + 1, part + 2],
+                        ));
+                    }
+                }
             }
             Kind::Strutted if k == 0 => {
                 // The straining beam under the middle of each stringer, between the heads
@@ -644,35 +670,61 @@ impl Run<'_> {
         part: u64,
     ) -> Built {
         let mut out = Built::new();
-        let (fa, fb) = (self.frac(t0), self.frac(t1));
-        let y = TIE_UNDERSIDE - TIMBER - h * 0.5 - drop;
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-            let mut a = fa.pos + fa.right * (side * x) + fa.up * y;
-            let mut b = fb.pos + fb.right * (side * x) + fb.up * y;
-            if t0 <= 0.0 {
-                a -= fa.tangent * BEARING;
-                out.add(self.bearing(
-                    false,
-                    BEARING - 0.6,
-                    side * x,
-                    y - h * 0.5,
-                    part + 10 + i as u64,
-                ));
-            }
-            if t1 >= 1.0 {
-                b += fb.tangent * BEARING;
-                out.add(self.bearing(
-                    true,
-                    BEARING - 0.6,
-                    side * x,
-                    y - h * 0.5,
-                    part + 12 + i as u64,
-                ));
-            }
-            out.beams
-                .push(beam(a, b, fa.up, w, h, (self.key, 0, part + i as u64)));
+            let i = i as u64;
+            out.add(self.long_beam(
+                (t0, t1),
+                side * x,
+                (w, h),
+                drop,
+                [part + i, part + 10 + i, part + 12 + i],
+            ));
         }
         out
+    }
+
+    /// One such beam, `x` metres across from the rails' middle. `parts`: its own key's last
+    /// number, and its two bearings'.
+    fn long_beam(
+        &self,
+        (t0, t1): (f64, f64),
+        x: f64,
+        (w, h): (f64, f64),
+        drop: f64,
+        parts: [u64; 3],
+    ) -> Built {
+        let mut out = Built::new();
+        let (fa, fb) = (self.frac(t0), self.frac(t1));
+        let y = TIE_UNDERSIDE - TIMBER - h * 0.5 - drop;
+        let mut a = fa.pos + fa.right * x + fa.up * y;
+        let mut b = fb.pos + fb.right * x + fb.up * y;
+        // Past its seats the beam runs on along its own line, which on a bend is not the
+        // track's: its bearing is under it there.
+        let dir = (b - a).normalize_or(fa.tangent);
+        let past = BEARING - 0.6;
+        if t0 <= 0.0 {
+            a -= dir * BEARING;
+            let x = x - past * dir.dot(fa.right);
+            out.add(self.bearing(false, past, x, y - h * 0.5, parts[1]));
+        }
+        if t1 >= 1.0 {
+            b += dir * BEARING;
+            let x = x + past * dir.dot(fb.right);
+            out.add(self.bearing(true, past, x, y - h * 0.5, parts[2]));
+        }
+        out.beams
+            .push(beam(a, b, fa.up, w, h, (self.key, 0, parts[0])));
+        out
+    }
+
+    /// How far the track's middle leaves the straight line between the run's ends, seen from
+    /// above: the most to its left and the most to its right.
+    fn bows(&self) -> (f64, f64) {
+        let (fa, fb) = (self.frac(0.0), self.frac(1.0));
+        let (right, _) = level_basis(fb.pos - fa.pos);
+        (1..8)
+            .map(|i| (self.frac(i as f64 / 8.0).pos - fa.pos).dot(right))
+            .fold((0.0, 0.0), |(l, r), x| (f64::max(l, -x), f64::max(r, x)))
     }
 
     /// Struts from sockets in both walls up to the stringers, their heads at the fraction `t`

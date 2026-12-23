@@ -197,6 +197,36 @@ By hand with all the rules (`--demo spiral|funnel|lap --numbers`, `--demo-flyove
 
 **Not done:** the redraw of the page's pictures (A and B now share three views by laps turned, `lap1_across`, `lap2_across`, `lap3_up`, and pictures are written brighter) and its words by the reviewer's list; the one dialog (which spirals; bridge or trestle); the helper's answer on 40 m of plain track before a lap's pit (it does not fit as laid; see `W2-lattice.md`), on which nothing is decided and the helper waits. Two machines differ: Windows and Linux disagree from about the twelfth digit and now and then in a choice of support; for W3, one pure-Rust maths library and a digest test. Long runs go to zeus (`~/minecart-run`, Rust in `carsen`'s home; the user's word, 2026-12-22).
 
+**17. After the review's batch 3: the timber's faults mended, the landing as added rock, a pit for a lap that tightens** (2026-12-22, evening). The review (`notes/rounds/W2-review.md`, items 11 to 14): keep nodes pushed and held; the landing is sound as a stand-in, with three changes; no plain track before a lap, hairpins of two sizes instead; four faults in the timber to mend before the redraw. The helper built the laps (`LatticeParams::lap_switchback`, `lap_oval`, `lattice::LAP_TIGHT`: a switchback 18 then 8 m, an oval 16.5 then 10 m; off; `ltight=1`). **The reviewer's limit ran out at 17:29, so nothing in this finding has been reviewed.**
+
+Mended in the timber:
+
+- **Stringers laid as chords** (`grown::chord`, in `Grown::timber`). Straight from frame to frame under banked track on a bend, a stringer came up through the ties (the review: 100 of 108 bays on A, up to 0.17 m). It is now lowered until its middle touches the ties and moved half the bow across, with a shim under the ties at each end. (The review said shorter bays: blocking between frames would stand on nothing.) The tool had drawn the ties higher than the game lays them, which hid it: `rails()` now draws rails and ties where the game does.
+- **A rail over a drop is not on the ground** (`choose::off_ground`, `TIE_END`): the ground is read under the ties' two ends as well as under the middle.
+- **A bridge only where the track is straight enough for it** (`choose::bow`, `Site::bow`; `DECK_BOW` 1.8 m, `STRUT_BOW` 0.15 m, `TRUSS_BOW` 0.5 m). A straight beam bridge had lain on a 12 m bend with the rails up to 0.47 m beside its beams. On a bend a beam bridge is now a **deck of long beams** 0.4 m apart, as wide as the track bows off the line between its seats (`supports::DECK_STEP`, `Run::bows`, `long_beam`: each beam runs on past its seat along its own line). A strutted bridge and a truss are not offered on a bend.
+- **A cap across a banked track keeps out of the camera's way** (`grown::CAMERA_WAY`, a level column 1.5 to 2.95 m over any track's middle, in `in_way_of`): no level truss on a steep bank.
+- Not mended, on the review's word: the timber shelf refused on banked track by a too-strict test. It needs its weight in the draw first (below).
+
+The landing (the review's item 12; still a stand-in until W2j):
+
+- **Its edge keeps off a track that runs along under it** (`Strand::landing_side`, `LANDING_PAST` 3 m, `LANDING_MOST` 12.5 m): carried 3 m past that track's cut, or ended short of it.
+- **A landing is added rock**, 70 m down (`LANDING_DEEP`), and it stands in a hollow of the first layer too (`Near::land`): a junction in a cavern stands on a column from the cavern's floor. This sets aside, for landings only, the rule that rock kept under a track never fills a hollow that was there first.
+- Not done: thin rock over a cave under a landing by the thin-roof rule; piers of added rock with trusses between where a plain track crosses a cavern.
+
+**A pit for a lap that tightens** (`GrowParams::tight`, off; `Well::tightened`, `Well::closed`; key `tight`, and `ltight=1` sets it to 21 m with the lattice's dial). Such a lap comes back 10 to 20 m to the inside of its first stretch, so the old search (a later pass within 5 m) found no pit and the lap became a plain tunnel winding round nothing. Now:
+
+- A later pass going the same way up to 21 m to the side, for 36 m, still makes a lap.
+- The pit's middle line lies midway between the leg that comes back and the far leg, along the legs' own heading (the spread of such a lap's points lies askew of them).
+- **Rock carries the highest level here:** the ledge is under the first lap (the rim: first stretch, wide hairpin, far leg, tight hairpin); the leg that comes back is inside, on timber and then on the pit's floor.
+- The rim's end is joined to its start by a plumb wall, so the pit does not open behind the lap's start, where the line into the junction runs.
+- By hand (test `a_lap_that_tightens_rides_its_rim_and_comes_down_inside`): half shelves and ground round the rim, brackets on the tight hairpin, a trestle 42 m long down to the floor, nothing unheld.
+- The real oval from [0,-36,0] (seed 1, dial on, 342 m, a lap falling 21 m): a pit 75 m long and 32 m deep; ledge and half shelves round the rim, a trestle of 12 m where a cave of the first layer breaks the ledge, nothing unheld. Looked at: from the junction the far leg shows across the pit.
+- **Seen there and not mended:** a second line into the junction passes over the pit's narrow end, and its landing (rock 7 m to each side, 70 m down) fills that end, so the lap's tight hairpin runs 57 m in a tunnel through it. And the leg that comes back, 3 to 4.5 m over the floor, got a **timber shelf of 474 m of timber for 20 m of track** where a low trestle would do: the draw within a family (DECISIONS 2026-12-20, "the seed where the rock leaves it open") takes no account of timber, against "where several supports fit, the least timber". For the reviewer and then the user: a member drawn only among those within some factor of the family's least.
+
+Measured on the network (setting C, `lattice=1,swingdeep=150,llong=1,lfly=0.15`, six rides of 4 km a seed, on zeus), **with the timber mended and before the landing's changes** (`net5`): held by nothing 0.51 % of a ride on seed 1 (5 stretches, the longest 44 m), 0.12 % on seed 2 (2; 16 m), 0.05 % on seed 3 (1; 12 m); timber 1,295, 1,073 and 1,426 m a km. Before the mends, seed 1: 0.34 %, 2 stretches, 1,169 m a km. The three new gaps on seed 1 (12, 12 and 16 m) are where a faulty bridge had stood: straight beams on a 12 m bend over a chasm (bow 1.46 m, floor 28 m down), a level truss on a banked stretch. A deck to 1.8 m of bow (as much as 13 m of a 12 m turn bows) holds the first kind; the count with it and with the landing's changes was running when this was written.
+
+`examples/grown` gained: `--look <metres>,..` for the hand-made drawings and `--link x,layer,z:x,layer,z --look ..` for any link of the network (each place from beside, under, over and as the cart comes to it); the unheld printout names the half shelf, the bow and what each bridge is in the way of.
+
 ### What follows from it (impl-w2-d's reading)
 
 - Layer 3 does what the user asked of it. Its dials can only be set once layers 1 and 2 are right, because both of them push everything into the open.

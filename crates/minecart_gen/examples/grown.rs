@@ -324,9 +324,10 @@ impl World {
             .chain((self.web.outs.get(&cell).unwrap_or(&none).iter()).map(|to| (cell, *to)))
             .collect();
         let wants = keys.len() >= 3 && {
+            // Its own lines, with their standing and without a landing.
             let lines: Vec<Strand> = keys
                 .iter()
-                .map(|key| (*self.strand(vi, q, *key)).clone())
+                .map(|key| (*self.strand(vi, q, *key)).clone().landed([false; 2]))
                 .collect();
             let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
             for s in &lines {
@@ -335,8 +336,7 @@ impl World {
             }
             let grow = DVec3::splat(80.0);
             let region = self.roam.hollows.region(lo - grow, hi + grow);
-            let bare = GrowParams { landing: 0.0, ..*q };
-            Grown::new(self.roam.seed, bare, region, lines).wants_landing(cell)
+            Grown::new(self.roam.seed, *q, region, lines).wants_landing(cell)
         };
         self.lands.lock().unwrap().insert((vi, cell), wants);
         wants
@@ -354,12 +354,21 @@ impl World {
             (self.web.nodes.get(&cell)).is_some_and(|n| off_box(n.p, lo, hi) <= reach)
                 && self.lands(vi, q, cell)
         };
-        let strands: Vec<Strand> = rows(pairs.len(), |i| self.strand(vi, q, pairs[i]))
+        let near: Vec<Arc<Strand>> = rows(pairs.len(), |i| self.strand(vi, q, pairs[i]))
             .into_iter()
             .filter(|s| {
                 let (a, b) = bounds(&s.pts);
                 (lo - b).max(a - hi).max_element() <= far
             })
+            .collect();
+        // Their junctions asked side by side (each asking grows a junction's lines alone),
+        // so that what follows only looks the answers up.
+        let mut cells: Vec<Cell> = near.iter().flat_map(|s| [s.key.0, s.key.1]).collect();
+        cells.sort_unstable();
+        cells.dedup();
+        rows(cells.len(), |i| lands(cells[i]));
+        let strands: Vec<Strand> = near
+            .into_iter()
             .map(|s| (*s).clone())
             .map(|s| {
                 let ends = [lands(s.key.0), lands(s.key.1)];
@@ -2487,6 +2496,9 @@ fn main() {
             "landing" => tuned.landing = v,
             "lslip" => roam_params.lat.slip = v,
             "lhold" => roam_params.lat.hold = v > 0.5,
+            // Junction headings turned by a draw, degrees (with `lhold=1,nudge=45`).
+            "lturn" => roam_params.lat.turn = v,
+            "lsides" => roam_params.lat.sides = v > 0.5,
             // Laps of two hairpin sizes, and their wells with them.
             "ltight" => {
                 if v > 0.5 {

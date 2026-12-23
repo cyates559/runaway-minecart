@@ -368,6 +368,17 @@ pub struct Strand {
     /// How much of a junction's landing each point has, 0 to 1 ([`GrowParams::landing`]; set
     /// by [`Grown::new`], which knows the other lines of the junction).
     pub landing: Vec<f64>,
+    /// How much of its junction's **standing** each point has, 0 to 1: the landing's place,
+    /// at every junction whether it has a landing or not. There the rock under the rails is
+    /// kept from every well, room and cave that is not of one of the junction's own lines,
+    /// straight down as far as a landing goes. It fills no hollow of the first layer and
+    /// does not hold back the junction's own caves: those the supports answer for, and a
+    /// landing where they cannot ([`Grown::wants_landing`]). Without it another track's
+    /// cave took the ground from under a junction, and nothing in the catalogue carries
+    /// two lines side by side. Set by [`Grown::new`].
+    pub stand: Vec<f64>,
+    /// Which end's junction that standing is: its first point's (`true`) or its last's.
+    pub stand_from: Vec<bool>,
     /// How far to each side a whole landing reaches there: [`LANDING_SIDE`], or as much
     /// more or less as keeps its edge off a track that runs along under it
     /// ([`LANDING_PAST`]).
@@ -831,6 +842,17 @@ struct Near {
 /// The most strands told apart at one point; any more share the last one's place.
 const NEAR_MOST: usize = 16;
 
+/// The most junctions whose standing is told apart at one point ([`Strand::stand`]).
+const STAND_MOST: usize = 4;
+
+/// The nearest standing among those near a point that is not `own` (negative inside it).
+fn stood(stands: &[(f64, Cell)], own: impl Fn(Cell) -> bool) -> f64 {
+    stands
+        .iter()
+        .filter(|s| !own(s.1))
+        .fold(f64::INFINITY, |m, s| m.min(s.0))
+}
+
 /// One strand near a point of the field: its cave there, the rock kept under it (under all
 /// of it, and under what of it does not go round a well), and how high its rails are where
 /// it is nearest.
@@ -1015,6 +1037,8 @@ impl Strand {
             slot: vec![0.0; n],
             slot_side: vec![[0.0; 2]; n],
             landing: vec![0.0; n],
+            stand: vec![0.0; n],
+            stand_from: vec![true; n],
             landing_side: vec![LANDING_SIDE; n],
             lands: [true; 2],
         };
@@ -1447,17 +1471,22 @@ impl Grown {
             })
             .collect();
 
-        // A junction's landing ([`GrowParams::landing`]): how much of it every point has,
-        // by how near the other lines of its junction run.
+        // A junction's standing and its landing ([`Strand::stand`], [`GrowParams::landing`]):
+        // how much of each every point has, by how near the other lines of its junction run.
+        // The standing at every junction, the landing where its lines say so
+        // ([`Strand::lands`]).
         if q.landing > 0.0 && q.foot > 0.0 {
             let reach = (LANDING_REACH / STEP) as usize;
             let mut landing: Vec<Vec<f64>> =
                 strands.iter().map(|s| vec![0.0; s.pts.len()]).collect();
+            let mut stand = landing.clone();
+            let mut stand_from: Vec<Vec<bool>> =
+                strands.iter().map(|s| vec![true; s.pts.len()]).collect();
             for (si, s) in strands.iter().enumerate() {
                 let last = s.pts.len().saturating_sub(1);
                 for (e, (cell, from)) in [(s.key.0, true), (s.key.1, false)].into_iter().enumerate()
                 {
-                    if !junction[si][e] || !s.lands[e] {
+                    if !junction[si][e] {
                         continue;
                     }
                     let here = end_of(si as u32, from);
@@ -1492,7 +1521,14 @@ impl Grown {
                         let low = under.nearest(&strands, si, i, (LANDING_UNDER, LANDING_OVER));
                         let clear =
                             ((low - q.cut - q.foot) / (LANDING_SIDE - q.foot)).clamp(0.0, 1.0);
-                        landing[si][i] = landing[si][i].max(beside * far).min(clear);
+                        let w = (beside * far).min(clear);
+                        if w > stand[si][i] {
+                            stand[si][i] = w;
+                            stand_from[si][i] = from;
+                        }
+                        if s.lands[e] {
+                            landing[si][i] = landing[si][i].max(beside * far).min(clear);
+                        }
                     }
                 }
             }
@@ -1502,7 +1538,7 @@ impl Grown {
                 .map(|si| {
                     (0..strands[si].pts.len())
                         .map(|i| {
-                            if landing[si][i] <= 0.0 {
+                            if stand[si][i] <= 0.0 {
                                 return LANDING_SIDE;
                             }
                             let lower =
@@ -1531,8 +1567,11 @@ impl Grown {
                         .collect()
                 })
                 .collect();
-            for ((s, l), side) in strands.iter_mut().zip(landing).zip(sides) {
+            let weights = landing.into_iter().zip(stand).zip(stand_from).zip(sides);
+            for (s, (((l, st), from), side)) in strands.iter_mut().zip(weights) {
                 s.landing = l;
+                s.stand = st;
+                s.stand_from = from;
                 s.landing_side = side;
             }
         }
@@ -1702,7 +1741,7 @@ impl Grown {
                 } else {
                     reach
                 };
-                let landed = s.landing[i] > 0.0 || s.landing[i + 1] > 0.0;
+                let landed = s.stand[i] > 0.0 || s.stand[i + 1] > 0.0;
                 let reach = if landed {
                     reach.max(s.landing_side[i].max(s.landing_side[i + 1]) + SKIN)
                 } else {
@@ -1890,6 +1929,10 @@ impl Grown {
         let (mut rooms, mut wells, mut shell) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
         // The junctions' landings (negative in one): rock that nothing grown opens.
         let mut landing = f64::INFINITY;
+        // The junctions' standings near, each with its junction (negative in one): rock that
+        // only its own junction's lines open ([`Strand::stand`]).
+        let mut stands = [(f64::INFINITY, [0i64; 3]); STAND_MOST];
+        let mut ns = 0usize;
         let down = DVec3::Y * (q.cut_up + q.foot_down);
         for r in refs {
             match *r {
@@ -1958,6 +2001,28 @@ impl Grown {
                         if land > 0.0 {
                             landing = landing.min(d + (1.0 - land) * (wide + 2.0));
                         }
+                        // The standing alone, the same shape by its own weight.
+                        let stand = s.stand[i] + (s.stand[i + 1] - s.stand[i]) * t;
+                        if stand > 0.0 {
+                            let wide = q.foot + (side - q.foot) * stand;
+                            let aside =
+                                ((p.x - top.x).hypot(p.z - top.z) - (wide - q.foot)).max(0.0);
+                            let deep = q.foot_deep + (LANDING_DEEP - q.foot_deep).max(0.0) * stand;
+                            let d = if p.y >= top.y {
+                                aside.hypot(p.y - top.y) - q.foot
+                            } else {
+                                (aside - q.foot).max(top.y - deep - p.y)
+                            } + (1.0 - stand) * (wide + 2.0);
+                            let cell = if s.stand_from[i] { s.key.0 } else { s.key.1 };
+                            match stands[..ns].iter_mut().find(|e| e.1 == cell) {
+                                Some(e) => e.0 = e.0.min(d),
+                                None if ns < STAND_MOST => {
+                                    stands[ns] = (d, cell);
+                                    ns += 1;
+                                }
+                                None => {}
+                            }
+                        }
                     }
                     let (wa, wb) = (s.across[i], s.across[i + 1]);
                     if wa > 0.0 || wb > 0.0 {
@@ -2013,7 +2078,16 @@ impl Grown {
                         .fold(f64::INFINITY, |m, s| {
                             m.min(s.foot + passes_over(s.rails - mid.y, q))
                         });
-                    rooms = rooms.min(d.max(-foot).max(-landing));
+                    // And by every junction's standing, but for a piece of that junction's
+                    // own room (both its tracks are lines of it).
+                    let (k0, k1) = (
+                        self.strands[c.strands.0 as usize].key,
+                        self.strands[c.strands.1 as usize].key,
+                    );
+                    let stand = stood(&stands[..ns], |cell| {
+                        (k0.0 == cell || k0.1 == cell) && (k1.0 == cell || k1.1 == cell)
+                    });
+                    rooms = rooms.min(d.max(-foot).max(-landing).max(-stand));
                 }
                 Ref::Well(wi) => {
                     let w = &self.wells[wi as usize];
@@ -2040,7 +2114,10 @@ impl Grown {
                         .iter()
                         .filter(|s| self.strands[s.strand as usize].key == w.key)
                         .fold(f64::INFINITY, |m, s| m.min(s.lead));
-                    wells = wells.min(d.max(-foot).max(-landing));
+                    // But by the standing of every junction that is not at an end of its
+                    // own track.
+                    let stand = stood(&stands[..ns], |cell| w.key.0 == cell || w.key.1 == cell);
+                    wells = wells.min(d.max(-foot).max(-landing).max(-stand));
                     // Its wall kept: so much rock outside it, as high as the well is.
                     if q.well_shell > 0.0 {
                         shell = shell.min((wall - q.well_shell).max(-wall).max(ends));
@@ -2065,12 +2142,19 @@ impl Grown {
                 .fold(f64::INFINITY, |m, (_, o)| {
                     m.min(o.foot + passes_over(o.rails - s.rails, q))
                 });
-            grown = grown.min(s.cave.max(-others).max(-shell).max(-landing));
+            // And by the standing of every junction its track is not a line of.
+            let key = self.strands[s.strand as usize].key;
+            let stand = stood(&stands[..ns], |cell| key.0 == cell || key.1 == cell);
+            grown = grown.min(s.cave.max(-others).max(-shell).max(-landing).max(-stand));
         }
         Some(Near {
             cut,
             grown,
-            foot: foot.min(shell).min(landing),
+            // No hollow swells into a standing either.
+            foot: foot
+                .min(shell)
+                .min(landing)
+                .min(stood(&stands[..ns], |_| false)),
             swell,
             land: landing,
         })
@@ -3356,6 +3440,67 @@ mod tests {
         let bare = Grown::new(43, q, region(&h), strands);
         assert_eq!(bare.wells.len(), 1, "{:?}", bare.wells);
         assert!(bare.wants_landing(here), "{:?}", bare.held((up, here)));
+    }
+
+    /// A junction stands whatever another track opens under it: the shaft of a spiral that
+    /// is no line of the junction's leaves the rock under the junction's lines where they
+    /// run side by side, and is as open as ever beside them. Without the standing the
+    /// junction hangs in the shaft (seed 1 of the network, 22 December: six stretches at
+    /// five junctions over other tracks' caves, held by nothing).
+    #[test]
+    fn a_junction_keeps_its_rock_over_another_tracks_shaft() {
+        let h = solid(43);
+        let from = DVec3::new(0.0, -300.0, 0.0);
+        let (up, here, on_to, aside) = ([0, 1, 0], [0, 0, 0], [1, -1, 0], [1, -1, 1]);
+        // Three coils of 25 m round a middle 10 m past the junction, between whose passes
+        // the junction's lines go 6 m clear.
+        let coil = std::f64::consts::TAU * 25.0 / 0.995;
+        let top = DVec3::new(10.0, -277.5, -25.0);
+        let spiral = turtle(top, &[(3.0 * coil, 25.0), (60.0, 0.0)]);
+        let build = |landing: f64| {
+            let q = GrowParams {
+                zone_share: 0.0,
+                system: 0.0,
+                view_chance: 0.0,
+                rough: 0.0,
+                landing,
+                ..GrowParams::default()
+            };
+            let [way_in, on, off] = fork(from);
+            let strands = [
+                ((up, here), way_in),
+                ((here, on_to), on),
+                ((here, aside), off),
+                (([5, 5, 5], [5, 3, 5]), spiral.clone()),
+            ]
+            .into_iter()
+            .map(|(key, pts)| Strand::new(43, &q, &region(&h), key, pts).landed([false; 2]))
+            .collect();
+            Grown::new(43, q, region(&h), strands)
+        };
+        let (bare, g) = (build(0.0), build(GrowParams::default().landing));
+        assert_eq!(g.wells.len(), 1, "{:?}", g.wells);
+        // No landing anywhere, a standing at the junction.
+        let s = g.strand((here, on_to)).unwrap();
+        assert!(s.landing.iter().all(|&l| l == 0.0));
+        assert!(s.stand[2] > 0.9, "no standing: {}", s.stand[2]);
+        // Under the line out, 9 m from the junction and 12 m down: the shaft without the
+        // standing, rock with it; 16 m to the side the shaft is open either way.
+        let under = from + DVec3::X * 9.0 - DVec3::Y * 12.0;
+        assert!(bare.sd(under).0 < -1.0, "{:?}", bare.sd(under));
+        assert!(g.sd(under).0 > 0.5, "{:?}", g.sd(under));
+        let beside = under + DVec3::Z * 16.0;
+        assert!(g.sd(beside).0 < -1.0, "{:?}", g.sd(beside));
+        // And the line lies on it: the ground holds its first 20 m.
+        let held = g.held((here, on_to));
+        assert!(
+            held.iter()
+                .filter(|h| h.s0 < 20.0)
+                .all(|h| h.by == choose::By::Ground),
+            "{held:?}"
+        );
+        // The spiral's own junctions are not this one: its shaft is not the junction's own.
+        assert!(!bare.wants_landing([5, 5, 5]));
     }
 
     /// A junction's two lines out, side by side, with the line in: the one runs straight

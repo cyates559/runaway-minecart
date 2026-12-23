@@ -803,6 +803,7 @@ fn main() {
             "lcross" => tuned.lat.cross = v,
             "lover" => tuned.lat.over = v,
             "lhold" => tuned.lat.hold = v > 0.5,
+            "lturn" => tuned.lat.turn = v,
             "lslip" => tuned.lat.slip = v,
             "ltight" => {
                 if v > 0.5 {

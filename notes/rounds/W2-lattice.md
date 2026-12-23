@@ -402,6 +402,41 @@ The review agreed to keep it and found two faults and a test too narrow. All thr
 - **Rides as before** (four seeds, 48 rides of 3 km, `nudge=45,lhold=1,lfly=0.3`): splits, merges, level crossings, flyovers a km 2.4, 3.1, 0.4, 0.4; no real link off its slope; 27 s.
 - **Left for W3, as the review says:** `Lattice::pass` draws a node's kind from its cell without the seed, so every world has its flyovers and level crossings at the same cells. Mixing the seed in is two lines, but it moves every flyover `impl-w2-d` has drawn, so it waits.
 
+### Two lines of one junction crossed away from it (found by `review-w2` on 580b559; mended 2026-12-22)
+
+With the nodes pushed and held, two ordinary lines that leave one node, or come to one, could cross each other 50 to 60 m from it, a metre or two apart. Nothing looked for it: the claim "no two tracks within 20 m" leaves out pairs that share a node, and only long links were tested against their sisters. Reproduced with the review's measure (every two ordinary links out of one node or into one; both points 36 m or more of track from that node; within 5 m seen from above and in height: `sisters_cross`, printed by `probe_held`). `swingdeep=150,long=1,nudge=45,hold=1`, a box 1,400 m wide:
+
+| Pairs that cross: out of one node / into one node | Before | After |
+|---|---|---|
+| 20 to 200 m down, seed 1 | 13 of 421 / 30 of 415 | 0 / 0 |
+| seed 2 | 7 of 435 / 21 of 453 | 0 / 0 |
+| seed 5 | not counted | 0 of 444 / 0 of 412 |
+| 500 to 660 m down, seed 1 | 2 of 305 / 10 of 369 | 0 / 0 |
+| seed 2 | 4 of 274 / 12 of 304 | 0 / 0 |
+| seed 5 | not counted | 0 of 358 / 0 of 369 |
+
+Of the 99 pairs before, 93 came within 2 m. Without `hold` none crosses (the review: 0 of 715 and 0 of 675).
+
+- **Why**, as the review read it: held nodes can stand near each other, a short link between two of them takes a long way round to lose its fall, and within 60 m of a node a link's box lets it go anywhere.
+- **The mend** (`Keep` in `lattice.rs`; the rule the review's checker tried in a Python port): from 32 to 62 m from a node where it has a sister, seen from above, an ordinary link keeps 2.5 m or more to its own side of that node's heading (`SIDE_FROM`, `SIDE_TO`, `SIDE_KEEP`). Its own side is the one its lead takes it to; at a node whose two lines run straight through (a level crossing, a flyover) it is the side its other node is on. Where the link's other node lies on the wrong side of the heading the rule is left out for that end. A try that does not keep to its side counts as one that leaves its box, so `link_by` goes on to a bow, the long way round or a loop inside its box.
+- **Only with `hold`.** Long links and a side curve's links are not asked (a long link goes all round its node at other heights; it is tested against its sisters in three dimensions, as before).
+- **Nothing else moved** (the same boxes with three in ten two-by-two nodes flyovers, seeds 1, 2 and 5): no link off its own side, off its slope or out of its box, of 3,857 near the top and 2,920 deeper. Links of different layers that share no node: 16.5 to 17.7 m apart at the least near the top, 28.4 to 29.4 m deeper. Rides (four seeds, 48 rides of 3 km, `nudge=45,lhold=1,lfly=0.3`): splits, merges, level crossings, flyovers a km 2.4, 3.1, 0.4, 0.4, 3.0 full turns a km, a link 183 m at the median, all as before; 24 s.
+- The port lost links to the rule (12 of 8,202 and 30 of 5,991 with no way that fits). Here none did; the two things done differently are the rule left out where the other node is on the wrong side, and the ways `link_by` already had for a link outside its box.
+- **Tests.** `nodes_pushed_far_off_the_grid_are_held` now also claims that no two lines out of one node or into one cross (three depths, flyovers on). `the_web_of_a_box_is_the_same_inside_a_larger_box` and `nothing_that_is_not_joined_to_a_long_link_can_reach_it` run with `hold` too, as the review noted they did not.
+
+### A junction is larger where carts are fast (`junction_at`; the review's second point, 2026-12-22)
+
+A lead may be no tighter than a flat turn is allowed at the depth's speed, so far down two lines that part by leads take longer to stand 5 m apart. `JUNCTION` (25 m) said where two lines of one node count as one junction; 4.9 to 5 km down that was 4.6 to 4.9 m of the 5 asked, so nearly every way of a long link failed against its sister and the best of a bad lot was laid.
+
+- **Measured** (`hold`, 4.9 to 5 km down, `probe_long` with `LAT_Y=-5000,-4900`): long links not clear of the other line at one of their nodes, by the probe's own test, 26 of 171 on seed 1 and 19 of 122 on seed 2 (one of those also out of its room). All but one a seed were 23 to 26 m from the node.
+- **The mend:** `junction_at(depth)`: 25 m down to about 250 m, 26.5 m at 600 m, 27.8 m at 1,300 m, 30.0 m at 5 km, 31.2 m at 10 km (where two leads have parted by 5 m, and 4 m more; `probe_junction` prints it). `clear_of` uses it. After: 1 of 171 and 1 of 122, and the probe takes half as long (38 and 24 s against 72 and 52), since a long link no longer goes through every try.
+- **What is left, and it is older than `hold`:** a long link whose way home comes within 5 m of the line into its foot 50 to 58 m of track before that node, 3.7 to 5.0 m apart seen from above and 1.0 to 1.4 m in height. One a seed in those two boxes at 5 km; 1 of 479 and 0 of 499 at 440 to 760 m with `hold`; 1 of 283 at 90 to 260 m down **as the lattice stands** (seed 1, no `hold`), and none of 350 at 440 to 760 m. The two tracks run side by side there on their way to one merge. Every way the long link tries fails against that sister, so the one laid is its best. Not mended: it would take a way home that is asked to stay on the long link's own side of its foot for its last 60 m of track.
+
+### Two smaller things from the same review (2026-12-22)
+
+- **Of the ways that miss their slope `link_by` keeps the nearest miss**, not the one with the widest bend (its first). The review counted 5 of 3,410 links at 4.8 to 5 km and 1 of 1,843 at 1.5 km where they differ. Not counted again here.
+- A lap's "under" is now reckoned to 0.8 of the link's own fall, not to 35 m (see the laps of two sizes below).
+
 **What is left.**
 
 - **Whether a ride looks less like a grid** is not measured here: the second row above is of links, not of rides. By the review's count `hold` does not spread a ride's directions any better (the weave by depth does that); it hides the rows of nodes.
@@ -435,7 +470,7 @@ The review's answer to the section above ("no lead; the lap tightens instead"), 
 **In one paragraph.** A switchback's and an oval's lap is a hairpin, a leg, a hairpin and a leg. With both hairpins of one size the second leg comes back right under the link's first stretch and its node. With the second hairpin tighter than the first it comes back to the inside of the first stretch: about 17 m beside it for a switchback (hairpins of 18 then 8 m) and 10.5 m for an oval (16.5 then 10 m). The junction then stands on the rim of the lap, not over its lower pass.
 
 - **The dial** is the hairpins themselves: `LatticeParams.lap_switchback` and `.lap_oval`, each (first, second) in metres of radius; as they stand (12, 12) and (16.5, 16.5). `LAP_TIGHT` holds the review's sizes. Keys: `ltight=1` in `examples/roam`; `tight=1` in the lattice's own probes, with `sfirst`, `ssecond`, `ofirst`, `osecond` for trials. `examples/grown` is `impl-w2-d`'s and gets its key there.
-- **A way that leaves its junction alone is preferred.** Of the ways that are as they should be (on their node, in their slope band, in their room, clear of themselves and of their sisters), a lap that tightens takes the first that passes under neither its own first 40 m nor the last 50 m of a line into its node (`under_its_start`, `passes_under`: 2 to 35 m lower and within 8.2 m seen from above, the review's measure). Where no way does, it takes the first that is as it should be, so the shape is kept.
+- **A way that leaves its junction alone is preferred.** Of the ways that are as they should be (on their node, in their slope band, in their room, clear of themselves and of their sisters), a lap that tightens takes the first that passes under neither its own first 40 m nor the last 50 m of a line into its node (`under_its_start`, `passes_under`: from 2 m lower to 0.8 of the link's own fall, `lap_deep`, and within 8.2 m seen from above, the review's measure; it was 35 m until the review found that near the top, where a long link falls 34 to 39 m, its own foot then counted as "under"). Where no way does, it takes the first that is as it should be, so the shape is kept.
 - The way home and everything else of a long link are unchanged, and so is every link while the dial is off.
 
 ### Measured (seed 1, 350 long links in a box 1,800 m wide 440 to 760 m down, `swingdeep=150,long=1,fly=0.15`; `probe_long`)
@@ -469,10 +504,34 @@ The review's answer to the section above ("no lead; the lap tightens instead"), 
 
 `a_lap_that_tightens_comes_back_beside_its_start`: with the review's sizes every claim of a box of links still holds (seed 4); each lap begins with the two hairpins asked for; 22 of 26 laps have 60 m or more of track before the first place a later pass going the same way lies within 5 m under it (none of 25 has 20 m with hairpins of one size); 3 of 26 pass under a line into their node (21 of 25).
 
+### Near the top, and a wider berth for a line into the junction (measured 2026-12-22, after the review of 580b559)
+
+With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 260 m down, `swingdeep=150,long=1,fly=0.15,tight=1`:
+
+| | Seed 1 | Seed 2 |
+|---|---|---|
+| Spirals, switchbacks, ovals laid | 138, 31, 114 | 80, 22, 87 |
+| Switchbacks that pass under the last 50 m of a line into their node | 11 of 31 | 4 of 22 |
+| Ovals that do | 12 of 114 | 10 of 87 |
+| Switchbacks that pass under their own first 40 m | 21 of 31 | 12 of 22 |
+| Ovals that do | 66 of 114 | 44 of 87 |
+
+- Near the top the switchback is the weak one, as the review says: a third of them still pass under a line in. At 440 to 760 m the figures are as in the table above (ovals under a line in 15 of 142, where it was 16).
+- **A wider berth, asked by `impl-w2-d`** (a landing reaches 7 to 12.5 m to each side of a line, so a lap 8.2 m clear of a line into its junction can still run through that line's landing: the oval from [0, -36, 0] has 57 m of tunnel in one). Tried with a temporary switch, **not built**: the lap prefers a way that keeps 13 m from the last 50 m of a line in. It costs no laps and no time (the same shapes are laid: 180, 28, 142 and 138, 31, 114). Counted at 13 m, laps that pass under a line in: ovals 46 of 142 to 31 at 440 to 760 m and 44 of 114 to 32 near the top; switchbacks 14 of 28 and 26 of 31 both ways. So it frees about a third of the ovals and no switchback: a switchback has no other way to offer.
+
 ### What is left
 
-- **The pits are `impl-w2-d`'s**: a later pass counted from 14 m beside, and the wall fitted to a lap that tightens. Until then the growth layer finds no lap in most of these (its `LAP_NEAR` is 5 m).
-- **Not measured:** seeds other than 1 (and 4 in the test); depths other than 440 to 760 m; with nodes pushed 45 m and held; how a lap with an 8 m hairpin rides.
+- **The pits are fitted by `impl-w2-d`** (`GrowParams::tight`, its word of 2026-12-22): a later pass up to 21 m to the inside still makes a lap.
+- **Not measured:** seeds other than 1 and 2 (and 4 in the test); with nodes pushed 45 m and held; how a lap with an 8 m hairpin rides.
 - A long link now asks for the lines into its top node as well as for its sisters, when the dial is on: 19 s against 12 for the 350 links of the probe.
-- **Proposed by `review-w2` as the job after this, waiting for `impl-w2-d`'s word:** turn each junction's heading by its own draw, up to 35 degrees, cut back where a link would miss, with `hold`. Its count: track within 10 degrees of the grid's axes 29 % to 23 % (22 % would be no grid at all).
+- **Next, on `impl-w2-d`'s word (2026-12-22): junction headings turned by their own draw** (the section below).
+
+## Junction headings turned by a draw (`LatticeParams.turn`, degrees; `lturn` in `examples/roam`; **unfinished, off, not to be used yet**)
+
+`review-w2`'s idea, taken up on `impl-w2-d`'s word: with `hold`, each junction's heading is turned by its own draw, up to 35 degrees, not at a level crossing or a flyover; cut back where one of its links would miss. The dial is in the code and off; **it has no test yet and no pictures**.
+
+- **What is built:** `Lattice::turn_asked` (the draw), `Lattice::turn` (the whole turn, 0.6 or 0.3 of it, or none: the first at which each link of the node keeps 0.5 m of fall to spare on the layers, or as much as it has unturned, whether the node at its other end is turned or not), `near_by` and `bearings_by` (a node's heading and its lines' headings with a turn).
+- **Measured so far** (`probe_held`, `nudge=45,hold=1,fly=0.3,turn=35`, 500 to 700 m down): seed 1, of 895 nodes 740 are asked a turn, 476 get the whole, 77 a part, 187 none; no link of 1,149 off its slope; 2 links leave their box by 0.6 to 0.7 m; long links 132 with and without. Seed 2: 775 asked, 539 whole, 96 part, 140 none; none of 1,118 off its slope; 5 links out by 0.5 to 0.7 m; long links 146 both.
+- **Not seen here: the review's drop in track along the grid.** Track within 10 degrees of a diagonal (the lattice's links run along the world's diagonals; long links counted): 28.2 % as it stands, 31.5 % held, 31.6 % turned, 32.1 % with the bare draw. The review had 29 to 23 %. Not yet asked how it counted. By its eye, later: "the brick pattern is weaker, not gone, and the rides look nearly alike".
+- **Owed:** the test at more than one depth, the links 0.5 to 0.8 m outside their box, the pictures from above (a slab and rides, today's beside the turned), and all of it measured again now that sisters keep to their sides.
 

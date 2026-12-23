@@ -240,6 +240,9 @@ pub struct LatticeParams {
     /// lengths ask ([`Lattice::flat`], [`Lattice::settle`]); off, it stands where its own
     /// draw puts it, on its layer.
     pub hold: bool,
+    /// An ordinary link keeps to its own side of a node where it has a sister ([`Keep`]).
+    /// On; off, two lines of one node can run through each other near it.
+    pub sides: bool,
     /// A node's heading is turned off the middle of its lines by its own draw, by up to
     /// this either way, degrees, and by less where a link of its would be left short of
     /// fall ([`Lattice::turn`]). Not where its two lines run straight through (a level
@@ -1227,23 +1230,32 @@ impl<'a> Lattice<'a> {
                 }
             }
         }
-        let spare_at = |by: f64, link: (Cell, Cell), there: f64| {
-            let (a, b) = link;
+        let here_at = |by: f64, (a, b): (Cell, Cell)| {
             let (to_here, from_here) = self.bearings_by(c, by, &flat);
-            let here = heading(
+            heading(
                 if a == c { from_here } else { to_here },
                 if a == c { b } else { a },
-            );
-            let Some(here) = here else {
+            )
+        };
+        let spare_at = |by: f64, link: (Cell, Cell), there: f64| {
+            let (a, b) = link;
+            let Some(here) = here_at(by, link) else {
                 return f64::NEG_INFINITY;
             };
             let (from, to) = if a == c { (here, there) } else { (there, here) };
             self.spare(a, b, from, to).0
         };
+        // How far off its straight line the link's heading is here.
+        let off_at = |by: f64, link: (Cell, Cell)| {
+            let d = flat(link.1) - flat(link.0);
+            here_at(by, link).map_or(f64::INFINITY, |h| wrap(h - d.z.atan2(d.x)).abs())
+        };
         let fits = |by: f64| {
             cases.iter().all(|(link, there)| {
                 let spare = spare_at(by, *link, *there);
-                spare >= TURN_SPARE || spare >= spare_at(0.0, *link, *there)
+                let off = off_at(by, *link);
+                (spare >= TURN_SPARE || spare >= spare_at(0.0, *link, *there))
+                    && (off <= TURN_OFF || off <= off_at(0.0, *link))
             })
         };
         let found = TURN_PARTS
@@ -1721,7 +1733,7 @@ impl<'a> Lattice<'a> {
 
     fn solved(ask: link::Ask, dials: &Dials, keep: &Keep) -> (Link, bool) {
         let l = link::solve(ask, dials);
-        let kept = l.samples.iter().step_by(8).all(|s| keep.holds(s.frame.pos));
+        let kept = keep.keeps(&l);
         (l, kept)
     }
 
@@ -1773,8 +1785,8 @@ impl<'a> Lattice<'a> {
             sides,
             laps,
         };
-        // With `hold`, an ordinary link keeps to its own side of a node where it has a
-        // sister: the side its lead takes it to (a lead of +1 curves left, and a heading
+        // An ordinary link keeps to its own side of a node where it has a sister
+        // (`sides`): the side its lead takes it to (a lead of +1 curves left, and a heading
         // rises to the right), if its other node is on that side too; where the node's two
         // lines run straight through, the side its other node is on.
         let own = |c: Cell, n: &Node, end: &link::End, far: DVec3| {
@@ -1788,7 +1800,7 @@ impl<'a> Lattice<'a> {
             };
             (side != 0.0 && side * off > 0.0).then_some((n.p, n.yaw, side))
         };
-        let plain = q.hold
+        let plain = q.sides
             && !Self::is_long(a, b)
             && Self::slip_of(a).is_none()
             && Self::slip_of(b).is_none();
@@ -1799,6 +1811,7 @@ impl<'a> Lattice<'a> {
             } else {
                 [None, None]
             },
+            every: if q.turn > 0.0 { 4 } else { 8 },
         };
         f(ask, &dials, &keep)
     }
@@ -2268,27 +2281,42 @@ impl<'a> Lattice<'a> {
     }
 }
 
-/// Where a link may go: its box, and with [`LatticeParams::hold`] its own side of each
-/// node where it has a sister.
+/// Where a link may go: its box, and its own side of each node where it has a sister
+/// ([`LatticeParams::sides`]).
 ///
-/// Nodes pushed off the grid can stand near each other, and a short link between two of
-/// them takes a long way round to lose its fall; within [`LatticeParams::zone`] of a node
-/// its box lets it go anywhere, so it could cross the line it had just parted from, or was
-/// about to join, 50 to 60 m from their node (1 pair of sisters in 20 to 30 near the top).
-/// So
-/// from [`SIDE_FROM`] to [`SIDE_TO`] metres from such a node, seen from above, it keeps
-/// [`SIDE_KEEP`] or more to its own side of the node's heading. Its sister keeps to the
-/// other side by the same rule, which hangs on the link and its node alone; further out
-/// each is in its own box.
+/// Within [`LatticeParams::zone`] of a node a link's box lets it go anywhere, so it could
+/// cross the line it had just parted from, or was about to join. Two cases were found.
+/// With nodes pushed off the grid and held, a short link between two that stand near each
+/// other takes a long way round to lose its fall and crossed its sister 50 to 60 m from
+/// their node (1 pair of sisters in 20 to 30 near the top). And as the lattice stands, at
+/// a flyover near the top, the line that leaves 2.75 m over the node goes a long way
+/// round to lose that height and came back through the line under it 24 to 45 m from the
+/// node (up to 5 pairs in 150). So from [`SIDE_FROM`] to [`SIDE_TO`] metres from such a
+/// node, seen from above, a link keeps [`SIDE_KEEP`] or more to its own side of the
+/// node's heading. Its sister keeps to the other side by the same rule, which hangs on
+/// the link and its node alone; further out each is in its own box.
 #[derive(Clone, Copy, Debug)]
 pub struct Keep {
     pub pen: Pen,
     /// At each end where the link has a sister: the node's place and heading, and the side
     /// of that heading the link keeps to (+1: the right).
     pub sides: [Option<(DVec3, f64, f64)>; 2],
+    /// The link is checked at every so many of its samples: 8, and 4 where junction
+    /// headings are turned ([`LatticeParams::turn`]), since a link that leaves its node far
+    /// off its straight line comes back into its box late and can graze the box's edge
+    /// between two checks (0.5 to 0.7 m outside on 4 links in 1,000).
+    pub every: usize,
 }
 
 impl Keep {
+    /// Does a link keep to it, checked at every [`Self::every`] of its samples.
+    pub fn keeps(&self, l: &Link) -> bool {
+        l.samples
+            .iter()
+            .step_by(self.every)
+            .all(|s| self.holds(s.frame.pos))
+    }
+
     pub fn holds(&self, p: DVec3) -> bool {
         self.pen.holds(p)
             && self.sides.iter().flatten().all(|(n, yaw, side)| {
@@ -2308,6 +2336,15 @@ pub const SIDE_KEEP: f64 = 2.5;
 /// ([`Lattice::turn`]).
 pub const TURN_PARTS: [f64; 3] = [1.0, 0.6, 0.3];
 pub const TURN_SPARE: f64 = 0.5;
+
+/// With [`LatticeParams::turn`]: the furthest a turn may take a link's heading at its node
+/// off the straight line to its other node, radians, unless it was further off unturned.
+/// A link's box is a corner of about 90 degrees at its node, and only within
+/// [`LatticeParams::zone`] of the node may the link be outside it. With the bare draw one
+/// link in 2,000 found no way in its box (its heading 86 degrees off its straight line,
+/// 51 unturned). At 55 degrees half the turns are cut to nothing; at 65 and at 75 no link
+/// is amiss on two seeds and two depths, and at 75 nearly the whole of the draw is kept.
+pub const TURN_OFF: f64 = 75.0 * std::f64::consts::PI / 180.0;
 
 /// A long link keeps this far, seen from above, from where any track it is not joined to
 /// may be, metres.
@@ -2597,7 +2634,7 @@ mod tests {
             }
             r
         };
-        tracks_hold(made(true), 20, 0.9);
+        tracks_hold(made(true), 20, 0.85);
         let (lo, hi) = (
             DVec3::new(-330.0, -640.0, -330.0),
             DVec3::new(330.0, -520.0, 330.0),
@@ -2664,12 +2701,14 @@ mod tests {
     /// The same with every long link there may be, in the fast weave by depth: a long
     /// link's track ends on its node within its slope band, keeps within its zone of its
     /// two nodes and between their heights, and keeps [`APART`] from itself and from the
-    /// two lines it shares a node with.
+    /// two lines it shares a node with. Of the ordinary links 353 of 399 are a plain bend,
+    /// straight and bend; nine in ten were before each kept to its own side of a node
+    /// ([`Keep`]), which bows seven or more of them.
     #[test]
     fn long_links_keep_to_their_column_and_clear_of_what_they_pass() {
         let mut r = roam_long(4, 1.0);
         r.params.lat.swing_deep = 150.0;
-        tracks_hold(r, 20, 0.9);
+        tracks_hold(r, 20, 0.85);
     }
 
     /// The same with the nodes pushed up to 45 m off the grid and held
@@ -2701,15 +2740,120 @@ mod tests {
         }
     }
 
-    /// Two links that share a node and how near each other they come away from it, metres.
-    type Crossed = ((Cell, Cell), (Cell, Cell), f64);
+    /// The same again with each junction's heading turned by its own draw, up to 35 degrees
+    /// ([`LatticeParams::turn`]), at two depths: every claim of
+    /// [`nodes_pushed_far_off_the_grid_are_held`] holds. A node whose two lines run
+    /// straight through it (a level crossing, a flyover) is not turned, no node is turned
+    /// by more than is asked, and the turn is not cut back to nothing: one node in three
+    /// is turned 5 degrees or more.
+    #[test]
+    fn junction_headings_turned_by_a_draw_hold() {
+        for (heights, long) in [((-240.0, -120.0), 0), ((-640.0, -520.0), 20)] {
+            let mut r = roam_long(4, 1.0);
+            let q = &mut r.params.lat;
+            (q.swing_deep, q.nudge, q.hold) = (150.0, 45.0, true);
+            (q.fly, q.turn) = (0.3, 35.0);
+            {
+                let (lo, hi) = (
+                    DVec3::new(-500.0, heights.0, -500.0),
+                    DVec3::new(500.0, heights.1, 500.0),
+                );
+                let web = r.web(lo, hi);
+                let lat = Lattice::around(&r, lo, hi);
+                let (mut turned, mut all) = (0, 0);
+                for c in web.nodes.keys() {
+                    let t = lat.turn(*c);
+                    assert!(t.abs() <= 35.0_f64.to_radians() + 1e-9, "{c:?}: {t}");
+                    if web.passes(*c) {
+                        assert_eq!(t, 0.0, "{c:?} runs straight through");
+                    }
+                    all += 1;
+                    turned += usize::from(t.abs() >= 5.0_f64.to_radians());
+                }
+                assert!(
+                    all > 100 && turned * 3 > all,
+                    "{turned} of {all} nodes turned"
+                );
+            }
+            let (nearest, across, over) = tracks_in(r, heights, long, 0.75);
+            assert!(nearest > 15.0, "{heights:?}: {nearest}");
+            assert!(across > 15.0, "{heights:?}: {across}");
+            assert!(over >= 15.0, "{heights:?}: {over}");
+        }
+    }
 
-    /// Of every two ordinary links that leave one node, or come to one node: those that
-    /// come within [`APART`] of each other, seen from above and in height, both 36 m or
-    /// more of track from that node. Each as its two links and how far apart they come.
-    fn sisters_cross(pairs: &[(Cell, Cell)], links: &[Link]) -> Vec<Crossed> {
-        let skip = (36.0 / STEP).ceil() as usize;
-        let pts: Vec<Vec<DVec3>> = links.iter().map(|l| l.points(DVec3::ZERO)).collect();
+    /// Two ordinary lines out of one node, or into one, keep [`APART`] from each other
+    /// outside its junction, as the lattice stands (no `hold`), near the top and with three
+    /// in ten of the two-by-two nodes flyovers. There the line that leaves 2.75 m over its
+    /// node went a long way round to lose that height and came back through the line under
+    /// it 24 to 45 m from the node: carts would have touched on 6 of 338 and 8 of 375 such
+    /// pairs (seeds 1 and 3). With [`LatticeParams::sides`] off the fault is there, so the
+    /// measure sees it.
+    #[test]
+    fn two_lines_of_one_node_keep_clear_of_each_other() {
+        for (seed, sides) in [(1, true), (3, true), (3, false)] {
+            let mut r = roam_long(seed, 1.0);
+            let q = &mut r.params.lat;
+            (q.swing_deep, q.fly, q.sides) = (150.0, 0.3, sides);
+            let (lo, hi) = (
+                DVec3::new(-500.0, -200.0, -500.0),
+                DVec3::new(500.0, -20.0, 500.0),
+            );
+            let web = r.web(lo, hi);
+            // Only links whose two nodes have all their lines: a node at the web's rim is
+            // not the kind it is.
+            let lat = Lattice::new(&r, 0, 1);
+            let lines = |m: &HashMap<Cell, Vec<Cell>>, c: &Cell| m.get(c).map_or(0, Vec::len);
+            let whole = |c: &Cell| {
+                (lines(&web.ins, c), lines(&web.outs, c)) == (lat.ins(*c).len(), lat.outs(*c).len())
+            };
+            let mut pairs: Vec<(Cell, Cell)> = web
+                .outs
+                .iter()
+                .flat_map(|(a, v)| v.iter().map(|b| (*a, *b)))
+                .filter(|(a, b)| !Lattice::is_long(*a, *b) && whole(a) && whole(b))
+                .collect();
+            pairs.sort_unstable();
+            let links =
+                crate::camera::par_rows(pairs.len(), |i| r.link(&web, pairs[i].0, pairs[i].1));
+            let through = pairs.iter().filter(|(a, _)| web.passes(*a)).count();
+            assert!(
+                pairs.len() > 300 && through > 40,
+                "{} links, {through} of them out of a node two lines run through",
+                pairs.len()
+            );
+            let crossed = sisters_cross(&web, &pairs, &links);
+            if sides {
+                assert!(
+                    crossed.is_empty(),
+                    "seed {seed}: {} pairs of lines that share a node come near, the first {:?}",
+                    crossed.len(),
+                    crossed[0]
+                );
+            } else {
+                assert!(
+                    crossed.iter().any(|c| c.3),
+                    "seed {seed}: without the rule no two lines touch, so the measure sees nothing"
+                );
+            }
+        }
+    }
+
+    /// Two links that share a node: how near each other they come outside its junction,
+    /// metres, and whether two carts would touch there.
+    type Crossed = ((Cell, Cell), (Cell, Cell), f64, bool);
+
+    /// Of every two ordinary links that leave one node, or come to one: those that come
+    /// within [`APART`] of each other, seen from above and in height, outside the junction
+    /// ([`junction_at`]: only the places where both are within it of the node are left
+    /// out, as [`clear_of`] does). Marked where they come within 2.5 m seen from above and
+    /// 3.3 m in height, which is where two carts would touch.
+    fn sisters_cross(web: &Web, pairs: &[(Cell, Cell)], links: &[Link]) -> Vec<Crossed> {
+        let pts: Vec<Vec<DVec3>> = pairs
+            .iter()
+            .zip(links)
+            .map(|((_, b), l)| l.points(web.nodes[b].p))
+            .collect();
         let mut out = Vec::new();
         for i in 0..pairs.len() {
             for j in i + 1..pairs.len() {
@@ -2717,31 +2861,28 @@ mod tests {
                 if Lattice::is_long(x.0, x.1) || Lattice::is_long(y.0, y.1) {
                     continue;
                 }
-                // Past the first 36 m from a shared top, or short of the last 36 m to a
-                // shared foot. (The last point of `points` is the node asked for, not the
-                // link's own: left out.)
-                let part = |p: &[DVec3]| -> Vec<DVec3> {
-                    let n = p.len() - 1;
-                    if x.0 == y.0 {
-                        p[skip.min(n)..n].to_vec()
-                    } else {
-                        p[..n.saturating_sub(skip)].to_vec()
-                    }
-                };
-                if x.0 != y.0 && x.1 != y.1 {
+                let shared = if x.0 == y.0 {
+                    x.0
+                } else if x.1 == y.1 {
+                    x.1
+                } else {
                     continue;
-                }
-                let (p, o) = (part(&pts[i]), part(&pts[j]));
-                let mut least = f64::INFINITY;
-                for a in &p {
-                    for b in &o {
-                        if near(*a, *b) {
-                            least = least.min(a.distance(*b));
+                };
+                let home = web.nodes[&shared].p;
+                let junction = junction_at(-home.y);
+                let (mut least, mut touch) = (f64::INFINITY, false);
+                for a in &pts[i] {
+                    for b in &pts[j] {
+                        let one = a.distance(home) < junction && b.distance(home) < junction;
+                        if one || !near(*a, *b) {
+                            continue;
                         }
+                        least = least.min(a.distance(*b));
+                        touch |= (a.x - b.x).hypot(a.z - b.z) < 2.5 && (a.y - b.y).abs() < 3.3;
                     }
                 }
                 if least.is_finite() {
-                    out.push((x, y, least));
+                    out.push((x, y, least, touch));
                 }
             }
         }
@@ -2848,7 +2989,8 @@ mod tests {
         }
         assert!(
             plain as f64 >= plain_share * (pairs.len() - longs) as f64,
-            "{plain} plain links"
+            "{plain} plain links of {}",
+            pairs.len() - longs
         );
         assert!(longs >= long, "{longs} long links");
         assert!(long == 0 || shapes.iter().all(|n| *n > 0), "{shapes:?}");
@@ -2862,7 +3004,7 @@ mod tests {
             pairs.len()
         );
         // Two lines out of one node, or into one, do not cross away from it.
-        let crossed = sisters_cross(&pairs, &links);
+        let crossed = sisters_cross(&web, &pairs, &links);
         assert!(
             crossed.is_empty(),
             "{} pairs of lines that share a node cross, the first {:?}",
@@ -3098,6 +3240,7 @@ mod tests {
                 "jitter" => q.jitter = v,
                 "nudge" => q.nudge = v,
                 "hold" => q.hold = v > 0.5,
+                "sides" => q.sides = v > 0.5,
                 "turn" => q.turn = v,
                 "warp" => q.warp = v,
                 "warpscale" => q.warp_scale = v,
@@ -3630,9 +3773,23 @@ mod tests {
                     .fold(0.0, f64::max);
                 if far > 0.0 {
                     out = (out.0 + 1, out.1.max(far));
+                    // How far each node's heading is off the straight line between the two,
+                    // as it is and with no turn, and whether the link's own check passed.
+                    let (na, nb) = (&web.nodes[a], &web.nodes[b]);
+                    let chord = (nb.p.z - na.p.z).atan2(nb.p.x - na.p.x);
+                    let off = |yaw: f64| wrap(yaw - chord).to_degrees();
+                    let bare = |c: Cell| lat.near_by(c, 0.0, &|x| lat.flat(x)).2;
+                    let keep = Lattice::keep(&r, &web, *a, *b);
+                    let own = keep.keeps(l);
                     println!(
-                        "HELD {a:?} to {b:?} ({:?}) leaves its box by {far:.1} m",
-                        l.how
+                        "HELD {a:?} to {b:?} ({:?}) leaves its box by {far:.1} m: {:.0} m of track on {:.0} m; headings off its straight line {:+.0} and {:+.0} degrees (with no turn {:+.0} and {:+.0}); its own check passed: {own}",
+                        l.how,
+                        l.len(),
+                        (nb.p.x - na.p.x).hypot(nb.p.z - na.p.z),
+                        off(na.yaw),
+                        off(nb.yaw),
+                        off(bare(*a)),
+                        off(bare(*b)),
                     );
                 }
             }
@@ -3655,7 +3812,7 @@ mod tests {
                 pairs.len()
             );
             // Two lines out of one node, or into one, that cross.
-            let crossed = sisters_cross(&pairs, &links);
+            let crossed = sisters_cross(&web, &pairs, &links);
             let splits = crossed.iter().filter(|c| c.0 .0 == c.1 .0).count();
             let all_splits = (0..pairs.len())
                 .filter(|i| pairs[i + 1..].iter().any(|y| y.0 == pairs[*i].0))
@@ -3664,12 +3821,18 @@ mod tests {
                 .filter(|i| pairs[i + 1..].iter().any(|y| y.1 == pairs[*i].1))
                 .count();
             for c in crossed.iter().take(4) {
+                let shared = if c.0 .0 == c.1 .0 { c.0 .0 } else { c.0 .1 };
                 println!(
-                    "HELD {:?} to {:?} and {:?} to {:?} come within {:.1} m",
-                    c.0 .0, c.0 .1, c.1 .0, c.1 .1, c.2
+                    "HELD {:?} to {:?} and {:?} to {:?} come within {:.1} m (touch: {}) at a {:?}",
+                    c.0 .0,
+                    c.0 .1,
+                    c.1 .0,
+                    c.1 .1,
+                    c.2,
+                    c.3,
+                    web.kind(shared)
                 );
                 // Where, and what each is like there.
-                let shared = if c.0 .0 == c.1 .0 { c.0 .0 } else { c.0 .1 };
                 let n = &web.nodes[&shared];
                 for (a, b) in [c.0, c.1] {
                     let l = r.link(&web, a, b);
@@ -3693,10 +3856,40 @@ mod tests {
                 }
             }
             println!(
-                "HELD seed {seed}: two lines out of one node cross on {splits} of {all_splits} such pairs, two into one node on {} of {all_merges}; {} of them within 2 m",
+                "HELD seed {seed}: outside their junction two lines out of one node come within 5 m on {splits} of {all_splits} such pairs, two into one node on {} of {all_merges}; carts would touch on {} and {}",
                 crossed.len() - splits,
-                crossed.iter().filter(|c| c.2 < 2.0).count()
+                crossed.iter().filter(|c| c.3 && c.0 .0 == c.1 .0).count(),
+                crossed.iter().filter(|c| c.3 && c.0 .0 != c.1 .0).count()
             );
+            // `LAT_CMP=sides`: how many links are not the link they are without the
+            // own-side rule.
+            if std::env::var("LAT_CMP").is_ok_and(|v| v == "sides") {
+                let mut plain = tuned(seed);
+                plain.params.lat.sides = false;
+                let was = plain.web(lo, hi);
+                let olds = crate::camera::par_rows(pairs.len(), |i| {
+                    plain.link(&was, pairs[i].0, pairs[i].1)
+                });
+                let moved: Vec<(&Link, &Link)> = links
+                    .iter()
+                    .zip(&olds)
+                    .filter(|(l, o)| (l.len() - o.len()).abs() > 0.5 || l.how != o.how)
+                    .collect();
+                let mut longer: Vec<f64> = moved.iter().map(|(l, o)| l.len() - o.len()).collect();
+                longer.sort_by(f64::total_cmp);
+                println!(
+                    "HELD seed {seed}: {} of {} links are not the link they are without the own-side rule; plain, bowed, looped among them now {}, {}, {} and before {}, {}, {}; longer by {:?} m",
+                    moved.len(),
+                    links.len(),
+                    moved.iter().filter(|m| m.0.how == How::Plain).count(),
+                    moved.iter().filter(|m| m.0.how == How::Swept).count(),
+                    moved.iter().filter(|m| m.0.how == How::Looped).count(),
+                    moved.iter().filter(|m| m.1.how == How::Plain).count(),
+                    moved.iter().filter(|m| m.1.how == How::Swept).count(),
+                    moved.iter().filter(|m| m.1.how == How::Looped).count(),
+                    longer.iter().map(|x| x.round()).collect::<Vec<_>>()
+                );
+            }
             // The web with no turn: how far the headings and the links differ from it.
             if r.params.lat.turn > 0.0 {
                 let mut plain = tuned(seed);
@@ -3757,25 +3950,45 @@ mod tests {
             let long_links = crate::camera::par_rows(long_pairs.len(), |i| {
                 r.link(&web, long_pairs[i].0, long_pairs[i].1)
             });
-            for l in links.iter().chain(&long_links) {
-                for w in l.points(DVec3::ZERO).windows(2) {
+            // Each link's points end at its own node (`points` ends in the place it is
+            // given). Of an ordinary link, the 30 m next to each of its nodes are counted
+            // apart: that is where a junction's heading shows.
+            let laid = pairs.iter().zip(&links).map(|(k, l)| (false, k, l)).chain(
+                long_pairs
+                    .iter()
+                    .zip(&long_links)
+                    .map(|(k, l)| (true, k, l)),
+            );
+            let (mut by_node, mut by_node_all) = (0.0, 0.0);
+            for (long, (_, b), l) in laid {
+                let p = l.points(web.nodes[b].p);
+                let steps = p.len() - 1;
+                for (i, w) in p.windows(2).enumerate() {
                     let d = w[1] - w[0];
                     let len = d.x.hypot(d.z);
                     let way = d.z.atan2(d.x).to_degrees().rem_euclid(90.0);
+                    let axis = !(10.0..=80.0).contains(&way);
                     metres += len;
                     ways[((way / 10.0) as usize).min(8)] += len;
-                    if !(10.0..=80.0).contains(&way) {
+                    if axis {
                         along += len;
                     }
                     if (way - 45.0).abs() <= 10.0 {
                         diag += len;
                     }
+                    if !long && (i < 10 || i + 10 >= steps) {
+                        by_node_all += len;
+                        if axis {
+                            by_node += len;
+                        }
+                    }
                 }
             }
             println!(
-                "HELD seed {seed}: of the track, long links with it, within 10 degrees of x or z {:.1} %, within 10 degrees of a diagonal {:.1} %",
+                "HELD seed {seed}: of the track, long links with it, within 10 degrees of x or z {:.1} %, within 10 degrees of a diagonal {:.1} % (any way at all: 22.2); of the 30 m next to each junction, within 10 degrees of x or z {:.1} %",
                 100.0 * along / metres,
-                100.0 * diag / metres
+                100.0 * diag / metres,
+                100.0 * by_node / by_node_all
             );
             let shares: Vec<String> = ways
                 .iter()

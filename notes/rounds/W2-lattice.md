@@ -424,6 +424,25 @@ Of the 99 pairs before, 93 came within 2 m. Without `hold` none crosses (the rev
 - The port lost links to the rule (12 of 8,202 and 30 of 5,991 with no way that fits). Here none did; the two things done differently are the rule left out where the other node is on the wrong side, and the ways `link_by` already had for a link outside its box.
 - **Tests.** `nodes_pushed_far_off_the_grid_are_held` now also claims that no two lines out of one node or into one cross (three depths, flyovers on). `the_web_of_a_box_is_the_same_inside_a_larger_box` and `nothing_that_is_not_joined_to_a_long_link_can_reach_it` run with `hold` too, as the review noted they did not.
 
+### The same rule asked always: two lines out of a flyover ran through each other (found by `review-w2` on 40ad4bc; mended 2026-12-22)
+
+A fault in the lattice **as it stands, without `hold`**, that the measure above could not see because it left out the first 36 m of each line. At a flyover near the top the line that leaves 2.75 m over its node goes a long way round to lose that height (about 295 m of track for 160) and comes back through the line under it 24 to 45 m from the node.
+
+- **The measure is now the review's** (`sisters_cross`): every two ordinary lines out of one node or into one, leaving out only the places where both are within the junction (`junction_at`), as `clear_of` does for a long link. "Near" is within 5 m seen from above and in height; "carts would touch" is within 2.5 m from above and 3.3 m in height.
+- **Measured** (`swingdeep=150,long=1,fly=0.3`, 20 to 200 m down, a box 1,400 m wide, `probe_held` with `sides=0` and `sides=1`):
+
+| Two lines out of one node, outside their junction | Rule off: near / carts would touch | Rule on |
+|---|---|---|
+| seed 1 | 11 of 338 / 6 | 0 / 0 |
+| seed 3 | 11 of 375 / 8 | 0 / 0 |
+
+  All at flyovers. Two lines into one node: none either way. 500 to 700 m down none either way (seeds 1, 3).
+- **The mend:** the own-side rule of the section above is asked of every ordinary link, behind a dial that is **on** (`LatticeParams.sides`; `sides=0` in the lattice's probes and `lsides=0` in `examples/roam` switch it off).
+- **What it moves in the lattice as it stands:** 20 and 36 of 1,011 and 1,058 links near the top, 21 and 21 of 810 and 811 at 500 to 700 m (2 to 3 %). Near the top most of them are the long ways round, now 86 to 127 m shorter. Deeper most were plain links that ran within 2.5 m of their node's heading without coming near their sister; they now bow, 10 m longer at the median. In the tests' box 353 of 399 ordinary links are plain where nine in ten were (the two tests that asked nine in ten now ask 85 in 100).
+- No link is off its slope or out of its box for it (the one link too gentle 500 to 700 m down on seed 1 is too gentle without the rule as well). Rides are the same (four seeds, 48 rides of 3 km: 2.4, 3.1, 0.4, 0.4; a link 180 m at the median; 2.8 full turns a km), 12 s against 8.
+- **With `hold`, and with `hold` and headings turned**, under the new measure: none near on seeds 1, 2 and 5 at both depths.
+- **Test:** `two_lines_of_one_node_keep_clear_of_each_other` (seeds 1 and 3 near the top with flyovers; and with the rule off on seed 3 two lines touch, so the measure sees the fault). `tracks_in`, which every test of a box of links goes through, uses the same measure.
+
 ### A junction is larger where carts are fast (`junction_at`; the review's second point, 2026-12-22)
 
 A lead may be no tighter than a flat turn is allowed at the depth's speed, so far down two lines that part by leads take longer to stand 5 m apart. `JUNCTION` (25 m) said where two lines of one node count as one junction; 4.9 to 5 km down that was 4.6 to 4.9 m of the 5 asked, so nearly every way of a long link failed against its sister and the best of a bad lot was laid.
@@ -526,12 +545,37 @@ With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 26
 - A long link now asks for the lines into its top node as well as for its sisters, when the dial is on: 19 s against 12 for the 350 links of the probe.
 - **Next, on `impl-w2-d`'s word (2026-12-22): junction headings turned by their own draw** (the section below).
 
-## Junction headings turned by a draw (`LatticeParams.turn`, degrees; `lturn` in `examples/roam`; **unfinished, off, not to be used yet**)
+## Junction headings turned by a draw (`LatticeParams.turn`, degrees; `lturn` in `examples/roam`, `turn` in the lattice's probes; built, off, in the working tree with its test)
 
-`review-w2`'s idea, taken up on `impl-w2-d`'s word: with `hold`, each junction's heading is turned by its own draw, up to 35 degrees, not at a level crossing or a flyover; cut back where one of its links would miss. The dial is in the code and off; **it has no test yet and no pictures**.
+`review-w2`'s idea, taken up on `impl-w2-d`'s word (2026-12-22). On this grid a junction's heading is midway between its lines, which is always along x or z; a link runs along a diagonal from node to node, so every link is an S with both ends along x or z. That is the brick pattern seen from above. With `hold`, each junction's heading is turned by its own draw, up to `turn` degrees either way; not at a level crossing or a flyover, whose lines run straight through.
 
-- **What is built:** `Lattice::turn_asked` (the draw), `Lattice::turn` (the whole turn, 0.6 or 0.3 of it, or none: the first at which each link of the node keeps 0.5 m of fall to spare on the layers, or as much as it has unturned, whether the node at its other end is turned or not), `near_by` and `bearings_by` (a node's heading and its lines' headings with a turn).
-- **Measured so far** (`probe_held`, `nudge=45,hold=1,fly=0.3,turn=35`, 500 to 700 m down): seed 1, of 895 nodes 740 are asked a turn, 476 get the whole, 77 a part, 187 none; no link of 1,149 off its slope; 2 links leave their box by 0.6 to 0.7 m; long links 132 with and without. Seed 2: 775 asked, 539 whole, 96 part, 140 none; none of 1,118 off its slope; 5 links out by 0.5 to 0.7 m; long links 146 both.
-- **Not seen here: the review's drop in track along the grid.** Track within 10 degrees of a diagonal (the lattice's links run along the world's diagonals; long links counted): 28.2 % as it stands, 31.5 % held, 31.6 % turned, 32.1 % with the bare draw. The review had 29 to 23 %. Not yet asked how it counted. By its eye, later: "the brick pattern is weaker, not gone, and the rides look nearly alike".
-- **Owed:** the test at more than one depth, the links 0.5 to 0.8 m outside their box, the pictures from above (a slab and rides, today's beside the turned), and all of it measured again now that sisters keep to their sides.
+- **Cut back, not the bare draw** (`Lattice::turn`): the whole turn, 0.6 or 0.3 of it, or none: the first at which every link of the node (a) keeps 0.5 m of fall to spare on the layers, or as much as it has unturned, whether the node at its other end is turned or not, and (b) leaves the node no more than 75 degrees off the straight line to its other node, or no further than unturned (`TURN_PARTS`, `TURN_SPARE`, `TURN_OFF`).
+- **Why (b):** a link's box is a corner of about 90 degrees at its node. With the bare draw one link in 2,000 found no way in its box (86 degrees off its straight line, 51 unturned) and 4 in 1,000 grazed the box's edge by 0.5 to 0.7 m between two of the link's own checks. A limit of 55 degrees cut half the turns to nothing (a junction's turn 0 to 2 degrees at the median); 65 and 75 are both sound, and 75 keeps nearly the whole draw. With `turn` on a link also checks its box at every fourth sample, not every eighth (`Keep::every`).
 
+### Measured (`swingdeep=150,long=1,nudge=45,hold=1,fly=0.3`, with and without `turn=35`; `probe_held`, a box 1,400 m wide)
+
+| | Held | Held and turned |
+|---|---|---|
+| Links off their slope, out of their box, off their own side; sisters near each other (seeds 1, 2 and 5, near the top and 500 to 700 m down; 7,332 links) | none | none |
+| Nodes asked a turn that get the whole, a part, none (seed 1, 500 to 700 m) | | 409, 143, 188 of 740 |
+| A junction's turn: median, 1 in 4 over, most (seeds 1, 2, 5; near the top / deeper) | | 10, 18, 35 / 3 to 9, 15 to 17, 35 degrees |
+| **Of the 30 m next to each junction, track within 10 degrees of x or z** (seeds 1, 2, 5), 20 to 200 m down | 35.1, 35.3, 34.7 % | **27.1, 27.0, 26.2 %** |
+| the same, 500 to 700 m down | 44.6, 47.5, 40.7 % | **30.9, 32.3, 31.0 %** |
+| Of all the track, within 10 degrees of x or z, 500 to 700 m down (any way at all: 22.2 %) | 28.0, 28.8, 26.7 % | 23.7, 24.5, 23.2 % |
+| Links of different layers that share no node, at the least (500 to 700 m) | 28.4, 29.4, 29.0 m | 26.2, 24.1, 25.0 m |
+| Long links (seed 1, 2) | 132, 146 | 132, 146 |
+
+- The lattice as it stands, 500 to 700 m down: 44.4 and 46.6 % next to a junction (seeds 1, 3), 28.9 and 29.2 % of all the track. So `hold` alone changes neither; the turn brings the track next to a junction two thirds of the way to "any way at all".
+- **A correction.** An earlier version of this note said the turn showed no drop here. That was a fault in `probe_held`, found by `review-w2`: it counted, for every link, a straight line from the link's end to the world's origin. Mended; the count of the 30 m next to a junction is the review's.
+- The straight line from node to node is not touched by the turn: it runs along a diagonal as before (within 5 degrees of the grid's four directions on 45 to 53 % of links held, 82 to 84 % as it stands).
+- **Rides** (four seeds, 48 rides of 3 km, `nudge=45,lhold=1,lfly=0.3,lturn=35`): splits, merges, level crossings, flyovers a km 2.4, 3.1, 0.4, 0.4; a link 186 m at the median; 2.9 full turns a km; no link off its slope; no ride to a line's end. **103 s against 24 s without the turn**: a node's turn asks for the fall to spare of each of its links, both ways, at up to three sizes. Not looked into.
+
+### Test
+
+`junction_headings_turned_by_a_draw_hold`: at two depths (120 to 240 m and 520 to 640 m down, flyovers on) every claim of `nodes_pushed_far_off_the_grid_are_held` holds with `turn` at 35; a node whose two lines run straight through is not turned; none is turned by more than asked; one node in three is turned 5 degrees or more.
+
+### Owed
+
+- **The pictures from above** (a slab and rides: today's, held, held and turned) for the user's question "Do these rides still look as if they follow a grid?". `examples/roam` now draws `<name>_paths.png` (up to eight rides from above, on a frame that is the same for the same rides).
+- The time it takes.
+- Not measured: more than four seeds, depths over 700 m, with laps that tighten or the side curve.

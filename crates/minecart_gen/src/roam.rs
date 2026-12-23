@@ -160,6 +160,7 @@ impl RoamParams {
                 nudge: 10.0,
                 nudge_y: 0.5,
                 hold: false,
+                sides: true,
                 turn: 0.0,
                 seek: 0,
                 radius: 30.0,

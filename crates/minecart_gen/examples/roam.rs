@@ -7,8 +7,9 @@
 //! cargo run --release -p minecart_gen --example roam -- --seed 1 --out screenshots/w2/roam
 //! ```
 //!
-//! For each layout: `<name>_top.png` (a slab of the world from above), `<name>_side.png` (a
-//! cut), `<name>_rides.png` (rides unrolled) and one `index.html` with the pictures and the
+//! For each layout: `<name>_top.png` (a slab of the world from above), `<name>_paths.png`
+//! (rides from above), `<name>_side.png` (a cut), `<name>_rides.png` (rides unrolled) and
+//! one `index.html` with the pictures and the
 //! numbers, taken over `--seeds` seeds (from 1) and `--rides` rides of `--km` km a seed. The
 //! table is also printed as Markdown. `--numbers` skips the pictures; `--only <name>`;
 //! `--tune cell=100,layer=15,band=1.5,radius=18,look=36,rock=0.05,air=1,apart=0,second=1,fall0=6,fall1=27,long=3,in=3`
@@ -577,6 +578,81 @@ impl Canvas {
     }
 }
 
+/// Rides from above, each in its own colour and brighter as it goes, a dot where it begins;
+/// the white bar is 500 m. The frame is set on whole hundreds of metres, so that the same
+/// rides drawn with other settings fall on the same picture.
+fn paths(world: &World, out: &str, name: &str, rides: &[Vec<(Cell, Cell)>]) {
+    const HUES: [[u8; 3]; 8] = [
+        [255, 140, 50],
+        [90, 190, 255],
+        [130, 220, 110],
+        [240, 100, 170],
+        [250, 215, 80],
+        [170, 140, 255],
+        [90, 215, 200],
+        [235, 235, 235],
+    ];
+    const DARK: [u8; 3] = [22, 21, 26];
+    let lines: Vec<Vec<DVec3>> = rides
+        .iter()
+        .map(|r| {
+            r.iter()
+                .flat_map(|(a, b)| world.link(*a, *b).track.pts.clone())
+                .collect()
+        })
+        .collect();
+    let (mut lo, mut hi) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
+    for p in lines.iter().flatten() {
+        lo = lo.min(*p);
+        hi = hi.max(*p);
+    }
+    if !lo.is_finite() {
+        return;
+    }
+    let size = 1400usize;
+    let round = |v: f64, to: f64| (v / to).round() * to;
+    let side = (((hi.x - lo.x).max(hi.z - lo.z) + 300.0) / 500.0).ceil() * 500.0;
+    let mid = DVec3::new(
+        round(0.5 * (lo.x + hi.x), 200.0),
+        0.0,
+        round(0.5 * (lo.z + hi.z), 200.0),
+    );
+    let s = size as f64 / side;
+    let at = |p: DVec3| {
+        (
+            (p.x - mid.x) * s + size as f64 / 2.0,
+            (p.z - mid.z) * s + size as f64 / 2.0,
+        )
+    };
+    let mut c = Canvas {
+        px: vec![DARK; size * size],
+        w: size,
+        h: size,
+    };
+    for (n, line) in lines.iter().enumerate() {
+        for (i, w) in line.windows(2).enumerate() {
+            let t = 0.45 + 0.55 * i as f64 / line.len() as f64;
+            c.seg(at(w[0]), at(w[1]), 1, blend(DARK, HUES[n % 8], t));
+        }
+    }
+    for (n, line) in lines.iter().enumerate() {
+        if let Some(p) = line.first() {
+            let (x, y) = at(*p);
+            c.dot(x, y, 6, [0, 0, 0]);
+            c.dot(x, y, 5, HUES[n % 8]);
+        }
+    }
+    let y = size as f64 - 28.0;
+    c.seg((28.0, y), (28.0 + 500.0 * s, y), 2, [255, 255, 255]);
+    write_png(
+        format!("{out}/{name}_paths.png").as_ref(),
+        &c.px,
+        size,
+        size,
+    )
+    .unwrap();
+}
+
 /// A slab from above and a cut from the side, round the middle of the box.
 fn maps(world: &World, out: &str, name: &str) {
     let (long, wide, deep, slab, thick) = (1500.0, 1000.0, 600.0, 50.0, 40.0);
@@ -803,6 +879,7 @@ fn main() {
             "lcross" => tuned.lat.cross = v,
             "lover" => tuned.lat.over = v,
             "lhold" => tuned.lat.hold = v > 0.5,
+            "lsides" => tuned.lat.sides = v > 0.5,
             "lturn" => tuned.lat.turn = v,
             "lslip" => tuned.lat.slip = v,
             "ltight" => {
@@ -915,9 +992,13 @@ fn main() {
                 (t, r)
             });
             let mut shown = Vec::new();
+            let mut ridden: Vec<Vec<(Cell, Cell)>> = Vec::new();
             for (n, (t, r)) in per.into_iter().enumerate() {
                 if n < view_rides {
                     seen.merge(views(&world, &t.path, view_km * 1000.0));
+                }
+                if ridden.len() < 8 {
+                    ridden.push(t.path.clone());
                 }
                 tally.merge(t);
                 if shown.len() < 6 {
@@ -927,6 +1008,7 @@ fn main() {
             if s == seed && !numbers {
                 maps(&world, &out, lay.name);
                 strips(&out, lay.name, &shown, bore);
+                paths(&world, &out, lay.name, &ridden);
             }
         }
         eprintln!("{}: done in {:.0} s", lay.name, t0.elapsed().as_secs_f64());
@@ -1143,6 +1225,7 @@ fn main() {
             "<h2>{}</h2><p>{}</p>\
              <figure><img src='{n}_top.png'><figcaption>From above, 1,500 m by 1,000 m, through a slab 50 m thick. Bright track is in the slab ({}in a hollow, {}in rock); faint brown is track up to 90 m above or below it.</figcaption></figure>\
              <figure><img src='{n}_side.png'><figcaption>A cut, 1,500 m by 600 m, through a slab 40 m thick; faint brown is track up to 120 m in front of or behind it.</figcaption></figure>\
+             <figure><img src='{n}_paths.png'><figcaption>Up to eight rides from above, each its own colour and brighter as it goes, a dot where it begins; the white bar is 500 m.</figcaption></figure>\
              <figure><img src='{n}_rides.png'><figcaption>Six rides, start at the left, 4 m a pixel. The band: the hollow the track is in (the hollows' colours), {}rock, {}a stretch of rock under {bore:.0} m between two hollows. The ticks are the nodes passed.</figcaption></figure>\n",
             lay.title,
             lay.what,

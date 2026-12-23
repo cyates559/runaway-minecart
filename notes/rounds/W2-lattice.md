@@ -574,8 +574,24 @@ With "under" reckoned to 0.8 of the link's own fall. Seed 1 and seed 2, 90 to 26
 
 `junction_headings_turned_by_a_draw_hold`: at two depths (120 to 240 m and 520 to 640 m down, flyovers on) every claim of `nodes_pushed_far_off_the_grid_are_held` holds with `turn` at 35; a node whose two lines run straight through is not turned; none is turned by more than asked; one node in three is turned 5 degrees or more.
 
+### The pictures (drawn 2026-12-22; not tracked: `X:\Games\minecart-impl-w2-lattice\screenshots\w2\turn\`)
+
+`today_`, `held_` and `turned_` each with `_top.png` (a slab 1,500 by 1,000 m from above, 800 m down) and `_paths.png` (eight rides of 3 km from above, the same eight in all three; the white bar is 500 m). Seed 1, `lattice=1,swingdeep=150,llong=1,lfly=0.3`, then `nudge=45,lhold=1`, then `lturn=35` as well; `examples/roam --seeds 1 --rides 8 --km 3 --view-rides 0 --starts cells --out <dir> --tune <those>`. `--starts cells` (new) picks rides by their first node's place on the grid, so the three settings ride the same rides.
+
+| Four seeds, 48 rides of 3 km, the same rides (`--starts cells`) | Today | Held | Held and turned |
+|---|---|---|---|
+| **180 m on, a ride heads the same way (within 45 degrees) / to a side / back** (any way at all: 25 / 50 / 25) | 50 / 40 / 11 % | 47 / 42 / 11 % | 46 / 43 / 11 % |
+| Splits, merges, level crossings, flyovers a km | 2.5, 3.1, 0.4, 0.4 | the same | the same |
+| A link at the median; full turns a km | 180 m; 2.6 | 183 m; 2.7 | 186 m; 2.7 |
+| Time | 14 s | 29 s | 43 s (103 s once, with other work on the machine) |
+
+- **By eye** (mine): in the slab the turned junctions no longer all face along x or z and the brickwork is weaker; the rows of nodes still show. The rides from above look much alike in all three.
+- **What a caption must not say** (`review-w2`): the user's words were "always forward or to the side". A ride goes forward or to a side 89 to 90 % of the time in all three. The turn changes the map, not the ride.
+- No page was made of them: the files are for `impl-w2-d`'s page.
+
 ### Owed
 
-- **The pictures from above** (a slab and rides: today's, held, held and turned) for the user's question "Do these rides still look as if they follow a grid?". `examples/roam` now draws `<name>_paths.png` (up to eight rides from above, on a frame that is the same for the same rides).
+- Not landed when the usage limit was reached: `--starts cells` and the row "180 m on" in `examples/roam` are committed on the branch `impl-w2-lattice` (see `git log`); land with `scripts\push.ps1 -Land -Quiet` if main does not have them.
+- The long link beside the line into its foot (`review-w2`'s point 3): waiting for its helper's mend.
 - The time it takes.
 - Not measured: more than four seeds, depths over 700 m, with laps that tighten or the side curve.

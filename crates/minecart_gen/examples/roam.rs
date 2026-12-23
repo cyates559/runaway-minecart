@@ -12,6 +12,8 @@
 //! one `index.html` with the pictures and the
 //! numbers, taken over `--seeds` seeds (from 1) and `--rides` rides of `--km` km a seed. The
 //! table is also printed as Markdown. `--numbers` skips the pictures; `--only <name>`;
+//! `--starts cells` picks the lattice's rides by where their first node is on the grid, so
+//! that settings which move the nodes about are ridden along the same rides;
 //! `--tune cell=100,layer=15,band=1.5,radius=18,look=36,rock=0.05,air=1,apart=0,second=1,fall0=6,fall1=27,long=3,in=3`
 //! changes the layout named `busy` (C, the defaults); `lattice=1` makes it the warped lattice
 //! (`minecart_gen::lattice`), which is also the layout named `lattice` (E); `--only` takes
@@ -24,6 +26,7 @@ use std::time::Instant;
 use glam::DVec3;
 use minecart_gen::camera::par_rows as rows;
 use minecart_gen::hollows::{HollowParams, Hollows, Kind, Region};
+use minecart_gen::lattice::Lattice;
 use minecart_gen::replay::write_png;
 use minecart_gen::rng::Rng;
 use minecart_gen::roam::{grade_at, Cell, NodeKind, Roam, RoamParams, Track, Web, STEP};
@@ -172,6 +175,9 @@ struct Tally {
     ended_after_split: usize,
     rides: usize,
     left_box: usize,
+    /// Steps of a ride after which, 180 m on, it heads the same way (within 45 degrees),
+    /// to a side, back.
+    ahead: [f64; 3],
     /// The links of the one ride this tally began with (not merged).
     path: Vec<(Cell, Cell)>,
 }
@@ -201,7 +207,39 @@ impl Tally {
         self.ended_after_split += o.ended_after_split;
         self.rides += o.rides;
         self.left_box += o.left_box;
+        for i in 0..3 {
+            self.ahead[i] += o.ahead[i];
+        }
     }
+}
+
+/// Where a ride heads 180 m on, seen from above, against where it heads now: the same way
+/// (within 45 degrees), to a side, back; counted at every step of the ride.
+fn heads_on(world: &World, path: &[(Cell, Cell)]) -> [f64; 3] {
+    let mut pts: Vec<DVec3> = Vec::new();
+    for (a, b) in path {
+        let l = world.link(*a, *b);
+        pts.extend(l.track.pts.iter().skip(usize::from(!pts.is_empty())));
+    }
+    let ways: Vec<f64> = pts
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .filter(|d| d.x.hypot(d.z) > 1e-6)
+        .map(|d| d.z.atan2(d.x).to_degrees())
+        .collect();
+    let lag = (180.0 / STEP) as usize;
+    let mut out = [0.0; 3];
+    for i in 0..ways.len().saturating_sub(lag) {
+        let d = ((ways[i + lag] - ways[i] + 180.0).rem_euclid(360.0) - 180.0).abs();
+        out[if d < 45.0 {
+            0
+        } else if d < 135.0 {
+            1
+        } else {
+            2
+        }] += 1.0;
+    }
+    out
 }
 
 /// One ride from `start`: a way at random at every split, straight over at a crossing. The
@@ -471,17 +509,32 @@ fn reach_flat(world: &World) -> f64 {
 }
 
 /// Nodes near the top of the box's middle that have a line out.
-fn starts(world: &World, n: usize, rng: &mut Rng) -> Vec<Cell> {
+/// Where rides begin: nodes near the top of the box, round its middle. With `by_cell`
+/// (the lattice only) they are picked by their place on the grid and their layer, not by
+/// where they stand, so that the same rides are ridden whatever moves the nodes about
+/// (`nudge`, `lhold`, `lturn`).
+fn starts(world: &World, n: usize, rng: &mut Rng, by_cell: bool) -> Vec<Cell> {
+    let lat = Lattice::around(&world.roam, world.lo, world.hi);
+    let (quad, top) = (world.roam.params.lat.quad, -world.hi.y);
     let mut ids: Vec<Cell> = world
         .web
         .nodes
         .values()
         .filter(|node| {
-            node.p.x.abs() < 800.0
-                && node.p.z.abs() < 800.0
-                && node.p.y > world.hi.y - 120.0
-                && node.p.y < world.hi.y
-                && world.web.outs.contains_key(&node.cell)
+            let c = node.cell;
+            let here = if by_cell && world.roam.params.lattice {
+                let depth = lat.depth(Lattice::layer(c));
+                (c[0] as f64 * quad).abs() < 800.0
+                    && (c[2] as f64 * quad).abs() < 800.0
+                    && depth > top + 15.0
+                    && depth < top + 120.0
+            } else {
+                node.p.x.abs() < 800.0
+                    && node.p.z.abs() < 800.0
+                    && node.p.y > world.hi.y - 120.0
+                    && node.p.y < world.hi.y
+            };
+            here && world.web.outs.contains_key(&c)
         })
         .map(|node| node.cell)
         .collect();
@@ -820,6 +873,7 @@ fn main() {
     let mut only: Option<String> = None;
     let (mut numbers, mut tune, bore) = (false, String::new(), 60.0);
     let (mut view_rides, mut view_km) = (2usize, 3.0);
+    let mut by_cell = false;
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -834,6 +888,7 @@ fn main() {
             "--tune" => tune = next,
             "--view-rides" => view_rides = next.parse().expect("--view-rides <n>"),
             "--view-km" => view_km = next.parse().expect("--view-km <n>"),
+            "--starts" => by_cell = next == "cells",
             "--numbers" => {
                 numbers = true;
                 i += 1;
@@ -984,11 +1039,12 @@ fn main() {
             }
             volume += (hi - lo).x * (hi - lo).y * (hi - lo).z;
             let mut rng = Rng::new(s, 7, 7);
-            let st = starts(&world, n_rides, &mut rng);
+            let st = starts(&world, n_rides, &mut rng, by_cell);
             let per = rows(st.len(), |i| {
                 let mut rng = Rng::new(s, i as u64, 8);
                 let mut t = Tally::default();
                 let r = ride(&world, st[i], km * 1000.0, &mut rng, &mut t);
+                t.ahead = heads_on(&world, &t.path);
                 (t, r)
             });
             let mut shown = Vec::new();
@@ -1097,6 +1153,16 @@ fn main() {
         cell(
             "Full turns, a km of ride",
             format!("{:.1}", tally.turned / std::f64::consts::TAU / k),
+        );
+        let ahead: f64 = tally.ahead.iter().sum::<f64>().max(1.0);
+        cell(
+            "180 m on, a ride heads the same way (within 45 degrees) / to a side / back, % (any way at all: 25 / 50 / 25)",
+            format!(
+                "{:.0} / {:.0} / {:.0}",
+                100.0 * tally.ahead[0] / ahead,
+                100.0 * tally.ahead[1] / ahead,
+                100.0 * tally.ahead[2] / ahead
+            ),
         );
         cell(
             "Links that did not come home within the band",

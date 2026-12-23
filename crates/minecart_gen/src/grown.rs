@@ -507,11 +507,6 @@ const HOLLOW_NEAR: f64 = 14.0;
 /// 50 degrees that is under 6 m to the side. From the first of these banks to the second,
 /// degrees, a track's own cave stops being a chasm under it.
 const BANK_WALL: (f64, f64) = (20.0, 35.0);
-/// A chamber between two tracks slopes from one to the other. Where the lower is further
-/// under the upper than this times as far as it is beside it, the chamber's floor would
-/// fall away under the upper track faster than a trestle follows: there is none. (A shaft
-/// straight down onto a lower line wants a ledge for the upper one on its wall: not built.)
-const VIEW_STEEP: f64 = 1.0;
 
 /// The tracks' points, binned from above, to ask what passes under a point.
 struct Under {
@@ -1375,14 +1370,11 @@ impl Grown {
                 if chance >= q.view_chance {
                     continue;
                 }
-                // None where one passes steeply over the other ([`VIEW_STEEP`]).
-                let (pa, pb) = (
-                    strands[sa as usize].pts[ia as usize],
-                    strands[sb as usize].pts[ib as usize],
-                );
-                if (pa.y - pb.y).abs() > VIEW_STEEP * (pa.x - pb.x).hypot(pa.z - pb.z) {
-                    continue;
-                }
+                // Also where one passes steeply over the other, a shaft from the upper down
+                // onto the lower: in the lattice every pair that passes in sight does, one
+                // two layers under the other, and a rule against it left the world without
+                // a view between two lines (review-w2, 2026-12-23). What holds the upper
+                // one over such a shaft is the supports' to find.
                 let radius = (0.28 * d + 4.5).clamp(6.0, 13.0);
                 let tall = 0.75;
                 // Its floor a little under the rails where it lies level.
@@ -4781,8 +4773,9 @@ mod tests {
             let held = g.held(key);
             assert!(held.iter().all(|h| h.by != By::Nothing), "{held:?}");
         }
-        // One that crosses 30 m right under the other gets none: that would be a shaft
-        // under the upper one, its floor out of every support's reach.
+        // One that crosses 30 m right under the other gets one too, a shaft from the upper
+        // down onto the lower (in the lattice every pair that passes in sight is such a
+        // pair), and each sees the other.
         let under = line(DVec3::new(0.0, -330.0, -120.0), DVec3::Z, 240.0);
         let steep = Grown::new(
             8,
@@ -4793,7 +4786,16 @@ mod tests {
                 Strand::new(8, &q, &r, kb, under),
             ],
         );
-        assert!(steep.chambers.is_empty());
+        assert_eq!(steep.chambers.len(), 1);
+        let (sa, sb) = (steep.strand(ka).unwrap(), steep.strand(kb).unwrap());
+        assert!(sa
+            .pts
+            .iter()
+            .any(|p| sb.pts.iter().any(|o| steep.clear(eye(*p), eye(*o)))));
+        for key in [ka, kb] {
+            let held = steep.held(key);
+            assert!(held.iter().all(|h| h.by != By::Nothing), "{held:?}");
+        }
         // With no chance of a chamber they are two drifts and blind to each other.
         let blind = Grown::new(
             8,

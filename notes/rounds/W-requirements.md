@@ -2,7 +2,9 @@
 
 Compiled by `impl-w2-d` on 2026-12-21 at the user's request, from `notes/DECISIONS.md` (2026-12-18 to 2026-12-21), `notes/rounds/W.md` and `notes/rounds/W2.md`; **sorted by the user the same day** (their words: DECISIONS, "on the list of requirements"). The user has been through the numbered items and the four open points that mattered to the rethink (DECISIONS, "the last four open points"); **the list is exact as far as that pass goes**. Any part of the world may now be rethought against it (the user: *"I'll let you rethink any part of the world you want, you could even use as many panes as you want and think as long and deep as you want about it"*).
 
-**The numbers are those of the first list** (commit 31f8df7), so that what was said about a number still points at it; they are no longer in order.
+**Brought up to date 2026-12-23** with what the user said on 22 and 23 December (each marked with its date); the user has asked to go through the list again, so it is not exact until they have.
+
+**The numbers are those of the first list** (commit 31f8df7), so that what was said about a number still points at it; they are no longer in order. Numbers from 37 are new.
 
 Three kinds, in the user's sorting:
 
@@ -37,26 +39,39 @@ Marks: **(yours)** the user's words or choice; **(agreed)** proposed by a pane a
 33. **A bank may be steeper than a slow cart can stand on.** (yours)
 34. **A switch is a point**: flat and gentle until the ties part (14 to 18 m), anywhere, in a turn too; read from its rails, no markers. (yours) **Allowed 2026-12-21, only if it helps and ridden on the test yard first:** the shared stretch, still one unbent plane, tilted a little as a whole (the pane's reading of *"slight rotation of that flat section"*).
 35. **Pieces: straight, bend, grade, lead.** Hairpins, switchbacks, ovals and spirals are what the solver lays, not kinds of piece. The user wants to hear of any new idea for a piece. (yours)
+37. **At least a quarter to a half of a ride's time is in the big hollows.** (yours, 2026-12-23: *"I think at least 1/4 to 1/2 of the time you should be in a big hollows (that can be a hard requirement)"*. It takes the place of 28. **Open: what counts as a big hollow.** On the lattice as counted: 2.5 % of a ride in a hollow of the first layer, 53 to 57 % out of a mined drift.)
+38. **Where two tracks meet away from a junction they make a proper crossing, level or one over the other.** Tracks need not be kept apart. (yours, 2026-12-23: *"Tracks running through each other is perfectly fine if they make the appropriate crossing (level or otherwise)"*; it joins 23 and 24.)
 
 ## Goals
 
-- 21. **A split about every 270 m of ride, and as many merges as splits.** (yours)
-- 29. **The busy layout (C)**; calmer ones are acceptable. (yours)
+- 21. **A choice of way about every 390 m is "probably fine"** (yours, 2026-12-23: *"Choice of track is probably fine at that number"*); it was a split about every 270 m. As many merges as splits.
+- 29. **A busy world.** The busy layout (C) was the picture of it; calmer ones are acceptable. (yours; 2026-12-23: *"The world feeling busy isn't really a requirement so much as a goal, but it didn't seem like you chased that goal"*)
 - **Many lines in view**: other track is often in sight, within the triangle budget. (yours, named 2026-12-21: *"the goal of having many lines in view"*; 25 and 26 serve it)
 - **Tracks travel naturally through small caves.** (yours, 2026-12-21: *"I would love for tracks to naturally travel through small caves"*)
 
 ## Suggestions (means; free to change)
 
 - 17. **Nodes come from the seed and the place; a link depends on its two end nodes alone.** The pane's means to 1. It may be loosened: a link may also look at the links within a fixed distance of it, in a fixed order, so that links keep clear of each other, cross on purpose and come into view on purpose (the user: *"Yes"*, 2026-12-21).
-- 28. **How much of a ride is in a hollow or a natural bore** is a choice to tune, no longer a goal (the user: *"more of a choice(we can tune) and less of a goal"*). It was "a little under half".
+- 28. **Replaced 2026-12-23 by requirement 37.** It was: how much of a ride is in a hollow or a natural bore is a choice to tune, no longer a goal (the user, 2026-12-21: *"more of a choice(we can tune) and less of a goal"*).
 - 4. **The look stays** (flat-shaded, low-poly) unless a change is grilled: *"I can compromise on the look, but we'd have to grill through it."* Open sky is dropped (2026-12-20).
 - 7. **One formula for cave, cavern and chasm** (today the ribbon), and **rarer big caverns at places the seed picks**.
 - 9. **Tame hollows, leaning to a mix**: a track may pass through at any height without looking.
 - 10. **Hollows sized to what the supports can hold** (a floor within 16 m, a wall within 6.5 m, a gap of 36 m at most). What is firm is 12: the track is always held up.
 - 11. **Small caves are crossed and big hollows followed.** Big hollows need not be followed; for small caves see the goal above.
-- 18. **Nodes in hollows on purpose; not every node a junction.**
+- 18. **Nodes in hollows on purpose; not every node a junction.** Raised again by the user 2026-12-23 as the means to a busy world: *"I'm also confused why we didn't deliberately put (some?) junctions inside hollows... this solves the problem of making hollows feel busy"*. The lattice does not do it (junctions in a hollow: about 2 in 100, by chance).
 - 25. **Several lines meet in each big sited cavern**; the sited caverns themselves.
 - 26. **Line starts below the top**, about one node in six: *"probably fine"*.
+
+## Chosen on 22 and 23 December; the user has not said which kind
+
+- **Rock carries a track at one level only; the next level is on timber.** *"we can cut into (or add) rock to build train supports, but we can't do that repeatedly on multiple levels, we have to switch to a different type of support"*; *"A track shouldn't lap itself on a rock shelf"*; rock is not a bridge, *"but they can and should be other supports that we cut, like ledges and half shelfs"*. (yours, 2026-12-22)
+- **Along a spiral or a loop the supports "get creative"**, *"instead of everything just being cut into rock"*. (yours, 2026-12-22)
+- **Tracks pass over and under each other**: a spiral round a shaft, a loop round a pit, a flyover in a room (*"yes to all 3"*); level crossings are *"not the only type of crossing I want to see"*. (yours, 2026-12-22)
+- **A spiral or a loop wherever the network has room for one**: *"Every one there is room for"*. (yours, 2026-12-22)
+- **A ride should not go "always forward or to the side".** (yours, 2026-12-22, a concern with the lattice. Counted: from junction to junction it does; 180 m on it heads the same way 47 % of the time, against 53 % in the game today.)
+- **About half of a ride out of a mined drift**: *"About half, setting C"*. (yours, 2026-12-22. How this stands beside requirement 37 is open: it counted any cave grown round the track, not the big hollows.)
+- **A spiral in both shapes**: each lap tighter than the one above where it goes round two and a half times at the most, every lap the same where it goes round more. (yours, 2026-12-23)
+- **A hall too wide for one bridge is crossed on one long trestle.** (yours, 2026-12-23)
 
 ## Freedoms given on 2026-12-21 (may be used, need not be)
 
@@ -74,9 +89,11 @@ Marks: **(yours)** the user's words or choice; **(agreed)** proposed by a pane a
 
 ## Still to decide, in their own rounds
 
-A slow stretch before a tight turn; the junction ideas (double crossover, a crossing with side routes, wider angles); whether a blockage is fixed for a seed or for a run; bridge or trestle over a short hollow; how the wrong-way tilt limit tightens with speed (and the Physical mode has ridden none of the curves); how near two turns of a spiral may pass in open air.
+**What counts as a big hollow (asked 2026-12-23); whether the world is built on the lattice (not decided 2026-12-23).** A slow stretch before a tight turn; the junction ideas (double crossover, a crossing with side routes, wider angles); whether a blockage is fixed for a seed or for a run; how the wrong-way tilt limit tightens with speed (and the Physical mode has ridden none of the curves); how near two turns of a spiral may pass in open air.
 
 ## Where things still pull against each other (the pane's reading)
+
+- **Time in the big hollows against tracks laid without looking at them (2026-12-23).** The hollows as approved fill about a fortieth of the rock, so a track that is not laid for them is in one 2 to 3 % of the time. Layout C had 21 % as real track by putting its junctions in the hollows and steering for them; its tracks then ran through each other every 80 m of riding, because every line went to the same few places and none knew of another. A quarter to a half asks for one of two things: tracks laid to the hollows, with their meetings made into proper crossings (38); or big hollows made where the tracks are.
 
 - **The track has to keep falling; a natural hollow does not.** The track falls 4 to 7 degrees (7 to 12 m in every 100 m) and may vary that only a little. The hollows as built are thin and wander up and down as they please, so real track crosses them rather than staying in them: 35 % of a ride in a hollow or bore against the goal of a little under half (W2.md, "small spaces; why real links are in rock"). The freedoms of 2026-12-21 take most of this away: a cave made round the track falls with it, and a taller cavern leaves the track room to fall inside it.
 - **To know any spot without history, a link knows only its two ends.** So it cannot plan round what is far off, and its last stretch home runs blind (10 % in air). If the cave comes to the track that no longer costs air; but about 1 link in 8 still does not suit its slope band, and nothing yet keeps two links from running through each other.

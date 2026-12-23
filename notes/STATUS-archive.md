@@ -71,3 +71,13 @@ Moved from STATUS on 2026-12-20 (impl-w2-c), as they stood:
 | 14 | `impl-r9` | Round 9 (Gaia): streaming terrain, floating origin, real turnouts | Approved 2026-12-16. `notes/rounds/R9.md` |
 | 15 | `mac-build` | Side pane (Cronus): the macOS build | Done, v0.2.0 with both zips. `notes/PROCESS-release.md`, DECISIONS 2026-12-15 |
 | 16 | `env-retro` | Side pane: the eight impl-r9 retro items (the gate, small screenshots, derail entries) | Done 2026-12-17. `notes/RETRO.md` "What changed (env-retro)" |
+
+Moved from STATUS on 2026-12-23 (impl-w2-d), as they stood:
+
+| # | Agent | Job | State and where to read |
+|---|---|---|---|
+| 17 | `impl-r10` | Round 10 (Gaia): caverns, sky cuts, dressing; two play-tests grilled | Built; handed the thirteen fixes to `impl-r10-fix`. `notes/rounds/R10.md` |
+| 18 | `impl-r10-fix` | The thirteen R10 play-test fixes; the third play-test grilled | Built; handed items 14 to 22 to `impl-r10-fix2`. `notes/rounds/R10.md` "Fix pane" |
+| 19 | `site-xp` | Side pane: the website's XP desktop, field guide, app icon | Deployed 2026-12-17. `notes/PROCESS-release.md`, DECISIONS |
+| 20 | `impl-r10-fix2` | R10 fixes 14 to 22 (dressing, clear zone, hitches, world halls) | Built 2026-12-18. `notes/rounds/R10.md` "Fix pane 2" |
+| 21 | `review-r10` | Code review of the R10 fixes, then six play-test sessions built, v0.3.0 | **R10 approved 2026-12-18.** `notes/rounds/R10-review.md`, `notes/RETRO.md` "Retro of review-r10" |

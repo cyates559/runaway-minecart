@@ -30,7 +30,7 @@ On the user's word (DECISIONS 2026-12-22, "a second model reviews the pane's dec
 | 24 | Five rules for a track's own cave | Four AGREE; "no view between two lines on a steep pair" WRONG, it closed every view there is. Taken out (773d57c) |
 | 25 | The page and the dialog again, read whole | CHANGE, taken: what a yes to the network gives up, two wrong numbers of mine, a picture of rock over rock |
 | 26 | Links too gentle for their depth | AGREE: no cheap mend but `hold` |
-| 27 | A line into a flyover beside the line out on its side (315896a) | AGREE by reading; my own count is running |
+| 27 | A line into a flyover beside the line out on its side (315896a) | AGREE; counted with my own tool |
 
 ## Batch 1, items 1 to 5. Verdicts: 1 CHANGE, 2 CHANGE, 3 WRONG (the space and the planned exemption), 4 CHANGE, 5 CHANGE (do not ask it yet).
 
@@ -426,7 +426,7 @@ They read the map right: from one junction to the next a ride goes on the same w
 - **The three together: landed as 44bef2f.** 72 boxes at `fly=0.3` (today's lattice seeds 1 to 8, held seeds 1 to 4; 5 to 200, 500 to 660, 1,300, 1,900, 2,900 and 4,900 m down), every two lines of one node, leaving out only where both are within `junction_at`: 74,297 pairs, 17,796 of them with a long link. Carts touch on none. Three come within 5 m, all a line into a flyover beside the line out on its side near the top (one of them on today's lattice). Counted with my version of the softer rule; impl-w2-lattice's code lays the same 4,408 links in eight of the boxes to the last bit, and main has that code.
 - **Left, and older than these mends:** ordinary links too gentle for their depth, 33 of 34,142, by up to 0.9 degrees; 21 of them in one box (seed 3, 4,900 to 5,000 m down, 21 of 392), which has 154 long links where the other seeds have 40 to 86. No long link of 4,621. impl-w2-lattice takes them next.
 
-# Batch 6 (2026-12-23, night): items 23 to 26, the last check before the user is asked
+# Batch 6 (2026-12-23, night): items 23 to 27, the last check before the user is asked
 
 ## Item 23, what was built on batch 5 (c2f6b3b, finding 21): AGREE, read in the code
 
@@ -445,14 +445,24 @@ They read the map right: from one junction to the next a ride goes on the same w
 | Without it, as on main | 19 / 9 | 63 / 31 m | 74 / 0 m | 1,729 / 1,442 |
 | The shaft set to one side | 19 / 9 | 63 / 31 m | 32 / 0 m | 1,713 / 1,392 |
 
-- **Why views stop about 500 m down, and what follows (my idea):** a line passes over another two layers up, 36 m near the top, 42 at 600 m, 48 at 5 km, and `view` is 40 m. So in a box 500 to 650 m down only 340 pairs of lines lie within 40 m and 2,486 within 45, about as many as near the top within 40. With `view` 50 m and the shaft set to one side, seed 1: out of a mined drift 41 to 62 % (near the top 57 to 61), nothing holds 16 to 32 m of 12 km (104 m if the shaft is not set to one side), timber 920 to 1,195 m a km. Seed 2, the shaft not to one side: 24 to 44 %, nothing unheld either way, 20 m of bridge with a loose end, timber 760 to 946. So: `view` two layers and 5 m more at every depth, the shaft to one side first, and then the draw (3 in 100) down until a ride is at the half the user set.
+- **Why views stop about 500 m down, and what follows (my idea):** a line passes over another two layers up, 36 m near the top, 42 at 600 m, 48 at 5 km, and `view` is 40 m. So in a box 500 to 650 m down only 340 pairs of lines lie within 40 m and 2,486 within 45, about as many as near the top within 40. With `view` 50 m and the shaft set to one side, against 40 m as built, seeds 1 / 2:
+
+| 500 to 650 m down | `view` 40 m | 50 m, the shaft to one side |
+|---|---|---|
+| Views in a 500 m box | 0 / 0 | 17 / 12 |
+| Another line in sight | 22 / 10 % of places | 44 / 28 |
+| Out of a mined drift | 41 / 24 % | 62 / 44 |
+| Nothing holds | 16 / 0 m | 32 / 0 (104 / 0 with the shaft where it is now) |
+| Timber, m a km | 920 / 760 | 1,195 / 927 |
+
+  So: `view` two layers and 5 m more at every depth, the shaft to one side first, and then the draw (3 in 100) down until a ride is at the half the user set.
 
 ## Item 25, the page and the dialog: CHANGE, taken
 
 Three helpers read the page against its pictures, the notes and the code; a fourth tried to refute them. What bore on the questions:
 
 - **Spirals:** "it asks more lean with every lap" was not so (both are banked to leave the same). What grows in the spiral that tightens is the press into the cart. By the game's own speed model a cart slows down on both: A 3.2 times its weight at the top and 2.4 at the bottom, B 2.4 and 3.4. (My first figure for B, 5.0, was for a cart held at 20 m/s.) A was drawn with three and a half laps and B with two and a half, and the page did not say it. One pair of pictures was not the same view, on my own advice.
-- **A yes to the network takes the place of layout C**, which the user picked themselves: a choice about every 400 m (C 290, the game today 270), fewer lines in view, junctions no longer inside the hollows. The page did not say so; it does now.
+- **A yes to the network takes the place of layout C**, which the user picked themselves: fewer lines in view, junctions no longer inside the hollows, a choice about every 400 m where the game today has one every 270. The page did not say so; it does now. (I first gave C "a choice every 290 m". That is its paper sketch; laid as real track it had 1.8 to 2.8 splits a km in four counts, one every 360 to 550 m. So against C a yes gives up no choices. Found by the fourth helper.)
 - **"The same way 180 m on: 40 % with the junctions moved and turned, 47 as it stands" was my number and oversold it.** The 40 is one world, which gives 45 as it stands; over four worlds (impl-w2-lattice) 46 and 50. "It never comes straight back" holds between two ordinary stretches; a spiral or a lap turns a ride right round about 1 time in 4.
 - **Bridge or trestle:** the recommendation (long trestles) goes against the user's own rule of least timber, and that the cut to 36 m was *for* trestles is the pane's reading. Both are said now. Bridges between towers were never offered on 20 December; they are the pane's own idea.
 - **The counts began 350 m down** (`examples/grown.rs`, `roam.rs`), so nothing in them was from the first 3.7 km of a ride. Added: a run from the top (`--top`).
@@ -460,7 +470,7 @@ Three helpers read the page against its pictures, the notes and the code; a four
 
 ## Item 26, links too gentle for their depth (impl-w2-lattice): AGREE, no cheap mend
 
-29 of 22,847 ordinary links as the lattice stands (21 of them in one place 4.9 km down), 4 of 11,295 with the nodes held; no link too steep. The cure is `hold`. With it a line into a flyover can still touch the line out on its side (6 of 820 near the top): impl-w2-lattice takes that next.
+29 of 22,847 ordinary links as the lattice stands (21 of them in one place 4.9 km down), 4 of 11,295 with the nodes held; no link too steep. The cure is `hold`. What it still had against it, a line into a flyover beside the line out on its side, is mended: item 27.
 
 ## For after the dialog: rock piers, where nothing else holds (not built; the user's suggestion of 21 December)
 
@@ -469,6 +479,6 @@ Three helpers read the page against its pictures, the notes and the code; a four
 - `World::lands` asks a junction's own lines alone and missed one: seed 1, [6,-28,-6], 8 to 10 m of rock over 30 m of cave. The smallest mend: ask the field with every track near.
 - Timber was blocked by another line at 17 of 24 such stretches. The real cure is timber made for two lines (W2j).
 
-## Item 27, a line into a flyover beside the line out on its side (315896a): AGREE by reading, my own count is running
+## Item 27, a line into a flyover beside the line out on its side (315896a): AGREE
 
-At a node whose two lines run straight through, a line out keeps 2.5 m ahead of the node and a line in as far behind it, 32 to 62 m from it. impl-w2-lattice counted 8,939 pairs with the nodes moved and as many moved and turned: carts touch on none. My trial rule had made one pair of lines out touch; this one asks all four lines of the node.
+At a node whose two lines run straight through, a line out keeps 2.5 m ahead of the node and a line in as far behind it, 32 to 62 m from it. impl-w2-lattice counted 8,939 pairs with the nodes moved and as many moved and turned: carts touch on none. My trial rule had made one pair of lines out touch; this one asks all four lines of the node. Counted with my own tool, 5 to 200 m down, every kind of pair of lines of one node: moved 11,463 pairs (seeds 1, 4, 9, 16, 20), moved and turned 11,447, as the lattice stands 4,418 (seeds 1, 4). Carts touch on none; one pair in each of the first two comes within 5.2 m. No link off its slope.

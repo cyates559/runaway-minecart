@@ -6,6 +6,7 @@
 
 pub mod around;
 pub mod camera;
+pub mod chain;
 pub mod choose;
 pub mod density;
 pub mod first_line;

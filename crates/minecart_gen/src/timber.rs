@@ -72,7 +72,19 @@ impl Beam {
 /// from one foot to the other and more at a mouth, so one height for both feet left one of
 /// them in the air (R10 review).
 pub fn bent_feet(f: &Frame, ground: &dyn Fn(f64) -> f64) -> Option<[DVec3; 2]> {
-    let (right, up) = level_basis(f.tangent);
+    bent_feet_along(f, level_basis(f.tangent).1, ground)
+}
+
+/// Level to the right of a track that runs along `tangent`, and plumb up: what everything
+/// that stands on the ground stands by, however steep the track over it.
+pub fn plumb_basis(tangent: DVec3) -> (DVec3, DVec3) {
+    (level_basis(tangent).0, DVec3::Y)
+}
+
+/// [`bent_feet`] with the ground's heights measured along `up` (plumb, for the catalogue's
+/// supports: over a steep track the ground square to it is not the ground under it).
+pub fn bent_feet_along(f: &Frame, up: DVec3, ground: &dyn Fn(f64) -> f64) -> Option<[DVec3; 2]> {
+    let right = level_basis(f.tangent).0;
     let cap_bottom = TIE_UNDERSIDE - TIMBER;
     let height = cap_bottom - ground(0.0);
     if height < 0.15 {
@@ -93,10 +105,22 @@ pub fn bent_feet(f: &Frame, ground: &dyn Fn(f64) -> f64) -> Option<[DVec3; 2]> {
 /// `x`, metres along the level up (negative: below the rail plane). Returns the beams and the
 /// post height under the rail centre (no beams and 0 when the ground is too close for a bent).
 pub fn bent(f: &Frame, ground: &dyn Fn(f64) -> f64, key: (u64, u64)) -> (Vec<Beam>, f64) {
-    let (right, up) = level_basis(f.tangent);
+    bent_along(f, level_basis(f.tangent).1, ground, key)
+}
+
+/// [`bent`] with the ground's heights measured along `up`, as [`bent_feet_along`].
+pub fn bent_along(
+    f: &Frame,
+    up: DVec3,
+    ground: &dyn Fn(f64) -> f64,
+    key: (u64, u64),
+) -> (Vec<Beam>, f64) {
+    let right = level_basis(f.tangent).0;
+    // Across the bent's own plane, for what lies in front of it.
+    let along = right.cross(up) * -1.0;
     let (seg, k) = key;
     let mut out = Vec::new();
-    let Some(feet) = bent_feet(f, ground) else {
+    let Some(feet) = bent_feet_along(f, up, ground) else {
         return (out, 0.0);
     };
     // The cap runs across under the tie undersides (in the banked frame, so it meets the ties).
@@ -148,9 +172,9 @@ pub fn bent(f: &Frame, ground: &dyn Fn(f64) -> f64, key: (u64, u64)) -> (Vec<Bea
         for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
             let (hi, lo) = if dir < 0.0 { (0, 1) } else { (1, 0) };
             out.push(Beam {
-                a: on_post(hi, y_hi) - right * (0.05 * dir) + f.tangent * (0.18 * dir),
-                b: on_post(lo, y_lo) + right * (0.05 * dir) + f.tangent * (0.18 * dir),
-                up: f.tangent,
+                a: on_post(hi, y_hi) - right * (0.05 * dir) + along * (0.18 * dir),
+                b: on_post(lo, y_lo) + right * (0.05 * dir) + along * (0.18 * dir),
+                up: along,
                 w: BRACE_W,
                 h: BRACE_H,
                 key: (seg, k, 7 + i as u64),

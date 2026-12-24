@@ -18,8 +18,8 @@ use glam::DVec3;
 
 use crate::density::{level_basis, DensityField};
 use crate::timber::{
-    bent_feet, Beam, BRACE_H, BRACE_W, CAP_HALF, CRIB_TIMBER, FOOT_SINK, GAUGE_HALF, POST_X,
-    RAIL_HEIGHT, TIE_THICKNESS, TIE_UNDERSIDE, TIMBER,
+    bent_feet_along, plumb_basis, Beam, BRACE_H, BRACE_W, CAP_HALF, CRIB_TIMBER, FOOT_SINK,
+    GAUGE_HALF, POST_X, RAIL_HEIGHT, TIE_THICKNESS, TIE_UNDERSIDE, TIMBER,
 };
 use crate::track::Frame;
 
@@ -109,7 +109,7 @@ fn sink(rock: &dyn Rock, hit: DVec3, dir: DVec3) -> DVec3 {
 /// air behind it and holds nothing: the line goes on through it to the rock behind (W1b: a
 /// spreading leg, a bracket's socket and a strut each ended in the air behind such a nub once
 /// the yard's lap was turned into other rock).
-fn anchor(rock: &dyn Rock, from: DVec3, dir: DVec3, max: f64) -> Option<(DVec3, DVec3)> {
+pub(crate) fn anchor(rock: &dyn Rock, from: DVec3, dir: DVec3, max: f64) -> Option<(DVec3, DVec3)> {
     let (mut from, mut left) = (from, max);
     for _ in 0..8 {
         let hit = rock.hit(from, dir, left)?;
@@ -149,6 +149,12 @@ pub const FRAME_SPACING: f64 = 4.0;
 /// the one above.
 pub const STOREY: f64 = 3.2;
 pub const STOREY_MIN: f64 = 1.5;
+/// Under a track steeper than this a trestle's storeys are level from end to end, each frame
+/// reaching up through as many of them as it is tall; under a gentler one they are counted
+/// down from the cap and so run along with the track.
+pub const LEVEL_FROM_DEG: f64 = 12.0;
+/// The highest level cross timber stays this far under the cap.
+const UNDER_CAP: f64 = 0.7;
 /// The trestle's lean (user, 2026-12-20): the floor depth under the rails up to which the
 /// legs are plumb, and from there the lean rising evenly, as it would to [`BATTER`] metres
 /// outward per metre down over a floor [`LEAN_FULL`] under (the rate the user saw drawn).
@@ -227,7 +233,7 @@ pub struct Built {
 }
 
 impl Built {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             beams: Vec::new(),
             feet: Vec::new(),
@@ -235,7 +241,7 @@ impl Built {
         }
     }
 
-    fn add(&mut self, other: Built) {
+    pub(crate) fn add(&mut self, other: Built) {
         self.beams.extend(other.beams);
         self.feet.extend(other.feet);
         self.sound &= other.sound;
@@ -291,6 +297,18 @@ pub fn spliced(beams: Vec<Beam>) -> Vec<Beam> {
     out
 }
 
+/// What a bridge's end lies on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// The rock beyond it, on blocking.
+    Rock,
+    /// The head of the support beside it ([`crate::chain`]).
+    Head,
+}
+
+/// A beam on a support's head ends this far past the head's middle.
+pub const HEAD_PAST: f64 = 0.35;
+
 /// A stretch of track one support holds, from `s0` to `s1`.
 pub struct Run<'a> {
     pub kind: Kind,
@@ -302,7 +320,7 @@ pub struct Run<'a> {
     pub key: u64,
 }
 
-fn beam(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64, key: (u64, u64, u64)) -> Beam {
+pub(crate) fn beam(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64, key: (u64, u64, u64)) -> Beam {
     Beam {
         a,
         b,
@@ -314,7 +332,7 @@ fn beam(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64, key: (u64, u64, u64)) -> 
 }
 
 /// The cap across under the ties at `f`, `half` long each way (as the trestle bent's).
-fn cap(f: &Frame, half: f64, key: (u64, u64, u64)) -> Beam {
+pub(crate) fn cap(f: &Frame, half: f64, key: (u64, u64, u64)) -> Beam {
     let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
     beam(
         c - f.right * half,
@@ -326,10 +344,10 @@ fn cap(f: &Frame, half: f64, key: (u64, u64, u64)) -> Beam {
     )
 }
 
-/// The ground under the lateral offset `x` at `f`: its height along the level up from the rail
+/// The ground under the lateral offset `x` at `f`: its height on the plumb line from the rail
 /// plane (negative: below). The ray starts half a metre over the rail plane.
 pub fn ground(rock: &dyn Rock, f: &Frame, x: f64) -> Option<f64> {
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     let base = f.pos + right * x;
     rock.hit(base + up * 0.5, -up, FLOOR_REACH)
         .map(|hit| (hit - base).dot(up))
@@ -339,7 +357,17 @@ pub fn ground(rock: &dyn Rock, f: &Frame, x: f64) -> Option<f64> {
 /// [`ground`] gives it, and the height of a point in the rock under it (blocking is stacked
 /// down to there, so its lowest course lies in the rock as meshed).
 fn footing(rock: &dyn Rock, f: &Frame, x: f64) -> Option<(f64, f64)> {
-    let (right, up) = level_basis(f.tangent);
+    footing_along(rock, f, plumb_basis(f.tangent), x)
+}
+
+/// The same measured along another `up` than the plumb line: square to the track, for the
+/// stacks of blocking that lie flush under a beam.
+fn footing_along(
+    rock: &dyn Rock,
+    f: &Frame,
+    (right, up): (DVec3, DVec3),
+    x: f64,
+) -> Option<(f64, f64)> {
     let base = f.pos + right * x;
     anchor(rock, base + up * 0.5, -up, FLOOR_REACH)
         .map(|(hit, foot)| ((hit - base).dot(up), (foot - base).dot(up)))
@@ -352,7 +380,7 @@ impl Run<'_> {
         ((self.s1 - self.s0) / n, n as u64)
     }
 
-    fn at(&self, k: u64) -> Frame {
+    pub(crate) fn at(&self, k: u64) -> Frame {
         (self.eval)(self.s0 + k as f64 * self.pitch().0)
     }
 
@@ -381,7 +409,7 @@ impl Run<'_> {
         out
     }
 
-    fn frame_unspliced(&self, k: u64) -> Built {
+    pub(crate) fn frame_unspliced(&self, k: u64) -> Built {
         let f = self.at(k);
         let n = self.pitch().1;
         let key = (self.key, k);
@@ -423,7 +451,7 @@ impl Run<'_> {
                                 lower[(x > 0.0) as usize]
                             }
                     };
-                    let Some(feet) = bent_feet(&f, &g) else {
+                    let Some(feet) = bent_feet_along(&f, DVec3::Y, &g) else {
                         break;
                     };
                     let afloat: Vec<usize> =
@@ -444,11 +472,12 @@ impl Run<'_> {
                         }
                 };
                 let mut out = Built::new();
-                let (beams, _) = crate::timber::bent(&f, &g, key);
+                let (beams, _) = crate::timber::bent_along(&f, DVec3::Y, &g, key);
                 if beams.is_empty() {
                     out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
                 } else {
-                    out.feet.extend(bent_feet(&f, &g).into_iter().flatten());
+                    out.feet
+                        .extend(bent_feet_along(&f, DVec3::Y, &g).into_iter().flatten());
                     out.beams = beams;
                 }
                 return out;
@@ -460,7 +489,15 @@ impl Run<'_> {
             Kind::LedgePosts => ledge_post(&f, self.rock, key, true),
             Kind::HalfShelf | Kind::Bracket | Kind::TimberShelf => bracket(&f, self.rock, key),
             Kind::CornerShelf => corner(&f, self.rock, key),
-            Kind::Trestle => trestle(&f, self.rock, key, STOREY, true, None),
+            Kind::Trestle => trestle(
+                &f,
+                self.rock,
+                key,
+                self.storeys(),
+                true,
+                None,
+                &Stand::plain(),
+            ),
             Kind::Stacked(st) => stacked(&f, self.rock, key, st, self.stack_lean(st)),
             Kind::Beams => {
                 // Bearing caps on the rock at both ends, nothing between.
@@ -522,12 +559,19 @@ impl Run<'_> {
 
     /// What reaches from frame `k` to frame `k + 1`.
     pub fn bay(&self, k: u64) -> Built {
-        let mut out = self.bay_unspliced(k);
+        let mut out = self.bay_unspliced(k, [End::Rock; 2]);
         out.beams = spliced(out.beams);
         out
     }
 
-    fn bay_unspliced(&self, k: u64) -> Built {
+    /// [`Self::bay`] of a bridge whose two ends lie on what `ends` says.
+    pub(crate) fn bay_between(&self, k: u64, ends: [End; 2]) -> Built {
+        let mut out = self.bay_unspliced(k, ends);
+        out.beams = spliced(out.beams);
+        out
+    }
+
+    pub(crate) fn bay_unspliced(&self, k: u64, ends: [End; 2]) -> Built {
         let n = self.pitch().1;
         let (f0, f1) = (self.at(k), self.at(k + 1));
         let mut out = Built::new();
@@ -536,7 +580,7 @@ impl Run<'_> {
                 // The kerb: one timber along the shelf's edge, lying on the ground.
                 if let (Some(a), Some(b)) = (kerb_point(&f0, self.rock), kerb_point(&f1, self.rock))
                 {
-                    let up = level_basis(f0.tangent).1;
+                    let up = DVec3::Y;
                     out.beams.push(beam(
                         a + up * 0.12,
                         b + up * 0.12,
@@ -553,7 +597,7 @@ impl Run<'_> {
                 // A rail is over its own beam still while the track is this near the line
                 // from seat to seat: a beam under each rail.
                 if left.max(right) < 0.5 * LONG_BEAM.0 - 0.05 {
-                    out.add(self.long_beams(0.0, 1.0, GAUGE_HALF, LONG_BEAM, 0.0, 50));
+                    out.add(self.long_beams((0.0, 1.0), GAUGE_HALF, LONG_BEAM, 0.0, 50, ends));
                 } else {
                     // On a bend the track leaves that line and the beams are straight: a
                     // deck of them, laid as chords are on a real curve, from under the one
@@ -570,6 +614,7 @@ impl Run<'_> {
                             LONG_BEAM,
                             0.0,
                             [part, part + 1, part + 2],
+                            ends,
                         ));
                     }
                 }
@@ -577,7 +622,7 @@ impl Run<'_> {
             Kind::Strutted if k == 0 => {
                 // The straining beam under the middle of each stringer, between the heads
                 // of the long struts.
-                out.add(self.long_beams(0.28, 0.72, GAUGE_HALF, (0.26, TIMBER), 0.0, 50));
+                out.add(self.long_beams((0.28, 0.72), GAUGE_HALF, (0.26, TIMBER), 0.0, 50, ends));
                 out.add(self.wall_struts(0.28, 55));
                 out.add(self.wall_struts(0.1, 60));
             }
@@ -590,12 +635,16 @@ impl Run<'_> {
                     self.stack_lean(st),
                 ));
             }
-            Kind::Trestle => out
-                .beams
-                .extend(trestle_bay(&f0, &f1, self.rock, (self.key, k))),
-            Kind::FramedPlain => out.add(self.truss_bay(k, n)),
+            Kind::Trestle => out.beams.extend(trestle_bay(
+                (&f0, &Stand::plain()),
+                (&f1, &Stand::plain()),
+                self.rock,
+                (self.key, k),
+                self.storeys().level,
+            )),
+            Kind::FramedPlain => out.add(self.truss_bay(k, n, ends)),
             Kind::Framed => {
-                out.add(self.truss_bay(k, n));
+                out.add(self.truss_bay(k, n, ends));
                 if k == 0 && n >= 4 {
                     // Under the second post from each end, so the strut meets the bottom
                     // beam where a post stands on it.
@@ -627,6 +676,19 @@ impl Run<'_> {
         out
     }
 
+    /// The storeys of a trestle here: level ones where the track over it is steep anywhere
+    /// ([`LEVEL_FROM_DEG`]).
+    pub(crate) fn storeys(&self) -> Storeys {
+        let steep = (0..=8).any(|i| {
+            let t = self.frac(i as f64 / 8.0).tangent;
+            t.y.abs() > LEVEL_FROM_DEG.to_radians().sin()
+        });
+        Storeys {
+            high: STOREY,
+            level: steep,
+        }
+    }
+
     /// The lean of a stacked trestle's legs, one for the whole run so that its side tracks
     /// stay straight: from the tower's height over the floor under the middle of the run.
     fn stack_lean(&self, st: Stack) -> f64 {
@@ -647,7 +709,8 @@ impl Run<'_> {
         let mut f = self.frac(if far { 1.0 } else { 0.0 });
         f.pos += f.tangent * if far { past } else { -past };
         let (right, up) = level_basis(f.tangent);
-        match footing(self.rock, &f, x).filter(|(g, _)| *g > top - BEARING_DEPTH) {
+        match footing_along(self.rock, &f, (right, up), x).filter(|(g, _)| *g > top - BEARING_DEPTH)
+        {
             Some((_, deep)) => {
                 out.beams
                     .extend(blocking(&f, x, top, deep + 0.3, (self.key, part)));
@@ -680,12 +743,12 @@ impl Run<'_> {
     /// tops under the stringers; at the run's ends they bear on the rock.
     fn long_beams(
         &self,
-        t0: f64,
-        t1: f64,
+        (t0, t1): (f64, f64),
         x: f64,
         (w, h): (f64, f64),
         drop: f64,
         part: u64,
+        ends: [End; 2],
     ) -> Built {
         let mut out = Built::new();
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
@@ -696,6 +759,7 @@ impl Run<'_> {
                 (w, h),
                 drop,
                 [part + i, part + 10 + i, part + 12 + i],
+                ends,
             ));
         }
         out
@@ -710,6 +774,7 @@ impl Run<'_> {
         (w, h): (f64, f64),
         drop: f64,
         parts: [u64; 3],
+        ends: [End; 2],
     ) -> Built {
         let mut out = Built::new();
         let (fa, fb) = (self.frac(t0), self.frac(t1));
@@ -720,12 +785,16 @@ impl Run<'_> {
         // track's: its bearing is under it there.
         let dir = (b - a).normalize_or(fa.tangent);
         let past = BEARING - 0.6;
-        if t0 <= 0.0 {
+        if t0 <= 0.0 && ends[0] == End::Head {
+            a -= dir * HEAD_PAST;
+        } else if t0 <= 0.0 {
             a -= dir * BEARING;
             let x = x - past * dir.dot(fa.right);
             out.add(self.bearing(false, past, x, y - h * 0.5, parts[1]));
         }
-        if t1 >= 1.0 {
+        if t1 >= 1.0 && ends[1] == End::Head {
+            b += dir * HEAD_PAST;
+        } else if t1 >= 1.0 {
             b += dir * BEARING;
             let x = x + past * dir.dot(fb.right);
             out.add(self.bearing(true, past, x, y - h * 0.5, parts[2]));
@@ -758,7 +827,7 @@ impl Run<'_> {
         let mut i = 0;
         for (t, toward) in [(t, -1.0f64), (1.0 - t, 1.0)] {
             let f = self.frac(t);
-            let (_, up) = level_basis(f.tangent);
+            let up = DVec3::Y;
             let along = (f.tangent - up * f.tangent.dot(up)).normalize_or_zero();
             let dir = (along * toward - up).normalize();
             for side in [-1.0f64, 1.0] {
@@ -786,7 +855,7 @@ impl Run<'_> {
     /// One bay of the braced frames (3B) on both sides: the bottom chord, the top chord over
     /// the inner bays, the leaning end post in the first and last bay, a diagonal rising
     /// toward the middle in the others.
-    fn truss_bay(&self, k: u64, n: u64) -> Built {
+    fn truss_bay(&self, k: u64, n: u64, ends: [End; 2]) -> Built {
         let mut out = Built::new();
         let (f0, f1) = (self.at(k), self.at(k + 1));
         let lo = TIE_UNDERSIDE - TIMBER - CHORD * 0.5;
@@ -794,7 +863,9 @@ impl Run<'_> {
             let i = i as u64 * 10;
             let at = |f: &Frame, y: f64| f.pos + f.right * (side * TRUSS_X) + f.up * y;
             let (mut a, mut b) = (at(&f0, lo), at(&f1, lo));
-            if k == 0 {
+            if k == 0 && ends[0] == End::Head {
+                a -= f0.tangent * HEAD_PAST;
+            } else if k == 0 {
                 a -= f0.tangent * BEARING;
                 out.add(self.bearing(
                     false,
@@ -804,7 +875,9 @@ impl Run<'_> {
                     94 + i,
                 ));
             }
-            if k + 1 == n {
+            if k + 1 == n && ends[1] == End::Head {
+                b += f1.tangent * HEAD_PAST;
+            } else if k + 1 == n {
                 b += f1.tangent * BEARING;
                 out.add(self.bearing(
                     true,
@@ -858,7 +931,7 @@ impl Run<'_> {
                 for side in [-1.0f64, 1.0] {
                     k += 1;
                     let x = side * GAUGE_HALF;
-                    match footing(self.rock, &fz, x).filter(|(g, _)| *g > -4.0) {
+                    match footing_along(self.rock, &fz, (right, up), x).filter(|(g, _)| *g > -4.0) {
                         Some((_, deep)) => {
                             out.beams
                                 .extend(crib(&fz, x, deep + 0.3, (self.key, 70 + k)));
@@ -912,7 +985,7 @@ impl Run<'_> {
 /// where the ground drops away (the shelf's surface there). `None` where no edge is found
 /// within 4.5 m of the centre line.
 pub fn kerb_point(f: &Frame, rock: &dyn Rock) -> Option<DVec3> {
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     for side in [1.0f64, -1.0] {
         let mut last: Option<(f64, f64)> = None;
         let mut x = 1.3;
@@ -946,7 +1019,7 @@ pub fn kerb_point(f: &Frame, rock: &dyn Rock) -> Option<DVec3> {
 /// rock overhead (1D).
 fn ledge_post(f: &Frame, rock: &dyn Rock, key: (u64, u64), to_roof: bool) -> Built {
     let mut out = Built::new();
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     // No edge here (the shelf's ends, where the hollow beside it has not opened): nothing.
     let Some(base) = kerb_point(f, rock) else {
         return out;
@@ -989,7 +1062,12 @@ fn ledge_post(f: &Frame, rock: &dyn Rock, key: (u64, u64), to_roof: bool) -> Bui
 /// The side the wall is on at `f` (−1 left, +1 right) and how far it is from the centre line
 /// at the arm's height, if one is within [`WALL_REACH`].
 pub fn wall_side(f: &Frame, rock: &dyn Rock) -> Option<(f64, f64)> {
-    let from = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    wall_side_at(f, rock, 0.0)
+}
+
+/// The same `drop` metres further under the ties.
+fn wall_side_at(f: &Frame, rock: &dyn Rock, drop: f64) -> Option<(f64, f64)> {
+    let from = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5 - drop);
     // The rock already stands under the centre line at the arm's height (a half shelf, whose
     // floor rises and falls by a lattice cell): the wall's face is then met from the open
     // side, looking in from where the arm's far end would be, and lies short of the centre
@@ -1025,30 +1103,49 @@ pub fn wall_side(f: &Frame, rock: &dyn Rock) -> Option<(f64, f64)> {
 /// A wall bracket at `f`: an arm from a socket in the wall out under the ties to the far
 /// cap end, and a strut from under its outer part down to the wall.
 fn bracket(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
+    bracket_under(f, rock, key, 0.0, CAP_HALF)
+}
+
+/// The same with its arm `drop` further under the ties (a bridge's beams lie on it) and
+/// reaching `reach` past the track's middle.
+pub(crate) fn bracket_under(
+    f: &Frame,
+    rock: &dyn Rock,
+    key: (u64, u64),
+    drop: f64,
+    reach: f64,
+) -> Built {
     let mut out = Built::new();
-    let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
-    let Some((side, dist)) = wall_side(f, rock) else {
+    let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5 - drop);
+    let Some((side, dist)) = wall_side_at(f, rock, drop) else {
         // No wall face either way: sound only where the rock itself is under the whole cap.
         out.sound = [-CAP_HALF, 0.0, CAP_HALF]
             .into_iter()
             .all(|x| rock.solid(c + f.right * x));
-        out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+        out.beams.push(beam(
+            c - f.right * reach,
+            c + f.right * reach,
+            f.up,
+            TIMBER,
+            TIMBER,
+            (key.0, key.1, 1),
+        ));
         return out;
     };
     let socket = sink(rock, c + f.right * (side * dist), f.right * side);
     out.beams.push(beam(
         socket,
-        c - f.right * (side * CAP_HALF),
+        c - f.right * (side * reach),
         f.up,
         TIMBER,
         TIMBER,
         (key.0, key.1, 1),
     ));
     out.feet.push(socket);
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     let a = BRACKET_STRUT_DEG.to_radians();
     let dir = (right * (side * a.cos()) - up * a.sin()).normalize();
-    let head = c - f.right * (side * (POST_X - 0.15)) - f.up * (TIMBER * 0.45);
+    let head = c - f.right * (side * (reach - 0.3)) - f.up * (TIMBER * 0.45);
     // Rock already under the arm's outer part (a half shelf's floor risen): no strut.
     if rock.solid(head + dir * 0.4) {
         return out;
@@ -1114,7 +1211,7 @@ fn corner(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
     out.feet.push(socket);
     // The long strut lies against the arm's face (a lapped joint), leaning away from the wall
     // as it rises.
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     let a = CORNER_STRUT_DEG.to_radians();
     let rise = (-right * (side * a.sin()) + up * a.cos()).normalize();
     let cross = c - f.right * (side * CORNER_STRUT_X) + f.tangent * TIMBER;
@@ -1220,7 +1317,7 @@ impl Stack {
 
 /// A frame moved `x` to the level right and `y` up the plumb line.
 fn moved(f: &Frame, x: f64, y: f64) -> Frame {
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     let mut g = *f;
     g.pos += right * x + up * y;
     g
@@ -1245,12 +1342,24 @@ fn stacked(f: &Frame, rock: &dyn Rock, key: (u64, u64), st: Stack, lean: f64) ->
             ..Built::new()
         }
     } else {
-        trestle(&tf, rock, key, st.gap() * 0.5, st.over, Some(lean))
+        let storeys = Storeys {
+            high: st.gap() * 0.5,
+            level: false,
+        };
+        trestle(
+            &tf,
+            rock,
+            key,
+            storeys,
+            st.over,
+            Some(lean),
+            &Stand::plain(),
+        )
     };
     if !out.sound {
-        return trestle(f, rock, key, STOREY, true, None);
+        return trestle(f, rock, key, Storeys::DOWN, true, None, &Stand::plain());
     }
-    let (right, up) = level_basis(f.tangent);
+    let (right, up) = plumb_basis(f.tangent);
     for j in 0..STACK_LEVELS {
         let (leg, track) = (st.leg_out(lean, j), st.track_out(lean, j));
         let far = if st.both {
@@ -1292,7 +1401,7 @@ fn stacked_bay(f0: &Frame, f1: &Frame, key: (u64, u64), st: Stack, lean: f64) ->
     let s = st.side as f64;
     let tx = st.tower_x(lean);
     let mut out = Vec::new();
-    let (_, up) = level_basis(f0.tangent);
+    let (_, up) = plumb_basis(f0.tangent);
     for j in 0..STACK_LEVELS {
         for (i, d) in [-1.0f64, 1.0].into_iter().enumerate() {
             let x = tx + s * d * (st.leg_out(lean, j) + lean * (TIMBER + 0.25));
@@ -1343,96 +1452,232 @@ fn stacked_bay(f0: &Frame, f1: &Frame, key: (u64, u64), st: Stack, lean: f64) ->
     out
 }
 
+/// How a trestle is divided into storeys.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Storeys {
+    /// The height of one, metres.
+    pub high: f64,
+    /// At the same heights in every frame, multiples of `high`; else counted down from each
+    /// frame's cap.
+    pub level: bool,
+}
+
+impl Storeys {
+    pub(crate) const DOWN: Storeys = Storeys {
+        high: STOREY,
+        level: false,
+    };
+
+    /// How far under a frame's leg tops (at the height `top`) its cross timbers lie, down to
+    /// the bottom storey, which reaches `deep`.
+    pub(crate) fn under(&self, top: f64, deep: f64) -> Vec<f64> {
+        let mut d = if self.level {
+            top - ((top - UNDER_CAP) / self.high).floor() * self.high
+        } else {
+            self.high
+        };
+        let mut out = Vec::new();
+        while d < deep - STOREY_MIN {
+            out.push(d);
+            d += self.high;
+        }
+        out
+    }
+}
+
+/// What a trestle's frame stands on and carries: its legs, by how far to the right of the
+/// track's middle each has its top, and the cap over them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stand {
+    /// From left to right. The outermost two lean, any between them are plumb.
+    pub legs: Vec<f64>,
+    /// The cap's two ends, to the right of the track's middle.
+    pub cap: (f64, f64),
+    /// How far under the ties the cap lies: 0 right under them, more where the beams of a
+    /// bridge lie on it.
+    pub drop: f64,
+}
+
+impl Stand {
+    /// Under one track.
+    pub fn plain() -> Stand {
+        Stand::under(0.0, 0.0)
+    }
+
+    /// Under every track from the one `x0` to the right of the frame's own to the one at `x1`:
+    /// a leg outside the rails at either end, and more between them where those would stand
+    /// further apart than [`LEGS_APART`].
+    pub fn under(x0: f64, x1: f64) -> Stand {
+        let (a, b) = (x0 - POST_X, x1 + POST_X);
+        let n = ((b - a) / LEGS_APART).ceil().max(1.0) as usize;
+        Stand {
+            legs: (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect(),
+            cap: (x0 - CAP_HALF, x1 + CAP_HALF),
+            drop: 0.0,
+        }
+    }
+
+    /// The height of the cap's underside over the rail plane.
+    fn cap_bottom(&self) -> f64 {
+        TIE_UNDERSIDE - TIMBER - self.drop
+    }
+}
+
+/// The legs of one frame stand no further apart than this at the cap, metres.
+pub const LEGS_APART: f64 = 2.8;
+
+/// A leg as it stands: its top under the cap, its line down, and how far under the cap's
+/// underside it meets the ground (plumb).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Leg {
+    pub top: DVec3,
+    pub dir: DVec3,
+    pub deep: f64,
+    pub foot: DVec3,
+}
+
+impl Leg {
+    /// The point of the leg `d` under its top, plumb.
+    pub(crate) fn at(&self, d: f64) -> DVec3 {
+        self.top + self.dir * (d / -self.dir.y)
+    }
+}
+
+/// The lean of the outer legs at `f`, from the floor under the track.
+pub(crate) fn lean_at(f: &Frame, rock: &dyn Rock) -> f64 {
+    lean_for(footing(rock, f, 0.0).map_or(0.0, |(g, _)| -g))
+}
+
+/// The legs of `stand` at `f`; one that would begin in the rock is `None`. An error where a
+/// leg finds no ground.
+pub(crate) fn legs_of(
+    f: &Frame,
+    rock: &dyn Rock,
+    stand: &Stand,
+    lean: f64,
+) -> Result<Vec<Option<Leg>>, ()> {
+    let (right, up) = plumb_basis(f.tangent);
+    let tops: Vec<DVec3> = stand
+        .legs
+        .iter()
+        .map(|x| f.pos + f.right * *x + f.up * stand.cap_bottom())
+        .collect();
+    // Rock up to the cap on a side (a knob at a hollow's end): the others stand plumb.
+    let lean = if tops.iter().any(|t| rock.solid(*t)) {
+        0.0
+    } else {
+        lean
+    };
+    let last = tops.len() - 1;
+    tops.iter()
+        .enumerate()
+        .map(|(i, &top)| {
+            if rock.solid(top) {
+                return Ok(None);
+            }
+            // A single leg stands under one end of an arm and does not lean.
+            let out = match i {
+                _ if last == 0 => 0.0,
+                0 => -lean,
+                _ if i == last => lean,
+                _ => 0.0,
+            };
+            let dir = (right * out - up).normalize();
+            let (hit, foot) = anchor(rock, top + dir * 0.1, dir, FLOOR_REACH).ok_or(())?;
+            Ok(Some(Leg {
+                top,
+                dir,
+                deep: (top - hit).y,
+                foot,
+            }))
+        })
+        .collect()
+}
+
 /// One frame of a trestle, every trestle (user, 2026-12-20: "stacked/lean/regular trestles all
-/// are grouped into one formula"): the cap (when `with_cap`), two legs down into the ground,
-/// a sill at their feet, a girt across at every storey of `storey` and an X brace in each.
-/// The legs lean outward by `lean` metres per metre down; `None` takes the lean from the floor
-/// under this frame ([`lean_for`]), so the legs draw in toward a hollow's ends. A floor past
-/// [`TRESTLE_MAX`] is out of a trestle's reach: not sound.
-fn trestle(
+/// are grouped into one formula"): the cap (when `with_cap`), its legs down into the ground,
+/// a sill at their feet, a girt across at every storey and an X brace in each. The legs stand
+/// plumb seen from the side however steep the track (user, 2026-12-18: "trestle posts should
+/// probably go straight up"). The outer two lean outward by `lean` metres per metre down;
+/// `None` takes the lean from the floor under this frame ([`lean_for`]), so the legs draw in
+/// toward a hollow's ends. A floor past [`TRESTLE_MAX`] is out of a trestle's reach: not sound.
+pub(crate) fn trestle(
     f: &Frame,
     rock: &dyn Rock,
     key: (u64, u64),
-    storey: f64,
+    storeys: Storeys,
     with_cap: bool,
     lean: Option<f64>,
+    stand: &Stand,
 ) -> Built {
     let mut out = Built::new();
+    let (right, up) = plumb_basis(f.tangent);
+    let along = level_along(f);
     if with_cap {
-        out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
+        let c = f.pos + f.up * (stand.cap_bottom() + TIMBER * 0.5);
+        out.beams.push(beam(
+            c + f.right * stand.cap.0,
+            c + f.right * stand.cap.1,
+            f.up,
+            TIMBER,
+            TIMBER,
+            (key.0, key.1, 1),
+        ));
     }
-    let (right, up) = level_basis(f.tangent);
-    let cap_bottom = TIE_UNDERSIDE - TIMBER;
     let height = footing(rock, f, 0.0).map(|(g, _)| -g);
     if height.is_some_and(|h| h > TRESTLE_MAX + TRESTLE_SLACK) {
         out.sound = false;
     }
     let lean = lean.unwrap_or_else(|| lean_for(height.unwrap_or(0.0)));
-    // Each leg: its top under the cap, its line, how far down it meets the ground.
-    let mut legs = [(DVec3::ZERO, DVec3::ZERO, 0.0); 2];
-    let tops = [-1.0f64, 1.0].map(|side| f.pos + f.right * (side * POST_X) + f.up * cap_bottom);
-    if tops.iter().any(|&t| rock.solid(t)) {
-        // Rock comes up to the cap on a side (a knob at a hollow's end): the cap lies on it
-        // there, and a plumb post alone stands under its other end.
-        for (i, &top) in tops.iter().enumerate() {
-            if rock.solid(top) {
-                continue;
-            }
-            match anchor(rock, top - up * 0.1, -up, FLOOR_REACH) {
-                Some((_, foot)) => {
-                    out.beams.push(beam(
-                        top + f.up * (TIMBER * 0.3),
-                        foot,
-                        right,
-                        TIMBER,
-                        TIMBER,
-                        (key.0, key.1, 3 + i as u64),
-                    ));
-                    out.feet.push(foot);
-                }
-                None => out.sound = false,
-            }
-        }
+    let Ok(all) = legs_of(f, rock, stand, lean) else {
+        out.sound = false;
         return out;
-    }
-    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-        let top = tops[i];
-        let dir = (right * (side * lean) - up).normalize();
-        let Some((hit, foot)) = anchor(rock, top + dir * 0.1, dir, FLOOR_REACH) else {
-            out.sound = false;
-            return out;
-        };
+    };
+    for (i, leg) in all.iter().enumerate() {
+        let Some(leg) = leg else { continue };
         out.beams.push(beam(
-            top + f.up * (TIMBER * 0.3),
-            foot,
+            // (Up into the cap, whose underside slants over a plumb leg on a slope.)
+            leg.top + f.up * (TIMBER * 0.5),
+            leg.foot,
             right,
             TIMBER,
             TIMBER,
-            (key.0, key.1, 3 + i as u64),
+            (key.0, key.1, if i < 2 { 3 } else { 100 } + i as u64),
         ));
-        out.feet.push(foot);
-        legs[i] = (top, dir, (top - hit).dot(up));
+        out.feet.push(leg.foot);
     }
-    // The point of leg `i` at the depth `d` under the cap's underside.
-    let on_leg = |i: usize, d: f64| legs[i].0 + legs[i].1 * (d / -legs[i].1.dot(up));
-    let across = |d: f64, part: u64| {
+    if all.iter().any(Option::is_none) {
+        return out;
+    }
+    let legs: Vec<Leg> = all.into_iter().flatten().collect();
+    let across = |i: usize, j: usize, d: f64, part: u64| {
         beam(
-            on_leg(0, d) - right * TIMBER,
-            on_leg(1, d) + right * TIMBER,
+            legs[i].at(d) - right * TIMBER,
+            legs[j].at(d) + right * TIMBER,
             up,
             TIMBER,
             TIMBER * 0.8,
             (key.0, key.1, part),
         )
     };
-    // The sill, on the ground of the lower foot.
-    let (deep, deepest) = (legs[0].2.min(legs[1].2), legs[0].2.max(legs[1].2));
-    out.beams.push(across(deepest - TIMBER * 0.5, 5));
+    let last = legs.len() - 1;
+    // A sill for every two legs, on the ground of the lower foot; one leg has its own.
+    for (n, pair) in legs.windows(2).enumerate() {
+        let deepest = pair[0].deep.max(pair[1].deep);
+        out.beams
+            .push(across(n, n + 1, deepest - TIMBER * 0.5, 5 + n as u64 * 20));
+    }
+    if last == 0 {
+        out.beams.push(across(0, 0, legs[0].deep - TIMBER * 0.5, 5));
+        return out;
+    }
+    let deep = legs.iter().map(|l| l.deep).fold(f64::INFINITY, f64::min);
     // Storeys down from the cap; the bottom storey takes what is left.
+    let top = legs.iter().map(|l| l.top.y).fold(f64::INFINITY, f64::min);
     let mut levels = vec![0.0];
-    while levels.last().unwrap() + storey < deep - STOREY_MIN {
-        let d = levels.last().unwrap() + storey;
-        out.beams.push(across(d, 200 + levels.len() as u64));
+    for d in storeys.under(top, deep) {
+        out.beams
+            .push(across(0, last, d, 200 + levels.len() as u64));
         levels.push(d);
     }
     levels.push(deep);
@@ -1441,78 +1686,123 @@ fn trestle(
         if d_lo - d_hi < 0.8 {
             continue;
         }
-        for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
-            let (a, b) = if dir < 0.0 { (0, 1) } else { (1, 0) };
-            out.beams.push(beam(
-                on_leg(a, d_hi) - right * (0.05 * dir) + f.tangent * (0.18 * dir),
-                on_leg(b, d_lo) + right * (0.05 * dir) + f.tangent * (0.18 * dir),
-                f.tangent,
-                BRACE_W,
-                BRACE_H,
-                (key.0, key.1, 300 + (s * 2 + i) as u64),
-            ));
+        for n in 0..last {
+            for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
+                let (a, b) = if dir < 0.0 { (n, n + 1) } else { (n + 1, n) };
+                out.beams.push(beam(
+                    legs[a].at(d_hi) - right * (0.05 * dir) + along * (0.18 * dir),
+                    legs[b].at(d_lo) + right * (0.05 * dir) + along * (0.18 * dir),
+                    along,
+                    BRACE_W,
+                    BRACE_H,
+                    (key.0, key.1, 300 + (s * 2 + i + n * 40) as u64),
+                ));
+            }
         }
     }
     out
 }
 
-/// A trestle's two leg lines at the frame `f`, as [`trestle`] stands them with the lean taken
-/// from the floor: each leg's top, its direction, and how far under the cap it meets ground.
-fn trestle_legs(f: &Frame, rock: &dyn Rock) -> Option<[(DVec3, DVec3, f64); 2]> {
-    let (right, up) = level_basis(f.tangent);
-    let lean = lean_for(footing(rock, f, 0.0).map_or(0.0, |(g, _)| -g));
-    let mut legs = [(DVec3::ZERO, DVec3::ZERO, 0.0); 2];
-    for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-        let top = f.pos + f.right * (side * POST_X) + f.up * (TIE_UNDERSIDE - TIMBER);
-        let dir = (right * (side * lean) - up).normalize();
-        let (hit, _) = anchor(rock, top + dir * 0.1, dir, FLOOR_REACH)?;
-        legs[i] = (top, dir, (top - hit).dot(up));
-    }
-    Some(legs)
+/// Level along the track at `f`.
+pub(crate) fn level_along(f: &Frame) -> DVec3 {
+    let (right, up) = plumb_basis(f.tangent);
+    up.cross(right)
 }
 
-/// What ties one trestle frame to the next along the track: on each leg line a girt at every
-/// storey both frames have, and a sway brace across each storey, leaning the other way in
-/// every other bay so that they zigzag along the trestle.
-fn trestle_bay(f0: &Frame, f1: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Vec<Beam> {
+/// What ties one trestle frame to the next along the track: on each outer leg line a girt at
+/// every storey both frames have, and a sway brace across each storey, leaning the other way in
+/// every other bay so that they zigzag along the trestle. A frame with one leg is tied along
+/// that leg's side. `level` as in [`Storeys`].
+pub(crate) fn trestle_bay(
+    (f0, stand0): (&Frame, &Stand),
+    (f1, stand1): (&Frame, &Stand),
+    rock: &dyn Rock,
+    key: (u64, u64),
+    level: bool,
+) -> Vec<Beam> {
     let mut out = Vec::new();
-    let (Some(l0), Some(l1)) = (trestle_legs(f0, rock), trestle_legs(f1, rock)) else {
+    let sides = |f: &Frame, stand: &Stand| -> Option<[Option<Leg>; 2]> {
+        let legs = legs_of(f, rock, stand, lean_at(f, rock)).ok()?;
+        if legs.len() == 1 {
+            let mut out = [None, None];
+            out[usize::from(stand.legs[0] > 0.0)] = legs[0];
+            return Some(out);
+        }
+        Some([legs[0], legs[legs.len() - 1]])
+    };
+    let (Some(l0), Some(l1)) = (sides(f0, stand0), sides(f1, stand1)) else {
         return out;
     };
-    let (right, up) = level_basis(f0.tangent);
-    let at =
-        |l: &[(DVec3, DVec3, f64); 2], i: usize, d: f64| l[i].0 + l[i].1 * (d / -l[i].1.dot(up));
+    // Depths are counted from the caps, or with level storeys from one height over both.
+    let top = |f: &Frame, stand: &Stand, l: &[Option<Leg>; 2]| {
+        l.iter()
+            .flatten()
+            .map(|l| l.top.y)
+            .fold(f64::INFINITY, f64::min)
+            .min((f.pos + f.up * stand.cap_bottom()).y)
+    };
+    let (t0, t1) = (top(f0, stand0, &l0), top(f1, stand1, &l1));
+    let (o0, o1) = if level {
+        let datum = (t0.max(t1) / STOREY).ceil() * STOREY;
+        (t0 - datum, t1 - datum)
+    } else {
+        (0.0, 0.0)
+    };
+    let least = |l: &[Option<Leg>; 2], o: f64| {
+        l.iter()
+            .flatten()
+            .map(|l| l.deep - o)
+            .fold(f64::INFINITY, f64::min)
+    };
+    let deep = least(&l0, o0).min(least(&l1, o1));
+    if !deep.is_finite() {
+        return out;
+    }
+    let mut levels = vec![0.0];
+    if level {
+        let first = UNDER_CAP - o0.min(o1);
+        levels[0] = (first / STOREY).ceil() * STOREY;
+        if levels[0] >= deep - STOREY_MIN {
+            return out;
+        }
+    }
+    while levels.last().unwrap() + STOREY < deep - STOREY_MIN {
+        levels.push(levels.last().unwrap() + STOREY);
+    }
+    // The highest of the level ones is a girt too; under the caps the stringers do its work.
+    let from = usize::from(!level);
+    let (right, up) = plumb_basis(f0.tangent);
     for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let (Some(a), Some(b)) = (&l0[i], &l1[i]) else {
+            continue;
+        };
         // Outside the legs, clear of the frames' own timbers.
         let off = right * (side * (TIMBER * 0.5 + BRACE_H * 0.5));
-        let deep = l0[i].2.min(l1[i].2).min(l0[1 - i].2).min(l1[1 - i].2);
-        let mut levels = vec![0.0];
-        while levels.last().unwrap() + STOREY < deep - STOREY_MIN {
-            let d = levels.last().unwrap() + STOREY;
+        for (n, d) in levels.iter().enumerate().skip(from) {
             out.push(beam(
-                at(&l0, i, d) + off,
-                at(&l1, i, d) + off,
+                a.at(o0 + d) + off,
+                b.at(o1 + d) + off,
                 up,
                 BRACE_H,
                 BRACE_W,
-                (key.0, key.1, 600 + (levels.len() * 2 + i) as u64),
+                (key.0, key.1, 600 + (n * 2 + i) as u64),
             ));
-            levels.push(d);
         }
-        levels.push(deep);
-        for (s, w) in levels.windows(2).enumerate() {
+        let ends: Vec<f64> = levels.iter().copied().chain([deep]).collect();
+        for (s, w) in ends.windows(2).enumerate() {
             let (d_hi, d_lo) = (w[0] + 0.3, w[1] - 0.3);
             if d_lo - d_hi < 0.8 {
                 continue;
             }
-            let (a, b) = if (key.1 + s as u64).is_multiple_of(2) {
-                (at(&l0, i, d_hi), at(&l1, i, d_lo))
+            let (p, q) = if (key.1 + s as u64).is_multiple_of(2) {
+                (a.at(o0 + d_hi), b.at(o1 + d_lo))
             } else {
-                (at(&l0, i, d_lo), at(&l1, i, d_hi))
+                (a.at(o0 + d_lo), b.at(o1 + d_hi))
             };
             out.push(beam(
-                a + off * 1.9,
-                b + off * 1.9,
+                // (On the legs, between the girts: they stood 7 cm clear of both once.)
+                p + off,
+                q + off,
                 right,
                 BRACE_W,
                 BRACE_H,

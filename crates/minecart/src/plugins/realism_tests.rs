@@ -587,7 +587,7 @@ fn yard_stations_carry_the_timber_the_game_has() {
             }
             // The catalogue's supports are tested where they are built
             // (`minecart_gen::supports`).
-            Hold::New(_) => {}
+            Hold::New(_) | Hold::Chain(..) => {}
             Hold::Trestle => {
                 assert_eq!(spans.len(), 1, "{}: one hall", st.name);
                 let sp = spans[0];

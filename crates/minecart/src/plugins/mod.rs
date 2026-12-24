@@ -27,6 +27,8 @@ pub mod window_icon;
 pub mod world;
 
 #[cfg(test)]
+mod pictures;
+#[cfg(test)]
 mod realism_tests;
 
 use bevy::prelude::*;

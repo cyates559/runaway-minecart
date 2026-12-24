@@ -1283,6 +1283,7 @@ mod tests {
                 let told = match st.hold {
                     Hold::Bed | Hold::Set | Hold::Crib => None,
                     Hold::Trestle | Hold::New(Kind::Stacked(_)) => Some(Family::Trestle),
+                    Hold::Chain(..) => unreachable!("not on this lap"),
                     Hold::New(k) => Family::of(k),
                 };
                 let chose = c.kind.and_then(Family::of);

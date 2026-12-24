@@ -59,14 +59,14 @@ const CHUNK_SAMPLES: usize = 120;
 /// One mesh chunk of a segment: the sample range `[first, last]` (chunks share their boundary
 /// sample so rings join) and the chunk's index within the segment.
 #[derive(Debug, Clone, Copy)]
-struct Chunk {
+pub(super) struct Chunk {
     seg: SegmentId,
-    first: usize,
-    last: usize,
+    pub(super) first: usize,
+    pub(super) last: usize,
     index: usize,
 }
 
-fn chunks_of(seg: &Segment) -> Vec<Chunk> {
+pub(super) fn chunks_of(seg: &Segment) -> Vec<Chunk> {
     if seg.show == Show::Ridden {
         return Vec::new();
     }
@@ -1866,7 +1866,7 @@ pub fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
     Color::srgb(g, g, g * 1.06)
 }
 
-fn build_rails(
+pub(super) fn build_rails(
     seg: &Segment,
     samples: &[Sample],
     sibling: Option<&Siblings>,
@@ -2031,7 +2031,7 @@ fn build_rails(
 /// ring spacing, top and two shoulders (no underside), stopped where both rails stop (a full
 /// gap) and peeled off the default route like the rails at a fork. A non-default branch's bed
 /// sits a touch lower so the two tops never z-fight where they still overlap near the frog.
-fn build_ties(
+pub(super) fn build_ties(
     seg: &Segment,
     s0: f64,
     s1: f64,

@@ -21,6 +21,7 @@
 
 use bevy::prelude::*;
 use glam::DVec3;
+use minecart_gen::chain::Chain;
 use minecart_gen::density::{
     gap_pit_depth, BedJoints, DensityField, DensityParams, GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
@@ -696,9 +697,48 @@ pub fn build_bed_timber(
                 rock,
                 key: seg.id.0,
             });
+        // Several supports in one hollow, one handing over to the next.
+        let row = yard_station(space, (sp.s0 + sp.s1) * 0.5).and_then(|st| match st.hold {
+            minecart_gen::yard::Hold::Chain(parts, look) => Some((parts, look)),
+            _ => None,
+        });
+        if let Some(((parts, look), rock)) = row.zip(field) {
+            let set_near = |from: f64, step: f64| {
+                let first = if step < 0.0 {
+                    (from / super::frames::FRAME_SPACING).floor()
+                } else {
+                    (from / super::frames::FRAME_SPACING).ceil()
+                } * super::frames::FRAME_SPACING;
+                [first, first + step * super::frames::FRAME_SPACING]
+                    .into_iter()
+                    .find(|&s| {
+                        (s - from).abs() > 0.5
+                            && super::frames::frame_at_any(seg, s, sibling, space)
+                    })
+            };
+            // (Past the piece's ends, where the tunnel's last set stands, straight on.)
+            let on = |q: f64| {
+                let mut f = eval(q);
+                f.pos += f.tangent * (q - q.clamp(seg.s_start(), seg.s_end()));
+                f
+            };
+            let chain = Chain {
+                parts: parts.iter().map(|p| p.moved(sp.s0)).collect(),
+                eval: &on,
+                rock,
+                key: seg.id.0,
+                look,
+                sets: [set_near(sp.s0, -1.0), set_near(sp.s1, 1.0)],
+            };
+            for slot in chain.slots() {
+                if slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
+                    timber::draw_beams(&mut m, offset, &chain.build(slot.what).beams);
+                }
+            }
+        }
         for k in 0..=n {
             let s = sp.s0 + k as f64 * pitch;
-            if s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
+            if row.is_none() && s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
                 match &run {
                     Some(run) => {
                         timber::draw_beams(&mut m, offset, &run.frame(k).beams);
@@ -763,13 +803,18 @@ pub fn build_bed_timber(
     m.build()
 }
 
-/// The catalogue support of the test yard's station at `s`, if the yard is on and the station
-/// has one.
-fn yard_kind(space: &Opens, s: f64) -> Option<minecart_gen::supports::Kind> {
+/// The test yard's station at `s`, if the yard is on.
+fn yard_station(space: &Opens, s: f64) -> Option<&'static minecart_gen::yard::Station> {
     if !space.params.yard {
         return None;
     }
-    minecart_gen::yard::station_at(s).and_then(|(st, _, _)| st.kind())
+    minecart_gen::yard::station_at(s).map(|(st, _, _)| st)
+}
+
+/// The catalogue support of the test yard's station at `s`, if the yard is on and the station
+/// has one.
+fn yard_kind(space: &Opens, s: f64) -> Option<minecart_gen::supports::Kind> {
+    yard_station(space, s).and_then(|st| st.kind())
 }
 
 #[cfg(test)]

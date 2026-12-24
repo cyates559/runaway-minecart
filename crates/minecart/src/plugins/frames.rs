@@ -82,6 +82,16 @@ pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens
     !sibling.is_some_and(|sib| sib.min_separation(seg, s) < FRAME_SIBLING_SEP)
 }
 
+/// The same where `s` may lie on a neighbouring piece of plain track: only whether the tunnel is
+/// timbered there.
+pub fn frame_at_any(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens) -> bool {
+    if seg.contains(s) {
+        frame_at(seg, s, sibling, space)
+    } else {
+        space.timbered_at(s).is_some()
+    }
+}
+
 /// A set stands only under rock: this far above its cap at most, and with floor under both
 /// posts within this much of the carved floor (user, 2026-12-18: sets "a bit too far into the
 /// cavern/hall ... they aren't supporting anything, there's no rock above them"; a hall's end

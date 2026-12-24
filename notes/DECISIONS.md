@@ -1532,4 +1532,5 @@ Asked in plain text what their level crossing with *"side channel routes"* looks
 ## 2026-12-23 (user, to impl-yard-1, after riding the plunges): all four stay
 
 - *"all four plunges stay"*: 32, 45 and 60 degrees after a slow run-up, and 45 degrees straight in at full speed. So a plunge of 45 degrees does not need a run-up.
-- They asked what the slow stretch before a plunge is for (*"to slow me down back to speed?"*). Whether it is the right length, whether steeper is wanted and whether the camera is right on the 60 were asked and not yet answered.
+- They asked what the slow stretch before a plunge is for (*"to slow me down back to speed?"*). They were told: it brings the cart below its usual speed, so the edge can tip over faster (36 m of lip against 49 at 45 degrees), and you see the drop coming.
+- **Then "yes go ahead"** to three things put to them, with the pane's reading of a plain "go" said beforehand: in the mine, 32 and 45 degree plunges come sometimes with a slow run-up and sometimes without, the 60 always with one; the camera on the 60 is fine as it is; 60 degrees is steep enough.

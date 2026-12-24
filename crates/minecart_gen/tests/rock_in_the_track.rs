@@ -15,14 +15,7 @@ use minecart_gen::yard;
 
 /// The places found when this check was first made (2026-12-24), still to be mended: how many on
 /// a lap or in a mine. Whoever mends one takes it off here; none is ever added.
-const KNOWN: &[(&str, usize)] = &[
-    ("yard", 3),
-    ("reaches", 1),
-    ("twists", 6),
-    ("curves2", 1),
-    ("mine 23", 2),
-    ("mine 42", 1),
-];
+const KNOWN: &[(&str, usize)] = &[("yard", 3), ("reaches", 1), ("mine 42", 1)];
 
 fn known(name: &str) -> usize {
     KNOWN.iter().find(|k| k.0 == name).map_or(0, |k| k.1)

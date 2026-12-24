@@ -49,6 +49,16 @@ pub const LEAF_EXCLUDE_RADIUS: f64 = 60.0;
 pub const ENVELOPE_HALF_WIDTH: f64 = 1.1;
 pub const ENVELOPE_BELOW: f64 = 0.3;
 pub const ENVELOPE_ABOVE: f64 = 1.3;
+/// On a banked bend the cart, the ties and the stringers under them lean with the rails, out of
+/// the level envelope: its low side lies up to a metre under it at the steepest bank, and the
+/// rock stood up through the ties and against the low rail there (fault hunt, 2026-12-24; the
+/// user: "Timbers/rails Clipping through dirt/rock"). So a banked piece has the envelope a
+/// second time, leaning with the rails: from this bank on, in full at [`BANK_CLEAR_FULL_DEG`].
+pub const BANK_CLEAR_FROM_DEG: f64 = 6.0;
+pub const BANK_CLEAR_FULL_DEG: f64 = 12.0;
+/// How far under the rails the leaning envelope reaches at a full bank: the ties and the
+/// stringers under them (a level piece has its floor further down than this anyway).
+pub const BANK_CLEAR_BELOW: f64 = 0.55;
 
 /// The ballast's clear zone (user, 2026-12-17: "I want to see gravel ~1.7m away from the
 /// track and not dirt ... right now there's some spots where dirt is still touching the
@@ -495,6 +505,9 @@ pub struct CarveSample {
     /// Level basis (see [`level_basis`]).
     pub right: DVec3,
     pub up: DVec3,
+    /// The bank of the rails there, as the cosine and the sine of the roll: the rails' own up
+    /// is `up * roll.0 + right * roll.1`. `(1, 0)` on level rails.
+    pub roll: (f64, f64),
     pub radius: f64,
     /// Floor height relative to the rail plane, the pit under a full gap included.
     pub floor: f64,
@@ -545,6 +558,16 @@ pub struct CarveSample {
 }
 
 impl CarveSample {
+    /// [`Self::roll`] as the clearance envelope leans with it: not at all on a gravel bed,
+    /// which banks 12 degrees at most and lies on a floor cut for it.
+    fn leaning(&self) -> (f64, f64) {
+        if self.bed {
+            (1.0, 0.0)
+        } else {
+            self.roll
+        }
+    }
+
     /// The box this pill is filed under in the candidate grid: its carve, and a lid pill's
     /// plateau box (world axes, so the longer lid side counts both ways).
     pub fn file_bounds(&self) -> (DVec3, DVec3) {
@@ -838,144 +861,147 @@ impl TrackCarve {
         // R10 fix (user, 2026-12-17): the floor drops under a timbered piece, whole pieces only.
         let carry = timber_carry(seg);
         let mut asks: Vec<(DVec3, DVec3, f64)> = Vec::new();
-        let mut push = |pos: DVec3, tangent: DVec3, s: f64, pit: f64, half_len: f64| {
-            let (right, up) = level_basis(tangent);
-            let lift = lift_at(s);
-            // R10 item 16: only a hall's owner carves it; another track inside it makes no
-            // pill; one near it (under its floor, over its crown, in its walls) is a tunnel.
-            let mut sec = space.section_at(s);
-            let place = if halls.halls.is_empty() {
-                crate::halls::HallPlace::Clear
-            } else {
-                halls.place(seg.id, s, pos, lift)
-            };
-            match place {
-                crate::halls::HallPlace::Owner { .. } => {}
-                crate::halls::HallPlace::Inside { hall, .. } => {
-                    // The box the owner's pill has there (see the cavern arm below).
-                    let slices = &halls.halls[hall].slices;
-                    let near = slices.iter().min_by(|a, b| {
-                        a.pos
-                            .distance_squared(pos)
-                            .total_cmp(&b.pos.distance_squared(pos))
-                    });
-                    if let Some(sl) = near {
-                        let lat = sl.t * (sl.half_width + sl.x_off.abs()) + 1.0 + carve_reach;
-                        let down = sl.t * sl.depth + 1.0 + carve_reach;
-                        let over = sl.t * sl.height + 1.0 + carve_reach;
-                        asks.push((
-                            sl.pos - DVec3::new(lat, down, lat),
-                            sl.pos + DVec3::new(lat, over, lat),
-                            s,
-                        ));
-                    }
-                    return;
-                }
-                _ if sec.kind == SpaceKind::Cavern => sec = Section::TUNNEL,
-                _ => {}
-            }
-            let t = sec.t;
-            // R10 fix (user, 2026-12-17): a timbered stretch is carved bigger, so the sets'
-            // caps clear the chase camera; the swell eases in and out over `timber_ramp`.
-            let swell = (space.params.timber_radius - params.tunnel_radius).max(0.0)
-                * space.timber_blend(s)
-                + if seg.show == crate::track::Show::Drawn {
-                    WIDE_SET_SWELL * space.timber_blend(s)
+        let mut push =
+            |pos: DVec3, tangent: DVec3, banked: DVec3, s: f64, pit: f64, half_len: f64| {
+                let (right, up) = level_basis(tangent);
+                let roll = (banked.dot(up), banked.dot(right));
+                let lift = lift_at(s);
+                // R10 item 16: only a hall's owner carves it; another track inside it makes no
+                // pill; one near it (under its floor, over its crown, in its walls) is a tunnel.
+                let mut sec = space.section_at(s);
+                let place = if halls.halls.is_empty() {
+                    crate::halls::HallPlace::Clear
                 } else {
-                    0.0
+                    halls.place(seg.id, s, pos, lift)
                 };
-            let r0 = radius_at(s) + swell;
-            let mut pill = CarveSample {
-                pos,
-                tangent,
-                right,
-                up,
-                radius: r0,
-                // R10 fix: the floor drops under a timbered grade or bank, so the cribs show.
-                floor: params.floor - pit - TIMBER_FLOOR_DROP * carry,
-                half_len,
-                trap,
-                s,
-                seg: seg.id,
-                near: place == crate::halls::HallPlace::Near,
-                live: true,
-                lift,
-                axis: params.axis_height,
-                slot_hw: if pit > 0.0 {
-                    params.pit_half_width
-                } else {
-                    0.0
-                },
-                x_off: 0.0,
-                open_top: false,
-                flare: 0.0,
-                big: 0.0,
-                // A flight lifts the circle's centre by half the lift and grows its radius
-                // by half: `lift` further up, half a lift further out.
-                ext: DVec3::new(lift * 0.5 + swell, lift + swell, 0.0),
-                ext_r: lift + swell,
-                top: f64::INFINITY,
-                lid_hw: 0.0,
-                lid_hl: 0.0,
-                lid_h: 0.0,
-                bed: carry == 0.0 && pit <= 0.0 && !(sec.kind == SpaceKind::Cavern && t > 0.0),
-            };
-            match sec.kind {
-                SpaceKind::Cavern if t > 0.0 => {
-                    // A dome of radius `half_width` whose crown is `height` over the rails,
-                    // over a box slot of the same half-width down to the floor `depth` below.
-                    let hw = sec.half_width;
-                    let a_c = sec.height - hw;
-                    pill.radius = r0 + t * (hw - r0);
-                    pill.axis = params.axis_height + t * (a_c - params.axis_height);
-                    pill.floor = (params.floor - t * sec.depth).min(pill.floor);
-                    pill.slot_hw = pill.slot_hw.max(t * hw);
-                    pill.x_off = t * sec.x_off;
-                    pill.big = t;
-                    let lat = t * (hw + sec.x_off.abs()) + 1.0;
-                    pill.ext = DVec3::new(lat, t * sec.height + 1.0, t * sec.depth + 1.0);
-                }
-                SpaceKind::Sky if t > 0.0 => {
-                    // A canyon: the tunnel's crown opens into a flaring slot with no ceiling.
-                    let hw = sec.half_width;
-                    let h = sec.height;
-                    pill.open_top = true;
-                    pill.slot_hw = pill.slot_hw.max(t * hw);
-                    pill.flare = t * space.params.sky_flare;
-                    pill.big = t;
-                    let lat = t * (hw + space.params.sky_flare * h) + 1.0;
-                    pill.ext = DVec3::new(lat, t * h + 1.0, 0.0);
-                    // A lid pill (R10 fix): the plateau at the wall height. Its listing box
-                    // reaches the rolling plateau surface; its air box reaches past every
-                    // chunk the cut lists (a listed chunk overhangs the box by up to a chunk).
-                    if last_lid.is_none_or(|l| s - l >= LID_SPACING) {
-                        last_lid = Some(s);
-                        let chunk = crate::mesh::CHUNK_CELLS as f64 * params.cell_size;
-                        let lat_full = hw + space.params.sky_flare * h + 1.0;
-                        pill.top = h;
-                        pill.lid_hw = lat_full + carve_reach + chunk + 2.0;
-                        pill.lid_hl = LID_SPACING * 0.5 + carve_reach + chunk + 2.0;
-                        pill.lid_h = params.cavern_noise + 1.5 + carve_reach + chunk + 2.0;
-                        pill.ext = DVec3::new(lat, h + params.cavern_noise + 1.5, 0.0);
+                match place {
+                    crate::halls::HallPlace::Owner { .. } => {}
+                    crate::halls::HallPlace::Inside { hall, .. } => {
+                        // The box the owner's pill has there (see the cavern arm below).
+                        let slices = &halls.halls[hall].slices;
+                        let near = slices.iter().min_by(|a, b| {
+                            a.pos
+                                .distance_squared(pos)
+                                .total_cmp(&b.pos.distance_squared(pos))
+                        });
+                        if let Some(sl) = near {
+                            let lat = sl.t * (sl.half_width + sl.x_off.abs()) + 1.0 + carve_reach;
+                            let down = sl.t * sl.depth + 1.0 + carve_reach;
+                            let over = sl.t * sl.height + 1.0 + carve_reach;
+                            asks.push((
+                                sl.pos - DVec3::new(lat, down, lat),
+                                sl.pos + DVec3::new(lat, over, lat),
+                                s,
+                            ));
+                        }
+                        return;
                     }
+                    _ if sec.kind == SpaceKind::Cavern => sec = Section::TUNNEL,
+                    _ => {}
                 }
-                _ => {}
-            }
-            pill.ext_r = pill.ext.length().max(lift);
-            if pill.top.is_finite() {
-                let lid = DVec3::new(pill.lid_hw, pill.top + pill.lid_h, pill.lid_hl);
-                pill.ext_r = pill.ext_r.max(lid.length());
-            }
-            // The test yard's ledges (W1b): the tunnel's pill stays as it is, on its bed, and
-            // pills beside it open the hollow the shelf looks out on.
-            let side = if space.params.yard {
-                yard_side_pills(&pill, params)
-            } else {
-                [None, None]
+                let t = sec.t;
+                // R10 fix (user, 2026-12-17): a timbered stretch is carved bigger, so the sets'
+                // caps clear the chase camera; the swell eases in and out over `timber_ramp`.
+                let swell = (space.params.timber_radius - params.tunnel_radius).max(0.0)
+                    * space.timber_blend(s)
+                    + if seg.show == crate::track::Show::Drawn {
+                        WIDE_SET_SWELL * space.timber_blend(s)
+                    } else {
+                        0.0
+                    };
+                let r0 = radius_at(s) + swell;
+                let mut pill = CarveSample {
+                    pos,
+                    tangent,
+                    right,
+                    up,
+                    roll,
+                    radius: r0,
+                    // R10 fix: the floor drops under a timbered grade or bank, so the cribs show.
+                    floor: params.floor - pit - TIMBER_FLOOR_DROP * carry,
+                    half_len,
+                    trap,
+                    s,
+                    seg: seg.id,
+                    near: place == crate::halls::HallPlace::Near,
+                    live: true,
+                    lift,
+                    axis: params.axis_height,
+                    slot_hw: if pit > 0.0 {
+                        params.pit_half_width
+                    } else {
+                        0.0
+                    },
+                    x_off: 0.0,
+                    open_top: false,
+                    flare: 0.0,
+                    big: 0.0,
+                    // A flight lifts the circle's centre by half the lift and grows its radius
+                    // by half: `lift` further up, half a lift further out.
+                    ext: DVec3::new(lift * 0.5 + swell, lift + swell, 0.0),
+                    ext_r: lift + swell,
+                    top: f64::INFINITY,
+                    lid_hw: 0.0,
+                    lid_hl: 0.0,
+                    lid_h: 0.0,
+                    bed: carry == 0.0 && pit <= 0.0 && !(sec.kind == SpaceKind::Cavern && t > 0.0),
+                };
+                match sec.kind {
+                    SpaceKind::Cavern if t > 0.0 => {
+                        // A dome of radius `half_width` whose crown is `height` over the rails,
+                        // over a box slot of the same half-width down to the floor `depth` below.
+                        let hw = sec.half_width;
+                        let a_c = sec.height - hw;
+                        pill.radius = r0 + t * (hw - r0);
+                        pill.axis = params.axis_height + t * (a_c - params.axis_height);
+                        pill.floor = (params.floor - t * sec.depth).min(pill.floor);
+                        pill.slot_hw = pill.slot_hw.max(t * hw);
+                        pill.x_off = t * sec.x_off;
+                        pill.big = t;
+                        let lat = t * (hw + sec.x_off.abs()) + 1.0;
+                        pill.ext = DVec3::new(lat, t * sec.height + 1.0, t * sec.depth + 1.0);
+                    }
+                    SpaceKind::Sky if t > 0.0 => {
+                        // A canyon: the tunnel's crown opens into a flaring slot with no ceiling.
+                        let hw = sec.half_width;
+                        let h = sec.height;
+                        pill.open_top = true;
+                        pill.slot_hw = pill.slot_hw.max(t * hw);
+                        pill.flare = t * space.params.sky_flare;
+                        pill.big = t;
+                        let lat = t * (hw + space.params.sky_flare * h) + 1.0;
+                        pill.ext = DVec3::new(lat, t * h + 1.0, 0.0);
+                        // A lid pill (R10 fix): the plateau at the wall height. Its listing box
+                        // reaches the rolling plateau surface; its air box reaches past every
+                        // chunk the cut lists (a listed chunk overhangs the box by up to a chunk).
+                        if last_lid.is_none_or(|l| s - l >= LID_SPACING) {
+                            last_lid = Some(s);
+                            let chunk = crate::mesh::CHUNK_CELLS as f64 * params.cell_size;
+                            let lat_full = hw + space.params.sky_flare * h + 1.0;
+                            pill.top = h;
+                            pill.lid_hw = lat_full + carve_reach + chunk + 2.0;
+                            pill.lid_hl = LID_SPACING * 0.5 + carve_reach + chunk + 2.0;
+                            pill.lid_h = params.cavern_noise + 1.5 + carve_reach + chunk + 2.0;
+                            pill.ext = DVec3::new(lat, h + params.cavern_noise + 1.5, 0.0);
+                        }
+                    }
+                    _ => {}
+                }
+                pill.ext_r = pill.ext.length().max(lift);
+                if pill.top.is_finite() {
+                    let lid = DVec3::new(pill.lid_hw, pill.top + pill.lid_h, pill.lid_hl);
+                    pill.ext_r = pill.ext_r.max(lid.length());
+                }
+                // The test yard's ledges (W1b): the tunnel's pill stays as it is, on its bed, and
+                // pills beside it open the hollow the shelf looks out on.
+                let side = if space.params.yard {
+                    yard_side_pills(&pill, params)
+                } else {
+                    [None, None]
+                };
+                self.samples.push(pill);
+                self.samples.extend(side.into_iter().flatten());
             };
-            self.samples.push(pill);
-            self.samples.extend(side.into_iter().flatten());
-        };
         // Behind the first sample of the run: a short tunnel that then closes.
         if seg.parent.is_none() {
             let f = &seg.samples[0].frame;
@@ -985,6 +1011,7 @@ impl TrackCarve {
                 push(
                     f.pos - f.tangent * back,
                     f.tangent,
+                    f.up,
                     s0 - back,
                     0.0,
                     step * 0.5,
@@ -1015,6 +1042,7 @@ impl TrackCarve {
             push(
                 smp.frame.pos,
                 smp.frame.tangent,
+                smp.frame.up,
                 smp.s,
                 gap_pit_depth(seg, smp.s),
                 step_here.max(step_prev) as f64 * crate::SAMPLE_SPACING * 0.5,
@@ -1032,7 +1060,14 @@ impl TrackCarve {
             let s_end = seg.s_end();
             let mut d = step;
             while d <= ext {
-                push(f.pos + f.tangent * d, f.tangent, s_end + d, 0.0, step * 0.5);
+                push(
+                    f.pos + f.tangent * d,
+                    f.tangent,
+                    f.up,
+                    s_end + d,
+                    0.0,
+                    step * 0.5,
+                );
                 d += step;
             }
         }
@@ -1280,6 +1315,8 @@ pub struct Local {
     /// How far the point lies beyond the pill's straight part along the track (zero inside a
     /// tunnel, positive only past a chain's end, where the hemisphere closes it).
     pub z_pen: f64,
+    /// The bank the clearance envelope leans with at the pill (`CarveSample::leaning`).
+    pub roll: (f64, f64),
     pub floor: f64,
     pub trap: bool,
     pub s: f64,
@@ -1495,6 +1532,30 @@ impl DensityField {
         (shape.max(n.floor - y), x_raw, y, z_pen)
     }
 
+    /// How far outside the clearance envelope of a pill a point lies (negative inside), from
+    /// its coordinates in the pill's level frame: the level box, and on a banked piece the same
+    /// box leaning with the rails ([`BANK_CLEAR_FROM_DEG`]), deeper by the timber under the
+    /// ties and wider all round by half a cell of the rock's grid, since the rock is drawn at
+    /// the middle between a grid point in rock and one in air and so stands up to half a cell
+    /// into what the field keeps clear.
+    fn envelope_sd(&self, x: f64, y: f64, z_pen: f64, (cos, sin): (f64, f64)) -> f64 {
+        let level =
+            (x.abs() - ENVELOPE_HALF_WIDTH).max((-ENVELOPE_BELOW - y).max(y - ENVELOPE_ABOVE));
+        let bank = sin.abs().atan2(cos).to_degrees();
+        if bank <= BANK_CLEAR_FROM_DEG {
+            return level.max(z_pen);
+        }
+        let k =
+            smoothstep((bank - BANK_CLEAR_FROM_DEG) / (BANK_CLEAR_FULL_DEG - BANK_CLEAR_FROM_DEG));
+        let grow = k * (self.params.cell_size * 0.5 + 0.05);
+        let below = ENVELOPE_BELOW + k * (BANK_CLEAR_BELOW - ENVELOPE_BELOW) + grow;
+        // (The point in the rails' own frame.)
+        let (xb, yb) = (x * cos - y * sin, y * cos + x * sin);
+        let banked =
+            (xb.abs() - ENVELOPE_HALF_WIDTH - grow).max((-below - yb).max(yb - ENVELOPE_ABOVE));
+        level.min(banked).max(z_pen)
+    }
+
     /// The carve's signed distance at `p` (positive outside the tunnels = solid, before any
     /// roughness) and the local coordinates relative to the nearest pill, over the given pills.
     pub fn carve_sd(&self, idx: &[u32], p: DVec3) -> (f64, Option<Local>) {
@@ -1526,10 +1587,7 @@ impl DensityField {
             }
             zone |= n.bed && in_bed_zone(x, y, z_pen);
             // The same 0.1 m allowance as the nearest pill's envelope test.
-            let in_env = (x.abs() - ENVELOPE_HALF_WIDTH)
-                .max((-ENVELOPE_BELOW - y).max(y - ENVELOPE_ABOVE))
-                .max(z_pen)
-                < 0.1;
+            let in_env = self.envelope_sd(x, y, z_pen, n.leaning()) < 0.1;
             if in_env && n.live {
                 if env_any.is_some() {
                     env_two = true;
@@ -1550,6 +1608,7 @@ impl DensityField {
                     x,
                     y,
                     z_pen,
+                    roll: n.leaning(),
                     floor: n.floor,
                     trap: n.trap,
                     s: n.s,
@@ -1587,9 +1646,7 @@ impl DensityField {
         // The clearance envelope is air, whatever the knobs say.
         // (Past a chain's end the envelope ends too, else the clamp would punch a box-shaped
         // hole through the closing wall.)
-        let env = (l.x.abs() - ENVELOPE_HALF_WIDTH)
-            .max((-ENVELOPE_BELOW - l.y).max(l.y - ENVELOPE_ABOVE))
-            .max(l.z_pen);
+        let env = self.envelope_sd(l.x, l.y, l.z_pen, l.roll);
         if env < 0.1 {
             // A cut stub's carve runs on past its last rail (discarding never un-carves): its
             // plug must close the envelope there as well, or the wall has a cart-sized hole.

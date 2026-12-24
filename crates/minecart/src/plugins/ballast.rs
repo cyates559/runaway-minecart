@@ -215,7 +215,11 @@ fn ground(
     let probe = field.and_then(|fd| {
         let max = -analytic + fd.params.cavern_noise + 6.5;
         let (from, down, max) = if plumb {
-            let head = base + up * (timber::TIE_UNDERSIDE - timber::TIMBER);
+            // (The cap leans with a bank: its underside at this offset is where the post's head
+            // is, and on a grade a head lower down stands further along.)
+            let under = timber::TIE_UNDERSIDE - timber::TIMBER;
+            let along_cap = (x - under * f.up.dot(right)) / f.right.dot(right).max(0.3);
+            let head = base - right * x + f.right * along_cap + f.up * under;
             (head + DVec3::Y, -DVec3::Y, max / up.y.max(0.5))
         } else {
             (base + up * 0.5, -up, max)

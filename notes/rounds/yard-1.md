@@ -166,7 +166,7 @@ If your context runs low, hand over right after a ride the user has judged, not 
 - **`--station <n>`** also begins a lap at its n-th mark, except on the three curves laps, which ease to their slope first.
 - **The wall of rock across the track is mended** in `app/terrain.rs`, both halves: only starting a mesh (or taking one from the cache) clears the mark for another go, and a finished mesh is stored under the key of the rock it was begun from. `track_laid_while_a_chunk_is_meshed_is_dug_out_of_it` replays the race; it fails with either half taken out. **Not yet ridden:** `--lap curves1`, seed 1, 2,362 m, the second time round.
 
-## First ride: the plunges (built 2026-12-23, not yet ridden by the user)
+## First ride: the plunges (built and ridden 2026-12-23: *"all four plunges stay"*)
 
 **How to ride:** the Start Menu's "Runaway Minecart (plunges)", or `.\scripts\play.ps1 --lap plunges`. `--station <n>` begins before the n-th plunge. A lap is 3,174 m, falls about 415 m and takes a little over two and a half minutes (both worked out).
 

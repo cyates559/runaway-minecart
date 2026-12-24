@@ -1528,3 +1528,8 @@ Asked in plain text what their level crossing with *"side channel routes"* looks
 - **The third ride of `yard-1` gets the one drawn**, seen from the line that has the choice. Two curves wait for `mine-4`.
 - **The name:** "side channel" was *"just a term i made up"*, and the user asked for another. "Connecting curve" is the pane's proposal (railways: a chord; a slip where it fits inside a shallow crossing).
 - Told to the user: a quarter turn at 71 m radius is about 110 m of track (worked out); lines that cross at a slant make it shorter.
+
+## 2026-12-23 (user, to impl-yard-1, after riding the plunges): all four stay
+
+- *"all four plunges stay"*: 32, 45 and 60 degrees after a slow run-up, and 45 degrees straight in at full speed. So a plunge of 45 degrees does not need a run-up.
+- They asked what the slow stretch before a plunge is for (*"to slow me down back to speed?"*). Whether it is the right length, whether steeper is wanted and whether the camera is right on the 60 were asked and not yet answered.

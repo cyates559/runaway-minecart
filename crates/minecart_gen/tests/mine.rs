@@ -1,0 +1,140 @@
+//! The new mine (round `mine-1`): the same place however it is come by, its doors apart, and
+//! its lines what they promise.
+
+use minecart_gen::mine::{Door, End, Id, Kind, Places, Settings, NEAR, OVER};
+use minecart_gen::track::{Turtle, TurtleState};
+
+/// Quick settings: fewer ways looked at, the same rules.
+fn quick() -> Settings {
+    Settings {
+        tries: 4000,
+        keep: 8,
+        rounds: 2,
+        split_every: 700.0,
+        ..Settings::default()
+    }
+}
+
+fn window(from: Id, n: i64) -> Vec<Id> {
+    (0..n)
+        .flat_map(|i| {
+            (0..n).flat_map(move |j| (0..n).map(move |k| (from.0 + i, from.1 + j, from.2 + k)))
+        })
+        .collect()
+}
+
+/// A place worked out alone, after a window of others, and after another window backwards has
+/// the same doors and is of the same kind; both places of a door have it; and no two doors of
+/// a place run into each other.
+#[test]
+fn a_place_is_the_same_however_it_is_come_by() {
+    let id = (1, 1, 3);
+    let alone = Places::new(3);
+    let want = (alone.kind(id), alone.doors_of(id));
+    assert!(!want.1.is_empty());
+    let ahead = Places::new(3);
+    for i in window((0, 0, 2), 3) {
+        ahead.doors_of(i);
+    }
+    assert_eq!(want, (ahead.kind(id), ahead.doors_of(id)));
+    let back = Places::new(3);
+    for i in window((1, 1, 3), 3).into_iter().rev() {
+        back.kind(i);
+    }
+    assert_eq!(want, (back.kind(id), back.doors_of(id)));
+    let spots = |d: &Door| {
+        (-10..=10)
+            .map(|t| d.along(t as f64 * 3.0))
+            .collect::<Vec<_>>()
+    };
+    for i in window((0, 0, 2), 3) {
+        let doors = ahead.doors_of(i);
+        for (a, d) in doors.iter().enumerate() {
+            let other = if d.upper == i { d.lower } else { d.upper };
+            assert!(ahead.doors_of(other).contains(d), "{d:?}");
+            for e in &doors[a + 1..] {
+                for p in spots(d) {
+                    for q in spots(e) {
+                        let apart = ((p.x - q.x).powi(2) + (p.z - q.z).powi(2)).sqrt();
+                        assert!(apart > NEAR || (p.y - q.y).abs() > OVER, "{d:?} {e:?}");
+                    }
+                }
+            }
+        }
+        if ahead.kind(i) == Kind::Tunnels {
+            assert!(doors.iter().all(|d| {
+                let other = if d.upper == i { d.lower } else { d.upper };
+                ahead.kind(other) != Kind::Tunnels
+            }));
+        }
+    }
+}
+
+/// Every line is the game's own pieces from its door or switch to its other end, to the
+/// centimetre and on its heading and slope; it always falls; no two come nearer than they may
+/// but where they part and meet; every way in has a way on; and a place dug twice is the same.
+#[test]
+fn the_lines_of_a_place_are_real_and_clear() {
+    let set = quick();
+    let places = Places::new(5);
+    for id in [(0, 0, 2), (1, 0, 3)] {
+        let dug = places.dig(id, &set);
+        assert_eq!(dug.lines, Places::new(5).dig(id, &set).lines);
+        assert!(dug.unserved.iter().all(|&d| !dug.is_in(d)), "{id:?}");
+        let mut ways = Vec::new();
+        for l in &dug.lines {
+            let mut at: TurtleState = l.start;
+            let mut way = Vec::new();
+            for p in &l.pieces {
+                let (s, e) = Turtle::integrate(at, p);
+                way.extend(s.iter().step_by(8).map(|s| (s.s, s.frame.pos)));
+                at = e;
+            }
+            assert!(way.windows(2).all(|w| w[1].1.y < w[0].1.y + 1e-9));
+            let (goal, slope) = match l.to {
+                End::Door(d) => (dug.doors[d].at, dug.doors[d].slope),
+                End::On(m, s) => {
+                    let on = dug.lines[m]
+                        .way
+                        .iter()
+                        .find(|w| (w.s - s).abs() < 1e-6)
+                        .unwrap();
+                    (on.at, dug.lines[m].slope)
+                }
+            };
+            assert!((at.pos - goal).length() < 0.01, "{:?}", l.to);
+            assert!((at.pitch.to_degrees() + slope).abs() < 1e-6);
+            ways.push(way);
+        }
+        for (a, wa) in ways.iter().enumerate() {
+            for (b, wb) in ways.iter().enumerate().skip(a + 1) {
+                let ends: Vec<_> = [(b, a), (a, b)]
+                    .into_iter()
+                    .flat_map(|(x, y)| [dug.lines[x].from, dug.lines[x].to].map(|e| (x, y, e)))
+                    .filter_map(|(x, y, e)| match e {
+                        End::On(m, s) if m == y => Some((x, s, e == dug.lines[x].from)),
+                        _ => None,
+                    })
+                    .collect();
+                for (sa, p) in wa {
+                    for (sb, q) in wb {
+                        let apart = ((p.x - q.x).powi(2) + (p.z - q.z).powi(2)).sqrt();
+                        if apart > NEAR - 0.6 || (p.y - q.y).abs() > OVER - 0.6 {
+                            continue;
+                        }
+                        let at_switch = ends.iter().any(|&(x, s, first)| {
+                            let (own, host) = if x == a { (sa, sb) } else { (sb, sa) };
+                            let l = dug.lines[x].len;
+                            let own = if first { *own } else { l - own };
+                            (host - s).abs() < 40.0 && own < 40.0
+                        });
+                        assert!(
+                            at_switch,
+                            "lines {a} and {b} of {id:?} at {sa:.0} and {sb:.0} m"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

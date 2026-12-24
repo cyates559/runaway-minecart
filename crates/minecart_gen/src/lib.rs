@@ -15,6 +15,7 @@ pub mod hollows;
 pub mod lattice;
 pub mod link;
 pub mod mesh;
+pub mod mine;
 pub mod network;
 pub mod noise;
 pub mod replay;

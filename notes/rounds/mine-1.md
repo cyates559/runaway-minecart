@@ -121,3 +121,18 @@ The user's word before it was built: *"Yes, ride first"* (over two rides to comp
 - The bends' numbers are kept with all their digits: the last bend is exactly as short as its eases allow, and rounded to three decimals it cannot be laid.
 - **The verdict:** not too much; *"a slight more curvy"*, in some sections and places (DECISIONS 2026-12-23, "the mine may wind as much as it does").
 - **The test mine does not give that by itself** (run, 51 lines of 700 m or more, seeds 3, 5 and 8, 250 m down, `real4.rs` with `lap.rs` printing every line): half wind less than 1,100 degrees a km, a third more than the ridden 1,260, an eighth more than 1,600. The ridden line's calmest 300 m wind about 880, its twistiest about 1,590 (worked out from its pieces).
+
+## The generator, as far as it is (2026-12-23)
+
+`crates/minecart_gen/src/mine/`: `maths.rs` (libm only, so every machine gets the same mine), `places.rs` (the blocks, their kinds, the doors two neighbours agree on), `shapes.rs` (the bends and the switch, from the game's own pieces), `lines.rs` (the strangers' lines, then the links). Nothing in the game uses it yet.
+
+- **To count:** `cargo run --release -p minecart_gen --example mine -- --seed 3 --n 4 --layers 2:4 --threads 5`; add `--rides 6 --km 3` to ride from place to place choosing by chance, or `--json <file>` for the numbers behind the drawings.
+- **How often a real fork comes (measured, 57 km of rides over seeds 3, 5 and 8, from about 200 m down): every 390 m, about 20 seconds.** The aim is 330. By seed 385, 380 and 410. Blocked ways and lane changes are not in it. Laid track has a split about every 505 m.
+- **Every way in has a way on** in the 64 places of seeds 3 and 8 counted last; a few ways out lead from nowhere (3 of 200), so nobody rides out of them.
+- **Speed:** no minute of 200 was more than 10 % from the usual of its depth, never leaning or always leaning right: 0.91 to 1.07.
+- **Winding, middle of the lines (seed 3):** caverns 1,516 degrees a km, chasms 944, shafts 1,144, tunnel grounds 798 (the aim there was 500: corners between the straights).
+- **Why more forks are hard:** a switch needs 20 m of straight at both ends of a link and clear room between; attempts run dry because nothing that fits is clear of the other lines. Straighter lines and tighter spacing of switches both gave more; the patterns of the four kinds cost some. Shafts have fewest.
+- **Shaft lines** were refused for speed, not for room: near the usual slope they fit (hence five times the tries there). That makes shafts the slowest to dig: 34 s was the worst place on seed 8, 3 to 4 s the middle one.
+- **Tests:** `tests/mine.rs` (a place is the same however it is come by; lines are real pieces, end where they should, always fall and keep clear) and `a_bend_ends_where_its_plain_arc_does`.
+- **The drawings for the user:** `screenshots/mine-1/index.html` in this worktree (not in git), the first two places of each kind on seed 3, without captions. The page is made from `--json`.
+- **Not in yet:** highlights, small drops and humps, climbs, lanes, level crossings, "thicker deeper", libm in `link.rs`, `roam.rs` and `speed.rs`, the fingerprint test on zeus, speeds of two lines where they meet, depths other than 200 to 350 m.

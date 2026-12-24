@@ -9,7 +9,7 @@
 //! over a sheet is equally long, all of them end on the one track that goes on, and nothing
 //! behind the sheet has to be laid twice.
 
-use super::graph::{Route, SwitchKind};
+use super::graph::{Route, SwitchKind, WideSets};
 use super::piece::Piece;
 use super::turtle::TurtleState;
 
@@ -62,12 +62,23 @@ impl Strand {
     }
 }
 
+/// A buffer stop across both rails of a lane, its face at `z`, on the lane `x` to the right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    pub z: f64,
+    pub x: f64,
+}
+
 /// A stretch of tracks side by side. The first strand is the main track: it lies on the line
 /// the track came in on, runs the whole length, and the track after the sheet follows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sheet {
     pub len: f64,
     pub strands: Vec<Strand>,
+    /// The lanes that are closed, and where. The rails run on behind a stop.
+    pub stops: Vec<Stop>,
+    /// From where to where one row of timber sets stands over all the lanes.
+    pub timbered: Option<(f64, f64)>,
 }
 
 /// A stretch of one strand that is ridden without a choice.
@@ -83,7 +94,12 @@ impl Sheet {
     pub fn new(len: f64, others: &[Strand]) -> Sheet {
         let mut strands = vec![Strand::lane(0.0, 0.0, len)];
         strands.extend_from_slice(others);
-        Sheet { len, strands }
+        Sheet {
+            len,
+            strands,
+            stops: Vec::new(),
+            timbered: None,
+        }
     }
 
     /// Whether `(z, x)` lies on strand `i`: anywhere on a lane, at the ends of a change.
@@ -196,11 +212,55 @@ impl Sheet {
         })
     }
 
+    /// Where strand `i` is closed between `z0` and `z1`.
+    pub fn stops_on(&self, i: usize, z0: f64, z1: f64) -> impl Iterator<Item = f64> + '_ {
+        let st = self.strands[i];
+        self.stops
+            .iter()
+            .filter(move |p| st.is_lane() && (p.x - st.x0).abs() < SAME && p.z >= z0 && p.z < z1)
+            .map(|p| p.z)
+    }
+
+    /// Whether a rider who begins this leg can still come through to the sheet's end.
+    pub fn open(&self, leg: &Leg) -> bool {
+        if self.stops_on(leg.strand, leg.z0, leg.z1).next().is_some() {
+            return false;
+        }
+        let ways = self.ways(leg);
+        ways.is_empty() || ways.iter().any(|(_, next)| self.open(next))
+    }
+
+    /// The wide sets of a sheet laid from arc length `base_s`.
+    pub fn wide_sets(&self, base_s: f64) -> Option<WideSets> {
+        let (z0, z1) = self.timbered?;
+        let lanes = || {
+            self.strands
+                .iter()
+                .filter(|st| st.is_lane())
+                .map(|st| st.x0)
+        };
+        Some(WideSets {
+            s0: base_s + z0,
+            s1: base_s + z1,
+            x0: lanes().fold(0.0, f64::min),
+            x1: lanes().fold(0.0, f64::max),
+        })
+    }
+
     /// What is wrong with the sheet, if anything: every way over it must reach its end on the
-    /// main track, and a choice must have at most one way to each side and one straight on.
+    /// main track, a choice must have at most one way to each side and one straight on, and
+    /// whoever comes to a choice must have a way through past the buffer stops.
     pub fn fault(&self) -> Option<String> {
         if self.strands[0] != Strand::lane(0.0, 0.0, self.len) {
             return Some("the first strand is not the whole main track".into());
+        }
+        if let Some(p) = self.stops.iter().find(|p| {
+            (0..self.strands.len()).all(|i| self.stops_on(i, p.z, p.z + SAME).count() == 0)
+        }) {
+            return Some(format!("a stop on no lane at {:.1} m", p.z));
+        }
+        if !self.open(&self.first()) {
+            return Some("no way through".into());
         }
         let mut open = vec![self.first()];
         while let Some(leg) = open.pop() {
@@ -208,6 +268,12 @@ impl Sheet {
                 return Some(format!("a leg of under a metre at {:.1} m", leg.z0));
             }
             let ways = self.ways(&leg);
+            if self.stops_on(leg.strand, leg.z0, leg.z1).next().is_some() {
+                continue;
+            }
+            if ways.len() > 1 && !ways.iter().any(|(_, next)| self.open(next)) {
+                return Some(format!("no way through from {:.1} m", leg.z1));
+            }
             if ways.is_empty() && (leg.strand != 0 || leg.z1 < self.len - SAME) {
                 return Some(format!("a way ends at {:.1} m", leg.z1));
             }
@@ -279,6 +345,21 @@ mod tests {
         }
         assert_eq!(seen, [3, 2, 4, 0]);
         assert_eq!(leg.z1, 260.0);
+    }
+
+    #[test]
+    fn a_lane_nobody_can_leave_in_time_is_at_fault() {
+        let mut sheet = two_lanes();
+        // Your own lane closed after the points: change over.
+        sheet.stops = vec![Stop { z: 170.0, x: 0.0 }];
+        assert_eq!(sheet.fault(), None);
+        // Both closed, a stop before the points, a stop beside the tracks.
+        sheet.stops.push(Stop { z: 180.0, x: 3.0 });
+        assert!(sheet.fault().unwrap().contains("no way through"));
+        sheet.stops = vec![Stop { z: 90.0, x: 0.0 }];
+        assert!(sheet.fault().unwrap().contains("no way through"));
+        sheet.stops = vec![Stop { z: 90.0, x: 6.0 }];
+        assert!(sheet.fault().unwrap().contains("on no lane"));
     }
 
     #[test]

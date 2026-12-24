@@ -366,7 +366,7 @@ fn snapshot(
                 } => "side obstacle on the right wall",
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::BufferStop,
-                } => "buffer stop (Trap)",
+                } => "buffer stop (Trap or closed lane)",
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::Rockfall,
                 } => "rockfall (Trap)",

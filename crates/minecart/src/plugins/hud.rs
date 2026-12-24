@@ -340,6 +340,7 @@ fn update_hud(
                         phi.to_degrees()
                     )
                 }
+                HazardKind::Block { kind } if seg.show == minecart_gen::track::Show::Ridden => format!("{} across the rails: this lane is closed", kind.name().to_uppercase()),
                 HazardKind::Block { kind } => format!("{} across the rails: this branch is a dead end", kind.name().to_uppercase()),
             };
             let when = if dist > 0.0 {

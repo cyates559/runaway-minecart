@@ -27,7 +27,7 @@ use minecart_gen::density::{
 use minecart_gen::halls::Opens;
 use minecart_gen::space::{SpaceKind, Span};
 use minecart_gen::supports::Run;
-use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
+use minecart_gen::track::{Frame, HazardKind, Piece, Sample, Segment};
 
 use super::meshes::{jitter, FlatMesh};
 use super::terrain::BallastLook;
@@ -385,8 +385,13 @@ pub fn build_ballast(
     }
     ring_s.sort_by(f64::total_cmp);
     ring_s.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    // A non-default branch's bed sits 12 mm lower so the two never z-fight at the node.
-    let drop_extra = if non_default { 0.012 } else { 0.0 };
+    // A non-default branch's bed sits 12 mm lower so the two never z-fight at the node, and
+    // one of two changes of lane that cross lower again.
+    let drop_extra = match seg.piece {
+        _ if !non_default => 0.0,
+        Piece::Shift { across, .. } if across < 0.0 => 0.024,
+        _ => 0.012,
+    };
     let base = Color::srgb(look.color[0], look.color[1], look.color[2]).to_linear();
     let dirt = Color::srgb(density.dirt[0], density.dirt[1], density.dirt[2]).to_linear();
     let na = apron_pts(look);

@@ -1555,3 +1555,11 @@ They rode `--lap mine1` (one line of the test mine nobody picked, 1,260 degrees 
 - **A line may climb on its momentum now and then**, up to about 8 m, only where even a slow cart makes it over, and it still ends lower than it began.
 - **About one highlight a place** (plunge, big spiral, zigzag, knot, slalom, corkscrew, jump), never the same kind twice in a row, more often deeper down: *"1 is fine but I assume this doesn't include obstacles and choices"*. It does not; small drops and humps, two to four a place, come besides.
 - **The plan as a whole:** *"Yes, build it"*. The next look is drawings of the four kinds of place without captions, after the count of forks.
+
+## 2026-12-23 (user, to impl-yard-1-b, after riding the bare test of two tracks): it looks perfect
+
+- *"it looks perfect. It could be a tiny more compact if that helps, but it doesn't have to be."* So two tracks side by side, a change of lane of 36 m, the open track left behind and the two tunnels run together stay as they are built, and the three lanes go on from there.
+- **Compact is a leave, not a wish** (*"if that helps"*, *"doesn't have to be"*). Whether it means the tracks nearer to each other or a shorter change was not said.
+- **Then, from a page of drawings to scale** (`screenshots/yard-1/lanes-set.html`, not in git):
+  - **The wide timber set is "C. Double beam"**: two posts, only at the outside, a beam where a tunnel set's beam is, small corner braces, and a second beam on top with blocks between. Recommended was B (long struts); offered too: today's set stretched.
+  - **Compact means the tracks 2.7 m apart** (3.0 in the bare test), a change of lane stays 36 m. The beams over three lanes are 9.5 m.

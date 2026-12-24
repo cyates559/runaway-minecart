@@ -311,6 +311,10 @@ pub fn scree_start(seg: &Segment) -> Option<f64> {
     }
 }
 
+/// Tracks side by side under one wide timber set are carved this much bigger again: its second
+/// beam lies over the first.
+const WIDE_SET_SWELL: f64 = 0.35;
+
 /// Level (unbanked) basis for a tangent: `(right, up)`. The tunnel follows yaw and pitch only,
 /// so its floor stays level through banked curves (the same rule as the greybox tube, R1).
 pub fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
@@ -874,7 +878,12 @@ impl TrackCarve {
             // R10 fix (user, 2026-12-17): a timbered stretch is carved bigger, so the sets'
             // caps clear the chase camera; the swell eases in and out over `timber_ramp`.
             let swell = (space.params.timber_radius - params.tunnel_radius).max(0.0)
-                * space.timber_blend(s);
+                * space.timber_blend(s)
+                + if seg.show == crate::track::Show::Drawn {
+                    WIDE_SET_SWELL * space.timber_blend(s)
+                } else {
+                    0.0
+                };
             let r0 = radius_at(s) + swell;
             let mut pill = CarveSample {
                 pos,

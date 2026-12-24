@@ -9,7 +9,7 @@
 use bevy::prelude::*;
 use minecart_gen::density::{gap_pit_depth, DensityField};
 use minecart_gen::halls::Opens;
-use minecart_gen::track::{Frame, NodeKind, Segment};
+use minecart_gen::track::{Frame, NodeKind, Segment, Show};
 
 use super::ballast::ground_at;
 use super::meshes::FlatMesh;
@@ -41,6 +41,23 @@ const BRACE_BURY: f64 = 0.1;
 /// 2026-12-17: sets standing in the middle of the other branch just past a fork).
 pub const FRAME_SIBLING_SEP: f64 = 5.0;
 
+/// A set over several tracks side by side has a second beam on top of its cap, this much
+/// higher, with blocks between the two (user, 2026-12-23: "C. Double beam").
+pub const SECOND_BEAM_UP: f64 = 0.42;
+/// The blocks between the two beams: how many, and their length along the beams.
+const BLOCKS: usize = 5;
+const BLOCK_LEN: f64 = 0.4;
+
+/// How far to the right the posts of the set at `s` stand, left and right: outside the ties,
+/// and on a sheet outside those of its outermost tracks.
+pub fn post_xs(seg: &Segment, s: f64) -> [f64; 2] {
+    let (x0, x1) = match seg.sets {
+        Some(w) if s >= w.s0 && s < w.s1 => (w.x0, w.x1),
+        _ => (0.0, 0.0),
+    };
+    [x0 - FRAME_POST_X, x1 + FRAME_POST_X]
+}
+
 /// The arc length of the set nearest `s`, if the tunnel is timbered there.
 pub fn frame_s_near(s: f64, space: &Opens) -> Option<f64> {
     let snapped = (s / FRAME_SPACING).round() * FRAME_SPACING;
@@ -51,6 +68,10 @@ pub fn frame_s_near(s: f64, space: &Opens) -> Option<f64> {
 /// sibling branch within [`FRAME_SIBLING_SEP`] (the sets of both branches stay away from the
 /// frog until the tunnels have parted).
 pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens) -> bool {
+    // Of the tracks of a sheet one carries the sets, over all of them.
+    if seg.show == Show::Drawn {
+        return seg.sets.is_some_and(|w| s >= w.s0 && s < w.s1);
+    }
     if !seg.contains(s) || space.timbered_at(s).is_none() || gap_pit_depth(seg, s) > 0.0 {
         return false;
     }
@@ -81,8 +102,7 @@ pub fn set_in_rock(seg: &Segment, s: f64, field: Option<&DensityField>, space: &
     if fd.wall_hit(base + up * from, up, roof).is_none() {
         return false;
     }
-    [-1.0f64, 1.0].into_iter().all(|side| {
-        let x = side * FRAME_POST_X;
+    post_xs(seg, s).into_iter().all(|x| {
         let carved = ground_at(seg, s, x, None, space, fd.params.floor);
         fd.wall_hit(
             base + right * x + up * 0.5,
@@ -158,8 +178,9 @@ pub fn build_frames(
         let (right, up) = level_basis(f.tangent);
         let cap_y = FRAME_CAP_Y;
         let cap_bottom = cap_y - TIMBER * 0.5;
+        let xs = post_xs(seg, s);
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-            let x = side * FRAME_POST_X;
+            let x = xs[i];
             let foot_y = ground_at(seg, s, x, field, space, floor) - FOOT_SINK * 0.5;
             let top = f.pos + right * x + up * cap_bottom;
             let foot = f.pos + right * x + up * foot_y;
@@ -175,7 +196,7 @@ pub fn build_frames(
             );
             // Knee brace in the set's plane: from the post's inner face up to the cap's
             // underside at 45°, buried a little in both.
-            let x_face = side * (FRAME_POST_X - TIMBER * 0.5);
+            let x_face = x - side * TIMBER * 0.5;
             let p = f.pos + right * x_face + up * (cap_bottom - BRACE_LEG);
             let q = f.pos + right * (x_face - side * BRACE_LEG) + up * cap_bottom;
             let d = (q - p).normalize();
@@ -190,8 +211,8 @@ pub fn build_frames(
                 timber_color(seg.id.0, kk, 46 + i as u64),
             );
         }
-        let a = f.pos - right * (FRAME_POST_X + TIMBER * 0.5) + up * cap_y;
-        let b = f.pos + right * (FRAME_POST_X + TIMBER * 0.5) + up * cap_y;
+        let a = f.pos + right * (xs[0] - TIMBER * 0.5) + up * cap_y;
+        let b = f.pos + right * (xs[1] + TIMBER * 0.5) + up * cap_y;
         beam(
             &mut m,
             offset,
@@ -202,14 +223,47 @@ pub fn build_frames(
             TIMBER,
             timber_color(seg.id.0, kk, 42),
         );
+        if seg.sets.is_some() {
+            let over = up * SECOND_BEAM_UP;
+            beam(
+                &mut m,
+                offset,
+                a + over,
+                b + over,
+                up,
+                TIMBER,
+                TIMBER,
+                timber_color(seg.id.0, kk, 43),
+            );
+            for j in 0..BLOCKS {
+                let x = xs[0] + (xs[1] - xs[0]) * j as f64 / (BLOCKS - 1) as f64;
+                let mid = f.pos + right * x + up * (cap_y + SECOND_BEAM_UP * 0.5);
+                // Flush with the beams' ends at the posts.
+                let half = right
+                    * if j == 0 || j == BLOCKS - 1 {
+                        TIMBER * 0.5
+                    } else {
+                        BLOCK_LEN * 0.5
+                    };
+                beam(
+                    &mut m,
+                    offset,
+                    mid - half,
+                    mid + half,
+                    up,
+                    TIMBER * 0.9,
+                    SECOND_BEAM_UP - TIMBER,
+                    timber_color(seg.id.0, kk, 48 + j as u64),
+                );
+            }
+        }
         // Girts: from this set's posts to the next set's, at the top of the posts under the
         // cap, butted against the post faces. None where the next set is skipped (a pit, a
         // fork, the end of the stretch).
         if let Some(fnx) = next_frame(seg, s, sibling, field, space) {
             let (right2, up2) = level_basis(fnx.tangent);
             let y = cap_bottom - GIRT * 0.5;
-            for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-                let x = side * FRAME_POST_X;
+            for (i, x) in xs.into_iter().enumerate() {
                 let a = f.pos + right * x + up * y + f.tangent * (TIMBER * 0.5);
                 let b = fnx.pos + right2 * x + up2 * y - fnx.tangent * (TIMBER * 0.5);
                 beam(
@@ -334,6 +388,7 @@ mod tests {
                 side: 0.0,
                 is_default: branch.default,
                 sheet_voids: None,
+                sheet: Vec::new(),
             };
             let mut s = (seg.s_start() / FRAME_SPACING).ceil() * FRAME_SPACING;
             while s < seg.s_end() {

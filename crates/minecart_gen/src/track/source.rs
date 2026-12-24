@@ -185,6 +185,7 @@ impl RepeatingSource {
             branch: None,
             stub: false,
             show: super::graph::Show::Both,
+            sets: None,
             timbered_before_cut: None,
             near_hall: false,
             // A hand-built Jump carries its full-gap record (the sim reads the rails from it);

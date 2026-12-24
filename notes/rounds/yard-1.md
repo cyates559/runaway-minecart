@@ -204,9 +204,9 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 **Working here:** build in the background (`impl-mine-1` builds too, and a linker can take 6 GB); run the lint before the full gate, which takes about 200 s; run the gate once, after the notes are written, and the commit and push reuse its pass. This pane cannot open a game window: the user starts it from the Start Menu.
 
-# Second ride: the bare test (built 2026-12-23 by `impl-yard-1-b`, not yet ridden by the user)
+# Second ride: the bare test (built and ridden 2026-12-23: "it looks perfect")
 
-**How to ride:** the Start Menu's "Runaway Minecart (lanes)", or `.\scripts\play.ps1 --lap lanes-bare`. A lap is 876 m, about 45 seconds. Two stretches: a second track comes alongside on the right, then one on the left. In each there is one change over to it, 36 m long, 50 m after it has come alongside; sitting still keeps you on your own track. 60 m further on the second track runs into yours again.
+**How to ride:** `.\scripts\play.ps1 --lap lanes-bare` (the Start Menu's "lanes" now starts the three lanes). A lap is 876 m, about 45 seconds. Two stretches: a second track comes alongside on the right, then one on the left. In each there is one change over to it, 36 m long, 50 m after it has come alongside; sitting still keeps you on your own track. 60 m further on the second track runs into yours again.
 
 **To look at:** is it clear that there is a second track and where it can be reached; does the change feel right (1.9 s at 19 m/s); does anything jump, get walled up or stand twice; the wide opening the two tunnels make.
 
@@ -223,4 +223,22 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 **For a test of tracks side by side inside the app:** the yard's lap is chosen once in a process and the app's tests share one, so `use_lap` there works alone and fails in company. Lay the sheet with `Planner::lay_sheet_here` instead.
 
-**Still to do for the lanes proper:** a third lane, the double crossover, buffer stops (a lane that ends and begins again), the one wide timber set, the easy and the hard stretch.
+# Second ride: three lanes (built 2026-12-23, not yet ridden by the user)
+
+**How to ride:** the Start Menu's "Runaway Minecart (lanes)", or `.\scripts\play.ps1 --lap lanes`. A lap is 1,424 m, about 75 seconds: an easy stretch, then a hard one.
+
+| | Easy, as near the top | Hard, as deep down |
+|---|---|---|
+| A place to change over every | 100 m (5.2 s) | 60 m (3.1 s) |
+| Buffer stops after it | 70 m | 48 m |
+| Closed after each place | M, L, R, M | M, L+R, M, L, L+M, R |
+
+- **The user's choices** (DECISIONS 2026-12-23): tracks 2.7 m apart, a change of lane 36 m, the wide set "C. Double beam". The distances in the table are the pane's.
+- **At every place each lane has a way to the lane beside it**, both ways, so the changes cross. From the middle it is a three-way choice.
+- **A lane is not cut at a buffer stop:** the rails run on behind it. `Sheet::fault` holds the rule that whoever comes to a place to choose has a way through.
+- **One row of sets, carried by the main track** (`Segment::sets`), posts 4.6 m either side of the middle, beams 9.5 m; the rock is carved 0.35 m wider there for the second beam. The lamps hang on its posts.
+- **Tracks whose ties would touch share one long tie** (`Siblings::on_tie`), as under a real crossover.
+
+**Tested:** `lanes_lap.rs` in `minecart_gen` (air round every track, no post or beam in the rock, ground under the posts, every stop hit where it is drawn) and in `minecart_sim` (both modes, three kinds of rider, four ways of leaning: always the lane they meant, nobody comes off; sitting still ends at the first stop); `three_lanes_are_drawn_once` in the app. **Nobody has seen it in the game yet.**
+
+**To ask after the ride:** how close together the things in the way may come, near the top and deep down; whether three lanes is right; what they would like to see in the way.

@@ -700,6 +700,31 @@ struct Walk {
 /// ends would double at every change of lane.
 const WALK_OPEN_MAX: u32 = 2;
 
+/// The buffer stops on a stretch of one track of a sheet laid from `base_s`, as hazards: the
+/// cart's middle is half a cart short of a stop's face when its front meets it.
+fn lane_stops(
+    sheet: &Sheet,
+    base_s: f64,
+    strand: usize,
+    z0: f64,
+    z1: f64,
+) -> impl Iterator<Item = Hazard> + '_ {
+    sheet.stops_on(strand, z0, z1).map(move |z| {
+        let at = base_s + z - super::section::CART_LENGTH * 0.5;
+        Hazard {
+            kind: HazardKind::Block {
+                kind: BlockKind::BufferStop,
+            },
+            s0: at,
+            s1: at,
+            tell_s: at,
+            see_from_s: base_s,
+            t_react: 0.0,
+            v_hi: 0.0,
+        }
+    })
+}
+
 impl Leaf {
     /// Waiting at a choice until an earlier one is made.
     fn held(&self) -> bool {
@@ -1102,9 +1127,14 @@ impl Planner {
             };
             let piece = sheet.strand_piece(i);
             let ctx = self.ctx(&self.leaves[at]);
-            let ev = self.evaluate_unchecked(&self.leaves[at], &piece, &ctx);
+            let mut ev = self.evaluate_unchecked(&self.leaves[at], &piece, &ctx);
+            ev.hazards
+                .extend(lane_stops(sheet, base.cursor.s, i, st.z0, st.z1));
             let mut seg = self.commit(at, ids[i], piece, ev, false, None);
             seg.show = Show::Drawn;
+            if i == 0 {
+                seg.sets = sheet.wide_sets(base.cursor.s);
+            }
             if i > 0 {
                 self.leaves.pop();
                 seg.parent = sheet.before(i).map(|j| SegmentId(ids[j]));
@@ -1172,6 +1202,13 @@ impl Planner {
             let piece = walk.sheet.piece(leg);
             let ctx = self.ctx(&self.leaves[at]);
             let mut ev = self.evaluate_unchecked(&self.leaves[at], &piece, &ctx);
+            ev.hazards.extend(lane_stops(
+                walk.sheet,
+                walk.base.s,
+                leg.strand,
+                leg.z0,
+                leg.z1,
+            ));
             // To the last digit where the sheet's tracks have it, whatever the legs add up to.
             let s_end = walk.base.s + leg.z1;
             ev.end.s = s_end;
@@ -2332,6 +2369,7 @@ impl Planner {
             branch,
             stub: false,
             show: Show::Both,
+            sets: None,
             timbered_before_cut: None,
             near_hall: false,
             hazards: ev.hazards,

@@ -415,6 +415,16 @@ pub enum Show {
     Ridden,
 }
 
+/// Timber sets that each stand over all the tracks of a sheet: where along the track, and how
+/// far to the right the leftmost and the rightmost of the tracks lie.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WideSets {
+    pub s0: f64,
+    pub s1: f64,
+    pub x0: f64,
+    pub x1: f64,
+}
+
 /// One piece of track: a sampled run of frames between two nodes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
@@ -433,6 +443,8 @@ pub struct Segment {
     /// A cut-off unchosen branch: rendered, kept in the clearance hash, never ridden.
     pub stub: bool,
     pub show: Show,
+    /// The wide timber sets this track of a sheet carries for all of them.
+    pub sets: Option<WideSets>,
     /// Hazards on this segment (SPEC §7.2, R6), in `s0` order.
     pub hazards: Vec<Hazard>,
     /// Whether the piece rode on timber (not the ballast bed) before it was cut short: set by
@@ -1026,6 +1038,7 @@ mod tests {
                 branch: None,
                 stub: false,
                 show: Show::Both,
+                sets: None,
                 timbered_before_cut: None,
                 near_hall: false,
                 hazards: Vec::new(),
@@ -1131,6 +1144,7 @@ mod tests {
                 branch,
                 stub: false,
                 show: Show::Both,
+                sets: None,
                 timbered_before_cut: None,
                 near_hall: false,
                 hazards: Vec::new(),

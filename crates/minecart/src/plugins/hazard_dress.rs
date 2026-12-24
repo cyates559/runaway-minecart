@@ -363,22 +363,30 @@ pub fn obstacle_props(
     props
 }
 
-/// The buffer stop that closes a Trap tail (R7): two posts on the ties, a head beam across the
+/// The buffer stops that close a Trap tail (R7) or a lane of several side by side: two posts on the ties, a head beam across the
 /// rails with a steel plate on its face, and two braces back to the floor. Its face is where
-/// the cart's front stops (`BUFFER_STOP_BACK` before the end of the rails).
+/// the cart's front stops (on a Trap `BUFFER_STOP_BACK` before the end of the rails; a lane's
+/// rails run on behind it).
 pub fn buffer_stop_props(
     seg: &Segment,
     s_lo: f64,
     s_hi: f64,
     ground: &dyn Fn(f64, f64) -> f64,
 ) -> Vec<Prop> {
-    if ending(seg) != Some(Ending::BufferStop) {
-        return Vec::new();
-    }
-    let face = seg.s_end() - minecart_gen::track::BUFFER_STOP_BACK;
-    if face < s_lo || face >= s_hi {
-        return Vec::new();
-    }
+    let stop = HazardKind::Block {
+        kind: BlockKind::BufferStop,
+    };
+    seg.hazards
+        .iter()
+        .filter(|h| h.kind == stop)
+        .map(|h| h.s0 + minecart_gen::track::CART_LENGTH * 0.5)
+        .filter(|face| *face >= s_lo && *face < s_hi)
+        .flat_map(|face| buffer_stop(seg, face, ground))
+        .collect()
+}
+
+/// One buffer stop with its face at `face`.
+fn buffer_stop(seg: &Segment, face: f64, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Prop> {
     let mut props = Vec::new();
     let floor = ground(face + 0.1, 0.0) - 0.1;
     for side in [-1.0f64, 1.0] {

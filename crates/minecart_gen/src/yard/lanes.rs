@@ -3,10 +3,12 @@
 
 use super::plunges::PITCH_DEG;
 use super::Lap;
-use crate::track::{Piece, Sheet, Strand};
+use crate::track::{Piece, Sheet, Stop, Strand};
 
-/// From the middle of one track to the middle of the next, metres.
-pub const APART: f64 = 3.0;
+/// From the middle of one track to the middle of the next, metres (user, 2026-12-23, after the
+/// bare test: "a tiny more compact"), and in the bare test.
+pub const APART: f64 = 2.7;
+pub const BARE_APART: f64 = 3.0;
 /// A change to the next lane takes this far, metres: a little under 2 seconds at 19 m/s.
 pub const CHANGE: f64 = 36.0;
 /// How far off to the side a track that joins yours comes out of the rock, and how long it
@@ -17,7 +19,7 @@ const ALONGSIDE: f64 = 60.0;
 /// The bare test (the first thing to look at): a second track comes alongside on `side` (+1
 /// right, -1 left), there is one change over to it, and further on it runs into yours again.
 pub fn bare(side: f64) -> Sheet {
-    let x = side * APART;
+    let x = side * BARE_APART;
     let change = ALONGSIDE + 50.0;
     let back = change + CHANGE + 60.0;
     Sheet::new(
@@ -52,4 +54,101 @@ pub fn build_bare() -> Lap {
         lap.lanes(words.to_string(), bare(side));
     }
     lap
+}
+
+/// How a stretch of three lanes is set out. The lanes are `L`, `M` and `R`; after each place
+/// to change over some of them are closed.
+pub struct Lanes {
+    /// From one place to change over to the next, metres.
+    pub every: f64,
+    /// From such a place to the buffer stops after it, metres.
+    pub stops_at: f64,
+    /// The lanes closed after each place, in order.
+    pub closed: &'static [&'static str],
+}
+
+/// As near the top: a place to change over every 100 m, one lane closed at a time.
+pub const EASY: Lanes = Lanes {
+    every: 100.0,
+    stops_at: 70.0,
+    closed: &["M", "L", "R", "M"],
+};
+
+/// As deep down: every 60 m, one or two lanes closed at once.
+pub const HARD: Lanes = Lanes {
+    every: 60.0,
+    stops_at: 48.0,
+    closed: &["M", "LR", "M", "L", "LM", "R"],
+};
+
+impl Lanes {
+    /// Three tracks under one row of timber sets. The outer two come alongside, at every place
+    /// to change over each lane has a way to the one beside it, and at the end the outer two
+    /// run into the middle one.
+    pub fn sheet(&self) -> Sheet {
+        let first = ALONGSIDE + 40.0;
+        let back = first + self.every * self.closed.len() as f64;
+        let mut others = Vec::new();
+        for side in [-1.0, 1.0] {
+            let x = side * APART;
+            others.push(Strand::change(0.0, side * FROM, ALONGSIDE, x));
+            others.push(Strand::lane(x, ALONGSIDE, back));
+            for k in 0..self.closed.len() {
+                let z = first + self.every * k as f64;
+                others.push(Strand::change(z, 0.0, z + CHANGE, x));
+                others.push(Strand::change(z, x, z + CHANGE, 0.0));
+            }
+            others.push(Strand::change(back, x, back + CHANGE, 0.0));
+        }
+        let mut sheet = Sheet::new(back + CHANGE + 24.0, &others);
+        for (k, lanes) in self.closed.iter().enumerate() {
+            let z = first + self.every * k as f64 + self.stops_at;
+            sheet.stops.extend(lanes.chars().map(|lane| Stop {
+                z,
+                x: match lane {
+                    'L' => -APART,
+                    'R' => APART,
+                    _ => 0.0,
+                },
+            }));
+        }
+        sheet.timbered = Some((ALONGSIDE, back));
+        sheet
+    }
+}
+
+/// The lanes to ride: an easy stretch, then a hard one.
+pub fn build() -> Lap {
+    let mut lap = Lap::new(PITCH_DEG);
+    lap.noun = "stretch";
+    for (side, words, lanes) in [
+        (1.0, "easy: one lane closed at a time", &EASY),
+        (-1.0, "hard: one or two lanes closed at once", &HARD),
+    ] {
+        lap.push(Piece::Straight { len: 60.0 });
+        lap.push(Piece::SBend {
+            radius: 150.0,
+            angle: 0.2 * side,
+            straight_len: 0.0,
+        });
+        lap.push(Piece::Straight { len: 40.0 });
+        lap.lanes(words.to_string(), lanes.sheet());
+    }
+    lap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn there_is_a_way_through_both_stretches() {
+        for lanes in [EASY, HARD] {
+            let sheet = lanes.sheet();
+            assert_eq!(sheet.fault(), None);
+            // Never all three closed, and whoever only sits still is stopped.
+            assert!(lanes.closed.iter().all(|c| c.len() < 3));
+            assert!(sheet.stops_on(0, 0.0, sheet.len).count() > 0);
+        }
+    }
 }

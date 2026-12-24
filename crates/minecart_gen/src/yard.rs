@@ -158,6 +158,8 @@ pub struct Lap {
     pub len: f64,
     /// Stretches of tracks side by side, each in place of the straight piece of this index.
     pub sheets: Vec<(usize, Sheet)>,
+    /// Where wide timber sets stand over them, as arc lengths from the lap's start.
+    pub wide_sets: Vec<(f64, f64)>,
 }
 
 /// A thing to ride on a lap: a stretch of several pieces with a caption.
@@ -234,6 +236,12 @@ pub static LAPS: &[LapEntry] = &[
         v_start: plunges::SPEED,
         build: lanes::build_bare,
     },
+    LapEntry {
+        name: "lanes",
+        about: "three lanes under one timber set with buffer stops in the way, easy and hard",
+        v_start: plunges::SPEED,
+        build: lanes::build,
+    },
 ];
 
 /// The speed the supports are ridden past at first, m/s.
@@ -278,6 +286,7 @@ impl Lap {
             pitch_deg,
             len: 0.0,
             sheets: Vec::new(),
+            wide_sets: Vec::new(),
         }
     }
 
@@ -306,6 +315,9 @@ impl Lap {
     pub(crate) fn lanes(&mut self, words: String, sheet: Sheet) {
         debug_assert_eq!(sheet.fault(), None);
         let main = Piece::Straight { len: sheet.len };
+        if let Some((z0, z1)) = sheet.timbered {
+            self.wide_sets.push((self.len + z0, self.len + z1));
+        }
         self.sheets.push((self.pieces.len(), sheet));
         self.mark(words, &[], &[main]);
     }
@@ -1050,6 +1062,11 @@ impl Lap {
             m.s0 = m.lead0 + to;
             m.s1 = m.s0 + d;
         }
+        for (a, b) in &mut self.wide_sets {
+            let d = *b - *a;
+            *a = (*a - lead0).rem_euclid(len);
+            *b = *a + d;
+        }
         for (at, _) in &mut self.sheets {
             *at = (*at + n - piece0) % n;
         }
@@ -1268,7 +1285,7 @@ pub fn plugs(seg: &Segment) -> Vec<Plug> {
 }
 
 /// The timber draw at `s`: the stretch containing it and whether it is timbered (the station
-/// of the sets is, nothing else).
+/// of the sets is, and tracks side by side under wide ones).
 pub fn stretch_at(s: f64) -> Option<(Stretch, bool)> {
     if s < 0.0 {
         return None;
@@ -1285,6 +1302,21 @@ pub fn stretch_at(s: f64) -> Option<(Stretch, bool)> {
             },
             true,
         ));
+    }
+    if let Some((k, x)) = lap_of(s) {
+        let base = s - x;
+        let sets = &lap().wide_sets;
+        if let Some(i) = sets.iter().position(|(a, b)| x >= *a && x < *b) {
+            return Some((
+                Stretch {
+                    s0: base + sets[i].0,
+                    s1: base + sets[i].1,
+                    // Apart from the stations' own numbers.
+                    index: 1_000_000 + k * sets.len() as u64 + i as u64,
+                },
+                true,
+            ));
+        }
     }
     Some((
         Stretch {

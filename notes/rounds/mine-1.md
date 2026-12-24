@@ -229,3 +229,18 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 - Nobody was stuck. Speed over a minute stayed within 10 percent of the usual on the chosen setting (189 minutes); a place takes about as long to work out as before.
 - **To see them:** `screenshots/mine-1/rides.html` (not in git), three rides picked to show all six. Film maker: `notes/rounds/places/new-mine/through.rs.txt`.
 
+
+## Drops, humps and jumps to ride (`--lap hops`, built 2026-12-24; the user said yes to the ride, has not ridden it yet)
+
+`gen/hops.rs`, made like the twists: plain tunnel, a lap of 1,355 m, begun at 20 m/s, easy track between them. Start Menu: "Runaway Minecart (hops)", which starts this worktree. Ridden by the cart's own step with nobody leaning, in both roll modes (`sim/tests/hops_lap.rs`):
+
+| | Sizes | Speed, m/s | Felt |
+|---|---|---|---|
+| Two small drops, 25 m apart | 12 degrees steeper, 18 m in, 6 m, 18 m out | 19 to 23 | wheels stay on; 1.9 g at the foot |
+| Two humps, 15 m apart | 9 degrees up, 16 m; over in 20 m | 19 to 20 | wheels stay on; 1.7 g |
+| Big hump | 14 degrees up, 20 m; over in 13 m | 18 to 19 | 1.2 s in the air, 1.1 m up |
+| Jump over missing track | lip 18 degrees, 14 m; 7 m without rails | 17 to 19 | 0.9 s in the air, 0.4 m over the line of the track |
+
+- **A cart that leaves the lip slower than 13.5 m/s falls short**, so only braking on purpose does it. The HUD says not to brake.
+- **A test lap now leaves the rails out over a gap** and raises the roof over a flight: the planner checks a lap's flown pieces as it does the game's (`planner.rs`, the yard's branch of `extend`). Until then a `Piece::Jump` on a lap had its rails drawn.
+- Not said yet by the user: how often each comes. Decided before: two to four small drops and humps a place; the jump as one of the special stretches.

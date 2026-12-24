@@ -13,6 +13,7 @@ pub mod first_line;
 pub mod grown;
 pub mod halls;
 pub mod hollows;
+pub mod hops;
 pub mod lattice;
 pub mod link;
 pub mod mesh;

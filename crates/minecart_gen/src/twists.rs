@@ -115,18 +115,23 @@ pub(crate) fn lap() -> Lap {
         ),
     ] {
         lap.mark(words.to_string(), &run_up, &pieces);
-        let end = lap.len + BETWEEN;
-        let mut left = true;
-        lap.push(straight(40.0));
-        while lap.len < end {
-            lap.push(Piece::SBend {
-                radius: 150.0,
-                angle: if left { 0.2 } else { -0.2 },
-                straight_len: 0.0,
-            });
-            left = !left;
-        }
-        lap.push(straight(30.0));
+        easy(&mut lap);
     }
     lap
+}
+
+/// Easy track that sways a little, before the next thing to ride.
+pub(crate) fn easy(lap: &mut Lap) {
+    let end = lap.len + BETWEEN;
+    let mut left = true;
+    lap.push(straight(40.0));
+    while lap.len < end {
+        lap.push(Piece::SBend {
+            radius: 150.0,
+            angle: if left { 0.2 } else { -0.2 },
+            straight_len: 0.0,
+        });
+        left = !left;
+    }
+    lap.push(straight(30.0));
 }

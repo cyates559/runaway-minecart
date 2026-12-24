@@ -1069,7 +1069,15 @@ impl Planner {
             let leaf_before = leaf.clone();
             let id = child_id(leaf.id, CHILD_NEXT);
             let ctx = self.ctx(leaf);
-            let ev = self.evaluate_unchecked(leaf, &piece, &ctx);
+            // (Where the cart flies, the rails left out and the room over it come from the
+            // checks.)
+            let flown = piece
+                .is_airtime()
+                .then(|| self.evaluate_full(leaf, &piece, &ctx, false, false));
+            let ev = match flown {
+                Some(Ok(ev)) => ev,
+                _ => self.evaluate_unchecked(leaf, &piece, &ctx),
+            };
             let base = leaf_before;
             let mut seg = self.commit(idx, id, piece, ev, false, None);
             added.push(seg.id);

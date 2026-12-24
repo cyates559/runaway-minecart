@@ -280,3 +280,15 @@ The round: supports that hand over, built 23:59 to 00:46 while the user slept, r
 4. PROCESS, "A round", step 5: the question whether a round is done asks for the site's line too.
 5. `app/pictures.rs` writes the small copy alone; `MINECART_SHOTS_LARGE=1` writes both.
 6. PROCESS, rule zero: a hand-off for a night names what may follow; the first list is `notes/rounds/two-days.md`.
+
+## Retro of impl-mine-1-b (2026-12-24), built by `env-retro-5` on the user's yes
+
+Most severe first. Two more items went to `impl-mine-2` (splitting `gen/mine/lines.rs`, a film command).
+
+1. **The same mine on every machine was checked by hand.** GitHub ran the tests on Windows only; `the_same_mine_on_every_machine` was run on Linux from a command line, and an Apple processor was never compared. Wanted: jobs on Linux and macOS that run that test, and a check by clippy that the mine's code never calls the system's `sin`, `cos`, `atan` and the like.
+2. **A wrong reason given from a small sample.** The pane told the user that choices get rarer with depth, from 18 places a depth. The deep sample had more shafts in it; depth had nothing to do with it. Wanted, one line in PROCESS, "A round": a comparison given to the user is split by what else differs between the samples.
+3. **The full tests ran twice for one piece of work**, at the commit and again at landing when main had moved: 15 full runs, about 85 minutes, six of them (33 minutes) at landing. Wanted: on a worktree's own branch the commit hook runs fmt and clippy, and `push.ps1 -Land` runs everything; on main nothing changes, and nothing reaches main untested.
+4. **`notes/DECISIONS.md` clashed twice** when two panes had each added to its end. Wanted: `merge=union` for that file.
+5. **A rule nobody follows.** "Edit files with the Edit tool, not with throwaway patch scripts" (PROCESS-gaia): about 74 patch scripts and no Edit call in that session, and two retros before said the same. Wanted: the sentence deleted.
+
+### What changed (env-retro-5, 2026-12-24)

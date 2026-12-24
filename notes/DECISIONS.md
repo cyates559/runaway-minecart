@@ -1667,3 +1667,7 @@ Asked in plain talk what they picture when there is more in the way, after being
 ## 2026-12-24 (user, to impl-mine-1-b, after riding the drops, humps and jumps): fine at this speed; longer gaps further down
 
 - *"as you go deeper in the actual game, the jumps can cross longer gaps. these felt fine at this speed though."* The small drops, the humps, the big hump and the 7 m of missing track stay as ridden on `--lap hops` at 19 to 20 m/s (sizes in `notes/rounds/mine-1.md`); the gap grows with depth.
+
+## 2026-12-24 (user, to impl-mine-1-b, after the films of the jumps in the mine): "this looks great so far"
+
+- The jumps, big humps, small drops and humps in the new mine stay as filmed. Asked whether about one small drop or hump a place is fine or they want more at the cost of forks or winding, they did not say; the pane leaves it at that (`notes/rounds/mine-1.md`, "Drops, humps and jumps in the mine").

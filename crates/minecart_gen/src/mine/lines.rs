@@ -24,12 +24,22 @@ const AT_DOOR: f64 = 16.0;
 /// How far from its switch a line may be near the one it leaves, metres.
 const PARTING: f64 = 38.0;
 
+/// How far inside a shaft's ring a line may come, metres.
+const SHY: f64 = 5.0;
+/// How wide the strip along a chasm's wall is that track may run in, metres.
+const SHELF: f64 = 10.0;
+/// How much of a line's heading may point along the chasm where it goes over (a cosine), and
+/// how much must where it runs by the wall.
+const OVER_IT: f64 = 0.5;
+const BY_WALL: f64 = 0.9;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     /// Ways tried for a line, and good ones to choose from.
     pub tries: usize,
     pub keep: usize,
-    /// Times a place is begun again when a way in gets no way on.
+    /// Times a place is begun again when a way in gets no way on, and as often once more with
+    /// the middle of the hole given up.
     pub rounds: u64,
     /// Metres of track laid for one split.
     pub split_every: f64,
@@ -96,6 +106,8 @@ pub struct Dug {
     pub id: Id,
     pub kind: Kind,
     pub heart: Heart,
+    /// How far from the middle a shaft's lines wind, metres.
+    pub ring: f64,
     pub doors: Vec<Door>,
     pub lines: Vec<Line>,
     /// Doors that got no line.
@@ -270,6 +282,8 @@ struct Work<'a> {
     flat: f64,
     lines: Vec<Line>,
     net: Net,
+    /// Whether the middle of a shaft or a chasm is kept free.
+    strict: bool,
 }
 
 fn speed_at(depth: f64) -> f64 {
@@ -434,6 +448,9 @@ impl Work<'_> {
             End::Door(d) => along < if self.doors[d].graze { 140.0 } else { 60.0 },
             _ => false,
         };
+        if self.strict && !self.open_middle(spots) {
+            return false;
+        }
         for w in spots {
             let ok = if near_wall(from, w.s) || near_wall(to, len - w.s) {
                 self.places.inside(self.cell, w.p) > -0.8
@@ -492,6 +509,34 @@ impl Work<'_> {
             }
         }
         true
+    }
+
+    /// Whether a way leaves the middle of the hole free, which is what makes it a shaft or a
+    /// chasm to look at: everything in a shaft winds along its wall; in a chasm a line runs
+    /// along one of the walls, or straight over from one to the other.
+    fn open_middle(&self, spots: &[Spot]) -> bool {
+        let h = &self.heart;
+        let (d, ring) = (dir(h.psi), self.ring().1.wide * self.flat);
+        spots.windows(2).all(|w| {
+            let (p, q) = (w[0].p, w[1].p);
+            if (p.y - h.c.y).abs() > h.h {
+                return true;
+            }
+            let (x, z) = (p.x - h.c.x, p.z - h.c.z);
+            match self.kind {
+                Kind::Shaft => len2(x, z) > ring - SHY,
+                Kind::Chasm => {
+                    let (u, v) = (x * d[0] + z * d[1], (z * d[0] - x * d[1]).abs());
+                    if u.abs() > h.a || v > h.b {
+                        return true;
+                    }
+                    let (x, z) = (q.x - p.x, q.z - p.z);
+                    let along = (x * d[0] + z * d[1]).abs() / len2(x, z).max(1e-9);
+                    along < OVER_IT || (v > h.b - SHELF && along > BY_WALL)
+                }
+                _ => true,
+            }
+        })
     }
 
     /// The moves as the game's own pieces, at a slope.
@@ -742,12 +787,21 @@ impl Work<'_> {
                 }
             }
             Kind::Chasm => {
-                // Up and down the crack, along one wall or the other.
+                // Up and down the crack, along one wall or the other, and now and then straight
+                // over it on a bridge.
                 let mut way = r.sign();
                 for _ in 0..1 + r.below(4) {
-                    let run = r.range(55.0, 1.2 * h.a);
-                    let u = way * (r.range(-0.9, 0.35) * h.a);
-                    let v = r.sign() * r.range(0.62, 1.0) * h.b;
+                    if r.chance(0.25) {
+                        let side = r.sign();
+                        let u = r.range(-0.6, 0.6) * h.a;
+                        let psi = h.psi + side * 0.5 * PI + r.range(-0.3, 0.3);
+                        let over = 2.0 * h.b + 8.0;
+                        out.push(stop(h.spot(u, -side * (h.b + 4.0)), psi, over));
+                        continue;
+                    }
+                    let run = r.range(0.9, 1.8) * h.a;
+                    let u = -way * r.range(0.45, 0.55) * run;
+                    let v = r.sign() * (h.b - r.range(3.5, 7.0));
                     let psi = h.psi + if way > 0.0 { 0.0 } else { PI };
                     out.push(stop(h.spot(u, v), psi, run));
                     if r.chance(0.8) {
@@ -918,7 +972,12 @@ impl Work<'_> {
             let (dx, dz) = (p.x - h.c.x, p.z - h.c.z);
             match self.kind {
                 Kind::Tunnels => along,
-                Kind::Chasm => along && (dz * d[0] - dx * d[1]).abs() < h.b + 6.0,
+                // In the crack itself, by a wall or over it, not beside it in the rock.
+                Kind::Chasm => {
+                    (dx * d[0] + dz * d[1]).abs() < h.a
+                        && (dz * d[0] - dx * d[1]).abs() < h.b
+                        && (p.y - h.c.y).abs() < h.h
+                }
                 Kind::Shaft => (len2(dx, dz) - ring).abs() < 6.0,
                 Kind::Cavern => h.holds(p),
             }
@@ -930,7 +989,12 @@ impl Work<'_> {
     fn worth(&self, r: &Rough, spots: &[Spot]) -> f64 {
         let aim = habit(self.kind, -self.cell.c.y).0;
         let mut score = -(r.winds - aim).abs() / 350.0;
-        score += if self.kind == Kind::Cavern { 1.0 } else { 6.0 } * self.grain(spots);
+        let pattern = match self.kind {
+            Kind::Cavern => 1.0,
+            Kind::Chasm => 14.0,
+            _ => 6.0,
+        };
+        score += pattern * self.grain(spots);
         // A long stay in the cave, and no long stretch out of it.
         let (mut stay, mut out, mut best, mut worst) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         for w in spots {
@@ -987,8 +1051,9 @@ impl Work<'_> {
         // Few ways round a ring come out at the right length, so a shaft looks at more, and
         // only at those near the usual slope: steeper ones ride too fast to be kept.
         let ring = kind == Kind::Shaft;
+        let picky = matches!(self.kind, Kind::Shaft | Kind::Chasm);
         let steepest = sin((self.slope + 0.8).to_radians());
-        for _ in 0..self.set.tries * if ring { 5 } else { 1 } {
+        for _ in 0..self.set.tries * if picky { 5 } else { 1 } {
             let Some(w) = self.wander(from, to, kind, r) else {
                 continue;
             };
@@ -998,7 +1063,7 @@ impl Work<'_> {
             let spots = self.trace(&w);
             if self.clear(&spots, w.len, from, to, 0.0) {
                 good.push((self.worth(&w, &spots), w));
-                if good.len() >= self.set.keep {
+                if good.len() >= self.set.keep * if kind == Kind::Chasm { 4 } else { 1 } {
                     break;
                 }
             }
@@ -1163,7 +1228,8 @@ impl Places {
         let doors = self.doors_of(id);
         let mut first: Vec<usize> = Vec::new();
         let mut best: Option<Dug> = None;
-        for round in 0..set.rounds {
+        // A way on matters more than a free middle: where none is found, lines may cross it.
+        for round in 0..2 * set.rounds {
             let dug = self.dig_once(id, &doors, &first, set, round);
             let stuck: Vec<usize> = dug
                 .unserved
@@ -1209,6 +1275,7 @@ impl Places {
             flat: cos(slope.to_radians()),
             lines: Vec::new(),
             net: Net::new(cell.c),
+            strict: round < set.rounds,
         };
         let shuffled = |v: Vec<usize>, r: &mut Rng| {
             let mut v: Vec<(u64, usize)> = v.into_iter().map(|d| (r.next_u64(), d)).collect();
@@ -1310,10 +1377,12 @@ impl Places {
                 None => dry += 1,
             }
         }
+        let ring = work.ring().1.wide * work.flat;
         Dug {
             id,
             kind,
             heart,
+            ring,
             doors: doors.to_vec(),
             lines: work.lines,
             unserved,

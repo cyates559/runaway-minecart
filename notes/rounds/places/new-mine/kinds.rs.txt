@@ -1,0 +1,105 @@
+/// Our own places in the films' renderer. Their z is up; y = -z of ours, so nothing is mirrored.
+fn from_mine(places: &mg::mine::Places, id: Id, set: &mg::mine::Settings) -> (Place, Vec<Door>, mg::mine::Kind) {
+    use mg::mine::{End, Kind as K};
+    let d = places.dig(id, set);
+    let v = |p: glam::DVec3| [p.x, -p.z, p.y];
+    let me = places.cell(id);
+    let c = v(me.c);
+    let mut nb: Vec<(Id, P3)> = Vec::new();
+    for i in -2..=2 { for j in -2..=2 { for k in -4..=4 {
+        let o = (id.0 + i, id.1 + j, id.2 + k);
+        if o != id && o.2 >= 0 { nb.push((o, v(places.cell(o).c))); }
+    }}}
+    let far = |p: &P3| (p[0]-c[0]).powi(2) + (p[1]-c[1]).powi(2) + (2.2*90.0/me.tall*(p[2]-c[2])).powi(2);
+    nb.sort_by(|a, b| far(&a.1).total_cmp(&far(&b.1)));
+    let doors: Vec<Door> = d.doors.iter().map(|o| Door { p: v(o.at), psi: -o.psi, hi: o.upper, lo: o.lower, graze: o.graze, arch: o.open }).collect();
+    let grow = |k| match k { K::Cavern => (1.0, 1.0, 1.0), K::Chasm => (1.0, 1.0, 1.0), K::Shaft => (1.0, 1.0, 1.0), K::Tunnels => (0.0, 0.0, 0.0) };
+    let g = grow(d.kind);
+    let (ha, hb) = if d.kind == K::Shaft { (d.ring + 5.0, d.ring + 5.0) } else { (d.heart.a, d.heart.b) };
+    let heart = Heart { c, a: ha * g.0, b: hb * g.1, h: (d.heart.h * g.2).max(0.1), psi: -d.heart.psi, kind: match d.kind { K::Chasm => 1, K::Shaft => 2, _ => 0 } };
+    let ix = |s: f64| (s / DS).round() as usize;
+    let lines: Vec<Line> = d.lines.iter().map(|l| {
+        let w = &l.way;
+        let n = (w[w.len()-1].s / DS) as usize;
+        let mut j = 0;
+        let pts = (0..=n).map(|i| {
+            let s = i as f64 * DS;
+            while j + 2 < w.len() && w[j+1].s < s { j += 1 }
+            let (a, b) = (&w[j], &w[j+1]);
+            let t = ((s - a.s) / (b.s - a.s)).clamp(0.0, 1.0);
+            let mut dp = (b.psi - a.psi) % TAU; if dp > PI { dp -= TAU } if dp < -PI { dp += TAU }
+            let p = v(a.at + (b.at - a.at) * t);
+            Pt { x: p[0], y: p[1], z: p[2], psi: -(a.psi + dp * t), k: -dp / (b.s - a.s), st: 0.0 }
+        }).collect();
+        let on = |e: End| if let End::On(m, s) = e { Some((m, ix(s))) } else { None };
+        let door = |e: End| if let End::Door(d) = e { Some(d) } else { None };
+        Line { pts, kind: Kind::Through, door_in: door(l.from), door_out: door(l.to), from: on(l.from), to: on(l.to), level: vec![] }
+    }).collect();
+    (Place { cell: Cell { id, c, nb }, heart, lines, failed: 0, rounds: 0, why: vec![], tally: Tally::default() }, doors, d.kind)
+}
+fn main() {
+    let seed = arg("seed", 3.0) as u64;
+    let threads = arg("threads", 4.0) as usize;
+    let places = mg::mine::Places::new(seed);
+    let set = mg::mine::Settings::default();
+    let want = [mg::mine::Kind::Cavern, mg::mine::Kind::Chasm, mg::mine::Kind::Shaft, mg::mine::Kind::Tunnels][arg("kind", 0.0) as usize];
+    let mut left = arg("skip", 0.0) as usize;
+    let mut id = (0, 0, 0);
+    'o: for i in 0..8 { for j in 0..4 { for k in 2..4 {
+        if places.kind((i, j, k)) == want { if left == 0 { id = (i, j, k); break 'o } left -= 1 }
+    }}}
+    let t = std::time::Instant::now();
+    let (pl, doors, kind) = from_mine(&places, id, &set);
+    unsafe { G[0] = 220.0; G[1] = places.cell(id).tall; }
+    let t1 = t.elapsed().as_secs_f64();
+    let arcs: Vec<Arch> = vec![];
+    let dug = dig(&pl, &doors, &arcs, arg("area", 45000.0), arg("rmax", 100.0), arg("tall", 16.0), 1.15);
+    eprintln!("{kind:?} {id:?}: {} lines in {t1:.1} s, dug {:.0} m3, {:.0} m2 in {:.1} s, stopped {}, unheld {}, pillars {}", pl.lines.len(), dug.volume, dug.area, t.elapsed().as_secs_f64() - t1, dug.stopped, dug.unheld, dug.pillars);
+    // the line that is longest in the big space
+    let mut best = (0usize, 0usize);
+    for (n, l) in pl.lines.iter().enumerate() {
+        if l.door_in.is_none() || l.door_out.is_none() { continue }
+        let k = l.pts.iter().filter(|p| pl.heart.deep(p.x, p.y, p.z) < 1.0).count().max(1);
+        eprintln!("  line {n}: {:.0} m, {:.0} in the heart", l.pts.len() as f64 * DS, k as f64 * DS);
+        if k > best.1 { best = (n, k) }
+    }
+    let l = pl.lines[best.0].clone();
+    let w = World { seed, ids: vec![id], places: HashMap::from([(id, pl)]), doors: HashMap::from([(id, doors)]) };
+    let dug = HashMap::from([(id, dug)]);
+    let near: Vec<P3> = w.places[&id].lines.iter().flat_map(|l| l.pts.iter().step_by(4).map(|p| [p.x, p.y, p.z])).collect();
+    let f = field(&w, &dug, &near, 12.0);
+    let tris = timber(&w, &dug, &f, &|_| true);
+    if arg("film", 0.0) > 0.0 {
+        // the stretch of the ride with most of the big space in it, from a little before it
+        let n = ((arg("secs", 24.0) * 18.0 / DS) as usize).min(l.pts.len());
+        let pl = &w.places[&id];
+        let is: Vec<usize> = l.pts.iter().map(|p| (pl.heart.deep(p.x, p.y, p.z) < 1.0) as usize).collect();
+        let from = (0..=l.pts.len() - n).max_by_key(|&a| (is[a..a + n].iter().sum::<usize>(), a)).unwrap();
+        eprintln!("film from {:.0} m, {:.0} of {:.0} m in the big space", from as f64 * DS, is[from..from + n].iter().sum::<usize>() as f64 * DS, n as f64 * DS);
+        return moving(&f, &tris, &l.pts[from..from + n], threads);
+    }
+    let (fw, fh, ss, cols, shots) = (480usize, 270usize, 2usize, 4usize, arg("shots", 12.0) as usize);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| for _ in 0..threads { s.spawn(|| loop {
+        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if i >= shots { break }
+        let k = (i * (l.pts.len() - 8) / shots) + 2;
+        let (p, q) = (l.pts[k], l.pts[k + 4]);
+        let mut d = (q.psi - p.psi) % TAU; if d > PI { d -= TAU } if d < -PI { d += TAU }
+        let roll = (p.k * 18.0 * 18.0 / 9.81).atan() * 0.45;
+        let c = cam([p.x, p.y, p.z + 2.1], p.psi + 0.5 * d, -0.13, -roll, 1.55);
+        let (cv, ..) = shoot(&f, &tris, &c, fw * ss, fh * ss, 200.0, ss);
+        let mut cv = finish(&cv, ss);
+        number(&mut cv, 8, 8, 4, (k as f64 * DS / 18.0) as usize, [1.0, 0.95, 0.7]);
+        out.lock().unwrap().push((i, cv));
+    }); });
+    let v = out.into_inner().unwrap();
+    let mut sheet = Canvas::new(cols * (fw + 4) + 4, shots.div_ceil(cols) * (fh + 4) + 4, [0.0; 3]);
+    for (i, c) in &v {
+        let (x0, y0) = (4 + (i % cols) * (fw + 4), 4 + (i / cols) * (fh + 4));
+        for y in 0..fh { for x in 0..fw { let j = (y0 + y) * sheet.w + x0 + x; sheet.px[j] = c.px[y * fw + x]; } }
+    }
+    sheet.save(&format!("sheet_{:?}_{}.png", kind, arg("skip", 0.0) as usize));
+    eprintln!("all in {:.1} s", t.elapsed().as_secs_f64());
+}

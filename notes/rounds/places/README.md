@@ -56,3 +56,12 @@ All lengths in metres; the numbers are for 250 m down, seed 3.
 - **Two doors can run into each other**, which costs up to 25 s (more when the PC is busy) and leaves doors unserved.
 - **Not in it at all:** lanes, plunges, jumps, humps, obstacles, the top of the world, the game's own rock and supports.
 - Everything was looked at for one seed, nearly always 250 m down.
+
+## The new mine's own track in the films' rock (`new-mine/kinds.rs.txt`, 2026-12-23)
+
+`kinds.rs` puts places of `minecart_gen::mine` into the renderer above, one at a time, to see from the cart what kind a place is. To run it: copy `test-mine/` to a scratch cargo project that depends on `minecart_gen` and `glam` (`places.rs` becomes `src/main.rs`), then
+
+- in `main.rs`: `use minecart_gen as mg;` and, as the last line, `include!("kinds.rs");`; in `rest.rs`: rename `main` to `main_old`;
+- in `Heart::deep`, before the last line, upright walls: `match self.kind { 2 => return (u * u + v * v).sqrt().max(w.abs()), 1 => return (v.abs() / (1.0 - 0.75 * u.powi(6)).max(0.05).sqrt()).max(u.abs()).max(w.abs()), _ => {} }`, and the 6 m added to `a` and `b` only for kind 0.
+
+`kinds.exe --kind 1 --skip 0 --threads 3 --area 200000 --rmax 62 --tall 25` writes a sheet of twelve pictures along the ride (kind 0 cavern, 1 chasm, 2 shaft, 3 tunnel ground; `--skip` takes the next place of the kind). With `--film 1 --secs 24 --fps 24` it writes a film (y4m) to standard output, for ffmpeg; about 40 s a film on six threads.

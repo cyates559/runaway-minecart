@@ -161,3 +161,13 @@ The user's word before it was built: *"Yes, ride first"* (over two rides to comp
 - **Tests:** `tests/mine.rs` (a place is the same however it is come by; lines are real pieces, end where they should, always fall and keep clear) and `a_bend_ends_where_its_plain_arc_does`.
 - **The drawings for the user:** `screenshots/mine-1/index.html` in this worktree (not in git), the first two places of each kind on seed 3, without captions. The page is made from `--json` by `scripts/mine-page.py`. **Shown 2026-12-23: *"I cannot tell"*.**
 - **Not in yet:** highlights, small drops and humps, climbs, lanes, level crossings, "thicker deeper", libm in `link.rs`, `roam.rs` and `speed.rs`, the fingerprint test on zeus, speeds of two lines where they meet, depths other than 200 to 350 m.
+
+## The four kinds from the cart (`impl-mine-1-b`, 2026-12-23)
+
+The user on what was missing in the drawings: *no cave to see*, and *all the same tangle*; the next look is **from the cart**.
+
+- **Why they looked alike, seen from the cart in rough rock:** a tunnel ground was plain at once. The other three were the same lumpy cave, because lines ran through the middle of the hole and rock had to stay there to hold them.
+- **Now** (`Work::open_middle` in `mine/lines.rs`): in a shaft nothing comes inside the ring; in a chasm a line runs within 10 m of a wall or goes over at 60 degrees or more to it. A chasm's line is chosen for its time in the crack. Where a way in would get no way on, the rule is given up for that place (without this 2 rides of 12 ran into a dead end; with it none of 12).
+- **Cost, measured:** a real fork every 415 m of a ride (38.6 km, seeds 3 and 8) against 390 before. Nearly all of the loss is in chasms and shafts, where links seldom fit. Speed still within 10 percent in all 135 minutes.
+- **The look:** `screenshots/mine-1/films.html` (not in git), eight films without names, the first two places of each kind on seed 3. The rock is the films' of `notes/rounds/places`, not the game's.
+- **Weak spots seen by the pane:** the first chasm (film C) is in the crack for only about a third of its film; chasms and shafts have few forks.

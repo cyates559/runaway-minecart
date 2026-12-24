@@ -11,14 +11,14 @@ The contributor makes the decisions about their change, exactly as Carsen does a
 
 ## What applies to you, and what doesn't
 
-Read `CLAUDE.md`, `notes/PROCESS.md`, `notes/STATUS.md`, `SPEC.md` (the parts your change touches), `notes/DECISIONS.md` and `.claude/skills/grill/SKILL.md`. They describe Carsen's setup, and most of it applies to you, with these differences:
+Read `CLAUDE.md`, `notes/PROCESS.md`, `notes/STATUS.md`, `notes/PLAN.md` (what is being built and what comes next), `SPEC.md` (the parts your change touches), `notes/DECISIONS.md` and `.claude/skills/grill/SKILL.md`. They describe Carsen's setup, and most of it applies to you, with these differences:
 
 | In the docs | For a contributor |
 |---|---|
 | "The user" (Carsen) | **The contributor** you are working with. They answer the grilling questions and play-test. Carsen's earlier decisions in `notes/DECISIONS.md` are facts: if the contributor's idea would undo one, say so and quote it, and the pull request explains why. |
 | The pane relay, herdr, `spawn-next.sh`, `spawn-on-gaia.ps1`, Gaia, Cronus, zeus, `gaia-update.sh`, SSH to any machine | **Not for you.** These are Carsen's machines. Work in one Claude Code session on the contributor's computer. Never run those scripts. |
 | Committing and pushing to `main`, both remotes, tags, releases, `site/` deploys | **Not for you.** You work on a branch of the contributor's **fork** and open a pull request. You never push to `cyates559/runaway-minecart`, never tag, never release. |
-| Rounds (`notes/rounds/R<n>.md`) and `notes/STATUS.md` | Carsen's. Read them to know what is in progress and to avoid building on top of something being rewritten; don't edit them. |
+| Rounds (`notes/rounds/<round>.md`), `notes/PLAN.md` and `notes/STATUS.md` | Carsen's. Read them to know what is in progress and to avoid building on top of something being rewritten; don't edit them. |
 | `notes/DECISIONS.md`, `notes/OPEN_QUESTIONS.md` | Read them; don't edit them. Your decisions go in your change's own notes file (below), so pull requests never collide with the relay's notes. |
 | Grilling, the gate (`scripts/check.ps1`), Bevy-free generation and simulation, tests, F8 tester notes | **Exactly as written.** This is the part that must be the same. |
 
@@ -38,7 +38,7 @@ The contributor may never have done any of this. Explain each step in plain word
 
 Follow `.claude/skills/grill/SKILL.md` in full: evidence first (the code, SPEC, DECISIONS, their play-test notes if they have any), then rounds of questions in the question dialog, each with a recommended answer first. They are probably not technical: define every term before a question uses it (a bent, a set, a tie, a shader) in plain words or a small diagram, and put numbers in the questions (how many lights, how far apart, what colours).
 
-Check `notes/STATUS.md` and the current round's notes for work in progress that the change would touch. If there is overlap, tell the contributor and suggest a shape that stays out of its way.
+Check `notes/STATUS.md`, `notes/PLAN.md` and the current round's notes for work in progress that the change would touch. If there is overlap, tell the contributor and suggest a shape that stays out of its way.
 
 When the frontier is empty, write the shared understanding into **`notes/contrib/<branch>.md`**: what the change is, every decision with the contributor's own words, what you chose on their behalf and why, and anything left open. Then build.
 

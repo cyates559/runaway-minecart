@@ -7,7 +7,7 @@ For every pane running on Gaia, the user's Windows desktop (`fatbu@10.0.0.102`, 
 A **worktree** is a second folder of the same repository on its own branch: two panes in two worktrees never see each other's half-finished files. Two panes in one folder do: one committed with `git add -A` six times and the last time found three of the other's Rust files in its tree.
 
 - **The round's pane works in `X:\Games\minecart`, on `main`.** That is the pane building the round the user plays; it hands the folder to the next round's pane (`-Handoff`). The Start Menu shortcut and `scripts\play.ps1` launch from this folder, so nothing changes for the user and nothing is built twice.
-- **Every other pane gets its own worktree**, `X:\Games\minecart-<agent-name>` on a branch named after the agent, made from `main` by the spawn script. Site work has a standing one: `X:\Games\minecart-site`, branch `site-xp`.
+- **Every other pane gets its own worktree**, `X:\Games\minecart-<agent-name>` on a branch named after the agent, made from `main` by the spawn script. (Site work once had a standing one, `X:\Games\minecart-site`; it is gone, and a site pane gets its own like any other.)
 - **Each worktree has its own build folder** (`target\`). The first build there is cold: **15 min 47 s and 10.2 GB**, measured 2026-12-19; after that a change to the game crate rebuilds in about 16 s. A pane that never compiles (most site work) pays nothing. (One shared build folder for side panes was measured at 56 s for a second worktree's first build; the user chose separate folders.)
 - **Never edit a file in another pane's folder.** To change a file another pane is working on, tell it first what and when (`scripts\tell.ps1`), keep the change small, and land it on main where it can pick it up.
 - **Landing on main from a worktree: `.\scripts\push.ps1 -Land`.** It puts your branch on top of main (a rebase; `-Merge` for a long-lived branch such as the site's), runs the gate, fast-forwards `main` in `X:\Games\minecart` and pushes both remotes. Land in small steps; never force. The round's folder gains your files by that fast-forward; if one of its edited files is in the way the fast-forward is skipped and that pane picks the commits up at its own next `push.ps1`.
@@ -24,7 +24,7 @@ Only on the user's word, with the model and effort level the user named for this
 | A side pane beside you, in its own worktree | none: that is the default |
 | The same in an existing idle shell pane, or in a new tab | `-InPane <id>` / `-NewTab <label>` |
 | Your successor for the same round (takes your folder, closes you about 8 s after it prints "kickoff delivered": end your turn there) | `-Handoff` |
-| A pane in an existing folder (the site's worktree, a pull request's) | `-Cwd <path>`, or `-Worktree <path> -Branch <name>` to make one |
+| A pane in an existing folder (a pull request's) | `-Cwd <path>`, or `-Worktree <path> -Branch <name>` to make one |
 | A long kickoff, or one with quotes | `-KickoffFile <path>` (quotes in a text argument are safe too) |
 | Website work (the user's usual choice for it is Opus) | `-Model claude-opus-5-6`, and the effort they name |
 | A pane on Cronus | `-Machine Cronus -FromPane w6:p<J> -Cwd /Users/carsen/Documents/minecart` |

@@ -1473,3 +1473,12 @@ They watched two rides through a generated test mine (throwaway program: bare be
 - **Before any pane is started, the user is asked which model and effort level it gets** (*"that should be a memory for the repo"*). Kind: a rule of the relay.
 - **Side-by-side stretches use the game's own obstacles**: *"we have our own obstacles"*, with *"more variation"*. The game has beams, rock spurs, missing rails, full gaps, buffer stops and rockfalls (SPEC section 7.2). Kind: a requirement. A pane that builds these stretches works from the user's description of them (the entry "one timber set over several tracks side by side" and the ride in their words) and from nothing else.
 - **New obstacles are wanted, and the user designs them** (the same evening): *"I'd absolutely like to build more cute obstacles like that. I'll direct the creative process on that though, that's what the grilling is for... I just don't want to steal anyone's art"*. So: no pane invents the look of a new obstacle by itself or takes it from someone else's work. The pane that is to build new ones grills the user on them first (what they are, how they look, how you get past them) and draws what the user describes. Until then a stretch uses the obstacles the game has. Kind: a requirement (how it is done) and a wish (more of them).
+
+## 2026-12-23 (impl-w2-e): what was told to the user the same day and not objected to
+
+Not decisions in the user's words; written down because the rounds of `notes/PLAN.md` build on them.
+
+- Everything gets harder with depth, not with how long you have been riding.
+- A side-by-side stretch always has a way through that you can see in time.
+- Each part of the mine has its own crew with its own habits: one digs straight tunnels side by side, another tangles its lines through the caverns.
+- Proposed and not answered: "some error" of the average speed is within 10 percent over any minute. `mine-1` asks.

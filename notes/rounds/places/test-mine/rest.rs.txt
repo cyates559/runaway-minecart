@@ -1,0 +1,294 @@
+struct World {
+    seed: u64,
+    ids: Vec<Id>,
+    places: HashMap<Id, Place>,
+    doors: HashMap<Id, Vec<Door>>,
+}
+
+/// which faces have a doorway: every place sends to `n_out` lower neighbours it draws, and
+/// sees to it that `n_in` upper ones send to it
+fn doors_of(seed: u64, id: Id, cells: &mut HashMap<Id, Cell>, memo: &mut HashMap<(Id, Id), Option<Door>>, n_out: usize, n_in: usize) -> Vec<Door> {
+    let me = cells.entry(id).or_insert_with(|| cell(seed, id)).clone();
+    let mut out = Vec::new();
+    for (o, _) in me.nb.clone() {
+        let other = cells.entry(o).or_insert_with(|| cell(seed, o)).clone();
+        let (hi, lo) = if me.c[2] > other.c[2] { (me.clone(), other) } else { (other, me.clone()) };
+        if hi.c[2] - lo.c[2] < 2.0 * (14.0 * g!(1) / 90.0) {
+            continue;
+        }
+        let w = wants(seed, &hi, true, cells, memo, n_out).contains(&lo.id) || wants(seed, &lo, false, cells, memo, n_in).contains(&hi.id);
+        if w {
+            let d = memo.entry((hi.id, lo.id)).or_insert_with(|| door(seed, &hi, &lo)).unwrap();
+            out.push(d);
+        }
+    }
+    out
+}
+fn wants(seed: u64, me: &Cell, down: bool, cells: &mut HashMap<Id, Cell>, memo: &mut HashMap<(Id, Id), Option<Door>>, n: usize) -> Vec<Id> {
+    let mut v: Vec<(u64, Id)> = Vec::new();
+    for (o, p) in &me.nb {
+        if (down && p[2] < me.c[2] - 2.0 * (14.0 * g!(1) / 90.0)) || (!down && p[2] > me.c[2] + 2.0 * (14.0 * g!(1) / 90.0)) {
+            let other = cells.entry(*o).or_insert_with(|| cell(seed, *o)).clone();
+            let (hi, lo) = if down { (me, &other) } else { (&other, me) };
+            if memo.entry((hi.id, lo.id)).or_insert_with(|| door(seed, hi, lo)).is_some() {
+                let k = key(seed, hi.id.0 * 131 + lo.id.0, hi.id.1 * 131 + lo.id.1, hi.id.2 * 131 + lo.id.2, if down { 11 } else { 12 });
+                // a neighbour whose hollow opens into this one is likelier to get a line
+                let by = memo.get(&(hi.id, lo.id)).is_some_and(|d| d.as_ref().is_some_and(|d| d.arch));
+                v.push((if by { k >> 3 } else { k }, *o));
+            }
+        }
+    }
+    v.sort();
+    v.into_iter().take(n).map(|x| x.1).collect()
+}
+
+fn arg(name: &str, d: f64) -> f64 {
+    let a: Vec<String> = std::env::args().collect();
+    for i in 0..a.len() {
+        if a[i] == format!("--{name}") && i + 1 < a.len() {
+            return a[i + 1].parse().unwrap();
+        }
+    }
+    d
+}
+
+fn main() {
+    let seed = arg("seed", 1.0) as u64;
+    let n = arg("n", 4.0) as i64;
+    let nk = arg("nk", 5.0) as i64;
+    let tries = arg("tries", 4000.0) as usize;
+    let n_out = arg("out", 3.0) as usize;
+    let n_in = arg("in", 1.0) as usize;
+    let links = arg("links", 4.0) as usize;
+    let threads = arg("threads", 6.0) as usize;
+    for (i, n) in ["box", "hb", "amin", "amax", "bmin", "bmax", "h", "share", "keep", "turn", "x", "y", "arch", "archrise"].iter().enumerate() {
+        unsafe { G[i] = arg(n, G[i]) };
+    }
+    // steepness and the height of a place follow from the depth alone
+    if arg("depth", -1.0) >= 0.0 {
+        let a = 4.0 + 0.8 * (1.0 + arg("depth", 0.0) / 28.5).ln();
+        unsafe {
+            ANG = a;
+            G[1] = arg("tall_k", 830.0) * tan_deg(a);
+        }
+        eprintln!("depth {:.0} m: {:.1} degrees, places {:.0} m tall", arg("depth", 0.0), a, g!(1));
+    }
+    let t0 = std::time::Instant::now();
+    let mut cells = HashMap::new();
+    let mut memo = HashMap::new();
+    let mut ids = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..nk {
+                ids.push((i, j, k));
+            }
+        }
+    }
+    let mut doors: HashMap<Id, Vec<Door>> = HashMap::new();
+    for &id in &ids {
+        let d = doors_of(seed, id, &mut cells, &mut memo, n_out, n_in);
+        doors.insert(id, d);
+    }
+    let td = t0.elapsed().as_secs_f64();
+    let work: Vec<(Id, Cell, Vec<Door>)> = ids.iter().map(|id| (*id, cells[id].clone(), doors[id].clone())).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= work.len() {
+                    break;
+                }
+                let t = std::time::Instant::now();
+                let p = solve(seed, &work[i].1, &work[i].2, tries, links);
+                out.lock().unwrap().push((work[i].0, p, t.elapsed().as_secs_f64()));
+            });
+        }
+    });
+    let out = out.into_inner().unwrap();
+    let mut time: Vec<f64> = out.iter().map(|x| x.2).collect();
+    time.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut places = HashMap::new();
+    for (id, p, _) in out {
+        places.insert(id, p);
+    }
+    let w = World { seed, ids, places, doors };
+    let nn = w.ids.len() as f64;
+    let ins: Vec<usize> = w.ids.iter().map(|i| w.doors[i].iter().filter(|d| d.lo == *i).count()).collect();
+    let outs: Vec<usize> = w.ids.iter().map(|i| w.doors[i].iter().filter(|d| d.hi == *i).count()).collect();
+    eprintln!("places {} ; doors worked out in {:.1} s ; a place takes {:.2} s (median), {:.2} s (most), one thread", w.ids.len(), td, time[time.len() / 2], time[time.len() - 1]);
+    eprintln!("doors in {:.2} (least {}, most {}), out {:.2} (least {}, most {})", ins.iter().sum::<usize>() as f64 / nn, ins.iter().min().unwrap(), ins.iter().max().unwrap(), outs.iter().sum::<usize>() as f64 / nn, outs.iter().min().unwrap(), outs.iter().max().unwrap());
+    hist("doors in", &ins);
+    hist("doors out", &outs);
+    // why a place has none
+    for (i, id) in w.ids.iter().enumerate() {
+        if ins[i] == 0 || outs[i] == 0 {
+            let c = &w.places[id].cell;
+            let up = c.nb.iter().filter(|(_, p)| p[2] > c.c[2] + 2.0 * (14.0 * g!(1) / 90.0)).count();
+            let dn = c.nb.iter().filter(|(_, p)| p[2] < c.c[2] - 2.0 * (14.0 * g!(1) / 90.0)).count();
+            let mut near: Vec<String> = Vec::new();
+            for (o, p) in c.nb.iter().take(8) {
+                near.push(format!("({:.0},{:.0},{:.0}){}", p[0] - c.c[0], p[1] - c.c[1], p[2] - c.c[2], if memo.get(&(*o, *id)).is_some_and(|d| d.is_some()) { "d" } else { "" }));
+            }
+            eprintln!("  {:?} in {} out {} ; upper {} lower {} ; near {}", id, ins[i], outs[i], up, dn, near.join(" "));
+        }
+    }
+    let mut kinds = [0usize; 4];
+    let mut lens = [0.0f64; 4];
+    let mut failed = 0;
+    let mut tal = Tally::default();
+    let mut thr = Vec::new();
+    let mut levels = 0;
+    for p in w.places.values() {
+        failed += p.failed;
+        for l in &p.lines {
+            let k = l.kind as usize;
+            kinds[k] += 1;
+            lens[k] += l.pts.len() as f64 * DS;
+            levels += l.level.len();
+            if l.kind == Kind::Through {
+                thr.push(l.pts.len() as f64 * DS);
+            }
+        }
+        let t = &p.tally;
+        tal.built += t.built;
+        tal.right_len += t.right_len;
+        tal.inside += t.inside;
+        tal.selfok += t.selfok;
+        tal.clear += t.clear;
+    }
+    thr.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    eprintln!("lines a place: through {:.2}, in {:.2}, out {:.2}, links {:.2}; doors not served {:.3} a place ({} in all)", kinds[0] as f64 / nn, kinds[1] as f64 / nn, kinds[2] as f64 / nn, kinds[3] as f64 / nn, failed as f64 / nn, failed);
+    eprintln!("a through line is {:.0} m (median), 1 in 10 under {:.0}, over {:.0}; level crossings {:.2} a place", thr[thr.len() / 2], thr[thr.len() / 10], thr[thr.len() * 9 / 10], levels as f64 / nn);
+    let total: f64 = lens.iter().sum();
+    let rd: Vec<usize> = w.places.values().map(|p| p.rounds).collect();
+    eprintln!("drawn once {} of {}, most rounds {}", rd.iter().filter(|&&x| x == 1).count(), rd.len(), rd.iter().max().unwrap());
+    kinds_of_track(&w);
+    eprintln!("track a place {:.0} m = {:.0} m in a cube of 100 m", total / nn, total / nn / (g!(0) * g!(0) * g!(1)) * 1e6);
+    if arg("draw", 0.0) > 0.0 {
+        let zm = 0.5 * nk as f64 * g!(1) + 0.5 * g!(1);
+        plan_png(&w, "plan.png", 0.5 * g!(0), 0.5 * g!(0), (n as f64 - 1.0) * g!(0), zm + 25.0, zm - 25.0, true);
+        plan_png(&w, "plan_all.png", 0.5 * g!(0), 0.5 * g!(0), (n as f64 - 1.0) * g!(0), zm + 90.0, zm - 90.0, false);
+    }
+    for (id, p) in &w.places {
+        for y in &p.why {
+            eprintln!("  not served: {:?} kind {} fall or height {:.0} apart {:.0}", id, ["through", "in", "out"][y.0 as usize], y.1, y.2);
+        }
+    }
+    let chance = g!(12);
+    let arcs: HashMap<Id, Vec<Arch>> = w.ids.iter().map(|id| (*id, arches(seed, &w.places[id].cell, chance))).collect();
+    eprintln!("doorways through an arch {:.0} %, natural necks {:.0} %", w.doors.values().flatten().filter(|d| d.arch).count() as f64 / w.doors.values().flatten().count() as f64 * 100.0, w.doors.values().flatten().filter(|d| natural(d)).count() as f64 / w.doors.values().flatten().count() as f64 * 100.0);
+    {
+        let (mut hi_has, mut lo_has, mut flagged, mut near_m) = (0, 0, 0, 0);
+        for id in &w.ids {
+            for d in &w.doors[id] {
+                if d.arch && d.hi == *id {
+                    flagged += 1;
+                    let a = arcs[id].iter().find(|x| x.other == d.lo);
+                    if let Some(a) = a {
+                        hi_has += 1;
+                        if (a.m[0] - d.p[0]).hypot(a.m[1] - d.p[1]) < a.w {
+                            near_m += 1;
+                        }
+                    }
+                    if arcs.get(&d.lo).is_some_and(|v| v.iter().any(|x| x.other == d.hi)) {
+                        lo_has += 1;
+                    }
+                }
+            }
+        }
+        eprintln!("arch doorways, upper side: flagged {flagged}, upper knows the arch {hi_has}, lower knows it {lo_has}, inside the opening {near_m}");
+    }
+    eprintln!("arches to a neighbour: {:.2} a place; places with none {} of {}, two or more {}", arcs.values().map(|a| a.len()).sum::<usize>() as f64 / nn, arcs.values().filter(|a| a.is_empty()).count(), arcs.len(), arcs.values().filter(|a| a.len() > 1).count());
+    // digging the hollows
+    let cap = arg("area", 24000.0);
+    let rmax = arg("rmax", 80.0);
+    let tall = arg("tall", 16.0);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let res = std::sync::Mutex::new(Vec::new());
+    let t1 = std::time::Instant::now();
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= w.ids.len() {
+                    break;
+                }
+                let t = std::time::Instant::now();
+                let d = dig(&w.places[&w.ids[i]], &w.doors[&w.ids[i]], &arcs[&w.ids[i]], cap, rmax, tall, 1.15);
+                res.lock().unwrap().push((w.ids[i], d, t.elapsed().as_secs_f64()));
+            });
+        }
+    });
+    let dug: HashMap<Id, Dug> = res.into_inner().unwrap().into_iter().map(|(a, b, _)| (a, b)).collect();
+    eprintln!("digging took {:.1} s in all on {} threads", t1.elapsed().as_secs_f64(), threads);
+    let mut ar: Vec<f64> = dug.values().map(|d| d.area).collect();
+    ar.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    eprintln!("rock face a place: median {:.0} m2, 1 in 10 under {:.0}, most {:.0}; stopped by the budget {} of {}; volume {:.0} m3 = {:.1} % of the rock; loose rock voxels {:.1} a place", ar[ar.len() / 2], ar[ar.len() / 10], ar[ar.len() - 1], dug.values().filter(|d| d.stopped == 1).count(), dug.len(), dug.values().map(|d| d.volume).sum::<f64>() / nn, dug.values().map(|d| d.volume).sum::<f64>() / nn / (g!(0) * g!(0) * g!(1)) * 100.0, dug.values().map(|d| d.islands).sum::<usize>() as f64 / nn);
+    eprintln!("metres nothing holds before a lump is dug: {:.0}", BAD0.load(std::sync::atomic::Ordering::Relaxed) as f64 * DS);
+    eprintln!("pillars put back under track after loose rock fell: {:.2} a place; metres of track nothing holds in the end: {:.0} of {:.0} km", dug.values().map(|d| d.pillars).sum::<usize>() as f64 / nn, dug.values().map(|d| d.unheld).sum::<usize>() as f64 * DS, total / 1000.0);
+    let mut hc = [0usize; 4];
+    let mut hb = [0usize; 4];
+    let mut wide = Vec::new();
+    let mut shares = Vec::new();
+    for id in &w.ids {
+        let (p, d) = (&w.places[id], &dug[id]);
+        for (l, h) in p.lines.iter().zip(&d.held) {
+            let mut big = 0;
+            for (q, h) in l.pts.iter().zip(h) {
+                hc[*h as usize] += 1;
+                let (a, b) = room(&d.rock, q);
+                if l.kind == Kind::Through {
+                    wide.push(a);
+                    if a >= 18.0 || b >= 18.0 {
+                        big += 1;
+                    }
+                }
+                if a >= 18.0 || b >= 18.0 {
+                    hb[*h as usize] += 1;
+                }
+            }
+            if l.kind == Kind::Through {
+                shares.push(big as f64 / l.pts.len() as f64);
+            }
+        }
+    }
+    let tot: usize = hc.iter().sum();
+    eprintln!("held by, of all track: ground {:.1} %, trestle {:.1} %, wall {:.1} %, bridge {:.1} %", hc[0] as f64 / tot as f64 * 100.0, hc[1] as f64 / tot as f64 * 100.0, hc[2] as f64 / tot as f64 * 100.0, hc[3] as f64 / tot as f64 * 100.0);
+    let tb: usize = hb.iter().sum();
+    eprintln!("held by, of track in the big open: ground {:.1} %, trestle {:.1} %, wall {:.1} %, bridge {:.1} %", hb[0] as f64 / tb as f64 * 100.0, hb[1] as f64 / tb as f64 * 100.0, hb[2] as f64 / tb as f64 * 100.0, hb[3] as f64 / tb as f64 * 100.0);
+    shares.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    wide.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    eprintln!("share of a through line in space 18 m or more: mean {:.0} %, 1 in 10 under {:.0} %, median {:.0} %, 1 in 10 over {:.0} %", shares.iter().sum::<f64>() / shares.len() as f64 * 100.0, shares[shares.len() / 10] * 100.0, shares[shares.len() / 2] * 100.0, shares[shares.len() * 9 / 10] * 100.0);
+    eprintln!("free width across the track: median {:.0}, 1 in 4 over {:.0}, 1 in 10 over {:.0} m", wide[wide.len() / 2], wide[wide.len() * 3 / 4], wide[wide.len() * 9 / 10]);
+    if arg("cut", 0.0) > 0.0 {
+        caverns(&w, &dug, &arcs, n, nk);
+        cut_png(&w, &dug, n, nk);
+        return;
+    }
+    if arg("ride", 0.0) > 0.0 {
+        if arg("list", 0.0) > 0.0 {
+            for k in 1..=(arg("list", 0.0) as usize) {
+                RIDE.store(k, std::sync::atomic::Ordering::Relaxed);
+                film(&w, &dug, nk, threads);
+            }
+            return;
+        }
+        RIDE.store(arg("ride", 1.0) as usize, std::sync::atomic::Ordering::Relaxed);
+        film(&w, &dug, nk, threads);
+        return;
+    }
+    let t2 = std::time::Instant::now();
+    report(&w, &dug, threads, seed, nk);
+    eprintln!("the looks took {:.1} s", t2.elapsed().as_secs_f64());
+    eprintln!("tries: built {}, right length {}, inside {}, clear of itself {}, clear of all {}", tal.built, tal.right_len, tal.inside, tal.selfok, tal.clear);
+}
+#[allow(dead_code)]
+fn hist(name: &str, v: &[usize]) {
+    let m = *v.iter().max().unwrap_or(&0);
+    let c: Vec<String> = (0..=m).map(|k| format!("{}:{}", k, v.iter().filter(|&&x| x == k).count())).collect();
+    eprintln!("{name} {}", c.join(" "));
+}
+
+static RIDE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);

@@ -1,0 +1,909 @@
+const V: f64 = 4.0;
+const NX: usize = 74;
+const NZ: usize = 46;
+struct Rock3 {
+    o: P3,
+    ghost: Vec<bool>, // open, but beyond the wall: the neighbour's to dig
+    s: Vec<bool>, // solid
+    cut: Vec<bool>, // a line's own drift: not counted as a hole in what carries another
+}
+impl Rock3 {
+    fn ix(&self, p: &P3) -> Option<(usize, usize, usize)> {
+        let f = [(p[0] - self.o[0]) / V, (p[1] - self.o[1]) / V, (p[2] - self.o[2]) / V];
+        if f[0] < 0.0 || f[1] < 0.0 || f[2] < 0.0 || f[0] >= NX as f64 || f[1] >= NX as f64 || f[2] >= NZ as f64 {
+            None
+        } else {
+            Some((f[0] as usize, f[1] as usize, f[2] as usize))
+        }
+    }
+    fn id(a: usize, b: usize, c: usize) -> usize {
+        (c * NX + b) * NX + a
+    }
+    fn solid(&self, p: &P3) -> bool {
+        match self.ix(p) {
+            Some((a, b, c)) => self.s[Self::id(a, b, c)],
+            None => true,
+        }
+    }
+    /// a line's cut with nothing but rock or cut about it
+    fn shut(&self, a: usize, b: usize, c: usize, gone: Option<usize>) -> bool {
+        if sound() < 1.0 {
+            return true;
+        }
+        if a == 0 || b == 0 || c == 0 || a + 1 == NX || b + 1 == NX || c + 1 == NZ {
+            return true;
+        }
+        let i = Self::id(a, b, c);
+        [i - 1, i + 1, i - NX, i + NX, i - NX * NX, i + NX * NX].iter().all(|&j| Some(j) != gone && (self.s[j] || self.cut[j]))
+    }
+    /// part of a solid block two lumps each way
+    fn stout(&self, a: usize, b: usize, c: usize) -> bool {
+        if a == 0 || b == 0 || c == 0 || a + 1 == NX || b + 1 == NX || c + 1 == NZ {
+            return true;
+        }
+        for x in [a - 1, a] {
+            for y in [b - 1, b] {
+                for z in [c - 1, c] {
+                    let i = Self::id(x, y, z);
+                    if [0, 1, NX, NX + 1, NX * NX, NX * NX + 1, NX * NX + NX, NX * NX + NX + 1].iter().all(|j| self.s[i + j]) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+    fn mid(&self, a: usize, b: usize, c: usize) -> P3 {
+        [self.o[0] + (a as f64 + 0.5) * V, self.o[1] + (b as f64 + 0.5) * V, self.o[2] + (c as f64 + 0.5) * V]
+    }
+    fn sees(&self, a: &P3, b: &P3) -> bool {
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let n = (l / 1.5).ceil() as usize;
+        for i in 1..n {
+            let t = i as f64 / n as f64;
+            if l * (1.0 - t) < 2.5 {
+                break;
+            }
+            if self.solid(&[a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t]) {
+                return false;
+            }
+        }
+        true
+    }
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Hold {
+    Ground,
+    Trestle,
+    Wall,
+    None,
+}
+/// the two arms of a switch, within 27 m of it: they stand on one wide bent
+fn joined(pl: &Place, n: usize, i: usize, m: usize, j: usize) -> bool {
+    let near = |a: usize, b: usize| (a as i64 - b as i64).abs() < 11;
+    let f = |n: usize, i: usize, m: usize, j: usize| {
+        let l = &pl.lines[n];
+        l.from.is_some_and(|(x, s)| x == m && near(s, j) && i < 11) || l.to.is_some_and(|(x, s)| x == m && near(s, j) && i + 11 > l.pts.len())
+    };
+    f(n, i, m, j) || f(m, j, n, i)
+}
+/// how far under a line another line passes in the way of its legs (0: none)
+fn under(pl: &Place) -> Vec<Vec<f64>> {
+    let mut plan = Plan::new(&pl.cell.c);
+    for (n, l) in pl.lines.iter().enumerate() {
+        plan.add(n, &l.pts);
+    }
+    pl.lines
+        .iter()
+        .enumerate()
+        .map(|(n, l)| {
+            l.pts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let mut b = 0.0f64;
+                    plan.near(p.x, p.y, |m, j| {
+                        if m as usize == n && (j as i64 - i as i64).abs() < 10 {
+                            return;
+                        }
+                        if joined(pl, n, i, m as usize, j as usize) {
+                            return;
+                        }
+                        let o = &pl.lines[m as usize].pts[j as usize];
+                        let dz = p.z - o.z;
+                        let across = (-(o.x - p.x) * p.psi.sin() + (o.y - p.y) * p.psi.cos()).abs();
+                        let along = ((o.x - p.x) * p.psi.cos() + (o.y - p.y) * p.psi.sin()).abs();
+                        // half a cart's room 1.9, the leg's own place 0.9 out and 0.16 a metre down
+                        if dz > 0.4 && dz < 40.0 && along < 2.9 && across < 2.9 + 0.16 * dz.min(20.0) && (b == 0.0 || dz < b) {
+                            b = dz;
+                        }
+                    });
+                    b
+                })
+                .collect()
+        })
+        .collect()
+}
+fn hold(r: &Rock3, p: &Pt, gone: Option<usize>, tall: f64, under: f64) -> Hold {
+    // a line's own cut counts as rock here: a drift under a road is no hole in the road
+    let solid = |q: P3| -> bool {
+        match r.ix(&q) {
+            Some((a, b, c)) => {
+                let i = Rock3::id(a, b, c);
+                Some(i) != gone && (r.s[i] || (r.cut[i] && p.z - q[2] > 4.0 && r.shut(a, b, c, gone)))
+            }
+            None => true,
+        }
+    };
+    let mut d = 1.0;
+    let mut floor = f64::INFINITY;
+    while d < tall + 1.5 {
+        if solid([p.x, p.y, p.z - d]) {
+            floor = d;
+            break;
+        }
+        d += 1.0;
+    }
+    let thick = |from: f64, m: f64| {
+        let mut e = from;
+        while e < from + m {
+            if !solid([p.x, p.y, p.z - e]) {
+                return false;
+            }
+            e += 2.0;
+        }
+        true
+    };
+    let (lx, ly) = (-p.psi.sin(), p.psi.cos());
+    let beside = |s: f64| {
+        let mut e = floor.max(2.0);
+        while e < 16.0 {
+            if !solid([p.x + s * 4.0 * lx, p.y + s * 4.0 * ly, p.z - e]) {
+                return false;
+            }
+            e += 2.0;
+        }
+        true
+    };
+    if floor < 4.2 && thick(floor, 16.0 - floor) && (sound() < 1.0 || beside(1.0) || beside(-1.0)) {
+        return Hold::Ground; // within a cell of the rails: a bed or ledge, two lumps wide, rock on down for 16 m
+    }
+    // a wall within 6.5 m to one side, going on down
+    for s in [1.0, -1.0] {
+        for w in [4.0, 6.5] {
+            let up = |w: f64| [0.5, 4.5, 8.5].iter().all(|z| solid([p.x + s * w * lx, p.y + s * w * ly, p.z - z]));
+            if up(w) && (sound() < 1.0 || up(w + 4.0)) {
+                return Hold::Wall;
+            }
+        }
+    }
+    // for legs a line's own cut is open air
+    let rock = |q: P3| -> bool {
+        match r.ix(&q) {
+            Some((a, b, c)) => {
+                let i = Rock3::id(a, b, c);
+                Some(i) != gone && r.s[i]
+            }
+            None => true,
+        }
+    };
+    let mut deep = 0.0f64;
+    for s in [1.0, -1.0] {
+        let mut t = 0.5;
+        let mut f = f64::INFINITY;
+        while t < tall + 2.5 {
+            let w = s * (0.9 + 0.16 * t);
+            if rock([p.x + w * lx, p.y + w * ly, p.z - 0.7 - t]) {
+                f = t + 0.7;
+                break;
+            }
+            t += 0.5;
+        }
+        deep = deep.max(f);
+    }
+    if floor <= tall && deep <= tall + 2.0 && thick(floor, 7.0) && !(under > 0.0 && under < floor.max(deep) + 2.0) {
+        return Hold::Trestle;
+    }
+    Hold::None
+}
+
+struct Dug {
+    rock: Rock3,
+    area: f64,
+    held: Vec<Vec<Hold>>,
+    stopped: usize, // why: 0 nothing more to gain, 1 the budget
+    volume: f64,
+    islands: usize,
+    pillars: usize, // samples whose hold went with loose rock and got a pillar
+    unheld: usize,
+}
+/// a wide opening in the wall between two neighbours, agreed from their centres alone
+#[derive(Clone, Copy)]
+struct Arch {
+    other: Id,
+    m: P3,
+    w: f64,
+    h: f64,
+}
+fn arch(seed: u64, a: &Cell, bid: &Id, b: &P3, chance: f64) -> Option<Arch> {
+    let (lo, hi) = if a.id < *bid { (a.id, *bid) } else { (*bid, a.id) };
+    let mut r = Rng(key(seed, lo.0 * 7919 + hi.0, lo.1 * 7919 + hi.1, lo.2 * 7919 + hi.2, 21));
+    let u = r.f();
+    let (w, h) = (r.r(15.0, 27.0), r.r(11.0, 18.0));
+    let flat = (b[0] - a.c[0]).hypot(b[1] - a.c[1]);
+    // only through walls, not through floors
+    if u > chance || (b[2] - a.c[2]).abs() > g!(13) * flat || flat > 260.0 {
+        return None;
+    }
+    let m = [(a.c[0] + b[0]) * 0.5, (a.c[1] + b[1]) * 0.5, (a.c[2] + b[2]) * 0.5];
+    // the middle point must lie on the two's own wall, clear of any third place
+    for (id, c) in &a.nb {
+        // the same answer from either side: judged from both centres
+        if id != bid && face(&a.c, c, &m).0.min(face(b, c, &m).0) < w + 4.0 {
+            return None;
+        }
+    }
+    Some(Arch { other: *bid, m, w, h })
+}
+fn arches(seed: u64, a: &Cell, chance: f64) -> Vec<Arch> {
+    a.nb.iter().filter_map(|(id, c)| arch(seed, a, id, c, chance)).collect()
+}
+fn natural(d: &Door) -> bool {
+    !d.arch && key(31, (d.p[0] * 8.0) as i64, (d.p[1] * 8.0) as i64, (d.p[2] * 8.0) as i64, 8) % 100 < 45
+}
+fn dig(pl: &Place, doors: &[Door], arc: &[Arch], area_cap: f64, rmax: f64, tall: f64, strangers: f64) -> Dug {
+    let c = pl.cell.c;
+    let o = [((c[0] / V).floor() - NX as f64 * 0.5) * V, ((c[1] / V).floor() - NX as f64 * 0.5) * V, ((c[2] / V).floor() - NZ as f64 * 0.5) * V];
+    let mut rock = Rock3 { o, ghost: vec![false; NX * NX * NZ], s: vec![true; NX * NX * NZ], cut: vec![false; NX * NX * NZ] };
+    // each line in its own drift
+    for l in &pl.lines {
+        for p in &l.pts {
+            for (dz, _) in [(1.5, 0), (4.0, 0)] {
+                if let Some((a, b, k)) = rock.ix(&[p.x, p.y, p.z + dz]) {
+                    let i = Rock3::id(a, b, k);
+                    rock.s[i] = false;
+                    rock.cut[i] = true;
+                }
+            }
+        }
+    }
+    // the samples a voxel's going may leave unheld
+    let mut touch: HashMap<usize, Vec<(u16, u16)>> = HashMap::new();
+    for (n, l) in pl.lines.iter().enumerate() {
+        for (i, p) in l.pts.iter().enumerate() {
+            let (lx, ly) = (-p.psi.sin(), p.psi.cos());
+            let mut seen: Vec<usize> = Vec::new();
+            let mut add = |q: P3| {
+                if let Some((a, b, k)) = rock.ix(&q) {
+                    let v = Rock3::id(a, b, k);
+                    if !seen.contains(&v) {
+                        seen.push(v);
+                    }
+                    if sound() >= 1.0 && rock.cut[v] && a > 0 && b > 0 && k > 0 && a + 1 < NX && b + 1 < NX && k + 1 < NZ {
+                        for j in [v - 1, v + 1, v - NX, v + NX, v - NX * NX, v + NX * NX] {
+                            if !seen.contains(&j) {
+                                seen.push(j);
+                            }
+                        }
+                    }
+                }
+            };
+            let mut d = 1.0;
+            while d < tall + 8.5 {
+                add([p.x, p.y, p.z - d]);
+                d += 1.0;
+            }
+            let mut t = 0.5;
+            while t < tall + 2.5 {
+                for s in [1.0, -1.0] {
+                    let w = s * (0.9 + 0.16 * t);
+                    add([p.x + w * lx, p.y + w * ly, p.z - 0.7 - t]);
+                }
+                t += 0.5;
+            }
+            for s in [1.0, -1.0] {
+                if sound() >= 1.0 {
+                    let mut e = 1.0;
+                    while e < 20.0 {
+                        add([p.x + s * 4.0 * lx, p.y + s * 4.0 * ly, p.z - e]);
+                        e += 1.0;
+                    }
+                }
+                for w in if sound() < 1.0 { vec![4.0, 6.5] } else { vec![4.0, 6.5, 8.0, 10.5] } {
+                    add([p.x + s * w * lx, p.y + s * w * ly, p.z - 0.5]);
+                    add([p.x + s * w * lx, p.y + s * w * ly, p.z - 4.5]);
+                    add([p.x + s * w * lx, p.y + s * w * ly, p.z - 8.5]);
+                }
+            }
+            for v in seen {
+                touch.entry(v).or_default().push((n as u16, i as u16));
+            }
+        }
+    }
+    // stretches that run through a natural neck: from the hollow to the doorway
+    let mut neck: Vec<(P3, f64)> = Vec::new();
+    for l in &pl.lines {
+        let h = &pl.heart;
+        for (dr, fwd) in [(l.door_in, true), (l.door_out, false)] {
+            let Some(dr) = dr else { continue };
+            if !natural(&doors[dr]) {
+                continue;
+            }
+            let n = l.pts.len();
+            for e in 0..n {
+                let p = &l.pts[if fwd { e } else { n - 1 - e }];
+                if h.deep(p.x, p.y, p.z) < 1.0 {
+                    break;
+                }
+                if e % 2 == 0 {
+                    let w = 6.5 + 2.6 * noise3(&[p.x, p.y, p.z], 23.0) as f64;
+                    neck.push(([p.x, p.y, p.z + 1.5], w));
+                }
+            }
+        }
+    }
+    let gates: Vec<P3> = doors.iter().filter(|d| natural(d)).map(|d| d.p).collect();
+    // how much each voxel is between two passes
+    let mut order: Vec<(f64, u32)> = Vec::new();
+    let mut ghosts: Vec<usize> = Vec::new();
+    let mut sm: Vec<(P3, usize, usize)> = Vec::new();
+    for (n, l) in pl.lines.iter().enumerate() {
+        for (i, p) in l.pts.iter().enumerate().step_by(2) {
+            sm.push(([p.x, p.y, p.z + 1.5], n, i));
+        }
+    }
+    let far = (70.0 / DS) as i64;
+    for k in 0..NZ {
+        for b in 0..NX {
+            for a in 0..NX {
+                let id = Rock3::id(a, b, k);
+                if !rock.s[id] {
+                    continue;
+                }
+                let q = rock.mid(a, b, k);
+                // in the run of an arch: from the hollow's middle to the wall
+                let mut run = f64::INFINITY;
+                let mut via: Option<Id> = None;
+                for x in arc {
+                    let v = [x.m[0] - pl.cell.c[0], x.m[1] - pl.cell.c[1]];
+                    let l2 = v[0] * v[0] + v[1] * v[1];
+                    let t = (((q[0] - pl.cell.c[0]) * v[0] + (q[1] - pl.cell.c[1]) * v[1]) / l2).clamp(0.0, 1.06);
+                    let side = (q[0] - pl.cell.c[0] - t * v[0]).hypot(q[1] - pl.cell.c[1] - t * v[1]) / x.w;
+                    let up = (q[2] - pl.cell.c[2] - t * (x.m[2] - pl.cell.c[2])) / x.h;
+                    let e = (side * side + up * up).sqrt() + 0.22 * noise3(&q, 19.0) as f64;
+                    if e < run {
+                        run = e;
+                        via = Some(x.other);
+                    }
+                }
+                let mut slack = f64::INFINITY;
+                for (nid, nb) in pl.cell.nb.iter().take(26) {
+                    let (d, down) = face(&pl.cell.c, nb, &q);
+                    if run < 1.0 && via == Some(*nid) {
+                        if d < 0.0 {
+                            // the neighbour's half: open air as far as our own supports are concerned
+                            if d > -14.0 {
+                                ghosts.push(Rock3::id(a, b, k));
+                            }
+                            slack = -1.0;
+                            break;
+                        }
+                        continue;
+                    }
+                    let need = 5.0 + if down < 0.0 { -5.0 * down } else { 0.0 };
+                    slack = slack.min(d - need);
+                    if slack < 0.0 {
+                        break;
+                    }
+                }
+                let mut w = f64::INFINITY;
+                for (s, r) in &neck {
+                    let e = ((s[0] - q[0]).powi(2) + (s[1] - q[1]).powi(2) + (1.2 * (s[2] - q[2])).powi(2)).sqrt();
+                    w = w.min(e - r);
+                }
+                let at_gate = gates.iter().any(|g| (g[0] - q[0]).hypot(g[1] - q[1]) < 13.0 && (g[2] - q[2]).abs() < 11.0);
+                if w < 0.0 && (slack > 0.0 || (at_gate && slack > -9.0)) && face_ok(pl, &q) {
+                    order.push((0.5 + 0.01 * (w + 10.0), id as u32));
+                    continue;
+                }
+                if slack < 0.0 {
+                    continue;
+                }
+                let dist = |s: &P3| {
+                    let dz = (s[2] - q[2]) * 1.25;
+                    ((s[0] - q[0]).powi(2) + (s[1] - q[1]).powi(2) + dz * dz).sqrt()
+                };
+                let mut d1 = (f64::INFINITY, 0usize, 0usize);
+                for (s, n, i) in &sm {
+                    let d = dist(s);
+                    if d < d1.0 {
+                        d1 = (d, *n, *i);
+                    }
+                }
+                if d1.0 > 45.0 && run >= 1.0 {
+                    continue;
+                }
+                let mut d2 = f64::INFINITY;
+                let mut same = false;
+                for (s, n, i) in &sm {
+                    if *n == d1.1 && (*i as i64 - d1.2 as i64).abs() < far {
+                        continue;
+                    }
+                    let d = dist(s) * if *n == d1.1 { strangers } else { 1.0 };
+                    if d < d2 {
+                        d2 = d;
+                        same = *n == d1.1;
+                    }
+                }
+                let _ = same;
+                let e = pl.heart.deep(q[0], q[1], q[2]) + rough() * (0.34 * noise3(&q, 38.0) as f64 + 0.16 * noise3(&q, 16.0) as f64);
+                let e = if run < 1.0 { e.min(0.5 + 0.35 * run) } else { e };
+                let r = if mode() == 0 { (d1.0 + d2).min(30.0 + 2.2 * d1.0) } else { 60.0 * e + between() * d2.min(60.0) };
+                if r < rmax {
+                    order.push((r, id as u32));
+                }
+            }
+        }
+    }
+    order.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    for g in ghosts {
+        if rock.s[g] {
+            rock.s[g] = false;
+            rock.ghost[g] = true;
+        }
+    }
+    let below = under(pl);
+    let mut held: Vec<Vec<Hold>> = pl.lines.iter().enumerate().map(|(n, l)| l.pts.iter().enumerate().map(|(i, p)| hold(&rock, p, None, tall, below[n][i])).collect()).collect();
+    let first_bad: usize = pl.lines.iter().enumerate().map(|(n, l)| (0..l.pts.len()).filter(|&i| held[n][i] == Hold::None && !span_ok(l, &held[n], i, &below[n])).count()).sum();
+    BAD0.fetch_add(first_bad, std::sync::atomic::Ordering::Relaxed);
+    let at = |i: usize| (i % NX, (i / NX) % NX, i / (NX * NX));
+    let open_nb = |r: &Rock3, i: usize| -> i32 {
+        let (a, b, c) = at(i);
+        let mut n = 0;
+        for (da, db, dc) in [(1i64, 0i64, 0i64), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (x, y, z) = (a as i64 + da, b as i64 + db, c as i64 + dc);
+            if x < 0 || y < 0 || z < 0 || x >= NX as i64 || y >= NX as i64 || z >= NZ as i64 {
+                continue;
+            }
+            if !r.s[Rock3::id(x as usize, y as usize, z as usize)] && !r.ghost[Rock3::id(x as usize, y as usize, z as usize)] {
+                n += 1;
+            }
+        }
+        n
+    };
+    let mut faces: i64 = 0; // of the hollow alone: a drift is not seen from it
+    let mut nfaces: i64 = 0; // of the necks
+    let mut is_neck = vec![false; rock.s.len()];
+    for x in &order {
+        if x.0 < 1.0 {
+            is_neck[x.1 as usize] = true;
+        }
+    }
+    let ncap = (20000.0 / (V * V * 2.0 / 3.0)) as i64;
+    let f2a = V * V * 2.0 / 3.0;
+    let mut dug = vec![false; rock.s.len()];
+    let mut stopped = 0;
+    let mut vol = 0.0;
+    let cap = area_cap / f2a;
+    // take lumps in order; each only if (1) it touches open space, (2) the rock about it still hangs
+    // together, (3) every track it helps to carry is still carried, (4) the budget allows it
+    let need = |rock: &Rock3, held: &mut Vec<Vec<Hold>>, v: usize| -> Option<Vec<(u16, u16, Hold)>> {
+        // None: a track would lose its hold; else what changes (already written into `held`), the old holds
+        let mut change: Vec<(u16, u16, Hold)> = Vec::new();
+        let Some(t) = touch.get(&v) else { return Some(change) };
+        for &(l, i) in t {
+            let h = hold(rock, &pl.lines[l as usize].pts[i as usize], Some(v), tall, below[l as usize][i as usize]);
+            let o = held[l as usize][i as usize];
+            if h != o {
+                change.push((l, i, o));
+                held[l as usize][i as usize] = h;
+            }
+        }
+        for c in &change {
+            if held[c.0 as usize][c.1 as usize] == Hold::None && !span_ok(&pl.lines[c.0 as usize], &held[c.0 as usize], c.1 as usize, &below[c.0 as usize]) {
+                for c in &change {
+                    held[c.0 as usize][c.1 as usize] = c.2;
+                }
+                return None;
+            }
+        }
+        Some(change)
+    };
+    let dface = |rock: &Rock3, dug: &Vec<bool>, v: usize| -> i64 {
+        let (a, b, c) = at(v);
+        let mut df = 0;
+        for (da, db, dc) in [(1i64, 0i64, 0i64), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (x, y, z) = (a as i64 + da, b as i64 + db, c as i64 + dc);
+            if x < 0 || y < 0 || z < 0 || x >= NX as i64 || y >= NX as i64 || z >= NZ as i64 {
+                continue;
+            }
+            let j = Rock3::id(x as usize, y as usize, z as usize);
+            // opening onto a line's own cut brings its walls into view
+            df += if !rock.s[j] && dug[j] { -1 } else if rock.ghost[j] { 0 } else { 1 };
+        }
+        df
+    };
+    let mut left: Vec<u32> = order.iter().map(|x| x.1).collect();
+    let mut flood = vec![0u32; rock.s.len()];
+    let mut stamp = 0u32;
+    for round in 0..3 {
+        for _sweep in 0..8 {
+            let mut keep = Vec::with_capacity(left.len());
+            let mut any = false;
+            for &v in &left {
+                let v = v as usize;
+                if open_nb(&rock, v) == 0 || !hangs_together(&rock, at(v)) {
+                    keep.push(v as u32);
+                    continue;
+                }
+                let df = dface(&rock, &dug, v);
+                if is_neck[v] {
+                    if nfaces + df > ncap {
+                        continue;
+                    }
+                } else if (faces + df) as f64 > cap {
+                    stopped = 1;
+                    keep.push(v as u32);
+                    continue;
+                }
+                if need(&rock, &mut held, v).is_none() {
+                    keep.push(v as u32); // perhaps later, when the rock over it has gone
+                    continue;
+                }
+                if is_neck[v] {
+                    nfaces += df;
+                } else {
+                    faces += df;
+                }
+                rock.s[v] = false;
+                dug[v] = true;
+                vol += V * V * V;
+                any = true;
+            }
+            left = keep;
+            if !any {
+                break;
+            }
+        }
+        if round == 2 {
+            break;
+        }
+        // strings and spikes of rock that carry nothing: off with them, if the rock about them is
+        // still joined some other way round
+        for _ in 0..4 {
+            let mut any = false;
+            for k in 1..NZ - 1 {
+                for b in 1..NX - 1 {
+                    for a in 1..NX - 1 {
+                        let v = Rock3::id(a, b, k);
+                        if !rock.s[v] || (open_nb(&rock, v) < 4 && (sound() < 1.0 || open_nb(&rock, v) < 1 || rock.stout(a, b, k))) {
+                            continue;
+                        }
+                        let nb: Vec<usize> = [v - 1, v + 1, v - NX, v + NX, v - NX * NX, v + NX * NX].into_iter().filter(|&j| rock.s[j]).collect();
+                        if nb.len() > 1 && !hangs_together(&rock, (a, b, k)) {
+                            // a longer way round, looked for through at most 12,000 lumps
+                            stamp += 1;
+                            let mut st = std::collections::VecDeque::from([nb[0]]);
+                            flood[nb[0]] = stamp;
+                            flood[v] = stamp;
+                            let mut n = 0;
+                            while let Some(i) = st.pop_front() {
+                                n += 1;
+                                if n > 12000 || flood[nb[1]] == stamp {
+                                    break;
+                                }
+                                let (x, y, z) = at(i);
+                                if x == 0 || y == 0 || z == 0 || x + 1 == NX || y + 1 == NX || z + 1 == NZ {
+                                    continue;
+                                }
+                                for j in [i - 1, i + 1, i - NX, i + NX, i - NX * NX, i + NX * NX] {
+                                    if rock.s[j] && flood[j] != stamp {
+                                        flood[j] = stamp;
+                                        st.push_back(j);
+                                    }
+                                }
+                            }
+                            if flood[nb[1]] != stamp {
+                                continue;
+                            }
+                        }
+                        if need(&rock, &mut held, v).is_none() {
+                            continue;
+                        }
+                        let df = dface(&rock, &dug, v);
+                        faces += df;
+                        rock.s[v] = false;
+                        dug[v] = true;
+                        any = true;
+                    }
+                }
+            }
+            if !any {
+                break;
+            }
+        }
+    }
+    if sound() >= 1.0 {
+        for _ in 0..6 {
+            // blocks of 2 x 2 x 2 lumps, walked from the edge of the grid
+            let full = |r: &Rock3, i: usize| [0, 1, NX, NX + 1, NX * NX, NX * NX + 1, NX * NX + NX, NX * NX + NX + 1].iter().all(|j| r.s[i + j]);
+            let mut b_seen = vec![false; rock.s.len()];
+            let mut firm = vec![false; rock.s.len()];
+            let mut st: Vec<usize> = Vec::new();
+            for c in 0..NZ - 1 {
+                for b in 0..NX - 1 {
+                    for a in 0..NX - 1 {
+                        if a > 0 && b > 0 && c > 0 && a < NX - 2 && b < NX - 2 && c < NZ - 2 {
+                            continue;
+                        }
+                        let i = Rock3::id(a, b, c);
+                        if full(&rock, i) {
+                            b_seen[i] = true;
+                            st.push(i);
+                        }
+                    }
+                }
+            }
+            while let Some(i) = st.pop() {
+                for j in [0, 1, NX, NX + 1, NX * NX, NX * NX + 1, NX * NX + NX, NX * NX + NX + 1] {
+                    firm[i + j] = true;
+                }
+                let (a, b, c) = at(i);
+                let mut go = |ok: bool, j: usize| {
+                    if ok && !b_seen[j] && full(&rock, j) {
+                        b_seen[j] = true;
+                        st.push(j);
+                    }
+                };
+                go(a > 0, i.wrapping_sub(1));
+                go(a < NX - 2, i + 1);
+                go(b > 0, i.wrapping_sub(NX));
+                go(b < NX - 2, i + NX);
+                go(c > 0, i.wrapping_sub(NX * NX));
+                go(c < NZ - 2, i + NX * NX);
+            }
+            // rock that is neither firm nor grown onto firm rock
+            let on = |i: usize| {
+                let (a, b, c) = at(i);
+                (a > 0 && firm[i - 1]) || (b > 0 && firm[i - NX]) || (c > 0 && firm[i - NX * NX]) || (a + 1 < NX && firm[i + 1]) || (b + 1 < NX && firm[i + NX]) || (c + 1 < NZ && firm[i + NX * NX])
+            };
+            let weak: Vec<usize> = (0..rock.s.len()).filter(|&i| rock.s[i] && !firm[i] && !on(i)).collect();
+            if weak.is_empty() {
+                break;
+            }
+            let mut any = false;
+            for &v in &weak {
+                if !rock.s[v] {
+                    continue;
+                }
+                if need(&rock, &mut held, v).is_some() {
+                    faces += dface(&rock, &dug, v);
+                    rock.s[v] = false;
+                    dug[v] = true;
+                    vol += V * V * V;
+                    any = true;
+                }
+            }
+            // what must stay gets a foot of rock, two lumps wide, down to firm rock
+            for &v in &weak {
+                if !rock.s[v] {
+                    continue;
+                }
+                let (a, b, c) = at(v);
+                // the side with fewer lines' rooms in the way
+                let mut best = (usize::MAX, 0usize, 0usize);
+                for (x, y) in [(a.saturating_sub(1), b.saturating_sub(1)), (a, b.saturating_sub(1)), (a.saturating_sub(1), b), (a, b)] {
+                    let mut n = 0;
+                    for z in (0..=c).rev() {
+                        let q = [Rock3::id(x, y, z), Rock3::id((x + 1).min(NX - 1), y, z), Rock3::id(x, (y + 1).min(NX - 1), z), Rock3::id((x + 1).min(NX - 1), (y + 1).min(NX - 1), z)];
+                        n += q.iter().filter(|&&j| rock.cut[j]).count();
+                        if q.iter().all(|&j| firm[j]) || c - z > 20 {
+                            break;
+                        }
+                    }
+                    if n < best.0 {
+                        best = (n, x, y);
+                    }
+                }
+                let (_, x, y) = best;
+                for z in (0..=c).rev() {
+                    let q = [Rock3::id(x, y, z), Rock3::id((x + 1).min(NX - 1), y, z), Rock3::id(x, (y + 1).min(NX - 1), z), Rock3::id((x + 1).min(NX - 1), (y + 1).min(NX - 1), z)];
+                    if q.iter().all(|&j| firm[j]) || c - z > 20 {
+                        break;
+                    }
+                    for j in q {
+                        if !rock.s[j] && !rock.cut[j] && !rock.ghost[j] {
+                            rock.s[j] = true;
+                            dug[j] = false;
+                            vol -= V * V * V;
+                            any = true;
+                        }
+                    }
+                }
+            }
+            held = pl.lines.iter().enumerate().map(|(n, l)| l.pts.iter().enumerate().map(|(i, p)| hold(&rock, p, None, tall, below[n][i])).collect()).collect();
+            if !any {
+                break;
+            }
+        }
+    }
+    // rock cut off from the rest falls away unless it carries a track (counted)
+    let mut seen = vec![false; rock.s.len()];
+    let mut stack = Vec::new();
+    for b in 0..NX {
+        for a in 0..NX {
+            let i = Rock3::id(a, b, 0);
+            if rock.s[i] {
+                seen[i] = true;
+                stack.push(i);
+            }
+        }
+    }
+    while let Some(i) = stack.pop() {
+        let (a, b, c) = at(i);
+        for (da, db, dc) in [(1i64, 0i64, 0i64), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (x, y, z) = (a as i64 + da, b as i64 + db, c as i64 + dc);
+            if x < 0 || y < 0 || z < 0 || x >= NX as i64 || y >= NX as i64 || z >= NZ as i64 {
+                continue;
+            }
+            let j = Rock3::id(x as usize, y as usize, z as usize);
+            if rock.s[j] && !seen[j] {
+                seen[j] = true;
+                stack.push(j);
+            }
+        }
+    }
+    let loose: Vec<usize> = (0..rock.s.len()).filter(|&i| rock.s[i] && !seen[i]).collect();
+    let islands = loose.len();
+    for &i in &loose {
+        rock.s[i] = false;
+        dug[i] = true;
+    }
+    // look again at every track; where the hold went with the loose rock, put up a pillar of rock from the floor
+    let again = |rock: &Rock3| -> Vec<Vec<Hold>> { pl.lines.iter().enumerate().map(|(n, l)| l.pts.iter().enumerate().map(|(i, p)| hold(rock, p, None, tall, below[n][i])).collect()).collect() };
+    held = again(&rock);
+    let bad = |held: &Vec<Vec<Hold>>| -> Vec<(usize, usize)> {
+        let mut v = Vec::new();
+        for (n, l) in pl.lines.iter().enumerate() {
+            for i in 0..l.pts.len() {
+                if held[n][i] == Hold::None && !span_ok(l, &held[n], i, &below[n]) {
+                    v.push((n, i));
+                }
+            }
+        }
+        v
+    };
+    let first = bad(&held);
+    for &(n, i) in first.iter().step_by(3) {
+        let p = &pl.lines[n].pts[i];
+        let mut t = 2.0;
+        while t < 90.0 {
+            if let Some((a, b, c)) = rock.ix(&[p.x, p.y, p.z - t]) {
+                let j = Rock3::id(a, b, c);
+                if rock.s[j] && t > 4.0 {
+                    break;
+                }
+                if !rock.cut[j] {
+                    rock.s[j] = true;
+                }
+            }
+            t += 2.0;
+        }
+    }
+    if !first.is_empty() {
+        held = again(&rock);
+    }
+    let unheld = bad(&held).len();
+    Dug { rock, area: faces as f64 * f2a, held, stopped, volume: vol, islands, pillars: first.len().div_ceil(3), unheld }
+}
+/// the solid neighbours of a lump stay joined to each other round it, within the 27 lumps about it
+fn hangs_together(r: &Rock3, (a, b, c): (usize, usize, usize)) -> bool {
+    let mut s = [false; 27];
+    for z in 0..3 {
+        for y in 0..3 {
+            for x in 0..3 {
+                let (i, j, k) = (a as i64 + x - 1, b as i64 + y - 1, c as i64 + z - 1);
+                s[(z * 9 + y * 3 + x) as usize] = if i < 0 || j < 0 || k < 0 || i >= NX as i64 || j >= NX as i64 || k >= NZ as i64 { true } else { r.s[Rock3::id(i as usize, j as usize, k as usize)] };
+            }
+        }
+    }
+    s[13] = false;
+    let six = [12usize, 14, 10, 16, 4, 22];
+    let Some(&first) = six.iter().find(|&&i| s[i]) else { return true };
+    let mut seen = [false; 27];
+    let mut st = vec![first];
+    seen[first] = true;
+    while let Some(i) = st.pop() {
+        let (x, y, z) = (i % 3, (i / 3) % 3, i / 9);
+        let mut go = |j: usize| {
+            if s[j] && !seen[j] {
+                seen[j] = true;
+                st.push(j);
+            }
+        };
+        if x > 0 { go(i - 1) }
+        if x < 2 { go(i + 1) }
+        if y > 0 { go(i - 3) }
+        if y < 2 { go(i + 3) }
+        if z > 0 { go(i - 9) }
+        if z < 2 { go(i + 9) }
+    }
+    six.iter().all(|&i| !s[i] || seen[i])
+}
+/// the stretch round sample i that nothing holds: short enough for a bridge
+fn free_gap() -> f64 {
+    static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("gap", 36.0))
+}
+fn span_ok(l: &Line, h: &[Hold], i: usize, below: &[f64]) -> bool {
+    let (mut a, mut b) = (i, i);
+    while a > 0 && h[a - 1] == Hold::None {
+        a -= 1;
+    }
+    while b + 1 < h.len() && h[b + 1] == Hold::None {
+        b += 1;
+    }
+    let over = below[a..=b].iter().any(|&u| u > 0.0);
+    let len = (b - a + 2) as f64 * DS;
+    if !over && len > free_gap() {
+        return false;
+    }
+    let k = l.pts[a..=b].iter().map(|p| p.k.abs()).fold(0.0, f64::max);
+    if k < 1e-9 {
+        len <= 36.0
+    } else {
+        len <= bend_gap()
+    }
+}
+/// free space at a place on a line: across, and up and down
+fn room(r: &Rock3, p: &Pt) -> (f64, f64) {
+    let (lx, ly) = (-p.psi.sin(), p.psi.cos());
+    let ray = |d: P3| {
+        let mut t = 1.0;
+        while t < 80.0 {
+            if r.solid(&[p.x + d[0] * t, p.y + d[1] * t, p.z + 2.0 + d[2] * t]) {
+                break;
+            }
+            t += 1.0;
+        }
+        t
+    };
+    (ray([lx, ly, 0.0]) + ray([-lx, -ly, 0.0]), ray([0.0, 0.0, 1.0]) + ray([0.0, 0.0, -1.0]))
+}
+
+fn mode() -> i32 {
+    static M: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("mode", 1.0) as i32)
+}
+fn arg_h() -> f64 {
+    static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("h", 30.0))
+}
+
+/// on this place's own side of every face
+fn face_ok(pl: &Place, q: &P3) -> bool {
+    pl.cell.nb.iter().take(26).all(|(_, b)| face(&pl.cell.c, b, q).0 >= 0.0)
+}
+
+fn rough() -> f64 {
+    static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("rough", 0.0))
+}
+
+/// 1: rock must be two lumps thick to carry anything or to stay up
+fn sound() -> f64 {
+    static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("sound", 1.0))
+}
+
+static BAD0: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn bend_gap() -> f64 {
+    static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("bend_gap", 13.0))
+}
+fn between() -> f64 {
+    static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *M.get_or_init(|| arg("between", 0.25))
+}

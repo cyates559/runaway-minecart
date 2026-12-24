@@ -1,0 +1,159 @@
+struct Canvas {
+    w: usize,
+    h: usize,
+    px: Vec<[f32; 3]>,
+}
+impl Canvas {
+    fn new(w: usize, h: usize, c: [f32; 3]) -> Self {
+        Canvas { w, h, px: vec![c; w * h] }
+    }
+    fn blend(&mut self, x: i64, y: i64, c: [f32; 3], a: f32) {
+        if x < 0 || y < 0 || x >= self.w as i64 || y >= self.h as i64 {
+            return;
+        }
+        let p = &mut self.px[y as usize * self.w + x as usize];
+        for i in 0..3 {
+            p[i] = p[i] * (1.0 - a) + c[i] * a;
+        }
+    }
+    fn dot(&mut self, x: f64, y: f64, r: f64, c: [f32; 3], a: f32) {
+        let (x0, x1) = ((x - r - 1.0).floor() as i64, (x + r + 1.0).ceil() as i64);
+        let (y0, y1) = ((y - r - 1.0).floor() as i64, (y + r + 1.0).ceil() as i64);
+        for yy in y0..=y1 {
+            for xx in x0..=x1 {
+                let d = ((xx as f64 + 0.5 - x).powi(2) + (yy as f64 + 0.5 - y).powi(2)).sqrt();
+                let k = (r + 0.5 - d).clamp(0.0, 1.0) as f32;
+                if k > 0.0 {
+                    self.blend(xx, yy, c, a * k);
+                }
+            }
+        }
+    }
+    fn line(&mut self, a: P2, b: P2, r: f64, c: [f32; 3], al: f32) {
+        // distance-based stroke
+        let (x0, x1) = ((a[0].min(b[0]) - r - 1.0).floor() as i64, (a[0].max(b[0]) + r + 1.0).ceil() as i64);
+        let (y0, y1) = ((a[1].min(b[1]) - r - 1.0).floor() as i64, (a[1].max(b[1]) + r + 1.0).ceil() as i64);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let l2 = (d[0] * d[0] + d[1] * d[1]).max(1e-9);
+        for yy in y0..=y1 {
+            for xx in x0..=x1 {
+                let p = [xx as f64 + 0.5 - a[0], yy as f64 + 0.5 - a[1]];
+                let t = ((p[0] * d[0] + p[1] * d[1]) / l2).clamp(0.0, 1.0);
+                let e = ((p[0] - t * d[0]).powi(2) + (p[1] - t * d[1]).powi(2)).sqrt();
+                let k = (r + 0.5 - e).clamp(0.0, 1.0) as f32;
+                if k > 0.0 {
+                    self.blend(xx, yy, c, al * k);
+                }
+            }
+        }
+    }
+    fn save(&self, path: &str) {
+        let mut raw = Vec::with_capacity(self.h * (self.w * 3 + 1));
+        for y in 0..self.h {
+            raw.push(0u8);
+            for x in 0..self.w {
+                for i in 0..3 {
+                    raw.push((self.px[y * self.w + x][i].clamp(0.0, 1.0) * 255.0) as u8);
+                }
+            }
+        }
+        let mut z = vec![0x78, 0x01];
+        let mut i = 0;
+        while i < raw.len() {
+            let n = (raw.len() - i).min(65535);
+            z.push(if i + n == raw.len() { 1 } else { 0 });
+            z.extend((n as u16).to_le_bytes());
+            z.extend((!(n as u16)).to_le_bytes());
+            z.extend(&raw[i..i + n]);
+            i += n;
+        }
+        let (mut a, mut b) = (1u32, 0u32);
+        for &v in &raw {
+            a = (a + v as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        z.extend(((b << 16) | a).to_be_bytes());
+        let mut table = [0u32; 256];
+        for n in 0..256u32 {
+            let mut c = n;
+            for _ in 0..8 {
+                c = if c & 1 == 1 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 };
+            }
+            table[n as usize] = c;
+        }
+        let crc = |d: &[u8]| {
+            let mut c = 0xFFFFFFFFu32;
+            for &v in d {
+                c = table[((c ^ v as u32) & 255) as usize] ^ (c >> 8);
+            }
+            c ^ 0xFFFFFFFF
+        };
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut chunk = |t: &[u8], d: &[u8]| {
+            out.extend((d.len() as u32).to_be_bytes());
+            let mut v = t.to_vec();
+            v.extend(d);
+            out.extend(&v);
+            out.extend(crc(&v).to_be_bytes());
+        };
+        let mut hd = Vec::new();
+        hd.extend((self.w as u32).to_be_bytes());
+        hd.extend((self.h as u32).to_be_bytes());
+        hd.extend([8, 2, 0, 0, 0]);
+        chunk(b"IHDR", &hd);
+        chunk(b"IDAT", &z);
+        chunk(b"IEND", &[]);
+        std::fs::write(path, out).unwrap();
+    }
+}
+fn ramp(t: f64) -> [f32; 3] {
+    // high = warm yellow, middle = orange/red, low = blue
+    let stops: [(f64, [f32; 3]); 5] = [
+        (0.0, [0.25, 0.45, 0.95]),
+        (0.25, [0.25, 0.8, 0.85]),
+        (0.5, [0.45, 0.85, 0.35]),
+        (0.75, [1.0, 0.65, 0.2]),
+        (1.0, [1.0, 0.95, 0.75]),
+    ];
+    let t = t.clamp(0.0, 1.0);
+    for w in stops.windows(2) {
+        if t <= w[1].0 {
+            let k = ((t - w[0].0) / (w[1].0 - w[0].0)) as f32;
+            return [0, 1, 2].map(|i| w[0].1[i] * (1.0 - k) + w[1].1[i] * k);
+        }
+    }
+    stops[4].1
+}
+fn plan_png(w: &World, path: &str, x0: f64, y0: f64, span: f64, ztop: f64, zlow: f64, dim: bool) {
+    let n = 1400usize;
+    let s = n as f64 / span;
+    let mut c = Canvas::new(n, n, [0.13, 0.125, 0.14]);
+    let mut ids = w.ids.clone();
+    ids.sort_by(|a, b| w.places[a].cell.c[2].partial_cmp(&w.places[b].cell.c[2]).unwrap());
+    let px = |x: f64, y: f64| [(x - x0) * s, (y - y0) * s];
+    for pass in 0..2 {
+        for id in &ids {
+            let p = &w.places[id];
+            for l in &p.lines {
+                for q in l.pts.windows(2) {
+                    let z = q[0].z;
+                    let inn = z <= ztop && z >= zlow;
+                    if (pass == 0) == inn {
+                        continue;
+                    }
+                    if pass == 0 && !dim {
+                        continue;
+                    }
+                    if pass == 0 {
+                        c.line(px(q[0].x, q[0].y), px(q[1].x, q[1].y), 0.5, [0.45, 0.35, 0.28], 0.35);
+                    } else {
+                        c.line(px(q[0].x, q[0].y), px(q[1].x, q[1].y), 1.5, ramp((z - zlow) / (ztop - zlow)), 1.0);
+                    }
+                }
+            }
+        }
+    }
+    // scale: 100 m
+    c.line([30.0, n as f64 - 30.0], [30.0 + 100.0 * s, n as f64 - 30.0], 2.5, [1.0, 1.0, 1.0], 1.0);
+    c.save(path);
+}

@@ -443,7 +443,7 @@ minecart/                      (cargo workspace)
 
 ## 15. Milestones
 
-The milestones are the summary. **§18 is the build order** and the source of truth for Phase B.
+The milestones are the summary. **The build order is `notes/PLAN.md`** since 2026-12-23; §18 keeps the finished rounds and the briefs the plan points to.
 
 1. **M1: Feel greybox** *(first target)*
    - Turtle-integrated endless track with simple tube walls (no voxels yet).
@@ -461,7 +461,7 @@ The milestones are the summary. **§18 is the build order** and the source of tr
 4. **M4: Biomes and lighting**
    - Biome Markov chain and blending, palettes.
    - Sun sections, lantern and lamps, bloom and fog.
-   - Phantom tracks, crossovers, merge-ins.
+   - Phantom tracks (gone 2026-12-23: every line is real), crossovers, merge-ins.
 5. **M5: Gems and scoring**
    - Vein material, crystal clusters, closest-approach scoring.
    - Richness coupled to hazards, HUD polish.
@@ -571,7 +571,7 @@ Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. After 
 
 ## 17. Deferred / open questions
 
-- **True branch reconvergence:** two playable branches that rejoin. This needs a Hermite bridge solver between two planned endpoints. Not in v1, where merges come from phantom tracks.
+- **True branch reconvergence:** two playable branches that rejoin. This needs a Hermite bridge solver between two planned endpoints. Not in v1. (Overtaken 2026-12-23: in the new mine lines really run together, `notes/PLAN.md`, `mine-4`.)
 - **Pump / forward-back lean** for gaining speed.
 - **Rider character:** visible lean, plus ragdoll ejection on a crash.
 - **Ore in the cart** that spills on hard turns.
@@ -579,14 +579,16 @@ Note on feel: with `y_max > b` the two-wheel pose is an unstable balance. After 
 - **Daily seed**, **music**, **mobile/touch**.
 - Whether the **balance indicator** HUD ships on by default, or whether the cart's visible roll is enough.
 - **Ghost replay** of the best run per seed. Dropped from v1 by the user on 2026-11-27 ("it's complicating things"). If it ever returns, record transforms at 30 Hz and play them back rather than re-simulating, so it survives physics tuning.
-- **Stray-cart obstacle** (user idea, 2026-12-03): a stray cart crosses the player's track ahead (or merges in and leaves again via a dead end) and must be braked for; afterwards it leaves view or crashes itself. See `notes/OPEN_QUESTIONS.md` (impl-r1). Candidate for the R7 obstacle catalog; the merge variant depends on R12 phantom tracks.
+- **Stray-cart obstacle** (user idea, 2026-12-03): a stray cart crosses the player's track ahead (or merges in and leaves again via a dead end) and must be braked for; afterwards it leaves view or crashes itself. See `notes/OPEN_QUESTIONS.md` (impl-r1). Candidate for the R7 obstacle catalog; the merge variant waits for the plan's `carts` (2026-12-23: the user wants other carts, and they can hit you).
 - **Game modes / map modes** (user idea, 2026-12-03): selectable pacing profiles. One the user definitely wants is an **attention-span mode**: long peaceful stretches that lull the player, then a sudden round of obstacles. Fits as a pacing profile over §7.3/§7.5 (lull length, burst density), picked from the menu in R14; the fairness rule (§7.1) still applies to every burst. See `notes/OPEN_QUESTIONS.md` (impl-r1).
 
 ---
 
 ## 18. Round breakdown (build order, source of truth for Phase B)
 
-Each round is one impl pane (16 rounds, R1–R16). Every round ends with a build that `cargo run` starts and that the user can play. Rounds build on each other; the only things ever thrown away are the placeholders named below. If an impl pane finds its round too big, it finishes a playable subset, moves the remainder into a new round inserted right after it (renumbering the later rounds), records the split in this section and in `notes/STATUS.md`, and then asks the user to test.
+**The rounds still to come are in `notes/PLAN.md`** (since 2026-12-23). This section keeps the finished ones and the briefs the plan points to.
+
+Each round is one impl pane (16 rounds, R1–R16). Every round ends with a build that `cargo run` starts and that the user can play. Rounds build on each other; the only things ever thrown away are the placeholders named below. If an impl pane finds its round too big, it finishes a playable subset, moves the remainder into a new round inserted right after it (renumbering the later rounds), records the split in `notes/PLAN.md` and in `notes/STATUS.md`, and then asks the user to test.
 
 Common exit criteria for every round: `cargo build`, `cargo clippy` and `cargo test` are clean, the game launches with `cargo run`, the "How to test" list passes, and the user explicitly approves.
 
@@ -789,7 +791,7 @@ Exit: **M3 complete.**
 
 ### R10.5 — The world comes first: fixed halls, aiming, the plain pass (inserted by the user 2026-12-18; **stopped by the user 2026-12-19**, unapproved)
 
-**Stopped:** the hall sites, the map tool and an aiming planner behind `PlanParams.aim` (off) are in the tree; nothing of it is in the game. W1 to W5 below replace the rest of this round and R10.6 to R10.10, whose texts are kept for the grills to read.
+**Stopped:** the hall sites, the map tool and an aiming planner behind `PlanParams.aim` (off) are in the tree; nothing of it is in the game. `notes/PLAN.md` replaces the rest of this round and R10.6 to R10.10, whose texts are kept for the grills to read.
 
 Grilled 2026-12-18 night (`grill-r10-5`; `notes/DECISIONS.md` "the world model"; the plan, the measurements and every test in `notes/rounds/R10.5.md`). The halls come first: they sit at fixed places from the seed and the place alone, level, whether or not a track reaches them; the planner aims the track at them; every metre of track asks the world "rock or air, how far down is the ground" and is carved and dressed from the answer. Rounds R10.5 to R10.10 build it in steps, each with its own pane, play-test and approval.
 
@@ -843,17 +845,13 @@ How to test:
 
 To be grilled when it opens (user, 2026-12-18): behind a Trap's dead end a new track starts and merges into the player's, with a runaway cart timed to meet the run. Merge-ins are grown backwards from the merge frog (5.5), not rideable; R12 keeps the other phantom tracks. Two rideable branches rejoining is a later step.
 
-### W1 to W5 — One world, a graph of track through caves (inserted by the user 2026-12-19; replace R10.5's aiming and R10.6 to R10.10; run before T1)
+### What is left: `notes/PLAN.md` (2026-12-23)
 
-Not grilled yet: the plan, the words and the risks are in `notes/rounds/W.md`, the user's words in `notes/DECISIONS.md` (2026-12-19). Everything is decided by the seed and the place: the rock and its hollows (caves, caverns, chasms) from one field; the track a graph of junctions and links that only goes down, splitting and merging; any spot can be asked "what is there". One hard rule: the track is always held up, and the hollows are limited to what the supports can hold. Through rock the track runs in a mined, timbered drift; through a hollow it uses the terrain. Each round has its own pane, grill and approval.
+**The rounds still to build, their order and what each one ends in are in `notes/PLAN.md`.** It replaces R10.6 to R10.10 above, T1 and R12 below, and the rounds W2 to W5 that stood here. The world it builds is `notes/rounds/W2-third-look.md` ("places with crews"), and what it must keep is `notes/rounds/W-requirements.md`. In short: every spot is known from the seed and the place; the rock is divided into places, each dug by a crew with its own habit; other people's lines only pass through, links between them are your choices; the rock is opened last; the track is always held up. W1 (the Field Guide chapter, the supports, the test yard) is finished: `notes/rounds/W1.md`.
 
-- **W1 — The Field Guide chapter, the support catalogue, the test yard.** An Opus pane draws cave, cavern, chasm and every support on the website (it may run ahead of the release; all website work is Opus's, and Opus may build the supports too if they reuse the look of the existing ones). The new supports (ledge, tiered trestle, wall brackets, timber bridge, rock pier, hung track, helix core) as Bevy-free geometry, each on a fixed piece of track over a made-up hollow the user can ride. Exit: the user says which supports stay and how far each reaches.
-- **W2 — The world on paper.** Headless: the map tool draws hollows, junctions and solved links, and reports unsolvable links, the speeds arriving at merges, lines in view (target zero to three), spots out of every support's reach (none), floating rock and the cost to smoothness. Exit: the user says go, change or stop.
-- **W3 — One line in the game.** The link solver replaces the forward-growing planner; the field carves the hollows; difficulty by depth; the goldens refreshed once.
-- **W4 — Merges, splits, blockages, line starts.** Every line in view can be ridden; a dead end is a blockage placed on a line; the runaway cart starts from a line start (takes over R10.10).
-- **W5 — The two looks.** Mined drift against natural hollow; timbered country (takes over R10.6 and R10.9).
+The texts below stay as briefs for the rounds that take them over, changed as the plan says.
 
-### T1 — Track variety (inserted by the user after R7; runs after R10, before R11)
+### T1 — Track variety (folded into the plan 2026-12-23; kept for its ideas and the user's words)
 
 The user, 2026-12-13, after approving R7: *"I like all your ideas for new track pieces, but I mostly see them as experiments... except the variety of switch tracks, that's exactly what I was thinking. We'll want those and also a variety or at least more variation amongst the track pieces we already have, tighter curves... and combination track pieces if you can come up with any. I also think that we should attempt to work the obstacles more into the voxel system as we go, but that can be something I am more hands on with."* Slotted after R10 so new shapes read against real rock and caverns; the switch and parameter work does not depend on terrain and can be pulled earlier if the user asks.
 
@@ -874,7 +872,7 @@ How to test:
 
 Exit: the user says the track has variety.
 
-### R11 — Biomes, lighting, post-processing (M4)
+### R11 — Biomes, lighting, post-processing (M4; the plan's `regions`, its lamps in `mine-7`)
 
 Build:
 - `BiomeDef` RON files for the seven starter biomes, Markov chain, 300–900 m lengths, 60 m blends; generation parameters switch at piece boundaries.
@@ -890,7 +888,7 @@ How to test:
 
 Exit: each biome is recognizable at a glance.
 
-### R12 — Phantom tracks (M4 done)
+### R12 — Phantom tracks (gone 2026-12-23: every line is real and can be ridden)
 
 Build: parallel runs across caverns, crossovers above or below with a bridge or tunnel, merge-ins through a `Merge` frog generated backwards from the frog (§5.5). All carved into terrain, none simulated.
 
@@ -902,7 +900,7 @@ How to test:
 
 Exit: **M4 complete.**
 
-### R13 — Gems and scoring (M5 done)
+### R13 — Gems and scoring (M5 done; the plan's `gems`)
 
 Build: vein material in the density and material field, emissive crystal clusters on surfaces, closest-approach scoring with falloff and speed factor, floating "+N", `ρ` scaling both gem and hazard density, HUD score polish, real score on the score card. (The chime arrives in R15.)
 
@@ -913,7 +911,7 @@ How to test:
 
 Exit: **M5 complete.**
 
-### R14 — Menus, seeds, high scores (M6 done)
+### R14 — Menus, seeds, high scores (M6 done; the plan's `menus`)
 
 Build: main menu (random seed or enter a code, word or base32), pause menu, high scores per seed and overall with `directories` + RON, score card shows the best for the seed.
 
@@ -924,7 +922,7 @@ How to test:
 
 Exit: **M6 complete.** Persistence works across launches.
 
-### R15 — Audio (M7)
+### R15 — Audio (M7; the plan's `sound`)
 
 Build: audio crate decision, clatter loop, tie ticks, screech, impacts, gem chime, per-biome ambience, volume setting.
 
@@ -936,7 +934,7 @@ How to test:
 
 Exit: audio communicates speed and risk.
 
-### R16 — Particles, polish, settings, release builds (M7 done, v1)
+### R16 — Particles, polish, settings, release builds (M7 done; the plan's `polish`)
 
 Build: sparks, dust and drips; camera shake and crash camera polish; settings menu (bindings, volume, balance indicator toggle) persisted; release profile; macOS release build verified by the user, Windows and Linux builds at least compile (`cargo check --target` or CI).
 

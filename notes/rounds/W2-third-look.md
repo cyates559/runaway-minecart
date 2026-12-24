@@ -1,6 +1,6 @@
 # W2, third look (`impl-w2-e`, Opus 5.6, from 2026-12-23)
 
-The job is `W2-handoff.md`: ideas of the pane's own for how the world is generated, the user grilled first. **Nothing is built, on paper or in the game.** What is below was counted with throwaway programs outside the repo, to know what is true before asking.
+The job was `W2-handoff.md`: ideas of the pane's own for how the world is generated, the user grilled first. **On 2026-12-23 the user said yes to building the design below; `notes/PLAN.md` says in what order.** Nothing of it is in the game yet. What is below was counted with throwaway programs, to know what was true before asking.
 
 ## What was counted before the grill (2026-12-23)
 
@@ -25,8 +25,6 @@ So growing the caves alone cannot give what the user asked for: on the lattice t
 
 Not counted: the halls themselves, the supports in them, what is in view.
 
-The page: `screenshots/w2e/index.html` (in the pane's own folder, not tracked): how one cavern was made, the ride films, the lanes, the plunges, the user's three minutes.
-
 ## The grill (2026-12-23)
 
 The user's ride and answers are in `notes/DECISIONS.md`, the last entries, in their words. In short:
@@ -35,13 +33,13 @@ The user's ride and answers are in `notes/DECISIONS.md`, the last entries, in th
 - **The films:** the vibe, the mystery, the spaghetti and the busyness of the generated test mine are right (its look is not); the side-by-side hallway is right, its obstacles are the ones the game already has, with more variation; plunges of 32, 45 and 60 degrees are all fine.
 - **Depth sets the average predicted speed, with some error**, no longer the steepness.
 - **First ride, if it is built:** the lanes and the plunges on the test yard.
-- **Build it? Not yet:** they asked first how it was done. **Nobody has said "build".**
+- **Build it: yes.** They first asked how it was done (*"I want to know how you did this before I say yes. But it looks amazing so far."*), were told, and answered *"yes, start with the lanes and plunges on the test yard"*, with tests on switches beside them.
 
 **What "some error" could be** (worked out with the game's speed model, not ridden; the pane's proposal, not decided): the average over any minute within 10 percent of the usual speed at that depth. One plunge raises its minute by 4 to 11 percent from 250 m down on; near the top a 60 degree one by 13 to 14. Two of 45 degrees within 300 m raise it by 10 to 17.
 
-## The design as it stands (the pane's, not decided): places with crews
+## The design: places with crews
 
-The generator behind the films is the ride-first designer's (*dug-out knots*); the crews, the lanes, the plunges and the changes at the end are added to it. A copy of it filmed one cavern being made, step by step: the page, part 1.
+The user said yes to it as a whole. The parts are the pane's and change where a ride or a count says so. The generator behind the films is one of six designers'; the crews, the lanes, the plunges and the changes at the end are added to it.
 
 1. **Places.** The rock is divided into irregular blocks about 220 m across and 85 m tall (the height follows the depth), each the ground nearest to a centre drawn from the seed.
 2. **Doors.** Two neighbours work out the doors between them from their centres alone, so no place needs another's drawing and nothing chains. A wide door (arch) lets two caverns run together.
@@ -62,6 +60,4 @@ The generator behind the films is the ride-first designer's (*dug-out knots*); t
 - **Two doors can run into each other** (the 24 s worst case): test doors against each other when they are drawn.
 - **Not in the test at all:** lanes, plunges, jumps and obstacles in a generated place, the top of the world, the same result on two machines, the game's own support chooser on this rock.
 
-**Order of work proposed:** the lanes and plunges on the test yard; then one kilometre of the mine on real track in the game's own rock and timber; then switches that work; then the endless mine.
-
-The six designers' and the critics' texts and programs are in the pane's scratchpad only.
+**The order of work** is `notes/PLAN.md`. The critics' texts in full, the program behind the films and how to run it: `notes/rounds/places/`. The films and drawings: `X:\Games\minecart\screenshots\w2e\index.html` (not in git).

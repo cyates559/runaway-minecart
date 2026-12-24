@@ -1,0 +1,608 @@
+struct Spot {
+    big: bool,
+    open: bool,
+    strangers: usize,
+    own: f64,
+    other: f64,
+    hold: Hold,
+    level: bool,
+    over_under: bool,
+    beside: bool,
+}
+/// what the rider sees along one line, every 5 m
+fn along(p: &Place, d: &Dug, li: usize) -> Vec<Spot> {
+    let l = &p.lines[li];
+    let mut out = Vec::new();
+    for i in (0..l.pts.len()).step_by(2) {
+        let q = &l.pts[i];
+        let (a, b) = room(&d.rock, q);
+        let big = a >= 18.0 || b >= 18.0;
+        let open = a >= 9.0 || b >= 9.0;
+        let eye = [q.x, q.y, q.z + 2.2];
+        let (mut own, mut other) = (0.0, 0.0);
+        let mut seen: Vec<usize> = Vec::new();
+        let (mut ou, mut be) = (false, false);
+        if open {
+            for (n, o) in p.lines.iter().enumerate() {
+                let mut m = 0.0;
+                for (j, t) in o.pts.iter().enumerate().step_by(2) {
+                    if n == li && (j as i64 - i as i64).abs() < 24 {
+                        continue;
+                    }
+                    let (dx, dy, dz) = (t.x - q.x, t.y - q.y, t.z - q.z);
+                    let pd = dx.hypot(dy);
+                    let ad = {
+                        let mut v = (dy.atan2(dx) - q.psi) % TAU;
+                        if v > PI {
+                            v -= TAU
+                        }
+                        if v < -PI {
+                            v += TAU
+                        }
+                        v.abs()
+                    };
+                    if pd > 150.0 || pd < 1.0 || ad > 0.96 || (dz / pd).abs() > 1.0 {
+                        continue;
+                    }
+                    if d.rock.sees(&eye, &[t.x, t.y, t.z + 0.6]) {
+                        m += 2.0 * DS;
+                        if n != li && pd < 9.0 && (t.psi - q.psi).cos() > 0.94 && dz.abs() < 4.0 {
+                            be = true;
+                        }
+                    }
+                }
+                if n == li {
+                    own += m;
+                } else {
+                    other += m;
+                    if m >= 10.0 && o.kind != Kind::Link {
+                        seen.push(n);
+                    }
+                }
+            }
+            for (n, o) in p.lines.iter().enumerate() {
+                if n == li {
+                    continue;
+                }
+                for t in &o.pts {
+                    if (t.x - q.x).hypot(t.y - q.y) < 2.5 && (t.z - q.z).abs() > 4.0 && (t.z - q.z).abs() < 26.0 && d.rock.sees(&[q.x, q.y, if t.z > q.z { q.z + 2.0 } else { q.z - 1.0 }], &[t.x, t.y, if t.z > q.z { t.z - 1.0 } else { t.z + 1.5 }]) {
+                        ou = true;
+                    }
+                }
+            }
+        }
+        let level = l.level.iter().any(|&v| (v as i64 - i as i64).abs() < 2);
+        out.push(Spot { big, open, strangers: seen.len(), own, other, hold: d.held[li][i], level, over_under: ou, beside: be });
+    }
+    out
+}
+/// rock face in view from a place on a line, m2: ahead (55 degrees to either side) and all round
+fn face_seen(d: &Dug, q: &Pt) -> (f64, f64) {
+    let r = &d.rock;
+    let eye = [q.x, q.y, q.z + 2.2];
+    let (mut ahead, mut all) = (0.0, 0.0);
+    let a = V * V * 2.0 / 3.0;
+    for k in 1..NZ - 1 {
+        for b in 1..NX - 1 {
+            for x in 1..NX - 1 {
+                if r.s[Rock3::id(x, b, k)] {
+                    continue;
+                }
+                let m = r.mid(x, b, k);
+                for (dx, dy, dz) in [(1i64, 0i64, 0i64), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+                    if !r.s[Rock3::id((x as i64 + dx) as usize, (b as i64 + dy) as usize, (k as i64 + dz) as usize)] {
+                        continue;
+                    }
+                    let f = [m[0] + dx as f64 * 1.9, m[1] + dy as f64 * 1.9, m[2] + dz as f64 * 1.9];
+                    let v = [f[0] - eye[0], f[1] - eye[1], f[2] - eye[2]];
+                    if v[0] * dx as f64 + v[1] * dy as f64 + v[2] * dz as f64 <= 0.0 {
+                        continue;
+                    }
+                    if (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) > 180.0 * 180.0 {
+                        continue;
+                    }
+                    if r.sees(&eye, &f) {
+                        all += a;
+                        let ln = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(0.1);
+                        if (v[0] * q.psi.cos() + v[1] * q.psi.sin()) / ln > 0.57 {
+                            ahead += a;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (ahead, all)
+}
+fn pct(v: &mut Vec<f64>, q: f64) -> f64 {
+    if v.is_empty() {
+        return f64::NAN;
+    }
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v[((v.len() - 1) as f64 * q) as usize]
+}
+/// two tracks run through each other: nearer than 3.5 m seen from above and 4.5 m in height,
+/// away from where they join and from a level crossing; over every pair in the block
+fn run_through(w: &World) -> (usize, f64) {
+    let mut grid: HashMap<(i64, i64, i64), Vec<(usize, usize, usize)>> = HashMap::new();
+    let ids = &w.ids;
+    let g = |p: &Pt| ((p.x / 6.0).floor() as i64, (p.y / 6.0).floor() as i64, (p.z / 6.0).floor() as i64);
+    for (a, id) in ids.iter().enumerate() {
+        for (l, li) in w.places[id].lines.iter().enumerate() {
+            for (i, p) in li.pts.iter().enumerate() {
+                grid.entry(g(p)).or_default().push((a, l, i));
+            }
+        }
+    }
+    let mut hits: std::collections::HashSet<(usize, usize, usize, usize, usize)> = Default::default();
+    let mut km = 0.0;
+    for (a, id) in ids.iter().enumerate() {
+        for (l, li) in w.places[id].lines.iter().enumerate() {
+            km += li.pts.len() as f64 * DS / 1000.0;
+            for (i, p) in li.pts.iter().enumerate() {
+                let c = g(p);
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        for dz in -1..=1 {
+                            if let Some(v) = grid.get(&(c.0 + dx, c.1 + dy, c.2 + dz)) {
+                                for &(a2, l2, i2) in v {
+                                    if (a2, l2) <= (a, l) {
+                                        continue;
+                                    }
+                                    let q = &w.places[&ids[a2]].lines[l2].pts[i2];
+                                    if (p.x - q.x).hypot(p.y - q.y) < 3.5 && (p.z - q.z).abs() < 4.5 {
+                                        // joined here, or the same line going on through a doorway
+                                        let o = &w.places[&ids[a2]].lines[l2];
+                                        let j = |x: &Line, xi: usize, y: usize, yi: usize| {
+                                            x.from.is_some_and(|(m, s)| m == y && (s as i64 - yi as i64).abs() < 20 && xi < 20) || x.to.is_some_and(|(m, s)| m == y && (s as i64 - yi as i64).abs() < 20 && xi + 20 > x.pts.len())
+                                        };
+                                        if a == a2 && (j(li, i, l2, i2) || j(o, i2, l, i)) {
+                                            continue;
+                                        }
+                                        if a != a2 && (i < 14 || i + 14 > li.pts.len()) && (i2 < 14 || i2 + 14 > o.pts.len()) {
+                                            continue;
+                                        }
+                                        if a == a2 && li.level.iter().any(|&v| (v as i64 - i as i64).abs() < 8) || o.level.iter().any(|&v| (v as i64 - i2 as i64).abs() < 8) {
+                                            continue;
+                                        }
+                                        if hits.insert((a, l, a2, l2, i / 24)) && arg("tell", 0.0) > 0.0 {
+                                            eprintln!("  through: {:?} {:?} line {} at {} of {} ; {:?} {:?} line {} at {} of {}", id, li.kind, l, i, li.pts.len(), ids[a2], o.kind, l2, i2, o.pts.len());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (hits.len(), km)
+}
+struct Ride {
+    m: f64,
+    big: f64,
+    open: f64,
+    stays: Vec<f64>,
+    darks: Vec<f64>,
+    strangers: Vec<usize>,
+    in_big_strangers: Vec<usize>,
+    splits: usize,
+    merges: usize,
+    levels: usize,
+    crossings: usize,
+    beside: f64,
+    places: usize,
+    met: Vec<usize>,
+    dir: Vec<(f64, f64, f64)>,
+    ended: bool,
+    hold: [usize; 4],
+}
+fn ride(w: &World, spots: &HashMap<(Id, usize), Vec<Spot>>, start: (Id, usize), metres: f64, r: &mut Rng) -> Ride {
+    let mut o = Ride { m: 0.0, big: 0.0, open: 0.0, stays: vec![], darks: vec![], strangers: vec![], in_big_strangers: vec![], splits: 0, merges: 0, levels: 0, crossings: 0, beside: 0.0, places: 1, met: vec![], dir: vec![], ended: false, hold: [0; 4] };
+    let (mut id, mut l) = start;
+    let mut i = 0usize;
+    let mut was_big = false;
+    let mut run = 0.0;
+    let mut was_ou = false;
+    let mut was_level = false;
+    let mut met: std::collections::HashSet<usize> = Default::default();
+    let mut joined = false;
+    while o.m < metres {
+        let p = &w.places[&id];
+        let line = &p.lines[l];
+        // a switch here?
+        let mut gone = false;
+        for (n, x) in p.lines.iter().enumerate() {
+            if let Some((m, s)) = x.from {
+                if m == l && s >= i && s < i + 2 {
+                    o.splits += 1;
+                    if r.f() < 0.5 {
+                        l = n;
+                        i = 0;
+                        gone = true;
+                        break;
+                    }
+                }
+            }
+            if let Some((m, s)) = x.to {
+                if m == l && s >= i && s < i + 2 && !joined {
+                    o.merges += 1;
+                }
+            }
+        }
+        joined = false;
+        if gone {
+            continue;
+        }
+        if i >= line.pts.len() {
+            if let Some((m, s)) = line.to {
+                l = m;
+                i = s;
+                o.merges += 1;
+                joined = true;
+                continue;
+            }
+            let d = &w.doors[&id][line.door_out.unwrap()];
+            let nx = d.lo;
+            let Some(np) = w.places.get(&nx) else {
+                break;
+            };
+            let dn = w.doors[&nx].iter().position(|e| e.hi == d.hi && e.lo == d.lo).unwrap();
+            match np.lines.iter().position(|x| x.door_in == Some(dn)) {
+                Some(n) => {
+                    id = nx;
+                    l = n;
+                    i = 0;
+                    o.places += 1;
+                    o.met.push(met.len());
+                    met.clear();
+                    continue;
+                }
+                None => {
+                    o.ended = true;
+                    break;
+                }
+            }
+        }
+        let s = &spots[&(id, l)][(i / 2).min(spots[&(id, l)].len() - 1)];
+        let step = 2.0 * DS;
+        o.m += step;
+        o.hold[s.hold as usize] += 1;
+        if s.big {
+            o.big += step
+        }
+        if s.open {
+            o.open += step
+        }
+        if s.big == was_big {
+            run += step;
+        } else {
+            if was_big {
+                o.stays.push(run)
+            } else {
+                o.darks.push(run)
+            }
+            run = step;
+            was_big = s.big;
+        }
+        o.strangers.push(s.strangers);
+        if s.big {
+            o.in_big_strangers.push(s.strangers);
+        }
+        if s.over_under && !was_ou {
+            o.crossings += 1
+        }
+        was_ou = s.over_under;
+        if s.level && !was_level {
+            o.levels += 1
+        }
+        was_level = s.level;
+        if s.beside {
+            o.beside += step
+        }
+        let q = &line.pts[i];
+        o.dir.push((q.x, q.y, q.psi));
+        i += 2;
+    }
+    o
+}
+fn report(w: &World, dug: &HashMap<Id, Dug>, threads: usize, seed: u64, nk: i64) {
+    let mut jobs: Vec<(Id, usize)> = Vec::new();
+    for id in &w.ids {
+        for l in 0..w.places[id].lines.len() {
+            jobs.push((*id, l));
+        }
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let res = std::sync::Mutex::new(HashMap::new());
+    let faces = std::sync::Mutex::new((Vec::new(), Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= jobs.len() {
+                    break;
+                }
+                let (id, l) = jobs[i];
+                let v = along(&w.places[&id], &dug[&id], l);
+                // the rock in view at three places of every fourth line
+                if i % 4 == 0 {
+                    let pts = &w.places[&id].lines[l].pts;
+                    for t in 0..3 {
+                        let k = ((t * 2 + 1) * pts.len() / 6 / 2).min(v.len() - 1);
+                        if v[k].big {
+                            let f = face_seen(&dug[&id], &pts[k * 2]);
+                            let mut g = faces.lock().unwrap();
+                            g.0.push(f.0);
+                            g.1.push(f.1);
+                        }
+                    }
+                }
+                res.lock().unwrap().insert((id, l), v);
+            });
+        }
+    });
+    let spots = res.into_inner().unwrap();
+    let (mut fa, mut fb) = faces.into_inner().unwrap();
+    eprintln!("rock face in view from the open, m2: ahead median {:.0}, 1 in 10 over {:.0}, most {:.0}; all round median {:.0}, 1 in 10 over {:.0}, most {:.0} ({} places)", pct(&mut fa, 0.5), pct(&mut fa, 0.9), pct(&mut fa, 1.0), pct(&mut fb, 0.5), pct(&mut fb, 0.9), pct(&mut fb, 1.0), fa.len());
+    let mut other: Vec<f64> = spots.values().flatten().filter(|s| s.big).map(|s| s.other + s.own).collect();
+    eprintln!("track in view from the open (own later or earlier passes and others), m: median {:.0}, 1 in 10 over {:.0}, 1 in 100 over {:.0}, most {:.0}", pct(&mut other, 0.5), pct(&mut other, 0.9), pct(&mut other, 0.99), pct(&mut other, 1.0));
+    let (h, km) = run_through(w);
+    eprintln!("tracks through each other: {} in {:.0} km of track", h, km);
+    let (b, a) = legs_in_the_way(w, dug, 16.0);
+    eprintln!("trestle legs standing in a line's room: {} of {}", b, a);
+    let mut r = Rng(mix(seed + 77));
+    let mut rides = Vec::new();
+    let tops: Vec<&Id> = w.ids.iter().filter(|i| i.2 >= nk - 2).collect();
+    for _ in 0..400 {
+        let id = tops[r.n(tops.len())];
+        let c: Vec<usize> = (0..w.places[id].lines.len()).filter(|&l| w.places[id].lines[l].door_in.is_some()).collect();
+        if c.is_empty() {
+            continue;
+        }
+        let l = c[r.n(c.len())];
+        let q = ride(w, &spots, (*id, l), 3000.0, &mut r);
+        if q.m > 1200.0 {
+            rides.push(q);
+        }
+    }
+    let m: f64 = rides.iter().map(|r| r.m).sum();
+    let km = m / 1000.0;
+    let sum = |f: &dyn Fn(&Ride) -> f64| rides.iter().map(|r| f(r)).sum::<f64>();
+    eprintln!("rides {} ({:.0} km), {:.0} m in a place; came to a door nobody serves {}", rides.len(), km, m / sum(&|r| r.places as f64), rides.iter().filter(|r| r.ended).count());
+    eprintln!("of the ride: in big space {:.0} %, in any space wider than a drift {:.0} %", sum(&|r| r.big) / m * 100.0, sum(&|r| r.open) / m * 100.0);
+    let mut per: Vec<f64> = rides.iter().map(|r| r.big / r.m * 100.0).collect();
+    eprintln!("  by ride: 1 in 10 under {:.0} %, 1 in 10 over {:.0} %", pct(&mut per, 0.1), pct(&mut per, 0.9));
+    {
+        let mut joined: Vec<f64> = Vec::new();
+        let mut dark: Vec<f64> = Vec::new();
+        for r in &rides {
+            // darks[0], stays[0], darks[1], ...
+            let mut cur = 0.0;
+            let mut dk = 0.0;
+            for (i, s) in r.stays.iter().enumerate() {
+                let before = r.darks.get(i).copied().unwrap_or(0.0);
+                if cur > 0.0 && before <= 20.0 {
+                    cur += before + s;
+                } else {
+                    if cur >= 20.0 {
+                        joined.push(cur);
+                        dark.push(before + dk);
+                        dk = 0.0;
+                    } else {
+                        dk += cur + before;
+                    }
+                    cur = *s;
+                }
+            }
+            if cur > 0.0 {
+                joined.push(cur)
+            }
+        }
+        eprintln!("  stays with breaks of a second let pass: {:.1} a km; median {:.0} m, 1 in 4 over {:.0}, 1 in 10 over {:.0}; the dark between: median {:.0} m, 1 in 4 over {:.0}, 1 in 10 over {:.0}", joined.len() as f64 / km, pct(&mut joined, 0.5), pct(&mut joined, 0.75), pct(&mut joined, 0.9), pct(&mut dark, 0.5), pct(&mut dark, 0.75), pct(&mut dark, 0.9));
+    }
+    let mut st: Vec<f64> = rides.iter().flat_map(|r| r.stays.iter().copied()).collect();
+    let mut dk: Vec<f64> = rides.iter().flat_map(|r| r.darks.iter().copied()).collect();
+    eprintln!("  a stay in the open: median {:.0} m, 1 in 4 over {:.0}, 1 in 10 over {:.0}, under 20 m {:.0} in 100; a dark stretch: median {:.0}, 1 in 10 over {:.0}", pct(&mut st, 0.5), pct(&mut st, 0.75), pct(&mut st, 0.9), st.iter().filter(|&&x| x < 20.0).count() as f64 / st.len() as f64 * 100.0, pct(&mut dk, 0.5), pct(&mut dk, 0.9));
+    eprintln!("a km: splits {:.1}, merges {:.1}, level crossings {:.2}, seen passing over or under {:.1}, stays {:.1}; beside another track {:.1} % of the ride", sum(&|r| r.splits as f64) / km, sum(&|r| r.merges as f64) / km, sum(&|r| r.levels as f64) / km, sum(&|r| r.crossings as f64) / km, st.len() as f64 / km, sum(&|r| r.beside) / m * 100.0);
+    let mut c = [0usize; 6];
+    let mut cb = [0usize; 6];
+    for x in rides.iter().flat_map(|r| r.strangers.iter()) {
+        c[(*x).min(5)] += 1
+    }
+    for x in rides.iter().flat_map(|r| r.in_big_strangers.iter()) {
+        cb[(*x).min(5)] += 1
+    }
+    let (a, b): (usize, usize) = (c.iter().sum(), cb.iter().sum());
+    eprintln!("other lines in sight 0/1/2/3/4/5+: everywhere {:?} % ; in big space {:?} %", c.map(|x| (x as f64 / a as f64 * 100.0).round() as i64), cb.map(|x| (x as f64 / b as f64 * 100.0).round() as i64));
+    let h: Vec<f64> = (0..4).map(|k| sum(&|r| r.hold[k] as f64)).collect();
+    let ht: f64 = h.iter().sum();
+    eprintln!("held on a ride: ground {:.0} %, trestle {:.0} %, wall {:.0} %, bridge {:.0} %", h[0] / ht * 100.0, h[1] / ht * 100.0, h[2] / ht * 100.0, h[3] / ht * 100.0);
+    // headings
+    for lag in [60.0, 180.0, 500.0, 1000.0] {
+        let k = (lag / (2.0 * DS)) as usize;
+        let (mut s, mut a, mut b, mut n) = (0, 0, 0, 0);
+        let mut away = 0.0;
+        for r in &rides {
+            for i in (0..r.dir.len().saturating_sub(k)).step_by(4) {
+                let d = (r.dir[i + k].2 - r.dir[i].2).cos();
+                n += 1;
+                if d > 0.7071 {
+                    s += 1
+                } else if d < -0.7071 {
+                    b += 1
+                } else {
+                    a += 1
+                }
+                away += (r.dir[i + k].0 - r.dir[i].0).hypot(r.dir[i + k].1 - r.dir[i].1);
+            }
+        }
+        if n > 0 {
+            eprintln!("  {:.0} m on: heads the same way {:.0}, aside {:.0}, back {:.0} %; {:.0} m away", lag, s as f64 / n as f64 * 100.0, a as f64 / n as f64 * 100.0, b as f64 / n as f64 * 100.0, away / n as f64);
+        }
+    }
+    let turn: f64 = w.places.values().flat_map(|p| p.lines.iter()).flat_map(|l| l.pts.iter()).map(|p| p.k.abs() * DS).sum::<f64>();
+    let tl: f64 = w.places.values().flat_map(|p| p.lines.iter()).map(|l| l.pts.len() as f64 * DS).sum::<f64>();
+    eprintln!("turning {:.0} degrees a km", turn / tl * 1000.0 * 180.0 / PI);
+}
+
+/// how often each kind of track comes about, over all track
+fn kinds_of_track(w: &World) {
+    let mut km = 0.0;
+    let (mut s50, mut s70, mut laps, mut full, mut uturn, mut side, mut side_m, mut three, mut hall50) = (0, 0, 0, 0, 0, 0, 0.0, 0, 0);
+    for p in w.places.values() {
+        for (n, l) in p.lines.iter().enumerate() {
+            km += l.pts.len() as f64 * DS / 1000.0;
+            // straights clear of switches
+            let sw: Vec<usize> = p.lines.iter().flat_map(|x| [x.from, x.to]).flatten().filter(|x| x.0 == n).map(|x| x.1).collect();
+            let mut i = 0;
+            while i < l.pts.len() {
+                if l.pts[i].k != 0.0 {
+                    i += 1;
+                    continue;
+                }
+                let mut j = i;
+                while j < l.pts.len() && l.pts[j].k == 0.0 {
+                    j += 1
+                }
+                let mut cut = vec![i];
+                cut.extend(sw.iter().copied().filter(|&s| s >= i && s < j));
+                cut.push(j);
+                cut.sort();
+                let m = cut.windows(2).map(|c| c[1] - c[0]).max().unwrap() as f64 * DS;
+                if m >= 50.0 {
+                    s50 += 1;
+                    let q = &l.pts[(i + j) / 2];
+                    if p.heart.deep(q.x, q.y, q.z) < 1.0 {
+                        hall50 += 1
+                    }
+                }
+                if m >= 70.0 {
+                    s70 += 1
+                }
+                i = j;
+            }
+            // turning one way without a stop
+            let mut i = 0;
+            while i < l.pts.len() {
+                if l.pts[i].k == 0.0 {
+                    i += 1;
+                    continue;
+                }
+                let sg = l.pts[i].k.signum();
+                let mut j = i;
+                let mut a = 0.0;
+                let mut gap = 0;
+                while j < l.pts.len() && gap < 6 {
+                    if l.pts[j].k.signum() == sg && l.pts[j].k != 0.0 {
+                        a += l.pts[j].k.abs() * DS;
+                        gap = 0;
+                    } else if l.pts[j].k != 0.0 {
+                        break;
+                    } else {
+                        gap += 1
+                    }
+                    j += 1;
+                }
+                let deg = a * 180.0 / PI;
+                if deg >= 340.0 {
+                    full += 1
+                }
+                if deg >= 600.0 {
+                    laps += 1
+                }
+                if (150.0..230.0).contains(&deg) {
+                    uturn += 1
+                }
+                i = j.max(i + 1);
+            }
+            // side by side with a line laid earlier: under 6 m apart, within 0.7 m in height, 30 m or more
+            for (m, o) in p.lines.iter().enumerate() {
+                if m >= n {
+                    continue;
+                }
+                let mut run = 0;
+                for q in l.pts.iter().chain(std::iter::once(&Pt { x: 1e9, y: 0.0, z: 0.0, psi: 0.0, k: 0.0, st: 0.0 })) {
+                    let ok = o.pts.iter().any(|t| {
+                        let d = (t.x - q.x).hypot(t.y - q.y);
+                        d < 6.0 && d > 4.2 && (t.z - q.z).abs() < 0.75 && (t.psi - q.psi).cos() > 0.98
+                    });
+                    if ok {
+                        run += 1
+                    } else {
+                        if run as f64 * DS >= 30.0 {
+                            side += 1;
+                            side_m += run as f64 * DS;
+                        }
+                        run = 0;
+                    }
+                }
+            }
+        }
+        // two arms leaving one line within 8 m of each other
+        let f: Vec<(usize, usize)> = p.lines.iter().filter_map(|x| x.from).collect();
+        for i in 0..f.len() {
+            for j in 0..i {
+                if f[i].0 == f[j].0 && (f[i].1 as i64 - f[j].1 as i64).abs() <= 3 {
+                    three += 1
+                }
+            }
+        }
+    }
+    let t = km;
+    eprintln!("a km of track: straights of 50 m clear of switches {:.2} ({:.2} in the hollow), of 70 m {:.2}; spirals of a full turn or more {:.2}, of 600 degrees or more {:.2}; turn-backs {:.2}; side by side for 30 m or more {:.2} (mean {:.0} m); three-ways {:.2}", s50 as f64 / t, hall50 as f64 / t, s70 as f64 / t, full as f64 / t, laps as f64 / t, uturn as f64 / t, side as f64 / t, side_m / (side.max(1)) as f64, three as f64 / t);
+    let mut k = [0usize; 4];
+    for p in w.places.values() {
+        k[p.heart.kind as usize] += 1
+    }
+    eprintln!("places: halls {}, chasms {}, pits {}, low caves {}", k[0], k[1], k[2], k[3]);
+}
+
+/// trestle legs that stand in a line's room (1.5 m to either side, from the ties to 3.2 m up)
+fn legs_in_the_way(w: &World, dug: &HashMap<Id, Dug>, tall: f64) -> (usize, usize) {
+    let (mut bad, mut all) = (0, 0);
+    for id in &w.ids {
+        let (p, d) = (&w.places[id], &dug[id]);
+        let mut plan = Plan::new(&p.cell.c);
+        for (n, l) in p.lines.iter().enumerate() {
+            plan.add(n, &l.pts);
+        }
+        for (n, l) in p.lines.iter().enumerate() {
+            for (i, q) in l.pts.iter().enumerate().step_by(2) {
+                if d.held[n][i] != Hold::Trestle {
+                    continue;
+                }
+                for s in [1.0, -1.0] {
+                    all += 1;
+                    let mut hit = false;
+                    let mut t = 0.0;
+                    while t < tall + 3.0 {
+                        let x = [q.x - s * (0.9 + 0.16 * t) * q.psi.sin(), q.y + s * (0.9 + 0.16 * t) * q.psi.cos(), q.z - 0.7 - t];
+                        if d.rock.solid(&x) && t > 0.5 {
+                            break;
+                        }
+                        plan.near(x[0], x[1], |m, j| {
+                            if m as usize == n && (j as i64 - i as i64).abs() < 6 || joined(p, n, i, m as usize, j as usize) {
+                                return;
+                            }
+                            let o = &p.lines[m as usize].pts[j as usize];
+                            let (dx, dy) = (x[0] - o.x, x[1] - o.y);
+                            let across = (-dx * o.psi.sin() + dy * o.psi.cos()).abs();
+                            let along = (dx * o.psi.cos() + dy * o.psi.sin()).abs();
+                            let z = x[2] - o.z;
+                            if across < 1.5 && along < 1.5 && z > -0.3 && z < 3.2 {
+                                hit = true;
+                            }
+                        });
+                        t += 0.5;
+                    }
+                    if hit {
+                        bad += 1
+                    }
+                }
+            }
+        }
+    }
+    (bad, all)
+}

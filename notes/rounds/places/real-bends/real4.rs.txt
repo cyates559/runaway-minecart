@@ -1,0 +1,128 @@
+include!("core6.rs");
+include!("lap.rs");
+fn seats() -> bool { static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *M.get_or_init(|| arg("seats", 0.0) > 0.0) }
+use glam::DVec3;
+use minecart_gen::link::{bend, speed_at, Dials};
+use minecart_gen::track::{Piece, Turtle, TurtleState};
+const LEAD_L: f64 = 20.0;
+const LEAD_K: f64 = 0.2194 / 20.0; // Fork: radius 63.8 m, 20 m long, 12.6 degrees
+const RUN_UP: f64 = 20.0;
+const DIVE_L: f64 = 47.0; // seen from above
+const DIVE_H: f64 = 26.0;
+fn dive_shape(u: f64) -> f64 { let a = 0.30; // slope rises, holds, falls
+    let f = |u: f64| if u < a { u * u / (2.0 * a) } else if u < 1.0 - a { a / 2.0 + (u - a) } else { let q = 1.0 - u; (1.0 - a) - q * q / (2.0 * a) };
+    f(u) / (1.0 - a) }
+fn real() -> i32 { static M: std::sync::OnceLock<i32> = std::sync::OnceLock::new(); *M.get_or_init(|| arg("real", 0.0) as i32) }
+fn rmin() -> f64 { static M: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *M.get_or_init(|| arg("rmin", 12.0)) }
+fn plunge() -> bool { static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *M.get_or_init(|| arg("plunge", 0.0) > 0.0) }
+fn rounds_most() -> u64 { static M: std::sync::OnceLock<u64> = std::sync::OnceLock::new(); *M.get_or_init(|| arg("rounds", 12.0) as u64) }
+fn straight_for(l: &Line, j: usize, fwd: bool) -> bool {
+    if real() == 0 { return true; }
+    let n = l.pts.len();
+    if fwd { j + 9 < n && l.pts[j..j + 9].iter().all(|p| p.k.abs() < 1.0 / 90.0) } else { j >= 9 && l.pts[j - 9..=j].iter().all(|p| p.k.abs() < 1.0 / 90.0) }
+}
+fn speed() -> f64 { speed_at(250.0) }
+fn dials(r: f64) -> Dials { Dials { radius: r, ..Dials::default() } }
+const PULL: f64 = 0.436; // 25 degrees left to lean against
+fn chord(p: &Piece) -> f64 { let e = Turtle::integrate(TurtleState::new(DVec3::ZERO, 0.0, 0.0), p).1; e.pos.x.hypot(e.pos.z) * if p.profiles().yaw_rate.total().abs() > std::f64::consts::TAU { -1.0 } else { 1.0 } }
+/// the least chord a real bend through an angle can have
+fn need(a: f64) -> f64 {
+    static T: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    let t = T.get_or_init(|| (0..=640).map(|i| { let a = (i as f64 * 0.01).max(1e-3); bend(a, speed(), PULL, &dials(rmin())).map_or(1e9, |p| chord(&p)) }).collect());
+    let x = (a / 0.01).min(639.0); let i = x as usize; t[i] + (t[i + 1] - t[i]) * (x - i as f64)
+}
+const COSP: f64 = 0.9948;
+fn fit_arcs(segs: &[Seg]) -> bool {
+    let mut cur = 0.0;
+    for s in segs {
+        if s.k == 0.0 { cur += s.len; continue; }
+        let a = s.k.abs() * s.len;
+        if a < 1e-3 || (s.k.abs() - LEAD_K).abs() < 1e-9 { continue; }
+        if a > 6.2 { continue; } // laps of a spiral: any radius of 14 m or more has a real bend with the same middle
+        let have = 2.0 / s.k.abs() * (a / 2.0).sin(); let nd = need(a) * COSP;
+        let t = if have >= nd { 0.0 } else if a < 2.6 { (nd - have) / (2.0 * (a / 2.0).cos()) } else { return false };
+        if t > cur { return false; }
+        cur = -t;
+    }
+    cur >= 0.0
+}
+struct Dressed { end_off: f64, turn_off: f64, wander: f64, tight: f64, len: f64, rough: f64, bends: usize, pitch: f64 }
+/// the same line in the game's own pieces, from its first place to its last
+fn dress(l: &Line, goal: P3, h_goal: f64) -> Option<Dressed> {
+    let p0 = l.pts[0]; let rough: f64 = l.segs.iter().map(|s| s.len).sum(); let fall = p0.z - goal[2];
+    let mut pitch = -(fall / rough).atan(); let mut out = None;
+    for _ in 0..6 {
+        let c = pitch.cos();
+        let mut pieces: Vec<Piece> = vec![]; let mut st = 0.0; let mut tight = 1e9f64; let mut bends = 0;
+        for s in &l.segs {
+            if s.k == 0.0 { st += s.len / c; continue; }
+            let a = s.k.abs() * s.len; let sg = s.k.signum();
+            if a < 1e-3 { st += s.len / c; continue; }
+            if (s.k.abs() - LEAD_K).abs() < 1e-9 { if st > 1e-6 { pieces.push(Piece::Straight { len: st }); } else if st < -1e-6 { return None; } st = 0.0; pieces.push(Piece::Fork { side: sg, radius: 63.8, angle: 0.2194 }); continue; }
+            let lap = (a / std::f64::consts::TAU).floor() * std::f64::consts::TAU; let _ = lap;
+            let have = 2.0 / s.k.abs() * (a / 2.0).sin() / c;
+            let mk = |r: f64| bend(sg * a, speed(), PULL, &dials(r));
+            let ch = |p: &Piece| { let e = Turtle::integrate(TurtleState::new(DVec3::ZERO, 0.0, 0.0), p).1; // along the way half the angle points
+                let w = -(sg * a / 2.0); let _ = w; -e.pos.z * (a / 2.0).cos() - e.pos.x * sg * (a / 2.0).sin() };
+            let first = mk(rmin())?; let c0 = ch(&first);
+            let sgn = if (a / 2.0).sin() >= 0.0 { 1.0 } else { -1.0 };
+            let (p, t) = if a > 5.8 { let mut r = (1.0 / s.k.abs() - 4.0) / 1.25; r = r.max(8.0); let p = mk(r)?; let d = ch(&p) - have; (p, d / (2.0 * (a / 2.0).cos())) }
+            else if (c0 - have) * sgn >= 0.0 { if a < 2.6 { (first, (c0 - have) / (2.0 * (a / 2.0).cos())) } else { return None; } }
+            else { let (mut lo, mut hi) = (first.radius().unwrap(), 3.0 / s.k.abs()); for _ in 0..40 { let m = 0.5 * (lo + hi); let p = mk(m)?; if (ch(&p) - have) * sgn < 0.0 { lo = m } else { hi = m } } (mk(hi)?, 0.0) };
+            tight = tight.min(p.radius().unwrap()); bends += 1;
+            st -= t; if st < -0.02 { return None; } if st > 1e-9 { pieces.push(Piece::Straight { len: st }); }
+            pieces.push(p); st = -t;
+        }
+        if st > 1e-9 { pieces.push(Piece::Straight { len: st }); }
+        let start = TurtleState::new(DVec3::new(p0.x, p0.z, -p0.y), p0.psi - PI / 2.0, pitch);
+        let mut at_ = start; let mut way: Vec<P2> = vec![];
+        for p in &pieces { let (sm, e) = Turtle::integrate(at_, p); way.extend(sm.iter().step_by(4).map(|q| [q.frame.pos.x, -q.frame.pos.z])); at_ = e; }
+        let len = at_.s; let zoff = at_.pos.y - goal[2];
+        let end_off = (at_.pos.x - goal[0]).hypot(-at_.pos.z - goal[1]);
+        let mut d = (at_.yaw + PI / 2.0 - h_goal) % TAU; if d > PI { d -= TAU } if d < -PI { d += TAU }
+        let mut wander = 0.0f64; let m = l.pts.len();
+        for (i, w) in way.iter().enumerate() { let mid = (i as f64 / way.len() as f64 * m as f64) as usize; let (a, b) = (mid.saturating_sub(20), (mid + 20).min(m)); let q = l.pts[a..b].iter().map(|p| (p.x - w[0]).hypot(p.y - w[1])).fold(1e9, f64::min); wander = wander.max((q * q - 1.0f64.min(q * q)).max(0.0).sqrt().max(0.0)); }
+        KEPT.with(|k| *k.borrow_mut() = (pieces.clone(), pitch));
+        out = Some(Dressed { end_off: end_off.hypot(zoff), turn_off: d.abs(), wander, tight, len, rough, bends, pitch });
+        if zoff.abs() < 0.002 { break; }
+        pitch = -((fall / len).asin()); 
+    }
+    out
+}
+fn q(v: &mut Vec<f64>, f: f64) -> f64 { v.sort_by(|a, b| a.partial_cmp(b).unwrap()); if v.is_empty() { 0.0 } else { v[((v.len() - 1) as f64 * f) as usize] } }
+fn main() {
+    let (seed, n, nk, tries, links, threads) = (arg("seed", 3.0) as u64, arg("n", 4.0) as i64, arg("nk", 6.0) as i64, arg("tries", 20000.0) as usize, arg("links", 14.0) as usize, arg("threads", 2.0) as usize);
+    for (i, n) in ["box", "hb", "amin", "amax", "bmin", "bmax", "h", "share", "keep", "turn", "x", "y", "arch", "archrise"].iter().enumerate() { unsafe { G[i] = arg(n, G[i]) }; }
+    let a = 4.0 + 0.8 * (1.0 + arg("depth", 250.0) / 28.5f64).ln(); unsafe { ANG = a; G[1] = 830.0 * tan_deg(a); }
+    let (mut cells, mut memo, mut ids) = (HashMap::new(), HashMap::new(), Vec::new());
+    for i in 0..n { for j in 0..n { for k in 0..nk { ids.push((i, j, k)); } } }
+    let doors: HashMap<Id, Vec<Door>> = ids.iter().map(|&id| (id, doors_of(seed, id, &mut cells, &mut memo, 3, 1))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0); let out = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| { for _ in 0..threads { s.spawn(|| loop { let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= ids.len() { break; }
+        let t = std::time::Instant::now(); let p = solve(seed, &cells[&ids[i]], &doors[&ids[i]], tries, links); let s = t.elapsed().as_secs_f64(); out.lock().unwrap().push((ids[i], p, s)); }); } });
+    let out = out.into_inner().unwrap(); let nn = out.len() as f64;
+    let mut ts: Vec<f64> = out.iter().map(|x| x.2).collect(); let sum: f64 = ts.iter().sum();
+    println!("real {} rmin {} plunge {} rounds at most {} | places {} ; time a place: mean {:.2}, median {:.2}, 9 in 10 under {:.2}, 99 in 100 {:.2}, most {:.2} s", real(), rmin(), plunge(), rounds_most(), nn, sum / nn, q(&mut ts, 0.5), q(&mut ts, 0.9), q(&mut ts, 0.99), q(&mut ts, 1.0));
+    let ins: usize = out.iter().map(|x| doors[&x.0].iter().filter(|d| d.lo == x.0).count()).sum(); let outs: usize = out.iter().map(|x| doors[&x.0].iter().filter(|d| d.hi == x.0).count()).sum();
+    let bad_in: usize = out.iter().map(|x| x.1.why.iter().filter(|w| w.0 == 1).count()).sum(); let bad_out: usize = out.iter().map(|x| x.1.why.iter().filter(|w| w.0 == 2).count()).sum(); let all: usize = out.iter().map(|x| x.1.failed).sum();
+    println!("doors in {} out {}; not served: in {} out {} (all {}); places with one not served {}", ins, outs, bad_in, bad_out, all, out.iter().filter(|x| x.1.failed > 0).count());
+    let cnt = |k: Kind| out.iter().map(|x| x.1.lines.iter().filter(|l| l.kind == k).count()).sum::<usize>() as f64 / nn;
+    let m: f64 = out.iter().flat_map(|x| x.1.lines.iter()).map(|l| l.pts.len() as f64 * DS).sum::<f64>() / nn;
+    println!("lines a place: through {:.2} in {:.2} out {:.2} links {:.2}; track {:.0} m a place; first round alone was enough in {} places; rounds used most {}", cnt(Kind::Through), cnt(Kind::In), cnt(Kind::Out), cnt(Kind::Link), m, out.iter().filter(|x| x.1.rounds == 1 && x.1.failed == 0).count(), out.iter().map(|x| x.1.rounds).max().unwrap());
+    let f = |g: &dyn Fn(&Place) -> f64| out.iter().map(|x| g(&x.1)).sum::<f64>() / nn;
+    println!("of the last round: through lines {:.2} s, left-over doors {:.2} s, links {:.2} s a place; link tries {:.0}", f(&|p| p.t_through), f(&|p| p.t_rest), f(&|p| p.t_links), f(&|p| p.tried_links as f64));
+    let mut slow: Vec<&(Id, Place, f64)> = out.iter().collect(); slow.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap());
+    for x in slow.iter().take(5) { let ds = &doors[&x.0]; println!("  slowest {:?}: {:.1} s, rounds kept {}, failed {}, doors in {} out {}; its last kept round {:.1} s: through {:.1}, rest {:.1}, links {:.1}", x.0, x.2, x.1.rounds, x.1.failed, ds.iter().filter(|d| d.lo == x.0).count(), ds.iter().filter(|d| d.hi == x.0).count(), x.1.round_s, x.1.t_through, x.1.t_rest, x.1.t_links); }
+    let splits: usize = out.iter().map(|x| x.1.lines.iter().filter(|l| l.from.is_some()).count()).sum(); let fit: usize = out.iter().map(|x| x.1.lines.iter().map(|l| (0..l.pts.len()).filter(|&j| straight_for(l, j, true)).count()).sum::<usize>()).sum(); let all_s: usize = out.iter().map(|x| x.1.lines.iter().map(|l| l.pts.len()).sum::<usize>()).sum();
+    println!("a split every {:.0} m of track; {:.0} % of the track is straight enough ahead for a switch", m * nn / splits.max(1) as f64, 100.0 * fit as f64 / all_s as f64);
+    // share of a through line in the heart (what will be dug), and of time with company there
+    let (mut inh, mut tot) = (0usize, 0usize); for x in &out { for l in x.1.lines.iter().filter(|l| l.kind == Kind::Through) { for p in &l.pts { tot += 1; if x.1.heart.deep(p.x, p.y, p.z) < 1.0 { inh += 1; } } } }
+    println!("of the through lines {:.0} % lies where the big space will be dug", 100.0 * inh as f64 / tot.max(1) as f64);
+    if plunge() { let mut has = 0; let mut inh = 0; for x in &out { if let Some(l) = x.1.lines.first() { if l.kind == Kind::Through { let st = l.pts.windows(2).position(|w| w[0].z - w[1].z > 0.8); if let Some(i) = st { has += 1; let p = &l.pts[i + 6]; if x.1.heart.deep(p.x, p.y, p.z) < 1.0 { inh += 1 } } } } } println!("places whose first line has its plunge: {has}, with the plunge in the big space {inh}"); }
+    if real() > 0 && arg("lap", 0.0) > 0.0 { lap(&out, &doors); return; }
+    // the same lines in the game's own pieces
+    if real() > 0 { let (mut off, mut turn, mut wan, mut tight, mut ex) = (vec![], vec![], vec![], vec![], vec![]); let (mut none, mut all, mut b) = (0, 0, 0); let t = std::time::Instant::now();
+        for x in &out { for l in &x.1.lines { if plunge() && l.g != 0.0 && l.pts.windows(2).any(|w| w[0].z - w[1].z > 0.8) { continue; } all += 1; let (goal, h) = match (l.door_out, l.to) { (Some(d), _) => (doors[&x.0][d].p, doors[&x.0][d].psi), (_, Some((m, j))) => { let q = x.1.lines[m].pts[j]; ([q.x, q.y, l.pts.last().unwrap().z], q.psi) } _ => continue };
+            match dress(l, goal, h) { Some(d) => { off.push(d.end_off); turn.push(d.turn_off.to_degrees()); wan.push(d.wander); tight.push(d.tight); ex.push(100.0 * (d.len * d.pitch.cos() / d.rough - 1.0)); b += d.bends; } None => none += 1 } } }
+        println!("in real pieces: {} of {} lines ({} found no dress), {} bends, {:.1} ms a line; off its end: median {:.4} m, 99 in 100 {:.3}, most {:.3}; heading off most {:.4} deg; strays from the rough way: median {:.2} m, 9 in 10 {:.2}, most {:.2}; tightest bend of a line: median {:.1} m, least {:.1}; longer than the rough by {:.1} % (median)", off.len(), all, none, b, t.elapsed().as_secs_f64() * 1000.0 / all as f64, q(&mut off, 0.5), q(&mut off, 0.99), q(&mut off, 1.0), q(&mut turn, 1.0), q(&mut wan, 0.5), q(&mut wan, 0.9), q(&mut wan, 1.0), q(&mut tight, 0.5), q(&mut tight, 0.0), q(&mut ex, 0.5)); }
+}

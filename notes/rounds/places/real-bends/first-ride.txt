@@ -1,0 +1,17 @@
+The first ride of `mine-1`, as the game's own pieces (angles in radians, positive turns left). Written by real4.rs:
+real4.exe --n 2 --nk 9 --tries 20000 --links 14 --y 32 --arch 1 --archrise 0.45 --keep 80 --threads 6 --depth 250 --seed 3 --real 1 --rounds 3 --lap 1
+
+place (0, 1, 4), line 1: 870 m, 1260 degrees a km, 6.32 degrees down all the way, 48 s from 18.7 m/s, tightest bend 21 m, never nearer than 21.8 m to itself
+    Straight { len: 16.097950071963638 },
+    Bend { radius: 23.336464541595312, angle: 4.30921291719762, bank: 0.5572612102854797, pull: 0.43600000000000005, ease: 6.0, lead_len: 0.0, lead_radius: 0.0 },
+    Straight { len: 83.3632078523431 },
+    Bend { radius: 40.04559190259283, angle: 4.572139259604826, bank: 0.2936362990359273, pull: 0.436, ease: 6.0, lead_len: 0.0, lead_radius: 0.0 },
+    Straight { len: 26.42173107636903 },
+    Bend { radius: 35.767197650634586, angle: -4.865914753598915, bank: 0.35001404605697956, pull: 0.436, ease: 6.0, lead_len: 0.0, lead_radius: 0.0 },
+    Straight { len: 40.157188487701504 },
+    Bend { radius: 20.607092791426815, angle: -3.45369564485717, bank: 0.6126346077696161, pull: 0.43599999999999994, ease: 6.579131916516368, lead_len: 0.0, lead_radius: 0.0 },
+    Straight { len: 36.13174152788587 },
+    Bend { radius: 25.61454653191076, angle: -1.7022315698802544, bank: 0.5138988762362007, pull: 0.43600000000000005, ease: 6.0, lead_len: 0.0, lead_radius: 0.0 },
+    Straight { len: 31.808902282562926 },
+    Bend { radius: 21.72733446377606, angle: -0.22661903785234605, bank: 0.5894520573748583, pull: 0.43599999999999994, ease: 6.330172658789033, lead_len: 0.0, lead_radius: 0.0 },
+    Straight { len: 15.035227327842627 },

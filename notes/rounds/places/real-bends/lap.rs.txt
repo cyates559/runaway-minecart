@@ -1,0 +1,43 @@
+// `--real 1 --lap 1`: a line for the first ride of `mine-1`, that nobody picked, as the game's own pieces.
+// The rule, fixed before looking: in the order of the places and of their lines, the first through line of
+// 700 m or more that `dress` can lay, that winds as the mine does (1,150 to 1,350 degrees a km as laid),
+// and that stays 8 m or more from itself (what the game keeps between two tracks).
+thread_local! { static KEPT: std::cell::RefCell<(Vec<Piece>, f64)> = std::cell::RefCell::new((vec![], 0.0)); }
+fn lap(out: &[(Id, Place, f64)], doors: &HashMap<Id, Vec<Door>>) {
+    use minecart_gen::track::{Band, Sample, SpeedModel};
+    let mut places: Vec<&(Id, Place, f64)> = out.iter().collect();
+    places.sort_by_key(|x| x.0);
+    for x in places {
+        for (i, l) in x.1.lines.iter().enumerate().filter(|(_, l)| l.kind == Kind::Through) {
+            if (l.pts.len() as f64) * DS < 700.0 { continue; }
+            let d = &doors[&x.0][l.door_out.unwrap()];
+            let Some(laid) = dress(l, d.p, d.psi) else { continue };
+            let (pieces, pitch) = KEPT.with(|k| k.borrow().clone());
+            let mut at = TurtleState::new(DVec3::ZERO, 0.0, pitch);
+            let mut way: Vec<Sample> = vec![];
+            for p in &pieces {
+                let (s, end) = Turtle::integrate(at, p);
+                way.extend(s.into_iter().skip(usize::from(!way.is_empty())));
+                at = end;
+            }
+            let head = |s: &Sample| s.frame.tangent.z.atan2(s.frame.tangent.x);
+            let turned: f64 = way.windows(2).map(|w| { let t = (head(&w[1]) - head(&w[0])).abs(); t.min(TAU - t) }).sum();
+            let winds = turned.to_degrees() / (laid.len / 1000.0);
+            let mut near = f64::INFINITY;
+            for a in (0..way.len()).step_by(4) {
+                for b in (a..way.len()).step_by(4).filter(|&b| way[b].s - way[a].s >= 60.0) {
+                    near = near.min((way[a].frame.pos - way[b].frame.pos).length());
+                }
+            }
+            if !(1150.0..1350.0).contains(&winds) || near < 8.0 { continue; }
+            let model = SpeedModel::default();
+            let v = speed();
+            let bands = model.integrate(&way, Band { lo: v, hi: v }, 1.0);
+            let secs: f64 = way.windows(2).zip(&bands).map(|(w, b)| (w[1].s - w[0].s) / b.lo).sum();
+            println!("place {:?}, line {i}: {:.0} m, {:.0} degrees a km, {:.2} degrees down all the way, {secs:.0} s from {v:.1} m/s, tightest bend {:.0} m, never nearer than {near:.1} m to itself", x.0, laid.len, winds, -pitch.to_degrees(), laid.tight);
+            for p in &pieces { println!("    {p:?},"); }
+            return;
+        }
+    }
+    println!("no line fits the rule");
+}

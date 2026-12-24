@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Runaway Minecart</title>
-<meta name="description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
+<meta name="description" content="An endless procedural minecart ride through faceted rock. Free, open source, for Windows, macOS and Linux.">
 <meta property="og:title" content="Runaway Minecart">
-<meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, Windows and macOS.">
+<meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, for Windows, macOS and Linux.">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:image" content="https://runawayminecart.com/shots/01.jpg">
@@ -33,7 +33,7 @@
   .desktop {
     display: grid;
     grid-template-columns: 84px minmax(0, 600px) minmax(0, 540px);
-    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes" "icons wizard wizard";
+    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes" "icons plan plan" "icons wizard wizard";
     gap: 18px 26px;
     justify-content: center;
     align-items: start;
@@ -148,6 +148,7 @@
   /* ---------- the field guide */
   .guide { grid-area: guide; }
   .notes { grid-area: notes; }
+  .plan { grid-area: plan; }
   /* the Contribute wizard: an XP setup wizard, a picture strip on the first and last pages,
      a white header on the inner ones, Back / Next / Cancel along the bottom */
   .wizard { grid-area: wizard; justify-self: center; width: min(100%, 640px); }
@@ -181,6 +182,10 @@
   .menubar span:hover { background: #316ac5; color: #fff; }
   .notes pre { margin: 0; padding: 4px 6px 10px; background: #fff; border: 1px solid #7f9db9; font: 13px/1.45 "Lucida Console", "Courier New", monospace;
     color: #000; white-space: pre-wrap; max-height: 560px; overflow: auto; }
+  /* the plan is written one item to a line and wraps by itself, at about 76 characters */
+  .plan pre { padding-right: max(6px, calc(100% - 78ch)); }
+  /* on paper the whole text, not the part that fits the window */
+  @media print { .notes pre { max-height: none; } }
   .guide .window-body { padding: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
   .chapters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; background: #ece9d8; border-bottom: 1px solid #aca899; box-shadow: inset 0 1px #fff; }
   .chapters button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font: 12px var(--font); padding: 4px 10px 4px 6px; border: 1px solid transparent; border-radius: 3px; }
@@ -291,7 +296,7 @@
 
   /* ---------- narrower screens: one column, icons in a row */
   @media (max-width: 1240px) {
-    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes" "wizard"; }
+    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes" "plan" "wizard"; }
     .guide .window-body { grid-template-columns: minmax(0, 1fr); }
     .pane { flex-direction: row; flex-wrap: wrap; }
     .pane-box { flex: 1 1 160px; }
@@ -395,6 +400,7 @@
     <a class="icon" href="https://github.com/cyates559/runaway-minecart"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></a>
     <a class="icon" href="https://github.com/cyates559/runaway-minecart/releases"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>All releases</span></a>
     <a class="icon" href="#contribute"><svg aria-hidden="true"><use href="#i-wizard"/></svg><span>Contribute</span></a>
+    <a class="icon" href="#plan"><svg aria-hidden="true"><use href="#i-note"/></svg><span>plan.txt</span></a>
   </nav>
 
   <section class="window main" id="main" aria-labelledby="t-main">
@@ -588,7 +594,7 @@
           <svg class="dg" data-view="switch" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
             <g id="switch"></g>
           </svg>
-          <!-- chapters 2 to 4, drawn by the script. None of it is in the game yet: rounds W1b to W5 build it, so correct these then -->
+          <!-- chapters 2 to 4, drawn by the script. None of it is in the download yet: the rounds of notes/PLAN.md build it, and its round `guide` corrects these -->
           <!-- side supports: shelves held by timber, ledges cut in rock, the stacked trestle, a spiral -->
           <svg class="dg side" data-view="shelves" data-chapter="1" viewBox="0 0 760 462" data-name="Shelves" role="img" aria-label="Four shelves held by timber on a rock wall, seen end-on: the plain bracket, an arm on a slanting strut; the half shelf, its inner side on a narrow cut in the rock; the timber shelf, a bracket with a plank deck; the corner shelf, whose long strut runs on up into the roof. Below, a row of brackets along a wall from the side">
             <g id="shelves"></g>
@@ -675,7 +681,7 @@
     </div>
     <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
     <div class="window-body">
-<pre>RUNAWAY MINECART - what works, what's being built, what's planned
+<pre tabindex="0" role="region" aria-labelledby="t-notes">RUNAWAY MINECART - what works, what's being built, what's planned
 Plans change. Nothing below has a date.
 WORKING NOW is what the download has; the rest is on its way.
 
@@ -685,9 +691,10 @@ WORKING NOW
 - Lean into curves, two-wheel, tip over if you get it wrong; a brake
 - Crests that throw you in the air, and landings that hurt
 - Derailing: the cart tumbles off the rails in slow motion, then a score card
-- Switches: forks in the track where you pick a branch, and some branches end
+- Switches: forks in the track, two ways or three, where you pick a branch, and
+  some branches end
 - Gaps in the rails to clear, dead ends, beams and rock spurs to lean away from,
-  falling rocks, buffer stops, rolling backward on steep grades
+  buffer stops, rolling backward on steep grades
 - Faceted rock tunnels carved around the track, streamed in endlessly
 - Sparks off the wheels
 - Gamepad and keyboard; pause menu; windowed, borderless or fullscreen
@@ -700,34 +707,84 @@ WORKING NOW
 - A cart icon for the game window and the app
 - In December the carts wear a string of Christmas lights
 - A round headlight in a steel can with a hood
-- Windows and macOS builds
+- Windows, macOS and Linux builds
 
-IN DEVELOPMENT
-- Polish on the tunnels, halls and track bed from the latest play-tests
-- Track variety: three-way switches, switches inside curves, crossovers onto
-  a second line, tighter curves deeper in, stretches with their own character
-  (twisty, sweeping, steep, switchy) and combined pieces like a drop into a
-  tight curve
-- The mine as one world: caves, caverns and chasms that are there before the
-  track, and a web of lines that split and merge through them, every one of
-  them rideable; taller trestles, track on ledges and shelves along a
-  wall, bridges across a chasm, spirals that cut into a cavern, held by the
-  same timber as any track, and timbered country
-  (pictures in the Field Guide above)
+IN DEVELOPMENT (in what order: plan.txt, below)
+- A new mine, dug by crews with habits of their own: caverns full of other
+  crews' tracks above and below you, straight timbered tunnels, small natural
+  caves in between. Tracks split and merge, cross over and under each other,
+  and every one of them can be ridden
+- Plunges of up to 60 degrees
+- Tracks side by side under one timber frame, with places to change lanes and
+  obstacles to get past
+- Switches on tilted track, on steeper track and in curves
+- Supports that turn into one another along the track: taller trestles, ledges
+  and shelves along a wall, bridges across a chasm
+  (pictures of each in the Field Guide above)
+- Tighter curves, drops into tight curves, and the jumps, humps and spirals of
+  today's game in the new mine too
 
 PLANNED
-- Biomes: stretches of mine with their own rock, light and fog, from lantern-lit
-  shafts to sunlit quarries to glowing magma vents
+- More obstacles
+- Sound: wheel clatter that rises with speed, ticks over the ties, screeching
+  in the curves, crashes, gem chimes, a sound for each region
 - Better lamps: real hanging lanterns and brackets, with glow
-- Other tracks: lines across the halls, crossing over and under yours, and
-  merging in from behind, some with a runaway cart of their own
-- Gems: crystal clusters in the rock; pass close to score; richer branches are
+- Regions of the mine with their own rock, light and fog, from lantern-lit
+  shafts to glowing magma vents
+- Other carts on the other tracks, and they can hit you
+- Gems: crystal clusters in the rock; pass close to score; richer tracks are
   harder
 - Menus in an early-2000s desktop style (like this page), with high scores per
   seed and overall, and seeds you can type as a word
-- Sound: wheel clatter that rises with speed, ticks over the ties, screeching
-  in the curves, crashes, gem chimes, an ambience per biome
 - Dust and drips; camera shake; a settings menu with key rebinding and volume
+</pre>
+    </div>
+  </section>
+  <section class="window notes plan" id="plan" aria-labelledby="t-plan">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-note"/></svg>
+      <span class="title" id="t-plan">plan.txt - Notepad</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
+    <div class="window-body">
+<!-- the player version of notes/PLAN.md: the two change in the same commit. One item to a line, it wraps by itself -->
+<pre tabindex="0" role="region" aria-labelledby="t-plan">RUNAWAY MINECART - the plan
+Plans change. Nothing below has a date.
+Each step ends in a test ride and isn't done until it's fun.
+
+THE IDEA
+Crews dug this mine, each with habits of its own, and what they built doesn't always make sense. One laid its tracks side by side through straight tunnels. Another tangled them through the caves. You'll see tracks above you that you didn't come from, and tracks below you with no way down that you can see. Every track in the mine can be ridden.
+
+DONE
+- The game in the download. It stays as it is while the new mine is built.
+- A test yard (not in the download): one long track with nothing on it but things to try out, such as every kind of timber support.
+
+FIRST
+- Plunges, lanes and switches, on the test yard. Drops of up to 60 degrees. Tracks side by side under one timber frame, where you change lanes to get past what's in the way. Switches on tilted and on steeper track.
+- The new mine's tracks: the whole tangle, laid with real rails.
+
+THEN, IN THIS ORDER
+- Supports that turn into one another: a trestle into a bridge, a bridge into a shelf on the wall, holding on to whatever rock is there.
+- Rock and timber: big caverns where the tracks come together, small natural caves in between.
+- The first kilometre of the new mine, with other crews' tracks above and below you.
+- New obstacles.
+- Switches in the new mine: pick a way, and end up on a track you saw from another one.
+- Sound.
+- The new mine without an end, from the top down for as long as you like. The same seed gives everyone the same mine.
+- Obstacles, jumps and lanes all the way down. The deeper, the harder.
+- The crews: each with its own way of building.
+- The new mine becomes the download.
+
+AFTER THAT
+- Regions of the mine with their own rock, light and fog.
+- Other carts on the other tracks. They can hit you.
+- Menus, high scores, seeds you can type as a word, and other ways to play.
+- Gems.
+- Dust, drips, camera shake, settings.
+- The Field Guide catches up with all of it.
 </pre>
     </div>
   </section>
@@ -811,7 +868,8 @@ PLANNED
     <a class="task" href="#install"><svg aria-hidden="true"><use href="#i-help"/></svg><span>How to install</span></a>
     <a class="task" href="#controls"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Controls</span></a>
     <a class="task" href="#guide"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Field Guide</span></a>
-    <a class="task" href="#notes"><svg aria-hidden="true"><use href="#i-note"/></svg><span>features.txt</span></a>
+    <a class="task" href="#notes" title="features.txt"><svg aria-hidden="true"><use href="#i-note"/></svg><span>features.txt</span></a>
+    <a class="task" href="#plan" title="plan.txt"><svg aria-hidden="true"><use href="#i-note"/></svg><span>plan.txt</span></a>
     <a class="task" href="#contribute"><svg aria-hidden="true"><use href="#i-wizard"/></svg><span>Contribute</span></a>
   </nav>
   <div class="tray">

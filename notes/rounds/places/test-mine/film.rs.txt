@@ -1,0 +1,907 @@
+// pictures from the cart: one merged field of rock round a ride, marched; track and timber as triangles
+struct Field {
+    o: P3,
+    n: [usize; 3],
+    s: Vec<f32>,      // 1 rock, 0 open
+    lamp: Vec<[f32; 3]>, // warm light from the lamps, on a coarser grid
+    ln: [usize; 3],
+}
+const FC: f64 = 2.0;
+const LC: f64 = 5.0;
+impl Field {
+    fn i(&self, a: usize, b: usize, c: usize) -> usize {
+        (c * self.n[1] + b) * self.n[0] + a
+    }
+    fn at(&self, p: &P3) -> f32 {
+        let f = [(p[0] - self.o[0]) / FC - 0.5, (p[1] - self.o[1]) / FC - 0.5, (p[2] - self.o[2]) / FC - 0.5];
+        if f[0] < 0.0 || f[1] < 0.0 || f[2] < 0.0 {
+            return 1.0;
+        }
+        let (a, b, c) = (f[0] as usize, f[1] as usize, f[2] as usize);
+        if a + 1 >= self.n[0] || b + 1 >= self.n[1] || c + 1 >= self.n[2] {
+            return 1.0;
+        }
+        let (u, v, w) = ((f[0] - a as f64) as f32, (f[1] - b as f64) as f32, (f[2] - c as f64) as f32);
+        let g = |x: usize, y: usize, z: usize| self.s[self.i(x, y, z)];
+        let l = |p: f32, q: f32, t: f32| p + (q - p) * t;
+        l(
+            l(l(g(a, b, c), g(a + 1, b, c), u), l(g(a, b + 1, c), g(a + 1, b + 1, c), u), v),
+            l(l(g(a, b, c + 1), g(a + 1, b, c + 1), u), l(g(a, b + 1, c + 1), g(a + 1, b + 1, c + 1), u), v),
+            w,
+        )
+    }
+    fn light(&self, p: &P3) -> [f32; 3] {
+        let f = [(p[0] - self.o[0]) / LC - 0.5, (p[1] - self.o[1]) / LC - 0.5, (p[2] - self.o[2]) / LC - 0.5];
+        if f.iter().any(|v| *v < 0.0) {
+            return [0.0; 3];
+        }
+        let (a, b, c) = (f[0] as usize, f[1] as usize, f[2] as usize);
+        if a + 1 >= self.ln[0] || b + 1 >= self.ln[1] || c + 1 >= self.ln[2] {
+            return [0.0; 3];
+        }
+        let (u, v, w) = ((f[0] - a as f64) as f32, (f[1] - b as f64) as f32, (f[2] - c as f64) as f32);
+        let mut o = [0.0f32; 3];
+        for (x, y, z) in [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)] {
+            let k = (if x == 1 { u } else { 1.0 - u }) * (if y == 1 { v } else { 1.0 - v }) * (if z == 1 { w } else { 1.0 - w });
+            let q = self.lamp[((c + z) * self.ln[1] + b + y) * self.ln[0] + a + x];
+            for i in 0..3 {
+                o[i] += k * q[i];
+            }
+        }
+        o
+    }
+}
+fn noise3(p: &P3, s: f64) -> f32 {
+    let q = [p[0] / s, p[1] / s, p[2] / s];
+    let f = q.map(|v| v.floor());
+    let t = [q[0] - f[0], q[1] - f[1], q[2] - f[2]].map(|v| v * v * (3.0 - 2.0 * v));
+    let h = |a: i64, b: i64, c: i64| (key(77, f[0] as i64 + a, f[1] as i64 + b, f[2] as i64 + c, 9) >> 40) as f64 / 16777216.0;
+    let l = |p: f64, q: f64, t: f64| p + (q - p) * t;
+    (l(l(l(h(0, 0, 0), h(1, 0, 0), t[0]), l(h(0, 1, 0), h(1, 1, 0), t[0]), t[1]), l(l(h(0, 0, 1), h(1, 0, 1), t[0]), l(h(0, 1, 1), h(1, 1, 1), t[0]), t[1]), t[2]) * 2.0 - 1.0) as f32
+}
+fn field(w: &World, dug: &HashMap<Id, Dug>, near: &[P3], margin: f64) -> Field {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in near {
+        for i in 0..3 {
+            let m = if i == 2 { margin * 0.6 } else { margin };
+            lo[i] = lo[i].min(p[i] - m);
+            hi[i] = hi[i].max(p[i] + m);
+        }
+    }
+    let n = [0, 1, 2].map(|i| ((hi[i] - lo[i]) / FC).ceil() as usize);
+    let ln = [0, 1, 2].map(|i| ((hi[i] - lo[i]) / LC).ceil() as usize + 1);
+    let mut f = Field { o: lo, n, s: vec![1.0; n[0] * n[1] * n[2]], lamp: vec![[0.0; 3]; ln[0] * ln[1] * ln[2]], ln };
+    for id in &w.ids {
+        let d = &dug[id];
+        for k in 0..NZ {
+            for b in 0..NX {
+                for a in 0..NX {
+                    let i = Rock3::id(a, b, k);
+                    if d.rock.s[i] || d.rock.ghost[i] || (d.rock.cut[i] && !{
+                        // a line's own cut counts as hall only where the hall has reached it
+                        let mut t = 0;
+                        for (x, y, z) in [(1i64, 0i64, 0i64), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)] {
+                            let (x, y, z) = (a as i64 + x, b as i64 + y, k as i64 + z);
+                            if x >= 0 && y >= 0 && z >= 0 && x < NX as i64 && y < NX as i64 && z < NZ as i64 {
+                                let j = Rock3::id(x as usize, y as usize, z as usize);
+                                if !d.rock.s[j] && !d.rock.cut[j] {
+                                    t += 1;
+                                }
+                            }
+                        }
+                        t >= 2
+                    }) {
+                        continue;
+                    }
+                    let m = d.rock.mid(a, b, k);
+                    for e in 0..8 {
+                        let q = [m[0] + if e & 1 == 0 { -1.0 } else { 1.0 }, m[1] + if e & 2 == 0 { -1.0 } else { 1.0 }, m[2] + if e & 4 == 0 { -1.0 } else { 1.0 }];
+                        let c = [0, 1, 2].map(|i| ((q[i] - lo[i]) / FC).floor());
+                        if (0..3).all(|i| c[i] >= 0.0 && c[i] < n[i] as f64) {
+                            let j = f.i(c[0] as usize, c[1] as usize, c[2] as usize);
+                            f.s[j] = 0.0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // smooth twice, then some roughness
+    for _ in 0..2 {
+        for (st, len) in [(1usize, n[0]), (n[0], n[1]), (n[0] * n[1], n[2])] {
+            let src = f.s.clone();
+            for i in 0..src.len() {
+                let c = (i / st) % len;
+                let a = if c > 0 { src[i - st] } else { src[i] };
+                let b = if c + 1 < len { src[i + st] } else { src[i] };
+                f.s[i] = 0.25 * a + 0.5 * src[i] + 0.25 * b;
+            }
+        }
+    }
+    for c in 0..n[2] {
+        for b in 0..n[1] {
+            for a in 0..n[0] {
+                let i = f.i(a, b, c);
+                if f.s[i] > 0.02 && f.s[i] < 0.98 {
+                    let p = [lo[0] + a as f64 * FC, lo[1] + b as f64 * FC, lo[2] + c as f64 * FC];
+                    f.s[i] += 0.28 * noise3(&p, 7.0) + 0.14 * noise3(&p, 3.1);
+                }
+            }
+        }
+    }
+    // each line's bed, then every line's own room, so that no bed fills another line's drift
+    for pass in 0..2 {
+        for id in &w.ids {
+            let (p, d) = (&w.places[id], &dug[id]);
+            for (l, h) in p.lines.iter().zip(&d.held) {
+                for (q, h) in l.pts.iter().zip(h) {
+                    let c = [0, 1, 2].map(|i| (([q.x, q.y, q.z][i] - lo[i]) / FC).floor() as i64);
+                    for dz in -4i64..=3 {
+                        for dy in -2i64..=2 {
+                            for dx in -2i64..=2 {
+                                let e = [c[0] + dx, c[1] + dy, c[2] + dz];
+                                if (0..3).any(|i| e[i] < 0 || e[i] >= n[i] as i64) {
+                                    continue;
+                                }
+                                let m = [0, 1, 2].map(|i| lo[i] + (e[i] as f64 + 0.5) * FC);
+                                let r = (m[0] - q.x).hypot(m[1] - q.y);
+                                let z = m[2] - q.z;
+                                let j = f.i(e[0] as usize, e[1] as usize, e[2] as usize);
+                                if pass == 1 && z > -0.2 && z < 5.2 && r < 3.6 {
+                                    let v = ((r - 2.5) * 0.45 + 0.5).max((z - 4.0) * 0.45 + 0.5).clamp(0.0, 1.0) as f32;
+                                    f.s[j] = f.s[j].min(v);
+                                } else if pass == 0 && *h == Hold::Ground && z <= -0.2 && r < 2.6 {
+                                    f.s[j] = f.s[j].max(((-0.4 - z) * 0.5 + 0.5).clamp(0.0, 1.0) as f32);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // rock that floats in the picture: pieces not joined to the rest where the field says rock
+    {
+        let mut seen = vec![0u8; f.s.len()];
+        let mut st = Vec::new();
+        let edge = |i: usize| { let (a, b, c) = (i % n[0], (i / n[0]) % n[1], i / n[0] / n[1]); a == 0 || b == 0 || c == 0 || a + 1 == n[0] || b + 1 == n[1] || c + 1 == n[2] };
+        for i in 0..f.s.len() {
+            if edge(i) && f.s[i] > 0.5 {
+                seen[i] = 1;
+                st.push(i);
+            }
+        }
+        let go = |st: &mut Vec<usize>, seen: &mut Vec<u8>, s: &Vec<f32>| -> usize {
+            let mut k = 0;
+            while let Some(i) = st.pop() {
+                k += 1;
+                let (a, b, c) = (i % n[0], (i / n[0]) % n[1], i / n[0] / n[1]);
+                let mut t = |j: usize| if seen[j] == 0 && s[j] > 0.5 { seen[j] = 1; st.push(j) };
+                if a > 0 { t(i - 1) }
+                if b > 0 { t(i - n[0]) }
+                if c > 0 { t(i - n[0] * n[1]) }
+                if a + 1 < n[0] { t(i + 1) }
+                if b + 1 < n[1] { t(i + n[0]) }
+                if c + 1 < n[2] { t(i + n[0] * n[1]) }
+            }
+            k
+        };
+        go(&mut st, &mut seen, &f.s);
+        let mut v = Vec::new();
+        let mut bits = Vec::new();
+        for i in 0..f.s.len() {
+            if seen[i] == 0 && f.s[i] > 0.5 {
+                seen[i] = 1;
+                st.push(i);
+                let k = go(&mut st, &mut seen, &f.s);
+                v.push(k as f64 * FC * FC * FC);
+                bits.push(i);
+            }
+        }
+        v.sort_by(|a, b| b.total_cmp(a));
+        eprintln!("rock that floats in the picture: {} pieces of 30 m3 or more, {:.0} m3 in all, biggest {:?}", v.iter().filter(|x| **x >= 30.0).count(), v.iter().sum::<f64>(), &v[..v.len().min(6)]);
+    }
+    // lamps, every 12 m where a line runs in its own drift, every 24 m in the open
+    for id in &w.ids {
+        let (p, d) = (&w.places[id], &dug[id]);
+        for l in &p.lines {
+            for (i, q) in l.pts.iter().enumerate().step_by(5) {
+                let (a, b) = room(&d.rock, q);
+                let open = a >= 13.0 || b >= 13.0;
+                if open && i % 10 != 0 {
+                    continue;
+                }
+                let lp = [q.x - 1.4 * q.psi.sin(), q.y + 1.4 * q.psi.cos(), q.z + 3.0];
+                let r = 4i64;
+                let c = [0, 1, 2].map(|i| ((lp[i] - lo[i]) / LC).floor() as i64);
+                for dz in -r..=r {
+                    for dy in -r..=r {
+                        for dx in -r..=r {
+                            let e = [c[0] + dx, c[1] + dy, c[2] + dz];
+                            if (0..3).any(|i| e[i] < 0 || e[i] >= ln[i] as i64) {
+                                continue;
+                            }
+                            let m = [0, 1, 2].map(|i| lo[i] + (e[i] as f64 + 0.5) * LC);
+                            let dd = ((m[0] - lp[0]).powi(2) + (m[1] - lp[1]).powi(2) + (m[2] - lp[2]).powi(2)).sqrt();
+                            let k = (0.9 / (1.0 + (dd / 5.0).powi(2)) * (1.0 - dd / 20.0).max(0.0)) as f32;
+                            let j = ((e[2] as usize) * ln[1] + e[1] as usize) * ln[0] + e[0] as usize;
+                            for (o, v) in f.lamp[j].iter_mut().zip([1.0f32, 0.70, 0.36]) {
+                                *o += k * v;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    f
+}
+/// m2 of rock face in the frustum out to `far`: hidden or not
+fn in_frustum(f: &Field, c: &Cam, asp: f64, far: f64) -> (f64, f64) {
+    let (mut near, mut all) = (0.0, 0.0);
+    for k in 1..f.n[2] - 1 {
+        for b in 1..f.n[1] - 1 {
+            for a in 1..f.n[0] - 1 {
+                let i = f.i(a, b, k);
+                if f.s[i] <= 0.5 {
+                    continue;
+                }
+                let mut n = 0;
+                for j in [i - 1, i + 1, i - f.n[0], i + f.n[0], i - f.n[0] * f.n[1], i + f.n[0] * f.n[1]] {
+                    if f.s[j] <= 0.5 {
+                        n += 1
+                    }
+                }
+                if n == 0 {
+                    continue;
+                }
+                let d = [f.o[0] + (a as f64 + 0.5) * FC - c.e[0], f.o[1] + (b as f64 + 0.5) * FC - c.e[1], f.o[2] + (k as f64 + 0.5) * FC - c.e[2]];
+                let dot = |x: &P3| d[0] * x[0] + d[1] * x[1] + d[2] * x[2];
+                let (z, x, y) = (dot(&c.f), dot(&c.r), dot(&c.u));
+                let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                if z < 0.0 || x.abs() > z * c.t + 3.0 || y.abs() > z * c.t / asp + 3.0 || l2 > far * far {
+                    continue;
+                }
+                let m = n as f64 * FC * FC * 2.0 / 3.0;
+                all += m;
+                if l2 < 60.0 * 60.0 {
+                    near += m
+                }
+            }
+        }
+    }
+    (near, all)
+}
+struct Tri {
+    v: [P3; 3],
+    c: [f32; 3],
+    k: u8, // 0 rails and ties, 1 timber
+}
+fn beam(out: &mut Vec<Tri>, a: P3, b: P3, w: f64, h: f64, c: [f32; 3]) {
+    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
+    let d = d.map(|v| v / l);
+    let up = if d[2].abs() > 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let cr = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let s = cr(d, up);
+    let sl = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
+    let s = s.map(|v| v / sl);
+    let u = cr(s, d);
+    let k = |p: P3, x: f64, y: f64| [p[0] + s[0] * x * w * 0.5 + u[0] * y * h * 0.5, p[1] + s[1] * x * w * 0.5 + u[1] * y * h * 0.5, p[2] + s[2] * x * w * 0.5 + u[2] * y * h * 0.5];
+    let q = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let sh = [0.55, 0.8, 1.0, 0.7][i];
+        let c = c.map(|v| v * sh);
+        let (p0, p1, p2, p3) = (k(a, q[i].0, q[i].1), k(a, q[j].0, q[j].1), k(b, q[j].0, q[j].1), k(b, q[i].0, q[i].1));
+        out.push(Tri { v: [p0, p1, p2], c, k: 1 });
+        out.push(Tri { v: [p0, p2, p3], c, k: 1 });
+    }
+    for (p, _) in [(a, 0), (b, 1)] {
+        out.push(Tri { v: [k(p, -1.0, -1.0), k(p, 1.0, -1.0), k(p, 1.0, 1.0)], c, k: 1 });
+        out.push(Tri { v: [k(p, -1.0, -1.0), k(p, 1.0, 1.0), k(p, -1.0, 1.0)], c, k: 1 });
+    }
+}
+/// another line within a drift set's reach
+fn crowded(p: &Place) -> Vec<Vec<bool>> {
+    let mut plan = Plan::new(&p.cell.c);
+    for (n, l) in p.lines.iter().enumerate() {
+        plan.add(n, &l.pts);
+    }
+    p.lines
+        .iter()
+        .enumerate()
+        .map(|(n, l)| {
+            l.pts
+                .iter()
+                .enumerate()
+                .map(|(i, q)| {
+                    let mut c = false;
+                    plan.near(q.x, q.y, |m, j| {
+                        if m as usize == n && (j as i64 - i as i64).abs() < 12 {
+                            return;
+                        }
+                        let o = &p.lines[m as usize].pts[j as usize];
+                        if (o.x - q.x).hypot(o.y - q.y) < 4.6 && (o.z - q.z).abs() < 4.6 {
+                            c = true;
+                        }
+                    });
+                    c
+                })
+                .collect()
+        })
+        .collect()
+}
+const WOOD: [f32; 3] = [0.52, 0.36, 0.22];
+const DARK: [f32; 3] = [0.40, 0.28, 0.18];
+const STEEL: [f32; 3] = [0.70, 0.72, 0.76];
+fn timber(w: &World, dug: &HashMap<Id, Dug>, f: &Field, inside: &dyn Fn(&P3) -> bool) -> Vec<Tri> {
+    let mut out = Vec::new();
+    for id in &w.ids {
+        let (p, d) = (&w.places[id], &dug[id]);
+        let und = under(p);
+        let close = crowded(p);
+        for (n, (l, h)) in p.lines.iter().zip(&d.held).enumerate() {
+            for i in 0..l.pts.len() - 1 {
+                let (q, e) = (&l.pts[i], &l.pts[i + 1]);
+                if !inside(&[q.x, q.y, q.z]) {
+                    continue;
+                }
+                let side = |q: &Pt, s: f64, z: f64| [q.x - s * q.psi.sin(), q.y + s * q.psi.cos(), q.z + z];
+                let from = out.len();
+                for s in [-0.6, 0.6] {
+                    beam(&mut out, side(q, s, 0.0), side(e, s, 0.0), 0.12, 0.16, STEEL);
+                }
+                for t in [0.25, 0.75] {
+                    let m = Pt { x: q.x + (e.x - q.x) * t, y: q.y + (e.y - q.y) * t, z: q.z + (e.z - q.z) * t, psi: q.psi + (e.psi - q.psi) * t, k: 0.0, st: 0.0 };
+                    beam(&mut out, side(&m, -1.1, -0.18), side(&m, 1.1, -0.18), 0.3, 0.2, WOOD);
+                }
+                for t in &mut out[from..] {
+                    t.k = 0;
+                }
+                let hh = h[i];
+                if hh != Hold::Ground || h[i + 1] != Hold::Ground {
+                    for s in [-0.75, 0.75] {
+                        beam(&mut out, side(q, s, -0.5), side(e, s, -0.5), 0.28, 0.42, DARK);
+                    }
+                }
+                let down = |s: f64| -> f64 {
+                    let mut t = 0.0;
+                    while t < 21.0 {
+                        let a = side(q, s * (0.9 + 0.16 * t), -0.7 - t);
+                        if f.at(&a) > 0.5 {
+                            return t;
+                        }
+                        t += 0.5;
+                    }
+                    0.0
+                };
+                match hh {
+                    Hold::Trestle if i % 2 == 0 => {
+                        let u = und[n][i];
+                        let _ = u;
+                        let (a, b) = (side(q, -0.9, -0.7), side(q, 0.9, -0.7));
+                        let (ta, tb) = (down(-1.0), down(1.0));
+                        let t = ta.max(tb);
+                        if t > 0.5 {
+                            let bat = 0.16;
+                            let fa = side(q, -0.9 - bat * ta, -0.7 - ta);
+                            let fb = side(q, 0.9 + bat * tb, -0.7 - tb);
+                            beam(&mut out, side(q, -1.4, -0.7), side(q, 1.4, -0.7), 0.35, 0.35, WOOD);
+                            beam(&mut out, a, fa, 0.3, 0.3, WOOD);
+                            beam(&mut out, b, fb, 0.3, 0.3, WOOD);
+                            let mut z = 3.5;
+                            let mut last = 0.0;
+                            while z < t.min(ta.min(tb) + 1.0) {
+                                beam(&mut out, side(q, -0.9 - bat * z, -0.7 - z), side(q, 0.9 + bat * z, -0.7 - z), 0.22, 0.25, DARK);
+                                beam(&mut out, side(q, -0.9 - bat * last, -0.7 - last), side(q, 0.9 + bat * z, -0.7 - z), 0.16, 0.2, DARK);
+                                last = z;
+                                z += 3.5;
+                            }
+                        }
+                    }
+                    Hold::Wall if i % 2 == 0 => {
+                        // brackets to the nearer wall
+                        for s in [1.0f64, -1.0] {
+                            let t = side(q, s * 6.0, -3.0);
+                            if f.at(&t) > 0.5 {
+                                beam(&mut out, side(q, -s * 1.2, -0.7), side(q, s * 6.0, -0.7), 0.3, 0.35, WOOD);
+                                beam(&mut out, side(q, -s * 1.0, -0.8), side(q, s * 5.0, -4.6), 0.28, 0.28, WOOD);
+                                break;
+                            }
+                        }
+                    }
+                    Hold::None => {
+                        for s in [-0.85, 0.85] {
+                            beam(&mut out, side(q, s, -2.3), side(e, s, -2.3), 0.25, 0.3, WOOD);
+                            beam(&mut out, side(q, s, if i % 2 == 0 { -2.3 } else { -0.7 }), side(e, s, if i % 2 == 0 { -0.7 } else { -2.3 }), 0.18, 0.22, WOOD);
+                        }
+                    }
+                    _ => {}
+                }
+                // sets in the drift
+                if i % 2 == 0 && hh == Hold::Ground && !close[n][i] {
+                    let (a, b) = room(&d.rock, q);
+                    if a < 9.0 && b < 10.0 {
+                        for s in [-1.9, 1.9] {
+                            beam(&mut out, side(q, s, -0.4), side(q, s * 0.86, 3.3), 0.3, 0.3, WOOD);
+                        }
+                        beam(&mut out, side(q, -1.9, 3.4), side(q, 1.9, 3.4), 0.32, 0.34, WOOD);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+struct Cam {
+    e: P3,
+    f: P3,
+    r: P3,
+    u: P3,
+    t: f64, // tan of half the width
+}
+fn cam(e: P3, yaw: f64, pitch: f64, roll: f64, fov: f64) -> Cam {
+    let f = [yaw.cos() * pitch.cos(), yaw.sin() * pitch.cos(), pitch.sin()];
+    let r = [yaw.sin(), -yaw.cos(), 0.0];
+    let u = [-yaw.cos() * pitch.sin(), -yaw.sin() * pitch.sin(), pitch.cos()];
+    let (c, s) = (roll.cos(), roll.sin());
+    let r2 = [0, 1, 2].map(|i| r[i] * c + u[i] * s);
+    let u2 = [0, 1, 2].map(|i| u[i] * c - r[i] * s);
+    Cam { e, f, r: r2, u: u2, t: (fov * 0.5).tan() }
+}
+const HAZE: [f32; 3] = [0.075, 0.085, 0.11];
+fn shoot(f: &Field, tris: &[Tri], c: &Cam, w: usize, h: usize, far: f64, bl: usize) -> (Canvas, usize, f64, Vec<f32>) {
+    let mut seen_area = 0.0;
+    let mut cv = Canvas::new(w, h, HAZE);
+    let mut zb = vec![far as f32; w * h];
+    let dot = |a: &P3, b: &P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let shade = |p: &P3, n: &P3, base: [f32; 3], dist: f64, dir: &P3| -> [f32; 3] {
+        let l = f.light(p);
+        let head = ((-dot(n, dir)).max(0.0) * 0.9 / (1.0 + (dist / 16.0).powi(2))) as f32;
+        let amb = (0.27 + 0.15 * n[2] + 0.09 * (n[0] * 0.8 + n[1] * 0.6)) as f32;
+        let fog = (-(dist / 125.0).powi(2)).exp() as f32;
+        let mut o = [0.0; 3];
+        for i in 0..3 {
+            let a = [0.86, 0.95, 1.12][i] * amb;
+            let hd = [1.0, 0.9, 0.7][i] * head;
+            o[i] = (base[i] * (a + hd + l[i].min(1.6) * 0.85)) * fog + HAZE[i] * (1.0 - fog);
+        }
+        o
+    };
+    for y in (0..h).step_by(bl) {
+        for x in (0..w).step_by(bl) {
+            let hb = bl as f64 * 0.5;
+            let sx = ((x as f64 + hb) / w as f64 * 2.0 - 1.0) * c.t;
+            let sy = (1.0 - (y as f64 + hb) / h as f64 * 2.0) * c.t * h as f64 / w as f64;
+            let d = [0, 1, 2].map(|i| c.f[i] + c.r[i] * sx + c.u[i] * sy);
+            let ln = dot(&d, &d).sqrt();
+            let dir = d.map(|v| v / ln);
+            let mut t = 0.3;
+            let mut prev = 0.3;
+            let mut hit = false;
+            while t < far {
+                let v = f.at(&[c.e[0] + dir[0] * t, c.e[1] + dir[1] * t, c.e[2] + dir[2] * t]);
+                if v > 0.5 {
+                    hit = true;
+                    break;
+                }
+                prev = t;
+                t += if v < 0.02 { 1.6 } else if v < 0.25 { 0.7 } else { 0.3 };
+            }
+            if hit {
+                let (mut a, mut b) = (prev, t);
+                for _ in 0..6 {
+                    let m = 0.5 * (a + b);
+                    if f.at(&[c.e[0] + dir[0] * m, c.e[1] + dir[1] * m, c.e[2] + dir[2] * m]) > 0.5 {
+                        b = m
+                    } else {
+                        a = m
+                    }
+                }
+                let p = [c.e[0] + dir[0] * b, c.e[1] + dir[1] * b, c.e[2] + dir[2] * b];
+                // facets: the normal of the lump the point lies in
+                let s = 1.7;
+                let q = p.map(|v| (v / s).round() * s);
+                let e = 1.1;
+                let g = [0, 1, 2].map(|i| {
+                    let (mut a, mut b) = (q, q);
+                    a[i] += e;
+                    b[i] -= e;
+                    (f.at(&b) - f.at(&a)) as f64
+                });
+                let gl = dot(&g, &g).sqrt();
+                let nrm = if gl > 1e-3 { g.map(|v| v / gl) } else { dir.map(|v| -v) };
+                let tint = 0.92 + 0.16 * noise3(&q, 5.0);
+                let base = [0.50 * tint, 0.44 * tint, 0.39 * tint];
+                let col = shade(&p, &nrm, base, b, &dir);
+                for yy in y..(y + bl).min(h) {
+                    for xx in x..(x + bl).min(w) {
+                        cv.px[yy * w + xx] = col;
+                        zb[yy * w + xx] = (b / ln) as f32; // depth along the view
+                    }
+                }
+                // the rock this pixel covers
+                let cosv = (-dot(&nrm, &dir)).max(0.12);
+                let px_angle = (2.0 * c.t * bl as f64 / w as f64).powi(2) / (ln * ln * ln);
+                seen_area += b * b * px_angle / cosv;
+            }
+        }
+    }
+    // triangles
+    let mut drawn = 0;
+    for t in tris {
+        let v = t.v.map(|p| {
+            let d = [p[0] - c.e[0], p[1] - c.e[1], p[2] - c.e[2]];
+            [dot(&d, &c.r), dot(&d, &c.u), dot(&d, &c.f)]
+        });
+        if v.iter().any(|q| q[2] < 0.4) || v[0][2] > far {
+            continue;
+        }
+        let s = v.map(|q| [(q[0] / q[2] / c.t + 1.0) * 0.5 * w as f64, (1.0 - q[1] / q[2] / c.t * w as f64 / h as f64) * 0.5 * h as f64, 1.0 / q[2]]);
+        let (x0, x1) = (s.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min), s.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max));
+        let (y0, y1) = (s.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min), s.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max));
+        if x1 < 0.0 || y1 < 0.0 || x0 >= w as f64 || y0 >= h as f64 {
+            continue;
+        }
+        drawn += 1;
+        let ar = (s[1][0] - s[0][0]) * (s[2][1] - s[0][1]) - (s[2][0] - s[0][0]) * (s[1][1] - s[0][1]);
+        if ar.abs() < 1e-9 {
+            continue;
+        }
+        let m = [0, 1, 2].map(|i| (t.v[0][i] + t.v[1][i] + t.v[2][i]) / 3.0);
+        let dv = [m[0] - c.e[0], m[1] - c.e[1], m[2] - c.e[2]];
+        let dist = dot(&dv, &dv).sqrt();
+        let dir = dv.map(|v| v / dist);
+        let col = shade(&m, &[-dir[0] * 0.5, -dir[1] * 0.5, 0.6], t.c.map(|v| v * 1.25), dist, &dir);
+        for y in (y0.max(0.0) as usize)..=(y1.min(h as f64 - 1.0) as usize) {
+            for x in (x0.max(0.0) as usize)..=(x1.min(w as f64 - 1.0) as usize) {
+                let p = [x as f64 + 0.5, y as f64 + 0.5];
+                let e = |a: &[f64; 3], b: &[f64; 3]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+                let (u, v2, w2) = (e(&s[1], &s[2]) / ar, e(&s[2], &s[0]) / ar, e(&s[0], &s[1]) / ar);
+                if u < 0.0 || v2 < 0.0 || w2 < 0.0 {
+                    continue;
+                }
+                let z = 1.0 / (u * s[0][2] + v2 * s[1][2] + w2 * s[2][2]);
+                let i = y * w + x;
+                if (z as f32) < zb[i] {
+                    zb[i] = z as f32;
+                    cv.px[i] = col;
+                }
+            }
+        }
+    }
+    (cv, drawn, seen_area, zb)
+}
+fn finish(c: &Canvas, ss: usize) -> Canvas {
+    // average down and lift the darks a little
+    let (w, h) = (c.w / ss, c.h / ss);
+    let mut o = Canvas::new(w, h, [0.0; 3]);
+    for y in 0..h {
+        for x in 0..w {
+            let mut s = [0.0f32; 3];
+            for b in 0..ss {
+                for a in 0..ss {
+                    let p = c.px[(y * ss + b) * c.w + x * ss + a];
+                    for i in 0..3 {
+                        s[i] += p[i];
+                    }
+                }
+            }
+            o.px[y * w + x] = s.map(|v| (v / (ss * ss) as f32).clamp(0.0, 1.0).powf(0.62));
+        }
+    }
+    o
+}
+const FONT: [u16; 10] = [0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111, 0b101_101_111_001_001, 0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_010_010_010, 0b111_101_111_101_111, 0b111_101_111_001_111];
+fn number(c: &mut Canvas, x: usize, y: usize, s: usize, n: usize, col: [f32; 3]) {
+    let t = n.to_string();
+    for (k, ch) in t.bytes().enumerate() {
+        let g = FONT[(ch - b'0') as usize];
+        for r in 0..5 {
+            for q in 0..3 {
+                if g >> (14 - (r * 3 + q)) & 1 == 1 {
+                    for a in 0..s {
+                        for b in 0..s {
+                            let (px, py) = (x + k * 4 * s + q * s + a, y + r * s + b);
+                            if px < c.w && py < c.h {
+                                let i = py * c.w + px;
+                                c.px[i] = col;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+/// the samples of a ride, switches taken by the draw
+fn path(w: &World, start: (Id, usize), metres: f64, r: &mut Rng) -> Vec<(Id, usize, usize)> {
+    let mut o = Vec::new();
+    let (mut id, mut l) = start;
+    let mut i = 0usize;
+    while (o.len() as f64) * DS < metres {
+        let p = &w.places[&id];
+        let line = &p.lines[l];
+        let mut gone = false;
+        for (n, x) in p.lines.iter().enumerate() {
+            if x.from == Some((l, i)) && r.f() < 0.5 {
+                l = n;
+                i = 1;
+                gone = true;
+                break;
+            }
+        }
+        if gone {
+            continue;
+        }
+        if i >= line.pts.len() {
+            if let Some((m, s)) = line.to {
+                l = m;
+                i = s + 1;
+                continue;
+            }
+            let d = &w.doors[&id][line.door_out.unwrap()];
+            let Some(np) = w.places.get(&d.lo) else { break };
+            let dn = w.doors[&d.lo].iter().position(|e| e.hi == d.hi && e.lo == d.lo).unwrap();
+            match np.lines.iter().position(|x| x.door_in == Some(dn)) {
+                Some(n) => {
+                    id = d.lo;
+                    l = n;
+                    i = 1;
+                    continue;
+                }
+                None => break,
+            }
+        }
+        o.push((id, l, i));
+        i += 1;
+    }
+    o
+}
+fn film(w: &World, dug: &HashMap<Id, Dug>, nk: i64, threads: usize) {
+    let mut r = Rng(mix(RIDE.load(std::sync::atomic::Ordering::Relaxed) as u64 + 4242));
+    let mid: Vec<Id> = w.ids.iter().copied().filter(|i| i.2 == nk - 2 && i.0 > 0 && i.1 > 0 && w.places.contains_key(&(i.0 + 1, i.1 + 1, i.2))).collect();
+    let id = mid[r.n(mid.len())];
+    let c: Vec<usize> = (0..w.places[&id].lines.len()).filter(|&l| w.places[&id].lines[l].door_in.is_some()).collect();
+    let run = path(w, (id, c[r.n(c.len())]), arg("metres", 1160.0), &mut r);
+    let run = run[((arg("from", 0.0) * 18.0 / DS) as usize).min(run.len() - 40)..].to_vec();
+    let pt = |k: usize| {
+        let (a, b, c) = run[k.min(run.len() - 1)];
+        w.places[&a].lines[b].pts[c]
+    };
+    eprintln!("ride from {:?}: {} m through {} places", id, (run.len() as f64 * DS) as i64, { let mut v: Vec<Id> = run.iter().map(|x| x.0).collect(); v.dedup(); v.len() });
+    {
+        // where along the ride it is in big space, second by second at 18 m/s
+        let big: Vec<bool> = (0..run.len()).map(|k| { let (a, b, c) = run[k]; let (x, y) = room(&dug[&a].rock, &w.places[&a].lines[b].pts[c]); x >= 18.0 || y >= 18.0 }).collect();
+        let share = big.iter().filter(|x| **x).count() as f64 / big.len() as f64;
+        let mut s = String::new();
+        for t in 0..400 {
+            let (a, b) = ((t as f64 * 18.0 / DS) as usize, (((t + 1) as f64 * 18.0 / DS) as usize).min(big.len()));
+            if a >= b { break }
+            let n = big[a..b].iter().filter(|x| **x).count();
+            s.push(if n * 2 >= b - a { '#' } else if n > 0 { '+' } else { '.' });
+        }
+        eprintln!("in big space {:.0} % of this minute: {}", share * 100.0, s);
+    }
+    if arg("list", 0.0) > 0.0 && arg("sum", 0.0) == 0.0 {
+        return;
+    }
+    let near: Vec<P3> = (0..run.len()).step_by(4).map(|k| { let p = pt(k); [p.x, p.y, p.z] }).collect();
+    let t = std::time::Instant::now();
+    let f = field(w, dug, &near, 150.0);
+    let (lo, hi) = (f.o, [f.o[0] + f.n[0] as f64 * FC, f.o[1] + f.n[1] as f64 * FC, f.o[2] + f.n[2] as f64 * FC]);
+    let tris = timber(w, dug, &f, &|p: &P3| (0..3).all(|i| p[i] > lo[i] && p[i] < hi[i]));
+    eprintln!("field {:?} and {} triangles of track and timber in {:.1} s", f.n, tris.len(), t.elapsed().as_secs_f64());
+    if arg("film", 0.0) > 0.0 {
+        moving(&f, &tris, &(0..run.len()).map(pt).collect::<Vec<_>>(), threads);
+        return;
+    }
+    let speed = 18.0;
+    let every = arg("every", 2.5);
+    let cols = 4usize;
+    let shots = ((run.len() as f64 * DS / speed) / every) as usize;
+    let shots = shots.min(24);
+    let (fw, fh, ss) = (480usize, 270usize, 2usize);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new(Vec::new());
+    let t = std::time::Instant::now();
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= shots {
+                    break;
+                }
+                let k = (i as f64 * every * speed / DS) as usize;
+                let p = pt(k);
+                let q = pt(k + 5); // look a little ahead
+                let yaw = {
+                    let mut d = (q.psi - p.psi) % TAU;
+                    if d > PI { d -= TAU }
+                    if d < -PI { d += TAU }
+                    p.psi + 0.5 * d
+                };
+                let roll = (p.k * 18.0 * 18.0 / 9.81).atan() * 0.45;
+                let c = cam([p.x, p.y, p.z + 2.1], yaw, -0.13, -roll, 1.55);
+                let (cv, d, sa, zb) = shoot(&f, &tris, &c, fw * ss, fh * ss, 180.0, 1);
+                let mut cv = finish(&cv, ss);
+                number(&mut cv, 8, 8, 4, (i as f64 * every).round() as usize, [1.0, 0.95, 0.7]);
+                let (nr, al) = if arg("count", 1.0) > 0.0 { in_frustum(&f, &c, fw as f64 / fh as f64, 180.0) } else { (0.0, 0.0) };
+                // what of the track and the timber is really in sight
+                let seen = |p: &P3| -> Option<f64> {
+                    let d = [p[0] - c.e[0], p[1] - c.e[1], p[2] - c.e[2]];
+                    let dot = |a: &P3| d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+                    let (x, y, z) = (dot(&c.r), dot(&c.u), dot(&c.f));
+                    if z < 0.4 || z > 180.0 {
+                        return None;
+                    }
+                    let (w, h) = ((fw * ss) as f64, (fh * ss) as f64);
+                    let (px, py) = ((x / z / c.t + 1.0) * 0.5 * w, (1.0 - y / z / c.t * w / h) * 0.5 * h);
+                    if px < 0.0 || py < 0.0 || px >= w || py >= h {
+                        return None;
+                    }
+                    if (zb[py as usize * fw * ss + px as usize] as f64) < z - 1.0 {
+                        return None;
+                    }
+                    Some((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt())
+                };
+                let (mut tn, mut tf) = (0.0, 0.0);
+                for id in &w.ids {
+                    for l in &w.places[id].lines {
+                        for q in &l.pts {
+                            if let Some(d) = seen(&[q.x, q.y, q.z + 0.1]) {
+                                if d < 50.0 { tn += DS } else { tf += DS }
+                            }
+                        }
+                    }
+                }
+                let ti = tris.iter().filter(|t| t.k == 1).filter(|t| {
+                    let m = [0, 1, 2].map(|i| (t.v[0][i] + t.v[1][i] + t.v[2][i]) / 3.0);
+                    seen(&m).is_some()
+                }).count();
+                out.lock().unwrap().push((i, cv, d, sa, nr, al, tn, tf, ti));
+            });
+        }
+    });
+    let mut v = out.into_inner().unwrap();
+    v.sort_by_key(|x| x.0);
+    eprintln!("{} pictures in {:.1} s; triangles of track and timber on screen, most {}", v.len(), t.elapsed().as_secs_f64(), v.iter().map(|x| x.2).max().unwrap());
+    eprintln!("rock face by picture, m2: in sight / within 60 m hidden or not / to 180 m hidden or not");
+    for x in &v {
+        // rock in sight with half as much again for lumps partly in sight; track 300 a metre near, 40 far; timber in sight and half again
+        let sum = x.3 * 14.0 * 1.5 + x.6 * 300.0 + x.7 * 40.0 + x.8 as f64 * 1.5;
+        eprintln!("  {:>3.0} s: {:>6.0} / {:>6.0} / {:>6.0} ; track in sight {:.0} m near {:.0} m far ; timber triangles in sight {} ; SUM {:.0}", x.0 as f64 * every, x.3, x.4, x.5, x.6, x.7, x.8, sum);
+    }
+    let rows = v.len().div_ceil(cols);
+    let mut sheet = Canvas::new(cols * (fw + 4) + 4, rows * (fh + 4) + 4, [0.0; 3]);
+    for (i, c, ..) in &v {
+        let (x0, y0) = (4 + (i % cols) * (fw + 4), 4 + (i / cols) * (fh + 4));
+        for y in 0..fh {
+            for x in 0..fw {
+                let j = (y0 + y) * sheet.w + x0 + x;
+                sheet.px[j] = c.px[y * fw + x];
+            }
+        }
+    }
+    sheet.save(&format!("sheet_{}_{}.png", arg("ride", 1.0) as usize, arg("from", 0.0) as usize));
+    // from above and from the side
+    let mut plan = Canvas::new(1000, 1000, [0.13, 0.125, 0.14]);
+    let sp = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    let sc = 1000.0 / sp;
+    let px = |p: &Pt| [(p.x - lo[0]) * sc, 1000.0 - (p.y - lo[1]) * sc];
+    let ids: std::collections::HashSet<Id> = run.iter().map(|x| x.0).collect();
+    for id in &ids {
+        let d = &dug[id];
+        for b in 0..NX {
+            for a in 0..NX {
+                let n = (0..NZ).filter(|&k| { let i = Rock3::id(a, b, k); !d.rock.s[i] && !d.rock.cut[i] }).count();
+                if n > 0 {
+                    let m = d.rock.mid(a, b, 0);
+                    let q = [(m[0] - lo[0]) * sc, 1000.0 - (m[1] - lo[1]) * sc];
+                    let g = (0.18 + n as f32 * 0.02).min(0.5);
+                    for y in 0..(V * sc) as i64 + 1 {
+                        for x in 0..(V * sc) as i64 + 1 {
+                            plan.blend((q[0] - V * sc * 0.5) as i64 + x, (q[1] - V * sc * 0.5) as i64 + y, [g, g * 0.95, g * 0.85], 0.8);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for id in &w.ids {
+        for l in &w.places[id].lines {
+            for q in l.pts.windows(2) {
+                if q[0].z < lo[2] + 60.0 || q[0].z > hi[2] - 60.0 { continue }
+                plan.line(px(&q[0]), px(&q[1]), 0.8, if ids.contains(id) { [0.62, 0.5, 0.36] } else { [0.35, 0.3, 0.26] }, 0.8);
+            }
+        }
+    }
+    for k in 0..run.len() - 1 {
+        plan.line(px(&pt(k)), px(&pt(k + 1)), 1.6, ramp(1.0 - k as f64 / run.len() as f64), 1.0);
+    }
+    for i in 0..shots {
+        if i % 2 == 0 {
+            let p = px(&pt((i as f64 * every * speed / DS) as usize));
+            plan.dot(p[0], p[1], 4.0, [1.0, 1.0, 1.0], 1.0);
+            number(&mut plan, p[0] as usize + 7, (p[1] as usize).saturating_sub(12), 3, (i as f64 * every).round() as usize, [1.0, 1.0, 1.0]);
+        }
+    }
+    plan.save(&format!("plan_{}_{}.png", arg("ride", 1.0) as usize, arg("from", 0.0) as usize));
+}
+
+/// the ride as a film: raw frames to the standard output
+fn moving(f: &Field, tris: &[Tri], pts: &[Pt], threads: usize) {
+    use std::io::Write;
+    let (w, h, ss, fps, speed) = (arg("wide", 640.0) as usize, arg("high", 360.0) as usize, 2usize, arg("fps", 15.0), 18.0);
+    let n = pts.len();
+    // headings without jumps, then everything eased over some metres
+    let mut yaw = vec![pts[0].psi];
+    for i in 1..n {
+        let mut d = (pts[i].psi - pts[i - 1].psi) % TAU;
+        if d > PI { d -= TAU }
+        if d < -PI { d += TAU }
+        yaw.push(yaw[i - 1] + d);
+    }
+    let roll: Vec<f64> = pts.iter().map(|p| -(p.k * speed * speed / 9.81).atan() * 0.45).collect();
+    let ease = |v: &dyn Fn(usize) -> f64, s: f64, r: f64| -> f64 {
+        let (mut a, mut b) = (0.0, 0.0);
+        let c = s / DS;
+        for i in ((c - r).floor().max(0.0) as usize)..=((c + r).ceil().min(n as f64 - 1.0) as usize) {
+            let k = (1.0 - ((i as f64 - c) / r).abs()).max(0.0);
+            a += k * v(i);
+            b += k;
+        }
+        a / b.max(1e-9)
+    };
+    let frames = (((n as f64 - 6.0) * DS / speed).min(arg("secs", 60.0)) * fps) as usize;
+    let out = std::io::stdout();
+    let mut out = out.lock();
+    write!(out, "YUV4MPEG2 W{} H{} F{}:1 Ip A1:1 C420jpeg\n", w, h, fps as usize).unwrap();
+    let t = std::time::Instant::now();
+    let mut at = 0;
+    while at < frames {
+        let m = (frames - at).min(threads * 8);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let got = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|sc| {
+            for _ in 0..threads {
+                sc.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= m {
+                        break;
+                    }
+                    let s = (at + i) as f64 / fps * speed + DS;
+                    let e = [ease(&|i| pts[i].x, s, 1.6), ease(&|i| pts[i].y, s, 1.6), ease(&|i| pts[i].z, s, 2.2) + 2.1];
+                    let c = cam(e, ease(&|i| yaw[i], s + 6.0, 3.0), -0.13, ease(&|i| roll[i], s + 1.0, 4.0), 1.5);
+                    let (cv, _, _, _) = shoot(f, tris, &c, w * ss, h * ss, 180.0, ss);
+                    let cv = finish(&cv, ss);
+                    let mut y = Vec::with_capacity(w * h * 3 / 2);
+                    let (mut u, mut v) = (Vec::new(), Vec::new());
+                    for p in &cv.px {
+                        y.push(((0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) * 255.0).clamp(0.0, 255.0) as u8);
+                    }
+                    for b in (0..h).step_by(2) {
+                        for a in (0..w).step_by(2) {
+                            let q = [0, 1, 2].map(|k| (cv.px[b * w + a][k] + cv.px[b * w + a + 1][k] + cv.px[(b + 1) * w + a][k] + cv.px[(b + 1) * w + a + 1][k]) * 0.25);
+                            u.push(((-0.1687 * q[0] - 0.3313 * q[1] + 0.5 * q[2]) * 255.0 + 128.0).clamp(0.0, 255.0) as u8);
+                            v.push(((0.5 * q[0] - 0.4187 * q[1] - 0.0813 * q[2]) * 255.0 + 128.0).clamp(0.0, 255.0) as u8);
+                        }
+                    }
+                    y.extend(u);
+                    y.extend(v);
+                    got.lock().unwrap().push((i, y));
+                });
+            }
+        });
+        let mut got = got.into_inner().unwrap();
+        got.sort_by_key(|x| x.0);
+        for (_, y) in got {
+            out.write_all(b"FRAME\n").unwrap();
+            out.write_all(&y).unwrap();
+        }
+        at += m;
+    }
+    eprintln!("{} frames in {:.0} s", frames, t.elapsed().as_secs_f64());
+}

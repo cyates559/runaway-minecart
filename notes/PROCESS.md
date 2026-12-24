@@ -29,7 +29,8 @@ The one exception is a continuation pane for the *same* job when a pane runs out
 
 | File | Purpose |
 |---|---|
-| `SPEC.md` | The game spec, with the round breakdown: the source of truth for what to build |
+| `SPEC.md` | The game spec: the source of truth for how the game works. Its section 18 keeps the finished rounds |
+| `notes/PLAN.md` | **The plan: every round that is left, in order**, with what each builds, what it ends in, what it waits for and what may run beside it. Its player version is `plan.txt` on the website; both change in the same commit |
 | `notes/STATUS.md` | Current phase, next step, the pane log. **Read it first; update it before you hand off.** The round's pane keeps **Phase** and **Next step** true and naming panes that exist; each pane has one short row (job, state in a few words, where its story is). The gate fails over 8,000 bytes or a line over 500 characters; move the oldest rows to `notes/STATUS-archive.md` then with `.\scripts\status-archive.ps1` |
 | `notes/DECISIONS.md` | Every user decision and its reasoning, with quotes where wording matters. Append; never silently rewrite |
 | `notes/OPEN_QUESTIONS.md` | Non-blocking questions, parked |
@@ -40,12 +41,12 @@ The one exception is a continuation pane for the *same* job when a pane runs out
 
 A pane's round ends at the first thing the user must look at (the grill skill cuts the plan there).
 
-1. Read `CLAUDE.md`, this file, STATUS, the branch file for your work, the round's section of `SPEC.md` and the previous round's notes.
+1. Read `CLAUDE.md`, this file, STATUS, the branch file for your work, `notes/PLAN.md` (the order, and your round's section), your hand-off if there is one (`notes/rounds/<round>.md`) the round's section of `notes/OPEN_QUESTIONS.md`, and its rows in `notes/rounds/plan-audit.md` (what was promised and not built).
 2. **Grill before building** (`.claude/skills/grill/SKILL.md`; user, 2026-12-15): look the facts up, then ask the user rounds of questions with a recommended answer each, until nothing is assumed. Decisions go into `notes/DECISIONS.md` before any code. A pane that starts from a brief still grills the round's open choices instead of choosing defaults. The user can skip it with "just do it". This holds for every change the user asks for, in a round or between rounds.
 3. Build. Keep the gate green (below). Rules that exist only to serve a feature name that feature, so they can be cut with it.
 4. Write `notes/rounds/<round>.md`, commit, push.
-5. Tell the user the round is ready to test, with the checklist. Iterate on their feedback **in this pane** until they **explicitly approve**; the round is finished only when the user says so. Feedback that affects later rounds goes into SPEC and DECISIONS.
-6. Once the user approves **and says to start the next one** (rule zero): finish the round file, update STATUS, commit, push, spawn the successor. After the final round, spawn nothing.
+5. Tell the user the round is ready to test, with the checklist. Iterate on their feedback **in this pane** until they **explicitly approve**; the round is finished only when the user says so. Feedback that affects later rounds goes into DECISIONS and the plan.
+6. Once the user approves **and says to start the next one** (rule zero): finish the round file, update STATUS, the plan and the website's two lists, commit, push, spawn the successor. After the final round, spawn nothing.
 
 Agent names say the job: `impl-<round>`, `review-<thing>`, `site-<thing>`, `env-retro-<n>`.
 

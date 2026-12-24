@@ -1,11 +1,11 @@
-# W1 to W5: one world, a graph of track through caves
+# One world, a graph of track through caves: the words, the supports, the first decisions
+
+**The rounds are in `notes/PLAN.md` since 2026-12-23.** This file keeps what the W rounds began with: the words, the table of supports, the user's decisions of 2026-12-19 and W1. Where it and the plan, DECISIONS or `W-requirements.md` disagree, those win: the hollows, for one, no longer come before the track.
 
 Written by `impl-r10-5` on 2026-12-19 after a conversation with the user (no dialogs, no code).
 The user's words are in `notes/DECISIONS.md` → "2026-12-19 (user, talking with impl-r10-5): one
-world, a graph of track through caves"; what is open is in `notes/OPEN_QUESTIONS.md` → "One
-world (W1 to W5)". **Nothing here is grilled yet and nothing is built.** Each round opens with
-its own grill (`.claude/skills/grill/SKILL.md`); the numbers below are the pane's proposals
-unless a line says the user chose them, and every one is unmeasured.
+world, a graph of track through caves"; what is open is in `notes/OPEN_QUESTIONS.md`. The numbers
+below were the pane's proposals unless a line says the user chose them.
 
 This plan replaces R10.5's aiming and R10.6 to R10.10 (see "What happens to R10.5" at the end).
 
@@ -131,66 +131,13 @@ that?"*); the Field Guide draws the supports without reach numbers.
 Exit: the user has seen the chapter, ridden the yard, and says which supports stay and how far
 each reaches.
 
-### W2: the world on paper
+### W2 to W5: replaced
 
-**Also decided here (moved from W1 by the user, 2026-12-19): the helix.** Whether the one world has helixes at all, as something the link solver uses to lose height in a small space or as a set piece placed in a cavern, and with it the helix core (the stacked trestle's tower bent into a ring, drawn in the Field Guide, not built).
+W2 (the world on paper) ended on 2026-12-23 with the user's yes to "places with crews": `notes/rounds/W2-third-look.md`. W2j, W2p, W3, W4 and W5 as they stood here are replaced by **`notes/PLAN.md`**; the table near its end says where each went. Their old text is in git (commit 800afc4).
 
-Headless only; the game does not change. The map tool (`crates/minecart_gen/examples/map.rs`)
-draws a piece of the world from above and from the side: the hollows from the field, the
-junctions, the solved links, line starts, blockages. It reports, over many seeds:
+One rule from W2 stays for every page a pane makes of a generator (RETRO impl-w2 item 4): it says what the thing is for, in numbers, beside the pictures: connected, rideable, in reach, cost.
 
-- how often a link cannot be solved, and why;
-- the speeds that arrive at each merge from every way in (the largest risk to the feel: today
-  curves, crests and gaps are sized for the speed the cart arrives with, and a fixed world
-  cannot adapt);
-- lines in view along a ride (target zero to three);
-- whether any spot of track is out of every support's reach (must be none);
-- floating rock, and the cost of building what is in view (smoothness, which the user guards
-  first).
-
-**Every page of a generator says what the thing is for, in numbers, beside the pictures**
-(RETRO impl-w2 item 4): connected, rideable, in reach, cost. The user should not have to ask
-"how connected are the caves?" or "can a track follow a cave?" to get a table.
-
-Exit: the user looks at the maps and the numbers and says go, change, or stop.
-
-### W2j: the joins, on the test yard
-
-Added by the user's answers of 2026-12-20 (DECISIONS, "the network of track through the hollows"): supports hand over to one another along a track, "grabbing onto whatever is available". W2 decides where each hand-over falls; this round builds the timber of each join (a trestle carrying a bridge's end, brackets into a trestle, a ledge into a bridge) in `supports.rs` and puts it on the yard for the user to ride. Its own grill first; not planned further.
-
-### W2p: pieces and junctions (proposed by the user, 2026-12-21; not grilled, not planned in detail)
-
-After W2j and before W3 (DECISIONS 2026-12-21, "a round for pieces and junctions"). Its own grill first, each idea drawn and then ridden on the test yard's curves lap (`--curves`, W2.md "the curves to feel"), as the turns were. What is on the table:
-
-- **Grilled ahead of this round by `impl-w2-d`, 2026-12-21** (DECISIONS, "turns and banking are one formula, a switch is a point, one description for every piece"; W2.md, "the grill on turns, banking and switches"): the first item below, the last one, and the switch as a point. What is left for W2p's grill: the pieces that turn or wait in a small space, the junctions, freer height.
-- **Turns and banking as one formula.** The user: turns can be far tighter than the 18 m ridden if the bank makes up for it. Facts for the grill: every piece is already a set of rate profiles (yaw, pitch, bank) run through one integrator (`track/piece.rs`, `turtle.rs`), so "one formula" is a question of what the planner may ask for, not of new machinery; bank is capped at 40 degrees (`PlanParams.bank_max`) and the cart may tilt 50 more (`theta_curve_max`); at 20 m/s the bank that needs no tilt is 66 degrees at 18 m and 74 at 12 m. W2 measured what a tighter turn buys: layout C is 38 % in a hollow or bore at 18 m, 46 % at 12 m.
-- **Pieces that turn or wait in a small space** (the pane's list, which the user liked): hairpins and switchbacks, tight spirals down a cavern, a slow stretch before a tight turn.
-- **Junctions:** a double crossover; a level crossing with side routes (the user's "side channel routes", to be drawn before it is named); junctions that take lines at wider angles than a switch's 26 degrees.
-- **Freer height** (drops, crests, short climbs inside a link): W2's stand-in says it brings every link home and adds splits (W2.md, "Would more kinds of piece help?").
-- **One formula for all pieces instead of a list of kinds:** asked by the user as a question, not decided.
-
-**What it touches:** W2's solver page is built from pieces, so whatever of this is decided before that page is built saves building it twice; the turn-and-bank rule most of all.
-
-### W3: one line in the game
-
-The link solver replaces the forward-growing planner for a single line with no junction
-choices beyond today's switches. The field carves the hollows; the track is carved and
-supported from what is around. Difficulty goes by depth instead of by distance ridden.
-Goldens are refreshed once, on purpose. Smoothness before and after.
-
-### W4: merges, splits, blockages, line starts
-
-Splits and merges in balance so the number of lines stays steady going down. Blockages placed
-on links; line starts with a buffer stop; the runaway cart starts from one (this takes over
-R10.10). Other lines in view are built and are real: any of them can be ridden.
-
-### W5: the two looks
-
-Mined drift against natural hollow: where the cut is squared and timbered, where it is left
-raw, and how the change reads at the mouth. Timbered country (R10.9's patches) is settled
-here.
-
-## Risks, said to the user, all unmeasured
+## Risks, as said to the user on 2026-12-19
 
 - **Speed at merges** (W2 measures it first).
 - **Smoothness**: more rock surface in hollows, and rock and timber for lines that are not
@@ -215,7 +162,8 @@ and the app never reads `minecart_gen::world`. Kept in the tree for W2 to use or
 Its measurements are in `notes/rounds/R10.5.md` (end). R10.6 to R10.10 are not built as
 written: R10.6 (dressing by what is around) and R10.9 (timbered country) fold into W5, R10.7
 (tall trestles, brackets) and R10.8 (the helix core) into W1, R10.10 (merges, the runaway
-cart) into W4. T1 and R11 onward wait behind W5 and are re-read when it is approved.
+cart) into W4. T1 and R11 onward wait behind W5 and are re-read when it is approved. (Written
+2026-12-19; since 2026-12-23 all of these are in `notes/PLAN.md`.)
 
 ## The round files
 
@@ -223,4 +171,4 @@ From 2026-12-20 (RETRO impl-w2 item 5) this file keeps only the plan, the words,
 
 - `notes/rounds/W1.md`: "W1b: what is built so far", "W1b continued", "W1a: as built", "W1 is finished. Hand-off to impl-w2". Older notes that point at those sections "in W.md" mean this file.
 - `notes/rounds/W2.md`: "W2: the grill and the plan", the four "W2, first look" sections, "W2, first look approved. Hand-off to `impl-w2-b`", and what W2's panes write after.
-- W3 to W5: `notes/rounds/W3.md` and so on, made by the round's pane.
+- The rounds after W2: `notes/PLAN.md`, then `notes/rounds/<round>.md`, made by the round's pane.

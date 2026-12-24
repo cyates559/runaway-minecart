@@ -6,6 +6,9 @@
 //! adds Helix and Crest (the §5.2 catalog) plus Grade, a straight that changes the base pitch so
 //! the planner can steer the global descent bias (§5.3).
 
+// The same seed, the same mine on every machine: clippy.toml has the list, `crate::maths` the way.
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use super::profile::{Profile, Trapezoid};
 use crate::maths;
 

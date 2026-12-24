@@ -8,3 +8,7 @@ license.workspace = true
 [dependencies]
 glam = { workspace = true }
 libm = "0.2.16"                      # one sine for every machine (the mine: same seed, same place)
+
+# Off for the crate, on by a `deny` at the top of a file where the same seed must give the same mine (clippy.toml).
+[lints.clippy]
+disallowed_methods = "allow"

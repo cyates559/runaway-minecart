@@ -1,6 +1,9 @@
 //! The turtle integrator (SPEC §5.1). Yaw and pitch are integrated in closed form from the piece
 //! profiles; position is integrated numerically with sub-steps.
 
+// The same seed, the same mine on every machine: clippy.toml has the list, `crate::maths` the way.
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use std::f64::consts::{PI, TAU};
 
 use glam::{DMat3, DQuat, DVec3};

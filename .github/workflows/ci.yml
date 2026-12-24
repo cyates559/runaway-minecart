@@ -12,3 +12,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
+  # The same seed gives the same mine on every machine, to the last digit: the marks in
+  # crates/minecart_gen/tests/mine.rs were made on Windows, and Linux and an Apple processor must
+  # come to the same ones. That crate does not pull in Bevy, so these are short. If one differs,
+  # find the call that differs (crates/minecart_gen/clippy.toml); never a second set of marks.
+  same-mine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: rustc -vV
+      - run: cargo test --release -p minecart_gen --test mine

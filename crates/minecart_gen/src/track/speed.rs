@@ -5,6 +5,9 @@
 //! the planner must use fixed constants, not the live-tuned ones, or the plan would depend on
 //! the tuning panel and the same seed would give a different mine.
 
+// The same seed, the same mine on every machine: clippy.toml has the list, `crate::maths` the way.
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use glam::DVec3;
 
 use super::graph::Band;

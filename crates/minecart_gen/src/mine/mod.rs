@@ -2,6 +2,9 @@
 //! through them, all from the seed and the place alone. Nothing in the game reads it yet;
 //! `examples/mine.rs` counts and draws it.
 
+// The same seed, the same mine on every machine: clippy.toml has the list, `crate::maths` the way.
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 mod highlights;
 mod lines;
 mod places;

@@ -5,6 +5,9 @@
 //! cargo run --release -p minecart_gen --example mine -- --seed 3 --n 4 --layers 2:7 --threads 4
 //! ```
 //!
+//! "Riders by chance" is worked out, not ridden: compare settings by that line, on the same
+//! seeds. Rides by chance differ by a third from one seed to the next.
+//!
 //! `--rides 8 --km 6` rides from line to line instead, choosing by chance, and digs only the
 //! places it comes to: how often a choice comes, and how far the average speed over any
 //! minute is from the usual one of its depth.
@@ -320,12 +323,67 @@ fn write(out: &[(Dug, f64)], path: &str) {
     std::fs::write(path, s).expect("the page's numbers");
 }
 
+/// Riders come in by every way in alike and take either way at each split: how many metres
+/// they ride through a place, how many splits they come to and how many highlights they ride,
+/// for each rider. Worked out, not ridden, so it holds still where rides by chance do not.
+fn flow(dug: &Dug) -> Option<[f64; 3]> {
+    enum What {
+        Begin(usize),
+        End(usize),
+        Special(usize, f64),
+    }
+    // Track only goes down, so whatever is higher comes first.
+    let mut all: Vec<(f64, What)> = Vec::new();
+    for (i, l) in dug.lines.iter().enumerate() {
+        all.push((l.start.pos.y, What::Begin(i)));
+        all.push((l.way.last()?.at.y, What::End(i)));
+        if let Some((_, a, _)) = l.highlight {
+            let w = l.way.iter().find(|w| w.s >= a)?;
+            all.push((w.at.y, What::Special(i, w.s)));
+        }
+    }
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // Riders on each line, and the metre they have come to.
+    let mut now = vec![(0.0_f64, 0.0_f64); dug.lines.len()];
+    let (mut riders, mut out) = (0.0, [0.0; 3]);
+    for (_, what) in all {
+        match what {
+            What::Begin(i) => match dug.lines[i].from {
+                End::Door(_) => {
+                    now[i].0 += 1.0;
+                    riders += 1.0;
+                }
+                End::On(m, s) => {
+                    out[0] += now[m].0 * (s - now[m].1);
+                    out[1] += now[m].0;
+                    now[m] = (now[m].0 / 2.0, s);
+                    now[i].0 += now[m].0;
+                }
+            },
+            What::End(i) => {
+                out[0] += now[i].0 * (dug.lines[i].len - now[i].1);
+                if let End::On(m, s) = dug.lines[i].to {
+                    out[0] += now[m].0 * (s - now[m].1);
+                    now[m] = (now[m].0 + now[i].0, s);
+                }
+            }
+            What::Special(i, s) => {
+                out[0] += now[i].0 * (s - now[i].1);
+                out[2] += now[i].0;
+                now[i].1 = s;
+            }
+        }
+    }
+    (riders > 0.0).then(|| out.map(|x| x / riders))
+}
+
 fn main() {
     let d = Settings::default();
     let set = Settings {
         tries: num("tries", d.tries as f64) as usize,
         keep: num("keep", d.keep as f64) as usize,
         split_every: num("split", d.split_every),
+        bare: num("bare", d.bare),
         off: num("off", d.off),
         ..d
     };
@@ -408,6 +466,17 @@ fn main() {
             of.iter().map(|x| x.1).sum::<f64>() / of.len().max(1) as f64,
         );
     }
+    let flows: Vec<[f64; 3]> = out.iter().filter_map(|x| flow(&x.0)).collect();
+    let sum = |i: usize| flows.iter().map(|f| f[i]).sum::<f64>();
+    println!(
+        "riders by chance: {:.1} km through {} places, {:.2} splits and {:.2} highlights; a split every {:.0} m, a highlight every {:.0} m",
+        sum(0) / 1000.0,
+        flows.len(),
+        sum(1),
+        sum(2),
+        sum(0) / sum(1),
+        sum(0) / sum(2)
+    );
     // The highlights: how many places would like each, and how many lines through them have it.
     for h in [
         Highlight::Slalom,

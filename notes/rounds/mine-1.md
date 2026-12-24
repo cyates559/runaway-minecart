@@ -196,7 +196,7 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 - **Plain tunnel, so half of what they are for is missing:** no pillars to weave round, no cave wall below the hairpins, and in the knot you do not see the track you cross. The ride judges the feel only.
 - **They go into the mine at these sizes.** One highlight a place, never the same kind twice in a row, more often deeper down (DECISIONS 2026-12-23, the rest of the grill).
 
-## The highlights in the mine (built 2026-12-24; the user has not seen them yet)
+## The highlights in the mine (built 2026-12-24; the user has seen the films: "they all look good")
 
 `gen/mine/highlights.rs` says which place has which; `Work::special` in `lines.rs` lays it. Slalom, zigzag, knot, big spiral, plunge (32 or 45 degrees) and corkscrew. **Jumps are not in.**
 
@@ -213,6 +213,17 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 | **A switch may stand right before a highlight (chosen)** | 433 m | 1.8 km, one place in three |
 | None before it | about 680 m | 1.2 km, one place in two |
 
+- **Then the user asked for a touch more forks and a tad fewer highlights** (2026-12-24). A link now leaves first from the longest stretch of a line without a split (`Settings::bare`, 170 m; `Work::barest`), because riders went longest without a choice on a few long lines. Worked out for riders who choose by chance, six seeds, 48 places (`riders by chance` in the example; it reads higher than the rides in the table above, so compare only within this one):
+
+| | A split every | Highlights a place |
+|---|---|---|
+| As in the films | 498 m | 0.34 |
+| **Links from the barest stretch first, 170 m (chosen)** | 454 m | 0.29 |
+| The same from 250 m, or from 120 m | 455 m, 460 m | 0.27, 0.29 |
+| From 250 m, and 6 places in 10 want a highlight instead of 17 in 20 | 442 m | 0.22 |
+| Only fewer places that want one | 464 m | 0.25 |
+
+- More links wanted (`split_every` 190) changed next to nothing: no room is found for them. For many more forks the lines themselves would have to change.
 - **Short of what was decided:** "about one a place" is one in three when choosing by chance. Riding towards them, 24 rides of three places met about one a kilometre.
 - **"Never the same kind twice in a row" is kept between neighbours only:** where a place in between shows none, the same kind can follow (choosing by chance: 3 times among 28 highlights met; not solved).
 - Nobody was stuck. Speed over a minute stayed within 10 percent of the usual on the chosen setting (189 minutes); a place takes about as long to work out as before.

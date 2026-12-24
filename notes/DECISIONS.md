@@ -1644,3 +1644,8 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 - **Model and effort for them:** Fable 5.2 at high effort does each job, Opus 5.6 at high effort reviews it.
 - **The next job of the list may start without a word from the user, at night too**, for these two days, with that model and effort. No release, no website going live, nothing that needs a design choice from them.
 - **The website's plan.txt:** supports that turn into one another go to DONE, live now.
+
+## 2026-12-24 (user, to impl-mine-1-b, after the films of three rides through the new mine): a touch more forks, a tad fewer highlights; all six look good
+
+- *"I'd like a touch more forking and I'd sacrifice the highlights a tad. they all look good."* Asked with these numbers in front of them: a fork about every 430 m and a highlight in about one cave out of three as built, against a fork every 680 m and one in every second cave. So the balance moves a little further towards forks from what was built, and slalom, zigzag, knot, big spiral, plunge and corkscrew stay as filmed. It overrules "about one a place".
+- "Highlight" is our word, not theirs: they asked what it means. To the user, say "special stretch" or name the kind.

@@ -49,6 +49,8 @@ pub struct Settings {
     pub rounds: u64,
     /// Metres of track laid for one split.
     pub split_every: f64,
+    /// Metres of one line without a split from which a link leaves there before anywhere else.
+    pub bare: f64,
     /// Metres on one line from a merge to the next split, between two whose shared ties
     /// would meet, and between two splits.
     pub apart: (f64, f64, f64),
@@ -63,6 +65,7 @@ impl Default for Settings {
             keep: 40,
             rounds: 4,
             split_every: 250.0,
+            bare: 170.0,
             apart: (24.0, 42.0, 60.0),
             off: 0.07,
         }
@@ -1363,6 +1366,39 @@ impl Work<'_> {
         }
         out
     }
+
+    /// Those of `seats` that stand in the longest stretch of a line without a split, if it is
+    /// longer than `bare`, and not near its ends: a rider there has gone longest without a
+    /// choice. `spent` are stretches (their line and beginning) where no link was found.
+    fn barest(&self, seats: &[Pose], spent: &[(usize, f64)]) -> Option<((usize, f64), Vec<Pose>)> {
+        let mut gaps: Vec<(f64, usize, f64)> = Vec::new();
+        for (l, line) in self.lines.iter().enumerate() {
+            let mut at: Vec<f64> = self
+                .switches(l)
+                .into_iter()
+                .filter(|x| x.1)
+                .map(|x| x.0)
+                .collect();
+            at.extend([0.0, line.len]);
+            at.sort_by(f64::total_cmp);
+            gaps.extend(at.windows(2).map(|w| (w[1] - w[0], l, w[0])));
+        }
+        gaps.retain(|g| g.0 > self.set.bare && !spent.contains(&(g.1, g.2)));
+        gaps.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        gaps.into_iter().find_map(|(long, l, from)| {
+            let here: Vec<Pose> = seats
+                .iter()
+                .copied()
+                .filter(|p| {
+                    let edge = 0.2 * long;
+                    matches!(p.end, End::On(m, s)
+                        if m == l && s > from + edge && s < from + long - edge)
+                })
+                .collect();
+            (!here.is_empty()).then_some(((l, from), here))
+        })
+    }
+
     /// Where the switches of a line stand, metres along it, and whether each is a split.
     fn switches(&self, l: usize) -> Vec<(f64, bool)> {
         self.lines
@@ -1655,7 +1691,19 @@ impl Places {
                 work.add(l);
             }
         }
-        // The links between the lines.
+        // The links between the lines: first out of the longest stretches without a choice,
+        // where riders miss one most, then anywhere.
+        let mut spent: Vec<(usize, f64)> = Vec::new();
+        while work.lines.len() < 60 {
+            let (from, to) = (work.seats(true), work.seats(false));
+            let Some((stretch, from)) = work.barest(&from, &spent) else {
+                break;
+            };
+            match work.join(&from, &to, &mut r) {
+                Some(l) => work.add(l),
+                None => spent.push(stretch),
+            }
+        }
         let mut dry = 0;
         while dry < 8 && work.lines.len() < 60 {
             let laid: f64 = work.lines.iter().map(|l| l.len).sum();

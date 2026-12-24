@@ -11,6 +11,8 @@
 //!
 //! Every size in this file is the pane's placeholder until the user has decided it on the yard.
 
+pub mod plunges;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
@@ -210,6 +212,12 @@ pub static LAPS: &[LapEntry] = &[
         about: "turns that pull 34 to 50 degrees, flat or rolled the wrong way",
         v_start: CURVES_SPEED,
         build: || build_curves2(&CURVES_LAP3),
+    },
+    LapEntry {
+        name: "plunges",
+        about: "plunges of 32, 45 and 60 degrees after a slow run-up, and one of 45 without",
+        v_start: plunges::SPEED,
+        build: plunges::build,
     },
 ];
 

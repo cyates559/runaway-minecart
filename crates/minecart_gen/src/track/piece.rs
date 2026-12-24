@@ -123,6 +123,24 @@ pub enum Piece {
         gap_len: f64,
         runout_len: f64,
     },
+    /// A plunge (round `yard-1`; the user, 2026-12-23: "as steep (if not steeper) than they
+    /// are in the game today already"): over a lip from a slope of `from` to one of `steep`,
+    /// down `hold_len` of straight, and through a foot out onto a slope of `to`. The slopes
+    /// are radians under the horizon, `from` the one the track already has. A cart runs
+    /// faster all the way down the lip, so a bend of one steady rate that is right at the top
+    /// throws it off at the bottom ([`Piece::Drop`], [`Piece::Grade`]). Here the bend is laid
+    /// from `speed`, the cart's at the lip, and eases off as the cart gathers speed, so the
+    /// same share of its weight stays on the rails from end to end; the foot likewise presses
+    /// evenly. How much of the weight that is follows from the lengths.
+    Plunge {
+        from: f64,
+        steep: f64,
+        to: f64,
+        speed: f64,
+        lip_len: f64,
+        hold_len: f64,
+        foot_len: f64,
+    },
 }
 
 /// The three profiles of a piece, all of the same length.
@@ -309,6 +327,27 @@ impl Piece {
                     bank: Profile::constant(len, 0.0),
                 }
             }
+            Piece::Plunge {
+                from,
+                steep,
+                to,
+                speed,
+                lip_len,
+                hold_len,
+                foot_len,
+            } => {
+                let (mut knots, v) = even_press(from, steep, speed, lip_len);
+                let v = coast(steep, v, hold_len);
+                let (foot, _) = even_press(steep, to, v, foot_len);
+                let at = lip_len + hold_len;
+                knots.extend(foot.into_iter().map(|(x, k)| (at + x, k)));
+                let len = at + foot_len;
+                PieceProfiles {
+                    yaw_rate: Profile::constant(len, 0.0),
+                    pitch_rate: Profile::lines(knots),
+                    bank: Profile::constant(len, 0.0),
+                }
+            }
         }
     }
 
@@ -363,6 +402,15 @@ impl Piece {
 
     /// Total length of the piece along the track.
     pub fn len(&self) -> f64 {
+        if let Piece::Plunge {
+            lip_len,
+            hold_len,
+            foot_len,
+            ..
+        } = *self
+        {
+            return lip_len + hold_len + foot_len;
+        }
         self.profiles().len()
     }
 
@@ -385,6 +433,7 @@ impl Piece {
             Piece::Bend { lead_len, .. } if *lead_len > 0.0 => "Switch leg",
             Piece::Bend { .. } => "Bend",
             Piece::Jump { .. } => "Jump",
+            Piece::Plunge { .. } => "Plunge",
         }
     }
 
@@ -396,6 +445,72 @@ impl Piece {
 
 /// Easing at each end of a crest's apex ramp, metres: short, so the apex is a real hump.
 pub const CREST_APEX_EASE: f64 = 3.0;
+
+/// The slices a plunge's bend is worked out in.
+const PLUNGE_STEPS: usize = 48;
+
+/// A bend from a slope of `from` to one of `to` (radians under the horizon) over `len`
+/// metres, begun at `speed`, that presses the cart onto the rails with one share of its weight
+/// all along, but for an ease of [`EASE_LEN`] at both ends: its pitch rate as corners, and the
+/// speed at its end. The share is found by halving; more of it always bends less downward.
+fn even_press(from: f64, to: f64, speed: f64, len: f64) -> (Vec<(f64, f64)>, f64) {
+    assert!(speed > 0.0 && len > 0.0);
+    let ease = EASE_LEN.min(len / 2.0);
+    let h = len / PLUNGE_STEPS as f64;
+    let g = super::SpeedModel::default().gravity;
+    let lay = |share: f64| {
+        let (mut slope, mut v) = (from, speed);
+        let rate = |x: f64, slope: f64, v: f64| {
+            let ramp = (x / ease).min((len - x) / ease).clamp(0.0, 1.0);
+            ramp * g * (slope.cos() - share) / (v * v)
+        };
+        let mut knots = vec![(0.0, 0.0)];
+        for i in 0..PLUNGE_STEPS {
+            let x = i as f64 * h;
+            let mid = slope + 0.5 * h * rate(x, slope, v);
+            v = coast(mid, v, h);
+            let k0 = knots[i].1;
+            // Looked up at the slice's end with the slope it is heading for; the slope then
+            // follows the corners exactly, as the turtle will.
+            let k1 = rate(x + h, slope + h * -k0, v);
+            slope += 0.5 * h * (-k0 + k1);
+            knots.push((x + h, -k1));
+        }
+        (knots, slope, v)
+    };
+    let (mut lo, mut hi) = (-20.0, 20.0);
+    for _ in 0..60 {
+        let mid = 0.5 * (lo + hi);
+        if lay(mid).1 > to {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let (mut knots, slope, v) = lay(0.5 * (lo + hi));
+    // What rounding leaves of the angle goes in evenly, so the slope after it is exact.
+    let turned = slope - from;
+    if turned.abs() > 1e-9 {
+        for k in &mut knots {
+            k.1 *= (to - from) / turned;
+        }
+    }
+    (knots, v)
+}
+
+/// The speed after `len` metres down a steady slope (radians under the horizon), a cart left
+/// to roll.
+fn coast(slope: f64, speed: f64, len: f64) -> f64 {
+    let m = super::SpeedModel::default();
+    let steps = (len / 0.5).ceil().max(1.0);
+    let h = len / steps;
+    let mut v2 = speed * speed;
+    for _ in 0..steps as usize {
+        let a = m.gravity * (slope.sin() - m.c_rr * slope.cos()) - m.c_drag * v2;
+        v2 = (v2 + 2.0 * a * h).max(1.0);
+    }
+    v2.sqrt()
+}
 
 /// Constant-radius arc with eased entry/exit, banked by `bank_in` into the turn over `bank_ease`
 /// metres at each end. The piece is `radius * |angle| + EASE_LEN` long so that the steady part
@@ -811,9 +926,45 @@ mod tests {
         assert!((p.len() - 63.0).abs() < 1e-12);
     }
 
+    /// A plunge ends on the slope it was built to, bends less the faster the cart gets, and
+    /// eases in and out like any piece.
+    #[test]
+    fn a_plunge_bends_less_as_the_cart_gathers_speed() {
+        let rad = f64::to_radians;
+        let piece = Piece::Plunge {
+            from: rad(1.0),
+            steep: rad(60.0),
+            to: rad(6.1),
+            speed: 13.1,
+            lip_len: 55.0,
+            hold_len: 6.0,
+            foot_len: 37.0,
+        };
+        let p = piece.profiles();
+        assert!((p.len() - 98.0).abs() < 1e-9 && (piece.len() - 98.0).abs() < 1e-9);
+        assert!((p.pitch_rate.integral(55.0) + rad(59.0)).abs() < 1e-6);
+        assert!((p.pitch_rate.integral(61.0) + rad(59.0)).abs() < 1e-6);
+        assert!((p.pitch_rate.total() + rad(5.1)).abs() < 1e-6);
+        for x in [0.0, 55.0, 58.0, 61.0, 98.0] {
+            assert!(p.pitch_rate.value(x).abs() < 1e-9, "at {x}");
+        }
+        let (top, bottom) = (p.pitch_rate.value(8.0), p.pitch_rate.value(47.0));
+        assert!(top < 2.0 * bottom && bottom < 0.0, "{top} then {bottom}");
+        assert!(!piece.turns() && !piece.is_airtime());
+    }
+
     #[test]
     fn all_profiles_share_a_length() {
         for piece in [
+            Piece::Plunge {
+                from: 0.03,
+                steep: 0.8,
+                to: 0.1,
+                speed: 15.0,
+                lip_len: 36.0,
+                hold_len: 0.0,
+                foot_len: 23.0,
+            },
             Piece::Helix {
                 radius: 25.0,
                 angle: -7.0,

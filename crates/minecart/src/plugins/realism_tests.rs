@@ -284,6 +284,7 @@ fn realism_the_bed_lies_on_ground() {
 #[test]
 fn realism_cribs_are_short() {
     let (mut cribs, mut bents) = (0, 0);
+    let mut heights = Vec::new();
     for seed in SEEDS {
         let w = world(seed);
         let opens = w.opens();
@@ -308,13 +309,73 @@ fn realism_cribs_are_short() {
                     for x in [-GAUGE_HALF, GAUGE_HALF] {
                         let h = TIE_UNDERSIDE - TIMBER - ground(x);
                         assert!(h <= CRIB_MAX, "seed {seed} s {s:.0}: a crib {h:.1} m tall");
+                        heights.push(h);
                     }
                 }
             }
         }
     }
     assert!(cribs > 2_000, "{cribs} cribs, {bents} bents in their place");
-    println!("{cribs} crib spots, {bents} with a bent instead");
+    println!(
+        "{cribs} crib spots, {bents} with a bent instead; {}",
+        crib_heights(heights)
+    );
+}
+
+/// How tall cribs are, for the tests' prints: the shortest, the middle one, the tallest, and
+/// the share that has rock up to the stringer.
+fn crib_heights(mut h: Vec<f64>) -> String {
+    h.sort_by(f64::total_cmp);
+    format!(
+        "{:.2} m the shortest, {:.2} the middle one, {:.2} the tallest, {:.1} % with rock up to the stringer",
+        h[0],
+        h[h.len() / 2],
+        h[h.len() - 1],
+        100.0 * h.iter().filter(|h| **h <= 0.0).count() as f64 / h.len() as f64
+    )
+}
+
+/// Down the plunges of round yard-1, up to 60 degrees: every piece is on timber where it is
+/// steep, and every crib stands on ground, short.
+#[test]
+fn realism_the_plunges_stand_on_cribs() {
+    use minecart_gen::track::{RepeatingSource, TurtleState};
+    let lap = minecart_gen::yard::plunges::build();
+    let mut track = Track::new();
+    RepeatingSource::new(
+        lap.pieces.clone(),
+        TurtleState::new(glam::DVec3::ZERO, 0.0, lap.pitch_deg.to_radians()),
+    )
+    .extend_to(&mut track, lap.len);
+    let solid = minecart_gen::space::SpaceParams {
+        enabled: false,
+        ..Default::default()
+    };
+    let space = SpaceLayout::new(1, solid);
+    let field = DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
+    let w = World {
+        track,
+        space,
+        field,
+    };
+    let opens = w.opens();
+    let mut heights = Vec::new();
+    for mark in &lap.marks {
+        let seg = w.track.segment_at(0.5 * (mark.s0 + mark.s1)).unwrap();
+        assert!(segment_timbered(seg), "{}", mark.words);
+        let mut k = (seg.s_start() / CRIB_SPACING).ceil();
+        while k * CRIB_SPACING < seg.s_end() {
+            let s = k * CRIB_SPACING;
+            k += 1.0;
+            assert_eq!(bed_cut(seg, s, &opens, BedJoints::NONE), Some(1.0));
+            let ground = |x: f64| w.ground(&opens, seg, s, x);
+            assert!(!crib_too_tall(&ground), "{} at {s:.0} m", mark.words);
+            for x in [-GAUGE_HALF, GAUGE_HALF] {
+                heights.push(TIE_UNDERSIDE - TIMBER - ground(x));
+            }
+        }
+    }
+    println!("down the plunges: {}", crib_heights(heights));
 }
 
 /// "Sets too far into the hall, supporting nothing" (user, 2026-12-18): a set is built only

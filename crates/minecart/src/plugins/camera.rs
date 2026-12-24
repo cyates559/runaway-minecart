@@ -973,6 +973,96 @@ mod tests {
         (worst_step, worst_in, accel, tube_frames, net_frames)
     }
 
+    /// Over the plunges (round yard-1), ridden with the cart's own step: the eye never looks
+    /// straight down, where the picture would flip over, it stays out of the rock and behind
+    /// the cart, and the track 1 s ahead is in the picture (run with `--nocapture`).
+    #[test]
+    fn the_camera_rides_down_the_plunges() {
+        use minecart_gen::track::{RepeatingSource, TurtleState};
+        use minecart_gen::yard::plunges;
+        let lap = plunges::build();
+        let mut track = Track::new();
+        RepeatingSource::new(
+            lap.pieces.clone(),
+            TurtleState::new(DVec3::ZERO, 0.0, lap.pitch_deg.to_radians()),
+        )
+        .extend_to(&mut track, lap.len);
+        let params = DensityParams::default();
+        let field = DensityField::new(&track, 1, params);
+        let net = Walls::Rock {
+            field: &field,
+            margin: WALL_MARGIN + 0.5 * params.cell_size * 3f64.sqrt(),
+        };
+        let tube_extra = (params.wall_noise + params.radius_wobble + 0.5 * params.cell_size) as f32;
+        let offset = WorldOffset::default();
+        let tune = CameraTuning::default();
+        let mut cam = ChaseCamera {
+            look_at: Vec3::ZERO,
+            fov_deg: FOV_BASE_DEG,
+            roll: 0.0,
+            shake_amp: 0.0,
+            shake_phase: 0.0,
+            initialised: false,
+            orbit_start: None,
+            look_yaw: 0.0,
+            look_pitch: 0.0,
+            eye: Vec3::ZERO,
+            pull: 0.0,
+        };
+        let dt = 1.0 / 120.0;
+        let sim = super::super::cart::player_params();
+        let mut st = minecart_sim::CartState::at_speed(12.0, plunges::SPEED);
+        for mark in &lap.marks {
+            let (mut down, mut at, mut near, mut far) = (0.0f32, 0.0, f32::INFINITY, 0.0f32);
+            let (mut rock, mut unseen) = (f64::NEG_INFINITY, f32::NEG_INFINITY);
+            while st.s < mark.s1 + 30.0 {
+                assert!(st.v > 5.0, "the cart stands at {:.0} m", st.s);
+                minecart_sim::step(&mut st, &Default::default(), &sim, &track, dt as f64);
+                let (s, v) = (st.s, st.v);
+                let frame = track.eval(s).unwrap();
+                let (anchor, desired) = chase_arm(&track, &frame, s, v, &tune, 0.0, 0.0, &offset);
+                if !cam.initialised {
+                    (cam.eye, cam.look_at, cam.initialised) = (desired, anchor, true);
+                }
+                let k = |rate: f32| 1.0 - (-rate * dt).exp();
+                cam.eye = cam.eye.lerp(desired, k(tune.pos_rate));
+                cam.look_at = cam.look_at.lerp(anchor, k(LOOK_RATE));
+                let fov =
+                    FOV_BASE_DEG + (FOV_MAX_DEG - FOV_BASE_DEG) * ((v / FOV_SPEED).min(1.0) as f32);
+                cam.fov_deg += (fov - cam.fov_deg) * k(FOV_RATE);
+                let ef = track.eval(s - tune.arm_back).unwrap_or(frame);
+                let in_tube = clamp_in_tube(cam.eye, &ef, &offset, tube_extra);
+                let eye = settle_eye(&mut cam, in_tube, anchor, v, dt, &offset, &net, |d| {
+                    let f = track.eval(s + d)?;
+                    let (a, e) = chase_arm(&track, &f, s + d, v, &tune, 0.0, 0.0, &offset);
+                    let ef = track.eval(s + d - tune.arm_back).unwrap_or(f);
+                    Some((a, clamp_in_tube(e, &ef, &offset, tube_extra)))
+                });
+                if s < mark.s0 {
+                    continue;
+                }
+                let look = (cam.look_at - eye).normalize();
+                let ahead = Vec3::new(frame.tangent.x as f32, 0.0, frame.tangent.z as f32);
+                assert!(look.dot(ahead) > 0.0, "the picture flips over at {s:.0} m");
+                let angle = (-look.y).asin().to_degrees();
+                if angle > down {
+                    (down, at) = (angle, s - mark.s0);
+                }
+                near = near.min(eye.distance(anchor));
+                far = far.max(eye.distance(anchor));
+                rock = rock.max(field.density_smooth(eye.as_dvec3()));
+                let to = (track.eval(s + v).unwrap().pos.as_vec3() - eye).normalize();
+                unseen = unseen.max(to.angle_between(look).to_degrees() - 0.5 * cam.fov_deg);
+            }
+            eprintln!(
+                "{}: looks down {down:.0} degrees at the most ({at:.0} m in), the eye {near:.1} to {far:.1} m from the cart, {:.2} m clear of rock, the track 1 s ahead {:.0} degrees inside the picture's edge",
+                mark.words, -rock, -unseen
+            );
+            assert!(down < 85.0, "{}: looks down {down:.0} degrees", mark.words);
+            assert!(near > 2.0 && far < 12.0 && rock < 0.0, "{}", mark.words);
+        }
+    }
+
     /// R10 item 21 and the user's "my camera keeps getting stuck inside the cart when I go to
     /// make a note": through tunnels, timbered stretches, a sky cut and a hall of seed
     /// 13466426571386268339, the showroom orbit started from the chase eye never comes within

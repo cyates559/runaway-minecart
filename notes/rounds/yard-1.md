@@ -165,3 +165,22 @@ If your context runs low, hand over right after a ride the user has judged, not 
 - **How a lap is built:** `Lap::new(slope in degrees)`, `push(piece)`, and `mark(words, run_up, pieces)` for a thing to ride made of several pieces. The HUD names the marks ("lap 1, next: curve 3 of 6: ..."). The last piece must come back to the lap's slope; `every_lap_of_the_list_can_be_repeated` checks it for every entry.
 - **`--station <n>`** also begins a lap at its n-th mark, except on the three curves laps, which ease to their slope first.
 - **The wall of rock across the track is mended** in `app/terrain.rs`, both halves: only starting a mesh (or taking one from the cache) clears the mark for another go, and a finished mesh is stored under the key of the rock it was begun from. `track_laid_while_a_chunk_is_meshed_is_dug_out_of_it` replays the race; it fails with either half taken out. **Not yet ridden:** `--lap curves1`, seed 1, 2,362 m, the second time round.
+
+## First ride: the plunges (built 2026-12-23, not yet ridden by the user)
+
+**How to ride:** the Start Menu's "Runaway Minecart (plunges)", or `.\scripts\play.ps1 --lap plunges`. `--station <n>` begins before the n-th plunge. A lap is 3,174 m, falls about 415 m and takes a little over two and a half minutes (both worked out).
+
+- **The piece** is `Piece::Plunge` (`gen/track/piece.rs`): a lip whose bend is laid from the cart's speed and eases off as it runs faster, a straight, and a foot that presses evenly. The lap is `gen/yard/plunges.rs`.
+- **Ridden by the cart's own step** (`crates/minecart_sim/tests/plunges_lap.rs`; nobody leans or brakes; the easy and the Physical mode differ by 0.2 m/s at most):
+
+| | Lip / straight / foot | At the lip | Weight left, least | At the foot | Falls | Out at | 10 % too fast: hop |
+|---|---|---|---|---|---|---|---|
+| 32° | 23 / 25 / 15 m | 15.2 m/s | 13 % | 3.9 g | 25 m | 24.0 m/s | 0.08 m |
+| 45° | 36 / 12 / 23 m | 15.2 m/s | 13 % | 3.7 g | 34 m | 26.5 m/s | 0.30 m |
+| 60° | 55 / 6 / 37 m | 13.2 m/s | 10 % | 3.8 g | 58 m | 31.2 m/s | 0.45 m |
+| 45°, no run-up | 49 / 0 / 25 m | 19.2 m/s | 13 % | 3.7 g | 33 m | 28.0 m/s | 0.61 m |
+
+- **Other than the hand-off said:** a cart 10 percent too fast hops 0.3 to 0.45 m at the 45 and 60 degree ones, not 6 cm. Nobody who only rolls gets there that fast. The easy track after the feet is longer (400, 520, 700 m), because at 330 to 550 m the cart still came to the next lip up to 0.5 m/s too fast.
+- **The camera** (`the_camera_rides_down_the_plunges`): stays 1.2 m or more clear of rock and never flips over, but it looks down 53, 66 and 82 degrees at the most on the 32, 45 and 60 degree ones: on the 60 almost straight down. The track one second ahead is then just inside the picture. To be judged on the ride.
+- **The cribs** (`realism_the_plunges_stand_on_cribs`): 0.45 m tall in the middle, 1.06 at the most, none on a bent; as in today's mine. Drawn square to the track, never seen that steep.
+- **To ask after the ride:** which plunges stay, whether the run-up is right, whether steeper is wanted, the camera on the 60.

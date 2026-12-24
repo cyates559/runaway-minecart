@@ -1507,3 +1507,12 @@ The user asked whether Opus would do for both panes of step 1. The pane recommen
 - **Later panes:** suggest Opus, and still ask for model and effort each time (PROCESS, rule zero). It replaces 2026-12-19, "Fable for basically everything else", for now.
 - **Supports are the comparison** (`yard-2`): Opus's beside those Fable built.
 - **The two hand-offs were condensed before the start**, on the user's question: *"should any part of the handoffs be condensed  down before we start the new panes?  Seems like they've been reading a while"*. Each has a short "Read now"; everything else is looked up at the step that needs it (PROCESS, "A round").
+
+## 2026-12-23 (user, to impl-yard-1, first dialog of the grill): one placeholder in the lanes, a buffer stop across both rails
+
+Asked what should vary in the lanes' obstacles, and which obstacle may stand in which lane, with the game's own obstacles listed beside it.
+
+- **What varies:** *"just use a buffer stop or a rock or something  simple for  everything for now as a placeholder and we can add more randomized options in another round in the future"*.
+- **Which obstacle in which lane:** *"just do one placeholder, like a buffer stop as I mentioned in my last answer.  both rails"*.
+- **So, for `yard-1`:** the only thing in the way is a buffer stop that closes a lane, both rails, and it may stand in any of the three. No missing rails, beams, rock spurs, rockfalls or jumps in the lanes this round. It replaces, for this round only, "side-by-side stretches use the game's own obstacles, with more variation" (the same day, above); the variety is a later round's (`obstacles`).
+- **What follows from it (the pane's reading):** the only way past is to change lanes, so easy and hard differ in how far apart the closed lanes stand, how early you see them, and whether one or two of the three are closed at once. Never all three: there is always a way through.

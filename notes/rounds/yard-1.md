@@ -26,7 +26,7 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 
 ## The grill, before any code
 
-The first two in one dialog; the third in plain text.
+**The first two are answered (2026-12-23): one placeholder, a buffer stop across both rails, in any lane; the variety is a later round's** (DECISIONS, "one placeholder in the lanes"). It overrules what stands below about beams, spurs, missing rails, rockfalls and jumps in the lanes. The third is asked in plain text.
 
 - **What varies in the lanes' obstacles?** Recommended: which of the game's obstacles comes, in which lane, on which side, how close together, and whether one or two lanes are closed at once, never all three. New looks are their own round.
 - **Which obstacle in which lane?** Recommended: a missing rail or a closed lane (its rails end at a buffer stop and begin again behind it) in any lane; beams and rock spurs in the outer lanes only, because they hang from the tunnel wall. A rockfall or a jump beside an open lane needs work first (second ride). If the user wants more in the middle, they say how it stands there.
@@ -98,7 +98,7 @@ Sizes to start from (worked out): posts about 4.8 m either side of the middle la
 
 Each must be in sight for the time to react (2.4, 1.7 and 1.3 s; 0.8 s more for a beam). End an obstacle 40 m before a crossover's point, as the game does: a cart on two wheels counts as a full lean there and picks the lane by itself.
 
-**Which of the game's obstacles work beside an open lane:**
+**Which of the game's obstacles work beside an open lane** (only the buffer stop is used this round; the rest is for `obstacles`):
 
 | Obstacle | In a lane |
 |---|---|

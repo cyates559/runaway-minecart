@@ -47,7 +47,7 @@ Paths below: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/sr
 Three rides, in this order. The whole hand-off is `notes/rounds/yard-1.md`.
 
 1. **Plunges** of 32, 45 and 60 degrees.
-2. **Lanes:** three tracks side by side under one timber set, many places to change over, many of the game's own obstacles; one stretch easy, as near the top, one hard, as deep down.
+2. **Lanes:** three tracks side by side under one timber set, many places to change over, and one placeholder in the way, a buffer stop that closes a lane (the user, 2026-12-23; the variety comes with `obstacles`); one stretch easy, as near the top, one hard, as deep down.
 3. **Switches** on growing banks and growing grades.
 
 **Greatest risk.** In today's code the tracks form a tree, so two lanes cannot run together again. There is a way round it that nobody has tried. The lanes begin with that test: two bare tracks and one change of lane.
@@ -132,7 +132,7 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 **Builds**
 - A start option that loads two places and the door between them.
 - Strangers' tracks, drawn, carved and lit, not yet ridden.
-- One stretch of lanes and a few of the game's own obstacles, as ridden in `yard-1`.
+- One stretch of lanes as ridden in `yard-1`, and a few of the game's own obstacles.
 - Notes and replay by position, since a route of switch letters no longer finds a spot (`gen/replay.rs`).
 
 **The user rides** a kilometre twice: one the pane picked and one it took blindly, and it says which is which. The ride comes before any map.
@@ -150,6 +150,8 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 **Goal.** More kinds of things in your way, thought up by the user: *"I'd absolutely like to build more cute obstacles ... I'll direct the creative process on that though, that's what the grilling is for... I just don't want to steal anyone's art"*.
 
 **The grill comes first and is most of the round.** It opens with the user's own older ideas: a track with a bite out of it (*"like a big monster took a bite out of the whole track/frame assembly"*), comic endings for dead ends, obstacles that grow out of the rock, bent rails and broken timber. The pane draws their words and brings no look of its own and none from elsewhere.
+
+**Also here:** the mix in the lanes. `yard-1` closes lanes with one placeholder, a buffer stop; the user wants *"more randomized options"* there later. Which of the game's own obstacles work beside an open lane is in `notes/rounds/yard-1.md`, second ride.
 
 **The user sees** sketches first, then rides each obstacle on the yard's lanes, alone and in a row.
 

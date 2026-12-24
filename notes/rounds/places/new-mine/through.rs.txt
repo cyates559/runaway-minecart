@@ -1,0 +1,139 @@
+/// Our own places in the films' renderer. Their z is up; y = -z of ours, so nothing is mirrored.
+fn from_mine(places: &mg::mine::Places, id: Id, set: &mg::mine::Settings) -> (Place, Vec<Door>, mg::mine::Kind, Bits) {
+    use mg::mine::{End, Kind as K};
+    let d = places.dig(id, set);
+    let v = |p: glam::DVec3| [p.x, -p.z, p.y];
+    let me = places.cell(id);
+    let c = v(me.c);
+    let mut nb: Vec<(Id, P3)> = Vec::new();
+    for i in -2..=2 { for j in -2..=2 { for k in -4..=4 {
+        let o = (id.0 + i, id.1 + j, id.2 + k);
+        if o != id && o.2 >= 0 { nb.push((o, v(places.cell(o).c))); }
+    }}}
+    let far = |p: &P3| (p[0]-c[0]).powi(2) + (p[1]-c[1]).powi(2) + (2.2*90.0/me.tall*(p[2]-c[2])).powi(2);
+    nb.sort_by(|a, b| far(&a.1).total_cmp(&far(&b.1)));
+    let doors: Vec<Door> = d.doors.iter().map(|o| Door { p: v(o.at), psi: -o.psi, hi: o.upper, lo: o.lower, graze: o.graze, arch: o.open }).collect();
+    let grow = |k| match k { K::Cavern => (1.0, 1.0, 1.0), K::Chasm => (1.0, 1.0, 1.0), K::Shaft => (1.0, 1.0, 1.0), K::Tunnels => (0.0, 0.0, 0.0) };
+    let g = grow(d.kind);
+    let (ha, hb) = if d.kind == K::Shaft { (d.ring + 5.0, d.ring + 5.0) } else { (d.heart.a, d.heart.b) };
+    let heart = Heart { c, a: ha * g.0, b: hb * g.1, h: (d.heart.h * g.2).max(0.1), psi: -d.heart.psi, kind: match d.kind { K::Chasm => 1, K::Shaft => 2, _ => 0 } };
+    let ix = |s: f64| (s / DS).round() as usize;
+    let lines: Vec<Line> = d.lines.iter().map(|l| {
+        let w = &l.way;
+        let n = (w[w.len()-1].s / DS) as usize;
+        let mut j = 0;
+        let pts = (0..=n).map(|i| {
+            let s = i as f64 * DS;
+            while j + 2 < w.len() && w[j+1].s < s { j += 1 }
+            let (a, b) = (&w[j], &w[j+1]);
+            let t = ((s - a.s) / (b.s - a.s)).clamp(0.0, 1.0);
+            let mut dp = (b.psi - a.psi) % TAU; if dp > PI { dp -= TAU } if dp < -PI { dp += TAU }
+            let p = v(a.at + (b.at - a.at) * t);
+            Pt { x: p[0], y: p[1], z: p[2], psi: -(a.psi + dp * t), k: -dp / (b.s - a.s), st: 0.0 }
+        }).collect();
+        let on = |e: End| if let End::On(m, s) = e { Some((m, ix(s))) } else { None };
+        let door = |e: End| if let End::Door(d) = e { Some(d) } else { None };
+        Line { pts, kind: Kind::Through, door_in: door(l.from), door_out: door(l.to), from: on(l.from), to: on(l.to), level: vec![] }
+    }).collect();
+    (Place { cell: Cell { id, c, nb }, heart, lines, failed: 0, rounds: 0, why: vec![], tally: Tally::default() }, doors, d.kind, d.lines.iter().map(|l| l.highlight.map(|(h, a, b)| (h, ix(a), ix(b)))).collect())
+}
+type Bits = Vec<Option<(mg::mine::Highlight, usize, usize)>>;
+type Met = Vec<(mg::mine::Highlight, usize, usize)>;
+/// A ride of some places from a start: the points, the places, the highlights met whole.
+struct Trip { w: World, pts: Vec<(Id, usize, usize)>, kinds: Vec<(mg::mine::Kind, usize)>, met: Met }
+fn trip(seed: u64, start: Id, n: usize) -> Option<Trip> {
+    let places = mg::mine::Places::new(seed);
+    let set = mg::mine::Settings::default();
+    let mut r = Rng(mix(seed * 1000 + (start.0 * 64 + start.1 * 8 + start.2) as u64));
+    let mut w = World { seed, ids: vec![], places: HashMap::new(), doors: HashMap::new() };
+    let (mut o, mut kinds, mut met): (Vec<(Id, usize, usize)>, Vec<_>, Met) = (vec![], vec![], vec![]);
+    let mut id = start;
+    let mut by: Option<Id> = None;
+    for _ in 0..n {
+        let (pl, doors, kind, bits) = from_mine(&places, id, &set);
+        kinds.push((kind, o.len()));
+        let ins: Vec<usize> = (0..pl.lines.len()).filter(|&l| pl.lines[l].door_in.is_some_and(|d| doors[d].lo == id && by.is_none_or(|b| doors[d].hi == b))).collect();
+        let mut l = *ins.iter().find(|&&l| bits[l].is_some()).or(ins.first())?;
+        let (mut i, mut had) = (1usize, false);
+        let out = loop {
+            // to the highlight if one is ahead, else by chance
+            let ahead = |l: usize, i: usize| bits[l].is_some_and(|(_, a, _)| a >= i);
+            let turn = pl.lines.iter().position(|x| x.from == Some((l, i)));
+            if let Some(n) = turn {
+                let go = if had { r.f() < 0.5 } else if ahead(l, i) { false } else { ahead(n, 0) || r.f() < 0.5 };
+                if go { l = n; i = 1; continue }
+            }
+            if let Some((h, a, b)) = bits[l] { if i == b { had = true; met.push((h, o.len() - (b - a), o.len())); } }
+            if i >= pl.lines[l].pts.len() {
+                if let Some((m, s)) = pl.lines[l].to { l = m; i = s + 1; continue }
+                break pl.lines[l].door_out?;
+            }
+            o.push((id, l, i));
+            i += 1;
+        };
+        let next = doors[out].lo;
+        w.ids.push(id);
+        w.places.insert(id, pl);
+        w.doors.insert(id, doors);
+        by = Some(id);
+        id = next;
+    }
+    Some(Trip { w, pts: o, kinds, met })
+}
+fn main() {
+    let threads = arg("threads", 4.0) as usize;
+    let n = arg("places", 3.0) as usize;
+    if arg("plan", 0.0) > 0.0 {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| for _ in 0..threads { s.spawn(|| loop {
+            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if k >= arg("plan", 0.0) as usize { break }
+            let (seed, start) = (arg("seed", 3.0) as u64 + k as u64 / 4, ((k as i64 % 4) * 2, 1, 2));
+            if let Some(t) = trip(seed, start, n) {
+                println!("seed {seed} start {} {} {}: {:.0} m, {:?}, {}", start.0, start.1, start.2, t.pts.len() as f64 * DS, t.kinds.iter().map(|x| x.0).collect::<Vec<_>>(),
+                    t.met.iter().map(|(h, a, b)| format!("{h:?} {:.0}-{:.0}", *a as f64 * DS, *b as f64 * DS)).collect::<Vec<_>>().join(", "));
+            }
+        }); });
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    let start = (arg("i", 0.0) as i64, arg("j", 1.0) as i64, arg("k", 2.0) as i64);
+    let t = trip(arg("seed", 3.0) as u64, start, n).expect("a ride");
+    let (from, to) = ((arg("from", 0.0) / DS) as usize, ((arg("to", 900.0) / DS) as usize).min(t.pts.len()));
+    let run = &t.pts[from..to];
+    let cells = mg::mine::Places::new(arg("seed", 3.0) as u64);
+    let used: Vec<Id> = t.w.ids.iter().copied().filter(|id| run.iter().any(|x| x.0 == *id)).collect();
+    let mut dug = HashMap::new();
+    for id in &used {
+        unsafe { G[0] = 220.0; G[1] = cells.cell(*id).tall; }
+        dug.insert(*id, dig(&t.w.places[id], &t.w.doors[id], &[], 200000.0, 62.0, 25.0, 1.15));
+    }
+    let mut w = t.w;
+    w.ids = used.clone();
+    w.places.retain(|k, _| used.contains(k));
+    w.doors.retain(|k, _| used.contains(k));
+    let pts: Vec<Pt> = run.iter().map(|&(a, b, c)| w.places[&a].lines[b].pts[c]).collect();
+    let near: Vec<P3> = pts.iter().step_by(4).map(|p| [p.x, p.y, p.z]).collect();
+    let f = field(&w, &dug, &near, 110.0);
+    let tris = timber(&w, &dug, &f, &|p: &P3| near.iter().any(|q| (0..3).all(|i| (p[i] - q[i]).abs() < 190.0)));
+    eprintln!("dug {} places, {} triangles in {:.0} s", used.len(), tris.len(), t0.elapsed().as_secs_f64());
+    // when each highlight and each place comes, by the cart's own speed
+    let v = speeds(&pts);
+    let mut clock = vec![0.0];
+    for i in 1..pts.len() { clock.push(clock[i - 1] + DS / v[i - 1]) }
+    for (k, a) in &t.kinds { if *a >= from && *a < to { eprintln!("place {k:?} at {:.0} s", clock[a - from]) } else if *a < from { eprintln!("place {k:?} before") } }
+    for (h, a, b) in &t.met { if *b > from && *a < to { eprintln!("highlight {h:?} {:.1} to {:.1} s, speed {:.0} to {:.0}", clock[a.max(&from) - from], clock[(b - from).min(pts.len() - 1)], v[a.max(&from) - from], v[(b - from).min(pts.len() - 1)]) } }
+    moving(&f, &tris, &pts, threads);
+}
+/// The cart left to roll over the points.
+fn speeds(pts: &[Pt]) -> Vec<f64> {
+    let mut v2: f64 = 18.5 * 18.5;
+    let mut o = vec![];
+    for i in 0..pts.len() {
+        o.push(v2.sqrt());
+        let j = (i + 1).min(pts.len() - 1);
+        let s = ((pts[i].z - pts[j].z) / DS).clamp(-0.9, 0.9);
+        v2 = (v2 + 2.0 * DS * (9.81 * (s - 0.012 * (1.0 - s * s).sqrt()) - 0.0025 * v2)).max(9.0);
+    }
+    o
+}

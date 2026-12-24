@@ -195,3 +195,26 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 - Nobody comes off in either mode; the track keeps 10 m from itself; no rock in the cart's way.
 - **Plain tunnel, so half of what they are for is missing:** no pillars to weave round, no cave wall below the hairpins, and in the knot you do not see the track you cross. The ride judges the feel only.
 - **They go into the mine at these sizes.** One highlight a place, never the same kind twice in a row, more often deeper down (DECISIONS 2026-12-23, the rest of the grill).
+
+## The highlights in the mine (built 2026-12-24; the user has not seen them yet)
+
+`gen/mine/highlights.rs` says which place has which; `Work::special` in `lines.rs` lays it. Slalom, zigzag, knot, big spiral, plunge (32 or 45 degrees) and corkscrew. **Jumps are not in.**
+
+- **Which place:** places choose in turn, those with the fewest kinds to choose from first; none takes what a neighbour with a door to it has (tested). A chasm has only the plunge, straight across the crack; a shaft its own spiral; a tunnel ground slalom, plunge or corkscrew; a cavern any.
+- **Where on a line:** first, with a straight for a switch before it and after it, never one within. One link of a place has it as well. Further along the line most riders had turned off before it.
+- **Smaller than ridden, where the cave is too small:** a slalom has three to five main bends (ridden: five) and weaves along a gentle curve; a zigzag three or four hairpins (ridden: four). The bends themselves are as ridden, scaled with the speed at that depth.
+- **After a plunge** the rest of the line may be flatter, and a line is turned down if it ends more than 12 percent too fast or presses with more than 4.6 g.
+
+**Forks against highlights** (three seeds, about 50 km for each row, choosing by chance at each fork):
+
+| | A choice every | A highlight every |
+|---|---|---|
+| Without highlights, as on main | 376 m | |
+| **A switch may stand right before a highlight (chosen)** | 433 m | 1.8 km, one place in three |
+| None before it | about 680 m | 1.2 km, one place in two |
+
+- **Short of what was decided:** "about one a place" is one in three when choosing by chance. Riding towards them, 24 rides of three places met about one a kilometre.
+- **"Never the same kind twice in a row" is kept between neighbours only:** where a place in between shows none, the same kind can follow (one of those 24 rides: plunge, nothing, plunge).
+- Nobody was stuck. Speed over a minute stayed within 10 percent of the usual on the chosen kind of setting; a place takes about as long to work out as before.
+- **To see them:** `screenshots/mine-1/rides.html` (not in git), three rides picked to show all six. Film maker: `notes/rounds/places/new-mine/through.rs.txt`.
+

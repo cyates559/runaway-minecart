@@ -5,6 +5,7 @@
 //! nothing else, so any place can be worked out alone and comes out the same: from another
 //! window, in another order, on another machine.
 
+use super::highlights::Highlight;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -128,6 +129,7 @@ pub struct Places {
     cells: RefCell<HashMap<Id, Rc<Cell>>>,
     doors: RefCell<HashMap<(Id, Id), Option<Door>>>,
     wanted: RefCell<HashMap<Id, Doors>>,
+    pub(super) special: RefCell<HashMap<Id, Option<Highlight>>>,
 }
 
 impl Places {
@@ -143,6 +145,7 @@ impl Places {
             cells: RefCell::default(),
             doors: RefCell::default(),
             wanted: RefCell::default(),
+            special: RefCell::default(),
         }
     }
 
@@ -408,7 +411,7 @@ impl Places {
     fn luck(&self, id: Id) -> u64 {
         key(self.seed, &[id.0, id.1, id.2, 31])
     }
-    fn beside(&self, id: Id) -> Vec<Id> {
+    pub(super) fn beside(&self, id: Id) -> Vec<Id> {
         let v = self.wanted(id);
         v.iter()
             .map(|d| if d.upper == id { d.lower } else { d.upper })

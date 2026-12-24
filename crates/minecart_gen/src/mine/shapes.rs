@@ -45,7 +45,7 @@ fn end(piece: &Piece) -> (f64, f64) {
 }
 
 impl Shape {
-    fn new(radius: f64, pull: f64, v: f64) -> Shape {
+    pub(super) fn new(radius: f64, pull: f64, v: f64) -> Shape {
         let bank = bank_for(
             radius,
             v,
@@ -100,10 +100,88 @@ impl Shape {
     }
 }
 
+/// A plunge met at a line's own speed and slope.
+#[derive(Clone, Debug)]
+pub struct Fall {
+    steep: f64,
+    speed: f64,
+    /// Its lip, its straight and its foot, metres.
+    parts: [f64; 3],
+    pub len: f64,
+    /// How far on and how far down each metre of it lies, and its end.
+    way: Vec<(f64, f64)>,
+}
+
+impl Fall {
+    /// `steep` degrees, met at `v` on a slope of `slope` degrees. The lengths are those of
+    /// 19.2 m/s; a faster cart needs them longer by the square of its speed.
+    fn new(steep: f64, parts: [f64; 3], v: f64, slope: f64) -> Fall {
+        let k = (v / 19.2) * (v / 19.2);
+        let mut f = Fall {
+            steep: steep.to_radians(),
+            speed: v,
+            parts: parts.map(|l| settled(l * k)),
+            len: 0.0,
+            way: Vec::new(),
+        };
+        let piece = f.piece(slope.to_radians());
+        f.len = piece.len();
+        let start = TurtleState::new(DVec3::ZERO, 0.0, -slope.to_radians());
+        let (samples, end) = Turtle::integrate(start, &piece);
+        let mut next = 0.0;
+        for s in &samples {
+            if s.s >= next - 1e-9 {
+                f.way
+                    .push((settled(-s.frame.pos.z), settled(-s.frame.pos.y)));
+                next += 1.0;
+            }
+        }
+        f.way.push((settled(-end.pos.z), settled(-end.pos.y)));
+        f
+    }
+    /// The game's piece, from a slope and back to it (radians under the horizon).
+    pub fn piece(&self, slope: f64) -> Piece {
+        Piece::Plunge {
+            from: slope,
+            steep: self.steep,
+            to: slope,
+            speed: self.speed,
+            lip_len: self.parts[0],
+            hold_len: self.parts[1],
+            foot_len: self.parts[2],
+        }
+    }
+    /// How far on from its beginning, and how far down.
+    pub fn at(&self, s: f64) -> (f64, f64) {
+        if s >= self.len {
+            return self.end();
+        }
+        let i = (s.max(0.0) as usize).min(self.way.len() - 2);
+        let from = i as f64;
+        let to = (from + 1.0).min(self.len);
+        let t = ((s - from) / (to - from).max(1e-9)).clamp(0.0, 1.0);
+        let (a, b) = (self.way[i], self.way[i + 1]);
+        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+    }
+    pub fn end(&self) -> (f64, f64) {
+        self.way[self.way.len() - 1]
+    }
+}
+
 /// The bends that suit a speed, narrow to wide, and a switch's way out.
 #[derive(Clone, Debug)]
 pub struct Shapes {
     pub all: Vec<Shape>,
+    /// The plunges of 32 and of 45 degrees.
+    pub falls: [Fall; 2],
+    /// The highlights' own bends, as the user rode them (`crate::twists`), wider where carts
+    /// are faster: the slalom's, the zigzag's, the knot's and the corkscrew's.
+    pub slalom: Shape,
+    pub zigzag: Shape,
+    pub knot: Shape,
+    pub cork: Shape,
+    /// Wide spirals.
+    pub spirals: [Shape; 3],
     pub fork: Fork,
 }
 
@@ -152,7 +230,8 @@ impl Fork {
 }
 
 impl Shapes {
-    pub fn new(v: f64) -> Shapes {
+    pub fn new(v: f64, slope: f64) -> Shapes {
+        let bit = |radius: f64, pull: f64, v1: f64| Shape::new(radius * v / 19.0, pull, v1);
         let v = settled(v);
         let all = RADII
             .into_iter()
@@ -160,6 +239,17 @@ impl Shapes {
             .collect();
         Shapes {
             all,
+            slalom: bit(24.0, 24.0, v),
+            zigzag: bit(13.0, 20.0, v),
+            knot: bit(16.0, 20.0, v),
+            // Straight out of a plunge, so faster.
+            cork: bit(15.0, 15.0, 1.15 * v),
+            spirals: [24.0, 28.0, 32.0].map(|r| bit(r, 15.0, v)),
+            falls: [
+                Fall::new(32.0, [35.0, 10.0, 17.0], v, slope),
+                // A metre of straight: with none, rounding can put the foot before the lip's end.
+                Fall::new(45.0, [49.0, 1.0, 25.0], v, slope),
+            ],
             fork: Fork::new(v),
         }
     }
@@ -181,7 +271,7 @@ mod tests {
     fn a_bend_ends_where_its_plain_arc_does() {
         let mut most = 0.0f64;
         for v in [12.0, 18.7, 24.0] {
-            for s in Shapes::new(v).all {
+            for s in Shapes::new(v, 6.1).all {
                 for a in [s.least, 0.9, 1.7, 2.8, 4.4, 6.0, 9.0] {
                     if a < s.least {
                         continue;

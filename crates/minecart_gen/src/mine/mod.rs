@@ -2,11 +2,13 @@
 //! through them, all from the seed and the place alone. Nothing in the game reads it yet;
 //! `examples/mine.rs` counts and draws it.
 
+mod highlights;
 mod lines;
 mod maths;
 mod places;
 mod shapes;
 
+pub use highlights::Highlight;
 pub use lines::{Dug, End, Laid, Line, Settings};
 pub use places::{grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
 pub use shapes::{Shape, Shapes, SEAT};

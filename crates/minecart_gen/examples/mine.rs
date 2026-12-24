@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use std::collections::HashMap;
 
-use minecart_gen::mine::{grade_at, Dug, End, Id, Kind, Places, Settings};
+use minecart_gen::mine::{grade_at, Dug, End, Highlight, Id, Kind, Places, Settings};
 use minecart_gen::rng::Rng;
 use minecart_gen::track::{Band, Sample, SpeedModel, Turtle};
 
@@ -59,6 +59,13 @@ fn dig(seed: u64, ids: &[Id], set: &Settings, threads: usize) -> Vec<(Dug, f64)>
 struct Ridden {
     len: f64,
     choices: Vec<f64>,
+    places: usize,
+    /// Of them: with a highlight wanted, with one on the line come in by, with one at all.
+    wanted: usize,
+    on_door: usize,
+    on_any: usize,
+    /// The highlights ridden whole.
+    highlights: Vec<Highlight>,
     merges: usize,
     stuck: bool,
     /// The average speed over each minute, over the usual there: no lean, and leaning right.
@@ -114,6 +121,11 @@ fn ride(places: &Places, set: &Settings, start: Id, km: f64, rng: &mut Rng) -> R
         }
         out.len += to - s;
         out.kinds.push((dug.kind, to - s));
+        if let Some((h, a, b)) = line.highlight {
+            if s <= a && b <= to {
+                out.highlights.push(h);
+            }
+        }
         if let Some((t, i)) = next {
             out.choices.push(out.len);
             (l, s) = if rng.chance(0.5) { (i, 0.0) } else { (l, t) };
@@ -136,6 +148,10 @@ fn ride(places: &Places, set: &Settings, start: Id, km: f64, rng: &mut Rng) -> R
                     break;
                 };
                 (l, s) = (on, 0.0);
+                out.places += 1;
+                out.wanted += usize::from(dug.highlight.is_some());
+                out.on_door += usize::from(dug.lines[on].highlight.is_some());
+                out.on_any += usize::from(dug.lines.iter().any(|l| l.highlight.is_some()));
             }
         }
     }
@@ -235,6 +251,24 @@ fn rides(seed: u64, set: &Settings, n: usize, km: f64, threads: usize) {
             v.len()
         );
     }
+    let met: Vec<Highlight> = all.iter().flat_map(|x| x.1.highlights.clone()).collect();
+    let twice: usize = all
+        .iter()
+        .map(|x| x.1.highlights.windows(2).filter(|w| w[0] == w[1]).count())
+        .sum();
+    let mut sorts: HashMap<Highlight, usize> = HashMap::new();
+    for h in &met {
+        *sorts.entry(*h).or_default() += 1;
+    }
+    println!(
+        "  highlights: {} in {} places (wanted in {}, on any line of {}, on the way in of {}), one every {:.0} m, the same twice in a row {twice} times: {sorts:?}",
+        met.len(),
+        all.iter().map(|x| x.1.places).sum::<usize>(),
+        all.iter().map(|x| x.1.wanted).sum::<usize>(),
+        all.iter().map(|x| x.1.on_any).sum::<usize>(),
+        all.iter().map(|x| x.1.on_door).sum::<usize>(),
+        len / met.len().max(1) as f64
+    );
     let mut by: HashMap<Kind, f64> = HashMap::new();
     for (k, l) in all.iter().flat_map(|x| &x.1.kinds) {
         *by.entry(*k).or_default() += l / len * 100.0;
@@ -374,4 +408,37 @@ fn main() {
             of.iter().map(|x| x.1).sum::<f64>() / of.len().max(1) as f64,
         );
     }
+    // The highlights: how many places would like each, and how many lines through them have it.
+    for h in [
+        Highlight::Slalom,
+        Highlight::Zigzag,
+        Highlight::Knot,
+        Highlight::Spiral,
+        Highlight::Plunge,
+        Highlight::Corkscrew,
+    ] {
+        let of: Vec<&Dug> = out
+            .iter()
+            .map(|x| &x.0)
+            .filter(|d| d.highlight == Some(h))
+            .collect();
+        let through = |d: &Dug| {
+            d.lines
+                .iter()
+                .filter(|l| matches!((l.from, l.to), (End::Door(_), End::Door(_))))
+                .count()
+        };
+        let has = |d: &Dug| d.lines.iter().filter(|l| l.highlight.is_some()).count();
+        println!(
+            "{h:?}: {} places, {} have it; {} of {} lines through",
+            of.len(),
+            of.iter().filter(|d| has(d) > 0).count(),
+            of.iter().map(|d| has(d)).sum::<usize>(),
+            of.iter().map(|d| through(d)).sum::<usize>()
+        );
+    }
+    println!(
+        "no highlight wanted: {} places",
+        out.iter().filter(|x| x.0.highlight.is_none()).count()
+    );
 }

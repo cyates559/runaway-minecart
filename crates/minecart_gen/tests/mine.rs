@@ -138,3 +138,43 @@ fn the_lines_of_a_place_are_real_and_clear() {
         }
     }
 }
+
+/// Neighbours never have the same highlight, whichever of them is asked first; and no switch
+/// stands within one.
+#[test]
+fn no_two_places_side_by_side_have_the_same_highlight() {
+    let (a, b) = (Places::new(5), Places::new(5));
+    let ids: Vec<_> = (0..4)
+        .flat_map(|x| (0..4).flat_map(move |z| (1..5).map(move |l| (x, z, l))))
+        .collect();
+    let mut with = 0;
+    for &id in ids.iter().rev() {
+        b.highlight(id);
+    }
+    for &id in &ids {
+        let own = a.highlight(id);
+        assert_eq!(own, b.highlight(id), "{id:?}");
+        with += usize::from(own.is_some());
+        for d in a.doors_of(id) {
+            let other = if d.upper == id { d.lower } else { d.upper };
+            assert!(
+                own.is_none() || own != a.highlight(other),
+                "{id:?} {other:?}"
+            );
+        }
+    }
+    assert!(with * 3 > ids.len() * 2, "{with} of {}", ids.len());
+    let dug = a.dig((1, 0, 3), &Settings::default());
+    for (i, l) in dug.lines.iter().enumerate() {
+        let Some((h, from, to)) = l.highlight else {
+            continue;
+        };
+        assert_eq!(Some(h), dug.highlight);
+        assert!(from >= 0.0 && from < to && to <= l.len);
+        for x in dug.lines.iter().flat_map(|x| [x.from, x.to]) {
+            if let End::On(m, s) = x {
+                assert!(m != i || s <= from || s >= to, "a switch at {s:.0} m");
+            }
+        }
+    }
+}

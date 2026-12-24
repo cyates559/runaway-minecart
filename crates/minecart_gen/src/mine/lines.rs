@@ -9,9 +9,10 @@ use std::f64::consts::{PI, TAU};
 
 use glam::DVec3;
 
+use super::highlights::Highlight;
 use super::maths::{asin, atan2, cos, dir, len2, sin, tan};
 use super::places::{draws, grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
-use super::shapes::{Shape, Shapes, SEAT};
+use super::shapes::{Fall, Shape, Shapes, SEAT};
 use crate::rng::Rng;
 use crate::track::{Band, Piece, Sample, SpeedModel, Turtle, TurtleState};
 
@@ -24,6 +25,11 @@ const AT_DOOR: f64 = 16.0;
 /// How far from its switch a line may be near the one it leaves, metres.
 const PARTING: f64 = 38.0;
 
+/// What a line with a plunge may pull, degrees, and press, times the weight; and how fast over
+/// the usual speed a line may end, or be where a way out leaves it.
+const PULL_MOST: f64 = 46.0;
+const PRESS_MOST: f64 = 4.6;
+const FAST: f64 = 1.12;
 /// How far inside a shaft's ring a line may come, metres.
 const SHY: f64 = 5.0;
 /// How wide the strip along a chasm's wall is that track may run in, metres.
@@ -56,7 +62,7 @@ impl Default for Settings {
             tries: 12_000,
             keep: 40,
             rounds: 4,
-            split_every: 330.0,
+            split_every: 250.0,
             apart: (24.0, 42.0, 60.0),
             off: 0.07,
         }
@@ -80,6 +86,8 @@ pub struct Laid {
     /// Metres of dead straight, even track before and after it.
     pub before: f64,
     pub after: f64,
+    /// The speed of a cart that leans right, over the usual one here.
+    pub fast: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,6 +106,8 @@ pub struct Line {
     pub speed: (f64, f64),
     /// Speed at its end, begun at the usual one, m/s, likewise.
     pub ends: (f64, f64),
+    /// The highlight on it, and the metres from which to which.
+    pub highlight: Option<(Highlight, f64, f64)>,
 }
 
 /// A place with its lines.
@@ -106,6 +116,8 @@ pub struct Dug {
     pub id: Id,
     pub kind: Kind,
     pub heart: Heart,
+    /// The kind of highlight its lines have where one fits.
+    pub highlight: Option<Highlight>,
     /// How far from the middle a shaft's lines wind, metres.
     pub ring: f64,
     pub doors: Vec<Door>,
@@ -143,6 +155,8 @@ enum Move {
     Fork(f64),
     /// The slope changes from the end's to the line's own, or back.
     Slope,
+    /// One of the table's plunges.
+    Fall(usize),
 }
 
 /// Where a line is to leave or arrive.
@@ -162,19 +176,21 @@ struct Rough {
     to: Pose,
     len: f64,
     winds: f64,
+    bit: Option<(Highlight, f64, f64)>,
 }
 
 /// A spot on the plan and the heading there.
 type Flat = ([f64; 2], f64);
 
-/// A spot a line makes for: where, which way, how far straight on from there, a lap to go
-/// round there first, and the bend it comes there by, if one is wanted.
-#[derive(Clone, Copy, Debug)]
+/// A spot a line makes for: where, which way, what it does there (a lap, a highlight), how far
+/// straight on after that, and the bend it comes there by, if one is wanted.
+#[derive(Clone, Debug)]
 struct Stop {
     at: [f64; 2],
     psi: f64,
     run: f64,
-    lap: Option<(Shape, f64)>,
+    does: Vec<Move>,
+    bit: Option<Highlight>,
     bend: Option<Shape>,
 }
 
@@ -358,6 +374,7 @@ impl Work<'_> {
                 Move::Turn(s, a) => s.len(*a),
                 Move::Fork(_) => self.shapes.fork.len,
                 Move::Slope => EASE,
+                Move::Fall(i) => self.shapes.falls[*i].len,
             })
             .sum()
     }
@@ -389,52 +406,77 @@ impl Work<'_> {
         let mut out = Vec::new();
         let (mut p, mut h) = ([r.from.p.x, r.from.p.z], r.from.psi);
         let (mut s, mut next) = (0.0, 0.0);
-        let fall = (r.from.p.y - r.to.p.y) / r.len;
+        let (drop, dropped) = self.dropped(&r.moves);
+        let fall = (r.from.p.y - r.to.p.y - drop) / (r.len - dropped);
+        // How far down the plunges behind have come beyond the line's own slope.
+        let mut deeper = 0.0;
         // An arc or a straight of `len` metres of track, `plan` metres from above.
-        let mut go = |k: f64, plan: f64, len: f64, p: &mut [f64; 2], h: &mut f64| {
-            let at = |t: f64| {
-                if k == 0.0 {
+        let mut go =
+            |k: f64, plan: f64, len: f64, p: &mut [f64; 2], h: &mut f64, f: Option<&Fall>| {
+                let at = |t: f64| {
+                    if k == 0.0 {
+                        let d = dir(*h);
+                        ([p[0] + t * d[0], p[1] + t * d[1]], *h)
+                    } else {
+                        let h1 = *h + k * t;
+                        let (a, b) = (dir(*h), dir(h1));
+                        ([p[0] + (b[1] - a[1]) / k, p[1] - (b[0] - a[0]) / k], h1)
+                    }
+                };
+                if let Some(f) = f {
                     let d = dir(*h);
-                    ([p[0] + t * d[0], p[1] + t * d[1]], *h)
-                } else {
-                    let h1 = *h + k * t;
-                    let (a, b) = (dir(*h), dir(h1));
-                    ([p[0] + (b[1] - a[1]) / k, p[1] - (b[0] - a[0]) / k], h1)
+                    while next <= s + len {
+                        let (on, down) = f.at(next - s);
+                        out.push(Spot {
+                            p: DVec3::new(
+                                p[0] + on * d[0],
+                                r.from.p.y - fall * s - deeper - down,
+                                p[1] + on * d[1],
+                            ),
+                            s: next,
+                        });
+                        next += STEP;
+                    }
+                    deeper += f.end().1 - fall * len;
                 }
+                while next <= s + len {
+                    let q = at((next - s) / len.max(1e-9) * plan).0;
+                    out.push(Spot {
+                        p: DVec3::new(q[0], r.from.p.y - fall * next - deeper, q[1]),
+                        s: next,
+                    });
+                    next += STEP;
+                }
+                s += len;
+                (*p, *h) = at(plan);
             };
-            while next <= s + len {
-                let q = at((next - s) / len.max(1e-9) * plan).0;
-                out.push(Spot {
-                    p: DVec3::new(q[0], r.from.p.y - fall * next, q[1]),
-                    s: next,
-                });
-                next += STEP;
-            }
-            s += len;
-            (*p, *h) = at(plan);
-        };
         for m in &r.moves {
             match *m {
-                Move::Run(l) => go(0.0, l * self.flat, l, &mut p, &mut h),
-                Move::Slope => go(0.0, EASE * self.flat, EASE, &mut p, &mut h),
+                Move::Run(l) => go(0.0, l * self.flat, l, &mut p, &mut h, None),
+                Move::Slope => go(0.0, EASE * self.flat, EASE, &mut p, &mut h, None),
+                Move::Fall(i) => {
+                    let f = &self.shapes.falls[i];
+                    go(0.0, f.end().0, f.len, &mut p, &mut h, Some(f));
+                }
                 Move::Fork(side) => {
                     let f = &self.shapes.fork;
                     let k = side * f.angle / (f.len * self.flat);
-                    go(k, f.len * self.flat, f.len, &mut p, &mut h);
+                    go(k, f.len * self.flat, f.len, &mut p, &mut h, None);
                 }
                 Move::Turn(sh, a) => {
                     let (r, l) = (sh.wide * self.flat, sh.lead * self.flat);
                     let whole = 2.0 * l + r * a.abs();
                     let part = sh.len(a) / whole;
-                    go(0.0, l, l * part, &mut p, &mut h);
+                    go(0.0, l, l * part, &mut p, &mut h, None);
                     go(
                         a.signum() / r,
                         r * a.abs(),
                         r * a.abs() * part,
                         &mut p,
                         &mut h,
+                        None,
                     );
-                    go(0.0, l, l * part, &mut p, &mut h);
+                    go(0.0, l, l * part, &mut p, &mut h, None);
                 }
             }
         }
@@ -556,6 +598,7 @@ impl Work<'_> {
                 },
                 Move::Turn(s, a) => pieces.push(s.piece(-a)),
                 Move::Fork(s) => pieces.push(self.shapes.fork.piece(-s)),
+                Move::Fall(i) => pieces.push(self.shapes.falls[i].piece(-pitch)),
                 Move::Slope => pieces.push(Piece::Grade {
                     len: EASE,
                     pitch_delta: slopes.next().unwrap_or(0.0),
@@ -636,7 +679,8 @@ impl Work<'_> {
                 .fold(start, |at, p| Turtle::integrate(at, p).1)
         };
         let mut moves = r.moves.clone();
-        let mut pitch = -asin((r.from.p.y - r.to.p.y) / r.len);
+        let (drop, dropped) = self.dropped(&r.moves);
+        let mut pitch = -asin((r.from.p.y - r.to.p.y - drop) / (r.len - dropped));
         for _ in 0..10 {
             let pieces = self.pieces(r, &moves, pitch);
             let end = run(&pieces);
@@ -699,7 +743,21 @@ impl Work<'_> {
         }
         let speed = (len / slow / u, len / fast / u);
         // A short link has no time to go wrong.
-        let off = self.set.off * if len < 250.0 { 1.6 } else { 1.0 };
+        let mut off = self.set.off * if len < 250.0 { 1.6 } else { 1.0 };
+        let end = bands.last()?;
+        if self.dropped(&r.moves).1 > 0.0 {
+            // A plunge may raise its minute by 15 percent; but nobody is thrown out of the
+            // bends after it, and the next place gets a cart at about its usual speed.
+            off = off.max(0.14);
+            let model = SpeedModel::default();
+            let rough = samples.iter().zip(&bands).step_by(4).any(|(s, b)| {
+                model.tilt(&s.frame, b.hi).to_degrees() > PULL_MOST
+                    || -model.specific_force(&s.frame, b.hi).1 > PRESS_MOST * model.gravity
+            });
+            if rough || end.hi > FAST * speed_at(-r.to.p.y) {
+                return None;
+            }
+        }
         if speed.0 < 1.0 - off || speed.1 > 1.0 + off {
             return None;
         }
@@ -719,6 +777,7 @@ impl Work<'_> {
                     s: s.s,
                     before: s.s - last_bent,
                     after: 0.0,
+                    fast: bands[i].hi / u,
                 });
             }
         }
@@ -736,7 +795,6 @@ impl Work<'_> {
         if !self.clear(&spots, len, &r.from, &r.to, 0.4) {
             return None;
         }
-        let end = bands.last()?;
         Some(Line {
             from: r.from.end,
             to: r.to.end,
@@ -748,6 +806,7 @@ impl Work<'_> {
             winds: Self::winds_of(&r.moves, r.len),
             speed,
             ends: (end.lo, end.hi),
+            highlight: r.bit,
         })
     }
 
@@ -759,7 +818,8 @@ impl Work<'_> {
             at,
             psi,
             run,
-            lap: None,
+            does: Vec::new(),
+            bit: None,
             bend: None,
         };
         match kind {
@@ -776,12 +836,13 @@ impl Work<'_> {
                     } else {
                         r.range(4.0, 26.0)
                     };
-                    let lap = r.chance(0.12).then(|| {
+                    let mut does = Vec::new();
+                    if r.chance(0.12) {
                         let s = *self.pick(r, 13.0, 21.0);
-                        (s, r.sign() * r.range(0.8, 2.1) * TAU)
-                    });
+                        does.push(Move::Turn(s, r.sign() * r.range(0.8, 2.1) * TAU));
+                    }
                     out.push(Stop {
-                        lap,
+                        does,
                         ..stop(h.spot(u, v), r.range(0.0, TAU), run)
                     });
                 }
@@ -826,7 +887,8 @@ impl Work<'_> {
                     h.c.z + on * c[1] - back * d[1],
                 ];
                 out.push(Stop {
-                    lap: Some((shape, hand * laps * TAU)),
+                    does: vec![Move::Turn(shape, hand * laps * TAU)],
+                    bit: (laps > 1.4).then_some(Highlight::Spiral),
                     ..stop(at, psi, r.range(0.0, 34.0))
                 });
             }
@@ -862,24 +924,201 @@ impl Work<'_> {
         out
     }
 
+    /// How far down the plunges among these moves come, and how long they are.
+    fn dropped(&self, moves: &[Move]) -> (f64, f64) {
+        moves.iter().fold((0.0, 0.0), |a, m| match m {
+            Move::Fall(i) => {
+                let f = &self.shapes.falls[*i];
+                (a.0 + f.end().1, a.1 + f.len)
+            }
+            _ => a,
+        })
+    }
+
+    /// Where one is after some moves, seen from above.
+    fn after(&self, (mut p, mut h): Flat, moves: &[Move]) -> Flat {
+        for m in moves {
+            let (on, side, turn) = match m {
+                Move::Run(l) => (l * self.flat, 0.0, 0.0),
+                Move::Slope => (EASE * self.flat, 0.0, 0.0),
+                Move::Fall(i) => (self.shapes.falls[*i].end().0, 0.0, 0.0),
+                Move::Fork(s) => {
+                    let f = &self.shapes.fork;
+                    (f.on * self.flat, s * f.side * self.flat, s * f.angle)
+                }
+                Move::Turn(s, a) => {
+                    let (w, l, t) = (s.wide * self.flat, s.lead * self.flat, a.abs());
+                    (
+                        l + w * sin(t) + l * cos(t),
+                        a.signum() * (w * (1.0 - cos(t)) + l * sin(t)),
+                        *a,
+                    )
+                }
+            };
+            let d = dir(h);
+            p = [
+                p[0] + on * d[0] - side * d[1],
+                p[1] + on * d[1] + side * d[0],
+            ];
+            h += turn;
+        }
+        (p, h)
+    }
+
+    /// The stop at which a line does a highlight, with its middle somewhere in the cave. The
+    /// sizes are those the user rode (`crate::twists`), wider where carts are faster.
+    fn special(&self, b: Highlight, r: &mut Rng) -> Option<Stop> {
+        let k = speed_at(-self.cell.c.y) / 19.0;
+        let hand = r.sign();
+        let turn = |s: Shape, deg: f64| Move::Turn(s, hand * deg.to_radians());
+        let does = match b {
+            Highlight::Slalom => {
+                // It weaves along a gentle curve, and has three to five of its bends: ridden
+                // straight and whole it is as long as a cave.
+                let (s, n) = (self.shapes.slalom, 3 + r.below(3) as usize);
+                let round = r.range(8.0, 20.0);
+                let side = |i: usize| if i.is_multiple_of(2) { 1.0 } else { -1.0 };
+                let mut m = vec![turn(s, 35.0)];
+                m.extend((1..=n).map(|i| turn(s, 70.0 * side(i) - round)));
+                m.push(turn(s, 35.0 * side(n + 1)));
+                m
+            }
+            Highlight::Zigzag => {
+                let s = self.shapes.zigzag;
+                let mut m = Vec::new();
+                let n = 3 + r.below(2);
+                for i in 0..n {
+                    m.push(turn(s, if i % 2 == 0 { 180.0 } else { -180.0 }));
+                    if i + 1 < n {
+                        m.push(Move::Run(20.0));
+                    }
+                }
+                m
+            }
+            Highlight::Knot => {
+                let s = self.shapes.knot;
+                vec![
+                    Move::Run(28.0 * k),
+                    turn(s, 270.0),
+                    Move::Run(56.0 * k),
+                    turn(s, -270.0),
+                    Move::Run(28.0 * k),
+                ]
+            }
+            Highlight::Spiral => {
+                let s = self.shapes.spirals[r.below(3) as usize];
+                vec![turn(s, r.range(1.6, 2.2) * 360.0)]
+            }
+            Highlight::Plunge => vec![Move::Fall(r.below(2) as usize), Move::Run(12.0)],
+            Highlight::Corkscrew => {
+                vec![Move::Fall(0), turn(self.shapes.cork, 720.0)]
+            }
+        };
+        let fits = |m: &Move| !matches!(m, Move::Turn(s, a) if a.abs() < s.least);
+        if !does.iter().all(fits) {
+            return None;
+        }
+        // A straight before it and one after, where a switch has room.
+        let does: Vec<Move> = [Move::Run(SEAT + 8.0)].into_iter().chain(does).collect();
+        // Across a chasm, from rock to rock; a zigzag's straights along the cave, the rest any
+        // way.
+        let h = &self.heart;
+        let along = h.psi + if r.chance(0.5) { PI } else { 0.0 };
+        let psi = match (self.kind, b) {
+            (Kind::Chasm, _) => along + 0.5 * PI + r.range(-0.4, 0.4),
+            (_, Highlight::Zigzag) => along,
+            _ => r.range(0.0, TAU),
+        };
+        // The long slalom needs the middle, and so does what crosses a chasm.
+        let (long, wide) = match (self.kind, b) {
+            (Kind::Chasm, _) => (0.5, 0.2),
+            (_, Highlight::Slalom) => (0.2, 0.3),
+            _ => (0.5, 0.5),
+        };
+        let want = h.spot(r.range(-long, long) * h.a, r.range(-wide, wide) * h.b);
+        let half = self
+            .after(([0.0; 2], psi), &does[..does.len().div_ceil(2)])
+            .0;
+        Some(Stop {
+            at: [want[0] - half[0], want[1] - half[1]],
+            psi,
+            run: r.range(SEAT, SEAT + 20.0),
+            does,
+            bit: Some(b),
+            bend: None,
+        })
+    }
+
     fn pick(&self, r: &mut Rng, lo: f64, hi: f64) -> &Shape {
         let v = self.shapes.between(lo, hi);
         &v[r.below(v.len() as u64) as usize]
     }
 
     /// One try at a line from a way in to a way out, by way of the kind's stops.
-    fn wander(&self, from: &Pose, to: &Pose, kind: Kind, r: &mut Rng) -> Option<Rough> {
-        let fall = from.p.y - to.p.y;
-        let (least, most) = self.lens(fall);
+    fn wander(
+        &self,
+        from: &Pose,
+        to: &Pose,
+        kind: Kind,
+        want: Option<Highlight>,
+        r: &mut Rng,
+    ) -> Option<Rough> {
+        let mut stops = self.stops(kind, from, to, r);
+        if let Some(b) = want {
+            // It takes the place of some of the winding, and comes first: further along,
+            // most riders have turned off before it; and a cart out of a plunge has the rest of
+            // the line to come back to its usual speed.
+            stops.truncate(r.below(3) as usize);
+            stops.insert(0, self.special(b, r)?);
+        }
+        let (drop, dropped) = stops.iter().fold((0.0, 0.0), |a, s| {
+            let b = self.dropped(&s.does);
+            (a.0 + b.0, a.1 + b.1)
+        });
+        let fall = from.p.y - to.p.y - drop;
+        if fall <= 0.0 {
+            return None;
+        }
+        let (least, mut most) = self.lens(fall);
+        if dropped > 0.0 {
+            // What a plunge took of the height, the rest may be flatter by.
+            most = fall / sin((self.slope - 1.4).to_radians());
+        }
+        let (least, most) = (least + dropped, most + dropped);
         let radii = habit(kind, -self.cell.c.y).1;
-        let (head, tail, mut at, goal) = self.ends(from, to, (0.0, 0.0));
+        // From and to a switch there is a side to choose.
+        let mut side = |end: End| match end {
+            End::On(..) => r.sign(),
+            End::Door(_) => 0.0,
+        };
+        let sides = (side(from.end), side(to.end));
+        let (head, tail, mut at, goal) = self.ends(from, to, sides);
         let mut len = self.len_of(&head) + self.len_of(&tail);
+        // Too long already as the crow flies.
+        if want.is_some() {
+            let (mut p, mut crow) = (at.0, len);
+            for s in &stops {
+                let end = self.after((s.at, s.psi), &s.does).0;
+                crow += len2(s.at[0] - p[0], s.at[1] - p[1]) + self.len_of(&s.does);
+                p = end;
+            }
+            if crow + len2(goal.0[0] - p[0], goal.0[1] - p[1]) > most {
+                return None;
+            }
+        }
         let mut moves = head;
-        let stops = self.stops(kind, from, to, r);
+        let mut bit = None;
+        let mut fast = false;
         for i in 0..=stops.len() {
-            let (q, run, lap) = match stops.get(i) {
-                Some(s) => ((s.at, s.psi), s.run, s.lap),
-                None => (goal, 0.0, None),
+            let (q, run) = match stops.get(i) {
+                Some(s) => ((s.at, s.psi), s.run),
+                None => (goal, 0.0),
+            };
+            // Wide bends for a cart that comes out of a plunge.
+            let radii = if fast {
+                (radii.0.max(25.0), radii.1.max(46.0))
+            } else {
+                radii
             };
             // The bend asked for joins two stops; to and from the doors any will do.
             let asked = stops.get(i).filter(|_| i > 0).and_then(|s| s.bend);
@@ -916,20 +1155,18 @@ impl Work<'_> {
             len += found[k].0;
             moves.extend(found[k].1);
             at = q;
-            if let Some((s, a)) = lap {
-                moves.push(Move::Turn(s, a));
-                len += s.len(a);
-                let d = dir(at.1);
-                let (w, l, t, sg) = (s.wide * self.flat, s.lead * self.flat, a.abs(), a.signum());
-                let (on, side) = (
-                    l + w * sin(t) + l * cos(t),
-                    sg * (w * (1.0 - cos(t)) + l * sin(t)),
-                );
-                at.0 = [
-                    at.0[0] + on * d[0] - side * d[1],
-                    at.0[1] + on * d[1] + side * d[0],
-                ];
-                at.1 += a;
+            if let Some(s) = stops.get(i).filter(|s| !s.does.is_empty()) {
+                let long = self.len_of(&s.does);
+                // A special one begins with the straight for a switch.
+                let lead = match (want, s.does[0]) {
+                    (Some(_), Move::Run(l)) => l,
+                    _ => 0.0,
+                };
+                bit = bit.or(s.bit.map(|b| (b, len + lead, len + long)));
+                fast |= s.does.iter().any(|m| matches!(m, Move::Fall(_)));
+                len += long;
+                at = self.after(at, &s.does);
+                moves.extend(&s.does);
             }
             if run > 0.0 {
                 moves.push(Move::Run(run / self.flat));
@@ -948,6 +1185,7 @@ impl Work<'_> {
             from: *from,
             to: *to,
             len,
+            bit,
         })
     }
 
@@ -1024,6 +1262,16 @@ impl Work<'_> {
             })
             .sum::<f64>();
         score += 0.3 * seats.min(9.0);
+        // A highlight is there to be seen: in the open, not in the rock beside it.
+        if let Some((_, a, b)) = r.bit {
+            let on = |w: &&Spot| w.s >= a && w.s <= b;
+            let open = |w: &&Spot| self.heart.holds(w.p);
+            let (all, seen) = (
+                spots.iter().filter(on).count(),
+                spots.iter().filter(on).filter(open).count(),
+            );
+            score += 3.0 * seen as f64 / all.max(1) as f64;
+        }
         if self.kind == Kind::Shaft {
             // Half a turn from whoever winds down already.
             let here = |p: DVec3| len2(p.x - self.heart.c.x, p.z - self.heart.c.z) < 40.0;
@@ -1046,15 +1294,22 @@ impl Work<'_> {
         score
     }
 
-    fn through(&self, from: &Pose, to: &Pose, kind: Kind, r: &mut Rng) -> Option<Line> {
+    fn through(
+        &self,
+        from: &Pose,
+        to: &Pose,
+        kind: Kind,
+        want: Option<Highlight>,
+        r: &mut Rng,
+    ) -> Option<Line> {
         let mut good: Vec<(f64, Rough)> = Vec::new();
         // Few ways round a ring come out at the right length, so a shaft looks at more, and
         // only at those near the usual slope: steeper ones ride too fast to be kept.
         let ring = kind == Kind::Shaft;
         let picky = matches!(self.kind, Kind::Shaft | Kind::Chasm);
         let steepest = sin((self.slope + 0.8).to_radians());
-        for _ in 0..self.set.tries * if picky { 5 } else { 1 } {
-            let Some(w) = self.wander(from, to, kind, r) else {
+        for _ in 0..self.set.tries * if picky && want.is_none() { 5 } else { 1 } {
+            let Some(w) = self.wander(from, to, kind, want, r) else {
                 continue;
             };
             if ring && (from.p.y - to.p.y) / w.len > steepest {
@@ -1081,6 +1336,8 @@ impl Work<'_> {
                 let room = if leave { w.after } else { w.before };
                 let edge = 32.0;
                 if room < SEAT
+                    || (leave && w.fast > FAST)
+                    || line.highlight.is_some_and(|(_, a, b)| w.s > a && w.s < b)
                     || w.s < edge
                     || w.s > line.len - edge
                     || taken.iter().any(|&(t, split)| {
@@ -1120,6 +1377,35 @@ impl Work<'_> {
 
     /// The best line from one of these poses to one of those: every pair is looked at, by a
     /// bend, a straight and a bend, with a lap if there is height to lose.
+    /// A line with the place's highlight from one line to another.
+    fn detour(&self, want: Highlight, r: &mut Rng) -> Option<Line> {
+        let (from, to) = (self.seats(true), self.seats(false));
+        if from.is_empty() || to.is_empty() {
+            return None;
+        }
+        let mut good: Vec<(f64, Rough)> = Vec::new();
+        for _ in 0..self.set.tries {
+            let f = &from[r.below(from.len() as u64) as usize];
+            let t = &to[r.below(to.len() as u64) as usize];
+            // Less height than this is too short a line, more one that takes the place over.
+            if !(18.0..=70.0).contains(&(f.p.y - t.p.y)) {
+                continue;
+            }
+            let Some(w) = self.wander(f, t, self.kind, Some(want), r) else {
+                continue;
+            };
+            let spots = self.trace(&w);
+            if self.clear(&spots, w.len, f, t, 0.0) {
+                good.push((self.worth(&w, &spots), w));
+                if good.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        good.sort_by(|a, b| b.0.total_cmp(&a.0));
+        good.iter().find_map(|(_, w)| self.lay(w))
+    }
+
     fn join(&self, from: &[Pose], to: &[Pose], r: &mut Rng) -> Option<Line> {
         let (aim, radii) = habit(self.kind, -self.cell.c.y);
         let radii = (radii.0.max(13.0), radii.1);
@@ -1180,6 +1466,7 @@ impl Work<'_> {
                                     from: *f,
                                     to: *t,
                                     len,
+                                    bit: None,
                                 },
                             ));
                         }
@@ -1262,6 +1549,7 @@ impl Places {
         let heart = self.heart(&cell, kind);
         let depth = -cell.c.y;
         let slope = grade_at(depth);
+        let highlight = self.highlight(id);
         let mut r = draws(self.seed, id, 50 + round as i64);
         let mut work = Work {
             places: self,
@@ -1270,7 +1558,7 @@ impl Places {
             kind,
             heart,
             doors,
-            shapes: Shapes::new(speed_at(depth)),
+            shapes: Shapes::new(speed_at(depth), slope),
             slope,
             flat: cos(slope.to_radians()),
             lines: Vec::new(),
@@ -1319,16 +1607,20 @@ impl Places {
             } else {
                 kind
             };
-            let line = [
-                (own, if own == Kind::Cavern { 2 } else { 5 }),
-                (Kind::Cavern, 4),
-            ]
-            .into_iter()
-            .find_map(|(k, n)| {
-                open.iter()
-                    .take(n)
-                    .find_map(|&o| Some((o, work.through(&from, &work.door_pose(o), k, &mut r)?)))
-            });
+            // With the place's highlight if it fits, else without.
+            let near = if own == Kind::Cavern { 2 } else { 5 };
+            let special = highlight.filter(|_| kind != Kind::Shaft);
+            let line = [(own, special.map(|_| 3)), (own, None), (Kind::Cavern, None)]
+                .into_iter()
+                .enumerate()
+                .filter(|(i, (_, n))| *i > 0 || n.is_some())
+                .find_map(|(i, (k, _))| {
+                    let (n, want) = [(3, special), (near, None), (4, None)][i];
+                    open.iter().take(n).find_map(|&o| {
+                        let to = work.door_pose(o);
+                        Some((o, work.through(&from, &to, k, want, &mut r)?))
+                    })
+                });
             match line {
                 Some((o, l)) => {
                     outs.retain(|&x| x != o);
@@ -1357,9 +1649,15 @@ impl Places {
                 None => unserved.push(d),
             }
         }
+        // One link has the highlight as well: a fork that leads to it.
+        if let Some(h) = highlight.filter(|_| kind != Kind::Shaft) {
+            if let Some(l) = work.detour(h, &mut r) {
+                work.add(l);
+            }
+        }
         // The links between the lines.
         let mut dry = 0;
-        while dry < 4 && work.lines.len() < 60 {
+        while dry < 8 && work.lines.len() < 60 {
             let laid: f64 = work.lines.iter().map(|l| l.len).sum();
             let splits = work
                 .lines
@@ -1382,6 +1680,7 @@ impl Places {
             id,
             kind,
             heart,
+            highlight,
             ring,
             doors: doors.to_vec(),
             lines: work.lines,

@@ -1,0 +1,290 @@
+//! Tracks side by side (round `yard-1`, the lanes): a **sheet** is a stretch where several
+//! tracks run beside each other, part and meet. It is laid at once, every track of it one
+//! drawn segment ([`super::Show::Drawn`]), and the cart rides over it on segments of its own
+//! that are never drawn ([`super::Show::Ridden`]), laid only as far as the next choices.
+//!
+//! Every track of a sheet is measured by how far **along the sheet** it has come, not by its
+//! own length: a change of lane of 36 m is 0.2 m longer than going straight on, and counting
+//! it as 36 keeps all tracks at the same arc length where they lie side by side. So every way
+//! over a sheet is equally long, all of them end on the one track that goes on, and nothing
+//! behind the sheet has to be laid twice.
+
+use super::graph::{Route, SwitchKind};
+use super::piece::Piece;
+use super::turtle::TurtleState;
+
+/// Two places of a sheet nearer than this are the same place, metres.
+const SAME: f64 = 1e-6;
+
+/// One track of a sheet, from `(z0, x0)` to `(z1, x1)`: metres along the sheet, and metres to
+/// the right of its first track. Straight where `x0 == x1`, else one smooth S.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strand {
+    pub z0: f64,
+    pub x0: f64,
+    pub z1: f64,
+    pub x1: f64,
+}
+
+impl Strand {
+    /// A straight lane, `x` to the right.
+    pub fn lane(x: f64, z0: f64, z1: f64) -> Strand {
+        Strand {
+            z0,
+            x0: x,
+            z1,
+            x1: x,
+        }
+    }
+
+    /// A track that changes over from one lane to another.
+    pub fn change(z0: f64, x0: f64, z1: f64, x1: f64) -> Strand {
+        Strand { z0, x0, z1, x1 }
+    }
+
+    pub fn len(&self) -> f64 {
+        self.z1 - self.z0
+    }
+
+    pub fn is_lane(&self) -> bool {
+        (self.x1 - self.x0).abs() < SAME
+    }
+
+    fn piece(&self) -> Piece {
+        if self.is_lane() {
+            Piece::Straight { len: self.len() }
+        } else {
+            Piece::Shift {
+                len: self.len(),
+                across: self.x1 - self.x0,
+            }
+        }
+    }
+}
+
+/// A stretch of tracks side by side. The first strand is the main track: it lies on the line
+/// the track came in on, runs the whole length, and the track after the sheet follows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
+    pub len: f64,
+    pub strands: Vec<Strand>,
+}
+
+/// A stretch of one strand that is ridden without a choice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leg {
+    pub strand: usize,
+    pub z0: f64,
+    pub z1: f64,
+}
+
+impl Sheet {
+    /// A sheet of this length with its main track, and `others`.
+    pub fn new(len: f64, others: &[Strand]) -> Sheet {
+        let mut strands = vec![Strand::lane(0.0, 0.0, len)];
+        strands.extend_from_slice(others);
+        Sheet { len, strands }
+    }
+
+    /// Whether `(z, x)` lies on strand `i`: anywhere on a lane, at the ends of a change.
+    fn on(&self, i: usize, z: f64, x: f64) -> bool {
+        let st = &self.strands[i];
+        if st.is_lane() {
+            (x - st.x0).abs() < SAME && z > st.z0 - SAME && z < st.z1 + SAME
+        } else {
+            let at = |z1: f64, x1: f64| (z - z1).abs() < SAME && (x - x1).abs() < SAME;
+            at(st.z0, st.x0) || at(st.z1, st.x1)
+        }
+    }
+
+    /// The strands that begin at `(z, x)`.
+    fn begin_at(&self, z: f64, x: f64) -> impl Iterator<Item = usize> + '_ {
+        (0..self.strands.len()).filter(move |&i| {
+            let st = &self.strands[i];
+            (st.z0 - z).abs() < SAME && (st.x0 - x).abs() < SAME
+        })
+    }
+
+    /// From `z` on strand `i` to the next place where another strand leaves it, or its end.
+    pub fn leg(&self, i: usize, z: f64) -> Leg {
+        let st = self.strands[i];
+        let z1 = self
+            .strands
+            .iter()
+            .filter(|o| st.is_lane() && o.z0 > z + SAME && o.z0 < st.z1 - SAME)
+            .filter(|o| self.on(i, o.z0, o.x0))
+            .map(|o| o.z0)
+            .fold(st.z1, f64::min);
+        Leg {
+            strand: i,
+            z0: z,
+            z1,
+        }
+    }
+
+    /// The ways on from the end of a leg, each by the route that takes it. None at the end of
+    /// the sheet.
+    pub fn ways(&self, leg: &Leg) -> Vec<(Route, Leg)> {
+        let (z, st) = (leg.z1, self.strands[leg.strand]);
+        if z > self.len - SAME {
+            return Vec::new();
+        }
+        let ended = z > st.z1 - SAME;
+        let x = if ended { st.x1 } else { st.x0 };
+        let mut next: Vec<usize> = self.begin_at(z, x).collect();
+        if !ended {
+            next.push(leg.strand);
+        } else if let Some(met) = (0..self.strands.len()).find(|&i| {
+            // The lane this track has come onto, where it runs on past the place.
+            i != leg.strand && !next.contains(&i) && self.on(i, z, x) && {
+                self.strands[i].z1 > z + SAME
+            }
+        }) {
+            next.push(met);
+        }
+        let mut ways: Vec<(Route, Leg)> = next
+            .into_iter()
+            .map(|i| {
+                let across = self.strands[i].x1 - self.strands[i].x0;
+                let route = if across.abs() < SAME {
+                    Route::Straight
+                } else if across > 0.0 {
+                    Route::Right
+                } else {
+                    Route::Left
+                };
+                (route, self.leg(i, z))
+            })
+            .collect();
+        ways.sort_by_key(|(r, _)| *r);
+        ways
+    }
+
+    /// The first leg of a ride over the sheet.
+    pub fn first(&self) -> Leg {
+        self.leg(0, 0.0)
+    }
+
+    /// The piece of a leg.
+    pub fn piece(&self, leg: &Leg) -> Piece {
+        let st = &self.strands[leg.strand];
+        if st.is_lane() {
+            Piece::Straight {
+                len: leg.z1 - leg.z0,
+            }
+        } else {
+            st.piece()
+        }
+    }
+
+    pub fn strand_piece(&self, i: usize) -> Piece {
+        self.strands[i].piece()
+    }
+
+    /// The pose a leg begins at, for a sheet laid from `base`.
+    pub fn pose(&self, base: &TurtleState, leg: &Leg) -> TurtleState {
+        base.beside(leg.z0, self.strands[leg.strand].x0)
+    }
+
+    /// The strand that leads into strand `i` end to end, and whether strand `i` ends on a lane
+    /// that runs on.
+    pub fn before(&self, i: usize) -> Option<usize> {
+        let st = self.strands[i];
+        (0..self.strands.len()).find(|&j| {
+            let o = &self.strands[j];
+            j != i && (o.z1 - st.z0).abs() < SAME && (o.x1 - st.x0).abs() < SAME
+        })
+    }
+
+    /// What is wrong with the sheet, if anything: every way over it must reach its end on the
+    /// main track, and a choice must have at most one way to each side and one straight on.
+    pub fn fault(&self) -> Option<String> {
+        if self.strands[0] != Strand::lane(0.0, 0.0, self.len) {
+            return Some("the first strand is not the whole main track".into());
+        }
+        let mut open = vec![self.first()];
+        while let Some(leg) = open.pop() {
+            if leg.z1 - leg.z0 < 1.0 {
+                return Some(format!("a leg of under a metre at {:.1} m", leg.z0));
+            }
+            let ways = self.ways(&leg);
+            if ways.is_empty() && (leg.strand != 0 || leg.z1 < self.len - SAME) {
+                return Some(format!("a way ends at {:.1} m", leg.z1));
+            }
+            if ways.windows(2).any(|w| w[0].0 == w[1].0) {
+                return Some(format!("two ways to one side at {:.1} m", leg.z1));
+            }
+            if ways.len() == 2 && ways.iter().all(|(r, _)| *r != Route::Straight) {
+                return Some(format!("no way straight on at {:.1} m", leg.z1));
+            }
+            for (_, next) in ways {
+                if !open.contains(&next) {
+                    open.push(next);
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The shape of the switch that offers these routes.
+pub fn switch_kind(routes: &[Route]) -> SwitchKind {
+    use super::graph::Side;
+    let has = |r: Route| routes.contains(&r);
+    match (has(Route::Left), has(Route::Straight), has(Route::Right)) {
+        (true, true, true) => SwitchKind::ThreeWay,
+        (true, true, false) => SwitchKind::Turnout {
+            diverging: Side::Left,
+        },
+        (false, true, true) => SwitchKind::Turnout {
+            diverging: Side::Right,
+        },
+        _ => SwitchKind::Wye,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn two_lanes() -> Sheet {
+        Sheet::new(
+            260.0,
+            &[
+                Strand::change(0.0, 12.0, 60.0, 3.0),
+                Strand::lane(3.0, 60.0, 200.0),
+                Strand::change(110.0, 0.0, 146.0, 3.0),
+                Strand::change(200.0, 3.0, 236.0, 0.0),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_ride_over_a_sheet_finds_its_choice_and_comes_back() {
+        let sheet = two_lanes();
+        assert_eq!(sheet.fault(), None);
+        let first = sheet.first();
+        assert_eq!((first.z0, first.z1), (0.0, 110.0));
+        let ways = sheet.ways(&first);
+        assert_eq!(ways.len(), 2);
+        assert_eq!((ways[0].0, ways[0].1.strand), (Route::Straight, 0));
+        assert_eq!((ways[1].0, ways[1].1.strand), (Route::Right, 3));
+        // Straight on to the end; over and back with no other choice.
+        assert_eq!(ways[0].1.z1, 260.0);
+        let mut leg = ways[1].1;
+        let mut seen = vec![leg.strand];
+        while let [(_, next)] = sheet.ways(&leg)[..] {
+            leg = next;
+            seen.push(leg.strand);
+        }
+        assert_eq!(seen, [3, 2, 4, 0]);
+        assert_eq!(leg.z1, 260.0);
+    }
+
+    #[test]
+    fn a_sheet_with_a_loose_end_is_at_fault() {
+        let mut sheet = two_lanes();
+        sheet.strands.pop();
+        assert!(sheet.fault().unwrap().contains("ends at 200"));
+    }
+}

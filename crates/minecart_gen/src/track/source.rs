@@ -184,6 +184,7 @@ impl RepeatingSource {
             parent: (id.0 > 0).then(|| SegmentId(id.0 - 1)),
             branch: None,
             stub: false,
+            show: super::graph::Show::Both,
             timbered_before_cut: None,
             near_hall: false,
             // A hand-built Jump carries its full-gap record (the sim reads the rails from it);

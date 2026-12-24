@@ -39,10 +39,11 @@ use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
     Band, BlockKind, Branch, BranchKind, Cut, FlightTop, Hazard, HazardKind, Node, NodeId,
-    NodeKind, Route, Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind, Track,
+    NodeKind, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
+use super::sheet::{switch_kind, Leg, Sheet};
 use super::speed::SpeedModel;
 use super::turtle::{Sample, Turtle, TurtleState};
 use crate::rng::{child_id, fnv1a, hash3, Rng};
@@ -681,6 +682,29 @@ struct Leaf {
     /// Where along the track `route`'s next piece starts: a switch laid meanwhile moves the
     /// open end on, and each of its branches solves its own approach.
     route_s: f64,
+    /// Not the open end of the drawn track but of the cart's ways over a sheet.
+    walk: Option<Walk>,
+}
+
+/// Where a leaf stands that lays the cart's ways over a sheet ([`Sheet`]).
+#[derive(Clone, Debug)]
+struct Walk {
+    sheet: &'static Sheet,
+    /// The pose the sheet was laid from.
+    base: TurtleState,
+    /// The ways on from here, by route.
+    ways: Vec<(Route, Leg)>,
+}
+
+/// With this many open choices behind it a way over a sheet waits at the next one, or the open
+/// ends would double at every change of lane.
+const WALK_OPEN_MAX: u32 = 2;
+
+impl Leaf {
+    /// Waiting at a choice until an earlier one is made.
+    fn held(&self) -> bool {
+        self.open >= WALK_OPEN_MAX && self.walk.as_ref().is_some_and(|w| w.ways.len() > 1)
+    }
 }
 
 /// The second half of a chained pair (SPEC §7.3, R7): what to place, on which side, and no
@@ -820,6 +844,9 @@ const OBSTACLE_HIGH_BOTTOM: f64 = 0.78;
 pub const ROCKFALL_BACK: f64 = 6.0;
 /// Child index of the next piece on a chain; a fork's is `Route::child_index` (1 / 2 / 3).
 const CHILD_NEXT: u64 = 0;
+/// The cart's next leg over a sheet, and the sheet's own tracks after its main one.
+const CHILD_WALK: u64 = 10;
+const CHILD_STRAND: u64 = 100;
 
 impl Planner {
     pub fn new(seed: u64, params: PlanParams) -> Self {
@@ -860,6 +887,7 @@ impl Planner {
             shun: None,
             route: Vec::new(),
             route_s: 0.0,
+            walk: None,
         };
         let mut space = params.space;
         if params.aim {
@@ -968,7 +996,7 @@ impl Planner {
                 .leaves
                 .iter()
                 .enumerate()
-                .filter(|(_, l)| !l.dead && l.cursor.s < goal)
+                .filter(|(_, l)| !l.dead && !l.held() && l.cursor.s < goal)
                 .min_by(|a, b| {
                     a.1.cursor
                         .s
@@ -988,10 +1016,19 @@ impl Planner {
     /// from the new end.
     fn extend(&mut self, idx: usize, track: &mut Track, added: &mut Vec<SegmentId>) {
         self.unreserve(idx);
+        if self.leaves[idx].walk.is_some() {
+            self.extend_walk(idx, track, added);
+            return;
+        }
         if self.params.yard {
             // The test yard: the next piece of its fixed lap, never rejected.
             let leaf = &self.leaves[idx];
-            let piece = crate::yard::piece(leaf.index.saturating_sub(1));
+            let k = leaf.index.saturating_sub(1);
+            if let Some(sheet) = crate::yard::sheet(k) {
+                self.lay_sheet(idx, sheet, track, added);
+                return;
+            }
+            let piece = crate::yard::piece(k);
             let id = child_id(leaf.id, CHILD_NEXT);
             let ctx = self.ctx(leaf);
             let ev = self.evaluate_unchecked(leaf, &piece, &ctx);
@@ -1030,6 +1067,150 @@ impl Planner {
         added.push(seg.id);
         track.push(seg);
         self.reserve(idx);
+    }
+
+    /// Lay a sheet at the open end of a plan with a single one, whatever the yard's lap says
+    /// (tests: the lap is chosen once in a process).
+    pub fn lay_sheet_here(&mut self, track: &mut Track, sheet: &'static Sheet) {
+        let main = self.leaves.iter().position(|l| l.walk.is_none());
+        self.lay_sheet(main.expect("an open end"), sheet, track, &mut Vec::new());
+    }
+
+    /// Lay a sheet from leaf `idx`: all its tracks at once, drawn only. The leaf goes on from
+    /// the end of the main one; a second leaf lays the cart's ways over the sheet, which all
+    /// end there too.
+    fn lay_sheet(
+        &mut self,
+        idx: usize,
+        sheet: &'static Sheet,
+        track: &mut Track,
+        added: &mut Vec<SegmentId>,
+    ) {
+        let base = self.leaves[idx].clone();
+        let ids: Vec<u64> = (0..sheet.strands.len() as u64)
+            .map(|i| child_id(base.id, if i == 0 { CHILD_NEXT } else { CHILD_STRAND + i }))
+            .collect();
+        for (i, st) in sheet.strands.iter().enumerate() {
+            // The main track is laid by the leaf itself, the others from a copy of it.
+            let at = if i == 0 {
+                idx
+            } else {
+                let mut leaf = base.clone();
+                leaf.cursor = base.cursor.beside(st.z0, st.x0);
+                self.leaves.push(leaf);
+                self.leaves.len() - 1
+            };
+            let piece = sheet.strand_piece(i);
+            let ctx = self.ctx(&self.leaves[at]);
+            let ev = self.evaluate_unchecked(&self.leaves[at], &piece, &ctx);
+            let mut seg = self.commit(at, ids[i], piece, ev, false, None);
+            seg.show = Show::Drawn;
+            if i > 0 {
+                self.leaves.pop();
+                seg.parent = sheet.before(i).map(|j| SegmentId(ids[j]));
+                if (1..sheet.strands.len()).all(|j| sheet.before(j) != Some(i)) {
+                    seg.end_node.kind = NodeKind::Merge;
+                }
+            }
+            added.push(seg.id);
+            track.push(seg);
+        }
+        self.leaves.push(Leaf {
+            walk: Some(Walk {
+                sheet,
+                base: base.cursor,
+                ways: vec![(Route::Straight, sheet.first())],
+            }),
+            ..base
+        });
+    }
+
+    /// The next leg of the cart's ways over a sheet: on where there is one way, a switch where
+    /// there are more, and nothing once the sheet is crossed.
+    fn extend_walk(&mut self, idx: usize, track: &mut Track, added: &mut Vec<SegmentId>) {
+        let base = self.leaves.remove(idx);
+        let Some(walk) = base.walk.clone() else {
+            return;
+        };
+        let frog_s = base.cursor.s;
+        let trunk = SegmentId(base.id);
+        let routes: Vec<Route> = walk.ways.iter().map(|(r, _)| *r).collect();
+        let choice = routes.len() > 1;
+        let default_route = if routes.contains(&Route::Straight) {
+            Route::Straight
+        } else {
+            routes[0]
+        };
+        let id_of = |route: Route| {
+            SegmentId(if choice {
+                child_id(base.id, route.child_index())
+            } else {
+                child_id(base.id, CHILD_WALK)
+            })
+        };
+        let node = NodeId(child_id(base.id, PURPOSE_NODE));
+        let mut branches = [None; 3];
+        for (route, leg) in &walk.ways {
+            let id = id_of(*route);
+            let mut leaf = base.clone();
+            leaf.cursor = walk.sheet.pose(&walk.base, leg);
+            if choice {
+                let mut lineage = (*base.lineage).clone();
+                lineage.push((id, frog_s));
+                leaf.lineage = Arc::new(lineage);
+                leaf.open += 1;
+                leaf.last_frog_s = frog_s;
+            }
+            let ways = walk.sheet.ways(leg);
+            let done = ways.is_empty();
+            leaf.walk = Some(Walk {
+                ways,
+                ..walk.clone()
+            });
+            self.leaves.push(leaf);
+            let at = self.leaves.len() - 1;
+            let piece = walk.sheet.piece(leg);
+            let ctx = self.ctx(&self.leaves[at]);
+            let mut ev = self.evaluate_unchecked(&self.leaves[at], &piece, &ctx);
+            // To the last digit where the sheet's tracks have it, whatever the legs add up to.
+            let s_end = walk.base.s + leg.z1;
+            ev.end.s = s_end;
+            if let Some(last) = ev.samples.last_mut() {
+                last.s = s_end;
+            }
+            let branch = choice.then(|| {
+                let mut others = routes.iter().filter(|r| *r != route).map(|r| id_of(*r));
+                Branch {
+                    switch: node,
+                    route: *route,
+                    siblings: [others.next(), others.next()],
+                    kind: BranchKind::Trunk,
+                    default: *route == default_route,
+                }
+            });
+            let mut seg = self.commit(at, id.0, piece, ev, false, branch);
+            seg.show = Show::Ridden;
+            branches[Route::ALL.iter().position(|r| r == route).unwrap()] = Some(id);
+            added.push(id);
+            track.push(seg);
+            if done {
+                self.leaves.pop();
+            }
+        }
+        if choice {
+            if let Some(seg) = track.segment_by_id_mut(trunk) {
+                seg.end_node.kind = NodeKind::Switch;
+            }
+            track.add_switch(Switch {
+                id: node,
+                frog_s,
+                trunk,
+                branches,
+                kind: switch_kind(&routes),
+                default_route,
+            });
+            self.stats.switches += 1;
+        }
     }
 
     /// R10.5: list the halls near leaf `idx` for the checks of its next piece, give up a target
@@ -2150,6 +2331,7 @@ impl Planner {
             parent,
             branch,
             stub: false,
+            show: Show::Both,
             timbered_before_cut: None,
             near_hall: false,
             hazards: ev.hazards,

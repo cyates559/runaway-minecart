@@ -75,6 +75,28 @@ impl TurtleState {
             s: 0.0,
         }
     }
+
+    /// The pose `along` metres on and `across` metres to the right, in the track's own plane
+    /// (its bank included), facing the same way.
+    pub fn beside(&self, along: f64, across: f64) -> TurtleState {
+        let f = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0);
+        TurtleState {
+            pos: self.pos + f.tangent * along + f.right * across,
+            s: self.s + along,
+            ..*self
+        }
+    }
+}
+
+/// How far over a change of lane is at `t` (0 to 1) of its length, 0 to 1, with its first and
+/// second derivative: a curve whose bend is nil at both ends and in the middle.
+fn shift_at(t: f64) -> (f64, f64, f64) {
+    let t = t.clamp(0.0, 1.0);
+    (
+        t * t * t * (10.0 - 15.0 * t + 6.0 * t * t),
+        30.0 * t * t * (1.0 - t) * (1.0 - t),
+        60.0 * t * (1.0 - t) * (1.0 - 2.0 * t),
+    )
 }
 
 /// Level (unbanked) basis for a heading: `(tangent, level_right, level_up)`.
@@ -140,6 +162,33 @@ impl Turtle {
                 prof.pitch_rate.value(x),
             ),
         };
+
+        if let Piece::Shift { len, across } = *piece {
+            // Counted by how far along it has come (see `Piece::Shift`), in the start's plane.
+            let f0 = frame_at(start.pos, start.yaw, start.pitch, start.bank, 0.0, 0.0);
+            let sample = |x: f64| {
+                let (q, dq, ddq) = shift_at(x / len);
+                let (over, slope, bend) = (across * q, across * dq / len, across * ddq / len / len);
+                let run = 1.0 + slope * slope;
+                let tangent = (f0.tangent + f0.right * slope) / run.sqrt();
+                Sample {
+                    s: start.s + x,
+                    frame: Frame {
+                        pos: start.pos + f0.tangent * x + f0.right * over,
+                        tangent,
+                        up: f0.up,
+                        right: tangent.cross(f0.up),
+                        curvature: (f0.right - f0.tangent * slope) * (bend / (run * run)),
+                    },
+                }
+            };
+            let samples = (0..=n_full)
+                .map(|i| i as f64 * SAMPLE_SPACING)
+                .chain(has_partial.then_some(len))
+                .map(sample)
+                .collect();
+            return (samples, start.beside(len, across));
+        }
 
         let mut samples = Vec::with_capacity(n_intervals + 1);
         let mut pos = start.pos;
@@ -249,6 +298,33 @@ mod tests {
             level_basis(self.yaw, self.pitch)
                 .0
                 .abs_diff_eq(DVec3::Z, 1e-9)
+        }
+    }
+
+    #[test]
+    fn a_change_of_lane_ends_beside_where_it_began() {
+        let start = TurtleState {
+            bank: 0.2,
+            ..TurtleState::new(DVec3::new(3.0, 5.0, -7.0), 0.7, -0.1)
+        };
+        let (len, across) = (36.0, 3.0);
+        let (samples, end) = Turtle::integrate(start, &Piece::Shift { len, across });
+        assert_eq!(end, start.beside(len, across));
+        let (first, last) = (samples[0].frame, samples[samples.len() - 1].frame);
+        assert!(last.pos.abs_diff_eq(end.pos, 1e-9));
+        assert!(last.rotation().abs_diff_eq(first.rotation(), 1e-9));
+        assert!(((last.pos - first.pos).dot(first.right) - across).abs() < 1e-9);
+        // Straight at both ends, flat in its own plane, and its bend is what its path has.
+        assert!(first.curvature.length() < 1e-9 && last.curvature.length() < 1e-9);
+        for w in samples.windows(3) {
+            let (a, f, b) = (&w[0].frame, &w[1].frame, &w[2].frame);
+            assert!((f.pos - first.pos).dot(first.up).abs() < 1e-9);
+            assert!((f.up - first.up).length() < 1e-12);
+            assert!((f.right.length() - 1.0).abs() < 1e-9);
+            let way = (b.pos - a.pos).length();
+            assert!((way / (w[2].s - w[0].s) - 1.0).abs() < 0.013);
+            let bend = (b.tangent - a.tangent) / way;
+            assert!((bend - f.curvature).length() < 1e-4);
         }
     }
 

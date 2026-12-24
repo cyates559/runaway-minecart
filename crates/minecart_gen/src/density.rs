@@ -14,7 +14,7 @@ use crate::mesh::{BlockClass, ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
 use crate::space::{Section, SpaceKind, SpaceLayout, SpaceParams};
-use crate::track::{BlockKind, BranchKind, Frame, HazardKind, Segment, SegmentId, Track};
+use crate::track::{BlockKind, BranchKind, Frame, HazardKind, NodeKind, Segment, SegmentId, Track};
 
 /// Depth of the pit under a full gap, metres below the tunnel floor, and the ramp at each end
 /// (R6; the greybox tube and the voxel floor both read these).
@@ -773,7 +773,7 @@ impl TrackCarve {
 
     pub fn from_track(track: &Track, seed: u64, params: &DensityParams) -> Self {
         let mut carve = Self::new(seed, params, SpaceParams::default());
-        for seg in track.segments() {
+        for seg in track.drawn_segments() {
             carve.add_segment(seg);
         }
         carve
@@ -2077,8 +2077,9 @@ pub struct LeafEnd {
 /// The open leaf ends of a track: live segments with no child whose rails do not end.
 pub fn leaf_ends(track: &Track) -> Vec<LeafEnd> {
     track
-        .segments()
-        .filter(|seg| !seg.ends_dead() && !track.segments().any(|c| c.parent == Some(seg.id)))
+        .drawn_segments()
+        .filter(|seg| !seg.ends_dead() && seg.end_node.kind != NodeKind::Merge)
+        .filter(|seg| !track.segments().any(|c| c.parent == Some(seg.id)))
         .map(|seg| {
             let f = &seg.samples[seg.samples.len() - 1].frame;
             LeafEnd {

@@ -576,7 +576,7 @@ fn stream_terrain(
     let mut changed = false;
     let present: HashMap<SegmentId, f64> = track
         .track
-        .segments()
+        .drawn_segments()
         .map(|seg| (seg.id, seg.s_end()))
         .collect();
     let gone: Vec<SegmentId> = state
@@ -633,7 +633,7 @@ fn stream_terrain(
     }
     let fresh: Vec<SegmentId> = track
         .track
-        .segments()
+        .drawn_segments()
         .filter(|seg| !state.known.contains_key(&seg.id))
         .map(|seg| seg.id)
         .collect();

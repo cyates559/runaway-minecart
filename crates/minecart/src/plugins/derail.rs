@@ -513,7 +513,7 @@ pub fn spawn_environment(
             n += 1;
         }
     }
-    for seg in track.segments() {
+    for seg in track.drawn_segments() {
         if seg.s_end() < s_crash - ENV_BEHIND || seg.s_start() > s_crash + ENV_AHEAD {
             continue;
         }

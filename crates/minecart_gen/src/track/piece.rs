@@ -123,6 +123,12 @@ pub enum Piece {
         gap_len: f64,
         runout_len: f64,
     },
+    /// A change of lane (round `yard-1`): over to a track `across` metres to the right
+    /// (negative: left) that runs the same way, in one smooth S, flat in the plane the track
+    /// already has. `len` is how far along the lanes it takes, and it is **counted as that
+    /// long** though it is a little longer (0.5 % at 3 m over 36 m), so that tracks side by
+    /// side agree on their arc lengths ([`super::Sheet`]).
+    Shift { len: f64, across: f64 },
     /// A plunge (round `yard-1`; the user, 2026-12-23: "as steep (if not steeper) than they
     /// are in the game today already"): over a lip from a slope of `from` to one of `steep`,
     /// down `hold_len` of straight, and through a foot out onto a slope of `to`. The slopes
@@ -160,7 +166,8 @@ impl PieceProfiles {
 impl Piece {
     pub fn profiles(&self) -> PieceProfiles {
         match *self {
-            Piece::Straight { len } => PieceProfiles {
+            // (A change of lane is laid by the turtle itself; only its length is read here.)
+            Piece::Straight { len } | Piece::Shift { len, .. } => PieceProfiles {
                 yaw_rate: Profile::constant(len, 0.0),
                 pitch_rate: Profile::constant(len, 0.0),
                 bank: Profile::constant(len, 0.0),
@@ -373,6 +380,7 @@ impl Piece {
                 | Piece::Helix { .. }
                 | Piece::Fork { .. }
                 | Piece::Bend { .. }
+                | Piece::Shift { .. }
         )
     }
 
@@ -433,6 +441,8 @@ impl Piece {
             Piece::Bend { lead_len, .. } if *lead_len > 0.0 => "Switch leg",
             Piece::Bend { .. } => "Bend",
             Piece::Jump { .. } => "Jump",
+            Piece::Shift { across, .. } if *across < 0.0 => "Change of lane left",
+            Piece::Shift { .. } => "Change of lane right",
             Piece::Plunge { .. } => "Plunge",
         }
     }

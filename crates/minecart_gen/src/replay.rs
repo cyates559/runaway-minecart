@@ -77,7 +77,11 @@ impl Replay {
     }
 
     fn sync(&mut self) {
-        let present: HashMap<_, _> = self.track.segments().map(|g| (g.id, g.s_end())).collect();
+        let present: HashMap<_, _> = self
+            .track
+            .drawn_segments()
+            .map(|g| (g.id, g.s_end()))
+            .collect();
         let gone: Vec<_> = self
             .known
             .keys()

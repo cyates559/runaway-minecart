@@ -333,6 +333,7 @@ mod tests {
                 segs: sibs,
                 side: 0.0,
                 is_default: branch.default,
+                sheet_voids: None,
             };
             let mut s = (seg.s_start() / FRAME_SPACING).ceil() * FRAME_SPACING;
             while s < seg.s_end() {

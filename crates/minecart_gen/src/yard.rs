@@ -11,6 +11,7 @@
 //!
 //! Every size in this file is the pane's placeholder until the user has decided it on the yard.
 
+pub mod lanes;
 pub mod plunges;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,7 +22,7 @@ use crate::space::{SpaceKind, Span, Stretch};
 use crate::supports::Kind;
 #[cfg(test)]
 use crate::track::Frame;
-use crate::track::{Piece, Segment, Turtle, TurtleState};
+use crate::track::{Piece, Segment, Sheet, Turtle, TurtleState};
 
 /// What holds the track at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +156,8 @@ pub struct Lap {
     /// the last piece must come back to it.
     pub pitch_deg: f64,
     pub len: f64,
+    /// Stretches of tracks side by side, each in place of the straight piece of this index.
+    pub sheets: Vec<(usize, Sheet)>,
 }
 
 /// A thing to ride on a lap: a stretch of several pieces with a caption.
@@ -219,6 +222,12 @@ pub static LAPS: &[LapEntry] = &[
         v_start: plunges::SPEED,
         build: plunges::build,
     },
+    LapEntry {
+        name: "lanes-bare",
+        about: "two tracks side by side and one change of lane, nothing else",
+        v_start: plunges::SPEED,
+        build: lanes::build_bare,
+    },
 ];
 
 /// The speed the supports are ridden past at first, m/s.
@@ -262,6 +271,7 @@ impl Lap {
             noun: "station",
             pitch_deg,
             len: 0.0,
+            sheets: Vec::new(),
         }
     }
 
@@ -284,6 +294,14 @@ impl Lap {
             piece0,
             lead0,
         });
+    }
+
+    /// A thing to ride made of tracks side by side.
+    pub(crate) fn lanes(&mut self, words: String, sheet: Sheet) {
+        debug_assert_eq!(sheet.fault(), None);
+        let main = Piece::Straight { len: sheet.len };
+        self.sheets.push((self.pieces.len(), sheet));
+        self.mark(words, &[], &[main]);
     }
 
     pub(crate) fn push(&mut self, piece: Piece) {
@@ -1026,6 +1044,9 @@ impl Lap {
             m.s0 = m.lead0 + to;
             m.s1 = m.s0 + d;
         }
+        for (at, _) in &mut self.sheets {
+            *at = (*at + n - piece0) % n;
+        }
         self.stations.sort_by_key(|st| st.piece0);
         self.marks.sort_by_key(|m| m.piece0);
         self
@@ -1051,6 +1072,13 @@ pub fn piece(k: u64) -> Piece {
     }
     let lap = lap();
     lap.pieces[((k - 1) % lap.pieces.len() as u64) as usize]
+}
+
+/// The tracks side by side that the planner lays as its `k`-th piece, if it is such a stretch.
+pub fn sheet(k: u64) -> Option<&'static Sheet> {
+    let lap = lap();
+    let at = (k.checked_sub(1)? % lap.pieces.len() as u64) as usize;
+    lap.sheets.iter().find(|(i, _)| *i == at).map(|(_, s)| s)
 }
 
 /// The lap number and the arc length from that lap's start, for a track arc length.

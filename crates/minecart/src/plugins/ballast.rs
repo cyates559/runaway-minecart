@@ -32,10 +32,7 @@ use minecart_gen::track::{Frame, HazardKind, Sample, Segment};
 use super::meshes::{jitter, FlatMesh};
 use super::terrain::BallastLook;
 use super::timber;
-use super::track::{
-    empty_mesh, level_basis, ring_indices, separation, Siblings, GAUGE_HALF, RAIL_SPLIT_SEP,
-    RAIL_STEP,
-};
+use super::track::{empty_mesh, level_basis, ring_indices, Siblings, GAUGE_HALF, RAIL_STEP};
 use super::world::WorldOffset;
 
 /// Over this distance before the pit lead (and before a piece joint against timber) the bed
@@ -339,11 +336,8 @@ pub fn build_ballast(
     }
     let mut idx = ring_indices(samples.len(), RAIL_STEP);
     let non_default = sibling.is_some_and(|sib| !sib.is_default);
-    if let Some(def) = sibling
-        .filter(|sib| !sib.is_default)
-        .and_then(|sib| sib.default_sibling())
-    {
-        idx.retain(|&i| separation(def, seg, samples[i].s) >= RAIL_SPLIT_SEP);
+    if let Some(sib) = sibling {
+        idx.retain(|&i| !sib.shares_bed(seg, samples[i].s));
     }
     if idx.len() < 2 {
         return empty_mesh(seg, offset);
@@ -520,10 +514,7 @@ pub fn build_bed_timber(
     if !look.enabled {
         return empty_mesh(seg, offset);
     }
-    let default_sib = sibling
-        .filter(|sib| !sib.is_default)
-        .and_then(|sib| sib.default_sibling());
-    let shared = |s: f64| default_sib.is_some_and(|def| separation(def, seg, s) < RAIL_SPLIT_SEP);
+    let shared = |s: f64| sibling.is_some_and(|sib| sib.shares_bed(seg, s));
     let ground = |s: f64, x: f64| ground_at(seg, s, x, field, space, floor);
     let timbered = space.timbered(seg);
     // R10 fix (user, 2026-12-17): a timbered piece rides on two stringers under the rails on

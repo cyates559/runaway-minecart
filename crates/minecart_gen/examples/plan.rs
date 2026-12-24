@@ -271,6 +271,7 @@ fn describe(piece: &Piece) -> String {
             "lip {:.0}° over {lip_len:.0}, gap {gap_len:.1} m, runout {runout_len:.0}",
             deg(lip_angle)
         ),
+        Piece::Shift { len, across } => format!("{len:.0} m, {across:+.1} m over"),
         Piece::Plunge {
             steep,
             lip_len,

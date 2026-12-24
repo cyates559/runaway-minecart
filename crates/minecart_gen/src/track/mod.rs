@@ -11,6 +11,7 @@ mod piece;
 mod planner;
 mod profile;
 mod section;
+mod sheet;
 mod source;
 mod speed;
 mod turtle;
@@ -21,8 +22,8 @@ pub use flight::{
 };
 pub use graph::{
     eval_samples, Ahead, Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node,
-    NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Side, Switch, SwitchKind,
-    Track,
+    NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch,
+    SwitchKind, Track,
 };
 pub use los::visible_through_tube;
 pub use piece::{bank_for, bend_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
@@ -35,6 +36,7 @@ pub use section::{
     cart_hits_rect, cart_polygons, cart_section, obstacle_inner, obstacle_rect, polygons_hit_rect,
     Rect, CART_LENGTH, SECTION_HALF_WIDTH, SECTION_HEIGHT,
 };
+pub use sheet::{Leg, Sheet, Strand};
 pub use source::{RepeatingSource, START_PITCH};
 pub use speed::SpeedModel;
 pub use turtle::{Frame, Sample, Turtle, TurtleState};

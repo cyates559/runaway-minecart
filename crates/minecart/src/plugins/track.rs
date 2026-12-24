@@ -10,7 +10,8 @@
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::track::{
-    PlanParams, Planner, Route, Sample, Segment, SegmentId, SegmentInfo, Switch, Track,
+    NodeKind, Piece, PlanParams, Planner, Route, Sample, Segment, SegmentId, SegmentInfo, Show,
+    Switch, Track,
 };
 use std::collections::{HashMap, VecDeque};
 
@@ -66,6 +67,9 @@ struct Chunk {
 }
 
 fn chunks_of(seg: &Segment) -> Vec<Chunk> {
+    if seg.show == Show::Ridden {
+        return Vec::new();
+    }
     let n = seg.samples.len();
     let count = (n - 1).div_ceil(CHUNK_SAMPLES);
     (0..count.max(1))
@@ -200,7 +204,7 @@ fn end_joint_known(track: &Track, chunk: &Chunk, cart_s: f64) -> bool {
         return true;
     };
     chunk.last + 1 < seg.samples.len()
-        || seg.end_node.kind == minecart_gen::track::NodeKind::DeadEnd
+        || matches!(seg.end_node.kind, NodeKind::DeadEnd | NodeKind::Merge)
         || seg.s_end() <= cart_s + END_JOINT_WAIT
         || track.segments().any(|c| c.parent == Some(seg.id))
 }
@@ -622,14 +626,7 @@ fn build_pending_chunks(
         };
         let t0 = std::time::Instant::now();
         let root = spawned.get(&chunk.seg).copied();
-        let sibling = seg.branch.map(|b| Siblings {
-            segs: b
-                .siblings()
-                .filter_map(|id| track.segment_by_id(id))
-                .collect(),
-            side: b.route.sign(),
-            is_default: b.default,
-        });
+        let sibling = Siblings::of(track, seg);
         let joints = BedJoints::of(track, seg);
         let root = spawn_chunk(
             seg,
@@ -681,6 +678,10 @@ pub struct Siblings<'a> {
     /// lamps on their fork piece (user, R5: the default reads from the track; since
     /// 2026-12-15 the rails no longer tell it, only the lamps and the HUD do).
     pub is_default: bool,
+    /// Between the tracks of a sheet ([`Show::Drawn`]) the neighbours may part, meet and cross
+    /// anywhere along the segment: where its left and its right rail are missing for them,
+    /// worked out once. `None` at a switch's branches, which part at the segment's start.
+    pub sheet_voids: Option<[Vec<(f64, f64)>; 2]>,
 }
 
 /// One sibling's tube axis and tangent at arc length `s` (all branches share `s` from the
@@ -702,15 +703,137 @@ pub fn separation(a: &Segment, b: &Segment, s: f64) -> f64 {
     a.eval(s).pos.distance(b.eval(s).pos)
 }
 
-impl Siblings<'_> {
-    /// The sibling that is the switch's default route, if this segment is not.
-    pub fn default_sibling(&self) -> Option<&Segment> {
-        self.segs
-            .iter()
-            .copied()
-            .find(|s| s.branch.is_some_and(|b| b.default))
+/// Is this track of a sheet a lane, not a change from one to another?
+fn is_lane(seg: &Segment) -> bool {
+    !matches!(seg.piece, Piece::Shift { .. })
+}
+
+/// How far to the right of `seg` a neighbour lies at `s`, while it covers that `s`.
+fn beside(sib: &Segment, seg: &Segment, s: f64) -> Option<f64> {
+    if !sib.contains(s) || !seg.contains(s) {
+        return None;
+    }
+    let f = seg.eval(s);
+    Some((sib.eval(s).pos - f.pos).dot(f.right))
+}
+
+/// The arc lengths at which `seg`'s rail on `side` is missing for one neighbour on a sheet:
+/// where the neighbour lies on that side with its own rail inside `seg`'s (they part or
+/// meet there), and just short of where the neighbour's facing rail crosses it (the frog).
+/// The same gaps as at a switch ([`Siblings::inner_rail_voids`]), read in either direction.
+fn sheet_rail_voids(sib: &Segment, seg: &Segment, side: f64) -> Vec<(f64, f64)> {
+    let (a, b) = (
+        sib.s_start().max(seg.s_start()),
+        sib.s_end().min(seg.s_end()),
+    );
+    let gauge = 2.0 * GAUGE_HALF;
+    let missing = |s: f64| {
+        beside(sib, seg, s).is_some_and(|x| {
+            let x = x * side;
+            (x > 1e-9 && x < RAIL_SPLIT_SEP) || (x > gauge - RAIL_SPLIT_SEP && x < gauge)
+        })
+    };
+    // The edge between `lo` and `hi`, on which the rail is missing on one side only.
+    let edge = |mut lo: f64, mut hi: f64| {
+        let at_lo = missing(lo);
+        for _ in 0..14 {
+            let mid = (lo + hi) * 0.5;
+            if missing(mid) == at_lo {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        (lo + hi) * 0.5
+    };
+    let mut voids: Vec<(f64, f64)> = Vec::new();
+    let mut from = None;
+    let mut last = a;
+    let n = ((b - a) / minecart_gen::SAMPLE_SPACING).ceil().max(1.0) as usize;
+    for i in 0..=n {
+        let s = a + (b - a) * i as f64 / n as f64;
+        match (from, missing(s)) {
+            (None, true) => from = Some(if i == 0 { a } else { edge(last, s) }),
+            (Some(f), false) => {
+                voids.push((f, edge(last, s)));
+                from = None;
+            }
+            _ => {}
+        }
+        last = s;
+    }
+    if let Some(f) = from {
+        voids.push((f, b));
+    }
+    // Where the two lie exactly on each other the gap is there from the first metre on.
+    for v in &mut voids {
+        if v.0 - a < 0.1 {
+            v.0 = a;
+        }
+        if b - v.1 < 0.1 {
+            v.1 = b;
+        }
+    }
+    voids
+}
+
+impl<'a> Siblings<'a> {
+    /// What a drawn segment shares its ties and its bed with: the other branches at a switch,
+    /// on a sheet every track that comes closer than a shared tie.
+    pub fn of(track: &'a Track, seg: &Segment) -> Option<Siblings<'a>> {
+        if seg.show != Show::Drawn {
+            return seg.branch.map(|b| Siblings {
+                segs: b
+                    .siblings()
+                    .filter_map(|id| track.segment_by_id(id))
+                    .collect(),
+                side: b.route.sign(),
+                is_default: b.default,
+                sheet_voids: None,
+            });
+        }
+        let near = |o: &&Segment| {
+            let (a, b) = (o.s_start().max(seg.s_start()), o.s_end().min(seg.s_end()));
+            let n = (b - a).max(0.0).ceil() as usize;
+            o.id != seg.id
+                && o.show == Show::Drawn
+                && b - a > 1e-3
+                && (0..=n)
+                    .any(|i| separation(o, seg, a + (b - a) * i as f64 / n as f64) < TIE_SHARE_SEP)
+        };
+        let segs: Vec<&Segment> = track.segments().filter(near).collect();
+        (!segs.is_empty()).then(|| Siblings::on_sheet(seg, segs))
     }
 
+    /// The neighbours of a track on a sheet. A lane is the one its neighbours' rails lie on:
+    /// its ties reach across under a change of lane, which draws none there.
+    fn on_sheet(seg: &Segment, segs: Vec<&'a Segment>) -> Siblings<'a> {
+        let voids = [-1.0, 1.0].map(|side| {
+            let mut v: Vec<(f64, f64)> = segs
+                .iter()
+                .flat_map(|sib| sheet_rail_voids(sib, seg, side))
+                .collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v
+        });
+        Siblings {
+            segs,
+            side: 0.0,
+            is_default: is_lane(seg),
+            sheet_voids: Some(voids),
+        }
+    }
+
+    /// Whether this segment lies in the bed of a neighbour that owns it at `s`: the default
+    /// branch's, the lane's.
+    pub fn shares_bed(&self, seg: &Segment, s: f64) -> bool {
+        !self.is_default
+            && self.segs.iter().any(|sib| {
+                (sib.branch.is_some_and(|b| b.default)
+                    || (self.sheet_voids.is_some() && is_lane(sib)))
+                    && separation(sib, seg, s) < RAIL_SPLIT_SEP
+            })
+    }
     /// The smallest centreline separation to any sibling at `s`.
     pub fn min_separation(&self, seg: &Segment, s: f64) -> f64 {
         self.segs
@@ -722,6 +845,14 @@ impl Siblings<'_> {
     /// Which side of `seg` a sibling lies on at `s` (+1 = `right`), from the axes a few metres
     /// on (never from a sign convention).
     fn dir_sign(&self, sib: &Segment, seg: &Segment, s: f64) -> f64 {
+        if self.sheet_voids.is_some() {
+            // Where they lie on each other, the side the neighbour is on for the most part.
+            let mid = (sib.s_start().max(seg.s_start()) + sib.s_end().min(seg.s_end())) * 0.5;
+            return beside(sib, seg, s)
+                .filter(|x| x.abs() > 1e-6)
+                .or_else(|| beside(sib, seg, mid))
+                .map_or(1.0, f64::signum);
+        }
         let s2 = (s + 4.0).min(sib.s_end()).min(seg.s_end());
         let f = seg.eval(s2);
         let d = sib.eval(s2).pos - f.pos;
@@ -750,6 +881,9 @@ impl Siblings<'_> {
     /// the crossing, so the two rails rejoin there as the frog's point. Empty for an outer
     /// rail (no sibling on that side).
     fn inner_rail_voids(&self, seg: &Segment, side: f64) -> Vec<(f64, f64)> {
+        if let Some([left, right]) = &self.sheet_voids {
+            return if side < 0.0 { left } else { right }.clone();
+        }
         let s0 = seg.s_start();
         let on_side: Vec<&Segment> = self
             .segs
@@ -866,7 +1000,7 @@ fn spawn_chunk(
         build_lamps(seg, s_lo, s_hi, sibling, field, space, offset);
     let ballast = &terrain_settings.ballast;
     let floor = terrain_settings.density.floor;
-    let dressing_mesh = build_dressing(seg, s_lo, s_hi, field, space, floor, offset);
+    let dressing_mesh = build_dressing(seg, s_lo, s_hi, sibling, field, space, floor, offset);
     let ballast_mesh = super::ballast::build_ballast(
         seg,
         samples,
@@ -1339,6 +1473,10 @@ fn build_tube(
     sibling: Option<&Siblings>,
     offset: &WorldOffset,
 ) -> Mesh {
+    // Side by side the tubes would stand in each other's way; there is only the rock.
+    if seg.show == Show::Drawn {
+        return empty_mesh(seg, offset);
+    }
     let mut m = FlatMesh::new();
     let rings: Vec<(Vec<Vec3>, Vec3, Vec<bool>)> = tube_rings(seg, samples, sibling)
         .into_iter()
@@ -1586,6 +1724,33 @@ fn build_ties(
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
+    // The neighbours as each of them sees this segment and the others, for their rails.
+    let sib_views: Vec<Siblings> =
+        sibling
+            .filter(|sibs| sibs.is_default)
+            .map_or(Vec::new(), |sibs| {
+                sibs.segs
+                    .iter()
+                    .map(|sib| {
+                        let segs: Vec<&Segment> = sibs
+                            .segs
+                            .iter()
+                            .copied()
+                            .filter(|o| o.id != sib.id)
+                            .chain(std::iter::once(seg))
+                            .collect();
+                        if sibs.sheet_voids.is_some() {
+                            return Siblings::on_sheet(sib, segs);
+                        }
+                        Siblings {
+                            segs,
+                            side: sib.branch.map_or(0.0, |b| b.route.sign()),
+                            is_default: sib.branch.is_some_and(|b| b.default),
+                            sheet_voids: None,
+                        }
+                    })
+                    .collect()
+            });
     let mut k = (s0 / TIE_SPACING).ceil() as i64;
     while (k as f64) * TIE_SPACING < s1 {
         let kk = k as u64;
@@ -1683,20 +1848,9 @@ fn build_ties(
                 if separation(sib, seg, s) >= TIE_SHARE_SEP {
                     continue;
                 }
-                let sib_view = Siblings {
-                    segs: sibs
-                        .segs
-                        .iter()
-                        .copied()
-                        .filter(|o| o.id != sib.id)
-                        .chain(std::iter::once(seg))
-                        .collect(),
-                    side: sib.branch.map_or(0.0, |b| b.route.sign()),
-                    is_default: sib.branch.is_some_and(|b| b.default),
-                };
                 let sf = sib.eval(s);
                 for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
-                    if !rail_present(sib, Some(&sib_view), s, side) {
+                    if !rail_present(sib, Some(&sib_views[n]), s, side) {
                         continue;
                     }
                     let x = (sf.pos + sf.right * (side * GAUGE_HALF) - f.pos).dot(right);
@@ -1765,8 +1919,10 @@ fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64,
         })
         .collect();
     if let Some(sibs) = sibling {
-        for (i, (a, b)) in sibs.inner_rail_voids(seg, side).into_iter().enumerate() {
-            gaps.push((if i == 0 { a - 1.0 } else { a }, b));
+        for (a, b) in sibs.inner_rail_voids(seg, side) {
+            // One that begins with the segment opens a hair before it.
+            let from_start = a - seg.s_start() < 1e-6;
+            gaps.push((if from_start { a - 1.0 } else { a }, b));
         }
     }
     gaps
@@ -1790,9 +1946,12 @@ const STAND_HEADBLOCK_PAST: f64 = 0.3;
 /// at the frog. Real
 /// switch furniture, static: a landmark, not a game cue (the lamps and blades of R5 were
 /// dropped for being one).
-fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, offset: &WorldOffset) {
+///
+/// It stands on the left, or on the right of a track that leaves its lane to the left.
+fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, on_right: bool, offset: &WorldOffset) {
     let f = seg.eval(seg.s_start());
     let (right, up) = level_basis(f.tangent);
+    let right = if on_right { -right } else { right };
     // The stand is bolted to two long ties (headblocks), as on a real railway, so it never
     // needs ground of its own: at a hall's mouth the floor is metres down beside the rails
     // (user, 2026-12-18: "the floating switch"). Their tops are 1 cm over the ties' so the
@@ -1850,18 +2009,32 @@ fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, offset: &WorldOffset) {
 
 /// The hazard dressing of a chunk: the switch stand at a switch's points, the side obstacles
 /// and a Trap's buffer stop. The floor-sitting props stand on the ground the field finds.
+#[allow(clippy::too_many_arguments)]
 fn build_dressing(
     seg: &Segment,
     s_lo: f64,
     s_hi: f64,
+    sibling: Option<&Siblings>,
     field: Option<&DensityField>,
     space: &Opens,
     floor: f64,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
-    if s_lo <= seg.s_start() + 1e-9 && seg.branch.is_some_and(|b| b.default) {
-        build_switch_stand(&mut m, seg, offset);
+    if s_lo <= seg.s_start() + 1e-9 {
+        if seg.branch.is_some_and(|b| b.default) {
+            build_switch_stand(&mut m, seg, false, offset);
+        } else if let Piece::Shift { across, .. } = seg.piece {
+            // A change of lane, where it leaves a lane that runs on.
+            let leaves = |sib: &&Segment| {
+                is_lane(sib)
+                    && sib.s_end() > seg.s_start() + 1.0
+                    && separation(sib, seg, seg.s_start()) < 1e-3
+            };
+            if sibling.is_some_and(|sibs| sibs.segs.iter().any(leaves)) {
+                build_switch_stand(&mut m, seg, across < 0.0, offset);
+            }
+        }
     }
     let ground = |s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, space, floor);
     // R7: side obstacles (beams and rock spurs on the wall) and a Trap's buffer stop, as
@@ -1963,6 +2136,7 @@ mod tests {
                     .collect(),
                 side: b.route.sign(),
                 is_default: b.default,
+                sheet_voids: None,
             };
             let starts = [-1.0, 1.0].map(|side| sibs.inner_rail_start(seg, side));
             for s in starts.iter().flatten() {
@@ -1997,6 +2171,7 @@ mod tests {
                     .collect(),
                 side: b.route.sign(),
                 is_default: b.default,
+                sheet_voids: None,
             };
             for side in [-1.0, 1.0] {
                 let start = sibs.inner_rail_start(seg, side);
@@ -2101,6 +2276,113 @@ mod tests {
 
     /// A piece's last chunk waits for the piece after it (whose carry decides the bed's
     /// joint), but never closer than the fog.
+    /// Tracks side by side: at both ends of a change of lane the outer rails run through and
+    /// the inner ones stop as they do at a switch, the lane's ties carry both, and nothing is
+    /// drawn for the cart's own way. With `MINECART_SHEET_OBJ` set the drawn sheet goes to
+    /// that file, to be looked at from above.
+    #[test]
+    fn a_change_of_lane_is_drawn_from_end_to_end() {
+        let mut track = Track::new();
+        let mut planner = Planner::new(1, PlanParams::yard());
+        planner.extend_to(&mut track, 1.0);
+        for side in [1.0, -1.0] {
+            let sheet = minecart_gen::yard::lanes::bare(side);
+            assert_eq!(sheet.fault(), None);
+            planner.lay_sheet_here(&mut track, Box::leak(Box::new(sheet)));
+        }
+        let offset = WorldOffset(DVec3::ZERO);
+        let gauge = 2.0 * GAUGE_HALF;
+        let mut changes = 0;
+        for seg in track.segments() {
+            let Piece::Shift { across, .. } = seg.piece else {
+                continue;
+            };
+            let Some(sibs) = (seg.show == Show::Drawn)
+                .then(|| Siblings::of(&track, seg))
+                .flatten()
+            else {
+                continue;
+            };
+            assert!(!sibs.is_default);
+            for lane in &sibs.segs {
+                assert!(is_lane(lane));
+                let of_lane = Siblings::of(&track, lane).unwrap();
+                assert!(of_lane.is_default);
+                let leaves = separation(lane, seg, seg.s_start()) < 1e-6;
+                let meets = separation(lane, seg, seg.s_end()) < 1e-6;
+                assert!(leaves != meets);
+                changes += 1;
+                // Which side of the lane the other track is on.
+                let on = if leaves { across } else { -across }.signum();
+                let joint = if leaves { seg.s_start() } else { seg.s_end() };
+                let near = |v: &(f64, f64)| (v.0 - joint).abs() < 20.0;
+                let voids = |s: &Segment, sb: &Siblings, side: f64| -> Vec<(f64, f64)> {
+                    rail_voids(s, Some(sb), side)
+                        .into_iter()
+                        .filter(near)
+                        .collect()
+                };
+                // The outer rails: the lane's away from the change, the change's away from
+                // the lane.
+                assert!(voids(lane, &of_lane, -on).is_empty());
+                assert!(voids(seg, &sibs, on).is_empty());
+                for (sg, sb, side) in [(*lane, &of_lane, on), (seg, &sibs, -on)] {
+                    let v = voids(sg, sb, side);
+                    assert_eq!(v.len(), 2, "{v:?}");
+                    let (point, frog) = if leaves { (v[0], v[1]) } else { (v[1], v[0]) };
+                    let (from, to) = if leaves { point } else { (point.1, point.0) };
+                    assert!((from - joint).abs() < 1.01, "{from} at the joint {joint}");
+                    assert!((separation(lane, seg, to) - RAIL_SPLIT_SEP).abs() < 0.01);
+                    let (a, b) = (separation(lane, seg, frog.0), separation(lane, seg, frog.1));
+                    assert!((a.max(b) - gauge).abs() < 0.01);
+                    assert!((a.min(b) - (gauge - RAIL_SPLIT_SEP)).abs() < 0.01);
+                }
+            }
+        }
+        // Two stretches, each with a change over (both ends) and a way back (its far end).
+        assert_eq!(changes, 6);
+        if let Ok(path) = std::env::var("MINECART_SHEET_OBJ") {
+            let mut out = String::new();
+            let mut n = 0;
+            for seg in track.drawn_segments() {
+                let sibs = Siblings::of(&track, seg);
+                for chunk in chunks_of(seg) {
+                    let samples = &seg.samples[chunk.first..=chunk.last];
+                    let (lo, hi) = (samples[0].s, samples[samples.len() - 1].s);
+                    let sb = sibs.as_ref();
+                    let bed = super::super::ballast::build_ballast(
+                        seg,
+                        samples,
+                        sb,
+                        &Default::default(),
+                        &Opens::plain(planner.space()),
+                        &Default::default(),
+                        BedJoints::of(&track, seg),
+                        &offset,
+                    );
+                    for (what, mesh) in [
+                        ("bed", bed),
+                        ("ties", build_ties(seg, lo, hi, sb, &offset)),
+                        ("rails", build_rails(seg, samples, sb, &offset)),
+                    ] {
+                        let Some(VertexAttributeValues::Float32x3(pos)) =
+                            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                        else {
+                            continue;
+                        };
+                        out += &format!("o {what}\n");
+                        for p in pos {
+                            out += &format!("v {} {} {}\n", p[0], p[1], p[2]);
+                        }
+                        n += pos.len();
+                    }
+                }
+            }
+            println!("{n} corners to {path}");
+            std::fs::write(path, out).unwrap();
+        }
+    }
+
     #[test]
     fn a_last_chunk_waits_for_the_next_piece() {
         let mut track = Track::new();
@@ -2269,7 +2551,9 @@ mod tests {
                     std::hint::black_box(build_lamps(seg, s_lo, s_hi, None, f, &opens, &offset));
                     time(3, t0);
                     let t0 = Instant::now();
-                    std::hint::black_box(build_dressing(seg, s_lo, s_hi, f, &opens, -0.6, &offset));
+                    std::hint::black_box(build_dressing(
+                        seg, s_lo, s_hi, None, f, &opens, -0.6, &offset,
+                    ));
                     time(4, t0);
                     let t0 = Instant::now();
                     std::hint::black_box(super::super::ballast::build_ballast(
@@ -2513,11 +2797,13 @@ mod tests {
             segs: vec![&stub_fork],
             side: fork.branch.unwrap().route.sign(),
             is_default: fork.branch.unwrap().default,
+            sheet_voids: None,
         };
         let sib_r = Siblings {
             segs: vec![&fork],
             side: stub_fork.branch.unwrap().route.sign(),
             is_default: stub_fork.branch.unwrap().default,
+            sheet_voids: None,
         };
         let merged_a = build_tube(&fork, &fork.samples, Some(&sib_l), &offset);
         let merged_b = build_tube(&stub_fork, &stub_fork.samples, Some(&sib_r), &offset);
@@ -2595,11 +2881,13 @@ mod tests {
             segs: vec![other],
             side: def.branch.unwrap().route.sign(),
             is_default: true,
+            sheet_voids: None,
         };
         let sib_of_other = Siblings {
             segs: vec![def],
             side: other.branch.unwrap().route.sign(),
             is_default: false,
+            sheet_voids: None,
         };
         let rails_o = count(&build_rails(
             other,

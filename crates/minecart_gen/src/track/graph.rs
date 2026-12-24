@@ -139,7 +139,7 @@ pub enum NodeKind {
     Continue,
     /// 1 → 2 (R5). The frog: the two branch segments start here.
     Switch,
-    /// 2 → 1. Arrives in R12 (phantom merge-ins).
+    /// 2 → 1: the track ends on another that runs on (a change of lane on a [`super::Sheet`]).
     Merge,
     /// Rails end: the closed end of a stub (R5) or a Trap dead end (R6).
     DeadEnd,
@@ -402,6 +402,19 @@ impl RailsAt {
     };
 }
 
+/// Whether a segment is drawn (and carved), ridden, or both as nearly all are. Where tracks run
+/// side by side ([`super::Sheet`]) the two are laid apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Show {
+    #[default]
+    Both,
+    /// A track of a sheet: drawn and carved, never under the cart.
+    Drawn,
+    /// The way of the cart over a sheet: never drawn or carved. When a choice goes another
+    /// way it is dropped whole, since the track it lay on stays.
+    Ridden,
+}
+
 /// One piece of track: a sampled run of frames between two nodes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segment {
@@ -419,6 +432,7 @@ pub struct Segment {
     pub branch: Option<Branch>,
     /// A cut-off unchosen branch: rendered, kept in the clearance hash, never ridden.
     pub stub: bool,
+    pub show: Show,
     /// Hazards on this segment (SPEC §7.2, R6), in `s0` order.
     pub hazards: Vec<Hazard>,
     /// Whether the piece rode on timber (not the ballast bed) before it was cut short: set by
@@ -675,9 +689,17 @@ impl Track {
         self.segments.iter()
     }
 
-    /// Segments the cart can ride (no stubs): the committed path plus every open branch.
+    /// Every segment that is to be seen: all but the ridden halves of a sheet.
+    pub fn drawn_segments(&self) -> impl Iterator<Item = &Segment> {
+        self.segments.iter().filter(|s| s.show != Show::Ridden)
+    }
+
+    /// Segments the cart can ride (no stubs, nothing only drawn): the committed path plus
+    /// every open branch.
     pub fn live_segments(&self) -> impl Iterator<Item = &Segment> {
-        self.segments.iter().filter(|s| !s.stub)
+        self.segments
+            .iter()
+            .filter(|s| !s.stub && s.show != Show::Drawn)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -879,7 +901,15 @@ impl Track {
         {
             return Ahead::Fork(sw);
         }
-        match self.live_segments().find(|seg| seg.parent == Some(cur.id)) {
+        // A ride over a sheet ends where the track after it begins, whose parent is the drawn
+        // main track.
+        let follows = |seg: &&Segment| {
+            seg.parent == Some(cur.id)
+                || (cur.show == Show::Ridden
+                    && seg.show == Show::Both
+                    && (seg.s_start() - cur.s_end()).abs() < 1e-6)
+        };
+        match self.live_segments().find(follows) {
             Some(seg) => Ahead::Segment(seg),
             None => Ahead::End,
         }
@@ -901,7 +931,8 @@ impl Track {
     /// Resolve a switch (SPEC §5.4): every branch not taken is cut to a stub `stub_len` past
     /// the frog that ends in a `DeadEnd`; everything beyond it (and every descendant) is
     /// dropped. Switches inside a discarded subtree are dropped too; a nested switch inside the
-    /// stub ends the stub at its frog.
+    /// stub ends the stub at its frog. A way that is only ridden leaves nothing behind: the
+    /// track it lay on is a sheet's, and stays open.
     pub fn resolve(&mut self, switch: NodeId, route: Route, stub_len: f64) -> Cut {
         let Some(pos) = self.switches.iter().position(|s| s.id == switch) else {
             return Cut::default();
@@ -927,6 +958,10 @@ impl Track {
                 .filter(|seg| seg.branch.is_some())
                 .map(|seg| seg.s_start())
                 .fold(f64::INFINITY, f64::min);
+            let only_ridden = self
+                .segment_by_id(root)
+                .is_some_and(|seg| seg.show == Show::Ridden);
+            let stub_len = if only_ridden { 0.0 } else { stub_len };
             let stub_end = (sw.frog_s + stub_len).min(nested_frog);
             for id in &desc {
                 let Some(seg) = self.segment_by_id_mut(*id) else {
@@ -990,6 +1025,7 @@ mod tests {
                 parent: (i > 0).then(|| SegmentId(i as u64 - 1)),
                 branch: None,
                 stub: false,
+                show: Show::Both,
                 timbered_before_cut: None,
                 near_hall: false,
                 hazards: Vec::new(),
@@ -1094,6 +1130,7 @@ mod tests {
                 parent: Some(SegmentId(parent)),
                 branch,
                 stub: false,
+                show: Show::Both,
                 timbered_before_cut: None,
                 near_hall: false,
                 hazards: Vec::new(),

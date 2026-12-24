@@ -203,3 +203,24 @@ If your context runs low, hand over right after a ride the user has judged, not 
 - The choice locks within three steps of the switch's point, from the last lean past the deadzone in the last half second (`maintain_track`, `latched_lean`).
 
 **Working here:** build in the background (`impl-mine-1` builds too, and a linker can take 6 GB); run the lint before the full gate, which takes about 200 s; run the gate once, after the notes are written, and the commit and push reuse its pass. This pane cannot open a game window: the user starts it from the Start Menu.
+
+# Second ride: the bare test (built 2026-12-23 by `impl-yard-1-b`, not yet ridden by the user)
+
+**How to ride:** the Start Menu's "Runaway Minecart (lanes)", or `.\scripts\play.ps1 --lap lanes-bare`. A lap is 876 m, about 45 seconds. Two stretches: a second track comes alongside on the right, then one on the left. In each there is one change over to it, 36 m long, 50 m after it has come alongside; sitting still keeps you on your own track. 60 m further on the second track runs into yours again.
+
+**To look at:** is it clear that there is a second track and where it can be reached; does the change feel right (1.9 s at 19 m/s); does anything jump, get walled up or stand twice; the wide opening the two tunnels make.
+
+**How it works, and it is not the way the hand-off proposed.** No ridden copy of a lane, no `stub` with open ends:
+
+- **A sheet** (`gen/track/sheet.rs`): the stretch is laid at once, each of its tracks one segment marked `Show::Drawn` (drawn and carved, never under the cart). The cart rides on segments marked `Show::Ridden` (never drawn or carved), laid only up to the next choices (`Planner::lay_sheet`, `extend_walk`). A choice drops the ridden segments of the other way whole, so the track left behind stays open by itself.
+- **Counted along the sheet, not by the track's own length** (`Piece::Shift`): a change of lane is counted as 36 m though it is about 0.2 m longer. So all lanes agree on `s` side by side, every way over the sheet is equally long, and all end on the one track that goes on, which is laid once and far ahead. No closing piece and no equal count of pieces is needed for lanes. The cart's speed is off by 1.2 % at the most, in the middle of a change.
+- **At most two open choices:** a way waits at its next choice while two are open (`Leaf::held`).
+- **Where tracks part and meet is found from the tracks themselves** (`Siblings::of`, `sheet_rail_voids` in the app's `track.rs`): the gaps in the rails and the shared ties are the same at both ends of a change. Written so that a track crossing another is read too; **not tried yet**, that is the double crossover.
+- `Sheet::fault` says what is wrong with a layout (a way that ends, two ways to one side).
+- The grey stand-in tunnel is not drawn along a sheet: where the rock came late there would be nothing to see.
+
+**Tested:** `lanes_bare_lap.rs` in `minecart_gen` (both ways are one lap, rock clear of every track, nothing drawn is touched by a choice) and in `minecart_sim` (both ways, both modes, five ways of leaning: nobody comes off; let go half a second after the points the easy mode rolls 15 degrees, the Physical one none), and `a_change_of_lane_is_drawn_from_end_to_end` in the app. With `MINECART_SHEET_OBJ=<file>` that test writes the drawn track out, to be looked at from above. **Nobody has seen it in the game yet.**
+
+**For a test of tracks side by side inside the app:** the yard's lap is chosen once in a process and the app's tests share one, so `use_lap` there works alone and fails in company. Lay the sheet with `Planner::lay_sheet_here` instead.
+
+**Still to do for the lanes proper:** a third lane, the double crossover, buffer stops (a lane that ends and begins again), the one wide timber set, the easy and the hard stretch.

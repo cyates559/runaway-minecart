@@ -45,7 +45,7 @@ herdr refuses a prompt while the agent has a question dialog open (`agent_blocke
 ## Windows habits
 
 - PowerShell, not zsh: no `head`, `grep`, `sed` on cmd.exe paths; use PowerShell equivalents or Git Bash.
-- **Long scripts go to a file.** A shell call over a few thousand characters fails as too long; write a long script to the session's scratchpad folder and run it from there. Edit files with the Edit tool, not with throwaway patch scripts.
+- **Long scripts go to a file.** A shell call over a few thousand characters fails as too long; write a long script to the session's scratchpad folder and run it from there.
 - **Git identity** is set repo-locally (`user.name`, `user.email`, the same author as every commit in the log); a fresh clone needs the same or the first commit fails with "Author identity unknown".
 - **Overnight runs:** Gaia sleeps after 2 h without input and hibernates after 3 h; builds and the game do not count as activity, and a sleeping machine kills the pane. For an overnight round: `powercfg /change standby-timeout-ac 0; powercfg /change hibernate-timeout-ac 0`, and restore in the morning (`standby-timeout-ac 120`, `hibernate-timeout-ac 180`). The monitor turning off is fine. Do not lock the screen.
 - **Claude Code plugins** (user scope, picked up by a new pane): `mattpocock-skills` and `rust-analyzer-lsp` from `claude-plugins-official`. The LSP gives rust-analyzer diagnostics as tools; the gate stays `scripts\check.ps1` regardless.

@@ -199,6 +199,12 @@ pub static LAPS: &[LapEntry] = &[
         build: build_reaches,
     },
     LapEntry {
+        name: "mine1",
+        about: "one line of the new mine, 870 m that wind 1,260 degrees a km",
+        v_start: crate::first_line::SPEED,
+        build: crate::first_line::lap,
+    },
+    LapEntry {
         name: "curves1",
         about: "turns of 35, 25 and 18 m banked 40 degrees, two of them full turns",
         v_start: CURVES_SPEED,

@@ -109,3 +109,15 @@ If you reach the end of what this design can do, the critics' next best was line
 `yard-1` is at work in `X:\Games\minecart` and owns the yard, the track pieces, the planner, the graph and the drawing of track. **You own new files only**, the three older ones named under the maths library, one line in `gen/lib.rs`, one in `minecart_gen/Cargo.toml`, and one entry in the yard's list of laps. For a switch use the link solver's settings (`gen/link.rs`) until `yard-1` has better ones: 20 m flat, at the radius that pulls 30 degrees at that depth's speed, which is 62 m at 250 m down.
 
 Not this round: the rock and the timber (`mine-2`), the game's start option (`mine-3`), switches that work in the mine (`mine-4`).
+
+# As built
+
+## The first ride (2026-12-23)
+
+The user's word before it was built: *"Yes, ride first"* (over two rides to compare, and over grilling first). The lap is `mine1` in the yard's list: `gen/first_line.rs`, its test in `tests/first_line_lap.rs`. **Ridden the same day.**
+
+- **To ride it:** the Start Menu shortcut "Runaway Minecart (mine)" (`play.ps1 --lap mine1` from this worktree; made by hand on the user's word, not by `install-shortcut.ps1`). **Remove it, or point it at `X:\Games\minecart`, before this worktree goes.** Typed lines failed twice: Windows refuses scripts in a plain shell, and a long line copied from a pane carries the terminal's line break.
+- Measured with the game's own track code: 870 m and 30 m of grade at each end; 1,096 degrees of turning, 1,260 a km; 50 s without a lean, at 17.8 to 20.0 m/s; pulls 27 degrees at most; never nearer than 18.4 m to itself over three laps; the rock is open round the cart all the way.
+- The bends' numbers are kept with all their digits: the last bend is exactly as short as its eases allow, and rounded to three decimals it cannot be laid.
+- **The verdict:** not too much; *"a slight more curvy"*, in some sections and places (DECISIONS 2026-12-23, "the mine may wind as much as it does").
+- **The test mine does not give that by itself** (run, 51 lines of 700 m or more, seeds 3, 5 and 8, 250 m down, `real4.rs` with `lap.rs` printing every line): half wind less than 1,100 degrees a km, a third more than the ridden 1,260, an eighth more than 1,600. The ridden line's calmest 300 m wind about 880, its twistiest about 1,590 (worked out from its pieces).

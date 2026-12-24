@@ -1534,3 +1534,24 @@ Asked in plain text what their level crossing with *"side channel routes"* looks
 - *"all four plunges stay"*: 32, 45 and 60 degrees after a slow run-up, and 45 degrees straight in at full speed. So a plunge of 45 degrees does not need a run-up.
 - They asked what the slow stretch before a plunge is for (*"to slow me down back to speed?"*). They were told: it brings the cart below its usual speed, so the edge can tip over faster (36 m of lip against 49 at 45 degrees), and you see the drop coming.
 - **Then "yes go ahead"** to three things put to them, with the pane's reading of a plain "go" said beforehand: in the mine, 32 and 45 degree plunges come sometimes with a slow run-up and sometimes without, the 60 always with one; the camera on the 60 is fine as it is; 60 degrees is steep enough.
+
+## 2026-12-23 (user, to impl-mine-1, after the first ride): the mine may wind as much as it does, and more in places
+
+They rode `--lap mine1` (one line of the test mine nobody picked, 1,260 degrees a km against about 520 in today's game, plain tunnel). *"it could be a slight more curvy... I would think this would be one variation... it's not bad it's just I think some sections in some places (give me your ideas if you have any) could be more curvy... I know we're also going to have some straight sections that meet other track, right?"*
+
+- **Not too much winding.** No limit on it, and no larger places to calm it.
+- **It varies by place:** this line is one variation, some stretches wind more, and there are straight ones where tracks meet. Where and how much: the grill.
+
+## 2026-12-23 (user, to impl-mine-1, first dialog of the grill): each kind of place winds its own way; the kinds 5, 2, 1 and 2 in ten
+
+- **Winding by kind of place** (recommended, taken over riding a twistier line first and over mixing it everywhere): spaghetti caverns about 1,600 degrees a km all the way through, chasms about 900 in long sweeps, shafts one steady spiral, tunnel grounds about 500 with straight track beside other track; all a bit twistier deeper down. The numbers are the pane's aims, anchored on the ridden line (its calmest 300 m about 880, its twistiest about 1,590); a ride may move them.
+- **Four short twisty bits, all wanted**, now and then, mostly in the big caverns: a **zigzag** (hairpins stacked down a cave wall), a **knot** (the line over and then under itself), a **slalom** (quick left-rights round pillars of rock), a **corkscrew** (a tight spiral straight after a plunge). Told to the user: none is drawn or built, and they ride each before it stays.
+- **The kinds of place, in ten:** 5 spaghetti caverns, 2 chasms, 1 shaft, 2 tunnel grounds, and never two tunnel grounds in a row.
+
+## 2026-12-23 (user, to impl-mine-1, the rest of the grill): forks about every 330 m, speed within 10 percent, climbs, one highlight a place; "Yes, build it"
+
+- **A real fork about every 330 m** of a ride, anywhere, caves and tunnels alike: *"maybe a bit more often than 390 but also anywhere"*. They asked whether that number held dead ends and double crossovers. It holds only forks where both ways lead on; **blocked ways and lane changes come on top**. It replaces "a choice about every 390 m" and the pane's proposal of forks inside the big caves. Told to the user: a goal that is counted and reported, and may fall short.
+- **"Some error" of the speed: 10 percent over any minute, 15 in a minute with a plunge.**
+- **A line may climb on its momentum now and then**, up to about 8 m, only where even a slow cart makes it over, and it still ends lower than it began.
+- **About one highlight a place** (plunge, big spiral, zigzag, knot, slalom, corkscrew, jump), never the same kind twice in a row, more often deeper down: *"1 is fine but I assume this doesn't include obstacles and choices"*. It does not; small drops and humps, two to four a place, come besides.
+- **The plan as a whole:** *"Yes, build it"*. The next look is drawings of the four kinds of place without captions, after the count of forks.

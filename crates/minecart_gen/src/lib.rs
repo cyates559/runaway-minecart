@@ -8,6 +8,7 @@ pub mod around;
 pub mod camera;
 pub mod choose;
 pub mod density;
+pub mod first_line;
 pub mod grown;
 pub mod halls;
 pub mod hollows;

@@ -1618,3 +1618,8 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 
 - *"all four stay.. everything here felt great."* The slalom, the zigzag, the knot and the corkscrew, as ridden on `--lap twists` (sizes in `notes/rounds/mine-1.md`, "The four twisty bits"). Nothing was asked to be tighter, longer or shorter.
 - They were told that it was plain tunnel, so they judged the feel, not the look: the pillars, the cave wall and the crossing you can see come with the digging.
+
+## 2026-12-23 (user, to impl-yard-1-b, after two laps of the crossings at every angle): all fine; whose ties run on is up to the seed and the place
+
+- **The angles:** *"these are all fine.  the tightest ones are nice."* 35 to 125 degrees without a choice, 40 to 90 with a connecting curve of 60 m radius. (Easy mode only.)
+- **The ties in the middle:** *"this seems fine but it shouldn't be based on the direction I'm going it should be random"*, and asked what that meant: *"I was just talking about the ties.  I want them to be one direction or the other based on the seed/location"*. Until then the ties of the line the cart was on always ran on. The rails stay as they were.

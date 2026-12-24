@@ -45,7 +45,7 @@ use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
 use super::sheet::{switch_kind, Leg, Sheet};
 use super::speed::SpeedModel;
-use super::turtle::{Sample, Turtle, TurtleState};
+use super::turtle::{frame_at, Sample, Turtle, TurtleState};
 use crate::rng::{child_id, fnv1a, hash3, Rng};
 use crate::world::{Hall, HallKind, World};
 
@@ -1075,13 +1075,7 @@ impl Planner {
             added.push(seg.id);
             let crossing = crate::yard::crossing(k);
             if let Some(c) = crossing {
-                let s = base.cursor.s + c.at;
-                seg.crossed = Some(Crossed {
-                    s,
-                    other_s: s,
-                    angle: c.angle,
-                    main: true,
-                });
+                seg.crossed = Some(self.crossed(&base, c, base.cursor.s + c.at));
             }
             track.push(seg);
             if let Some(c) = crossing {
@@ -1276,12 +1270,7 @@ impl Planner {
         };
         let at = base.cursor.s + crossing.at;
         let end = base.cursor.s + ways.joined_at();
-        let own = Crossed {
-            s: at,
-            other_s: end - crossing.after,
-            angle: crossing.angle,
-            main: true,
-        };
+        let own = self.crossed(&base, crossing, end - crossing.after);
         let mut joins = Vec::new();
         for (route, pieces) in &ways.ways {
             let first = id_of(*route).0;
@@ -1300,6 +1289,21 @@ impl Planner {
             }
         }
         self.lay_other_line(&base, crossing, end, joins, track, added);
+    }
+
+    /// A level crossing as the cart's own line has it; `other_s` is the other line's arc length
+    /// there.
+    fn crossed(&self, base: &Leaf, crossing: &crate::yard::Crossing, other_s: f64) -> Crossed {
+        let own = base.cursor.heading(crossing.at, 0.0, 0.0);
+        let other = base.cursor.heading(crossing.at, 0.0, crossing.angle);
+        let way = |t: &TurtleState| frame_at(t.pos, t.yaw, t.pitch, t.bank, 0.0, 0.0).tangent;
+        Crossed {
+            s: base.cursor.s + crossing.at,
+            other_s,
+            angle: crossing.angle,
+            main: true,
+            ties: Crossed::ties_run(self.seed, own.pos, way(&own), way(&other)),
+        }
     }
 
     /// The line that crosses a piece begun at `base`: drawn only, straight, its last metre
@@ -1330,11 +1334,13 @@ impl Planner {
         self.leaves.pop();
         seg.show = Show::Drawn;
         seg.parent = None;
+        let own = self.crossed(base, crossing, end - crossing.after);
         seg.crossed = Some(Crossed {
-            s: end - crossing.after,
-            other_s: base.cursor.s + crossing.at,
-            angle: -crossing.angle,
-            main: false,
+            s: own.other_s,
+            other_s: own.s,
+            angle: -own.angle,
+            main: !own.main,
+            ties: !own.ties,
         });
         if !joins.is_empty() {
             seg.end_node.kind = NodeKind::Merge;

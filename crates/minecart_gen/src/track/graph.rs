@@ -474,6 +474,23 @@ pub struct Crossed {
     /// Whether it is this line's rails that run on; the other's end against them. Exactly one
     /// of the two lines has it, and draws what they share.
     pub main: bool,
+    /// Whether it is this line's ties that run on, and the other's that stop beside them. Again
+    /// exactly one of the two has it, see [`Self::ties_run`].
+    pub ties: bool,
+}
+
+impl Crossed {
+    /// Whether the ties of a line heading `own` run on where it crosses one heading `other` at
+    /// `pos`: by the seed and the place, never by which of the two the cart is on or which way
+    /// it rides (user, 2026-12-23: "one direction or the other based on the seed/location").
+    pub fn ties_run(seed: u64, pos: DVec3, own: DVec3, other: DVec3) -> bool {
+        // The two as lines on the map, without a front or a back.
+        let axis = |t: DVec3| t.x.atan2(t.z).rem_euclid(std::f64::consts::PI);
+        let place = [pos.x, pos.y, pos.z].iter().fold(0x7469_6573, |h, v| {
+            crate::rng::hash3(seed, h, v.round() as i64 as u64)
+        });
+        (place & 1 == 0) == (axis(own) < axis(other))
+    }
 }
 
 impl Segment {
@@ -1067,6 +1084,23 @@ mod tests {
             state = end;
         }
         track
+    }
+
+    /// Whose ties run on at a crossing: one line's, the same one whichever line asks and
+    /// whichever way either is ridden, now this one's and now that one's.
+    #[test]
+    fn a_crossings_ties_go_by_seed_and_place() {
+        let (a, b) = (DVec3::new(0.3, -0.1, 0.9), DVec3::new(0.8, -0.1, -0.5));
+        let mut own = 0;
+        for i in 0..400 {
+            let pos = DVec3::new(37.0 * i as f64, -3.0 * i as f64, 11.0);
+            let run = Crossed::ties_run(1, pos, a, b);
+            assert_ne!(run, Crossed::ties_run(1, pos, b, a));
+            assert_eq!(run, Crossed::ties_run(1, pos, -a, b));
+            assert_eq!(run, Crossed::ties_run(1, pos, a, -b));
+            own += usize::from(run);
+        }
+        assert!((150..=250).contains(&own), "{own} of 400");
     }
 
     #[test]

@@ -73,6 +73,7 @@ fn ride(mode: RollMode, curve: bool) -> (f64, f64, f64, usize) {
                 });
             let (x, f) = other.expect("the other line");
             assert!(c.main && !x.main && c.angle == -x.angle && c.other_s == x.s);
+            assert!(c.ties != x.ties);
             assert!(f.pos.distance(own.pos) < 1e-6);
             let way = own.tangent * c.angle.cos() + own.right * c.angle.sin();
             assert!(f.tangent.distance(way) < 1e-6);

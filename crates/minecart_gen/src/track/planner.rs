@@ -338,12 +338,21 @@ impl PlanParams {
             yard: true,
             first_straight: crate::yard::FIRST_STRAIGHT,
             opening_drop_angle: 0.0,
-            v_start: 8.0,
+            v_start: crate::yard::YARD_SPEED,
             space: crate::space::SpaceParams {
                 yard: true,
                 ..d.space
             },
             ..d
+        }
+    }
+
+    /// The yard's lap chosen by name (`crate::yard::use_lap`, to be called first), begun at
+    /// the speed its entry in the list names.
+    pub fn lap() -> Self {
+        Self {
+            v_start: crate::yard::chosen().v_start,
+            ..Self::yard()
         }
     }
 

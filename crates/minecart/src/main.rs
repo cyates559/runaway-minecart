@@ -57,7 +57,9 @@ pub struct RunSeed(pub u64);
 /// --yard                the test yard (round W1b): a fixed lap of track across made-up hollows, a station per
 ///                       support, in place of the seed's mine; no runaway cart, so the brake may stop the cart
 /// --station <n>         the test yard begun at station n (its lap turned so that station comes first)
-/// --curves              the third curves to feel (round W2) in place of the yard's stations, begun at 20 m/s:
+/// --lap <name>          the test yard with another of its laps (`minecart_gen::yard::LAPS`; a wrong name prints
+///                       the list), begun at the speed that lap is ridden at
+/// --curves              the same as --lap curves3: the third curves to feel (round W2) in place of the yard's stations, begun at 20 m/s:
 ///                       turns that pull 34 to 50 degrees, flat or rolled the wrong way
 ///                       (`minecart_gen::yard::CURVES_LAP3`); the HUD names each curve
 /// --curves2             the second curves lap: half turns of 18, 12, 12 and 8 m banked by the one formula, a
@@ -111,8 +113,6 @@ pub struct CliOptions {
     pub cull_beyond: Option<f64>,
     pub rebase_at: Option<f64>,
     pub yard: bool,
-    /// The yard's lap is the curves to feel (`--curves`).
-    pub curves: bool,
 }
 
 fn parse_cli() -> CliOptions {
@@ -219,16 +219,21 @@ fn parse_cli() -> CliOptions {
             opts.fullscreen = true;
         } else if args[i] == "--yard" {
             opts.yard = true;
-        } else if let Some(lap) = match args[i].as_str() {
-            "--curves" => Some(3),
-            "--curves2" => Some(2),
-            "--curves1" => Some(1),
-            _ => None,
+        } else if let Some(name) = match args[i].as_str() {
+            "--curves" => Some("curves3".to_string()),
+            "--curves2" => Some("curves2".to_string()),
+            "--curves1" => Some("curves1".to_string()),
+            _ => value(&mut i, "--lap"),
         } {
             // The lap is built once, on first use: say which it is before anything asks.
-            minecart_gen::yard::use_curves(lap);
+            if !minecart_gen::yard::use_lap(&name) {
+                eprintln!("no lap named {name}; the laps are:");
+                for e in minecart_gen::yard::LAPS {
+                    eprintln!("  {:<10} {}", e.name, e.about);
+                }
+                std::process::exit(2);
+            }
             opts.yard = true;
-            opts.curves = true;
         } else if let Some(v) = value(&mut i, "--station") {
             // The lap is built once, on first use: say where it begins before anything asks.
             if let Ok(no) = v.parse::<usize>() {
@@ -319,10 +324,8 @@ fn main() {
     let seed = cli
         .seed
         .unwrap_or_else(|| if cli.yard { 1 } else { random_seed() });
-    let plan = if cli.curves {
-        minecart_gen::track::PlanParams::curves()
-    } else if cli.yard {
-        minecart_gen::track::PlanParams::yard()
+    let plan = if cli.yard {
+        minecart_gen::track::PlanParams::lap()
     } else {
         minecart_gen::track::PlanParams::default()
     };

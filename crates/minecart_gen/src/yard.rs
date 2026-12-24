@@ -11,6 +11,7 @@
 //!
 //! Every size in this file is the pane's placeholder until the user has decided it on the yard.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 use crate::density::Plug;
@@ -18,7 +19,7 @@ use crate::space::{SpaceKind, Span, Stretch};
 use crate::supports::Kind;
 #[cfg(test)]
 use crate::track::Frame;
-use crate::track::{Piece, Segment};
+use crate::track::{Piece, Segment, Turtle, TurtleState};
 
 /// What holds the track at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,7 +113,7 @@ impl Station {
 }
 
 /// The planner's first straight in the yard (the cart starts on it), then a short grade that
-/// eases the descent to [`PITCH_DEG`]; the first lap starts after both.
+/// eases the descent to the lap's own ([`Lap::pitch_deg`]); the first lap starts after both.
 pub const FIRST_STRAIGHT: f64 = 26.0;
 const LEAD_GRADE: f64 = 12.0;
 pub const LAP_START: f64 = FIRST_STRAIGHT + LEAD_GRADE;
@@ -139,11 +140,100 @@ pub const COLUMN_TOP_SQUARED: f64 = -0.82;
 /// game's drops are 10 to 18 at the start of a run). A placeholder.
 pub const LAP_DROP_DEG: f64 = 18.0;
 
-/// One lap: its pieces in order, its stations, its length.
+/// One lap: its pieces in order, what stands on it, its length.
 pub struct Lap {
     pub pieces: Vec<Piece>,
+    /// The supports to look at: a hollow or a hold each, one piece of track.
     pub stations: Vec<Station>,
+    /// The things to ride, each of any number of pieces; the HUD names them ([`caption`]).
+    pub marks: Vec<Mark>,
+    /// What the HUD calls a mark ("curve", "plunge").
+    pub noun: &'static str,
+    /// The slope the lap begins on, degrees: the grade before the first lap eases to it, and
+    /// the last piece must come back to it.
+    pub pitch_deg: f64,
     pub len: f64,
+}
+
+/// A thing to ride on a lap: a stretch of several pieces with a caption.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub words: String,
+    /// Arc length from the lap's start: where the thing itself begins and ends.
+    pub s0: f64,
+    pub s1: f64,
+    /// Its number on the lap as built, from 1, and where its pieces begin (they may begin
+    /// before `s0`, with a run-up): the piece's index and the lap's length before it.
+    pub no: usize,
+    piece0: usize,
+    lead0: f64,
+}
+
+/// A lap that can be asked for by name (the app's `--lap <name>`).
+pub struct LapEntry {
+    pub name: &'static str,
+    /// What it is, in one line, for the list the app prints.
+    pub about: &'static str,
+    /// The speed every run and every new try begins at, m/s.
+    pub v_start: f64,
+    pub build: fn() -> Lap,
+}
+
+/// The yard's laps. A new one is a function that builds it and one entry here.
+pub static LAPS: &[LapEntry] = &[
+    LapEntry {
+        name: "yard",
+        about: "the supports, a station each",
+        v_start: YARD_SPEED,
+        build,
+    },
+    LapEntry {
+        name: "reaches",
+        about: "each support at several growing sizes",
+        v_start: YARD_SPEED,
+        build: build_reaches,
+    },
+    LapEntry {
+        name: "curves1",
+        about: "turns of 35, 25 and 18 m banked 40 degrees, two of them full turns",
+        v_start: CURVES_SPEED,
+        build: build_curves,
+    },
+    LapEntry {
+        name: "curves2",
+        about: "turns of 18, 12 and 8 m banked by the one formula",
+        v_start: CURVES_SPEED,
+        build: || build_curves2(&CURVES_LAP2),
+    },
+    LapEntry {
+        name: "curves3",
+        about: "turns that pull 34 to 50 degrees, flat or rolled the wrong way",
+        v_start: CURVES_SPEED,
+        build: || build_curves2(&CURVES_LAP3),
+    },
+];
+
+/// The speed the supports are ridden past at first, m/s.
+pub const YARD_SPEED: f64 = 8.0;
+
+/// Which of [`LAPS`] is laid.
+static CHOSEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Lay the lap of this name; false if there is none. Call it before anything asks for the
+/// lap (it is built once in a process) and ride it with [`crate::track::PlanParams::lap`].
+pub fn use_lap(name: &str) -> bool {
+    match LAPS.iter().position(|e| e.name == name) {
+        Some(i) => {
+            CHOSEN.store(i, Ordering::Relaxed);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The lap that is laid.
+pub fn chosen() -> &'static LapEntry {
+    &LAPS[CHOSEN.load(Ordering::Relaxed)]
 }
 
 fn bend(left: bool) -> Piece {
@@ -155,7 +245,40 @@ fn bend(left: bool) -> Piece {
 }
 
 impl Lap {
-    fn push(&mut self, piece: Piece) {
+    /// An empty lap that begins (and must end) on this slope, degrees.
+    pub(crate) fn new(pitch_deg: f64) -> Lap {
+        Lap {
+            pieces: Vec::new(),
+            stations: Vec::new(),
+            marks: Vec::new(),
+            noun: "station",
+            pitch_deg,
+            len: 0.0,
+        }
+    }
+
+    /// A thing to ride, made of these pieces, after `run_up` pieces that lead to it: the HUD
+    /// says what is next on the run-up and what it is from there on.
+    pub(crate) fn mark(&mut self, words: String, run_up: &[Piece], pieces: &[Piece]) {
+        let (piece0, lead0) = (self.pieces.len(), self.len);
+        for piece in run_up {
+            self.push(*piece);
+        }
+        let s0 = self.len;
+        for piece in pieces {
+            self.push(*piece);
+        }
+        self.marks.push(Mark {
+            words,
+            s0,
+            s1: self.len,
+            no: self.marks.len() + 1,
+            piece0,
+            lead0,
+        });
+    }
+
+    pub(crate) fn push(&mut self, piece: Piece) {
         self.len += piece.len();
         self.pieces.push(piece);
     }
@@ -241,41 +364,20 @@ fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
 /// The lap (built once).
 pub fn lap() -> &'static Lap {
     static LAP: OnceLock<Lap> = OnceLock::new();
-    LAP.get_or_init(|| {
-        let curves = CURVES.load(std::sync::atomic::Ordering::Relaxed);
-        let lap = if curves == 3 {
-            build_curves2(&CURVES_LAP3)
-        } else if curves == 2 {
-            build_curves2(&CURVES_LAP2)
-        } else if curves == 1 {
-            build_curves()
-        } else if REACHES.load(std::sync::atomic::Ordering::Relaxed) {
-            build_reaches()
-        } else {
-            build()
-        };
-        lap.starting_at(FIRST_STATION.load(std::sync::atomic::Ordering::Relaxed))
-    })
+    LAP.get_or_init(|| (chosen().build)().starting_at(FIRST_STATION.load(Ordering::Relaxed)))
 }
 
-/// Whether the lap is the ladder of sizes ([`use_reaches`]).
-static REACHES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// Make the lap the ladder of sizes: each support at several growing sizes in a row, for the
-/// pictures the reaches are judged from (user, 2026-12-19: "Pictures only"). Call it before
-/// anything asks for the lap, as [`start_at_station`].
+/// pictures the reaches are judged from (user, 2026-12-19: "Pictures only"). [`use_lap`]
+/// says when to call it.
 pub fn use_reaches() {
-    REACHES.store(true, std::sync::atomic::Ordering::Relaxed);
+    use_lap("reaches");
 }
 
 /// The ladder: the sizes the user accepted (DECISIONS 2026-12-19 night), one station each.
 fn build_reaches() -> Lap {
     use crate::supports::{Stack, STACK_OUT};
-    let mut lap = Lap {
-        pieces: Vec::new(),
-        stations: Vec::new(),
-        len: 0.0,
-    };
+    let mut lap = Lap::new(PITCH_DEG);
     let name = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     let centred = |half_width, depth, height| Hollow {
         half_width,
@@ -378,11 +480,7 @@ fn build_reaches() -> Lap {
 /// The lap as built, station 1 first.
 fn build() -> Lap {
     {
-        let mut lap = Lap {
-            pieces: Vec::new(),
-            stations: Vec::new(),
-            len: 0.0,
-        };
+        let mut lap = Lap::new(PITCH_DEG);
         let straight = Piece::Straight { len: 60.0 };
         // The supports the game has.
         lap.plain("gravel bed", Hold::Bed, straight, Work::None);
@@ -580,19 +678,18 @@ fn build() -> Lap {
     }
 }
 
-/// Which curves to feel the lap is ([`use_curves`]): 0 none, 1 the first lap, 2 the second,
-/// 3 the third.
-static CURVES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-
 /// Make the lap the curves to feel (round W2, user 2026-12-21: how tight a turn may be at
 /// speed decides how much of a ride is in a hollow, and only riding one can judge it): no
-/// stations and no hollows, plain tunnel on the grade a deep line falls at. Call it before
-/// anything asks for the lap, as [`start_at_station`]; ride it with
-/// [`crate::track::PlanParams::curves`]. `lap` 1 is the first lap ([`CURVES_LAP`], ridden
-/// 2026-12-21), 2 the second ([`CURVES_LAP2`], ridden the same day), 3 the third
-/// ([`CURVES_LAP3`]).
+/// stations and no hollows, plain tunnel on the grade a deep line falls at. `lap` 1 is the
+/// first lap ([`CURVES_LAP`]), 2 the second ([`CURVES_LAP2`]), 3 the third ([`CURVES_LAP3`]),
+/// all ridden 2026-12-21. [`use_lap`] by number, for the laps' old names.
 pub fn use_curves(lap: u8) {
-    CURVES.store(lap, std::sync::atomic::Ordering::Relaxed);
+    use_lap(match lap {
+        1 => "curves1",
+        2 => "curves2",
+        3 => "curves3",
+        _ => "yard",
+    });
 }
 
 /// The grade of the curves lap, degrees: what a line falls at about 600 m down.
@@ -616,11 +713,7 @@ pub const CURVES_LAP: [(f64, f64); 8] = [
 /// looping over itself), 60 m of straight between them; every curve banked 40 degrees (the
 /// game's most). The last piece lifts the grade back, so the lap repeats.
 fn build_curves() -> Lap {
-    let mut lap = Lap {
-        pieces: Vec::new(),
-        stations: Vec::new(),
-        len: 0.0,
-    };
+    let mut lap = Lap::new(PITCH_DEG);
     let steeper = (CURVES_PITCH_DEG - PITCH_DEG).to_radians();
     lap.push(Piece::Grade {
         len: 30.0,
@@ -628,7 +721,7 @@ fn build_curves() -> Lap {
     });
     lap.push(Piece::Straight { len: 60.0 });
     for (radius, degrees) in CURVES_LAP {
-        lap.push(Piece::BankedSweeper {
+        lap.curve(Piece::BankedSweeper {
             radius,
             angle: degrees.to_radians(),
             bank: 40.0_f64.to_radians(),
@@ -779,6 +872,14 @@ impl Curve2 {
     }
 }
 
+impl Lap {
+    /// A curve to feel, named by its own numbers.
+    fn curve(&mut self, piece: Piece) {
+        self.noun = "curve";
+        self.mark(curve_words(&piece).unwrap_or_default(), &[], &[piece]);
+    }
+}
+
 /// What the HUD says of a curve of this kind.
 fn curve_words(piece: &Piece) -> Option<String> {
     match *piece {
@@ -833,49 +934,32 @@ fn turn_words(angle: f64) -> String {
     }
 }
 
-/// On a curves lap: the caption of the curve at `s`, or of the one the straight at `s` leads
-/// into ("lap 1, curve 3 of 6: 12 m, half turn left, banked 64, pulls 10"); the lap's last
-/// stretch says the next lap is coming.
-pub fn curve_caption(s: f64) -> Option<String> {
-    if CURVES.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+/// The caption of the mark at `s`, or of the one the track at `s` leads to ("lap 1, next:
+/// curve 3 of 6: 12 m, half turn left, banked 64, pulls 10"); after the last one it says the
+/// next lap is coming. None on a lap without marks.
+pub fn caption(s: f64) -> Option<String> {
+    let lap = lap();
+    if lap.marks.is_empty() {
         return None;
     }
     let (k, x) = lap_of(s)?;
-    let lap = lap();
-    let total = lap
-        .pieces
-        .iter()
-        .filter(|p| curve_words(p).is_some())
-        .count();
-    let (mut at, mut no) = (0.0, 0);
-    let mut coming: Option<String> = None;
-    for (i, piece) in lap.pieces.iter().enumerate() {
-        let end = at + piece.len();
-        if let Some(words) = curve_words(piece) {
-            no += 1;
-            if x < end {
-                let pre = if x < at { "next: " } else { "" };
-                return Some(format!(
-                    "lap {}, {pre}curve {no} of {total}: {words}",
-                    k + 1
-                ));
-            }
-        } else if x < end && lap.pieces[i + 1..].iter().all(|p| curve_words(p).is_none()) {
-            coming = Some(format!("lap {} done, lap {} next", k + 1, k + 2));
-            break;
-        }
-        at = end;
-    }
-    coming
+    let Some(mark) = lap.marks.iter().find(|m| x < m.s1) else {
+        return Some(format!("lap {} done, lap {} next", k + 1, k + 2));
+    };
+    Some(format!(
+        "lap {}, {}{} {} of {}: {}",
+        k + 1,
+        if x < mark.s0 { "next: " } else { "" },
+        lap.noun,
+        mark.no,
+        lap.marks.len(),
+        mark.words
+    ))
 }
 
 /// A lap of [`Curve2`]s on the first lap's grade and straights.
 fn build_curves2(curves: &[Curve2]) -> Lap {
-    let mut lap = Lap {
-        pieces: Vec::new(),
-        stations: Vec::new(),
-        len: 0.0,
-    };
+    let mut lap = Lap::new(PITCH_DEG);
     let steeper = (CURVES_PITCH_DEG - PITCH_DEG).to_radians();
     lap.push(Piece::Grade {
         len: 30.0,
@@ -883,7 +967,7 @@ fn build_curves2(curves: &[Curve2]) -> Lap {
     });
     lap.push(Piece::Straight { len: 60.0 });
     for curve in curves {
-        lap.push(curve.piece());
+        lap.curve(curve.piece());
         lap.push(Piece::Straight { len: 60.0 });
     }
     lap.push(Piece::Grade {
@@ -894,24 +978,31 @@ fn build_curves2(curves: &[Curve2]) -> Lap {
 }
 
 /// The station the lap begins with (0: as built).
-static FIRST_STATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static FIRST_STATION: AtomicUsize = AtomicUsize::new(0);
 
 /// Begin the lap at station `no` (from 1), so a run starts just before it; the stations keep
 /// their numbers and their order. Call it before anything asks for the lap (the app's
 /// `--station`): the lap is built once.
 pub fn start_at_station(no: usize) {
-    FIRST_STATION.store(no, std::sync::atomic::Ordering::Relaxed);
+    FIRST_STATION.store(no, Ordering::Relaxed);
 }
 
 impl Lap {
-    /// The same lap begun at station `no`'s first piece (0 or an unknown number: as built).
+    /// The same lap begun at station or mark `no`'s first piece (0 or an unknown number: as
+    /// built). A mark whose pieces do not begin on the lap's own slope cannot come first
+    /// (the curves laps ease to theirs at the start): the lap then stays as built.
     fn starting_at(mut self, no: usize) -> Lap {
-        let Some(first) = self.stations.iter().position(|st| st.no == no) else {
+        let (piece0, lead0) = if let Some(st) = self.stations.iter().find(|st| st.no == no) {
+            (st.piece0, st.lead0)
+        } else if let Some(m) = self.marks.iter().find(|m| m.no == no) {
+            if (self.pitch_before(m.piece0) - self.pitch_deg.to_radians()).abs() > 1e-6 {
+                return self;
+            }
+            (m.piece0, m.lead0)
+        } else {
             return self;
         };
-        let (piece0, lead0) = (self.stations[first].piece0, self.stations[first].lead0);
         self.pieces.rotate_left(piece0);
-        self.stations.rotate_left(first);
         let (len, n) = (self.len, self.pieces.len());
         for st in &mut self.stations {
             let d = st.s1 - st.s0;
@@ -920,7 +1011,25 @@ impl Lap {
             st.lead0 = (st.lead0 - lead0).rem_euclid(len);
             st.piece0 = (st.piece0 + n - piece0) % n;
         }
+        for m in &mut self.marks {
+            let (to, d) = (m.s0 - m.lead0, m.s1 - m.s0);
+            m.piece0 = (m.piece0 + n - piece0) % n;
+            m.lead0 = (m.lead0 - lead0).rem_euclid(len);
+            m.s0 = m.lead0 + to;
+            m.s1 = m.s0 + d;
+        }
+        self.stations.sort_by_key(|st| st.piece0);
+        self.marks.sort_by_key(|m| m.piece0);
         self
+    }
+
+    /// The track's pitch where piece `i` begins, radians.
+    fn pitch_before(&self, i: usize) -> f64 {
+        let start = TurtleState::new(glam::DVec3::ZERO, 0.0, self.pitch_deg.to_radians());
+        self.pieces[..i]
+            .iter()
+            .fold(start, |at, piece| Turtle::integrate(at, piece).1)
+            .pitch
     }
 }
 
@@ -929,7 +1038,7 @@ pub fn piece(k: u64) -> Piece {
     if k == 0 {
         return Piece::Grade {
             len: LEAD_GRADE,
-            pitch_delta: (PITCH_DEG - ROOT_PITCH_DEG).to_radians(),
+            pitch_delta: (lap().pitch_deg - ROOT_PITCH_DEG).to_radians(),
         };
     }
     let lap = lap();
@@ -1401,6 +1510,60 @@ mod tests {
                 st.name
             );
         }
+    }
+
+    /// Every lap of the list has a name of its own, is found by it, and comes back to the
+    /// slope it began on, so it can be laid again and again.
+    #[test]
+    fn every_lap_of_the_list_can_be_repeated() {
+        for (i, e) in LAPS.iter().enumerate() {
+            assert!(LAPS[..i].iter().all(|o| o.name != e.name), "{}", e.name);
+            assert!(e.v_start > 0.0);
+            let lap = (e.build)();
+            assert!(!lap.pieces.is_empty());
+            assert!(
+                lap.stations.is_empty() || lap.marks.is_empty(),
+                "{}",
+                e.name
+            );
+            let sum: f64 = lap.pieces.iter().map(Piece::len).sum();
+            assert!((sum - lap.len).abs() < 1e-6, "{}", e.name);
+            let end = lap.pitch_before(lap.pieces.len()).to_degrees();
+            assert!(
+                (end - lap.pitch_deg).abs() < 1e-6,
+                "{} begins at {} degrees and ends at {end}",
+                e.name,
+                lap.pitch_deg
+            );
+            for (j, m) in lap.marks.iter().enumerate() {
+                assert_eq!(m.no, j + 1);
+                assert!(m.lead0 <= m.s0 && m.s0 < m.s1 && m.s1 <= lap.len + 1e-9);
+            }
+        }
+        assert!(LAPS.iter().all(|e| e.name != "no such lap"));
+    }
+
+    /// A lap of marks turned: the asked one's run-up comes first, all keep their numbers.
+    #[test]
+    fn a_lap_of_marks_can_begin_at_any_of_them() {
+        let build = || {
+            let mut lap = Lap::new(-5.0);
+            for i in 1..=3 {
+                lap.push(Piece::Straight { len: 10.0 });
+                let (up, own) = (Piece::Straight { len: 20.0 }, Piece::Straight { len: 30.0 });
+                lap.mark(format!("thing {i}"), &[up], &[own, own]);
+            }
+            lap
+        };
+        let lap = build().starting_at(2);
+        let seen: Vec<_> = lap.marks.iter().map(|m| (m.no, m.s0, m.s1)).collect();
+        assert_eq!(
+            seen,
+            [(2, 20.0, 80.0), (3, 110.0, 170.0), (1, 200.0, 260.0)]
+        );
+        assert_eq!(build().starting_at(9).marks, build().marks);
+        // The curves laps ease to their slope first, so they stay as built.
+        assert_eq!(build_curves().starting_at(3).marks, build_curves().marks);
     }
 
     /// The lap begun at another station is the same lap turned: that station's pieces come

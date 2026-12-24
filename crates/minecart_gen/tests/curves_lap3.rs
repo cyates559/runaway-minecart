@@ -33,7 +33,7 @@ fn the_third_curves_lap_is_laid_in_rock() {
     }
     let mut captions: Vec<String> = Vec::new();
     for s in 0..(yard::LAP_START + lap.len) as usize {
-        if let Some(c) = yard::curve_caption(s as f64) {
+        if let Some(c) = yard::caption(s as f64) {
             if captions.last() != Some(&c) {
                 println!("{s} m: {c}");
                 captions.push(c);

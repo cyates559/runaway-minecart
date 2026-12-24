@@ -185,8 +185,8 @@ fn update_hud(
                     minecart_gen::yard::station_no(station),
                     station.name
                 ),
-                // The curves laps name the curve the cart is in or coming to.
-                None => match minecart_gen::yard::curve_caption(st.s) {
+                // The laps to ride name the curve or plunge the cart is in or coming to.
+                None => match minecart_gen::yard::caption(st.s) {
                     Some(caption) => format!("{distance:.0} m   {caption}"),
                     None => format!("{distance:.0} m"),
                 },

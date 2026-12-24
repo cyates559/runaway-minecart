@@ -156,3 +156,12 @@ Keep the website's two lists true in the same commit as the change (CLAUDE.md). 
 `mine-1` works in its own folder on new files only and needs your list of laps: land that first and tell it (`scripts\tell.ps1`). You own `gen/yard.rs`, `gen/track/piece.rs`, `turtle.rs`, `planner.rs`, `graph.rs`, `gen/density.rs`, and the app's `track.rs`, `frames.rs`, `ballast.rs`, `terrain.rs`, `hazard_dress.rs`, `hud.rs`. `main.rs` takes the start option, in one small landing.
 
 If your context runs low, hand over right after a ride the user has judged, not in the middle of one.
+
+# As built
+
+## Groundwork (2026-12-23)
+
+- **The laps are a list:** `LAPS` in `gen/yard.rs`, chosen with `--lap <name>` (a wrong name prints the list): `yard`, `reaches`, `curves1`, `curves2`, `curves3`. The old flags are other names for the same (`--curves` is `curves3`). A new lap is a function that returns a `Lap` and one `LapEntry` with its name, a line about it and its start speed; ride it with `PlanParams::lap()`.
+- **How a lap is built:** `Lap::new(slope in degrees)`, `push(piece)`, and `mark(words, run_up, pieces)` for a thing to ride made of several pieces. The HUD names the marks ("lap 1, next: curve 3 of 6: ..."). The last piece must come back to the lap's slope; `every_lap_of_the_list_can_be_repeated` checks it for every entry.
+- **`--station <n>`** also begins a lap at its n-th mark, except on the three curves laps, which ease to their slope first.
+- **The wall of rock across the track is mended** in `app/terrain.rs`, both halves: only starting a mesh (or taking one from the cache) clears the mark for another go, and a finished mesh is stored under the key of the rock it was begun from. `track_laid_while_a_chunk_is_meshed_is_dug_out_of_it` replays the race; it fails with either half taken out. **Not yet ridden:** `--lap curves1`, seed 1, 2,362 m, the second time round.

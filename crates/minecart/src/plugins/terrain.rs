@@ -270,6 +270,21 @@ impl ChunkRec {
         }
     }
 
+    /// A mesh of the rock as it is now is started, or taken from the cache: only this clears
+    /// the mark for another go.
+    fn mesh_begun(&mut self) {
+        self.needs_mesh = false;
+    }
+
+    /// A mesh is finished. If the rock has changed since it was begun (`stale`) the chunk
+    /// goes again; a mark set in the meantime stays. (The wall of rock across the track, user
+    /// 2026-12-21: the landing mesh wiped that mark, so the tunnel laid meanwhile was never
+    /// opened.)
+    fn mesh_landed(&mut self, stale: bool) {
+        self.in_flight = false;
+        self.needs_mesh |= stale;
+    }
+
     /// The arc length at which the cart first needs this chunk, over the live touches that
     /// are reachable before an unresolved choice, if any.
     fn needed_s(&self, gate: &HashMap<SegmentId, f64>, branch_lead: f64) -> Option<f64> {
@@ -318,6 +333,10 @@ struct CachedChunk {
 
 const MESH_CACHE_MAX: usize = 150;
 
+/// A chunk being meshed: where, the cache key of the rock it was begun from, and the task,
+/// which gives the mesh and the milliseconds it took.
+type PendingMesh = (ChunkCoord, u64, Task<(ChunkMesh, f64)>);
+
 #[derive(Resource, Default)]
 pub struct TerrainState {
     pub field: Option<Arc<DensityField>>,
@@ -332,7 +351,7 @@ pub struct TerrainState {
     plugged: HashSet<SegmentId>,
     /// Chunks that are up or known empty (the tube-hiding test); never shrinks within a run.
     uploaded: HashSet<ChunkCoord>,
-    pending: Vec<(ChunkCoord, Task<(ChunkMesh, f64)>)>,
+    pending: Vec<PendingMesh>,
     /// The nearest unresolved frog on each live segment's ancestry (∞ if none), and the open
     /// leaf ends, refreshed every fixed step the track changed.
     gate: HashMap<SegmentId, f64>,
@@ -700,7 +719,7 @@ fn stream_terrain(
             if let Some(e) = rec.entity {
                 commands.entity(e).despawn();
             }
-            state.pending.retain(|(q, _)| *q != c);
+            state.pending.retain(|(q, ..)| *q != c);
             state.stats.freed_total += 1;
         }
     }
@@ -863,6 +882,7 @@ fn poll_chunks(
         if let Some(hit) = cache.get(&key) {
             if uploaded < settings.chunks_per_frame.max(1) {
                 let t0 = Instant::now();
+                rec.mesh_begun();
                 place_chunk(
                     rec,
                     coord,
@@ -883,14 +903,14 @@ fn poll_chunks(
             continue;
         }
         rec.in_flight = true;
-        rec.needs_mesh = false;
+        rec.mesh_begun();
         let f = Arc::clone(&field);
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let t0 = Instant::now();
             let m = mesh_chunk_styled(&f.chunk_field(coord), coord, cell, f.params.mesh_style);
             (m, t0.elapsed().as_secs_f64() * 1e3)
         });
-        pending.push((coord, task));
+        pending.push((coord, key.1, task));
     }
     // Uploads.
     let mut k = 0;
@@ -900,11 +920,11 @@ fn poll_chunks(
         {
             break;
         }
-        let Some((chunk, ms)) = block_on(poll_once(&mut pending[k].1)) else {
+        let Some((chunk, ms)) = block_on(poll_once(&mut pending[k].2)) else {
             k += 1;
             continue;
         };
-        let (coord, _) = pending.swap_remove(k);
+        let (coord, begun_from, _) = pending.swap_remove(k);
         let t0 = Instant::now();
         stats.win_meshed += 1;
         stats.win_mesh_ms += ms;
@@ -913,7 +933,7 @@ fn poll_chunks(
             // Freed while meshing.
             continue;
         };
-        rec.in_flight = false;
+        rec.mesh_landed(field.chunk_field(coord).candidate_key() != begun_from);
         if rec.meshed {
             stats.remeshed_total += 1;
         } else {
@@ -928,7 +948,6 @@ fn poll_chunks(
                 Some(Arc::new(chunk.positions)),
             )
         };
-        let key = (coord, field.chunk_field(coord).candidate_key());
         place_chunk(
             rec,
             coord,
@@ -945,7 +964,8 @@ fn poll_chunks(
         cache_insert(
             cache,
             cache_order,
-            key,
+            // Under the rock it shows, not the rock of now.
+            (coord, begun_from),
             CachedChunk {
                 mesh,
                 positions,
@@ -984,7 +1004,6 @@ fn place_chunk(
     commands: &mut Commands,
 ) {
     rec.meshed = true;
-    rec.needs_mesh = false;
     rec.tris = tris;
     rec.positions = positions;
     match (mesh, rec.entity) {
@@ -1195,6 +1214,80 @@ mod tests {
                 assert!(g[&seg.id] <= sw.frog_s);
             }
         }
+    }
+
+    /// The wall of rock across the track (user, 2026-12-21): a chunk is being meshed when a
+    /// new piece of track digs into it. The old mesh lands, and the chunk is meshed again with
+    /// the new tunnel in it, not left as it was and not fetched back from the cache.
+    #[test]
+    fn track_laid_while_a_chunk_is_meshed_is_dug_out_of_it() {
+        let mut whole = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut whole, 300.0);
+        let segs: Vec<_> = whole.segments().collect();
+        let (last, first) = segs.split_last().unwrap();
+        let mut before = Track::new();
+        for seg in first {
+            before.push((*seg).clone());
+        }
+        let old = DensityField::new(&before, 1, DensityParams::default());
+        let mut new = old.clone();
+        let touched = new.add_segment(last);
+        let mesh = |f: &DensityField, c| {
+            mesh_chunk_styled(
+                &f.chunk_field(c),
+                c,
+                f.params.cell_size,
+                f.params.mesh_style,
+            )
+        };
+        // A chunk both tracks dig into, so it shows rock before and other rock after.
+        let (c, s_min, s_max) = *touched
+            .iter()
+            .find(|(c, ..)| {
+                let (was, is) = (mesh(&old, *c).positions, mesh(&new, *c).positions);
+                !was.is_empty() && !is.is_empty() && was != is
+            })
+            .expect("the last piece reaches a chunk of the one before");
+        let (stale, want) = (mesh(&old, c), mesh(&new, c).positions);
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .insert_resource(TerrainSettings::default())
+            .insert_resource(TerrainMaterial(Handle::default()))
+            .init_resource::<WorldOffset>()
+            .init_resource::<CartSim>()
+            .init_resource::<super::super::devtools::FrameCosts>()
+            .insert_resource(TrackState::new(1, PlanParams::default()))
+            .add_systems(Update, poll_chunks);
+        let mut state = TerrainState::default();
+        let mut rec = ChunkRec::new();
+        rec.touches.push((last.id, s_min, s_max, true));
+        // The old mesh is under way, and the new piece has marked the chunk for another go.
+        rec.in_flight = true;
+        rec.needs_mesh = true;
+        let begun_from = old.chunk_field(c).candidate_key();
+        let task = AsyncComputeTaskPool::get().spawn(async move { (stale, 1.0) });
+        state.recs.insert(c, rec);
+        state.pending.push((c, begun_from, task));
+        state.field = Some(Arc::new(new));
+        app.insert_resource(state);
+
+        let mut landed = 0;
+        for _ in 0..2000 {
+            app.update();
+            let state = app.world().resource::<TerrainState>();
+            let rec = &state.recs[&c];
+            landed = state.stats.meshed_total + state.stats.remeshed_total;
+            if landed > 0 && !rec.in_flight && !rec.needs_mesh {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let state = app.world().resource::<TerrainState>();
+        assert_eq!(landed, 2, "the old mesh, then the new one");
+        let up = state.recs[&c].positions.as_ref().unwrap();
+        assert!(**up == want, "the chunk shows the rock of before");
     }
 
     /// A chunk record is needed at the first arc length of a reachable live touch; touches

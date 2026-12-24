@@ -7,7 +7,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 ## `yard-1`: plunges, lanes, switches
 
-- **A wall of rock drawn across the track** on the first curves lap (`--curves1`, seed 1, s = 2,362 m): **cause found 2026-12-23**, a lost remesh; the mend is the first thing `yard-1` builds (its hand-off, "Groundwork").
+- ~~A wall of rock drawn across the track~~ on the first curves lap: a lost remesh, mended 2026-12-23 (`yard-1.md`, "As built"). To be seen on a ride: `--lap curves1`, seed 1, 2,362 m, the second time round.
 - **How flat "flat until the ties part" is:** 30 degrees of pull on the shared stretch (71 m radius at 20 m/s) is a pane's working number, never ridden as a real switch with two tracks.
 - **A lean held from a turn, read as a choice at a split inside that turn** (R6 found it; the user allows splits in turns). More likely on a bank.
 - **The limits of the bank formula** are set at 20 m/s and in the easy mode only: where the wrong-way tilt's limit lies between 12 and 28 degrees, how it tightens with speed, and the same in Physical mode. The upper ends of radius, bank, roll and pull: none found yet.

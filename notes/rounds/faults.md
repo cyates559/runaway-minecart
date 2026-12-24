@@ -18,7 +18,7 @@ All of it is test code in `crates/minecart/src/plugins/`; none of it is in the g
 
 ## The checks
 
-Each is a function in `faults.rs` over a stretch as the game shows it. The first six are in the gate (`no_timber_fault_on_any_lap`, `no_timber_fault_in_a_mine`: every lap, nine mines to 3,000 m, by the rock's field, about a minute); what they still find is the list `KNOWN` there, which may only shrink. They failed on the state they were written against (the numbers under "What was found").
+Each is a function in `faults.rs` over a stretch as the game shows it. The first six are in the gate (`no_timber_fault_on_any_lap`, `no_timber_fault_in_a_mine`: every lap, eleven mines to 3,000 m, by the rock's field, about a minute); what they still find is the list `KNOWN` there, which may only shrink. They failed on the state they were written against (the numbers under "What was found").
 
 - **Foot in the air:** a timber that stands (within 30 degrees of plumb, 0.8 m or longer) ends at its foot in rock or on another timber.
 - **Post holds nothing:** the same timber has a timber or rock at its head (a lamp post is not asked: it carries its lamp).
@@ -26,7 +26,7 @@ Each is a function in `faults.rs` over a stretch as the game shows it. The first
 - **Timber drawn twice:** one timber lies nine tenths or more inside another (an end shorter than 0.3 m is not counted: a stringer cut where one chunk of track meets the next leaves that much in a cap's notch, and nothing shows).
 - **Timber in the cart's way:** a timber inside the space a cart needs (1.1 m either side, from the ties' top to 1.3 m up).
 - **Set under no rock:** a set's cap (3 m or longer) with no rock within 2.5 m over it.
-- **Timber through timber** (listed, not in the gate): two timbers share more wood than the deepest joint of the yard's catalogue (0.03 cubic metres), or one lies six tenths inside the other. Most of what it finds are the stacked trestle's joints; see "To look at still".
+- **Timber through timber** (in the gate for mines; on the laps listed only): two timbers share more wood than the deepest joint of the yard's catalogue (0.03 cubic metres), or one lies six tenths inside the other. Most of what it finds are the stacked trestle's joints; see "To look at still".
 - **Timber through rock** (listed): 0.3 m or more of rock along a timber's middle line with air at both ends of it.
 - **Rock in the ties, rock in the cart's way** (listed, need the rock's mesh): rock over the underside of the ties as far out as a tie reaches; rock over the rails' plane within a metre of the middle. The gate's older check, `rock_in_the_track.rs`, counts the first.
 - **Lamp sunk in the rock, lamp off the wall** (listed, need the rock's mesh): from out in the tunnel toward a wall lamp, down its middle and its four long edges, where the drawn rock begins: over the lamp's front, or more than a hand behind its back.
@@ -61,6 +61,17 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 - **The floor against the low rail of banked bends** (the fourth). The space kept clear of rock round the cart was level, while the cart, the ties and the timber under them lean with the rails. A banked piece on timber now has that space a second time, leaning with the rails, deeper by the timber under the ties and wider by half a cell of the rock's grid (`envelope_sd` in `density.rs`; from 6 degrees of bank, in full at 12; gravel is left as it was). The low rail and the cribs under it stand clear in a shallow trench. Rock in the ties or in the cart's way: curves1 19 to 0, curves2 43 to 1, twists 76 to 0, the mines of seeds 11, 23 and 42 all their banked places gone; the gate's list in `rock_in_the_track.rs` 14 to 5 (three on the yard's half shelf, which has rock under one side by design, one at a tunnel's mouth, one on a steep drop: 4 to 16 cm each). With it a frame's post on a bank looks for the ground from where the leaning cap puts its head.
 
 - **A jump inside a cavern** (the fifth, found in the fresh seeds). The lips of a gap in the track laid their own frame and stringers as in a tunnel, with the cavern's trestle there as well: posts 4 m long ending 10 to 12 m over the floor, and stringers inside each other (seed 101 at 797 and 808 m). The lip's frame now stands on the cavern's floor and its stringers stop where the trestle's begin (`ballast.rs`). Check: the mine of seed 101 is one of the gate's mines now: "foot in the air" 4 before, 0 after; "timber through timber" 8 before, 0 after.
+
+- **Two rows of frames under a switch in a cavern** (the sixth; the tangle under seed 1's switch, and fresh seeds 105, 113 and 120). Past a switch inside a cavern the way that does not own the cavern began a trestle of its own at the joint, with its own spacing: its frames stood beside and inside the other way's (seed 105 at 797 m, a whole frame 13 m tall, 5 cm from its twin). Both ways now keep to the one row (`on_the_row` in `halls.rs`). A gap's lip frame gives way to a trestle frame closer than 0.6 m; a joint between a gravelled and a timbered piece inside a cavern puts no frame of its own. Check: "timber through timber" is in the gate for mines now, and seeds 105 and 113 are two of its mines: 6 and 4 before, 0 after.
+
+- **A cross brace past the end of its post** (the seventh). Both braces of a trestle frame ended over the ground under the rails' middle; where the floor steps, one ran on past the foot of the post it is nailed to. Each now ends over its own post's ground (`bent_along` in `timber.rs`), as the shared frame's did. "Foot in the air" in seeds 4, 114, 117, 118 and 120: 7 before, 0 after.
+
+## Still there, and left
+
+- Seed 120 at 1,996 m: a mine set at a cavern's mouth stands with one post on a lip 0.3 m thick (one in twenty seeds; nobody sees it from the seat).
+- Lamp posts whose foot is a hand to 0.9 m short of the floor beside the trestle: seed 11 at 1,957 and 2,733 m, the long seed 1346... at 2,099 m. They go with the user's answer about lamp posts.
+- Frames' feet 0.22 m short at transitions 3,513 and 3,529 m; one crib timber 0.27 m up in seed 11 at 2,626 m and one 0.47 m up in seed 115 at 1,987 m.
+- "Timber through rock", 23 to 71 a mine: crib timbers and low frames' caps half set in an uneven floor. Looked at in seeds 101, 102 and 106: it reads as blocking bedded in the ground.
 
 ## For the user: the doubtful ones
 

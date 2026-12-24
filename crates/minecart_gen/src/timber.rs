@@ -168,12 +168,14 @@ pub fn bent_along(
         // An X brace between the posts, lighter stock, one diagonal a little in front of the
         // other so they do not pass through each other.
         let y_hi = cap_bottom - 0.25;
-        let y_lo = ground + 0.35;
+        // (Over the ground of the post it ends on, as in [`bent_over`]: over the ground under the
+        // rails' middle it ran past a post that stands on a higher step; fault hunt, 2026-12-24.)
+        let y_lo = |i: usize| ((feet[i] - f.pos).dot(up) + FOOT_SINK + 0.35).min(y_hi);
         for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
             let (hi, lo) = if dir < 0.0 { (0, 1) } else { (1, 0) };
             out.push(Beam {
                 a: on_post(hi, y_hi) - right * (0.05 * dir) + along * (0.18 * dir),
-                b: on_post(lo, y_lo) + right * (0.05 * dir) + along * (0.18 * dir),
+                b: on_post(lo, y_lo(lo)) + right * (0.05 * dir) + along * (0.18 * dir),
                 up: along,
                 w: BRACE_W,
                 h: BRACE_H,

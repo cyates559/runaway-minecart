@@ -495,6 +495,43 @@ impl std::ops::Deref for Opens<'_> {
     }
 }
 
+/// Trestle bents under a cavern crossing, every this many metres (SPEC §6: "bents every
+/// 4 m").
+pub const BENT_SPACING: f64 = 4.0;
+
+/// The trestle's bents across a cavern span: `n + 1` bents from `sp.s0` to `sp.s1` at this
+/// pitch (near [`BENT_SPACING`]). The lamps stand on these (`track::build_lamps`).
+pub fn bent_pitch(sp: &Span) -> (f64, u64) {
+    let n = ((sp.s1 - sp.s0) / BENT_SPACING).ceil().max(1.0);
+    ((sp.s1 - sp.s0) / n, n as u64)
+}
+
+/// A run inside another track's hall that is under way where the piece starts (`s_lo`: past a
+/// switch in the hall the way that does not own it) keeps to the row of frames the hall's own
+/// trestle stands in: from the row's first frame to the one nearest the run's end. A row of its
+/// own from the joint put its frames beside and inside the other way's (fault hunt, 2026-12-24).
+fn on_the_row(halls: &HallMap, run: Span, s_lo: f64) -> Span {
+    let row = (halls.halls.iter())
+        .map(|h| h.span)
+        .find(|sp| sp.index == run.index && sp.s0 < run.s0 && sp.s1 > run.s0);
+    let Some(row) = row.filter(|_| run.s0 <= s_lo) else {
+        return run;
+    };
+    let (pitch, _) = bent_pitch(&row);
+    let bays = ((run.s1 - row.s0 - 0.5) / pitch).ceil().max(1.0);
+    let on = Span {
+        s0: row.s0,
+        // (A hair short, or bays of four metres exactly could count as one more.)
+        s1: row.s0 + bays * pitch - 1e-6,
+        ..run
+    };
+    if bent_pitch(&on).1 == bays as u64 {
+        on
+    } else {
+        run
+    }
+}
+
 /// Sampling step for a segment's runs inside another track's hall, metres.
 const RUN_STEP: f64 = 1.0;
 
@@ -620,11 +657,15 @@ impl<'a> Opens<'a> {
         // fork that owns or joins a second hall of the same span) is part of that stretch:
         // one trestle, not two over each other.
         let whole = out.clone();
-        out.extend(runs_inside(halls, seg).into_iter().filter(|r| {
-            !whole
-                .iter()
-                .any(|sp| sp.index == r.index && sp.s0 <= r.s0 && sp.s1 >= r.s1)
-        }));
+        out.extend(
+            (runs_inside(halls, seg).into_iter())
+                .filter(|r| {
+                    !whole
+                        .iter()
+                        .any(|sp| sp.index == r.index && sp.s0 <= r.s0 && sp.s1 >= r.s1)
+                })
+                .map(|r| on_the_row(halls, r, s_lo)),
+        );
         out.sort_by(|a, b| a.s0.total_cmp(&b.s0));
         out
     }

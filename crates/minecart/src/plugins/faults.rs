@@ -324,6 +324,21 @@ fn in_rock(w: &World, p: DVec3) -> bool {
     w.field.solid_at(p) || w.field.solid_at(p - DVec3::Y * 0.15)
 }
 
+/// The rock (`#`) down a plumb line, ten centimetres a sign, a metre and a half either way.
+fn plumb_line(w: &World, at: DVec3) -> String {
+    (-15..=15)
+        .map(|k| in_rock_at(w, at - DVec3::Y * (k as f64 * 0.1)))
+        .collect()
+}
+
+fn in_rock_at(w: &World, p: DVec3) -> char {
+    if w.field.solid_at(p) {
+        '#'
+    } else {
+        '.'
+    }
+}
+
 /// Whether any of a beam is in rock.
 fn grounded(w: &World, b: &Beam) -> bool {
     skin(b).into_iter().any(|p| w.field.solid_at(p))
@@ -366,9 +381,10 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
                 at: foot,
                 size: gap,
                 how: format!(
-                    "a {} post {:.1} m long, its foot {gap:.2} m over the rock",
+                    "a {} post {:.1} m long, its foot {gap:.2} m over the rock; down past it, 10 cm a sign: {} (timber {:?}, head {:.2?}, foot {:.2?})",
                     t.part,
-                    b.len()
+                    b.len(),
+                    plumb_line(w, foot), (b.key.1, b.key.2), head, foot
                 ),
                 seen: None,
             });
@@ -938,7 +954,7 @@ fn a_hunt() {
 }
 
 /// The kinds the gate counts: those with one meaning and no size to argue about. Timber
-/// through timber and through rock are listed by [`a_hunt`] and looked at.
+/// through timber (on the yard) and through rock are listed by [`a_hunt`] and looked at.
 const GATE: [&str; 6] = [
     "foot in the air",
     "post holds nothing",
@@ -953,7 +969,7 @@ const GATE: [&str; 6] = [
 const KNOWN: &[(&str, &str, usize)] = &[
     ("transitions", "foot in the air", 19),
     ("mine:13466426571386268339", "foot in the air", 1),
-    ("mine:4", "foot in the air", 1),
+    ("mine:4", "timber through timber", 1),
     ("mine:11", "foot in the air", 2),
     ("mine:11", "afloat", 1),
 ];
@@ -961,7 +977,11 @@ const KNOWN: &[(&str, &str, usize)] = &[
 /// The gate's kinds on a lap or in a mine, as one line: found, and known.
 fn tally(name: &str, found: &[Finding]) -> (String, String) {
     let line = |n: &dyn Fn(&str) -> usize| {
-        let parts: Vec<String> = (GATE.iter())
+        // (On the yard's laps the stacked trestle's joints count as these.)
+        let mines = name
+            .starts_with("mine:")
+            .then_some(&"timber through timber");
+        let parts: Vec<String> = (GATE.iter().chain(mines))
             .filter(|k| n(k) > 0)
             .map(|k| format!("{k} {}", n(k)))
             .collect();
@@ -1027,7 +1047,7 @@ fn no_timber_fault_on_any_lap() {
     assert!(faults.is_empty(), "{faults:?}");
 }
 
-/// The same in the mines of the app's realism tests and seven more seeds.
+/// The same in the mines of the app's realism tests and nine more seeds.
 #[test]
 fn no_timber_fault_in_a_mine() {
     let seeds = [
@@ -1039,8 +1059,10 @@ fn no_timber_fault_in_a_mine() {
         11,
         23,
         42,
-        // (A jump inside a cavern at 797 m.)
+        // (A jump inside a cavern at 797 m; a switch inside one at 797 and at 850 m.)
         101,
+        105,
+        113,
     ];
     let wrong: Vec<String> = std::thread::scope(|scope| {
         let runs: Vec<_> = seeds
@@ -1066,8 +1088,8 @@ fn a_probe() {
     let s: f64 = std::env::var("MINECART_PROBE_S").unwrap().parse().unwrap();
     let mut w = World::of(&name, s + 300.0);
     w.focus(s, s);
-    for seg in w.track.drawn_segments().filter(|g| g.contains(s)) {
-        let f = seg.eval(s);
+    for seg in (w.track.drawn_segments()).filter(|g| g.contains(s) || g.contains(s - 3.0)) {
+        let f = seg.eval(s.clamp(seg.s_start(), seg.s_end()));
         println!(
             "segment {:?} {:?} stub {} at {:.1?}",
             seg.id, seg.piece, seg.stub, f.pos
@@ -1087,6 +1109,18 @@ fn a_probe() {
             println!("  to the side {side}: {line}");
         }
         let opens = w.opens();
+        for sp in opens.caverns(seg, 0.0, f64::MAX) {
+            let (pitch, n) = super::ballast::bent_pitch(&sp);
+            println!(
+                "  trestle {} of {:.1} to {:.1}: {:.1} to {:.1}, {n} bays of {pitch:.3}, a frame at {:.2}",
+                sp.index,
+                seg.s_start(),
+                seg.s_end(),
+                sp.s0,
+                sp.s1,
+                sp.s0 + ((s - sp.s0) / pitch).round() * pitch
+            );
+        }
         for d in [-40.0, -20.0, -10.0, 0.0, 10.0, 20.0, 40.0f64] {
             let q = s + d;
             let Some(g) = w.track.drawn_segments().find(|g| g.contains(q)) else {

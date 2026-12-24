@@ -50,11 +50,13 @@ pub const MOUTH_BACK: f64 = 2.5;
 pub const JOINT_CRIB_NEAR: f64 = 1.0;
 /// The lip bent stands this far back from the last rail.
 pub const LIP_BENT_BACK: f64 = 0.7;
+/// A cavern's own frame this near to a gap's lip bent, metres, stands for it.
+const LIP_BENT_NEAR: f64 = 0.6;
 /// Cribs under the stringers of a timbered piece, every so many metres.
 pub const CRIB_SPACING: f64 = 2.4;
-/// Trestle bents under a cavern crossing, every this many metres (SPEC §6: "bents every
-/// 4 m").
-pub const BENT_SPACING: f64 = 4.0;
+pub use minecart_gen::halls::bent_pitch;
+#[cfg(test)]
+use minecart_gen::halls::BENT_SPACING;
 /// The apron's rim drops this far straight down into the dirt, so the dirt's steps meet a
 /// dirt-coloured face wherever they are lower than the apron.
 pub const APRON_LIP: f64 = 0.45;
@@ -151,13 +153,6 @@ pub fn caverns_between(seg: &Segment, space: &Opens, s_lo: f64, s_hi: f64) -> Ve
     space.caverns(seg, s_lo, s_hi)
 }
 
-/// The trestle's bents across a cavern span: `n + 1` bents from `sp.s0` to `sp.s1` at this
-/// pitch (near [`BENT_SPACING`]). The lamps stand on these (`track::build_lamps`).
-pub fn bent_pitch(sp: &Span) -> (f64, u64) {
-    let n = ((sp.s1 - sp.s0) / BENT_SPACING).ceil().max(1.0);
-    ((sp.s1 - sp.s0) / n, n as u64)
-}
-
 /// Ground at arc length `s` (clamped to the segment, the rest along the end tangent) and
 /// lateral offset `x` (+ right, in the level frame), metres along the level up from the rail
 /// plane (negative: below the rails): the rock surface found by a ray straight down through
@@ -238,7 +233,8 @@ fn ground(
         // of a mouth) the foot came out under it into the air, so the look goes on below.
         for _ in 0..if plumb { 4 } else { 0 } {
             let Some(h) = hit else { break };
-            let foot = h + down * timber::FOOT_SINK;
+            // (The post is cut that deep square to the track: on a grade a little more, plumb.)
+            let foot = h + down * (timber::FOOT_SINK / up.y.max(0.5));
             if fd.solid_at(foot) {
                 break;
             }
@@ -812,11 +808,20 @@ pub fn build_bed_timber(
     // short bent, which made the pieces show): on the bedded side stringers over the bed's
     // taper to the joint; at the joint a crib under each rail on the probed ground, drawn
     // once (by the piece that starts there; of fork branches, the default one).
+    let lead = MOUTH_BACK + LIP_TAPER;
+    let caverns = caverns_between(seg, space, s_lo - lead, s_hi + lead);
     for (at_start, joint) in [(true, joints.start), (false, joints.end)] {
         if !joint {
             continue;
         }
         let s_joint = if at_start { seg.s_start() } else { seg.s_end() };
+        // (Over a cavern there is no bed to join: the trestle carries both pieces, and a
+        // joint's frame stood in one of its own; fault hunt, 2026-12-24.)
+        if (caverns.iter())
+            .any(|sp| s_joint > sp.s0 - JOINT_CRIB_NEAR && s_joint < sp.s1 + JOINT_CRIB_NEAR)
+        {
+            continue;
+        }
         if !timbered {
             let (a, b) = if at_start {
                 (s_joint, s_joint + LIP_TAPER)
@@ -860,8 +865,6 @@ pub fn build_bed_timber(
             }
         }
     }
-    let lead = MOUTH_BACK + LIP_TAPER;
-    let caverns = caverns_between(seg, space, s_lo - lead, s_hi + lead);
     // Pit lips: a bent just back from the rail end, stringers from where the bed starts to
     // taper out to the lip.
     for (hi, h) in seg
@@ -897,8 +900,25 @@ pub fn build_bed_timber(
                 let pit = floor - gap_pit_depth(seg, s_bent);
                 // (Over a cavern the floor is the cavern's, not the pit's: the posts ended
                 // 11 m over it.)
-                let over = caverns.iter().any(|sp| s_bent > sp.s0 && s_bent < sp.s1);
-                let ground = |x: f64| if over { plumb(s_bent, x) } else { pit };
+                let over = (caverns.iter()).find(|sp| s_bent > sp.s0 && s_bent < sp.s1);
+                // (One of the trestle's own frames this near is the lip's.)
+                let stands = over.is_some_and(|sp| {
+                    let pitch = bent_pitch(sp).0;
+                    let near = sp.s0 + ((s_bent - sp.s0) / pitch).round() * pitch;
+                    (near - s_bent).abs() < LIP_BENT_NEAR
+                        && seg.contains(near)
+                        && under(near, BENT_LINK).is_some()
+                });
+                if stands {
+                    continue;
+                }
+                let ground = |x: f64| {
+                    if over.is_some() {
+                        plumb(s_bent, x)
+                    } else {
+                        pit
+                    }
+                };
                 timber::bent(&mut m, offset, &f, &ground, (seg.id.0, key + 1));
             }
         }

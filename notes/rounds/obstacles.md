@@ -6,8 +6,9 @@ Pane `obstacles` (Fable 5.2, high effort; worktree `X:\Games\minecart-obstacles`
 
 ## Where it stands
 
-- 2026-12-24: the facts looked up, the opening question put and answered, one dialog about rules answered (below). The base of the sketch page is drawn.
-- Next: the sketches of the boulder, the rocks that fell on one side, the mangled rail ends and the damaged timber; then the page to the user.
+- 2026-12-24: the grill's opening and one dialog answered; the first page of sketches shown; **the user has picked** (DECISIONS, "after the first page of sketches"): everything drawn stays as variety, but for the largest boulder and rail ends bent down into the ground.
+- Next: the build, each thing on the yard's lanes, alone and in a row ("The build", below). It needs a turn at building the game (`two-days.md`).
+- Still to hear from the user: the other kinds of warning sign; what hangs where the beam is.
 
 ## What the user has said before this round (their words, and where they are written)
 
@@ -79,7 +80,7 @@ Only these were put to the user as their own ideas.
 
 ### First sketches, shown to the user 2026-12-24
 
-Everything below is on the page; each row differs only where the user's words leave something open. **None of it is picked yet.**
+Everything below is on the page; each row differs only where the user's words leave something open. **Picked 2026-12-24: all of it but the 2.6 m boulder and the rail ends bent down on a gravel bed.**
 
 | Part of the page | What differs between the sketches | Function |
 |---|---|---|

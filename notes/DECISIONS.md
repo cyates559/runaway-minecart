@@ -1734,3 +1734,16 @@ Nine notes left with F8 (the rides of 2026-12-24, 23:05 to 23:20; where and why:
   - Looking round while riding: *"It honestly needs to center on the cart"*, typed in place of an option. The pane's reading: the cart is in the middle of the picture at all times, so no turning of the head away from it; the camera swings round the cart, as far out as the rock leaves room. The camera that always aims at the cart (2026-12-12) stands.
   - What else bothers them: ticked "distance or height", with *"lets add the ability to zoom somehow.."*. How is open.
   - **A pane for it: Opus, high effort.** `impl-camera`, `notes/rounds/camera.md`.
+## 2026-12-24 (user, to obstacles, after the first page of sketches): all of it stays as variety, but for the largest boulder and rail ends bent into the ground
+
+The page (`screenshots/obstacles/index.html`, drawn by `scripts/obstacle-sketch.py`) showed the boulder in three sizes, its rails mangled three ways, two facet sizes, with and without a buffer stop before it; rail ends at a gap three ways; the timber under a gap three ways; rocks fallen on one side three ways.
+
+- The user: *"the third size is a bit too large but the other too look great.  Everything looks great.  The only thing I'd get rid of besides the largest boulder is this [the picture of a rail end at a gap bent down into the gravel] because the rails just disappear into the ground (though this is okay for the other one with the boulder on top of it).  Everything else creates a lot of variation and options"*.
+- **So, picked:**
+  - **Boulder:** about the cart's size (1.5 m across, 1.0 m over the rails) and half as big again (2.1 and 1.6). The 2.6 m one is out.
+  - **Its rails:** all three (driven into the bed, snapped with the ends sprung up, one torn off and thrown aside).
+  - **Rail ends where one rail is missing:** curled off to the side, or broken off with the piece beside the track. **Not bent down into the ground.**
+  - **Timber under a gap:** all three (the stringer gone; the bents under the gap losing their side too; the same with the ties' edge in round bites).
+  - **Rocks that fell on one side:** all three (a slide from the wall, a handful from the roof, one slab).
+- **The pane's readings, said to the user and not yet answered:** a boulder may be any size between the two that stay, by seed; both facet sizes stay as variety; on timber the rail ends still hang down, since there they hang in the air and do not disappear into the ground (it is what all three timber sketches show); the buffer stop before a boulder keeps its red lantern and stands about 5 m before it, as drawn; which of the kinds a place gets is by seed, each as likely as the others.
+- **Still theirs to describe:** the other kinds of warning sign, and what hangs where the beam is.

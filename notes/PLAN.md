@@ -169,7 +169,7 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 
 **Builds** the net: what the cart may ride is worked out two choices ahead, each real track is drawn once, and nothing is walled up behind you. Rails where lines run together. Level crossings, drawn.
 
-**For its grill:** junctions at wider angles (a pane's idea); level crossings where either line may have a connecting curve onto the other (the user's drawing, 2026-12-23; one curve is ridden in `yard-1`); how a three-way merge reads at speed.
+**For its grill:** junctions at wider angles (a pane's idea); level crossings where either line may have a connecting curve onto the other (the user's drawing, 2026-12-23; one curve is ridden in `yard-1`, at any angle from 40 to 90 degrees); how a three-way merge reads at speed.
 
 **Greatest risk.** Two ways to the same track, which today's graph would hold twice. `yard-1` meets this first, with the lanes.
 

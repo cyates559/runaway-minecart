@@ -2,7 +2,10 @@
 
 use minecart_gen::density::{segment_timbered, DensityField, DensityParams};
 use minecart_gen::track::{PlanParams, Planner, Show, Track};
-use minecart_gen::yard;
+use minecart_gen::yard::{
+    self,
+    crossings::{CURVED, PLAIN},
+};
 
 /// On both lines and on the curve there is air for the cart and a gravel bed, before the choice
 /// and after it whichever way was taken; the other line ends in rock.
@@ -11,14 +14,18 @@ fn the_crossings_have_room_on_every_line() {
     assert!(yard::use_lap("crossings"));
     let lap = yard::lap();
     let params = PlanParams::lap();
-    for (mark, lean) in [(0, 0.0), (1, 0.0), (1, 1.0), (2, 0.0), (2, -1.0)] {
+    let mut rides = vec![(PLAIN.len() - 1, 0.0)];
+    for (i, angle) in CURVED.iter().enumerate() {
+        rides.extend([(PLAIN.len() + i, 0.0), (PLAIN.len() + i, angle.signum())]);
+    }
+    for (mark, lean) in rides {
         let mut track = Track::new();
         let mut planner = Planner::new(1, params);
         planner.maintain(&mut track, 1.0);
         let to = yard::LAP_START + lap.marks[mark].s1 + 40.0;
         // Straight on at the switches before this one, then as asked.
         while let Some(sw) = track.next_switch().copied().filter(|s| s.frog_s < to) {
-            if mark == 0 {
+            if mark < PLAIN.len() {
                 break;
             }
             let last = sw.frog_s > yard::LAP_START + lap.marks[mark - 1].s1;

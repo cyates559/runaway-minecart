@@ -462,11 +462,15 @@ pub struct Segment {
     pub near_hall: bool,
 }
 
-/// Where another line runs square across this one at the same height (a level crossing).
+/// Where another line runs across this one at the same height (a level crossing).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Crossed {
     /// This line's arc length in the middle of the crossing.
     pub s: f64,
+    /// The other line's there.
+    pub other_s: f64,
+    /// How far to the right the other line heads from this one, radians (negative: left).
+    pub angle: f64,
     /// Whether it is this line's rails that run on; the other's end against them. Exactly one
     /// of the two lines has it, and draws what they share.
     pub main: bool,

@@ -728,72 +728,122 @@ fn is_lane(seg: &Segment) -> bool {
 /// At a level crossing the rails of one line stop this far short of the other's, for the wheels'
 /// flanges.
 const FLANGE_GAP: f64 = 0.1;
-/// The ties of both lines keep this far from the middle of a crossing: past the ends of the
-/// other line's.
-const CROSSING_CLEAR: f64 = 0.92;
-/// The two timbers that lie corner to corner in the middle of it, under the four places where
-/// rails cross (user, 2026-12-23: "make the wood ties make an x (from our perspective on the
-/// track) right in the middle"): half their length and half their width.
-const CROSS_TIMBER_HALF_LEN: f64 = 1.22;
-const CROSS_TIMBER_HALF_W: f64 = 0.13;
-
-/// Whether `s` is within `reach` of a level crossing on this segment.
+/// The numbers of the ties in the middle of a crossing start here (their colour and jitter).
+const CROSSING_TIE_NO: u64 = 1 << 40;
+/// Whether `s` is within `reach` of the other line at a level crossing on this segment, measured
+/// square to that line.
 pub fn at_crossing(seg: &Segment, s: f64, reach: f64) -> bool {
-    seg.crossed.is_some_and(|c| (s - c.s).abs() < reach)
+    seg.crossed
+        .is_some_and(|c| ((s - c.s) * c.angle.sin()).abs() < reach)
 }
 
-/// Where both rails of this line are missing at a level crossing: a flange's width inside each
+/// Where this line's rail on `side` is missing at a level crossing: a flange's width inside each
 /// of the other line's rails; the line that gives way also leaves out where that rail lies.
-fn crossing_voids(seg: &Segment) -> Vec<(f64, f64)> {
+fn crossing_voids(seg: &Segment, side: f64) -> Vec<(f64, f64)> {
     let Some(c) = seg.crossed else {
         return Vec::new();
     };
-    let half = RAIL_FOOT_W / 2.0;
-    let far = if c.main { -half } else { half };
-    let (near, far) = (GAUGE_HALF - half - FLANGE_GAP, GAUGE_HALF + far);
-    vec![(c.s - far, c.s - near), (c.s + near, c.s + far)]
+    let (sin, cos) = c.angle.sin_cos();
+    // How far along this rail the other's foot reaches on either side of the point where the
+    // two cross, and how long the gap beside it is.
+    let foot = RAIL_FOOT_W / 2.0 * (1.0 + cos.abs()) / sin.abs();
+    let gap = FLANGE_GAP / sin.abs();
+    let mut voids: Vec<(f64, f64)> = [-1.0, 1.0]
+        .into_iter()
+        .map(|rail| {
+            let at = c.s + GAUGE_HALF * (side * cos - rail) / sin;
+            let inward = rail * sin.signum();
+            let from = at + inward * if c.main { foot } else { -foot };
+            let to = at + inward * (foot + gap);
+            (from.min(to), from.max(to))
+        })
+        .collect();
+    voids.sort_by(|a, b| a.0.total_cmp(&b.0));
+    voids
 }
 
-/// The X in the middle of a crossing, drawn by the line whose rails run on.
-fn build_cross_timbers(m: &mut FlatMesh, seg: &Segment, s: f64, offset: &WorldOffset) {
-    let f = seg.eval(s);
-    for (k, side) in [1.0, -1.0].into_iter().enumerate() {
-        let along = (f.tangent + f.right * side) * std::f64::consts::FRAC_1_SQRT_2;
-        let across = along.cross(f.up);
-        let kk = 7100 + k as u64;
-        // The second is let into the first: a finger lower, so their tops never flicker.
-        let top = -RAIL_HEIGHT - 0.006 * k as f64;
-        let at = |a: f64, x: f64, y: f64| offset.render(f.pos + along * a + across * x + f.up * y);
-        let bottom = top - TIE_THICKNESS;
-        let (l, w) = (CROSS_TIMBER_HALF_LEN, CROSS_TIMBER_HALF_W);
-        m.hewn_slab(
-            [
-                at(-l, -w, bottom),
-                at(-l, w, bottom),
-                at(l, -w, bottom),
-                at(l, w, bottom),
-            ],
-            f.up.as_vec3(),
-            TIE_THICKNESS as f32,
-            TIE_RELIEF,
-            2,
-            10,
-            super::timber::timber_color(seg.id.0, kk, 7),
-            0.04,
-            (seg.id.0, kk),
-        );
-        // A plate under each place where two rails cross.
-        for a in [-1.0, 1.0] {
-            let c = a * GAUGE_HALF * std::f64::consts::SQRT_2;
-            m.obb(
-                at(c, 0.0, top + PLATE_THICKNESS * 0.5),
-                f.right.as_vec3() * 0.11,
-                f.up.as_vec3() * (PLATE_THICKNESS * 0.5) as f32,
-                f.tangent.as_vec3() * 0.11,
-                steel_shade(0.3, seg.id.0, kk, 20 + (a > 0.0) as u64),
-            );
+/// A tie of the line whose rails run on, near the middle of a level crossing: metres past the
+/// middle, and how far it reaches past an ordinary tie, left and right.
+#[derive(Clone, Copy, Debug)]
+struct CrossingTie {
+    along: f64,
+    left: f64,
+    right: f64,
+}
+
+/// Those ties. The line's own ties run on through the crossing (user, 2026-12-23, after an X of
+/// two timbers clipped: "maybe your original idea"), and where the other line runs out from
+/// among them at a slant they reach under its rails, as at a switch, until its own ties have
+/// room. `angle` is the other line's, as this one sees it.
+fn crossing_ties(angle: f64) -> Vec<CrossingTie> {
+    let (sin, cos) = angle.sin_cos();
+    // How far along the other line its own ties would lie on this one's.
+    let wide = TIE_HALF_WIDTH + TIE_WIDTH_JITTER;
+    let held = (wide * (1.0 + cos.abs()) + 0.05) / sin.abs() + 0.15;
+    let reach = |along: f64| {
+        let mut over = (0.0f64, 0.0f64);
+        for rail in [-1.0, 1.0] {
+            // (Nearly square, its rails lie along the ties.)
+            if cos.abs() < 0.2 {
+                continue;
+            }
+            let x = (rail * GAUGE_HALF + along * sin) / cos;
+            if (along * cos + x * sin).abs() < held + 0.1 {
+                let more = (x.abs() + 0.2 - TIE_HALF_WIDTH).max(0.0);
+                if x < 0.0 {
+                    over.0 = over.0.max(more);
+                } else {
+                    over.1 = over.1.max(more);
+                }
+            }
         }
+        over
+    };
+    let mut at = vec![0.0];
+    let mut along = GAUGE_HALF;
+    while along < held * cos.abs() + 0.5 + TIE_SPACING {
+        at.extend([along, -along]);
+        along += TIE_SPACING;
     }
+    at.sort_by(f64::total_cmp);
+    at.into_iter()
+        .map(|along| {
+            let (left, right) = reach(along);
+            CrossingTie { along, left, right }
+        })
+        .collect()
+}
+
+/// Whether an ordinary tie of this segment at `s` gives way at a level crossing: to those above
+/// on the line whose rails run on, to that line's ties on the other.
+fn tie_gives_way(seg: &Segment, s: f64) -> bool {
+    let Some(c) = seg.crossed else {
+        return false;
+    };
+    let along = s - c.s;
+    if along.abs() > 8.0 {
+        return false;
+    }
+    if c.main {
+        let last = crossing_ties(c.angle).last().map_or(0.0, |t| t.along);
+        return along.abs() < last + 0.4;
+    }
+    // Two rectangles, as the other line sees them: along it and to its right.
+    let (sin, cos) = (-c.angle).sin_cos();
+    let wide = TIE_HALF_WIDTH + TIE_WIDTH_JITTER;
+    let deep = TIE_HALF_LEN + 0.04;
+    let mid = (along * cos, along * sin);
+    crossing_ties(-c.angle).iter().any(|t| {
+        let (lo, hi) = (-wide - t.left, wide + t.right);
+        let d = (mid.0 - t.along, mid.1 - (lo + hi) * 0.5);
+        let half = (hi - lo) * 0.5;
+        // Apart along any side of either.
+        let apart = d.0.abs() > deep + deep * cos.abs() + wide * sin.abs()
+            || d.1.abs() > half + deep * sin.abs() + wide * cos.abs()
+            || (d.0 * cos + d.1 * sin).abs() > deep + deep * cos.abs() + half * sin.abs()
+            || (d.1 * cos - d.0 * sin).abs() > wide + deep * sin.abs() + half * cos.abs();
+        !apart
+    })
 }
 
 /// Two tracks of a sheet near each other by less than this, metres a metre.
@@ -2001,16 +2051,32 @@ fn build_ties(
             .collect(),
         _ => Vec::new(),
     };
+    // Each tie's number, where it lies, and how far it reaches under the other line of a level
+    // crossing.
+    let mut ties: Vec<(u64, f64, (f64, f64))> = Vec::new();
     let mut k = (s0 / TIE_SPACING).ceil() as i64;
     while (k as f64) * TIE_SPACING < s1 {
         let kk = k as u64;
         k += 1;
+        let s = kk as f64 * TIE_SPACING + TIE_S_JITTER * jitter(seg.id.0, kk, 1) as f64;
+        if !tie_gives_way(seg, s) {
+            ties.push((kk, s.clamp(seg.s_start(), seg.s_end()), (0.0, 0.0)));
+        }
+    }
+    if let Some(c) = seg.crossed.filter(|c| c.main) {
+        for (i, t) in crossing_ties(c.angle).into_iter().enumerate() {
+            let s = c.s + t.along;
+            if s >= s0 && s < s1 {
+                ties.push((CROSSING_TIE_NO + i as u64, s, (t.left, t.right)));
+            }
+        }
+    }
+    for (kk, s, over) in ties {
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
-        let s = (kk as f64 * TIE_SPACING + TIE_S_JITTER * rnd(1)).clamp(seg.s_start(), seg.s_end());
         // Hazard tells (R6): ties go missing before a one-sided gap, only the kept rail's half
         // remains inside it, and a Trap branch's ties are gone or askew.
         let state = tie_state(seg, s, kk);
-        if state == TieState::Missing || at_crossing(seg, s, CROSSING_CLEAR) {
+        if state == TieState::Missing {
             continue;
         }
         let (extra_yaw, extra_sink, half_only) = match state {
@@ -2028,6 +2094,7 @@ fn build_ties(
             on_tie = on;
         }
         let (reach_left, reach_right) = reach_of(&on_tie);
+        let (reach_left, reach_right) = (reach_left.max(over.0), reach_right.max(over.1));
         let f = seg.eval(s);
         // Yaw the tie a little in the rail plane.
         let yaw = TIE_YAW_JITTER * rnd(2) + extra_yaw;
@@ -2100,6 +2167,16 @@ fn build_ties(
                 }
             }
         }
+        if let Some(c) = seg.crossed.filter(|_| over.0 + over.1 > 0.0) {
+            for (n, rail) in [-1.0, 1.0].into_iter().enumerate() {
+                let x = (rail * GAUGE_HALF + (s - c.s) * c.angle.sin()) / c.angle.cos();
+                let on_timber = x > -half_w_l + PLATE_HALF_X && x < half_w_r - PLATE_HALF_X;
+                let near = |cx: f64| (cx - x).abs() < 2.0 * PLATE_HALF_X;
+                if on_timber && !crossings.iter().any(|(cx, _)| near(*cx)) {
+                    crossings.push((x, 10 + n as u64));
+                }
+            }
+        }
         for (x0, si) in crossings {
             let si = si as usize;
             let plate = steel_shade(0.3, seg.id.0, kk, 20 + si as u64);
@@ -2132,9 +2209,6 @@ fn build_ties(
             }
         }
     }
-    if let Some(c) = seg.crossed.filter(|c| c.main && c.s >= s0 && c.s < s1) {
-        build_cross_timbers(&mut m, seg, c.s, offset);
-    }
     if m.is_empty() {
         // A segment shorter than a tie spacing still needs a valid (empty) mesh.
         return empty_mesh(seg, offset);
@@ -2157,7 +2231,7 @@ fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64,
             _ => None,
         })
         .collect();
-    gaps.extend(crossing_voids(seg));
+    gaps.extend(crossing_voids(seg, side));
     if let Some(sibs) = sibling {
         for (a, b) in sibs.inner_rail_voids(seg, side) {
             // One that begins with the segment opens a hair before it.
@@ -2682,13 +2756,13 @@ mod tests {
         }
     }
 
-    /// A level crossing with its connecting curve: neither line's rails run through the other's,
-    /// no tie of one lies on the other's, the X is there once, and the curve runs into the other
-    /// line with shared ties.
+    /// A level crossing with its connecting curve, at every angle of the lap: neither line's
+    /// rails run through the other's, no tie of one lies on the other's, every rail has a tie
+    /// under it within a metre, and the curve runs into the other line with shared ties.
     #[test]
     fn a_level_crossing_is_drawn_once() {
-        for side in [1.0, -1.0] {
-            let (into, ways) = minecart_gen::yard::crossings::with_curve(side);
+        for angle in minecart_gen::yard::crossings::CURVED {
+            let (into, ways) = minecart_gen::yard::crossings::with_curve(angle);
             let mut track = Track::new();
             let mut planner = Planner::new(1, PlanParams::yard());
             planner.extend_to(&mut track, 1.0);
@@ -2697,22 +2771,108 @@ mod tests {
             assert_eq!(lines.len(), 2);
             let main = *lines.iter().find(|g| g.crossed.unwrap().main).unwrap();
             let other = *lines.iter().find(|g| !g.crossed.unwrap().main).unwrap();
-            let (cm, co) = (main.crossed.unwrap().s, other.crossed.unwrap().s);
-            let half = RAIL_FOOT_W / 2.0;
-            for a in [-1.0, 1.0] {
-                for b in [-1.0, 1.0] {
-                    // One corner: the main rail lies there, the other's ends against it, and
-                    // inside of it both leave room for a flange.
-                    let g = GAUGE_HALF;
-                    assert!(rail_present(main, None, cm + a * g, b));
-                    assert!(!rail_present(other, None, co + a * g, b));
-                    assert!(rail_present(other, None, co + a * (g + half + 0.01), b));
-                    for (seg, c) in [(main, cm), (other, co)] {
-                        assert!(!rail_present(seg, None, c + a * (g - half - 0.05), b));
-                        assert!(rail_present(seg, None, c + a * 0.2, b));
+            let (cm, co) = (main.crossed.unwrap(), other.crossed.unwrap());
+            assert!((cm.s - co.other_s).abs() < 1e-9 && (cm.other_s - co.s).abs() < 1e-9);
+            // Every place of a rail near the middle, a centimetre apart, in the main line's eyes.
+            let mid = main.eval(cm.s);
+            let rails = |seg: &Segment, c: f64| -> Vec<(f64, f64)> {
+                let mut out = Vec::new();
+                for side in [-1.0, 1.0] {
+                    for i in -400..=400 {
+                        let s = c + i as f64 * 0.01;
+                        if rail_present(seg, None, s, side) {
+                            let f = seg.eval(s);
+                            let d = f.pos + f.right * (side * GAUGE_HALF) - mid.pos;
+                            out.push((d.dot(mid.tangent), d.dot(mid.right)));
+                        }
+                    }
+                }
+                out
+            };
+            let (mine, theirs) = (rails(main, cm.s), rails(other, co.s));
+            for (z, x) in &theirs {
+                for rail in [-1.0, 1.0] {
+                    let hit = (x - rail * GAUGE_HALF).abs() < RAIL_FOOT_W * 0.5
+                        && mine
+                            .iter()
+                            .any(|(mz, mx)| (mz - z).abs() < 0.02 && (mx - x).abs() < 0.06);
+                    assert!(!hit, "{angle}: rails through each other at {z:.2}, {x:.2}");
+                }
+            }
+            // Of each rail only the gaps are missing: two by the main line's, two with a rail's
+            // foot in them by the other's.
+            assert!(
+                mine.len() > 1500 && theirs.len() > 1400,
+                "{} {}",
+                mine.len(),
+                theirs.len()
+            );
+            // The ties, as corners in the same eyes.
+            type Corners = [(f64, f64); 4];
+            let mut ties: Vec<(bool, Corners)> = Vec::new();
+            for (seg, c) in [(main, cm), (other, co)] {
+                let mut push = |along: f64, left: f64, right: f64| {
+                    let f = seg.eval(c.s + along);
+                    let at = |z: f64, x: f64| {
+                        let d = f.pos + f.tangent * z + f.right * x - mid.pos;
+                        (d.dot(mid.tangent), d.dot(mid.right))
+                    };
+                    let (h, l, r) = (TIE_HALF_LEN, -TIE_HALF_WIDTH - left, TIE_HALF_WIDTH + right);
+                    ties.push((c.main, [at(-h, l), at(-h, r), at(h, r), at(h, l)]));
+                };
+                for k in ((c.s - 5.0) / TIE_SPACING) as i64..((c.s + 5.0) / TIE_SPACING) as i64 {
+                    let s = k as f64 * TIE_SPACING;
+                    // (Past its ends the ties are the next piece's.)
+                    let on = s > seg.s_start() + 0.2 && s < seg.s_end() - 0.2;
+                    if on && !tie_gives_way(seg, s) {
+                        push(s - c.s, 0.0, 0.0);
+                    }
+                }
+                if c.main {
+                    for t in crossing_ties(c.angle) {
+                        push(t.along, t.left, t.right);
                     }
                 }
             }
+            let inside = |q: &Corners, p: (f64, f64)| {
+                let turn = |i: usize| {
+                    let (a, b) = (q[i], q[(i + 1) % 4]);
+                    (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)
+                };
+                (0..4).all(|i| turn(i) > 0.0) || (0..4).all(|i| turn(i) < 0.0)
+            };
+            for (i, (_, a)) in ties.iter().enumerate() {
+                for (k, (_, b)) in ties.iter().enumerate() {
+                    // Points all over one tie are never in another.
+                    for n in 0..=40 {
+                        let t = n as f64 / 40.0;
+                        for (p, q) in [(a[0], a[1]), (a[3], a[2])] {
+                            let at = (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+                            assert!(i == k || !inside(b, at), "{angle}: ties clip at {at:?}");
+                        }
+                    }
+                }
+            }
+            let mut bare = 0.0f64;
+            for p in mine.iter().chain(&theirs) {
+                let to_tie = |q: &Corners| {
+                    (0..4)
+                        .map(|i| {
+                            let (a, b) = (q[i], q[(i + 1) % 4]);
+                            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                            let t = ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy);
+                            let t = t.clamp(0.0, 1.0);
+                            (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+                        })
+                        .fold(f64::INFINITY, f64::min)
+                };
+                if !ties.iter().any(|(_, q)| inside(q, *p)) {
+                    let near = ties.iter().map(|(_, q)| to_tie(q));
+                    bare = bare.max(near.fold(f64::INFINITY, f64::min));
+                }
+            }
+            println!("{angle} degrees: a rail is {bare:.2} m from a tie at the most");
+            assert!(bare < 0.6);
             // Where the curve runs in: a tie under every rail, no two on each other.
             assert_eq!(other.joins.len(), 2);
             let sibs = Siblings::of(&track, other).unwrap();
@@ -2736,7 +2896,7 @@ mod tests {
                     s += 0.5;
                 }
             }
-            if std::env::var("MINECART_CROSSING").as_deref() == Ok(&side.to_string()) {
+            if std::env::var("MINECART_CROSSING").as_deref() == Ok(&angle.to_string()) {
                 write_obj(&track, &planner);
             }
         }

@@ -1076,7 +1076,12 @@ impl Planner {
             let crossing = crate::yard::crossing(k);
             if let Some(c) = crossing {
                 let s = base.cursor.s + c.at;
-                seg.crossed = Some(Crossed { s, main: true });
+                seg.crossed = Some(Crossed {
+                    s,
+                    other_s: s,
+                    angle: c.angle,
+                    main: true,
+                });
             }
             track.push(seg);
             if let Some(c) = crossing {
@@ -1270,6 +1275,13 @@ impl Planner {
             return;
         };
         let at = base.cursor.s + crossing.at;
+        let end = base.cursor.s + ways.joined_at();
+        let own = Crossed {
+            s: at,
+            other_s: end - crossing.after,
+            angle: crossing.angle,
+            main: true,
+        };
         let mut joins = Vec::new();
         for (route, pieces) in &ways.ways {
             let first = id_of(*route).0;
@@ -1280,15 +1292,13 @@ impl Planner {
                 added.push(id);
                 if *route == Route::Straight {
                     if let Some(seg) = track.segment_by_id_mut(id).filter(|g| g.contains(at)) {
-                        seg.crossed = Some(Crossed { s: at, main: true });
+                        seg.crossed = Some(own);
                     }
                 } else if i + 1 < pieces.len() && i + 3 >= pieces.len() {
                     joins.push(id);
                 }
             }
         }
-        let end = joins.last().and_then(|id| track.segment_by_id(*id));
-        let end = end.expect("the curve's end").s_end();
         self.lay_other_line(&base, crossing, end, joins, track, added);
     }
 
@@ -1305,8 +1315,10 @@ impl Planner {
     ) {
         let len = crossing.before + crossing.after;
         let mut leaf = base.clone();
-        let across = -crossing.side * crossing.before;
-        leaf.cursor = base.cursor.square(crossing.at, across, crossing.side);
+        let (sin, cos) = crossing.angle.sin_cos();
+        let along = crossing.at - crossing.before * cos;
+        let across = -crossing.before * sin;
+        leaf.cursor = base.cursor.heading(along, across, crossing.angle);
         leaf.cursor.s = end - len;
         self.leaves.push(leaf);
         let at = self.leaves.len() - 1;
@@ -1320,6 +1332,8 @@ impl Planner {
         seg.parent = None;
         seg.crossed = Some(Crossed {
             s: end - crossing.after,
+            other_s: base.cursor.s + crossing.at,
+            angle: -crossing.angle,
             main: false,
         });
         if !joins.is_empty() {

@@ -2,7 +2,10 @@
 //! is built once in a process).
 
 use minecart_gen::track::{PlanParams, Planner, Route, Show, Track};
-use minecart_gen::yard;
+use minecart_gen::yard::{
+    self,
+    crossings::{CURVED, PLAIN},
+};
 use minecart_sim::{
     choice_signal, step, CartInput, CartState, Mode, RollMode, SimParams, StepReport,
 };
@@ -58,7 +61,7 @@ fn ride(mode: RollMode, curve: bool) -> (f64, f64, f64, usize) {
         let here = track.segment_at(st.s).unwrap();
         assert_ne!(here.show, Show::Drawn);
         if let Some(c) = here.crossed.filter(|c| before < c.s && st.s >= c.s) {
-            // The other line is there, square to this one and in its plane.
+            // The other line is there, in this one's plane and at the angle they say.
             let own = here.eval(c.s);
             let other = track
                 .segments()
@@ -69,9 +72,10 @@ fn ride(mode: RollMode, curve: bool) -> (f64, f64, f64, usize) {
                     d(&a.1).total_cmp(&d(&b.1))
                 });
             let (x, f) = other.expect("the other line");
-            assert!(c.main && !x.main);
+            assert!(c.main && !x.main && c.angle == -x.angle && c.other_s == x.s);
             assert!(f.pos.distance(own.pos) < 1e-6);
-            assert!(f.tangent.dot(own.tangent).abs() < 1e-6);
+            let way = own.tangent * c.angle.cos() + own.right * c.angle.sin();
+            assert!(f.tangent.distance(way) < 1e-6);
             assert!((f.up - own.up).length() < 1e-6);
             assert!(
                 (f.tangent.y - own.tangent.y).abs() < 1e-4,
@@ -80,7 +84,7 @@ fn ride(mode: RollMode, curve: bool) -> (f64, f64, f64, usize) {
             over += 1;
         }
     }
-    assert_eq!(taken, 2);
+    assert_eq!(taken, CURVED.len());
     (roll, slow, fast, over)
 }
 
@@ -96,7 +100,8 @@ fn the_crossings_are_ridden_both_ways() {
                 mode.name(),
                 if curve { "by the curves" } else { "straight" }
             );
-            assert_eq!(over, if curve { 1 } else { 3 });
+            let all = PLAIN.len() + CURVED.len();
+            assert_eq!(over, if curve { PLAIN.len() } else { all });
             assert!(slow > 12.0);
         }
     }

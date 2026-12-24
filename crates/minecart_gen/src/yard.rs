@@ -179,13 +179,13 @@ pub struct Switch {
     pub crossing: Option<Crossing>,
 }
 
-/// Another line square across the track at the same height, in the track's own plane.
+/// Another line across the track at the same height, in the track's own plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Crossing {
     /// How far on it crosses, metres.
     pub at: f64,
-    /// Which way the other line runs: 1 to the right, -1 to the left.
-    pub side: f64,
+    /// How far to the right the other line heads from the track, radians (negative: left).
+    pub angle: f64,
     /// Its length before the crossing and past it, metres.
     pub before: f64,
     pub after: f64,
@@ -1187,6 +1187,13 @@ pub fn piece(k: u64) -> Piece {
 }
 
 impl Switch {
+    /// How far on the curve of a crossing has run into the other line: before its last piece.
+    pub fn joined_at(&self) -> f64 {
+        let curve = self.ways.iter().find(|(r, _)| *r != self.default);
+        let (_, curve) = curve.expect("a curve");
+        curve[..curve.len() - 1].iter().map(Piece::len).sum()
+    }
+
     /// The pieces of one of its ways.
     pub fn way(&self, route: Route) -> &[Piece] {
         let way = self.ways.iter().find(|(r, _)| *r == route);

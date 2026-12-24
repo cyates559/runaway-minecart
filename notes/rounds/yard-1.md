@@ -274,14 +274,16 @@ A slope alone (10, 20, 30 degrees) changes nothing.
 
 **Answered** (DECISIONS, "a switch may be banked up to 25 degrees"). Doing nothing may mean the low side; the choice locks as it does. **Still open:** Physical mode.
 
-# Third ride, second half: the level crossings (built 2026-12-23, not ridden yet)
+# Third ride, second half: the level crossings (ridden once 2026-12-23, changed after it, waiting for the second ride)
 
-`--lap crossings`, 845 m, about 45 s (`gen/yard/crossings.rs`): a crossing without a choice, one with a connecting curve to the right, one with a curve to the left.
+**The first ride's verdict** (DECISIONS, "crossings at every angle"): the X of two timbers clipped, so the ties are the first idea again; crossings come at every angle, never only square; the connecting curve may be a tad tighter.
 
-- **How:** both lines fall 5.5 degrees, so the plane they share is tilted 5.5 degrees to the side the other line runs to, and the curve lies in that plane. Its middle is 7.8 degrees steep, just under the 8 that would put it on timber. The points are 74 m before the crossing; the curve is a quarter turn at 71 m radius, 118 m, and runs into the other line over its last 26 m.
-- **The other line** is one straight segment that is only drawn (`Show::Drawn`), 70 m before the crossing and on to where the curve joins it (70 m past it where nothing joins). After the curve the cart's own track goes on along it. Laid whole with the switch (`Planner::lay_other_line`); `Segment::crossed` says where the two cross and whose rails run on, `Segment::joins` which pieces run together without a switch.
-- **The drawing** (`app/track.rs`): a 10 cm gap in both rails inside each corner; the other line's rails end against ours; both lines' ties stop beside the middle square; two timbers corner to corner in it, the user's X, with a plate under each place where rails cross. No lamps, loose stones or timber sets there.
-- **The simulated rides**, both modes: straight over or by the curve, never off; roll at most 25 degrees in the easy mode, 9 in Physical; 18.0 to 19.6 m/s.
-- **Tests:** `crossings_lap.rs` in `minecart_gen` (air on every line, before and after the choice) and in `minecart_sim` (the rides); `a_level_crossing_is_drawn_once` in the app.
+`--lap crossings`, 1,735 m, about 95 s (`gen/yard/crossings.rs`): three crossings without a choice (90 and 35 degrees, and 125 to the left), then five with a connecting curve (50 right, 70 left, 90 right, 40 left, 60 right).
 
-**To ask after the ride:** is the crossing seen early enough; does the X read as an X at speed; is the curve right (6 seconds long); anything that belongs at a crossing.
+- **How:** both lines fall 5.5 degrees, so the plane they share is tilted to the side the other line heads to, more the wider the angle (5.5 degrees at a right angle), and the curve lies in that plane. The curve has a radius of 60 m (it was 71). `with_curve(angle)` takes 40 to 90 degrees: under 40 the curve has no room between its points and the join, over 90 it gets long and steep enough to need timber. A crossing without a curve may have any angle that was tried here (35 to 125).
+- **The other line** is one straight segment that is only drawn (`Show::Drawn`), 70 m before the crossing and on to where the curve joins it (70 m past it where nothing joins). After the curve the cart's own track goes on along it. Laid whole with the switch (`Planner::lay_other_line`); `Segment::crossed` says where the two cross, at what angle and whose rails run on, `Segment::joins` which pieces run together without a switch.
+- **The drawing** (`app/track.rs`): a flange's gap in the rails inside each corner, longer the sharper the angle; the other line's rails end against ours. Our ties run on, and at a slant they reach under the other line's rails (`crossing_ties`) until its own ties have room (`tie_gives_way`). No lamps, loose stones or timber sets there.
+- **The simulated rides**, both modes: straight over or by the curves, never off; roll at most 24 degrees in the easy mode, 6 in Physical; 17.9 to 19.3 m/s.
+- **Tests:** `crossings_lap.rs` in `minecart_gen` (air on every line, before and after the choice) and in `minecart_sim` (the rides, the angle between the lines); `a_level_crossing_is_drawn_once` in the app (no rail through a rail, no tie in a tie, a tie within 0.6 m of every rail, at all five angles).
+
+**To ask after the ride:** do the ties look right now; which angles are fun, and is any too sharp; is the curve tight enough.

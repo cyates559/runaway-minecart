@@ -106,12 +106,12 @@ impl TurtleState {
         }
     }
 
-    /// The pose `along` metres on and `across` to the right, facing square to the right
-    /// (`side` 1) or to the left (-1) in this one's plane.
-    pub fn square(&self, along: f64, across: f64, side: f64) -> TurtleState {
+    /// The pose `along` metres on and `across` to the right, facing `angle` radians further to
+    /// the right in this one's plane.
+    pub fn heading(&self, along: f64, across: f64, angle: f64) -> TurtleState {
         let f = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0);
         let pos = self.pos + f.tangent * along + f.right * across;
-        self.turned(pos, f.right * side, along)
+        self.turned(pos, f.tangent * angle.cos() + f.right * angle.sin(), along)
     }
 }
 

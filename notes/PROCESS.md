@@ -23,7 +23,9 @@ Older notes point at sections this file once held: *Panes on Gaia* is now `notes
 
 **The user says which model and which effort level every pane gets** (user, 2026-12-23: *"before you start any pane, you should ask me which model/effort level to use"*). Ask in the same dialog as the go-ahead and recommend one with a reason. The spawn scripts have no default and stop without both.
 
-The one exception is a continuation pane for the *same* job when a pane runs out of context mid-task (Handoff, below); even then, tell the user first if they are around, and ask for its model and effort; if they are away it gets the ones of the pane it continues.
+**A list the user has ticked** is a go for every job on it, with the model and effort they named for the list, also at night; what else holds is on the list's page (first one: `notes/rounds/two-days.md`, user, 2026-12-24).
+
+The other exception is a continuation pane for the *same* job when a pane runs out of context mid-task (Handoff, below); even then, tell the user first if they are around, and ask for its model and effort; if they are away it gets the ones of the pane it continues.
 
 ## Files
 

@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** `yard-1` and `yard-2` are done (`impl-yard-2` is giving its retro). `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): the new mine's generator lays track; the user cannot tell its four kinds of place apart yet, so that comes first (`notes/rounds/mine-1.md`). After it: `mine-2`.
+**Next step:** `yard-1` and `yard-2` are done (`impl-yard-2` builds its retro's changes). **Two days of jobs from the user's list, `notes/rounds/two-days.md`:** `faults`, `sound`, `obstacles`. `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): the new mine's generator lays track; the user cannot tell its four kinds of place apart yet, so that comes first (`notes/rounds/mine-1.md`). After it: `mine-2`.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -33,3 +33,4 @@
 | 45 | `impl-yard-1-b` | Round `yard-1` continued (Opus 5.6; `X:\Games\minecart` on main): lanes, tilted switches, level crossings | All ridden, round done 2026-12-23. Closed on the user's word. `notes/rounds/yard-1.md` "The round in short" |
 | 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | Started 2026-12-23. First: the four kinds of place told apart. `notes/rounds/mine-1.md` "Hand-off" |
 | 47 | `impl-yard-2` | Round `yard-2` (Opus 5.6, high effort; `X:\Games\minecart` on main): supports that hand over | Built and reviewed 2026-12-24 (`review-yard-2`, Fable 5.2, medium); **done**: ridden, *"they all look great"*; the one note mended. `notes/rounds/yard-2.md` |
+| 48 | `sound`, `obstacles`, then `faults` | The user's list for two days (Fable 5.2, high; Opus 5.6, high, reviews; worktrees `X:\Games\minecart-<name>`) | Started 2026-12-24: the first two with their grills. `notes/rounds/two-days.md` |

@@ -74,16 +74,74 @@ struct Face {
 /// The side of a bin of the scene's grid, metres.
 const BIN: f64 = 1.6;
 
+impl Default for Scene {
+    fn default() -> Self {
+        Self {
+            faces: Vec::new(),
+            bins: HashMap::new(),
+            lamps: HashMap::new(),
+            headlight: 1.0,
+        }
+    }
+}
+
 /// Triangles to take a picture of.
-#[derive(Default)]
 pub struct Scene {
     faces: Vec<Face>,
     bins: HashMap<[i32; 3], Vec<u32>>,
+    /// Lamps along the tracks, by [`LAMP_BIN`].
+    lamps: HashMap<[i32; 3], Vec<DVec3>>,
+    /// How strong the lamp at the eye is, of the game's headlight.
+    pub headlight: f64,
+}
+
+/// A track lamp lights this far, metres, and as strongly as this at one metre.
+const TRACK_LAMP: (f64, f64) = (24.0, 26.0);
+const LAMP_BIN: f64 = 24.0;
+
+fn lamp_bin(p: DVec3) -> [i32; 3] {
+    let q = (p / LAMP_BIN).floor();
+    [q.x as i32, q.y as i32, q.z as i32]
 }
 
 impl Scene {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Lamps that light what they can see near them.
+    pub fn add_lamps(&mut self, at: impl IntoIterator<Item = DVec3>) {
+        for p in at {
+            self.lamps.entry(lamp_bin(p)).or_default().push(p);
+        }
+    }
+
+    /// The light of the lamps on a spot whose face looks along `normal`.
+    fn lamplight(&self, p: DVec3, normal: DVec3) -> f64 {
+        let b = lamp_bin(p);
+        let mut sum = 0.0;
+        for i in 0..27 {
+            let k = [b[0] + i % 3 - 1, b[1] + i / 3 % 3 - 1, b[2] + i / 9 - 1];
+            for &l in self.lamps.get(&k).into_iter().flatten() {
+                let v = l - p;
+                let d = v.length();
+                let cos = normal.dot(v / d);
+                if d > TRACK_LAMP.0 || cos <= 0.0 {
+                    continue;
+                }
+                let from = p + normal * 0.05;
+                let way = l - from;
+                let far = way.length();
+                let shut = self
+                    .trace(from, way / far)
+                    .is_some_and(|hit| hit.0 < far - 0.4);
+                if !shut {
+                    let edge = (1.0 - (d / TRACK_LAMP.0).powi(4)).powi(2);
+                    sum += TRACK_LAMP.1 / d.max(1.0).powi(2) * cos * edge;
+                }
+            }
+        }
+        sum
     }
 
     /// How many triangles the scene holds.
@@ -225,7 +283,14 @@ impl Scene {
                                     0,
                                 ]
                             } else {
-                                light(f.colour, t, facing.abs())
+                                let lamps = if self.lamps.is_empty() {
+                                    0.0
+                                } else {
+                                    let n = (f.tri[1] - f.tri[0]).cross(f.tri[2] - f.tri[0]);
+                                    let n = n.normalize_or_zero() * -facing.signum();
+                                    self.lamplight(eye + dir * t, n)
+                                };
+                                light(f.colour, t, facing.abs(), self.headlight, lamps)
                             }
                         }
                     }
@@ -240,11 +305,13 @@ impl Scene {
 
 /// A face of linear colour `colour`, `t` metres from the eye, its normal at `cos` to the ray:
 /// the game's ambient, the lamp at the eye, the fog, then a tone curve. sRGB out.
-fn light(colour: [f64; 3], t: f64, cos: f64) -> [u8; 3] {
+fn light(colour: [f64; 3], t: f64, cos: f64, headlight: f64, lamps: f64) -> [u8; 3] {
     let window = (1.0 - (t / LAMP_RANGE).powi(4)).max(0.0).powi(2);
     // The game's headlight is on the cart, a few metres from any wall the camera sees; a lamp
     // in the eye itself would blow out the wall beside it.
-    let lamp = LAMP_CANDELA / t.max(LAMP_NEAREST).powi(2) * window * cos / std::f64::consts::PI;
+    let lamp = lamps
+        + headlight * LAMP_CANDELA / t.max(LAMP_NEAREST).powi(2) * window * cos
+            / std::f64::consts::PI;
     let fog = 1.0 - (-(t * FOG_DENSITY).powi(2)).exp();
     let mut lit = [0.0; 3];
     for k in 0..3 {

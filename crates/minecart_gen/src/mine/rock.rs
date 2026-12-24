@@ -1,0 +1,684 @@
+//! The rock of a place (round `mine-2`): one source that answers the mesher
+//! ([`crate::mesh::Field`]) and the supports ([`crate::supports::Rock`]). The hollows are dug
+//! round the finished lines in lumps ([`dig`]) and made into natural rock here; every line
+//! keeps its own drift through what is left, and a bed of rock where rock is close under it.
+//!
+//! What stands where is worked out with [`crate::maths`] and plain sums only, so the rock is
+//! the same on every machine, as the lines are.
+
+mod dig;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use glam::DVec3;
+
+pub use dig::{Digging, Hold, Lumps, EVERY, LUMP};
+
+use super::lines::{Dug, End};
+use super::places::{grade_at, Places};
+use crate::choose::{self, By, Held};
+use crate::density::{
+    lattice_solid, level_basis, DensityField, DensityParams, ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG,
+    TIMBER_FLOOR_DROP, TIMBER_GRADE_DEG,
+};
+use crate::maths::{cos, sin, tan};
+use crate::mesh::Field;
+use crate::noise::{fbm, gradient_noise};
+use crate::rng::mix64;
+use crate::supports::{Built, Rock as Around};
+use crate::timber::Beam;
+use crate::track::{
+    eval_samples, first_lift_off, simulate_flight_path, Frame, Sample, SpeedModel, Turtle,
+};
+
+/// A line's rails, read every quarter of a metre.
+#[derive(Clone, Debug)]
+pub struct Way {
+    pub samples: Vec<Sample>,
+    pub from: End,
+    pub to: End,
+    /// Where it has no rails, metres along it.
+    pub gaps: Vec<(f64, f64)>,
+    /// How high over the rails a cart flies: metres along the line, height.
+    pub flown: Vec<(f64, f64)>,
+    /// Whether each piece rides on timber (else on gravel), by where it ends.
+    timbered: Vec<(f64, bool)>,
+}
+
+impl Way {
+    fn of(line: &super::lines::Line) -> Self {
+        let mut out = Self {
+            samples: Vec::new(),
+            from: line.from,
+            to: line.to,
+            gaps: Vec::new(),
+            flown: Vec::new(),
+            timbered: Vec::new(),
+        };
+        let mut at = line.start;
+        for p in &line.pieces {
+            let (samples, end) = Turtle::integrate(at, p);
+            let gap = p.gap_span().map(|(a, b)| (at.s + a, at.s + b));
+            if p.is_airtime() {
+                out.fly(&samples, gap.map(|g| g.0));
+            }
+            out.gaps.extend(gap);
+            // `density::segment_timbered`, without the system's own arcs.
+            let (steep, leans) = (
+                sin((TIMBER_GRADE_DEG + 0.01).to_radians()),
+                tan((TIMBER_BANK_DEG + 0.01).to_radians()),
+            );
+            let steep = samples.iter().any(|s| {
+                let (right, up) = level_basis(s.frame.tangent);
+                let (over, tall) = (s.frame.up.dot(right).abs(), s.frame.up.dot(up));
+                s.frame.tangent.y.abs() > steep || over > leans * tall
+            });
+            out.timbered.push((end.s, steep));
+            let skip = usize::from(!out.samples.is_empty());
+            out.samples.extend(samples.into_iter().skip(skip));
+            at = end;
+        }
+        out
+    }
+    /// The flight over a hump or a jump, at the usual speed of its depth.
+    fn fly(&mut self, samples: &[Sample], lip: Option<f64>) {
+        let m = SpeedModel::default();
+        let g = grade_at(-samples[0].frame.pos.y).to_radians();
+        let v = ((m.gravity * sin(g) - m.c_rr * m.gravity * cos(g)) / m.c_drag).sqrt();
+        let lip = lip.map(|a| samples.partition_point(|s| s.s < a));
+        let from = first_lift_off(&m, samples, |_| v).into_iter().chain(lip);
+        if let Some((_, path)) =
+            (from.min()).and_then(|i| simulate_flight_path(m.gravity, samples, i, v))
+        {
+            self.flown.extend(path);
+        }
+    }
+    pub fn len(&self) -> f64 {
+        self.samples.last().map_or(0.0, |s| s.s)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+    pub fn at(&self, s: f64) -> Frame {
+        eval_samples(&self.samples, s)
+    }
+    fn lift(&self, s: f64) -> f64 {
+        let near = self.flown.iter().filter(|f| (f.0 - s).abs() < 0.6);
+        near.map(|f| f.1).fold(0.0, f64::max)
+    }
+    pub fn timbered(&self, s: f64) -> bool {
+        let i = self.timbered.partition_point(|t| t.0 < s);
+        self.timbered.get(i).is_some_and(|t| t.1)
+    }
+}
+
+/// How the rock of the hollows looks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// The big shapes: how far they push the wall in and out, metres, and how wide they are.
+    pub big: (f64, f64),
+    /// The small ones.
+    pub small: (f64, f64),
+    /// Ledges: how far each layer of rock steps in or out of the one under it, metres, and how
+    /// high a layer is.
+    pub layers: (f64, f64),
+    /// Blocks: the wall breaks along flat faces, each block out or in by so much, metres,
+    /// and so wide.
+    pub blocks: (f64, f64),
+}
+
+impl Look {
+    /// Smooth and lumpy, as the halls of today's game.
+    pub const LUMPY: Self = Self {
+        big: (2.0, 24.0),
+        small: (0.35, 6.0),
+        layers: (0.0, 5.0),
+        blocks: (0.0, 7.0),
+    };
+    /// Level layers, each standing out or back from the next: ledges all the way up.
+    pub const LAYERED: Self = Self {
+        big: (1.2, 24.0),
+        small: (0.25, 6.0),
+        layers: (1.6, 4.5),
+        blocks: (0.0, 7.0),
+    };
+    /// Broken along flat faces, sharp edges, as if blasted out.
+    pub const BROKEN: Self = Self {
+        big: (0.8, 24.0),
+        small: (0.0, 6.0),
+        layers: (0.0, 5.0),
+        blocks: (2.4, 8.0),
+    };
+}
+
+impl Default for Look {
+    /// The halls of today's game (`DensityParams::cavern_noise`, `wall_noise`), its big
+    /// shapes held down until it is known what the supports can take.
+    fn default() -> Self {
+        Self::LUMPY
+    }
+}
+
+/// The side of a cell of the rock's grid as it is drawn, metres (`DensityParams::cell_size`).
+pub const CELL: f64 = 0.8;
+/// The drift: its circle's radius and how high its middle is, its floor under the rails
+/// (`DensityParams`).
+const DRIFT: (f64, f64) = (3.25, 0.8);
+const FLOOR: f64 = 0.6;
+/// In a hollow, the rock keeps this far clear of the track: to the side, below and above
+/// (`density::HALL_CLEAR_*`; nothing hangs lower than a set's cap).
+const CLEAR: (f64, f64, f64) = (3.0, 1.5, 3.45);
+/// Half a bed's top, and how much further out it stands a metre down: rock put up from the
+/// ground close under a track.
+const BED: (f64, f64) = (2.6, 0.45);
+/// How deep a bed goes to find its ground.
+const BED_DEEP: f64 = 7.0;
+/// The hollows' grid, metres.
+const FINE: f64 = 2.0;
+
+/// A spot of a line as the rock reads it, every half metre.
+#[derive(Clone, Copy, Debug)]
+struct Pill {
+    line: u32,
+    s: f64,
+    pos: DVec3,
+    tangent: DVec3,
+    right: DVec3,
+    up: DVec3,
+    /// The rails' own right and up.
+    tilt: (DVec3, DVec3),
+    lift: f64,
+    floor: f64,
+    /// On ground: a bed under it.
+    bed: bool,
+    /// How far it is out of the solid rock, 0 to 1: the room it keeps.
+    open: f64,
+}
+
+const PILL: f64 = 0.5;
+const BIN: f64 = 8.0;
+
+pub struct Rock {
+    pub seed: u64,
+    pub ways: Vec<Way>,
+    pub lumps: Lumps,
+    pub look: Look,
+    /// What holds every line, from start to end, by the game's own supports.
+    pub held: Vec<Vec<Held>>,
+    /// 1 rock, 0 open, over cells of [`FINE`] metres.
+    fine: Vec<f32>,
+    n: [usize; 3],
+    pills: Vec<Pill>,
+    bins: HashMap<[i32; 3], Vec<u32>>,
+    /// The drawn grid's corners once asked: 0 not yet, 1 rock, 2 air.
+    known: Vec<AtomicU8>,
+    m: [usize; 3],
+    /// Today's rock, for its colours alone.
+    paint: DensityField,
+}
+
+fn bin(p: DVec3) -> [i32; 3] {
+    let q = (p / BIN).floor();
+    [q.x as i32, q.y as i32, q.z as i32]
+}
+
+impl Rock {
+    pub fn new(places: &Places, dug: &Dug, digging: &Digging, look: Look) -> Self {
+        let ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
+        let mut kept: Vec<Vec<(f64, f64)>> = vec![Vec::new(); ways.len()];
+        let mut best: Option<(f64, Self)> = None;
+        // Dug as if every track could be held; then the supports are asked, the ground is
+        // left where they find nothing, and the place is dug again.
+        for _ in 0..digging.rounds {
+            let mut rock = Self::once(places, dug, ways.clone(), &kept, digging, look);
+            rock.held = (0..ways.len()).map(|n| rock.hold(n)).collect();
+            let mut nothing = 0.0;
+            for (kept, held) in kept.iter_mut().zip(&rock.held) {
+                for h in held.iter().filter(|h| h.by == By::Nothing) {
+                    nothing += h.s1 - h.s0;
+                    kept.push((h.s0 - 4.0, h.s1 + 4.0));
+                }
+            }
+            if best.as_ref().is_none_or(|b| nothing < b.0) {
+                best = Some((nothing, rock));
+            }
+            if nothing == 0.0 {
+                break;
+            }
+        }
+        best.expect("at least one round").1
+    }
+
+    fn once(
+        places: &Places,
+        dug: &Dug,
+        ways: Vec<Way>,
+        kept: &[Vec<(f64, f64)>],
+        digging: &Digging,
+        look: Look,
+    ) -> Self {
+        let lumps = dig::dig(places, dug, &ways, kept, digging);
+        let half = (LUMP / FINE) as usize;
+        let n = [dig::NX * half, dig::NY * half, dig::NX * half];
+        let mut fine = vec![0.0f32; n[0] * n[1] * n[2]];
+        for (i, v) in fine.iter_mut().enumerate() {
+            let (x, y, z) = (i % n[0], i / (n[0] * n[2]), (i / n[0]) % n[2]);
+            let j = (y / half * dig::NX + z / half) * dig::NX + x / half;
+            // A line's own drift counts as hollow only where the hollow has reached it.
+            let hollow = !lumps.solid[j] && (!lumps.cut[j] || lumps.reached(j));
+            *v = if hollow { 0.0 } else { 1.0 };
+        }
+        for _ in 0..2 {
+            for (step, len) in [(1, n[0]), (n[0], n[2]), (n[0] * n[2], n[1])] {
+                let was = fine.clone();
+                for i in 0..was.len() {
+                    let c = (i / step) % len;
+                    let a = if c > 0 { was[i - step] } else { was[i] };
+                    let b = if c + 1 < len { was[i + step] } else { was[i] };
+                    fine[i] = 0.25 * a + 0.5 * was[i] + 0.25 * b;
+                }
+            }
+        }
+        let side = |k: usize| (n[k] as f64 * FINE / CELL) as usize;
+        let m = [side(0), side(1), side(2)];
+        let mut out = Self {
+            seed: places.seed,
+            ways,
+            lumps,
+            look,
+            held: Vec::new(),
+            fine,
+            n,
+            pills: Vec::new(),
+            bins: HashMap::new(),
+            known: (0..m[0] * m[1] * m[2]).map(|_| AtomicU8::new(0)).collect(),
+            m,
+            paint: DensityField::empty(places.seed, DensityParams::default()),
+        };
+        out.lay();
+        out.settle();
+        out
+    }
+
+    /// Asks every corner of the drawn grid, and takes away the rock that hangs in the air:
+    /// what is not joined to the edge of the box, corner by corner.
+    fn settle(&mut self) {
+        let [nx, ny, nz] = self.m;
+        let base = (self.lumps.o / CELL).floor();
+        let base = [base.x as i64, base.y as i64, base.z as i64];
+        let this = &*self;
+        crate::camera::par_rows(ny, |y| {
+            for z in 0..nz {
+                for x in 0..nx {
+                    this.corner([base[0] + x as i64, base[1] + y as i64, base[2] + z as i64]);
+                }
+            }
+        });
+        let mut known: Vec<u8> = (self.known.iter_mut().map(|k| *k.get_mut())).collect();
+        let edge = |i: usize| {
+            let (x, y, z) = (i % nx, i / (nx * nz), (i / nx) % nz);
+            x == 0 || y == 0 || z == 0 || x + 1 == nx || y + 1 == ny || z + 1 == nz
+        };
+        // 3: rock joined to the edge.
+        let mut todo: Vec<usize> = (0..known.len())
+            .filter(|&i| edge(i) && known[i] == 1)
+            .collect();
+        todo.iter().for_each(|&i| known[i] = 3);
+        while let Some(i) = todo.pop() {
+            let (x, y, z) = (i % nx, i / (nx * nz), (i / nx) % nz);
+            let steps = [
+                (x > 0).then(|| i - 1),
+                (x + 1 < nx).then(|| i + 1),
+                (z > 0).then(|| i - nx),
+                (z + 1 < nz).then(|| i + nx),
+                (y > 0).then(|| i - nx * nz),
+                (y + 1 < ny).then(|| i + nx * nz),
+            ];
+            for j in steps.into_iter().flatten() {
+                if known[j] == 1 {
+                    known[j] = 3;
+                    todo.push(j);
+                }
+            }
+        }
+        self.known = (known.into_iter())
+            .map(|k| AtomicU8::new(if k == 3 { 1 } else { 2 }))
+            .collect();
+    }
+
+    /// The pills of every line.
+    fn lay(&mut self) {
+        for (n, w) in self.ways.iter().enumerate() {
+            let count = (w.len() / PILL).ceil() as usize;
+            for i in 0..=count {
+                let s = (i as f64 * PILL).min(w.len());
+                let f = w.at(s);
+                let (right, up) = level_basis(f.tangent);
+                let held = &self.lumps.held[n];
+                let hold = held[((s / EVERY).round() as usize).min(held.len() - 1)];
+                let bare = w.gaps.iter().any(|g| s > g.0 - 0.5 && s < g.1 + 0.5);
+                // How open it is: the hollow's own rock beside and over the track.
+                let round = [
+                    right * 4.5 + up * 1.5,
+                    right * -4.5 + up * 1.5,
+                    up * 5.5,
+                    up * 1.5,
+                ];
+                let rock = round.iter().map(|&o| self.share(f.pos + o)).sum::<f64>() / 4.0;
+                self.pills.push(Pill {
+                    line: n as u32,
+                    s,
+                    pos: f.pos,
+                    tangent: f.tangent,
+                    right,
+                    up,
+                    tilt: (f.right, f.up),
+                    lift: w.lift(s),
+                    floor: -FLOOR
+                        - if w.timbered(s) {
+                            TIMBER_FLOOR_DROP
+                        } else {
+                            0.0
+                        },
+                    bed: hold == Hold::Ground && !bare,
+                    open: ((0.95 - rock) / 0.3).clamp(0.0, 1.0),
+                });
+            }
+        }
+        for (i, p) in self.pills.iter().enumerate() {
+            let reach = DVec3::new(6.0, 0.0, 6.0);
+            let lo = bin(p.pos - reach - DVec3::Y * (BED_DEEP + 1.0));
+            let hi = bin(p.pos + reach + DVec3::Y * (6.0 + 1.5 * p.lift));
+            for x in lo[0]..=hi[0] {
+                for y in lo[1]..=hi[1] {
+                    for z in lo[2]..=hi[2] {
+                        self.bins.entry([x, y, z]).or_default().push(i as u32);
+                    }
+                }
+            }
+        }
+    }
+
+    /// How much of the hollows' grid is rock at a point, 0 to 1.
+    fn share(&self, p: DVec3) -> f64 {
+        let q = (p - self.lumps.o) / FINE - DVec3::splat(0.5);
+        let f = q.floor();
+        if f.min_element() < 0.0 {
+            return 1.0;
+        }
+        let (x, y, z) = (f.x as usize, f.y as usize, f.z as usize);
+        if x + 1 >= self.n[0] || y + 1 >= self.n[1] || z + 1 >= self.n[2] {
+            return 1.0;
+        }
+        let t = q - f;
+        let g = |a: usize, b: usize, c: usize| {
+            self.fine[((y + b) * self.n[2] + z + c) * self.n[0] + x + a] as f64
+        };
+        let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
+        let row = |b: usize, c: usize| mix(g(0, b, c), g(1, b, c), t.x);
+        mix(
+            mix(row(0, 0), row(0, 1), t.z),
+            mix(row(1, 0), row(1, 1), t.z),
+            t.y,
+        )
+    }
+
+    /// The hollows' own surface, metres into the rock, roughly.
+    fn hollow(&self, p: DVec3) -> f64 {
+        let mut q = p;
+        let (step, high) = self.look.layers;
+        let mut out = 0.0;
+        if step > 0.0 {
+            // Layers: each stands out or back as one, its edges waved a little.
+            let wave = 0.35 * high * gradient_noise(self.seed ^ 0x57A8, q / 31.0);
+            let layer = ((q.y + wave) / high).floor();
+            let h = mix64(self.seed ^ (layer as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let a = (h >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0;
+            let spot = DVec3::new(q.x, layer * 71.0, q.z) / 19.0;
+            out += step * (0.5 * a + gradient_noise(self.seed ^ 0x57A9, spot));
+            // Within a layer the wall stands plumb.
+            q.y = (layer + 0.5) * high - wave;
+            q.y = p.y + (q.y - p.y) * 0.8;
+        }
+        let share = self.share(q);
+        out += (share - 0.5) * 2.5 * FINE;
+        if share < 1e-3 || share > 1.0 - 1e-3 {
+            // Far from the surface the shapes neither fill a hollow nor open the rock.
+            return if share > 0.5 {
+                out.max(0.5)
+            } else {
+                out.min(-0.5)
+            };
+        }
+        let (a, wide) = self.look.big;
+        if a > 0.0 {
+            out += a * fbm(self.seed ^ 0xCA7E, p, wide, 2, 0.5);
+        }
+        let (a, wide) = self.look.blocks;
+        if a > 0.0 {
+            out += a * self.block(p / wide);
+        }
+        let (a, wide) = self.look.small;
+        if a > 0.0 {
+            out += a * fbm(self.seed, p, wide, 3, 0.5);
+        }
+        out
+    }
+
+    /// Blocks of rock a unit wide: how far the one at `p` stands out, about -1 to 1, its face
+    /// leaning a little its own way.
+    fn block(&self, p: DVec3) -> f64 {
+        let base = p.floor();
+        let (mut near, mut out) = (f64::INFINITY, 0.0);
+        for i in 0..27 {
+            let c =
+                base + DVec3::new((i % 3) as f64, (i / 3 % 3) as f64, (i / 9) as f64) - DVec3::ONE;
+            let mut h = self.seed ^ 0xB10C;
+            for v in [c.x, c.y, c.z] {
+                h = mix64(h ^ (v as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            }
+            let mut unit = || {
+                h = mix64(h.wrapping_add(0x9E37_79B9_7F4A_7C15));
+                (h >> 11) as f64 / (1u64 << 53) as f64
+            };
+            let v = p - c - DVec3::new(unit(), unit(), unit());
+            let d = v.length_squared();
+            if d < near {
+                let lean = DVec3::new(unit(), unit(), unit()) * 2.0 - DVec3::ONE;
+                near = d;
+                out = unit() * 1.4 - 0.7 + v.dot(lean) * 0.9;
+            }
+        }
+        out
+    }
+
+    /// Above 0: rock.
+    pub fn density(&self, p: DVec3) -> f64 {
+        let hollow = self.hollow(p);
+        let Some(near) = self.bins.get(&bin(p)) else {
+            return hollow;
+        };
+        let far = f64::INFINITY;
+        let (mut drift, mut bed, mut clear) = (far, -far, far);
+        for &i in near {
+            let n = &self.pills[i as usize];
+            let v = p - n.pos;
+            let z = (v.dot(n.tangent).abs() - PILL * 0.55).max(0.0);
+            if z > 1.5 {
+                continue;
+            }
+            let (x, y) = (v.dot(n.right), v.dot(n.up));
+            let dy = y - DRIFT.1 - n.lift * 0.5;
+            let round = (x * x + dy * dy + z * z).sqrt() - DRIFT.0 - n.lift * 0.5;
+            drift = drift.min(round.max(n.floor - y));
+            let below = if n.bed { -n.floor } else { CLEAR.1 };
+            let wide = ENVELOPE_HALF_WIDTH + 0.5 + (CLEAR.0 - ENVELOPE_HALF_WIDTH - 0.5) * n.open;
+            let high = 2.6 + (CLEAR.2 - 2.6) * n.open + n.lift;
+            let room = (x.abs() - wide).max(y - high).max(-below - y);
+            // The cart and the ties lean with the rails.
+            let (tx, ty) = (v.dot(n.tilt.0), v.dot(n.tilt.1));
+            let lean = (tx.abs() - 1.6).max(ty - 2.2).max(-0.95 - ty);
+            clear = clear.min(room.min(lean).max(z));
+            if n.bed {
+                let down = n.floor - y;
+                let side = BED.0 + BED.1 * down.max(0.0) - x.abs();
+                bed = bed.max(down.min(side).min(BED_DEEP - down) - z);
+            }
+        }
+        let mut out = hollow;
+        if drift < 3.0 {
+            // The drift's walls are as rough as the game's, its floor nearly even.
+            out = out.min(drift + 0.35 * fbm(self.seed, p, 6.0, 3, 0.5));
+        }
+        if bed > -1.0 {
+            out = out.max(bed + 0.25 * gradient_noise(self.seed ^ 0xBED, p / 3.0));
+        }
+        out.min(clear - 0.05)
+    }
+
+    fn corner(&self, v: [i64; 3]) -> bool {
+        let p = DVec3::new(v[0] as f64, v[1] as f64, v[2] as f64) * CELL;
+        let base = (self.lumps.o / CELL).floor();
+        let k = [
+            v[0] - base.x as i64,
+            v[1] - base.y as i64,
+            v[2] - base.z as i64,
+        ];
+        if (0..3).any(|i| k[i] < 0 || k[i] >= self.m[i] as i64) {
+            return self.density(p) > 0.0;
+        }
+        let i = (k[1] as usize * self.m[2] + k[2] as usize) * self.m[0] + k[0] as usize;
+        match self.known[i].load(Ordering::Relaxed) {
+            0 => {
+                let rock = self.density(p) > 0.0;
+                self.known[i].store(2 - rock as u8, Ordering::Relaxed);
+                rock
+            }
+            k => k == 1,
+        }
+    }
+
+    /// The colour of the rock at a face: today's strata and floor dirt.
+    fn colour(&self, p: DVec3, normal: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
+        let dark = self.paint.occlusion(p, normal, solid);
+        self.paint.shade_at(p, normal, dark, None)
+    }
+
+    fn hold(&self, line: usize) -> Vec<Held> {
+        let w = &self.ways[line];
+        let eval = |s: f64| w.at(s);
+        let clear =
+            |built: &Built, a: f64, b: f64| built.beams.iter().all(|m| self.free(m, line, (a, b)));
+        let seed = mix64(self.seed ^ line as u64);
+        let how = choose::Chain::default();
+        choose::along(self, &eval, 0.0, w.len(), seed, &clear, how)
+    }
+
+    /// Whether a timber stands clear of every cart's way. The track it holds (`own`, over
+    /// `a..b`), and one that runs into or out of it there, are kept clear of as narrowly as
+    /// the supports are built.
+    pub fn free(&self, m: &Beam, own: usize, (a, b): (f64, f64)) -> bool {
+        let dir = (m.b - m.a).normalize_or_zero();
+        let u = (m.up - dir * m.up.dot(dir)).normalize_or_zero();
+        let v = dir.cross(u);
+        let ext = |n: DVec3| 0.5 * (m.h * u.dot(n).abs() + m.w * v.dot(n).abs());
+        let steps = (m.len() / 0.3).ceil().max(1.0) as usize;
+        (0..=steps).all(|k| {
+            let p = m.a.lerp(m.b, k as f64 / steps as f64);
+            let Some(near) = self.bins.get(&bin(p)) else {
+                return true;
+            };
+            near.iter().all(|&i| {
+                let n = &self.pills[i as usize];
+                let rel = p - n.pos;
+                if rel.dot(n.tangent).abs() > 0.3 + ext(n.tangent) {
+                    return true;
+                }
+                let mine = if n.line as usize == own {
+                    n.s > a - 12.0 && n.s < b + 12.0
+                } else {
+                    self.shares(n, own)
+                };
+                let (half, high) = if mine {
+                    crate::grown::WAY_OWN
+                } else {
+                    crate::grown::WAY
+                };
+                let (x, y) = (rel.dot(n.tilt.0), rel.dot(n.tilt.1));
+                x.abs() >= half + ext(n.tilt.0)
+                    || y <= -0.1 - ext(n.tilt.1)
+                    || y >= high + ext(n.tilt.1)
+            })
+        })
+    }
+
+    /// Whether a spot of another line lies on the rails of `own`: just before they part or
+    /// just after they join.
+    fn shares(&self, n: &Pill, own: usize) -> bool {
+        let w = &self.ways[own];
+        let o = &self.ways[n.line as usize];
+        let near = |e: End, line: usize, s: f64| matches!(e, End::On(m, t) if m == line && (t - s).abs() < 45.0);
+        near(o.from, own, near_s(w, n.pos)) && n.s < 45.0
+            || near(o.to, own, near_s(w, n.pos)) && n.s > o.len() - 45.0
+            || near(w.from, n.line as usize, n.s)
+            || near(w.to, n.line as usize, n.s)
+    }
+}
+
+/// The metre of a line nearest to a point, within a metre or two.
+fn near_s(w: &Way, p: DVec3) -> f64 {
+    let s = w.samples.iter().step_by(4);
+    s.min_by(|a, b| {
+        let d = |x: &Sample| x.frame.pos.distance_squared(p);
+        d(a).total_cmp(&d(b))
+    })
+    .map_or(0.0, |s| s.s)
+}
+
+impl Around for Rock {
+    fn solid(&self, p: DVec3) -> bool {
+        lattice_solid(p / CELL, &mut |v| self.corner(v))
+    }
+    fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+        if self.solid(from) {
+            return None;
+        }
+        let step = 0.2;
+        let (mut last, mut t) = (0.0, step);
+        while t <= max {
+            if self.solid(from + dir * t) {
+                let (mut a, mut b) = (last, t);
+                for _ in 0..8 {
+                    let m = (a + b) * 0.5;
+                    if self.solid(from + dir * m) {
+                        b = m;
+                    } else {
+                        a = m;
+                    }
+                }
+                return Some(from + dir * ((a + b) * 0.5));
+            }
+            last = t;
+            t += step;
+        }
+        None
+    }
+}
+
+impl Field for Rock {
+    fn density(&self, p: DVec3) -> f64 {
+        let q = (p / CELL).round();
+        if self.corner([q.x as i64, q.y as i64, q.z as i64]) {
+            1.0
+        } else {
+            -1.0
+        }
+    }
+    fn shade(&self, p: DVec3, normal: DVec3) -> [f32; 3] {
+        self.colour(p, normal, &|q| Field::density(self, q) > 0.0)
+    }
+    fn shade_probed(&self, p: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
+        self.colour(p, n, solid)
+    }
+}

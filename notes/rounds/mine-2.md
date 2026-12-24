@@ -28,3 +28,15 @@ The new mine's tracks are done (`notes/rounds/mine-1.md`) and used by nothing in
 **The same mine on every machine:** the tracks are, to the last digit (`mine-1.md`, last section). Rock must be too: use `crate::maths`, not `.sin()`, in anything new that decides what stands where, and add its mark to `the_same_mine_on_every_machine`.
 
 **Left over from `mine-1`, not this round's unless it is easy:** in `mine-1.md`, "What is not in it".
+
+# As built
+
+## The rock, first dig (`impl-mine-2`, 2026-12-24)
+
+`gen/mine/rock.rs` and `rock/dig.rs`: the hollows are dug round the finished lines in lumps of 4 m, as in the films (`places/test-mine/dig.rs.txt`), then made into rock on the game's own grid (0.8 m), with every line's drift, a bed of rock where ground is close under it, and room kept clear. One source answers the mesher and the supports. Rock that hangs in the air is taken away corner by corner (`Rock::settle`).
+
+- **The greatest risk, counted before any picture** (`examples/rock.rs`, seed 3, ten places 200 to 350 m down, 36 km): dug once, the game's own supports leave **9.1 percent** of the track to nothing, 14 in caverns. The place is then dug again with the ground left where they found nothing: **0.8 percent** after a second dig, 0.6 after four, with as much rock face open as before.
+- **How much looks big from the cart** (over 26 percent of the picture further off than 20 m, the rider critic's rule; eight places, by metres of track, not by rides): 13 percent at the films' digging size (`--out 62`), **26 percent at 90** (caverns 43, chasm 22, shaft 23, tunnel grounds 0), with 1.9 percent of the track held by nothing after two digs. Not settled yet.
+- **What it takes:** a place's rock 8 to 30 s with several at once on this PC, after its lines; far too slow to do while riding, and not looked at yet.
+- **Three looks to choose from** (`Look::LUMPY`, `LAYERED`, `BROKEN`): `screenshots/mine-2/index.html` (not in git), pictures by `examples/rock_view.rs`, the headless camera with lamps along the tracks.
+- **Seen and not mended:** long beams laid as one wide fan of planks inside a tight bend; crumbs of rock beside the track where a hollow's floor meets the room kept clear.

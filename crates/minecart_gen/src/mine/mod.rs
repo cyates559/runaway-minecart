@@ -8,6 +8,7 @@
 mod highlights;
 mod lines;
 mod places;
+pub mod rock;
 mod shapes;
 mod small;
 

@@ -242,6 +242,16 @@ impl Places {
         least
     }
 
+    /// The same, less the rock that is left whole behind a hollow: 5 m at a side and under a
+    /// roof, 10 m over a floor.
+    pub(super) fn rock_room(&self, cell: &Cell, p: DVec3) -> f64 {
+        let walls = cell.round.iter().map(|&(_, b)| {
+            let (d, down) = self.wall(cell.c, b, p);
+            d - 5.0 - 5.0 * down.max(0.0)
+        });
+        walls.fold(f64::INFINITY, f64::min)
+    }
+
     /// The opening two caves may share: its middle, half its width and half its height.
     fn opening(&self, a: &Cell, b: &Cell) -> Option<(DVec3, f64, f64)> {
         let (p, q) = if a.id < b.id { (a, b) } else { (b, a) };

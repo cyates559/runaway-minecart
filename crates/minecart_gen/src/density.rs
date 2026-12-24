@@ -1898,38 +1898,7 @@ impl DensityField {
     /// 2026-12-24). Under gravel the mesher cuts the floor to a plane instead
     /// ([`Self::bed_plane_cut`]); that is not followed here.
     fn drawn_solid(&self, p: DVec3, solid: &mut dyn FnMut([i64; 3]) -> bool) -> bool {
-        let g = self.to_grid(p) / self.params.cell_size;
-        let base = g.floor();
-        let f = g - base;
-        let mut v = [base.x as i64, base.y as i64, base.z as i64];
-        // The tetrahedron that holds the point: from the cell's corner 0 to its corner 7 by
-        // the axes in falling order of the point's fraction along them.
-        let mut axes = [(f.x, 0usize), (f.y, 1), (f.z, 2)];
-        axes.sort_by(|a, b| b.0.total_cmp(&a.0));
-        // Its four corners and their weights at the point (they add up to 1).
-        let mut corners = [([0i64; 3], 0.0f64); 4];
-        let mut prev = 1.0;
-        for (k, (t, axis)) in axes.into_iter().enumerate() {
-            corners[k] = (v, prev - t);
-            v[axis] += 1;
-            prev = t;
-        }
-        corners[3] = (v, prev);
-        // The heaviest first, and no more than decide it: a corner asked costs a look at the
-        // whole field, and in most places one or two outweigh the rest.
-        corners.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let (mut rock, mut air) = (0.0, 0.0);
-        for (v, weight) in corners {
-            if solid(v) {
-                rock += weight;
-            } else {
-                air += weight;
-            }
-            if rock > 0.5 || air >= 0.5 {
-                break;
-            }
-        }
-        rock > 0.5
+        lattice_solid(self.to_grid(p) / self.params.cell_size, solid)
     }
 
     /// March a ray from `from` along `dir` until it enters rock, up to `max_dist`; the surface
@@ -2175,6 +2144,42 @@ impl DensityField {
             (c[2] * f * ao).clamp(0.0, 1.0) as f32,
         ]
     }
+}
+
+/// Whether the grid point `g` (in cells) lies in the rock as the lattice style draws it, given
+/// which grid vertices are rock ([`DensityField::drawn_solid`]).
+pub fn lattice_solid(g: DVec3, solid: &mut dyn FnMut([i64; 3]) -> bool) -> bool {
+    let base = g.floor();
+    let f = g - base;
+    let mut v = [base.x as i64, base.y as i64, base.z as i64];
+    // The tetrahedron that holds the point: from the cell's corner 0 to its corner 7 by
+    // the axes in falling order of the point's fraction along them.
+    let mut axes = [(f.x, 0usize), (f.y, 1), (f.z, 2)];
+    axes.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // Its four corners and their weights at the point (they add up to 1).
+    let mut corners = [([0i64; 3], 0.0f64); 4];
+    let mut prev = 1.0;
+    for (k, (t, axis)) in axes.into_iter().enumerate() {
+        corners[k] = (v, prev - t);
+        v[axis] += 1;
+        prev = t;
+    }
+    corners[3] = (v, prev);
+    // The heaviest first, and no more than decide it: a corner asked costs a look at the
+    // whole field, and in most places one or two outweigh the rest.
+    corners.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let (mut rock, mut air) = (0.0, 0.0);
+    for (v, weight) in corners {
+        if solid(v) {
+            rock += weight;
+        } else {
+            air += weight;
+        }
+        if rock > 0.5 || air >= 0.5 {
+            break;
+        }
+    }
+    rock > 0.5
 }
 
 /// `[-1, 1]` from a hash.

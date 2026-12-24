@@ -26,7 +26,7 @@ pub use graph::{
     SwitchKind, Track, WideSets,
 };
 pub use los::visible_through_tube;
-pub use piece::{bank_for, bend_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
+pub use piece::{balanced, bank_for, bend_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
 pub use planner::{
     PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution, BUFFER_STOP_BACK,
     ROCKFALL_BACK,

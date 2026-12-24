@@ -9,6 +9,7 @@ use glam::DVec3;
 
 use super::graph::Band;
 use super::turtle::{frame_at, Frame, Sample};
+use crate::maths;
 
 /// Per-unit-mass along-track constants (SPEC §16).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,7 +81,7 @@ impl SpeedModel {
     /// cart would lift off.
     pub fn tilt(&self, frame: &Frame, v: f64) -> f64 {
         let (f_r, f_u) = self.specific_force(frame, v);
-        f_r.abs().atan2((-f_u).max(0.0))
+        maths::atan2(f_r.abs(), (-f_u).max(0.0))
     }
 
     /// The weight shift that balances roll `phi` (unsigned, toward the lifted side) with the
@@ -96,12 +97,12 @@ impl SpeedModel {
         // lifts the left wheels, i.e. lift_side = −1).
         let pivot_x = -lift_side * self.b;
         let phi_signed = -lift_side * phi;
-        let theta = f_r.atan2(-f_u);
+        let theta = maths::atan2(f_r, -f_u);
         let a = phi_signed + theta;
         if a.abs() >= std::f64::consts::FRAC_PI_2 {
             return None;
         }
-        let y = pivot_x - self.h * a.tan();
+        let y = pivot_x - self.h * maths::tan(a);
         (y.abs() <= self.y_max).then_some(y)
     }
 

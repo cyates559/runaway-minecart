@@ -1,5 +1,7 @@
 # `mine-1`: the mine's tracks
 
+**Built, 2026-12-24** (*"skip the temp cave and finish this round"*). What came of it: the sections from "The generator" down. What is not in it: the last section. Next: `notes/rounds/mine-2.md`.
+
 ## Hand-off to `impl-mine-1-b` (2026-12-23)
 
 Written by `impl-mine-1`, whose context was summarized. You take over its folder and branch (`X:\Games\minecart-impl-mine-1`, `impl-mine-1`), on the user's word, with **Opus 5.6 at high effort**. The first ride and the grill are done; the generator lays track for all four kinds of place and is on main, used by nothing in the game yet.
@@ -149,7 +151,7 @@ The user's word before it was built: *"Yes, ride first"* (over two rides to comp
 
 ## The generator, as far as it is (2026-12-23)
 
-`crates/minecart_gen/src/mine/`: `maths.rs` (libm only, so every machine gets the same mine), `places.rs` (the blocks, their kinds, the doors two neighbours agree on), `shapes.rs` (the bends and the switch, from the game's own pieces), `lines.rs` (the strangers' lines, then the links). Nothing in the game uses it yet.
+`crates/minecart_gen/src/mine/`: `places.rs` (the blocks, their kinds, the doors two neighbours agree on), `shapes.rs` (the bends and the switch, from the game's own pieces), `lines.rs` (the strangers' lines, then the links). The maths is `gen/maths.rs` (libm only, so every machine gets the same mine). Nothing in the game uses it yet.
 
 - **To count:** `cargo run --release -p minecart_gen --example mine -- --seed 3 --n 4 --layers 2:4 --threads 5`; add `--rides 6 --km 3` to ride from place to place choosing by chance, or `--json <file>` for the numbers behind the drawings.
 - **How often a real fork comes (measured, 57 km of rides over seeds 3, 5 and 8, from about 200 m down): every 390 m, about 20 seconds.** The aim is 330. By seed 385, 380 and 410. Blocked ways and lane changes are not in it. Laid track has a split about every 505 m.
@@ -160,7 +162,6 @@ The user's word before it was built: *"Yes, ride first"* (over two rides to comp
 - **Shaft lines** were refused for speed, not for room: near the usual slope they fit (hence five times the tries there). That makes shafts the slowest to dig: 34 s was the worst place on seed 8, 3 to 4 s the middle one.
 - **Tests:** `tests/mine.rs` (a place is the same however it is come by; lines are real pieces, end where they should, always fall and keep clear) and `a_bend_ends_where_its_plain_arc_does`.
 - **The drawings for the user:** `screenshots/mine-1/index.html` in this worktree (not in git), the first two places of each kind on seed 3, without captions. The page is made from `--json` by `scripts/mine-page.py`. **Shown 2026-12-23: *"I cannot tell"*.**
-- **Not in yet:** highlights, small drops and humps, climbs, lanes, level crossings, "thicker deeper", libm in `link.rs`, `roam.rs` and `speed.rs`, the fingerprint test on zeus, speeds of two lines where they meet, depths other than 200 to 350 m.
 
 ## The four kinds from the cart (`impl-mine-1-b`, 2026-12-23)
 
@@ -278,3 +279,23 @@ The user: the distance between choices, not the time, stays the same from the to
 - **Now** (36 places a depth, seeds 5 and 8): a choice every **387 m** at 200 to 350 m down, **420** at about 1,000 m, **403** at about 1,900 m. Track a place: 3,070, 3,010 and 2,960 m, so no more further down; about 5 percent more than before near the top.
 - **Left: shafts**, still only a choice every 560 to 2,100 m by window (few places, so rough). A line winds in one steady bend there, and a switch needs 20 m of straight. The user: *"fine for now"*.
 - `examples/mine.rs` prints it by kind ("choices"); `--only Chasm,Shaft` digs those alone.
+
+## The same mine on every machine (2026-12-24)
+
+- **Measured first:** 36 places (seeds 3 and 5, about 250 and 1,000 m down) dug on Gaia (Windows) and zeus (Linux) already had the same lines: as many, each of as many pieces and as long to the millimetre. Every line differed in its last digits, which one day flips a choice.
+- **Mended:** the pieces, the turtle and the speed model (`gen/track/piece.rs`, `turtle.rs`, `speed.rs`) use `gen/maths.rs` too. Now all 36 are the same **to the last digit**, rails included, and by that same measure as they were before. The roads of today's game are unchanged (its goldens, both crates).
+- **`link.rs` and `roam.rs` were left as they are:** the new mine does not use them (they are the old lattice's). But `link.rs` and `twists.rs` worked out the balancing bank themselves, with the system's `atan`, and took `bank_for`'s off it: a hair below nothing, which a bend refuses (the gate caught it, eight of the lattice's tests). All of them now call `track::balanced`. So was the rest of today's planner: today's game may still differ between machines.
+- **The test:** `the_same_mine_on_every_machine` in `gen/tests/mine.rs`, one place of each kind, one of them far down. Seen to fail with the system's sine put back in one spot. The gate and GitHub run it on Windows only, so **run it on zeus after a change to the lines**, from Git Bash in this folder:
+
+```
+tar -cf - Cargo.toml Cargo.lock rust-toolchain.toml crates | ssh carsen@10.0.0.1 'mkdir -p ~/minecart-mine1 && cd ~/minecart-mine1 && rm -rf crates && tar -xf - && ~/.cargo/bin/cargo test --release -p minecart_gen --test mine'
+```
+
+## What is not in it
+
+- **A line that climbs on its momentum**, up to about 8 m (decided 2026-12-23: "may", now and then): not built. Only the humps and the ramps of jumps go up.
+- **Level crossings:** `mine-4`, with the switches. The speeds of two lines where they meet were not looked at either.
+- **Short of what was decided:** a special stretch in about one place in three, not in each; small drops and humps a bit under one a place, not two to four; lanes side by side for 101 to 168 m, not 300; hardly a choice in shafts. The user has been told each and let it stand, shafts "for now".
+- **The same kind of special stretch can come twice in a row** where a place between shows none.
+- **Nobody has ridden a line of the generator in the game but the first one**; its special stretches, hops and lanes were ridden as laps of their own.
+- The Start Menu's "(mine)", "(twists)" and "(hops)" start this worktree: remove or re-point them before it goes.

@@ -294,3 +294,75 @@ fn lanes_run_side_by_side_and_lead_apart() {
         }
     }
 }
+
+/// A number for a text (FNV-1a). Rust writes a float so that it reads back the same, so two
+/// texts are alike only where every digit is.
+fn mark(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// The places compared below: a cavern, a chasm and a shaft, near the top and far down, and a
+/// tunnel ground with lanes.
+const PLACES: [(u64, Id); 4] = [(3, (0, 0, 3)), (3, (2, 2, 11)), (3, (1, 1, 3)), LANES[0]];
+/// Their doors, their lines and lanes, and their rails.
+const SAME: [(Kind, u64, u64, u64); 4] = [
+    (
+        Kind::Cavern,
+        0x03cb_3f66_f382_1878,
+        0x37bb_d947_399c_be0f,
+        0xbb82_c4e7_3912_b738,
+    ),
+    (
+        Kind::Chasm,
+        0x0632_1f53_657b_bbaf,
+        0x9ac1_fcaa_1e42_6e05,
+        0x0673_ceb6_8b77_6fb5,
+    ),
+    (
+        Kind::Shaft,
+        0x15eb_0cb9_172a_42d9,
+        0x8c02_e773_18a6_ef1f,
+        0x6d8b_4eb7_4761_8ba4,
+    ),
+    (
+        Kind::Tunnels,
+        0x8961_c947_ff0d_2a35,
+        0x8096_1eb9_a8e9_1f32,
+        0x0a5d_6e98_ba18_8bf1,
+    ),
+];
+
+/// Two players with one seed must see the same mine without sending it to each other (user,
+/// 2026-12-22), whatever machine each has. So the doors, the lines and the rails of a place of
+/// every kind are compared, to the last digit, with numbers written down here. Run it on
+/// Windows *and* Linux after a change (zeus: `notes/rounds/mine-1.md`); the gate alone runs on
+/// Windows only. A change that is meant: write the new numbers down, from the failure's text.
+#[test]
+fn the_same_mine_on_every_machine() {
+    let set = quick();
+    let mut got = Vec::new();
+    for (seed, id) in PLACES {
+        let places = Places::new(seed);
+        let dug = places.dig(id, &set);
+        let mut rails = String::new();
+        for l in &dug.lines {
+            let mut at = l.start;
+            for p in &l.pieces {
+                let (s, e) = Turtle::integrate(at, p);
+                for s in s.iter().step_by(8) {
+                    rails += &format!("{:?}{:?}{:?}", s.s, s.frame.pos, s.frame.up);
+                }
+                at = e;
+            }
+        }
+        got.push((
+            places.kind(id),
+            mark(&format!("{:?}", places.doors_of(id))),
+            mark(&format!("{:?}{:?}{:?}", dug.lines, dug.lanes, dug.stops)),
+            mark(&rails),
+        ));
+    }
+    assert_eq!(got, SAME);
+}

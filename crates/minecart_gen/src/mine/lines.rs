@@ -10,10 +10,10 @@ use std::f64::consts::{PI, TAU};
 use glam::DVec3;
 
 use super::highlights::Highlight;
-use super::maths::{asin, atan2, cos, dir, len2, sin, tan};
 use super::places::{draws, grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
 use super::shapes::{Fall, Shape, Shapes, SEAT};
 use super::small::{fitting, Hop, Small};
+use crate::maths::{asin, atan2, cos, dir, len2, sin, tan};
 use crate::rng::Rng;
 use crate::track::{
     first_lift_off, simulate_flight, Band, Piece, Sample, SpeedModel, Turtle, TurtleState,

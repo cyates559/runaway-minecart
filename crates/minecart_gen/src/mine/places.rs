@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use glam::DVec3;
 
-use super::maths::{atan2, cos, dir, len2, ln, sin, tan};
+use crate::maths::{atan2, cos, dir, len2, ln, sin, tan};
 use crate::rng::{mix64, Rng};
 
 /// A place's box: east, north, and down from the top of the world.

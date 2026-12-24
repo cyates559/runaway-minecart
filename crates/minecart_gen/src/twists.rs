@@ -3,7 +3,7 @@
 //! knot and a corkscrew after a plunge, with easy track between them. Plain tunnel in solid
 //! rock: the caves they belong in are not dug yet.
 
-use crate::track::{bank_for, Piece, EASE_LEN};
+use crate::track::{balanced, bank_for, Piece, EASE_LEN};
 use crate::yard::Lap;
 
 /// The slope of the lap, degrees, and the speed a run begins at, m/s: a line about 350 m
@@ -31,7 +31,7 @@ fn turn(radius: f64, angle: f64, v: f64, pull: f64) -> Piece {
         radius,
         angle: angle.to_radians(),
         bank,
-        pull: (v * v / (radius * 9.81)).atan() - bank,
+        pull: balanced(radius, v) - bank,
         ease: EASE_LEN.max(bank.abs() * v / ROLL.to_radians()),
         lead_len: 0.0,
         lead_radius: 0.0,

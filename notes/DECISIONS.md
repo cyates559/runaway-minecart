@@ -1696,3 +1696,7 @@ Asked in plain talk what they picture when there is more in the way, after being
 ## 2026-12-24 (user, to impl-mine-1-b): shafts may stay short of choices, for now
 
 - *"this all seems fine for now"*. Told that choices now come every 390 to 420 m at every depth, that it cost about 5 percent more track near the top, and that a shaft still has hardly any (the pane would leave it: the long spiral is the special part, and a breather). "For now": to be asked again once shafts are ridden.
+
+## 2026-12-24 (user, to impl-mine-1-b): no ride through a rough cave at the end of `mine-1`; it goes to `mine-2`
+
+- *"yes agreed. skip the temp cave and finish this round"*. The second ride of `mine-1` (one rough open cave with strangers' rails) is left out: `mine-2` ends in a ride through one place with real rock. What is left of `mine-1` is the maths library in the older files and the fingerprint test; then `mine-2`, which opens with its grill about the look of the rock.

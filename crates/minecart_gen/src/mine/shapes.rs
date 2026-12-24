@@ -9,8 +9,10 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use glam::DVec3;
 
-use super::maths::{settled, sin};
-use crate::track::{bank_for, bend_spare, Piece, Turtle, TurtleState, CREST_APEX_EASE, EASE_LEN};
+use crate::maths::{settled, sin, tan};
+use crate::track::{
+    balanced, bank_for, bend_spare, Piece, Turtle, TurtleState, CREST_APEX_EASE, EASE_LEN,
+};
 
 /// The tightest radii a bend is laid with, metres, and what it leaves to lean against,
 /// degrees (`W-requirements.md`, 32: up to 46 is fine).
@@ -54,7 +56,7 @@ impl Shape {
             12.0_f64.to_radians(),
         );
         // What is left once the bank has been kept within its ends.
-        let pull = settled((v * v / (radius * 9.81)).atan() - bank);
+        let pull = settled(balanced(radius, v) - bank);
         let bank = settled(bank);
         let ease = settled(EASE_LEN.max(bank.abs() * v / ROLL.to_radians()));
         let mut s = Shape {
@@ -255,7 +257,7 @@ const FORK_PULL: f64 = 30.0;
 
 impl Fork {
     fn new(v: f64) -> Fork {
-        let radius = settled(v * v / (9.81 * FORK_PULL.to_radians().tan()));
+        let radius = settled(v * v / (9.81 * tan(FORK_PULL.to_radians())));
         let angle = (SEAT - EASE_LEN) / radius;
         let piece = Piece::Fork {
             side: 1.0,

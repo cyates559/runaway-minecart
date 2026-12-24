@@ -7,6 +7,7 @@
 //! the planner can steer the global descent bias (§5.3).
 
 use super::profile::{Profile, Trapezoid};
+use crate::maths;
 
 /// Default clothoid easing length at each end of a curvature or bank ramp, metres.
 pub const EASE_LEN: f64 = 6.0;
@@ -489,7 +490,10 @@ const ROLL_STEPS: usize = 32;
 
 /// How a bend in a banked plane splits into yaw and pitch, radians a metre.
 fn rates(bend: f64, slope: f64, bank: f64) -> (f64, f64) {
-    (bend * bank.cos() / slope.cos(), bend * bank.sin())
+    (
+        bend * maths::cos(bank) / maths::cos(slope),
+        bend * maths::sin(bank),
+    )
 }
 
 /// The profiles of a [`Piece::Roll`]: the bank, and the yaw and pitch rates that the bends at
@@ -532,7 +536,7 @@ fn even_press(from: f64, to: f64, speed: f64, len: f64) -> (Vec<(f64, f64)>, f64
         let (mut slope, mut v) = (from, speed);
         let rate = |x: f64, slope: f64, v: f64| {
             let ramp = (x / ease).min((len - x) / ease).clamp(0.0, 1.0);
-            ramp * g * (slope.cos() - share) / (v * v)
+            ramp * g * (maths::cos(slope) - share) / (v * v)
         };
         let mut knots = vec![(0.0, 0.0)];
         for i in 0..PLUNGE_STEPS {
@@ -576,7 +580,7 @@ fn coast(slope: f64, speed: f64, len: f64) -> f64 {
     let h = len / steps;
     let mut v2 = speed * speed;
     for _ in 0..steps as usize {
-        let a = m.gravity * (slope.sin() - m.c_rr * slope.cos()) - m.c_drag * v2;
+        let a = m.gravity * (maths::sin(slope) - m.c_rr * maths::cos(slope)) - m.c_drag * v2;
         v2 = (v2 + 2.0 * a * h).max(1.0);
     }
     v2.sqrt()
@@ -601,12 +605,19 @@ fn arc_profiles(radius: f64, angle: f64, bank_in: f64, bank_ease: f64) -> PieceP
     }
 }
 
+/// The bank that balances a turn of `radius` ridden at `speed`, radians. Whoever takes a bank
+/// off it to get what is left to lean against must use this very function: worked out another
+/// way it may come out a hair under the bank, and a [`Piece::Bend`] refuses less than nothing.
+pub fn balanced(radius: f64, speed: f64) -> f64 {
+    maths::atan(speed * speed / (radius * 9.81))
+}
+
 /// The bank of a turn of `radius` ridden at `speed`, radians (the one formula, DECISIONS
 /// 2026-12-21): the bank that balances the turn, less the `pull` left for the rider to lean
 /// against, never over `most`. A pull larger than the balanced bank gives a negative bank:
 /// the track rolled the wrong way (an adverse bank), never by more than `adverse`.
 pub fn bank_for(radius: f64, speed: f64, pull: f64, most: f64, adverse: f64) -> f64 {
-    ((speed * speed / (radius * 9.81)).atan() - pull).clamp(-adverse, most)
+    (balanced(radius, speed) - pull).clamp(-adverse, most)
 }
 
 /// The corners of a [`Piece::Bend`]: the curvature and the bank up to the end of the ease in
@@ -636,7 +647,7 @@ fn bend_parts(
     let kappa = 1.0 / radius;
     // The steady part's balanced bank tells the speed: v²/g = radius · tan(bank + pull).
     let full = bank + pull;
-    let side = radius * full.tan();
+    let side = radius * maths::tan(full);
     // The lead: eased in over at most EASE_LEN, then held, flat.
     let (lead_kappa, lead_ease) = if lead_len > 0.0 {
         assert!(lead_radius >= radius, "a lead is no tighter than its turn");
@@ -650,8 +661,8 @@ fn bend_parts(
             // Next to no pull at all (a wide turn, a slow line): a plain ramp.
             return (k0 + (kappa - k0) * t, bank * t);
         }
-        let from = (k0 * side).atan();
-        (((from + (full - from) * t).tan() / side), bank * t)
+        let from = maths::atan(k0 * side);
+        ((maths::tan(from + (full - from) * t) / side), bank * t)
     };
     let sign = angle.signum();
     let mut yaw = vec![(0.0, 0.0)];

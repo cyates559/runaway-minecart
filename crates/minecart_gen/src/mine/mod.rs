@@ -4,7 +4,6 @@
 
 mod highlights;
 mod lines;
-mod maths;
 mod places;
 mod shapes;
 mod small;

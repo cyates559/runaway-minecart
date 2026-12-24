@@ -19,7 +19,7 @@ use crate::hollows::Region;
 use crate::rng::Rng;
 use crate::roam::{grade_at, way_home_by, STEP};
 use crate::track::{
-    bank_for, bend_spare, Band, Piece, Sample, SpeedModel, Turtle, TurtleState, EASE_LEN,
+    balanced, bank_for, bend_spare, Band, Piece, Sample, SpeedModel, Turtle, TurtleState, EASE_LEN,
 };
 
 /// The dials of a link's pieces, as ridden on the curves laps at 20 m/s (DECISIONS
@@ -266,7 +266,7 @@ fn bend_over(least: f64, angle: f64, v: f64, pull: f64, d: &Dials) -> Option<Pie
     let make = |radius: f64| {
         let bank = bank_for(radius, v, pull, d.bank_most, d.adverse_most);
         // What is left to lean against once the bank has been kept within its ends.
-        let pull = (v * v / (radius * 9.81)).atan() - bank;
+        let pull = balanced(radius, v) - bank;
         let ease = EASE_LEN.max(bank.abs() * v / d.roll);
         (radius, bank, pull, ease)
     };

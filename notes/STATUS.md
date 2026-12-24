@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** `yard-1` and `yard-2` are done (the retro's changes are in). **Two days of jobs from the user's list, `notes/rounds/two-days.md`:** `faults`, `sound`, `obstacles`. `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): the new mine's kinds of place, twists, hops, lanes passed; deeper mine left (`notes/rounds/mine-1.md`). After it: `mine-2`.
+**Next step:** `yard-1` and `yard-2` are done (the retro's changes are in). **Two days of jobs from the user's list, `notes/rounds/two-days.md`:** `faults`, `sound`, `obstacles`. `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): `mine-1` is built (`notes/rounds/mine-1.md`). Next: `mine-2`, handed off in `notes/rounds/mine-2.md`, waits for the user's go.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -31,6 +31,6 @@
 | 43 | `impl-yard-1` | Round `yard-1` (Opus 5.6, high effort; `X:\Games\minecart` on main): plunges, lanes and switches on the test yard | Started 2026-12-23. The list of laps is on main; first ride (plunges) ridden, all four stay. Handed to `impl-yard-1-b`. `notes/rounds/yard-1.md` "Hand-off" |
 | 44 | `impl-mine-1` | Round `mine-1` (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-1`): the new mine's tracks | First ride ridden, grilled; the generator lays track, a fork every 390 m. Handed to `impl-mine-1-b`. `notes/rounds/mine-1.md` "As built" |
 | 45 | `impl-yard-1-b` | Round `yard-1` continued (Opus 5.6; `X:\Games\minecart` on main): lanes, tilted switches, level crossings | All ridden, round done 2026-12-23. Closed on the user's word. `notes/rounds/yard-1.md` "The round in short" |
-| 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | Kinds, twists, hops, jumps and lanes passed. Next: deeper. `notes/rounds/mine-1.md` "Lanes in the mine" |
+| 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | Built 2026-12-24; the last ride left to `mine-2` on the user's word. `notes/rounds/mine-1.md`, last two sections |
 | 47 | `impl-yard-2` | Round `yard-2` (Opus 5.6, high effort; `X:\Games\minecart` on main): supports that hand over | Built and reviewed 2026-12-24 (`review-yard-2`, Fable 5.2, medium); **done**: ridden, *"they all look great"*; the one note mended; retro built, pane closed. `notes/rounds/yard-2.md` |
 | 48 | `sound`, `obstacles`, then `faults` | The user's list for two days (Fable 5.2, high; Opus 5.6, high, reviews; worktrees `X:\Games\minecart-<name>`) | Started 2026-12-24. The Fable credits ran out the same day: `faults` goes on with Opus and has the building turn; `sound`, `obstacles` are stopped by the user. `notes/rounds/two-days.md` |

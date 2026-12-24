@@ -6,7 +6,7 @@ use std::f64::consts::{PI, TAU};
 use glam::{DMat3, DQuat, DVec3};
 
 use super::piece::{Piece, PieceProfiles};
-use crate::SAMPLE_SPACING;
+use crate::{maths, SAMPLE_SPACING};
 
 /// Position sub-steps per sample interval.
 const SUBSTEPS: usize = 4;
@@ -95,13 +95,13 @@ impl TurtleState {
     /// metres later.
     fn turned(&self, pos: DVec3, tangent: DVec3, along: f64) -> TurtleState {
         let up = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0).up;
-        let (yaw, pitch) = ((-tangent.x).atan2(-tangent.z), tangent.y.asin());
+        let (yaw, pitch) = (maths::atan2(-tangent.x, -tangent.z), maths::asin(tangent.y));
         let (_, level_right, level_up) = level_basis(yaw, pitch);
         TurtleState {
             pos,
             yaw: self.yaw + (yaw - self.yaw + PI).rem_euclid(TAU) - PI,
             pitch,
-            bank: up.dot(level_right).atan2(up.dot(level_up)),
+            bank: maths::atan2(up.dot(level_right), up.dot(level_up)),
             s: self.s + along,
         }
     }
@@ -111,7 +111,11 @@ impl TurtleState {
     pub fn heading(&self, along: f64, across: f64, angle: f64) -> TurtleState {
         let f = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0);
         let pos = self.pos + f.tangent * along + f.right * across;
-        self.turned(pos, f.tangent * angle.cos() + f.right * angle.sin(), along)
+        self.turned(
+            pos,
+            f.tangent * maths::cos(angle) + f.right * maths::sin(angle),
+            along,
+        )
     }
 }
 
@@ -137,8 +141,8 @@ fn shift_at(t: f64) -> (f64, f64, f64) {
 
 /// Level (unbanked) basis for a heading: `(tangent, level_right, level_up)`.
 fn level_basis(yaw: f64, pitch: f64) -> (DVec3, DVec3, DVec3) {
-    let (sy, cy) = yaw.sin_cos();
-    let (sp, cp) = pitch.sin_cos();
+    let (sy, cy) = maths::sin_cos(yaw);
+    let (sp, cp) = maths::sin_cos(pitch);
     let tangent = DVec3::new(-sy * cp, sp, -cy * cp);
     let level_right = DVec3::new(cy, 0.0, -sy);
     let level_up = level_right.cross(tangent);
@@ -156,8 +160,8 @@ pub fn frame_at(
 ) -> Frame {
     let (tangent, level_right, level_up) = level_basis(yaw, pitch);
     // ∂t/∂yaw = −cos(pitch)·level_right,  ∂t/∂pitch = level_up.
-    let curvature = yaw_rate * (-pitch.cos()) * level_right + pitch_rate * level_up;
-    let up = DQuat::from_axis_angle(tangent, bank) * level_up;
+    let curvature = yaw_rate * (-maths::cos(pitch)) * level_right + pitch_rate * level_up;
+    let up = maths::turn(tangent, bank) * level_up;
     let right = tangent.cross(up);
     Frame {
         pos,
@@ -229,7 +233,7 @@ impl Turtle {
             // In the start's plane, about its upright.
             let f0 = frame_at(start.pos, start.yaw, start.pitch, start.bank, 0.0, 0.0);
             let facing = |x: f64| {
-                let (sin, cos) = plane_at(x, len, from, to).0.sin_cos();
+                let (sin, cos) = maths::sin_cos(plane_at(x, len, from, to).0);
                 f0.tangent * cos - f0.right * sin
             };
             let sample = |x: f64, pos: DVec3| {

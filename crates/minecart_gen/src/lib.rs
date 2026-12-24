@@ -16,6 +16,7 @@ pub mod hollows;
 pub mod hops;
 pub mod lattice;
 pub mod link;
+mod maths;
 pub mod mesh;
 pub mod mine;
 pub mod network;

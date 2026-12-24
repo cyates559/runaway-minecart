@@ -27,7 +27,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 - **What a fixed world costs the feel.** Curves, crests and gaps can no longer be sized for the speed you arrive with. Told to the user; a ride decides. A line fixes a lowest and highest speed at each door.
 - **How large the "some error" of the average speed may be.** Proposed: 10 percent over any minute.
-- **May a line climb a little on its momentum?** The rule is ride down only; with speed in place of steepness it would be easy to allow.
+- **A line that climbs a little on its momentum:** allowed by the user 2026-12-23 (up to about 8 m, now and then), not built in `mine-1`. Which round builds it?
 - **How near two turns of a spiral may pass in open air**, and how often a spiral, a switchback or an oval comes. The user wants a spiral *wherever there is room for one*, in both shapes (`W-requirements.md`).
 - **A slow stretch before a tight turn**: never decided (DECISIONS 2026-12-21).
 - **How far apart the speeds are where two lines merge**: promised to the user, not measured in the new design (requirements 22 and 31).
@@ -56,7 +56,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 ## `mine-5`: no end
 
 - **The start:** does the opening drop stay, or is it the top of a shaft? The first minute is the same mix, only easier (DECISIONS 2026-12-23).
-- **The same mine on every machine.** Windows (Gaia) and Linux (zeus) do not build exactly the same world from one seed today: the system's own `sin`, `cos` and `powf` differ from about the twelfth digit, and now and then that flips a choice. The user's requirement: *"two players seeing the same thing without having to sync the world"*. `mine-1` begins with one maths library and a fingerprint; this round checks it on both machines. Until then all pictures of one place are made on one machine.
+- **The same mine on every machine.** Windows (Gaia) and Linux (zeus) do not build exactly the same world from one seed today: the system's own `sin`, `cos` and `powf` differ from about the twelfth digit, and now and then that flips a choice. The user's requirement: *"two players seeing the same thing without having to sync the world"*. The new mine's *tracks* are the same to the last digit since `mine-1` (2026-12-24, tested on both); this round checks the rock and timber too. Until then all pictures of one place are made on one machine.
 
 - **A start at any coordinates, and a lookup in words** ("what is there"). The user's first goal (*"I could teleport to any spot"*); offered twice, not yet answered.
 - **Hitches and weak PCs:** rock pieces that take over 50 ms to build (worst 84; W1.md), a burst of work when a choice is made, the crash's colliders, a setting for weak machines (archive 109, 163, 165 to 168).

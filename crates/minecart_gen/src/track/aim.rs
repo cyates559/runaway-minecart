@@ -167,8 +167,8 @@ fn weave(from: TurtleState, len: f64, radius: f64) -> Vec<Piece> {
                 straight_len: 12.0,
             };
             let pair = [bend(side), bend(-side)];
-            let mid = Turtle::integrate(from, &pair[0]).1;
-            let end = Turtle::integrate(mid, &pair[1]).1;
+            let mid = Turtle::end(from, &pair[0]);
+            let end = Turtle::end(mid, &pair[1]);
             let advance = level(end.pos - from.pos).dot(h);
             if advance <= left - 8.0 {
                 out.extend(pair);
@@ -208,7 +208,7 @@ pub fn approach(start: TurtleState, t: &Target, radius: f64, woven: bool) -> Opt
                 bank: deg(25.0),
                 ramp_len: 15.0,
             };
-            state = Turtle::integrate(state, &helix).1;
+            state = Turtle::end(state, &helix);
             pieces.push(helix);
         }
         // The fall to hold: start from the straight line, then correct on the solved path.
@@ -223,7 +223,7 @@ pub fn approach(start: TurtleState, t: &Target, radius: f64, woven: bool) -> Opt
                 len: 30.0,
                 pitch_delta: -theta - state.pitch,
             };
-            let after_grade = Turtle::integrate(state, &grade).1;
+            let after_grade = Turtle::end(state, &grade);
             // For a first turn `a1`: the second turn ends on the axis heading; how far off the
             // axis line the mouth then is (`cross`) and the straight between the turns.
             let eval = |a1: f64| -> (f64, f64, TurtleState, Vec<Piece>) {
@@ -235,7 +235,7 @@ pub fn approach(start: TurtleState, t: &Target, radius: f64, woven: bool) -> Opt
                         angle: a1,
                         bank_in: 0.0,
                     };
-                    st = Turtle::integrate(st, &arc).1;
+                    st = Turtle::end(st, &arc);
                     ps.push(arc);
                 }
                 let h1 = heading(st.yaw);
@@ -248,7 +248,7 @@ pub fn approach(start: TurtleState, t: &Target, radius: f64, woven: bool) -> Opt
                         angle: a2,
                         bank_in: 0.0,
                     };
-                    st2 = Turtle::integrate(st, &arc).1;
+                    st2 = Turtle::end(st, &arc);
                     second = Some(arc);
                 }
                 let need = level(t.mouth - st.pos) - level(st2.pos - st.pos);
@@ -301,7 +301,7 @@ pub fn approach(start: TurtleState, t: &Target, radius: f64, woven: bool) -> Opt
             seq.extend(ps);
             let mut st = state;
             for p in &seq {
-                st = Turtle::integrate(st, p).1;
+                st = Turtle::end(st, p);
             }
             let total: f64 = seq.iter().map(|p| p.len()).sum();
             let y_want = st.pos.y.clamp(y_lo + 0.4, y_hi - 0.4);

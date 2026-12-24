@@ -256,7 +256,7 @@ Items 2 and 8a, built in the worktree `X:\Games\minecart-env-retro-4-views` and 
 1. **The reading lists were the weight, not the hand-offs.** `yard-1` would have read 35,600 words before its first step and `mine-1` 38,500, most of it DECISIONS, the requirements, the plan and the findings. Now 8,700 and 9,700: the hand-off carries the few facts a wrong build would come from, names a short "Read now", and says at each step what to look up. The rule is in PROCESS, "A round". It is item 5 of impl-w2's retro again (60 k tokens at the start), one round later.
 2. **A last reader who plays the new pane pays off, if told to run the numbers and not only read the text.** Two of them found twelve faults in hand-offs that had been checked twice before. Among them: plunges that would have thrown the cart off the rails when laid by the table, no test at all for the user's rule about speed, and a remedy for too much winding that would have given the same winding back. One also found why a wall of rock was drawn across the track on 21 December. It took them half an hour and 54 minutes at max effort, so start them while something else is still being written.
 
-## Retro of impl-yard-2 (2026-12-24), written by impl-yard-2; proposals, the user has not agreed to any yet
+## Retro of impl-yard-2 (2026-12-24), written by impl-yard-2; the user: *"would love to do all 6"*
 
 The round: supports that hand over, built 23:59 to 00:46 while the user slept, reviewed by `review-yard-2` (Fable) by 01:13, mended by 01:27, ridden at 08:24: *"they all look great"*, one note. Most severe first.
 
@@ -271,3 +271,12 @@ The round: supports that hand over, built 23:59 to 00:46 while the user slept, r
 **What worked:** choices written down as the pane's and not the user's, so that the morning was one ride and one answer; a reviewer of another model that planted faults in place of reading only; the note's fix built eight minutes after the note, since the lap names its places on the screen.
 
 **Opus and Fable**, which the user wanted to compare: Opus built every change on the list in a night's first hour; Fable's review found the weak tests and the doubled frame; neither saw the buried ties. One round is not a comparison of the two.
+
+**What changed** (2026-12-24, impl-yard-2)
+
+1. `crates/minecart_gen/tests/rock_in_the_track.rs`: every lap of the yard and 3 km of eight mines, on the rock as the mesh draws it (asked of the field it gave 364 places, nearly all false: the floor under gravel is cut to a plane by the mesh). Seen to fail on the state before the ledge's fix: nine places, all on the three ledges. It found fourteen places nobody knew of, three of them in the released game's mines; they are held in its list `KNOWN` and are the first work of `faults`.
+2. PROCESS, "A round", step 3.
+3. **The proposal was wrong: a split by seed would have saved nothing.** The longest test alone keeps the processor full (442 s of processor time in 56 s). Its work was made cheaper: `Roam::web` looked up some three billion cells in a hash map (now a flat table, its last serial step spread over the cores), and the link solver built every sample of a chain of track to learn its end (`Turtle::end`). Webs and links compared bit for bit with the old ones. `minecart_gen`'s own tests 185 s to 101 s; the new check adds 22 s. `gen/mine/lines.rs` and `shapes.rs` still ask `Turtle::integrate(..).1` where `Turtle::end` would do; they are `impl-mine-1-b`'s.
+4. PROCESS, "A round", step 5: the question whether a round is done asks for the site's line too.
+5. `app/pictures.rs` writes the small copy alone; `MINECART_SHOTS_LARGE=1` writes both.
+6. PROCESS, rule zero: a hand-off for a night names what may follow; the first list is `notes/rounds/two-days.md`.

@@ -1074,6 +1074,17 @@ pub fn shrink(
 /// "impl-r10-5" item 4).
 pub fn write_png(path: &Path, pixels: &[[u8; 3]], w: usize, h: usize) -> std::io::Result<PathBuf> {
     std::fs::write(path, png(pixels, w, h))?;
+    write_small(path, pixels, w, h)
+}
+
+/// Writes only the small copy [`write_png`] puts beside the picture at `path`, and returns its
+/// path.
+pub fn write_small(
+    path: &Path,
+    pixels: &[[u8; 3]],
+    w: usize,
+    h: usize,
+) -> std::io::Result<PathBuf> {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let small = path.with_file_name(format!("{stem}-small.png"));
     let (px, sw, sh) = shrink(pixels, w, h, SMALL_EDGE);

@@ -5,7 +5,7 @@ use std::f64::consts::{PI, TAU};
 
 use glam::{DMat3, DQuat, DVec3};
 
-use super::piece::Piece;
+use super::piece::{Piece, PieceProfiles};
 use crate::SAMPLE_SPACING;
 
 /// Position sub-steps per sample interval.
@@ -186,7 +186,6 @@ impl Turtle {
         let yaw_at = |x: f64| start.yaw + prof.yaw_rate.integral(x);
         let pitch_at = |x: f64| start.pitch + prof.pitch_rate.integral(x);
         let bank_at = |x: f64| start.bank + prof.bank.value(x);
-        let tangent_at = |x: f64| level_basis(yaw_at(x), pitch_at(x)).0;
         let sample_at = |x: f64, pos: DVec3| Sample {
             s: start.s + x,
             frame: frame_at(
@@ -262,29 +261,61 @@ impl Turtle {
         }
 
         let mut samples = Vec::with_capacity(n_intervals + 1);
+        samples.push(sample_at(0.0, start.pos));
+        let end = Self::walk(start, &prof, |x, pos| samples.push(sample_at(x, pos)));
+        (samples, end)
+    }
+
+    /// Where `piece` ends when it begins at `start`: the end [`Self::integrate`] gives, to the
+    /// last bit, without the samples along it (what a solver asks thousands of times).
+    pub fn end(start: TurtleState, piece: &Piece) -> TurtleState {
+        if matches!(piece, Piece::Shift { .. } | Piece::Plane { .. }) {
+            return Self::integrate(start, piece).1;
+        }
+        Self::walk(start, &piece.profiles(), |_, _| ())
+    }
+
+    /// The walk along a piece's rates from `start`: `each` is told every sample's arc length
+    /// from there and its place, the first left out.
+    fn walk(
+        start: TurtleState,
+        prof: &PieceProfiles,
+        mut each: impl FnMut(f64, DVec3),
+    ) -> TurtleState {
+        let len = prof.len();
+        let n_full = (len / SAMPLE_SPACING).floor() as usize;
+        let rem = len - n_full as f64 * SAMPLE_SPACING;
+        let n_intervals = n_full + usize::from(rem > 1e-9);
+        let yaw_at = |x: f64| start.yaw + prof.yaw_rate.integral(x);
+        let pitch_at = |x: f64| start.pitch + prof.pitch_rate.integral(x);
+        // (On a straight the heading stays what it was: its tangent is not worked out again.)
+        let mut last = (start.yaw, start.pitch);
+        let mut tangent = level_basis(last.0, last.1).0;
         let mut pos = start.pos;
         let mut x = 0.0;
-        samples.push(sample_at(0.0, pos));
         for i in 0..n_intervals {
             let step = if i < n_full { SAMPLE_SPACING } else { rem };
             let h = step / SUBSTEPS as f64;
             for k in 0..SUBSTEPS {
                 // Midpoint rule on the exact tangent.
                 let xm = x + (k as f64 + 0.5) * h;
-                pos += h * tangent_at(xm);
+                let now = (yaw_at(xm), pitch_at(xm));
+                if now != last {
+                    last = now;
+                    tangent = level_basis(now.0, now.1).0;
+                }
+                pos += h * tangent;
             }
             x += step;
-            samples.push(sample_at(x, pos));
+            each(x, pos);
         }
-
-        let end = TurtleState {
+        TurtleState {
             pos,
             yaw: yaw_at(len),
             pitch: pitch_at(len),
-            bank: bank_at(len),
+            bank: start.bank + prof.bank.value(len),
             s: start.s + len,
-        };
-        (samples, end)
+        }
     }
 }
 
@@ -465,6 +496,46 @@ mod tests {
         let mid = samples[samples.len() / 2].frame;
         assert!((mid.tangent.y - (-0.4f64).sin()).abs() < 1e-9);
         assert!(end.pos.y < -0.4 * 40.0f64.sin() * 0.9);
+    }
+
+    /// The end asked for alone is the end the samples lead to, to the last bit: what the solvers
+    /// find by it is the track the game lays.
+    #[test]
+    fn the_end_alone_is_the_end_of_the_samples() {
+        let start = TurtleState::new(DVec3::new(3.0, -700.0, 41.0), 0.7, -0.11);
+        for len in [0.01, 0.25, 10.0, 33.3] {
+            for piece in [
+                Piece::Straight { len },
+                Piece::Grade {
+                    len,
+                    pitch_delta: -0.1,
+                },
+                Piece::Shift { len, across: 1.2 },
+                Piece::Drop {
+                    drop_angle: 0.3,
+                    ramp_len: 15.0,
+                    hold_len: len,
+                },
+                Piece::Arc {
+                    radius: 20.0 + len,
+                    angle: -2.0,
+                    bank_in: 0.3,
+                },
+                Piece::Bend {
+                    radius: 18.0,
+                    angle: 3.0,
+                    bank: 0.9,
+                    pull: 0.17,
+                    ease: 12.0,
+                    lead_len: 0.0,
+                    lead_radius: 0.0,
+                },
+            ] {
+                let (samples, end) = Turtle::integrate(start, &piece);
+                assert_eq!(Turtle::end(start, &piece), end, "{piece:?}");
+                assert_eq!(samples.last().unwrap().frame.pos, end.pos, "{piece:?}");
+            }
+        }
     }
 
     #[test]

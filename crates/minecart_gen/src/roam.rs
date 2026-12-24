@@ -529,8 +529,25 @@ impl Roam {
             v.sort_unstable();
             v
         };
+        // (Each node looks at thousands of cells below it: a table of the box's cells, holding
+        // the node's place in `ids` plus one, answers that many times faster than the map.)
+        let dim = [0, 1, 2].map(|k| (c1[k] - c0[k] + 1) as usize);
+        let slot = |c: &Cell| {
+            let at = [0, 1, 2].map(|k| (c[k] - c0[k]) as usize);
+            (at[0] < dim[0] && at[1] < dim[1] && at[2] < dim[2])
+                .then(|| (at[0] * dim[1] + at[1]) * dim[2] + at[2])
+        };
+        let mut table = vec![0u32; dim[0] * dim[1] * dim[2]];
+        for (i, c) in ids.iter().enumerate() {
+            table[slot(c).expect("a node of the box")] = i as u32 + 1;
+        }
+        let found: Vec<Node> = ids.iter().map(|c| web.nodes[c]).collect();
+        let node_at = |c: &Cell| match slot(c).map_or(0, |k| table[k]) {
+            0 => None,
+            i => Some(&found[i as usize - 1]),
+        };
         let likes: Vec<Vec<(f64, Cell)>> = crate::camera::par_rows(ids.len(), |i| {
-            let a = &web.nodes[&ids[i]];
+            let a = &found[i];
             let mut v = Vec::new();
             // A node with no lower node in reach falls further to find one, so that a line
             // does not end where the player had no choice.
@@ -539,7 +556,7 @@ impl Roam {
                     for dz in -side..=side {
                         for dy in down0..=down1 {
                             let c = [a.cell[0] + dx, a.cell[1] - dy, a.cell[2] + dz];
-                            if let Some(b) = web.nodes.get(&c) {
+                            if let Some(b) = node_at(&c) {
                                 if let Some(w) = self.liking(a, b, long) {
                                     v.push((w, c));
                                 }
@@ -603,19 +620,15 @@ impl Roam {
                 })
             })
         };
-        let likes: Vec<Vec<(f64, Cell)>> = ids
-            .iter()
-            .zip(&likes)
-            .map(|(a, all)| {
-                let fit: Vec<(f64, Cell)> =
-                    all.iter().filter(|(_, b)| suits(a, b)).copied().collect();
-                if fit.is_empty() {
-                    all.iter().take(1).copied().collect()
-                } else {
-                    fit
-                }
-            })
-            .collect();
+        let likes: Vec<Vec<(f64, Cell)>> = crate::camera::par_rows(ids.len(), |i| {
+            let (a, all) = (&ids[i], &likes[i]);
+            let fit: Vec<(f64, Cell)> = all.iter().filter(|(_, b)| suits(a, b)).copied().collect();
+            if fit.is_empty() {
+                all.iter().take(1).copied().collect()
+            } else {
+                fit
+            }
+        });
         let wants_two = |c: Cell| Rng::new(self.seed, cell_key(c), P_WANT).chance(q.second_out);
         // First, every node's line runs on to the lower node it likes best: nothing that can
         // reach a lower node is a line's end, and no node is asked to wait its turn.

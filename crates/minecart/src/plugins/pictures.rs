@@ -6,6 +6,10 @@
 //! MINECART_SHOTS=shots.txt cargo test -p minecart pictures -- --nocapture
 //! ```
 //!
+//! Only the small copy is written, `file-small.png`: a pane pays for a picture by its pixels
+//! (retro of `impl-yard-2`, item 5). `MINECART_SHOTS_LARGE=1` writes the large one too, for a page
+//! made for the user.
+//!
 //! `shots.txt`: a line per picture, `file.png lap s right up ahead down [route]`: from `right`
 //! and `up` metres off the rails at arc length `s`, looking at the rails `ahead` metres on and
 //! `down` metres under them. An `s` of `#3+20` is 20 m past the start of station (or mark) 3.
@@ -193,8 +197,17 @@ fn pictures() {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).unwrap();
         }
-        minecart_gen::replay::write_png(path, &px, SIZE.0, SIZE.1).unwrap();
-        println!("{} in {:.1} s", l[0], t0.elapsed().as_secs_f64());
+        let written = if std::env::var("MINECART_SHOTS_LARGE").is_ok() {
+            minecart_gen::replay::write_png(path, &px, SIZE.0, SIZE.1).unwrap();
+            path.clone()
+        } else {
+            minecart_gen::replay::write_small(path, &px, SIZE.0, SIZE.1).unwrap()
+        };
+        println!(
+            "{} in {:.1} s",
+            written.file_name().unwrap().to_string_lossy(),
+            t0.elapsed().as_secs_f64()
+        );
     };
     for four in shots.chunks(4) {
         std::thread::scope(|scope| {

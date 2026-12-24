@@ -23,7 +23,7 @@ Older notes point at sections this file once held: *Panes on Gaia* is now `notes
 
 **The user says which model and which effort level every pane gets** (user, 2026-12-23: *"before you start any pane, you should ask me which model/effort level to use"*). Ask in the same dialog as the go-ahead and recommend one with a reason. The spawn scripts have no default and stop without both.
 
-**A list the user has ticked** is a go for every job on it, with the model and effort they named for the list, also at night; what else holds is on the list's page (first one: `notes/rounds/two-days.md`, user, 2026-12-24).
+**A list the user has ticked** is a go for every job on it, with the model and effort they named for the list, also at night; what else holds is on the list's page (first one: `notes/rounds/two-days.md`, user, 2026-12-24). **A hand-off for a night names what may follow** if its first job is done early.
 
 The other exception is a continuation pane for the *same* job when a pane runs out of context mid-task (Handoff, below); even then, tell the user first if they are around, and ask for its model and effort; if they are away it gets the ones of the pane it continues.
 
@@ -46,9 +46,9 @@ A pane's round ends at the first thing the user must look at (the grill skill cu
 1. Read `CLAUDE.md`, this file and STATUS, then your hand-off (`notes/rounds/<round>.md`). **If it has a list "Read now", that list is all you read before you start**; the rest is looked up at the step that names it. Without such a list: the branch file for your work, `notes/PLAN.md` (the order, and your round's section), the round's section of `notes/OPEN_QUESTIONS.md`, and its rows in `notes/rounds/plan-audit.md` (what was promised and not built).
    - **Whoever writes a hand-off** goes through those files for the next pane and puts into it what a wrong build would come from, then a short "Read now" and, at each step, what to look up (user, 2026-12-23, who asked whether the hand-offs should be condensed).
 2. **Grill before building** (`.claude/skills/grill/SKILL.md`; user, 2026-12-15): look the facts up, then ask the user rounds of questions with a recommended answer each, until nothing is assumed. Decisions go into `notes/DECISIONS.md` before any code. A pane that starts from a brief still grills the round's open choices instead of choosing defaults. The user can skip it with "just do it". This holds for every change the user asks for, in a round or between rounds.
-3. Build. Keep the gate green (below). Rules that exist only to serve a feature name that feature, so they can be cut with it.
+3. Build. Keep the gate green (below). **A new check counts once it has been seen to fail**: on a fault planted for it, or on the state before the fix (retro of impl-yard-2, 2026-12-24). Rules that exist only to serve a feature name that feature, so they can be cut with it.
 4. Write `notes/rounds/<round>.md`, commit, push.
-5. Tell the user the round is ready to test, with the checklist. Iterate on their feedback **in this pane** until they **explicitly approve**; the round is finished only when the user says so. Feedback that affects later rounds goes into DECISIONS and the plan.
+5. Tell the user the round is ready to test, with the checklist. Iterate on their feedback **in this pane** until they **explicitly approve**; the round is finished only when the user says so. **The question "is the round done?" also asks for the website's line** (what would change in features.txt or plan.txt): any push that touches `site/` puts it live, so it needs the user's word. Feedback that affects later rounds goes into DECISIONS and the plan.
 6. Once the user approves **and says to start the next one** (rule zero): finish the round file, update STATUS, the plan and the website's two lists, commit, push, spawn the successor. After the final round, spawn nothing.
 
 Agent names say the job: `impl-<round>`, `review-<thing>`, `site-<thing>`, `env-retro-<n>`.

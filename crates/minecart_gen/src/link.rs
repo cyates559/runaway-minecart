@@ -334,7 +334,7 @@ fn grade(len: f64, delta: f64) -> Piece {
 fn run(start: TurtleState, pieces: &[Piece]) -> TurtleState {
     let mut at = start;
     for p in pieces {
-        at = Turtle::integrate(at, p).1;
+        at = Turtle::end(at, p);
     }
     at
 }

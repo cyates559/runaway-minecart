@@ -15,9 +15,9 @@ A **worktree** is a second folder of the same repository on its own branch: two 
 - **The commit hook backs this up.** In a folder where herdr shows more than one agent, a plain `git commit` is refused; name your files: `git commit -m "..." -- <path> <path>` (a new file: `git add <path>` first). Git shows the hook a named-path commit as a temporary index file, which is how it tells. A merge or rebase being finished passes. Where herdr cannot be asked (a contributor's clone, CI, a pane over plain SSH) there is nothing to count and the commit passes.
 - **Moving a running pane into a worktree** (a pane that shares `X:\Games\minecart` and is not the round's): at a quiet moment, commit your own files by path, then `git worktree add -b <your-name> X:\Games\minecart-<your-name> main`, tell the user, and have them (or the pane that spawned you) restart you there with `-Cwd`. Uncommitted files do not travel with a worktree; commit first.
 
-## Spawning: `.\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff>"`
+## Spawning: `.\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff>" -Model <id> -Effort <level>`
 
-Only on the user's word (rule zero). The script's header lists every switch; the ones that matter:
+Only on the user's word, with the model and effort level the user named for this pane (rule zero); the script stops without both. The script's header lists every switch; the ones that matter:
 
 | You want | Switches |
 |---|---|
@@ -26,7 +26,7 @@ Only on the user's word (rule zero). The script's header lists every switch; the
 | Your successor for the same round (takes your folder, closes you about 8 s after it prints "kickoff delivered": end your turn there) | `-Handoff` |
 | A pane in an existing folder (the site's worktree, a pull request's) | `-Cwd <path>`, or `-Worktree <path> -Branch <name>` to make one |
 | A long kickoff, or one with quotes | `-KickoffFile <path>` (quotes in a text argument are safe too) |
-| An Opus pane (all website work) | `-Model claude-opus-5-5` |
+| Website work (the user's usual choice for it is Opus) | `-Model claude-opus-5-6`, and the effort they name |
 | A pane on Cronus | `-Machine Cronus -FromPane w6:p<J> -Cwd /Users/carsen/Documents/minecart` |
 | To see the commands without running them | `-DryRun` |
 

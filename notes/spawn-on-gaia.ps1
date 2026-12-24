@@ -1,7 +1,11 @@
 # Start another pane of the relay on Gaia: give it a checkout of its own, a place in herdr,
 # Claude, and its kickoff. How panes share the machine is in notes\PROCESS-gaia.md.
 #
-#   .\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff>"            (or -KickoffFile <path>)
+#   .\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff>" -Model <id> -Effort <level>
+#                                                                  (or -KickoffFile <path>)
+# The user says which model and effort level a pane gets, every time (PROCESS, rule zero), so
+# neither has a default: -Model claude-fable-5-2, claude-opus-5-6 or another id; -Effort low,
+# medium, high, xhigh or max.
 #
 # Where the agent works (one of):
 #   (default)            a new worktree X:\Games\minecart-<agent-name> on a new branch
@@ -21,8 +25,7 @@
 #   -KickoffFile <path>  the text from a file, for a long kickoff
 #   Four lines are added to every kickoff: the agent's checkout and branch, its tell file
 #   (scripts\tell.ps1), the push command (scripts\push.ps1) and how it closes (close-pane).
-# Other switches: -Model <id> (default claude-fable-5-2; website work is claude-opus-5-5),
-#   -Machine <herdr machine> with -FromPane or -InPane and -Cwd (a pane on another machine; no
+# Other switches: -Machine <herdr machine> with -FromPane or -InPane and -Cwd (a pane on another machine; no
 #   worktree is made there), -TimeoutMs, -DryRun (prints every command, runs none).
 # The caller stays open unless it hands off (-Handoff). Uncommitted files stop nothing: a
 # worktree starts from main as committed, and a hand-off passes the folder on as it is (the
@@ -41,7 +44,8 @@ param(
     [string]$NewTab = "",
     [string]$FromPane = "",
     [string]$Machine = "",
-    [string]$Model = "claude-fable-5-2",
+    [string]$Model = "",
+    [ValidateSet("", "low", "medium", "high", "xhigh", "max")][string]$Effort = "",
     [int]$TimeoutMs = 120000,
     [switch]$Keep,      # accepted and ignored: keeping the caller is the default now
     [switch]$DryRun
@@ -59,6 +63,7 @@ if ($KickoffFile) {
 $Kickoff = "$Kickoff".Trim()
 if (-not $Kickoff) { throw "no kickoff: give the text or -KickoffFile <path>" }
 if ($Kickoff -match '^-[A-Za-z]+$') { throw "the kickoff is '$Kickoff': a switch landed where the text belongs" }
+if (-not $Model -or -not $Effort) { throw "give -Model and -Effort: ask the user which model and effort level this pane gets (notes\PROCESS.md, rule zero)" }
 if (($InPane -ne "") + ($NewTab -ne "") + ($FromPane -ne "") -gt 1) { throw "-InPane, -NewTab and -FromPane are three different places; give one" }
 if ($Handoff -and ($Cwd -or $Worktree -or $Branch)) { throw "-Handoff passes on the caller's checkout; drop -Cwd, -Worktree and -Branch" }
 if ($Cwd -and ($Worktree -or $Branch)) { throw "-Cwd uses a folder as it is; drop -Worktree and -Branch" }
@@ -208,7 +213,7 @@ if (-not $DryRun) {
 # The first launch in a folder shows "Is this a project you trust?", which makes `agent start`
 # report agent_not_ready: answer it (down, enter) and wait for the agent to be idle.
 $started = Invoke-Herdr @("agent", "start", $Name, "--kind", "claude", "--pane", $pane, "--timeout", "$TimeoutMs",
-    "--", "--model", $Model, "--permission-mode", "auto") -AllowFail
+    "--", "--model", $Model, "--effort", $Effort, "--permission-mode", "auto") -AllowFail
 if (-not $DryRun) {
     $ready = $false
     $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
@@ -242,7 +247,7 @@ $full = $Kickoff + $tail
 if ($DryRun) { Write-Host "--- the kickoff as $Name would get it ---"; Write-Host $full; Write-Host "---" }
 Invoke-Herdr @("agent", "prompt", $Name, $full) | Out-Null
 if ($Handoff) { Invoke-Herdr @("agent", "focus", $Name) -AllowFail | Out-Null }   # a side pane does not take the screen
-Write-Host "spawned $Name in $pane$(if ($Machine) { " on $Machine" }), checkout $Cwd"
+Write-Host "spawned $Name in $pane$(if ($Machine) { " on $Machine" }), checkout $Cwd, $Model at $Effort effort"
 Write-Host "kickoff delivered to $Name"
 if ($Handoff) {
     # The caller's pane is closed by a detached helper after a delay (RETRO "impl-w2" item 7):

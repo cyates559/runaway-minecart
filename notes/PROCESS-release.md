@@ -28,7 +28,7 @@ For a pane that cuts a release or works on `site/`. The index is `notes/PROCESS.
 ## The website
 
 - `site/` is deployed by `.github/workflows/pages.yml` on every push to GitHub `main` that touches `site/**`; `site/CNAME` holds `runawayminecart.com`. **A site change goes live only on the user's word for that change**, then check the live page after about 80 s.
-- **Website work is done by Opus panes** (`-Model claude-opus-5-5`; user, 2026-12-19), in the site's own worktree (`X:\Games\minecart-site`, branch `site-xp`; `.\scripts\push.ps1 -Land -Merge` from there).
+- **Website work is done by Opus panes** (user, 2026-12-19; which Opus and what effort: ask, PROCESS rule zero), in the site's own worktree (`X:\Games\minecart-site`, branch `site-xp`; `.\scripts\push.ps1 -Land -Merge` from there).
 - The page is an early-2000s desktop: the wallpaper is `site/wallpaper.svg`, drawn by `python scripts/site_wallpaper.py`; the app icon and favicon come from `assets/icon/*.svg` via `scripts/make-icons.ps1`.
 - **Download buttons** (Windows, macOS, Linux; the visitor's platform first) point at `releases/latest/download/<zip>`: a new tag updates them with no site change.
 - **Screenshots:** `site/shots/01.jpg`… (1920×1080 JPEG, 100 to 230 KB each); `01.jpg` is the link preview. To change them, edit the files and the `SHOTS` list (captions, alt text) in `index.html`.

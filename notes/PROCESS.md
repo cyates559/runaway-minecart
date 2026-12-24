@@ -21,7 +21,9 @@ Older notes point at sections this file once held: *Panes on Gaia* is now `notes
 
 **No pane spawns another pane until the user has explicitly said to.** Before handing off, a pane posts a short check-in: what it did, which defaults it chose on the user's behalf, which parked questions have piled up, and what the next pane would do. Then it waits. Only after the user says "go" does it commit, push and spawn. (Phase A once ran five review passes back to back with no human contact; the user: *"this kind of ran away from me a bit."*)
 
-The one exception is a continuation pane for the *same* job when a pane runs out of context mid-task (Handoff, below); even then, tell the user first if they are around.
+**The user says which model and which effort level every pane gets** (user, 2026-12-23: *"before you start any pane, you should ask me which model/effort level to use"*). Ask in the same dialog as the go-ahead and recommend one with a reason. The spawn scripts have no default and stop without both.
+
+The one exception is a continuation pane for the *same* job when a pane runs out of context mid-task (Handoff, below); even then, tell the user first if they are around, and ask for its model and effort; if they are away it gets the ones of the pane it continues.
 
 ## Files
 

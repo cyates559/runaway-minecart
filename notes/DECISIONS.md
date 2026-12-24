@@ -1635,3 +1635,12 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 - *"I left one note.. they all look great."* The pane's reading: every change stays, with the look that is built (`notes/rounds/yard-2.md`, "Chosen for the user"). Where the lap shows two ways side by side (cross timbers down a plunge, sets in a steep tunnel) both please, so what is built stays: cross timbers level, sets square to the track.
 - **The note**, on the ledge that narrows to brackets: *"Timbers/rails Clipping through dirt/rock"*. A fault, mended the same morning: the ledge's steps climbed over the ties.
 - **`yard-2` is done:** *"yeah this round can be done.  Retro?"*
+
+## 2026-12-24 (user, to impl-yard-2): the retro's six changes, and a list of jobs for two days
+
+- **The retro:** *"would love to do all 6."* `notes/RETRO.md`, "Retro of impl-yard-2".
+- **Tokens:** *"for 6, not sure what other jobs to give, but at this rate we have 2 days to use a near infinite amount of tokens, including fable tokens"*.
+- **The jobs, chosen in a dialog:** the fault hunt, sound, new obstacles. Not chosen: the Field Guide. The jobs that build the game take turns, since the PC takes about one such pane beside the new mine's.
+- **Model and effort for them:** Fable 5.2 at high effort does each job, Opus 5.6 at high effort reviews it.
+- **The next job of the list may start without a word from the user, at night too**, for these two days, with that model and effort. No release, no website going live, nothing that needs a design choice from them.
+- **The website's plan.txt:** supports that turn into one another go to DONE, live now.

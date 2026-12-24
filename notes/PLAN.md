@@ -14,7 +14,7 @@ The user fixed the first step and left the place of the support transitions to t
 | Step | Main folder (the user's shortcut starts it) | Beside it, in its own folder (its pane says how to start it) |
 |---|---|---|
 | 1 | `yard-1` Plunges, lanes and switches: **done 2026-12-23** | `mine-1` The mine's tracks |
-| 2 | `yard-2` Supports that hand over | `mine-2` Rock and timber |
+| 2 | `yard-2` Supports that hand over: **done 2026-12-24** | `mine-2` Rock and timber |
 | 3 | `mine-3` The first kilometre | `obstacles` New obstacles, designed by the user |
 | 4 | `mine-4` Every switch works | `sound` Sound |
 | 5 | `mine-5` No end | nothing on this PC |
@@ -76,6 +76,8 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 ## Step 2
 
 ### `yard-2`. Supports that hand over
+
+**Done 2026-12-24**, all of the list below but the count (2.), which waits for `mine-2`. The game's own halls do not use the transitions yet: which support stands where is `mine-2`'s.
 
 **Goal.** Ride along track where one support becomes the next, and nothing looks cut off.
 

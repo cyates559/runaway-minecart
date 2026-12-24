@@ -1,6 +1,6 @@
 # `yard-2`: supports that hand over
 
-The hand-off to `impl-yard-2`, written by `impl-yard-1-b` on 2026-12-23, late. You work in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort**. Built in the night to 2026-12-24: see "As built" and "Chosen for the user" at the end. The user has not ridden it.
+The hand-off to `impl-yard-2`, written by `impl-yard-1-b` on 2026-12-23, late. You work in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort**. Built in the night to 2026-12-24: see "As built" and "Chosen for the user" at the end. Ridden 2026-12-24: see "The user's ride".
 
 **Read now, and no more than this:** `notes/PROCESS.md`, Phase and Next step in `notes/STATUS.md`, `notes/PROCESS-gaia.md`, this page, and the section `yard-2` of `notes/PLAN.md` and of `notes/OPEN_QUESTIONS.md`. Then `notes/rounds/yard-2-findings.md`, section by section as you reach its subject. The long files (DECISIONS, W-requirements, PLAN) are for looking things up.
 
@@ -89,7 +89,6 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 
 **Weak, or not done**
 
-- Nobody has ridden it. Pictures say nothing about how it feels at speed.
 - The lap's rock is cut to suit the supports. In a real hollow the rock will change at worse places; `mine-2` meets that.
 - Not on the lap: gravel bed to brackets in the open (near a hollow all track rides on timber), the timber shelf, corner shelf, strutted, pier and stacked kinds. The chain takes them, and nothing has been looked at.
 - "Timbered tunnel to trestle" has no shared frame: the sets stop at the mouth and the trestle begins there.
@@ -98,7 +97,7 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 
 **Reviewed** by `review-yard-2` (Fable 5.2, medium) in the same night: `notes/rounds/yard-2-review.md`, with what was mended and what was not at its end.
 
-## Chosen for the user (mine, not theirs: the morning's questions)
+## Chosen for the user (mine; after the ride: *"they all look great"*)
 
 1. **Every change shares one frame**, with no doubled frames (page, 1 to 5: A).
 2. **A braced bridge on a trestle:** the trestle widens over its last two bays (page, 3: A).
@@ -108,3 +107,11 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 6. **All the changes in the hand-off's list are built.** Which of them stay is theirs.
 7. **The ledge's edge beam** lies straight on the ends of the cross timbers, where the earlier one followed the rock's lumps.
 8. **The one frame at a switch** went into the game's own switches too, since there it mends a fault they had been told of.
+
+## The user's ride (2026-12-24, morning, build 864d4b1)
+
+*"I left one note.. they all look great."* The note (session `2026-12-24_08-30-38`, station 4, ledge to half shelf to brackets): *"Timbers/rails Clipping through dirt/rock"*.
+
+**Why:** the rock is drawn in steps of a grid cell (0.8 m), so under a sloping track a flat shelf stands up to 0.4 m higher or lower than asked. The shelf's top was asked for right under the timber, and for about 6 m in every 15 its step covered the ties. So it was on stations 4, 10 and 13, in every seed. **Mended:** the shelf lies half a cell lower (`STEP` in `gen/yard/transitions.rs`), and the cross timbers stand on packing blocks where the ground is low. The lap's test now fails on rock over the underside of the cross timbers, at every station.
+
+**For `mine-2`:** wherever track is to lie on a shelf of rock, leave that half cell under the timber. The older half shelf on the yard's own lap (`Work::Shelf` in `gen/yard.rs`) is asked for at the timber's underside too, and was not measured or changed.

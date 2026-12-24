@@ -5,7 +5,7 @@ use glam::DVec3;
 use minecart_gen::chain::{self, overlap, Chain, What};
 use minecart_gen::density::{DensityField, DensityParams};
 use minecart_gen::supports::{clearance, Run};
-use minecart_gen::timber::{stringers, Beam};
+use minecart_gen::timber::{stringers, Beam, TIE_UNDERSIDE, TIMBER};
 use minecart_gen::track::{Frame, PlanParams, Planner, Track};
 use minecart_gen::yard::{self, Hold};
 
@@ -24,7 +24,8 @@ fn off(b: &Beam, p: DVec3) -> f64 {
 }
 
 /// Every station of the lap in the rock of three seeds: every foot stands in rock, no timber is
-/// in the cart's way, none lies through another, none ends in the air.
+/// in the cart's way, none lies through another, none ends in the air, and no rock stands up
+/// into the timber under the rails.
 #[test]
 fn the_supports_hand_over_without_a_fault() {
     assert!(yard::use_lap("transitions"));
@@ -179,6 +180,24 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                     stringers(&at(i), &at(i + 1), (7, i as u64))
                 })
                 .collect();
+            // Rock up in the timber under the rails: past the underside of the cross timbers.
+            let mut buried = Vec::new();
+            for i in -6..=(2 * len as i32 + 6) {
+                let s = i as f64 * 0.5;
+                let f = eval(base + s);
+                let under = TIE_UNDERSIDE - TIMBER;
+                let hit = (-3..=3).any(|x| {
+                    [0.1, 0.25, 0.4].iter().any(|y| {
+                        rock.solid_at(f.pos + f.right * (x as f64 * 0.3) + f.up * (under + y))
+                    })
+                });
+                if hit {
+                    buried.push(s);
+                }
+            }
+            if !buried.is_empty() {
+                println!("      rock over the timber at {buried:?}");
+            }
             let afloat = feet.iter().filter(|p| !rock.solid_at(**p)).count();
             let (mut tight, mut tightest) = (f64::INFINITY, 0);
             for i in 0..=(len as usize) {
@@ -259,7 +278,13 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
             for t in air.iter().take(6) {
                 println!("      in the air: {t}");
             }
-            if !sound || afloat > 0 || tight < 0.03 || !clip.is_empty() || !air.is_empty() {
+            if !sound
+                || afloat > 0
+                || tight < 0.03
+                || !clip.is_empty()
+                || !air.is_empty()
+                || !buried.is_empty()
+            {
                 faults.push((seed, st.no, st.name));
             }
         }

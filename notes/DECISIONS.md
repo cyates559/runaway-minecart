@@ -1629,3 +1629,8 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 - **The round is done**: asked whether it is, and whether to finish the notes and close the pane, *"yes what is next?"*.
 - **`yard-2` starts now:** *"Opus 5.6 high effort.  Have Fable review it on medium effort when done in another pane. I'll review in the morning I'm going to sleep."* How it runs without them: `notes/rounds/yard-2.md` (the pane's reading, not asked back).
 - **The website's plan.txt**: plunges, lanes and switches move to DONE, with level crossings added.
+
+## 2026-12-24 (user, to impl-yard-2, after riding the supports that hand over): they all look great
+
+- *"I left one note.. they all look great."* The pane's reading: every change stays, with the look that is built (`notes/rounds/yard-2.md`, "Chosen for the user"). Where the lap shows two ways side by side (cross timbers down a plunge, sets in a steep tunnel) both please, so what is built stays: cross timbers level, sets square to the track.
+- **The note**, on the ledge that narrows to brackets: *"Timbers/rails Clipping through dirt/rock"*. A fault, mended the same morning: the ledge's steps climbed over the ties.

@@ -18,7 +18,6 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 ## `yard-2`: supports that hand over
 
-- **Eight choices made for the user in the night to 2026-12-24**, for the morning: `notes/rounds/yard-2.md`, "Chosen for the user"; the looks on `screenshots/yard-2/index.html`.
 - **Holes for a track crossing under a trestle, and one trestle joining a taller one.** The user asked; there is a hand calculation (W1.md, "The user's verdicts on the first ladder") and nothing built.
 - **A braced bridge only where the floor is too deep for a trestle?** With "least timber" a hollow under 36 m long gets a bridge unless its floor is about 4 to 5 m down. Offered twice, not answered; a long hall gets a trestle (DECISIONS 2026-12-23).
 - **The stacked trestle has no sway braces along the track**, only girts. Not asked. It stands on the yard with up to seven tracks; the user prefers three at most.

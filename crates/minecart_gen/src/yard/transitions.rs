@@ -66,12 +66,16 @@ fn wall(s0: f64, s1: f64) -> Block {
     }
 }
 
+/// The rock is drawn in steps of a grid cell, so under a sloping track it stands up to half a
+/// cell higher or lower than asked: a shelf lies that much under the timber, or its steps climb
+/// over the ties (user, 2026-12-24: "Timbers/rails Clipping through dirt/rock").
+const STEP: f64 = 0.4;
+
 /// A shelf out of that wall as far as `edge` to the right of the rails' middle.
 fn shelf(s0: f64, s1: f64, edge: f64) -> Block {
     Block {
         x1: edge,
-        // (The sleepers a little sunk into it.)
-        y1: TIE_UNDERSIDE - TIMBER + 0.08,
+        y1: TIE_UNDERSIDE - TIMBER - STEP,
         rough: 0.05,
         ..wall(s0, s1)
     }

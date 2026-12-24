@@ -40,3 +40,12 @@ The new mine's tracks are done (`notes/rounds/mine-1.md`) and used by nothing in
 - **What it takes:** a place's rock 8 to 30 s with several at once on this PC, after its lines; far too slow to do while riding, and not looked at yet.
 - **Three looks to choose from** (`Look::LUMPY`, `LAYERED`, `BROKEN`): `screenshots/mine-2/index.html` (not in git), pictures by `examples/rock_view.rs`, the headless camera with lamps along the tracks.
 - **Seen and not mended:** long beams laid as one wide fan of planks inside a tight bend; crumbs of rock beside the track where a hollow's floor meets the room kept clear.
+
+## Two jobs from `impl-mine-1-b`, after the user's grill (2026-12-24, on the user's yes after a retro)
+
+Neither is urgent and neither goes before the grill about the rock.
+
+1. **Split `gen/mine/lines.rs`** (2,026 lines). Suggested seams: finding one line, the links between lines, the checks. Moves only: `the_same_mine_on_every_machine` stays green with its numbers unchanged.
+2. **One film command in the project**, when films from the cart are needed again: in git where the next pane finds it, saying plainly when ffmpeg is missing (it is not on this PC's path in Git Bash today). `examples/rock_view.rs` already draws the new rock from the cart, one still at a time; it takes the place of the text copy `places/new-mine/through.rs.txt`.
+
+Beside this round comes `env-retro-5`, in its own worktree: `check.ps1`, `.gitattributes`, the CI workflow, PROCESS, and a clippy rule against the system's `sin` and `cos` in `gen/mine` and the track code it uses. It says so before it touches a Rust file. **For that rule and for "the same mine on every machine":** `mine/rock.rs` reads its frames through `track::eval_samples`, whose turning between two samples (glam's `slerp`) has not been checked for the system's functions, and the rock has no mark in `the_same_mine_on_every_machine` yet.

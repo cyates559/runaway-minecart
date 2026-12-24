@@ -1,6 +1,6 @@
 # `yard-1`: plunges, lanes and switches on the test yard
 
-The hand-off to `impl-yard-1`, written by `impl-w2-e` on 2026-12-23. The pane works in `X:\Games\minecart` on `main`; the user chose **Fable at high effort** for it. The plan around it is `notes/PLAN.md`. **Nothing here has been built or ridden.** Facts about the code were read, not run; sizes marked "worked out" are sums.
+The hand-off to `impl-yard-1`, written by `impl-w2-e` on 2026-12-23. The pane works in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort** for it. The plan around it is `notes/PLAN.md`. **Nothing here has been built or ridden.** Facts about the code were read, not run; sizes marked "worked out" are sums.
 
 **Three looks in one round, on purpose:** the user asked for one pane for this step. Stop after each ride for their verdict, then go on here while your context is whole. Once it has been summarized, the next ride goes to `impl-yard-1-b`, on the user's word.
 

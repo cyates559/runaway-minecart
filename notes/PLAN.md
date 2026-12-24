@@ -32,7 +32,7 @@ The rounds on the right need the user too: with two panes, step 1 is two grills 
 - **The look of anything new is the user's.** Ask, and draw what they describe (DECISIONS 2026-12-23).
 - **Today's game stays the game and the download until `mine-8`.** Until then the new mine sits behind a start option. (The pane's proposal. Sound or new obstacles could come out in today's game before that: ask the user when such a round is done.)
 - A file has one owner at a time. `gen/lib.rs`, `plugins/mod.rs` and `main.rs` may get one line from each pane: land small and often.
-- Before any pane starts, the user names its model and effort level (PROCESS, rule zero).
+- Before any pane starts, the user names its model and effort level (PROCESS, rule zero). For now they want **Opus for every pane** (2026-12-23), to try Opus 5.6 and to save tokens. Suggest that, and still ask.
 
 Paths below: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plugins/`, `sim/` is `crates/minecart_sim/src/`.
 
@@ -92,6 +92,8 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 **For its grill:** the look of each change; a track crossing under a trestle, and a trestle joining a taller one (both the user's questions); whether sets on a steep drift stand plumb or square to the track. Say "transitions between supports", not "joins": the user took that word for merging tracks.
 
 **Greatest risk.** Support changes so often that the track looks patched. One long mixed hollow with plain ends shows it before any joint is modelled.
+
+**The user wants to see here how well Opus handles supports compared with Fable**, which built most of the ones in the game (2026-12-23). Put the new timber beside the old in the pictures and in the lap.
 
 **Done when** the user says which transitions stay, no timber stands in a cart's way and none ends in the air.
 

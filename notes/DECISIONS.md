@@ -1498,3 +1498,11 @@ Asked through the question dialog, with the order of the rounds and the local pa
 - **`yard-1`: Fable at high effort** (their word earlier that day). **`mine-1` starts beside it, in its own folder: Opus 5.6 at high effort** ("Yes, Opus 5.6, high (Recommended)").
 - **"Timbered country" and "sunlit quarries" are dropped** ("Yes, both go (Recommended)"). Timbered tunnels stay: they become the ground of the crews that build that way. This settles DECISIONS 2026-12-18 on the patches over a third of the world.
 - **Obstacles, put right:** by *"stand out a bit more"* the user meant that new obstacles should be different from what others have made, not easier to see. `impl-w2-e` had read it the second way and said so to them.
+
+## 2026-12-23 (user, to impl-w2-e, before the two panes started): Opus for every pane, for now
+
+The user asked whether Opus would do for both panes of step 1. The pane recommended Fable for the yard and Opus for the mine's tracks, and Opus for both if the weekly limit runs low. The user: *"honestly lets try opus for everything for now.  Fable has been doing okay but I want to try the new opus and also save tokens.  We'll see how well it handles supports compared to Fable"*.
+
+- **`yard-1` and `mine-1`: Opus 5.6 at high effort.** This replaces Fable for `yard-1` (above).
+- **Later panes:** suggest Opus, and still ask for model and effort each time (PROCESS, rule zero). It replaces 2026-12-19, "Fable for basically everything else", for now.
+- **Supports are the comparison** (`yard-2`): Opus's beside those Fable built.

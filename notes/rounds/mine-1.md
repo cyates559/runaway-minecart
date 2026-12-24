@@ -171,3 +171,4 @@ The user on what was missing in the drawings: *no cave to see*, and *all the sam
 - **Cost, measured:** a real fork every 415 m of a ride (38.6 km, seeds 3 and 8) against 390 before. Nearly all of the loss is in chasms and shafts, where links seldom fit. Speed still within 10 percent in all 135 minutes.
 - **The look:** `screenshots/mine-1/films.html` (not in git), eight films without names, the first two places of each kind on seed 3. The rock is the films' of `notes/rounds/places`, not the game's.
 - **Weak spots seen by the pane:** the first chasm (film C) is in the crack for only about a third of its film; chasms and shafts have few forks.
+- **The verdict, 2026-12-23: all eight named rightly, *"I like them all"*.** Step 4 of Part 2 has passed its test. Open: whether a line may come back to a place it has left (DECISIONS, same day).

@@ -1601,3 +1601,8 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 
 - **What was missing**, picked from four: *no cave to see* (bare lines; they expected the hole, the crack or the tunnels the track runs through) and *all the same tangle* (the track itself looks alike everywhere; a shaft or a tunnel ground should be laid out in a completely different way from a cavern). Not picked: too much at once, and that a drawing from outside cannot tell them.
 - **The next look is from the cart:** pictures or a short film riding through one place of each kind, with rough rock. Recommended was one large drawing of each kind with its cave drawn in. They were told that it takes the most work before they see anything, and that the track of the four kinds is made more different first.
+
+## 2026-12-23 (user, to impl-mine-1-b, after eight films from the cart without names): the four kinds are told apart, and they like them all
+
+- They named **all eight rightly** (A and G shafts, B and E tunnel grounds, C and F chasms, D and H spaghetti caverns): *"I like them all"*. So a shaft's track keeps to its wall, a chasm's to its two walls or straight over, and the middle stays empty.
+- They asked whether a line comes back to a place it has left, lower down, or is done with it for good. As built: for good, because every door leads to a lower place; inside one place a line does leave the open cave and come back to it lower. **What they want is not decided.**

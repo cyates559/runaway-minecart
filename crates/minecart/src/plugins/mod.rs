@@ -27,6 +27,10 @@ pub mod window_icon;
 pub mod world;
 
 #[cfg(test)]
+mod drawn;
+#[cfg(test)]
+mod faults;
+#[cfg(test)]
 mod pictures;
 #[cfg(test)]
 mod realism_tests;

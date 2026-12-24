@@ -69,6 +69,8 @@ pub fn beam(
     if len < 0.01 {
         return;
     }
+    #[cfg(test)]
+    drawn::note(a, b, up, w, h);
     let axis = axis / len;
     let mut side = axis.cross(up);
     if side.length_squared() < 1e-6 {
@@ -228,5 +230,50 @@ pub fn crib_under(
                 );
             }
         }
+    }
+}
+
+/// Every beam drawn on this thread while a list is open, for the fault hunt: it looks at the
+/// timbers the game draws, whichever code built them.
+#[cfg(test)]
+pub mod drawn {
+    use glam::DVec3;
+    use minecart_gen::timber::Beam;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static LIST: RefCell<Option<Vec<(&'static str, Beam)>>> = const { RefCell::new(None) };
+        static PART: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+    }
+
+    /// The beams drawn from here on belong to this mesh of the chunk.
+    pub fn part(name: &'static str) {
+        PART.set(name);
+    }
+
+    pub(super) fn note(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64) {
+        LIST.with_borrow_mut(|list| {
+            if let Some(list) = list {
+                let key = (list.len() as u64, 0, 0);
+                list.push((
+                    PART.get(),
+                    Beam {
+                        a,
+                        b,
+                        up,
+                        w,
+                        h,
+                        key,
+                    },
+                ));
+            }
+        });
+    }
+
+    /// What `draw` draws, and the beams among it, each with its mesh's name.
+    pub fn listed<T>(draw: impl FnOnce() -> T) -> (T, Vec<(&'static str, Beam)>) {
+        LIST.set(Some(Vec::new()));
+        let out = draw();
+        (out, LIST.take().unwrap_or_default())
     }
 }

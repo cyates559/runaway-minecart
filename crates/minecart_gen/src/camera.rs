@@ -72,7 +72,7 @@ struct Face {
 }
 
 /// The side of a bin of the scene's grid, metres.
-const BIN: f64 = 4.0;
+const BIN: f64 = 1.6;
 
 /// Triangles to take a picture of.
 #[derive(Default)]

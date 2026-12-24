@@ -63,7 +63,7 @@ pub(super) struct Chunk {
     seg: SegmentId,
     pub(super) first: usize,
     pub(super) last: usize,
-    index: usize,
+    pub(super) index: usize,
 }
 
 pub(super) fn chunks_of(seg: &Segment) -> Vec<Chunk> {
@@ -1258,6 +1258,84 @@ impl<'a> Siblings<'a> {
     }
 }
 
+/// Everything a chunk of a segment shows but its tube: what [`spawn_chunk`] puts in the world, and
+/// what the pictures without a window and the fault hunt look at, so that they see what the game
+/// draws.
+pub(super) struct ChunkMeshes {
+    pub rails: Mesh,
+    pub ties: Mesh,
+    pub lamps: Mesh,
+    pub lamp_posts: Mesh,
+    /// Where the wall lamps' lights are (render space), and the red lanterns'.
+    pub lamp_lights: Vec<Vec3>,
+    pub lanterns: Option<Mesh>,
+    pub lantern_lights: Vec<Vec3>,
+    pub dressing: Mesh,
+    pub ballast: Mesh,
+    pub bed_timber: Mesh,
+    pub frames: Mesh,
+    /// How long the rails and the ties took.
+    pub took: [std::time::Duration; 2],
+}
+
+/// Those meshes for the chunk of `samples`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn chunk_meshes(
+    seg: &Segment,
+    samples: &[Sample],
+    sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
+    space: &Opens,
+    look: &super::terrain::BallastLook,
+    density: &minecart_gen::density::DensityParams,
+    joints: BedJoints,
+    offset: &WorldOffset,
+) -> ChunkMeshes {
+    let s_lo = samples[0].s;
+    let s_hi = samples[samples.len() - 1].s;
+    // (The fault hunt lists every timber drawn, by the mesh it is in.)
+    #[cfg(test)]
+    use super::timber::drawn::part;
+    #[cfg(not(test))]
+    let part = |_: &str| {};
+    let t = std::time::Instant::now();
+    part("rails");
+    let rails = build_rails(seg, samples, sibling, offset);
+    let t_rails = t.elapsed();
+    part("ties");
+    let ties = build_ties(seg, s_lo, s_hi, sibling, offset);
+    let t_ties = t.elapsed() - t_rails;
+    part("lamp posts");
+    let (lamps, lamp_posts, lamp_lights) =
+        build_lamps(seg, s_lo, s_hi, sibling, field, space, offset);
+    let (lanterns, lantern_lights) = build_lanterns(seg, s_lo, s_hi, offset);
+    let floor = density.floor;
+    part("dressing");
+    let dressing = build_dressing(seg, s_lo, s_hi, sibling, field, space, floor, offset);
+    let ballast =
+        super::ballast::build_ballast(seg, samples, sibling, look, space, density, joints, offset);
+    part("bed timber");
+    let bed_timber = super::ballast::build_bed_timber(
+        seg, s_lo, s_hi, sibling, look, field, space, floor, joints, offset,
+    );
+    part("frames");
+    let frames = super::frames::build_frames(seg, s_lo, s_hi, sibling, field, space, floor, offset);
+    ChunkMeshes {
+        rails,
+        ties,
+        lamps,
+        lamp_posts,
+        lamp_lights,
+        lanterns,
+        lantern_lights,
+        dressing,
+        ballast,
+        bed_timber,
+        frames,
+        took: [t_rails, t_ties],
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_chunk(
     seg: &Segment,
@@ -1276,8 +1354,6 @@ fn spawn_chunk(
     commands: &mut Commands,
 ) -> Entity {
     let samples = &seg.samples[chunk.first..=chunk.last];
-    let s_lo = samples[0].s;
-    let s_hi = samples[samples.len() - 1].s;
     let t = std::time::Instant::now();
     // Meshes are built relative to the segment's anchor; the root carries the render offset.
     let anchor = segment_anchor(seg);
@@ -1302,31 +1378,30 @@ fn spawn_chunk(
             ),
     );
     let t_tube = t.elapsed();
-    let rails_mesh = build_rails(seg, samples, sibling, offset);
-    let t_rails = t.elapsed() - t_tube;
-    let ties_mesh = build_ties(seg, s_lo, s_hi, sibling, offset);
-    let t_ties = t.elapsed() - t_tube - t_rails;
-    let (lamp_mesh, lamp_post_mesh, lamp_lights) =
-        build_lamps(seg, s_lo, s_hi, sibling, field, space, offset);
-    let (lantern_mesh, lantern_lights) = build_lanterns(seg, s_lo, s_hi, offset);
-    let ballast = &terrain_settings.ballast;
-    let floor = terrain_settings.density.floor;
-    let dressing_mesh = build_dressing(seg, s_lo, s_hi, sibling, field, space, floor, offset);
-    let ballast_mesh = super::ballast::build_ballast(
+    let ChunkMeshes {
+        rails: rails_mesh,
+        ties: ties_mesh,
+        lamps: lamp_mesh,
+        lamp_posts: lamp_post_mesh,
+        lamp_lights,
+        lanterns: lantern_mesh,
+        lantern_lights,
+        dressing: dressing_mesh,
+        ballast: ballast_mesh,
+        bed_timber: bed_timber_mesh,
+        frames: frames_mesh,
+        took: [t_rails, t_ties],
+    } = chunk_meshes(
         seg,
         samples,
         sibling,
-        ballast,
+        field,
         space,
+        &terrain_settings.ballast,
         &terrain_settings.density,
         joints,
         offset,
     );
-    let bed_timber_mesh = super::ballast::build_bed_timber(
-        seg, s_lo, s_hi, sibling, ballast, field, space, floor, joints, offset,
-    );
-    let frames_mesh =
-        super::frames::build_frames(seg, s_lo, s_hi, sibling, field, space, floor, offset);
     let t_build = t.elapsed();
     let tube = meshes.add(tube_mesh);
     let rails = meshes.add(rails_mesh);

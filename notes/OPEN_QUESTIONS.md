@@ -21,7 +21,8 @@ These are parked here so they don't hold up the current phase. Promote one to th
 - **Speed at merges**: a fixed track cannot size its curves, crests and gaps for the cart that arrives. Unmeasured; W2 reports it before anything is thrown away.
 - **Smoothness with other lines in view** and with more rock surface: unmeasured (W2, then every round).
 - **How busy**: junction spacing that gives zero to three lines in view (W2).
-- **Difficulty by depth** in place of distance ridden: what the start looks like, and whether "ride down only" ever lets a line climb a little on momentum (W3).
+- **Difficulty by depth** in place of distance ridden: yes (the user, DECISIONS 2026-12-23: "easier or harder depending on the depth"; the same mix of places, only harder). Open: what the start looks like, and whether "ride down only" ever lets a line climb a little on momentum (W3).
+- **Other carts** (the user, 2026-12-23): wanted on the other lines, "possibly even piloted by other players", and they can hit you; "I don't know the details yet". Open: how often, how you are warned at a crossing or a merge, whether they obey the switches, what a hit does. Not for W2; the world must leave room to see a crossing and a merge in time.
 - **Several starts, multiplayer**: later, the user's idea.
 - **The replay tool** is keyed by a route of switch letters; in a world by place it wants a position (W3).
 - **T1, R11 onward**: re-read when W5 is approved; the Notepad's "Other tracks" (R12, phantom lines) is largely taken over by W4's real lines.

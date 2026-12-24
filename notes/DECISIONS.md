@@ -1408,3 +1408,66 @@ Not decisions of the user's; the record set right. The sweep is `notes/rounds/W2
 ## 2026-12-23 (user, to impl-w2-d, while the hand-off was being written): the two side panes are closed
 
 The user: "should we close the other two panes or do you want to keep them?" The pane's answer was to close them: all of `impl-w2-lattice`'s and `review-w2`'s work is on main, their stories are `notes/rounds/W2-lattice.md` and `notes/rounds/W2-review.md`, and a fresh pane takes the thinking on. Closed with `scripts\close-pane.ps1 -Agent` (worktrees and branches removed). Kept: the branch `impl-w2-lattice-turnouts` (junction styles, not on main) and the lattice pane's untracked pictures, copied to `screenshots/w2/from-impl-w2-lattice` first. `impl-w2-d` stays open until the user says otherwise.
+
+## 2026-12-23 (user, to impl-w2-e, while its ideas were being gathered): one timber set over several tracks side by side, with crossovers and obstacles in those stretches (an idea)
+
+The user: "idea for later (or now if it helps), multiple track segments in parralel could have the timbered frames (a set) cover them all at once (instead of just one track at a time)... we can also have these sections have lots of crossover type choices with lots of obstacles."
+
+- **Kind: an idea**, in the user's own framing ("for later (or now if it helps)").
+- **How it fits what is already decided (the pane's reading):** it is the double crossover of the same day given a place to happen; an obstacle in a lane behind a crossover is the "blockage behind a junction" that is allowed; and it puts another line beside the rider in solid rock, where a drift alone shows nothing. Nothing in the supports' catalogue covers or carries two tracks side by side yet: this asks for the first that does.
+- **Sizes (worked out, not ridden):** a cart's space is 2.5 m wide, so tracks 3 m apart; with no single timber over 12 m, one beam of about 9 m covers three. A change of lane takes about 30 to 36 m at 15 to 20 m/s, a little under 2 seconds.
+
+## 2026-12-23 (user, to impl-w2-e, answering "picture a minute of riding in the finished mine"): a crazy mine, half roller coaster, dug by crews; the ride in the user's words
+
+Asked in plain text: *"picture a minute of riding in the finished mine, about a kilometre. What goes past you, roughly in order? And what could be missing without you minding?"* The user's message (the words in square brackets are the pane's): "I like your ideas and your way of thinking with crews.  In my mind this is a crazy mine where random tracks were built in ways that don't always make sense, but sometimes also being arranged in sensible ways.  Almost like some hybrid between a roller coaster and a mine.  As for my minute long ride, I would say it goes through a section [of several tracks side by side under one timber set, with many crossover choices and obstacles, as described in the entry above] (easier or harder depending on the depth)...it might also go through a solo timbered section for a bit... and for a bit I would come into a more open cave where I see other tracks above me that I didn't come from, or tracks below me that I don't see a way to (the mystery).. I might cross over or under those other tracks or pass under tracks I've already been on... at some point I might go from one larger cavern to another using a small, non man made cave system...the whole ride I'm encountering occasional or sporatic obstacles, jumps, sharp turns, decision points, an occasional level crossing... the tracks should vary in different areas of the mine, spaghetti is found more in large caverns but other sections might have more parrelel track and manmade tunnels... not that large caverns can't also have parralel track.  At this point my ride is probably more like 2 or 3 mins, I'll leave that up to you, I just wanted to cover everything... anything I left out or that I can add more color to?"
+
+How the pane reads it (none of it was given a kind by the user):
+
+- **The crews are liked as a way of thinking**: lines laid in shifts, each crew seeing what the earlier ones dug, the rock opening where lines gather (`notes/rounds/W2-third-look.md`). Not a go to build.
+- **The side-by-side stretch of the same day is wanted now**, as a regular part of a ride.
+- **Its difficulty goes by depth**: "easier or harder depending on the depth". The pane takes it for all obstacles (told to the user, no answer yet). It bears on the open question "difficulty by depth in place of distance ridden".
+- **Areas of the mine differ in the kind of track**: spaghetti more in the big caverns; more side-by-side track and man-made tunnels elsewhere; side-by-side track in caverns too. This is not the amount of hollow by region, which the user called "a distraction" the same day: it is the kind of track that changes.
+- **The mystery, made exact**: tracks above that the rider did not come from, tracks below with no way to them in sight.
+- **From one big cavern to another through a small natural cave**, as well as through timbered drifts.
+- **All through the ride**: obstacles, jumps, sharp turns, choices, now and then a level crossing.
+
+## 2026-12-23 (user, to impl-w2-e, first dialog of the grill): drops, odd tracks, other carts, what depth does
+
+Asked after the user's ride (the entry above), with three drops drawn to scale on `screenshots/w2e/index.html`. Two answers are option labels the pane wrote and the user picked; the user's own words are in quotation marks.
+
+- **Drops: plunges of about 25 m now and then** (picked: "Plunges of about 25 m"), small drops and humps as well. What was told with it: in a line of 370 m at 350 m down the cart goes from 19 to 25 m/s, about 250 m then runs nearly flat to pay the height back, and it reaches the next switch at 16 m/s (worked out with the game's speed model, not ridden). Not picked: only small ones (11 m), and today's biggest (45 m, after which the line has to climb).
+- **Every line works, however odd its route** (picked: "Every line works, however odd"). The nonsense of a crazy mine is in where a line goes, not in broken track; a line may be blocked, but only after a switch. No relics that nobody can ride. This keeps the requirement of 2026-12-19 that every line is functional.
+- **Other carts, and they can hit you:** "Yes I'd like other carts, possibly even piloted by other players, and yes to collision as well...  But I don't know the details yet." Not for this round. What it asks of the world (the pane's reading): a crossing and a merge must be seen in time, and any spot the same for every player, which is already the first requirement.
+- **The same mix of places at every depth, only harder** (picked: "Same mix, only harder"), with the user's note: "1, but the spaghetti can get more intense." So: caverns, side-by-side tunnels and single tunnels from the first minute on; deeper, tighter and more blocked; the tangle in the caverns may grow with depth.
+
+## 2026-12-23 (user, to impl-w2-e, unasked, while the critics' findings were read): plunges as steep as today's game, or steeper
+
+"I'm rethinking my plunges answer, I think we should allow the plunges to be as steep (if not steeper) than they are in the game today already."
+
+- **It replaces the pick of the first dialog** ("Plunges of about 25 m"): what is allowed is now a steepness, at least today's. A permission, not a wish for every plunge to be that steep.
+- **What today's are** (looked up): a drop tips 10 to 26 degrees below the slope it starts from (`track/planner.rs`, `Piece::Drop`: 10 to 18 at the start, up to 26 at full difficulty), so about 32 degrees at the steepest on the slope of 350 m down; it falls up to about 45 m.
+- **What steeper needs** (worked out with the game's coasting numbers, the cart kept on the rails with 15 % of its weight left at the lip; not ridden): 45 degrees falls about 25 to 28 m in 55 to 60 m of track, hardly more than 32 degrees does; 60 degrees needs about 50 m of fall even with a slow lip (13 m/s after 160 m of nearly level track), 80 m without one.
+- **Open:** how steep at most, and how the height is paid back (level track before the lip, flatter track after the foot, or a line that is simply a short way down, which would bend "steepness comes from depth alone" for that line). To be asked with a drawing.
+
+## 2026-12-23 (user, to impl-w2-e, after watching the films on the page): the vibe is right; the lanes are right; all three plunges are fine
+
+They watched two rides through a generated test mine (throwaway program: bare bends and straights, crude rock), three side-by-side stretches laid by hand, and one plunge at 32, 45 and 60 degrees.
+
+- **The generated mine:** "they "look" awful, but I think you know that (like the way the switches meet, the rock, etc)... I assume that's not the point. The vibe and the mystery and the spaghetti and the busyness... it's all there and it's perfect". So the test mine's character is the yardstick for whatever is built: how the tracks lie, how many there are, how strangers' lines cross above and below, how much it winds. Its look is not.
+- **Side by side:** the hallway with parallel track "looks perfect", "the look there and the vibe there are perfect". The obstacles in it were only for testing: the final ones get a look of our own and "more variation".
+- **Plunges:** "All three heights of plunges are fine as well". So 32, 45 and 60 degrees are all allowed. How the height is paid for is not decided.
+
+## 2026-12-23 (user, to impl-w2-e, second dialog of the third look): not a yes yet; the lanes and plunges first; depth sets the speed, not the steepness
+
+- **Shall the mine from the films be built? Not yet.** "I want to know how you did this before I say yes. But it looks amazing so far." Nothing is built until they have had that account and said yes.
+- **If it is built, the first ride:** the lanes and the plunges (32, 45 and 60 degrees) on the test yard, in the game with the real cart and lean. The mine comes after.
+- **The rule on steepness changes** (asked what a plunge should cost, given their rule of 2026-12-20): "Can I change my rule from "depth sets how steep the track is" to "depth sets the average predicted speed range with some error"...? We are trying to make a fun game remember haha". It replaces "depth should be the only determiner of track steepness in my eyes" (2026-12-20) and with it requirement 30's band of about 1.5 degrees. Kind: a requirement in the new wording, with the size of the error left open. So a plunge does not have to pay its height back; what has to fit its depth is how fast a cart is expected to go on average.
+
+## 2026-12-23 (user, to impl-w2-e, after the account of how the test mine was made): build it, lanes and plunges first; switches tested for bank and grade; the whole plan updated and on the website
+
+- **Yes to building the mine of the films in the game**, *"start with the lanes and plunges on the test yard"*. Kind: go-ahead for the design "places with crews" (`notes/rounds/W2-third-look.md`), beginning with that step.
+- **Switches are to be more generous, and tested:** *"I believe we can make them more generous. they have to be "flat" in the sense that they don't twist or bend/change grade, but I think they can have a (consistent) grade and even a bank. we want to find the maximum bank, and see if there should be a maximum grade."* So "flat" for a switch means: no twist, no change of grade along it. A steady grade and a steady bank are allowed. The most bank is to be found by riding; whether a most grade is needed is to be found out too.
+- **Transitions between supports are still to be tested** (*"I believe"*), in the same pane and round or a new one, *"whichever is more efficient"*.
+- **Another herdr pane builds this first step:** *"We can use fable high effort."*
+- **Before this pane closes:** the whole master plan with all its rounds is looked at and updated, posted on the website, and hand-offs written so that other panes can start.
+- **Before any pane is started, the user is asked which model and effort level it gets** (*"that should be a memory for the repo"*). Kind: a rule of the relay.

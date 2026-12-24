@@ -255,7 +255,7 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 - Tests: `gen/tests/mine.rs`; `sim/tests/mine_lines.rs` rides every hop of 16 places with the cart's own step, a tenth slower, as usual and a tenth faster.
 - **To see them:** `screenshots/mine-1/jumps.html` (not in git): a jump of 7 m in a cave near the top, one of 10.5 m far down, one over a chasm. Film maker as before (`notes/rounds/places/new-mine/through.rs.txt`); the films' `timber` in `film.rs` also skips points whose `st` is negative, which are those over a gap.
 
-## Lanes in the mine (built 2026-12-24; to be looked at)
+## Lanes in the mine (built 2026-12-24; the user has seen the films: "this is fine")
 
 The user (DECISIONS, the same day): *"one lane leaves and the total is down to 2, then maybe another one joins and it's up to 3... or maybe enough leave to bring it back to one lane... variation"*; now and then, about 300 m, two or three changes of lane, mostly in tunnel grounds, sometimes across a cavern.
 
@@ -264,7 +264,7 @@ The user (DECISIONS, the same day): *"one lane leaves and the total is down to 2
 - **Changes of lane** (`Line::change`, 36 m) at the same metre for all lanes, every 100 m near the top to 60 m from 1,200 m down, and 58 m from where the middle lane's own ties are shared. **Closed lanes** (`Dug::stops`) 40 m after the points, never all, and never one whose own way out would be lost by it.
 - **While lanes are laid, tracks may come as near as 2.6 m by them**; every line after that keeps the usual 4.4. No other switch, hop or special stretch stands on a lane.
 - **How often:** 15 of 20 tunnel grounds have them (seeds 3 and 5, 200 to 350 m down), 3 of 8 caverns (3 in 10 try). Two or more tracks run fully side by side for 101 to 168 m, about 40 m more at each end where they split or join: shorter than the 300 m that were put to the user. Most common: one, two, three, two, one.
-- **What they cost, tunnel grounds only, the same places with and without:** a fork every 447 m, 385 without; 1.9 special stretches in 20 places, 6.7 without. In eight caverns, three of them with lanes: a fork every 414 m, 380 without. Laying more side tracks (`split_every` 180, `bare` 110) won nothing back: there is no room for them. Changes of lane are not in the count of forks.
+- **What they cost, tunnel grounds only, the same places with and without:** a fork every 447 m, 385 without; 1.9 special stretches in 20 places, 6.7 without. In eight caverns, three of them with lanes: a fork every 414 m, 380 without. Laying more side tracks (`split_every` 180, `bare` 110) won nothing back: there is no room for them. Changes of lane are not in these counts; the user counts them as forks too, and with them it is a choice every 332 m in tunnel grounds.
 - **Tests:** `lanes_run_side_by_side_and_lead_apart` (seen to fail on a stop 10 m too far, on lanes that all lead to one place, on all lanes closed at once).
 - **To see them:** `screenshots/mine-1/lanes.html` (not in git).
 - **Not done:** no lane begins or ends in the middle of the stretch but where a door allows it; the cart has not ridden these (the yard's lanes are the same pieces); a stop is a place in a list, not yet anything in the game.

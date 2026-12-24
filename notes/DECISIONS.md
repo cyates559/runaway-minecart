@@ -1681,3 +1681,8 @@ Asked in plain talk what they picture when there is more in the way, after being
 ## 2026-12-24 (user, to impl-mine-1-b): the Fable credits are used up; `faults` goes on with Opus, the other two stay stopped
 
 - *"I switched the faults tab to opus, we ran out of fable credits very quickly. The other tabs I left stopped... you should have it continue"*. Told to `faults` the same minute, with the building turn, which it had given to `obstacles`.
+
+## 2026-12-24 (user, to impl-mine-1-b, after the films of the lanes in the mine): fine as they are; changes of lane count as forks
+
+- *"this is fine. I count the forks from lanes as a supplament to the forks in tunnels"*. Asked whether the lanes look right and whether losing some forks for them is worth it. So the lanes stay, in as many places as now.
+- **Places to change lanes count together with the forks**, in tunnel grounds at least. It replaces "lane changes come on top" (2026-12-23) for that count. Counted so, tunnel grounds have a choice every 330 m or so (385 without lanes): the 330 m of the aim.

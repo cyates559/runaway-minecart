@@ -292,3 +292,9 @@ Most severe first. Two more items went to `impl-mine-2` (splitting `gen/mine/lin
 5. **A rule nobody follows.** "Edit files with the Edit tool, not with throwaway patch scripts" (PROCESS-gaia): about 74 patch scripts and no Edit call in that session, and two retros before said the same. Wanted: the sentence deleted.
 
 ### What changed (env-retro-5, 2026-12-24)
+
+Items 2, 4 and 5 are small and landed first, each by itself.
+
+2. PROCESS, "A round", step 3: the line about comparisons.
+4. `.gitattributes`: `notes/DECISIONS.md merge=union`. *Tested* in a throwaway clone: two branches that both add to the end, one rebased on the other, with short entries and with long ones that share a line. Without the rule both stop with a conflict; with it both entries are there, whole and one after the other. The blank line between the two entries is lost (it is on both sides), which changes nothing on the page.
+5. The sentence is gone from PROCESS-gaia.

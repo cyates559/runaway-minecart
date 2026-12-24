@@ -7,3 +7,6 @@
 # Golden files are compared as text by the tests: keep them LF on every checkout.
 golden/*.txt text eol=lf
 **/golden/*.txt text eol=lf
+# Two panes that each add an entry to the end of the decisions keep both (RETRO impl-mine-1-b
+# item 4). A line that both sides changed is kept twice, so look after a merge that rewrote one.
+notes/DECISIONS.md merge=union

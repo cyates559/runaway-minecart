@@ -49,3 +49,12 @@ Neither is urgent and neither goes before the grill about the rock.
 2. **One film command in the project**, when films from the cart are needed again: in git where the next pane finds it, saying plainly when ffmpeg is missing (it is not on this PC's path in Git Bash today). `examples/rock_view.rs` already draws the new rock from the cart, one still at a time; it takes the place of the text copy `places/new-mine/through.rs.txt`.
 
 Beside this round comes `env-retro-5`, in its own worktree: `check.ps1`, `.gitattributes`, the CI workflow, PROCESS, and a clippy rule against the system's `sin` and `cos` in `gen/mine` and the track code it uses. It says so before it touches a Rust file. **For that rule and for "the same mine on every machine":** `mine/rock.rs` reads its frames through `track::eval_samples`, which turns between two samples with glam's `slerp` (`track/graph.rs`, `interpolate`). That file is not under the rule, so clippy will not name it: this round has to mend it for the rock. The rock's own files call none of the system's functions directly (looked through 2026-12-24). And the rock has no mark in `the_same_mine_on_every_machine` yet.
+
+## The plan after the grill's first answers (2026-12-24)
+
+Decided: all three kinds of rock, by stretches of the mine (`DECISIONS.md`, 2026-12-24). In order:
+
+1. **Bigger caves with nothing unheld**: a quarter to a half of the ride looks big from the cart, and no metre of track held by nothing.
+2. **Which kind a place gets**, from the seed and where the place lies, so that neighbours mostly agree.
+3. **Within the budget**: triangles in view counted, the slow digging looked at, a mark for the rock in `the_same_mine_on_every_machine`.
+4. **Four stills without captions**, one of each kind of place, then one place as a lap the user rides slowly.

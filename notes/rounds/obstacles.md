@@ -6,8 +6,8 @@ Pane `obstacles` (Fable 5.2, high effort; worktree `X:\Games\minecart-obstacles`
 
 ## Where it stands
 
-- 2026-12-24: the facts looked up, the opening question put to the user in plain talk (below), the base of the sketch page drawn. **No answer yet.**
-- Next: hear the user, ask about what their words leave open, draw two or three sketches of each obstacle, show the page.
+- 2026-12-24: the facts looked up, the opening question put and answered, one dialog about rules answered (below). The base of the sketch page is drawn.
+- Next: the sketches of the boulder, the rocks that fell on one side, the mangled rail ends and the damaged timber; then the page to the user.
 
 ## What the user has said before this round (their words, and where they are written)
 
@@ -50,9 +50,22 @@ Only these were put to the user as their own ideas.
 
 **Opening, in plain talk (2026-12-24).** The user was reminded of the ideas above and of what the game has, and asked: *when you picture the ride with more in your way, what do you see? Start with the one you would most like to ride first: what it looks like, where it stands, how you get past it, what happens when you hit it.*
 
-**The user's answers:** none yet.
+**The user's answers (2026-12-24), word for word in `notes/DECISIONS.md`, "to obstacles, the opening of its grill".** In short:
 
-For each obstacle the user likes, write here, in their words: what it looks like; where it stands; how you get past it; what happens when you hit it. Then what their words leave open, which is where the sketches differ.
+| Thing | What it looks like | Where | Past it | Hit |
+|---|---|---|---|---|
+| **Boulder** | Large, different by seed, *"made to look just like the rocks and caves in the game"*; it *"tells a story of a large boulder falling hard right on the two rails"*, which it mangles | *"in the middle of the track"*; one of the things that close a whole track | Not on that track (the other lane or way) | A crash, as with the stop (the pane's reading, said in the dialog, not objected to) |
+| **Warning sign** | *"of varying kinds"*, by seed and maybe depth; **the buffer stop is one of them** | *"in front of"* what closes a track, *"sometimes"* | | |
+| **Rocks that fell on one side** (today's low rock) | The mine's own rock; *"it should look like rocks fell on the track one way or another"* | Where the low rock is today | The lifted wheels pass over, as today | As today |
+| **The beam** | Today's until the user has a picture: *"why would someone build a platform there?"* | As today | As today | As today |
+| **Mangled rail ends** | *"bent and/or broken off to the side"* | At gaps and under boulders only | | |
+| **Damaged timber** | Where a gap is on timber, *"those timbers (like a trestle) look damaged along with the rail"*; earlier: *"like a big monster took a bite out of the whole track/frame assembly"* | Under a gap on timber | | |
+
+**Two lists, the user's own structure:** what closes a whole track (a boulder, damaged track, the end of a line) and what warns of it (a buffer stop, other signs, sometimes nothing). The pane had asked about the stop as a rival of the boulder and was put right.
+
+**Still open, to be asked:** which kinds of warning sign (a look, theirs: asked in plain talk, no answer yet); what would hang where the beam is; whether the red lantern stays on a stop that stands before a boulder (to be asked on a seat picture).
+
+**What the sketches must leave open and show two or three ways** (their words do not say): how big the boulder is beside the cart; how the two rails under it are mangled; how far before it a stop or sign stands; which way a rail end bends (never up into the path of the lifted wheels: tested); how much of a trestle is gone under a gap.
 
 ## The sketch page
 

@@ -21,8 +21,9 @@ foreach ($item in @(@("Runaway Minecart (dev)", "", "Runaway Minecart, dev build
                     @("Runaway Minecart (curves)", " --curves", "Runaway Minecart, the curves to feel: turns flat or rolled the wrong way at 20 m/s"),
                     # Round yard-1, first ride: another of the yard's laps by name (--lap).
                     @("Runaway Minecart (plunges)", " --lap plunges", "Runaway Minecart, plunges of 32, 45 and 60 degrees on the test yard"),
-                    # Second ride: the bare test of two tracks side by side.
-                    @("Runaway Minecart (lanes)", " --lap lanes", "Runaway Minecart, three lanes under one timber set with buffer stops in the way, on the test yard"))) {
+                    # Second ride: the lanes.
+                    @("Runaway Minecart (lanes)", " --lap lanes", "Runaway Minecart, three lanes under one timber set with buffer stops in the way, on the test yard"),
+                    @("Runaway Minecart (hard lanes)", " --lap lanes --station 2", "Runaway Minecart, the lanes begun at the hard stretch"))) {
     $lnk = Join-Path $programs ($item[0] + ".lnk")
     $s = $shell.CreateShortcut($lnk)
     $s.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"

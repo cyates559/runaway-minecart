@@ -223,14 +223,14 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 **For a test of tracks side by side inside the app:** the yard's lap is chosen once in a process and the app's tests share one, so `use_lap` there works alone and fails in company. Lay the sheet with `Planner::lay_sheet_here` instead.
 
-# Second ride: three lanes (built 2026-12-23, not yet ridden by the user)
+# Second ride: three lanes (built 2026-12-23; the easy stretch ridden, the hard one not yet)
 
-**How to ride:** the Start Menu's "Runaway Minecart (lanes)", or `.\scripts\play.ps1 --lap lanes`. A lap is 1,424 m, about 75 seconds: an easy stretch, then a hard one.
+**How to ride:** the Start Menu's "Runaway Minecart (lanes)", or `.\scripts\play.ps1 --lap lanes`; "Runaway Minecart (hard lanes)" (`--station 2`) begins at the hard stretch. A lap is 1,424 m, about 75 seconds: an easy stretch, then a hard one.
 
 | | Easy, as near the top | Hard, as deep down |
 |---|---|---|
 | A place to change over every | 100 m (5.2 s) | 60 m (3.1 s) |
-| Buffer stops after it | 70 m | 48 m |
+| Buffer stops after it | 40 m (70 m on the first ride) | 40 m (48 m) |
 | Closed after each place | M, L, R, M | M, L+R, M, L, L+M, R |
 
 - **The user's choices** (DECISIONS 2026-12-23): tracks 2.7 m apart, a change of lane 36 m, the wide set "C. Double beam". The distances in the table are the pane's.
@@ -241,4 +241,11 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 **Tested:** `lanes_lap.rs` in `minecart_gen` (air round every track, no post or beam in the rock, ground under the posts, every stop hit where it is drawn) and in `minecart_sim` (both modes, three kinds of rider, four ways of leaning: always the lane they meant, nobody comes off; sitting still ends at the first stop); `three_lanes_are_drawn_once` in the app. **Nobody has seen it in the game yet.**
 
-**To ask after the ride:** how close together the things in the way may come, near the top and deep down; whether three lanes is right; what they would like to see in the way.
+**After the first ride** (session 2026-12-23_21-29-27; DECISIONS, the same day):
+
+- Both crashes were closed lanes they had not seen: sitting still at the first place, then over into the closed right lane at the third. The hard stretch was not reached.
+- The stops stand 40 m after the points now, 4 m behind where the changes come onto the lanes. Nearer is not possible: a change would come onto the closed lane behind its stop.
+- A red lantern on every closed lane's stop (`build_lanterns`; `closed_lane_stops`). A Trap's buffer stop has none: a Trap is read from its track.
+- A chunk of the main lane took 10 to 12 ms to build in the game. Its neighbours are now looked up for the chunk alone (`Siblings::around`) and the rail gaps searched in strides: 1.65 ms for ties and rails on average, 3.1 before, 4.0 at the worst, 7.1 before (`three_lanes_are_drawn_once -- --nocapture`).
+
+**To ask after the hard stretch:** how close together the closed lanes may come deep down; whether the lantern shows early enough.

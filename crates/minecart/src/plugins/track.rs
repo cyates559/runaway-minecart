@@ -332,6 +332,7 @@ struct TrackMaterials {
     rail: Handle<StandardMaterial>,
     tie: Handle<StandardMaterial>,
     lamp: Handle<StandardMaterial>,
+    lantern: Handle<StandardMaterial>,
     rock: Handle<StandardMaterial>,
     ballast: Handle<StandardMaterial>,
 }
@@ -348,6 +349,12 @@ pub fn segment_anchor(seg: &Segment) -> DVec3 {
     seg.samples[0].frame.pos
 }
 
+/// The red lantern on the buffer stop of a closed lane (user, 2026-12-23): every other lamp is
+/// warm white, so red always means closed.
+const LANTERN_COLOR: Color = Color::srgb(1.0, 0.1, 0.05);
+const LANTERN_INTENSITY: f32 = 40_000.0;
+const LANTERN_RANGE: f32 = 9.0;
+
 fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
     commands.insert_resource(TrackMaterials {
         tube: materials.add(flat_material(0.0, 1.0)),
@@ -357,6 +364,11 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
         lamp: materials.add(StandardMaterial {
             base_color: LAMP_COLOR,
             emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
+            ..default()
+        }),
+        lantern: materials.add(StandardMaterial {
+            base_color: LANTERN_COLOR,
+            emissive: LinearRgba::rgb(12.0, 0.5, 0.25),
             ..default()
         }),
         rock: materials.add(flat_material(0.0, 1.0)),
@@ -627,7 +639,8 @@ fn build_pending_chunks(
         };
         let t0 = std::time::Instant::now();
         let root = spawned.get(&chunk.seg).copied();
-        let sibling = Siblings::of(track, seg);
+        let ends = [chunk.first, chunk.last].map(|i| seg.samples[i].s);
+        let sibling = Siblings::around(track, seg, ends[0], ends[1]);
         let joints = BedJoints::of(track, seg);
         let root = spawn_chunk(
             seg,
@@ -711,6 +724,9 @@ fn is_lane(seg: &Segment) -> bool {
     !matches!(seg.piece, Piece::Shift { .. })
 }
 
+/// Two tracks of a sheet near each other by less than this, metres a metre.
+const SHEET_CLOSING: f64 = 0.5;
+
 /// How far to the right of `seg` a neighbour lies at `s`, while it covers that `s`.
 fn beside(sib: &Segment, seg: &Segment, s: f64) -> Option<f64> {
     if !sib.contains(s) || !seg.contains(s) {
@@ -730,12 +746,9 @@ fn sheet_rail_voids(sib: &Segment, seg: &Segment, side: f64) -> Vec<(f64, f64)> 
         sib.s_end().min(seg.s_end()),
     );
     let gauge = 2.0 * GAUGE_HALF;
-    let missing = |s: f64| {
-        beside(sib, seg, s).is_some_and(|x| {
-            let x = x * side;
-            (x > 1e-9 && x < RAIL_SPLIT_SEP) || (x > gauge - RAIL_SPLIT_SEP && x < gauge)
-        })
-    };
+    let (split, frog) = ((0.0, RAIL_SPLIT_SEP), (gauge - RAIL_SPLIT_SEP, gauge));
+    let is_missing = |x: f64| (x > 1e-9 && x < split.1) || (x > frog.0 && x < frog.1);
+    let missing = |s: f64| beside(sib, seg, s).is_some_and(|x| is_missing(x * side));
     // The edge between `lo` and `hi`, on which the rail is missing on one side only.
     let edge = |mut lo: f64, mut hi: f64| {
         let at_lo = missing(lo);
@@ -752,18 +765,31 @@ fn sheet_rail_voids(sib: &Segment, seg: &Segment, side: f64) -> Vec<(f64, f64)> 
     let mut voids: Vec<(f64, f64)> = Vec::new();
     let mut from = None;
     let mut last = a;
-    let n = ((b - a) / minecart_gen::SAMPLE_SPACING).ceil().max(1.0) as usize;
-    for i in 0..=n {
-        let s = a + (b - a) * i as f64 / n as f64;
-        match (from, missing(s)) {
-            (None, true) => from = Some(if i == 0 { a } else { edge(last, s) }),
+    let mut s = a;
+    loop {
+        let x = beside(sib, seg, s).map(|x| x * side);
+        match (from, x.is_some_and(is_missing)) {
+            (None, true) => from = Some(if s == a { a } else { edge(last, s) }),
             (Some(f), false) => {
                 voids.push((f, edge(last, s)));
                 from = None;
             }
             _ => {}
         }
+        if s >= b {
+            break;
+        }
         last = s;
+        // Tracks of a sheet close in on each other by less than half a metre a metre: far
+        // from both gaps there is nothing to look at for a while.
+        let off = |x: f64| {
+            [split, frog]
+                .map(|(lo, hi)| (lo - x).max(x - hi).max(0.0))
+                .into_iter()
+                .fold(f64::INFINITY, f64::min)
+        };
+        let stride = x.map_or(0.0, |x| off(x) / SHEET_CLOSING);
+        s = (s + stride.max(minecart_gen::SAMPLE_SPACING)).min(b);
     }
     if let Some(f) = from {
         voids.push((f, b));
@@ -789,7 +815,14 @@ fn reach_of(on: &[(f64, &Segment)]) -> (f64, f64) {
 impl<'a> Siblings<'a> {
     /// What a drawn segment shares its ties and its bed with: the other branches at a switch,
     /// on a sheet every track that comes closer than a shared tie.
+    #[cfg(test)]
     pub fn of(track: &'a Track, seg: &Segment) -> Option<Siblings<'a>> {
+        Siblings::around(track, seg, seg.s_start(), seg.s_end())
+    }
+
+    /// The same for the stretch `s0..s1` of the segment alone: a lane is as long as its sheet
+    /// and has dozens of neighbours, a chunk of it a few.
+    pub fn around(track: &'a Track, seg: &Segment, s0: f64, s1: f64) -> Option<Siblings<'a>> {
         if seg.show != Show::Drawn {
             return seg.branch.map(|b| Siblings {
                 segs: b
@@ -808,6 +841,8 @@ impl<'a> Siblings<'a> {
                 o.id != seg.id
                     && o.show == Show::Drawn
                     && o.s_end().min(seg.s_end()) - o.s_start().max(seg.s_start()) > 1e-3
+                    && o.s_end() > s0 - 1.0
+                    && o.s_start() < s1 + 1.0
             })
             .collect();
         (!sheet.is_empty()).then(|| Siblings::on_sheet(seg, sheet))
@@ -824,7 +859,7 @@ impl<'a> Siblings<'a> {
             let n = if lanes {
                 1
             } else {
-                (b - a).max(0.0).ceil() as usize
+                ((b - a) * 0.5).max(1.0).ceil() as usize
             };
             (0..=n).any(|i| separation(o, seg, a + (b - a) * i as f64 / n as f64) < TIE_SHARE_SEP)
         };
@@ -1070,6 +1105,7 @@ fn spawn_chunk(
     let t_ties = t.elapsed() - t_tube - t_rails;
     let (lamp_mesh, lamp_post_mesh, lamp_lights) =
         build_lamps(seg, s_lo, s_hi, sibling, field, space, offset);
+    let (lantern_mesh, lantern_lights) = build_lanterns(seg, s_lo, s_hi, offset);
     let ballast = &terrain_settings.ballast;
     let floor = terrain_settings.density.floor;
     let dressing_mesh = build_dressing(seg, s_lo, s_hi, sibling, field, space, floor, offset);
@@ -1094,6 +1130,7 @@ fn spawn_chunk(
     let ties = meshes.add(ties_mesh);
     let lamps = meshes.add(lamp_mesh);
     let dressing = meshes.add(dressing_mesh);
+    let lanterns = lantern_mesh.map(|m| meshes.add(m));
     let ballast_handle = meshes.add(ballast_mesh);
     let bed_timber = meshes.add(bed_timber_mesh);
     let frames = meshes.add(frames_mesh);
@@ -1172,6 +1209,27 @@ fn spawn_chunk(
             Mesh3d(lamp_posts),
             MeshMaterial3d(mats.tie.clone()),
         ));
+        if let Some(lanterns) = lanterns {
+            p.spawn((
+                Name::new(format!("Lanterns {}", chunk.index)),
+                Mesh3d(lanterns),
+                MeshMaterial3d(mats.lantern.clone()),
+            ));
+        }
+        for pos in lantern_lights.into_iter().filter(|_| lamp_lights_on) {
+            p.spawn((
+                Name::new("Red lantern"),
+                PointLight {
+                    color: LANTERN_COLOR,
+                    intensity: LANTERN_INTENSITY,
+                    range: LANTERN_RANGE,
+                    radius: LAMP_SOURCE_RADIUS,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_translation(pos),
+            ));
+        }
         for pos in lamp_lights.into_iter().filter(|_| lamp_lights_on) {
             p.spawn((
                 Name::new("Wall lamp"),
@@ -1188,6 +1246,33 @@ fn spawn_chunk(
         }
     });
     root
+}
+
+/// The glass of the red lantern on each closed lane's buffer stop, on the middle of its head
+/// beam, and where their lights are: a little towards the cart. (Its foot and lid are wood and
+/// steel of the stop's own, `hazard_dress::buffer_stop_props`.)
+fn build_lanterns(
+    seg: &Segment,
+    s_lo: f64,
+    s_hi: f64,
+    offset: &WorldOffset,
+) -> (Option<Mesh>, Vec<Vec3>) {
+    use super::hazard_dress::{closed_lane_stops, LANTERN_HALF, LANTERN_Y};
+    let mut m = FlatMesh::new();
+    let mut lights = Vec::new();
+    for face in closed_lane_stops(seg, s_lo, s_hi) {
+        let f = seg.eval(face + super::hazard_dress::LANTERN_BACK);
+        let mid = f.pos + f.up * (LANTERN_Y.0 + LANTERN_Y.1) * 0.5;
+        m.obb(
+            offset.render(mid),
+            (f.right * LANTERN_HALF).as_vec3(),
+            (f.up * (LANTERN_Y.1 - LANTERN_Y.0) * 0.5).as_vec3(),
+            (f.tangent * LANTERN_HALF).as_vec3(),
+            Color::WHITE,
+        );
+        lights.push(offset.render(mid - f.tangent * 0.6 + f.up * 0.2));
+    }
+    ((!m.is_empty()).then(|| m.build()), lights)
 }
 
 /// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
@@ -2538,8 +2623,12 @@ mod tests {
                 assert!(!super::super::frames::frame_at(seg, s, None, &opens));
             }
             let props = chunk_props(seg, seg.s_start(), seg.s_end(), &|_, _| -0.6);
-            assert_eq!(props.len() % 7, 0);
-            drawn += props.len() / 7;
+            assert_eq!(props.len() % 9, 0);
+            drawn += props.len() / 9;
+            let (glass, lights) =
+                build_lanterns(seg, seg.s_start(), seg.s_end(), &WorldOffset(DVec3::ZERO));
+            assert_eq!(lights.len(), props.len() / 9);
+            assert_eq!(glass.is_some(), !lights.is_empty());
         }
         assert_eq!(drawn, stops);
         // A piece of a sheet is built while the cart rides, one a frame: its neighbours must
@@ -2550,20 +2639,10 @@ mod tests {
                 let samples = &seg.samples[chunk.first..=chunk.last];
                 let (lo, hi) = (samples[0].s, samples[samples.len() - 1].s);
                 let t = std::time::Instant::now();
-                let view = Siblings::of(&track, seg);
-                std::hint::black_box(build_ties(
-                    seg,
-                    lo,
-                    hi,
-                    view.as_ref(),
-                    &WorldOffset(DVec3::ZERO),
-                ));
-                std::hint::black_box(build_rails(
-                    seg,
-                    samples,
-                    view.as_ref(),
-                    &WorldOffset(DVec3::ZERO),
-                ));
+                let view = Siblings::around(&track, seg, lo, hi);
+                let (v, o) = (view.as_ref(), WorldOffset(DVec3::ZERO));
+                std::hint::black_box(build_ties(seg, lo, hi, v, &o));
+                std::hint::black_box(build_rails(seg, samples, v, &o));
                 let ms = t.elapsed().as_secs_f64() * 1e3;
                 (worst, all, n) = (worst.max(ms), all + ms, n + 1);
             }

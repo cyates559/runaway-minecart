@@ -7,7 +7,7 @@
 //! so the drawn geometry and the colliders agree.
 
 use glam::DVec3;
-use minecart_gen::track::{BlockKind, BranchKind, HazardKind, Segment, Side};
+use minecart_gen::track::{BlockKind, BranchKind, HazardKind, Segment, Show, Side};
 
 use super::meshes::jitter;
 /// Depth of the pit under the tube floor at arc length `s` (zero outside full gaps).
@@ -373,22 +373,60 @@ pub fn buffer_stop_props(
     s_hi: f64,
     ground: &dyn Fn(f64, f64) -> f64,
 ) -> Vec<Prop> {
+    stop_faces(seg, s_lo, s_hi)
+        .flat_map(|face| buffer_stop(seg, face, ground))
+        .collect()
+}
+
+/// Where the faces of a segment's buffer stops are.
+fn stop_faces(seg: &Segment, s_lo: f64, s_hi: f64) -> impl Iterator<Item = f64> + '_ {
     let stop = HazardKind::Block {
         kind: BlockKind::BufferStop,
     };
     seg.hazards
         .iter()
-        .filter(|h| h.kind == stop)
+        .filter(move |h| h.kind == stop)
         .map(|h| h.s0 + minecart_gen::track::CART_LENGTH * 0.5)
-        .filter(|face| *face >= s_lo && *face < s_hi)
-        .flat_map(|face| buffer_stop(seg, face, ground))
-        .collect()
+        .filter(move |face| *face >= s_lo && *face < s_hi)
 }
+
+/// The buffer stops that close a lane of several side by side: these carry a red lantern. A
+/// Trap's has none, it is to be read from the track.
+pub fn closed_lane_stops(seg: &Segment, s_lo: f64, s_hi: f64) -> impl Iterator<Item = f64> + '_ {
+    stop_faces(seg, s_lo, s_hi).filter(|_| seg.show == Show::Drawn)
+}
+
+/// The red lantern's glass: half its width, from and to what height over the rails it stands,
+/// and how far behind the stop's face its middle is. The head beam ends at 0.80 m.
+pub const LANTERN_HALF: f64 = 0.13;
+pub const LANTERN_Y: (f64, f64) = (0.84, 1.20);
+pub const LANTERN_BACK: f64 = 0.09;
 
 /// One buffer stop with its face at `face`.
 fn buffer_stop(seg: &Segment, face: f64, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Prop> {
     let mut props = Vec::new();
     let floor = ground(face + 0.1, 0.0) - 0.1;
+    if seg.show == Show::Drawn {
+        // The lantern's foot and lid, in steel, under and over its glass.
+        for (k, (half, y0, y1)) in [
+            (LANTERN_HALF + 0.02, 0.80, LANTERN_Y.0),
+            (LANTERN_HALF + 0.04, LANTERN_Y.1, LANTERN_Y.1 + 0.06),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            props.push(frame_box(
+                seg,
+                face + LANTERN_BACK - half,
+                face + LANTERN_BACK + half,
+                -half,
+                half,
+                y0,
+                y1,
+                shade(STEEL, seg, 806, k as u64),
+            ));
+        }
+    }
     for side in [-1.0f64, 1.0] {
         let (x0, x1) = (side * 0.44, side * 0.60);
         props.push(frame_box(

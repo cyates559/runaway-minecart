@@ -1563,3 +1563,14 @@ They rode `--lap mine1` (one line of the test mine nobody picked, 1,260 degrees 
 - **Then, from a page of drawings to scale** (`screenshots/yard-1/lanes-set.html`, not in git):
   - **The wide timber set is "C. Double beam"**: two posts, only at the outside, a beam where a tunnel set's beam is, small corner braces, and a second beam on top with blocks between. Recommended was B (long struts); offered too: today's set stretched.
   - **Compact means the tracks 2.7 m apart** (3.0 in the bare test), a change of lane stays 36 m. The beams over three lanes are 9.5 m.
+
+## 2026-12-23 (user, to impl-yard-1-b, after the first ride of the three lanes): the stops nearer the switch, three lanes at most
+
+They rode the easy stretch as far as the closed lane after its third place, twice into a buffer stop; the hard one is not ridden yet.
+
+- **The stops come right after the switch** (note at the first crash): *"not enough warning, it should be like right after the switch"*. They stood 70 m past it (48 on the hard stretch).
+- **A red lantern stands on the buffer stop of a closed lane** (recommended; offered too: hung from the timber set over the lane, pale striped boards, only moving the stops). The user was told: every other lamp is warm white, so red always means closed. Asked because a stop 57 m off was only a dark bar in their picture.
+- **How close together the closed lanes come:** *"they feel right so far, I don't know if I got very far"*. Asked again after the hard stretch.
+- **Three lanes at the most, two are fine too:** *"three lanes the max, 2 lanes is okay as well though"*.
+- **In the way later** (for `obstacles`): *"Rocks. TNT. broken track... I can probably think of more as we go."*
+- **Later, not now:** *"more of an artistic note we don't have to take care of now but I'd like the frogs and other points to be more pointy feeling"* (the places where rails cross or part; OPEN_QUESTIONS).

@@ -69,7 +69,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 ## `mine-7`: the crews
 
 - ~~Timbered country~~: dropped, 2026-12-23.
-- **Small ones:** braces from girt to post (the user: *"at least not yet"*; archive 188); the switch's timbers and rails are stand-ins (102); gravel almost vanishes after the first kilometre (223, 234).
+- **Small ones:** braces from girt to post (the user: *"at least not yet"*; archive 188); the switch's timbers and rails are stand-ins (102); frogs and points *"more pointy feeling"* (the user, 2026-12-23, an artistic note for later); gravel almost vanishes after the first kilometre (223, 234).
 
 ## The rounds beside the mine and after it
 

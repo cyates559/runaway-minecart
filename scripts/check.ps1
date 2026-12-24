@@ -154,6 +154,10 @@ if ($askKey -and -not $Force -and (Test-Path $stampFile)) {
         exit 0
     }
 }
+# The hook's pass is a full one but for the formatting of the files that were not staged: a full
+# run on the same tree has only that left to ask (2 s, where the tests take three minutes).
+$fmtOnly = $askKey -and -not $Force -and $kind -eq "full" -and (Test-Path $stampFile) -and
+    @(Get-Content $stampFile | Where-Object { $f = $_ -split ' '; $f[0] -eq $askKey -and $f[1] -eq "staged" }).Count -gt 0
 if ($Staged -and $askKey -ne $diskKey) {
     Write-Host "check: files on disk differ from the staged tree (unstaged or untracked files); cargo tests what is on disk" -ForegroundColor Yellow
 }
@@ -226,6 +230,11 @@ if ($Staged) {
     }
 } else {
     Invoke-Step "cargo fmt --check" { cargo fmt --all -- --check }
+}
+if ($fmtOnly) {
+    Save-Pass
+    Write-Host "check: this tree already passed clippy and the tests in the commit hook; cargo steps skipped (-Force runs them)" -ForegroundColor Green
+    exit 0
 }
 Invoke-Step "cargo clippy -D warnings" { cargo clippy --workspace --all-targets -- -D warnings }
 if (-not $NoTest) {

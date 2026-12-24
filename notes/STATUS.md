@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** step 1 of the plan, two panes. `impl-yard-1-b` (`X:\Games\minecart`, main): the plunges and the bare test of two tracks are ridden; the three lanes wait for the user's ride, then the switches (`notes/rounds/yard-1.md`). `impl-mine-1` (`X:\Games\minecart-impl-mine-1`): one line of the new mine to ride, then its generator (`notes/rounds/mine-1.md`). After them, step 2: `yard-2` and `mine-2`.
+**Next step:** step 1 of the plan, two panes. `impl-yard-1-b` (`X:\Games\minecart`, main): the plunges and the bare test of two tracks are ridden; the three lanes wait for the user's ride, then the switches (`notes/rounds/yard-1.md`). `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): the new mine's generator lays track; the user cannot tell its four kinds of place apart yet, so that comes first (`notes/rounds/mine-1.md`). After them, step 2: `yard-2` and `mine-2`.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -12,11 +12,6 @@
 | # | Agent | Job | State and where to read |
 |---|---|---|---|
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
-| 22 | `review-pr1` | Review of pull request #1 (Haley's Christmas lights) | Merged, v0.4.0 released. `notes/contrib/christmas-lights-review.md` |
-| 23 | `grill-r10-5` | The world-model grill, no code | Done. `notes/rounds/R10.5.md`, DECISIONS "the world model" |
-| 24 | `env-retro-2` | Side pane: the eight review-r10 retro items | Done 2026-12-18, all eight on main; its worktree and the `minecart-review` and `minecart-pr-1` worktrees removed. `notes/RETRO.md` "What changed (env-retro-2)" |
-| 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | Stopped by the user 2026-12-19, unapproved, nothing in the game; wrote the W1 to W5 plan. `notes/rounds/R10.5.md`, `notes/rounds/W.md` |
-| 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |
 | 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the cart's anatomy in the website's Field Guide | Approved and deployed 2026-12-18. `notes/rounds/site-side-supports.md` |
 | 28 | `site-w1a` | Round W1a (Opus; worktree `X:\Games\minecart-site`, branch `site-xp`, herdr tab 'site'): caves, caverns, chasms and every support in the Field Guide | Approved and deployed 2026-12-19, with the Linux download button. `notes/rounds/W1.md` "W1a: as built" |
 | 29 | `impl-w1b` | Round W1b (Fable, Gaia, herdr tab 'dev'): the test yard, the what-is-around query, then the supports | Handed off to `impl-w1b-b` (2026-12-19): yard of 27 stations, all supports stay, helix core moved to W2; reaches not set. |
@@ -34,5 +29,6 @@
 | 41 | `review-w2` | Side pane (Opus 5.6, max effort and ultracode by the user; worktree `X:\Games\minecart-review-w2`): reviews `impl-w2-d`'s decisions, on the user's word 2026-12-22; builds nothing | **Closed 2026-12-23.** Items 1 to 29 answered; the page and its dialog read whole and mended. `notes/rounds/W2-review.md` |
 | 42 | `impl-w2-e` | Round W2, third look (Opus 5.6, Gaia; worktree `X:\Games\minecart-impl-w2-e`): ideas of its own for the world, the user grilled first; then the plan of every round left | The user's yes to the mine and to the plan, 2026-12-23; both panes of step 1 started. Closed 2026-12-23 on the user's word. `notes/rounds/W2-third-look.md`, `notes/PLAN.md` |
 | 43 | `impl-yard-1` | Round `yard-1` (Opus 5.6, high effort; `X:\Games\minecart` on main): plunges, lanes and switches on the test yard | Started 2026-12-23. The list of laps is on main; first ride (plunges) ridden, all four stay. Handed to `impl-yard-1-b`. `notes/rounds/yard-1.md` "Hand-off" |
-| 44 | `impl-mine-1` | Round `mine-1` (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-1`): the new mine's tracks | First ride ridden, grilled; the generator lays all four kinds of place; the user is shown the drawings and the forks. `notes/rounds/mine-1.md` "As built" |
+| 44 | `impl-mine-1` | Round `mine-1` (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-1`): the new mine's tracks | First ride ridden, grilled; the generator lays track, a fork every 390 m. Handed to `impl-mine-1-b`. `notes/rounds/mine-1.md` "As built" |
 | 45 | `impl-yard-1-b` | Round `yard-1` continued (Opus 5.6; `X:\Games\minecart` on main): the lanes, then the switches | Started 2026-12-23. Three lanes: easy stretch ridden, stops moved and lit; the hard one waits for the ride. `notes/rounds/yard-1.md` "Second ride: three lanes" |
+| 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | Started 2026-12-23. First: the four kinds of place told apart. `notes/rounds/mine-1.md` "Hand-off" |

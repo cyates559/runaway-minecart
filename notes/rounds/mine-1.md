@@ -1,8 +1,33 @@
 # `mine-1`: the mine's tracks
 
+## Hand-off to `impl-mine-1-b` (2026-12-23)
+
+Written by `impl-mine-1`, whose context was summarized. You take over its folder and branch (`X:\Games\minecart-impl-mine-1`, `impl-mine-1`), on the user's word, with **Opus 5.6 at high effort**. The first ride and the grill are done; the generator lays track for all four kinds of place and is on main, used by nothing in the game yet.
+
+**The user, 2026-12-23, on the drawings:** asked whether they could tell the four kinds of place apart: *"I cannot tell"*. Asked whether a real choice about every 390 m is enough for now: *"yes"*.
+
+**So step 4 of Part 2 has failed its test, and that is your first job.** The four kinds have to be told apart. Nothing else they said explains why, so what follows is a guess:
+
+- *It may be the drawings:* eight tangles of bare line, no rock, no hole to see a shaft or a chasm by, grey links over everything. A kind may show only once its hollow is drawn round it.
+- *It may be the track:* a tunnel ground winds about 800 degrees a km where the plan said 500; the links run across the pattern in every kind; a shaft has one or two lines in its ring and the rest go past it; caverns and shafts both have round laps.
+- Look at the page yourself first (below), answers hidden. To `impl-mine-1`'s own eye one shaft, one tunnel ground and both chasms read well and the others did not.
+
+**Before you build, ask them** (the dialog, plain words, pictures to look at): what they expected to see, and which form of the next look suits them: the same drawings with the hollow drawn round the track, one kind at a time beside another, or from the cart. Recommended: the hollow drawn in and the kinds made stronger. **They judge by looking, not by counts:** do not come back with a better number for "pattern".
+
+**Read now, and no more:** `notes/PROCESS.md`, Phase and Next step in `notes/STATUS.md`, `notes/PROCESS-gaia.md`, the grill skill, on this page "The job", "Part 2" and "As built", and the three entries "to impl-mine-1" of 2026-12-23 in `notes/DECISIONS.md`. Then the code in `gen/mine/`.
+
+**After that, in order:** the moments (step 5; each of the four twisty bits is ridden before it stays), small drops, humps and climbs; lanes (step 6, once `impl-yard-1-b` has them ridden); thicker deeper (step 7); the maths library in the three older files and the fingerprint on zeus; the second ride, or leave it to `mine-2`. Count the forks again after each: 390 m is accepted **for now**, 330 stays the aim, and the user was told that lanes and blocked ways come on top and that it would be counted again then.
+
+**Worth knowing:**
+
+- A build folder of its own for the generator crate (`CARGO_TARGET_DIR` in your scratchpad) keeps your builds from waiting on the game's. A release build of the example takes about 45 s, longer while the other pane compiles.
+- The page: `scripts/mine-page.py` (its header has both commands) writes `screenshots/mine-1/index.html`, which is not in git. The user opens it with Win+R and the path.
+- The commit hook counts the user's own PowerShell tab in this folder as a second agent: commit by naming files.
+- Yard messages go to `impl-yard-1-b`. The Start Menu shortcut "Runaway Minecart (mine)" starts the build in this folder: remove it or re-point it before the folder goes.
+
 The hand-off to `impl-mine-1`, written by `impl-w2-e` on 2026-12-23. You work in a worktree of your own; the user chose **Opus 5.6 at high effort**. **Nothing here has been built in the game or ridden.** Counts of the test mine are for seed 3 at 250 m down unless they say otherwise. "Run" means a reader or critic ran it with the test programs; "a guess" means nobody did.
 
-**Read now, and no more than this:** `notes/PROCESS.md`, Phase and Next step in `notes/STATUS.md`, `notes/PROCESS-gaia.md`, the grill skill, this page, `notes/rounds/places/README.md` (the programs behind the films), and the section `mine-1` of `notes/OPEN_QUESTIONS.md`. Each part below names what to look up when you get there. The long files (DECISIONS, W-requirements, PLAN, the critics) are for looking things up, not for reading through.
+**(For the first pane; `impl-mine-1-b` has its own list above.)** Read now, and no more than this: `notes/PROCESS.md`, Phase and Next step in `notes/STATUS.md`, `notes/PROCESS-gaia.md`, the grill skill, this page, `notes/rounds/places/README.md` (the programs behind the films), and the section `mine-1` of `notes/OPEN_QUESTIONS.md`. Each part below names what to look up when you get there. The long files (DECISIONS, W-requirements, PLAN, the critics) are for looking things up, not for reading through.
 
 Paths: `gen/` is `crates/minecart_gen/src/`; `places/` is `notes/rounds/places/`.
 
@@ -134,5 +159,5 @@ The user's word before it was built: *"Yes, ride first"* (over two rides to comp
 - **Why more forks are hard:** a switch needs 20 m of straight at both ends of a link and clear room between; attempts run dry because nothing that fits is clear of the other lines. Straighter lines and tighter spacing of switches both gave more; the patterns of the four kinds cost some. Shafts have fewest.
 - **Shaft lines** were refused for speed, not for room: near the usual slope they fit (hence five times the tries there). That makes shafts the slowest to dig: 34 s was the worst place on seed 8, 3 to 4 s the middle one.
 - **Tests:** `tests/mine.rs` (a place is the same however it is come by; lines are real pieces, end where they should, always fall and keep clear) and `a_bend_ends_where_its_plain_arc_does`.
-- **The drawings for the user:** `screenshots/mine-1/index.html` in this worktree (not in git), the first two places of each kind on seed 3, without captions. The page is made from `--json`.
+- **The drawings for the user:** `screenshots/mine-1/index.html` in this worktree (not in git), the first two places of each kind on seed 3, without captions. The page is made from `--json` by `scripts/mine-page.py`. **Shown 2026-12-23: *"I cannot tell"*.**
 - **Not in yet:** highlights, small drops and humps, climbs, lanes, level crossings, "thicker deeper", libm in `link.rs`, `roam.rs` and `speed.rs`, the fingerprint test on zeus, speeds of two lines where they meet, depths other than 200 to 350 m.

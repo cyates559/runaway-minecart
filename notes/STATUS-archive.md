@@ -81,3 +81,13 @@ Moved from STATUS on 2026-12-23 (impl-w2-d), as they stood:
 | 19 | `site-xp` | Side pane: the website's XP desktop, field guide, app icon | Deployed 2026-12-17. `notes/PROCESS-release.md`, DECISIONS |
 | 20 | `impl-r10-fix2` | R10 fixes 14 to 22 (dressing, clear zone, hitches, world halls) | Built 2026-12-18. `notes/rounds/R10.md` "Fix pane 2" |
 | 21 | `review-r10` | Code review of the R10 fixes, then six play-test sessions built, v0.3.0 | **R10 approved 2026-12-18.** `notes/rounds/R10-review.md`, `notes/RETRO.md` "Retro of review-r10" |
+
+Moved from STATUS on 2026-12-23 (impl-mine-1), as they stood:
+
+| # | Agent | Job | State and where to read |
+|---|---|---|---|
+| 22 | `review-pr1` | Review of pull request #1 (Haley's Christmas lights) | Merged, v0.4.0 released. `notes/contrib/christmas-lights-review.md` |
+| 23 | `grill-r10-5` | The world-model grill, no code | Done. `notes/rounds/R10.5.md`, DECISIONS "the world model" |
+| 24 | `env-retro-2` | Side pane: the eight review-r10 retro items | Done 2026-12-18, all eight on main; its worktree and the `minecart-review` and `minecart-pr-1` worktrees removed. `notes/RETRO.md` "What changed (env-retro-2)" |
+| 25 | `impl-r10-5` | Round R10.5 (Gaia, pane w4:pH): pictures, fixed halls, aiming, the plain pass | Stopped by the user 2026-12-19, unapproved, nothing in the game; wrote the W1 to W5 plan. `notes/rounds/R10.5.md`, `notes/rounds/W.md` |
+| 26 | `review-pr3` | Review of pull request #3 (Haley's round headlight) | Merged, v0.5.0 released. `notes/contrib/round-headlight-review.md` |

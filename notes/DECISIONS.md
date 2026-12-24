@@ -1574,3 +1574,9 @@ They rode the easy stretch as far as the closed lane after its third place, twic
 - **Three lanes at the most, two are fine too:** *"three lanes the max, 2 lanes is okay as well though"*.
 - **In the way later** (for `obstacles`): *"Rocks. TNT. broken track... I can probably think of more as we go."*
 - **Later, not now:** *"more of an artistic note we don't have to take care of now but I'd like the frogs and other points to be more pointy feeling"* (the places where rails cross or part; OPEN_QUESTIONS).
+
+## 2026-12-23 (user, to impl-mine-1, after the drawings of the four kinds of place): they cannot be told apart; a fork every 390 m will do for now
+
+- Shown eight places without captions, two of each kind, track only, and asked whether they could tell the kinds apart: *"I cannot tell"*. **The kinds have to be made plainer before the generator goes further.** They did not say why; the reasons in `notes/rounds/mine-1.md` are guesses.
+- **A real fork about every 390 m is enough for now** (measured, 57 km of rides; they had asked for about 330). 330 stays the aim; it is counted again once lanes and blocked ways are in.
+- **The rest of the round goes to `impl-mine-1-b`**, Opus 5.6 at high effort.

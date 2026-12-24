@@ -13,8 +13,8 @@ The user fixed the first step and left the place of the support transitions to t
 
 | Step | Main folder (the user's shortcut starts it) | Beside it, in its own folder (its pane says how to start it) |
 |---|---|---|
-| 1 | `yard-1` Plunges, lanes and switches: **done 2026-12-23** | `mine-1` The mine's tracks |
-| 2 | `yard-2` Supports that hand over: **done 2026-12-24** | `mine-2` Rock and timber |
+| 1 | `yard-1` Plunges, lanes and switches: **done 2026-12-23** | `mine-1` The mine's tracks: **done 2026-12-24** |
+| 2 | `yard-2` Supports that hand over: **done 2026-12-24** | `mine-2` Rock and timber: **under way** |
 | 3 | `mine-3` The first kilometre | `obstacles` New obstacles, designed by the user |
 | 4 | `mine-4` Every switch works | `sound` Sound |
 | 5 | `mine-5` No end | nothing on this PC |

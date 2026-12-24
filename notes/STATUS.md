@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** `yard-1` and `yard-2` are done (the retro's changes are in). **Two days of jobs from the user's list, `notes/rounds/two-days.md`:** `faults`, `sound`, `obstacles`. `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): `mine-1` is built (`notes/rounds/mine-1.md`). Next: `mine-2`, handed off in `notes/rounds/mine-2.md`, waits for the user's go.
+**Next step:** `yard-1` and `yard-2` are done (the retro's changes are in). **Two days of jobs from the user's list, `notes/rounds/two-days.md`:** `faults`, `sound`, `obstacles`. `impl-mine-1-b` (`X:\Games\minecart-impl-mine-1`): `mine-1` is done (`notes/rounds/mine-1.md`); `impl-mine-2` has its folder and builds `mine-2` (`notes/rounds/mine-2.md`).
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -12,13 +12,6 @@
 | # | Agent | Job | State and where to read |
 |---|---|---|---|
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
-| 27 | `site-guide` | Side pane (worktree `X:\Games\minecart-site`, branch `site-xp`): side supports, halls and the cart's anatomy in the website's Field Guide | Approved and deployed 2026-12-18. `notes/rounds/site-side-supports.md` |
-| 28 | `site-w1a` | Round W1a (Opus; worktree `X:\Games\minecart-site`, branch `site-xp`, herdr tab 'site'): caves, caverns, chasms and every support in the Field Guide | Approved and deployed 2026-12-19, with the Linux download button. `notes/rounds/W1.md` "W1a: as built" |
-| 29 | `impl-w1b` | Round W1b (Fable, Gaia, herdr tab 'dev'): the test yard, the what-is-around query, then the supports | Handed off to `impl-w1b-b` (2026-12-19): yard of 27 stations, all supports stay, helix core moved to W2; reaches not set. |
-| 30 | `env-retro-3` | Side pane (Fable; worktree `X:\Games\minecart-retro`, branch `retro-env-3`): the nine impl-r10-5 retro items | Done 2026-12-19, all nine on main. `notes/RETRO.md` "What changed (env-retro-3)" |
-| 31 | `linux-build` | Side pane (Opus, Gaia; worktree `X:\Games\minecart-linux`, branch `linux-build`): a Linux download for v0.5.0 | Published on v0.5.0 2026-12-19; the site button is `site-w1a`'s. PROCESS-release, DECISIONS 2026-12-19 "a Linux download" |
-| 32 | `impl-w1b-b` | Round W1b continued (Fable, Gaia, `X:\Games\minecart` on main): the feet fault, the reaches, the choice of a support | Done, W1 finished on the user's word 2026-12-20; handed off to `impl-w2`. `notes/rounds/W1.md` "W1b continued" and "W1 is finished" |
-| 33 | `impl-w2` | Round W2, first look (Fable, Gaia): the grill, the hollows alone | Approved 2026-12-20; handed off to `impl-w2-b`. `notes/rounds/W2.md` "W2: the grill and the plan" to "Hand-off to `impl-w2-b`" |
 | 34 | `impl-w2-b` | Round W2, second look: the grill and the brief only (the user's word), no code but a measurement (`examples/blind.rs`) | Grill done 2026-12-20; spawned `impl-w2-c` and `site-core`; the user closes the pane. `notes/rounds/W2.md` "W2, second look: the grill" |
 | 35 | `env-retro-4` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4`): the impl-w2 retro items for scripts, the grill skill and the notes | Done 2026-12-20, all on main. `notes/RETRO.md` "What changed (env-retro-4)" |
 | 36 | `env-retro-4-views` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4-views`): the impl-w2 retro items in Rust (a headless view of any field, `--md`) | Done 2026-12-20, on main: `minecart_gen::camera`, `hollows --md`. `notes/RETRO.md` "What changed (env-retro-4-views)" |
@@ -31,6 +24,7 @@
 | 43 | `impl-yard-1` | Round `yard-1` (Opus 5.6, high effort; `X:\Games\minecart` on main): plunges, lanes and switches on the test yard | Started 2026-12-23. The list of laps is on main; first ride (plunges) ridden, all four stay. Handed to `impl-yard-1-b`. `notes/rounds/yard-1.md` "Hand-off" |
 | 44 | `impl-mine-1` | Round `mine-1` (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-1`): the new mine's tracks | First ride ridden, grilled; the generator lays track, a fork every 390 m. Handed to `impl-mine-1-b`. `notes/rounds/mine-1.md` "As built" |
 | 45 | `impl-yard-1-b` | Round `yard-1` continued (Opus 5.6; `X:\Games\minecart` on main): lanes, tilted switches, level crossings | All ridden, round done 2026-12-23. Closed on the user's word. `notes/rounds/yard-1.md` "The round in short" |
-| 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | Built 2026-12-24; the last ride left to `mine-2` on the user's word. `notes/rounds/mine-1.md`, last two sections |
+| 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | **Done 2026-12-24**; the last ride left to `mine-2` on the user's word. `notes/rounds/mine-1.md`, last two sections |
 | 47 | `impl-yard-2` | Round `yard-2` (Opus 5.6, high effort; `X:\Games\minecart` on main): supports that hand over | Built and reviewed 2026-12-24 (`review-yard-2`, Fable 5.2, medium); **done**: ridden, *"they all look great"*; the one note mended; retro built, pane closed. `notes/rounds/yard-2.md` |
 | 48 | `sound`, `obstacles`, then `faults` | The user's list for two days (Fable 5.2, high; Opus 5.6, high, reviews; worktrees `X:\Games\minecart-<name>`) | Started 2026-12-24. The Fable credits ran out the same day: `faults` goes on with Opus and has the building turn; `sound`, `obstacles` are stopped by the user. `notes/rounds/two-days.md` |
+| 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber | Started 2026-12-24; opens with the grill about the look of the rock. `notes/rounds/mine-2.md` |

@@ -1700,3 +1700,7 @@ Asked in plain talk what they picture when there is more in the way, after being
 ## 2026-12-24 (user, to impl-mine-1-b): no ride through a rough cave at the end of `mine-1`; it goes to `mine-2`
 
 - *"yes agreed. skip the temp cave and finish this round"*. The second ride of `mine-1` (one rough open cave with strangers' rails) is left out: `mine-2` ends in a ride through one place with real rock. What is left of `mine-1` is the maths library in the older files and the fingerprint test; then `mine-2`, which opens with its grill about the look of the rock.
+
+## 2026-12-24 (user, to impl-mine-1-b): `mine-1` is finished; `mine-2` starts; the website's plan says so
+
+- *"1 and 2 sound good"*: (1) a fresh tab for `mine-2`, rock and timber, with **Opus 5.6 at high effort**, which takes over the folder `X:\Games\minecart-impl-mine-1`; (2) in plan.txt on the website "The new mine's tracks" goes to DONE and "Rock and timber" to FIRST. Told with it what fell short: climbs on momentum not built, fewer special stretches and small drops than planned, hardly a choice in shafts, no line of the generator ridden with its lanes and hops.

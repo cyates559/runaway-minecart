@@ -1,6 +1,8 @@
 # `mine-2`: rock and timber
 
-## Hand-off (written by `impl-mine-1-b`, 2026-12-24)
+## Hand-off to `impl-mine-2` (written by `impl-mine-1-b`, 2026-12-24)
+
+You take over the folder `X:\Games\minecart-impl-mine-1` and its branch `impl-mine-1`, on the user's word, with **Opus 5.6 at high effort**. The Start Menu's "(mine)", "(twists)" and "(hops)" start this folder, so it stays. `faults` builds beside you: one heavy build at a time where you can.
 
 The new mine's tracks are done (`notes/rounds/mine-1.md`) and used by nothing in the game. This round digs the rock round them, holds them up with the game's own timber, and ends in **the user riding slowly through one place in the game**. `mine-1`'s last ride, through a rough stand-in cave, was left out for this one (*"yes agreed. skip the temp cave"*). Goal, what it builds and when it is done: `notes/PLAN.md`, `mine-2`.
 

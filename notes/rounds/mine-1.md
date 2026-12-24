@@ -214,7 +214,7 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 | None before it | about 680 m | 1.2 km, one place in two |
 
 - **Short of what was decided:** "about one a place" is one in three when choosing by chance. Riding towards them, 24 rides of three places met about one a kilometre.
-- **"Never the same kind twice in a row" is kept between neighbours only:** where a place in between shows none, the same kind can follow (one of those 24 rides: plunge, nothing, plunge).
-- Nobody was stuck. Speed over a minute stayed within 10 percent of the usual on the chosen kind of setting; a place takes about as long to work out as before.
+- **"Never the same kind twice in a row" is kept between neighbours only:** where a place in between shows none, the same kind can follow (choosing by chance: 3 times among 28 highlights met; not solved).
+- Nobody was stuck. Speed over a minute stayed within 10 percent of the usual on the chosen setting (189 minutes); a place takes about as long to work out as before.
 - **To see them:** `screenshots/mine-1/rides.html` (not in git), three rides picked to show all six. Film maker: `notes/rounds/places/new-mine/through.rs.txt`.
 

@@ -38,13 +38,14 @@ PHI_WOBBLE = 15.0
 # Colours (sRGB 0..1), the game's own, lit brighter than the mine so shapes read on a page.
 WOOD = (0.50, 0.36, 0.23)       # the cart's planks
 CART_STEEL = (0.40, 0.41, 0.46)
-TIMBERC = (0.46, 0.34, 0.22)    # posts, caps, ties, beams
-TIMBER_END = (0.62, 0.50, 0.35)
-STONE = (0.40, 0.38, 0.35)
-GRAVEL = (0.47, 0.45, 0.42)
-DIRT = (0.36, 0.31, 0.26)
+TIMBERC = (0.52, 0.35, 0.21)    # posts, caps, ties, beams
+TIMBER_END = (0.78, 0.63, 0.42) # fresh wood where a timber broke
+STONE = (0.46, 0.44, 0.41)      # density.rs: rock
+GRAVEL = (0.42, 0.44, 0.48)     # density.rs: gravel, lit
+DIRT = (0.58, 0.48, 0.36)       # density.rs: dirt, lit
 STEEL = (0.33, 0.33, 0.36)
-RAIL = (0.42, 0.40, 0.40)
+RAIL = (0.70, 0.69, 0.68)
+RUST = (0.52, 0.30, 0.20)       # steel where it tore
 RED = (0.95, 0.16, 0.10)
 PAPER = (0.93, 0.92, 0.89)
 
@@ -121,8 +122,9 @@ def tint(c, k):
     return (min(1.0, c[0] * k), min(1.0, c[1] * k), min(1.0, c[2] * k))
 
 # ---------------------------------------------------------------- the things of the game
-def track(x=0.0, z0=-10.0, z1=60.0, bed=True, gid_rails=None, skip=None):
-    """One track: rails, ties, and the gravel bed. `skip(z)` true leaves a tie out."""
+def track(x=0.0, z0=-10.0, z1=60.0, bed=True, gid_rails=None, skip=None, cut=None):
+    """One track: rails, ties, and the gravel bed. `skip(z)` true leaves a tie out. `cut` is
+    {side: [(za, zb), ...]} (side -1 left, 1 right): lengths of that rail left out."""
     out = []
     if bed:
         ring = [(x - BED_FOOT_HALF, FLOOR - 0.05), (x + BED_FOOT_HALF, FLOOR - 0.05),
@@ -136,13 +138,30 @@ def track(x=0.0, z0=-10.0, z1=60.0, bed=True, gid_rails=None, skip=None):
     while k * TIE_SPACING <= z1:
         z = k * TIE_SPACING
         if not (skip and skip(z)):
-            w = TIE_HALF_WIDTH + 0.04 * jit('tw', x, k)
-            out.append(box(x - w, x + w, -RAIL_HEIGHT - TIE_THICKNESS, -RAIL_HEIGHT, z - TIE_HALF_LEN, z + TIE_HALF_LEN,
-                           tint(TIMBERC, 1.0 + 0.10 * jit('tie', x, k))))
+            out.append(tie(x, z, k))
         k += 1
     for side in (-1, 1):
-        out += rail(x + side * GAUGE_HALF, z0, z1, gid=gid_rails or ('rail', x, side))
+        spans, at = [], z0
+        for za, zb in sorted((cut or {}).get(side, [])):
+            if za > at:
+                spans.append((at, min(za, z1)))
+            at = max(at, zb)
+        if at < z1:
+            spans.append((at, z1))
+        for za, zb in spans:
+            out += rail(x + side * GAUGE_HALF, za, zb, gid=gid_rails or ('rail', x, side))
     return out
+
+def tie(x, z, k=0, half=None, x_mid=None, tilt=0.0, yaw=0.0, drop=0.0):
+    """One tie. `half`/`x_mid` make a broken piece of one; tilt (about the track) and yaw in
+    degrees and a drop in metres knock it about."""
+    w = half if half is not None else TIE_HALF_WIDTH + 0.04 * jit('tw', x, k)
+    c = (x if x_mid is None else x_mid, -RAIL_HEIGHT - TIE_THICKNESS / 2 - drop, z)
+    t, y = math.radians(tilt), math.radians(yaw)
+    ux = (math.cos(t) * math.cos(y), math.sin(t), -math.sin(y) * math.cos(t))
+    uz = (math.sin(y), 0.0, math.cos(y))
+    uy = cross(uz, ux)
+    return obox(c, mul(ux, w), mul(uy, TIE_THICKNESS / 2), mul(uz, TIE_HALF_LEN), tint(TIMBERC, 1.0 + 0.10 * jit('tie', x, k)))
 
 def rail(x, z0, z1, gid=None):
     out = []
@@ -190,12 +209,13 @@ def timber_set(z, x_lo, x_hi):
             box(x_hi - h, x_hi + h, FLOOR - 0.1, cap_lo, z - h, z + h, t),
             box(x_lo - h - 0.15, x_hi + h + 0.15, cap_lo, cap_lo + TIMBER, z - h, z + h, tint(t, 1.05))]
 
-def lanes(z0=-10.0, z1=70.0, n=3, with_walls=True, skip=None):
-    """The three lanes as ridden in yard-1: tracks 2.7 m apart under one row of sets."""
+def lanes(z0=-10.0, z1=70.0, n=3, with_walls=True, own=None):
+    """The three lanes as ridden in yard-1: tracks 2.7 m apart under one row of sets. `own` is
+    {lane index: keywords for that lane's track()} (ties left out, rails cut)."""
     xs = [LANES_APART * (i - (n - 1) / 2) for i in range(n)]
     out = floor(xs[0] - FRAME_POST_X - 1.0, xs[-1] + FRAME_POST_X + 1.0, z0, z1)
-    for x in xs:
-        out += track(x, z0, z1, skip=(lambda z, x=x: skip(x, z)) if skip else None)
+    for i, x in enumerate(xs):
+        out += track(x, z0, z1, **((own or {}).get(i, {})))
     k = math.ceil(z0 / FRAME_SPACING)
     while k * FRAME_SPACING <= z1:
         out += timber_set(k * FRAME_SPACING + 2.0, xs[0] - FRAME_POST_X, xs[-1] + FRAME_POST_X)
@@ -299,6 +319,313 @@ def buffer_stop(x=0.0, face=0.0, lantern=True, gid='stop'):
         out.append(box(x - 0.17, x + 0.17, 1.20, 1.26, zc - 0.17, zc + 0.17, STEEL, gid))
     return out
 
+# ---------------------------------------------------------------- the mine's rock
+def turn(v, axis, deg):
+    """v turned about a unit axis."""
+    a = math.radians(deg)
+    c, s_ = math.cos(a), math.sin(a)
+    return add(add(mul(v, c), mul(cross(axis, v), s_)), mul(axis, dot(axis, v) * (1 - c)))
+
+def noise3(seed, x, y, z):
+    """Smooth noise in -1..1."""
+    xi, yi, zi = math.floor(x), math.floor(y), math.floor(z)
+    fx, fy, fz = x - xi, y - yi, z - zi
+    fx, fy, fz = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy), fz * fz * (3 - 2 * fz)
+    def v(i, j, k): return jit(seed, xi + i, yi + j, zi + k)
+    def lerp(a, b, t): return a + (b - a) * t
+    return lerp(lerp(lerp(v(0, 0, 0), v(1, 0, 0), fx), lerp(v(0, 1, 0), v(1, 1, 0), fx), fy),
+                lerp(lerp(v(0, 0, 1), v(1, 0, 1), fx), lerp(v(0, 1, 1), v(1, 1, 1), fx), fy), fz)
+
+TETS = [(0, 1, 3, 7), (0, 1, 5, 7), (0, 2, 3, 7), (0, 2, 6, 7), (0, 4, 5, 7), (0, 4, 6, 7)]
+
+def lattice(solid, lo, hi, cell):
+    """The game's rock surface (mesh.rs, the lattice style): only whether each grid point is
+    rock counts, every cube is six tetrahedra, and the surface cuts their edges at the middle.
+    `solid(i, j, k)` over grid points lo..hi. Returns (face, outward normal) pairs, in metres."""
+    sign = {}
+    def at(i, j, k):
+        key = (i, j, k)
+        if key not in sign:
+            sign[key] = bool(solid(i, j, k))
+        return sign[key]
+    faces = []
+    for i in range(lo[0], hi[0]):
+        for j in range(lo[1], hi[1]):
+            for k in range(lo[2], hi[2]):
+                corner = [(i + (b & 1), j + ((b >> 1) & 1), k + ((b >> 2) & 1)) for b in range(8)]
+                ins = [at(*c) for c in corner]
+                if all(ins) or not any(ins):
+                    continue
+                for tet in TETS:
+                    a = [corner[t] for t in tet if ins[t]]
+                    o = [corner[t] for t in tet if not ins[t]]
+                    if not a or not o:
+                        continue
+                    def mid(p, q): return ((p[0] + q[0]) * cell / 2, (p[1] + q[1]) * cell / 2, (p[2] + q[2]) * cell / 2)
+                    if len(a) == 1:
+                        f = [mid(a[0], q) for q in o]
+                    elif len(o) == 1:
+                        f = [mid(o[0], q) for q in a]
+                    else:
+                        f = [mid(a[0], o[0]), mid(a[0], o[1]), mid(a[1], o[1]), mid(a[1], o[0])]
+                    cen = mul((sum(p[0] for p in f), sum(p[1] for p in f), sum(p[2] for p in f)), 1.0 / len(f))
+                    n = norm(cross(sub(f[1], f[0]), sub(f[2], f[0])))
+                    ref = mul((sum(p[0] for p in a), sum(p[1] for p in a), sum(p[2] for p in a)), cell / len(a))
+                    if dot(n, sub(ref, cen)) > 0:
+                        n = mul(n, -1.0)
+                    faces.append((f, n))
+    return faces
+
+def rock_color(key, normal, dirt=0.0):
+    """A face of rock as the game shades it: one colour a face, a little different each, and
+    (where asked) dirt on what faces up."""
+    c = tint(STONE, 1.0 + 0.09 * jit('rockface', key))
+    up = max(0.0, min(1.0, (normal[1] - 0.55) / 0.3)) * dirt
+    return (c[0] + (DIRT[0] - c[0]) * up, c[1] + (DIRT[1] - c[1]) * up, c[2] + (DIRT[2] - c[2]) * up)
+
+def boulder(seed, across=2.0, high=1.6, long=None, x=0.0, z=0.0, cell=0.8, sunk=0.3, gid='boulder'):
+    """A boulder of the mine's own rock lying on a track: a lump, different for every seed,
+    cut into the same facets as the walls. It has tumbled, so its facets lie at any angle.
+    `across` and `long` in metres, `high` over the top of the rails; `sunk` is how far it
+    goes into the floor. Returns the solids and its points in the section (x from the track's
+    middle), for tests against a cart beside it."""
+    long = long or across * (1.0 + 0.2 * jit(seed, 'long'))
+    # a turn about three axes from the seed
+    ax = norm((jit(seed, 'ax'), jit(seed, 'ay'), jit(seed, 'az')))
+    ang = 180.0 * jit(seed, 'ang')
+    e = [turn(v, ax, ang) for v in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))]
+    off = (0.5 * cell * jit(seed, 'ox'), 0.5 * cell * jit(seed, 'oy'), 0.5 * cell * jit(seed, 'oz'))
+    def place(g):   # a point of the boulder's grid, in metres about its middle
+        return add(add(mul(e[0], g[0] + off[0]), mul(e[1], g[1] + off[1])), mul(e[2], g[2] + off[2]))
+    bottom = FLOOR - sunk
+    want = (across, high - bottom, long)
+    r = [want[0] / 2, want[1] / 2, want[2] / 2]
+    faces = []
+    for attempt in range(7):
+        def raw(i, j, k):
+            p = place((i * cell, j * cell, k * cell))
+            d = math.sqrt((p[0] / r[0]) ** 2 + (p[1] / r[1]) ** 2 + (p[2] / r[2]) ** 2)
+            lump = 0.13 * noise3(seed, p[0] / (0.8 * across), p[1] / (0.8 * across) + 7.3, p[2] / (0.8 * across)) \
+                + 0.07 * noise3((seed, 2), p[0] / (0.35 * across), p[1] / (0.35 * across), p[2] / (0.35 * across) + 3.1)
+            return d < 1.0 + lump + 0.05 * jit(seed, 'dither', i, j, k)
+        n = int(max(r) * 1.7 / cell) + 2
+        # one piece only: the grid points of rock that hang together with the middle's
+        rng = range(-n, n + 1)
+        rock = {(i, j, k) for i in rng for j in rng for k in rng if raw(i, j, k)}
+        whole, todo = set(), [min(rock, key=lambda g: g[0] ** 2 + g[1] ** 2 + g[2] ** 2)] if rock else []
+        while todo:
+            g = todo.pop()
+            if g in whole:
+                continue
+            whole.add(g)
+            for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                q = (g[0] + d[0], g[1] + d[1], g[2] + d[2])
+                if q in rock and q not in whole:
+                    todo.append(q)
+        solid = lambda i, j, k: (i, j, k) in whole
+        faces = [([place(q) for q in f], add(add(mul(e[0], nr[0]), mul(e[1], nr[1])), mul(e[2], nr[2])))
+                 for f, nr in lattice(solid, (-n, -n, -n), (n, n, n), cell)]
+        if not faces:
+            r = [v * 1.3 for v in r]
+            continue
+        pts = [q for f, _ in faces for q in f]
+        got = [max(q[a] for q in pts) - min(q[a] for q in pts) for a in range(3)]
+        if all(abs(got[a] - want[a]) < 0.06 * want[a] for a in range(3)):
+            break
+        r = [r[a] * (1.0 + 0.7 * (want[a] / got[a] - 1.0)) for a in range(3)]
+    # set it down: its middle over the track's, its top `high` over the rails, and the last
+    # few per cent of size made exact
+    pts = [q for f, _ in faces for q in f]
+    lo = [min(q[a] for q in pts) for a in range(3)]
+    hi = [max(q[a] for q in pts) for a in range(3)]
+    k = [want[a] / (hi[a] - lo[a]) for a in range(3)]
+    def down(q):
+        return (x + (q[0] - (lo[0] + hi[0]) / 2) * k[0], bottom + (q[1] - lo[1]) * k[1], z + (q[2] - (lo[2] + hi[2]) / 2) * k[2])
+    out, xs = [], []
+    for f, nrm in faces:
+        w = [down(q) for q in f]
+        if max(q[1] for q in w) < FLOOR - 0.05:
+            continue
+        key = (seed, round(w[0][0] - x, 2), round(w[0][1], 2), round(w[0][2] - z, 2), len(out))
+        out.append(Solid([w], rock_color(key, nrm), gid))
+        xs += [(q[0] - x, q[1]) for q in w if q[1] > FLOOR]
+    return out, xs
+
+def extent(solids):
+    """The box a list of solids fills: ((x0, x1), (y0, y1), (z0, z1))."""
+    pts = [p for s in solids for f in s.faces for p in f]
+    return tuple((min(p[a] for p in pts), max(p[a] for p in pts)) for a in range(3))
+
+# ---------------------------------------------------------------- steel and timber that broke
+def bend(pts, heading, axis, radius, deg, n=6):
+    """Carry a line on from its last point: an arc of `deg` about `axis` with this radius.
+    Returns the new heading. A straight piece is `radius` None and `deg` the length."""
+    p = pts[-1]
+    if radius is None:
+        pts.append(add(p, mul(heading, deg)))
+        return heading
+    step = math.radians(abs(deg)) * radius / n
+    for _ in range(n):
+        heading = norm(turn(heading, axis, deg / n))
+        p = add(p, mul(heading, step))
+        pts.append(p)
+    return heading
+
+def rail_line(pts, gid='bent', color=RAIL, end=True):
+    """A rail along a line of points (their height is the rail's top)."""
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        lo = (0.0, -RAIL_HEIGHT / 2, 0.0)
+        out.append(bar(add(a, lo), add(b, lo), 0.036, RAIL_HEIGHT / 2, color, gid))
+    if end and len(pts) > 1:      # the torn end, rusty
+        a, b = pts[-2], pts[-1]
+        d = norm(sub(b, a))
+        lo = (0.0, -RAIL_HEIGHT / 2, 0.0)
+        out.append(bar(add(b, lo), add(add(b, lo), mul(d, 0.02)), 0.038, RAIL_HEIGHT / 2 + 0.002, RUST, gid))
+    return out
+
+def splinters(p, heading, w, h, seed, n=3, gid=None, long=0.45):
+    """The broken end of a timber: a few spikes of fresh wood on from point p along heading
+    (p is the middle of the timber's section there, w and h its half sizes)."""
+    side = norm(cross((0.0, 1.0, 0.0), heading)) if abs(heading[1]) < 0.95 else (1.0, 0.0, 0.0)
+    up = cross(heading, side)
+    out = []
+    for k in range(n):
+        a0 = -w + 2 * w * k / n
+        a1 = a0 + 2 * w / n
+        l = long * (0.35 + 0.65 * abs(jit(seed, 'spl', k)))
+        tip_u = (a0 + a1) / 2 + 0.3 * w * jit(seed, 'splu', k)
+        tip_v = h * 0.6 * jit(seed, 'splv', k)
+        base = [add(add(p, mul(side, u)), mul(up, v)) for u, v in ((a0, -h), (a1, -h), (a1, h), (a0, h))]
+        tip = add(add(add(p, mul(heading, l)), mul(side, tip_u)), mul(up, tip_v))
+        faces = [base] + [[base[i], base[(i + 1) % 4], tip] for i in range(4)]
+        out.append(Solid(faces, tint(TIMBER_END, 1.0 + 0.08 * jit(seed, 'splc', k)), gid))
+    return out
+
+# ---------------------------------------------------------------- the user's obstacles
+def hull(points):
+    """The convex outline of points in the section."""
+    pts = sorted(set((round(x, 3), round(y, 3)) for x, y in points))
+    if len(pts) < 3:
+        return pts
+    def half(seq):
+        h = []
+        for q in seq:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (q[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (q[0] - h[-2][0]) <= 0:
+                h.pop()
+            h.append(q)
+        return h
+    lo, up = half(pts), half(reversed(pts))
+    return lo[:-1] + up[:-1]
+
+def span_at(ring, y):
+    """Where a convex outline is at height y: (x_min, x_max) or None."""
+    xs = []
+    n = len(ring)
+    for i in range(n):
+        (x0, y0), (x1, y1) = ring[i], ring[(i + 1) % n]
+        if (y0 <= y <= y1) or (y1 <= y <= y0):
+            xs.append(x0 if y1 == y0 else x0 + (y - y0) * (x1 - x0) / (y1 - y0))
+            if y1 == y0:
+                xs.append(x1)
+    return (min(xs), max(xs)) if xs else None
+
+def beside(outline, lanes_apart=LANES_APART):
+    """How far a thing on one track (its convex outline in the section, x from that track's
+    middle) stays from a cart in the next lane on either side: at rest, and up on two wheels
+    leaning toward it at 40 degrees (the dodge and its wobble room). Metres, the nearer side;
+    negative means they touch."""
+    res = []
+    for phi in (0.0, PHI_DODGE + PHI_WOBBLE):
+        gap = 1e9
+        for side in (-1, 1):
+            # the cart in the lane on that side, mirrored so that it leans toward the thing
+            rings = [[(side * lanes_apart - side * x, y) for x, y in ring] for ring in cart_section(phi)]
+            y = 0.0
+            while y < 3.0:
+                o = span_at(outline, y)
+                if o:
+                    for ring in rings:
+                        c = span_at(ring, y)
+                        if c:
+                            gap = min(gap, c[0] - o[1] if side > 0 else o[0] - c[1])
+                y += 0.02
+        res.append(gap)
+    return res
+
+def boulder_track(seed, across, high, mangle='snapped', x=0.0, zb=0.0, cell=0.8):
+    """A boulder fallen on both rails of the track at x, and what it did to the track: the
+    keywords for that track() (ties left out, rails cut) and the solids to add."""
+    rock, outline = boulder(seed, across, high, x=x, z=zb, cell=cell)
+    (_, _), (_, top), (za, zc) = extent(rock)
+    out = list(rock)
+    UP = (0.0, 1.0, 0.0)
+    def down(h): return norm(cross(UP, (h[0], 0.0, h[2])))
+    cut = {}
+    for side in (-1, 1):
+        xr = x + side * GAUGE_HALF
+        g = ('bent', x, side)
+        j = jit(seed, 'rail', side)
+        if mangle == 'pressed':
+            # driven down into the bed, both ways out from under the rock
+            for z_from, h in ((za - 1.1, (0.0, 0.0, 1.0)), (zc + 1.1, (0.0, 0.0, -1.0))):
+                pts = [(xr, 0.0, z_from)]
+                h = bend(pts, h, down(h), 3.0, 9 + 2 * j)
+                bend(pts, h, None, None, 1.3)
+                out += rail_line(pts, g, end=False)
+            cut[side] = [(za - 1.1, zc + 1.1)]
+        elif mangle == 'snapped':
+            # broken short of the rock, the ends sprung up and a little outward
+            near = za - (0.45 if side < 0 else 0.95) - 0.2 * abs(j)
+            pts = [(xr, 0.0, near - 1.5)]
+            h = (0.0, 0.0, 1.0)
+            h = bend(pts, h, down(h), 1.5, -(22 + 8 * j), 4)
+            h = bend(pts, h, UP, 1.2, side * (14 + 6 * j), 3)
+            bend(pts, h, down(h), 0.9, -(20 - 6 * j), 4)
+            out += rail_line(pts, g)
+            far = zc + (0.7 if side < 0 else 0.4)
+            pts = [(xr, 0.0, far + 1.2)]
+            h = (0.0, 0.0, -1.0)
+            h = bend(pts, h, down(h), 1.6, -(18 - 6 * j), 4)
+            bend(pts, h, UP, 1.0, -side * 10, 2)
+            out += rail_line(pts, g)
+            cut[side] = [(near - 1.5, far + 1.2)]
+        else:   # 'torn': one rail ripped off its ties and thrown aside, the other humped
+            if side < 0:
+                pts = [(xr, 0.0, za - 3.6)]
+                h = (0.0, 0.0, 1.0)
+                h = bend(pts, h, UP, 4.0, side * 20, 5)
+                h = bend(pts, h, down(h), 6.0, 5, 3)
+                bend(pts, h, None, None, 1.6)
+                out += rail_line(pts, g)
+                cut[side] = [(za - 3.6, zc + 0.5)]
+            else:
+                pts = [(xr, 0.0, za - 2.4)]
+                h = (0.0, 0.0, 1.0)
+                h = bend(pts, h, down(h), 2.4, -15, 4)
+                h = bend(pts, h, down(h), 0.9, 42, 6)
+                bend(pts, h, None, None, 1.5)
+                out += rail_line(pts, g, end=False)
+                cut[side] = [(za - 2.4, zc + 0.5)]
+    # the ties round it: gone under the rock, knocked about beside it, one snapped
+    lo, hi = za - 2.1, zc + (1.4 if mangle != 'torn' else 0.3)
+    k = math.ceil(lo / TIE_SPACING)
+    first = True
+    while k * TIE_SPACING < hi:
+        z = k * TIE_SPACING
+        if z < za - 0.1 or z > zc + 0.1:
+            near = max(0.0, 1.0 - min(abs(z - za), abs(z - zc)) / 2.0)
+            if first and z > za - 0.75:
+                first = False
+                for sd in (-1, 1):   # snapped in two
+                    xm = x + sd * 0.38
+                    out.append(tie(x, z, k, half=0.27, x_mid=xm, tilt=-sd * 14, yaw=sd * 9, drop=0.02))
+                    out += splinters((xm - sd * 0.26, -RAIL_HEIGHT - TIE_THICKNESS / 2 + 0.06, z + sd * 0.04), (-sd * 0.97, 0.24, 0.0), TIE_HALF_LEN, TIE_THICKNESS / 2, (seed, k, sd), long=0.22)
+            else:
+                out.append(tie(x, z, k, tilt=9 * near * jit(seed, 'tt', k), yaw=8 * near * jit(seed, 'ty', k), drop=0.03 * near))
+        k += 1
+    return dict(skip=lambda z: lo <= z < hi, cut=cut), out, outline
+
 # ---------------------------------------------------------------- views
 class Ortho:
     """A flat view: `u` to the right of the picture, `v` up, seen along `into`."""
@@ -366,10 +693,13 @@ class Persp:
             return None
         return [(self.w / 2 + c[0] / c[2] * self.F, self.h / 2 - c[1] / c[2] * self.F, 1.0 / c[2]) for c in out]
 
-def seat_view(cart_z=0.0, lane_x=0.0, w=1280, h=720):
+def seat_view(cart_z=0.0, lane_x=0.0, w=1280, h=720, zoom=1.0):
     """What the player sees: the chase camera behind and above the cart, looking down the
-    track. The game widens its view with speed (62 to 84 degrees); this is about 20 m/s."""
-    return Persp((lane_x, ARM_UP, cart_z - ARM_BACK), (lane_x, 0.6, cart_z + 14.0), 74.0, w, h)
+    track. The game widens its view with speed (62 to 84 degrees); this is about 20 m/s.
+    `zoom` 2 is the middle half of the screen, enlarged."""
+    v = Persp((lane_x, ARM_UP, cart_z - ARM_BACK), (lane_x, 0.6, cart_z + 14.0), 74.0, w, h)
+    v.F *= zoom
+    return v
 
 # ---------------------------------------------------------------- the painter
 LIGHT = norm((-0.45, 0.80, -0.40))
@@ -610,7 +940,7 @@ def base(out, only):
         f = Fig('lanes-seat', seat_view(0.0, 0.0), 'Three lanes from the seat, in the middle lane. The right lane is closed 25 m ahead '
                 'by the buffer stop with its red lantern: the only thing that stands in a lane today.')
         scene = lanes(-12, 90) + cart() + buffer_stop(LANES_APART, 25.0)
-        row.append(f.html(out, scene, fog=(0.20, 0.19, 0.18), fog_dist=75.0))
+        row.append(f.html(out, scene, fog=FOG, fog_dist=75.0))
     if want('lanes-front'):
         v = front_view(-5.9, 5.9, -1.3, 4.4, ppm=95)
         f = Fig('lanes-front', v, 'The same from behind, flat. Tracks 2.7 m apart, one timber set over all three, its cap 3.45 m over the rails.')
@@ -621,6 +951,102 @@ def base(out, only):
     if row:
         parts.append('<h2>The three lanes</h2><div class="row">' + ''.join(row) + '</div>')
     return ''.join(parts)
+
+SIZES = [('cart', 'About the cart\'s size', 1.5, 1.0), ('mid', 'Half as big again', 2.1, 1.6), ('lane', 'As big as a lane takes', 2.6, 2.3)]
+SEED = 2
+
+def close_view(zb=0.0, x=0.0, w=960, h=640):
+    """From the left of the track, a little above, looking at a thing at zb with the cart
+    waiting before it."""
+    return Persp((x - 5.2, 2.5, zb - 7.0), (x + 0.2, 0.45, zb - 2.2), 46.0, w, h)
+
+def one_track_scene(kw, extra, cart_z=-4.6, z0=-9.0, z1=9.0):
+    return floor(-5, 5, z0, z1) + track(0, z0, z1, **kw) + extra + cart(z=cart_z)
+
+def lanes_scene(kw, extra, lane=2, z1=90.0):
+    return lanes(-12, z1, own={lane: kw}) + extra + cart()
+
+def boulder_figs(out, only):
+    def want(name): return not only or name in only
+    parts = ['<h2>The boulder</h2><blockquote>A boulder, which is randomized based on the seed, and made to look just like the '
+             'rocks and caves in the game... it lies in the middle of the track... it tells a story of a large boulder falling hard '
+             'right on the two rails, would be great if it was enough to mangle those two rails.</blockquote>'
+             '<p>The boulders here are made the way the game makes its walls: a lump of rock cut into the same triangle facets, '
+             'so every seed gives another one. Your words leave three things open, and the sketches differ there: how large it is, '
+             'what it did to the rails, and how fine its facets are.</p>']
+    # ---- how large
+    row, notes = [], []
+    if want('boulder-sizes'):
+        v = side_view(-3.2, 22.0, -1.1, 3.1, ppm=56)
+        f = Fig('boulder-sizes', v, 'The three sizes from the side, with the cart before the first. Heights are over the top of the rails.')
+        f.ruler()
+        scene, cuts, skips = floor(-3, 3, -5, 24), {-1: [], 1: []}, []
+        for n, (key, name, across, high) in enumerate(SIZES):
+            kw, extra, _ = boulder_track(SEED, across, high, 'snapped', zb=4.0 + 7.0 * n)
+            scene += extra
+            skips.append(kw['skip'])
+            for sd in (-1, 1):
+                cuts[sd] += kw['cut'][sd]
+            f.text(v.pt((0, 2.75, 4.0 + 7.0 * n)), f'{across} m across, {high} m high', 'note')
+        scene += track(0, -5, 24, skip=lambda z: any(sk(z) for sk in skips), cut=cuts) + cart(z=-1.2)
+        row.append(f.html(out, scene))
+    parts.append('<h3>How large, beside the cart?</h3><p>The lanes are 2.7 m apart, so a boulder much over 2.6 m across would '
+                 'reach the cart in the next lane. That is the largest drawn.</p><div class="row">' + ''.join(row) + '</div>')
+    row = []
+    for key, name, across, high in SIZES:
+        kw, extra, outline = boulder_track(SEED, across, high, 'snapped')
+        rest, lean = beside(hull(outline))
+        if want('boulder-' + key):
+            f = Fig('boulder-' + key, close_view(), f'<b>{name}</b>: {across} m across, {high} m over the rails. A cart in the next lane '
+                    f'passes it with {rest:.1f} m to spare, and with {lean:.1f} m when it is up on two wheels leaning toward it.')
+            row.append(f.html(out, one_track_scene(kw, extra)))
+    parts.append('<div class="row">' + ''.join(row) + '</div>')
+    row = []
+    for key, name, across, high in SIZES:
+        if want('boulder-' + key + '-seat'):
+            kw, extra, _ = boulder_track(SEED, across, high, 'snapped', x=LANES_APART, zb=25.0)
+            f = Fig('boulder-' + key + '-seat', seat_view(zoom=2.0), f'{name}, in the right lane, from the seat 25 m before it (a little over a second at 20 m/s). The middle of the screen, enlarged twice.')
+            row.append(f.html(out, lanes_scene(kw, extra), fog=FOG, fog_dist=75.0))
+    parts.append('<div class="row">' + ''.join(row) + '</div>')
+    # ---- the rails
+    row = []
+    for key, name, words in (('pressed', 'Driven into the bed', 'The rails go down under the rock on both sides and stay whole.'),
+                             ('snapped', 'Snapped, the ends sprung up', 'Both rails broke short of the rock; the ends stand up and lean outward.'),
+                             ('torn', 'One torn off and thrown aside', 'One rail is ripped off its ties and lies beside the track; the other is humped and goes under the rock.')):
+        if want('rails-' + key):
+            kw, extra, _ = boulder_track(SEED, 2.1, 1.6, key)
+            f = Fig('rails-' + key, close_view(), f'<b>{name}.</b> {words}')
+            row.append(f.html(out, one_track_scene(kw, extra)))
+    parts.append('<h3>What it did to the two rails</h3><p>Nobody rides past here, so the steel may stand up as far as you like. '
+                 'In all three a tie is snapped and the ones beside it are knocked askew.</p><div class="row">' + ''.join(row) + '</div>')
+    # ---- seeds and facets
+    row = []
+    for key, cell, words in (('walls', 0.8, 'Facets as large as the walls\' own (the game cuts its rock every 0.8 m)'),
+                             ('fine', 0.5, 'Finer facets (every 0.5 m): more shape, but not the grain of the walls beside it')):
+        if want('seeds-' + key):
+            scene = floor(-3, 16, -6, 6)
+            for n, seed in enumerate((1, 2, 3, 4)):
+                scene += boulder(seed, 2.1, 1.6, x=1.0 + 3.6 * n, z=0.0, cell=cell)[0]
+            scene += cart(x=-1.9, z=0.0)
+            f = Fig('seeds-' + key, Persp((6.0, 3.0, -9.5), (5.6, 0.3, 0.0), 52.0, 1400, 520), words + '. Four seeds, each 2.1 m across.')
+            row.append(f.html(out, scene))
+    parts.append('<h3>Another one for every seed, and how fine its facets are</h3><div class="row">' + ''.join(row) + '</div>')
+    # ---- what stands before it
+    row = []
+    for key, words, stop in (('bare', 'Nothing before it: the boulder is its own warning.', False),
+                             ('stop', 'A buffer stop with the red lantern 5 m before it: the warning you have ridden.', True)):
+        if want('before-' + key):
+            kw, extra, _ = boulder_track(SEED, 2.1, 1.6, 'snapped', x=LANES_APART, zb=30.0)
+            if stop:
+                extra = extra + buffer_stop(LANES_APART, 30.0 - 1.3 - 5.0)
+            f = Fig('before-' + key, seat_view(zoom=2.0), words + ' From the seat, 30 m before the boulder (a second and a half at 20 m/s); the middle of the screen, enlarged twice.')
+            row.append(f.html(out, lanes_scene(kw, extra), fog=FOG, fog_dist=75.0))
+    parts.append('<h3>What stands before it</h3><blockquote>A buffer stop is a "warning sign" for something directly ahead of you that '
+                 'you can\'t pass such as a boulder and/or damaged track or just the end of a line.</blockquote>'
+                 '<p>Only the stop is drawn, since the other kinds of sign are yours to describe.</p><div class="row">' + ''.join(row) + '</div>')
+    return ''.join(parts)
+
+FOG = (0.20, 0.19, 0.18)
 
 PROOF = False   # --proof: also write proof-<name>.png with the drawn-over lines plotted in
 
@@ -633,8 +1059,9 @@ def main():
     os.makedirs(out, exist_ok=True)
     body = ('<h1>Obstacles: sketches to scale</h1>'
             '<p>Your obstacles get drawn here before anything is built in the game: each one two or three ways, beside the cart, '
-            'from the side and from the seat. So far the page holds only what the sketches will stand on.</p>'
+            'from the side and from the seat. Nothing on this page is in the game.</p>'
             '<p class="soft">The pictures are lit like a workshop so shapes are easy to read. The mine is darker.</p>')
+    body += boulder_figs(out, only)
     body += base(out, only)
     if not only:
         with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:

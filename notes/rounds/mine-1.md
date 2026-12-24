@@ -180,3 +180,18 @@ The user on what was missing in the drawings: *no cave to see*, and *all the sam
 - **The idea:** doors still only lead down. Where a way goes from a big place A through a neighbour B to a place A2 that lies under A, the rock between A and A2 is opened, so that the two are one tall cave. The track needs no new kind of door; the digging (`mine-2`) opens the floor.
 - **Counted** (`places/new-mine/back.rs.txt`; seeds 3, 5 and 8, 437 big places; A2's middle within 80 m of A's seen from above): 103 of them, about one in four, have such a way through one other place, almost none through two. The middles are about 90 m apart in height. A rider who takes every door equally often would take it from about 3 in 100 big places; at about half a minute a place that is roughly once in 20 minutes (worked out, not ridden).
 - **To settle when it is built:** which pairs are joined (a place may lie under two others); that both halves are of one kind and stand over each other, since today each draws its own kind, middle and direction; lines of A near its floor, which the opening leaves without rock under them; and that every place still follows from the seed and its neighbours alone.
+
+## The four twisty bits to ride (`--lap twists`, built 2026-12-23, not ridden)
+
+The user's *"yes"* to one test ride with all four, one after another, a yes or no to each. **To ride:** the Start Menu's "Runaway Minecart (twists)" (made by hand; it starts this worktree's build, so **remove it, or point it at `X:\Games\minecart`, before the worktree goes**, like "(mine)"). The lap is `gen/twists.rs`, its test `crates/minecart_sim/tests/twists_lap.rs`. 2,099 m; a restart begins at the twist you had come to.
+
+| Ridden by the cart's own step, no lean, easy mode | Long | Time | Speed | Most weight |
+|---|---|---|---|---|
+| Slalom: seven turns of 24 m radius, 70 degrees each way | 229 m | 12.0 s | 18.8 to 19.4 m/s | 1.7 g |
+| Zigzag: four hairpins of 13 m, 20 m of straight between | 270 m | 14.6 s | 18.2 to 18.9 | 2.7 g |
+| Knot: a loop of 270 degrees left, then one right, 16 m | 285 m | 15.4 s | 18.3 to 18.7 | 2.3 g |
+| Corkscrew: a 32 degree plunge, then two turns of 15 m | 269 m | 13.2 s | 14.7 to 23.9 | 3.8 g |
+
+- Nobody comes off in either mode; the track keeps 10 m from itself; no rock in the cart's way.
+- **Plain tunnel, so half of what they are for is missing:** no pillars to weave round, no cave wall below the hairpins, and in the knot you do not see the track you cross. The ride judges the feel only.
+- **Ask:** which stay, and which should be tighter, longer or shorter.

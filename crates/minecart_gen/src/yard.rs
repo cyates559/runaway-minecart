@@ -236,6 +236,12 @@ pub static LAPS: &[LapEntry] = &[
         build: crate::first_line::lap,
     },
     LapEntry {
+        name: "twists",
+        about: "a slalom, a zigzag, a knot and a corkscrew, for the new mine",
+        v_start: crate::twists::SPEED,
+        build: crate::twists::lap,
+    },
+    LapEntry {
         name: "curves1",
         about: "turns of 35, 25 and 18 m banked 40 degrees, two of them full turns",
         v_start: CURVES_SPEED,

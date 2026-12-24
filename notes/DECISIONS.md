@@ -1516,3 +1516,15 @@ Asked what should vary in the lanes' obstacles, and which obstacle may stand in 
 - **Which obstacle in which lane:** *"just do one placeholder, like a buffer stop as I mentioned in my last answer.  both rails"*.
 - **So, for `yard-1`:** the only thing in the way is a buffer stop that closes a lane, both rails, and it may stand in any of the three. No missing rails, beams, rock spurs, rockfalls or jumps in the lanes this round. It replaces, for this round only, "side-by-side stretches use the game's own obstacles, with more variation" (the same day, above); the variety is a later round's (`obstacles`).
 - **What follows from it (the pane's reading):** the only way past is to change lanes, so easy and hard differ in how far apart the closed lanes stand, how early you see them, and whether one or two of the three are closed at once. Never all three: there is always a way through.
+
+## 2026-12-23 (user, to impl-yard-1, second part of the grill): the level crossing with a connecting curve, from the user's own drawing
+
+Asked in plain text what their level crossing with *"side channel routes"* looks like. The user drew two pictures (on their desktop, not in the repo) and picked "Right, and either line may have one (Recommended)" when the pane described them back.
+
+- **A plain level crossing:** two one-way lines run straight through each other at the same height, square to each other in the drawing. No choice for either.
+- **With a connecting curve:** the same crossing, and one curve. It leaves your line before the crossing and joins the other line past it, in the direction that line already runs. So you go straight over, or turn off onto the other line.
+- **Never against the traffic:** the curve can only bend the way the other line is going. The pane had proposed curves to both sides; that was wrong.
+- **Either line may have a curve**, so a crossing has none, one or two.
+- **The third ride of `yard-1` gets the one drawn**, seen from the line that has the choice. Two curves wait for `mine-4`.
+- **The name:** "side channel" was *"just a term i made up"*, and the user asked for another. "Connecting curve" is the pane's proposal (railways: a chord; a slip where it fits inside a shallow crossing).
+- Told to the user: a quarter turn at 71 m radius is about 110 m of track (worked out); lines that cross at a slant make it shorter.

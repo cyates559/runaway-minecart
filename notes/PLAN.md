@@ -169,7 +169,7 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 
 **Builds** the net: what the cart may ride is worked out two choices ahead, each real track is drawn once, and nothing is walled up behind you. Rails where lines run together. Level crossings, drawn.
 
-**For its grill:** a level crossing with side routes (the user's idea) and junctions at wider angles (a pane's), if `yard-1` has not settled them; how a three-way merge reads at speed.
+**For its grill:** junctions at wider angles (a pane's idea); level crossings where either line may have a connecting curve onto the other (the user's drawing, 2026-12-23; one curve is ridden in `yard-1`); how a three-way merge reads at speed.
 
 **Greatest risk.** Two ways to the same track, which today's graph would hold twice. `yard-1` meets this first, with the lanes.
 
@@ -292,7 +292,7 @@ The ride is in DECISIONS, 2026-12-23.
 |---|---|
 | W1, W2 | Finished; W2 with this plan |
 | W2j, "joins between supports" | `yard-2`; the frame under a switch's two tracks too |
-| W2p, pieces and junctions | Turns and bank were settled 2026-12-21. Double crossover: `yard-1`. Side routes, wider angles: asked about in `yard-1`, built in `mine-4`. Freer height, a slow stretch before a tight turn: `mine-1` |
+| W2p, pieces and junctions | Turns and bank were settled 2026-12-21. Double crossover: `yard-1`. Connecting curves at a level crossing: one ridden in `yard-1`, built in `mine-4`; wider angles: `mine-4`. Freer height, a slow stretch before a tight turn: `mine-1` |
 | W3, one line in the game | `mine-1`, `mine-3`, `mine-5` |
 | W4, merges, splits, blockages, line starts | `mine-4`, `mine-6`; line starts in `mine-1`; the runaway from a blockage in `carts` |
 | W5, the two looks | `mine-2`, `mine-7` |

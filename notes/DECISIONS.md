@@ -1482,3 +1482,10 @@ Not decisions in the user's words; written down because the rounds of `notes/PLA
 - A side-by-side stretch always has a way through that you can see in time.
 - Each part of the mine has its own crew with its own habits: one digs straight tunnels side by side, another tangles its lines through the caverns.
 - Proposed and not answered: "some error" of the average speed is within 10 percent over any minute. `mine-1` asks.
+
+## 2026-12-23: clicking a picture on the website maximizes it
+
+- The user: clicking a picture does what the maximize button below it does, and the same when maximized (it restores). Clicking no longer goes to the next picture.
+- The pointer over the picture is a magnifier (their words: "magnifier cursor"); no hover text.
+- They see it before it goes live; built in a worktree.
+- Maximized windows (the user): "the edges of the windows xp window can go within just a few pixels of the edge", and "all windows should match when we're done". So every maximized window is 4 px from the top and sides and 4 px above the taskbar; the picture stays whole.

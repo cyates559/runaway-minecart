@@ -124,7 +124,8 @@
 
   /* ---------- picture viewer */
   .viewer .window-body { padding: 8px; background: #fff; }
-  .viewer img { display: block; width: 100%; height: auto; border: 1px solid #919b9c; cursor: pointer; }
+  .viewer img { display: block; width: 100%; height: auto; border: 1px solid #919b9c; cursor: zoom-in; }
+  .viewer.maxed img { cursor: zoom-out; }
   /* a toolbar like the old picture viewer's: flat icons, a frame only on hover */
   .viewer-bar { display: flex; justify-content: center; gap: 2px; padding: 6px 0 0; }
   .tool { all: unset; cursor: pointer; width: 24px; height: 22px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 3px; }
@@ -278,13 +279,14 @@
     border-left: 1px solid #1042af; box-shadow: inset 1px 0 1px #18bbff; }
   .tray svg { width: 16px; height: 16px; }
 
-  /* ---------- a maximized window: most of the screen, the desktop showing round it, the taskbar clear */
-  .window.maxed { position: fixed; inset: 20px 28px 52px; z-index: 9; width: auto; margin: 0; display: flex; flex-direction: column; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  /* ---------- a maximized window: all but a few pixels of the screen, the taskbar clear */
+  .window.maxed { position: fixed; inset: 4px 4px 36px; z-index: 9; width: auto; margin: 0; display: flex; flex-direction: column; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
   .maxed > * { flex: none; }
   .maxed .tb.close { cursor: pointer; }
   .maxed > .window-body { flex: 1; min-height: 0; overflow: auto; }
-  /* the viewer takes the pictures' 16:9 shape, so no bars: 108 and 24 px are the window round the picture */
-  .viewer.window.maxed { margin: auto; height: fit-content; width: min(100% - 56px, (100vh - 180px) * 16 / 9 + 24px); }
+  /* the viewer is the size of the others: the whole picture as large as fits, white beside it */
+  .viewer.maxed > .window-body { display: flex; flex-direction: column; }
+  .viewer.maxed img { flex: 1; height: 0; min-height: 0; object-fit: contain; border: 0; }
   .notes.maxed .window-body { display: flex; }
   .notes.maxed pre { flex: 1; max-height: none; }
   @media (min-width: 1241px) {
@@ -453,7 +455,7 @@
       <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
     </div>
     <div class="window-body">
-      <img id="shot" src="shots/01.jpg" width="1920" height="1080" alt="The cart on a timber trestle through a dark rock hall, lamps on the bents ahead" title="Next picture">
+      <img id="shot" src="shots/01.jpg" width="1920" height="1080" alt="The cart on a timber trestle through a dark rock hall, lamps on the bents ahead">
       <div class="viewer-bar" role="toolbar" aria-label="Picture">
         <button type="button" class="tool" id="shot-prev" title="Previous Image (Left Arrow)" aria-label="Previous image"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2" fill="url(#xpgreen)" stroke="#2c6e1f" stroke-width=".8"/><path d="M3.6 8l4.4-4.2v2.6h4.4v3.2H8v2.6z" fill="#fff"/></svg></button>
         <button type="button" class="tool" id="shot-full" title="Maximize (F)" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="14" height="10" rx="1" fill="#3b78d8" stroke="#1c3f94" stroke-width=".8"/><path d="M3 6.5V4h2.5M13 6.5V4h-2.5M3 7.5V10h2.5M13 7.5V10h-2.5" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M6 14h4" stroke="#1c3f94" stroke-width="1.4"/></svg></button>
@@ -2158,7 +2160,7 @@ AFTER THAT
   })();
 </script>
 <script>
-  // The picture viewer: back / next through the screenshots (site/shots), click or arrow keys too.
+  // The picture viewer: back / next through the screenshots (site/shots), arrow keys too.
   (function () {
     // [file name shown, capture time, alt text]
     var SHOTS = [
@@ -2183,10 +2185,10 @@ AFTER THAT
     }
     document.getElementById("shot-prev").addEventListener("click", function () { go(-1); });
     document.getElementById("shot-next").addEventListener("click", function () { go(1); });
-    img.addEventListener("click", function () { go(1); });
-    // the toolbar's middle button is the window's own maximize button
+    // the picture and the toolbar's middle button are the window's own maximize button
     function toggleFull() { document.querySelector("#viewer .tb-max").click(); }
     document.getElementById("shot-full").addEventListener("click", toggleFull);
+    img.addEventListener("click", toggleFull);
     document.getElementById("viewer").addEventListener("keydown", function (e) {
       if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleFull(); e.preventDefault(); }
       if (e.key === "ArrowLeft") { go(-1); e.preventDefault(); }

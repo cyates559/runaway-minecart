@@ -183,4 +183,23 @@ If your context runs low, hand over right after a ride the user has judged, not 
 - **Other than the hand-off said:** a cart 10 percent too fast hops 0.3 to 0.45 m at the 45 and 60 degree ones, not 6 cm. Nobody who only rolls gets there that fast. The easy track after the feet is longer (400, 520, 700 m), because at 330 to 550 m the cart still came to the next lip up to 0.5 m/s too fast.
 - **The camera** (`the_camera_rides_down_the_plunges`): stays 1.2 m or more clear of rock and never flips over, but it looks down 53, 66 and 82 degrees at the most on the 32, 45 and 60 degree ones: on the 60 almost straight down. The track one second ahead is then just inside the picture. To be judged on the ride.
 - **The cribs** (`realism_the_plunges_stand_on_cribs`): 0.45 m tall in the middle, 1.06 at the most, none on a bent; as in today's mine. Drawn square to the track, never seen that steep.
-- **To ask after the ride:** which plunges stay, whether the run-up is right, whether steeper is wanted, the camera on the 60.
+- **Answered after the ride** (DECISIONS 2026-12-23, "all four stay"): run-ups sometimes at 32 and 45 degrees, always at 60; nothing steeper than 60; the camera on the 60 stays as it is.
+
+# Hand-off to `impl-yard-1-b` (2026-12-23, after the first ride)
+
+`impl-yard-1`'s context was summarized during the first ride, so the lanes and the switches are yours. **Done:** the grill, the first groundwork, the plunges. **No line of the lanes is written.** Start at "Groundwork, after the first ride", then the bare test of the second ride. The user has said "go ahead" to the lanes.
+
+- **From the grill:** the only thing in the way is a buffer stop across both rails, in any lane, and at least one lane stays open. The third ride's crossing is in DECISIONS; the pane calls its curve a "connecting curve" (the user's "side channel" was *"just a term i made up"*; they have not objected to the new name).
+- **Not yet ridden by the user:** the mended wall of rock (`--lap curves1 --seed 1`, 2,362 m).
+- **`mine-1`** has been told the list of laps is on main and will add its own entry (`mine1`) after `reaches` in `gen/yard.rs`.
+
+**Read in the code for the lanes, nothing of it tried:**
+
+- `Track::resolve` (`gen/track/graph.rs`) cuts every way not taken to `stub_len` and marks the end of the last piece it keeps `DeadEnd`, **even when nothing had to be cut**. The rock plug goes to segments that are `stub` and end dead (`app/terrain.rs:673`). So a lane you leave stays open only if `resolve` itself learns to leave it alone; a longer `stub_len` is not enough.
+- `resolve` touches only descendants of the way not taken (`descendants_of`, by `parent`). A lane laid as its own run of segments with no parent in the switch would not be touched.
+- `live_segments`, `segment_at`, `rails_at` and `hazards_ahead` pass over stubs, so a drawn-only lane is never ridden or hit. `segments()` includes them, and the rock, the meshes and the clearance hash (`Planner::commit`) go by that: a ridden copy needs its "not drawn" mark checked in each of those places.
+- The app builds `Siblings` from `seg.branch` alone, so only the first piece after a switch knows its neighbours (`app/track.rs:625`). Rail gaps, shared ties, lamps, ballast and timber sets all take their neighbours from it.
+- `Siblings` compares two tracks **at the same `s`**. After a change of lane, about 0.2 m longer, the lanes no longer agree in `s`.
+- The choice locks within three steps of the switch's point, from the last lean past the deadzone in the last half second (`maintain_track`, `latched_lean`).
+
+**Working here:** build in the background (`impl-mine-1` builds too, and a linker can take 6 GB); run the lint before the full gate, which takes about 200 s; run the gate once, after the notes are written, and the commit and push reuse its pass. This pane cannot open a game window: the user starts it from the Start Menu.

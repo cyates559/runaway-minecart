@@ -10,7 +10,8 @@
 //! and `up` metres off the rails at arc length `s`, looking at the rails `ahead` metres on and
 //! `down` metres under them. An `s` of `#3+20` is 20 m past the start of station (or mark) 3.
 //! All the lines of one file are of one lap. `route` (L, S, R): the way at the first switch
-//! ahead whose track the eye follows.
+//! ahead whose track the eye follows. `MINECART_LOOK=pair` or `corbel` draws the changes of support
+//! another way.
 
 use std::collections::BTreeSet;
 

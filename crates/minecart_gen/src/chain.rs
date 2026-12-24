@@ -14,12 +14,10 @@
 //! Every look here is the pane's proposal until the user has picked ([`Look`] draws the others).
 //! Bevy-free (SPEC §14).
 
-use glam::DVec3;
-
 use crate::supports::{
     self, beam, bracket_under, cap, kerb_point, lean_at, legs_of, level_along, trestle,
-    trestle_bay, wall_side, Built, End, Kind, Rock, Run, Stand, CHORD, LONG_BEAM, SET_CAP_Y, STRUT,
-    TRUSS_TOP, TRUSS_X,
+    trestle_bay, wall_side, Built, End, Kind, Rock, Run, Stand, Storeys, CHORD, LONG_BEAM,
+    SET_CAP_Y, STRUT, TRUSS_TOP, TRUSS_X,
 };
 use crate::timber::{
     plumb_basis, Beam, CAP_HALF, CRIB_TIMBER, GAUGE_HALF, POST_X, TIE_UNDERSIDE, TIMBER,
@@ -56,6 +54,15 @@ pub enum Look {
     /// At a bridge: the trestle keeps its width and carries the bridge on a long cap with a
     /// knee brace under either end. Elsewhere as [`Look::Shared`].
     Corbel,
+    /// On a slope the cross timbers of a trestle lie along the track, each frame's counted down
+    /// from its own cap, not level from frame to frame. Elsewhere as [`Look::Shared`].
+    Along,
+}
+
+impl Look {
+    fn shares(self) -> bool {
+        matches!(self, Look::Shared | Look::Along)
+    }
 }
 
 /// The girts from a tunnel's last set to a braced bridge that begins at its mouth.
@@ -64,6 +71,8 @@ const GIRT: f64 = 0.2;
 const STILL_WALL: f64 = 4.6;
 /// A single leg is held off the wall at every storey while the wall is this near.
 const SHORE: f64 = 7.0;
+/// The kerb of a ledge is this wide.
+const KERB_W: f64 = 0.26;
 /// The blocks under a sleeper on a shelf lie this far to either side.
 const PACK_X: f64 = 0.95;
 /// In [`Look::Pair`] the two frames stand this far to either side of the change.
@@ -82,6 +91,9 @@ pub struct Chain<'a> {
     /// The arc length of the last timber set before the chain and of the first after it, where
     /// the tunnel is timbered there.
     pub sets: [Option<f64>; 2],
+    /// The leftmost and the rightmost track the frames stand under, to the right of this one's
+    /// middle: (0, 0) under this track alone.
+    pub tracks: (f64, f64),
 }
 
 /// Something a chain builds, and the arc length it belongs to (a drawer that draws a track in
@@ -231,7 +243,7 @@ impl Chain<'_> {
     /// What a trestle's frame at change `j` stands on.
     fn stand_at(&self, j: usize) -> Stand {
         match self.bridge_at(j) {
-            Some(Way::Braced) if self.look == Look::Shared => Stand {
+            Some(Way::Braced) if self.look.shares() => Stand {
                 legs: vec![-TRUSS_X, TRUSS_X],
                 cap: (-TRUSS_X - 0.3, TRUSS_X + 0.3),
                 drop: Way::Braced.seat(),
@@ -245,7 +257,7 @@ impl Chain<'_> {
                 drop: bridge.seat(),
                 ..Stand::plain()
             },
-            None => Stand::plain(),
+            None => self.plain(),
         }
     }
 
@@ -276,7 +288,7 @@ impl Chain<'_> {
                     None => (self.stand_at(j), None),
                 };
             }
-            if from != 1 || n < 3 || self.look != Look::Shared {
+            if from != 1 || n < 3 || !self.look.shares() {
                 continue;
             }
             if let Some(side) = self.half_at(j) {
@@ -297,7 +309,20 @@ impl Chain<'_> {
                 );
             }
         }
-        (Stand::plain(), None)
+        (self.plain(), None)
+    }
+
+    /// What its trestles' ordinary frames stand on.
+    fn plain(&self) -> Stand {
+        Stand::under(self.tracks.0, self.tracks.1)
+    }
+
+    fn storeys(&self, i: usize) -> Storeys {
+        if self.look == Look::Along {
+            Storeys::DOWN
+        } else {
+            self.run(i).storeys()
+        }
     }
 
     /// One frame of the trestle `i`.
@@ -305,9 +330,11 @@ impl Chain<'_> {
         let run = self.run(i);
         let f = run.at(k);
         match self.stand(i, k) {
-            (stand, Some(side)) => self.half_frame(&f, side, &stand, run.storeys().level, key),
-            (stand, None) if stand == Stand::plain() => run.frame_unspliced(k),
-            (stand, None) => trestle(&f, self.rock, key, run.storeys(), true, None, &stand),
+            (stand, Some(side)) => self.half_frame(&f, side, &stand, self.storeys(i), key),
+            (stand, None) if stand == Stand::plain() && self.look != Look::Along => {
+                run.frame_unspliced(k)
+            }
+            (stand, None) => trestle(&f, self.rock, key, self.storeys(i), true, None, &stand),
         }
     }
 
@@ -319,7 +346,7 @@ impl Chain<'_> {
         f: &Frame,
         side: f64,
         stand: &Stand,
-        level: bool,
+        storeys: Storeys,
         key: (u64, u64),
     ) -> Built {
         let mut out = bracket_under(f, self.rock, key, 0.0, CAP_HALF);
@@ -327,10 +354,6 @@ impl Chain<'_> {
         out.beams.truncate(1);
         out.feet.truncate(1);
         out.sound = true;
-        let storeys = supports::Storeys {
-            level,
-            ..supports::Storeys::DOWN
-        };
         out.add(trestle(f, self.rock, key, storeys, false, None, stand));
         let Ok(legs) = legs_of(f, self.rock, stand, lean_at(f, self.rock)) else {
             return out;
@@ -373,9 +396,29 @@ impl Chain<'_> {
         let run = self.run(i);
         match way(run.kind) {
             Way::Legs => self.legs(i, k, (run.key, k)),
-            Way::Shelf => self.sleeper(&run.at(k), (run.key, k), run.frame_unspliced(k)),
+            Way::Shelf => {
+                // (A kerb laid on the sleepers' ends needs no stakes.)
+                let edge = if run.kind == Kind::LedgeKerb && self.look != Look::Pair {
+                    Built::new()
+                } else {
+                    run.frame_unspliced(k)
+                };
+                self.sleeper(&run.at(k), (run.key, k), edge)
+            }
             _ => run.frame_unspliced(k),
         }
+    }
+
+    /// The side the ledge `i` drops off on: where most of its frames find an edge.
+    fn open_side(&self, i: usize) -> Option<f64> {
+        let run = self.run(i);
+        let sum: f64 = (0..=run.pitch().1)
+            .filter_map(|k| {
+                let f = run.at(k);
+                kerb_point(&f, self.rock).map(|p| (p - f.pos).dot(f.right).signum())
+            })
+            .sum();
+        (sum != 0.0).then(|| sum.signum())
     }
 
     /// On a shelf in a hollow: a sleeper across under the ties, and what the ledge's kind has
@@ -409,7 +452,7 @@ impl Chain<'_> {
             // The chain's own end, on rock.
             let run = self.run(i);
             let mut out = self.frame(i, k);
-            if way(run.kind) == Way::Braced && self.sets[usize::from(j > 0)].is_some() {
+            if way(run.kind) == Way::Braced && self.runs_out(usize::from(j > 0)) {
                 out.add(self.portal(&f, usize::from(j > 0), key));
             }
             return out;
@@ -447,7 +490,7 @@ impl Chain<'_> {
                 return out;
             }
             let stand = self.stand_at(j);
-            let storeys = self.run(i).storeys();
+            let storeys = self.storeys(i);
             out.add(trestle(&f, self.rock, key, storeys, true, None, &stand));
             if self.look == Look::Corbel && bridge == Way::Braced {
                 out.add(self.knees(&f, &stand, key));
@@ -476,11 +519,22 @@ impl Chain<'_> {
         match (a, b) {
             (Way::Legs, _) => self.legs(j - 1, self.run(j - 1).pitch().1, key),
             (_, Way::Legs) => self.legs(j, 0, key),
-            // The sleeper that is the first arm.
-            (Way::Shelf, Way::Wall) => self.run(j).frame_unspliced(0),
-            (Way::Wall, Way::Shelf) => {
-                let run = self.run(j - 1);
-                run.frame_unspliced(run.pitch().1)
+            // The sleeper that is the first arm: with no room for a strut under it, it still lies
+            // on the shelf's end.
+            (Way::Shelf, Way::Wall) | (Way::Wall, Way::Shelf) => {
+                let (run, k) = if a == Way::Shelf {
+                    (self.run(j), 0)
+                } else {
+                    let run = self.run(j - 1);
+                    let n = run.pitch().1;
+                    (run, n)
+                };
+                let arm = run.frame_unspliced(k);
+                if arm.beams.len() > 1 {
+                    arm
+                } else {
+                    self.sleeper(&f, key, Built::new())
+                }
             }
             _ => {
                 // Two kinds out of one wall: the frame of the one that stands here.
@@ -515,6 +569,11 @@ impl Chain<'_> {
             ));
         }
         out
+    }
+
+    /// Whether the tunnel's sets run out on to a bridge at this end of the chain.
+    fn runs_out(&self, end: usize) -> bool {
+        self.look != Look::Pair && self.sets[end].is_some()
     }
 
     /// Where a timbered drift opens onto a braced bridge: the bridge's first frame is a set
@@ -575,7 +634,7 @@ impl Chain<'_> {
                     (&f1, &b),
                     self.rock,
                     (run.key, k),
-                    run.storeys().level,
+                    self.storeys(i).level,
                 );
                 out
             }
@@ -596,7 +655,7 @@ impl Chain<'_> {
                         } else {
                             i + 1 == self.parts.len()
                         };
-                        if k == at && outer && self.sets[end].is_some() && n >= 3 {
+                        if k == at && outer && self.runs_out(end) && n >= 3 {
                             out.beams.extend([-1.0f64, 1.0].map(|side| {
                                 let top = |f: &Frame| {
                                     f.pos + f.right * (side * TRUSS_X) + f.up * TRUSS_TOP
@@ -615,36 +674,39 @@ impl Chain<'_> {
                 }
                 out
             }
+            Way::Shelf if self.look == Look::Pair => run.bay_unspliced(k, [End::Rock; 2]),
             Way::Shelf => {
                 let mut out = Built::new();
                 if run.kind == Kind::LedgeBare {
                     return out;
                 }
-                // The kerb; beside the first arm it ends against that, near its outer end.
-                let end = |j: usize, f: &Frame, toward: f64| -> Option<DVec3> {
-                    let to_wall = self.sides(j).contains(&Some(Way::Wall));
-                    if !to_wall || self.look == Look::Pair {
-                        return None;
-                    }
-                    let (side, _) = wall_side(f, self.rock)?;
-                    Some(
-                        f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5) - f.right * (side * CAP_HALF)
-                            + f.tangent * (toward * TIMBER * 0.5),
-                    )
+                // The kerb: straight along the open side, lying on the sleepers' ends and on that
+                // of the first arm, which is in line with them.
+                let Some(open) = self.open_side(i) else {
+                    return out;
                 };
-                let on_shelf =
-                    |f: &Frame| kerb_point(f, self.rock).map(|p| p + DVec3::Y * (TIMBER * 0.4));
-                let a = if k == 0 { end(i, &f0, 1.0) } else { None }.or_else(|| on_shelf(&f0));
-                let b = if k + 1 == n {
-                    end(i + 1, &f1, -1.0)
-                } else {
-                    None
-                }
-                .or_else(|| on_shelf(&f1));
-                if let (Some(a), Some(b)) = (a, b) {
-                    out.beams
-                        .push(beam(a, b, DVec3::Y, 0.26, TIMBER, (run.key, k, 40)));
-                }
+                let at = |f: &Frame, past: f64| {
+                    f.pos
+                        + f.up * (TIE_UNDERSIDE + TIMBER * 0.5)
+                        + f.right * (open * CAP_HALF)
+                        + f.tangent * past
+                };
+                let past = |j: usize, end: bool| {
+                    let to_arm = self.sides(j).contains(&Some(Way::Wall));
+                    if end && to_arm {
+                        TIMBER * 0.5
+                    } else {
+                        0.0
+                    }
+                };
+                out.beams.push(beam(
+                    at(&f0, -past(i, k == 0)),
+                    at(&f1, past(i + 1, k + 1 == n)),
+                    f0.up,
+                    KERB_W,
+                    TIMBER,
+                    (run.key, k, 40),
+                ));
                 out
             }
             _ => run.bay_unspliced(k, [End::Rock; 2]),

@@ -1664,8 +1664,15 @@ pub(crate) fn trestle(
     // A sill for every two legs, on the ground of the lower foot; one leg has its own.
     for (n, pair) in legs.windows(2).enumerate() {
         let deepest = pair[0].deep.max(pair[1].deep);
-        out.beams
-            .push(across(n, n + 1, deepest - TIMBER * 0.5, 5 + n as u64 * 20));
+        let mut sill = across(n, n + 1, deepest - TIMBER * 0.5, 5 + n as u64 * 20);
+        // (Two that meet at a leg end there.)
+        if n > 0 {
+            sill.a += right * TIMBER;
+        }
+        if n + 1 < last {
+            sill.b -= right * TIMBER;
+        }
+        out.beams.push(sill);
     }
     if last == 0 {
         out.beams.push(across(0, 0, legs[0].deep - TIMBER * 0.5, 5));
@@ -1701,6 +1708,13 @@ pub(crate) fn trestle(
         }
     }
     out
+}
+
+/// One frame of a trestle under every track from the one `x0` to the right of this one's middle
+/// to the one at `x1`.
+pub fn trestle_under(f: &Frame, rock: &dyn Rock, key: (u64, u64), x0: f64, x1: f64) -> Built {
+    let stand = Stand::under(x0, x1);
+    trestle(f, rock, key, Storeys::DOWN, true, None, &stand)
 }
 
 /// Level along the track at `f`.

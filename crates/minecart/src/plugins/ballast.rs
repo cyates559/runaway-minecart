@@ -21,7 +21,7 @@
 
 use bevy::prelude::*;
 use glam::DVec3;
-use minecart_gen::chain::Chain;
+use minecart_gen::chain::{Chain, Look};
 use minecart_gen::density::{
     gap_pit_depth, BedJoints, DensityField, DensityParams, GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
@@ -500,6 +500,108 @@ fn stones(
 /// review found stacks of 2 to 9 m where the floor drops toward a hall).
 pub const CRIB_MAX: f64 = 1.5;
 
+/// Tracks nearer to each other than this stand on one row of cribs, and on one row of bents:
+/// their own would stand in each other's.
+pub const CRIB_LINK: f64 = 2.2;
+pub const BENT_LINK: f64 = 2.75;
+/// Tracks as near as this lie on each other: one track's own crib holds them.
+const ONE_TRACK: f64 = 0.02;
+/// The stacks under a cap over several tracks stand this far apart at least, metres, and the
+/// cap reaches this far past the outermost.
+const STACKS_APART: f64 = 1.3;
+const CAP_PAST: f64 = 0.35;
+
+/// Where the stacks stand under one cap that carries every track from `x0` to `x1` (to the
+/// right of the track's own middle): under the outermost rails, and evenly between them.
+fn wide_crib_xs(x0: f64, x1: f64) -> Vec<f64> {
+    let (mut a, mut b) = (x0 - GAUGE_HALF, x1 + GAUGE_HALF);
+    let short = (STACKS_APART - (b - a)).max(0.0) * 0.5;
+    a -= short;
+    b += short;
+    let n = ((b - a) / STACKS_APART + 1e-9).floor().max(1.0) as usize;
+    (0..=n).map(|i| a + (b - a) * i as f64 / n as f64).collect()
+}
+
+/// The cap over those stacks, the stringers let into it as into a bent's.
+fn wide_cap(f: &Frame, xs: &[f64], key: (u64, u64, u64)) -> minecart_gen::timber::Beam {
+    let c = f.pos + f.up * (timber::TIE_UNDERSIDE - timber::TIMBER * 0.5);
+    minecart_gen::timber::Beam {
+        a: c + f.right * (xs[0] - CAP_PAST),
+        b: c + f.right * (xs[xs.len() - 1] + CAP_PAST),
+        up: f.up,
+        w: timber::TIMBER,
+        h: timber::TIMBER,
+        key,
+    }
+}
+
+/// One bent under every track from `x0` to `x1`.
+fn wide_bent(
+    f: &Frame,
+    rock: &DensityField,
+    (x0, x1): (f64, f64),
+    key: (u64, u64),
+) -> minecart_gen::supports::Built {
+    minecart_gen::supports::trestle_under(f, rock, key, x0, x1)
+}
+
+/// The two stringers of one bay, each left out where it would lie in a neighbour's.
+fn lay_stringers(
+    m: &mut FlatMesh,
+    offset: &WorldOffset,
+    seg: &Segment,
+    (a, b): (f64, f64),
+    sibling: Option<&Siblings>,
+    key: (u64, u64),
+) {
+    timber::draw_beams(m, offset, &stringers_laid(seg, (a, b), sibling, key));
+}
+
+/// Those beams.
+fn stringers_laid(
+    seg: &Segment,
+    (a, b): (f64, f64),
+    sibling: Option<&Siblings>,
+    key: (u64, u64),
+) -> Vec<minecart_gen::timber::Beam> {
+    use minecart_gen::timber::stringers;
+    let whole = stringers(&seg.eval(a), &seg.eval(b), key);
+    let Some(sib) = sibling else {
+        return whole.to_vec();
+    };
+    let steps = ((b - a) / 0.1).ceil().max(1.0) as usize;
+    let at = |i: usize| a + (b - a) * i as f64 / steps as f64;
+    let mut out = Vec::new();
+    for (n, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let free: Vec<bool> = (0..=steps)
+            .map(|i| !sib.stringer_taken(seg, at(i), side))
+            .collect();
+        if free.iter().all(|f| *f) {
+            out.push(whole[n]);
+            continue;
+        }
+        let mut from = None;
+        for i in 0..=steps + 1 {
+            match (from, free.get(i).is_some_and(|f| *f)) {
+                (None, true) => from = Some(i),
+                (Some(k), false) => {
+                    if i - 1 > k {
+                        out.push(stringers(&seg.eval(at(k)), &seg.eval(at(i - 1)), key)[n]);
+                    }
+                    from = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Whether ground this far from the rails is too deep for a crib.
+fn crib_too_tall_at(ground: f64) -> bool {
+    timber::TIE_UNDERSIDE - timber::TIMBER - ground > CRIB_MAX
+}
+
 /// Whether the cribs under both rails at a spot would be taller than [`CRIB_MAX`].
 /// `ground(x)` is the ground height at the lateral offset `x` (negative: below the rails).
 pub fn crib_too_tall(ground: &dyn Fn(f64) -> f64) -> bool {
@@ -532,6 +634,10 @@ pub fn build_bed_timber(
     }
     let shared = |s: f64| sibling.is_some_and(|sib| sib.shares_bed(seg, s));
     let ground = |s: f64, x: f64| ground_at(seg, s, x, field, space, floor);
+    let under = |s: f64, link: f64| match sibling {
+        Some(sib) => sib.stands_under(seg, s, link),
+        None => Some((0.0, 0.0)),
+    };
     let timbered = space.timbered(seg);
     // R10 fix (user, 2026-12-17): a timbered piece rides on two stringers under the rails on
     // cribs every `CRIB_SPACING`, both rails, from joint to joint. Pits and caverns have their
@@ -554,12 +660,37 @@ pub fn build_bed_timber(
             (s + CRIB_SPACING).min(s_hi).min(seg.s_end()),
         );
         if b - a > 0.05 && [a, (a + b) * 0.5, b].iter().any(|&q| carried(q)) {
-            let fa = seg.eval(a);
-            let fb = seg.eval(b);
-            timber::stringers(&mut m, offset, &fa, &fb, (seg.id.0, 3000 + kk));
+            lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, 3000 + kk));
         }
         if s >= s_lo && s < s_hi && carried(s) {
+            // One frame under every track that is near, as at a switch until its ways part.
+            let Some((x0, x1)) = under(s, CRIB_LINK) else {
+                continue;
+            };
             let f = seg.eval(s);
+            if x1 - x0 > ONE_TRACK {
+                let xs = wide_crib_xs(x0, x1);
+                if xs.iter().any(|x| crib_too_tall_at(ground(s, *x))) {
+                    if let Some(rock) = field {
+                        let built = wide_bent(&f, rock, (x0, x1), (seg.id.0, 3000 + kk * 2));
+                        timber::draw_beams(&mut m, offset, &built.beams);
+                    }
+                    continue;
+                }
+                let cap = wide_cap(&f, &xs, (seg.id.0, 3000 + kk * 2, 1));
+                timber::draw_beams(&mut m, offset, &[cap]);
+                for (i, x) in xs.into_iter().enumerate() {
+                    timber::crib_under(
+                        &mut m,
+                        offset,
+                        &f,
+                        x,
+                        ground(s, x),
+                        (seg.id.0, 3000 + kk * 8 + i as u64),
+                    );
+                }
+                continue;
+            }
             // Where the ground has dropped away (the last metres before a hall's mouth) a
             // bent stands in for the two crib stacks (user, 2026-12-18).
             if crib_too_tall(&|x| ground(s, x)) {
@@ -678,12 +809,13 @@ pub fn build_bed_timber(
         for (a, b) in [(sp.s0 - lead, sp.s0), (sp.s1, sp.s1 + lead)] {
             let (a, b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
             if b - a > 0.05 && !shared((a + b) * 0.5) {
-                let fa = seg.eval(a);
-                let fb = seg.eval(b);
-                timber::stringers(&mut m, offset, &fa, &fb, (seg.id.0, key + 1));
+                lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, key + 1));
             }
         }
         let (pitch, n) = bent_pitch(&sp);
+        // Several tracks side by side over it stand on one row of frames, in the middle one's
+        // place.
+        let mine = under((sp.s0 + sp.s1) * 0.5, BENT_LINK);
         // On the test yard a station of the catalogue has its own support in place of the
         // bents (`minecart_gen::supports`, W1b), frame by frame at the bents' places.
         let eval = |q: f64| seg.eval(q.clamp(seg.s_start(), seg.s_end()));
@@ -699,7 +831,7 @@ pub fn build_bed_timber(
             });
         // Several supports in one hollow, one handing over to the next.
         let row = yard_station(space, (sp.s0 + sp.s1) * 0.5).and_then(|st| match st.hold {
-            minecart_gen::yard::Hold::Chain(parts, look) => Some((parts, look)),
+            minecart_gen::yard::Hold::Chain(parts, look) => Some((parts, drawn_look(look))),
             _ => None,
         });
         if let Some(((parts, look), rock)) = row.zip(field) {
@@ -728,16 +860,26 @@ pub fn build_bed_timber(
                 rock,
                 key: seg.id.0,
                 look,
+                tracks: mine.unwrap_or_default(),
                 sets: [set_near(sp.s0, -1.0), set_near(sp.s1, 1.0)],
             };
             for slot in chain.slots() {
-                if slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
+                if mine.is_some() && slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
                     timber::draw_beams(&mut m, offset, &chain.build(slot.what).beams);
                 }
             }
         }
         for k in 0..=n {
             let s = sp.s0 + k as f64 * pitch;
+            if k > 0 {
+                let (a, b) = (
+                    (s - pitch).max(s_lo).max(seg.s_start()),
+                    s.min(s_hi).min(seg.s_end()),
+                );
+                if b - a > 0.05 && !shared((a + b) * 0.5) {
+                    lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, key + 1));
+                }
+            }
             if row.is_none() && s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
                 match &run {
                     Some(run) => {
@@ -748,21 +890,17 @@ pub fn build_bed_timber(
                     }
                     None => {
                         let f = seg.eval(s);
+                        let Some((x0, x1)) = under(s, BENT_LINK) else {
+                            continue;
+                        };
+                        if let (true, Some(rock)) = (x1 - x0 > ONE_TRACK, field) {
+                            let built = wide_bent(&f, rock, (x0, x1), (seg.id.0, key + k));
+                            timber::draw_beams(&mut m, offset, &built.beams);
+                            continue;
+                        }
                         timber::bent(&mut m, offset, &f, &|x| ground(s, x), (seg.id.0, key + k));
                     }
                 }
-            }
-            if k == 0 {
-                continue;
-            }
-            let (a, b) = (
-                (s - pitch).max(s_lo).max(seg.s_start()),
-                s.min(s_hi).min(seg.s_end()),
-            );
-            if b - a > 0.05 && !shared((a + b) * 0.5) {
-                let fa = seg.eval(a);
-                let fb = seg.eval(b);
-                timber::stringers(&mut m, offset, &fa, &fb, (seg.id.0, key + 1));
             }
         }
     }
@@ -801,6 +939,18 @@ pub fn build_bed_timber(
         return empty_mesh(seg, offset);
     }
     m.build()
+}
+
+/// The look a change of support is drawn in: the station's own. (A picture may ask for
+/// another, to lay the ways side by side.)
+fn drawn_look(look: Look) -> Look {
+    #[cfg(test)]
+    match std::env::var("MINECART_LOOK").as_deref() {
+        Ok("pair") => return Look::Pair,
+        Ok("corbel") => return Look::Corbel,
+        _ => {}
+    }
+    look
 }
 
 /// The test yard's station at `s`, if the yard is on.
@@ -1251,5 +1401,87 @@ mod tests {
             })
             .expect("two like pieces in a row");
         assert!(!BedJoints::of(&track, same).start);
+    }
+
+    /// At every switch of the switches lap, banked and steep: until its ways have parted each
+    /// crib place has one frame, one way's, that reaches under the rails of both; its stacks
+    /// stand clear of each other and of the other way's later ones; and no stringer of one way
+    /// lies in one of the other's.
+    #[test]
+    fn one_frame_under_both_ways_of_a_switch() {
+        use minecart_gen::chain::through;
+        use minecart_gen::yard::switches::{Tilted, SWITCHES};
+        let mut shared_frames = 0;
+        for (no, sw) in SWITCHES.iter().enumerate() {
+            let (into, switch) = sw.lay(Tilted::low(no), 19.2);
+            let mut track = Track::new();
+            let mut planner = Planner::new(1, PlanParams::yard());
+            planner.extend_to(&mut track, 1.0);
+            planner.lay_switch_here(&mut track, &into, Box::leak(Box::new(switch)));
+            let ways: Vec<&Segment> = track.segments().filter(|g| g.branch.is_some()).collect();
+            assert_eq!(ways.len(), 2);
+            let sibs: Vec<_> = ways
+                .iter()
+                .map(|g| Siblings::of(&track, g).unwrap())
+                .collect();
+            let (a, b) = (
+                ways[0].s_start(),
+                ways[0].s_end().min(ways[1].s_end()) - 0.01,
+            );
+            let mut k = (a / CRIB_SPACING).ceil();
+            while k * CRIB_SPACING < b {
+                let s = k * CRIB_SPACING;
+                k += 1.0;
+                let mut stacks: Vec<DVec3> = Vec::new();
+                let mut frames = 0;
+                let mut carried = [false; 2];
+                for (i, g) in ways.iter().enumerate() {
+                    let Some((x0, x1)) = sibs[i].stands_under(g, s, CRIB_LINK) else {
+                        continue;
+                    };
+                    frames += 1;
+                    let f = g.eval(s);
+                    let xs = if x1 - x0 > ONE_TRACK {
+                        shared_frames += 1;
+                        wide_crib_xs(x0, x1)
+                    } else {
+                        vec![-GAUGE_HALF, GAUGE_HALF]
+                    };
+                    for (j, o) in ways.iter().enumerate() {
+                        let x = (o.eval(s).pos - f.pos).dot(f.right);
+                        carried[j] |= x - GAUGE_HALF > xs[0] - CAP_PAST
+                            && x + GAUGE_HALF < xs[xs.len() - 1] + CAP_PAST;
+                    }
+                    if x1 - x0 > ONE_TRACK {
+                        let near = xs.windows(2).map(|w| w[1] - w[0]);
+                        assert!(near.clone().all(|d| d > STACKS_APART - 1e-6), "{no} {s}");
+                    }
+                    // (The outer two: the inner ones stand between them.)
+                    stacks.extend([xs[0], xs[xs.len() - 1]].map(|x| f.pos + f.right * x));
+                }
+                assert!(frames >= 1 && carried == [true; 2], "switch {no} at {s:.1}");
+                if let [a0, a1, b0, b1] = stacks[..] {
+                    for (p, q) in [(a0, b0), (a0, b1), (a1, b0), (a1, b1)] {
+                        assert!(p.distance(q) > 1.2, "switch {no} at {s:.1}: stacks clash");
+                    }
+                }
+                let beams: Vec<Vec<_>> = (0..2)
+                    .map(|i| {
+                        if sibs[i].shares_bed(ways[i], s + 0.5 * CRIB_SPACING) {
+                            return Vec::new();
+                        }
+                        let bay = (s, (s + CRIB_SPACING).min(b));
+                        stringers_laid(ways[i], bay, Some(&sibs[i]), (i as u64, 0))
+                    })
+                    .collect();
+                for p in &beams[0] {
+                    for q in &beams[1] {
+                        let d = through(p, q);
+                        assert!(d < 0.25, "switch {no} at {s:.1}: {d:.2} m in each other");
+                    }
+                }
+            }
+        }
+        assert!(shared_frames > 60, "{shared_frames}");
     }
 }

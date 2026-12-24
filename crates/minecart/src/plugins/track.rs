@@ -1096,6 +1096,62 @@ impl<'a> Siblings<'a> {
             .fold(f64::INFINITY, f64::min)
     }
 
+    /// One frame under every track that lies within `link` of the next at `s`: how far to the
+    /// right of `seg` the leftmost and the rightmost of them are (0 for itself); `None` where
+    /// the frame there is another track's (user's plan for `yard-2`: "one frame under both").
+    pub fn stands_under(&self, seg: &Segment, s: f64, link: f64) -> Option<(f64, f64)> {
+        let sheet = self.sheet_voids.is_some();
+        let near = if sheet { &self.sheet } else { &self.segs };
+        let mut all: Vec<(f64, &Segment)> = near
+            .iter()
+            .filter_map(|o| beside(o, seg, s).map(|x| (x, *o)))
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let rank = |g: &Segment| {
+            let first = g.branch.is_some_and(|b| b.default) || (sheet && is_lane(g));
+            (first, g.s_end() - g.s_start(), g.id.0)
+        };
+        let right = all.partition_point(|(x, _)| *x < 0.0);
+        let (mut x0, mut x1) = (0.0, 0.0);
+        for (x, o) in all[..right].iter().rev() {
+            if x0 - x >= link {
+                break;
+            }
+            if rank(o) > rank(seg) {
+                return None;
+            }
+            x0 = *x;
+        }
+        for (x, o) in &all[right..] {
+            if x - x1 >= link {
+                break;
+            }
+            if rank(o) > rank(seg) {
+                return None;
+            }
+            x1 = *x;
+        }
+        Some((x0, x1))
+    }
+
+    /// Whether this segment's stringer under the rail on `side` would lie in one of a neighbour
+    /// that has it there: the ways of a switch until their rails are a stringer's width apart.
+    pub fn stringer_taken(&self, seg: &Segment, s: f64, side: f64) -> bool {
+        let sheet = self.sheet_voids.is_some();
+        let near = if sheet { &self.sheet } else { &self.segs };
+        let rank = |g: &Segment| {
+            let first = g.branch.is_some_and(|b| b.default) || (sheet && is_lane(g));
+            (first, g.s_end() - g.s_start(), g.id.0)
+        };
+        near.iter().filter(|o| rank(o) > rank(seg)).any(|o| {
+            beside(o, seg, s).is_some_and(|x| {
+                [-GAUGE_HALF, GAUGE_HALF]
+                    .into_iter()
+                    .any(|r| (x + r - side * GAUGE_HALF).abs() < minecart_gen::timber::STRINGER_W)
+            })
+        })
+    }
+
     /// Which side of `seg` a sibling lies on at `s` (+1 = `right`), from the axes a few metres
     /// on (never from a sign convention).
     fn dir_sign(&self, sib: &Segment, seg: &Segment, s: f64) -> f64 {

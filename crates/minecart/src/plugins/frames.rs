@@ -7,6 +7,7 @@
 //! lamps hang on the posts (`track::build_lamps`). Geometry only.
 
 use bevy::prelude::*;
+use glam::DVec3;
 use minecart_gen::density::{gap_pit_depth, DensityField};
 use minecart_gen::halls::Opens;
 use minecart_gen::track::{Frame, NodeKind, Segment, Show};
@@ -189,13 +190,25 @@ pub fn build_frames(
             continue;
         }
         let f = seg.eval(s);
-        let (right, up) = level_basis(f.tangent);
-        let cap_y = FRAME_CAP_Y;
+        let plumb = space.params.yard && minecart_gen::yard::sets_plumb_at(s);
+        // A plumb set's heights are measured along its posts, so that its cap lies as far over
+        // the track as that of a square one.
+        let basis = |f: &Frame| -> (DVec3, DVec3, f64) {
+            let (right, up) = level_basis(f.tangent);
+            if plumb {
+                (right, DVec3::Y, 1.0 / up.y)
+            } else {
+                (right, up, 1.0)
+            }
+        };
+        let (right, up, longer) = basis(&f);
+        let cap_y = FRAME_CAP_Y * longer;
         let cap_bottom = cap_y - TIMBER * 0.5;
         let xs = post_xs(seg, s);
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
             let x = xs[i];
-            let foot_y = ground_at(seg, s, x, field, space, floor) - FOOT_SINK * 0.5;
+            let foot_y = ground_at(seg, s, x, field, space, floor) * longer
+                - FOOT_SINK * 0.5 * longer.powi(2);
             let top = f.pos + right * x + up * cap_bottom;
             let foot = f.pos + right * x + up * foot_y;
             beam(
@@ -275,11 +288,12 @@ pub fn build_frames(
         // cap, butted against the post faces. None where the next set is skipped (a pit, a
         // fork, the end of the stretch).
         if let Some(fnx) = next_frame(seg, s, sibling, field, space) {
-            let (right2, up2) = level_basis(fnx.tangent);
-            let y = cap_bottom - GIRT * 0.5;
+            let (right2, up2, longer2) = basis(&fnx);
+            let y = cap_bottom - GIRT * 0.5 * longer;
+            let y2 = FRAME_CAP_Y * longer2 - TIMBER * 0.5 - GIRT * 0.5 * longer2;
             for (i, x) in xs.into_iter().enumerate() {
                 let a = f.pos + right * x + up * y + f.tangent * (TIMBER * 0.5);
-                let b = fnx.pos + right2 * x + up2 * y - fnx.tangent * (TIMBER * 0.5);
+                let b = fnx.pos + right2 * x + up2 * y2 - fnx.tangent * (TIMBER * 0.5);
                 beam(
                     &mut m,
                     offset,

@@ -3,11 +3,12 @@
 //! rock changes along each hollow (the wall draws back, the floor falls away), and the support
 //! changes where it does.
 
+use super::lanes::{APART, CHANGE};
 use super::{Block, Hold, Hollow, Lap, Work, PITCH_DEG, WALL_AT};
 use crate::chain::{Look, Part};
 use crate::supports::Kind;
 use crate::timber::{TIE_UNDERSIDE, TIMBER};
-use crate::track::Piece;
+use crate::track::{Piece, Sheet, Strand};
 
 /// Supports end to end: each kind and where it ends, from 0.
 pub fn row(of: &[(Kind, f64)]) -> &'static [Part] {
@@ -114,6 +115,50 @@ fn long_rock() -> Work {
 const BEND_RADIUS: f64 = 45.0;
 const BEND_BANK_DEG: f64 = 12.0;
 const BANK_DEG: f64 = 25.0;
+
+/// A plunge for a cart at the yard's speed, and the part of it that is over a hollow.
+const PLUNGE: Piece = Piece::Plunge {
+    from: 3.0 * std::f64::consts::PI / 180.0,
+    steep: std::f64::consts::FRAC_PI_4,
+    to: 3.0 * std::f64::consts::PI / 180.0,
+    speed: 14.0,
+    lip_len: 38.0,
+    hold_len: 8.0,
+    foot_len: 34.0,
+};
+const PLUNGE_SPAN: (f64, f64) = (12.0, 72.0);
+
+/// A long easy climb, which takes the speed of a plunge off again.
+fn slow_down(lap: &mut Lap) {
+    let down = PITCH_DEG.to_radians();
+    let up = CLIMB_DEG.to_radians();
+    let over = |a: f64, b: f64| Piece::Roll {
+        len: 50.0,
+        slope: (a, b),
+        bank: (0.0, 0.0),
+        bend: (0.0, 0.0),
+    };
+    lap.push(over(down, up));
+    lap.push(Piece::Straight { len: 90.0 });
+    lap.push(over(up, down));
+    lap.push(Piece::Straight { len: 60.0 });
+}
+const CLIMB_DEG: f64 = 6.0;
+
+/// Three tracks: the outer two come alongside, one change over in the middle of the hollow,
+/// and at the end they run into the middle one.
+fn three_lanes() -> Sheet {
+    let (alongside, back) = (60.0, 140.0);
+    let mut others = Vec::new();
+    for side in [-1.0, 1.0] {
+        let x = side * APART;
+        others.push(Strand::change(0.0, side * 12.0, alongside, x));
+        others.push(Strand::lane(x, alongside, back));
+        others.push(Strand::change(back, x, back + CHANGE, 0.0));
+    }
+    others.push(Strand::change(84.0, 0.0, 84.0 + CHANGE, APART));
+    Sheet::new(back + CHANGE + 24.0, &others)
+}
 
 /// The lap.
 pub fn build() -> Lap {
@@ -266,6 +311,47 @@ pub fn build() -> Lap {
         HOLLOW,
         long_rock(),
     );
-    lap.push(Piece::Straight { len: 30.0 });
+    lap.lanes_over(
+        "three tracks and a change of lane on one trestle",
+        shared(&[(Kind::Trestle, 40.0)]),
+        three_lanes(),
+        (82.0, 122.0),
+        HOLLOW,
+        blocks(&[terrace(0.0, 40.0, 10.0)]),
+    );
+    lap.push(Piece::Straight { len: 60.0 });
+    for (name, look) in [
+        (
+            "a trestle down a plunge of 45 degrees, its cross timbers level",
+            Look::Shared,
+        ),
+        (
+            "the same plunge, its cross timbers along the track",
+            Look::Along,
+        ),
+    ] {
+        lap.hollow_on(
+            name,
+            Hold::Chain(row(&[(Kind::Trestle, PLUNGE_SPAN.1 - PLUNGE_SPAN.0)]), look),
+            PLUNGE,
+            PLUNGE_SPAN,
+            Hollow {
+                depth: 9.0,
+                height: 9.0,
+                ..HOLLOW
+            },
+            Work::None,
+        );
+        slow_down(&mut lap);
+    }
+    lap.steep_drift(
+        [
+            "a timbered tunnel 30 degrees steep, its frames square to the track",
+            "the same tunnel, its frames plumb",
+        ],
+        30.0,
+        20.0,
+    );
+    slow_down(&mut lap);
     lap
 }

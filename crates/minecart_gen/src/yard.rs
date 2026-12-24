@@ -187,6 +187,8 @@ pub struct Lap {
     pub crossings: Vec<(usize, Crossing)>,
     /// Where wide timber sets stand over them, as arc lengths from the lap's start.
     pub wide_sets: Vec<(f64, f64)>,
+    /// Where a slope's sets stand plumb, not square to the track (to compare the two).
+    pub plumb_sets: Vec<(f64, f64)>,
 }
 
 /// A switch on a lap: its ways out, each of the same number of pieces and equally long, after
@@ -361,6 +363,7 @@ impl Lap {
             len: 0.0,
             sheets: Vec::new(),
             wide_sets: Vec::new(),
+            plumb_sets: Vec::new(),
             switches: Vec::new(),
             crossings: Vec::new(),
         }
@@ -505,6 +508,61 @@ impl Lap {
         self.push(Piece::Straight {
             len: 4.0 + (by - at).rem_euclid(4.0),
         });
+    }
+
+    /// Three or more tracks over a hollow from `span.0` to `span.1` of their sheet.
+    fn lanes_over(
+        &mut self,
+        name: &'static str,
+        hold: Hold,
+        sheet: Sheet,
+        span: (f64, f64),
+        shape: Hollow,
+        work: Work,
+    ) {
+        debug_assert_eq!(sheet.fault(), None);
+        let main = Piece::Straight { len: sheet.len };
+        if let Some((z0, z1)) = sheet.timbered {
+            self.wide_sets.push((self.len + z0, self.len + z1));
+        }
+        self.sheets.push((self.pieces.len(), sheet));
+        self.hollow_on(name, hold, main, span, shape, work);
+    }
+
+    /// A timbered tunnel down a slope of `deg` degrees, `half` metres with its sets square to the
+    /// track and as much with them plumb, bare rock between the two.
+    fn steep_drift(&mut self, names: [&'static str; 2], deg: f64, half: f64) {
+        let (own, steep) = (self.pitch_deg.to_radians(), -deg.to_radians());
+        let over = |a: f64, b: f64, len: f64| Piece::Roll {
+            len,
+            slope: (a, b),
+            bank: (0.0, 0.0),
+            bend: (0.0, 0.0),
+        };
+        // (Both begin with the run-up, on the lap's own slope.)
+        let (piece0, lead0) = (self.pieces.len(), self.len);
+        self.push(over(own, steep, 40.0));
+        for (i, name) in names.into_iter().enumerate() {
+            let s0 = self.len;
+            self.push(Piece::Straight { len: half });
+            self.stations.push(Station {
+                name,
+                hold: Hold::Set,
+                s0,
+                s1: self.len,
+                hollow: None,
+                work: Work::None,
+                no: self.stations.len() + 1,
+                piece0,
+                lead0,
+            });
+            if i == 0 {
+                self.push(Piece::Straight { len: 8.0 });
+            } else {
+                self.plumb_sets.push((s0, self.len));
+            }
+        }
+        self.push(over(steep, own, 60.0));
     }
 
     /// The same between two stretches of timbered tunnel that reach up to it.
@@ -1251,7 +1309,7 @@ impl Lap {
             m.s0 = m.lead0 + to;
             m.s1 = m.s0 + d;
         }
-        for (a, b) in &mut self.wide_sets {
+        for (a, b) in self.wide_sets.iter_mut().chain(&mut self.plumb_sets) {
             let d = *b - *a;
             *a = (*a - lead0).rem_euclid(len);
             *b = *a + d;
@@ -1540,6 +1598,11 @@ pub fn plugs(seg: &Segment) -> Vec<Plug> {
         }
     }
     out
+}
+
+/// Whether a timber set at `s` stands plumb whatever the slope ([`Lap::plumb_sets`]).
+pub fn sets_plumb_at(s: f64) -> bool {
+    lap_of(s).is_some_and(|(_, x)| lap().plumb_sets.iter().any(|(a, b)| x >= *a && x < *b))
 }
 
 /// The timber draw at `s`: the stretch containing it and whether it is timbered (the station

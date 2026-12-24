@@ -1,6 +1,6 @@
 # `yard-2`: supports that hand over
 
-The hand-off to `impl-yard-2`, written by `impl-yard-1-b` on 2026-12-23, late. You work in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort**. Nothing of this round is built.
+The hand-off to `impl-yard-2`, written by `impl-yard-1-b` on 2026-12-23, late. You work in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort**. Built in the night to 2026-12-24: see "As built" and "Chosen for the user" at the end. The user has not ridden it.
 
 **Read now, and no more than this:** `notes/PROCESS.md`, Phase and Next step in `notes/STATUS.md`, `notes/PROCESS-gaia.md`, this page, and the section `yard-2` of `notes/PLAN.md` and of `notes/OPEN_QUESTIONS.md`. Then `notes/rounds/yard-2-findings.md`, section by section as you reach its subject. The long files (DECISIONS, W-requirements, PLAN) are for looking things up.
 
@@ -61,3 +61,48 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 3. Its job: read the round's commits against this page and the user's words; look at the drawings; look for timber through timber, timber on nothing, timber in a cart's way, and for tests that would pass anyway. It changes no code. It writes `notes/rounds/yard-2-review.md`, lands it, and tells you with `scripts\tell.ps1 impl-yard-2`. Tell it that the user is asleep.
 4. Mend what you agree with, say in the review file what you did not mend and why, run the gate, push, build. One round of review, not a loop.
 5. Leave both panes open for the user.
+
+## As built (2026-12-24, `impl-yard-2`)
+
+**To ride:** Start Menu, "Runaway Minecart (supports)" (`--lap transitions`), 18 things in 3.8 km; "Runaway Minecart (long hollow)" begins at number 10. The switches are on `--lap switches` as before. **To look at:** `screenshots/yard-2/index.html`, every change with the ways it could look.
+
+| On the lap | What |
+|---|---|
+| 1, 2 | a trestle alone and brackets alone, the earlier supports, to compare |
+| 3 to 9 | each change by itself: brackets to trestle; ledge to half shelf to brackets; trestle to braced bridge and back; trestle to beam bridge and back; brackets to beam bridge and back; timbered tunnel to braced bridge; timbered tunnel to trestle |
+| 10 | all of them in one hollow of 176 m |
+| 11, 12 | brackets, trestle, beam bridge, trestle, brackets: in a bend of 45 m banked 12 degrees, and on a bank of 25 |
+| 13 | number 10 again with an end of its own for each support |
+| 14 | three tracks and a change of lane over a hollow |
+| 15, 16 | a trestle down a plunge of 45 degrees: cross timbers level, then along the track |
+| 17, 18 | a timbered tunnel 30 degrees steep: sets square to the track, then plumb |
+
+**How it is built.** `gen/chain.rs`: a `Chain` is one hollow's supports in a row (`Part`: kind, from, to). It builds one frame at each change, which belongs to both. `Look` is the way the changes are drawn (`Shared` is built; `Pair`, `Corbel`, `Along` are the others), so another look is one word in the lap's file. The game's own halls do not use it: which support stands where is `mine-2`'s.
+
+- **Plumb legs** (`gen/supports.rs`, `gen/timber.rs`): every trestle, bracket and strut of the catalogue stands plumb on a slope. Over 12 degrees the cross timbers are level. The released game's own bent and cribs still stand square to the track.
+- **One frame at a switch** (`Siblings::stands_under` in `app/track.rs`, drawn in `app/ballast.rs`): while tracks are nearer than 2.2 m (2.75 over a hollow) the main one's frame carries them all, and a stringer is left out where it would lie in the other way's. This is in the game too, not only on the yard.
+- **The rock** of the lap's hollows is `Work::Blocks` in `gen/yard.rs`: walls, shelves and terraces put back into one plain hollow.
+
+**Tests.** `gen/tests/transitions_lap.rs`: every station in the rock of three seeds: every foot in rock, nothing in the cart's way, no timber through another, no end in the air; and a cart that does nothing keeps 0.29 to 2.6 times its weight, with no rock in its way. `one_frame_under_both_ways_of_a_switch` in `app/ballast.rs`: all 18 switches of the switches lap.
+
+**Pictures without a window:** `MINECART_SHOTS=<list> cargo test -p minecart pictures -- --nocapture` (`app/pictures.rs`) shoots the game's own meshes; `cargo run -p minecart_gen --example transitions` draws the changes to scale from the side.
+
+**Weak, or not done**
+
+- Nobody has ridden it. Pictures say nothing about how it feels at speed.
+- The lap's rock is cut to suit the supports. In a real hollow the rock will change at worse places; `mine-2` meets that.
+- Not on the lap: gravel bed to brackets in the open (near a hollow all track rides on timber), the timber shelf, corner shelf, strutted, pier and stacked kinds. The chain takes them, and nothing has been looked at.
+- "Timbered tunnel to trestle" has no shared frame: the sets stop at the mouth and the trestle begins there.
+- A switch over a hollow has no place on the lap; three lanes have.
+- The test for timber through timber counts only a timber whose whole width runs more than 0.36 m inside another. Stringers let into caps, and braces that touch, pass, as they always have.
+
+## Chosen for the user (mine, not theirs: the morning's questions)
+
+1. **Every change shares one frame**, with no doubled frames (page, 1 to 5: A).
+2. **A braced bridge on a trestle:** the trestle widens over its last two bays (page, 3: A).
+3. **Out of a timbered tunnel on to a braced bridge:** the bridge's first frame looks like a tunnel set (page, 6: A).
+4. **Down a plunge the cross timbers are level** (page, 7: A). Both are on the lap.
+5. **Sets in a steep tunnel stay square to the track** in the game until the user picks (page, 8). Both are on the lap.
+6. **All the changes in the hand-off's list are built.** Which of them stay is theirs.
+7. **The ledge's edge beam** lies straight on the ends of the cross timbers, where the earlier one followed the rock's lumps.
+8. **The one frame at a switch** went into the game's own switches too, since there it mends a fault they had been told of.

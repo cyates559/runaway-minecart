@@ -58,6 +58,7 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
             let mut sound = true;
             let mut feet = Vec::new();
             match st.hold {
+                Hold::Set => continue,
                 Hold::Chain(parts, look) => {
                     let chain = Chain {
                         parts: parts.iter().map(|p| p.moved(base)).collect(),
@@ -66,6 +67,12 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                         key: 7,
                         look,
                         sets: [None, None],
+                        // (The sheet's own middle track; a lane to either side.)
+                        tracks: if st.name.starts_with("three tracks") {
+                            (-2.7, 2.7)
+                        } else {
+                            (0.0, 0.0)
+                        },
                     };
                     for slot in chain.slots() {
                         let b = chain.build(slot.what);
@@ -184,4 +191,56 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
         }
     }
     faults
+}
+
+/// A cart that comes at the lap's speed and does nothing stays on its rails: it is never lighter
+/// than a fifth of its weight nor heavier than three and a half times it; and no rock is in its
+/// way.
+#[test]
+fn the_lap_can_be_ridden() {
+    use minecart_gen::track::{Band, SpeedModel};
+    assert!(yard::use_lap("transitions"));
+    let lap = yard::lap();
+    let params = PlanParams::lap();
+    let mut track = Track::new();
+    let end = yard::LAP_START + lap.len;
+    Planner::new(1, params).plan_to(&mut track, end + 50.0);
+    let rock = DensityField::new_with_space(&track, 1, DensityParams::default(), params.space);
+    let model = SpeedModel::default();
+    let v = yard::YARD_SPEED;
+    let mut band = Band { lo: v, hi: v };
+    let (mut light, mut heavy) = ((f64::INFINITY, 0.0), (0.0f64, 0.0));
+    let mut fastest = 0.0f64;
+    let mut blocked = Vec::new();
+    let mut s = 1.0;
+    while s < end {
+        let seg = track.segment_at(s).unwrap();
+        let bands = model.integrate(&seg.samples, band, 1.0);
+        for (i, w) in seg.samples.windows(3).enumerate() {
+            let v = bands[i + 1].hi;
+            let bend = (w[2].frame.tangent - w[0].frame.tangent) / (w[2].s - w[0].s);
+            let load = v * v * bend.dot(w[1].frame.up) / 9.81 + w[1].frame.up.y;
+            if load < light.0 {
+                light = (load, w[1].s);
+            }
+            if load > heavy.0 {
+                heavy = (load, w[1].s);
+            }
+            fastest = fastest.max(v);
+            let f = &w[1].frame;
+            for (up, side) in [(0.5, 0.0), (1.5, 0.0), (2.2, 0.0), (1.2, 0.8), (1.2, -0.8)] {
+                if rock.density(f.pos + f.up * up + f.right * side) >= 0.0 {
+                    blocked.push((w[1].s, up, side));
+                }
+            }
+        }
+        band = *bands.last().unwrap();
+        s = seg.s_end() + 0.01;
+    }
+    println!("lightest {light:.2?}, heaviest {heavy:.2?}, fastest {fastest:.1}, lap {end:.0} m");
+    for st in &lap.stations {
+        println!("{:2} at {:.0} {}", st.no, yard::LAP_START + st.s0, st.name);
+    }
+    assert!(blocked.is_empty(), "rock in the cart's way: {blocked:?}");
+    assert!(light.0 > 0.2 && heavy.0 < 3.5);
 }

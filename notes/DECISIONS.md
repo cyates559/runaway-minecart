@@ -1454,7 +1454,7 @@ Asked after the user's ride (the entry above), with three drops drawn to scale o
 They watched two rides through a generated test mine (throwaway program: bare bends and straights, crude rock), three side-by-side stretches laid by hand, and one plunge at 32, 45 and 60 degrees.
 
 - **The generated mine:** "they "look" awful, but I think you know that (like the way the switches meet, the rock, etc)... I assume that's not the point. The vibe and the mystery and the spaghetti and the busyness... it's all there and it's perfect". So the test mine's character is the yardstick for whatever is built: how the tracks lie, how many there are, how strangers' lines cross above and below, how much it winds. Its look is not.
-- **Side by side:** the hallway with parallel track "looks perfect", "the look there and the vibe there are perfect". The obstacles in it were only for testing: the final ones get a look of our own and "more variation".
+- **Side by side:** the hallway with parallel track "looks perfect", "the look there and the vibe there are perfect". The obstacles in it were only for testing and are gone, with the films of it.
 - **Plunges:** "All three heights of plunges are fine as well". So 32, 45 and 60 degrees are all allowed. How the height is paid for is not decided.
 
 ## 2026-12-23 (user, to impl-w2-e, second dialog of the third look): not a yes yet; the lanes and plunges first; depth sets the speed, not the steepness
@@ -1471,3 +1471,4 @@ They watched two rides through a generated test mine (throwaway program: bare be
 - **Another herdr pane builds this first step:** *"We can use fable high effort."*
 - **Before this pane closes:** the whole master plan with all its rounds is looked at and updated, posted on the website, and hand-offs written so that other panes can start.
 - **Before any pane is started, the user is asked which model and effort level it gets** (*"that should be a memory for the repo"*). Kind: a rule of the relay.
+- **Side-by-side stretches use the game's own obstacles**: *"we have our own obstacles"*, with *"more variation"*. The game has beams, rock spurs, missing rails, full gaps, buffer stops and rockfalls (SPEC section 7.2). Kind: a requirement. A pane that builds these stretches works from the user's description of them (the entry "one timber set over several tracks side by side" and the ride in their words) and from nothing else.

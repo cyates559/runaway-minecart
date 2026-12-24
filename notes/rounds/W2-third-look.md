@@ -32,7 +32,7 @@ The page: `screenshots/w2e/index.html` (in the pane's own folder, not tracked): 
 The user's ride and answers are in `notes/DECISIONS.md`, the last entries, in their words. In short:
 
 - A crazy mine, half roller coaster; crews; every line works, however odd its route; the same mix of places at every depth, only harder, the spaghetti thicker further down; other carts later, that can hit you.
-- **The films:** the vibe, the mystery, the spaghetti and the busyness of the generated test mine are right (its look is not); the side-by-side hallway is right, its obstacles were only for testing: the final ones get a look of our own and more variation; plunges of 32, 45 and 60 degrees are all fine.
+- **The films:** the vibe, the mystery, the spaghetti and the busyness of the generated test mine are right (its look is not); the side-by-side hallway is right, its obstacles are the ones the game already has, with more variation; plunges of 32, 45 and 60 degrees are all fine.
 - **Depth sets the average predicted speed, with some error**, no longer the steepness.
 - **First ride, if it is built:** the lanes and the plunges on the test yard.
 - **Build it? Not yet:** they asked first how it was done. **Nobody has said "build".**

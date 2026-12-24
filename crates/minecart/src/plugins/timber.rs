@@ -251,6 +251,13 @@ pub mod drawn {
         PART.set(name);
     }
 
+    /// A box that is no timber, listed with the mesh `part` (a wall lamp's housing).
+    pub fn note_as(part: &'static str, a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64) {
+        let was = PART.replace(part);
+        note(a, b, up, w, h);
+        PART.set(was);
+    }
+
     pub(super) fn note(a: DVec3, b: DVec3, up: DVec3, w: f64, h: f64) {
         LIST.with_borrow_mut(|list| {
             if let Some(list) = list {

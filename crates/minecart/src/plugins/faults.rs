@@ -170,7 +170,7 @@ fn timbers(seen: &Seen, a: f64, b: f64) -> (Vec<Timber>, Vec<bool>) {
     let mut all = Vec::new();
     let mut own = Vec::new();
     for chunk in &seen.parts {
-        for part in chunk.iter() {
+        for part in chunk.iter().filter(|p| p.name != LAMPS) {
             for beam in &part.beams {
                 all.push(Timber {
                     b: *beam,
@@ -183,6 +183,86 @@ fn timbers(seen: &Seen, a: f64, b: f64) -> (Vec<Timber>, Vec<bool>) {
         }
     }
     (all, own)
+}
+
+/// The mesh a wall lamp's housing is listed with (`track::build_lamps`).
+const LAMPS: &str = "lamps";
+/// How far in front of a wall lamp the look for its wall begins, metres.
+const LAMP_EYE: f64 = 0.8;
+
+/// Wall lamps against the rock as it is drawn: "lamp sunk in the rock" where rock covers the
+/// housing's front or all but a few centimetres of it (the housing stands 0.22 m out of its
+/// wall), "lamp off the wall" where there is air behind it. Measured down the middle of the
+/// housing and along its four long edges, from its front back toward the wall.
+fn lamps(seen: &Seen, a: f64, b: f64) -> Vec<Finding> {
+    let mut out = Vec::new();
+    // (The nearest and the middle line of each, for a look at how they lie: `MINECART_LAMPS`.)
+    let tell = std::env::var("MINECART_LAMPS").is_ok();
+    for chunk in &seen.parts {
+        for part in chunk.iter().filter(|p| p.name == LAMPS) {
+            if part.s.0 < a || part.s.0 >= b {
+                continue;
+            }
+            for box_ in &part.beams {
+                let (front, back) = (box_.b, box_.a);
+                let depth = front.distance(back);
+                let to_wall = (back - front) / depth;
+                let side = box_.up.cross(to_wall).normalize();
+                // How far behind the front the rock begins on each line, looked for from out in
+                // the tunnel (a ray that starts in the rock meets nothing): less than nothing
+                // where the front itself is in the rock, 2 m where there is none.
+                let reach: Vec<f64> = [
+                    (0.0, 0.0),
+                    (1.0, 1.0),
+                    (1.0, -1.0),
+                    (-1.0, 1.0),
+                    (-1.0, -1.0),
+                ]
+                .into_iter()
+                .map(|(u, v)| {
+                    let p = front + side * (u * box_.w * 0.5) + box_.up * (v * box_.h * 0.5);
+                    let hit = seen.scene.rock_along(p - to_wall * LAMP_EYE, to_wall);
+                    hit.map_or(2.0, |(t, _)| (t - LAMP_EYE).min(2.0))
+                })
+                .collect();
+                let nearest = reach.iter().copied().fold(f64::INFINITY, f64::min);
+                let furthest = reach.iter().copied().fold(0.0, f64::max);
+                let s = (part.s.0 + part.s.1) * 0.5;
+                if tell {
+                    println!("lamp {s:.0} {nearest:.2} {:.2} {furthest:.2}", reach[0]);
+                }
+                if nearest < 0.06 {
+                    out.push(Finding {
+                        kind: "lamp sunk in the rock",
+                        s,
+                        seg: part.seg,
+                        at: front,
+                        size: depth - nearest,
+                        how: format!(
+                            "a wall lamp, {depth:.2} m deep, with rock from {nearest:.2} m behind its front (less than nothing: over it); on its middle line from {:.2} m",
+                            reach[0]
+                        ),
+                        seen: None,
+                    });
+                } else if nearest > depth + 0.12 {
+                    out.push(Finding {
+                        kind: "lamp off the wall",
+                        s,
+                        seg: part.seg,
+                        at: front,
+                        size: nearest - depth,
+                        how: format!(
+                            "a wall lamp with {:.2} m of air behind it at the nearest, {:.2} m at the furthest",
+                            nearest - depth,
+                            furthest - depth
+                        ),
+                        seen: None,
+                    });
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The gravel bed of a stretch, as points a metre apart or nearer: what lies on gravel is
@@ -408,6 +488,11 @@ fn through(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding>
             let size = |q: &Beam| q.w * q.h * q.len();
             let small = size(&t.b).min(size(&o.b));
             let share = v / small;
+            // (A stringer cut at the end of a chunk of track leaves a hand's breadth of itself
+            // in the notch of a cap: the next chunk's goes on from there, and nothing shows.)
+            if t.b.len().min(o.b.len()) < 0.3 {
+                continue;
+            }
             if v > 0.032 || (share > 0.6 && small > 0.004) {
                 let at = ((t.b.a + t.b.b) * 0.5 + (o.b.a + o.b.b) * 0.5) * 0.5;
                 out.push(Finding {
@@ -715,6 +800,7 @@ pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<F
         found.extend(through_rock(w, &all, &own));
         if with_rock {
             rock_in_the_way(w, &seen, &ways, a.max(w.from), b.min(w.end), &mut found);
+            found.extend(lamps(&seen, a, b));
         }
         found.retain(|f| f.s >= w.from - 1.0 && f.s <= w.end + 1.0);
         found.sort_by(|x, y| x.s.total_cmp(&y.s));
@@ -865,26 +951,15 @@ const GATE: [&str; 6] = [
 /// What is still there, to be mended or asked about (`notes/rounds/faults.md`): lap or mine,
 /// kind, how many. Whoever mends one takes it off here; none is ever added.
 const KNOWN: &[(&str, &str, usize)] = &[
-    ("yard", "timber drawn twice", 12),
     ("reaches", "foot in the air", 1),
-    ("reaches", "timber drawn twice", 8),
     ("plunges", "afloat", 2),
-    ("switches", "timber drawn twice", 9),
     ("transitions", "foot in the air", 19),
     ("transitions", "post holds nothing", 1),
-    ("transitions", "timber drawn twice", 2),
     ("mine:13466426571386268339", "foot in the air", 1),
-    ("mine:13466426571386268339", "timber drawn twice", 2),
     ("mine:14519638718076575443", "foot in the air", 2),
-    ("mine:14519638718076575443", "timber drawn twice", 2),
-    ("mine:1", "timber drawn twice", 2),
     ("mine:4", "foot in the air", 1),
-    ("mine:7", "timber drawn twice", 4),
     ("mine:11", "foot in the air", 2),
     ("mine:11", "afloat", 1),
-    ("mine:11", "timber drawn twice", 9),
-    ("mine:23", "timber drawn twice", 2),
-    ("mine:42", "timber drawn twice", 4),
 ];
 
 /// The gate's kinds on a lap or in a mine, as one line: found, and known.

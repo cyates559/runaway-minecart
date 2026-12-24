@@ -578,6 +578,42 @@ fn wide_cap(f: &Frame, xs: &[f64], key: (u64, u64, u64)) -> minecart_gen::timber
     }
 }
 
+/// The part of `(a, b)` over which the bed is whole ([`bed_cut`] is 1): all of it, or up to
+/// where a taper toward a pit or a cavern's mouth begins at one end or both. Empty (`a` twice)
+/// where none of it is.
+fn whole_bed(seg: &Segment, space: &Opens, (a, b): (f64, f64)) -> (f64, f64) {
+    let whole = |q: f64| bed_cut(seg, q, space, BedJoints::NONE).is_some_and(|t| t >= 1.0);
+    // The edge between a place where the bed is cut and one where it is whole.
+    let edge = |mut cut: f64, mut full: f64| {
+        for _ in 0..14 {
+            let mid = (cut + full) * 0.5;
+            if whole(mid) {
+                full = mid;
+            } else {
+                cut = mid;
+            }
+        }
+        full
+    };
+    let at = [a, (a + b) * 0.5, b];
+    let Some(first) = at.iter().position(|q| whole(*q)) else {
+        return (a, a);
+    };
+    let last = at.iter().rposition(|q| whole(*q)).unwrap_or(first);
+    (
+        if first == 0 {
+            a
+        } else {
+            edge(at[first - 1], at[first])
+        },
+        if last == 2 {
+            b
+        } else {
+            edge(at[last + 1], at[last])
+        },
+    )
+}
+
 /// The two stringers of one bay, each left out where it would lie in a neighbour's.
 fn lay_stringers(
     m: &mut FlatMesh,
@@ -694,7 +730,13 @@ pub fn build_bed_timber(
             (s + CRIB_SPACING).min(s_hi).min(seg.s_end()),
         );
         if b - a > 0.05 && [a, (a + b) * 0.5, b].iter().any(|&q| carried(q)) {
-            lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, 3000 + kk));
+            // Only as far as the bed is whole: where it tapers toward a pit or a cavern's
+            // mouth the lip's own stringers begin, and a whole length here lay inside them
+            // (fault hunt, 2026-12-24: "timber drawn twice").
+            let (a, b) = whole_bed(seg, space, (a, b));
+            if b - a > 0.05 {
+                lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, 3000 + kk));
+            }
         }
         if s >= s_lo && s < s_hi && carried(s) {
             // One frame under every track that is near, as at a switch until its ways part.
@@ -831,15 +873,22 @@ pub fn build_bed_timber(
     // the rock floor the field finds under the rails, stringers between the bents and out to
     // where the bed starts to taper at each mouth.
     let lead = MOUTH_BACK + LIP_TAPER;
-    for sp in caverns_between(seg, space, s_lo - lead, s_hi + lead) {
+    let caverns = caverns_between(seg, space, s_lo - lead, s_hi + lead);
+    for (i, sp) in caverns.iter().enumerate() {
         let key = 9000 + sp.index * 2;
-        for (a, b) in [(sp.s0 - lead, sp.s0), (sp.s1, sp.s1 + lead)] {
+        // (Two caverns nearer to each other than two leads share the way between them, half
+        // each: both used to lay the whole of it, one in the other.)
+        let before = i.checked_sub(1).map(|k| (caverns[k].s1 + sp.s0) * 0.5);
+        let after = caverns.get(i + 1).map(|next| (sp.s1 + next.s0) * 0.5);
+        let from = before.map_or(sp.s0 - lead, |m| m.max(sp.s0 - lead));
+        let to = after.map_or(sp.s1 + lead, |m| m.min(sp.s1 + lead));
+        for (a, b) in [(from, sp.s0), (sp.s1, to)] {
             let (a, b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
             if b - a > 0.05 && !shared((a + b) * 0.5) {
                 lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, key + 1));
             }
         }
-        let (pitch, n) = bent_pitch(&sp);
+        let (pitch, n) = bent_pitch(sp);
         // Several tracks side by side over it stand on one row of frames, in the middle one's
         // place.
         let mine = under((sp.s0 + sp.s1) * 0.5, BENT_LINK);

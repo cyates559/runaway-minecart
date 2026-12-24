@@ -139,6 +139,18 @@ impl Scene {
     /// distance, index and the dot of its normal with `dir`. Walks the grid's bins in order
     /// (Amanatides and Woo) and stops once the best hit is nearer than the next bin.
     fn trace(&self, eye: DVec3, dir: DVec3) -> Option<(f64, u32, f64)> {
+        self.trace_of(eye, dir, false)
+    }
+
+    /// The nearest rock the ray from `eye` along `dir` meets within [`REACH`], as it is drawn:
+    /// how far, and whether it is met from behind (the eye is in the rock). Timber and rails
+    /// are looked through.
+    pub fn rock_along(&self, eye: DVec3, dir: DVec3) -> Option<(f64, bool)> {
+        (self.trace_of(eye, dir.normalize(), true)).map(|(t, _, facing)| (t, facing > 0.0))
+    }
+
+    /// [`Self::trace`], over the rock alone if asked.
+    fn trace_of(&self, eye: DVec3, dir: DVec3, rock_only: bool) -> Option<(f64, u32, f64)> {
         let mut cell = bin_of(eye);
         let step = [dir.x, dir.y, dir.z].map(|d| if d > 0.0 { 1 } else { -1 });
         let mut t_max = [0.0f64; 3];
@@ -159,6 +171,9 @@ impl Scene {
             let exit = t_max[0].min(t_max[1]).min(t_max[2]);
             if let Some(list) = self.bins.get(&cell) {
                 for &i in list {
+                    if rock_only && !self.faces[i as usize].rock {
+                        continue;
+                    }
                     if let Some((t, facing)) = ray_tri(eye, dir, &self.faces[i as usize].tri) {
                         if best.is_none_or(|b| t < b.0) {
                             best = Some((t, i, facing));

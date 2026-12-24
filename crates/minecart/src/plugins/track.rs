@@ -1560,6 +1560,28 @@ fn build_lanterns(
 /// notes 4, 6, 7 and 11 of 2026-12-17: "lots of lanterns aren't connected to any other
 /// timber"; no post stands between bents). Returns the housings, the lamp posts and the light
 /// positions (render space).
+/// The frame a trestle's lamp post is built in (along, right, up): the track's own, so the lamp
+/// stays on its post on a banked bend (R10, the user's note 6). On a drop that leans the post
+/// downhill, while the trestle's posts under it are plumb (fault hunt, 2026-12-24): a picture
+/// may ask for the post upright along the track, leaning only with the bank
+/// (`MINECART_LOOK=lamps-upright`), to lay the two side by side.
+fn lamp_post_frame(f: &minecart_gen::track::Frame) -> (DVec3, DVec3, DVec3) {
+    #[cfg(test)]
+    if std::env::var("MINECART_LOOK").as_deref() == Ok("lamps-upright") {
+        let flat = DVec3::new(f.tangent.x, 0.0, f.tangent.z).normalize_or_zero();
+        if flat != DVec3::ZERO {
+            let (right, up) = level_basis(f.tangent);
+            let (cos, sin) = (f.up.dot(up), f.up.dot(right));
+            return (
+                flat,
+                right * cos - DVec3::Y * sin,
+                DVec3::Y * cos + right * sin,
+            );
+        }
+    }
+    (f.tangent, f.right, f.up)
+}
+
 fn build_lamps(
     seg: &Segment,
     s0: f64,
@@ -1584,6 +1606,8 @@ fn build_lamps(
         up: DVec3,
         light_in: f64,
         s: f64,
+        /// On the rock, not on a post.
+        wall: bool,
     }
     let mut spots: Vec<Spot> = Vec::new();
     // Lamps whose nominal spot lies a set's half-pitch outside the chunk may snap into it.
@@ -1610,6 +1634,7 @@ fn build_lamps(
         let f = seg.eval(s);
         let (right, up) = level_basis(f.tangent);
         let mut light_in = LAMP_LIGHT_IN;
+        let mut wall = false;
         let base = if framed.is_some() && set_stands(seg, s, sibling, field, space) {
             light_in = LAMP_LIGHT_IN_POST;
             let x = post_xs(seg, s)[usize::from(side > 0.0)];
@@ -1622,6 +1647,7 @@ fn build_lamps(
             else {
                 continue;
             };
+            wall = true;
             hit - right * (side * 0.03)
         } else {
             f.pos + up * LAMP_HEIGHT + right * (side * (wall_x - 0.05))
@@ -1633,6 +1659,7 @@ fn build_lamps(
             up,
             light_in,
             s,
+            wall,
         });
     }
     // Halls: a lamp post on the cap end of every `LAMP_BENT_EVERY`-th bent, over the bent's
@@ -1653,8 +1680,12 @@ fn build_lamps(
             let f = seg.eval(s);
             let x = side * (CAP_HALF - 0.1);
             let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - 0.12);
-            let top = f.pos + f.right * x + f.up * (LAMP_HEIGHT + 0.25);
-            let base = f.pos + f.up * LAMP_HEIGHT + f.right * (side * (CAP_HALF - 0.1 - 0.08));
+            // The post and its lamp in the track's own frame: or, for a picture that lays the
+            // two side by side, upright along the track and leaning only with the bank.
+            let (post_tangent, post_right, post_up) = lamp_post_frame(&f);
+            let under = TIE_UNDERSIDE - 0.12;
+            let top = foot + post_up * (LAMP_HEIGHT + 0.25 - under);
+            let base = foot + post_up * (LAMP_HEIGHT - under) - post_right * (side * 0.08);
             // No post on a fork piece's merged span or a Trap (as for the housing below).
             if is_trap(seg) || sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
                 continue;
@@ -1664,18 +1695,19 @@ fn build_lamps(
                 offset,
                 top,
                 foot,
-                f.right,
+                post_right,
                 0.16,
                 0.16,
                 timber_color(seg.id.0, 9000 + sp.index * 2 + kb, 50),
             );
             spots.push(Spot {
                 base,
-                tangent: f.tangent,
-                inward: -f.right * side,
-                up: f.up,
+                tangent: post_tangent,
+                inward: -post_right * side,
+                up: post_up,
                 light_in: LAMP_LIGHT_IN_POST,
                 s,
+                wall: false,
             });
         }
     }
@@ -1687,6 +1719,7 @@ fn build_lamps(
             up,
             light_in,
             s,
+            wall,
         } = spot;
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
         // none at all on the non-default branch's fork piece (the lit way is the default), and
@@ -1702,6 +1735,14 @@ fn build_lamps(
         }
         // Housing: a small box sticking 0.22 m out of the wall.
         let (hw, hh, hd) = (0.13, 0.16, 0.22);
+        // (The fault hunt lists a wall lamp's housing: is it on the rock as drawn?)
+        #[cfg(test)]
+        if wall {
+            let (a, b) = (base, base + inward * hd);
+            super::timber::drawn::note_as("lamps", a, b, up, 2.0 * hw, 2.0 * hh);
+        }
+        #[cfg(not(test))]
+        let _ = wall;
         let corner =
             |a: f64, b: f64, c: f64| offset.render(base + tangent * a + up * b + inward * c);
         let b = [

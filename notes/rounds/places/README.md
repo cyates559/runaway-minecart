@@ -50,7 +50,8 @@ All lengths in metres; the numbers are for 250 m down, seed 3.
 
 - **Bare bends.** No eases, no banks, no switch leads. With the game's sizes 13 of 2,060 doors get no line (3 with bare bends), and choices halve.
 - **Too little open space**: a quarter of the ride looks open. With 120,000 m² a place it was half, and 5.4 m of every km of track were held by nothing instead of 1.6.
-- **It winds** about 1,250 degrees a km against 520 in today's game.
+- **It winds** about 1,250 degrees a km against 520 in today's game. `--turn` does not limit that; it only says where winding begins to cost points.
+- **Many lines are too slow for their depth:** 40 to 48 percent of the minutes are more than 10 percent off the usual speed without leaning, because a line's slope may lie anywhere within 1.5 degrees of the usual and bends cost speed (run, seeds 3 and 5).
 - **The kinds of place look alike.** The habit is only the outline the lines are drawn through.
 - **Two doors can run into each other**, which costs up to 25 s (more when the PC is busy) and leaves doors unserved.
 - **Not in it at all:** lanes, plunges, jumps, humps, obstacles, the top of the world, the game's own rock and supports.

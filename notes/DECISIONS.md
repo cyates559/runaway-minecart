@@ -1506,3 +1506,4 @@ The user asked whether Opus would do for both panes of step 1. The pane recommen
 - **`yard-1` and `mine-1`: Opus 5.6 at high effort.** This replaces Fable for `yard-1` (above).
 - **Later panes:** suggest Opus, and still ask for model and effort each time (PROCESS, rule zero). It replaces 2026-12-19, "Fable for basically everything else", for now.
 - **Supports are the comparison** (`yard-2`): Opus's beside those Fable built.
+- **The two hand-offs were condensed before the start**, on the user's question: *"should any part of the handoffs be condensed  down before we start the new panes?  Seems like they've been reading a while"*. Each has a short "Read now"; everything else is looked up at the step that needs it (PROCESS, "A round").

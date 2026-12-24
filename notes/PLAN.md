@@ -4,7 +4,7 @@ Written by `impl-w2-e` on 2026-12-23, after the user's yes to the mine of the fi
 
 - **What the mine is:** `notes/rounds/W2-third-look.md` (the design, "places with crews").
 - **What every round must keep:** `notes/rounds/W-requirements.md`.
-- **Everything promised and not done, with its source:** `notes/rounds/plan-audit.md`. A round's pane reads the rows of its kind before its grill.
+- **Everything promised and not done, with its source:** `notes/rounds/plan-audit.md`. Whoever writes a round's hand-off goes through the rows of its kind; without a hand-off the round's pane does, before its grill.
 - **The player's version** is `plan.txt` on the website (`site/index.html`). Whoever finishes, adds, drops or moves a round changes both in the same commit.
 
 The user fixed the first step and left the place of the support transitions to the pane. The rest was the pane's proposal; the user looked at it and said yes to the order the same day.
@@ -60,7 +60,7 @@ Three rides, in this order. The whole hand-off is `notes/rounds/yard-1.md`.
 
 The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 
-1. **A ride first:** one line that nobody picked, 870 m and about 48 seconds, in a plain tunnel, as a lap of the yard. Its pieces are ready. The test mine winds more than twice as much as today's game (about 1,250 degrees a km against 520). The user liked it on film and has not ridden it. If it is too much, places get larger or lines cross them, and only this round is done again.
+1. **A ride first:** one line that nobody picked, 870 m and about 48 seconds, in a plain tunnel, as a lap of the yard. Its pieces are ready. The test mine winds more than twice as much as today's game (about 1,250 degrees a km against 520). The user liked it on film and has not ridden it. If it is too much, places get larger and get a limit on winding, or lines cross them, and only this round is done again.
 2. **The generator on real bend shapes:** places, doors, strangers' lines, links, and the moments that are made of track: plunges, spirals and laps round a shaft, jumps, crests, humps, small drops, a drop into a tight curve. Average speed by depth; a thicker tangle further down.
 
 **It ends in** the same kind of ride through one rough open cave, with a jump on the way and other people's tracks over and under it.

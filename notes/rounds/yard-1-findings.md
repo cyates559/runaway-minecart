@@ -6,6 +6,7 @@ What a reader found in the code and the notes for `notes/rounds/yard-1.md`, 2026
 - With the pieces there are, a lip needs one `Grade` of 19 m to reach 32 degrees from 12 m/s and 28 m from 15.2; two in a row of about 40 m and 57 m to reach 45. 60 cannot be done with them.
 - Of the game's obstacles only a missing rail and a closed lane with a buffer stop fit in any lane as they are.
 - Cribs have been ridden to about 32 degrees.
+- **The plunge lengths in section 5** come out up to 3 m short at 32 and 45 degrees once the bend has the 6 m of easing that every piece has, and a lip that is too short lifts the cart off. Use the table in the hand-off, which was ridden with the cart's own step.
 - Real merges and the general net are `mine-4`, not W3. Line numbers are those of commit f40140a; the open questions are now in the section `yard-1` of `OPEN_QUESTIONS.md`.
 
 

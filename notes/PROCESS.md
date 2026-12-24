@@ -41,7 +41,8 @@ The one exception is a continuation pane for the *same* job when a pane runs out
 
 A pane's round ends at the first thing the user must look at (the grill skill cuts the plan there).
 
-1. Read `CLAUDE.md`, this file, STATUS, the branch file for your work, `notes/PLAN.md` (the order, and your round's section), your hand-off if there is one (`notes/rounds/<round>.md`) the round's section of `notes/OPEN_QUESTIONS.md`, and its rows in `notes/rounds/plan-audit.md` (what was promised and not built).
+1. Read `CLAUDE.md`, this file and STATUS, then your hand-off (`notes/rounds/<round>.md`). **If it has a list "Read now", that list is all you read before you start**; the rest is looked up at the step that names it. Without such a list: the branch file for your work, `notes/PLAN.md` (the order, and your round's section), the round's section of `notes/OPEN_QUESTIONS.md`, and its rows in `notes/rounds/plan-audit.md` (what was promised and not built).
+   - **Whoever writes a hand-off** goes through those files for the next pane and puts into it what a wrong build would come from, then a short "Read now" and, at each step, what to look up (user, 2026-12-23, who asked whether the hand-offs should be condensed).
 2. **Grill before building** (`.claude/skills/grill/SKILL.md`; user, 2026-12-15): look the facts up, then ask the user rounds of questions with a recommended answer each, until nothing is assumed. Decisions go into `notes/DECISIONS.md` before any code. A pane that starts from a brief still grills the round's open choices instead of choosing defaults. The user can skip it with "just do it". This holds for every change the user asks for, in a round or between rounds.
 3. Build. Keep the gate green (below). Rules that exist only to serve a feature name that feature, so they can be cut with it.
 4. Write `notes/rounds/<round>.md`, commit, push.

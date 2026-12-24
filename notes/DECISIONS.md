@@ -1623,3 +1623,9 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 
 - **The angles:** *"these are all fine.  the tightest ones are nice."* 35 to 125 degrees without a choice, 40 to 90 with a connecting curve of 60 m radius. (Easy mode only.)
 - **The ties in the middle:** *"this seems fine but it shouldn't be based on the direction I'm going it should be random"*, and asked what that meant: *"I was just talking about the ties.  I want them to be one direction or the other based on the seed/location"*. Until then the ties of the line the cart was on always ran on. The rails stay as they were.
+
+## 2026-12-23 (user, to impl-yard-1-b): `yard-1` is done; `yard-2` starts for the night
+
+- **The round is done**: asked whether it is, and whether to finish the notes and close the pane, *"yes what is next?"*.
+- **`yard-2` starts now:** *"Opus 5.6 high effort.  Have Fable review it on medium effort when done in another pane. I'll review in the morning I'm going to sleep."* How it runs without them: `notes/rounds/yard-2.md` (the pane's reading, not asked back).
+- **The website's plan.txt**: plunges, lanes and switches move to DONE, with level crossings added.

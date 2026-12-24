@@ -13,7 +13,7 @@ The user fixed the first step and left the place of the support transitions to t
 
 | Step | Main folder (the user's shortcut starts it) | Beside it, in its own folder (its pane says how to start it) |
 |---|---|---|
-| 1 | `yard-1` Plunges, lanes and switches | `mine-1` The mine's tracks |
+| 1 | `yard-1` Plunges, lanes and switches: **done 2026-12-23** | `mine-1` The mine's tracks |
 | 2 | `yard-2` Supports that hand over | `mine-2` Rock and timber |
 | 3 | `mine-3` The first kilometre | `obstacles` New obstacles, designed by the user |
 | 4 | `mine-4` Every switch works | `sound` Sound |
@@ -40,7 +40,9 @@ Paths below: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/sr
 
 ## Step 1
 
-### `yard-1`. Plunges, lanes and switches on the test yard
+### `yard-1`. Plunges, lanes and switches on the test yard (done 2026-12-23)
+
+**What came out of it:** `notes/rounds/yard-1.md`, last section, "The round in short".
 
 **Goal.** Ride steep plunges, change lanes between tracks side by side, and find out how tilted and how steep a switch may be.
 
@@ -79,7 +81,7 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 
 **Why its own round** (the user: *"whichever is more efficient"*): it is judged by looking and the first step by riding; the two share little code; and both at once would edit the same timber files. The user was right that it is untested: every support has been ridden alone, with tunnel at both ends, and no change from one support to another has ever been ridden.
 
-**Builds**, in this order. Details with file and line: `notes/rounds/yard-2-findings.md`.
+**Builds**, in this order. The hand-off: `notes/rounds/yard-2.md`. Details with file and line: `notes/rounds/yard-2-findings.md`.
 
 1. Legs that stand plumb on a slope. Today they stand square to the track, 45 degrees off plumb on a 45 degree plunge. Then a plunge over a hollow.
 2. A count, as soon as `mine-2` has run the chooser over its ten places: which changes of support come up, and how often. The common ones are built first. The user asked for all of them, so the grill settles how far down the list to go.

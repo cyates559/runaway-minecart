@@ -11,9 +11,10 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 - **How flat "flat until the ties part" is:** 30 degrees of pull on the shared stretch (71 m radius at 20 m/s) is a pane's working number, never ridden as a real switch with two tracks.
 - **A lean held from a turn, read as a choice at a split inside that turn** (R6 found it; the user allows splits in turns). More likely on a bank.
 - **The limits of the bank formula** are set at 20 m/s and in the easy mode only: where the wrong-way tilt's limit lies between 12 and 28 degrees, how it tightens with speed, and the same in Physical mode. The upper ends of radius, bank, roll and pull: none found yet.
-- **When a switch's choice locks.** The user set it aside on 2026-12-16 (*"I'll probably want to adjust it slightly"*; archive 171). Ask after the third ride.
+- ~~When a switch's choice locks~~: asked after the tilted switches, 2026-12-23: leave it as it is.
 - **To watch on the rides:** landing nose down after a long flight, full gaps in the easy mode, how hard the rail is to catch again (archive 69, 123, 127).
 - **Nothing hangs lower than 3.45 m over the rails**, because the camera rides at 2.8 m (DECISIONS 2026-12-17). It holds for the wide set too.
+- **To be ridden once in Physical mode**: the tilted switches (`--lap switches`) and the level crossings (`--lap crossings`). The user rode both in the easy mode only.
 
 ## `yard-2`: supports that hand over
 

@@ -287,3 +287,12 @@ A slope alone (10, 20, 30 degrees) changes nothing.
 - **Tests:** `crossings_lap.rs` in `minecart_gen` (air on every line, before and after the choice) and in `minecart_sim` (the rides, the angle between the lines); `a_level_crossing_is_drawn_once` in the app (no rail through a rail, no tie in a tie, a tie within 0.6 m of every rail, at all five angles, with either line's ties running on).
 
 **The second ride's verdict** (DECISIONS, "whose ties run on"): all angles fine, the tightest ones nice; the ties by seed and place, built after it. **For the mine:** the sharp crossings are the ones the user likes. Physical mode has not been ridden here or on the switches.
+
+# The round in short (done 2026-12-23, on the user's word)
+
+- **Plunges:** 32, 45 and 60 degrees after a slow run-up, and 45 from the usual speed: all four stay.
+- **Lanes:** three at most, two is fine too; 2.7 m apart, a change is 36 m long; one wide set with a double beam. A closed lane has a red lantern on its buffer stop, 40 m after the points. A place to change every 100 m on the easy stretch and every 60 m on the hard one: right as they are.
+- **Switches:** at most 25 degrees of bank, slopes to 30. Doing nothing may mean the low side. The choice locks as before.
+- **Level crossings:** any angle from 35 to 125 degrees, 40 to 90 with a connecting curve; the sharpest are the nicest; whose ties run on goes by seed and place.
+- **Not ridden:** Physical mode on the switches and the crossings; the mended wall of rock; whose ties run on. In `notes/OPEN_QUESTIONS.md`.
+- **For later rounds:** pointier frogs (artistic, not urgent); rocks, TNT, broken track and a minecart filled to the brim with TNT as things in the way (`obstacles`); two connecting curves at one crossing (`mine-4`).

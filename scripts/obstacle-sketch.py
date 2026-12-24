@@ -183,21 +183,26 @@ def floor(x0, x1, z0, z1, color=DIRT):
         z = zb
     return out
 
-def walls(x_half, z0, z1, top=4.3, roof=True):
-    """Rock beside and over a hall, in rough panels. Left out of side views."""
+def walls(x_half, z0, z1, top=4.3, roof=True, sides=(-1, 1)):
+    """Rock beside and over a hall, in the game's facets. Left out of side views."""
     out = []
-    z = z0
-    while z < z1:
-        zb = min(z1, z + 2.0)
-        for side in (-1, 1):
-            lean = 0.25 * jit('wall', side, round(z, 2))
-            out.append(Solid([[(side * x_half, FLOOR, z), (side * x_half, FLOOR, zb),
-                               (side * (x_half + lean * 0.3), top, zb), (side * (x_half + lean * 0.3), top, z)]],
-                             tint(STONE, 0.9 + 0.08 * jit('wallc', side, round(z, 2))), gid='rock'))
+    step = 0.8
+    def vx(side, i, j):      # a wall's grid point, pushed in or out a little
+        return side * (x_half + 0.22 * jit('wallv', side, i, j))
+    i = math.floor(z0 / step)
+    rows = int((top - FLOOR) / step) + 1
+    while i * step < z1:
+        for side in sides:
+            for j in range(rows):
+                p = [(vx(side, i + a, j + b), FLOOR - 0.1 + (j + b) * step, (i + a) * step) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                tris = ((p[0], p[1], p[2]), (p[0], p[2], p[3])) if (i + j) % 2 else ((p[0], p[1], p[3]), (p[1], p[2], p[3]))
+                for n, t in enumerate(tris):
+                    out.append(Solid([list(t)], tint(STONE, 0.92 + 0.07 * jit('wallc', side, i, j, n)), gid='rock'))
         if roof:
-            out.append(Solid([[(-x_half - 0.3, top, z), (x_half + 0.3, top, z), (x_half + 0.3, top, zb), (-x_half - 0.3, top, zb)]],
-                             tint(STONE, 0.72 + 0.06 * jit('roof', round(z, 2))), gid='rock'))
-        z = zb
+            zb = (i + 1) * step
+            out.append(Solid([[(-x_half - 0.4, top, i * step), (x_half + 0.4, top, i * step), (x_half + 0.4, top, zb), (-x_half - 0.4, top, zb)]],
+                             tint(STONE, 0.72 + 0.06 * jit('roof', i)), gid='rock'))
+        i += 1
     return out
 
 def timber_set(z, x_lo, x_hi):
@@ -383,7 +388,7 @@ def rock_color(key, normal, dirt=0.0):
     up = max(0.0, min(1.0, (normal[1] - 0.55) / 0.3)) * dirt
     return (c[0] + (DIRT[0] - c[0]) * up, c[1] + (DIRT[1] - c[1]) * up, c[2] + (DIRT[2] - c[2]) * up)
 
-def boulder(seed, across=2.0, high=1.6, long=None, x=0.0, z=0.0, cell=0.8, sunk=0.3, gid='boulder'):
+def boulder(seed, across=2.0, high=1.6, long=None, x=0.0, z=0.0, cell=0.8, sunk=0.3, gid='boulder', bottom=None, tumble=180.0):
     """A boulder of the mine's own rock lying on a track: a lump, different for every seed,
     cut into the same facets as the walls. It has tumbled, so its facets lie at any angle.
     `across` and `long` in metres, `high` over the top of the rails; `sunk` is how far it
@@ -392,16 +397,17 @@ def boulder(seed, across=2.0, high=1.6, long=None, x=0.0, z=0.0, cell=0.8, sunk=
     long = long or across * (1.0 + 0.2 * jit(seed, 'long'))
     # a turn about three axes from the seed
     ax = norm((jit(seed, 'ax'), jit(seed, 'ay'), jit(seed, 'az')))
-    ang = 180.0 * jit(seed, 'ang')
+    ang = tumble * jit(seed, 'ang')
     e = [turn(v, ax, ang) for v in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))]
-    off = (0.5 * cell * jit(seed, 'ox'), 0.5 * cell * jit(seed, 'oy'), 0.5 * cell * jit(seed, 'oz'))
     def place(g):   # a point of the boulder's grid, in metres about its middle
         return add(add(mul(e[0], g[0] + off[0]), mul(e[1], g[1] + off[1])), mul(e[2], g[2] + off[2]))
-    bottom = FLOOR - sunk
+    bottom = FLOOR - sunk if bottom is None else bottom
     want = (across, high - bottom, long)
+    cell = min(cell, min(want) / 2.6)          # a small rock needs facets small enough to have a shape
+    off = (0.5 * cell * jit(seed, 'ox'), 0.5 * cell * jit(seed, 'oy'), 0.5 * cell * jit(seed, 'oz'))
     r = [want[0] / 2, want[1] / 2, want[2] / 2]
-    faces = []
-    for attempt in range(7):
+    faces, kept = [], []
+    for attempt in range(9):
         def raw(i, j, k):
             p = place((i * cell, j * cell, k * cell))
             d = math.sqrt((p[0] / r[0]) ** 2 + (p[1] / r[1]) ** 2 + (p[2] / r[2]) ** 2)
@@ -427,7 +433,9 @@ def boulder(seed, across=2.0, high=1.6, long=None, x=0.0, z=0.0, cell=0.8, sunk=
                  for f, nr in lattice(solid, (-n, -n, -n), (n, n, n), cell)]
         if not faces:
             r = [v * 1.3 for v in r]
+            faces = kept
             continue
+        kept = faces
         pts = [q for f, _ in faces for q in f]
         got = [max(q[a] for q in pts) - min(q[a] for q in pts) for a in range(3)]
         if all(abs(got[a] - want[a]) < 0.06 * want[a] for a in range(3)):
@@ -444,7 +452,7 @@ def boulder(seed, across=2.0, high=1.6, long=None, x=0.0, z=0.0, cell=0.8, sunk=
     out, xs = [], []
     for f, nrm in faces:
         w = [down(q) for q in f]
-        if max(q[1] for q in w) < FLOOR - 0.05:
+        if max(q[1] for q in w) < bottom + 0.02:
             continue
         key = (seed, round(w[0][0] - x, 2), round(w[0][1], 2), round(w[0][2] - z, 2), len(out))
         out.append(Solid([w], rock_color(key, nrm), gid))
@@ -625,6 +633,192 @@ def boulder_track(seed, across, high, mangle='snapped', x=0.0, zb=0.0, cell=0.8)
                 out.append(tie(x, z, k, tilt=9 * near * jit(seed, 'tt', k), yaw=8 * near * jit(seed, 'ty', k), drop=0.03 * near))
         k += 1
     return dict(skip=lambda z: lo <= z < hi, cut=cut), out, outline
+
+def in_ring(ring, p):
+    """Is a point inside a convex outline?"""
+    sign = 0
+    n = len(ring)
+    for i in range(n):
+        (x0, y0), (x1, y1) = ring[i], ring[(i + 1) % n]
+        c = (x1 - x0) * (p[1] - y0) - (y1 - y0) * (p[0] - x0)
+        if abs(c) > 1e-12:
+            if sign and (c > 0) != (sign > 0):
+                return False
+            sign = 1 if c > 0 else -1
+    return True
+
+def lifted_clear(points, side, phis=(8.0, 15.0, 30.0)):
+    """Do points of the section (x from the track's middle, y over the rails) stay out of a
+    cart that rides the other rail with the wheels on `side` lifted, at each of these rolls?
+    (15 degrees is what the game asks at a missing rail; 8 and 30 are its wobble room.)"""
+    sign = 1.0 if side < 0 else -1.0
+    for phi in phis:
+        for ring in cart_section(sign * phi):
+            if any(in_ring(ring, q) for q in points):
+                return False
+    return True
+
+GAP_PHI = 15.0
+
+def gap_track(kind, x=0.0, z0=0.0, z1=8.0, side=-1, seed=5, timber=False):
+    """One rail missing from z0 to z1 (the left one for side -1), its two ends mangled one of
+    three ways. Returns the keywords for that track(), the solids to add, and the points of
+    the bent steel in the section (for the test against the lifted wheels)."""
+    UP = (0.0, 1.0, 0.0)
+    def down(h): return norm(cross(UP, (h[0], 0.0, h[2])))
+    xr = x + side * GAUGE_HALF
+    g = ('bent', x, side)
+    out, lines = [], []
+    if kind == 'down':
+        # the last metre and a half hangs down, at both ends
+        for z_from, h in ((z0 - 1.5, (0.0, 0.0, 1.0)), (z1 + 1.5, (0.0, 0.0, -1.0))):
+            pts = [(xr, 0.0, z_from)]
+            h = bend(pts, h, down(h), 1.7, 30 if timber else 24, 6)
+            bend(pts, h, None, None, 0.7 if timber else 0.45)
+            lines.append(pts)
+        cut = [(z0 - 1.5, z1 + 1.5)]
+    elif kind == 'side':
+        # curled outward and a little down, flat, at both ends
+        for z_from, h, sgn in ((z0 - 1.7, (0.0, 0.0, 1.0), 1), (z1 + 1.4, (0.0, 0.0, -1.0), -1)):
+            pts = [(xr, 0.0, z_from)]
+            h = bend(pts, h, UP, 1.4, sgn * side * 58, 7)
+            h = bend(pts, h, down(h), 2.0, 9, 2)
+            bend(pts, h, None, None, 0.25)
+            lines.append(pts)
+        cut = [(z0 - 1.7, z1 + 1.4)]
+    else:
+        # snapped off: a short kinked stub at each end, and the broken length lying beside
+        for z_from, h, sgn in ((z0 - 0.7, (0.0, 0.0, 1.0), 1), (z1 + 0.9, (0.0, 0.0, -1.0), -1)):
+            pts = [(xr, 0.0, z_from)]
+            h = bend(pts, h, UP, 0.7, sgn * side * 26, 3)
+            h = bend(pts, h, down(h), 0.8, 14, 2)
+            lines.append(pts)
+        lo = -RAIL_HEIGHT + 0.06 if not timber else None
+        if not timber:
+            a = (x + side * 0.98, -0.07, z0 + 0.9)
+            m = (x + side * 0.80, -0.07, z0 + 2.3)
+            b = (x + side * 0.84, -0.07, z0 + 3.9)
+            lines.append([a, m, b])
+        cut = [(z0 - 0.7, z1 + 0.9)]
+    pts_all = []
+    for pts in lines:
+        out += rail_line(pts, g)
+        pts_all += [(q[0] - x, q[1]) for q in pts] + [(q[0] - x, q[1] - RAIL_HEIGHT) for q in pts]
+    # inside the gap only the kept rail's half of each tie is left, its end broken
+    k = math.ceil((z0 - 0.3) / TIE_SPACING)
+    while k * TIE_SPACING < z1 + 0.3:
+        z = k * TIE_SPACING
+        reach = 0.05 + 0.12 * abs(jit(seed, 'stub', k))      # how far past the middle the stub goes
+        x_in, x_out = x + side * reach, x - side * (TIE_HALF_WIDTH + 0.03)
+        out.append(tie(x, z, k, half=abs(x_out - x_in) / 2, x_mid=(x_in + x_out) / 2))
+        out += splinters((x_in, -RAIL_HEIGHT - TIE_THICKNESS / 2, z), (float(side), 0.0, 0.0), TIE_HALF_LEN, TIE_THICKNESS / 2, (seed, k), long=0.2)
+        k += 1
+    return dict(skip=lambda z: z0 - 0.3 <= z < z1 + 0.3, cut={side: cut}), out, pts_all
+
+def fallen_rocks(kind, x=0.0, z0=0.0, side=-1, seed=11):
+    """Rocks of the mine's own stuff that fell over one rail (the left for side -1): what the
+    low rock on the wall's side becomes. Three ways. Returns the solids and each rock's
+    outline in the section."""
+    out, rings = [], []
+    def rock(n, across, high, dx, dz, long=None, cell=0.3, bottom=-0.26, tumble=180.0):
+        sol, pts = boulder((seed, kind, n), across, high, long=long, x=x + side * dx, z=z0 + dz, cell=cell, bottom=bottom, gid=('rocks', n), tumble=tumble)
+        out.extend(sol)
+        rings.append(hull([(q[0] + side * dx, q[1]) for q in pts if q[1] > -0.2]))
+    # Each rock is the top of a lump whose lower half is in the ground, so nothing overhangs.
+    if kind == 'slide':
+        # a tongue of rubble from the wall's side: big at the back, small and low over the rail
+        rock(0, 1.9, 1.15, 2.35, 1.7, long=2.6, cell=0.5, bottom=FLOOR - 1.3)
+        rock(1, 1.5, 0.85, 2.05, 3.9, long=1.9, cell=0.5, bottom=FLOOR - 1.1)
+        rock(7, 1.3, 0.70, 2.15, -0.4, long=1.6, cell=0.5, bottom=FLOOR - 1.0)
+        rock(2, 1.0, 0.50, 1.30, 0.5, long=1.2, cell=0.35, bottom=FLOOR - 0.5)
+        rock(3, 0.9, 0.42, 1.20, 2.8, long=1.3, cell=0.35, bottom=FLOOR - 0.5)
+        rock(4, 0.60, 0.24, 0.55, 1.3, long=0.9, bottom=-0.62)
+        rock(5, 0.52, 0.22, 0.52, 2.3, long=0.7, bottom=-0.6)
+        rock(6, 0.46, 0.20, 0.50, 3.4, long=0.6, bottom=-0.55)
+    elif kind == 'loose':
+        # a handful from the roof: lumps on and beside the one rail, nothing from the wall
+        rock(0, 0.62, 0.25, 0.52, 0.4, long=0.8, bottom=-0.62)
+        rock(1, 0.50, 0.22, 0.47, 1.6, long=0.6, bottom=-0.58)
+        rock(2, 0.85, 0.48, 1.10, 1.1, long=1.0, cell=0.35, bottom=FLOOR - 0.5)
+        rock(3, 0.56, 0.24, 0.53, 2.7, long=0.9, bottom=-0.62)
+        rock(4, 0.75, 0.40, 1.05, 3.0, long=0.8, cell=0.35, bottom=FLOOR - 0.45)
+    else:
+        # one slab that came down flat and lies across the rail
+        rock(0, 1.7, 0.26, 1.05, 1.8, long=3.2, cell=0.4, bottom=-0.9, tumble=9.0)
+    return out, rings
+
+POST_X, CAP_HALF, STRINGER_W, BENT_SPACING = 1.2, 1.35, 0.26, 4.0   # minecart_gen::timber, ballast.rs
+TIE_UNDER = -RAIL_HEIGHT - TIE_THICKNESS
+
+def trestle_gap(kind, z0=0.0, z1=8.0, side=-1, ground=-4.4, za=-10.0, zb=18.0, seed=21):
+    """A track on a trestle with one rail missing from z0 to z1, and the timber under the gap
+    damaged one of three ways: 'stringer' (the beam under the missing rail is gone too),
+    'bent' (the frames under the gap lost their side as well), 'bite' (the same, and the
+    broken edge runs in round bites). Returns the whole scene but the cart."""
+    kw, out, pts = gap_track('down', z0=z0, z1=z1, side=side, seed=seed, timber=True)
+    h = TIMBER / 2
+    cap_y = TIE_UNDER - h
+    wood = lambda *key: tint(TIMBERC, 0.95 + 0.09 * jit('tr', *key))
+    if kind == 'bite':
+        # the stubs of the ties follow four round bites
+        out = [s_ for s_ in out if s_.gid == ('bent', 0.0, side)]
+        k = math.ceil((z0 - 0.3) / TIE_SPACING)
+        while k * TIE_SPACING < z1 + 0.3:
+            z = k * TIE_SPACING
+            arc = abs(math.sin(math.pi * (z - z0) / ((z1 - z0) / 4)))
+            x_in, x_out = side * (0.30 - 0.42 * arc), -side * (TIE_HALF_WIDTH + 0.03)
+            out.append(tie(0.0, z, k, half=abs(x_out - x_in) / 2, x_mid=(x_in + x_out) / 2))
+            out += splinters((x_in, -RAIL_HEIGHT - TIE_THICKNESS / 2, z), (float(side), 0.0, 0.0), TIE_HALF_LEN, TIE_THICKNESS / 2, (seed, k), long=0.14)
+            k += 1
+    scene = [box(-9, 9, ground - 1.5, ground, za, zb, DIRT, gid='floor')]
+    scene += track(0.0, za, zb, bed=False, **kw) + out
+    # the stringers: the one under the kept rail whole, the other broken off at the gap
+    xs = -side * GAUGE_HALF
+    scene.append(box(xs - STRINGER_W / 2, xs + STRINGER_W / 2, TIE_UNDER - TIMBER + 0.03, TIE_UNDER - 0.01, za, zb, wood('str', 1)))
+    xm = side * GAUGE_HALF
+    for a, b, heading in ((za, z0 - 0.9, 1.0), (z1 + 0.9, zb, -1.0)):
+        scene.append(box(xm - STRINGER_W / 2, xm + STRINGER_W / 2, TIE_UNDER - TIMBER + 0.03, TIE_UNDER - 0.01, a, b, wood('str', 0)))
+        end = b if heading > 0 else a
+        scene += splinters((xm, cap_y, end), (0.0, -0.12, heading), STRINGER_W / 2, h, (seed, 'str', heading), long=0.7)
+    # the bents
+    k = math.ceil((za + 2.0) / BENT_SPACING)
+    while k * BENT_SPACING + 2.0 < zb:
+        z = k * BENT_SPACING + 2.0
+        k += 1
+        hurt = kind != 'stringer' and z0 < z < z1
+        foot = ground - 0.6
+        # the sill and the post on the kept rail's side always stand
+        scene.append(box(-POST_X - TIMBER, POST_X + TIMBER, ground, ground + TIMBER, z - h - 0.03, z + h + 0.03, wood('sill', z)))
+        scene.append(box(-side * POST_X - h, -side * POST_X + h, foot, TIE_UNDER - TIMBER, z - h, z + h, wood('post', z, 0)))
+        y_hi, y_lo = TIE_UNDER - TIMBER - 0.25, ground + 0.35
+        def brace(x_top, x_bot, dz, part=1.0, key=0):
+            a = (x_top, y_hi, z + dz)
+            b = (x_top + (x_bot - x_top) * part, y_hi + (y_lo - y_hi) * part, z + dz)
+            return a, b, bar(a, b, 0.1, 0.06, wood('brace', z, key), up=(0.0, 0.0, 1.0))
+        if not hurt:
+            scene.append(box(-CAP_HALF, CAP_HALF, TIE_UNDER - TIMBER, TIE_UNDER, z - h, z + h, wood('cap', z)))
+            scene.append(box(side * POST_X - h, side * POST_X + h, foot, TIE_UNDER - TIMBER, z - h, z + h, wood('post', z, 1)))
+            scene.append(brace(-POST_X, POST_X, -0.18, key=0)[2])
+            scene.append(brace(POST_X, -POST_X, 0.18, key=1)[2])
+            continue
+        # the cap broken off past the middle, the post on that side snapped, a brace hanging
+        j = jit(seed, 'hurt', z)
+        cx = side * (0.05 + 0.25 * abs(j))
+        lo, hi = sorted((cx, -side * CAP_HALF))
+        scene.append(box(lo, hi, TIE_UNDER - TIMBER, TIE_UNDER, z - h, z + h, wood('cap', z)))
+        scene += splinters((cx, cap_y, z), (float(side), -0.15, 0.0), h, h, (seed, 'cap', z), long=0.6)
+        stump = ground + 1.1 + 0.7 * abs(j)
+        scene.append(box(side * POST_X - h, side * POST_X + h, foot, stump, z - h, z + h, wood('post', z, 1)))
+        scene += splinters((side * POST_X, stump, z), (0.1 * side, 1.0, 0.0), h, h, (seed, 'post', z), long=0.7)
+        # the brace from the kept post's top goes down to the stump's foot and stays; the one
+        # from the lost post's top is broken off part of the way up from the kept post's foot
+        scene.append(brace(-side * POST_X, side * POST_X, -0.18 * side, key=0)[2])
+        a, b, _ = brace(side * POST_X, -side * POST_X, 0.18 * side, key=1)
+        keep = 0.45 + 0.15 * j
+        m = add(a, mul(sub(b, a), 1.0 - keep))
+        scene.append(bar(m, b, 0.1, 0.06, wood('brace', z, 1), up=(0.0, 0.0, 1.0)))
+        scene += splinters(m, norm(sub(a, b)), 0.06, 0.1, (seed, 'brace', z), long=0.4)
+    return scene, pts
 
 # ---------------------------------------------------------------- views
 class Ortho:
@@ -1046,6 +1240,88 @@ def boulder_figs(out, only):
                  '<p>Only the stop is drawn, since the other kinds of sign are yours to describe.</p><div class="row">' + ''.join(row) + '</div>')
     return ''.join(parts)
 
+def gap_figs(out, only):
+    def want(name): return not only or name in only
+    parts = ['<h2>Where one rail is missing: the mangled ends</h2><blockquote>The gaps in the rails are okay but I\'d like to see the '
+             'mangled bits of rail (maybe bent and/or broken off to the side).</blockquote>'
+             '<p>The gap is 8 m here; the cart comes up on two wheels on the rail that is left. Your words leave open which way the steel '
+             'went, so the three differ there. In each one the ties inside the gap are broken off short, as they are cut off today.</p>']
+    row = []
+    for key, name, words in (('down', 'Bent down', 'The last metre and a half of rail hangs down into the bed, at both ends.'),
+                             ('side', 'Curled off to the side', 'Both ends are curled outward, away from the track, lying nearly flat.'),
+                             ('off', 'Broken off, the piece beside the track', 'Short kinked stubs at both ends; the length that broke out lies on the bed beside the track.')):
+        kw, extra, pts = gap_track(key)
+        ok = lifted_clear(pts, -1)
+        if want('gap-' + key):
+            f = Fig('gap-' + key, Persp((-4.6, 3.3, -7.6), (0.1, -0.1, 2.2), 50.0, 1100, 640),
+                    f'<b>{name}.</b> {words} ' + ('The lifted wheels pass clear of the steel at every lean the game allows here.' if ok else
+                                                  '<b>The lifted wheels would touch the steel at some lean: not buildable as drawn.</b>'))
+            scene = floor(-14, 6, -9, 30) + track(0, -9, 30, **kw) + extra + cart(z=-3.0, phi_deg=GAP_PHI)
+            row.append(f.html(out, scene))
+        if want('gap-' + key + '-end'):
+            f = Fig('gap-' + key + '-end', Persp((-2.9, 1.5, -3.4), (-0.3, -0.1, 0.4), 50.0, 800, 640), f'{name}: the end where the rail stops, close.')
+            scene = floor(-14, 6, -9, 30) + track(0, -9, 30, **kw) + extra
+            row.append(f.html(out, scene, show_w=520))
+    parts.append('<div class="row">' + ''.join(row) + '</div>')
+    return ''.join(parts)
+
+def rocks_figs(out, only):
+    def want(name): return not only or name in only
+    parts = ['<h2>Rocks that fell on one side (today\'s low rock)</h2><blockquote>it should look like rocks fell on the track one way or '
+             'another</blockquote><p>The move stays: you lean away, the wheels on that side lift and fly over. That only works if what '
+             'lies over the rail is low, about 0.25 m, and anything taller lies outside the wheels. Each sketch is tested against the '
+             'cart at rest (it must hit) and up on two wheels at 25 and at 40 degrees (it must not). They differ in the story: '
+             'where the rocks came from.</p>']
+    row = []
+    for key, name, words in (('slide', 'A slide from the wall', 'A tongue of rubble that came off the wall: large at the back, small and low where it reaches over the rail. Only at a wall.'),
+                             ('loose', 'A handful from the roof', 'Loose lumps on and beside one rail, nothing from the wall, so it could lie in any lane.'),
+                             ('slab', 'One slab', 'A single flat slab that came down and lies across one rail.')):
+        rocks, rings = fallen_rocks(key)
+        rest = any(convex_hit(r, c) for r in rings for c in cart_section(0.0))
+        clear = all(not convex_hit(r, c) for r in rings for phi in (PHI_DODGE, PHI_DODGE + PHI_WOBBLE) for c in cart_section(phi))
+        verdict = ('Tested: the cart at rest hits it, and on two wheels it clears it.' if rest and clear else
+                   '<b>Tested and not right yet:</b> ' + ('the cart at rest would miss it; ' if not rest else '') + ('on two wheels it would still touch.' if not clear else ''))
+        wall = walls(3.3, -9, 12, top=2.6, roof=False, sides=(-1,)) if key == 'slide' else []
+        if want('rocks-' + key):
+            f = Fig('rocks-' + key, Persp((-1.9, 2.5, -5.6), (-0.9, 0.1, 1.6), 50.0, 960, 640), f'<b>{name}.</b> {words} {verdict}')
+            scene = floor(-9, 5, -9, 12) + track(0, -9, 12) + wall + rocks + cart(z=-1.9, phi_deg=PHI_DODGE)
+            row.append(f.html(out, scene))
+        if want('rocks-' + key + '-front'):
+            v = front_view(-3.9, 1.9, -0.9, 2.3, ppm=150)
+            f = Fig('rocks-' + key + '-front', v, f'{name}, from behind. Solid: the cart at rest. Dashes: on two wheels at 25 and at 40 degrees.')
+            f.ruler()
+            for phi, cls in ((PHI_DODGE, 'ghost'), (PHI_DODGE + PHI_WOBBLE, 'ghost2')):
+                for ring in cart_section(phi):
+                    f.ring([v.pt((x, y, 0)) for x, y in ring], cls)
+            scene = floor(-9, 5, -1, 6) + track(0, -1, 6) + [w for w in wall if max(q[2] for q in w.faces[0]) > 4.4] + rocks + cart(z=-0.6)
+            row.append(f.html(out, scene, show_w=600))
+    parts.append('<div class="row">' + ''.join(row) + '</div>')
+    return ''.join(parts)
+
+def trestle_figs(out, only):
+    def want(name): return not only or name in only
+    parts = ['<h2>A gap on timber: the damage underneath</h2><blockquote>When these gaps occur on top of some timbers it would be '
+             'great if we could make those timbers (like a trestle) look damaged along with the rail.</blockquote><blockquote>like a big '
+             'monster took a bite out of the whole track/frame assembly</blockquote>'
+             '<p>A trestle 4 m over the ground, the same 8 m gap, the rail ends hanging down. The rail you ride and everything under '
+             'it stays whole. The three differ in how much of the timber went with the rail.</p>']
+    row = []
+    for key, name, words in (('stringer', 'The beam under the rail went too', 'The long beam under the missing rail is broken out and the ties are snapped short. The frames stand whole.'),
+                             ('bent', 'The frames lost their side', 'As before, and the two frames under the gap lost their cap end and the top of their post; a brace hangs broken.'),
+                             ('bite', 'Bitten', 'The same damage, but the broken edge of the ties runs in four round bites, as if by teeth.')):
+        scene, pts = trestle_gap(key)
+        ok = lifted_clear(pts, -1)
+        if want('trestle-' + key):
+            f = Fig('trestle-' + key, Persp((-8.8, 1.1, -7.0), (0.3, -1.6, 2.8), 54.0, 1100, 700),
+                    f'<b>{name}.</b> {words}' + ('' if ok else ' <b>The lifted wheels would touch the steel: not buildable as drawn.</b>'))
+            row.append(f.html(out, scene + cart(z=-2.6, phi_deg=GAP_PHI)))
+        if want('trestle-' + key + '-top'):
+            v = top_view(-3.0, 11.0, -2.0, 2.0, ppm=64)
+            f = Fig('trestle-' + key + '-top', v, f'{name}, from above. The cart travels to the right; the missing rail is the upper one.')
+            row.append(f.html(out, scene, show_w=896))
+    parts.append('<div class="row">' + ''.join(row) + '</div>')
+    return ''.join(parts)
+
 FOG = (0.20, 0.19, 0.18)
 
 PROOF = False   # --proof: also write proof-<name>.png with the drawn-over lines plotted in
@@ -1060,8 +1336,13 @@ def main():
     body = ('<h1>Obstacles: sketches to scale</h1>'
             '<p>Your obstacles get drawn here before anything is built in the game: each one two or three ways, beside the cart, '
             'from the side and from the seat. Nothing on this page is in the game.</p>'
-            '<p class="soft">The pictures are lit like a workshop so shapes are easy to read. The mine is darker.</p>')
+            '<p class="soft">The pictures are lit like a workshop so shapes are easy to read. The mine is darker.</p>'
+            '<p>On this page: the boulder; the mangled rail ends where one rail is missing; the damaged timber under such a gap; '
+            'the rocks that fell on one side; and at the end the bare cart, track and lanes everything is measured against.</p>')
     body += boulder_figs(out, only)
+    body += gap_figs(out, only)
+    body += trestle_figs(out, only)
+    body += rocks_figs(out, only)
     body += base(out, only)
     if not only:
         with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:

@@ -75,4 +75,33 @@ Only these were put to the user as their own ideas.
 - **A scene is a list of solids** in the track's coordinates (x right, y up from the top of the rails, z along). The game's things are functions: `track`, `lanes`, `tunnel`, `cart(phi_deg=...)`, `buffer_stop`. An obstacle is drawn from `box`, `bar`, `prism`, `hull2`.
 - **The leaning cart:** `section_test(outlines, side)` puts an obstacle's outline in the section against the cart at rest, at the 25 degrees a dodge asks for and at 40 (the wobble room), with the game's own section (`track::section`). A sketch of anything passed on two wheels shows the result.
 - **`--proof`** also writes `proof-<name>.png` with the drawn-over lines plotted into the picture, so a pane can read where the labels land without a browser.
-- **The base, drawn 2026-12-24:** the cart on its track from the side; from the front with the two-wheel poses; the three lanes from the seat and from the front with today's buffer stop. Looked at as pictures: nothing floats or is cut off.
+- **The base, drawn 2026-12-24:** the cart on its track from the side; from the front with the two-wheel poses; the three lanes from the seat and from the front with today's buffer stop.
+
+### First sketches, shown to the user 2026-12-24
+
+Everything below is on the page; each row differs only where the user's words leave something open. **None of it is picked yet.**
+
+| Part of the page | What differs between the sketches | Function |
+|---|---|---|
+| The boulder: how large | 1.5 m across and 1.0 m over the rails; 2.1 and 1.6; 2.6 and 2.3 (the most a lane takes: the next lane's cart, leaning toward it at 40 degrees, still clears it, by the number in the caption) | `boulder`, `boulder_track`, `beside` |
+| The boulder: the rails | driven into the bed; snapped with the ends sprung up; one torn off and thrown aside, the other humped | `boulder_track(mangle=...)` |
+| The boulder: seed and facets | four seeds; facets every 0.8 m (the walls' own) or every 0.5 m | `boulder(cell=...)` |
+| What stands before it | nothing; the buffer stop with its red lantern 5 m before | `buffer_stop` |
+| One rail missing: the ends | bent down; curled off to the side; broken off with the piece lying beside the track | `gap_track`, tested by `lifted_clear` |
+| A gap on timber | the stringer gone and the ties snapped; the two bents under the gap also lose their cap end, the top of a post and half a brace; the same with the ties' broken edge in four round bites | `trestle_gap` |
+| Rocks that fell on one side | a slide from the wall; a handful from the roof (could lie in any lane); one slab | `fallen_rocks`, tested against the cart at rest, at 25 and at 40 degrees |
+
+- **How the boulder is made:** `lattice` is the game's own way of cutting rock (`mesh.rs`, the lattice style: only whether a grid point is rock counts, the surface cuts the tetrahedra's edges in the middle), on a lump from the seed whose grid is turned any way, since it tumbled. A lump is kept in one piece and set to its stated size. In the game this would be a mesh made once per boulder by `minecart_gen::mesh`, with the rock's own shading.
+- **An earlier decision it must not undo** (DECISIONS 2026-12-18): loose rocks were taken out because they were *"square blocks"* that *"don't fit with the world"*. A boulder cut like the walls is the answer to that; a box is not.
+- **What the pane did not do:** it did not open the two photographs (the browser tool asked the user to choose a browser first); the steel is drawn from their words.
+- **Looked at as pictures by the pane:** every figure. Mended on the way: boulders in several pieces, boulders not of their stated size, rocks that seemed to float (each is now the top of a lump half in the ground), a dark patch where two timbers shared a face.
+
+### To ask the user after they have looked (no dialog before)
+
+- The boulder: which size or sizes, which of the three rails, which facet size.
+- Whether a buffer stop before a boulder keeps its red lantern, and how far before it stands.
+- The kinds of warning sign (theirs to describe).
+- Rail ends at a gap: which, or a mix by seed.
+- The timber: which of the three, or by seed.
+- The fallen rocks: which story or stories; whether the loose ones may lie in a middle lane.
+- What would hang where the beam is.

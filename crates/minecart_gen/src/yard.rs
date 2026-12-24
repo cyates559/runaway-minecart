@@ -13,16 +13,17 @@
 
 pub mod lanes;
 pub mod plunges;
+pub mod switches;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::OnceLock;
+use std::sync::RwLock;
 
 use crate::density::Plug;
 use crate::space::{SpaceKind, Span, Stretch};
 use crate::supports::Kind;
 #[cfg(test)]
 use crate::track::Frame;
-use crate::track::{Piece, Segment, Sheet, Turtle, TurtleState};
+use crate::track::{Piece, Route, Segment, Sheet, Turtle, TurtleState};
 
 /// What holds the track at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,8 +159,19 @@ pub struct Lap {
     pub len: f64,
     /// Stretches of tracks side by side, each in place of the straight piece of this index.
     pub sheets: Vec<(usize, Sheet)>,
+    /// The switches, each with the index of its first piece.
+    pub switches: Vec<(usize, Switch)>,
     /// Where wide timber sets stand over them, as arc lengths from the lap's start.
     pub wide_sets: Vec<(f64, f64)>,
+}
+
+/// A switch on a lap: its ways out, each of the same number of pieces and equally long, after
+/// which all of them go on with the lap. The lap's own list holds the default way's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Switch {
+    pub ways: Vec<(Route, Vec<Piece>)>,
+    /// The way of a rider who does nothing.
+    pub default: Route,
 }
 
 /// A thing to ride on a lap: a stretch of several pieces with a caption.
@@ -242,6 +254,12 @@ pub static LAPS: &[LapEntry] = &[
         v_start: plunges::SPEED,
         build: lanes::build,
     },
+    LapEntry {
+        name: "switches",
+        about: "the same switch on growing banks, in banked turns and on growing slopes",
+        v_start: plunges::SPEED,
+        build: switches::build,
+    },
 ];
 
 /// The speed the supports are ridden past at first, m/s.
@@ -287,6 +305,7 @@ impl Lap {
             len: 0.0,
             sheets: Vec::new(),
             wide_sets: Vec::new(),
+            switches: Vec::new(),
         }
     }
 
@@ -320,6 +339,19 @@ impl Lap {
         }
         self.sheets.push((self.pieces.len(), sheet));
         self.mark(words, &[], &[main]);
+    }
+
+    /// A switch to ride, after `run_up` pieces that lead to it.
+    pub(crate) fn switch(&mut self, words: String, run_up: &[Piece], switch: Switch) {
+        let own = switch.way(switch.default).to_vec();
+        let len = |pieces: &[Piece]| pieces.iter().map(Piece::len).sum::<f64>();
+        for (_, way) in &switch.ways {
+            assert_eq!(way.len(), own.len());
+            assert!((len(way) - len(&own)).abs() < 1e-9);
+        }
+        self.switches
+            .push((self.pieces.len() + run_up.len(), switch));
+        self.mark(words, run_up, &own);
     }
 
     pub(crate) fn push(&mut self, piece: Piece) {
@@ -405,10 +437,36 @@ fn wall_hall(half_width: f64, depth: f64, height: f64) -> Hollow {
     }
 }
 
-/// The lap (built once).
+/// The lap, built on first use ([`restart_at`] may turn it later).
 pub fn lap() -> &'static Lap {
-    static LAP: OnceLock<Lap> = OnceLock::new();
-    LAP.get_or_init(|| (chosen().build)().starting_at(FIRST_STATION.load(Ordering::Relaxed)))
+    if let Some(lap) = *LAP.read().expect("the lap") {
+        return lap;
+    }
+    LAP.write().expect("the lap").get_or_insert_with(|| {
+        let no = FIRST_STATION.load(Ordering::Relaxed);
+        Box::leak(Box::new((chosen().build)().starting_at(no)))
+    })
+}
+
+static LAP: RwLock<Option<&'static Lap>> = RwLock::new(None);
+
+/// Turn a lap of marks so that a new run begins with the thing the last one had come to at arc
+/// length `s`: a crash far into a lap does not cost the way there. Gives that mark's number, or
+/// `None` where nothing changes. Only between two runs: the track laid so far no longer fits.
+/// (Each turned lap stays in memory, a few kilobytes a restart.)
+pub fn restart_at(s: f64) -> Option<usize> {
+    let lap = lap();
+    let at = (s - LAP_START).max(0.0) % lap.len;
+    let no = lap.marks.iter().rev().find(|m| m.lead0 <= at)?.no;
+    if lap.marks[0].no == no {
+        return None;
+    }
+    let turned = (chosen().build)().starting_at(no);
+    if turned.marks[0].no != no {
+        return None;
+    }
+    *LAP.write().expect("the lap") = Some(Box::leak(Box::new(turned)));
+    Some(no)
 }
 
 /// Make the lap the ladder of sizes: each support at several growing sizes in a row, for the
@@ -1070,8 +1128,12 @@ impl Lap {
         for (at, _) in &mut self.sheets {
             *at = (*at + n - piece0) % n;
         }
+        for (at, _) in &mut self.switches {
+            *at = (*at + n - piece0) % n;
+        }
         self.stations.sort_by_key(|st| st.piece0);
         self.marks.sort_by_key(|m| m.piece0);
+        self.switches.sort_by_key(|(at, _)| *at);
         self
     }
 
@@ -1095,6 +1157,31 @@ pub fn piece(k: u64) -> Piece {
     }
     let lap = lap();
     lap.pieces[((k - 1) % lap.pieces.len() as u64) as usize]
+}
+
+impl Switch {
+    /// The pieces of one of its ways.
+    pub fn way(&self, route: Route) -> &[Piece] {
+        let way = self.ways.iter().find(|(r, _)| *r == route);
+        &way.expect("a way of this switch").1
+    }
+}
+
+/// The switch whose first pieces are the lap's `k`-th, if there is one.
+pub fn switch(k: u64) -> Option<&'static Switch> {
+    let lap = lap();
+    let at = (k.checked_sub(1)? % lap.pieces.len() as u64) as usize;
+    lap.switches.iter().find(|(i, _)| *i == at).map(|(_, s)| s)
+}
+
+/// The `k`-th piece for a cart that left the switch at `turn.0` by `turn.1`: that way's for as
+/// long as it lasts, then the lap's.
+pub fn piece_on(k: u64, turn: Option<(u64, &'static Switch, Route)>) -> Piece {
+    turn.and_then(|(from, switch, route)| {
+        let way = switch.way(route);
+        way.get((k - from) as usize).copied()
+    })
+    .unwrap_or_else(|| piece(k))
 }
 
 /// The tracks side by side that the planner lays as its `k`-th piece, if it is such a stretch.

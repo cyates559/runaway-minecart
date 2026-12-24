@@ -684,6 +684,8 @@ struct Leaf {
     route_s: f64,
     /// Not the open end of the drawn track but of the cart's ways over a sheet.
     walk: Option<Walk>,
+    /// On a yard lap: the last switch passed, with the index of its first piece, and the way out.
+    turn: Option<(u64, &'static crate::yard::Switch, Route)>,
 }
 
 /// Where a leaf stands that lays the cart's ways over a sheet ([`Sheet`]).
@@ -728,7 +730,10 @@ fn lane_stops(
 impl Leaf {
     /// Waiting at a choice until an earlier one is made.
     fn held(&self) -> bool {
-        self.open >= WALK_OPEN_MAX && self.walk.as_ref().is_some_and(|w| w.ways.len() > 1)
+        self.open >= WALK_OPEN_MAX
+            && (self.walk.as_ref().is_some_and(|w| w.ways.len() > 1)
+                || (self.turn.is_some()
+                    && crate::yard::switch(self.index.saturating_sub(1)).is_some()))
     }
 }
 
@@ -913,6 +918,7 @@ impl Planner {
             route: Vec::new(),
             route_s: 0.0,
             walk: None,
+            turn: None,
         };
         let mut space = params.space;
         if params.aim {
@@ -1053,7 +1059,11 @@ impl Planner {
                 self.lay_sheet(idx, sheet, track, added);
                 return;
             }
-            let piece = crate::yard::piece(k);
+            if let Some(ways) = crate::yard::switch(k) {
+                self.lay_yard_switch(idx, k, ways, track, added);
+                return;
+            }
+            let piece = crate::yard::piece_on(k, leaf.turn);
             let id = child_id(leaf.id, CHILD_NEXT);
             let ctx = self.ctx(leaf);
             let ev = self.evaluate_unchecked(leaf, &piece, &ctx);
@@ -1099,6 +1109,35 @@ impl Planner {
     pub fn lay_sheet_here(&mut self, track: &mut Track, sheet: &'static Sheet) {
         let main = self.leaves.iter().position(|l| l.walk.is_none());
         self.lay_sheet(main.expect("an open end"), sheet, track, &mut Vec::new());
+    }
+
+    /// Lay these pieces and then a switch at the open end of a plan with a single one, both ways
+    /// to their ends (tests, as [`Planner::lay_sheet_here`]).
+    pub fn lay_switch_here(
+        &mut self,
+        track: &mut Track,
+        run_up: &[Piece],
+        ways: &'static crate::yard::Switch,
+    ) {
+        assert_eq!(self.leaves.len(), 1);
+        for piece in run_up {
+            self.lay_here(0, piece, track);
+        }
+        self.lay_yard_switch(0, 1, ways, track, &mut Vec::new());
+        for (at, (_, pieces)) in ways.ways.iter().enumerate() {
+            for piece in &pieces[1..] {
+                self.lay_here(at, piece, track);
+            }
+        }
+    }
+
+    /// One piece after a leaf, unchecked.
+    fn lay_here(&mut self, idx: usize, piece: &Piece, track: &mut Track) {
+        let ctx = self.ctx(&self.leaves[idx]);
+        let ev = self.evaluate_unchecked(&self.leaves[idx], piece, &ctx);
+        let id = child_id(self.leaves[idx].id, CHILD_NEXT);
+        let seg = self.commit(idx, id, *piece, ev, false, None);
+        track.push(seg);
     }
 
     /// Lay a sheet from leaf `idx`: all its tracks at once, drawn only. The leaf goes on from
@@ -1153,6 +1192,62 @@ impl Planner {
             }),
             ..base
         });
+    }
+
+    /// A switch of a yard lap: the first piece of each of its ways, in place of the leaf that
+    /// came to it.
+    fn lay_yard_switch(
+        &mut self,
+        idx: usize,
+        k: u64,
+        ways: &'static crate::yard::Switch,
+        track: &mut Track,
+        added: &mut Vec<SegmentId>,
+    ) {
+        let base = self.leaves.remove(idx);
+        let frog_s = base.cursor.s;
+        let node = NodeId(child_id(base.id, PURPOSE_NODE));
+        let id_of = |route: Route| SegmentId(child_id(base.id, route.child_index()));
+        let routes: Vec<Route> = ways.ways.iter().map(|(r, _)| *r).collect();
+        let mut branches = [None; 3];
+        for (route, pieces) in &ways.ways {
+            let id = id_of(*route);
+            let mut leaf = base.clone();
+            let mut lineage = (*base.lineage).clone();
+            lineage.push((id, frog_s));
+            leaf.lineage = Arc::new(lineage);
+            leaf.open += 1;
+            leaf.last_frog_s = frog_s;
+            leaf.turn = Some((k, ways, *route));
+            self.leaves.push(leaf);
+            let at = self.leaves.len() - 1;
+            let ctx = self.ctx(&self.leaves[at]);
+            let ev = self.evaluate_unchecked(&self.leaves[at], &pieces[0], &ctx);
+            let mut others = routes.iter().filter(|r| *r != route).map(|r| id_of(*r));
+            let branch = Branch {
+                switch: node,
+                route: *route,
+                siblings: [others.next(), others.next()],
+                kind: BranchKind::Trunk,
+                default: *route == ways.default,
+            };
+            let seg = self.commit(at, id.0, pieces[0], ev, false, Some(branch));
+            branches[Route::ALL.iter().position(|r| r == route).unwrap()] = Some(id);
+            added.push(id);
+            track.push(seg);
+        }
+        if let Some(seg) = track.segment_by_id_mut(SegmentId(base.id)) {
+            seg.end_node.kind = NodeKind::Switch;
+        }
+        track.add_switch(Switch {
+            id: node,
+            frog_s,
+            trunk: SegmentId(base.id),
+            branches,
+            kind: switch_kind(&routes),
+            default_route: ways.default,
+        });
+        self.stats.switches += 1;
     }
 
     /// The next leg of the cart's ways over a sheet: on where there is one way, a switch where

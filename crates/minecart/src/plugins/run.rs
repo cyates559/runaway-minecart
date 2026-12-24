@@ -66,6 +66,15 @@ impl RunReset<'_, '_> {
         self.virt.set_relative_speed(1.0);
         let seed = self.seed.0;
         let params = self.plan_settings.0;
+        // A lap of things to ride begins again with the one the cart had come to.
+        if params.yard {
+            if let Some(no) = minecart_gen::yard::restart_at(self.sim.cur.s) {
+                info!(
+                    "the lap begins again at {} {no}",
+                    minecart_gen::yard::lap().noun
+                );
+            }
+        }
         self.sim.reset(params.v_start);
         self.track.reset(&mut self.commands, seed, params);
         // The run starts at the generation origin again; every rebased entity is gone with

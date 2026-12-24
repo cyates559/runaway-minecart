@@ -271,6 +271,16 @@ fn describe(piece: &Piece) -> String {
             "lip {:.0}° over {lip_len:.0}, gap {gap_len:.1} m, runout {runout_len:.0}",
             deg(lip_angle)
         ),
+        Piece::Plane { len, from, to } => format!("{len:.0} m, bend {from:+.4} to {to:+.4}"),
+        Piece::Roll {
+            len, slope, bank, ..
+        } => format!(
+            "{len:.0} m, slope {:.0} to {:.0}, bank {:.0} to {:.0}",
+            deg(slope.0),
+            deg(slope.1),
+            deg(bank.0),
+            deg(bank.1)
+        ),
         Piece::Shift { len, across } => format!("{len:.0} m, {across:+.1} m over"),
         Piece::Plunge {
             steep,

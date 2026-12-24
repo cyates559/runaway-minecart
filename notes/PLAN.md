@@ -151,7 +151,7 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 
 **The grill comes first and is most of the round.** It opens with the user's own older ideas: a track with a bite out of it (*"like a big monster took a bite out of the whole track/frame assembly"*), comic endings for dead ends, obstacles that grow out of the rock, bent rails and broken timber. The pane draws their words and brings no look of its own and none from elsewhere.
 
-**Also here:** the mix in the lanes. `yard-1` closes lanes with one placeholder, a buffer stop; the user wants *"more randomized options"* there later. Their first ideas for it (2026-12-23): *"Rocks. TNT. broken track..."*. Which of the game's own obstacles work beside an open lane is in `notes/rounds/yard-1.md`, second ride.
+**Also here:** the mix in the lanes. `yard-1` closes lanes with one placeholder, a buffer stop; the user wants *"more randomized options"* there later. Their first ideas for it (2026-12-23): *"Rocks. TNT. broken track..."*, and better than plain TNT, *"a minecart  just filled to the brim with TNT"*. Which of the game's own obstacles work beside an open lane is in `notes/rounds/yard-1.md`, second ride.
 
 **The user sees** sketches first, then rides each obstacle on the yard's lanes, alone and in a row.
 

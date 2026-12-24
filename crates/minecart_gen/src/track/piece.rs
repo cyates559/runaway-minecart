@@ -129,6 +129,21 @@ pub enum Piece {
     /// long** though it is a little longer (0.5 % at 3 m over 36 m), so that tracks side by
     /// side agree on their arc lengths ([`super::Sheet`]).
     Shift { len: f64, across: f64 },
+    /// A stretch flat in the plane the track already has, however that plane is tilted (round
+    /// `yard-1`, the switches): it turns about its own upright, not the world's, so two ways
+    /// out of a switch lie in one plane while they share their ties. `from` and `to` are its
+    /// bends, one over the radius, positive to the left; it goes from one to the other over
+    /// the first [`EASE_LEN`] metres. Its slope and bank follow from where it turns.
+    Plane { len: f64, from: f64, to: f64 },
+    /// The way into such a plane and out of it: from one slope, bank and bend to another, all
+    /// smoothly over `len`. Slopes are radians nose up, banks as in [`super::TurtleState`],
+    /// bends as in [`Piece::Plane`]; the first of each pair is what the track already has.
+    Roll {
+        len: f64,
+        slope: (f64, f64),
+        bank: (f64, f64),
+        bend: (f64, f64),
+    },
     /// A plunge (round `yard-1`; the user, 2026-12-23: "as steep (if not steeper) than they
     /// are in the game today already"): over a lip from a slope of `from` to one of `steep`,
     /// down `hold_len` of straight, and through a foot out onto a slope of `to`. The slopes
@@ -166,12 +181,15 @@ impl PieceProfiles {
 impl Piece {
     pub fn profiles(&self) -> PieceProfiles {
         match *self {
-            // (A change of lane is laid by the turtle itself; only its length is read here.)
-            Piece::Straight { len } | Piece::Shift { len, .. } => PieceProfiles {
-                yaw_rate: Profile::constant(len, 0.0),
-                pitch_rate: Profile::constant(len, 0.0),
-                bank: Profile::constant(len, 0.0),
-            },
+            // (A change of lane and a turn in a tilted plane are laid by the turtle itself; only
+            // their length is read here.)
+            Piece::Straight { len } | Piece::Shift { len, .. } | Piece::Plane { len, .. } => {
+                PieceProfiles {
+                    yaw_rate: Profile::constant(len, 0.0),
+                    pitch_rate: Profile::constant(len, 0.0),
+                    bank: Profile::constant(len, 0.0),
+                }
+            }
             Piece::Arc {
                 radius,
                 angle,
@@ -334,6 +352,12 @@ impl Piece {
                     bank: Profile::constant(len, 0.0),
                 }
             }
+            Piece::Roll {
+                len,
+                slope,
+                bank,
+                bend,
+            } => roll_profiles(len, slope, bank, bend),
             Piece::Plunge {
                 from,
                 steep,
@@ -381,6 +405,8 @@ impl Piece {
                 | Piece::Fork { .. }
                 | Piece::Bend { .. }
                 | Piece::Shift { .. }
+                | Piece::Plane { .. }
+                | Piece::Roll { .. }
         )
     }
 
@@ -444,6 +470,8 @@ impl Piece {
             Piece::Shift { across, .. } if *across < 0.0 => "Change of lane left",
             Piece::Shift { .. } => "Change of lane right",
             Piece::Plunge { .. } => "Plunge",
+            Piece::Plane { .. } => "Flat in its plane",
+            Piece::Roll { .. } => "Roll",
         }
     }
 
@@ -455,6 +483,38 @@ impl Piece {
 
 /// Easing at each end of a crest's apex ramp, metres: short, so the apex is a real hump.
 pub const CREST_APEX_EASE: f64 = 3.0;
+
+/// The slices of a [`Piece::Roll`].
+const ROLL_STEPS: usize = 32;
+
+/// How a bend in a banked plane splits into yaw and pitch, radians a metre.
+fn rates(bend: f64, slope: f64, bank: f64) -> (f64, f64) {
+    (bend * bank.cos() / slope.cos(), bend * bank.sin())
+}
+
+/// The profiles of a [`Piece::Roll`]: the bank, and the yaw and pitch rates that the bends at
+/// both ends ask for, go over smoothly; the slope's difference comes on top as one bump.
+fn roll_profiles(len: f64, slope: (f64, f64), bank: (f64, f64), bend: (f64, f64)) -> PieceProfiles {
+    assert!(len > 0.0);
+    let (yaw0, pitch0) = rates(bend.0, slope.0, bank.0);
+    let (yaw1, pitch1) = rates(bend.1, slope.1, bank.1);
+    let at = |i: usize| i as f64 / ROLL_STEPS as f64;
+    let ease = |t: f64| t * t * (3.0 - 2.0 * t);
+    let over = |a: f64, b: f64, t: f64| a + (b - a) * ease(t);
+    let bump = |t: f64| t * t * (1.0 - t) * (1.0 - t);
+    // What the corners add up to, as the profile integrates them (both ends count half, and
+    // the two rates are as far from their middle on one side as on the other).
+    let bumps: f64 = (0..=ROLL_STEPS).map(|i| bump(at(i))).sum::<f64>() * len / ROLL_STEPS as f64;
+    let more = (slope.1 - slope.0 - len * (pitch0 + pitch1) * 0.5) / bumps;
+    let lines = |f: &dyn Fn(f64) -> f64| {
+        Profile::lines((0..=ROLL_STEPS).map(|i| (at(i) * len, f(at(i)))).collect())
+    };
+    PieceProfiles {
+        yaw_rate: lines(&|t| over(yaw0, yaw1, t)),
+        pitch_rate: lines(&|t| over(pitch0, pitch1, t) + more * bump(t)),
+        bank: lines(&|t| (bank.1 - bank.0) * ease(t)),
+    }
+}
 
 /// The slices a plunge's bend is worked out in.
 const PLUNGE_STEPS: usize = 48;

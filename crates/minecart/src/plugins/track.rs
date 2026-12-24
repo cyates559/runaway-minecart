@@ -2106,7 +2106,8 @@ const STAND_HEADBLOCK_PAST: f64 = 0.3;
 /// It stands on the left, or on the right of a track that leaves its lane to the left.
 fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, on_right: bool, offset: &WorldOffset) {
     let f = seg.eval(seg.s_start());
-    let (right, up) = level_basis(f.tangent);
+    // Tilted with its track, whose ties it is bolted to.
+    let (right, up) = (f.right, f.up);
     let right = if on_right { -right } else { right };
     // The stand is bolted to two long ties (headblocks), as on a real railway, so it never
     // needs ground of its own: at a hall's mouth the floor is metres down beside the rails
@@ -2554,6 +2555,46 @@ mod tests {
             }
             println!("{n} corners to {path}");
             std::fs::write(path, out).unwrap();
+        }
+    }
+
+    /// Every switch of the switches lap: the two ways lie in one plane while they share their
+    /// ties, there is a tie under each rail, and nowhere two on each other.
+    #[test]
+    fn a_tilted_switch_shares_its_ties() {
+        use minecart_gen::yard::switches::{Tilted, SWITCHES};
+        let pick = std::env::var("MINECART_SWITCH").ok();
+        for (no, sw) in SWITCHES.iter().enumerate() {
+            let (run_up, ways) = sw.lay(Tilted::low(no), 20.0);
+            let mut track = Track::new();
+            let mut planner = Planner::new(1, PlanParams::yard());
+            planner.extend_to(&mut track, 1.0);
+            planner.lay_switch_here(&mut track, &run_up, Box::leak(Box::new(ways)));
+            let forks: Vec<&Segment> = track.segments().filter(|g| g.branch.is_some()).collect();
+            let main = *forks.iter().find(|g| g.branch.unwrap().default).unwrap();
+            let other = *forks.iter().find(|g| !g.branch.unwrap().default).unwrap();
+            let sibs = Siblings::of(&track, main).unwrap();
+            let theirs = Siblings::of(&track, other).unwrap();
+            let mut s = main.s_start();
+            let mut apart = 0.0;
+            while s < main.s_end() {
+                let (f, g) = (main.eval(s), other.eval(s));
+                assert!((g.pos - f.pos).dot(f.up).abs() < 1e-6, "switch {}", no + 1);
+                apart = (g.pos - f.pos).length();
+                let shared = apart < TIE_SHARE_SEP;
+                assert_eq!(theirs.tie_reach(other, s).is_none(), shared);
+                let (left, right) = sibs.tie_reach(main, s).unwrap();
+                let x = (g.pos - f.pos).dot(f.right);
+                if shared {
+                    let own = x.abs() < 1e-3;
+                    assert!(own || (if x < 0.0 { left } else { right }) + 0.05 > x.abs());
+                }
+                s += 0.5;
+            }
+            assert!(apart > TIE_SHARE_SEP, "switch {}: {apart:.2} m", no + 1);
+            if pick.as_deref() == Some(&(no + 1).to_string()) {
+                write_obj(&track, &planner);
+            }
         }
     }
 

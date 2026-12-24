@@ -223,7 +223,7 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 **For a test of tracks side by side inside the app:** the yard's lap is chosen once in a process and the app's tests share one, so `use_lap` there works alone and fails in company. Lay the sheet with `Planner::lay_sheet_here` instead.
 
-# Second ride: three lanes (built 2026-12-23; the easy stretch ridden, the hard one not yet)
+# Second ride: three lanes (built and ridden 2026-12-23: "feels right. lets move on.")
 
 **How to ride:** the Start Menu's "Runaway Minecart (lanes)", or `.\scripts\play.ps1 --lap lanes`; "Runaway Minecart (hard lanes)" (`--station 2`) begins at the hard stretch. A lap is 1,424 m, about 75 seconds: an easy stretch, then a hard one.
 
@@ -248,4 +248,28 @@ If your context runs low, hand over right after a ride the user has judged, not 
 - A red lantern on every closed lane's stop (`build_lanterns`; `closed_lane_stops`). A Trap's buffer stop has none: a Trap is read from its track.
 - A chunk of the main lane took 10 to 12 ms to build in the game. Its neighbours are now looked up for the chunk alone (`Siblings::around`) and the rail gaps searched in strides: 1.65 ms for ties and rails on average, 3.1 before, 4.0 at the worst, 7.1 before (`three_lanes_are_drawn_once -- --nocapture`).
 
-**To ask after the hard stretch:** how close together the closed lanes may come deep down; whether the lantern shows early enough.
+**Judged after the second ride** (session 2026-12-23_21-46-15, both stretches from end to end): right as they are.
+
+# Third ride, first half: the tilted switches (built 2026-12-23, not ridden yet)
+
+`--lap switches`, 18 switches, 4,400 m, about 3 min 40 s (`gen/yard/switches.rs`). The level crossing with its connecting curve is the second half and not begun.
+
+- **How:** `Piece::Roll` brings the track into a plane (slope, bank, bend, all smooth), `Piece::Plane` runs in that plane about its own upright, so both ways lie in one plane until they are 2.2 m apart (20 m, or longer where the curve is wider); a second `Roll` brings each way back to the lap's slope with no bank. All ways of a switch have the same length and number of pieces. No closing piece for the heading: the lap goes on from whichever way was taken.
+- **A switch on a lap:** `yard::Switch` (ways, default), `Lap::switch`; the planner lays it in `lay_yard_switch`, and after the choice `piece_on` gives that way's pieces. Tests: `Planner::lay_switch_here`.
+- **A lean only reaches a way named for its side.** The way out of a banked turn is therefore Left or Right, never Straight; the turn itself is Straight.
+- **The curves are laid for the speed the cart has there** (71 m radius at 19.2 m/s, wider when faster).
+- **A restart on a lap of marks begins with the mark the cart had come to** (`yard::restart_at`); before, a crash cost the way back.
+- **Not mended:** a bank over 12 or a slope over 8 degrees stands on timber, and at such a switch the two ways' cribs stand through each other. `yard-2`'s frame does that.
+
+**What the simulated rides say** (`crates/minecart_sim/tests/switches_lap.rs`, both modes):
+
+| Rider | What happens |
+|---|---|
+| Does nothing | Never comes off. From 10 degrees of bank on takes the way to the low side where there is one; in a banked turn goes out of it |
+| Balances the cart, leans only to choose | Gets the way they want at all 18, stays on |
+| Leans fully and lets go 0.3 s after the points, easy mode | Comes off at 40 degrees to the low side; at 30 degrees the lean no longer reaches the high side |
+| The same, Physical | Comes off at 30 and 40 to the low side, at 20 and 30 to the high side |
+
+A slope alone (10, 20, 30 degrees) changes nothing.
+
+**To ask after the ride:** the most bank for each kind (to the low side, to the high side, one to each side, in a turn); whether a slope needs a limit; whether doing nothing may mean the low side; whether the choice should lock earlier or later than now.

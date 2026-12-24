@@ -1572,7 +1572,7 @@ They rode the easy stretch as far as the closed lane after its third place, twic
 - **A red lantern stands on the buffer stop of a closed lane** (recommended; offered too: hung from the timber set over the lane, pale striped boards, only moving the stops). The user was told: every other lamp is warm white, so red always means closed. Asked because a stop 57 m off was only a dark bar in their picture.
 - **How close together the closed lanes come:** *"they feel right so far, I don't know if I got very far"*. Asked again after the hard stretch.
 - **Three lanes at the most, two are fine too:** *"three lanes the max, 2 lanes is okay as well though"*.
-- **In the way later** (for `obstacles`): *"Rocks. TNT. broken track... I can probably think of more as we go."*
+- **In the way later** (for `obstacles`): *"Rocks. TNT. broken track... I can probably think of more as we go."* Later the same day, unasked: *"even better than TNT, a minecart  just filled to the brim with TNT"*. An idea; its look and what it does when hit are for that round's grill.
 - **Later, not now:** *"more of an artistic note we don't have to take care of now but I'd like the frogs and other points to be more pointy feeling"* (the places where rails cross or part; OPEN_QUESTIONS).
 
 ## 2026-12-23 (user, to impl-mine-1, after the drawings of the four kinds of place): they cannot be told apart; a fork every 390 m will do for now
@@ -1580,3 +1580,8 @@ They rode the easy stretch as far as the closed lane after its third place, twic
 - Shown eight places without captions, two of each kind, track only, and asked whether they could tell the kinds apart: *"I cannot tell"*. **The kinds have to be made plainer before the generator goes further.** They did not say why; the reasons in `notes/rounds/mine-1.md` are guesses.
 - **A real fork about every 390 m is enough for now** (measured, 57 km of rides; they had asked for about 330). 330 stays the aim; it is counted again once lanes and blocked ways are in.
 - **The rest of the round goes to `impl-mine-1-b`**, Opus 5.6 at high effort.
+
+## 2026-12-23 (user, to impl-yard-1-b, after riding both stretches of the lanes): the lanes are right
+
+- *"feels right. lets move on."* Asked beforehand: does the red lantern show early enough, and are the closed lanes on the hard stretch too close, too far or right. They rode all ten places of both stretches in one go (session 2026-12-23_21-46-15).
+- **So, for the mine:** near the top a place to change over every 100 m with one lane closed; deep down every 60 m with one or two closed; the stops 40 m after the points with a red lantern; three lanes at the most, two are fine.

@@ -1,6 +1,8 @@
 //! The turtle integrator (SPEC §5.1). Yaw and pitch are integrated in closed form from the piece
 //! profiles; position is integrated numerically with sub-steps.
 
+use std::f64::consts::{PI, TAU};
+
 use glam::{DMat3, DQuat, DVec3};
 
 use super::piece::Piece;
@@ -86,6 +88,15 @@ impl TurtleState {
             ..*self
         }
     }
+}
+
+/// How far a turn in the plane has come round at `x`, radians to the left, and its bend there.
+fn plane_at(x: f64, len: f64, from: f64, to: f64) -> (f64, f64) {
+    let ease = super::piece::EASE_LEN.min(len);
+    let t = (x / ease).min(1.0);
+    let bend = from + (to - from) * t;
+    let eased = x.min(ease);
+    ((from + bend) * 0.5 * eased + to * (x - eased), bend)
 }
 
 /// How far over a change of lane is at `t` (0 to 1) of its length, 0 to 1, with its first and
@@ -190,6 +201,51 @@ impl Turtle {
             return (samples, start.beside(len, across));
         }
 
+        if let Piece::Plane { len, from, to } = *piece {
+            // In the start's plane, about its upright.
+            let f0 = frame_at(start.pos, start.yaw, start.pitch, start.bank, 0.0, 0.0);
+            let facing = |x: f64| {
+                let (sin, cos) = plane_at(x, len, from, to).0.sin_cos();
+                f0.tangent * cos - f0.right * sin
+            };
+            let sample = |x: f64, pos: DVec3| {
+                let tangent = facing(x);
+                let right = tangent.cross(f0.up);
+                Sample {
+                    s: start.s + x,
+                    frame: Frame {
+                        pos,
+                        tangent,
+                        up: f0.up,
+                        right,
+                        curvature: -right * plane_at(x, len, from, to).1,
+                    },
+                }
+            };
+            let (mut pos, mut x) = (start.pos, 0.0);
+            let mut samples = vec![sample(0.0, pos)];
+            for i in 0..n_intervals {
+                let step = if i < n_full { SAMPLE_SPACING } else { rem };
+                let h = step / SUBSTEPS as f64;
+                for k in 0..SUBSTEPS {
+                    pos += h * facing(x + (k as f64 + 0.5) * h);
+                }
+                x += step;
+                samples.push(sample(x, pos));
+            }
+            let t = facing(len);
+            let (yaw, pitch) = ((-t.x).atan2(-t.z), t.y.asin());
+            let (_, level_right, level_up) = level_basis(yaw, pitch);
+            let end = TurtleState {
+                pos,
+                yaw: start.yaw + (yaw - start.yaw + PI).rem_euclid(TAU) - PI,
+                pitch,
+                bank: f0.up.dot(level_right).atan2(f0.up.dot(level_up)),
+                s: start.s + len,
+            };
+            return (samples, end);
+        }
+
         let mut samples = Vec::with_capacity(n_intervals + 1);
         let mut pos = start.pos;
         let mut x = 0.0;
@@ -220,7 +276,7 @@ impl Turtle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::f64::consts::{FRAC_PI_2, PI};
+    use std::f64::consts::FRAC_PI_2;
 
     #[test]
     fn frame_conventions() {
@@ -325,6 +381,59 @@ mod tests {
             assert!((way / (w[2].s - w[0].s) - 1.0).abs() < 0.013);
             let bend = (b.tangent - a.tangent) / way;
             assert!((bend - f.curvature).length() < 1e-4);
+        }
+    }
+
+    /// Into a tilted plane, two ways out of it, and back to a level track: the two lie in one
+    /// plane, nothing jumps from piece to piece, and the bend is what the path has.
+    #[test]
+    fn a_tilted_switch_lies_in_one_plane() {
+        for (slope, bank, before) in [(-0.35, 0.0, 0.0), (-0.11, 0.35, 0.0), (-0.11, -0.5, 0.01)] {
+            let start = TurtleState::new(DVec3::new(3.0, 5.0, -7.0), 3.0, -0.1);
+            let into = Piece::Roll {
+                len: 30.0,
+                slope: (-0.1, slope),
+                bank: (0.0, bank),
+                bend: (0.0, before),
+            };
+            let (first, at) = Turtle::integrate(start, &into);
+            assert!((at.pitch - slope).abs() < 1e-9 && (at.bank - bank).abs() < 1e-9);
+            let plane = first.last().unwrap().frame;
+            for to in [0.0, 1.0 / 71.0, -1.0 / 71.0] {
+                let way = Piece::Plane {
+                    len: 20.0,
+                    from: before,
+                    to,
+                };
+                let (second, out) = Turtle::integrate(at, &way);
+                for smp in &second {
+                    assert!((smp.frame.pos - plane.pos).dot(plane.up).abs() < 1e-9);
+                    assert!((smp.frame.up - plane.up).length() < 1e-9);
+                }
+                let level = Piece::Roll {
+                    len: 40.0,
+                    slope: (out.pitch, -0.1),
+                    bank: (out.bank, 0.0),
+                    bend: (to, 0.0),
+                };
+                let (third, end) = Turtle::integrate(out, &level);
+                assert!((end.pitch + 0.1).abs() < 1e-9 && end.bank.abs() < 1e-9);
+                let mut all = first.clone();
+                for part in [&second, &third] {
+                    let (a, b) = (all.last().unwrap().frame, part[0].frame);
+                    assert!(a.pos.abs_diff_eq(b.pos, 1e-9));
+                    assert!(a.rotation().dot(b.rotation()).abs() > 1.0 - 1e-9);
+                    assert!((a.curvature - b.curvature).length() < 1e-3);
+                    all.extend_from_slice(&part[1..]);
+                }
+                for w in all.windows(3) {
+                    let ds = w[2].s - w[0].s;
+                    let bend = (w[2].frame.tangent - w[0].frame.tangent) / ds;
+                    assert!((bend - w[1].frame.curvature).length() < 6e-4);
+                    let way = (w[2].frame.pos - w[0].frame.pos).length();
+                    assert!((way / ds - 1.0).abs() < 1e-3);
+                }
+            }
         }
     }
 

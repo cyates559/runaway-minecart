@@ -1027,7 +1027,7 @@ fn no_timber_fault_on_any_lap() {
     assert!(faults.is_empty(), "{faults:?}");
 }
 
-/// The same in the mines of the app's realism tests and six more seeds.
+/// The same in the mines of the app's realism tests and seven more seeds.
 #[test]
 fn no_timber_fault_in_a_mine() {
     let seeds = [
@@ -1039,6 +1039,8 @@ fn no_timber_fault_in_a_mine() {
         11,
         23,
         42,
+        // (A jump inside a cavern at 797 m.)
+        101,
     ];
     let wrong: Vec<String> = std::thread::scope(|scope| {
         let runs: Vec<_> = seeds

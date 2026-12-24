@@ -860,6 +860,8 @@ pub fn build_bed_timber(
             }
         }
     }
+    let lead = MOUTH_BACK + LIP_TAPER;
+    let caverns = caverns_between(seg, space, s_lo - lead, s_hi + lead);
     // Pit lips: a bent just back from the rail end, stringers from where the bed starts to
     // taper out to the lip.
     for (hi, h) in seg
@@ -873,7 +875,18 @@ pub fn build_bed_timber(
             let s_bent = end + dir * LIP_BENT_BACK;
             let far = end + dir * (GAP_PIT_LEAD + LIP_TAPER);
             let (a, b) = (end.min(far), end.max(far));
-            let (a, b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
+            let (mut a, mut b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
+            // (A gap over a cavern, or beside one: the trestle lays its own stringers from a
+            // lead before the mouth to a lead past the far one, and the lip's lay in them;
+            // fault hunt, 2026-12-24.)
+            for sp in &caverns {
+                let (c, d) = (sp.s0 - lead, sp.s1 + lead);
+                if c <= a && d > a {
+                    a = d.min(b);
+                } else if c < b && d >= b {
+                    b = c.max(a);
+                }
+            }
             if b - a > 0.05 {
                 let fa = seg.eval(a);
                 let fb = seg.eval(b);
@@ -881,16 +894,18 @@ pub fn build_bed_timber(
             }
             if s_bent >= s_lo && s_bent < s_hi && seg.contains(s_bent) {
                 let f = seg.eval(s_bent);
-                let ground = floor - gap_pit_depth(seg, s_bent);
-                timber::bent(&mut m, offset, &f, &|_| ground, (seg.id.0, key + 1));
+                let pit = floor - gap_pit_depth(seg, s_bent);
+                // (Over a cavern the floor is the cavern's, not the pit's: the posts ended
+                // 11 m over it.)
+                let over = caverns.iter().any(|sp| s_bent > sp.s0 && s_bent < sp.s1);
+                let ground = |x: f64| if over { plumb(s_bent, x) } else { pit };
+                timber::bent(&mut m, offset, &f, &ground, (seg.id.0, key + 1));
             }
         }
     }
     // R10 cavern trestles: a bent every `BENT_SPACING` from the mouth to the far mouth, on
     // the rock floor the field finds under the rails, stringers between the bents and out to
     // where the bed starts to taper at each mouth.
-    let lead = MOUTH_BACK + LIP_TAPER;
-    let caverns = caverns_between(seg, space, s_lo - lead, s_hi + lead);
     for (i, sp) in caverns.iter().enumerate() {
         let key = 9000 + sp.index * 2;
         // (Two caverns nearer to each other than two leads share the way between them, half

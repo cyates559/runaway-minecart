@@ -2,7 +2,7 @@
 
 One of the user's two days of jobs (`notes/rounds/two-days.md`, section `faults`). **Goal:** find what the user would catch on a ride, before they do: *"they clip"*, *"Timbers/rails Clipping through dirt/rock"*, posts *"that aren't touching the ground"*, sets that *"aren't supporting anything, there's no rock above them"*.
 
-Pane: `faults` (Fable 5.2, high effort), worktree `X:\Games\minecart-faults`, branch `faults`.
+Pane: `faults` (Fable 5.2, from the afternoon of 2026-12-24 Opus 5.6), worktree `X:\Games\minecart-faults`, branch `faults`.
 
 ## The tools (built first)
 
@@ -18,7 +18,7 @@ All of it is test code in `crates/minecart/src/plugins/`; none of it is in the g
 
 ## The checks
 
-Each is a function in `faults.rs` over a stretch as the game shows it. The first six are in the gate (`no_timber_fault_on_any_lap`, `no_timber_fault_in_a_mine`: every lap, eight mines to 3,000 m, by the rock's field, about a minute); what they still find is the list `KNOWN` there, which may only shrink. They failed on the state they were written against (the numbers under "What was found").
+Each is a function in `faults.rs` over a stretch as the game shows it. The first six are in the gate (`no_timber_fault_on_any_lap`, `no_timber_fault_in_a_mine`: every lap, nine mines to 3,000 m, by the rock's field, about a minute); what they still find is the list `KNOWN` there, which may only shrink. They failed on the state they were written against (the numbers under "What was found").
 
 - **Foot in the air:** a timber that stands (within 30 degrees of plumb, 0.8 m or longer) ends at its foot in rock or on another timber.
 - **Post holds nothing:** the same timber has a timber or rock at its head (a lamp post is not asked: it carries its lamp).
@@ -59,6 +59,8 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 - **Wall lamps sunk in the rock or hung off it** (the third), and with them many posts, cribs and supports. "Where is the rock?" (`DensityField::solid_at`, `wall_hit`) now answers for the surface as it is drawn, not for the nearest point of the rock's grid; the old answer was wrong right behind or before 31 of 100 drawn faces. A lamp also looks for the flattest place within half a metre, so no ledge covers a corner of it. And a post's foot no longer goes through a lip of rock too thin to hold it (`ballast.rs`). Checks: a test of its own (`crates/minecart_gen/tests/drawn_rock.rs`: every drawn face has rock behind it and air before it); on the plunges lap lamps sunk or off the wall 65 before, 2 after with only a corner near the rock; "timber through rock" there 45 before, 4 after (the rest had been the old answer's own mistake); floating groups on plunges 2 to 0; feet in the air on reaches 1 to 0 and in one mine 2 to 0.
 
 - **The floor against the low rail of banked bends** (the fourth). The space kept clear of rock round the cart was level, while the cart, the ties and the timber under them lean with the rails. A banked piece on timber now has that space a second time, leaning with the rails, deeper by the timber under the ties and wider by half a cell of the rock's grid (`envelope_sd` in `density.rs`; from 6 degrees of bank, in full at 12; gravel is left as it was). The low rail and the cribs under it stand clear in a shallow trench. Rock in the ties or in the cart's way: curves1 19 to 0, curves2 43 to 1, twists 76 to 0, the mines of seeds 11, 23 and 42 all their banked places gone; the gate's list in `rock_in_the_track.rs` 14 to 5 (three on the yard's half shelf, which has rock under one side by design, one at a tunnel's mouth, one on a steep drop: 4 to 16 cm each). With it a frame's post on a bank looks for the ground from where the leaning cap puts its head.
+
+- **A jump inside a cavern** (the fifth, found in the fresh seeds). The lips of a gap in the track laid their own frame and stringers as in a tunnel, with the cavern's trestle there as well: posts 4 m long ending 10 to 12 m over the floor, and stringers inside each other (seed 101 at 797 and 808 m). The lip's frame now stands on the cavern's floor and its stringers stop where the trestle's begin (`ballast.rs`). Check: the mine of seed 101 is one of the gate's mines now: "foot in the air" 4 before, 0 after; "timber through timber" 8 before, 0 after.
 
 ## For the user: the doubtful ones
 

@@ -1671,3 +1671,9 @@ Asked in plain talk what they picture when there is more in the way, after being
 ## 2026-12-24 (user, to impl-mine-1-b, after the films of the jumps in the mine): "this looks great so far"
 
 - The jumps, big humps, small drops and humps in the new mine stay as filmed. Asked whether about one small drop or hump a place is fine or they want more at the cost of forks or winding, they did not say; the pane leaves it at that (`notes/rounds/mine-1.md`, "Drops, humps and jumps in the mine").
+
+## 2026-12-24 (user, to impl-mine-1-b, dialog on the lanes in the mine): lanes leave and join as you go; a stretch now and then
+
+- **What happens to the lanes of a side-by-side stretch** (offered: each goes its own way; back into one track; some of each): *"Essentially 1, but we should be able to add/remove lanes as we go... one lane leaves and the total is down to 2, then maybe another one joins and it's up to 3... or maybe enough leave to bring it back to one lane... variation"*. So the number of lanes changes along the stretch, one at a time, between one and three (three at the most stands). A lane that leaves goes its own way, to another place; a lane that joins is another line coming in.
+- **How much: now and then** (recommended; offered too: often but short, rare but long). About 300 m, some 20 seconds with two or three changes of lane, roughly every two to three minutes; mostly in tunnel grounds, sometimes across a cavern. It is the choice that costs the ordinary forks the least, and was put to them that way.
+- How the lanes look and ride stays as ridden on the yard: 2.7 m apart, a change of lane 36 m, a closed lane's buffer stop 40 m after the points with a red lantern.

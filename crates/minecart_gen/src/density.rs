@@ -1817,15 +1817,62 @@ impl DensityField {
         self.carve_sd(&idx, p).1
     }
 
-    /// Whether `p` is rock as the mesh shows it: in the lattice style the nearest grid vertex
-    /// decides (as in [`Self::wall_hit`]), else the density at the point.
+    /// Whether `p` is rock as the mesh shows it: in the lattice style the drawn surface
+    /// ([`Self::drawn_solid`], as in [`Self::wall_hit`]), else the density at the point.
     pub fn solid_at(&self, p: DVec3) -> bool {
         if self.params.mesh_style != MeshStyle::Lattice {
             return self.density(p) > 0.0;
         }
         let cell = self.params.cell_size;
-        let v = (self.to_grid(p) / cell).round();
-        self.density(self.to_world(v * cell)) > 0.0
+        self.drawn_solid(p, &mut |v| {
+            let g = DVec3::new(v[0] as f64, v[1] as f64, v[2] as f64) * cell;
+            self.density(self.to_world(g)) > 0.0
+        })
+    }
+
+    /// Whether `p` lies in the rock as the lattice style draws it, given which grid vertices
+    /// are rock (`solid`, by grid index). The mesher cuts each cell into six tetrahedra that
+    /// share the cell's diagonal ([`crate::mesh`], the Kuhn split) and puts the surface through
+    /// the middle of every edge between a vertex in rock and one in air: within a tetrahedron
+    /// that is where the straight blend of its four vertices (+1 rock, -1 air) is zero. The
+    /// nearest vertex alone, which this used to ask, is right along the grid's axes and up to
+    /// a third of a metre out on a wall that runs askew to them: lamps hung on that wall sat
+    /// sunk in the drawn rock or off it, and posts stood short of the drawn floor (fault hunt,
+    /// 2026-12-24). Under gravel the mesher cuts the floor to a plane instead
+    /// ([`Self::bed_plane_cut`]); that is not followed here.
+    fn drawn_solid(&self, p: DVec3, solid: &mut dyn FnMut([i64; 3]) -> bool) -> bool {
+        let g = self.to_grid(p) / self.params.cell_size;
+        let base = g.floor();
+        let f = g - base;
+        let mut v = [base.x as i64, base.y as i64, base.z as i64];
+        // The tetrahedron that holds the point: from the cell's corner 0 to its corner 7 by
+        // the axes in falling order of the point's fraction along them.
+        let mut axes = [(f.x, 0usize), (f.y, 1), (f.z, 2)];
+        axes.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Its four corners and their weights at the point (they add up to 1).
+        let mut corners = [([0i64; 3], 0.0f64); 4];
+        let mut prev = 1.0;
+        for (k, (t, axis)) in axes.into_iter().enumerate() {
+            corners[k] = (v, prev - t);
+            v[axis] += 1;
+            prev = t;
+        }
+        corners[3] = (v, prev);
+        // The heaviest first, and no more than decide it: a corner asked costs a look at the
+        // whole field, and in most places one or two outweigh the rest.
+        corners.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let (mut rock, mut air) = (0.0, 0.0);
+        for (v, weight) in corners {
+            if solid(v) {
+                rock += weight;
+            } else {
+                air += weight;
+            }
+            if rock > 0.5 || air >= 0.5 {
+                break;
+            }
+        }
+        rock > 0.5
     }
 
     /// March a ray from `from` along `dir` until it enters rock, up to `max_dist`; the surface
@@ -1836,28 +1883,36 @@ impl DensityField {
             return None;
         }
         let to = from + dir * max_dist;
-        let idx = self.carve.candidates(from.min(to), from.max(to));
-        // In the lattice style the surface is the boundary between the grid vertices' cells
-        // (solid or air by the vertex), so sample the nearest vertex instead of the point.
-        // The march's 0.1 m steps and the bisection land on the same vertex many times over (a
-        // cell is 0.8 m): the last two vertices' answers are kept.
         let cell = self.params.cell_size;
         let lattice = self.params.mesh_style == MeshStyle::Lattice;
-        type Seen = Option<([i64; 3], bool)>;
-        let seen: std::cell::Cell<[Seen; 2]> = Default::default();
+        // (The lattice asks the grid vertices round the ray, up to a cell from it.)
+        let pad = DVec3::splat(if lattice { cell } else { 0.0 });
+        let idx = self
+            .carve
+            .candidates(from.min(to) - pad, from.max(to) + pad);
+        // In the lattice style the surface is the drawn one ([`Self::drawn_solid`]), which
+        // asks the grid vertices round the point and not the point. The march's 0.1 m steps
+        // and the bisection land in the same cell many times over (a cell is 0.8 m): the last
+        // vertices' answers are kept.
+        const KEPT: usize = 16;
+        let seen: std::cell::RefCell<Vec<([i64; 3], bool)>> = Default::default();
         let solid = |p: DVec3| {
             if !lattice {
                 return self.density_among(&idx, p) > 0.0;
             }
-            let v = (self.to_grid(p) / cell).round();
-            let key = [v.x as i64, v.y as i64, v.z as i64];
-            let [a, b] = seen.get();
-            if let Some((_, hit)) = [a, b].into_iter().flatten().find(|(k, _)| *k == key) {
-                return hit;
-            }
-            let hit = self.density_among(&idx, self.to_world(v * cell)) > 0.0;
-            seen.set([Some((key, hit)), a]);
-            hit
+            self.drawn_solid(p, &mut |key| {
+                let mut seen = seen.borrow_mut();
+                if let Some((_, hit)) = seen.iter().find(|(k, _)| *k == key) {
+                    return *hit;
+                }
+                let g = DVec3::new(key[0] as f64, key[1] as f64, key[2] as f64) * cell;
+                let hit = self.density_among(&idx, self.to_world(g)) > 0.0;
+                if seen.len() == KEPT {
+                    seen.remove(0);
+                }
+                seen.push((key, hit));
+                hit
+            })
         };
         // Starting inside rock (or outside the carve, past the planned region): no surface.
         if solid(from) {

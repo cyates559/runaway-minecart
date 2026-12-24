@@ -225,9 +225,22 @@ fn ground(
         // down to the rock there is: a post cut to the section's floor hung in the air
         // (fault hunt, 2026-12-24; the user, 2026-12-17: posts "that aren't touching the
         // ground").
-        fd.wall_hit(from, down, max)
-            .or_else(|| fd.wall_hit(from, down, GROUND_FAR))
-            .map(|hit| (hit - base).dot(up))
+        let look = |from: DVec3| {
+            fd.wall_hit(from, down, max)
+                .or_else(|| fd.wall_hit(from, down, GROUND_FAR))
+        };
+        let mut hit = look(from);
+        // A post's foot is set into the rock: where that is a lip too thin to hold it (the edge
+        // of a mouth) the foot came out under it into the air, so the look goes on below.
+        for _ in 0..if plumb { 4 } else { 0 } {
+            let Some(h) = hit else { break };
+            let foot = h + down * timber::FOOT_SINK;
+            if fd.solid_at(foot) {
+                break;
+            }
+            hit = look(foot).or(hit);
+        }
+        hit.map(|hit| (hit - base).dot(up))
     });
     probe.unwrap_or(analytic)
 }

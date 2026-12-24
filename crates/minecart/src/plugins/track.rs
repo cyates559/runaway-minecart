@@ -1560,6 +1560,59 @@ fn build_lanterns(
 /// notes 4, 6, 7 and 11 of 2026-12-17: "lots of lanterns aren't connected to any other
 /// timber"; no post stands between bents). Returns the housings, the lamp posts and the light
 /// positions (render space).
+/// Half the width, half the height and the depth of a lamp's housing.
+const LAMP_BOX: (f64, f64, f64) = (0.13, 0.16, 0.22);
+
+/// Where a wall lamp hangs: on the wall that lies `toward` from `eye`, at the flattest place
+/// within half a metre along the track (`along`) and a hand up or down, the nominal one if the
+/// wall is flat enough there. The rock is stepped, and a ledge beside the lamp's middle covered
+/// a corner of it or left it hanging off the wall (fault hunt, 2026-12-24).
+fn lamp_wall(
+    fd: &DensityField,
+    eye: DVec3,
+    toward: DVec3,
+    along: DVec3,
+    up: DVec3,
+) -> Option<DVec3> {
+    let reach = fd.carve.reach + 1.0;
+    let mut best: Option<(f64, DVec3)> = None;
+    for (da, du) in [
+        (0.0, 0.0),
+        (0.2, 0.0),
+        (-0.2, 0.0),
+        (0.0, 0.2),
+        (0.0, -0.2),
+        (0.4, 0.0),
+        (-0.4, 0.0),
+        (0.4, 0.2),
+        (-0.4, 0.2),
+        (0.4, -0.2),
+        (-0.4, -0.2),
+    ] {
+        let Some(hit) = fd.wall_hit(eye + along * da + up * du, toward, reach) else {
+            continue;
+        };
+        // How far the wall behind the housing's corners lies from the wall behind its middle.
+        let out = 0.8;
+        let uneven = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+            .into_iter()
+            .map(|(u, v)| {
+                let p = hit + along * (u * LAMP_BOX.0) + up * (v * LAMP_BOX.1) - toward * out;
+                fd.wall_hit(p, toward, out * 2.0)
+                    .map_or(out, |h| (h.distance(p) - out).abs())
+            })
+            .fold(0.0, f64::max);
+        // (A nominal place that will do is not left for one a little flatter.)
+        if best.is_none_or(|(b, _)| uneven < b - 0.02) {
+            best = Some((uneven, hit));
+        }
+        if uneven < 0.12 {
+            break;
+        }
+    }
+    best.map(|(_, hit)| hit)
+}
+
 /// The frame a trestle's lamp post is built in (along, right, up): the track's own, so the lamp
 /// stays on its post on a banked bend (R10, the user's note 6). On a drop that leans the post
 /// downhill, while the trestle's posts under it are plumb (fault hunt, 2026-12-24): a picture
@@ -1642,9 +1695,8 @@ fn build_lamps(
         } else if let Some(fd) = field {
             // On the rock the field has there; where it has none within reach (the tunnel has
             // opened into a hall that curls back over it) there is no wall to hang a lamp on.
-            let Some(hit) =
-                fd.wall_hit(f.pos + up * LAMP_HEIGHT, right * side, fd.carve.reach + 1.0)
-            else {
+            let eye = f.pos + up * LAMP_HEIGHT;
+            let Some(hit) = lamp_wall(fd, eye, right * side, f.tangent, up) else {
                 continue;
             };
             wall = true;
@@ -1734,7 +1786,7 @@ fn build_lamps(
             continue;
         }
         // Housing: a small box sticking 0.22 m out of the wall.
-        let (hw, hh, hd) = (0.13, 0.16, 0.22);
+        let (hw, hh, hd) = LAMP_BOX;
         // (The fault hunt lists a wall lamp's housing: is it on the rock as drawn?)
         #[cfg(test)]
         if wall {

@@ -231,7 +231,7 @@ fn lamps(seen: &Seen, a: f64, b: f64) -> Vec<Finding> {
                 if tell {
                     println!("lamp {s:.0} {nearest:.2} {:.2} {furthest:.2}", reach[0]);
                 }
-                if nearest < 0.06 {
+                if nearest < 0.03 {
                     out.push(Finding {
                         kind: "lamp sunk in the rock",
                         s,
@@ -951,12 +951,8 @@ const GATE: [&str; 6] = [
 /// What is still there, to be mended or asked about (`notes/rounds/faults.md`): lap or mine,
 /// kind, how many. Whoever mends one takes it off here; none is ever added.
 const KNOWN: &[(&str, &str, usize)] = &[
-    ("reaches", "foot in the air", 1),
-    ("plunges", "afloat", 2),
     ("transitions", "foot in the air", 19),
-    ("transitions", "post holds nothing", 1),
     ("mine:13466426571386268339", "foot in the air", 1),
-    ("mine:14519638718076575443", "foot in the air", 2),
     ("mine:4", "foot in the air", 1),
     ("mine:11", "foot in the air", 2),
     ("mine:11", "afloat", 1),

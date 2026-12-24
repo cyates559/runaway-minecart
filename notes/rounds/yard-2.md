@@ -1,6 +1,6 @@
 # `yard-2`: supports that hand over
 
-The hand-off to `impl-yard-2`, written by `impl-yard-1-b` on 2026-12-23, late. You work in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort**. Built in the night to 2026-12-24: see "As built" and "Chosen for the user" at the end. Ridden 2026-12-24: see "The user's ride".
+The hand-off to `impl-yard-2`, written by `impl-yard-1-b` on 2026-12-23, late. You work in `X:\Games\minecart` on `main`; the user chose **Opus 5.6 at high effort**. Built in the night to 2026-12-24: see "As built" and "Chosen for the user" at the end. **Done 2026-12-24**: see "The user's ride".
 
 **Read now, and no more than this:** `notes/PROCESS.md`, Phase and Next step in `notes/STATUS.md`, `notes/PROCESS-gaia.md`, this page, and the section `yard-2` of `notes/PLAN.md` and of `notes/OPEN_QUESTIONS.md`. Then `notes/rounds/yard-2-findings.md`, section by section as you reach its subject. The long files (DECISIONS, W-requirements, PLAN) are for looking things up.
 
@@ -115,3 +115,5 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 **Why:** the rock is drawn in steps of a grid cell (0.8 m), so under a sloping track a flat shelf stands up to 0.4 m higher or lower than asked. The shelf's top was asked for right under the timber, and for about 6 m in every 15 its step covered the ties. So it was on stations 4, 10 and 13, in every seed. **Mended:** the shelf lies half a cell lower (`STEP` in `gen/yard/transitions.rs`), and the cross timbers stand on packing blocks where the ground is low. The lap's test now fails on rock over the underside of the cross timbers, at every station.
 
 **For `mine-2`:** wherever track is to lie on a shelf of rock, leave that half cell under the timber. The older half shelf on the yard's own lap (`Work::Shelf` in `gen/yard.rs`) is asked for at the timber's underside too, and was not measured or changed.
+
+**The round is done** (user, 2026-12-24, asked whether it is, after the mended ledge was built): *"yeah this round can be done."*

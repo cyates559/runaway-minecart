@@ -1634,3 +1634,4 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 
 - *"I left one note.. they all look great."* The pane's reading: every change stays, with the look that is built (`notes/rounds/yard-2.md`, "Chosen for the user"). Where the lap shows two ways side by side (cross timbers down a plunge, sets in a steep tunnel) both please, so what is built stays: cross timbers level, sets square to the track.
 - **The note**, on the ledge that narrows to brackets: *"Timbers/rails Clipping through dirt/rock"*. A fault, mended the same morning: the ledge's steps climbed over the ties.
+- **`yard-2` is done:** *"yeah this round can be done.  Retro?"*

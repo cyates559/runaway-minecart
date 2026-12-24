@@ -10,7 +10,7 @@ mod shapes;
 mod small;
 
 pub use highlights::Highlight;
-pub use lines::{Dug, End, Laid, Line, Settings};
+pub use lines::{Dug, End, Laid, Lane, Line, Settings};
 pub use places::{grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
 pub use shapes::{Shape, Shapes, SEAT};
 pub use small::Small;

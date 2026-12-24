@@ -1677,3 +1677,7 @@ Asked in plain talk what they picture when there is more in the way, after being
 - **What happens to the lanes of a side-by-side stretch** (offered: each goes its own way; back into one track; some of each): *"Essentially 1, but we should be able to add/remove lanes as we go... one lane leaves and the total is down to 2, then maybe another one joins and it's up to 3... or maybe enough leave to bring it back to one lane... variation"*. So the number of lanes changes along the stretch, one at a time, between one and three (three at the most stands). A lane that leaves goes its own way, to another place; a lane that joins is another line coming in.
 - **How much: now and then** (recommended; offered too: often but short, rare but long). About 300 m, some 20 seconds with two or three changes of lane, roughly every two to three minutes; mostly in tunnel grounds, sometimes across a cavern. It is the choice that costs the ordinary forks the least, and was put to them that way.
 - How the lanes look and ride stays as ridden on the yard: 2.7 m apart, a change of lane 36 m, a closed lane's buffer stop 40 m after the points with a red lantern.
+
+## 2026-12-24 (user, to impl-mine-1-b): the Fable credits are used up; `faults` goes on with Opus, the other two stay stopped
+
+- *"I switched the faults tab to opus, we ran out of fable credits very quickly. The other tabs I left stopped... you should have it continue"*. Told to `faults` the same minute, with the building turn, which it had given to `obstacles`.

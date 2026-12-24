@@ -19,6 +19,9 @@ use crate::track::{
     first_lift_off, simulate_flight, Band, Piece, Sample, SpeedModel, Turtle, TurtleState,
 };
 
+mod road;
+pub use road::Lane;
+
 /// Metres between the spots a line is checked at.
 const STEP: f64 = 2.5;
 /// Metres of track the slope changes over.
@@ -62,6 +65,8 @@ pub struct Settings {
     pub apart: (f64, f64, f64),
     /// How far a line's average speed may be off the usual, as a share.
     pub off: f64,
+    /// Straights tried for the lanes of a place.
+    pub roads: usize,
 }
 
 impl Default for Settings {
@@ -74,6 +79,7 @@ impl Default for Settings {
             bare: 170.0,
             apart: (24.0, 42.0, 60.0),
             off: 0.07,
+            roads: 60,
         }
     }
 }
@@ -83,6 +89,8 @@ impl Default for Settings {
 pub enum End {
     Door(usize),
     On(usize, f64),
+    /// Metres along the lanes: only while a place is dug.
+    Lane(f64),
 }
 
 /// A spot of a laid line.
@@ -97,6 +105,8 @@ pub struct Laid {
     pub after: f64,
     /// The speed of a cart that leans right, over the usual one here.
     pub fast: f64,
+    /// Its slope, degrees down.
+    pub slope: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -119,6 +129,8 @@ pub struct Line {
     pub highlight: Option<(Highlight, f64, f64)>,
     /// Its small drops and humps, likewise.
     pub small: Vec<(Small, f64, f64)>,
+    /// Whether it is a change from one lane to the next.
+    pub change: bool,
 }
 
 /// A place with its lines.
@@ -133,6 +145,9 @@ pub struct Dug {
     pub ring: f64,
     pub doors: Vec<Door>,
     pub lines: Vec<Line>,
+    /// The lines that run side by side, and the lanes closed: a line and the metre along it.
+    pub lanes: Vec<Lane>,
+    pub stops: Vec<(usize, f64)>,
     /// Doors that got no line.
     pub unserved: Vec<usize>,
     /// The crew that dug it (round `mine-7`).
@@ -311,6 +326,10 @@ struct Work<'a> {
     net: Net,
     /// Whether the middle of a shaft or a chasm is kept free.
     strict: bool,
+    lanes: Vec<Lane>,
+    stops: Vec<(usize, f64)>,
+    /// The stretch lanes are being laid on.
+    bed: Option<road::Bed>,
 }
 
 fn speed_at(depth: f64) -> f64 {
@@ -345,6 +364,7 @@ fn laid(samples: &[Sample], bands: &[Band], u: f64) -> Vec<Laid> {
                 before: s.s - last_bent,
                 after: 0.0,
                 fast: bands[i].hi / u,
+                slope: -asin(t.y).to_degrees(),
             });
         }
     }
@@ -609,6 +629,7 @@ impl Work<'_> {
         }
         let own = |end: &Pose, l: usize, s: f64| matches!(end.end, End::On(m, t) if m == l && (t - s).abs() < PARTING);
         for w in spots {
+            let near = self.bed.map_or(near, |b| b.near(w.p, near));
             let hit = self.net.any(w.p, |l, i| {
                 let o = &self.lines[l].way[i];
                 len2(w.p.x - o.at.x, w.p.z - o.at.z) < near
@@ -883,6 +904,7 @@ impl Work<'_> {
             ends: (end.lo, end.hi),
             highlight: r.bit,
             small: Vec::new(),
+            change: false,
         })
     }
 
@@ -1171,7 +1193,7 @@ impl Work<'_> {
         // From and to a switch there is a side to choose.
         let mut side = |end: End| match end {
             End::On(..) => r.sign(),
-            End::Door(_) => 0.0,
+            _ => 0.0,
         };
         let sides = (side(from.end), side(to.end));
         let (head, tail, mut at, goal) = self.ends(from, to, sides);
@@ -1416,10 +1438,17 @@ impl Work<'_> {
         let mut out = Vec::new();
         for (l, line) in self.lines.iter().enumerate() {
             let taken = self.switches(l);
+            let abreast = |s: f64| {
+                self.lanes
+                    .iter()
+                    .any(|x| x.line == l && s > x.from - 10.0 && s < x.to + 10.0)
+            };
             for w in line.way.iter().step_by(2) {
                 let room = if leave { w.after } else { w.before };
                 let edge = 32.0;
                 if room < SEAT
+                    || line.change
+                    || abreast(w.s)
                     || (leave && w.fast > FAST)
                     || line.highlight.is_some_and(|(_, a, b)| w.s > a && w.s < b)
                     || w.s < edge
@@ -1440,7 +1469,7 @@ impl Work<'_> {
                 out.push(Pose {
                     p: w.at,
                     psi: w.psi,
-                    slope: line.slope,
+                    slope: w.slope,
                     end: End::On(l, w.s),
                 });
             }
@@ -1525,11 +1554,13 @@ impl Work<'_> {
 
     fn join(&self, from: &[Pose], to: &[Pose], r: &mut Rng) -> Option<Line> {
         let (aim, radii) = habit(self.kind, -self.cell.c.y);
-        let radii = (radii.0.max(13.0), radii.1);
+        // (The ways to and from the lanes have little room.)
+        let least = if self.bed.is_some() { 0.0 } else { radii.0 };
+        let radii = (least.max(13.0), radii.1);
         let mut fits: Vec<(u64, Rough)> = Vec::new();
         let linking = from.len().min(to.len()) > 1;
         // Whole laps suit a tangle or a shaft, not straight tunnels.
-        let laps = if matches!(self.kind, Kind::Cavern | Kind::Shaft) {
+        let laps = if matches!(self.kind, Kind::Cavern | Kind::Shaft) || self.bed.is_some() {
             2
         } else {
             1
@@ -1635,10 +1666,11 @@ impl Work<'_> {
                 let line = &self.lines[l];
                 let u = 0.5
                     * (speed_at(-line.way[0].at.y) + speed_at(-line.way[line.way.len() - 1].at.y));
-                let v = u * line.way[(a / STEP) as usize].fast;
+                let near = line.way[(a / STEP) as usize + 1];
+                let (v, slope) = (u * near.fast, near.slope);
                 // A drop needs more room, so it comes first where there is enough.
                 for what in [Small::Drop, Small::Hump] {
-                    let Some(hop) = fitting(what, v, line.slope, b - a) else {
+                    let Some(hop) = fitting(what, v, slope, b - a) else {
                         continue;
                     };
                     let at = a + r.range(0.0, 1.0) * (b - a - hop.on).min(12.0);
@@ -1654,6 +1686,13 @@ impl Work<'_> {
                                     }
                                 }
                             }
+                        }
+                        for x in self.lanes.iter_mut().filter(|x| x.line == l && x.from > at) {
+                            x.from += more;
+                            x.to += more;
+                        }
+                        for x in self.stops.iter_mut().filter(|x| x.0 == l && x.1 > at) {
+                            x.1 += more;
                         }
                         self.net = Net::new(self.cell.c);
                         for (i, x) in self.lines.iter().enumerate() {
@@ -1671,8 +1710,8 @@ impl Work<'_> {
     fn spare(&self, l: usize, done: f64) -> Option<(usize, f64, f64)> {
         let line = &self.lines[l];
         let end = |e: End| match e {
-            End::Door(_) => CALM,
             End::On(..) => PARTING,
+            _ => CALM,
         };
         let mut taken = vec![
             (0.0, done.max(end(line.from))),
@@ -1687,6 +1726,8 @@ impl Work<'_> {
             }
         }));
         taken.extend(line.highlight.map(|(_, a, b)| (a, b + 10.0)));
+        let own = self.lanes.iter().filter(|x| x.line == l);
+        taken.extend(own.map(|x| (x.from - PARTING, x.to + PARTING)));
         taken.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut s0 = 0.0;
         for (k, p) in line.pieces.iter().enumerate() {
@@ -1818,23 +1859,40 @@ impl Places {
             lines: Vec::new(),
             net: Net::new(cell.c),
             strict: round < set.rounds,
+            lanes: Vec::new(),
+            stops: Vec::new(),
+            bed: None,
         };
+        if round < set.rounds {
+            work.road(&mut r);
+        }
+        let served = |d: usize| {
+            let on = |l: &Line| l.from == End::Door(d) || l.to == End::Door(d);
+            work.lines.iter().any(on)
+        };
+        let open: Vec<usize> = (0..doors.len()).filter(|&d| !served(d)).collect();
         let shuffled = |v: Vec<usize>, r: &mut Rng| {
             let mut v: Vec<(u64, usize)> = v.into_iter().map(|d| (r.next_u64(), d)).collect();
             v.sort_unstable();
             v.into_iter().map(|x| x.1).collect::<Vec<_>>()
         };
         let ins = shuffled(
-            (0..doors.len()).filter(|&d| doors[d].lower == id).collect(),
+            open.iter()
+                .copied()
+                .filter(|&d| doors[d].lower == id)
+                .collect(),
             &mut r,
         );
         let mut ins: Vec<usize> = ins.into_iter().filter(|d| !first.contains(d)).collect();
         if kind == Kind::Shaft {
             ins.sort_by(|a, b| doors[*b].at.y.total_cmp(&doors[*a].at.y));
         }
-        ins.splice(0..0, first.iter().copied());
+        ins.splice(0..0, first.iter().copied().filter(|d| open.contains(d)));
         let mut outs = shuffled(
-            (0..doors.len()).filter(|&d| doors[d].upper == id).collect(),
+            open.iter()
+                .copied()
+                .filter(|&d| doors[d].upper == id)
+                .collect(),
             &mut r,
         );
         let mut left: Vec<usize> = Vec::new();
@@ -1928,7 +1986,7 @@ impl Places {
             let splits = work
                 .lines
                 .iter()
-                .filter(|l| matches!(l.from, End::On(..)))
+                .filter(|l| matches!(l.from, End::On(..)) && !l.change)
                 .count();
             if laid < set.split_every * (splits as f64 + 0.5) {
                 break;
@@ -1946,11 +2004,13 @@ impl Places {
         Dug {
             id,
             kind,
-            heart,
+            heart: work.heart,
             highlight,
             ring,
             doors: doors.to_vec(),
             lines: work.lines,
+            lanes: work.lanes,
+            stops: work.stops,
             unserved,
             crew: draws(self.seed, id, 60).next_u64(),
             rounds: round + 1,

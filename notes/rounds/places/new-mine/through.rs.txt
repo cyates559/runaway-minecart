@@ -53,10 +53,50 @@ fn from_mine(places: &mg::mine::Places, id: Id, set: &mg::mine::Settings) -> (Pl
         let door = |e: End| if let End::Door(d) = e { Some(d) } else { None };
         Line { pts, kind: Kind::Through, door_in: door(l.from), door_out: door(l.to), from: on(l.from), to: on(l.to), level: vec![] }
     }).collect();
+    // Lanes: wide sets over them in a tunnel ground, a buffer stop with a red lantern where closed.
+    let mut extra: Vec<Beam> = vec![];
+    let side = |q: &Pt, s: f64, z: f64| [q.x - s * q.psi.sin(), q.y + s * q.psi.cos(), q.z + z];
+    for z in (0..320).step_by(4) {
+        let z = z as f64;
+        let here: Vec<_> = d.lanes.iter().filter(|l| z >= l.at && z <= l.at + l.to - l.from).collect();
+        if here.len() < 2 || d.kind != K::Tunnels { continue }
+        let l = here[0];
+        let q = lines[l.line].pts[ix(l.from + z - l.at)];
+        let a = here.iter().map(|o| l.x - o.x).fold(f64::INFINITY, f64::min) - 1.95;
+        let b = here.iter().map(|o| l.x - o.x).fold(f64::NEG_INFINITY, f64::max) + 1.95;
+        for s in [a, b] { extra.push((side(&q, s, -0.4), side(&q, s, 3.2), 0.32, 0.32, WOOD)); }
+        extra.push((side(&q, a - 0.2, 3.36), side(&q, b + 0.2, 3.36), 0.34, 0.34, WOOD));
+        extra.push((side(&q, a - 0.2, 3.8), side(&q, b + 0.2, 3.8), 0.34, 0.34, WOOD));
+        for k in 0..4 { let s = a + (b - a) * k as f64 / 3.0; extra.push((side(&q, s - 0.2, 3.58), side(&q, s + 0.2, 3.58), 0.3, 0.12, DARK)); }
+    }
+    for &(l, s) in &d.stops {
+        let q = lines[l].pts[ix(s)];
+        for x in [-0.6, 0.6] {
+            extra.push((side(&q, x, -0.1), side(&q, x, 1.1), 0.24, 0.24, DARK));
+            let f = lines[l].pts[ix(s) + 1];
+            extra.push((side(&q, x, 0.9), side(&f, x, 0.0), 0.2, 0.2, DARK));
+        }
+        extra.push((side(&q, -1.05, 0.95), side(&q, 1.05, 0.95), 0.26, 0.4, WOOD));
+        extra.push((side(&q, 0.0, 1.2), side(&q, 0.0, 1.62), 0.32, 0.32, [9.0, 0.35, 0.2]));
+    }
+    ROADS.lock().unwrap().insert(id, Road {
+        extra,
+        stops: d.stops.iter().map(|&(l, s)| (l, ix(s))).collect(),
+        change: d.lines.iter().map(|l| l.change).collect(),
+        lane: (0..d.lines.len()).map(|i| d.lanes.iter().find(|l| l.line == i).map(|l| (ix(l.from), ix(l.to)))).collect(),
+    });
     (Place { cell: Cell { id, c, nb }, heart, lines, failed: 0, rounds: 0, why: vec![], tally: Tally::default() }, doors, d.kind, d.lines.iter().map(|l| l.highlight.map(|(h, a, b)| (h, ix(a), ix(b)))).collect())
 }
 static LIFT: std::sync::Mutex<std::collections::BTreeMap<(Id, usize, usize), f64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 static SMALL: std::sync::Mutex<std::collections::BTreeMap<(Id, usize), Vec<(String, usize, usize)>>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+type Beam = (P3, P3, f64, f64, [f32; 3]);
+#[derive(Clone)]
+struct Road { extra: Vec<Beam>, stops: Vec<(usize, usize)>, change: Vec<bool>, lane: Vec<Option<(usize, usize)>> }
+impl Road {
+    /// Whether line `l` is closed within 65 m of its point `i`.
+    fn shut(&self, l: usize, i: usize) -> bool { self.stops.iter().any(|s| s.0 == l && s.1 >= i && s.1 < i + 26) }
+}
+static ROADS: std::sync::Mutex<std::collections::BTreeMap<Id, Road>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 type Bits = Vec<Option<(mg::mine::Highlight, usize, usize)>>;
 type Met = Vec<(String, usize, usize)>;
 /// A ride of some places from a start: the points, the places, the highlights met whole.
@@ -73,14 +113,28 @@ fn trip(seed: u64, start: Id, n: usize) -> Option<Trip> {
         let (pl, doors, kind, bits) = from_mine(&places, id, &set);
         kinds.push((kind, o.len()));
         let ins: Vec<usize> = (0..pl.lines.len()).filter(|&l| pl.lines[l].door_in.is_some_and(|d| doors[d].lo == id && by.is_none_or(|b| doors[d].hi == b))).collect();
-        let mut l = *ins.iter().find(|&&l| bits[l].is_some()).or(ins.first())?;
+        let road = ROADS.lock().unwrap()[&id].clone();
+        let mut l = *ins.iter().find(|&&l| road.lane[l].is_some()).or(ins.iter().find(|&&l| bits[l].is_some())).or(ins.first())?;
+        let mut on_lanes: Option<(usize, usize)> = None;
         let (mut i, mut had) = (1usize, false);
         let out = loop {
             // to the highlight if one is ahead, else by chance
             let ahead = |l: usize, i: usize| bits[l].is_some_and(|(_, a, _)| a >= i);
-            let turn = pl.lines.iter().position(|x| x.from == Some((l, i)));
-            if let Some(n) = turn {
-                let go = if had { r.f() < 0.5 } else if ahead(l, i) { false } else { ahead(n, 0) || r.f() < 0.5 };
+            let mut turns: Vec<usize> = (0..pl.lines.len()).filter(|&n| pl.lines[n].from == Some((l, i))).collect();
+            if r.f() < 0.5 { turns.reverse() }
+            if road.lane[l].is_some_and(|(a, b)| i >= a && i <= b) {
+                let e = on_lanes.get_or_insert((o.len(), o.len()));
+                e.1 = o.len();
+            }
+            let on = |n: usize| pl.lines[n].to.map(|t| (t.0, t.1));
+            let change = turns.iter().copied().find(|&n| road.change[n] && on(n).is_some_and(|(m, j)| !road.shut(m, j - 14)));
+            if let Some(n) = change {
+                if road.shut(l, i) || r.f() < 0.45 { met.push(("change".into(), o.len(), o.len() + 14)); l = n; i = 1; continue }
+            }
+            let lanes_ahead = road.lane[l].is_some_and(|(_, b)| i < b);
+            if let Some(n) = turns.into_iter().find(|&n| !road.change[n]) {
+                let lane = road.lane[n].is_some();
+                let go = if lane { r.f() < 0.5 } else if lanes_ahead { false } else if had { r.f() < 0.5 } else if ahead(l, i) { false } else { ahead(n, 0) || r.f() < 0.5 };
                 if go { l = n; i = 1; continue }
             }
             if let Some((h, a, b)) = bits[l] { if i == b { had = true; met.push((format!("{h:?}"), o.len() - (b - a), o.len())); } }
@@ -92,6 +146,7 @@ fn trip(seed: u64, start: Id, n: usize) -> Option<Trip> {
             o.push((id, l, i));
             i += 1;
         };
+        if let Some((a, b)) = on_lanes { met.push(("LANES".into(), a, b)); }
         let next = doors[out].lo;
         w.ids.push(id);
         w.places.insert(id, pl);
@@ -137,7 +192,12 @@ fn main() {
     let flown: Vec<Pt> = run.iter().zip(&pts).map(|(k, p)| Pt { z: p.z + LIFT.lock().unwrap().get(k).copied().unwrap_or(0.0), ..*p }).collect();
     let near: Vec<P3> = pts.iter().step_by(4).map(|p| [p.x, p.y, p.z]).collect();
     let f = field(&w, &dug, &near, 110.0);
-    let tris = timber(&w, &dug, &f, &|p: &P3| near.iter().any(|q| (0..3).all(|i| (p[i] - q[i]).abs() < 190.0)));
+    let mut tris = timber(&w, &dug, &f, &|p: &P3| near.iter().any(|q| (0..3).all(|i| (p[i] - q[i]).abs() < 190.0)));
+    for id in &used {
+        for &(a, b, wide, high, c) in &ROADS.lock().unwrap()[id].extra {
+            if near.iter().any(|q| (0..3).all(|i| (a[i] - q[i]).abs() < 190.0)) { beam(&mut tris, a, b, wide, high, c); }
+        }
+    }
     eprintln!("dug {} places, {} triangles in {:.0} s", used.len(), tris.len(), t0.elapsed().as_secs_f64());
     // when each highlight and each place comes, by the cart's own speed
     let v = speeds(&pts);

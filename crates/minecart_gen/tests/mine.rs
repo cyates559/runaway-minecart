@@ -1,8 +1,11 @@
 //! The new mine (round `mine-1`): the same place however it is come by, its doors apart, and
 //! its lines what they promise.
 
-use minecart_gen::mine::{Door, End, Id, Kind, Places, Settings, NEAR, OVER};
+use minecart_gen::mine::{Door, End, Id, Kind, Lane, Places, Settings, NEAR, OVER};
 use minecart_gen::track::{Piece, Turtle, TurtleState};
+
+/// Places with lanes: a mine's seed and the place.
+const LANES: [(u64, Id); 3] = [(5, (0, 3, 3)), (3, (0, 1, 3)), (5, (3, 3, 2))];
 
 /// Quick settings: fewer ways looked at, the same rules.
 fn quick() -> Settings {
@@ -77,8 +80,9 @@ fn a_place_is_the_same_however_it_is_come_by() {
 fn the_lines_of_a_place_are_real_and_clear() {
     let set = quick();
     let places = Places::new(5);
-    for id in [(0, 0, 2), (1, 0, 3)] {
+    for (id, lanes) in [((0, 0, 2), false), ((1, 0, 3), false), (LANES[0].1, true)] {
         let dug = places.dig(id, &set);
+        assert!(!lanes || dug.lanes.len() > 1);
         assert_eq!(dug.lines, Places::new(5).dig(id, &set).lines);
         assert!(dug.unserved.iter().all(|&d| !dug.is_in(d)), "{id:?}");
         let mut ways = Vec::new();
@@ -117,8 +121,11 @@ fn the_lines_of_a_place_are_real_and_clear() {
                         }
                         at = Turtle::end(at, p);
                     }
-                    (on.unwrap(), dug.lines[m].slope)
+                    let near = |w: &&minecart_gen::mine::Laid| w.s >= s - 2.6;
+                    let on_it = dug.lines[m].way.iter().find(near).unwrap();
+                    (on.unwrap(), on_it.slope)
                 }
+                End::Lane(_) => unreachable!(),
             };
             assert!((at.pos - goal).length() < 0.01, "{:?}", l.to);
             assert!((at.pitch.to_degrees() + slope).abs() < 1e-6);
@@ -138,6 +145,16 @@ fn the_lines_of_a_place_are_real_and_clear() {
                     for (sb, q) in wb {
                         let apart = ((p.x - q.x).powi(2) + (p.z - q.z).powi(2)).sqrt();
                         if apart > NEAR - 0.6 || (p.y - q.y).abs() > OVER - 0.6 {
+                            continue;
+                        }
+                        // Lanes, and the metres where a line comes onto one or leaves it.
+                        let of = |x: usize, s: f64| {
+                            let on =
+                                |l: &&Lane| l.line == x && s > l.from - 45.0 && s < l.to + 45.0;
+                            dug.lines[x].change || dug.lanes.iter().any(|l| on(&l))
+                        };
+                        let change = dug.lines[a].change || dug.lines[b].change;
+                        if of(a, *sa) && of(b, *sb) && (change || apart > 2.5) {
                             continue;
                         }
                         let at_switch = ends.iter().any(|&(x, s, first)| {
@@ -200,6 +217,80 @@ fn no_two_places_side_by_side_have_the_same_highlight() {
             if let End::On(m, s) = x {
                 assert!(m != i || s <= from || s >= to, "a switch at {s:.0} m");
             }
+        }
+    }
+}
+
+/// Lanes lie 2.7 m apart at one height, three at the most; they lead to at least two places; a
+/// change of lane goes from one to the next; and from a lane that is closed there is a change to
+/// an open one right before the stop.
+#[test]
+fn lanes_run_side_by_side_and_lead_apart() {
+    for (seed, id) in LANES {
+        let dug = Places::new(seed).dig(id, &quick());
+        let at = |line: usize, s: f64| {
+            let way = &dug.lines[line].way;
+            let i = way.partition_point(|w| w.s <= s).clamp(1, way.len() - 1);
+            let (a, b) = (&way[i - 1], &way[i]);
+            a.at + (b.at - a.at) * ((s - a.s) / (b.s - a.s))
+        };
+        let on = |l: &Lane, z: f64| z >= l.at && z <= l.at + l.to - l.from;
+        assert!(dug.lanes.len() > 1, "{id:?}");
+        for z in (0..300).step_by(5).map(f64::from) {
+            let here: Vec<&Lane> = dug.lanes.iter().filter(|l| on(l, z)).collect();
+            assert!(here.len() < 4);
+            for (i, a) in here.iter().enumerate() {
+                for b in &here[i + 1..] {
+                    let d = at(a.line, a.from + z - a.at) - at(b.line, b.from + z - b.at);
+                    assert!(
+                        (d.length() - (a.x - b.x).abs()).abs() < 0.02,
+                        "{d:?} at {z}"
+                    );
+                    assert!(d.y.abs() < 0.02);
+                }
+            }
+        }
+        let mut goes: Vec<Id> = Vec::new();
+        for l in &dug.lanes {
+            let mut to = dug.lines[l.line].to;
+            while let End::On(m, _) = to {
+                to = dug.lines[m].to;
+            }
+            let End::Door(d) = to else { unreachable!() };
+            goes.push(dug.doors[d].lower);
+        }
+        goes.sort();
+        goes.dedup();
+        assert!(goes.len() > 1, "{id:?}: every lane leads to {goes:?}");
+        // Where a lane is, and the metre along the stretch.
+        let lane = |line: usize, s: f64| {
+            let l = dug.lanes.iter().find(|l| l.line == line).unwrap();
+            assert!(s >= l.from && s <= l.to, "{s:.0} m is no lane of {l:?}");
+            (l, l.at + s - l.from)
+        };
+        let changes: Vec<_> = dug
+            .lines
+            .iter()
+            .filter(|l| l.change && l.len < 40.0)
+            .map(|l| {
+                let (End::On(a, s), End::On(b, t)) = (l.from, l.to) else {
+                    unreachable!()
+                };
+                let (a, b) = (lane(a, s), lane(b, t));
+                assert!((b.1 - a.1 - 36.0).abs() < 1e-6);
+                assert!(((a.0.x - b.0.x).abs() - 2.7).abs() < 1e-6);
+                (a.0.line, b.0.line, a.1)
+            })
+            .collect();
+        assert!(!changes.is_empty());
+        let shut: Vec<(usize, f64)> = dug.stops.iter().map(|&(l, s)| (l, lane(l, s).1)).collect();
+        for &(line, z) in &shut {
+            let open = |other: usize| {
+                let l = dug.lanes.iter().find(|l| l.line == other).unwrap();
+                on(l, z) && !shut.iter().any(|x| x.0 == other && (x.1 - z).abs() < 1.0)
+            };
+            let way = |c: &&(usize, usize, f64)| c.0 == line && (z - c.2 - 40.0).abs() < 1e-6;
+            assert!(changes.iter().filter(way).any(|c| open(c.1)), "{id:?} {z}");
         }
     }
 }

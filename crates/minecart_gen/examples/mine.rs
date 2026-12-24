@@ -70,6 +70,8 @@ struct Ridden {
     /// The highlights ridden whole.
     highlights: Vec<Highlight>,
     merges: usize,
+    /// Places to change lanes come to.
+    changes: usize,
     stuck: bool,
     /// The average speed over each minute, over the usual there: no lean, and leaning right.
     minutes: Vec<(f64, f64)>,
@@ -130,7 +132,11 @@ fn ride(places: &Places, set: &Settings, start: Id, km: f64, rng: &mut Rng) -> R
             }
         }
         if let Some((t, i)) = next {
-            out.choices.push(out.len);
+            if dug.lines[i].change {
+                out.changes += 1;
+            } else {
+                out.choices.push(out.len);
+            }
             (l, s) = if rng.chance(0.5) { (i, 0.0) } else { (l, t) };
             continue;
         }
@@ -139,6 +145,7 @@ fn ride(places: &Places, set: &Settings, start: Id, km: f64, rng: &mut Rng) -> R
                 out.merges += 1;
                 (l, s) = (m, t);
             }
+            End::Lane(_) => unreachable!("a line of a finished place"),
             End::Door(d) => {
                 let door = dug.doors[d];
                 id = door.lower;
@@ -326,7 +333,7 @@ fn write(out: &[(Dug, f64)], path: &str) {
 /// Riders come in by every way in alike and take either way at each split: how many metres
 /// they ride through a place, how many splits they come to and how many highlights and small
 /// drops and humps they ride, for each rider. Worked out, not ridden, so it holds still where rides by chance do not.
-fn flow(dug: &Dug) -> Option<[f64; 4]> {
+fn flow(dug: &Dug) -> Option<[f64; 5]> {
     enum What {
         Begin(usize),
         End(usize),
@@ -350,17 +357,17 @@ fn flow(dug: &Dug) -> Option<[f64; 4]> {
     all.sort_by(|a, b| b.0.total_cmp(&a.0));
     // Riders on each line, and the metre they have come to.
     let mut now = vec![(0.0_f64, 0.0_f64); dug.lines.len()];
-    let (mut riders, mut out) = (0.0, [0.0; 4]);
+    let (mut riders, mut out) = (0.0, [0.0; 5]);
     for (_, what) in all {
         match what {
             What::Begin(i) => match dug.lines[i].from {
-                End::Door(_) => {
+                End::Door(_) | End::Lane(_) => {
                     now[i].0 += 1.0;
                     riders += 1.0;
                 }
                 End::On(m, s) => {
                     out[0] += now[m].0 * (s - now[m].1);
-                    out[1] += now[m].0;
+                    out[if dug.lines[i].change { 4 } else { 1 }] += now[m].0;
                     now[m] = (now[m].0 / 2.0, s);
                     now[i].0 += now[m].0;
                 }
@@ -395,6 +402,7 @@ fn main() {
         split_every: num("split", d.split_every),
         bare: num("bare", d.bare),
         off: num("off", d.off),
+        roads: num("roads", d.roads as f64) as usize,
         ..d
     };
     let (seed, n) = (num("seed", 3.0) as u64, num("n", 3.0) as i64);
@@ -414,6 +422,15 @@ fn main() {
         .flat_map(|i| (0..n).map(move |j| (i, j)))
         .flat_map(|(i, j)| layers.clone().map(move |k| (i, j, k)))
         .collect();
+    // `--only Tunnels`: places of one kind.
+    let ids: Vec<Id> = match arg("only") {
+        Some(k) => {
+            let places = Places::new(seed);
+            let of = |id: &Id| format!("{:?}", places.kind(*id)) == k;
+            ids.into_iter().filter(of).collect()
+        }
+        None => ids,
+    };
     let clock = Instant::now();
     let out = dig(seed, &ids, &set, num("threads", 4.0) as usize);
     if let Some(path) = arg("json") {
@@ -449,7 +466,7 @@ fn main() {
         let track: f64 = lines.iter().map(|l| l.len).sum();
         let splits = lines
             .iter()
-            .filter(|l| matches!(l.from, End::On(..)))
+            .filter(|l| matches!(l.from, End::On(..)) && !l.change)
             .count();
         let through: Vec<_> = lines
             .iter()
@@ -476,10 +493,10 @@ fn main() {
             of.iter().map(|x| x.1).sum::<f64>() / of.len().max(1) as f64,
         );
     }
-    let flows: Vec<[f64; 4]> = out.iter().filter_map(|x| flow(&x.0)).collect();
+    let flows: Vec<[f64; 5]> = out.iter().filter_map(|x| flow(&x.0)).collect();
     let sum = |i: usize| flows.iter().map(|f| f[i]).sum::<f64>();
     println!(
-        "riders by chance: {:.1} km through {} places, {:.2} splits and {:.2} highlights; a split every {:.0} m, a highlight every {:.0} m; {:.2} small drops and humps, one every {:.0} m",
+        "riders by chance: {:.1} km through {} places, {:.2} splits and {:.2} highlights; a split every {:.0} m, a highlight every {:.0} m; {:.2} small drops and humps, one every {:.0} m; {:.2} places to change lanes, one every {:.0} m",
         sum(0) / 1000.0,
         flows.len(),
         sum(1),
@@ -487,8 +504,52 @@ fn main() {
         sum(0) / sum(1),
         sum(0) / sum(2),
         sum(3),
-        sum(0) / sum(3)
+        sum(0) / sum(3),
+        sum(4),
+        sum(0) / sum(4)
     );
+    // Lanes: the stretch from where two run side by side to where they last do.
+    for kind in [Kind::Tunnels, Kind::Cavern] {
+        let of: Vec<&Dug> = out
+            .iter()
+            .map(|x| &x.0)
+            .filter(|d| d.kind == kind)
+            .collect();
+        let with: Vec<&&Dug> = of.iter().filter(|d| !d.lanes.is_empty()).collect();
+        let mut long: Vec<f64> = Vec::new();
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for d in &with {
+            let on = |z: f64| {
+                let here = |l: &&minecart_gen::mine::Lane| z >= l.at && z <= l.at + l.to - l.from;
+                d.lanes.iter().filter(here).count()
+            };
+            let many: Vec<usize> = (0..300).map(|z| on(z as f64)).collect();
+            long.push(many.iter().filter(|n| **n > 1).count() as f64);
+            let mut runs = many.clone();
+            runs.dedup();
+            let runs: Vec<String> = runs
+                .iter()
+                .filter(|n| **n > 0)
+                .map(|n| n.to_string())
+                .collect();
+            *counts.entry(runs.join("-")).or_default() += 1;
+        }
+        println!(
+            "{kind:?} with lanes: {:?}",
+            with.iter()
+                .map(|d| (d.id, d.lanes.len(), d.stops.len()))
+                .collect::<Vec<_>>()
+        );
+        let changes: usize = with
+            .iter()
+            .map(|d| d.lines.iter().filter(|l| l.change).count())
+            .sum();
+        let stops: usize = with.iter().map(|d| d.stops.len()).sum();
+        println!(
+            "lanes in {} of {} {kind:?}: side by side for {:.0} m in the middle ({:.0} to {:.0}); {changes} changes, {stops} closed; lanes along the way {counts:?}",
+            with.len(), of.len(), at(&mut long, 0.5), at(&mut long, 0.0), at(&mut long, 1.0)
+        );
+    }
     for what in [Small::Drop, Small::Hump] {
         let of = |l: &minecart_gen::mine::Line| l.small.iter().filter(|x| x.0 == what).count();
         println!(

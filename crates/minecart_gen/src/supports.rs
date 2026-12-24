@@ -1636,8 +1636,8 @@ pub(crate) fn trestle(
     for (i, leg) in all.iter().enumerate() {
         let Some(leg) = leg else { continue };
         out.beams.push(beam(
-            // (Up into the cap, whose underside slants over a plumb leg on a slope.)
-            leg.top + f.up * (TIMBER * 0.5),
+            // (Up into the cap along its own line: the braces are set on that line.)
+            leg.top - leg.dir * (TIMBER * 0.5),
             leg.foot,
             right,
             TIMBER,
@@ -1708,13 +1708,6 @@ pub(crate) fn trestle(
         }
     }
     out
-}
-
-/// One frame of a trestle under every track from the one `x0` to the right of this one's middle
-/// to the one at `x1`.
-pub fn trestle_under(f: &Frame, rock: &dyn Rock, key: (u64, u64), x0: f64, x1: f64) -> Built {
-    let stand = Stand::under(x0, x1);
-    trestle(f, rock, key, Storeys::DOWN, true, None, &stand)
 }
 
 /// Level along the track at `f`.

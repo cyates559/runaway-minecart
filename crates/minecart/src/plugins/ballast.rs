@@ -21,13 +21,14 @@
 
 use bevy::prelude::*;
 use glam::DVec3;
-use minecart_gen::chain::{Chain, Look};
+use minecart_gen::chain::{sets_beside, Chain, Look};
 use minecart_gen::density::{
     gap_pit_depth, BedJoints, DensityField, DensityParams, GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
 use minecart_gen::halls::Opens;
 use minecart_gen::space::{SpaceKind, Span};
 use minecart_gen::supports::Run;
+use minecart_gen::timber::bent_over;
 use minecart_gen::track::{Frame, HazardKind, Piece, Sample, Segment};
 
 use super::meshes::{jitter, FlatMesh};
@@ -535,16 +536,6 @@ fn wide_cap(f: &Frame, xs: &[f64], key: (u64, u64, u64)) -> minecart_gen::timber
     }
 }
 
-/// One bent under every track from `x0` to `x1`.
-fn wide_bent(
-    f: &Frame,
-    rock: &DensityField,
-    (x0, x1): (f64, f64),
-    key: (u64, u64),
-) -> minecart_gen::supports::Built {
-    minecart_gen::supports::trestle_under(f, rock, key, x0, x1)
-}
-
 /// The two stringers of one bay, each left out where it would lie in a neighbour's.
 fn lay_stringers(
     m: &mut FlatMesh,
@@ -671,10 +662,9 @@ pub fn build_bed_timber(
             if x1 - x0 > ONE_TRACK {
                 let xs = wide_crib_xs(x0, x1);
                 if xs.iter().any(|x| crib_too_tall_at(ground(s, *x))) {
-                    if let Some(rock) = field {
-                        let built = wide_bent(&f, rock, (x0, x1), (seg.id.0, 3000 + kk * 2));
-                        timber::draw_beams(&mut m, offset, &built.beams);
-                    }
+                    let key = (seg.id.0, 3000 + kk * 2);
+                    let beams = bent_over(&f, (x0, x1), &|x| ground(s, x), key);
+                    timber::draw_beams(&mut m, offset, &beams);
                     continue;
                 }
                 let cap = wide_cap(&f, &xs, (seg.id.0, 3000 + kk * 2, 1));
@@ -835,19 +825,6 @@ pub fn build_bed_timber(
             _ => None,
         });
         if let Some(((parts, look), rock)) = row.zip(field) {
-            let set_near = |from: f64, step: f64| {
-                let first = if step < 0.0 {
-                    (from / super::frames::FRAME_SPACING).floor()
-                } else {
-                    (from / super::frames::FRAME_SPACING).ceil()
-                } * super::frames::FRAME_SPACING;
-                [first, first + step * super::frames::FRAME_SPACING]
-                    .into_iter()
-                    .find(|&s| {
-                        (s - from).abs() > 0.5
-                            && super::frames::frame_at_any(seg, s, sibling, space)
-                    })
-            };
             // (Past the piece's ends, where the tunnel's last set stands, straight on.)
             let on = |q: f64| {
                 let mut f = eval(q);
@@ -861,7 +838,9 @@ pub fn build_bed_timber(
                 key: seg.id.0,
                 look,
                 tracks: mine.unwrap_or_default(),
-                sets: [set_near(sp.s0, -1.0), set_near(sp.s1, 1.0)],
+                sets: sets_beside(sp.s0, sp.s1, &|s| {
+                    super::frames::frame_at_any(seg, s, sibling, space)
+                }),
             };
             for slot in chain.slots() {
                 if mine.is_some() && slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
@@ -893,9 +872,10 @@ pub fn build_bed_timber(
                         let Some((x0, x1)) = under(s, BENT_LINK) else {
                             continue;
                         };
-                        if let (true, Some(rock)) = (x1 - x0 > ONE_TRACK, field) {
-                            let built = wide_bent(&f, rock, (x0, x1), (seg.id.0, key + k));
-                            timber::draw_beams(&mut m, offset, &built.beams);
+                        if x1 - x0 > ONE_TRACK {
+                            let key = (seg.id.0, key + k);
+                            let beams = bent_over(&f, (x0, x1), &|x| ground(s, x), key);
+                            timber::draw_beams(&mut m, offset, &beams);
                             continue;
                         }
                         timber::bent(&mut m, offset, &f, &|x| ground(s, x), (seg.id.0, key + k));
@@ -1409,15 +1389,19 @@ mod tests {
     /// lies in one of the other's.
     #[test]
     fn one_frame_under_both_ways_of_a_switch() {
-        use minecart_gen::chain::through;
+        use minecart_gen::chain::overlap;
         use minecart_gen::yard::switches::{Tilted, SWITCHES};
-        let mut shared_frames = 0;
+        let (mut shared_frames, mut drawn) = (0, 0);
         for (no, sw) in SWITCHES.iter().enumerate() {
             let (into, switch) = sw.lay(Tilted::low(no), 19.2);
             let mut track = Track::new();
             let mut planner = Planner::new(1, PlanParams::yard());
             planner.extend_to(&mut track, 1.0);
             planner.lay_switch_here(&mut track, &into, Box::leak(Box::new(switch)));
+            let space = *planner.space();
+            let field =
+                DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
+            let opens = Opens::plain(&space);
             let ways: Vec<&Segment> = track.segments().filter(|g| g.branch.is_some()).collect();
             assert_eq!(ways.len(), 2);
             let sibs: Vec<_> = ways
@@ -1443,7 +1427,41 @@ mod tests {
                     let f = g.eval(s);
                     let xs = if x1 - x0 > ONE_TRACK {
                         shared_frames += 1;
-                        wide_crib_xs(x0, x1)
+                        let xs = wide_crib_xs(x0, x1);
+                        // And the game draws it.
+                        let offset = WorldOffset(DVec3::ZERO);
+                        let mesh = build_bed_timber(
+                            g,
+                            s - 0.01,
+                            s + 0.01,
+                            Some(&sibs[i]),
+                            &BallastLook::default(),
+                            Some(&field),
+                            &opens,
+                            field.params.floor,
+                            BedJoints::of(&track, g),
+                            &offset,
+                        );
+                        let mesh = timber::corners(&mesh);
+                        let kk = (s / CRIB_SPACING).round() as u64;
+                        let key = (g.id.0, 3000 + kk * 2);
+                        let ground =
+                            |x| ground_at(g, s, x, Some(&field), &opens, field.params.floor);
+                        let want = if xs.iter().any(|x| crib_too_tall_at(ground(*x))) {
+                            bent_over(&f, (x0, x1), &ground, key)
+                        } else {
+                            vec![wide_cap(&f, &xs, (key.0, key.1, 1))]
+                        };
+                        // (Gravel carries the ways where the track is level enough.)
+                        if bed_factor(g, s, &opens, BedJoints::of(&track, g)).is_none() {
+                            assert!(!want.is_empty());
+                            for b in &want {
+                                let shown = timber::is_drawn(&mesh, &offset, b);
+                                assert!(shown, "switch {no} at {s:.1}: {b:?}");
+                            }
+                            drawn += 1;
+                        }
+                        xs
                     } else {
                         vec![-GAUGE_HALF, GAUGE_HALF]
                     };
@@ -1476,12 +1494,15 @@ mod tests {
                     .collect();
                 for p in &beams[0] {
                     for q in &beams[1] {
-                        let d = through(p, q);
-                        assert!(d < 0.25, "switch {no} at {s:.1}: {d:.2} m in each other");
+                        let d = overlap(p, q);
+                        assert!(d == 0.0, "switch {no} at {s:.1}: {d:.4} m3 in each other");
                     }
                 }
             }
         }
-        assert!(shared_frames > 60, "{shared_frames}");
+        assert!(
+            shared_frames > 60 && drawn > 60,
+            "{shared_frames}, {drawn} on timber"
+        );
     }
 }

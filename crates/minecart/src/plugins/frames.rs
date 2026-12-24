@@ -81,6 +81,7 @@ pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens
         return false;
     }
     !sibling.is_some_and(|sib| sib.min_separation(seg, s) < FRAME_SIBLING_SEP)
+        && !beside_a_portal(space, s)
 }
 
 /// The same where `s` may lie on a neighbouring piece of plain track: only whether the tunnel is
@@ -89,8 +90,14 @@ pub fn frame_at_any(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &O
     if seg.contains(s) {
         frame_at(seg, s, sibling, space)
     } else {
-        space.timbered_at(s).is_some()
+        space.timbered_at(s).is_some() && !beside_a_portal(space, s)
     }
+}
+
+/// Whether the end frame of a bridge that begins at the tunnel's mouth stands so near `s` that it
+/// takes the place of the set there.
+fn beside_a_portal(space: &Opens, s: f64) -> bool {
+    space.params.yard && minecart_gen::yard::portal_near(s, FRAME_SPACING * 0.5)
 }
 
 /// A set stands only under rock: this far above its cap at most, and with floor under both

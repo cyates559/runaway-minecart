@@ -152,6 +152,21 @@ impl Way {
     }
 }
 
+/// The arc length of the tunnel's timber sets nearest before `s0` and nearest after `s1`, where
+/// `stands` says one stands: the next one or the one beyond it.
+pub fn sets_beside(s0: f64, s1: f64, stands: &dyn Fn(f64) -> bool) -> [Option<f64>; 2] {
+    let every = supports::FRAME_SPACING;
+    let first = [(s0 / every).floor() * every, (s1 / every).ceil() * every];
+    [(first[0], -every), (first[1], every)]
+        .map(|(first, step)| [first, first + step].into_iter().find(|&s| stands(s)))
+}
+
+/// Whether a bridge of this kind that begins at the mouth of a timbered tunnel has a frame like
+/// the tunnel's sets there.
+pub fn has_portal(kind: Kind, look: Look) -> bool {
+    look != Look::Pair && way(kind) == Way::Braced
+}
+
 impl Chain<'_> {
     /// Everything it builds, in order.
     pub fn slots(&self) -> Vec<Slot> {
@@ -428,7 +443,9 @@ impl Chain<'_> {
         out.beams.push(cap(f, CAP_HALF, (key.0, key.1, 1)));
         // Packed up with blocks where the shelf lies lower.
         let top = TIE_UNDERSIDE - TIMBER;
-        for x in [-PACK_X, PACK_X] {
+        // (A kerb that lies on the rock is as near as 1.2 m.)
+        let x = if self.look == Look::Pair { 0.6 } else { PACK_X };
+        for x in [-x, x] {
             if let Some(g) = supports::ground(self.rock, f, x).filter(|g| *g < top - 0.05) {
                 if g > -supports::LOW_FLOOR {
                     out.beams.extend(supports::blocking(f, x, top, g, key));
@@ -714,41 +731,68 @@ impl Chain<'_> {
     }
 }
 
-/// How far the thinner of two timbers runs inside the other, its whole width in it (for the
-/// tests: timber through timber). Timbers that only meet at a joint (a post under its cap, a brace on its post) share
-/// a little of the smaller one's end and no more.
-pub fn through(a: &Beam, b: &Beam) -> f64 {
-    // Points all through the thinner timber, seen from the other.
-    let (thin, thick) = if a.w * a.h <= b.w * b.h {
-        (a, b)
-    } else {
-        (b, a)
-    };
+/// How much of the smaller of two timbers lies more than [`TOUCH`] inside the other, cubic
+/// metres (for the tests: timber through timber, at whatever angle the two cross).
+pub fn overlap(a: &Beam, b: &Beam) -> f64 {
+    let size = |q: &Beam| q.w * q.h * q.len();
+    let (small, big) = if size(a) <= size(b) { (a, b) } else { (b, a) };
     let axes = |q: &Beam| {
         let d = (q.b - q.a).normalize_or_zero();
         let u = (q.up - d * q.up.dot(d)).normalize_or_zero();
-        (d, u, d.cross(u))
+        [d, u, d.cross(u)]
     };
-    let (d, u, v) = axes(thin);
-    let (e, p, q) = axes(thick);
-    let mut len: f64 = 0.0;
-    let steps = (thin.len() / 0.05).ceil().max(1.0) as usize;
-    let step = thin.len() / steps as f64;
-    for i in 0..=steps {
-        let c = thin.a + d * (i as f64 * step);
-        // Its whole width lies inside the other.
-        let all = [(-0.4, -0.4), (0.4, -0.4), (-0.4, 0.4), (0.4, 0.4)]
-            .into_iter()
-            .all(|(x, y)| {
-                let r = c + v * (x * thin.w) + u * (y * thin.h) - thick.a;
-                r.dot(e) > 0.0
-                    && r.dot(e) < thick.len()
-                    && r.dot(p).abs() < thick.h * 0.5
-                    && r.dot(q).abs() < thick.w * 0.5
-            });
-        if all {
-            len += step;
+    let half = |q: &Beam| [q.len() * 0.5, q.h * 0.5, q.w * 0.5];
+    let (sa, ba) = (axes(small), axes(big));
+    let (sh, bh) = (half(small), half(big));
+    let from = (small.a + small.b) * 0.5 - (big.a + big.b) * 0.5;
+    // Apart along one of the big one's sides.
+    for k in 0..3 {
+        let reach: f64 = (0..3).map(|j| sh[j] * sa[j].dot(ba[k]).abs()).sum();
+        if from.dot(ba[k]).abs() > reach + bh[k] - TOUCH {
+            return 0.0;
         }
     }
-    len
+    const ACROSS: usize = 6;
+    let along = (small.len() / 0.05).ceil().max(1.0) as usize;
+    let at = |i: usize, n: usize, h: f64| ((i as f64 + 0.5) / n as f64 * 2.0 - 1.0) * h;
+    let mut inside = 0usize;
+    for i in 0..along {
+        let c = from + sa[0] * at(i, along, sh[0]);
+        for j in 0..ACROSS {
+            for k in 0..ACROSS {
+                let r = c + sa[1] * at(j, ACROSS, sh[1]) + sa[2] * at(k, ACROSS, sh[2]);
+                inside += usize::from((0..3).all(|m| r.dot(ba[m]).abs() < bh[m] - TOUCH));
+            }
+        }
+    }
+    size(small) * inside as f64 / (along * ACROSS * ACROSS) as f64
+}
+/// Timbers that lie against each other may sink this far into each other, metres.
+pub const TOUCH: f64 = 0.02;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::DVec3;
+
+    /// Two timbers through each other are seen at every angle, and two that lie on each other
+    /// are not.
+    #[test]
+    fn timber_through_timber_is_seen_at_every_angle() {
+        let stick = |angle: f64, at: DVec3| {
+            let d = DVec3::new(angle.cos(), 0.0, angle.sin()) * 2.0;
+            beam(at - d, at + d, DVec3::Y, 0.3, 0.3, (0, 0, 0))
+        };
+        let one = stick(0.0, DVec3::ZERO);
+        for deg in [0.0, 5.0, 10.0, 30.0, 60.0, 90.0] {
+            let v = overlap(&one, &stick(f64::to_radians(deg), DVec3::ZERO));
+            assert!(v > 0.015, "crossing at {deg} degrees: {v:.3}");
+            let v = overlap(&one, &stick(f64::to_radians(deg), DVec3::Y * 0.15));
+            assert!(v > 0.008, "half into each other at {deg} degrees: {v:.3}");
+            let v = overlap(&one, &stick(f64::to_radians(deg), DVec3::Y * 0.29));
+            assert!(v == 0.0, "one on the other at {deg} degrees: {v:.3}");
+        }
+        let post = beam(DVec3::Y * -1.0, DVec3::Y, DVec3::X, 0.3, 0.3, (0, 0, 0));
+        assert!(overlap(&one, &post) > 0.015);
+    }
 }

@@ -2,7 +2,7 @@
 //! is built once in a process.
 
 use glam::DVec3;
-use minecart_gen::chain::{through, Chain, What};
+use minecart_gen::chain::{self, overlap, Chain, What};
 use minecart_gen::density::{DensityField, DensityParams};
 use minecart_gen::supports::{clearance, Run};
 use minecart_gen::timber::{stringers, Beam};
@@ -41,6 +41,68 @@ fn the_supports_hand_over_without_a_fault() {
     assert!(faults.is_empty(), "{faults:?}");
 }
 
+/// What a timber is, by its number in its frame (`chain`, `supports`).
+fn part(number: u64) -> &'static str {
+    // (A long timber is cut into sticks, 5000 apart, with plates at their joints.)
+    match number % 5000 {
+        2500.. => "plate",
+        1 | 9 => "cap",
+        2 => "top beam",
+        3 | 4 | 100..=199 => "leg",
+        5 | 25 | 45 | 65 => "sill",
+        8 => "knee",
+        30 | 31 => "end post",
+        32 | 33 => "mouth girt",
+        40 | 41 => "kerb",
+        50..=62 => "bridge",
+        200..=299 => "cross timber",
+        300..=399 => "brace",
+        600..=649 => "girt",
+        650..=699 => "sway brace",
+        _ => "other",
+    }
+}
+
+/// The joints of the catalogue, and how much of the smaller timber lies in the other at most,
+/// cubic metres. Any other two timbers in each other, or these deeper, are a fault.
+const JOINTS: [(&str, &str, f64); 26] = [
+    // Let into each other or bolted through.
+    ("cap", "leg", 0.016),
+    ("cap", "knee", 0.008),
+    ("cap", "end post", 0.03),
+    ("cap", "bridge", 0.016),
+    ("cap", "kerb", 0.009),
+    ("leg", "sill", 0.026),
+    ("leg", "knee", 0.014),
+    ("leg", "cross timber", 0.026),
+    ("end post", "bridge", 0.016),
+    ("bridge", "bridge", 0.017),
+    ("cross timber", "girt", 0.009),
+    ("cross timber", "sway brace", 0.005),
+    ("kerb", "kerb", 0.005),
+    ("top beam", "end post", 0.03),
+    ("top beam", "bridge", 0.016),
+    // Side by side, a corner in.
+    ("leg", "brace", 0.0015),
+    ("leg", "girt", 0.0015),
+    ("leg", "sway brace", 0.0015),
+    ("leg", "plate", 0.0015),
+    ("sill", "brace", 0.0015),
+    ("sill", "sway brace", 0.0015),
+    ("brace", "plate", 0.0015),
+    ("girt", "sway brace", 0.0015),
+    ("sway brace", "sway brace", 0.0015),
+    ("mouth girt", "end post", 0.0015),
+    ("mouth girt", "top beam", 0.0015),
+];
+
+fn may_share(a: &str, b: &str) -> f64 {
+    let joint = JOINTS
+        .iter()
+        .find(|(p, q, _)| (*p, *q) == (a, b) || (*p, *q) == (b, a));
+    joint.map_or(0.0, |j| j.2)
+}
+
 fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
     let lap = yard::lap();
     let params = PlanParams::lap();
@@ -57,6 +119,8 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
             let mut built: Vec<(String, Beam)> = Vec::new();
             let mut sound = true;
             let mut feet = Vec::new();
+            // The tunnel's own sets, which the frames draw: what a mouth's girts end on.
+            let mut sets = Vec::new();
             match st.hold {
                 Hold::Set => continue,
                 Hold::Chain(parts, look) => {
@@ -66,7 +130,10 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                         rock: &rock,
                         key: 7,
                         look,
-                        sets: [None, None],
+                        sets: chain::sets_beside(base, yard::LAP_START + st.s1, &|s| {
+                            yard::stretch_at(s).is_some_and(|(_, timbered)| timbered)
+                                && !yard::portal_near(s, 2.0)
+                        }),
                         // (The sheet's own middle track; a lane to either side.)
                         tracks: if st.name.starts_with("three tracks") {
                             (-2.7, 2.7)
@@ -74,6 +141,7 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                             (0.0, 0.0)
                         },
                     };
+                    sets.extend(chain.sets.into_iter().flatten().map(eval));
                     for slot in chain.slots() {
                         let b = chain.build(slot.what);
                         if !b.sound {
@@ -128,9 +196,13 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                     if a.a.distance(b.a) > a.len() + b.len() + 1.0 {
                         continue;
                     }
-                    let d = through(a, b);
-                    if d > 0.36 {
-                        clip.push(format!("{d:.2} m: {at} {} in {bt} {}", a.key.2, b.key.2));
+                    let d = overlap(a, b);
+                    let (p, q) = (part(a.key.2), part(b.key.2));
+                    if d > may_share(p, q) {
+                        clip.push(format!(
+                            "{d:.4} m3: {at} {p} {} in {bt} {q} {}",
+                            a.key.2, b.key.2
+                        ));
                     }
                 }
                 let dir = (a.b - a.a).normalize_or_zero();
@@ -163,7 +235,9 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                     });
                     // (A kerb's stake stands in the shelf.)
                     let stake = a.key.2 == 41 && rock.solid_at(a.b);
-                    if !held && !past && !stake {
+                    let on_set = part(a.key.2) == "mouth girt"
+                        && sets.iter().any(|f| (p - f.pos).dot(f.tangent).abs() < 0.2);
+                    if !held && !past && !stake && !on_set {
                         let f = eval(base);
                         let r = p - f.pos;
                         air.push(format!(

@@ -83,9 +83,9 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 - **One frame at a switch** (`Siblings::stands_under` in `app/track.rs`, drawn in `app/ballast.rs`): while tracks are nearer than 2.2 m (2.75 over a hollow) the main one's frame carries them all, and a stringer is left out where it would lie in the other way's. This is in the game too, not only on the yard.
 - **The rock** of the lap's hollows is `Work::Blocks` in `gen/yard.rs`: walls, shelves and terraces put back into one plain hollow.
 
-**Tests.** `gen/tests/transitions_lap.rs`: every station in the rock of three seeds: every foot in rock, nothing in the cart's way, no timber through another, no end in the air; and a cart that does nothing keeps 0.29 to 2.6 times its weight, with no rock in its way. `one_frame_under_both_ways_of_a_switch` in `app/ballast.rs`: all 18 switches of the switches lap.
+**Tests.** `gen/tests/transitions_lap.rs`: every station in the rock of three seeds: every foot in rock, nothing in the cart's way, no timber through another, no end in the air; and a cart that does nothing keeps 0.29 to 2.6 times its weight, with no rock in its way. `one_frame_under_both_ways_of_a_switch` in `app/ballast.rs`: all 18 switches of the switches lap. `app/transitions_tests.rs`: the game draws every timber of the lap's chains.
 
-**Pictures without a window:** `MINECART_SHOTS=<list> cargo test -p minecart pictures -- --nocapture` (`app/pictures.rs`) shoots the game's own meshes; `cargo run -p minecart_gen --example transitions` draws the changes to scale from the side.
+**Pictures without a window:** `MINECART_SHOTS=<list> cargo test -p minecart pictures -- --nocapture` (`app/pictures.rs`) shoots the game's own meshes, of a lap or of a mine (`mine:7` for a lap is seed 7); `cargo run -p minecart_gen --example transitions` draws the changes to scale from the side.
 
 **Weak, or not done**
 
@@ -94,13 +94,15 @@ Paths: `gen/` is `crates/minecart_gen/src/`, `app/` is `crates/minecart/src/plug
 - Not on the lap: gravel bed to brackets in the open (near a hollow all track rides on timber), the timber shelf, corner shelf, strutted, pier and stacked kinds. The chain takes them, and nothing has been looked at.
 - "Timbered tunnel to trestle" has no shared frame: the sets stop at the mouth and the trestle begins there.
 - A switch over a hollow has no place on the lap; three lanes have.
-- The test for timber through timber counts only a timber whose whole width runs more than 0.36 m inside another. Stringers let into caps, and braces that touch, pass, as they always have.
+- The test for ends in the air lets a timber reach up to 0.45 m past what holds it, so a small hover would pass.
+
+**Reviewed** by `review-yard-2` (Fable 5.2, medium) in the same night: `notes/rounds/yard-2-review.md`, with what was mended and what was not at its end.
 
 ## Chosen for the user (mine, not theirs: the morning's questions)
 
 1. **Every change shares one frame**, with no doubled frames (page, 1 to 5: A).
 2. **A braced bridge on a trestle:** the trestle widens over its last two bays (page, 3: A).
-3. **Out of a timbered tunnel on to a braced bridge:** the bridge's first frame looks like a tunnel set (page, 6: A).
+3. **Out of a timbered tunnel on to a braced bridge:** the bridge's first frame looks like a tunnel set (page, 6: A). A tunnel set that would stand within 2 m of it is left out.
 4. **Down a plunge the cross timbers are level** (page, 7: A). Both are on the lap.
 5. **Sets in a steep tunnel stay square to the track** in the game until the user picks (page, 8). Both are on the lap.
 6. **All the changes in the hand-off's list are built.** Which of them stay is theirs.

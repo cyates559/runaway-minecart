@@ -1600,6 +1600,24 @@ pub fn plugs(seg: &Segment) -> Vec<Plug> {
     out
 }
 
+/// Whether a bridge that begins or ends on a frame like a tunnel's set does so within `reach` of
+/// `s` ([`crate::chain::has_portal`]).
+pub fn portal_near(s: f64, reach: f64) -> bool {
+    stations_between(s - reach, s + reach)
+        .into_iter()
+        .any(|(_, st, a, b)| {
+            let Hold::Chain(parts, look) = st.hold else {
+                return false;
+            };
+            [(parts.first(), a), (parts.last(), b)]
+                .into_iter()
+                .any(|(part, at)| {
+                    (s - at).abs() < reach
+                        && part.is_some_and(|p| crate::chain::has_portal(p.kind, look))
+                })
+        })
+}
+
 /// Whether a timber set at `s` stands plumb whatever the slope ([`Lap::plumb_sets`]).
 pub fn sets_plumb_at(s: f64) -> bool {
     lap_of(s).is_some_and(|(_, x)| lap().plumb_sets.iter().any(|(a, b)| x >= *a && x < *b))

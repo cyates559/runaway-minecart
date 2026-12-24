@@ -124,6 +124,29 @@ pub fn bent(
     height
 }
 
+/// The corners of everything a mesh draws, to look for a timber in ([`is_drawn`]).
+#[cfg(test)]
+pub fn corners(mesh: &Mesh) -> std::collections::HashSet<[u32; 3]> {
+    use bevy::mesh::VertexAttributeValues::Float32x3;
+    match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+        Some(Float32x3(p)) => p.iter().map(|p| p.map(f32::to_bits)).collect(),
+        _ => Default::default(),
+    }
+}
+
+/// Whether a mesh with these [`corners`] holds this very timber, every corner of it.
+#[cfg(test)]
+pub fn is_drawn(
+    all: &std::collections::HashSet<[u32; 3]>,
+    offset: &WorldOffset,
+    b: &minecart_gen::timber::Beam,
+) -> bool {
+    let mut one = FlatMesh::new();
+    draw_beams(&mut one, offset, &[*b]);
+    let one = corners(&one.build());
+    !one.is_empty() && one.is_subset(all)
+}
+
 /// Stringers under each rail between two frames (`minecart_gen::timber::stringers`, drawn).
 pub fn stringers(m: &mut FlatMesh, offset: &WorldOffset, f0: &Frame, f1: &Frame, key: (u64, u64)) {
     draw_beams(m, offset, &minecart_gen::timber::stringers(f0, f1, key));

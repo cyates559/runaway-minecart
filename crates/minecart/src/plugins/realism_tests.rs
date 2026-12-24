@@ -24,14 +24,15 @@ use minecart_gen::density::{
 use minecart_gen::halls::Opens;
 use minecart_gen::replay::{floating_rocks, Replay};
 use minecart_gen::space::SpaceLayout;
+use minecart_gen::timber::bent_over;
 use minecart_gen::track::{PlanParams, Planner, Segment, Track};
 
 use super::ballast::{
-    bed_cut, bed_factor, bent_pitch, crib_too_tall, ground_at, CRIB_MAX, CRIB_SPACING,
+    bed_cut, bed_factor, bent_pitch, crib_too_tall, ground_at, BENT_LINK, CRIB_MAX, CRIB_SPACING,
 };
 use super::frames::{frame_at, set_stands, FRAME_SPACING};
 use super::timber::{bent_feet, FOOT_SINK, TIE_UNDERSIDE, TIMBER};
-use super::track::{level_basis, GAUGE_HALF};
+use super::track::{level_basis, Siblings, GAUGE_HALF};
 
 /// The seeds the checks walk: the two play-test seeds of 2026-12-17 and three small ones.
 const SEEDS: [u64; 5] = [13466426571386268339, 14519638718076575443, 1, 4, 7];
@@ -104,6 +105,59 @@ fn realism_trestle_posts_stand_on_the_ground_under_them() {
         }
     }
     assert!(feet_checked > 500, "{feet_checked} feet");
+}
+
+/// Where the ways of a switch are still close together over a hall one frame carries them: it is
+/// drawn, it is of the make of the hall's own, and every post of it stands in the ground.
+#[test]
+fn realism_a_shared_frame_over_a_hall_stands_on_the_ground() {
+    let mut seen = 0;
+    for seed in SEEDS {
+        let w = world(seed);
+        let opens = w.opens();
+        for seg in w.track.segments() {
+            for sp in opens.caverns(seg, seg.s_start(), seg.s_end()) {
+                let (pitch, n) = bent_pitch(&sp);
+                for k in 0..=n {
+                    let s = sp.s0 + k as f64 * pitch;
+                    let Some(sibs) = Siblings::around(&w.track, seg, s, s) else {
+                        continue;
+                    };
+                    if !seg.contains(s) {
+                        continue;
+                    }
+                    let Some((x0, x1)) = sibs.stands_under(seg, s, BENT_LINK) else {
+                        continue;
+                    };
+                    if x1 - x0 < 0.3 {
+                        continue;
+                    }
+                    let f = seg.eval(s);
+                    let (right, up) = level_basis(f.tangent);
+                    let ground = |x: f64| w.ground(&opens, seg, s, x);
+                    let beams = bent_over(&f, (x0, x1), &ground, (0, 0));
+                    for post in beams.iter().filter(|b| b.key.2 >= 100) {
+                        let r = post.b - f.pos;
+                        let g = ground(r.dot(right));
+                        assert!(
+                            r.dot(up) <= g - FOOT_SINK + 1e-6,
+                            "seed {seed} s {s:.1}: a post's foot at {:.2} over ground at {g:.2}",
+                            r.dot(up)
+                        );
+                    }
+                    println!(
+                        "seed {seed} s {s:.1} {:?}: {x0:.2} to {x1:.2}, {} timbers, ground {:.1}",
+                        seg.branch.map(|b| b.route),
+                        beams.len(),
+                        ground(0.0)
+                    );
+                    seen += usize::from(!beams.is_empty());
+                }
+            }
+        }
+    }
+    println!("{seen} shared frames over halls");
+    assert!(seen > 0);
 }
 
 /// "A bed on steep or banked track": wherever a bed is drawn the piece is within the bed's

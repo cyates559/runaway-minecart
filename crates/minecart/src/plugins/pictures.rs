@@ -9,7 +9,7 @@
 //! `shots.txt`: a line per picture, `file.png lap s right up ahead down [route]`: from `right`
 //! and `up` metres off the rails at arc length `s`, looking at the rails `ahead` metres on and
 //! `down` metres under them. An `s` of `#3+20` is 20 m past the start of station (or mark) 3.
-//! All the lines of one file are of one lap. `route` (L, S, R): the way at the first switch
+//! All the lines of one file are of one lap; `mine:4` for a lap is the mine of seed 4. `route` (L, S, R): the way at the first switch
 //! ahead whose track the eye follows. `MINECART_LOOK=pair` or `corbel` draws the changes of support
 //! another way.
 
@@ -66,7 +66,13 @@ fn pictures() {
         .map(|l| l.split_whitespace().collect::<Vec<_>>())
         .filter(|l| l.len() >= 7)
         .collect();
-    assert!(yard::use_lap(shots[0][1]), "no lap {}", shots[0][1]);
+    let mine = shots[0][1].strip_prefix("mine:");
+    let seed = mine.map_or(1, |seed| seed.parse::<u64>().expect("a seed"));
+    assert!(
+        mine.is_some() || yard::use_lap(shots[0][1]),
+        "no lap {}",
+        shots[0][1]
+    );
     let lap = yard::lap();
     let place = |s: &str| -> f64 {
         let Some(rest) = s.strip_prefix('#') else {
@@ -80,17 +86,21 @@ fn pictures() {
     };
     let number = |s: &str| s.parse::<f64>().unwrap();
     let last = shots.iter().map(|l| place(l[2])).fold(0.0, f64::max);
-    let params = PlanParams::lap();
-    let mut planner = Planner::new(1, params);
+    let params = if mine.is_some() {
+        PlanParams::default()
+    } else {
+        PlanParams::lap()
+    };
+    let mut planner = Planner::new(seed, params);
     let mut track = Track::new();
     planner.plan_to(&mut track, last + 2.0 * NEAR);
     let space = *planner.space();
     let density = DensityParams::default();
-    let field = DensityField::new_with_space(&track, 1, density, space.params);
+    let field = DensityField::new_with_space(&track, seed, density, space.params);
     let offset = WorldOffset(DVec3::ZERO);
     let shoot = |l: &Vec<&str>| {
         let t0 = std::time::Instant::now();
-        let opens = Opens::plain(&space);
+        let opens = Opens::new(&space, Some(&field.carve.halls));
         let s = place(l[2]);
         let on = track
             .drawn_segments()

@@ -85,3 +85,18 @@ In ten seeds of 8 km this happens at 21 frames. There is no picture of one and n
 
 - From the seat most of this timber is under the ties. What the rider sees of a change is the arms at the wall, the edge beam of the ledge and the sides of the braced bridge. The stills cannot say whether the long hollow looks patched: nine supports in 176 m is a change about every second at the lap's speed.
 - The frames' spacing changes by 0.3 m at some changes (3.7 m under 26 m of brackets, 4 m under the trestle after them). I do not think it can be seen.
+
+## What was done about it (`impl-yard-2`, 2026-12-24)
+
+**Mended**
+
+- **The test for timber through timber.** `overlap` in `gen/chain.rs` measures how much of the smaller timber lies more than 2 cm inside the other, at any angle. The lap's test has a list of the joints the catalogue makes, with a most for each; any other two timbers in each other fail it. Two caps crossing at 30 degrees, planted again, now fail at every bridge. It found one fault that both earlier measures had missed, on station 13 in two seeds of three: the ledge's edge beam cut a few centimetres into a packing block. That is mended.
+- **What the game draws.** `app/transitions_tests.rs` builds the lap's meshes and looks for every timber of every chain in them, corner by corner (3460 timbers), with the tunnels' sets as the game gives them. It also holds the two steep tunnels to square and to plumb. `one_frame_under_both_ways_of_a_switch` now looks for each shared frame in the drawn mesh, and lets no stringer into another at all. The lap's test has the sets at the mouths too.
+- **Two frames at the far mouth.** A set of the tunnel nearer than 2 m to the bridge's own end frame gives way to it, and the girts run on to the next set. Only on the yard so far, as the chain itself; `mine-2` takes both together.
+- **The shared frame over a hall** has the make of the hall's own frames (`bent_over` in `gen/timber.rs`). `realism_a_shared_frame_over_a_hall_stands_on_the_ground` finds 32 of them in five mines and checks every post. Looked at in two halls: it stands in the row like the others.
+- **Braces off their legs on the plunge.** As the review guessed: the leg now runs up into its cap along its own line.
+
+**Not mended, and why**
+
+- **An end may hover a few tenths and pass.** A cap or a girt is meant to reach past what holds it, by up to 0.45 m, and the test cannot tell that from a hover. It would need every timber to name what it rests on. The stricter measure of this review found no such end on the lap.
+- **`CRIB_LINK` is guarded and not tested for a clash.** True, but beyond it each way has its own cribs, at least 2.2 m apart, which is the clearance.

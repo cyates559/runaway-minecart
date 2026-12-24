@@ -30,6 +30,8 @@ pub mod world;
 mod pictures;
 #[cfg(test)]
 mod realism_tests;
+#[cfg(test)]
+mod transitions_tests;
 
 use bevy::prelude::*;
 

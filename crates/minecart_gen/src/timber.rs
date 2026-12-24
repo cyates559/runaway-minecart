@@ -184,6 +184,100 @@ pub fn bent_along(
     (out, height)
 }
 
+/// [`bent`] under every track from the one `x0` to the right of this one's middle to the one at
+/// `x1`: one cap, a post outside the outermost rails and more between them where those stand
+/// far apart, the sill and an X brace from post to post. No beams where the ground is too close.
+pub fn bent_over(
+    f: &Frame,
+    (x0, x1): (f64, f64),
+    ground: &dyn Fn(f64) -> f64,
+    key: (u64, u64),
+) -> Vec<Beam> {
+    let (right, up) = level_basis(f.tangent);
+    let along = right.cross(up) * -1.0;
+    let cap_bottom = TIE_UNDERSIDE - TIMBER;
+    let stick = |a: DVec3, b: DVec3, up: DVec3, (w, h): (f64, f64), part: u64| Beam {
+        a,
+        b,
+        up,
+        w,
+        h,
+        key: (key.0, key.1, part),
+    };
+    let square = (TIMBER, TIMBER);
+    let xs = crate::supports::Stand::under(x0, x1).legs;
+    // Each post: its top under the cap and how far down (plumb) its ground lies.
+    let posts: Vec<(DVec3, f64)> = xs
+        .iter()
+        .map(|x| {
+            let top = f.right * *x + f.up * cap_bottom;
+            let g = ground(top.dot(right)).min(top.dot(up) - 0.15);
+            (f.pos + top, (top.dot(up) - g) / up.y.max(0.5))
+        })
+        .collect();
+    if posts.iter().all(|(_, deep)| *deep < 0.15) {
+        return Vec::new();
+    }
+    let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER * 0.5);
+    let mut out = vec![stick(
+        c + f.right * (x0 - CAP_HALF),
+        c + f.right * (x1 + CAP_HALF),
+        f.up,
+        square,
+        1,
+    )];
+    let sunk = FOOT_SINK / up.y.max(0.5);
+    for (i, (top, deep)) in posts.iter().enumerate() {
+        out.push(stick(
+            *top + DVec3::Y * (TIMBER * 0.3),
+            *top - DVec3::Y * (deep + sunk),
+            right,
+            square,
+            100 + i as u64,
+        ));
+    }
+    let last = posts.len() - 1;
+    for (n, w) in posts.windows(2).enumerate() {
+        let ((a, da), (b, db)) = (w[0], w[1]);
+        let part = 20 * (n as u64 + 1);
+        let (least, most) = (da.min(db), da.max(db));
+        if least > 1.0 {
+            // On the lower foot's ground; two sills that meet at a post end there.
+            let past = |outer: bool| if outer { right * TIMBER } else { DVec3::ZERO };
+            let low =
+                a.y.min(b.y)
+                    .min((a - DVec3::Y * da).y.min((b - DVec3::Y * db).y));
+            let at = |p: DVec3| DVec3::new(p.x, low + TIMBER * 0.5, p.z);
+            out.push(stick(
+                at(a) - past(n == 0),
+                at(b) + past(n + 1 == last),
+                up,
+                square,
+                part + 5,
+            ));
+        }
+        if most > 1.8 && least > 1.2 {
+            let (hi, lo) = (0.25, 0.35);
+            for (i, dir) in [-1.0f64, 1.0].into_iter().enumerate() {
+                let ((p, _), (q, dq)) = if dir < 0.0 {
+                    (w[0], w[1])
+                } else {
+                    (w[1], w[0])
+                };
+                let off = along * (0.18 * dir);
+                out.push(stick(
+                    p - DVec3::Y * hi - right * (0.05 * dir) + off,
+                    q - DVec3::Y * (dq - lo) + right * (0.05 * dir) + off,
+                    along,
+                    (BRACE_W, BRACE_H),
+                    part + 7 + i as u64,
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// Stringers: two beams along the track under each rail between two frames (the track
 /// between bents, or from a ballast end out to a pit lip), their tops at the tie undersides.
 pub fn stringers(f0: &Frame, f1: &Frame, key: (u64, u64)) -> [Beam; 2] {
@@ -202,4 +296,42 @@ pub fn stringers(f0: &Frame, f1: &Frame, key: (u64, u64)) -> [Beam; 2] {
         i += 1;
         beam
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`bent_over`] under one track is [`bent`] (its posts run plumb into the cap); under two its posts all reach the ground.
+    #[test]
+    fn a_bent_over_one_track_is_the_games_own() {
+        let t = DVec3::new(0.3, -0.2, -1.0).normalize();
+        let (right, up) = level_basis(t);
+        let f = Frame {
+            pos: DVec3::new(4.0, 7.0, 1.0),
+            tangent: t,
+            right,
+            up,
+            curvature: DVec3::ZERO,
+        };
+        let ground = |x: f64| -6.0 + 0.2 * x;
+        let one = bent(&f, &ground, (1, 2)).0;
+        let same = bent_over(&f, (0.0, 0.0), &ground, (1, 2));
+        assert_eq!(one.len(), same.len());
+        for (p, q) in one.iter().zip(&same) {
+            // (Its braces end over the ground at the posts, not under the rails' middle.)
+            let near = if p.w < TIMBER { 0.3 } else { 0.03 };
+            assert!(
+                p.a.distance(q.a) < near && p.b.distance(q.b) < near,
+                "{p:?} {q:?}"
+            );
+        }
+        let two = bent_over(&f, (0.0, 2.4), &ground, (1, 2));
+        let posts: Vec<_> = two.iter().filter(|b| b.key.2 >= 100).collect();
+        assert!(posts.len() >= 2);
+        for p in posts {
+            let r = p.b - f.pos;
+            assert!(r.dot(up) < ground(r.dot(right)) - FOOT_SINK + 1e-6);
+        }
+    }
 }

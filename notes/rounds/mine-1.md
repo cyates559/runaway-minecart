@@ -181,7 +181,7 @@ The user on what was missing in the drawings: *no cave to see*, and *all the sam
 - **Counted** (`places/new-mine/back.rs.txt`; seeds 3, 5 and 8, 437 big places; A2's middle within 80 m of A's seen from above): 103 of them, about one in four, have such a way through one other place, almost none through two. The middles are about 90 m apart in height. A rider who takes every door equally often would take it from about 3 in 100 big places; at about half a minute a place that is roughly once in 20 minutes (worked out, not ridden).
 - **To settle when it is built:** which pairs are joined (a place may lie under two others); that both halves are of one kind and stand over each other, since today each draws its own kind, middle and direction; lines of A near its floor, which the opening leaves without rock under them; and that every place still follows from the seed and its neighbours alone.
 
-## The four twisty bits to ride (`--lap twists`, built 2026-12-23, not ridden)
+## The four twisty bits to ride (`--lap twists`, built and ridden 2026-12-23: *"all four stay.. everything here felt great."*)
 
 The user's *"yes"* to one test ride with all four, one after another, a yes or no to each. **To ride:** the Start Menu's "Runaway Minecart (twists)" (made by hand; it starts this worktree's build, so **remove it, or point it at `X:\Games\minecart`, before the worktree goes**, like "(mine)"). The lap is `gen/twists.rs`, its test `crates/minecart_sim/tests/twists_lap.rs`. 2,099 m; a restart begins at the twist you had come to.
 
@@ -194,4 +194,4 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 
 - Nobody comes off in either mode; the track keeps 10 m from itself; no rock in the cart's way.
 - **Plain tunnel, so half of what they are for is missing:** no pillars to weave round, no cave wall below the hairpins, and in the knot you do not see the track you cross. The ride judges the feel only.
-- **Ask:** which stay, and which should be tighter, longer or shorter.
+- **They go into the mine at these sizes.** One highlight a place, never the same kind twice in a row, more often deeper down (DECISIONS 2026-12-23, the rest of the grill).

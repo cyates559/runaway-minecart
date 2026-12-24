@@ -1613,3 +1613,8 @@ Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_2
 - **The X goes:** *"I didn't think about this but they clip.. we should come up with another idea, maybe your original idea"*. Back to the first idea: the ties of your track run on, the other track's stop beside it.
 - **Any angle, never only square:** *"I think square doesn't have to be a requirement (it never was)...I'd like all kinds of level crossings at different angles ideally, I never wanted it to occur at only one angle, I want it t obe variable."* It overrules the pane's reading of the drawing ("square to each other").
 - **The connecting curve a bit tighter:** *"I also think we can afford the curve being a tad tighter at the same time."* Asked because of their note at the switch, *"does the spacing need to be this big?"*: 74 m from the points to the crossing. The pane takes 60 m of radius instead of 71.
+
+## 2026-12-23 (user, to impl-mine-1-b, after riding the four twisty bits): all four stay
+
+- *"all four stay.. everything here felt great."* The slalom, the zigzag, the knot and the corkscrew, as ridden on `--lap twists` (sizes in `notes/rounds/mine-1.md`, "The four twisty bits"). Nothing was asked to be tighter, longer or shorter.
+- They were told that it was plain tunnel, so they judged the feel, not the look: the pillars, the cave wall and the crossing you can see come with the digging.

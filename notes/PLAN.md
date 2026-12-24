@@ -1,13 +1,13 @@
 # The plan: every round that is left, in order
 
-Written by `impl-w2-e` on 2026-12-23, after the user's yes to the mine of the films (DECISIONS, the last entries of that day): *"we should take a second to look a the whole plan and update it, then write handoff(s) so that other panes can start"*. It replaces W2 to W5, W2j, W2p, R10.6 to R10.10, T1 and R12; the last table says where each went.
+Written by `impl-w2-e` on 2026-12-23, after the user's yes to the mine of the films (DECISIONS, that day): *"we should take a second to look a the whole plan and update it, then write handoff(s) so that other panes can start"*. It replaces W2 to W5, W2j, W2p, R10.6 to R10.10, T1 and R12; the last table says where each went.
 
 - **What the mine is:** `notes/rounds/W2-third-look.md` (the design, "places with crews").
 - **What every round must keep:** `notes/rounds/W-requirements.md`.
 - **Everything promised and not done, with its source:** `notes/rounds/plan-audit.md`. A round's pane reads the rows of its kind before its grill.
 - **The player's version** is `plan.txt` on the website (`site/index.html`). Whoever finishes, adds, drops or moves a round changes both in the same commit.
 
-The user fixed the first step and left the place of the support transitions to the pane. The rest of the order, and how the work is cut into rounds, is the pane's proposal.
+The user fixed the first step and left the place of the support transitions to the pane. The rest was the pane's proposal; the user looked at it and said yes to the order the same day.
 
 ## The order
 
@@ -227,7 +227,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 
 **Builds** a few crews that come back, each with its own timber colour, set and lamp; a line keeps its own crew's timber in a cave it shares with others. The two looks, timbered drift and natural hollow, and how one turns into the other. Real lamps, and enough light to see a stranger's track.
 
-**For its grill:** the look of each crew. Whether "timbered country" (patches over a third of the world) goes, if the user has not said so by then. The colour says whose a track is and never which is yours (the user turned that down 2026-12-19).
+**For its grill:** the look of each crew. ("Timbered country", patches over a third of the world, was dropped on 2026-12-23: crews that timber their tunnels take its place.) The colour says whose a track is and never which is yours (the user turned that down 2026-12-19).
 
 **Greatest risk.** Places still look alike: in a blind test on the test mine a critic named the kind right 12 times in 24. `mine-2`'s four stills show it early.
 
@@ -255,7 +255,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 
 | Round | What it is | Changed since it was planned |
 |---|---|---|
-| `regions` | Stretches of mine with their own rock, light and fog (SPEC R11) | They come from the place and the depth, not from the distance ridden. The habits of the track belong to the crews. "Sunlit quarries" needs the open sky, which the user dropped. Each region's own sound comes with it |
+| `regions` | Stretches of mine with their own rock, light and fog (SPEC R11) | They come from the place and the depth, not from the distance ridden. The habits of the track belong to the crews. "Sunlit quarries" are dropped (the user, 2026-12-23). Each region's own sound comes with it |
 | `carts` | Other carts on the other lines, *"possibly even piloted by other players, and yes to collision as well"* | New. Takes over R10.10 (the runaway from behind a blockage) and the stray cart. *"I don't know the details yet"*: its grill is most of the round |
 | `menus` | Menus, seeds you can type, high scores (SPEC R14), and game modes | With the attention-span mode the user definitely wants: long calm, then a burst. A score keeps the version of the mine it was made in |
 | `gems` | Crystals to pass close to (SPEC R13) | "Richer branches" become richer lines or places. Their chime comes with them |

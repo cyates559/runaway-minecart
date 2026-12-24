@@ -1489,3 +1489,12 @@ Not decisions in the user's words; written down because the rounds of `notes/PLA
 - The pointer over the picture is a magnifier (their words: "magnifier cursor"); no hover text.
 - They see it before it goes live; built in a worktree.
 - Maximized windows (the user): "the edges of the windows xp window can go within just a few pixels of the edge", and "all windows should match when we're done". So every maximized window is 4 px from the top and sides and 4 px above the taskbar; the picture stays whole.
+
+## 2026-12-23 (user, to impl-w2-e, third dialog): the plan is right and goes on the website, two panes start, two old plans go
+
+Asked through the question dialog, with the order of the rounds and the local page to look at.
+
+- **The order of the rounds in `notes/PLAN.md` stands, and plan.txt goes live with the updated features.txt**: the user picked "Yes, post it (Recommended)".
+- **`yard-1`: Fable at high effort** (their word earlier that day). **`mine-1` starts beside it, in its own folder: Opus 5.6 at high effort** ("Yes, Opus 5.6, high (Recommended)").
+- **"Timbered country" and "sunlit quarries" are dropped** ("Yes, both go (Recommended)"). Timbered tunnels stay: they become the ground of the crews that build that way. This settles DECISIONS 2026-12-18 on the patches over a third of the world.
+- **Obstacles, put right:** by *"stand out a bit more"* the user meant that new obstacles should be different from what others have made, not easier to see. `impl-w2-e` had read it the second way and said so to them.

@@ -68,13 +68,13 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 ## `mine-7`: the crews
 
-- **Timbered country** (patches over a third of the world; still promised in DECISIONS 2026-12-18): does it go, now that every dug drift has sets?
+- ~~Timbered country~~: dropped, 2026-12-23.
 - **Small ones:** braces from girt to post (the user: *"at least not yet"*; archive 188); the switch's timbers and rails are stand-ins (102); gravel almost vanishes after the first kilometre (223, 234).
 
 ## The rounds beside the mine and after it
 
 - **`obstacles`:** `CONTRIBUTING.md` names a new obstacle as an example of what a visitor may add. The user designs new ones themselves now: does the example stay?
-- **`regions`:** *sunlit quarries* needed the open sky, which was dropped. Does the promise go with it?
+- ~~`regions`: sunlit quarries~~: dropped, 2026-12-23.
 - **`sound`:** made by the program or recorded? SPEC section 13 says both.
 - **`menus`:** more on the score card: top speed, longest flight (archive 88).
 - **`polish`:** a pass on the roll feel (62); on a Mac the F12 picture key does nothing, the notes folder is hard to find, the app is not notarized and has never run on an Apple chip (179 to 183).

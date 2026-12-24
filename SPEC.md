@@ -340,7 +340,7 @@ Starter set:
 | Biome | Feel | Wave |
 |---|---|---|
 | Timbered Shaft | Tight tunnels, warm lamps, brown/ochre | Calm |
-| Sunlit Quarry | Open sky, pale stone terraces, bright | Calm |
+| ~~Sunlit Quarry~~ | Dropped by the user 2026-12-23: the new mine has no open sky | |
 | Abyss Trestles | Huge dark cavern, long bridges, one-sided gaps | Spike |
 | Crystal Grotto | Glowing gem-rich walls, high richness | Spike |
 | Magma Vents | Red/black, emissive cracks, steep drops | Spike |
@@ -882,7 +882,7 @@ Build:
 
 How to test:
 - [ ] Biomes change every few hundred meters with a smooth palette and fog blend; names show on the HUD.
-- [ ] Sunlit Quarry is bright with sun shadows; Timbered Shaft is lantern-lit; Magma Vents glow with bloom.
+- [ ] Timbered Shaft is lantern-lit; Magma Vents glow with bloom.
 - [ ] Spike biomes are visibly harder than calm ones.
 - [ ] Editing a biome's RON changes the next run.
 

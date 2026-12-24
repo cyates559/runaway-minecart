@@ -1,6 +1,6 @@
 # `mine-1`: the mine's tracks
 
-The hand-off to `impl-mine-1`, written by `impl-w2-e` on 2026-12-23. The pane works in its own worktree. The plan around it is `notes/PLAN.md`. **Nothing here has been built in the game or ridden.** The numbers of the test mine are measured, for seed 3 at 250 m down. The remedies in Part 2 are mostly critics' proposals that nobody has run.
+The hand-off to `impl-mine-1`, written by `impl-w2-e` on 2026-12-23. The pane works in its own worktree; the user chose **Opus 5.6 at high effort** for it. The plan around it is `notes/PLAN.md`. **Nothing here has been built in the game or ridden.** The numbers of the test mine are measured, for seed 3 at 250 m down. The remedies in Part 2 are mostly critics' proposals that nobody has run.
 
 ## The job
 

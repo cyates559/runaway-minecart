@@ -47,6 +47,8 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 
 (One commit each; the check that failed before it is named.)
 
+- **Posts hanging at a cavern's mouth** (the first thing found). Two changes in `ballast.rs`. Where the look for the ground finds nothing as deep as the cavern is said to be at that place, it goes on down 30 m to the rock there is (`ground_at`). And a trestle frame's posts, which stand plumb, now look for the ground plumb, down the line the post's head has under the cap (`ground_plumb`); before, the ray ran square to the track, and on a steep drop met the floor metres along from where the post comes down. Cribs, which are stacked square to the track, look as they did. Check: "foot in the air" in eight mines 161 before, 6 after (three are lamp posts, three are feet a hand short of a stepped floor); floating groups in mines 7 before, 1 after; on the laps yard 3 to 0, reaches 2 to 1 and its 3 floating groups gone, switches 1 to 0. The rails are untouched; the trestle's frames at a mouth are now as tall as the cavern is deep there.
+
 ## For the user: the doubtful ones
 
 `screenshots/faults/index.html` (not in git).

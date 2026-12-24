@@ -171,6 +171,33 @@ pub fn ground_at(
     space: &Opens,
     floor: f64,
 ) -> f64 {
+    ground(seg, s, x, field, space, floor, false)
+}
+
+/// [`ground_at`] for what stands plumb, a bent's posts: the ray comes straight down the line a
+/// post's head has under the cap. Square to a steep track it found the ground metres along
+/// from where the post comes down, and the foot hung over a stepped floor or sank into it
+/// (fault hunt, 2026-12-24). Under a floor that runs with the track the two agree.
+pub fn ground_plumb(
+    seg: &Segment,
+    s: f64,
+    x: f64,
+    field: Option<&DensityField>,
+    space: &Opens,
+    floor: f64,
+) -> f64 {
+    ground(seg, s, x, field, space, floor, true)
+}
+
+fn ground(
+    seg: &Segment,
+    s: f64,
+    x: f64,
+    field: Option<&DensityField>,
+    space: &Opens,
+    floor: f64,
+    plumb: bool,
+) -> f64 {
     let sc = s.clamp(seg.s_start(), seg.s_end());
     let f = seg.eval(sc);
     let (right, up) = level_basis(f.tangent);
@@ -187,11 +214,26 @@ pub fn ground_at(
     let analytic = floor - drop;
     let probe = field.and_then(|fd| {
         let max = -analytic + fd.params.cavern_noise + 6.5;
-        fd.wall_hit(base + up * 0.5, -up, max)
+        let (from, down, max) = if plumb {
+            let head = base + up * (timber::TIE_UNDERSIDE - timber::TIMBER);
+            (head + DVec3::Y, -DVec3::Y, max / up.y.max(0.5))
+        } else {
+            (base + up * 0.5, -up, max)
+        };
+        // Where the rock is not where the section says (at a cavern's mouth the floor falls
+        // away at once, while the section still blends from the tunnel's), the ray goes on
+        // down to the rock there is: a post cut to the section's floor hung in the air
+        // (fault hunt, 2026-12-24; the user, 2026-12-17: posts "that aren't touching the
+        // ground").
+        fd.wall_hit(from, down, max)
+            .or_else(|| fd.wall_hit(from, down, GROUND_FAR))
             .map(|hit| (hit - base).dot(up))
     });
     probe.unwrap_or(analytic)
 }
+
+/// How far down [`ground_at`] looks for rock before it takes the section's floor on trust.
+const GROUND_FAR: f64 = 30.0;
 
 /// The ground line beside the bed: where the shoulder's foot and the apron (if any) lie. A
 /// fixed depth (see [`FootLine::flat`]); the R10 fix pane 2 probed the dirt along the track
@@ -625,6 +667,7 @@ pub fn build_bed_timber(
     }
     let shared = |s: f64| sibling.is_some_and(|sib| sib.shares_bed(seg, s));
     let ground = |s: f64, x: f64| ground_at(seg, s, x, field, space, floor);
+    let plumb = |s: f64, x: f64| ground_plumb(seg, s, x, field, space, floor);
     let under = |s: f64, link: f64| match sibling {
         Some(sib) => sib.stands_under(seg, s, link),
         None => Some((0.0, 0.0)),
@@ -663,7 +706,7 @@ pub fn build_bed_timber(
                 let xs = wide_crib_xs(x0, x1);
                 if xs.iter().any(|x| crib_too_tall_at(ground(s, *x))) {
                     let key = (seg.id.0, 3000 + kk * 2);
-                    let beams = bent_over(&f, (x0, x1), &|x| ground(s, x), key);
+                    let beams = bent_over(&f, (x0, x1), &|x| plumb(s, x), key);
                     timber::draw_beams(&mut m, offset, &beams);
                     continue;
                 }
@@ -688,7 +731,7 @@ pub fn build_bed_timber(
                     &mut m,
                     offset,
                     &f,
-                    &|x| ground(s, x),
+                    &|x| plumb(s, x),
                     (seg.id.0, 3000 + kk * 2),
                 );
                 continue;
@@ -742,13 +785,7 @@ pub fn build_bed_timber(
             let near = (k - s_joint).abs() < JOINT_CRIB_NEAR;
             let f = seg.eval(s_joint);
             if crib_too_tall(&|x| ground(s_joint, x)) {
-                timber::bent(
-                    &mut m,
-                    offset,
-                    &f,
-                    &|x| ground(s_joint, x),
-                    (seg.id.0, 7002),
-                );
+                timber::bent(&mut m, offset, &f, &|x| plumb(s_joint, x), (seg.id.0, 7002));
             } else if !near {
                 for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
                     let x = side * GAUGE_HALF;
@@ -874,11 +911,11 @@ pub fn build_bed_timber(
                         };
                         if x1 - x0 > ONE_TRACK {
                             let key = (seg.id.0, key + k);
-                            let beams = bent_over(&f, (x0, x1), &|x| ground(s, x), key);
+                            let beams = bent_over(&f, (x0, x1), &|x| plumb(s, x), key);
                             timber::draw_beams(&mut m, offset, &beams);
                             continue;
                         }
-                        timber::bent(&mut m, offset, &f, &|x| ground(s, x), (seg.id.0, key + k));
+                        timber::bent(&mut m, offset, &f, &|x| plumb(s, x), (seg.id.0, key + k));
                     }
                 }
             }
@@ -1447,8 +1484,11 @@ mod tests {
                         let key = (g.id.0, 3000 + kk * 2);
                         let ground =
                             |x| ground_at(g, s, x, Some(&field), &opens, field.params.floor);
+                        // (A frame's posts stand plumb, and find the ground plumb.)
+                        let plumb =
+                            |x| ground_plumb(g, s, x, Some(&field), &opens, field.params.floor);
                         let want = if xs.iter().any(|x| crib_too_tall_at(ground(*x))) {
-                            bent_over(&f, (x0, x1), &ground, key)
+                            bent_over(&f, (x0, x1), &plumb, key)
                         } else {
                             vec![wide_cap(&f, &xs, (key.0, key.1, 1))]
                         };

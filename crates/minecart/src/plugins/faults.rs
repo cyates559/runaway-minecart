@@ -344,6 +344,60 @@ fn grounded(w: &World, b: &Beam) -> bool {
     skin(b).into_iter().any(|p| w.field.solid_at(p))
 }
 
+/// How far a straight beam under the rails may stray from the ties' undersides in its middle.
+const BOW: f64 = 0.06;
+
+/// Beams under the rails that run straight where the track bows up or down: the ties sink into
+/// them in a dip and stand off them on a crest.
+fn bowed(w: &World, all: &[Timber], own: &[bool]) -> Vec<Finding> {
+    each(all.len(), |i| {
+        let mut out = Vec::new();
+        let t = &all[i];
+        let b = &t.b;
+        if !own[i] || b.len() < 1.0 || t.part != "bed timber" {
+            return out;
+        }
+        let Some(seg) = w.track.segment_by_id(t.seg) else {
+            return out;
+        };
+        // How high the middle line stands over the ties' undersides at an end and in the middle.
+        let over = |p: DVec3| {
+            let mut s = s_of(w, t, p).clamp(seg.s_start(), seg.s_end());
+            for _ in 0..3 {
+                let f = seg.eval(s);
+                s = (s + (p - f.pos).dot(f.tangent)).clamp(seg.s_start(), seg.s_end());
+            }
+            let f = seg.eval(s);
+            ((p - f.pos).dot(f.up) - TIE_UNDERSIDE + b.h * 0.5, f, s)
+        };
+        let ((e0, f, _), (e1, _, _)) = (over(b.a), over(b.b));
+        let along = (b.b - b.a).normalize_or_zero().dot(f.tangent).abs();
+        if along < 0.9 || e0.abs() > 0.02 || e1.abs() > 0.02 {
+            return out;
+        }
+        let mid = (b.a + b.b) * 0.5;
+        let (bow, _, s) = over(mid);
+        if bow.abs() > BOW {
+            out.push(Finding {
+                kind: "beam off the ties",
+                s,
+                seg: t.seg,
+                at: mid,
+                size: bow.abs(),
+                how: format!(
+                    "a {} beam {:.1} m long, {:.2} m {} the ties' undersides in its middle",
+                    t.part,
+                    b.len(),
+                    bow.abs(),
+                    if bow > 0.0 { "over" } else { "under" }
+                ),
+                seen: None,
+            });
+        }
+        out
+    })
+}
+
 /// Posts "that aren't touching the ground" (user, 2026-12-17), and posts that hold nothing: a
 /// timber that stands (within 30 degrees of plumb, 0.8 m or longer) ends at its foot in rock
 /// or on another timber, and at its head on a timber or in rock.
@@ -812,6 +866,7 @@ pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<F
         found.extend(afloat(w, &all, &own, &near, &Gravel::of(&seen)));
         found.extend(through(w, &all, &own, &near));
         found.extend(in_the_way(&all, &own, &ways));
+        found.extend(bowed(w, &all, &own));
         found.extend(sets(w, &all, &own));
         found.extend(through_rock(w, &all, &own));
         if with_rock {
@@ -955,13 +1010,14 @@ fn a_hunt() {
 
 /// The kinds the gate counts: those with one meaning and no size to argue about. Timber
 /// through timber (on the yard) and through rock are listed by [`a_hunt`] and looked at.
-const GATE: [&str; 6] = [
+const GATE: [&str; 7] = [
     "foot in the air",
     "post holds nothing",
     "afloat",
     "timber drawn twice",
     "timber in the cart's way",
     "set under no rock",
+    "beam off the ties",
 ];
 
 /// What is still there, to be mended or asked about (`notes/rounds/faults.md`): lap or mine,

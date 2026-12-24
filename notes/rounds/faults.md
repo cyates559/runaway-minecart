@@ -18,15 +18,16 @@ All of it is test code in `crates/minecart/src/plugins/`; none of it is in the g
 
 ## The checks
 
-Each is a function in `faults.rs` over a stretch as the game shows it. The first six are in the gate (`no_timber_fault_on_any_lap`, `no_timber_fault_in_a_mine`: every lap, eleven mines to 3,000 m, by the rock's field, about a minute); what they still find is the list `KNOWN` there, which may only shrink. They failed on the state they were written against (the numbers under "What was found").
+Each is a function in `faults.rs` over a stretch as the game shows it. Seven kinds are in the gate (`no_timber_fault_on_any_lap`, `no_timber_fault_in_a_mine`: every lap, eleven mines to 3,000 m, by the rock's field, about a minute); what they still find is the list `KNOWN` there, which may only shrink. They failed on the state they were written against (the numbers under "What was found").
 
 - **Foot in the air:** a timber that stands (within 30 degrees of plumb, 0.8 m or longer) ends at its foot in rock or on another timber.
 - **Post holds nothing:** the same timber has a timber or rock at its head (a lamp post is not asked: it carries its lamp).
 - **Afloat:** timbers that touch form a group; a group with no timber in rock or on the gravel bed hangs in the air.
 - **Timber drawn twice:** one timber lies nine tenths or more inside another (an end shorter than 0.3 m is not counted: a stringer cut where one chunk of track meets the next leaves that much in a cap's notch, and nothing shows).
+- **Beam off the ties:** a beam under the rails whose ends lie at the ties' undersides is more than 6 cm over or under them in its middle.
 - **Timber in the cart's way:** a timber inside the space a cart needs (1.1 m either side, from the ties' top to 1.3 m up).
 - **Set under no rock:** a set's cap (3 m or longer) with no rock within 2.5 m over it.
-- **Timber through timber** (in the gate for mines; on the laps listed only): two timbers share more wood than the deepest joint of the yard's catalogue (0.03 cubic metres), or one lies six tenths inside the other. Most of what it finds are the stacked trestle's joints; see "To look at still".
+- **Timber through timber** (in the gate for mines; on the laps listed only): two timbers share more wood than the deepest joint of the yard's catalogue (0.03 cubic metres), or one lies six tenths inside the other. Most of what it finds are the stacked trestle's joints, which read as splices in the pictures.
 - **Timber through rock** (listed): 0.3 m or more of rock along a timber's middle line with air at both ends of it.
 - **Rock in the ties, rock in the cart's way** (listed, need the rock's mesh): rock over the underside of the ties as far out as a tie reaches; rock over the rails' plane within a metre of the middle. The gate's older check, `rock_in_the_track.rs`, counts the first.
 - **Lamp sunk in the rock, lamp off the wall** (listed, need the rock's mesh): from out in the tunnel toward a wall lamp, down its middle and its four long edges, where the drawn rock begins: over the lamp's front, or more than a hand behind its back.
@@ -66,7 +67,15 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 
 - **A cross brace past the end of its post** (the seventh). Both braces of a trestle frame ended over the ground under the rails' middle; where the floor steps, one ran on past the foot of the post it is nailed to. Each now ends over its own post's ground (`bent_along` in `timber.rs`), as the shared frame's did. "Foot in the air" in seeds 4, 114, 117, 118 and 120: 7 before, 0 after.
 
+- **Ties sunk in the beam under them** (the eighth, from a fresh seed's picture). The beams under the rails run straight from frame to frame, 4 m; in a sharp dip the ties sank up to 0.12 m into them, on a sharp crest they stood up to 0.15 m off (seed 208 at 864 and 872 m). Where the track bows more than 5 cm between two frames the beam is laid in two lengths (`stringers_laid` in `ballast.rs`). Check, new and in the gate: "beam off the ties" 4 on transitions, 2 on twists and 0 to 4 a mine before, 0 after.
+
+## Ten fresh seeds (201 to 210, to 3,000 m, rock included)
+
+Before the eighth mend, with the seven others in: nothing floats, nothing is doubled, no foot in the air. Six lamps with one corner at the rock (the front shows whole or nearly), rock 5 and 10 cm under the rail at two caverns' mouths (201 at 2,594 m, 209 at 2,522 m), and the dip above.
+
 ## Still there, and left
+
+- Rock up to the ties at a cavern's mouth, two in ten seeds, and the five in `rock_in_the_track.rs`.
 
 - Seed 120 at 1,996 m: a mine set at a cavern's mouth stands with one post on a lip 0.3 m thick (one in twenty seeds; nobody sees it from the seat).
 - Lamp posts whose foot is a hand to 0.9 m short of the floor beside the trestle: seed 11 at 1,957 and 2,733 m, the long seed 1346... at 2,099 m. They go with the user's answer about lamp posts.
@@ -75,6 +84,12 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 
 ## For the user: the doubtful ones
 
-`screenshots/faults/index.html` (not in git).
+`screenshots/faults/index.html` in the worktree `minecart-faults` (not in git). Three questions, each yes or no; "yes" is what I recommend. Not asked in a dialog yet; no answers yet.
+
+1. **Lamp posts that stand on nothing** (the yard's brackets, beam bridges, three-track trestle): move each along to the nearest cross beam and stand it on that beam's end?
+2. **A trestle's lamp posts on a drop** (released game) lean with the track: stand them upright, like the posts under them? (Built as a picture only: `MINECART_LOOK=lamps-upright`, test builds.)
+3. **The blocks under a bridge's end** sit half in the rock face and their ends poke out of it: leave off the blocks that come out through the face, and keep those that show whole?
+
+Not asked, looked at and left: the stacked trestle's joints (they read as splices), ties level with the timber shelf's planks (they read as inlaid).
 
 ## Not mine, told to others

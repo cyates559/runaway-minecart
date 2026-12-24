@@ -639,6 +639,11 @@ fn lay_stringers(
     timber::draw_beams(m, offset, &stringers_laid(seg, (a, b), sibling, key));
 }
 
+/// A bay's stringers are laid in two lengths where the track bows further than this up or down
+/// from the straight line between its ends, metres: a straight beam had the ties sunk in it in
+/// a sharp dip and stood off them on a crest (fault hunt, 2026-12-24).
+const STRINGER_BOW: f64 = 0.05;
+
 /// Those beams.
 fn stringers_laid(
     seg: &Segment,
@@ -647,7 +652,19 @@ fn stringers_laid(
     key: (u64, u64),
 ) -> Vec<minecart_gen::timber::Beam> {
     use minecart_gen::timber::stringers;
-    let whole = stringers(&seg.eval(a), &seg.eval(b), key);
+    let (fa, fb, middle) = (seg.eval(a), seg.eval(b), seg.eval((a + b) * 0.5));
+    // (Under each rail: on a bank the two bow by different amounts.)
+    let bow = [-GAUGE_HALF, GAUGE_HALF].map(|x| {
+        let under = |f: &Frame| f.pos + f.right * x + f.up * timber::TIE_UNDERSIDE;
+        ((under(&middle) - (under(&fa) + under(&fb)) * 0.5).dot(middle.up)).abs()
+    });
+    if bow[0].max(bow[1]) > STRINGER_BOW && b - a > 1.0 {
+        let m = (a + b) * 0.5;
+        let mut out = stringers_laid(seg, (a, m), sibling, key);
+        out.extend(stringers_laid(seg, (m, b), sibling, key));
+        return out;
+    }
+    let whole = stringers(&fa, &fb, key);
     let Some(sib) = sibling else {
         return whole.to_vec();
     };

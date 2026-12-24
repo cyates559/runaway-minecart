@@ -15,6 +15,10 @@
 # when site/** changed, deploys the website. There is no remote named origin.
 # The gate is scripts\check.ps1 -Since <what the remote already has>: the cargo steps run when a
 # Rust, manifest or golden file differs from it, and are remembered per tree as always.
+# On a pane's own branch the commit hook runs no tests (RETRO "impl-mine-1-b" item 3): the gate
+# here is what keeps an untested commit off main. The tests read the files on disk, so -Land
+# refuses while a Rust, manifest or golden file is uncommitted: a fix not committed yet would
+# hide a commit that fails.
 # -Land moves main in the checkout that has main checked out (X:\Games\minecart) with a
 # fast-forward, so that pane's files gain the new commits; its uncommitted work is untouched,
 # and if one of its edited files is in the way the fast-forward is skipped: the remotes still get
@@ -80,6 +84,16 @@ if ($branch -eq "main") {
         if (-not (Invoke-Git ($verb + $onto))) {
             Stop-Push "putting '$branch' on top of $onto stopped (conflict?): resolve it, finish the $($verb[0]), then run this again"
         }
+    }
+}
+
+# What is tested must be what is pushed (see the header).
+if ($Land -and -not $DryRun) {
+    $cargoFile = '\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)clippy\.toml$|rust-toolchain|/golden/'
+    $sent = @(git diff --name-only FETCH_HEAD HEAD | Where-Object { $_ -match $cargoFile })
+    $loose = @(@(git diff --name-only HEAD) + @(git ls-files --others --exclude-standard) | Where-Object { $_ -match $cargoFile })
+    if ($sent -and $loose) {
+        Stop-Push "uncommitted: $($loose -join ', '). The tests read the files on disk, not the commits; commit these or set them aside, then run this again"
     }
 }
 

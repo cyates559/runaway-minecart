@@ -71,6 +71,7 @@ Agent names say the job: `impl-<round>`, `review-<thing>`, `site-<thing>`, `env-
   - **From a pane, run it as `.\scripts\check.ps1 -Quiet`** (and `.\scripts\push.ps1 -Quiet`): only the `check:` lines and, on a failure, the first error or failing test; the whole output goes to `target\check-last.log`; the exit code is the gate's own. Never shorten the gate's output with `| grep`, `| tail` or `Select-Object`: the `&&` after a pipe tests the last command, not the gate (RETRO impl-w2 item 1). The hook runs it quietly already.
   - `.\scripts\install-hooks.ps1` installs it as the clone's pre-commit hook, once per clone; every worktree shares it. `git commit --no-verify` skips it once.
   - The hook skips the cargo steps for a commit that stages no Rust, manifest or golden file.
+  - **In a worktree, on its own branch, the hook runs fmt and clippy only; `push.ps1 -Land` runs everything**, once, on what is about to reach main, and refuses while a Rust, manifest or golden file is uncommitted (the tests read the files on disk). On main the hook runs the tests too. A light pass is never remembered as a full one (retro of impl-mine-1-b, 2026-12-24).
   - It remembers the tree it last passed on (`target\check-passed.txt`): run it by hand, stage, commit, and the hook answers in about 2 s. `-Force` runs everything regardless.
   - The hook refuses a plain commit from a folder that several agents share (`notes/PROCESS-gaia.md`, "One checkout per pane").
 - **The repo is public.** Nothing private goes into tracked files (`notes/PROCESS-release.md`).

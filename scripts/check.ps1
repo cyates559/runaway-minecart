@@ -4,7 +4,9 @@
 #   .\scripts\check.ps1 -Staged    hook mode: fmt checks only the staged .rs files (another pane's
 #                                  unformatted file never blocks a commit), and the cargo steps are
 #                                  skipped when no staged file is Rust, a manifest, the toolchain or
-#                                  a golden file (a notes-only commit)
+#                                  a golden file (a notes-only commit). In a pane's worktree, on its
+#                                  own branch, the hook leaves the tests out (RETRO "impl-mine-1-b"
+#                                  item 3): push.ps1 -Land runs them all before anything reaches main
 #   .\scripts\check.ps1 -Since <ref>   push mode (scripts\push.ps1): the cargo steps are skipped when no
 #                                  Rust, manifest, toolchain or golden file differs from <ref>
 #                                  (what the remote already has), files not yet committed included
@@ -84,7 +86,7 @@ if ($Staged) {
     $files = @(git diff --cached --name-only --diff-filter=ACMR)
     $stagedRs = @($files | Where-Object { $_ -match '\.rs$' })
     $rust = $files | Where-Object {
-        $_ -match '\.rs$' -or $_ -match '(^|/)Cargo\.(toml|lock)$' -or $_ -match 'rust-toolchain' -or $_ -match '/golden/'
+        $_ -match '\.rs$' -or $_ -match '(^|/)Cargo\.(toml|lock)$' -or $_ -match 'rust-toolchain' -or $_ -match '(^|/)clippy\.toml$' -or $_ -match '/golden/'
     }
     if (-not $rust) {
         Write-Host "check: no Rust, manifest or golden change staged; cargo steps skipped"
@@ -96,7 +98,7 @@ if ($Since -and -not $Force) {
     $changed = @(git diff --name-only $Since) + @(git ls-files --others --exclude-standard)
     if ($LASTEXITCODE -ne 0) { Write-Host "check: cannot compare with $Since" -ForegroundColor Red; exit 1 }
     $rust = $changed | Where-Object {
-        $_ -match '\.rs$' -or $_ -match '(^|/)Cargo\.(toml|lock)$' -or $_ -match 'rust-toolchain' -or $_ -match '/golden/'
+        $_ -match '\.rs$' -or $_ -match '(^|/)Cargo\.(toml|lock)$' -or $_ -match 'rust-toolchain' -or $_ -match '(^|/)clippy\.toml$' -or $_ -match '/golden/'
     }
     if (-not $rust) {
         Write-Host "check: no Rust, manifest or golden file differs from $Since; cargo steps skipped"
@@ -138,15 +140,37 @@ function Get-DiskTree {
     return $tree
 }
 
-# What a pass covered: "full" (fmt of every file, clippy, tests), "staged" (the hook: fmt of the
-# staged files, clippy, tests), "notest" (fmt, clippy). A full pass answers every later question.
-$kind = if ($Staged) { "staged" } elseif ($NoTest) { "notest" } else { "full" }
+function Test-OwnBranch {
+    # A linked worktree on a branch other than main: its commits reach main only through
+    # push.ps1 -Land. In a rebase HEAD is on no branch and git keeps the branch's name in a file.
+    # Anything unclear counts as main, so the tests run.
+    $dirs = @(git rev-parse --path-format=absolute --git-dir --git-common-dir 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $dirs.Count -ne 2 -or $dirs[0] -eq $dirs[1]) { return $false }
+    $ref = "$(git symbolic-ref -q HEAD 2>$null)".Trim()
+    if (-not $ref) {
+        foreach ($d in "rebase-merge", "rebase-apply") {
+            $name = Join-Path $dirs[0] "$d\head-name"
+            if (Test-Path $name) { $ref = "$(Get-Content $name -TotalCount 1)".Trim() }
+        }
+    }
+    return ($ref -like "refs/heads/*" -and $ref -ne "refs/heads/main")
+}
+
+# What a pass covered: "full" (fmt of every file, clippy, tests), "staged" (the hook on main: fmt
+# of the staged files, clippy, tests), "notest" (fmt, clippy), "quick" (the hook on a worktree's
+# own branch: fmt of the staged files, clippy). A pass answers a later question only if it ran at
+# least as much: "quick" and "notest" never stand in for a run with the tests.
+$quick = $Staged -and (Test-OwnBranch)
+if ($quick) { $NoTest = $true }
+$kind = if ($quick) { "quick" } elseif ($Staged) { "staged" } elseif ($NoTest) { "notest" } else { "full" }
+$answers = @("full", $kind)
+if ($quick) { $answers += "staged", "notest" }
 $diskKey = Get-Key (Get-DiskTree)
 $askKey = if ($Staged) { Get-Key (git write-tree 2>$null) } else { $diskKey }
 if ($askKey -and -not $Force -and (Test-Path $stampFile)) {
     $hit = Get-Content $stampFile | Where-Object {
         $f = $_ -split ' '
-        $f[0] -eq $askKey -and ($f[1] -eq "full" -or $f[1] -eq $kind)
+        $f[0] -eq $askKey -and $answers -contains $f[1]
     } | Select-Object -Last 1
     if ($hit) {
         $f = $hit -split ' '
@@ -241,5 +265,6 @@ if (-not $NoTest) {
     Invoke-Step "cargo test" { cargo test --workspace }
 }
 Save-Pass
-Write-Host "check: all green" -ForegroundColor Green
+if ($quick) { Write-Host "check: fmt and clippy green; the tests run at the landing (scripts\push.ps1 -Land)" -ForegroundColor Green }
+else { Write-Host "check: all green" -ForegroundColor Green }
 exit 0

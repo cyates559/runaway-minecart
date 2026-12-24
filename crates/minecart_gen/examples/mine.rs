@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use std::collections::HashMap;
 
-use minecart_gen::mine::{grade_at, Dug, End, Highlight, Id, Kind, Places, Settings};
+use minecart_gen::mine::{grade_at, Dug, End, Highlight, Id, Kind, Places, Settings, Small};
 use minecart_gen::rng::Rng;
 use minecart_gen::track::{Band, Sample, SpeedModel, Turtle};
 
@@ -324,13 +324,14 @@ fn write(out: &[(Dug, f64)], path: &str) {
 }
 
 /// Riders come in by every way in alike and take either way at each split: how many metres
-/// they ride through a place, how many splits they come to and how many highlights they ride,
-/// for each rider. Worked out, not ridden, so it holds still where rides by chance do not.
-fn flow(dug: &Dug) -> Option<[f64; 3]> {
+/// they ride through a place, how many splits they come to and how many highlights and small
+/// drops and humps they ride, for each rider. Worked out, not ridden, so it holds still where rides by chance do not.
+fn flow(dug: &Dug) -> Option<[f64; 4]> {
     enum What {
         Begin(usize),
         End(usize),
         Special(usize, f64),
+        Small(usize, f64),
     }
     // Track only goes down, so whatever is higher comes first.
     let mut all: Vec<(f64, What)> = Vec::new();
@@ -341,11 +342,15 @@ fn flow(dug: &Dug) -> Option<[f64; 3]> {
             let w = l.way.iter().find(|w| w.s >= a)?;
             all.push((w.at.y, What::Special(i, w.s)));
         }
+        for &(_, a, _) in &l.small {
+            let w = l.way.iter().find(|w| w.s >= a)?;
+            all.push((w.at.y, What::Small(i, w.s)));
+        }
     }
     all.sort_by(|a, b| b.0.total_cmp(&a.0));
     // Riders on each line, and the metre they have come to.
     let mut now = vec![(0.0_f64, 0.0_f64); dug.lines.len()];
-    let (mut riders, mut out) = (0.0, [0.0; 3]);
+    let (mut riders, mut out) = (0.0, [0.0; 4]);
     for (_, what) in all {
         match what {
             What::Begin(i) => match dug.lines[i].from {
@@ -370,6 +375,11 @@ fn flow(dug: &Dug) -> Option<[f64; 3]> {
             What::Special(i, s) => {
                 out[0] += now[i].0 * (s - now[i].1);
                 out[2] += now[i].0;
+                now[i].1 = s;
+            }
+            What::Small(i, s) => {
+                out[0] += now[i].0 * (s - now[i].1);
+                out[3] += now[i].0;
                 now[i].1 = s;
             }
         }
@@ -466,17 +476,33 @@ fn main() {
             of.iter().map(|x| x.1).sum::<f64>() / of.len().max(1) as f64,
         );
     }
-    let flows: Vec<[f64; 3]> = out.iter().filter_map(|x| flow(&x.0)).collect();
+    let flows: Vec<[f64; 4]> = out.iter().filter_map(|x| flow(&x.0)).collect();
     let sum = |i: usize| flows.iter().map(|f| f[i]).sum::<f64>();
     println!(
-        "riders by chance: {:.1} km through {} places, {:.2} splits and {:.2} highlights; a split every {:.0} m, a highlight every {:.0} m",
+        "riders by chance: {:.1} km through {} places, {:.2} splits and {:.2} highlights; a split every {:.0} m, a highlight every {:.0} m; {:.2} small drops and humps, one every {:.0} m",
         sum(0) / 1000.0,
         flows.len(),
         sum(1),
         sum(2),
         sum(0) / sum(1),
-        sum(0) / sum(2)
+        sum(0) / sum(2),
+        sum(3),
+        sum(0) / sum(3)
     );
+    for what in [Small::Drop, Small::Hump] {
+        let of = |l: &minecart_gen::mine::Line| l.small.iter().filter(|x| x.0 == what).count();
+        println!(
+            "{what:?}: {} laid",
+            count(&|d| d.lines.iter().map(of).sum())
+        );
+    }
+    let mut gaps: Vec<f64> = Vec::new();
+    for p in out.iter().flat_map(|x| &x.0.lines).flat_map(|l| &l.pieces) {
+        if let Some((a, b)) = p.gap_span() {
+            gaps.push(b - a);
+        }
+    }
+    println!("gaps in the track, metres: {gaps:.1?}");
     // The highlights: how many places would like each, and how many lines through them have it.
     for h in [
         Highlight::Slalom,
@@ -485,6 +511,8 @@ fn main() {
         Highlight::Spiral,
         Highlight::Plunge,
         Highlight::Corkscrew,
+        Highlight::Hump,
+        Highlight::Jump,
     ] {
         let of: Vec<&Dug> = out
             .iter()

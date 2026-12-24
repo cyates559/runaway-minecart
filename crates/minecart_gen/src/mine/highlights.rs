@@ -22,6 +22,10 @@ pub enum Highlight {
     Plunge,
     /// A plunge and a tight spiral straight out of it.
     Corkscrew,
+    /// A hump the cart flies off.
+    Hump,
+    /// Over missing track, further the deeper it is.
+    Jump,
 }
 
 impl Highlight {
@@ -29,11 +33,11 @@ impl Highlight {
     fn of(kind: Kind) -> &'static [Highlight] {
         use Highlight::*;
         match kind {
-            Kind::Cavern => &[Slalom, Zigzag, Knot, Spiral, Plunge, Corkscrew],
+            Kind::Cavern => &[Slalom, Zigzag, Knot, Spiral, Plunge, Corkscrew, Hump, Jump],
             // Its middle stays free, so nothing that winds.
-            Kind::Chasm => &[Plunge],
+            Kind::Chasm => &[Plunge, Jump],
             Kind::Shaft => &[Spiral],
-            Kind::Tunnels => &[Slalom, Plunge, Corkscrew],
+            Kind::Tunnels => &[Slalom, Plunge, Corkscrew, Hump, Jump],
         }
     }
 }

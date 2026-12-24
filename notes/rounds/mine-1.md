@@ -230,7 +230,7 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 - **To see them:** `screenshots/mine-1/rides.html` (not in git), three rides picked to show all six. Film maker: `notes/rounds/places/new-mine/through.rs.txt`.
 
 
-## Drops, humps and jumps to ride (`--lap hops`, built 2026-12-24; the user said yes to the ride, has not ridden it yet)
+## Drops, humps and jumps to ride (`--lap hops`, ridden 2026-12-24: "these felt fine at this speed", longer gaps further down)
 
 `gen/hops.rs`, made like the twists: plain tunnel, a lap of 1,355 m, begun at 20 m/s, easy track between them. Start Menu: "Runaway Minecart (hops)", which starts this worktree. Ridden by the cart's own step with nobody leaning, in both roll modes (`sim/tests/hops_lap.rs`):
 
@@ -243,4 +243,13 @@ The user's *"yes"* to one test ride with all four, one after another, a yes or n
 
 - **A cart that leaves the lip slower than 13.5 m/s falls short**, so only braking on purpose does it. The HUD says not to brake.
 - **A test lap now leaves the rails out over a gap** and raises the roof over a flight: the planner checks a lap's flown pieces as it does the game's (`planner.rs`, the yard's branch of `extend`). Until then a `Piece::Jump` on a lap had its rails drawn.
-- Not said yet by the user: how often each comes. Decided before: two to four small drops and humps a place; the jump as one of the special stretches.
+- How often each comes was not said again. Decided before: two to four small drops and humps a place; the jump as one of the special stretches.
+
+## Drops, humps and jumps in the mine (built 2026-12-24)
+
+- **The big hump and the jump over missing track are special stretches** (`Highlight::Hump`, `Highlight::Jump`; `Fall::hump`, `Fall::jump` in `gen/mine/shapes.rs`): in caverns and tunnel grounds both, over a chasm the jump, its gap in the middle of the crack.
+- **Longer gaps further down** (the user): the lip goes from 14 degrees at the top towards 28 (18 at 350 m, 23 at 1,500 m) and the gap is always the same share of a cart's flight, that of the 7 m they rode. So 6.4 m at about 250 m down, 10.5 m at about 1,450 m, and the same margin everywhere: a line is only kept if a cart a tenth slower than the slowest that never brakes clears it, and one an eighth faster than the fastest lands before its run-out ends (`flights_fit`).
+- **Small drops and humps** (`gen/mine/small.rs`) go last, into straights that no switch and no special stretch needs, so they cost no fork. Each begins and ends on its straight; nothing else moves. They are as sharp as ridden for the speed there; the angle is as large as the straight has room for: humps 4.5 to 9 degrees (ridden: 9), drops 6 to 12 (ridden: 12, which needs 69 m here; most are 6 to 8).
+- **A mistake of the day before, mended:** a special stretch was recorded 16 to 30 m too far along its line, so a switch could stand in its first metres. A test holds it now.
+- **Counted** as in the second table above (six seeds, 48 places): a split every 430 m (454 before), 0.34 special stretches a place (0.29), 0.8 small drops and humps a place, one every 740 m; two humps to a drop. **Short of the two to four a place that were decided:** switches need the same straights, and the user asked for forks first. More would mean longer straights, so less winding, or fewer forks.
+- Tests: `gen/tests/mine.rs`; `sim/tests/mine_lines.rs` rides every hop of 16 places with the cart's own step, a tenth slower, as usual and a tenth faster.

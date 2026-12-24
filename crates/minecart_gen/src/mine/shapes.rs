@@ -9,8 +9,8 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use glam::DVec3;
 
-use super::maths::settled;
-use crate::track::{bank_for, bend_spare, Piece, Turtle, TurtleState, EASE_LEN};
+use super::maths::{settled, sin};
+use crate::track::{bank_for, bend_spare, Piece, Turtle, TurtleState, CREST_APEX_EASE, EASE_LEN};
 
 /// The tightest radii a bend is laid with, metres, and what it leaves to lean against,
 /// degrees (`W-requirements.md`, 32: up to 46 is fine).
@@ -40,7 +40,7 @@ pub struct Shape {
 
 /// Where a piece laid level from the origin ends: metres on, and metres to its left.
 fn end(piece: &Piece) -> (f64, f64) {
-    let e = Turtle::integrate(TurtleState::new(DVec3::ZERO, 0.0, 0.0), piece).1;
+    let e = Turtle::end(TurtleState::new(DVec3::ZERO, 0.0, 0.0), piece);
     (-e.pos.z, -e.pos.x)
 }
 
@@ -100,13 +100,19 @@ impl Shape {
     }
 }
 
-/// A plunge met at a line's own speed and slope.
+/// What a [`Fall`] is made of.
+#[derive(Clone, Copy, Debug)]
+enum Make {
+    /// How steep, radians, the speed at its lip, and its lip, straight and foot, metres.
+    Plunge(f64, f64, [f64; 3]),
+    /// A piece the cart flies off, the same on any slope.
+    Flown(Piece),
+}
+
+/// A plunge, a big hump or a jump over missing track, met at a line's own speed and slope.
 #[derive(Clone, Debug)]
 pub struct Fall {
-    steep: f64,
-    speed: f64,
-    /// Its lip, its straight and its foot, metres.
-    parts: [f64; 3],
+    make: Make,
     pub len: f64,
     /// How far on and how far down each metre of it lies, and its end.
     way: Vec<(f64, f64)>,
@@ -115,12 +121,43 @@ pub struct Fall {
 impl Fall {
     /// `steep` degrees, met at `v` on a slope of `slope` degrees. The lengths are those of
     /// 19.2 m/s; a faster cart needs them longer by the square of its speed.
-    fn new(steep: f64, parts: [f64; 3], v: f64, slope: f64) -> Fall {
+    fn plunge(steep: f64, parts: [f64; 3], v: f64, slope: f64) -> Fall {
         let k = (v / 19.2) * (v / 19.2);
+        let parts = parts.map(|l| settled(l * k));
+        Fall::new(Make::Plunge(steep.to_radians(), v, parts), slope)
+    }
+    /// A hump the cart lifts off from three quarters of its usual speed on, as ridden
+    /// (`crate::hops`): 14 degrees, longer for a faster cart.
+    fn hump(v: f64, slope: f64) -> Fall {
+        let (angle, k) = (14.0_f64.to_radians(), v * v / 9.81);
+        let piece = Piece::Crest {
+            angle,
+            up_len: settled(EASE_LEN + angle * k / 0.64),
+            over_len: settled(CREST_APEX_EASE + 2.0 * angle * k / 1.78),
+            runout_len: settled(1.46 * k),
+        };
+        Fall::new(Make::Flown(piece), slope)
+    }
+    /// A jump over missing track. The user, 2026-12-24: "as you go deeper in the actual game,
+    /// the jumps can cross longer gaps": the lip is steeper further down, and the gap is always
+    /// the same share of how far a cart flies, that of the 7 m they rode (`crate::hops`).
+    fn jump(v: f64, slope: f64, depth: f64) -> Fall {
+        let lip_angle = (14.0 + 14.0 * depth / (depth + 900.0)).to_radians();
+        let lip_len = settled(EASE_LEN + lip_angle * v * v / (9.81 * 1.37));
+        let climb = lip_len * sin(0.5 * lip_angle - slope.to_radians());
+        let k = v * v / 9.81 - 2.0 * climb;
+        let gap_len = settled(0.64 * lip_angle * k);
+        let piece = Piece::Jump {
+            lip_angle,
+            lip_len,
+            gap_len,
+            runout_len: settled(3.4 * lip_angle * k - gap_len + 15.0),
+        };
+        Fall::new(Make::Flown(piece), slope)
+    }
+    fn new(make: Make, slope: f64) -> Fall {
         let mut f = Fall {
-            steep: steep.to_radians(),
-            speed: v,
-            parts: parts.map(|l| settled(l * k)),
+            make,
             len: 0.0,
             way: Vec::new(),
         };
@@ -141,14 +178,29 @@ impl Fall {
     }
     /// The game's piece, from a slope and back to it (radians under the horizon).
     pub fn piece(&self, slope: f64) -> Piece {
-        Piece::Plunge {
-            from: slope,
-            steep: self.steep,
-            to: slope,
-            speed: self.speed,
-            lip_len: self.parts[0],
-            hold_len: self.parts[1],
-            foot_len: self.parts[2],
+        match self.make {
+            Make::Plunge(steep, speed, [lip_len, hold_len, foot_len]) => Piece::Plunge {
+                from: slope,
+                steep,
+                to: slope,
+                speed,
+                lip_len,
+                hold_len,
+                foot_len,
+            },
+            Make::Flown(piece) => piece,
+        }
+    }
+    /// How far on what it is there for lies: the middle of a gap, or of a hump's top.
+    pub fn middle(&self) -> f64 {
+        match self.make {
+            Make::Flown(Piece::Jump {
+                lip_len, gap_len, ..
+            }) => lip_len + 0.5 * gap_len,
+            Make::Flown(Piece::Crest {
+                up_len, over_len, ..
+            }) => up_len + 0.5 * over_len,
+            _ => 0.0,
         }
     }
     /// How far on from its beginning, and how far down.
@@ -172,8 +224,8 @@ impl Fall {
 #[derive(Clone, Debug)]
 pub struct Shapes {
     pub all: Vec<Shape>,
-    /// The plunges of 32 and of 45 degrees.
-    pub falls: [Fall; 2],
+    /// The plunges of 32 and of 45 degrees, a big hump and a jump over missing track.
+    pub falls: [Fall; 4],
     /// The highlights' own bends, as the user rode them (`crate::twists`), wider where carts
     /// are faster: the slalom's, the zigzag's, the knot's and the corkscrew's.
     pub slalom: Shape,
@@ -230,7 +282,8 @@ impl Fork {
 }
 
 impl Shapes {
-    pub fn new(v: f64, slope: f64) -> Shapes {
+    /// For a speed, a slope (degrees) and a depth.
+    pub fn new(v: f64, slope: f64, depth: f64) -> Shapes {
         let bit = |radius: f64, pull: f64, v1: f64| Shape::new(radius * v / 19.0, pull, v1);
         let v = settled(v);
         let all = RADII
@@ -246,9 +299,11 @@ impl Shapes {
             cork: bit(15.0, 15.0, 1.15 * v),
             spirals: [24.0, 28.0, 32.0].map(|r| bit(r, 15.0, v)),
             falls: [
-                Fall::new(32.0, [35.0, 10.0, 17.0], v, slope),
+                Fall::plunge(32.0, [35.0, 10.0, 17.0], v, slope),
                 // A metre of straight: with none, rounding can put the foot before the lip's end.
-                Fall::new(45.0, [49.0, 1.0, 25.0], v, slope),
+                Fall::plunge(45.0, [49.0, 1.0, 25.0], v, slope),
+                Fall::hump(v, slope),
+                Fall::jump(v, slope, depth),
             ],
             fork: Fork::new(v),
         }
@@ -271,7 +326,7 @@ mod tests {
     fn a_bend_ends_where_its_plain_arc_does() {
         let mut most = 0.0f64;
         for v in [12.0, 18.7, 24.0] {
-            for s in Shapes::new(v, 6.1).all {
+            for s in Shapes::new(v, 6.1, 350.0).all {
                 for a in [s.least, 0.9, 1.7, 2.8, 4.4, 6.0, 9.0] {
                     if a < s.least {
                         continue;

@@ -2,7 +2,7 @@
 //! its lines what they promise.
 
 use minecart_gen::mine::{Door, End, Id, Kind, Places, Settings, NEAR, OVER};
-use minecart_gen::track::{Turtle, TurtleState};
+use minecart_gen::track::{Piece, Turtle, TurtleState};
 
 /// Quick settings: fewer ways looked at, the same rules.
 fn quick() -> Settings {
@@ -71,7 +71,7 @@ fn a_place_is_the_same_however_it_is_come_by() {
 }
 
 /// Every line is the game's own pieces from its door or switch to its other end, to the
-/// centimetre and on its heading and slope; it always falls; no two come nearer than they may
+/// centimetre and on its heading and slope; it falls all the way but for its humps and jumps; no two come nearer than they may
 /// but where they part and meet; every way in has a way on; and a place dug twice is the same.
 #[test]
 fn the_lines_of_a_place_are_real_and_clear() {
@@ -90,16 +90,34 @@ fn the_lines_of_a_place_are_real_and_clear() {
                 way.extend(s.iter().step_by(8).map(|s| (s.s, s.frame.pos)));
                 at = e;
             }
-            assert!(way.windows(2).all(|w| w[1].1.y < w[0].1.y + 1e-9));
+            let hop = |s: f64| {
+                let small = l.small.iter().any(|&(_, a, b)| s >= a - 2.0 && s <= b);
+                small || l.highlight.is_some_and(|(_, a, b)| s >= a - 2.0 && s <= b)
+            };
+            assert!(way
+                .windows(2)
+                .all(|w| hop(w[0].0) || w[1].1.y < w[0].1.y + 1e-9));
+            for &(_, a, b) in &l.small {
+                for x in dug.lines.iter().flat_map(|x| [x.from, x.to]) {
+                    let End::On(m, s) = x else { continue };
+                    let near = std::ptr::eq(&dug.lines[m], l) && s > a - 20.0 && s < b + 20.0;
+                    assert!(!near, "a switch at {s:.0} m by a small hop");
+                }
+            }
             let (goal, slope) = match l.to {
                 End::Door(d) => (dug.doors[d].at, dug.doors[d].slope),
                 End::On(m, s) => {
-                    let on = dug.lines[m]
-                        .way
-                        .iter()
-                        .find(|w| (w.s - s).abs() < 1e-6)
-                        .unwrap();
-                    (on.at, dug.lines[m].slope)
+                    let mut at = dug.lines[m].start;
+                    let mut on = None;
+                    for p in &dug.lines[m].pieces {
+                        if on.is_none() && at.s + p.len() >= s {
+                            let rest = Piece::Straight { len: s - at.s };
+                            assert!(matches!(p, Piece::Straight { .. }), "{p:?}");
+                            on = Some(Turtle::end(at, &rest).pos);
+                        }
+                        at = Turtle::end(at, p);
+                    }
+                    (on.unwrap(), dug.lines[m].slope)
                 }
             };
             assert!((at.pos - goal).length() < 0.01, "{:?}", l.to);
@@ -171,6 +189,13 @@ fn no_two_places_side_by_side_have_the_same_highlight() {
         };
         assert_eq!(Some(h), dug.highlight);
         assert!(from >= 0.0 && from < to && to <= l.len);
+        // It lies where the line says: straight up to it, and not straight in it.
+        let mut s = 0.0;
+        let begins = l.pieces.iter().any(|p| {
+            s += p.len();
+            matches!(p, Piece::Straight { .. }) && (s - from).abs() < 1e-3
+        });
+        assert!(begins, "{h:?} at {from:.1} m of {:?}", l.pieces);
         for x in dug.lines.iter().flat_map(|x| [x.from, x.to]) {
             if let End::On(m, s) = x {
                 assert!(m != i || s <= from || s >= to, "a switch at {s:.0} m");

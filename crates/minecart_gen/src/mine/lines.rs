@@ -13,8 +13,11 @@ use super::highlights::Highlight;
 use super::maths::{asin, atan2, cos, dir, len2, sin, tan};
 use super::places::{draws, grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
 use super::shapes::{Fall, Shape, Shapes, SEAT};
+use super::small::{fitting, Hop, Small};
 use crate::rng::Rng;
-use crate::track::{Band, Piece, Sample, SpeedModel, Turtle, TurtleState};
+use crate::track::{
+    first_lift_off, simulate_flight, Band, Piece, Sample, SpeedModel, Turtle, TurtleState,
+};
 
 /// Metres between the spots a line is checked at.
 const STEP: f64 = 2.5;
@@ -30,6 +33,9 @@ const PARTING: f64 = 38.0;
 const PULL_MOST: f64 = 46.0;
 const PRESS_MOST: f64 = 4.6;
 const FAST: f64 = 1.12;
+/// Metres of a line kept even before a switch and after a merge, for whoever steers there, and
+/// behind a door.
+const CALM: f64 = 24.0;
 /// How far inside a shaft's ring a line may come, metres.
 const SHY: f64 = 5.0;
 /// How wide the strip along a chasm's wall is that track may run in, metres.
@@ -111,6 +117,8 @@ pub struct Line {
     pub ends: (f64, f64),
     /// The highlight on it, and the metres from which to which.
     pub highlight: Option<(Highlight, f64, f64)>,
+    /// Its small drops and humps, likewise.
+    pub small: Vec<(Small, f64, f64)>,
 }
 
 /// A place with its lines.
@@ -158,7 +166,7 @@ enum Move {
     Fork(f64),
     /// The slope changes from the end's to the line's own, or back.
     Slope,
-    /// One of the table's plunges.
+    /// One of the table's plunges, its big hump or its jump.
     Fall(usize),
 }
 
@@ -311,6 +319,76 @@ fn speed_at(depth: f64) -> f64 {
     ((m.gravity * sin(g) - m.c_rr * m.gravity * cos(g)) / m.c_drag)
         .max(1.0)
         .sqrt()
+}
+
+/// Whether a plunge is among these: a cart comes out of it faster than usual.
+fn plunges(moves: &[Move]) -> bool {
+    moves.iter().any(|m| matches!(m, Move::Fall(0 | 1)))
+}
+
+/// The spots of a line, every [`STEP`] metres.
+fn laid(samples: &[Sample], bands: &[Band], u: f64) -> Vec<Laid> {
+    let bent = |s: &Sample| s.frame.curvature.length_squared() > 1e-12;
+    let every = (STEP / crate::SAMPLE_SPACING) as usize;
+    let mut way: Vec<Laid> = Vec::new();
+    let mut last_bent = 0.0;
+    for (i, s) in samples.iter().enumerate() {
+        if bent(s) {
+            last_bent = s.s;
+        }
+        if i % every == 0 {
+            let t = s.frame.tangent;
+            way.push(Laid {
+                at: s.frame.pos,
+                psi: atan2(t.z, t.x),
+                s: s.s,
+                before: s.s - last_bent,
+                after: 0.0,
+                fast: bands[i].hi / u,
+            });
+        }
+    }
+    let (mut next_bent, mut j) = (samples.last().map_or(0.0, |s| s.s), way.len());
+    for (i, s) in samples.iter().enumerate().rev() {
+        if bent(s) {
+            next_bent = s.s;
+        }
+        if i % every == 0 {
+            j -= 1;
+            way[j].after = next_bent - s.s;
+        }
+    }
+    way
+}
+
+/// Whether every piece the cart flies off is cleared by one a tenth slower than the slowest
+/// that never brakes, and lands one an eighth faster than the fastest before the piece ends.
+fn flights_fit(pieces: &[Piece], samples: &[Sample], bands: &[Band]) -> bool {
+    let model = SpeedModel::default();
+    let mut s0 = 0.0;
+    pieces.iter().all(|p| {
+        let from = s0;
+        s0 += p.len();
+        if !p.is_airtime() {
+            return true;
+        }
+        let i0 = samples.partition_point(|s| s.s < from - 1e-6);
+        let i1 = samples.partition_point(|s| s.s <= s0 + 1e-6);
+        let (own, bands) = (&samples[i0..i1], &bands[i0..i1]);
+        let gap = p.gap_span().map(|(a, b)| (from + a, from + b));
+        let lip = gap.map(|(a, _)| own.partition_point(|s| s.s < a - 1e-9));
+        let flies = |v: &dyn Fn(usize) -> f64| {
+            let i = match (first_lift_off(&model, own, v), lip) {
+                (Some(i), Some(j)) => i.min(j),
+                (i, j) => i.or(j)?,
+            };
+            Some(simulate_flight(model.gravity, own, i, v(i)).map_or(f64::INFINITY, |f| f.s_land))
+        };
+        let slow = flies(&|i| 0.9 * bands[i].lo);
+        let fast = flies(&|i| FAST * bands[i].hi);
+        gap.is_none_or(|(_, b)| slow.is_some_and(|s| s > b + 0.5))
+            && fast.is_some_and(|s| s < s0 - 4.0)
+    })
 }
 
 impl Work<'_> {
@@ -486,25 +564,31 @@ impl Work<'_> {
         out
     }
 
-    /// Whether a way keeps inside the place and clear of itself, of the doors' own metres and
-    /// of every line laid. `ease` is taken off what it must keep.
-    fn clear(&self, spots: &[Spot], len: f64, from: &Pose, to: &Pose, ease: f64) -> bool {
-        let near_wall = |end: &Pose, along: f64| match end.end {
+    /// Whether a spot of a line of this length keeps inside the place, nearer to its wall by the
+    /// line's own doors.
+    fn within(&self, w: &Spot, len: f64, from: End, to: End, ease: f64) -> bool {
+        let near_wall = |end: End, along: f64| match end {
             End::Door(d) => along < if self.doors[d].graze { 140.0 } else { 60.0 },
             _ => false,
         };
+        if near_wall(from, w.s) || near_wall(to, len - w.s) {
+            self.places.inside(self.cell, w.p) > -0.8
+        } else {
+            self.places.room(self.cell, w.p) > -ease
+        }
+    }
+
+    /// Whether a way keeps inside the place and clear of itself, of the doors' own metres and
+    /// of every line laid. `ease` is taken off what it must keep.
+    fn clear(&self, spots: &[Spot], len: f64, from: &Pose, to: &Pose, ease: f64) -> bool {
         if self.strict && !self.open_middle(spots) {
             return false;
         }
-        for w in spots {
-            let ok = if near_wall(from, w.s) || near_wall(to, len - w.s) {
-                self.places.inside(self.cell, w.p) > -0.8
-            } else {
-                self.places.room(self.cell, w.p) > -ease
-            };
-            if !ok {
-                return false;
-            }
+        if !spots
+            .iter()
+            .all(|w| self.within(w, len, from.end, to.end, ease))
+        {
+            return false;
         }
         // Itself: over or under with room.
         let skip = (25.0 / STEP) as usize;
@@ -676,11 +760,7 @@ impl Work<'_> {
                 _ => true,
             })
         };
-        let run = |pieces: &[Piece]| {
-            pieces
-                .iter()
-                .fold(start, |at, p| Turtle::integrate(at, p).1)
-        };
+        let run = |pieces: &[Piece]| pieces.iter().fold(start, Turtle::end);
         let mut moves = r.moves.clone();
         let (drop, dropped) = self.dropped(&r.moves);
         let mut pitch = -asin((r.from.p.y - r.to.p.y - drop) / (r.len - dropped));
@@ -696,7 +776,11 @@ impl Work<'_> {
                     samples.extend(s.into_iter().skip(usize::from(!samples.is_empty())));
                     at = e;
                 }
-                return self.judge(r, pieces, start, samples, pitch);
+                let bit = r.bit.map(|(b, x, y)| {
+                    let now = |s: f64| self.moved(s, &r.moves, &moves);
+                    (b, now(x), now(y))
+                });
+                return self.judge(&Rough { bit, ..r.clone() }, pieces, start, samples, pitch);
             }
             // How the end moves with each of the two, by trying.
             let mut cols = [[0.0; 2]; 2];
@@ -725,6 +809,20 @@ impl Work<'_> {
         None
     }
 
+    /// Where a spot `s` metres along these moves lies once they have been stretched.
+    fn moved(&self, s: f64, old: &[Move], new: &[Move]) -> f64 {
+        let (mut a, mut b) = (0.0, 0.0);
+        for (x, y) in old.iter().zip(new) {
+            let len = self.len_of(std::slice::from_ref(x));
+            if a + len > s + 1e-6 {
+                break;
+            }
+            a += len;
+            b += self.len_of(std::slice::from_ref(y));
+        }
+        b + s - a
+    }
+
     /// The laid line, if it is clear as laid and the speed on it is near the usual.
     fn judge(
         &self,
@@ -745,10 +843,13 @@ impl Work<'_> {
             fast += d / b.hi.max(0.5);
         }
         let speed = (len / slow / u, len / fast / u);
+        if !flights_fit(&pieces, &samples, &bands) {
+            return None;
+        }
         // A short link has no time to go wrong.
         let mut off = self.set.off * if len < 250.0 { 1.6 } else { 1.0 };
         let end = bands.last()?;
-        if self.dropped(&r.moves).1 > 0.0 {
+        if plunges(&r.moves) {
             // A plunge may raise its minute by 15 percent; but nobody is thrown out of the
             // bends after it, and the next place gets a cart at about its usual speed.
             off = off.max(0.14);
@@ -764,36 +865,7 @@ impl Work<'_> {
         if speed.0 < 1.0 - off || speed.1 > 1.0 + off {
             return None;
         }
-        let bent = |s: &Sample| s.frame.curvature.length_squared() > 1e-12;
-        let every = (STEP / crate::SAMPLE_SPACING) as usize;
-        let mut way: Vec<Laid> = Vec::new();
-        let mut last_bent = 0.0;
-        for (i, s) in samples.iter().enumerate() {
-            if bent(s) {
-                last_bent = s.s;
-            }
-            if i % every == 0 {
-                let t = s.frame.tangent;
-                way.push(Laid {
-                    at: s.frame.pos,
-                    psi: atan2(t.z, t.x),
-                    s: s.s,
-                    before: s.s - last_bent,
-                    after: 0.0,
-                    fast: bands[i].hi / u,
-                });
-            }
-        }
-        let (mut next_bent, mut j) = (len, way.len());
-        for (i, s) in samples.iter().enumerate().rev() {
-            if bent(s) {
-                next_bent = s.s;
-            }
-            if i % every == 0 {
-                j -= 1;
-                way[j].after = next_bent - s.s;
-            }
-        }
+        let way = laid(&samples, &bands, u);
         let spots: Vec<Spot> = way.iter().map(|w| Spot { p: w.at, s: w.s }).collect();
         if !self.clear(&spots, len, &r.from, &r.to, 0.4) {
             return None;
@@ -810,6 +882,7 @@ impl Work<'_> {
             speed,
             ends: (end.lo, end.hi),
             highlight: r.bit,
+            small: Vec::new(),
         })
     }
 
@@ -1016,6 +1089,8 @@ impl Work<'_> {
             Highlight::Corkscrew => {
                 vec![Move::Fall(0), turn(self.shapes.cork, 720.0)]
             }
+            Highlight::Hump => vec![Move::Fall(2)],
+            Highlight::Jump => vec![Move::Fall(3)],
         };
         let fits = |m: &Move| !matches!(m, Move::Turn(s, a) if a.abs() < s.least);
         if !does.iter().all(fits) {
@@ -1039,9 +1114,13 @@ impl Work<'_> {
             _ => (0.5, 0.5),
         };
         let want = h.spot(r.range(-long, long) * h.a, r.range(-wide, wide) * h.b);
-        let half = self
+        let mut half = self
             .after(([0.0; 2], psi), &does[..does.len().div_ceil(2)])
             .0;
+        if let Some(Move::Fall(i)) = does.last() {
+            let (on, d) = (self.shapes.falls[*i].middle() * self.flat, dir(psi));
+            half = [half[0] + on * d[0], half[1] + on * d[1]];
+        }
         Some(Stop {
             at: [want[0] - half[0], want[1] - half[1]],
             psi,
@@ -1083,7 +1162,7 @@ impl Work<'_> {
             return None;
         }
         let (least, mut most) = self.lens(fall);
-        if dropped > 0.0 {
+        if stops.iter().any(|s| plunges(&s.does)) {
             // What a plunge took of the height, the rest may be flatter by.
             most = fall / sin((self.slope - 1.4).to_radians());
         }
@@ -1165,8 +1244,10 @@ impl Work<'_> {
                     (Some(_), Move::Run(l)) => l,
                     _ => 0.0,
                 };
-                bit = bit.or(s.bit.map(|b| (b, len + lead, len + long)));
-                fast |= s.does.iter().any(|m| matches!(m, Move::Fall(_)));
+                // (The line's last moves are in its length already.)
+                let here = len - self.len_of(&tail);
+                bit = bit.or(s.bit.map(|b| (b, here + lead, here + long)));
+                fast |= plunges(&s.does);
                 len += long;
                 at = self.after(at, &s.does);
                 moves.extend(&s.does);
@@ -1543,6 +1624,143 @@ impl Work<'_> {
         self.net.add(self.lines.len(), &line.way);
         self.lines.push(line);
     }
+
+    /// Small drops and humps in the straights that are left, once every line is laid: a switch
+    /// goes before them.
+    fn small(&mut self, r: &mut Rng) {
+        for l in 0..self.lines.len() {
+            let mut done = 0.0;
+            while let Some((k, a, b)) = self.spare(l, done) {
+                done = b;
+                let line = &self.lines[l];
+                let u = 0.5
+                    * (speed_at(-line.way[0].at.y) + speed_at(-line.way[line.way.len() - 1].at.y));
+                let v = u * line.way[(a / STEP) as usize].fast;
+                // A drop needs more room, so it comes first where there is enough.
+                for what in [Small::Drop, Small::Hump] {
+                    let Some(hop) = fitting(what, v, line.slope, b - a) else {
+                        continue;
+                    };
+                    let at = a + r.range(0.0, 1.0) * (b - a - hop.on).min(12.0);
+                    if let Some(new) = self.hopped(l, k, at, &hop, u) {
+                        let more = hop.len - hop.on;
+                        done = at + hop.len + 12.0;
+                        self.lines[l] = new;
+                        for x in self.lines.iter_mut() {
+                            for e in [&mut x.from, &mut x.to] {
+                                if let End::On(m, s) = e {
+                                    if *m == l && *s > at {
+                                        *s += more;
+                                    }
+                                }
+                            }
+                        }
+                        self.net = Net::new(self.cell.c);
+                        for (i, x) in self.lines.iter().enumerate() {
+                            self.net.add(i, &x.way);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The first stretch of straight from `done` on that nothing else on the line needs, and
+    /// the piece it is on.
+    fn spare(&self, l: usize, done: f64) -> Option<(usize, f64, f64)> {
+        let line = &self.lines[l];
+        let end = |e: End| match e {
+            End::Door(_) => CALM,
+            End::On(..) => PARTING,
+        };
+        let mut taken = vec![
+            (0.0, done.max(end(line.from))),
+            (line.len - end(line.to), line.len),
+        ];
+        // Beside a switch the two tracks are still near one another.
+        taken.extend(self.switches(l).into_iter().map(|(s, split)| {
+            if split {
+                (s - CALM, s + PARTING)
+            } else {
+                (s - PARTING, s + CALM)
+            }
+        }));
+        taken.extend(line.highlight.map(|(_, a, b)| (a, b + 10.0)));
+        taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut s0 = 0.0;
+        for (k, p) in line.pieces.iter().enumerate() {
+            let s1 = s0 + p.len();
+            if let Piece::Straight { .. } = p {
+                let mut a = s0 + 1.0;
+                for &(x, y) in taken.iter().chain([&(s1 - 1.0, s1)]) {
+                    if x.min(s1 - 1.0) - a >= 30.0 {
+                        return Some((k, a, x.min(s1 - 1.0)));
+                    }
+                    a = a.max(y);
+                }
+            }
+            s0 = s1;
+        }
+        None
+    }
+
+    /// A line with a small drop or hump at `at` in its piece `k`, if that is clear and keeps
+    /// the wheels on.
+    fn hopped(&self, l: usize, k: usize, at: f64, hop: &Hop, u: f64) -> Option<Line> {
+        let old = &self.lines[l];
+        let s0: f64 = old.pieces[..k].iter().map(Piece::len).sum();
+        let (before, after) = (at - s0, s0 + old.pieces[k].len() - at - hop.on);
+        let mut pieces = old.pieces[..k].to_vec();
+        pieces.push(Piece::Straight { len: before });
+        pieces.extend(&hop.pieces);
+        pieces.push(Piece::Straight { len: after });
+        pieces.extend(&old.pieces[k + 1..]);
+        let mut samples: Vec<Sample> = Vec::new();
+        let mut turtle = old.start;
+        for p in &pieces {
+            let (s, e) = Turtle::integrate(turtle, p);
+            samples.extend(s.into_iter().skip(usize::from(!samples.is_empty())));
+            turtle = e;
+        }
+        let len = samples.last()?.s;
+        let v0 = speed_at(-old.start.pos.y);
+        let model = SpeedModel::default();
+        let bands = model.integrate(&samples, Band { lo: v0, hi: v0 }, 1.0);
+        let on = |s: f64| s >= at && s <= at + hop.len;
+        let lifts = samples.iter().zip(&bands).any(|(s, b)| {
+            on(s.s) && model.specific_force(&s.frame, FAST * b.hi).1 > -0.05 * model.gravity
+        });
+        let way = laid(&samples, &bands, u);
+        let clear = way.iter().filter(|w| on(w.s)).all(|w| {
+            let spot = Spot { p: w.at, s: w.s };
+            self.within(&spot, len, old.from, old.to, 0.4)
+                && !self.net.any(w.at, |m, i| {
+                    let o = &self.lines[m].way[i];
+                    len2(w.at.x - o.at.x, w.at.z - o.at.z) < NEAR - 0.4
+                        && (w.at.y - o.at.y).abs() < OVER - 0.4
+                        && (m != l || (o.s - w.s).abs() > 25.0)
+                })
+        });
+        if lifts || !clear {
+            return None;
+        }
+        let more = hop.len - hop.on;
+        let moved = |(h, a, b): (Highlight, f64, f64)| {
+            let d = if a > at { more } else { 0.0 };
+            (h, a + d, b + d)
+        };
+        let mut small = old.small.clone();
+        small.push((hop.what, at, at + hop.len));
+        Some(Line {
+            pieces,
+            way,
+            len,
+            highlight: old.highlight.map(moved),
+            small,
+            ..old.clone()
+        })
+    }
 }
 
 impl Places {
@@ -1594,7 +1812,7 @@ impl Places {
             kind,
             heart,
             doors,
-            shapes: Shapes::new(speed_at(depth), slope),
+            shapes: Shapes::new(speed_at(depth), slope, depth),
             slope,
             flat: cos(slope.to_radians()),
             lines: Vec::new(),
@@ -1723,6 +1941,7 @@ impl Places {
                 None => dry += 1,
             }
         }
+        work.small(&mut draws(self.seed, id, 70 + round as i64));
         let ring = work.ring().1.wide * work.flat;
         Dug {
             id,

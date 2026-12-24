@@ -1663,3 +1663,7 @@ Asked in plain talk what they picture when there is more in the way, after being
 - **Gaps:** *"The gaps in the rails are okay but I'd like to see the mangled bits of rail (maybe bent and/or broken off to the side ...)"*, and *"When these gaps occur on top of some timbers it would be great if  we could make those timbers (like a trestle) look damaged along with the rail."* They showed the pane two photographs of real rails that end broken; those stay out of the repo, and the game's look is drawn from their words.
 - **Where rail ends are mangled:** at gaps and under boulders only (their pick; offered too: everywhere rails end, or only where one rail is missing). A jump's edges and a dead end keep their clean ends for now.
 - **Not answered yet:** what kinds of warning signs they picture (asked in plain talk, since the answer is a look).
+
+## 2026-12-24 (user, to impl-mine-1-b, after riding the drops, humps and jumps): fine at this speed; longer gaps further down
+
+- *"as you go deeper in the actual game, the jumps can cross longer gaps. these felt fine at this speed though."* The small drops, the humps, the big hump and the 7 m of missing track stay as ridden on `--lap hops` at 19 to 20 m/s (sizes in `notes/rounds/mine-1.md`); the gap grows with depth.

@@ -1,0 +1,31 @@
+// How often a way A -> B -> A2 (or A -> B -> C -> A2) comes out under the place it left, near enough for one tall cave.
+use minecart_gen::mine::{Id, Kind, Places};
+use std::collections::{HashMap, HashSet};
+fn main() {
+    let seed: u64 = std::env::args().nth(1).unwrap().parse().unwrap();
+    let p = Places::new(seed);
+    let n = 7i64;
+    let mut downs: HashMap<Id, Vec<Id>> = HashMap::new();
+    let mut down = |id: Id| -> Vec<Id> { downs.entry(id).or_insert_with(|| p.doors_of(id).iter().filter(|d| d.upper == id).map(|d| d.lower).collect()).clone() };
+    let ids: Vec<Id> = (0..n).flat_map(|i| (0..n).flat_map(move |j| (2..6).map(move |k| (i, j, k)))).collect();
+    for near in [50.0, 80.0] {
+        let (mut places, mut two, mut three, mut gaps) = (0, 0, 0, vec![]);
+        let (mut w2, mut w3) = (0.0, 0.0);
+        for &a in &ids {
+            if p.kind(a) == Kind::Tunnels { continue }
+            places += 1;
+            let ca = p.cell(a).c;
+            let under = |o: Id| { let c = p.cell(o).c; p.kind(o) != Kind::Tunnels && ((c.x-ca.x).powi(2)+(c.z-ca.z).powi(2)).sqrt() < near && ca.y - c.y < 1.5 * p.cell(a).tall };
+            let (mut s2, mut s3) = (HashSet::new(), HashSet::new());
+            let da = down(a);
+            for &b in &da { let db = down(b); for &c in &db {
+                if under(c) { s2.insert(c); gaps.push(ca.y - p.cell(c).c.y); w2 += 1.0 / (da.len() * db.len()) as f64; }
+                let dc = down(c); for &d in &dc { if d != a && under(d) { s3.insert(d); w3 += 1.0 / (da.len() * db.len() * dc.len()) as f64; } }
+            }}
+            if !s2.is_empty() { two += 1 }
+            if !s3.is_empty() { three += 1 }
+        }
+        gaps.sort_by(f64::total_cmp);
+        println!("seed {seed}, middles within {near} m seen from above: of {places} big places, {two} have a way back through one other place, {three} through two; a rider choosing evenly takes it from {:.1} % / {:.1} % of big places; middle height between them {:.0} m", 100.0*w2/places as f64, 100.0*w3/places as f64, gaps.get(gaps.len()/2).copied().unwrap_or(f64::NAN));
+    }
+}

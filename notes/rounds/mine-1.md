@@ -171,4 +171,12 @@ The user on what was missing in the drawings: *no cave to see*, and *all the sam
 - **Cost, measured:** a real fork every 415 m of a ride (38.6 km, seeds 3 and 8) against 390 before. Nearly all of the loss is in chasms and shafts, where links seldom fit. Speed still within 10 percent in all 135 minutes.
 - **The look:** `screenshots/mine-1/films.html` (not in git), eight films without names, the first two places of each kind on seed 3. The rock is the films' of `notes/rounds/places`, not the game's.
 - **Weak spots seen by the pane:** the first chasm (film C) is in the crack for only about a third of its film; chasms and shafts have few forks.
-- **The verdict, 2026-12-23: all eight named rightly, *"I like them all"*.** Step 4 of Part 2 has passed its test. Open: whether a line may come back to a place it has left (DECISIONS, same day).
+- **The verdict, 2026-12-23: all eight named rightly, *"I like them all"*.** Step 4 of Part 2 has passed its test. Now and then a ride comes back to a place it has left: next section.
+
+## The tall cave: coming back to a place lower down (user, 2026-12-23; not built)
+
+*"was hoping for the rare chance to at least have that second option"*, then, on the idea below, *"your idea sounds good enough"*: leave a cave, ride through one other place, come out into the same cave near its floor, the old track high above.
+
+- **The idea:** doors still only lead down. Where a way goes from a big place A through a neighbour B to a place A2 that lies under A, the rock between A and A2 is opened, so that the two are one tall cave. The track needs no new kind of door; the digging (`mine-2`) opens the floor.
+- **Counted** (`places/new-mine/back.rs.txt`; seeds 3, 5 and 8, 437 big places; A2's middle within 80 m of A's seen from above): 103 of them, about one in four, have such a way through one other place, almost none through two. The middles are about 90 m apart in height. A rider who takes every door equally often would take it from about 3 in 100 big places; at about half a minute a place that is roughly once in 20 minutes (worked out, not ridden).
+- **To settle when it is built:** which pairs are joined (a place may lie under two others); that both halves are of one kind and stand over each other, since today each draws its own kind, middle and direction; lines of A near its floor, which the opening leaves without rock under them; and that every place still follows from the seed and its neighbours alone.

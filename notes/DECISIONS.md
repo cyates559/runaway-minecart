@@ -1585,3 +1585,14 @@ They rode the easy stretch as far as the closed lane after its third place, twic
 
 - *"feels right. lets move on."* Asked beforehand: does the red lantern show early enough, and are the closed lanes on the hard stretch too close, too far or right. They rode all ten places of both stretches in one go (session 2026-12-23_21-46-15).
 - **So, for the mine:** near the top a place to change over every 100 m with one lane closed; deep down every 60 m with one or two closed; the stops 40 m after the points with a red lantern; three lanes at the most, two are fine.
+
+## 2026-12-23 (user, to impl-yard-1-b, after riding the tilted switches): a switch may be banked up to 25 degrees, and be as steep as 30
+
+Two and a half laps, 50 switches, easy mode only, no crash (session 2026-12-23_22-19-32).
+
+- **At most 25 degrees of bank at a switch, of any kind, for now:** *"I think I'd just set the limit at 25 or so for now, 35 was too much for sure, and the past 30 ones all felt a bit excessive as well."* On the way there: *"10 degrees feels fun"*, *"20 degrees also fun"*, *"30 feels like a tad past the limit"* (to the low side), *"30 feels too much that direction too"* (to the high side), *"30 still too much"* (one to each side).
+- **In a banked turn it felt more natural**, and may go to 30 one day: *"I honestly feel better about 30 degrees in that type of switch, it felt more natural"*. Their last word is 25 for all.
+- **Slopes of 20 and 30 degrees, and 20 of both, need no limit:** *"the last 3 are all fine"*.
+- **Not ridden:** Physical mode; in the simulated rides a full lean to the high side at 20 degrees tips the cart there.
+- **Then, by dialog: doing nothing may mean the low side** (*"Yes, the low side pulls"*; from about 10 degrees of bank; offered: always straight on). **The choice locks as it does** (offered: a quarter of a second earlier; a lean remembered for a full second).
+- **How a level crossing looks:** *"1 but I think we make the wood ties make an x (from our perspective on the track) right in the middle"*. The "1" is "bare rails and ties": the rails of both tracks run through each other with a small gap at each corner where a wheel passes (offered: planked over; crossed boards on a post beside it). The pane's reading of the X: two long timbers laid corner to corner in the middle square, under the four places where the rails cross; both tracks' own ties stop beside it.

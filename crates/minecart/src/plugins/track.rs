@@ -719,9 +719,81 @@ pub fn separation(a: &Segment, b: &Segment, s: f64) -> f64 {
     a.eval(s).pos.distance(b.eval(s).pos)
 }
 
-/// Is this track of a sheet a lane, not a change from one to another?
+/// Is this track of a sheet a lane, not a change from one to another? (Where a connecting curve
+/// runs into the other line, that line is the lane.)
 fn is_lane(seg: &Segment) -> bool {
-    !matches!(seg.piece, Piece::Shift { .. })
+    !matches!(seg.piece, Piece::Shift { .. } | Piece::Plane { .. })
+}
+
+/// At a level crossing the rails of one line stop this far short of the other's, for the wheels'
+/// flanges.
+const FLANGE_GAP: f64 = 0.1;
+/// The ties of both lines keep this far from the middle of a crossing: past the ends of the
+/// other line's.
+const CROSSING_CLEAR: f64 = 0.92;
+/// The two timbers that lie corner to corner in the middle of it, under the four places where
+/// rails cross (user, 2026-12-23: "make the wood ties make an x (from our perspective on the
+/// track) right in the middle"): half their length and half their width.
+const CROSS_TIMBER_HALF_LEN: f64 = 1.22;
+const CROSS_TIMBER_HALF_W: f64 = 0.13;
+
+/// Whether `s` is within `reach` of a level crossing on this segment.
+pub fn at_crossing(seg: &Segment, s: f64, reach: f64) -> bool {
+    seg.crossed.is_some_and(|c| (s - c.s).abs() < reach)
+}
+
+/// Where both rails of this line are missing at a level crossing: a flange's width inside each
+/// of the other line's rails; the line that gives way also leaves out where that rail lies.
+fn crossing_voids(seg: &Segment) -> Vec<(f64, f64)> {
+    let Some(c) = seg.crossed else {
+        return Vec::new();
+    };
+    let half = RAIL_FOOT_W / 2.0;
+    let far = if c.main { -half } else { half };
+    let (near, far) = (GAUGE_HALF - half - FLANGE_GAP, GAUGE_HALF + far);
+    vec![(c.s - far, c.s - near), (c.s + near, c.s + far)]
+}
+
+/// The X in the middle of a crossing, drawn by the line whose rails run on.
+fn build_cross_timbers(m: &mut FlatMesh, seg: &Segment, s: f64, offset: &WorldOffset) {
+    let f = seg.eval(s);
+    for (k, side) in [1.0, -1.0].into_iter().enumerate() {
+        let along = (f.tangent + f.right * side) * std::f64::consts::FRAC_1_SQRT_2;
+        let across = along.cross(f.up);
+        let kk = 7100 + k as u64;
+        // The second is let into the first: a finger lower, so their tops never flicker.
+        let top = -RAIL_HEIGHT - 0.006 * k as f64;
+        let at = |a: f64, x: f64, y: f64| offset.render(f.pos + along * a + across * x + f.up * y);
+        let bottom = top - TIE_THICKNESS;
+        let (l, w) = (CROSS_TIMBER_HALF_LEN, CROSS_TIMBER_HALF_W);
+        m.hewn_slab(
+            [
+                at(-l, -w, bottom),
+                at(-l, w, bottom),
+                at(l, -w, bottom),
+                at(l, w, bottom),
+            ],
+            f.up.as_vec3(),
+            TIE_THICKNESS as f32,
+            TIE_RELIEF,
+            2,
+            10,
+            super::timber::timber_color(seg.id.0, kk, 7),
+            0.04,
+            (seg.id.0, kk),
+        );
+        // A plate under each place where two rails cross.
+        for a in [-1.0, 1.0] {
+            let c = a * GAUGE_HALF * std::f64::consts::SQRT_2;
+            m.obb(
+                at(c, 0.0, top + PLATE_THICKNESS * 0.5),
+                f.right.as_vec3() * 0.11,
+                f.up.as_vec3() * (PLATE_THICKNESS * 0.5) as f32,
+                f.tangent.as_vec3() * 0.11,
+                steel_shade(0.3, seg.id.0, kk, 20 + (a > 0.0) as u64),
+            );
+        }
+    }
 }
 
 /// Two tracks of a sheet near each other by less than this, metres a metre.
@@ -823,6 +895,12 @@ impl<'a> Siblings<'a> {
     /// The same for the stretch `s0..s1` of the segment alone: a lane is as long as its sheet
     /// and has dozens of neighbours, a chunk of it a few.
     pub fn around(track: &'a Track, seg: &Segment, s0: f64, s1: f64) -> Option<Siblings<'a>> {
+        if !seg.joins.is_empty() {
+            let others = seg.joins.iter().filter_map(|id| track.segment_by_id(*id));
+            let others = others.filter(|o| o.s_end() > s0 - 1.0 && o.s_start() < s1 + 1.0);
+            let others: Vec<&Segment> = others.collect();
+            return (!others.is_empty()).then(|| Siblings::on_sheet(seg, others));
+        }
         if seg.show != Show::Drawn {
             return seg.branch.map(|b| Siblings {
                 segs: b
@@ -1415,7 +1493,9 @@ fn build_lamps(
         // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
         // A wide set's posts stand outside all the tracks, whoever's tube they are in.
         let on_wide_set = seg.sets.is_some_and(|w| s >= w.s0 && s < w.s1);
+        // Nor where the other line's tunnel opens at a level crossing.
         if is_trap(seg)
+            || at_crossing(seg, s, TUBE_RADIUS + 0.5)
             || (!on_wide_set && sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)))
         {
             continue;
@@ -1930,7 +2010,7 @@ fn build_ties(
         // Hazard tells (R6): ties go missing before a one-sided gap, only the kept rail's half
         // remains inside it, and a Trap branch's ties are gone or askew.
         let state = tie_state(seg, s, kk);
-        if state == TieState::Missing {
+        if state == TieState::Missing || at_crossing(seg, s, CROSSING_CLEAR) {
             continue;
         }
         let (extra_yaw, extra_sink, half_only) = match state {
@@ -2052,6 +2132,9 @@ fn build_ties(
             }
         }
     }
+    if let Some(c) = seg.crossed.filter(|c| c.main && c.s >= s0 && c.s < s1) {
+        build_cross_timbers(&mut m, seg, c.s, offset);
+    }
     if m.is_empty() {
         // A segment shorter than a tie spacing still needs a valid (empty) mesh.
         return empty_mesh(seg, offset);
@@ -2074,6 +2157,7 @@ fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64,
             _ => None,
         })
         .collect();
+    gaps.extend(crossing_voids(seg));
     if let Some(sibs) = sibling {
         for (a, b) in sibs.inner_rail_voids(seg, side) {
             // One that begins with the segment opens a hair before it.
@@ -2593,6 +2677,66 @@ mod tests {
             }
             assert!(apart > TIE_SHARE_SEP, "switch {}: {apart:.2} m", no + 1);
             if pick.as_deref() == Some(&(no + 1).to_string()) {
+                write_obj(&track, &planner);
+            }
+        }
+    }
+
+    /// A level crossing with its connecting curve: neither line's rails run through the other's,
+    /// no tie of one lies on the other's, the X is there once, and the curve runs into the other
+    /// line with shared ties.
+    #[test]
+    fn a_level_crossing_is_drawn_once() {
+        for side in [1.0, -1.0] {
+            let (into, ways) = minecart_gen::yard::crossings::with_curve(side);
+            let mut track = Track::new();
+            let mut planner = Planner::new(1, PlanParams::yard());
+            planner.extend_to(&mut track, 1.0);
+            planner.lay_switch_here(&mut track, &[into], Box::leak(Box::new(ways)));
+            let lines: Vec<&Segment> = track.segments().filter(|g| g.crossed.is_some()).collect();
+            assert_eq!(lines.len(), 2);
+            let main = *lines.iter().find(|g| g.crossed.unwrap().main).unwrap();
+            let other = *lines.iter().find(|g| !g.crossed.unwrap().main).unwrap();
+            let (cm, co) = (main.crossed.unwrap().s, other.crossed.unwrap().s);
+            let half = RAIL_FOOT_W / 2.0;
+            for a in [-1.0, 1.0] {
+                for b in [-1.0, 1.0] {
+                    // One corner: the main rail lies there, the other's ends against it, and
+                    // inside of it both leave room for a flange.
+                    let g = GAUGE_HALF;
+                    assert!(rail_present(main, None, cm + a * g, b));
+                    assert!(!rail_present(other, None, co + a * g, b));
+                    assert!(rail_present(other, None, co + a * (g + half + 0.01), b));
+                    for (seg, c) in [(main, cm), (other, co)] {
+                        assert!(!rail_present(seg, None, c + a * (g - half - 0.05), b));
+                        assert!(rail_present(seg, None, c + a * 0.2, b));
+                    }
+                }
+            }
+            // Where the curve runs in: a tie under every rail, no two on each other.
+            assert_eq!(other.joins.len(), 2);
+            let sibs = Siblings::of(&track, other).unwrap();
+            assert!(sibs.is_default);
+            for id in &other.joins {
+                let curve = track.segment_by_id(*id).unwrap();
+                let view = Siblings::of(&track, curve).unwrap();
+                assert!(!view.is_default);
+                let mut s = curve.s_start() + 0.1;
+                while s < curve.s_end() - 0.1 {
+                    let x = beside(curve, other, s).unwrap();
+                    let (left, right) = sibs.tie_reach(other, s).unwrap();
+                    let reach = TIE_HALF_WIDTH + if x < 0.0 { left } else { right };
+                    match view.tie_reach(curve, s) {
+                        Some((l, r)) => {
+                            let near = x.abs() - TIE_HALF_WIDTH - if x < 0.0 { r } else { l };
+                            assert!(near > reach - 0.1, "ties on each other at {s:.1}: {x:.2}");
+                        }
+                        None => assert!(x.abs() + GAUGE_HALF < reach, "no tie at {s:.1}"),
+                    }
+                    s += 0.5;
+                }
+            }
+            if std::env::var("MINECART_CROSSING").as_deref() == Ok(&side.to_string()) {
                 write_obj(&track, &planner);
             }
         }

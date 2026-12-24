@@ -21,8 +21,8 @@ pub use flight::{
     ballistic_step, first_lift_off, simulate_flight, simulate_flight_path, FlightOutcome, FLIGHT_DT,
 };
 pub use graph::{
-    eval_samples, Ahead, Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node,
-    NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch,
+    eval_samples, Ahead, Band, BlockKind, Branch, BranchKind, Crossed, Cut, Hazard, HazardKind,
+    Node, NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch,
     SwitchKind, Track, WideSets,
 };
 pub use los::visible_through_tube;

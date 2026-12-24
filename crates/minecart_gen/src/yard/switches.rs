@@ -178,12 +178,17 @@ impl Tilted {
         };
         let default = ways[0].0;
         let ways = ways.into_iter().map(|(r, bend)| (r, way(bend))).collect();
-        (run_up, Switch { ways, default })
+        let switch = Switch {
+            ways,
+            default,
+            crossing: None,
+        };
+        (run_up, switch)
     }
 }
 
 /// Where these pieces end, and how fast a cart is there that comes at `v` and does nothing.
-fn coast(from: TurtleState, v: f64, pieces: &[Piece]) -> (TurtleState, f64) {
+pub(super) fn coast(from: TurtleState, v: f64, pieces: &[Piece]) -> (TurtleState, f64) {
     let model = SpeedModel::default();
     let mut band = Band { lo: v, hi: v };
     let mut pose = from;

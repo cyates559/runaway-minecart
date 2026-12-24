@@ -38,7 +38,7 @@ use super::aim::{self, Pass, Target};
 use super::clearance::ClearanceHash;
 use super::flight::{first_lift_off, simulate_flight};
 use super::graph::{
-    Band, BlockKind, Branch, BranchKind, Cut, FlightTop, Hazard, HazardKind, Node, NodeId,
+    Band, BlockKind, Branch, BranchKind, Crossed, Cut, FlightTop, Hazard, HazardKind, Node, NodeId,
     NodeKind, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch, SwitchKind, Track,
 };
 use super::los::{level_up, visible_through_tube};
@@ -876,6 +876,8 @@ pub const ROCKFALL_BACK: f64 = 6.0;
 const CHILD_NEXT: u64 = 0;
 /// The cart's next leg over a sheet, and the sheet's own tracks after its main one.
 const CHILD_WALK: u64 = 10;
+/// The other line of a level crossing.
+const CHILD_CROSSING: u64 = 0x6372_6f73;
 const CHILD_STRAND: u64 = 100;
 
 impl Planner {
@@ -1064,12 +1066,23 @@ impl Planner {
                 return;
             }
             let piece = crate::yard::piece_on(k, leaf.turn);
+            let leaf_before = leaf.clone();
             let id = child_id(leaf.id, CHILD_NEXT);
             let ctx = self.ctx(leaf);
             let ev = self.evaluate_unchecked(leaf, &piece, &ctx);
-            let seg = self.commit(idx, id, piece, ev, false, None);
+            let base = leaf_before;
+            let mut seg = self.commit(idx, id, piece, ev, false, None);
             added.push(seg.id);
+            let crossing = crate::yard::crossing(k);
+            if let Some(c) = crossing {
+                let s = base.cursor.s + c.at;
+                seg.crossed = Some(Crossed { s, main: true });
+            }
             track.push(seg);
+            if let Some(c) = crossing {
+                let end = base.cursor.s + c.at + c.after;
+                self.lay_other_line(&base, c, end, Vec::new(), track, added);
+            }
             return;
         }
         if self.params.aim {
@@ -1124,6 +1137,9 @@ impl Planner {
             self.lay_here(0, piece, track);
         }
         self.lay_yard_switch(0, 1, ways, track, &mut Vec::new());
+        if ways.crossing.is_some() {
+            return;
+        }
         for (at, (_, pieces)) in ways.ways.iter().enumerate() {
             for piece in &pieces[1..] {
                 self.lay_here(at, piece, track);
@@ -1132,12 +1148,13 @@ impl Planner {
     }
 
     /// One piece after a leaf, unchecked.
-    fn lay_here(&mut self, idx: usize, piece: &Piece, track: &mut Track) {
+    fn lay_here(&mut self, idx: usize, piece: &Piece, track: &mut Track) -> SegmentId {
         let ctx = self.ctx(&self.leaves[idx]);
         let ev = self.evaluate_unchecked(&self.leaves[idx], piece, &ctx);
         let id = child_id(self.leaves[idx].id, CHILD_NEXT);
         let seg = self.commit(idx, id, *piece, ev, false, None);
         track.push(seg);
+        SegmentId(id)
     }
 
     /// Lay a sheet from leaf `idx`: all its tracks at once, drawn only. The leaf goes on from
@@ -1248,6 +1265,74 @@ impl Planner {
             default_route: ways.default,
         });
         self.stats.switches += 1;
+        // A crossing is laid whole with its switch: the lines on it draw each other's rails.
+        let Some(crossing) = &ways.crossing else {
+            return;
+        };
+        let at = base.cursor.s + crossing.at;
+        let mut joins = Vec::new();
+        for (route, pieces) in &ways.ways {
+            let first = id_of(*route).0;
+            let leaf = self.leaves.iter().position(|l| l.id == first);
+            let leaf = leaf.expect("the way's leaf");
+            for (i, piece) in pieces.iter().enumerate().skip(1) {
+                let id = self.lay_here(leaf, piece, track);
+                added.push(id);
+                if *route == Route::Straight {
+                    if let Some(seg) = track.segment_by_id_mut(id).filter(|g| g.contains(at)) {
+                        seg.crossed = Some(Crossed { s: at, main: true });
+                    }
+                } else if i + 1 < pieces.len() && i + 3 >= pieces.len() {
+                    joins.push(id);
+                }
+            }
+        }
+        let end = joins.last().and_then(|id| track.segment_by_id(*id));
+        let end = end.expect("the curve's end").s_end();
+        self.lay_other_line(&base, crossing, end, joins, track, added);
+    }
+
+    /// The line that crosses a piece begun at `base`: drawn only, straight, its last metre
+    /// counted `end`. `joins` are the pieces of the curve that runs into it.
+    fn lay_other_line(
+        &mut self,
+        base: &Leaf,
+        crossing: &crate::yard::Crossing,
+        end: f64,
+        joins: Vec<SegmentId>,
+        track: &mut Track,
+        added: &mut Vec<SegmentId>,
+    ) {
+        let len = crossing.before + crossing.after;
+        let mut leaf = base.clone();
+        let across = -crossing.side * crossing.before;
+        leaf.cursor = base.cursor.square(crossing.at, across, crossing.side);
+        leaf.cursor.s = end - len;
+        self.leaves.push(leaf);
+        let at = self.leaves.len() - 1;
+        let piece = Piece::Straight { len };
+        let ctx = self.ctx(&self.leaves[at]);
+        let ev = self.evaluate_unchecked(&self.leaves[at], &piece, &ctx);
+        let id = child_id(base.id, CHILD_CROSSING);
+        let mut seg = self.commit(at, id, piece, ev, false, None);
+        self.leaves.pop();
+        seg.show = Show::Drawn;
+        seg.parent = None;
+        seg.crossed = Some(Crossed {
+            s: end - crossing.after,
+            main: false,
+        });
+        if !joins.is_empty() {
+            seg.end_node.kind = NodeKind::Merge;
+        }
+        for id in &joins {
+            if let Some(curve) = track.segment_by_id_mut(*id) {
+                curve.joins.push(seg.id);
+            }
+        }
+        seg.joins = joins;
+        added.push(seg.id);
+        track.push(seg);
     }
 
     /// The next leg of the cart's ways over a sheet: on where there is one way, a switch where
@@ -2465,6 +2550,8 @@ impl Planner {
             stub: false,
             show: Show::Both,
             sets: None,
+            crossed: None,
+            joins: Vec::new(),
             timbered_before_cut: None,
             near_hall: false,
             hazards: ev.hazards,

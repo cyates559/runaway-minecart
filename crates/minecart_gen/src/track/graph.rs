@@ -445,6 +445,11 @@ pub struct Segment {
     pub show: Show,
     /// The wide timber sets this track of a sheet carries for all of them.
     pub sets: Option<WideSets>,
+    /// The level crossing on this segment.
+    pub crossed: Option<Crossed>,
+    /// The segments that run together with this one without a switch the cart could take: a
+    /// connecting curve and the line it joins, counted alike where they meet.
+    pub joins: Vec<SegmentId>,
     /// Hazards on this segment (SPEC §7.2, R6), in `s0` order.
     pub hazards: Vec<Hazard>,
     /// Whether the piece rode on timber (not the ballast bed) before it was cut short: set by
@@ -455,6 +460,16 @@ pub struct Segment {
     /// [`crate::density::HALL_TIMBER_REACH`] of one by arc length (set by the planner): it
     /// rides on timber whatever its grade.
     pub near_hall: bool,
+}
+
+/// Where another line runs square across this one at the same height (a level crossing).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crossed {
+    /// This line's arc length in the middle of the crossing.
+    pub s: f64,
+    /// Whether it is this line's rails that run on; the other's end against them. Exactly one
+    /// of the two lines has it, and draws what they share.
+    pub main: bool,
 }
 
 impl Segment {
@@ -1039,6 +1054,8 @@ mod tests {
                 stub: false,
                 show: Show::Both,
                 sets: None,
+                crossed: None,
+                joins: Vec::new(),
                 timbered_before_cut: None,
                 near_hall: false,
                 hazards: Vec::new(),
@@ -1145,6 +1162,8 @@ mod tests {
                 stub: false,
                 show: Show::Both,
                 sets: None,
+                crossed: None,
+                joins: Vec::new(),
                 timbered_before_cut: None,
                 near_hall: false,
                 hazards: Vec::new(),

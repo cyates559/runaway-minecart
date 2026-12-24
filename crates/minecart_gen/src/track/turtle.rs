@@ -90,6 +90,31 @@ impl TurtleState {
     }
 }
 
+impl TurtleState {
+    /// The pose in this one's own plane at `pos`, facing `tangent` (which lies in it), `along`
+    /// metres later.
+    fn turned(&self, pos: DVec3, tangent: DVec3, along: f64) -> TurtleState {
+        let up = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0).up;
+        let (yaw, pitch) = ((-tangent.x).atan2(-tangent.z), tangent.y.asin());
+        let (_, level_right, level_up) = level_basis(yaw, pitch);
+        TurtleState {
+            pos,
+            yaw: self.yaw + (yaw - self.yaw + PI).rem_euclid(TAU) - PI,
+            pitch,
+            bank: up.dot(level_right).atan2(up.dot(level_up)),
+            s: self.s + along,
+        }
+    }
+
+    /// The pose `along` metres on and `across` to the right, facing square to the right
+    /// (`side` 1) or to the left (-1) in this one's plane.
+    pub fn square(&self, along: f64, across: f64, side: f64) -> TurtleState {
+        let f = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0);
+        let pos = self.pos + f.tangent * along + f.right * across;
+        self.turned(pos, f.right * side, along)
+    }
+}
+
 /// How far a turn in the plane has come round at `x`, radians to the left, and its bend there.
 fn plane_at(x: f64, len: f64, from: f64, to: f64) -> (f64, f64) {
     let ease = super::piece::EASE_LEN.min(len);
@@ -233,17 +258,7 @@ impl Turtle {
                 x += step;
                 samples.push(sample(x, pos));
             }
-            let t = facing(len);
-            let (yaw, pitch) = ((-t.x).atan2(-t.z), t.y.asin());
-            let (_, level_right, level_up) = level_basis(yaw, pitch);
-            let end = TurtleState {
-                pos,
-                yaw: start.yaw + (yaw - start.yaw + PI).rem_euclid(TAU) - PI,
-                pitch,
-                bank: f0.up.dot(level_right).atan2(f0.up.dot(level_up)),
-                s: start.s + len,
-            };
-            return (samples, end);
+            return (samples, start.turned(pos, facing(len), len));
         }
 
         let mut samples = Vec::with_capacity(n_intervals + 1);

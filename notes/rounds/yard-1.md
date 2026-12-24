@@ -250,7 +250,7 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 **Judged after the second ride** (session 2026-12-23_21-46-15, both stretches from end to end): right as they are.
 
-# Third ride, first half: the tilted switches (built 2026-12-23, not ridden yet)
+# Third ride, first half: the tilted switches (built and ridden 2026-12-23: 25 degrees of bank at the most, slopes to 30 fine)
 
 `--lap switches`, 18 switches, 4,400 m, about 3 min 40 s (`gen/yard/switches.rs`). The level crossing with its connecting curve is the second half and not begun.
 
@@ -272,4 +272,16 @@ If your context runs low, hand over right after a ride the user has judged, not 
 
 A slope alone (10, 20, 30 degrees) changes nothing.
 
-**To ask after the ride:** the most bank for each kind (to the low side, to the high side, one to each side, in a turn); whether a slope needs a limit; whether doing nothing may mean the low side; whether the choice should lock earlier or later than now.
+**Answered** (DECISIONS, "a switch may be banked up to 25 degrees"). Doing nothing may mean the low side; the choice locks as it does. **Still open:** Physical mode.
+
+# Third ride, second half: the level crossings (built 2026-12-23, not ridden yet)
+
+`--lap crossings`, 845 m, about 45 s (`gen/yard/crossings.rs`): a crossing without a choice, one with a connecting curve to the right, one with a curve to the left.
+
+- **How:** both lines fall 5.5 degrees, so the plane they share is tilted 5.5 degrees to the side the other line runs to, and the curve lies in that plane. Its middle is 7.8 degrees steep, just under the 8 that would put it on timber. The points are 74 m before the crossing; the curve is a quarter turn at 71 m radius, 118 m, and runs into the other line over its last 26 m.
+- **The other line** is one straight segment that is only drawn (`Show::Drawn`), 70 m before the crossing and on to where the curve joins it (70 m past it where nothing joins). After the curve the cart's own track goes on along it. Laid whole with the switch (`Planner::lay_other_line`); `Segment::crossed` says where the two cross and whose rails run on, `Segment::joins` which pieces run together without a switch.
+- **The drawing** (`app/track.rs`): a 10 cm gap in both rails inside each corner; the other line's rails end against ours; both lines' ties stop beside the middle square; two timbers corner to corner in it, the user's X, with a plate under each place where rails cross. No lamps, loose stones or timber sets there.
+- **The simulated rides**, both modes: straight over or by the curve, never off; roll at most 25 degrees in the easy mode, 9 in Physical; 18.0 to 19.6 m/s.
+- **Tests:** `crossings_lap.rs` in `minecart_gen` (air on every line, before and after the choice) and in `minecart_sim` (the rides); `a_level_crossing_is_drawn_once` in the app.
+
+**To ask after the ride:** is the crossing seen early enough; does the X read as an X at speed; is the curve right (6 seconds long); anything that belongs at a crossing.

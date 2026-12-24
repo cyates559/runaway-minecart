@@ -11,6 +11,7 @@
 //!
 //! Every size in this file is the pane's placeholder until the user has decided it on the yard.
 
+pub mod crossings;
 pub mod lanes;
 pub mod plunges;
 pub mod switches;
@@ -161,6 +162,8 @@ pub struct Lap {
     pub sheets: Vec<(usize, Sheet)>,
     /// The switches, each with the index of its first piece.
     pub switches: Vec<(usize, Switch)>,
+    /// The crossings without a choice, each with the index of the piece it is on.
+    pub crossings: Vec<(usize, Crossing)>,
     /// Where wide timber sets stand over them, as arc lengths from the lap's start.
     pub wide_sets: Vec<(f64, f64)>,
 }
@@ -172,6 +175,20 @@ pub struct Switch {
     pub ways: Vec<(Route, Vec<Piece>)>,
     /// The way of a rider who does nothing.
     pub default: Route,
+    /// The line the straight way crosses. The other way's last pieces but one run into it.
+    pub crossing: Option<Crossing>,
+}
+
+/// Another line square across the track at the same height, in the track's own plane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crossing {
+    /// How far on it crosses, metres.
+    pub at: f64,
+    /// Which way the other line runs: 1 to the right, -1 to the left.
+    pub side: f64,
+    /// Its length before the crossing and past it, metres.
+    pub before: f64,
+    pub after: f64,
 }
 
 /// A thing to ride on a lap: a stretch of several pieces with a caption.
@@ -260,6 +277,12 @@ pub static LAPS: &[LapEntry] = &[
         v_start: plunges::SPEED,
         build: switches::build,
     },
+    LapEntry {
+        name: "crossings",
+        about: "level crossings: straight over, or by a connecting curve onto the other line",
+        v_start: plunges::SPEED,
+        build: crossings::build,
+    },
 ];
 
 /// The speed the supports are ridden past at first, m/s.
@@ -306,6 +329,7 @@ impl Lap {
             sheets: Vec::new(),
             wide_sets: Vec::new(),
             switches: Vec::new(),
+            crossings: Vec::new(),
         }
     }
 
@@ -1133,6 +1157,9 @@ impl Lap {
         }
         self.stations.sort_by_key(|st| st.piece0);
         self.marks.sort_by_key(|m| m.piece0);
+        for (at, _) in &mut self.crossings {
+            *at = (*at + n - piece0) % n;
+        }
         self.switches.sort_by_key(|(at, _)| *at);
         self
     }
@@ -1172,6 +1199,13 @@ pub fn switch(k: u64) -> Option<&'static Switch> {
     let lap = lap();
     let at = (k.checked_sub(1)? % lap.pieces.len() as u64) as usize;
     lap.switches.iter().find(|(i, _)| *i == at).map(|(_, s)| s)
+}
+
+/// The line that crosses the lap's `k`-th piece, if one does.
+pub fn crossing(k: u64) -> Option<&'static Crossing> {
+    let lap = lap();
+    let at = (k.checked_sub(1)? % lap.pieces.len() as u64) as usize;
+    lap.crossings.iter().find(|(i, _)| *i == at).map(|(_, c)| c)
 }
 
 /// The `k`-th piece for a cart that left the switch at `turn.0` by `turn.1`: that way's for as

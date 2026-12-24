@@ -72,6 +72,10 @@ pub fn frame_at(seg: &Segment, s: f64, sibling: Option<&Siblings>, space: &Opens
     if seg.show == Show::Drawn {
         return seg.sets.is_some_and(|w| s >= w.s0 && s < w.s1);
     }
+    // Nor across the other line at a level crossing.
+    if super::track::at_crossing(seg, s, FRAME_SIBLING_SEP) {
+        return false;
+    }
     if !seg.contains(s) || space.timbered_at(s).is_none() || gap_pit_depth(seg, s) > 0.0 {
         return false;
     }

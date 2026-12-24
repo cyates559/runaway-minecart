@@ -387,7 +387,10 @@ pub fn build_ballast(
     ring_s.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     // A non-default branch's bed sits 12 mm lower so the two never z-fight at the node, and
     // one of two changes of lane that cross lower again.
+    // The same between the two lines of a level crossing.
+    let gives_way = seg.crossed.is_some_and(|c| !c.main);
     let drop_extra = match seg.piece {
+        _ if gives_way => 0.012,
         _ if !non_default => 0.0,
         Piece::Shift { across, .. } if across < 0.0 => 0.024,
         _ => 0.012,
@@ -432,6 +435,9 @@ pub fn build_ballast(
     m.build()
 }
 
+/// No loose stones this near the middle of a level crossing, metres.
+const CROSSING_STONES: f64 = 2.4;
+
 /// Loose stones along both shoulders of one ring interval: small tetrahedra on the shoulder
 /// surface, hashed by the ring so a chunk boundary changes nothing.
 #[allow(clippy::too_many_arguments)]
@@ -458,6 +464,10 @@ fn stones(
         for k in 0..n {
             let key = 210 + (si * 16 + k) as u64 * 8;
             let s = s0 + ds * unit(key);
+            // None on the other line's bed at a level crossing.
+            if super::track::at_crossing(seg, s, CROSSING_STONES) {
+                continue;
+            }
             let f = seg.eval(s);
             let bf = bed_frame(&f);
             let size = 0.05 + 0.09 * unit(key + 1);

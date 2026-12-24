@@ -426,7 +426,7 @@ fn main() {
     let ids: Vec<Id> = match arg("only") {
         Some(k) => {
             let places = Places::new(seed);
-            let of = |id: &Id| format!("{:?}", places.kind(*id)) == k;
+            let of = |id: &Id| k.split(',').any(|k| format!("{:?}", places.kind(*id)) == k);
             ids.into_iter().filter(of).collect()
         }
         None => ids,
@@ -549,6 +549,35 @@ fn main() {
             "lanes in {} of {} {kind:?}: side by side for {:.0} m in the middle ({:.0} to {:.0}); {changes} changes, {stops} closed; lanes along the way {counts:?}",
             with.len(), of.len(), at(&mut long, 0.5), at(&mut long, 0.0), at(&mut long, 1.0)
         );
+    }
+    // Metres of a ride for one choice, forks and changes of lane together (user, 2026-12-24:
+    // the same at every depth).
+    for kind in [
+        None,
+        Some(Kind::Cavern),
+        Some(Kind::Chasm),
+        Some(Kind::Shaft),
+        Some(Kind::Tunnels),
+    ] {
+        let of = out
+            .iter()
+            .map(|x| &x.0)
+            .filter(|d| kind.is_none_or(|k| d.kind == k));
+        let (mut n, mut m, mut track, mut choices) = (0.0, 0.0, 0.0, 0.0);
+        for (d, f) in of.filter_map(|d| flow(d).map(|f| (d, f))) {
+            n += 1.0;
+            m += f[0];
+            choices += f[1] + f[4];
+            track += d.lines.iter().map(|l| l.len).sum::<f64>();
+        }
+        if n > 0.0 {
+            println!(
+                "choices {:<8} {n:>3} places: one every {:.0} m ({choices:.1} in {m:.0} m); {:.0} m of track a place",
+                kind.map_or("all".into(), |k| format!("{k:?}")),
+                m / choices,
+                track / n
+            );
+        }
     }
     for what in [Small::Drop, Small::Hump] {
         let of = |l: &minecart_gen::mine::Line| l.small.iter().filter(|x| x.0 == what).count();

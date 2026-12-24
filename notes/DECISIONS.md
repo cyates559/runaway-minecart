@@ -1686,3 +1686,9 @@ Asked in plain talk what they picture when there is more in the way, after being
 
 - *"this is fine. I count the forks from lanes as a supplament to the forks in tunnels"*. Asked whether the lanes look right and whether losing some forks for them is worth it. So the lanes stay, in as many places as now.
 - **Places to change lanes count together with the forks**, in tunnel grounds at least. It replaces "lane changes come on top" (2026-12-23) for that count. Counted so, tunnel grounds have a choice every 330 m or so (385 without lanes): the 330 m of the aim.
+
+## 2026-12-24 (user, to impl-mine-1-b): a choice as often per metre at every depth; no more track lower down
+
+- Asked how much more track the deepest caverns should have, a third more or twice as much, they first wrote: *"I would rather the number choices (per minute, not per meter, key difference) stay consistent... that would be the top priority. I think adding more tracks lower down will shoot us in the foot because the player will be streaming terrain faster as well as the terrain having more triangles"*. Minutes later: *"I'm rethinking it. perminute is wrong, per distance is more correct because the player should have to make more choices per minute as the game gets harder/deeper... so probably per distance"*.
+- **Top priority: the distance between choices stays the same from the top down**, so a faster cart meets them faster: part of how the game gets harder. Forks and places to change lanes count together (the same day). "Probably": a goal, theirs to change after riding.
+- **No more track further down.** It replaces "thicker deeper" (step 7 of `notes/rounds/mine-1.md`) and the leave that the tangle in the caverns may grow with depth (2026-12-23). The reason holds for anything else that would grow with depth: a faster cart needs rock and timber sooner, and there would be more of it.

@@ -63,7 +63,7 @@ Three rides, in this order. The whole hand-off is `notes/rounds/yard-1.md`.
 The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 
 1. **A ride first:** one line that nobody picked, 870 m and about 48 seconds, in a plain tunnel, as a lap of the yard. Its pieces are ready. The test mine winds more than twice as much as today's game (about 1,250 degrees a km against 520). The user liked it on film and has not ridden it. If it is too much, places get larger and get a limit on winding, or lines cross them, and only this round is done again.
-2. **The generator on real bend shapes:** places, doors, strangers' lines, links, and the moments that are made of track: plunges, spirals and laps round a shaft, jumps, crests, humps, small drops, a drop into a tight curve. Average speed by depth; a thicker tangle further down.
+2. **The generator on real bend shapes:** places, doors, strangers' lines, links, and the moments that are made of track: plunges, spirals and laps round a shaft, jumps, crests, humps, small drops, a drop into a tight curve. Average speed by depth; a choice as often per metre at every depth, and no more track further down (the user, 2026-12-24).
 
 **It ends in** the same kind of ride through one rough open cave, with a jump on the way and other people's tracks over and under it.
 
@@ -287,7 +287,7 @@ The ride is in DECISIONS, 2026-12-23.
 | Decision points, an occasional level crossing | `mine-4` |
 | Obstacles now and then, the whole way | `mine-6` |
 | Areas that differ | `mine-1` (how the track lies); `mine-7` (who built it) |
-| The same mix at every depth, only harder; the spaghetti thicker | `mine-1`; `mine-6` |
+| The same mix at every depth, only harder; as many choices per metre, no more track | `mine-1`; `mine-6` |
 | Every line works, however odd its route | `mine-4` |
 
 ## Where the old rounds went

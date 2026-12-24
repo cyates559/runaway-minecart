@@ -1559,6 +1559,13 @@ impl Work<'_> {
         let radii = (least.max(13.0), radii.1);
         let mut fits: Vec<(u64, Rough)> = Vec::new();
         let linking = from.len().min(to.len()) > 1;
+        // How much of a link must follow the pattern of the place. None of it round a shaft or
+        // beside a chasm: what goes there is in the rock, and asking for it left a rider in a
+        // shaft without a single choice. (Their middles stay free by `open_middle`.)
+        let least = match self.kind {
+            Kind::Chasm | Kind::Shaft => 0.0,
+            _ => 0.2,
+        };
         // Whole laps suit a tangle or a shaft, not straight tunnels.
         let laps = if matches!(self.kind, Kind::Cavern | Kind::Shaft) || self.bed.is_some() {
             2
@@ -1628,7 +1635,7 @@ impl Work<'_> {
             let spots = self.trace(w);
             let grain = self.grain(&spots);
             // A choice is worth more than the pattern, but not a line right across it.
-            if (grain < 0.2 && linking) || !self.clear(&spots, w.len, &w.from, &w.to, 0.0) {
+            if (grain < least && linking) || !self.clear(&spots, w.len, &w.from, &w.to, 0.0) {
                 continue;
             }
             let other = !matches!((w.from.end, w.to.end), (End::On(a, _), End::On(b, _)) if a == b);

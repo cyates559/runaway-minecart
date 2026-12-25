@@ -38,6 +38,35 @@ Their words are in `notes/DECISIONS.md`, the last section (2026-12-25), under "T
 - `.\play.ps1 --place cave`, `chasm` or `shaft` (7 to 10 s of digging first). The user plays with an Xbox 360 pad plugged in, at 3840 x 2160.
 - Never open a window while the user is at the PC: `--hidden` with `--bot --shot-s <metres>` runs the real game without one.
 
+## As built (2026-12-25, in the night; the user has not ridden it yet)
+
+**How to try it:** `.\scripts\play.ps1 --place cave` (or `chasm`, `shaft`). The spots: 1,503 m along the track in the chasm (1,483 m on the HUD, second lap), 1,851 m in the cave.
+
+1. **A note's camera (F8) and F5's fly anywhere** (`app/fly.rs`, `app/tester_notes.rs`). They start from the view of the ride, no longer from a circle round the cart. Left stick flies, right stick looks, RT up, LT down, RB held is four times as fast. Without a pad: the wheel goes ahead and back, right-drag looks, middle-drag slides. In F5 the keys fly as well (W A S D, Q and E down and up, I J K L look, Shift faster); in a note the box has the keyboard. A note's label is picked with the D-pad or Tab only, since the left stick flies.
+   - If the camera was moved, saving takes a third picture, `note-NN-flown.png`, and the note says in words where the camera stopped, how far the rock it looked at is, and the same as a `--views @...` that takes a pane to the spot.
+2. **The cart is in the middle of the picture** (`app/ride_cam.rs`). Everything is reckoned from the cart as it is now; only the arm to the eye is smoothed. In a drift the old tunnel limit still holds the eye. In the open it goes round the cart at the arm's full length.
+3. **Zoom:** D-pad up nearer, down farther; U nearer, O farther; the mouse wheel. Remembered for the next ride. `--zoom <times>` for scripted runs, `--look <x>:<y>` holds the right stick.
+
+**Measured** on the three places at 18 m/s (144 frames a second, `the_places`): in the usual view no jump of more than 0.25 m in a frame, and the eye never in rock, in any of six ways to look. Turned to the side or zoomed all the way out, up to seven short tugs a lap are left, the largest 0.8 m (cave, 1,336 m, turned to the side), where a rock wall comes close. 0.1 to 0.2 ms a frame.
+
+**Found on the way:** near its rails a place's `depth` is no distance: it stays at about -0.1 for many metres with no rock there. Whoever asks "is rock near" must ask at spots round the point (`Ways::in_rock`), not compare one depth with a margin. The first build did, and the eye snapped to the cart four times a lap.
+
+### The pane's own choices, all easy to change
+
+- Zoom's keys, its range (0.45 to 1.7 times the usual arm: about 3.4 to 12 m from the cart), and that it is remembered.
+- Zoomed out the eye goes back, not up: a drift has no more height.
+- **The usual distance and height are as they were.** Whether they are wrong, or zoom is enough, is the first question below.
+- Flying: 7 m/s, 28 with RB; no farther than 200 m; the keys above; no lamp of its own.
+- The riding eye is never lower than 0.5 m over the rails, never farther than 12 m from the cart. Timber does not hold it back, only rock.
+
+### To ask the user
+
+1. With the zoom where you like it best: is the usual distance or height still wrong, or is that it?
+2. Is the range right: near enough, far enough? Are D-pad up and down the right buttons?
+3. Looking round in the cave and the chasm: is the cart where you want it, and does the camera ever tug?
+4. In a note: is the flying fast enough, and could you show the rock you meant?
+5. For the website's `features.txt`, under "Built, coming in the next release" (not pushed; a change of the site needs your word): "Zoom the camera in and out", "The camera keeps the cart in the middle when you look round".
+
 ## Ends in
 
 The user flies a note's camera round the rocks they mean, and rides with zoom, in the cave and the chasm. Done when they say so.

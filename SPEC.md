@@ -41,7 +41,9 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 | Menu hotkeys (R4) | R retry seed, N new seed, Q quit | (A on the focused button) |
 | Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
 | Menus: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→, A |
-| **Flag a moment** for the tester notes (dev; user, after R6; R10 fix: the F5 orbit under the box, Enter / Esc / Start save and resume with the camera put back): freeze, screenshot, orbit, note box | F8 | Back / View |
+| **Flag a moment** for the tester notes (dev; user, after R6; R10 fix: Enter / Esc / Start save and resume with the camera put back; 2026-12-25: the camera flies under the box and saving takes a picture from where it stopped): freeze, screenshot, fly, note box | F8 | Back / View |
+| Look round the cart (springs back) | I J K L | Right stick |
+| **Zoom** (2026-12-25; remembered for the next ride) | U nearer, O farther; mouse wheel | D-pad ↑ nearer, ↓ farther |
 
 - **Every control that affects the cart has a gamepad binding** (user, 2026-12-04); the roll-mode hotkey is a dev shortcut and deliberately has none. Dev tools (F1 swaps the player HUD, the distance at the bottom left and the speed at the bottom right so the track stays clear, for the dev HUD, the full readout, remembered on disk, user 2026-12-16; F2 panel, F3 gizmos, F12 screenshot) are keyboard only, the display mode (window / fullscreen windowed / exclusive fullscreen, user 2026-12-16) is F11 on the keyboard and the pause menu's Display row on the pad, remembered on disk, `--fullscreen` / `--window` for one run; except the tester-notes flag (F8 **and** the pad's Back button, by the user's request: a play-test on the pad must be able to flag a moment without reaching for the keyboard).
 - **Pad mappings:** gilrs' SDL database misses some pads (the user's Xbox 360 on macOS had Start on D-pad up and no right trigger). `cargo run --example padmap` is a wizard that writes an SDL mapping line for the connected pad to `assets/gamepad_mappings.txt`; the game loads that file into `SDL_GAMECONTROLLERCONFIG` at startup. The HUD shows the pad name and the last raw button for diagnosing the rest. R17 ships the file next to the executable.
@@ -366,7 +368,10 @@ Starter set:
 
 ## 10. Camera
 
-- A **spring-arm chase camera** that targets a point ahead of the cart on the track (`s + lookahead(v)`), so curves and switches are visible early.
+- A **spring-arm chase camera** behind the cart. It aimed at a point ahead of the cart first, and at the cart since 2026-12-12 (user).
+- **The cart is in the middle of the picture, always** (user, 2026-12-25: *"it honestly needs to center on the cart"*), also while the rider looks round. *As built (`plugins/ride_cam.rs`):* everything is reckoned from the cart as it is now, only the arm from it to the eye is smoothed; the arm grows with speed by `v / 12` m, which the eye had by trailing before. In a drift the greybox tube holds the eye (below); in the open the eye goes round the cart at the arm's full length: it may leave the tube by as much as the rock leaves free less 2 m, looked up over the next second of track, which is nothing in any drift. No lower than 0.5 m over the rails, never farther than 12 m from the cart (`FARTHEST`).
+- **Zoom:** 0.45 to 1.7 times the usual arm. Zoomed out the eye goes back, not up, since a drift has no more height.
+- **A note's camera (F8) and F5's fly anywhere**, through rock too (user, 2026-12-25; `plugins/fly.rs`): left stick flies, right stick looks, RT up, LT down, RB faster; mouse: wheel ahead and back, right-drag looks, middle-drag slides; keys in F5 only (W A S D, Q E, I J K L, Shift). A note then keeps a picture from where it stopped, and says where that is.
 - **Field of view** widens with speed.
 - The camera's roll follows `φ` partially (≈ 30%), damped.
 - **Terrain collision:** sample the density along the arm and pull the camera in if it would end up inside rock. In tight tunnels it rides lower and closer.

@@ -32,7 +32,7 @@ pub struct RunSeed(pub u64);
 /// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
 /// --pause-at <s>        open the pause menu at this run time (menu smoke tests)
 /// --cart <n|name>       start with this cart preset (F4 cycles them)
-/// --showroom            start frozen with the camera orbiting the cart (F5 toggles, [ ] zoom)
+/// --showroom            start frozen with the camera going round the cart by itself (F5 leaves; F5 in play lets it fly)
 /// --showroom-radius <m> orbit radius for --showroom (default 3)
 /// --gizmos              start with the debug gizmos on
 /// --panel               start with the tuning panel open
@@ -72,7 +72,11 @@ pub struct RunSeed(pub u64);
 /// --over <lines>        the lines ridden in a place, a leg each: `2,0`; dashes over switches: `2,0,2-4-1`
 /// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
-///                       (`plugins::views`)
+///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
+///                       gives it
+/// --zoom <x>            the ride's camera so many times as far from the cart (0.45 to 1.7)
+/// --look <x:y>          the look-round stick held there for the whole ride (-1 to 1 each), for pictures
+/// --fly <right:up:ahead:right:up>  a scripted note's camera flies: metres, then degrees turned
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -125,7 +129,10 @@ pub struct CliOptions {
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
-    pub views: Vec<[f64; 6]>,
+    pub views: Vec<plugins::views::View>,
+    pub fly: Option<[f32; 5]>,
+    pub zoom: Option<f64>,
+    pub look: Option<(f32, f32)>,
 }
 
 fn parse_cli() -> CliOptions {
@@ -242,11 +249,17 @@ fn parse_cli() -> CliOptions {
         } else if let Some(v) = value(&mut i, "--pace") {
             opts.pace = v.parse().ok().filter(|p| *p > 0.0);
         } else if let Some(v) = value(&mut i, "--views") {
-            let view = |v: &str| -> Option<[f64; 6]> {
-                let v: Option<Vec<f64>> = v.split(':').map(|x| x.trim().parse().ok()).collect();
-                v?.try_into().ok()
-            };
-            opts.views = v.split(',').filter_map(view).collect();
+            opts.views = (v.split(','))
+                .filter_map(plugins::views::View::parse)
+                .collect();
+        } else if let Some(v) = value(&mut i, "--zoom") {
+            opts.zoom = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--look") {
+            opts.look =
+                (v.split_once(':')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        } else if let Some(v) = value(&mut i, "--fly") {
+            let v: Vec<f32> = v.split(':').filter_map(|x| x.trim().parse().ok()).collect();
+            opts.fly = v.try_into().ok();
         } else if args[i] == "--hidden" {
             opts.hidden = true;
         } else if let Some(name) = match args[i].as_str() {

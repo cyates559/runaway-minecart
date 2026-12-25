@@ -1,11 +1,11 @@
 //! Tester notes (user, after the R6 approval): **F8** or the pad's **Back / View** button flags a
 //! moment. The game freezes, a screenshot of the frozen frame is taken and a second one
-//! looking back along the track (`note-NN-back.png`; RETRO "review-r10" item 2), the camera goes on
-//! the F5 showroom's orbit round the cart (right stick or a right-button mouse drag; R10 fix,
-//! user 2026-12-17) and a note box opens along the bottom of the screen; the tester types
-//! what felt wrong (or nothing at all) and presses Enter, Esc or Start (pad: A) to save and
-//! resume with the chase camera where it was, B to discard. No key reaches the game while
-//! the box is up. Every note goes into one
+//! looking back along the track (`note-NN-back.png`; RETRO "review-r10" item 2), the camera flies
+//! ([`super::fly`]; user, 2026-12-25) and a note box opens along the bottom of the screen; the
+//! tester types what felt wrong (or nothing at all) and presses Enter, Esc or Start (pad: A) to
+//! save and resume with the chase camera where it was, B to discard. If the camera has flown,
+//! saving takes one more picture from where it stopped (`note-NN-flown.png`), with the box out
+//! of it. No key reaches the game while the box is up. Every note goes into one
 //! `notes.md` per session, with the screenshot beside it and the whole game log in
 //! `game.log`, so a pane reads a round's notes in one file after the play-test and can
 //! reproduce each moment from the seed, the distance and the last three seconds of input.
@@ -39,6 +39,7 @@ use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
 use super::camera::Showroom;
 use super::cart::{CartSim, CartStepSet, START_S};
 use super::derail::{cause_phrase, Crash};
+use super::fly::Whereabouts;
 use super::input::{Action, PlayerInput};
 use super::menus::ActiveMenu;
 use super::shots;
@@ -60,13 +61,20 @@ impl Plugin for TesterNotesPlugin {
             .add_systems(FixedUpdate, record_input_history.after(CartStepSet))
             .add_systems(
                 Update,
-                (flag_moment, settle_and_shoot, tidy_cancelled, record_derail).chain(),
+                (
+                    flag_moment,
+                    settle_and_shoot,
+                    shoot_flown,
+                    tidy_cancelled,
+                    record_derail,
+                )
+                    .chain(),
             );
         if !no_egui {
             app.add_systems(EguiPrimaryContextPass, draw_note_box);
         } else {
             // Without egui there is no box: the flag saves at once with an empty note.
-            app.add_systems(Update, save_without_box.after(settle_and_shoot));
+            app.add_systems(Update, save_without_box.after(shoot_flown));
         }
     }
 }
@@ -124,6 +132,16 @@ pub fn back_name(shot_name: &str) -> String {
     }
 }
 
+/// `note-04.png` -> `note-04-flown.png`: the picture from where the camera stopped.
+pub fn flown_name(shot_name: &str) -> String {
+    back_name(shot_name).replace("-back", "-flown")
+}
+
+/// The timetable of that picture, by frames since the note was saved: the box has left the
+/// screen, the picture is taken, the chase camera takes over.
+const FLOWN_SHOOT: u32 = 3;
+const FLOWN_DONE: u32 = 6;
+
 /// Tags the tester cycles with Tab or the D-pad; the first is the default.
 pub const TAGS: [&str; 5] = ["Note", "Unfair", "Felt wrong", "Bug", "Love this"];
 
@@ -138,6 +156,8 @@ pub enum NotePhase {
     LookingBack,
     /// The box is up.
     Open,
+    /// Saved, the box is gone: the picture from where the camera stopped is taken.
+    Leaving,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -154,8 +174,11 @@ pub struct NoteBox {
     shot_name: String,
     settle_frames: u32,
     settle_since: f64,
-    /// Frames since the forward shot, while [`NotePhase::LookingBack`].
+    /// Frames since the forward shot, while [`NotePhase::LookingBack`]; since the note was
+    /// saved, while [`NotePhase::Leaving`].
     back_frames: u32,
+    /// Where the camera had flown to when the note was saved, in words.
+    flown: Option<String>,
     /// Real time the box closed, for the menu-key swallow.
     closed_at: f64,
     /// "Note 3 saved" and the real time it stops showing.
@@ -493,6 +516,7 @@ fn flag_moment(
     note.shot_name = format!("note-{:02}.png", note.count);
     note.text.clear();
     note.tag = 0;
+    note.flown = None;
     note.we_paused = !paused.0;
     if note.we_paused {
         paused.0 = true;
@@ -619,7 +643,7 @@ fn settle_and_shoot(
                 showroom.look_back = false;
                 note.phase = NotePhase::Open;
                 note.opened_at = real.elapsed_secs_f64();
-                // The shots are taken; from here the camera orbits the cart as in F5.
+                // The shots are taken; from here the camera flies as in F5.
                 showroom.open(true);
             }
         }
@@ -642,6 +666,61 @@ fn settle_and_shoot(
     note.back_frames = 0;
 }
 
+/// The note is saved: at once, or, if the camera has flown, after one more picture from where it
+/// stopped, for which the box goes first.
+fn leave(
+    note: &mut NoteBox,
+    paused: &mut Paused,
+    virt: &mut Time<Virtual>,
+    showroom: &mut Showroom,
+    whereabouts: &Whereabouts,
+    now: f64,
+) {
+    match showroom.flight.filter(|f| f.steered) {
+        Some(flight) => {
+            note.flown = Some(whereabouts.words(&flight));
+            note.phase = NotePhase::Leaving;
+            note.back_frames = 0;
+            showroom.still = true;
+        }
+        None => save_and_close(note, paused, virt, showroom, now),
+    }
+}
+
+fn save_and_close(
+    note: &mut NoteBox,
+    paused: &mut Paused,
+    virt: &mut Time<Virtual>,
+    showroom: &mut Showroom,
+    now: f64,
+) {
+    let saved = save_note(note);
+    note.status = Some((saved, now + STATUS_SECS));
+    close(note, paused, virt, showroom, now);
+}
+
+fn shoot_flown(
+    real: Res<Time<Real>>,
+    mut note: ResMut<NoteBox>,
+    mut paused: ResMut<Paused>,
+    mut virt: ResMut<Time<Virtual>>,
+    mut showroom: ResMut<Showroom>,
+    mut commands: Commands,
+) {
+    if note.phase != NotePhase::Leaving {
+        return;
+    }
+    note.back_frames += 1;
+    if note.back_frames == FLOWN_SHOOT {
+        if let Some(dir) = &note.dir {
+            shots::take_pair(&mut commands, &dir.join(flown_name(&note.shot_name)));
+        }
+    } else if note.back_frames >= FLOWN_DONE {
+        let now = real.elapsed_secs_f64();
+        save_and_close(&mut note, &mut paused, &mut virt, &mut showroom, now);
+    }
+}
+
 /// Run condition: the note box is closed.
 pub fn note_box_closed(note: Res<NoteBox>) -> bool {
     note.is_closed()
@@ -657,11 +736,11 @@ fn draw_note_box(
     actions: Single<&ActionState<Action>>,
     gamepads: Query<&Gamepad>,
     real: Res<Time<Real>>,
-    mut nav_prev: Local<f32>,
     mut note: ResMut<NoteBox>,
     mut paused: ResMut<Paused>,
     mut virt: ResMut<Time<Virtual>>,
     mut showroom: ResMut<Showroom>,
+    whereabouts: Whereabouts,
 ) {
     let now = real.elapsed_secs_f64();
     let Ok(ctx) = contexts.ctx_mut() else {
@@ -689,10 +768,9 @@ fn draw_note_box(
             i.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
         )
     });
-    let nav = actions.clamped_value(&Action::MenuNav);
-    let nav_up = nav > 0.5 && *nav_prev <= 0.5;
-    let nav_down = nav < -0.5 && *nav_prev >= -0.5;
-    *nav_prev = nav;
+    // (The D-pad alone: the left stick flies the camera.)
+    let nav_up = (gamepads.iter()).any(|pad| pad.just_pressed(GamepadButton::DPadUp));
+    let nav_down = (gamepads.iter()).any(|pad| pad.just_pressed(GamepadButton::DPadDown));
     if tab_key || nav_down {
         note.tag = (note.tag + 1) % TAGS.len();
     } else if nav_up {
@@ -759,7 +837,9 @@ fn draw_note_box(
             response.request_focus();
             ui.label(
                 egui::RichText::new(
-                    "Game frozen.   Enter / Esc / Start / A: save and resume    B / Back: discard    Tab / D-pad: tag    Right stick / right-drag: orbit    Shift+Enter: new line",
+                    "Game frozen.   Enter / Esc / Start / A: save and resume    B / Back: discard    Tab / D-pad: tag    Shift+Enter: new line\n\
+                     Fly to what you mean, through rock too; saving takes a picture from there.   Pad: left stick flies, right stick looks, RT up, LT down, hold RB: faster    \
+                     Mouse: wheel flies ahead and back, right-drag looks, middle-drag slides",
                 )
                 .size(13.0)
                 .color(egui::Color32::from_gray(150)),
@@ -768,9 +848,14 @@ fn draw_note_box(
         });
 
     if save {
-        let saved = save_note(&mut note);
-        note.status = Some((saved, now + STATUS_SECS));
-        close(&mut note, &mut paused, &mut virt, &mut showroom, now);
+        leave(
+            &mut note,
+            &mut paused,
+            &mut virt,
+            &mut showroom,
+            &whereabouts,
+            now,
+        );
     } else if cancel {
         if let Some(dir) = note.dir.clone() {
             for name in [note.shot_name.clone(), back_name(&note.shot_name)] {
@@ -799,14 +884,21 @@ fn save_without_box(
     mut paused: ResMut<Paused>,
     mut virt: ResMut<Time<Virtual>>,
     mut showroom: ResMut<Showroom>,
+    whereabouts: Whereabouts,
 ) {
-    if note.phase != NotePhase::Open {
+    // (A frame for a scripted flight to begin.)
+    if note.phase != NotePhase::Open || showroom.flight.is_none() {
         return;
     }
     let now = real.elapsed_secs_f64();
-    let saved = save_note(&mut note);
-    note.status = Some((saved, now + STATUS_SECS));
-    close(&mut note, &mut paused, &mut virt, &mut showroom, now);
+    leave(
+        &mut note,
+        &mut paused,
+        &mut virt,
+        &mut showroom,
+        &whereabouts,
+        now,
+    );
 }
 
 fn close(
@@ -839,6 +931,7 @@ fn save_note(note: &mut NoteBox) -> String {
         TAGS[note.tag],
         note.text.trim(),
         &note.shot_name,
+        note.flown.as_deref(),
         &note.snapshot,
     );
     let path = dir.join("notes.md");
@@ -865,6 +958,7 @@ pub fn format_entry(
     tag: &str,
     text: &str,
     shot_name: &str,
+    flown: Option<&str>,
     snapshot: &str,
 ) -> String {
     let mut out = format!("\n## Note {number} · {clock} · {tag}\n\n");
@@ -887,6 +981,15 @@ pub fn format_entry(
         "- looking back along the track: {} (full size: {back})",
         shots::small_name(&back)
     );
+    if let Some(words) = flown {
+        let name = flown_name(shot_name);
+        let _ = writeln!(
+            out,
+            "- **what the tester flew to and means:** {} (full size: {name})",
+            shots::small_name(&name)
+        );
+        out.push_str(words);
+    }
     out.push_str(snapshot);
     out
 }
@@ -933,7 +1036,7 @@ pub fn header_text(stamp: &str, build: &str, args: &[String], seed: u64, mode: &
     format!(
         "# Play-test notes, {stamp}\n\n\
          Minecart {build}, on {} ({}). Launched with: `{}`. First seed {seed}, {mode} mode.\n\
-         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), `note-NN-back-small.png` is the same moment looking back along the track, and the note below them has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log; its first line names the build. Every derail writes a `Derail N` entry of its own with `derail-NN-small.png`.\n\
+         F8 or the pad's Back button flags a moment: the game freezes, `note-NN-small.png` is the frozen frame at 1280 wide (`note-NN.png` is the full frame), `note-NN-back-small.png` is the same moment looking back along the track, `note-NN-flown-small.png` (if there is one) is the picture from where the tester flew the camera, which shows what they mean, and the note below them has the state, the last 3 s of input and the log tail. `game.log` is the whole session's log; its first line names the build. Every derail writes a `Derail N` entry of its own with `derail-NN-small.png`.\n\
          Deadzone {:.2}.\n",
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -1112,6 +1215,7 @@ mod tests {
             "Unfair",
             "chose left\nwent right",
             "note-03.png",
+            None,
             "- seed 4\n",
         );
         assert!(e.starts_with("\n## Note 3 · 21:14:07 · Unfair\n"));
@@ -1121,8 +1225,12 @@ mod tests {
              - looking back along the track: note-03-back-small.png (full size: note-03-back.png)\n\
              - seed 4\n"
         ));
-        let empty = format_entry(1, "0", "Note", "", "note-01.png", "");
+        assert!(!e.contains("flown"));
+        let empty = format_entry(1, "0", "Note", "", "note-01.png", None, "");
         assert!(empty.contains("> (no text)"));
+        let flown = format_entry(2, "0", "Bug", "", "note-02.png", Some("- there\n"), "- s\n");
+        assert!(flown
+            .contains("note-02-flown-small.png (full size: note-02-flown.png)\n- there\n- s\n"));
     }
 
     #[test]

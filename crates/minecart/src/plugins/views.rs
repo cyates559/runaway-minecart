@@ -8,6 +8,8 @@
 //!
 //! A view is `line:s:right:up:ahead:down`: from `right` and `up` metres off the rails of a line
 //! at its metre `s`, looking at the rails `ahead` metres on and `down` metres under them. The
+//! A view may also be `@x:y:z:x:y:z`, from one spot to another in the place's own metres: a
+//! tester note says it for where its camera flew to (`fly::Whereabouts`). The
 //! run stands still meanwhile and ends after the last one. A light is carried along, or half
 //! the spots worth looking at would be black.
 
@@ -38,6 +40,43 @@ impl Plugin for ViewsPlugin {
                 .run_if(resource_exists::<Place>)
                 .run_if(wanted),
         );
+    }
+}
+
+/// One picture asked for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum View {
+    /// Off the rails of a line: `line:s:right:up:ahead:down`.
+    Rails([f64; 6]),
+    /// From here to there: `@x:y:z:x:y:z`.
+    Spots([f64; 6]),
+}
+
+impl View {
+    pub fn parse(v: &str) -> Option<View> {
+        let v = v.trim();
+        let (spots, v) = v.strip_prefix('@').map_or((false, v), |v| (true, v));
+        let v: Option<Vec<f64>> = v.split(':').map(|x| x.trim().parse().ok()).collect();
+        let v = v?.try_into().ok()?;
+        Some(if spots {
+            View::Spots(v)
+        } else {
+            View::Rails(v)
+        })
+    }
+
+    /// The eye and what it looks at, in the place's own metres.
+    fn eye_and_target(&self, place: &Place) -> Option<(DVec3, DVec3)> {
+        match *self {
+            View::Spots([a, b, c, x, y, z]) => Some((DVec3::new(a, b, c), DVec3::new(x, y, z))),
+            View::Rails([line, s, right, up, ahead, down]) => {
+                let way = place.rock.ways.get(line as usize)?;
+                let f = way.at(s);
+                let eye = f.pos + level_basis(f.tangent).0 * right + DVec3::Y * up;
+                let to = way.at((s + ahead).clamp(0.0, way.len())).pos - DVec3::Y * down;
+                Some((eye, to))
+            }
+        }
     }
 }
 
@@ -79,16 +118,12 @@ fn show_views(
         }
         return;
     }
-    let [line, s, right, up, ahead, down] = cli.views[k];
-    let (Some(way), Some(stand)) = (
-        place.rock.ways.get(line as usize),
+    let (Some((eye, to)), Some(stand)) = (
+        cli.views[k].eye_and_target(&place),
         place.stands().min_by_key(|s| s.leg),
     ) else {
         return;
     };
-    let f = way.at(s);
-    let eye = f.pos + level_basis(f.tangent).0 * right + DVec3::Y * up;
-    let to = way.at((s + ahead).clamp(0.0, way.len())).pos - DVec3::Y * down;
     let (eye, to) = (stand.out(eye), stand.out(to));
     **camera =
         Transform::from_translation(offset.render(eye)).looking_at(offset.render(to), Vec3::Y);
@@ -107,5 +142,19 @@ fn show_views(
             path.display()
         );
         super::shots::take_pair(&mut commands, &path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::View;
+
+    #[test]
+    fn a_view_is_off_the_rails_or_between_two_spots() {
+        let six = [2.0, 288.0, -4.0, 1.5, 3.0, 0.0];
+        assert_eq!(View::parse("2:288:-4:1.5:3:0"), Some(View::Rails(six)));
+        assert_eq!(View::parse(" @2:288:-4:1.5:3:0"), Some(View::Spots(six)));
+        assert_eq!(View::parse("2:288:-4:1.5:3"), None);
+        assert_eq!(View::parse("@2:288:-4:x:3:0"), None);
     }
 }

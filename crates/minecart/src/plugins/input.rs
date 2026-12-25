@@ -54,7 +54,8 @@ pub enum Action {
     /// pad button spent on it, 2026-12-04).
     CycleRollMode,
     /// Free look (user, 2026-12-12): right stick, or I / J / K / L. In play it swings the chase
-    /// camera and springs back; in the F5 showroom it orbits the cart.
+    /// camera round the cart and springs back. (In F5 and under the note box the camera flies and
+    /// reads the pad and the keys itself: `fly`; the zoom does too: `ride_cam`.)
     #[actionlike(DualAxis)]
     Look,
 }

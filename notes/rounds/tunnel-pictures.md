@@ -1,6 +1,42 @@
 # `tunnel-pictures`: three ideas for the tunnels, as pictures to compare
 
-**Where it stands:** brief written 2026-12-25 by `orchestrator`; a new pane `tunnel-pictures` (Opus 5.6, high effort, the user's word of 2026-12-25). Keep this line true.
+**Where it stands:** pictures and page done 2026-12-25 (`tunnel-pictures`, Opus 5.6, high effort); the page waits for the user: `screenshots/tunnel-pictures/index.html` in `X:\Games\minecart-tunnel-pictures` (not in git). Nothing of the game has changed.
+
+## What came out
+
+All three ideas could be drawn, each in two strengths (a little, a lot), in the tangled cave, at spots on the user's lap. **None needs finer cells to read.** Cells of 0.4 m make the blasted steps crisper and cost four times the triangles.
+
+| Triangles a metre of tunnel | Today | A little | A lot | A lot, cells of 0.4 m |
+|---|---|---|---|---|
+| Short, natural (line 1, 250 to 258) | 392 | 373 | 356 | 1,446 |
+| Long, blasted (line 0, 24 to 48) | 300 | 287 | 305 | 1,226 |
+| Timbered (line 0, 394 to 414) | 258 | 281 | 308 | 1,271 |
+
+These count the hole's own surface at one spot each, not the whole view.
+
+**What I would take:** natural a little, blasted a lot, timbered a lot, today's cells.
+
+**What each would take to build.** All three are a change of the passage's shape in `Pill::shape_at` (`rock/pass.rs`); the mesher follows any shape there by itself.
+
+- **Natural:** big bumps on the hole, and on the roof under a line that runs above (without that it stays an arch), and on the raised rock beside the passage (without that the tube goes on outside it). A lot breaks windows through thin rock: not to be built so.
+- **Blasted:** a profile that flares over 3 to 4 m and steps back. It has to know where its passage begins and ends.
+- **Timbered:** rock on the cap and posts within 0.4 m of a set, back from them between. It has to know where the sets stand: in the drawing the rule from `dress.rs` is copied and leaves out doors; a build needs one source for both. `find_holes` has to look farther out for the wall, or every bay counts as a window.
+
+**Checked in the cave and the chasm (seeds 3 and 8), each idea in both strengths:** no metre of track loses its hold.
+
+**Not right in the drawings, a build must see to it:**
+
+- **The cart's room.** A rough count (a box 2.2 m wide, up to 3.1 m over the rails, leaning with them, every half metre of passage) meets rock at 60 spots of 686 in today's cave and 14 of 930 in today's chasm, so the box itself is stricter than the game. With the ideas it is up to 117 and 114. Only natural a little stays at today's count (56 and 14). The room for the leaning cart needs a rule of its own under any rough shape.
+- Changing one idea moves some passages between round and timbered, because the sort goes by where a passage begins. The picture spots were held as today by hand.
+- Lamps go from the wall to a post where the wall is too uneven to hang them.
+
+**Not looked at:** the camera against rough walls; the time to get a place ready; the ideas in the game itself, moving. The pictures are the headless camera's, brighter than the game.
+
+**What I would not do:** halve the cells for this; build natural a lot; turn today's short timbered passages into natural holes without asking (they stayed timbered here).
+
+**My choices, on the page as "say no":** short is under 16 m; a step every 3.2 or 3.7 m; upright walls for 2.5 m; the rock behind the timber falls back up to about 0.6 or 1.2 m.
+
+The drawing code is on the local branch `tunnel-pictures-code` (`examples/tunnel_pictures.rs`, `--idea 11` to `32`), never to land.
 
 ## The user's words
 

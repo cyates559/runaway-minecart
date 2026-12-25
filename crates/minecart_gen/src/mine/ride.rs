@@ -129,6 +129,8 @@ impl Dug {
                 match (self.lines[last.0].to, line.from) {
                     (_, End::On(m, at)) if m == last.0 && at > last.1 => last.2 = at,
                     (End::On(m, at), _) if m == n => from = at,
+                    // Through a door into the next place ([`super::joined`]).
+                    (End::Door(d), End::Door(e)) if d == e => {}
                     _ => return None,
                 }
             }
@@ -380,7 +382,11 @@ impl Ride {
         for n in 0..own {
             for after in [false, true] {
                 let door = if after { lines[n].to } else { lines[n].from };
-                if !matches!(door, End::Door(_)) || added.iter().any(|a| (a.0, a.1) == (n, after)) {
+                let on = |l: &Line| door == if after { l.from } else { l.to };
+                if !matches!(door, End::Door(_))
+                    || added.iter().any(|a| (a.0, a.1) == (n, after))
+                    || lines[..own].iter().any(on)
+                {
                     continue;
                 }
                 let end = run(lines[n].start, &lines[n].pieces);
@@ -459,9 +465,16 @@ impl Ride {
         lap.noun = "line";
         for leg in &self.legs {
             let over: Vec<String> = leg.over.iter().map(|p| format!("{}", p.0 + 1)).collect();
-            let words = match over.len() {
-                1 => format!("{:.0} m through the place", leg.len),
-                n => format!("{:.0} m, over {} switches", leg.len, n - 1),
+            let door = |p: &[Part]| {
+                let to = self.dug.lines[p[0].0].to;
+                matches!(to, End::Door(_)) && to == self.dug.lines[p[1].0].from
+            };
+            let doors = leg.over.windows(2).filter(|p| door(p)).count();
+            let words = match (over.len() - 1 - doors, doors) {
+                (0, 0) => format!("{:.0} m through the place", leg.len),
+                (n, 0) => format!("{:.0} m, over {n} switches", leg.len),
+                (0, _) => format!("{:.0} m, from place to place", leg.len),
+                (n, _) => format!("{:.0} m, from place to place over {n} switches", leg.len),
             };
             let all: Vec<Piece> = leg.pieces.iter().chain(&leg.on).copied().collect();
             lap.mark(words, &[leg.into], &all);
@@ -534,16 +547,26 @@ impl Ride {
     /// How deep in the rock a spot of the game's world lies, about metres; below 0 in the
     /// open, as everywhere before the place stands.
     pub fn depth(&self, rock: &Rock, stands: &Stands, p: DVec3) -> f64 {
+        self.depth_in(|p| rock.density(p), stands, p)
+    }
+
+    /// The same for any rock: `deep` says how deep in it a spot of the place's own lies.
+    pub fn depth_in(&self, deep: impl Fn(DVec3) -> f64, stands: &Stands, p: DVec3) -> f64 {
         let mut near: Vec<&Standing> = stands.iter().flatten().collect();
         near.sort_by_key(|s| s.leg);
         let shown = near.iter().find(|s| !self.hides(s.back(p)));
-        (shown.or(near.first())).map_or(-1e3, |s| rock.density(s.back(p)))
+        (shown.or(near.first())).map_or(-1e3, |s| deep(s.back(p)))
     }
 
     /// What stands along every line, as far as it is shown, and a doorway in every seam.
     pub fn dress(&self, rock: &Rock) -> Vec<Dress> {
+        self.dress_with(|n, shown| Dress::of(rock, n, shown))
+    }
+
+    /// The same, `one` being what stands along a stretch of a line.
+    pub fn dress_with(&self, one: impl Fn(usize, (f64, f64)) -> Dress + Sync) -> Vec<Dress> {
         crate::camera::par_rows(self.shown.len(), |n| {
-            let mut out = Dress::of(rock, n, self.shown[n]);
+            let mut out = one(n, self.shown[n]);
             // One doorway for the two that meet there: the drift past it has it.
             let into = matches!(self.dug.lines[n].to, End::On(..));
             for seam in self.seams.iter().filter(|s| s.line == n && into) {

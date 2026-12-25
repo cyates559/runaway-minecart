@@ -8,6 +8,7 @@
 pub mod dress;
 pub mod drive;
 mod highlights;
+pub mod joined;
 mod lines;
 pub mod net;
 mod places;

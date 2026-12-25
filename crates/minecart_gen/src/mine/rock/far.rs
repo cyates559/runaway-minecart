@@ -26,10 +26,33 @@ pub struct Drawn {
     pub levels: [ChunkMesh; LEVELS.len()],
 }
 
-/// The rock in cells of another size: the same rock, painted by its slope over two of them.
-struct In<'a>(&'a Rock, f64);
+/// Rock that can be painted by its slope over two cells of any size.
+pub trait Painted: Field {
+    fn painted(
+        &self,
+        p: DVec3,
+        normal: DVec3,
+        solid: &dyn Fn(DVec3) -> bool,
+        cell: f64,
+    ) -> [f32; 3];
+}
 
-impl Field for In<'_> {
+impl Painted for Rock {
+    fn painted(
+        &self,
+        p: DVec3,
+        normal: DVec3,
+        solid: &dyn Fn(DVec3) -> bool,
+        cell: f64,
+    ) -> [f32; 3] {
+        self.colour(p, normal, solid, cell)
+    }
+}
+
+/// The rock in cells of another size: the same rock, painted by its slope over two of them.
+struct In<'a, F>(&'a F, f64);
+
+impl<F: Painted> Field for In<'_, F> {
     fn density(&self, p: DVec3) -> f64 {
         Field::density(self.0, p)
     }
@@ -43,56 +66,70 @@ impl Field for In<'_> {
         self.shade_probed(p, normal, &|q| Field::density(self.0, q) > 0.0)
     }
     fn shade_probed(&self, p: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
-        self.0.colour(p, n, solid, self.1)
+        self.0.painted(p, n, solid, self.1)
     }
 }
 
 impl Rock {
     /// Every chunk of the place that has rock to see, `trim`med. On every core.
     pub fn drawn(&self, trim: impl Fn(&mut ChunkMesh) + Sync) -> Vec<Drawn> {
+        drawn(self, self.reach(), trim)
+    }
+
+    /// The low and the high corner of all there is to draw.
+    pub fn reach(&self) -> (DVec3, DVec3) {
         let (mut lo, mut hi) = self.lumps.bounds();
         for s in self.ways.iter().flat_map(|w| &w.samples) {
             lo = lo.min(s.frame.pos - DVec3::splat(6.0));
             hi = hi.max(s.frame.pos + DVec3::splat(6.0));
         }
-        // Whole blocks of the widest cells, so that no level begins in the middle of one.
-        let wide = CELL * 4.0;
-        let blocks: Vec<_> = chunks_touching(lo, hi, wide).collect();
-        let all = par_rows(blocks.len() * 73, |i| {
-            // The widest cells first, then the eight blocks of the middle ones, then the 64 of
-            // the finest: each its own piece of work.
-            let (block, k) = (blocks[i / 73], i % 73);
-            let (level, n, k) = match k {
-                0 => (2, 1, 0),
-                1..=8 => (1, 2, k - 1),
-                _ => (0, 4, k - 9),
-            };
-            let c = [block.0 * n, block.1 * n, block.2 * n];
-            let k = k as i32;
-            let coord = crate::mesh::ChunkCoord(c[0] + k % n, c[1] + k / n % n, c[2] + k / (n * n));
-            let cell = CELL * (1 << level) as f64;
-            let mut mesh = mesh_chunk_styled(&In(self, cell), coord, cell, MeshStyle::Lattice);
-            trim(&mut mesh);
-            (level, split(&mesh, cell))
-        });
-        let mut out: std::collections::BTreeMap<[i64; 3], Drawn> = Default::default();
-        for (level, parts) in all {
-            for (key, mesh) in parts {
-                let mid = DVec3::new(
-                    key[0] as f64 + 0.5,
-                    key[1] as f64 + 0.5,
-                    key[2] as f64 + 0.5,
-                );
-                out.entry(key)
-                    .or_insert_with(|| Drawn {
-                        mid: mid * CHUNK,
-                        levels: Default::default(),
-                    })
-                    .levels[level] = mesh;
-            }
-        }
-        out.into_values().collect()
+        (lo, hi)
     }
+}
+
+/// Every chunk of some rock between two corners that has a face to see, `trim`med.
+pub fn drawn<F: Painted>(
+    rock: &F,
+    (lo, hi): (DVec3, DVec3),
+    trim: impl Fn(&mut ChunkMesh) + Sync,
+) -> Vec<Drawn> {
+    // Whole blocks of the widest cells, so that no level begins in the middle of one.
+    let wide = CELL * 4.0;
+    let blocks: Vec<_> = chunks_touching(lo, hi, wide).collect();
+    let all = par_rows(blocks.len() * 73, |i| {
+        // The widest cells first, then the eight blocks of the middle ones, then the 64 of
+        // the finest: each its own piece of work.
+        let (block, k) = (blocks[i / 73], i % 73);
+        let (level, n, k) = match k {
+            0 => (2, 1, 0),
+            1..=8 => (1, 2, k - 1),
+            _ => (0, 4, k - 9),
+        };
+        let c = [block.0 * n, block.1 * n, block.2 * n];
+        let k = k as i32;
+        let coord = crate::mesh::ChunkCoord(c[0] + k % n, c[1] + k / n % n, c[2] + k / (n * n));
+        let cell = CELL * (1 << level) as f64;
+        let mut mesh = mesh_chunk_styled(&In(rock, cell), coord, cell, MeshStyle::Lattice);
+        trim(&mut mesh);
+        (level, split(&mesh, cell))
+    });
+    let mut out: std::collections::BTreeMap<[i64; 3], Drawn> = Default::default();
+    for (level, parts) in all {
+        for (key, mesh) in parts {
+            let mid = DVec3::new(
+                key[0] as f64 + 0.5,
+                key[1] as f64 + 0.5,
+                key[2] as f64 + 0.5,
+            );
+            out.entry(key)
+                .or_insert_with(|| Drawn {
+                    mid: mid * CHUNK,
+                    levels: Default::default(),
+                })
+                .levels[level] = mesh;
+        }
+    }
+    out.into_values().collect()
 }
 
 /// A mesh cut into the chunks of [`CHUNK`] metres it covers, each with its skirt, from the

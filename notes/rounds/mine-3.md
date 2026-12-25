@@ -1,0 +1,54 @@
+# `mine-3`: the first kilometre
+
+Pane `impl-mine-3`, begun in the night of 2026-12-25 ahead of its grill (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-3`). The brief: `night-panes.md`, "`impl-mine-3`"; the round: `notes/PLAN.md`, `mine-3`. **The user is away; what they should answer is under "For the user".**
+
+## In short
+
+You can go out of one place of the new mine through the door into the next, as they really lie beside each other. The door cannot be seen: rails, floor, walls and roof run through it.
+
+- **Step 1, two places joined at a door they share: done**, looked at with the headless camera.
+- **Step 2, the ride in the game (`--mine one`, `--mine two`):** built in this pane's folder; it lands after `mine-far-rock`, which has `app/place.rs`.
+
+## Step 1: two places joined (2026-12-25)
+
+`gen/mine/joined.rs`. Every place is dug by itself and is solid rock past its own walls. So the rock of two is simply **open wherever one of them is open**, and their lines go into one list, joined where one ends in a door and another begins in it. Nothing is moved or turned.
+
+Looked at: 14 doors of nine mines (`examples/doors.rs`), by an opening that two caves share and through a floor among them.
+
+- Rails go on to 2 mm at worst, the same heading and slope.
+- Floor, walls and roof have no step at the door. On both sides it is a straight drift.
+- The two places are open to each other at the door and nowhere else; the nearest two tracks of two places came to each other was 12.8 m.
+- The game's supports, asked again on the joined rock, hold all they held alone; no timber stands in the other place's way.
+
+**A door "by an opening two caves share" is no opening today:** 10 m of rock stay between the two hollows, and the track goes through in a drift like any other. Nothing is wrong with it. A real opening, one cave seen from the other, would be something new to dig (question 4 below).
+
+**The check:** `tests/mine_ride.rs` rides both mines from end to end.
+
+## Step 2: the two rides
+
+Both are more than a kilometre, one line in each place, and lead back to their beginning through a drift with a timber doorway, as in `--place`.
+
+| | From | Into | Length | Looks big | Other tracks in view, on average |
+|---|---|---|---|---|---|
+| `--mine one` | a shaft | a chasm | 1,112 m | 37 percent | 2.0 |
+| `--mine two` | a chasm, through its floor | a tangled cave | 1,374 m | 53 percent | 2.4 |
+
+**Which is which, only here and not in the game:** *two* was picked, as the best of five pairs of places near the ones that can be ridden already. *One* was drawn blindly by a rule fixed before anything was looked at: mines 101, 102 and so on, in each the first door between two different kinds of place, and the first ride with a single line in each place that is longer than 1 km. That was mine 106. (101, 103: only over switches; 102, 104, 105: shorter.) The other blind ones looked big for 2 to 45 percent of the way, so a ride through a shaft and tunnels can be nearly all tunnel.
+
+`examples/mine_rides.rs` finds the rides over any places that have doors into each other.
+
+## My choices, for the user to say no to
+
+- The way is fixed. Switches are drawn and do nothing yet (as recommended in the plan).
+- A drift at a door between two places is always timbered: neither place knows what the other made of its side, and a round side against a flat one would be a step. (Asked of `mine-passages`.)
+
+## For the user
+
+After the ride:
+
+1. Do the caves look big?
+2. Do you notice the other people's tracks?
+3. Does it feel like going round in circles? Does it feel like a grid?
+4. Should you sometimes see from one cave straight into the next, through a big opening in the wall? Today there is always a drift between two places.
+5. The great halls and sky cuts of today's game: do they go with the old mine?
+6. Go on, change something, or stop? This is the planned point for that.

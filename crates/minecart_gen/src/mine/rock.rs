@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use glam::DVec3;
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{Drawn, CHUNK, LEVELS};
+pub use far::{drawn, Drawn, Painted, CHUNK, LEVELS};
 pub use over::{Lies, Over, THICK};
 pub use sight::{Budget, Cost, Seen, Sights, Thing};
 

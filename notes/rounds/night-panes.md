@@ -25,6 +25,7 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `impl-camera` | A note's camera flies anywhere, the cart in the middle, zoom (`camera.md`) | `app/camera.rs`, `app/tester_notes.rs` |
 | `mine-roof` | Rock over a track is held too | `gen/mine/rock/dig.rs`, `gen/mine/rock/shape.rs`, `gen/mine/rock.rs` up to `struct Pill` |
 | `mine-passages` | Every passage round, or flat with timber that touches the rock | `gen/mine/rock.rs` from `struct Pill` on, `gen/mine/dress.rs` |
+| `mine-shape` | No boxes, ruled edges or flat plates in the rock | in `gen/mine/rock.rs` only `struct Look`, `Rock::share`, `Rock::hollow`, `Rock::block`; new files of its own |
 | `mine-far-rock` | The flicker; no more rock drawn than the budget | `app/place.rs`, `gen/mine/rock/far.rs`, `gen/mine/rock/sight.rs`, `gen/mine/ride.rs`, `gen/tests/place_lap.rs` |
 | `faults` | Timber in timber in the new mine's places | `gen/supports.rs`, `gen/timber.rs`, `app/faults.rs` |
 | `mine-chores` | `lines.rs` split up; the same rock on every machine: **done**, but for the rock's mark | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/tests/mine.rs` |
@@ -280,3 +281,22 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 2. **The digger** (`gen/mine/ahead.rs`): asked for a place, digs it on a spare thread, hands it over whole; drops what nobody needs any more. The same place whichever way it is come to, in whatever order and on however many threads: a mark per place, compared.
 3. **The endless driver:** rides ten kilometres and more on many seeds with places really dug ahead (few tries, as in `tests/net.rs`), forgets them behind. No line ends ahead of the cart, no jump at a door, memory that stays level. One spot come to by two ways is the same spot.
 4. **For the grill, with numbers:** always fresh, or some hundreds made beforehand (against *"never the same mine twice"*, SPEC section 1)? What happens when a place is late after all: ride slower, a longer drift, a closed door? Do not decide it; say what each costs.
+
+---
+
+## `mine-shape`: rock that is not made of boxes
+
+**Why.** The user, in the chasm: *"we also want to avoid the rock being square and unsupported"*; and what they chose for passages: *"rounded, or flat with timber"*. `fresh-eyes` rode the two mines and found this first (`fresh-eyes.md`): broad flat plates over the track that end in a straight edge (mine two, 840 to 879 m and 1,119 m; mine one, 780 m), big blocks with ruled edges (mine one, 1,057 m behind, 1,120 m), square pits and cubes in the floor (mine one, 120 m; mine two, 300 m behind), and rows of small dark triangles like fish scales on some walls (mine one, 961 m).
+
+**Where it comes from.** The rock is dug in lumps of 4 m (`dig.rs`). The surface follows how full of rock a spot is (`Rock::share`, a grid of 2 m), and only then come the looks (`Rock::hollow`, `Look`): shapes of 0.8 to 2 m, layers of 1.6 m, blocks of 2.4 m. That is less than a lump, so the lumps' straight edges stay to be seen wherever a face is longer than a few of them.
+
+**The work**
+
+1. **A measure first**, one that sees what the eye sees: straight edges longer than about 6 m, flat undersides wider than about 5 m that are no timbered passage. Count it over the three places and the two mines, and look whether it finds the spots above.
+2. **The surface.** For example: ask how full a spot is from a place pushed aside by a slow wave of 2 m or so, so that no edge runs straight; undersides that arch in place of lying flat; corners taken off more where rock hangs over. Try two or three, look at pictures of the same spots, keep what works.
+3. **The three kinds of rock stay, and stay apart** (the user, 2026-12-24: *"they each just seem like they could be different variations in the world...I like them all"*): rounded, layered in level ledges, broken along flat faces. A flat face a few metres wide is the *broken* kind's look; a ruled edge of fifteen is not.
+4. **Pictures** for the user, before and now, at the spots above and at the ones of their notes: `screenshots/mine-shape/index.html`.
+
+**What must stay true:** the list under "Known to all"; 500,000 triangles in view (`budget` tests); no rock nearer to the cart; the floor beside the track stays as it is.
+
+**With the others:** `mine-passages` and `mine-roof` change the same file elsewhere and land before you; `mine-chores` makes the asking quicker (`settle`), not what is asked. Begin from main now, land after those two.

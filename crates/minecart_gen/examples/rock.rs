@@ -17,7 +17,7 @@ use glam::DVec3;
 use minecart_gen::camera::triangles_in_sight;
 use minecart_gen::choose::By;
 use minecart_gen::mine::rock::{Digging, Look, Rock, CELL};
-use minecart_gen::mine::{Id, Kind, Places, Settings};
+use minecart_gen::mine::{Dug, Id, Kind, Places, Settings};
 use minecart_gen::supports::{ground, Rock as _};
 
 fn num(name: &str, or: f64) -> f64 {
@@ -79,6 +79,41 @@ fn under(rock: &Rock, line: usize, a: f64, b: f64) -> String {
         );
     }
     s
+}
+
+/// How much of a shaft's middle is open, level by level from its top (percent of the disc of
+/// seven tenths of its ring), and how many metres of track lie in it.
+fn middle(rock: &Rock, dug: &Dug) -> String {
+    let (c, reach) = (dug.heart.c, 0.7 * dug.ring);
+    let level = |y: f64| {
+        let (mut all, mut open) = (0, 0);
+        for i in -12..=12 {
+            for k in -12..=12 {
+                let (x, z) = (i as f64 / 12.0 * reach, k as f64 / 12.0 * reach);
+                if x.hypot(z) <= reach {
+                    all += 1;
+                    open += usize::from(!rock.solid(DVec3::new(c.x + x, y, c.z + z)));
+                }
+            }
+        }
+        100 * open / all
+    };
+    let h = dug.heart.h;
+    let levels: Vec<String> = (0..=10)
+        .map(|k| level(c.y + h - 0.2 * h * k as f64).to_string())
+        .collect();
+    let near = |p: DVec3| (p.x - c.x).hypot(p.z - c.z) < reach && (p.y - c.y).abs() < h;
+    let track: f64 = (rock.ways.iter())
+        .flat_map(|w| w.samples.windows(2))
+        .filter(|s| near(s[0].frame.pos))
+        .map(|s| s[1].s - s[0].s)
+        .sum();
+    format!(
+        "ring {:.0} m, {:.0} m tall, middle open {} percent, {track:.0} m of track in it",
+        dug.ring,
+        2.0 * h,
+        levels.join(" ")
+    )
 }
 
 struct Counted {
@@ -197,6 +232,10 @@ fn main() {
                             coarse[coarse.len() - 1],
                         ),
                         None => text,
+                    };
+                    let text = match dug.kind {
+                        Kind::Shaft => format!("{text}; {}", middle(&rock, &dug)),
+                        _ => text,
                     };
                     eprintln!("{text}");
                     out.lock().unwrap().push(Counted {

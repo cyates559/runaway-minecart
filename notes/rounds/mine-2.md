@@ -67,3 +67,12 @@ Counted with `examples/rock.rs` on the same eight places (seed 3, 200 to 350 m d
 - **How:** nearly every bare stretch was 5 to 24 m of bend with another line close under it, where legs cannot stand and a bridge may cross only 13 m. Where leaving the ground was not enough, a **pier of rock** stays under the rails (12 m wide, 16 m down, `Digging::foot`) and the lower line runs through it in its own drift.
 - **Looks big from the cart** (by metres of track, not yet by rides): caverns 38 to 64 percent, chasm 28, shaft 27, tunnel grounds 0; **30 percent of all**, inside the user's quarter to a half.
 - **Too much to draw in the worst spots:** rock alone ahead of the cart is over 500,000 triangles at 8 of 80 spots (two of 19 in cavern (0,1,2), six of 36 in the chasm, none of 25 in the shaft); a finer look found 944,000 at worst. Track and timber come on top, uncounted. **Reckoned, not built:** cells twice as wide beyond 64 m leave 2 of 80 over, 507,000 at worst. That keeps the caves' size; the plan's "digging stops at the budget" would shrink them. Seams between fine and coarse rock are the thing to solve.
+
+## Kinds of rock by stretches, and four places without names (2026-12-24)
+
+- **Which rock where** (`Look::of`): spots strewn one to every five places each way draw a kind, and a place goes with the nearest. Counted: 3.8 places on end along 18 rides of 12 places (seed 3), each kind a third of the time (256 seeds). Two tests keep it.
+- **Far rock drawn coarser** is tried in `rock_view --coarse 64`: it looks the same, with a few hairline seams where fine meets coarse. Not in the game yet.
+- **Lumps beside the track on a sloping floor** are steps of the 0.8 m grid; evening the floor's roughness did not move them. Today's game cuts that floor to a plane and lays gravel on it: carry both over when the rock goes into the game.
+- **The tunnel ground's 10 m that nothing holds:** the picture shows another line close beside it at another height. Likely its clear room cuts away the ground; not proven.
+- **A shaft hardly shows from a camera that looks straight ahead.** Its middle is open (about 90 percent of the disc at most levels, no track in it, two shafts), but the pit lies beside the cart and the wall in front. Hence three pictures a place, one ahead and two glancing aside. To the pane's own eye the shaft is the weakest of the four.
+- **Shown to the user:** `screenshots/mine-2/four.html` (not in git). Answers: 1 chasm (0,3,3), 2 tunnel ground (1,1,1), 3 shaft (1,1,3), 4 cavern (0,1,1), seed 3.

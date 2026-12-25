@@ -7,7 +7,7 @@
 //!
 //! Without `--shots` it writes a sheet's worth of looks along the most open line and prints
 //! where each is; `--shots 4:120,4:150:-20` takes those alone: line, metre, and degrees to look
-//! aside. `--kinds 2` only says which kind of place stands where in that layer. `--wide 960` is the width. Without `--look` the place gets its own kind of rock;
+//! aside (left below 0) and down. `--kinds 2` only says which kind of place stands where in that layer. `--wide 960` is the width. Without `--look` the place gets its own kind of rock;
 //! `--coarse 64` draws the rock farther than that from the first shot with cells twice as wide.
 
 use glam::DVec3;
@@ -184,12 +184,17 @@ fn main() {
         t.elapsed().as_secs_f64()
     );
     // The shots: as asked, or along the lines where it is most open.
-    let shots: Vec<(usize, f64, f64)> = match text("shots") {
+    let shots: Vec<(usize, f64, f64, f64)> = match text("shots") {
         Some(v) => v
             .split(',')
             .map(|s| {
                 let p: Vec<f64> = s.split(':').map(|v| v.parse().unwrap()).collect();
-                (p[0] as usize, p[1], p.get(2).copied().unwrap_or(0.0))
+                (
+                    p[0] as usize,
+                    p[1],
+                    p.get(2).copied().unwrap_or(0.0),
+                    p.get(3).copied().unwrap_or(0.0),
+                )
             })
             .collect(),
         None => {
@@ -202,12 +207,13 @@ fn main() {
                 }
             }
             all.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let mut out: Vec<(usize, f64, f64)> = Vec::new();
+            let mut out: Vec<(usize, f64, f64, f64)> = Vec::new();
             for (_, n, s) in all {
                 let p = rock.ways[n].at(s).pos;
-                let fresh = |o: &(usize, f64, f64)| rock.ways[o.0].at(o.1).pos.distance(p) > 25.0;
+                let fresh =
+                    |o: &(usize, f64, f64, f64)| rock.ways[o.0].at(o.1).pos.distance(p) > 25.0;
                 if out.iter().all(fresh) {
-                    out.push((n, s, 0.0));
+                    out.push((n, s, 0.0, 0.0));
                 }
                 if out.len() >= num("n", 6.0) as usize {
                     break;
@@ -226,7 +232,7 @@ fn main() {
     }
     let eyes: Vec<DVec3> = shots
         .iter()
-        .map(|&(n, s, _)| rock.ways[n].at(s).pos)
+        .map(|&(n, s, ..)| rock.ways[n].at(s).pos)
         .collect();
     let pad = DVec3::splat(40.0);
     let chunks: Vec<_> = chunks_touching(lo - pad, hi + pad, CELL)
@@ -269,14 +275,15 @@ fn main() {
     std::fs::create_dir_all(&dir).unwrap();
     let wide = num("wide", 800.0) as usize;
     let size = (wide * 2, wide * 9 / 16 * 2);
-    for (k, &(n, s, aside)) in shots.iter().enumerate() {
+    for (k, &(n, s, aside, down)) in shots.iter().enumerate() {
         let f = rock.ways[n].at(s);
         let (r, _) = level_basis(f.tangent);
         let on = rock.ways[n].at((s + 14.0).min(rock.ways[n].len())).pos + DVec3::Y * 1.2;
         let eye = f.pos - f.tangent * 3.0 + DVec3::Y * 2.7;
-        let a = aside.to_radians();
+        let (a, b) = (aside.to_radians(), down.to_radians());
         let ahead = (on - eye).normalize();
-        let px = scene.shoot(eye, ahead * a.cos() + r * a.sin(), size);
+        let to = (ahead * a.cos() + r * a.sin()) * b.cos() - DVec3::Y * b.sin();
+        let px = scene.shoot(eye, to, size);
         // Two pixels to one each way: smoother edges.
         let small: Vec<[u8; 3]> = (0..size.1 / 2 * wide)
             .map(|i| {

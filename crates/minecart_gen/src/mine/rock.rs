@@ -22,9 +22,9 @@ use glam::DVec3;
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 pub use far::{drawn, Drawn, Painted, CHUNK, LEVELS};
 pub use over::{Lies, Over, THICK};
-pub use sight::{look, Budget, Cost, Seen, Sights, Thing};
 use pass::Roof;
 pub use pass::{Passage, FLAT};
+pub use sight::{look, Budget, Cost, Seen, Sights, Thing};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};

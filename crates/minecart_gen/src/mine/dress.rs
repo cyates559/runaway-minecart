@@ -492,11 +492,12 @@ impl Dress {
         let (right, up) = level_basis(f.tangent);
         // Its own posts' ground: the plane beside the rails, or the rock under them.
         let foot = |x: f64| {
-            let from = f.pos + right * x + up * 0.5;
-            let deep = rock.floor(line, s).map_or(1.5, |p| 1.3 - p);
-            rock.hit(from, -up, deep)
-                .map(|h| (h - f.pos).dot(up))
-                .or(rock.floor(line, s))
+            let solid = |y: f64| rock.solid(f.pos + right * x + up * y);
+            // (Not a thin lip of rock with air under it.)
+            let ground =
+                |y: &f64| !solid(y + 0.1) && [0.0, 0.15, 0.3, 0.5].iter().all(|d| solid(y - d));
+            let down = (0..36).map(|k| 1.0 - 0.1 * k as f64);
+            { down }.find(ground).or(rock.floor(line, s))
         };
         let feet = [foot(-post_x)?, foot(post_x)?];
         let parts = set_beams(w, line, s, post_x, feet);

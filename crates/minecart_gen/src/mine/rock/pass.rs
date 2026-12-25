@@ -22,8 +22,9 @@ use crate::timber::TIMBER;
 /// Where the track leans it is as much wider as the leaning cart needs, up to [`WIDEST`].
 pub const FLAT: (f64, f64) = (POST_X + TIMBER * 0.5, SET_CAP_Y + TIMBER * 0.5);
 const WIDEST: f64 = 2.75;
-/// The four corners of a flat passage are cut this much deeper: the grid's triangles go
-/// straight across a corner, and lay crumbs of rock on the floor there and round the caps' ends.
+/// The two upper corners of a flat passage are cut this much deeper: the grid's triangles go
+/// straight across a corner, and lay rock round the caps' ends. (At the floor the rock may
+/// slope: cut deeper there, lumps of it were left in the air at the posts' feet.)
 const CORNER: f64 = 0.4;
 /// Rock lower than this over the rails is a passage's roof; in the open it is raised to here.
 const LOW: f64 = 6.2;
@@ -60,6 +61,8 @@ pub(super) const ABOVE: (f64, f64, f64) = (4.4, 10.0, 6.0);
 pub(super) const CARRIES: f64 = 1.5;
 pub(super) const LEAST: f64 = 4.0;
 const BOW: f64 = 0.09;
+/// So near to its surface a corner of the grid counts as on it.
+const JUST: f64 = 0.12;
 /// How uneven a round passage is, and how wide its bumps are.
 const UNEVEN: (f64, f64) = (0.22, 5.0);
 
@@ -173,10 +176,8 @@ impl Pill {
         let mut far = round.max(self.floor - y);
         if let Roof::Flat { half } = self.roof {
             let aside = x.abs() - half;
-            for level in [FLAT.1, self.floor] {
-                let up = y - level;
-                far = far.min((aside * aside + up * up).sqrt() - CORNER);
-            }
+            let up = y - FLAT.1;
+            far = far.min((aside * aside + up * up).sqrt() - CORNER);
         }
         let mut shell = (thick - round).min(y - self.floor + down);
         if !self.walls[usize::from(x > 0.0)] {
@@ -627,7 +628,16 @@ impl Rock {
     /// Where an edge of the grid from open air into rock goes through a passage's surface, as a
     /// share of it from `a`: the drawn rock has the passage's true shape, not the grid's steps.
     pub(super) fn passage_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
+        // (Always from the same end: where two passages meet, an edge can go through twice.)
+        if (a.x, a.y, a.z) > (b.x, b.y, b.z) {
+            return self.passage_cut(b, a).map(|t| 1.0 - t);
+        }
         match (self.to_passage(a), self.to_passage(b)) {
+            // A corner just behind the surface that is open all the same (the ties' room): the
+            // surface goes to it, or there would be a dent as deep as half the edge.
+            (Some(fa), Some(fb)) if fa > 0.0 && fb > 0.0 && fa.min(fb) < JUST => {
+                Some(if fa < fb { 0.02 } else { 0.98 })
+            }
             (Some(fa), Some(fb)) => root((a, fa), (b, fb), |p| self.to_passage(p)),
             // At a mouth, from the rock round it into the open before it: the passage's roof and
             // walls end there as they are, or the grid would let the edge hang into the way.
@@ -690,7 +700,7 @@ impl Rock {
                 (Some(a), Some(b)) if (a < 0.0) != (b < 0.0) => {
                     let t = a / (a - b);
                     self.to_passage(at(i).lerp(at(j), t))
-                        .filter(|f| f.abs() < 0.05)
+                        .filter(|f| f.abs() < 2e-3)
                         .map(|f| (t + f / (a - b)).clamp(0.0, 1.0))
                 }
                 _ => None,
@@ -874,7 +884,8 @@ mod tests {
                     let at = |v: [f32; 3]| m.origin + DVec3::from(v.map(f64::from));
                     for v in m.positions.iter().map(|v| at(*v)) {
                         let v0 = v - f.pos;
-                        if v0.dot(f.tangent).abs() > 3.0 || v0.dot(up) < 1.0 {
+                        let aside = v0.cross(f.tangent).length();
+                        if v0.dot(f.tangent).abs() > 3.0 || v0.dot(up) < 1.0 || aside > 7.0 {
                             continue;
                         }
                         // (Behind the next line's wall it is another matter.)

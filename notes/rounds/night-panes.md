@@ -9,6 +9,7 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 - **The user cannot be asked.** No question dialog: an open one stops you until they are back. What is settled below, build. A choice that is open: take the way recommended here or in `PLAN.md`, say in your round file that it was your choice, and leave the question there. **The look of anything new stays theirs**: make it so that they can see it and say no.
 - **Your files are in the table.** To change a file of another pane, tell that pane first (`scripts\tell.ps1`), keep it to a few lines and land it soon. New tests go into a file of your own.
 - **The PC is shared.** Build and test your own crate as you need. The full test run at a landing is the heavy part, so **one landing at a time**: before `.\scripts\push.ps1 -Land -Quiet` look for another pane's (`cargo.exe` with `test --workspace`) and wait until it is through. `env-gate` is making this automatic. Land when a step is whole, not every commit.
+- **One build of the game at a time** (2026-12-25, 00:57, after the PC ran out of memory with six panes building; the limit is 38 GB, one compile of the game takes up to 6). For every cargo command that compiles the game itself (`-p minecart`, `--workspace`, clippy too, also inside a commit or a landing): set `CARGO_BUILD_JOBS=4`, and first wait until 14 GB of commit are free: `until [ "$(powershell -NoProfile -Command '[int]((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory/1MB)')" -ge 14 ]; do sleep 20; done`. `-p minecart_gen` alone is small and needs no waiting. `env-gate`'s lock takes this over as soon as it lands. An out-of-memory error, "the paging file is too small" or "invalid metadata files" is no fault in your code: build again.
 - **No cargo and no game window while the user plays**: a `minecart.exe` whose command line has no `--hidden` is theirs. Never open a window yourself: `--hidden` with `--bot` and `--shot-s` or `--views` runs the real game without one.
 - **A new check counts once it has failed**: on a fault planted for it, or on the state before the mend.
 - **Look at your pictures** (the small copies) for what the user catches: rock overhead that nothing holds, timber in timber, anything that floats, ends in the air or is cut off.
@@ -29,10 +30,19 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `faults` | Timber in timber in the new mine's places | `gen/supports.rs`, `gen/timber.rs`, `app/faults.rs` |
 | `env-gate` | A quicker test run, one at a time | `scripts/check.ps1`, `scripts/push.ps1`, `notes/spawn-on-gaia.ps1` |
 | `menus-xp` | The menus as a Windows XP desktop | `app/menus.rs` and new files of its own |
-| `site-controls` | The website's controls window | `site/index.html`, on its own branch only |
+| `site-controls` | The website's controls window (done, waits for the user); then the Field Guide catches up (`guide` in `PLAN.md`) | `site/index.html`, on its own branch only |
 | `obstacles` | Its own round (`obstacles.md`) | as there |
 
 `main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each. Next in line, when there is room: the gravel's sharp edges, the split of `gen/mine/lines.rs`, the film command, the same rock on every machine, `mine-3`.
+
+## For the user, when they are back (kept by `impl-mine-2`)
+
+Newest at the end. Each pane's own file has the whole of it.
+
+- **`site-controls`:** the website's controls window has the columns Actions, Controller, Keyboard. `file:///X:/Games/minecart-site-controls/site/index.html#controls`. (1) May it go live? (2) Y for "same ride again" and X for "new ride", in the menus? (3) Is easy or hard balance something for players? It is the one player action a pad cannot reach. (4) How should a pad enter a seed? Today it only steps by one.
+- **`faults`:** how deep to dig beside the low rail of a banked bend (its page has the pictures).
+- **`sound`** stands still because the user left it so when the Fable credits ran out on 2026-12-24 (`DECISIONS.md`); **nobody starts it but them**. (`impl-mine-2` woke it by mistake at 00:58 on 2026-12-25 and took that back three minutes later.) To ask: does it go on, and with Opus? Its one open question stands: *when you picture the ride with your eyes closed, what do you hear, and what would get on your nerves after an hour?*
+- **PR #2** of a contributor (lights off on slower PCs): reviewed in `X:\Games\minecart-pr-2`, waits for the user.
 
 ## Known to all who work on the new mine
 

@@ -1,7 +1,8 @@
 //! The rock of a place as it is drawn: near the eye in the game's own cells, farther off in
 //! cells twice and four times as wide, chunk by chunk ([`LEVELS`]). Two chunks of different
 //! cells do not meet to the finger: every one of them has a skirt, a strip that goes on from
-//! its edge into the rock, so that no light shows between them.
+//! its edge into the rock, so that no light shows between them. It ends where the rock ends:
+//! through a thin floor it came out on top and stood across the rails.
 
 use glam::{DVec3, Vec3};
 
@@ -111,7 +112,7 @@ pub fn drawn<F: Painted>(
         let cell = CELL * (1 << level) as f64;
         let mut mesh = mesh_chunk_styled(&In(rock, cell), coord, cell, MeshStyle::Lattice);
         trim(&mut mesh);
-        (level, split(&mesh, cell))
+        (level, split(&mesh, cell, rock))
     });
     let mut out: std::collections::BTreeMap<[i64; 3], Drawn> = Default::default();
     for (level, parts) in all {
@@ -134,7 +135,7 @@ pub fn drawn<F: Painted>(
 
 /// A mesh cut into the chunks of [`CHUNK`] metres it covers, each with its skirt, from the
 /// middle of the chunk.
-fn split(mesh: &ChunkMesh, cell: f64) -> Vec<([i64; 3], ChunkMesh)> {
+fn split(mesh: &ChunkMesh, cell: f64, rock: &impl Field) -> Vec<([i64; 3], ChunkMesh)> {
     let mut out: std::collections::BTreeMap<[i64; 3], ChunkMesh> = Default::default();
     let half = CHUNK * 0.5;
     for (i, t) in mesh.positions.as_chunks::<3>().0.iter().enumerate() {
@@ -158,7 +159,7 @@ fn split(mesh: &ChunkMesh, cell: f64) -> Vec<([i64; 3], ChunkMesh)> {
         };
         put(v);
         // The skirt under every edge that lies in a side of the chunk.
-        let down = n.as_dvec3() * -(1.6 * cell + 0.4);
+        let down = -n.as_dvec3();
         for k in 0..3 {
             let (a, b) = (v[k], v[(k + 1) % 3]);
             for axis in 0..3 {
@@ -168,7 +169,11 @@ fn split(mesh: &ChunkMesh, cell: f64) -> Vec<([i64; 3], ChunkMesh)> {
                 }
                 let mut out = DVec3::ZERO;
                 out[axis] = x.signum();
-                let (c, d) = (b + down, a + down);
+                let deep = [a, (a + b) * 0.5, b]
+                    .map(|p| in_rock(rock, mid + p, down, cell))
+                    .into_iter()
+                    .fold(f64::INFINITY, f64::min);
+                let (c, d) = (b + down * deep, a + down * deep);
                 // Seen from the next chunk.
                 if (b - a).cross(c - a).dot(out) >= 0.0 {
                     put([a, b, c]);
@@ -181,4 +186,27 @@ fn split(mesh: &ChunkMesh, cell: f64) -> Vec<([i64; 3], ChunkMesh)> {
         }
     }
     out.into_iter().collect()
+}
+
+/// How far a skirt goes on from a spot of a face into the rock behind it: as far as skirts do,
+/// or to where the rock ends. A face in wide cells lies up to one of them beside the rock
+/// itself: where the way never comes into rock, the skirt is one cell long.
+fn in_rock(rock: &impl Field, from: DVec3, down: DVec3, cell: f64) -> f64 {
+    const STEP: f64 = 0.2;
+    let most = 1.6 * cell + 0.4;
+    let mut been = false;
+    for k in 1..=(most / STEP) as usize {
+        let t = STEP * k as f64;
+        let solid = rock.density(from + down * t) > 0.0;
+        if been && !solid {
+            // (The rock is asked by the grid's corners; it may be cut up to half a cell sooner.)
+            return (t - STEP - 0.5 * CELL).max(STEP);
+        }
+        been |= solid;
+    }
+    if been {
+        most
+    } else {
+        cell
+    }
 }

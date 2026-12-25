@@ -141,6 +141,10 @@ if ($Handoff) {
             $made = Invoke-Native $git (@("-C", $repo, "worktree", "add") + $branchArgs)
             Write-Host "  $($made.text)"
             if ($made.code -ne 0) { throw "git worktree add failed" }
+            # The compiled libraries, so that the first build there compiles our three crates only
+            # (15 min 47 s without). A failure stops nothing: the first build copies them itself.
+            $libs = Join-Path $full "scripts\shared-libs.ps1"
+            if (Test-Path $libs) { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $libs | ForEach-Object { Write-Host "  $_" } }
         }
         $branchNote = $Branch
     }

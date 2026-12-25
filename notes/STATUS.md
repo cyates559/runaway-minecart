@@ -26,7 +26,7 @@
 | 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | Started 2026-12-25. `night-panes.md` |
 | 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | Started 2026-12-25 on `impl-mine-2`'s unfinished work. `night-panes.md` |
-| 55 | `env-gate` | Side pane: builds and test runs take turns; a quicker test run | Started 2026-12-25. **Turns, two builds at a time, the engine compiled once for all folders: on main**. Next: the test run itself. `notes/rounds/env-gate.md`, `PROCESS-gaia.md` |
+| 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Done 2026-12-25: builds and test runs take turns, libraries compiled once for all folders, the test run 248 s in place of 389. `notes/rounds/env-gate.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Started 2026-12-25. `night-panes.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
 | 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | **Built 2026-12-25**: split, moves only; Windows and Linux dig the same rock, one possible leak closed, clippy watches it. Left: the marks as numbers in the test, once `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |

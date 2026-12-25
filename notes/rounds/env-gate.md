@@ -35,10 +35,24 @@ What a pane loses: function names of the libraries in a backtrace. Nothing here 
 | claimed while compiling every test | over 12 GB (not measured: two such compilers) | 3.3 GB |
 | the debug file of the game | 1.8 GB | 165 MB |
 
-So a build now waits for 5 GB of free memory, and **a second one runs beside it when 9 are free**. A folder not yet on this main keeps the old limits.
+So a build now waits for 5 GB of free memory, and **a second one runs beside it when 8 are free**. A folder not yet on this main keeps the old limits.
 
 **For the user, not urgent:** the limit that ran out is memory plus page file. The page file lies on C:, which is full, so it cannot grow. One on X: (460 GB free, 16 GB would do) ends "out of memory" for good. It is a Windows setting (System, Advanced, Performance, Virtual memory), so it was left alone. And the virus scanner reads every program a build writes: a fresh test program once started 17 s late. Leaving `X:\Games\minecart*` out of its scan would be quicker; also yours to decide.
 
 ## 3. A quicker test run
 
-Next.
+`cargo test` runs the 27 test programs one after another, and several hold a single long test, during which most of the processor stands idle. `scripts/run-tests.ps1` runs every test in a process of its own, side by side, the longest first; `check.ps1` uses it.
+
+| the same 343 tests, 2026-12-25 | seconds |
+|---|---|
+| `cargo test --workspace` | 389 |
+| side by side, 10 at once | 248 |
+
+- **Nothing is tested less:** the same 343 tests (cargo lists 356, 13 of them are marked to be left out), the same seeds and limits, the doc tests by cargo as before.
+- **Seen to fail:** a wrong assertion and a test that kills its program were planted among the tests; both stopped the run with their names and messages.
+- **Where the time goes** (2,640 s of processor time in all, so 220 s is the least 12 threads can do): the two hunts for faulty timber (`plugins/faults.rs`) 815 s, the tracks' lattice 960 s, rock in the ties 207 s, one test of `roam` 210 s; 298 of the tests take 73 s together. To get well below that, those would have to do less work for the same answer; that is for whoever owns them.
+- **Tried and dropped:** compiling `minecart_gen` in 16 pieces or in one, in place of up to 256. The tests take the same time to the second, and one piece takes 386 s to build in place of 114.
+
+## 4. A new worktree with a finished build
+
+`notes/spawn-on-gaia.ps1` puts the compiled libraries into the worktree it makes (about 15 seconds), so the first build there compiles our three crates only.

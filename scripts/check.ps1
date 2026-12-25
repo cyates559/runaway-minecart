@@ -1,5 +1,5 @@
 # The one local gate (RETRO "impl-r9" item 1): exactly what GitHub CI runs, with real exit codes.
-#   .\scripts\check.ps1            fmt --check, clippy -D warnings, cargo test (the whole workspace)
+#   .\scripts\check.ps1            fmt --check, clippy -D warnings, every test (scripts\run-tests.ps1)
 #   .\scripts\check.ps1 -NoTest    the first two only
 #   .\scripts\check.ps1 -Staged    hook mode: fmt checks only the staged .rs files (another pane's
 #                                  unformatted file never blocks a commit), and the cargo steps are
@@ -284,7 +284,8 @@ Invoke-Step "cargo clippy -D warnings" { cargo clippy --workspace --all-targets 
 if (-not $NoTest) {
     Invoke-Step "cargo test --no-run (compiling)" { cargo test --workspace --no-run }
     Exit-Gate "build"
-    Invoke-Step "cargo test" { cargo test --workspace }
+    # The same tests as `cargo test --workspace`, side by side (scripts\run-tests.ps1 says how).
+    Invoke-Step "every test" { & "$PSScriptRoot\run-tests.ps1" }
 }
 Save-Pass
 if ($quick) { Write-Host "check: fmt and clippy green; the tests run at the landing (scripts\push.ps1 -Land)" -ForegroundColor Green }

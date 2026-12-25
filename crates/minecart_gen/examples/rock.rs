@@ -5,7 +5,8 @@
 //! cargo run --release -p minecart_gen --example rock -- --seed 3 --places 10 --threads 5
 //! ```
 //!
-//! `--tall 16`, `--out 62`, `--bed 4.2`, `--look 0` to 2 set what the digging and the look go by.
+//! `--sight 100` counts the triangles of rock in view as well, every so many metres.
+//! `--at 0,1,2/3,0,2` counts just those places. `--tall 16`, `--out 62`, `--bed 4.2`, `--look 0` to 2 set what the digging and the look go by.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,10 +14,11 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use glam::DVec3;
+use minecart_gen::camera::triangles_in_sight;
 use minecart_gen::choose::By;
-use minecart_gen::mine::rock::{Digging, Look, Rock};
+use minecart_gen::mine::rock::{Digging, Look, Rock, CELL};
 use minecart_gen::mine::{Id, Kind, Places, Settings};
-use minecart_gen::supports::Rock as _;
+use minecart_gen::supports::{ground, Rock as _};
 
 fn num(name: &str, or: f64) -> f64 {
     let mut a = std::env::args().skip_while(|a| a != &format!("--{name}"));
@@ -43,6 +45,42 @@ fn far_off(rock: &Rock, line: usize, s: f64) -> f64 {
     far.count() as f64 / (w * h) as f64
 }
 
+/// A stretch that nothing holds, in words: how far under its rails and beside them the rock is,
+/// what the digging took it for, and the nearest rails of another line under it.
+fn under(rock: &Rock, line: usize, a: f64, b: f64) -> String {
+    let way = &rock.ways[line];
+    let mut s = format!("line {line}, {a:.0} to {b:.0} of {:.0}:", way.len());
+    for k in 0..3 {
+        let at = a + (b - a) * k as f64 / 2.0;
+        let f = way.at(at);
+        let right = f.tangent.cross(DVec3::Y).normalize();
+        let from = f.pos - DVec3::Y * 1.0;
+        let far = |d: DVec3| (rock.hit(from, d, 40.0)).map_or(99.0, |h| h.distance(from));
+        let held = &rock.lumps.held[line];
+        let took = held[((at / 2.5).round() as usize).min(held.len() - 1)];
+        let mut low = (99.0, 0);
+        for (n, o) in rock.ways.iter().enumerate() {
+            for p in o.samples.iter().step_by(4) {
+                let v = f.pos - p.frame.pos;
+                if v.y > 1.0 && v.y < low.0 && v.x.hypot(v.z) < 4.0 {
+                    low = (v.y, n);
+                }
+            }
+        }
+        s += &format!(
+            " [{took:?}, floor {:?}, down {:.0}, right {:.0}, left {:.0}, line {} is {:.0} under]",
+            [-1.6, -0.8, 0.0, 0.8, 1.6]
+                .map(|x| ground(rock, &f, x).map(|y| (y * 10.0).round() / 10.0)),
+            far(-DVec3::Y),
+            far(right),
+            far(-right),
+            low.1,
+            low.0,
+        );
+    }
+    s
+}
+
 struct Counted {
     /// Spots looked at, and those that look big.
     looks: (usize, usize),
@@ -50,8 +88,8 @@ struct Counted {
     kind: Kind,
     len: f64,
     by: BTreeMap<String, f64>,
-    /// Line, from, to of every stretch that nothing holds.
-    bare: Vec<(usize, f64, f64)>,
+    /// Every stretch that nothing holds, and what is under it.
+    bare: Vec<String>,
     text: String,
 }
 
@@ -67,9 +105,16 @@ fn main() {
     let seed = num("seed", 3.0) as u64;
     let many = num("places", 10.0) as usize;
     let k = num("k", 2.0) as i64;
-    let ids: Vec<Id> = (0..many as i64)
+    let mut ids: Vec<Id> = (0..many as i64)
         .map(|i| (i % 4, i / 4 % 4, k + i / 16))
         .collect();
+    if let Some(at) = std::env::args().skip_while(|a| a != "--at").nth(1) {
+        let place = |t: &str| {
+            let v: Vec<i64> = t.split(',').map(|v| v.parse().expect("a number")).collect();
+            (v[0], v[1], v[2])
+        };
+        ids = at.split('/').map(place).collect();
+    }
     let (next, out) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..num("threads", 5.0) as usize {
@@ -100,10 +145,30 @@ fn main() {
                             };
                             *by.entry(what).or_insert(0.0) += h.s1 - h.s0;
                             if h.by == By::Nothing {
-                                bare.push((n, h.s0, h.s1));
+                                bare.push(under(&rock, n, h.s0, h.s1));
                             }
                         }
                     }
+                    let mut sight: Vec<(usize, usize, usize)> = Vec::new();
+                    let mut coarse: Vec<usize> = Vec::new();
+                    let every = num("sight", 0.0);
+                    for n in (0..dug.lines.len()).filter(|_| every > 0.0) {
+                        for k in 0..(rock.ways[n].len() / every) as usize {
+                            let at = (k as f64 + 0.5) * every;
+                            let f = rock.ways[n].at(at);
+                            let eye = f.pos + DVec3::Y * 2.4;
+                            let ahead = f.tangent;
+                            let (all, front) =
+                                triangles_in_sight(&rock, eye, ahead, 55.0, 170.0, 6000, CELL);
+                            // Drawn with cells twice as wide beyond 64 m: about a quarter.
+                            let near =
+                                triangles_in_sight(&rock, eye, ahead, 55.0, 64.0, 6000, CELL).1;
+                            coarse.push(near + (front - near) / 4);
+                            sight.push((front, all, n * 10_000 + at as usize));
+                        }
+                    }
+                    sight.sort_unstable();
+                    coarse.sort_unstable();
                     let all = t.elapsed().as_secs_f64() - lines - dig;
                     let nothing = by.get("nothing").copied().unwrap_or(0.0);
                     let text = format!(
@@ -116,6 +181,23 @@ fn main() {
                         rock.lumps.unheld,
                         100.0 * looks.1 as f64 / looks.0.max(1) as f64,
                     );
+                    let text = match sight.last() {
+                        Some(most) => format!(
+                            "{text}; rock in view ahead: over 500,000 triangles at {} of {} \
+                             spots, middle {}, most {} (all round {}) on line {} at {}; coarser beyond 64 m: \
+                             over at {}, most {}",
+                            sight.iter().filter(|v| v.0 > 500_000).count(),
+                            sight.len(),
+                            sight[sight.len() / 2].0,
+                            most.0,
+                            most.1,
+                            most.2 / 10_000,
+                            most.2 % 10_000,
+                            coarse.iter().filter(|&&v| v > 500_000).count(),
+                            coarse[coarse.len() - 1],
+                        ),
+                        None => text,
+                    };
                     eprintln!("{text}");
                     out.lock().unwrap().push(Counted {
                         looks,
@@ -134,8 +216,8 @@ fn main() {
     out.sort_by_key(|c| c.id);
     for c in &out {
         println!("{}", c.text);
-        for (n, a, b) in &c.bare {
-            println!("    line {n}, {a:.0} to {b:.0}");
+        for b in &c.bare {
+            println!("    {b}");
         }
     }
     for kind in [

@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use glam::DVec3;
 
-pub use dig::{Digging, Hold, Lumps, EVERY, LUMP};
+pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Places};
@@ -226,17 +226,22 @@ fn bin(p: DVec3) -> [i32; 3] {
 impl Rock {
     pub fn new(places: &Places, dug: &Dug, digging: &Digging, look: Look) -> Self {
         let ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
-        let mut kept: Vec<Vec<(f64, f64)>> = vec![Vec::new(); ways.len()];
+        let mut kept: Vec<Stretches> = vec![Vec::new(); ways.len()];
+        let mut piers = kept.clone();
         let mut best: Option<(f64, Self)> = None;
         // Dug as if every track could be held; then the supports are asked, the ground is
-        // left where they find nothing, and the place is dug again.
+        // left where they find nothing, and a pier of rock where that was not enough, and the
+        // place is dug again.
         for _ in 0..digging.rounds {
-            let mut rock = Self::once(places, dug, ways.clone(), &kept, digging, look);
+            let mut rock = Self::once(places, dug, ways.clone(), (&kept, &piers), digging, look);
             rock.held = (0..ways.len()).map(|n| rock.hold(n)).collect();
             let mut nothing = 0.0;
-            for (kept, held) in kept.iter_mut().zip(&rock.held) {
+            for ((kept, piers), held) in kept.iter_mut().zip(&mut piers).zip(&rock.held) {
                 for h in held.iter().filter(|h| h.by == By::Nothing) {
                     nothing += h.s1 - h.s0;
+                    if kept.iter().any(|k| k.0 < h.s1 && k.1 > h.s0) {
+                        piers.push((h.s0 - 4.0, h.s1 + 4.0));
+                    }
                     kept.push((h.s0 - 4.0, h.s1 + 4.0));
                 }
             }
@@ -254,11 +259,11 @@ impl Rock {
         places: &Places,
         dug: &Dug,
         ways: Vec<Way>,
-        kept: &[Vec<(f64, f64)>],
+        (kept, piers): (&[Stretches], &[Stretches]),
         digging: &Digging,
         look: Look,
     ) -> Self {
-        let lumps = dig::dig(places, dug, &ways, kept, digging);
+        let lumps = dig::dig(places, dug, &ways, kept, piers, digging);
         let half = (LUMP / FINE) as usize;
         let n = [dig::NX * half, dig::NY * half, dig::NX * half];
         let mut fine = vec![0.0f32; n[0] * n[1] * n[2]];
@@ -356,7 +361,9 @@ impl Rock {
                 let f = w.at(s);
                 let (right, up) = level_basis(f.tangent);
                 let held = &self.lumps.held[n];
-                let hold = held[((s / EVERY).round() as usize).min(held.len() - 1)];
+                let spot = ((s / EVERY).round() as usize).min(held.len() - 1);
+                let pier = self.lumps.piers[n][spot];
+                let ground = held[spot] == Hold::Ground || pier;
                 let bare = w.gaps.iter().any(|g| s > g.0 - 0.5 && s < g.1 + 0.5);
                 // How open it is: the hollow's own rock beside and over the track.
                 let round = [
@@ -376,12 +383,12 @@ impl Rock {
                     tilt: (f.right, f.up),
                     lift: w.lift(s),
                     floor: -FLOOR
-                        - if w.timbered(s) {
+                        - if w.timbered(s) && !pier {
                             TIMBER_FLOOR_DROP
                         } else {
                             0.0
                         },
-                    bed: hold == Hold::Ground && !bare,
+                    bed: ground && !bare,
                     open: ((0.95 - rock) / 0.3).clamp(0.0, 1.0),
                 });
             }

@@ -159,7 +159,7 @@ fn main() {
     let dug = places.dig(id, &Settings::default());
     let digging = Digging {
         out: num("dig", Digging::default().out),
-        rounds: num("rounds", 2.0) as usize,
+        rounds: num("rounds", Digging::default().rounds as f64) as usize,
         ..Default::default()
     };
     let rock = Rock::new(&places, &dug, &digging, look);

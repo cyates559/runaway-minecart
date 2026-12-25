@@ -18,6 +18,9 @@ const NN: usize = NX * NX * NY;
 /// The tracks are read this often, metres.
 pub const EVERY: f64 = 2.5;
 
+/// Stretches of a line, metres along it.
+pub type Stretches = Vec<(f64, f64)>;
+
 /// What digging goes by.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Digging {
@@ -31,7 +34,8 @@ pub struct Digging {
     pub wall: f64,
     /// The longest gap on a straight and in a bend that a bridge crosses.
     pub gap: (f64, f64),
-    /// How far out it digs: 60 is the place's outline.
+    /// How far out it digs: 60 is the place's outline. At 110 a cavern looks big from the cart
+    /// for about 60 percent of its track, a chasm or a shaft for some 28 (at 62: 28 and 15).
     pub out: f64,
     /// The most rock face, square metres.
     pub face: f64,
@@ -47,9 +51,9 @@ impl Default for Digging {
             foot: 16.0,
             wall: 6.5,
             gap: (36.0, 13.0),
-            out: 62.0,
+            out: 110.0,
             face: 200_000.0,
-            rounds: 4,
+            rounds: 6,
         }
     }
 }
@@ -75,6 +79,8 @@ struct Spot {
     bare: bool,
     /// The supports found nothing to stand on here: the ground stays.
     kept: bool,
+    /// They found nothing again: a pier of rock stays.
+    pier: bool,
 }
 
 pub struct Lumps {
@@ -84,6 +90,8 @@ pub struct Lumps {
     /// A line's own drift.
     pub cut: Vec<bool>,
     pub held: Vec<Vec<Hold>>,
+    /// Whether a spot stands on a pier of rock left for it.
+    pub piers: Vec<Vec<bool>>,
     /// Square metres of rock face, and spots that nothing holds.
     pub face: f64,
     pub unheld: usize,
@@ -362,12 +370,14 @@ fn below(lines: &[Vec<Spot>], ways: &[Way]) -> Vec<Vec<f64>> {
 }
 
 /// The hollows of a place round its lines.
-/// `kept`: the stretches of each line that stay on the ground, metres along it.
+/// `kept`: the stretches of each line that stay on the ground, metres along it; `piers`:
+/// those that get a pier of rock.
 pub fn dig(
     places: &Places,
     dug: &Dug,
     ways: &[Way],
-    kept: &[Vec<(f64, f64)>],
+    kept: &[Stretches],
+    piers: &[Stretches],
     d: &Digging,
 ) -> Lumps {
     let cell = places.cell(dug.id);
@@ -377,18 +387,21 @@ pub fn dig(
         solid: vec![true; NN],
         cut: vec![false; NN],
         held: Vec::new(),
+        piers: Vec::new(),
         face: 0.0,
         unheld: 0,
     };
     let lines: Vec<Vec<Spot>> = ways
         .iter()
-        .zip(kept)
-        .map(|(w, kept)| {
+        .zip(kept.iter().zip(piers))
+        .map(|(w, (kept, piers))| {
             let n = (w.len() / EVERY) as usize;
             (0..=n)
                 .map(|i| {
                     let f = w.at(i as f64 * EVERY);
                     let l = len2(f.tangent.x, f.tangent.z).max(1e-9);
+                    let s = i as f64 * EVERY;
+                    let on = |g: &[(f64, f64)]| g.iter().any(|g| s > g.0 && s < g.1);
                     Spot {
                         p: f.pos,
                         r: [-f.tangent.z / l, f.tangent.x / l],
@@ -397,10 +410,8 @@ pub fn dig(
                             let s = i as f64 * EVERY;
                             s > g.0 && s < g.1
                         }),
-                        kept: kept.iter().any(|g| {
-                            let s = i as f64 * EVERY;
-                            s > g.0 && s < g.1
-                        }),
+                        kept: on(kept),
+                        pier: on(piers),
                     }
                 })
                 .collect()
@@ -412,6 +423,23 @@ pub fn dig(
             if let Some(i) = rock.find(s.p + DVec3::Y * up) {
                 rock.solid[i] = false;
                 rock.cut[i] = true;
+            }
+        }
+    }
+    // Where the supports found nothing, a pier of rock stays under the rails; a line that
+    // passes below runs through it in its own drift.
+    rock.piers = lines
+        .iter()
+        .map(|l| l.iter().map(|s| s.pier).collect())
+        .collect();
+    let mut pier = vec![false; NN];
+    for s in lines.iter().flatten().filter(|s| s.pier) {
+        for across in [-4.0, 0.0, 4.0] {
+            for down in 1..=d.foot as usize {
+                let v = DVec3::new(across * s.r[0], -(down as f64), across * s.r[1]);
+                if let Some(i) = rock.find(s.p + v) {
+                    pier[i] = true;
+                }
             }
         }
     }
@@ -485,6 +513,9 @@ pub fn dig(
 
     // Takes a lump if every track it has a say in stays held; puts it back if not.
     let take = |rock: &mut Lumps, i: usize| -> bool {
+        if pier[i] {
+            return false;
+        }
         rock.solid[i] = false;
         let mut was: Vec<(usize, usize, Hold)> = Vec::new();
         let mut lost = false;

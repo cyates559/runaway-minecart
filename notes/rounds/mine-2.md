@@ -58,3 +58,12 @@ Decided: all three kinds of rock, by stretches of the mine (`DECISIONS.md`, 2026
 2. **Which kind a place gets**, from the seed and where the place lies, so that neighbours mostly agree.
 3. **Within the budget**: triangles in view counted, the slow digging looked at, a mark for the rock in `the_same_mine_on_every_machine`.
 4. **Four stills without captions**, one of each kind of place, then one place as a lap the user rides slowly.
+
+## Bigger caves with every track held (2026-12-24)
+
+Counted with `examples/rock.rs` on the same eight places (seed 3, 200 to 350 m down, 31 km), at `Digging::default()`: `out` 110 (was 62), up to six digs (was four). The timings were taken with several counts running at once and while another pane compiled.
+
+- **Held:** every metre in the four caverns, the chasm and the shaft. Left: **10 m in one tunnel ground** ((0,0,2), line 0, 192 to 202), where rock is 1.0 to 1.7 m under the rails and the supports call it off the ground past 1.8 (`choose::ON_GROUND`); digging again does not mend it. Cause not found.
+- **How:** nearly every bare stretch was 5 to 24 m of bend with another line close under it, where legs cannot stand and a bridge may cross only 13 m. Where leaving the ground was not enough, a **pier of rock** stays under the rails (12 m wide, 16 m down, `Digging::foot`) and the lower line runs through it in its own drift.
+- **Looks big from the cart** (by metres of track, not yet by rides): caverns 38 to 64 percent, chasm 28, shaft 27, tunnel grounds 0; **30 percent of all**, inside the user's quarter to a half.
+- **Too much to draw in the worst spots:** rock alone ahead of the cart is over 500,000 triangles at 8 of 80 spots (two of 19 in cavern (0,1,2), six of 36 in the chasm, none of 25 in the shaft); a finer look found 944,000 at worst. Track and timber come on top, uncounted. **Reckoned, not built:** cells twice as wide beyond 64 m leave 2 of 80 over, 507,000 at worst. That keeps the caves' size; the plan's "digging stops at the budget" would shrink them. Seams between fine and coarse rock are the thing to solve.

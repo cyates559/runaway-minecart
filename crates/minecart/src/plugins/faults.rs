@@ -23,6 +23,7 @@ use minecart_gen::timber::{Beam, STRINGER_W, TIE_UNDERSIDE};
 use minecart_gen::track::{Frame, SegmentId};
 
 use super::drawn::{Built, Seen, World};
+use super::timber::drawn::BROKEN;
 
 /// One thing found.
 #[derive(Clone, Debug)]
@@ -170,7 +171,7 @@ fn timbers(seen: &Seen, a: f64, b: f64) -> (Vec<Timber>, Vec<bool>) {
     let mut all = Vec::new();
     let mut own = Vec::new();
     for chunk in &seen.parts {
-        for part in chunk.iter().filter(|p| p.name != LAMPS) {
+        for part in chunk.iter().filter(|p| p.name != LAMPS && p.name != BROKEN) {
             for beam in &part.beams {
                 all.push(Timber {
                     b: *beam,
@@ -410,10 +411,18 @@ fn bowed(w: &World, all: &[Timber], own: &[bool]) -> Vec<Finding> {
     })
 }
 
+/// Where timbers were snapped on purpose, under a missing rail (`minecart_gen::bite`).
+fn broken_ends(seen: &Seen) -> Vec<DVec3> {
+    (seen.parts.iter().flat_map(|chunk| chunk.iter()))
+        .filter(|p| p.name == BROKEN)
+        .flat_map(|p| p.beams.iter().map(|b| b.a))
+        .collect()
+}
+
 /// Posts "that aren't touching the ground" (user, 2026-12-17), and posts that hold nothing: a
 /// timber that stands (within 30 degrees of plumb, 0.8 m or longer) ends at its foot in rock
 /// or on another timber, and at its head on a timber or in rock.
-fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
+fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near, broken: &[DVec3]) -> Vec<Finding> {
     each(all.len(), |i| {
         let mut out = Vec::new();
         let t = &all[i];
@@ -469,6 +478,7 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
         }
         // Its head: a lamp sits on a lamp post, so those are not asked.
         if t.part != LAMP_POSTS
+            && !broken.iter().any(|p| p.distance(head) < 0.02)
             && !in_rock(w, head)
             && !w.field.solid_at(head + DVec3::Y * 0.2)
             && !held(head, 0.3)
@@ -876,7 +886,7 @@ pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<F
             .count();
         let near = Near::of(&all);
         let ways = Ways::of(w, a - MARGIN, b + MARGIN);
-        let mut found = posts(w, &all, &own, &near);
+        let mut found = posts(w, &all, &own, &near, &broken_ends(&seen));
         found.extend(afloat(w, &all, &own, &near, &Gravel::of(&seen)));
         found.extend(through(w, &all, &own, &near));
         found.extend(in_the_way(&all, &own, &ways));

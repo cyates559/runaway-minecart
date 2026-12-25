@@ -1303,11 +1303,12 @@ pub(super) fn chunk_meshes(
     #[cfg(not(test))]
     let part = |_: &str| {};
     let t = std::time::Instant::now();
+    let bites = super::ballast::bites(seg, space);
     part("rails");
-    let rails = build_rails(seg, samples, sibling, offset);
+    let rails = build_rails(seg, samples, sibling, &bites, offset);
     let t_rails = t.elapsed();
     part("ties");
-    let ties = build_ties(seg, s_lo, s_hi, sibling, offset);
+    let ties = build_ties(seg, s_lo, s_hi, sibling, &bites, offset);
     let t_ties = t.elapsed() - t_rails;
     part("lamp posts");
     let (lamps, lamp_posts, lamp_lights) =
@@ -1722,6 +1723,8 @@ fn build_lamps(
         // A support of the yard's has its beams where it needs them: there the post stands on
         // the nearest one, and one post to a beam.
         let beams = cross_beams(seg, &sp, sibling, field, space);
+        // (No post on the side a frame has lost under a missing rail.)
+        let bites = super::ballast::bites(seg, space);
         let mut last = f64::NEG_INFINITY;
         for kb in (0..=n).step_by(LAMP_BENT_EVERY) {
             let mut s = sp.s0 + kb as f64 * pitch;
@@ -1756,6 +1759,9 @@ fn build_lamps(
             } else {
                 -1.0
             };
+            if bites.iter().any(|b| b.takes_frame(s) && b.side == side) {
+                continue;
+            }
             let f = seg.eval(s);
             // (A bracket's beam runs on into the wall: beside the track is far enough.)
             let tracks = match sibling {
@@ -2129,6 +2135,7 @@ pub(super) fn build_rails(
     seg: &Segment,
     samples: &[Sample],
     sibling: Option<&Siblings>,
+    bites: &[minecart_gen::bite::Bite],
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
@@ -2282,8 +2289,7 @@ pub(super) fn build_rails(
         // Round `obstacles`: what a boulder made of this rail, and its bent ends where it
         // is missing.
         let (lo, hi) = whole_at_the_ends(seg, s_lo, s_hi);
-        let bedded = !minecart_gen::density::segment_timbered(seg);
-        for bent in super::hazard_dress::bent_rails(seg, side, lo, hi, bedded) {
+        for bent in super::hazard_dress::bent_rails(seg, side, lo, hi, bites) {
             sweep_bent_rail(&mut m, seg, &bent, side, &profile, offset);
         }
     }
@@ -2302,6 +2308,7 @@ pub(super) fn build_ties(
     s0: f64,
     s1: f64,
     sibling: Option<&Siblings>,
+    bites: &[minecart_gen::bite::Bite],
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
@@ -2360,7 +2367,17 @@ pub(super) fn build_ties(
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
         // Hazard tells (R6): ties go missing before a one-sided gap, only the kept rail's half
         // remains inside it, and a Trap branch's ties are gone or askew.
-        let state = tie_state(seg, s, kk);
+        let mut state = tie_state(seg, s, kk);
+        // Over timber a bite runs through the ties: each one snapped along its round edge.
+        let bite = bites.iter().find(|b| s >= b.s0 - 0.3 && s < b.s1 + 0.3);
+        let edge = bite.and_then(|b| b.tie_reach(s));
+        if let (Some(b), Some(_)) = (bite, edge) {
+            state = TieState::Half(if b.side < 0.0 {
+                Side::Right
+            } else {
+                Side::Left
+            });
+        }
         if state == TieState::Missing {
             continue;
         }
@@ -2392,8 +2409,8 @@ pub(super) fn build_ties(
         let mut half_w_l = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(3) + reach_left;
         let mut half_w_r = TIE_HALF_WIDTH + TIE_WIDTH_JITTER * rnd(9) + reach_right;
         match half_only {
-            Some(Side::Left) => half_w_r = 0.1 + 0.08 * rnd(78).abs(),
-            Some(Side::Right) => half_w_l = 0.1 + 0.08 * rnd(78).abs(),
+            Some(Side::Left) => half_w_r = edge.unwrap_or(0.1 + 0.08 * rnd(78).abs()),
+            Some(Side::Right) => half_w_l = edge.unwrap_or(0.1 + 0.08 * rnd(78).abs()),
             None => {}
         }
         let thick = TIE_THICKNESS + TIE_THICKNESS_JITTER * rnd(4);
@@ -2420,6 +2437,22 @@ pub(super) fn build_ties(
             0.04,
             (seg.id.0, kk),
         );
+        if let (Some(_), Some(half)) = (bite, half_only) {
+            // Splinters at its broken end.
+            let (sign, reach) = match half {
+                Side::Left => (1.0, half_w_r),
+                Side::Right => (-1.0, half_w_l),
+            };
+            let end = minecart_gen::bite::BrokenEnd {
+                at: f.pos + right * (sign * reach) + f.up * ((yt + yb) * 0.5),
+                dir: right * sign,
+                across: along * TIE_HALF_LEN,
+                up: f.up * (thick * 0.5),
+                long: 0.14,
+                seed: seg.place_seed(s) ^ kk,
+            };
+            super::timber::draw_broken(&mut m, offset, &[end]);
+        }
         // Spike plates with two spikes wherever a rail crosses this timber (user, 2026-12-15,
         // "no spikes on one side of the track"): the segment's own rails where they exist
         // (not before an inner rail starts at a switch, not inside a rail gap, not on a
@@ -3108,8 +3141,8 @@ mod tests {
                     );
                     for (what, mesh) in [
                         ("bed", bed),
-                        ("ties", build_ties(seg, lo, hi, sb, &offset)),
-                        ("rails", build_rails(seg, samples, sb, &offset)),
+                        ("ties", build_ties(seg, lo, hi, sb, &[], &offset)),
+                        ("rails", build_rails(seg, samples, sb, &[], &offset)),
                         (
                             "sets",
                             super::super::frames::build_frames(
@@ -3432,8 +3465,8 @@ mod tests {
                 let t = std::time::Instant::now();
                 let view = Siblings::around(&track, seg, lo, hi);
                 let (v, o) = (view.as_ref(), WorldOffset(DVec3::ZERO));
-                std::hint::black_box(build_ties(seg, lo, hi, v, &o));
-                std::hint::black_box(build_rails(seg, samples, v, &o));
+                std::hint::black_box(build_ties(seg, lo, hi, v, &[], &o));
+                std::hint::black_box(build_rails(seg, samples, v, &[], &o));
                 let ms = t.elapsed().as_secs_f64() * 1e3;
                 (worst, all, n) = (worst.max(ms), all + ms, n + 1);
             }
@@ -3657,10 +3690,10 @@ mod tests {
                     std::hint::black_box(build_tube(seg, samples, None, &offset));
                     time(0, t0);
                     let t0 = Instant::now();
-                    std::hint::black_box(build_rails(seg, samples, None, &offset));
+                    std::hint::black_box(build_rails(seg, samples, None, &[], &offset));
                     time(1, t0);
                     let t0 = Instant::now();
-                    std::hint::black_box(build_ties(seg, s_lo, s_hi, None, &offset));
+                    std::hint::black_box(build_ties(seg, s_lo, s_hi, None, &[], &offset));
                     time(2, t0);
                     let t0 = Instant::now();
                     std::hint::black_box(build_lamps(seg, s_lo, s_hi, None, f, &opens, &offset));
@@ -3732,8 +3765,8 @@ mod tests {
                 let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
                 let meshes = [
                     ("tube", build_tube(seg, samples, None, &offset)),
-                    ("rails", build_rails(seg, samples, None, &offset)),
-                    ("ties", build_ties(seg, s_lo, s_hi, None, &offset)),
+                    ("rails", build_rails(seg, samples, None, &[], &offset)),
+                    ("ties", build_ties(seg, s_lo, s_hi, None, &[], &offset)),
                     (
                         "lamps",
                         build_lamps(seg, s_lo, s_hi, None, None, &Opens::plain(&space), &offset).0,
@@ -4019,15 +4052,23 @@ mod tests {
             other,
             &other.samples,
             Some(&sib_of_other),
+            &[],
             &offset,
         ));
-        let rails_d = count(&build_rails(def, &def.samples, Some(&sib_of_def), &offset));
+        let rails_d = count(&build_rails(
+            def,
+            &def.samples,
+            Some(&sib_of_def),
+            &[],
+            &offset,
+        ));
         assert_eq!(rails_o, rails_d, "the rails do not tell the default");
         let ties_o = count(&build_ties(
             other,
             other.s_start(),
             other.s_end(),
             Some(&sib_of_other),
+            &[],
             &offset,
         ));
         let ties_d = count(&build_ties(
@@ -4035,6 +4076,7 @@ mod tests {
             def.s_start(),
             def.s_end(),
             Some(&sib_of_def),
+            &[],
             &offset,
         ));
         assert!(ties_o < ties_d, "{ties_o} vs {ties_d}");
@@ -4116,9 +4158,9 @@ mod hazard_tests {
                 let samples = &seg.samples[chunk.first..=chunk.last];
                 let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
                 let mesh = if which == 0 {
-                    build_rails(&seg, samples, None, &offset)
+                    build_rails(&seg, samples, None, &[], &offset)
                 } else {
-                    build_ties(&seg, s_lo, s_hi, None, &offset)
+                    build_ties(&seg, s_lo, s_hi, None, &[], &offset)
                 };
                 for p in positions(&mesh) {
                     let s = s_of(p);

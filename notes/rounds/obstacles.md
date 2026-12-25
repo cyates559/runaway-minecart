@@ -9,7 +9,8 @@ Pane `obstacles` (Fable 5.2, high effort; worktree `X:\Games\minecart-obstacles`
 - 2026-12-24: the grill's opening and one dialog answered; the first page of sketches shown; **the user has picked** (DECISIONS, "after the first page of sketches"): everything drawn stays as variety, but for the largest boulder and rail ends bent down into the ground.
 - 2026-12-24, evening: stopped by the user when the Fable credits ran out; 2026-12-25: told by the user to go on (now Opus 5.6).
 - 2026-12-25: **the first step is built and can be ridden: `--lap obstacles`** ("The build", below). Not yet ridden by the user.
-- Next: the damaged timber under a missing rail, with a trestle on the lap to show it; checks on what is drawn; the review.
+- 2026-12-25, night: **the damaged timber** is built, with two trestles at the end of the lap, and there are checks of what is drawn.
+- Next: the review, then the user's ride.
 - Still to hear from the user: the other kinds of warning sign; what hangs where the beam is.
 
 ## What the user has said before this round (their words, and where they are written)
@@ -111,7 +112,7 @@ Everything below is on the page; each row differs only where the user's words le
 
 ## The build
 
-**`--lap obstacles`**: three lanes, three stretches. (1) Six boulders, each alone: small and large by turns, the rails under them three ways, the last three behind a buffer stop. (2) What is passed on two wheels, each alone: a rail curled aside, a rail broken off, loose rocks, a slab, a slide from the wall. (3) All of it in a row.
+**`--lap obstacles`**: three lanes, three stretches. (1) Six boulders, each alone: small and large by turns, the rails under them three ways, the last three behind a buffer stop. (2) What is passed on two wheels, each alone: a rail curled aside, a rail broken off, loose rocks, a slab, a slide from the wall. (3) All of it in a row. Then two trestles, a low one of the game's own and a tall one of the catalogue, each with three missing rails, the timber under them damaged the three ways.
 
 | Part | Where | What it does |
 |---|---|---|
@@ -119,6 +120,7 @@ Everything below is on the page; each row differs only where the user's words le
 | What lies on a lane | `track/sheet.rs` (`Closed`, `InWay`), `track/planner.rs` (`lane_stops`) | A sheet says it; the planner makes hazards of it |
 | The look | `track/graph.rs`: `Hazard.look`, `look_of` | 0: by the seed and the place; a lap can fix it |
 | The drawing | `hazard_dress.rs` (`boulders`, `bent_rails`, `fallen`), `track.rs` | Rails bent along a line with their own section; rock faces in the walls' colour |
+| The timber under a missing rail | `minecart_gen/src/bite.rs`; drawn by `Wood` in `ballast.rs`, splinters by `timber::draw_broken` | Takes any beams and gives back what is left: the long beam gone from 0.9 m before the gap to 0.9 m past it; the cap snapped past the middle, the post a stump, half of the braces that hung on it; the ties' edge in round bites. A frame that carries other tracks too stays whole. No lamp stands on a lost side |
 | The crash | `derail.rs` | The rock that is drawn is the rock the wreck hits |
 
 **Choices of the pane, to be told to the user:**
@@ -127,8 +129,16 @@ Everything below is on the page; each row differs only where the user's words le
 - A stop before a boulder stands 5 m before it and keeps its red lantern.
 - The bent ends lie inside the gap, so the rail one rides is true right up to it.
 - The low rock in today's mines is now fallen rocks too, one of the three stories by place. The tracks are the same as before.
+- Today's mines get all of it too, where a missing rail lies over a trestle or a timbered piece; which damage is by the place.
+- On timber no broken length of rail lies beside the track: there is no bed for it.
 - Only the walls' own facet size is built, not the finer one of the sketches.
 
 **Checks:** `rocks::tests` (size, one closed piece, faces outward, the same by seed); `sheet::tests` (a thing at a bad place is refused); `gen/tests/obstacles_lap.rs` (each thing is drawn once and met where it is drawn); `sim/tests/obstacles_lap.rs` (riders who choose an open lane and lift their wheels come through in both roll modes; one who sits still hits the boulder; one who never lifts comes off at the first missing rail). In a row the places to change over were 110 m apart at first: a rider who leaned early was still coming down from two wheels and tipped over. They are 120 m apart now.
 
-**Seen as pictures** (`MINECART_SHOTS`), not in the game's window: all six boulders, both rail ends, the three falls of rock.
+Of what is drawn (`hazard_dress::tests`, on pieces of six mines): every face of the rocks on one rail is clear of the cart at any roll from 25 to 40 degrees, and there is rock in the way of a cart on four wheels all along, with no bare stretch as long as the cart; bent rail ends are clear of the lifted wheels from 15 degrees on; a boulder and its rails leave the next lane free for a cart leaning toward it. **It found a fault in what had landed:** some slabs did not reach the rail as drawn, so a rider crashed into rock that was not to be seen; a few were a knob over the rails with a broad shelf at rail height that touched the leaning cart. Which rocks lie where is now in `minecart_gen/src/fallen.rs`: placed by the part that shows, the shelf cut off, and a lump that comes to the cart with only a corner made again from the next seed (eight tries at most). `fallen::tests` look at 150 slabs and 40 of each other kind: at most 1.1 m with nothing to hit, 0.5 m past the ends, no touch on two wheels. Faults planted to see the checks fail: a boulder 0.8 m to the side, a rail curled inwards, the long beam left whole. `bite::tests`: nothing left where the bite is, both feet stand, the other side untouched. The fault hunt excuses a post or brace only if its end is one of the broken ends drawn.
+
+**Not known yet:** how long a slab takes to make on a quiet PC (chunks are built while one rides; measured with every core busy: 7 ms for most, one in ten 20 to 40). `cargo test -p minecart_gen --lib -- fallen:: --nocapture` prints it. If it shows as a hitch: fewer tries, or the rocks of a segment made ahead of time.
+
+**Station numbers:** on a lap with both stations and marks (this one is the first) they now share one row of numbers, so `--station` finds each.
+
+**Seen as pictures** (`MINECART_SHOTS`), not in the game's window: all six boulders, both rail ends, the three falls of rock, the three damages on both trestles.

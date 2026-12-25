@@ -9,7 +9,7 @@
 //! over a sheet is equally long, all of them end on the one track that goes on, and nothing
 //! behind the sheet has to be laid twice.
 
-use super::graph::{Boulder, Fallen, RailEnd, Route, Side, SwitchKind, WideSets};
+use super::graph::{Boulder, Damage, Fallen, RailEnd, Route, Side, SwitchKind, WideSets};
 use super::piece::Piece;
 use super::turtle::TurtleState;
 
@@ -132,8 +132,13 @@ pub struct InWay {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Thing {
-    /// The rail on `side` is missing; its two ends look like `ends` (by the place if `None`).
-    Gap { side: Side, ends: Option<RailEnd> },
+    /// The rail on `side` is missing; its two ends look like `ends`, and timber under it is
+    /// damaged like `timber` (by the place if `None`).
+    Gap {
+        side: Side,
+        ends: Option<RailEnd>,
+        timber: Option<Damage>,
+    },
     /// Rocks have fallen on the rail of `side`: lift those wheels over them.
     Rocks { side: Side, fallen: Option<Fallen> },
 }
@@ -489,6 +494,7 @@ mod tests {
             thing: Thing::Gap {
                 side: Side::Left,
                 ends: None,
+                timber: None,
             },
         };
         let mut sheet = two_lanes();

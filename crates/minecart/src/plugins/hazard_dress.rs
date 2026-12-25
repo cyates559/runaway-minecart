@@ -7,6 +7,8 @@
 //! so the drawn geometry and the colliders agree.
 
 use glam::DVec3;
+use minecart_gen::bite::{Bite, LEAST_GAP};
+use minecart_gen::fallen::Fall;
 use minecart_gen::rocks::{Lump, Spec};
 use minecart_gen::track::{
     look_of, BlockKind, Boulder, BranchKind, Fallen, HazardKind, Mangled, RailEnd, Segment, Show,
@@ -559,15 +561,6 @@ pub struct Lying {
     pub seed: u64,
 }
 
-/// A seed for what lies at `s` on a segment, from the place in the world alone: the track a
-/// sheet draws and the one the cart rides there are two segments, and both must find the
-/// same rock.
-fn place_seed(seg: &Segment, s: f64) -> u64 {
-    let p = seg.eval(s.clamp(seg.s_start(), seg.s_end())).pos;
-    let q = |v: f64| (v * 2.0).round() as i64 as u64;
-    minecart_gen::rng::hash3(q(p.x), q(p.y), q(p.z))
-}
-
 /// −1 to 1 from a seed and two numbers.
 fn seeded(seed: u64, a: u64, b: u64) -> f64 {
     jitter(seed, a, b) as f64
@@ -579,7 +572,7 @@ pub fn boulders(seg: &Segment) -> impl Iterator<Item = Lying> + '_ {
         let boulder = h.boulder()?;
         let from = h.s0 + CART_LENGTH * 0.5;
         let near = from + boulder.rails.reach();
-        let seed = place_seed(seg, near);
+        let seed = seg.place_seed(near);
         let long = Spec::boulder(seed, boulder.across(), 1.0).long;
         Some(Lying {
             boulder,
@@ -792,20 +785,11 @@ pub fn rail_cuts(seg: &Segment, side: f64) -> Vec<(f64, f64)> {
     boulders(seg).map(|l| boulder_rail(&l, side).0).collect()
 }
 
-/// How the two ends of a missing rail look ([`RailEnd`]): the hazard's own look, or one by
-/// the place.
-pub fn rail_end(seg: &Segment, hz: &minecart_gen::track::Hazard) -> RailEnd {
-    match look_of(hz.look, 2, place_seed(seg, hz.s0), hz.s0) {
-        0 => RailEnd::Curled,
-        _ => RailEnd::Broken,
-    }
-}
-
 /// The bent lengths of rail on `side` that begin in `s_lo..s_hi`: under and before a
 /// boulder, and at both ends of a missing rail, where they lie inside the gap (the rail is
-/// true up to the gap, so the wheels that ride it are carried right to its end). `bedded`:
-/// the track lies on a gravel bed there, on which a broken length can lie.
-pub fn bent_rails(seg: &Segment, side: f64, s_lo: f64, s_hi: f64, bedded: bool) -> Vec<Bent> {
+/// true up to the gap, so the wheels that ride it are carried right to its end). Under those
+/// in `bites` there is timber and no gravel bed for a broken length to lie on.
+pub fn bent_rails(seg: &Segment, side: f64, s_lo: f64, s_hi: f64, bites: &[Bite]) -> Vec<Bent> {
     let mut out: Vec<Bent> = boulders(seg)
         .flat_map(|l| boulder_rail(&l, side).1)
         .collect();
@@ -814,12 +798,12 @@ pub fn bent_rails(seg: &Segment, side: f64, s_lo: f64, s_hi: f64, bedded: bool) 
         let HazardKind::OneSidedGap { side: gs } = hz.kind else {
             continue;
         };
-        if (gs == Side::Left) != (side < 0.0) || hz.s1 - hz.s0 < 5.0 {
+        if (gs == Side::Left) != (side < 0.0) || hz.s1 - hz.s0 < LEAST_GAP {
             continue;
         }
-        let key = place_seed(seg, hz.s0);
+        let key = seg.place_seed(hz.s0);
         let ends = [(hz.s0, true, 1.0), (hz.s1, false, -1.0)];
-        match rail_end(seg, hz) {
+        match hz.rail_end(key) {
             RailEnd::Curled => {
                 // Curled off to the outside and a little down, flat.
                 for (s, forward, sgn) in ends {
@@ -843,7 +827,8 @@ pub fn bent_rails(seg: &Segment, side: f64, s_lo: f64, s_hi: f64, bedded: bool) 
                             .done(true, key + forward as u64),
                     );
                 }
-                if bedded && hz.s1 - hz.s0 > 5.6 {
+                let on_timber = bites.iter().any(|b| b.s0 == hz.s0);
+                if !on_timber && hz.s1 - hz.s0 > 5.6 {
                     let y = -0.07;
                     out.push(Bent {
                         line: vec![
@@ -865,136 +850,11 @@ pub fn bent_rails(seg: &Segment, side: f64, s_lo: f64, s_hi: f64, bedded: bool) 
 /// The story of the rocks that fell at a low side obstacle ([`Fallen`]): the hazard's own
 /// look, or one by the place.
 pub fn fallen(seg: &Segment, hz: &minecart_gen::track::Hazard) -> Fallen {
-    match look_of(hz.look, 3, place_seed(seg, hz.s0), hz.s0) {
+    match look_of(hz.look, 3, seg.place_seed(hz.s0), hz.s0) {
         0 => Fallen::Slide,
         1 => Fallen::Loose,
         _ => Fallen::Slab,
     }
-}
-
-/// One rock of those that fell on a rail: its lump, where its middle lies (arc length, and
-/// metres from the track's middle to the hazard's side), and its lowest point under the
-/// floor there (or, for `on_bed`, under the rails).
-struct FallenRock {
-    spec: Spec,
-    s: f64,
-    out: f64,
-    sunk: f64,
-    on_bed: bool,
-}
-
-/// The rocks of one low side obstacle from `s0` to `s1` whose inner face is `inner` from the
-/// track's middle and whose top is `y_hi` over the rails (the sketches the user picked
-/// from, `fallen_rocks` in `scripts/obstacle-sketch.py`). Only the low ones over the rail
-/// are in the cart's way; what lies further out tells where they came from. Each rock is the
-/// top of a lump whose lower half is in the ground, so nothing overhangs.
-fn fallen_layout(
-    kind: Fallen,
-    seed: u64,
-    s0: f64,
-    s1: f64,
-    inner: f64,
-    y_hi: f64,
-) -> Vec<FallenRock> {
-    let mut rocks = Vec::new();
-    let r = |a: u64, b: u64| seeded(seed, a, b);
-    let half = std::f64::consts::PI;
-    if kind == Fallen::Slab {
-        // Slabs that came down flat and lie across the rail, end to end.
-        let n = ((s1 - s0) / 2.9).ceil().max(1.0);
-        let long = ((s1 - s0) / n + 0.3).max(1.6);
-        for k in 0..n as u64 {
-            rocks.push(FallenRock {
-                spec: Spec {
-                    seed: seed ^ (0x51AB + k),
-                    across: 1.7,
-                    tall: y_hi.min(0.28) - 0.02 + 0.9,
-                    long,
-                    cell: 0.4,
-                    tumble: 0.16,
-                },
-                s: s0 + (s1 - s0) * (k as f64 + 0.5) / n,
-                out: inner + 0.85 - 0.04,
-                sunk: 0.9,
-                on_bed: true,
-            });
-        }
-        return rocks;
-    }
-    // On the rail: low lumps one after the other, their tops just under the hazard's.
-    let mut s = s0;
-    let mut k = 0u64;
-    while s < s1 - 0.25 {
-        let long = (0.75 + 0.15 * r(1, k)).min(s1 - s + 0.1);
-        let across = 0.54 + 0.08 * r(2, k);
-        let top = (y_hi - 0.03 - 0.04 * r(3, k).abs()).max(0.12);
-        rocks.push(FallenRock {
-            spec: Spec {
-                seed: seed ^ (0x10_0000 + k),
-                across,
-                tall: top + 0.6,
-                long,
-                cell: 0.3,
-                tumble: half,
-            },
-            s: s + long * 0.5,
-            out: inner + across * 0.5,
-            sunk: 0.6,
-            on_bed: true,
-        });
-        s += long + 0.12 + 0.1 * r(4, k).abs();
-        k += 1;
-    }
-    // Beside it: knee-high ones. They stand clear of the cart on two wheels.
-    let (every, out, across, top) = match kind {
-        Fallen::Slide => (2.3, 1.25, 0.95, 0.46),
-        _ => (1.9, 1.08, 0.80, 0.44),
-    };
-    let mut s = s0 + 0.5 + 0.4 * r(5, 0).abs();
-    let mut k = 0u64;
-    while s < s1 + 0.2 {
-        rocks.push(FallenRock {
-            spec: Spec {
-                seed: seed ^ (0x20_0000 + k),
-                across: across + 0.06 * r(6, k),
-                tall: top + 0.04 * r(7, k) + 0.5,
-                long: across * (1.15 + 0.2 * r(8, k)),
-                cell: 0.35,
-                tumble: half,
-            },
-            s,
-            out: out + 0.05 * r(9, k),
-            sunk: 0.5,
-            on_bed: false,
-        });
-        s += every * (1.0 + 0.2 * r(10, k));
-        k += 1;
-    }
-    if kind == Fallen::Slide {
-        // At the back, from the wall: the big ones.
-        let mut s = s0 - 0.4;
-        let mut k = 0u64;
-        while s < s1 + 0.6 {
-            let across = 1.6 + 0.3 * r(11, k);
-            rocks.push(FallenRock {
-                spec: Spec {
-                    seed: seed ^ (0x30_0000 + k),
-                    across,
-                    tall: 0.95 + 0.25 * r(12, k) + 1.15,
-                    long: across * (1.25 + 0.15 * r(13, k)),
-                    cell: 0.5,
-                    tumble: half,
-                },
-                s,
-                out: 2.2 + 0.15 * r(14, k),
-                sunk: 1.15,
-                on_bed: false,
-            });
-            s += 2.1 * (1.0 + 0.15 * r(15, k));
-            k += 1;
-        }
-    }
-    rocks
 }
 
 /// The faces of the rocks that fell on one rail (every low side obstacle of the segment),
@@ -1013,29 +873,20 @@ pub fn fallen_rocks(
         else {
             continue;
         };
-        let seed = place_seed(seg, hz.s0);
-        for rock in fallen_layout(fallen(seg, hz), seed, hz.s0, hz.s1, inner, y_hi) {
-            if rock.s < s_lo || rock.s >= s_hi {
-                continue;
+        let fall = Fall {
+            kind: fallen(seg, hz),
+            seed: seg.place_seed(hz.s0),
+            s0: hz.s0,
+            s1: hz.s1,
+            side: side.x_sign(),
+            inner,
+            y_hi,
+        };
+        for rock in fall.rocks() {
+            if rock.s >= s_lo && rock.s < s_hi {
+                let r = rock.set_down(&fall, ground);
+                faces.extend(set_down(seg, &r.lump, r.s, r.x, r.bottom, r.floor));
             }
-            let x = side.x_sign() * rock.out;
-            let floor = ground(rock.s, x);
-            // (A rock on the bed stands in the bed; its floor for the shade is the ties.)
-            let (bottom, floor) = if rock.on_bed {
-                (-rock.sunk, floor.max(-0.2))
-            } else {
-                (floor - rock.sunk, floor)
-            };
-            let spec = Spec {
-                tall: if rock.on_bed {
-                    rock.spec.tall
-                } else {
-                    // Its top stays where the layout put it over the rails, whatever the floor.
-                    (rock.spec.tall - rock.sunk - bottom).max(0.5)
-                },
-                ..rock.spec
-            };
-            faces.extend(set_down(seg, &spec.lump(), rock.s, x, bottom, floor));
         }
     }
     faces
@@ -1051,4 +902,251 @@ pub fn rock_faces(
     let mut faces = boulder_faces(seg, s_lo, s_hi, ground);
     faces.extend(fallen_rocks(seg, s_lo, s_hi, ground));
     faces
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use minecart_gen::track::{
+        cart_polygons, polygons_overlap, Hazard, PlanParams, Planner, Track, CART_LENGTH,
+        OBSTACLE_PHI_SLACK,
+    };
+    use minecart_gen::yard::lanes::APART;
+
+    /// The floor beside the rails, everywhere.
+    const FLOOR: f64 = -0.6;
+    /// The game's rolls, degrees: at a missing rail, over something on one side, and the most
+    /// a rider wobbles past that.
+    const GAP_ROLL: f64 = 15.0;
+    const DODGE_ROLL: f64 = 25.0;
+
+    /// Pieces of track of several mines, their own hazards taken off.
+    fn pieces() -> Vec<Segment> {
+        let mut out = Vec::new();
+        for seed in 1..=6 {
+            let mut track = Track::new();
+            let mut planner = Planner::new(seed, PlanParams::default());
+            planner.maintain(&mut track, 1.0);
+            planner.extend_ahead(&mut track, 600.0);
+            for seg in track.segments().filter(|g| g.s_end() - g.s_start() > 24.0) {
+                let mut seg = seg.clone();
+                seg.hazards.clear();
+                out.push(seg);
+            }
+        }
+        assert!(out.len() >= 20, "{} pieces", out.len());
+        out
+    }
+
+    fn hazard(kind: HazardKind, s0: f64, s1: f64, look: u8) -> Hazard {
+        Hazard {
+            kind,
+            s0,
+            s1,
+            tell_s: s0,
+            see_from_s: s0,
+            t_react: 0.0,
+            v_hi: 0.0,
+            look,
+        }
+    }
+
+    type Shape = Vec<(f64, f64)>;
+
+    /// The cart with the wheels on `side` lifted by `deg`, on a track `x` to the right.
+    fn cart(side: f64, deg: f64, x: f64) -> Vec<Shape> {
+        cart_polygons(
+            -side * deg.to_radians(),
+            -side * crate::plugins::track::GAUGE_HALF,
+        )
+        .into_iter()
+        .map(|p| p.into_iter().map(|(a, b)| (a + x, b)).collect())
+        .collect()
+    }
+
+    fn rolls(side: f64, from: f64, x: f64) -> Vec<Vec<Shape>> {
+        (0..=6)
+            .map(|k| {
+                let slack = OBSTACLE_PHI_SLACK.to_degrees();
+                cart(side, from + slack * k as f64 / 6.0, x)
+            })
+            .collect()
+    }
+
+    /// A face in the section at its place, and from where to where it lies along the track.
+    fn section(seg: &Segment, near: f64, face: &RockFace) -> (Shape, (f64, f64)) {
+        let at = face.p.map(|p| {
+            let mut s = near;
+            for _ in 0..5 {
+                let f = seg.eval(s);
+                s += (p - f.pos).dot(f.tangent);
+            }
+            let f = seg.eval(s);
+            ((p - f.pos).dot(f.right), (p - f.pos).dot(f.up), s)
+        });
+        let s = at.map(|p| p.2);
+        (
+            at.iter().map(|p| (p.0, p.1)).collect(),
+            (
+                s.iter().copied().fold(f64::INFINITY, f64::min),
+                s.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            ),
+        )
+    }
+
+    fn hits(cart: &[Shape], shape: &[(f64, f64)]) -> bool {
+        cart.iter().any(|p| polygons_overlap(p, shape))
+    }
+
+    /// Rocks that fell on one rail: whoever lifts those wheels passes over every face that is
+    /// drawn, at any roll a rider may hold; for whoever does not there is rock in the way all
+    /// along, with no bare stretch as long as the cart; and nothing of them is in the way of a
+    /// cart that is not there yet.
+    #[test]
+    fn fallen_rocks_are_passed_on_two_wheels_and_met_on_four() {
+        let phi = DODGE_ROLL.to_radians();
+        let mut worst = [0.0f64; 3];
+        for (n, piece) in pieces().into_iter().enumerate() {
+            for look in 1..=3u8 {
+                let side = if (n + look as usize).is_multiple_of(2) {
+                    Side::Left
+                } else {
+                    Side::Right
+                };
+                let sign = side.x_sign();
+                let inner = minecart_gen::track::obstacle_inner(
+                    sign,
+                    crate::plugins::track::GAUGE_HALF,
+                    phi,
+                    OBSTACLE_PHI_SLACK,
+                    0.0,
+                    0.28,
+                    0.1,
+                    0.15,
+                )
+                .unwrap();
+                let mut seg = piece.clone();
+                let s0 = seg.s_start() + 8.0;
+                let (s0, s1) = (s0, s0 + 6.0);
+                let kind = HazardKind::SideObstacle {
+                    side,
+                    inner,
+                    y_lo: 0.0,
+                    y_hi: 0.28,
+                    phi,
+                };
+                seg.hazards = vec![hazard(kind, s0, s1, look)];
+                assert!(seg.hazards[0].is_fallen_rocks());
+                let faces = fallen_rocks(&seg, f64::NEG_INFINITY, f64::INFINITY, &|_, _| FLOOR);
+                assert!(faces.len() > 50);
+                let (rest, up) = (cart(sign, 0.0, 0.0), rolls(sign, DODGE_ROLL, 0.0));
+                let mut met = Vec::new();
+                for face in &faces {
+                    let (shape, (lo, hi)) = section(&seg, (s0 + s1) * 0.5, face);
+                    for c in &up {
+                        assert!(!hits(c, &shape), "piece {n}, look {look}: {shape:?}");
+                    }
+                    if hits(&rest, &shape) {
+                        assert!(
+                            lo > s0 - CART_LENGTH * 0.5 && hi < s1 + CART_LENGTH * 0.5,
+                            "piece {n}, look {look}: {lo:.2} to {hi:.2} of {s0:.2} to {s1:.2}"
+                        );
+                        met.push((lo - s0, hi - s0));
+                    }
+                }
+                // The longest stretch with nothing in the way of a cart on four wheels.
+                met.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let (mut to, mut bare) = (0.0f64, 0.0f64);
+                for (lo, hi) in met.into_iter().chain([(s1 - s0, s1 - s0)]) {
+                    bare = bare.max(lo - to);
+                    to = to.max(hi);
+                }
+                worst[look as usize - 1] = worst[look as usize - 1].max(bare);
+            }
+        }
+        println!("nothing in the way for at most {worst:.2?} m (slide, loose, slab)");
+        assert!(worst.iter().all(|b| *b < CART_LENGTH), "{worst:.2?}");
+    }
+
+    /// The steel of a missing rail's two ends is out of the way of the lifted wheels from the
+    /// least roll the gap asks for, it goes off to the outside (the user picked it so), and
+    /// the kept rail's side is untouched.
+    #[test]
+    fn bent_rail_ends_are_clear_of_the_lifted_wheels() {
+        // (What this looks for can be found: steel that stands up where the rail was is met.)
+        let rail = crate::plugins::track::GAUGE_HALF;
+        let up = [(0.41, 0.0), (0.49, 0.0), (0.49, 0.3), (0.41, 0.3)];
+        assert!(rolls(1.0, GAP_ROLL, 0.0).iter().any(|c| hits(c, &up)));
+        let mut faults = [(0, 0); 2];
+        for (n, mut seg) in pieces().into_iter().enumerate() {
+            for (ends, faults) in [RailEnd::Curled, RailEnd::Broken]
+                .into_iter()
+                .zip(&mut faults)
+            {
+                let sign = if n % 2 == 0 { -1.0 } else { 1.0 };
+                let side = if n % 2 == 0 { Side::Left } else { Side::Right };
+                let s0 = seg.s_start() + 6.0;
+                let look = Hazard::gap_look(Some(ends), None);
+                seg.hazards = vec![hazard(HazardKind::OneSidedGap { side }, s0, s0 + 9.0, look)];
+                let bent = bent_rails(&seg, sign, f64::NEG_INFINITY, f64::INFINITY, &[]);
+                assert!(bent.len() >= 2);
+                assert!(bent_rails(&seg, -sign, f64::NEG_INFINITY, f64::INFINITY, &[]).is_empty());
+                for b in &bent {
+                    for p in &b.line {
+                        assert!(p.z > s0 - 1e-6 && p.z < s0 + 9.0 + 1e-6);
+                        let steel = [(-0.04, -0.12), (0.04, -0.12), (0.04, 0.0), (-0.04, 0.0)]
+                            .map(|(x, y)| (p.x + x, p.y + y));
+                        let met = rolls(sign, GAP_ROLL, 0.0).iter().any(|c| hits(c, &steel));
+                        faults.0 += met as usize;
+                        faults.1 += (p.x * sign < rail - 0.01) as usize;
+                    }
+                }
+            }
+        }
+        println!("in the wheels' way, on the inside (curled, broken): {faults:?}");
+        assert_eq!(faults, [(0, 0); 2]);
+    }
+
+    /// A boulder and the rails it mangled leave the next lane free, for a cart that rides
+    /// there on four wheels and for one that leans toward the boulder as far as it can.
+    #[test]
+    fn a_boulder_leaves_the_next_lane_free() {
+        for (n, mut seg) in pieces().into_iter().enumerate() {
+            for across_cm in [Boulder::SMALL, Boulder::BIG] {
+                let rails = Mangled::ALL[n % 3];
+                let boulder = Boulder { across_cm, rails };
+                let s0 = seg.s_start() + 6.0;
+                let kind = HazardKind::Block {
+                    kind: minecart_gen::track::BlockKind::Boulder(boulder),
+                };
+                seg.hazards = vec![hazard(kind, s0, s0 + 1.0, 0)];
+                let lying: Vec<Lying> = boulders(&seg).collect();
+                assert_eq!(lying.len(), 1);
+                let mid = (lying[0].near + lying[0].far) * 0.5;
+                let faces = boulder_faces(&seg, f64::NEG_INFINITY, f64::INFINITY, &|_, _| FLOOR);
+                assert!(!faces.is_empty());
+                let mut shapes: Vec<Shape> =
+                    faces.iter().map(|f| section(&seg, mid, f).0).collect();
+                for side in [-1.0, 1.0] {
+                    for b in bent_rails(&seg, side, f64::NEG_INFINITY, f64::INFINITY, &[]) {
+                        shapes.extend(b.line.iter().map(|p| {
+                            [(-0.04, -0.12), (0.04, -0.12), (0.04, 0.0), (-0.04, 0.0)]
+                                .map(|(x, y)| (p.x + x, p.y + y))
+                                .to_vec()
+                        }));
+                    }
+                }
+                for lane in [-1.0, 1.0] {
+                    // (A lane to the left leans right: its left wheels are up.)
+                    let mut carts = rolls(lane, DODGE_ROLL, lane * APART);
+                    carts.push(cart(lane, 0.0, lane * APART));
+                    for c in &carts {
+                        for shape in &shapes {
+                            assert!(!hits(c, shape), "piece {n}, {boulder:?}: {shape:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

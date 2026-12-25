@@ -204,6 +204,7 @@ impl World {
             ("ballast", Some(&meshes.ballast), white),
             ("bed timber", Some(&meshes.bed_timber), white),
             ("frames", Some(&meshes.frames), white),
+            (super::timber::drawn::BROKEN, None, white),
         ]
         .into_iter()
         .map(|(name, mesh, tint)| Part {

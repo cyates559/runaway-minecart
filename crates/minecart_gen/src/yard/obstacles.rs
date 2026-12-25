@@ -5,15 +5,20 @@
 //!   them mangled three ways, with and without a buffer stop before them.
 //! - **A rail missing**, its two ends curled off to the side or broken off.
 //! - **Rocks fallen on one rail**: a handful from the roof, a slab, a slide from the wall.
+//! - **A rail missing on a trestle**, the timber under it damaged three ways: the long beam
+//!   gone, the frames bitten too, the ties' edge in round bites. Once over the game's own low
+//!   trestle and once over a tall one of the catalogue.
 //!
 //! The rules (the user's): there is always a way through and it is seen in time to lean;
 //! nothing asks for a lean against a turn (the lanes are straight).
 
 use super::lanes::{ALONGSIDE, APART, CHANGE, FROM, STOPS_AT};
 use super::plunges::PITCH_DEG;
-use super::Lap;
+use super::{Hold, Hollow, Lap, Work};
+use crate::supports::Kind;
 use crate::track::{
-    Boulder, Closed, Fallen, InWay, Mangled, Piece, RailEnd, Sheet, Side, Stop, Strand, Thing,
+    Boulder, Closed, Damage, Fallen, InWay, Mangled, Piece, RailEnd, Sheet, Side, Stop, Strand,
+    Thing,
 };
 
 /// What lies on one lane after a place to change over.
@@ -78,6 +83,7 @@ pub fn sheet(every: f64, places: &[[On; 3]]) -> Sheet {
                     thing: Thing::Gap {
                         side,
                         ends: Some(ends),
+                        timber: None,
                     },
                 }),
                 On::Rocks(side, fallen) => sheet.in_way.push(InWay {
@@ -189,7 +195,67 @@ pub fn build() -> Lap {
         lap.push(Piece::Straight { len: 40.0 });
         lap.lanes(words.to_string(), sheet(every, places));
     }
+    for (name, hold, depth, first) in [
+        (
+            "a rail missing on a low trestle: its beam gone, its frames bitten, all in round bites",
+            Hold::Trestle,
+            4.4,
+            Side::Left,
+        ),
+        (
+            "the same on a tall trestle",
+            Hold::New(Kind::Trestle),
+            10.0,
+            Side::Right,
+        ),
+    ] {
+        lap.push(Piece::Straight { len: 40.0 });
+        lap.lanes_over(
+            name,
+            hold,
+            trestle(first),
+            (LEAD, LEAD + OVER),
+            Hollow {
+                half_width: 9.0,
+                depth,
+                height: 9.0,
+                x_off: 0.0,
+            },
+            Work::None,
+        );
+    }
+    lap.push(Piece::Straight { len: 40.0 });
     lap
+}
+
+/// The hollow a trestle crosses, the plain tunnel before and after it on the same piece, and
+/// how far apart the missing rails on it are, metres (a rider comes down from two wheels and
+/// up on the other two in between).
+const OVER: f64 = 150.0;
+const LEAD: f64 = 60.0;
+const GAPS_EVERY: f64 = 52.0;
+
+/// One track with three missing rails, on this side, the other and this again, for a hollow
+/// from [`LEAD`] on: each with one of the damages.
+fn trestle(first: Side) -> Sheet {
+    let mut sheet = Sheet::new(LEAD + OVER + 60.0, &[]);
+    for (k, timber) in [Damage::Stringer, Damage::Bent, Damage::Bite]
+        .into_iter()
+        .enumerate()
+    {
+        let z0 = LEAD + 18.0 + GAPS_EVERY * k as f64;
+        sheet.in_way.push(InWay {
+            z0,
+            z1: z0 + GAP_LEN,
+            x: 0.0,
+            thing: Thing::Gap {
+                side: if k == 1 { first.other() } else { first },
+                ends: Some([RailEnd::Curled, RailEnd::Broken][k % 2]),
+                timber: Some(timber),
+            },
+        });
+    }
+    sheet
 }
 
 #[cfg(test)]
@@ -239,6 +305,23 @@ mod tests {
         assert!(ends.contains(&RailEnd::Curled) && ends.contains(&RailEnd::Broken));
         for f in [Fallen::Slide, Fallen::Loose, Fallen::Slab] {
             assert!(fallen.contains(&f));
+        }
+    }
+
+    /// Each damage of the timber is met on both trestles, over the hollow and well inside it.
+    #[test]
+    fn the_trestles_have_every_damage() {
+        for first in [Left, Right] {
+            let sheet = trestle(first);
+            assert_eq!(sheet.fault(), None);
+            let mut seen = Vec::new();
+            for w in &sheet.in_way {
+                assert!(w.z0 > LEAD + 8.0 && w.z1 < LEAD + OVER - 8.0);
+                if let Thing::Gap { timber, .. } = w.thing {
+                    seen.push(timber.unwrap());
+                }
+            }
+            assert_eq!(seen, [Damage::Stringer, Damage::Bent, Damage::Bite]);
         }
     }
 

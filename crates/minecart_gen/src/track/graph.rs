@@ -431,6 +431,35 @@ impl BlockKind {
 }
 
 impl Hazard {
+    /// [`Hazard::look`] for a missing rail: how its ends look and how the timber under it is
+    /// damaged, each by the place if `None`.
+    pub fn gap_look(ends: Option<RailEnd>, timber: Option<Damage>) -> u8 {
+        if ends.is_none() && timber.is_none() {
+            return 0;
+        }
+        1 + ends.map_or(0, |e| e as u8 + 1) + 3 * timber.map_or(0, |t| t as u8 + 1)
+    }
+
+    /// How the two ends of a missing rail look: its own look, or one by the place
+    /// ([`Segment::place_seed`]).
+    pub fn rail_end(&self, place: u64) -> RailEnd {
+        let own = self.look.saturating_sub(1) % 3;
+        match look_of(own, 2, place, self.s0) {
+            0 => RailEnd::Curled,
+            _ => RailEnd::Broken,
+        }
+    }
+
+    /// How the timber under a missing rail is damaged, where there is any.
+    pub fn damage(&self, place: u64) -> Damage {
+        let own = self.look.saturating_sub(1) / 3;
+        match look_of(own, 3, place ^ crate::rng::fnv1a("timber"), self.s0) {
+            0 => Damage::Stringer,
+            1 => Damage::Bent,
+            _ => Damage::Bite,
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self.kind {
             HazardKind::OneSidedGap { side: Side::Left } => "gap left",
@@ -714,6 +743,14 @@ impl Segment {
     /// linear curvature between the two bracketing samples.
     pub fn eval(&self, s: f64) -> Frame {
         eval_samples(&self.samples, s)
+    }
+
+    /// A seed for what lies at `s`, from the place in the world alone: the track a sheet draws
+    /// and the one the cart rides there are two segments, and both must find the same thing.
+    pub fn place_seed(&self, s: f64) -> u64 {
+        let p = self.eval(s.clamp(self.s_start(), self.s_end())).pos;
+        let q = |v: f64| (v * 2.0).round() as i64 as u64;
+        crate::rng::hash3(q(p.x), q(p.y), q(p.z))
     }
 
     /// Cut the samples at the first one at or past `s_cut` (keeping at least two). Returns true

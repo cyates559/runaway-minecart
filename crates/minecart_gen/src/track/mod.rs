@@ -30,12 +30,12 @@ pub use los::visible_through_tube;
 pub use piece::{balanced, bank_for, bend_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
 pub use planner::{
     PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution, BUFFER_STOP_BACK,
-    ROCKFALL_BACK,
+    OBSTACLE_PHI_SLACK, ROCKFALL_BACK,
 };
 pub use profile::{Profile, Trapezoid};
 pub use section::{
     cart_hits_rect, cart_polygons, cart_section, obstacle_inner, obstacle_rect, polygons_hit_rect,
-    Rect, CART_LENGTH, SECTION_HALF_WIDTH, SECTION_HEIGHT,
+    polygons_overlap, Rect, CART_LENGTH, SECTION_HALF_WIDTH, SECTION_HEIGHT,
 };
 pub use sheet::{Closed, InWay, Leg, Sheet, Stop, Strand, Thing};
 pub use source::{RepeatingSource, START_PITCH};

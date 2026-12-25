@@ -5,10 +5,12 @@
 //! unit-tested headlessly and the floating origin (R9) only has to touch the Bevy crate.
 
 pub mod around;
+pub mod bite;
 pub mod camera;
 pub mod chain;
 pub mod choose;
 pub mod density;
+pub mod fallen;
 pub mod first_line;
 pub mod grown;
 pub mod halls;

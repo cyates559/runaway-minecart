@@ -733,10 +733,10 @@ fn lane_stops(
     let passed = sheet.in_way_on(strand, z0, z1).filter_map(move |w| {
         let (s0, s1) = (base_s + w.z0, base_s + w.z1);
         let (kind, tell_s, look) = match w.thing {
-            Thing::Gap { side, ends } => (
+            Thing::Gap { side, ends, timber } => (
                 HazardKind::OneSidedGap { side },
                 s0 - LANE_GAP_TELL,
-                ends.map_or(0, |e| e as u8 + 1),
+                Hazard::gap_look(ends, timber),
             ),
             Thing::Rocks { side, fallen } => {
                 let phi = LANE_ROCKS_PHI.to_radians();

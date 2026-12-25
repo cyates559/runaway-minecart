@@ -425,8 +425,8 @@ fn stretch(rock: &Rock, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
     let siblings = siblings.as_ref();
     let here = |s: f64| s >= a && s < b;
 
-    let rails = build_rails(&seg, &seg.samples, siblings, &offset);
-    let mut wood = build_ties(&seg, a, b, siblings, &offset);
+    let rails = build_rails(&seg, &seg.samples, siblings, &[], &offset);
+    let mut wood = build_ties(&seg, a, b, siblings, &[], &offset);
     let beams: Vec<Beam> = (dress.beams.iter())
         .filter(|(s, _)| here(*s))
         .map(|b| b.1)

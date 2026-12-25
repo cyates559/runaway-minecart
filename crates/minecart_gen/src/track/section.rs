@@ -104,6 +104,31 @@ pub fn polygon_hits_rect(poly: &[(f64, f64)], rect: &Rect) -> bool {
     true
 }
 
+/// Whether two convex shapes overlap by more than a millimetre (for what is drawn: a face of
+/// rock or a length of steel against the cart's section).
+pub fn polygons_overlap(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
+    let apart = |of: &[(f64, f64)]| {
+        (0..of.len()).any(|i| {
+            let (p, q) = (of[i], of[(i + 1) % of.len()]);
+            let (x, y) = (q.0 - p.0, q.1 - p.1);
+            let len = x.hypot(y);
+            if len < 1e-9 {
+                return false;
+            }
+            let span = |s: &[(f64, f64)]| {
+                s.iter()
+                    .map(|p| (x * p.1 - y * p.0) / len)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |m, d| {
+                        (m.0.min(d), m.1.max(d))
+                    })
+            };
+            let (m, n) = (span(a), span(b));
+            m.1 <= n.0 + 1e-3 || n.1 <= m.0 + 1e-3
+        })
+    };
+    !apart(a) && !apart(b)
+}
+
 /// Does any part of the cart's section hit `rect`?
 pub fn polygons_hit_rect(parts: &[Vec<(f64, f64)>], rect: &Rect) -> bool {
     parts.iter().any(|p| polygon_hits_rect(p, rect))

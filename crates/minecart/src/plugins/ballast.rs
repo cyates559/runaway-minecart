@@ -21,6 +21,7 @@
 
 use bevy::prelude::*;
 use glam::DVec3;
+use minecart_gen::bite::{bitten, Bite};
 use minecart_gen::chain::{sets_beside, Chain, Look};
 use minecart_gen::density::{
     gap_pit_depth, BedJoints, DensityField, DensityParams, GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
@@ -627,16 +628,55 @@ fn whole_bed(seg: &Segment, space: &Opens, (a, b): (f64, f64)) -> (f64, f64) {
     )
 }
 
-/// The two stringers of one bay, each left out where it would lie in a neighbour's.
-fn lay_stringers(
-    m: &mut FlatMesh,
-    offset: &WorldOffset,
-    seg: &Segment,
-    (a, b): (f64, f64),
-    sibling: Option<&Siblings>,
-    key: (u64, u64),
-) {
-    timber::draw_beams(m, offset, &stringers_laid(seg, (a, b), sibling, key));
+/// The missing rails of a segment that have timber under them.
+pub fn bites(seg: &Segment, space: &Opens) -> Vec<Bite> {
+    let mut all = Bite::all(seg);
+    let on_piece = space.timbered(seg);
+    all.retain(|b| {
+        let mid = (b.s0 + b.s1) * 0.5;
+        on_piece
+            || caverns_between(seg, space, b.s0, b.s1)
+                .iter()
+                .any(|sp| mid > sp.s0 && mid < sp.s1)
+    });
+    all
+}
+
+/// Draws the timber under one segment, damaged where a rail over it is missing.
+struct Wood<'a> {
+    seg: &'a Segment,
+    offset: &'a WorldOffset,
+    bites: Vec<Bite>,
+}
+
+impl Wood<'_> {
+    fn lay(&self, m: &mut FlatMesh, beams: &[minecart_gen::timber::Beam]) {
+        if self.bites.is_empty() {
+            return timber::draw_beams(m, self.offset, beams);
+        }
+        let left = bitten(&|s| self.seg.eval(s), &self.bites, beams);
+        timber::draw_beams(m, self.offset, &left.beams);
+        timber::draw_broken(m, self.offset, &left.ends);
+    }
+
+    fn bent(&self, m: &mut FlatMesh, f: &Frame, ground: &dyn Fn(f64) -> f64, key: (u64, u64)) {
+        self.lay(m, &minecart_gen::timber::bent(f, ground, key).0);
+    }
+
+    fn stringers(&self, m: &mut FlatMesh, f0: &Frame, f1: &Frame, key: (u64, u64)) {
+        self.lay(m, &minecart_gen::timber::stringers(f0, f1, key));
+    }
+
+    /// The two stringers of one bay, each left out where it would lie in a neighbour's.
+    fn long_beams(
+        &self,
+        m: &mut FlatMesh,
+        bay: (f64, f64),
+        sibling: Option<&Siblings>,
+        key: (u64, u64),
+    ) {
+        self.lay(m, &stringers_laid(self.seg, bay, sibling, key));
+    }
 }
 
 /// A bay's stringers are laid in two lengths where the track bows further than this up or down
@@ -731,6 +771,11 @@ pub fn build_bed_timber(
     if !look.enabled {
         return empty_mesh(seg, offset);
     }
+    let wood = Wood {
+        seg,
+        offset,
+        bites: bites(seg, space),
+    };
     let shared = |s: f64| sibling.is_some_and(|sib| sib.shares_bed(seg, s));
     let ground = |s: f64, x: f64| ground_at(seg, s, x, field, space, floor);
     let plumb = |s: f64, x: f64| ground_plumb(seg, s, x, field, space, floor);
@@ -765,7 +810,7 @@ pub fn build_bed_timber(
             // (fault hunt, 2026-12-24: "timber drawn twice").
             let (a, b) = whole_bed(seg, space, (a, b));
             if b - a > 0.05 {
-                lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, 3000 + kk));
+                wood.long_beams(&mut m, (a, b), sibling, (seg.id.0, 3000 + kk));
             }
         }
         if s >= s_lo && s < s_hi && carried(s) {
@@ -779,11 +824,11 @@ pub fn build_bed_timber(
                 if xs.iter().any(|x| crib_too_tall_at(ground(s, *x))) {
                     let key = (seg.id.0, 3000 + kk * 2);
                     let beams = bent_over(&f, (x0, x1), &|x| plumb(s, x), key);
-                    timber::draw_beams(&mut m, offset, &beams);
+                    wood.lay(&mut m, &beams);
                     continue;
                 }
                 let cap = wide_cap(&f, &xs, (seg.id.0, 3000 + kk * 2, 1));
-                timber::draw_beams(&mut m, offset, &[cap]);
+                wood.lay(&mut m, &[cap]);
                 for (i, x) in xs.into_iter().enumerate() {
                     timber::crib_under(
                         &mut m,
@@ -799,13 +844,7 @@ pub fn build_bed_timber(
             // Where the ground has dropped away (the last metres before a hall's mouth) a
             // bent stands in for the two crib stacks (user, 2026-12-18).
             if crib_too_tall(&|x| ground(s, x)) {
-                timber::bent(
-                    &mut m,
-                    offset,
-                    &f,
-                    &|x| plumb(s, x),
-                    (seg.id.0, 3000 + kk * 2),
-                );
+                wood.bent(&mut m, &f, &|x| plumb(s, x), (seg.id.0, 3000 + kk * 2));
                 continue;
             }
             for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
@@ -849,7 +888,7 @@ pub fn build_bed_timber(
             if b - a > 0.05 && !shared((a + b) * 0.5) {
                 let fa = seg.eval(a);
                 let fb = seg.eval(b);
-                timber::stringers(&mut m, offset, &fa, &fb, (seg.id.0, 7000 + at_start as u64));
+                wood.stringers(&mut m, &fa, &fb, (seg.id.0, 7000 + at_start as u64));
             }
         }
         if at_start
@@ -866,7 +905,7 @@ pub fn build_bed_timber(
             let near = (k - s_joint).abs() < JOINT_CRIB_NEAR;
             let f = seg.eval(s_joint);
             if crib_too_tall(&|x| ground(s_joint, x)) {
-                timber::bent(&mut m, offset, &f, &|x| plumb(s_joint, x), (seg.id.0, 7002));
+                wood.bent(&mut m, &f, &|x| plumb(s_joint, x), (seg.id.0, 7002));
             } else if !near {
                 for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
                     let x = side * GAUGE_HALF;
@@ -910,7 +949,7 @@ pub fn build_bed_timber(
             if b - a > 0.05 {
                 let fa = seg.eval(a);
                 let fb = seg.eval(b);
-                timber::stringers(&mut m, offset, &fa, &fb, (seg.id.0, key));
+                wood.stringers(&mut m, &fa, &fb, (seg.id.0, key));
             }
             if s_bent >= s_lo && s_bent < s_hi && seg.contains(s_bent) {
                 let f = seg.eval(s_bent);
@@ -936,7 +975,7 @@ pub fn build_bed_timber(
                         pit
                     }
                 };
-                timber::bent(&mut m, offset, &f, &ground, (seg.id.0, key + 1));
+                wood.bent(&mut m, &f, &ground, (seg.id.0, key + 1));
             }
         }
     }
@@ -954,7 +993,7 @@ pub fn build_bed_timber(
         for (a, b) in [(from, sp.s0), (sp.s1, to)] {
             let (a, b) = (a.max(s_lo).max(seg.s_start()), b.min(s_hi).min(seg.s_end()));
             if b - a > 0.05 && !shared((a + b) * 0.5) {
-                lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, key + 1));
+                wood.long_beams(&mut m, (a, b), sibling, (seg.id.0, key + 1));
             }
         }
         let (pitch, n) = bent_pitch(sp);
@@ -966,7 +1005,7 @@ pub fn build_bed_timber(
         let row = yard_row(seg, sp, sibling, field, space, &mut |chain| {
             for slot in chain.slots() {
                 if slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
-                    timber::draw_beams(&mut m, offset, &chain.build(slot.what).beams);
+                    wood.lay(&mut m, &chain.build(slot.what).beams);
                 }
             }
         });
@@ -978,15 +1017,15 @@ pub fn build_bed_timber(
                     s.min(s_hi).min(seg.s_end()),
                 );
                 if b - a > 0.05 && !shared((a + b) * 0.5) {
-                    lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, key + 1));
+                    wood.long_beams(&mut m, (a, b), sibling, (seg.id.0, key + 1));
                 }
             }
             if !row && s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
                 match &run {
                     Some(run) => {
-                        timber::draw_beams(&mut m, offset, &run.frame(k).beams);
+                        wood.lay(&mut m, &run.frame(k).beams);
                         if k < n {
-                            timber::draw_beams(&mut m, offset, &run.bay(k).beams);
+                            wood.lay(&mut m, &run.bay(k).beams);
                         }
                     }
                     None => {
@@ -997,10 +1036,10 @@ pub fn build_bed_timber(
                         if x1 - x0 > ONE_TRACK {
                             let key = (seg.id.0, key + k);
                             let beams = bent_over(&f, (x0, x1), &|x| plumb(s, x), key);
-                            timber::draw_beams(&mut m, offset, &beams);
+                            wood.lay(&mut m, &beams);
                             continue;
                         }
-                        timber::bent(&mut m, offset, &f, &|x| plumb(s, x), (seg.id.0, key + k));
+                        wood.bent(&mut m, &f, &|x| plumb(s, x), (seg.id.0, key + k));
                     }
                 }
             }
@@ -1029,9 +1068,9 @@ pub fn build_bed_timber(
             for k in 0..=n {
                 let s = a + k as f64 * pitch;
                 if s >= s_lo && s < s_hi {
-                    timber::draw_beams(&mut m, offset, &run.frame(k).beams);
+                    wood.lay(&mut m, &run.frame(k).beams);
                     if k < n {
-                        timber::draw_beams(&mut m, offset, &run.bay(k).beams);
+                        wood.lay(&mut m, &run.bay(k).beams);
                     }
                 }
             }

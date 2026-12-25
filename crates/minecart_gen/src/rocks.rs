@@ -51,7 +51,7 @@ pub struct Lump {
     pub spec: Spec,
 }
 
-fn unit_signed(h: u64) -> f64 {
+pub(crate) fn unit_signed(h: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
 }
 
@@ -106,28 +106,28 @@ const TETS: [[usize; 4]; 6] = [
     [0, 4, 6, 7],
 ];
 
-/// A box of grid points, each rock or not.
+/// A box of grid points, each rock or not: from `-n` to `n` on each axis.
 struct Grid {
-    n: i64,
+    n: [i64; 3],
     rock: Vec<bool>,
 }
 
 impl Grid {
-    fn new(n: i64) -> Grid {
-        let side = (2 * n + 1) as usize;
+    fn new(n: [i64; 3]) -> Grid {
+        let points: i64 = n.iter().map(|n| 2 * n + 1).product();
         Grid {
             n,
-            rock: vec![false; side * side * side],
+            rock: vec![false; points as usize],
         }
     }
 
     fn index(&self, g: [i64; 3]) -> Option<usize> {
         let n = self.n;
-        if g.iter().any(|v| *v < -n || *v > n) {
+        if g.iter().zip(n).any(|(v, n)| *v < -n || *v > n) {
             return None;
         }
-        let side = 2 * n + 1;
-        Some((((g[0] + n) * side + g[1] + n) * side + g[2] + n) as usize)
+        let (y, z) = (2 * n[1] + 1, 2 * n[2] + 1);
+        Some((((g[0] + n[0]) * y + g[1] + n[1]) * z + g[2] + n[2]) as usize)
     }
 
     fn at(&self, g: [i64; 3]) -> bool {
@@ -138,9 +138,9 @@ impl Grid {
     fn one_piece(&self) -> Grid {
         let n = self.n;
         let mut start: Option<([i64; 3], i64)> = None;
-        for i in -n..=n {
-            for j in -n..=n {
-                for k in -n..=n {
+        for i in -n[0]..=n[0] {
+            for j in -n[1]..=n[1] {
+                for k in -n[2]..=n[2] {
                     let d = i * i + j * j + k * k;
                     if self.at([i, j, k]) && start.is_none_or(|(_, best)| d < best) {
                         start = Some(([i, j, k], d));
@@ -170,9 +170,19 @@ impl Grid {
         let n = self.n;
         let mut faces = Vec::new();
         let v = |g: [i64; 3]| DVec3::new(g[0] as f64, g[1] as f64, g[2] as f64);
-        for i in -n..n {
-            for j in -n..n {
-                for k in -n..n {
+        // From a cube's first corner to its others, as steps through `rock`.
+        let (dz, dy) = (1usize, (2 * n[2] + 1) as usize);
+        let dx = dy * (2 * n[1] + 1) as usize;
+        for i in -n[0]..n[0] {
+            for j in -n[1]..n[1] {
+                for k in -n[2]..n[2] {
+                    let first = self.index([i, j, k]).expect("in the grid");
+                    let ins: [bool; 8] = std::array::from_fn(|b| {
+                        self.rock[first + (b & 1) * dx + ((b >> 1) & 1) * dy + (b >> 2) * dz]
+                    });
+                    if ins.iter().all(|x| *x) || !ins.iter().any(|x| *x) {
+                        continue;
+                    }
                     let corner: [[i64; 3]; 8] = std::array::from_fn(|b| {
                         [
                             i + (b & 1) as i64,
@@ -180,10 +190,6 @@ impl Grid {
                             k + ((b >> 2) & 1) as i64,
                         ]
                     });
-                    let ins: [bool; 8] = std::array::from_fn(|b| self.at(corner[b]));
-                    if ins.iter().all(|x| *x) || !ins.iter().any(|x| *x) {
-                        continue;
-                    }
                     for tet in TETS {
                         let a: Vec<DVec3> = tet
                             .iter()
@@ -283,11 +289,15 @@ impl Spec {
         let mut r = want * 0.5;
         let mut kept: Vec<([DVec3; 3], DVec3)> = Vec::new();
         for _ in 0..9 {
-            let n = (r.max_element() * 1.7 / cell) as i64 + 2;
+            // As far along each axis of the (turned) grid as rock can be, and a point more.
+            let n = [DVec3::X, DVec3::Y, DVec3::Z].map(|axis| {
+                let far = ((rot * axis) * r).length() * (1.0 + LUMPS) + 0.5 * cell;
+                (far / cell).ceil() as i64 + 1
+            });
             let mut grid = Grid::new(n);
-            for i in -n..=n {
-                for j in -n..=n {
-                    for k in -n..=n {
+            for i in -n[0]..=n[0] {
+                for j in -n[1]..=n[1] {
+                    for k in -n[2]..=n[2] {
                         let p = place(DVec3::new(i as f64, j as f64, k as f64));
                         let d = (p / r).length();
                         let at = grid.index([i, j, k]).expect("in the grid");
@@ -402,6 +412,7 @@ impl Lump {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use std::collections::HashMap;
 
     fn specs() -> Vec<Spec> {
@@ -526,7 +537,7 @@ mod tests {
     /// in one grid come out as one, the nearer to the middle.
     #[test]
     fn only_the_piece_in_the_middle_is_kept() {
-        let mut grid = Grid::new(5);
+        let mut grid = Grid::new([5; 3]);
         for g in [[0, 0, 0], [1, 0, 0], [0, 1, 0], [4, 4, 4], [4, 4, 3]] {
             let at = grid.index(g).unwrap();
             grid.rock[at] = true;

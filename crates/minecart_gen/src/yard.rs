@@ -407,7 +407,7 @@ impl Lap {
             words,
             s0,
             s1: self.len,
-            no: self.marks.len() + 1,
+            no: self.stations.len() + self.marks.len() + 1,
             piece0,
             lead0,
         });
@@ -456,7 +456,7 @@ impl Lap {
             s1: self.len + piece.len(),
             hollow: None,
             work,
-            no: self.stations.len() + 1,
+            no: self.stations.len() + self.marks.len() + 1,
             piece0: self.pieces.len(),
             lead0: self.len,
         });
@@ -473,7 +473,7 @@ impl Lap {
             s1: self.len + HOLLOW_LEAD + len,
             hollow: Some(hollow),
             work,
-            no: self.stations.len() + 1,
+            no: self.stations.len() + self.marks.len() + 1,
             piece0: self.pieces.len(),
             lead0: self.len,
         });
@@ -517,7 +517,7 @@ impl Lap {
             s1: self.len + span.1,
             hollow: Some(shape),
             work,
-            no: self.stations.len() + 1,
+            no: self.stations.len() + self.marks.len() + 1,
             piece0: self.pieces.len(),
             lead0: self.len,
         });
@@ -575,7 +575,7 @@ impl Lap {
                 s1: self.len,
                 hollow: None,
                 work: Work::None,
-                no: self.stations.len() + 1,
+                no: self.stations.len() + self.marks.len() + 1,
                 piece0,
                 lead0,
             });
@@ -629,7 +629,7 @@ impl Lap {
                 x_off: 0.0,
             }),
             work,
-            no: self.stations.len() + 1,
+            no: self.stations.len() + self.marks.len() + 1,
             piece0,
             lead0,
         });
@@ -1957,11 +1957,11 @@ mod tests {
             assert!(e.v_start > 0.0);
             let lap = (e.build)();
             assert!(!lap.pieces.is_empty());
-            assert!(
-                lap.stations.is_empty() || lap.marks.is_empty(),
-                "{}",
-                e.name
-            );
+            // Stations and marks share one row of numbers, each used once (`--station`).
+            let mut nos: Vec<_> = lap.stations.iter().map(|st| st.no).collect();
+            nos.extend(lap.marks.iter().map(|m| m.no));
+            nos.sort();
+            assert!(nos.iter().copied().eq(1..=nos.len()), "{}: {nos:?}", e.name);
             let sum: f64 = lap.pieces.iter().map(Piece::len).sum();
             assert!((sum - lap.len).abs() < 1e-6, "{}", e.name);
             let end = lap.pitch_before(lap.pieces.len()).to_degrees();
@@ -1971,8 +1971,7 @@ mod tests {
                 e.name,
                 lap.pitch_deg
             );
-            for (j, m) in lap.marks.iter().enumerate() {
-                assert_eq!(m.no, j + 1);
+            for m in &lap.marks {
                 assert!(m.lead0 <= m.s0 && m.s0 < m.s1 && m.s1 <= lap.len + 1e-9);
             }
         }

@@ -112,18 +112,43 @@ pub fn draw_beams(m: &mut FlatMesh, offset: &WorldOffset, beams: &[minecart_gen:
     }
 }
 
-/// A trestle bent under the track at the frame `f` (`minecart_gen::timber::bent`, drawn).
-/// Returns the post height under the rail centre (0 when the ground is too close for a bent).
-pub fn bent(
-    m: &mut FlatMesh,
-    offset: &WorldOffset,
-    f: &Frame,
-    ground: &dyn Fn(f64) -> f64,
-    key: (u64, u64),
-) -> f64 {
-    let (beams, height) = minecart_gen::timber::bent(f, ground, key);
-    draw_beams(m, offset, &beams);
-    height
+/// Fresh wood, where a timber broke.
+const BROKEN_WOOD: [f32; 3] = [0.62, 0.48, 0.31];
+
+/// The splinters at the broken ends of timbers (the sketches the user picked from,
+/// `splinters` in `scripts/obstacle-sketch.py`): three spikes on from each, of fresh wood.
+pub fn draw_broken(m: &mut FlatMesh, offset: &WorldOffset, ends: &[minecart_gen::bite::BrokenEnd]) {
+    const N: usize = 3;
+    for e in ends {
+        #[cfg(test)]
+        drawn::note_as(drawn::BROKEN, e.at, e.at + e.dir * 0.05, e.up, 0.1, 0.1);
+        let j = |a: u64, k: usize| jitter(e.seed, a, k as u64) as f64;
+        for k in 0..N {
+            let u0 = -1.0 + 2.0 * k as f64 / N as f64;
+            let u1 = u0 + 2.0 / N as f64;
+            let base = [(u0, -1.0), (u1, -1.0), (u1, 1.0), (u0, 1.0)]
+                .map(|(u, v)| e.at + e.across * u + e.up * v);
+            let tip = e.at
+                + e.dir * (e.long * (0.35 + 0.65 * j(1, k).abs()))
+                + e.across * ((u0 + u1) * 0.5 + 0.3 * j(2, k))
+                + e.up * (0.6 * j(3, k));
+            let shade = 1.0 + 0.08 * j(4, k) as f32;
+            let c = BROKEN_WOOD.map(|v| v * shade);
+            let color = Color::srgb(c[0], c[1], c[2]);
+            let mid = (base.iter().sum::<DVec3>() / 4.0 + tip) * 0.5;
+            for i in 0..4 {
+                let (a, b) = (base[i], base[(i + 1) % 4]);
+                let face = (a + b + tip) / 3.0;
+                m.tri(
+                    offset.render(a),
+                    offset.render(b),
+                    offset.render(tip),
+                    color,
+                    offset.render(face + (face - mid) * 10.0),
+                );
+            }
+        }
+    }
 }
 
 /// The corners of everything a mesh draws, to look for a timber in ([`is_drawn`]).
@@ -147,11 +172,6 @@ pub fn is_drawn(
     draw_beams(&mut one, offset, &[*b]);
     let one = corners(&one.build());
     !one.is_empty() && one.is_subset(all)
-}
-
-/// Stringers under each rail between two frames (`minecart_gen::timber::stringers`, drawn).
-pub fn stringers(m: &mut FlatMesh, offset: &WorldOffset, f0: &Frame, f1: &Frame, key: (u64, u64)) {
-    draw_beams(m, offset, &minecart_gen::timber::stringers(f0, f1, key));
 }
 
 /// A crib of stacked blocking under a stringer (R10 fix, user 2026-12-17: timber on every
@@ -245,6 +265,10 @@ pub mod drawn {
         static LIST: RefCell<Option<Vec<(&'static str, Beam)>>> = const { RefCell::new(None) };
         static PART: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
     }
+
+    /// The name the broken ends of timbers are listed under (no timbers: each marks a place
+    /// where one was snapped on purpose).
+    pub const BROKEN: &str = "broken ends";
 
     /// The beams drawn from here on belong to this mesh of the chunk.
     pub fn part(name: &'static str) {

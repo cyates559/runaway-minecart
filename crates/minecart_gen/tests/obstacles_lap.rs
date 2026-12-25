@@ -17,7 +17,8 @@ fn what_lies_on_the_lanes_is_drawn_once_and_met_where_it_is_drawn() {
     let main = |s: f64| {
         track
             .segments()
-            .find(|g| g.sets.is_some() && s >= g.s_start() && s <= g.s_end())
+            .filter(|g| s >= g.s_start() && s <= g.s_end())
+            .min_by_key(|g| g.sets.is_none())
             .expect("the main track of a stretch")
             .eval(s)
     };

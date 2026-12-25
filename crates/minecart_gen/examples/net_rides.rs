@@ -2,7 +2,7 @@
 //! every switch, with the places dug as their doors come in reach and let go behind.
 //!
 //! ```text
-//! cargo run --release -p minecart_gen --example net_rides -- --seed 1 --rides 12 --km 6
+//! cargo run --release -p minecart_gen --example net_rides -- --seed 1 --mines 3 --rides 24 --km 3
 //! cargo run --release -p minecart_gen --example net_rides -- --sight 12
 //! ```
 //!
@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use glam::DVec3;
@@ -98,10 +98,50 @@ struct Ridden {
     straight: Vec<f64>,
 }
 
-fn ride(seed: u64, n: usize, km: f64) -> Ridden {
+/// The places of all rides, each dug once: rides of one mine begin at the same place.
+#[derive(Default)]
+struct Dugs(Mutex<BTreeMap<(u64, Id), Shared>>);
+/// A place that is dug by whoever asks for it first.
+type Shared = Arc<OnceLock<Dug>>;
+
+impl Dugs {
+    /// The place, and how many seconds it took if this is who digs it.
+    fn get(&self, seed: u64, id: Id) -> (Shared, f64) {
+        let own = self
+            .0
+            .lock()
+            .unwrap()
+            .entry((seed, id))
+            .or_default()
+            .clone();
+        let mut took = 0.0;
+        own.get_or_init(|| {
+            let clock = Instant::now();
+            // (The game's rules and as many switches, with fewer tries: `--full` for all.)
+            let set = match num("full", 0.0) as usize {
+                0 => Settings {
+                    tries: 4000,
+                    keep: 8,
+                    rounds: 2,
+                    ..Settings::default()
+                },
+                _ => Settings::default(),
+            };
+            let dug = Places::new(seed).dig(id, &set);
+            took = clock.elapsed().as_secs_f64();
+            dug
+        });
+        (own, took)
+    }
+}
+
+fn ride(dugs: &Dugs, seed: u64, n: usize, km: f64) -> Ridden {
     let places = Places::new(seed);
-    let set = Settings::default();
-    let first = (7 * n as i64, 3 * n as i64, 1 + n as i64 % 6);
+    let first = (
+        seed as i64 % 5,
+        seed as i64 / 5 % 5,
+        num("from", 1.0) as i64,
+    );
     let mut out = Ridden {
         soonest: f64::INFINITY,
         speed: (f64::INFINITY, 0.0),
@@ -109,11 +149,10 @@ fn ride(seed: u64, n: usize, km: f64) -> Ridden {
     };
     let mut net = Net::default();
     let mut dig = |net: &mut Net, id: Id| {
-        let t = Instant::now();
-        let dug = places.dig(id, &set);
-        out.slowest = out.slowest.max(t.elapsed().as_secs_f64());
-        out.dug += 1;
-        net.add(&dug)
+        let (dug, took) = dugs.get(seed, id);
+        out.slowest = out.slowest.max(took);
+        out.dug += usize::from(took > 0.0);
+        net.add(dug.get().expect("dug"))
     };
     if let Err(e) = dig(&mut net, first) {
         out.ended = Some(e);
@@ -129,6 +168,10 @@ fn ride(seed: u64, n: usize, km: f64) -> Ridden {
     let mut seen = 0;
     while d.s < km * 1000.0 {
         for (s, door) in d.ways.held(&net) {
+            // (Two ways may have come to one door, and the first of them had it opened.)
+            if door.is_some_and(|x| net.behind(&x).is_some()) {
+                continue;
+            }
             let Some(door) = door.filter(|x| !net.knows(x.lower)) else {
                 out.ended = Some(format!("the track ends at {s:.0} m"));
                 break;
@@ -219,20 +262,22 @@ fn rides() {
         num("rides", 12.0) as usize,
         num("km", 6.0),
     );
+    let mines = num("mines", 3.0).max(1.0) as u64;
     let clock = Instant::now();
-    let all = on_threads(n, |i| ride(seed + i as u64 / 2, i, km));
+    let dugs = Dugs::default();
+    let all = on_threads(n, |i| ride(&dugs, seed + i as u64 % mines, i, km));
     let sum = |f: &dyn Fn(&Ridden) -> f64| all.iter().map(f).sum::<f64>();
     let most = |f: &dyn Fn(&Ridden) -> f64| all.iter().map(f).fold(0.0, f64::max);
     let (metres, seconds) = (sum(&|r| r.metres), sum(&|r| r.seconds));
     println!(
-        "{n} rides from seed {seed} on, {:.1} km, {:.0} minutes to ride, {:.0} s to work out",
+        "{n} rides in {mines} mines from seed {seed} on, {:.1} km, {:.0} minutes to ride, {:.0} s to work out",
         metres / 1000.0,
         seconds / 60.0,
         clock.elapsed().as_secs_f64()
     );
     for (i, r) in all.iter().enumerate() {
         if let Some(e) = &r.ended {
-            println!("  ride {i} (seed {}) ended: {e}", seed + i as u64 / 2);
+            println!("  ride {i} (seed {}) ended: {e}", seed + i as u64 % mines);
         }
     }
     let joints = all.iter().fold(Joints::default(), |a, r| a.with(r.joints));

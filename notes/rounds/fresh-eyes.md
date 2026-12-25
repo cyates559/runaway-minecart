@@ -103,6 +103,8 @@ Metres are what the game shows at the bottom left. Pictures: `screenshots/fresh-
 2. **Open:** the cart and rock that vanish looking behind (`mine-far-rock`, its landing runs) and the thin dark plates (`mine-passages`, mended on its branch only). Neither mend has been looked at by this pane.
 3. **Not done:** the shaft behind, the rest of the cave ahead, both mines again, `gravel`'s new ends, `mine-roof`'s trestle. The second round's notes are only on the branch `fresh-eyes`, not on `main`; the page with ten pictures still shows the first round.
 
+**First when work goes on:** the dark plates. `mine-passages` mended them in 4e7d644 on its branch (not landed): the strip that closes the gap between two chunks of rock went too deep and came out where the rock is thin. It has not matched the eight places one by one, and the black slab in the joining tunnel (shaft 1,658 m, cave about 35 m) is not checked: look there first, then at the chasm, line 1, metre 168.
+
 - First list: done, the owners told. The second round runs (its section above says what is left).
 - **Messages to `impl-mine-2`:** never with `tell.ps1` (the user reads that pane, and each message pushes the answers to them off the screen). Append to `.git/tell/impl-mine-2.md` in the main checkout, with the usual heading; it watches the file. Every other pane: `tell.ps1` as before.
 - **To look at again when `mine-roof` says its second step is on main:** the flat plates (mine two 840 to 879 and 1,119 m, mine one 780 m). That step may change them; `mine-roof` has not looked at those spots yet, so they count as open. It does not aim at the boxes, the patterns in the rock or the stumps at the rail; the cause of the last two is not known yet. All four are in its round file.

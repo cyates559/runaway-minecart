@@ -26,7 +26,7 @@ The rounds on the right need the user too: with two panes, step 1 is two grills 
 
 ## How the rounds run
 
-- **One pane builds what the user rides next; at most one more works beside it** on the round after. They share the PC and may share a usage limit. If it runs short, the main folder goes first.
+- **One pane builds what the user rides next; at most one more works beside it** on the round after. (Set aside by the user for the night of 2026-12-25: `rounds/night-panes.md`.) They share the PC and may share a usage limit. If it runs short, the main folder goes first.
 - **A round ends in something the user rides or looks at**, and is finished when they say so. They judge by riding and looking, not by counts.
 - **Every round opens with its own grill.** Its open choices are listed here and in `notes/OPEN_QUESTIONS.md`; numbers here are proposals unless a line says the user chose them.
 - **The look of anything new is the user's.** Ask, and draw what they describe (DECISIONS 2026-12-23).
@@ -265,7 +265,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 |---|---|---|
 | `regions` | Stretches of mine with their own rock, light and fog (SPEC R11) | They come from the place and the depth, not from the distance ridden. The habits of the track belong to the crews. "Sunlit quarries" are dropped (the user, 2026-12-23). Each region's own sound comes with it |
 | `carts` | Other carts on the other lines, *"possibly even piloted by other players, and yes to collision as well"* | New. Takes over R10.10 (the runaway from behind a blockage) and the stray cart. *"I don't know the details yet"*: its grill is most of the round |
-| `menus` | Menus, seeds you can type, high scores (SPEC R14), and game modes | With the attention-span mode the user definitely wants: long calm, then a burst. A score keeps the version of the mine it was made in |
+| `menus` | Menus, seeds you can type, high scores (SPEC R14), and game modes | (The Windows XP look of the pause screen is being built ahead of the rest by `menus-xp` since 2026-12-25, `rounds/night-panes.md`.) With the attention-span mode the user definitely wants: long calm, then a burst. A score keeps the version of the mine it was made in |
 | `gems` | Crystals to pass close to (SPEC R13) | "Richer branches" become richer lines or places. Their chime comes with them |
 | `polish` | Dust, drips, camera shake, settings, key bindings (SPEC R16) | With the user's older wish: a cart that stays whole until the crash breaks it. (Their other one, more camera options, is being built by `impl-camera` since 2026-12-25, `rounds/camera.md`) |
 | `guide` | The Field Guide catches up (website, Opus) | Lanes, plunges and strangers' lines are missing (crews wait for `mine-7`); five drawings no longer match a decision (`plan-audit.md`, "Field Guide"). Transitions between supports were held back for it until `yard-2` |

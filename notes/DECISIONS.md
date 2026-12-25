@@ -1747,3 +1747,9 @@ The page (`screenshots/obstacles/index.html`, drawn by `scripts/obstacle-sketch.
   - **Rocks that fell on one side:** all three (a slide from the wall, a handful from the roof, one slab).
 - **The pane's readings, said to the user and not yet answered:** a boulder may be any size between the two that stay, by seed; both facet sizes stay as variety; on timber the rail ends still hang down, since there they hang in the air and do not disappear into the ground (it is what all three timber sketches show); the buffer stop before a boulder keeps its red lantern and stands about 5 m before it, as drawn; which of the kinds a place gets is by seed, each as likely as the others.
 - **Still theirs to describe:** the other kinds of warning sign, and what hangs where the beam is.
+
+## 2026-12-25 (user, to impl-mine-2, 00:33 and 00:36): many panes at once while they are away
+
+- *"I wont be able to talk to you for many hours so feel free to keep busy, start new panes with new tasks to get us further along. Note there's a lot running right now, feel free to take stock of what's in this space. . I think you should stop writing code and delegate your findings to new panes."*
+- *"opus high for all the new panes you start"*. That is rule zero answered for this night; it sets aside `PLAN.md`'s "at most one more works beside it" for as long as they are away.
+- What came of it: `notes/rounds/night-panes.md` (the panes, their jobs, their files). `impl-mine-2` writes no more code and gathers what the others make.

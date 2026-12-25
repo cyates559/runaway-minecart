@@ -1,0 +1,113 @@
+//! Throwaway: what is over the tracks of a place, metre by metre.
+use minecart_gen::density::level_basis;
+use minecart_gen::mine::dress::Dress;
+use minecart_gen::mine::rock::{Digging, Look, Rock};
+use minecart_gen::mine::{Places, Settings};
+use minecart_gen::supports::Rock as _;
+use glam::DVec3;
+
+fn arg(name: &str, or: &str) -> String {
+    let mut a = std::env::args().skip_while(|a| a != &format!("--{name}"));
+    a.nth(1).unwrap_or(or.to_string())
+}
+
+#[derive(Default, Clone)]
+struct Sum { track: f64, open: f64, roof: f64, thin: [f64; 4], thin_cave: f64, thin_line: f64, bare_pass: Vec<f64>, set_pass: Vec<f64>, sets: usize, over: usize, side: usize, single: usize, runs: Vec<(f64, f64, f64, String)> }
+
+fn main() {
+    let words = arg("places", "8:2,2,1;8:0,3,1;3:0,1,1;3:0,0,2;3:1,1,1;3:0,3,3;3:1,1,3;8:1,1,1");
+    let digging = Digging::but(&arg("digs", "")).unwrap();
+    let list: Vec<(u64, (i64, i64, i64))> = words.split(';').map(|w| { let (s, i) = w.split_once(':').unwrap(); let v: Vec<i64> = i.split(',').map(|x| x.parse().unwrap()).collect(); (s.parse().unwrap(), (v[0], v[1], v[2])) }).collect();
+    let mut all = Sum::default();
+    let verbose = std::env::args().any(|a| a == "--each");
+    let got = std::sync::Mutex::new(Vec::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| { for _ in 0..4 { sc.spawn(|| loop {
+        let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let Some(&(seed, id)) = list.get(k) else { return };
+        let places = Places::new(seed);
+        let dug = places.dig(id, &Settings::default());
+        let rock = Rock::new(&places, &dug, &digging, Look::of(seed, id));
+        let mut t = Sum::default();
+        for (n, w) in rock.ways.iter().enumerate() {
+            let len = w.len();
+            let dress = Dress::of(&rock, n, (0.0, len));
+            let caps: Vec<_> = dress.beams.iter().filter(|b| b.1.key.2 == 42 && b.1.key.0 == n as u64 && b.1.key.1 < 90_000).collect();
+            for (s, b) in &caps {
+                t.sets += 1;
+                let mid = (b.a + b.b) * 0.5;
+                let f = w.at(*s);
+                let (right, up) = level_basis(f.tangent);
+                let over = rock.hit(mid + up * 0.16, up, 6.0).map_or(6.0, |h| (h - mid).dot(up) - 0.15);
+                let side = [-1.0, 1.0].map(|x| { let from = f.pos + right * (x * 2.05) + up * 1.6; rock.hit(from, right * x, 6.0).map_or(6.0, |h| (h - from).length()) });
+                t.over += usize::from(over > 0.5);
+                t.side += usize::from(side[0].max(side[1]) > 1.0);
+                let alone = !caps.iter().any(|(o, _)| (o - s).abs() > 0.1 && (o - s).abs() < 4.6);
+                t.single += usize::from(alone);
+            }
+            let (mut run, mut pass): (Option<(f64, f64, f64, bool)>, Option<(f64, f64)>) = (None, None);
+            let mut s = 1.0;
+            while s < len - 1.0 {
+                let f = w.at(s);
+                let (right, _) = level_basis(f.tangent);
+                t.track += 1.0;
+                let col = |x: f64| -> (f64, f64) {
+                    let from = f.pos + right * x + DVec3::Y * 2.0;
+                    let (mut r1, mut r2) = (f64::INFINITY, f64::INFINITY);
+                    for k in 0..150 { let h = 2.0 + 0.4 * k as f64; let solid = rock.solid(from + DVec3::Y * (h - 2.0));
+                        if r1.is_infinite() { if solid { r1 = h; } } else if !solid { r2 = h; break; } else if h - r1 > 24.0 { break; } }
+                    (r1, r2 - r1)
+                };
+                let c = [-1.5, 0.0, 1.5].map(col);
+                let (r1, thick) = c[1];
+                if r1.is_infinite() { t.open += 1.0; } else { t.roof += 1.0; }
+                let least = c.iter().filter(|c| c.0.is_finite()).map(|c| c.1).fold(f64::INFINITY, f64::min);
+                let mut line_above = false;
+                if least < 16.0 {
+                    let k = [4.0, 8.0, 12.0, 16.0].iter().position(|m| least < *m).unwrap();
+                    t.thin[k] += 1.0;
+                    let top = r1.min(60.0) + if thick.is_finite() { thick } else { least };
+                    line_above = rock.others_near(n, s, 5.0, (top - 5.5, top + 6.0));
+                    if line_above { t.thin_line += 1.0 } else { t.thin_cave += 1.0 }
+                }
+                match (&mut run, least < 16.0) {
+                    (Some(r), true) => { r.1 = s; r.2 = r.2.min(least); r.3 |= line_above; }
+                    (None, true) => run = Some((s, s, least, line_above)),
+                    (Some(r), false) => { t.runs.push((r.1 - r.0 + 1.0, r.2, r.0, format!("line {n}{}", if r.3 { ", a track above" } else { "" }))); run = None; }
+                    _ => {}
+                }
+                // A passage: a roof low overhead.
+                let low = r1 < 6.2;
+                match (&mut pass, low) {
+                    (Some(p), true) => p.1 = s,
+                    (None, true) => pass = Some((s, s)),
+                    (Some(p), false) => {
+                        let has = caps.iter().filter(|c| c.0 > p.0 - 1.0 && c.0 < p.1 + 1.0).count();
+                        let l = p.1 - p.0 + 1.0;
+                        if has * 5 >= (l / 4.0) as usize * 4 && has > 0 { t.set_pass.push(l) } else { t.bare_pass.push(l) }
+                        pass = None;
+                    }
+                    _ => {}
+                }
+                s += 1.0;
+            }
+        }
+        got.lock().unwrap().push((k, format!("{seed}:{id:?} {:?} {}", dug.kind, ["lumpy", "layered", "broken"][Look::ALL.iter().position(|l| *l == rock.look).unwrap()]), t));
+    }); } });
+    let mut got = got.into_inner().unwrap();
+    got.sort_by_key(|g| g.0);
+    let say = |name: &str, t: &Sum| {
+        let pct = |v: f64| 100.0 * v / t.track;
+        println!("{name}: {:.0} m of track, open to 60 m {:.0} %, rock thinner than 4/8/12/16 m overhead {:.1}/{:.1}/{:.1}/{:.1} % (a track above it {:.1}, the open cave {:.1})", t.track, pct(t.open), pct(t.thin[0]), pct(t.thin[1]), pct(t.thin[2]), pct(t.thin[3]), pct(t.thin_line), pct(t.thin_cave));
+        let sum = |v: &[f64]| v.iter().sum::<f64>();
+        let short = |v: &[f64], m: f64| v.iter().filter(|l| **l < m).count();
+        println!("   passages with a low roof: {} timbered ({:.0} m), {} bare ({:.0} m), of the bare {} under 8 m and {} under 16 m long", t.set_pass.len(), sum(&t.set_pass), t.bare_pass.len(), sum(&t.bare_pass), short(&t.bare_pass, 8.0), short(&t.bare_pass, 16.0));
+        println!("   {} timber sets: air of over 0.5 m above the cap {}, over 1 m beside a post {}, standing singly {}", t.sets, t.over, t.side, t.single);
+    };
+    for (_, name, t) in &got {
+        say(name, t);
+        if verbose { let mut r = t.runs.clone(); r.sort_by(|a, b| b.0.total_cmp(&a.0)); for (l, k, s, w) in r.iter().take(14) { println!("      {l:.0} m from {s:.0} m, {k:.1} m thick at least: {w}"); } }
+        all.track += t.track; all.open += t.open; all.roof += t.roof; for k in 0..4 { all.thin[k] += t.thin[k]; } all.thin_cave += t.thin_cave; all.thin_line += t.thin_line; all.bare_pass.extend(&t.bare_pass); all.set_pass.extend(&t.set_pass); all.sets += t.sets; all.over += t.over; all.side += t.side; all.single += t.single;
+    }
+    say("ALL", &all);
+}

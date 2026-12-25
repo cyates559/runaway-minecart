@@ -103,3 +103,15 @@ Moved from STATUS on 2026-12-24 (impl-mine-1-b), as they stood:
 | 31 | `linux-build` | Side pane (Opus, Gaia; worktree `X:\Games\minecart-linux`, branch `linux-build`): a Linux download for v0.5.0 | Published on v0.5.0 2026-12-19; the site button is `site-w1a`'s. PROCESS-release, DECISIONS 2026-12-19 "a Linux download" |
 | 32 | `impl-w1b-b` | Round W1b continued (Fable, Gaia, `X:\Games\minecart` on main): the feet fault, the reaches, the choice of a support | Done, W1 finished on the user's word 2026-12-20; handed off to `impl-w2`. `notes/rounds/W1.md` "W1b continued" and "W1 is finished" |
 | 33 | `impl-w2` | Round W2, first look (Fable, Gaia): the grill, the hollows alone | Approved 2026-12-20; handed off to `impl-w2-b`. `notes/rounds/W2.md` "W2: the grill and the plan" to "Hand-off to `impl-w2-b`" |
+
+Moved from STATUS on 2026-12-25 (impl-mine-2), as they stood:
+
+| # | Agent | Job | State and where to read |
+|---|---|---|---|
+| 34 | `impl-w2-b` | Round W2, second look: the grill and the brief only (the user's word), no code but a measurement (`examples/blind.rs`) | Grill done 2026-12-20; spawned `impl-w2-c` and `site-core`; the user closes the pane. `notes/rounds/W2.md` "W2, second look: the grill" |
+| 35 | `env-retro-4` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4`): the impl-w2 retro items for scripts, the grill skill and the notes | Done 2026-12-20, all on main. `notes/RETRO.md` "What changed (env-retro-4)" |
+| 36 | `env-retro-4-views` | Side pane (Opus; worktree `X:\Games\minecart-env-retro-4-views`): the impl-w2 retro items in Rust (a headless view of any field, `--md`) | Done 2026-12-20, on main: `minecart_gen::camera`, `hollows --md`. `notes/RETRO.md` "What changed (env-retro-4-views)" |
+| 37 | `impl-w2-c` | Round W2, second look, the building (Fable, Gaia, `X:\Games\minecart` on main) | Handed to `impl-w2-d` 2026-12-21 and closed, on the user's word. `notes/rounds/W2.md` from "page 1: the rough layout" to "hand-off to impl-w2-d" |
+| 38 | `site-core` | Side pane (Opus; `X:\Games\minecart-site`, branch `site-xp`): the helix core out of the Field Guide | Deployed 2026-12-20 on the user's word: the core out, a Spiral tab. `notes/rounds/W2.md` "After W2, before W3" |
+| 39 | `impl-w2-d` | Round W2, second look, continued (Fable, Gaia, `X:\Games\minecart` on main): turns and banking grilled, the link solver, the requirements made exact, then the rethink in three layers | The rethink's page (`screenshots/w2/rethink.html`) shown 2026-12-23: two of three answers, the lattice not decided. Handed the thinking to `impl-w2-e`; **closed.** `notes/rounds/W2.md` from "the grill on turns", `notes/rounds/W2-rethink.md`, `notes/rounds/W2-handoff.md` |
+| 40 | `impl-w2-lattice` | Side pane (Fable; worktree `X:\Games\minecart-impl-w2-lattice`): W2's rethink, the network as a lattice in which tracks can only meet at a node, on paper | **Closed 2026-12-23.** The lattice is on main (`--tune lattice=1`), with long links, flyovers, a side curve, held nodes and turned headings behind dials; junction styles are on the branch `impl-w2-lattice-turnouts`, not on main. `notes/rounds/W2-lattice.md` |

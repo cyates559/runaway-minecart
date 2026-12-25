@@ -37,6 +37,17 @@ Both are more than a kilometre, one line in each place, and lead back to their b
 
 `examples/mine_rides.rs` finds the rides over any places that have doors into each other.
 
+## In the real game (2026-12-25, without a window, the bot driving)
+
+- Both rides go through the door with nothing wrong to be seen at it. Both were followed past the end of a lap into the next; the change-over cannot be seen in the pictures.
+- **Stutter: not judged yet.** Every run was made on a full PC, at low priority. Frames over a second long, in runs one after another: `--place chasm` 50, `--mine one` 12, `--mine two` 30, `--place chasm` again 21. The older ride varies as much by itself as the new ones differ from it, so these numbers say nothing about the new rides, neither good nor bad. To be repeated on a quiet PC, together with memory, triangles in view and the time before the window opens (laying and digging took 37 to 53 s for ride one and 78 to 195 s for ride two, all under load; the aim is ten).
+
+### To do once `mine-far-rock` has landed
+
+1. Rebase; its choice of what can be seen (`sight.rs`) reads the rock of one place and has to go on through a door.
+2. Build `target\mine\minecart.exe` afresh, and in the same step the words in `mine-one.cmd` and `mine-two.cmd`: slower and faster Z and X, on a pad LB and RB; nearer and farther U and O, the mouse wheel, or D-pad up and down.
+3. Ride both again, then the numbers above on a quiet PC, beside `--place chasm`.
+
 ## My choices, for the user to say no to
 
 - The way is fixed. Switches are drawn and do nothing yet (as recommended in the plan).

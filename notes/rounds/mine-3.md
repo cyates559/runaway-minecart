@@ -48,16 +48,23 @@ The game draws only what can be seen from the rails. A look now goes on in the n
 
 ### The start, and what `mine-5` can expect
 
-By the clock the window took 73 to 498 s to open, which only shows how full the PC was. So the processor time was counted, which the load changes far less (2026-12-25, with `mine-chores`' quicker lines):
+By the clock the window took 73 to 498 s to open, which only shows how full the PC was. So the processor time was counted, which the load changes less (2026-12-25; `examples/start_cost.rs` prints a line per step):
 
-| | laying the tracks | digging | building what is seen | together | most memory |
-|---|---|---|---|---|---|
-| `--mine one` | 2 s | 53 s | 95 s | 150 s | 1.2 GB |
-| `--mine two` | 2 s | 40 s | 119 s | 161 s | 1.8 GB |
+| Seconds of processor time | `--mine one` | `--mine two` |
+|---|---|---|
+| Laying the tracks (`mine-chores` made it quicker) | 2 | 2 |
+| Digging | 33 | 41 |
+| Drawing the rock | 36 | 47 |
+| Meshes, track, the triangle budget | 3 | 5 |
+| Finding out what can be seen (`Sights::new`) | 53 | 54 |
+| **Together** | **128** | **149** |
 
-Shared over twelve cores that is 13 s at the very least, on an empty PC; the aim is ten. The longest part is no longer the digging but what comes after it: the meshes, and the looks that find out what can be seen.
+Shared over twelve cores that is 11 to 12 s at best, on an empty PC; the aim is ten. Most memory in use: 1.2 and 1.8 GB.
 
-**For `mine-5`, the next place dug while riding:** a place takes about 20 to 27 s of processor time to dig and 48 to 60 s to build. It is ridden through in 30 to 40 s. So one place ahead fits only if two or three cores work on it all the time, and the building has to become cheaper first. Every place is dug by itself already. Its rock is drawn as one with its neighbour's today, and the looks go through the door: for one place at a time, the chunks at a shared door and what is seen through it need both.
+- **Drawing the rock:** each place was asked about every spot of the other, and far from its own grid it works a spot out anew. Now it is asked only within its reach: 31 to 28 s and 49 to 37 s in the same count, the picture the same to the last bit.
+- **What can be seen:** 20 s with the rails alone; the rest seems to go into looking at every beam of what is not seen yet. `mine-far-rock` has the numbers.
+
+**For `mine-5`, the next place dug while riding:** a place takes about 17 to 21 s of processor time to dig and 46 to 53 s to build. It is ridden through in 30 to 40 s. So one place ahead fits only if two or three cores work on it all the time, and the building has to become cheaper first. Every place is dug by itself already. Its rock is drawn as one with its neighbour's today, and the looks go through the door: for one place at a time, the chunks at a shared door and what is seen through it need both.
 
 ### Still to do
 
@@ -67,7 +74,7 @@ Shared over twelve cores that is 13 s at the very least, on an empty PC; the aim
 ## My choices, for the user to say no to
 
 - The way is fixed. Switches are drawn and do nothing yet (as recommended in the plan).
-- A drift at a door between two places is always timbered: neither place knows what the other made of its side, and a round side against a flat one would be a step. (Asked of `mine-passages`.)
+- A drift at a door between two places is always flat and timbered: neither place knows what the other made of its side, and a round side against a flat one would be a step. (`mine-passages` built it; six doors joined again on it, both sides meet. The wall steps back a little 1.6 m before and after the door: told to `mine-passages`.)
 
 ## For the user
 

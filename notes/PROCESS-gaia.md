@@ -8,7 +8,7 @@ A **worktree** is a second folder of the same repository on its own branch: two 
 
 - **The round's pane works in `X:\Games\minecart`, on `main`.** That is the pane building the round the user plays; it hands the folder to the next round's pane (`-Handoff`). The Start Menu shortcut and `scripts\play.ps1` launch from this folder, so nothing changes for the user and nothing is built twice.
 - **Every other pane gets its own worktree**, `X:\Games\minecart-<agent-name>` on a branch named after the agent, made from `main` by the spawn script. (Site work once had a standing one, `X:\Games\minecart-site`; it is gone, and a site pane gets its own like any other.)
-- **Each worktree has its own build folder** (`target\`). The first build there is cold: **15 min 47 s and 10.2 GB**, measured 2026-12-19; after that a change to the game crate rebuilds in about 16 s. A pane that never compiles (most site work) pays nothing. (One shared build folder for side panes was measured at 56 s for a second worktree's first build; the user chose separate folders.)
+- **Each worktree has its own build folder** (`target\`). The first build there compiles our three crates only: the libraries are copied ("Building", below); without the copy it took 15 min 47 s. A pane that never compiles (most site work) pays nothing. (One shared build folder for side panes was measured at 56 s for a second worktree's first build; the user chose separate folders.)
 - **Never edit a file in another pane's folder.** To change a file another pane is working on, tell it first what and when (`scripts\tell.ps1`), keep the change small, and land it on main where it can pick it up.
 - **Landing on main from a worktree: `.\scripts\push.ps1 -Land`.** It puts your branch on top of main (a rebase; `-Merge` for a long-lived branch such as the site's), runs the gate, fast-forwards `main` in `X:\Games\minecart` and pushes both remotes. Land in small steps; never force. The round's folder gains your files by that fast-forward; if one of its edited files is in the way the fast-forward is skipped and that pane picks the commits up at its own next `push.ps1`.
 - **A pane removes its worktree before it closes**: the `close-pane` skill, `.\scripts\close-pane.ps1`. It refuses while anything is uncommitted, not on main, or not on zeus.
@@ -24,8 +24,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 test -p mi
 ```
 
 - It waits for the build turn and for enough free memory, says so while it waits, limits cargo's jobs, and gives cargo's exit code. Waiting can take minutes: run it in the background.
+- **The libraries (Bevy and the rest) are compiled once for all folders** and copied: the first build in a turn does it by itself. To have them before that, right after a rebase that changed them: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/shared-libs.ps1`. After a change of Bevy, the toolchain or the libraries' profile in `Cargo.toml`: the same command with `-Publish` in your folder, and land the change after that; otherwise every folder compiles for a quarter of an hour or more.
 - `-p minecart_gen` and `-p minecart_sim` are small: plain `cargo`, no turn.
 - `check.ps1`, `push.ps1` and the commit hook take their turns by themselves. A full test run has a turn of its own (one at a time); others may build while its tests run. A push without Rust changes waits for nobody.
+- The limits are in `scripts/gate-lock.ps1`; a line in `X:\Games\minecart\.git\gate\limits.txt` (`BuildFreeGB 8`) changes one at once, for the runs that already wait too. Who waits two minutes for memory gives the turn back.
 - Who has which turn, and who waits: `powershell -NoProfile -File scripts/gate-lock.ps1 -Show`. A run that was killed gives its turn back; there is nothing to clean up.
 - "LLVM ERROR: out of memory", "the paging file is too small", "memory allocation failed" and "found invalid metadata files" are no fault in the code: build again.
 

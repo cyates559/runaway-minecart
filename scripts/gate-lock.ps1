@@ -21,6 +21,7 @@
 param([switch]$Show)
 
 $script:GateHeld = @{}     # turn -> the open file
+$script:Light = $null      # is this folder on the libraries without debug information
 $script:GateWhy = ""     # why the lock file did not open the last time
 
 function Get-GateDir {
@@ -48,7 +49,7 @@ function Open-GateLock([string]$Dir, [string]$Turn) {
     # The handle, or $null while another run has it. A second build only on top of plenty of memory:
     # the first may not have taken its own yet.
     $lock = Open-GateFile (Join-Path $Dir "$Turn.txt")
-    if (-not $lock -and $Turn -eq "build" -and (Get-FreeCommitGB) -ge $script:SecondFreeGB) {
+    if (-not $lock -and $Turn -eq "build" -and (Get-FreeCommitGB) -ge (Get-Limit "SecondFreeGB")) {
         $lock = Open-GateFile (Join-Path $Dir "build-2.txt")
     }
     return $lock
@@ -121,10 +122,27 @@ function Exit-Gate([string]$Turn = "") {
     }
 }
 
-# What a build of the game's crate needs (measured: notes\rounds\env-gate.md).
-$script:BuildJobs = 4
-$script:BuildFreeGB = 10
-$script:SecondFreeGB = 99
+# What a build of the game's crate needs (measured: notes\rounds\env-gate.md). A line in
+# <the clone's .git>\gate\limits.txt, for example "BuildFreeGB 8", wins over these and reaches the
+# runs that already wait: on 2026-12-25 a limit set too high held the queue for half an hour,
+# because every waiting run kept the number it had started with.
+# A build claims 2.9 GB at most, compiling every test 3.3. A folder still on the libraries with debug
+# information (before 2026-12-25) claims 6.5 and more: it gets the old limits, and no second place.
+$script:Limits = @{ BuildJobs = 4; BuildFreeGB = 5; SecondFreeGB = 9 }
+$script:OldLimits = @{ BuildJobs = 4; BuildFreeGB = 10; SecondFreeGB = 99 }
+
+function Test-LightLibs {
+    $toml = Join-Path "$(git rev-parse --show-toplevel)".Trim() "Cargo.toml"
+    return ((Test-Path $toml) -and (Get-Content $toml -Raw) -match '(?ms)^\[profile\.dev\.package\."\*"\][^\[]*^debug = false')
+}
+
+function Get-Limit([string]$Name) {
+    if ($null -eq $script:Light) { $script:Light = Test-LightLibs }
+    if (-not $script:Light) { return $script:OldLimits[$Name] }
+    $m = [regex]::Match((Read-GateFile (Join-Path (Get-GateDir) "limits.txt")), "(?m)^$Name (\d+)")
+    if ($m.Success) { return [int]$m.Groups[1].Value }
+    return $script:Limits[$Name]
+}
 
 function Get-FreeCommitGB {
     # What Windows can still promise to programs: memory and page file together. When it is gone,
@@ -134,18 +152,39 @@ function Get-FreeCommitGB {
 
 function Enter-Build([string]$What, [switch]$Landing) {
     # The build turn, then the memory, then the limit on cargo's jobs (for this process's cargo).
-    [void](Enter-Gate $What "build" -First:($Landing -or $script:GateHeld.ContainsKey("tests")))
-    if (-not $env:CARGO_BUILD_JOBS -or [int]$env:CARGO_BUILD_JOBS -gt $script:BuildJobs) { $env:CARGO_BUILD_JOBS = "$($script:BuildJobs)" }
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $saidAt = -10
-    while (($free = Get-FreeCommitGB) -lt $script:BuildFreeGB) {
-        if ($sw.Elapsed.TotalMinutes - $saidAt -ge 5) {
-            $saidAt = $sw.Elapsed.TotalMinutes
-            $big = Get-Process | Sort-Object PagedMemorySize64 -Descending | Select-Object -First 4 |
-                ForEach-Object { "{0} {1:n1}" -f $_.Name, ($_.PagedMemorySize64 / 1GB) }
-            Write-Host "gate: waiting for memory: $free GB free, $($script:BuildFreeGB) needed; the largest: $($big -join ', ')" -ForegroundColor Yellow
+    # Who waits two minutes for memory gives the turn back and queues again, so that one run never
+    # holds up all the others.
+    $jobs = Get-Limit "BuildJobs"
+    if (-not $env:CARGO_BUILD_JOBS -or [int]$env:CARGO_BUILD_JOBS -gt $jobs) { $env:CARGO_BUILD_JOBS = "$jobs" }
+    $first = $Landing -or $script:GateHeld.ContainsKey("tests")
+    $who = Split-Path -Leaf "$(git rev-parse --show-toplevel)".Trim()
+    $saidAt = [DateTime]::MinValue
+    while ($true) {
+        [void](Enter-Gate $What "build" -First:$first)
+        $since = Get-Date
+        $said = $false
+        while (($free = Get-FreeCommitGB) -lt ($need = Get-Limit "BuildFreeGB") -and ((Get-Date) - $since).TotalSeconds -lt 120) {
+            if (-not $said) {
+                $said = $true
+                Write-GateFile $script:GateHeld["build"] "$who, $What, WAITING FOR MEMORY ($free GB free, $need needed) since $(Get-Date -Format 'HH:mm:ss') (process $PID)"
+            }
+            if (((Get-Date) - $saidAt).TotalMinutes -ge 5) {
+                $saidAt = Get-Date
+                $big = Get-Process | Sort-Object PagedMemorySize64 -Descending | Select-Object -First 4 |
+                    ForEach-Object { "{0} {1:n1}" -f $_.Name, ($_.PagedMemorySize64 / 1GB) }
+                Write-Host "gate: waiting for memory: $free GB free, $need needed; the largest: $($big -join ', ')" -ForegroundColor Yellow
+            }
+            Start-Sleep -Seconds 3
         }
+        if ($free -ge $need) { break }
+        Exit-Gate "build"
+        $first = $false
         Start-Sleep -Seconds 5
+    }
+    if ($said) { Write-GateFile $script:GateHeld["build"] "$who, $What, since $(Get-Date -Format 'HH:mm:ss') (process $PID)" }
+    if ($script:Light) {
+        . "$PSScriptRoot\shared-libs.ps1"
+        Copy-SharedLibs
     }
 }
 

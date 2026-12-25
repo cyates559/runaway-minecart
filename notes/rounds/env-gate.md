@@ -6,7 +6,7 @@ Side pane, started 2026-12-25 (Opus 5.6, high effort). The brief: `night-panes.m
 
 At 00:54 the PC ran out of memory with several panes compiling the game at once, so this grew from "one landing at a time" to two turns that all worktrees share (`scripts/gate-lock.ps1`):
 
-- **build**: compiling the game's own crate. `scripts/cargo.ps1` takes it for a pane's command, `check.ps1` for its clippy and for compiling the tests. It also waits until 10 GB of commit memory are free (14 at first: with nothing building only 13 are, and the queue stood still for six minutes) and limits cargo to 4 jobs.
+- **build**: compiling the game's own crate. `scripts/cargo.ps1` takes it for a pane's command, `check.ps1` for its clippy and for compiling the tests. It also waits for free memory (section 2) and limits cargo to 4 jobs. The first limit, 14 GB, was more than this PC ever has free, and runs that already waited kept the number they started with: the queue stood still twice, 26 minutes in all. Now a waiting run reads the limit again, gives the turn back after two minutes, and `-Show` says that it waits for memory.
 - **tests**: a full run of the gate. `push.ps1` holds it from before the last rebase until both remotes have the commits, so what was tested is what lands.
 
 How to use it: `notes/PROCESS-gaia.md`, "Building".
@@ -20,9 +20,24 @@ How to use it: `notes/PROCESS-gaia.md`, "Building".
 
 **Known:** killing `cargo.ps1` or `push.ps1` frees the turn even if a compiler it started lives on for a moment.
 
-## 2. Memory of a build
+## 2. Memory of a build (measured and built 2026-12-25)
 
-To be measured: fewer jobs, less debug information for the game's crate.
+A build of the game claimed 6.4 GB with 4 jobs as with 12, and linking it another 5.2. It hardly used them: the compiler opens every library file (5.5 GB, three quarters of it debug information), and Windows counts an opened file in full against its limit of 37.7 GB, although 17 GB of the real memory stood empty. The linker wrote a debug file of 1.6 GB each time.
+
+- **The libraries carry no debug information any more** (`Cargo.toml`, `[profile.dev.package."*"]`): 1.4 GB. Our own three crates keep theirs.
+- **They are compiled once for all folders** (`scripts/shared-libs.ps1`): publishing takes 14 s, taking them into a folder 12 s, and in a fresh worktree cargo then compiled none (15 min 47 s before).
+
+What a pane loses: function names of the libraries in a backtrace. Nothing here used them.
+
+| | before | now |
+|---|---|---|
+| claimed while building the game | 6.5 GB, and 5.2 for linking | 2.9 GB together |
+| claimed while compiling every test | over 12 GB (not measured: two such compilers) | 3.3 GB |
+| the debug file of the game | 1.8 GB | 165 MB |
+
+So a build now waits for 5 GB of free memory, and **a second one runs beside it when 9 are free**. A folder not yet on this main keeps the old limits.
+
+**For the user, not urgent:** the limit that ran out is memory plus page file. The page file lies on C:, which is full, so it cannot grow. One on X: (460 GB free, 16 GB would do) ends "out of memory" for good. It is a Windows setting (System, Advanced, Performance, Virtual memory), so it was left alone. And the virus scanner reads every program a build writes: a fresh test program once started 17 s late. Leaving `X:\Games\minecart*` out of its scan would be quicker; also yours to decide.
 
 ## 3. A quicker test run
 

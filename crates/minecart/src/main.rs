@@ -72,6 +72,8 @@ pub struct RunSeed(pub u64);
 ///                       "shaft" (`minecart_gen::mine::NAMED`), or a cell of the mine of `--seed`, with `--over` for
 ///                       the lines ridden
 /// --over <lines>        the lines ridden in a place, a leg each: `2,0`; dashes over switches: `2,0,2-4-1`
+/// --mine <name>         a ride over several places of the new mine as they lie beside each other, out of
+///                       one through a door into the next (round mine-3): "one" or "two"
 /// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
@@ -133,6 +135,7 @@ pub struct CliOptions {
     pub rebase_at: Option<f64>,
     pub yard: bool,
     pub place: Option<String>,
+    pub mine: Option<String>,
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
@@ -254,6 +257,10 @@ fn parse_cli() -> CliOptions {
         } else if let Some(v) = value(&mut i, "--place") {
             // A place is a lap with its own rock in place of the game's.
             opts.place = Some(v);
+            opts.yard = true;
+            opts.no_terrain = true;
+        } else if let Some(v) = value(&mut i, "--mine") {
+            opts.mine = Some(v);
             opts.yard = true;
             opts.no_terrain = true;
         } else if let Some(v) = value(&mut i, "--over") {
@@ -391,8 +398,11 @@ fn main() {
         .seed
         .unwrap_or_else(|| if cli.yard { 1 } else { random_seed() });
     // (Before anything asks for the lap: it lays its own.)
-    let place = cli.place.as_deref().map(|name| {
-        let place = plugins::place::Place::named(name, cli.seed, cli.over.as_deref());
+    use plugins::place::Place;
+    let mine = cli.mine.as_deref().map(Place::mine);
+    let named = |name| Place::named(name, cli.seed, cli.over.as_deref());
+    let place = mine.or_else(|| cli.place.as_deref().map(named));
+    let place = place.map(|place| {
         place.unwrap_or_else(|why| {
             eprintln!("{why}");
             std::process::exit(2);
@@ -420,8 +430,8 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: match (&cli.place, cli.yard) {
-                            (Some(_), _) => "Minecart (a place of the new mine)".into(),
+                        title: match (cli.mine.as_ref().or(cli.place.as_ref()), cli.yard) {
+                            (Some(_), _) => "Minecart (the new mine)".into(),
                             (None, true) => "Minecart (test yard)".into(),
                             (None, false) => "Minecart".into(),
                         },

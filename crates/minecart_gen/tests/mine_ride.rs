@@ -2,14 +2,16 @@
 //! `minecart_gen::mine::joined::MINES`), each in a process of its own: the yard's lap is built
 //! once in a process.
 
+mod seen;
+
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::choose::{self, By};
 use minecart_gen::density::level_basis;
 use minecart_gen::mine::joined::{Joined, Lines, Mine, MINES};
-use minecart_gen::mine::rock::Digging;
+use minecart_gen::mine::rock::{self, Digging};
 use minecart_gen::mine::{Ride, Settings, Stands};
-use minecart_gen::rng::mix64;
+use minecart_gen::rng::{mix64, Rng};
 use minecart_gen::supports::{clearance, Built, Rock as _};
 use minecart_gen::track::{PlanParams, Planner, Track};
 use minecart_gen::yard;
@@ -52,6 +54,36 @@ fn door(rock: &Joined, line: usize, next: usize) -> Vec<String> {
         }
     }
     faults
+}
+
+/// Looks through a door from both sides of it end where the rock says, not at the door: what the
+/// game shows and hides goes by them (`rock::Sights`).
+fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
+    let (w, v) = (&rock.ways[line], &rock.ways[next]);
+    let mut r = Rng::from_key(line as u64);
+    let (mut through, mut wrong) = (0, 0);
+    for k in 0..2_000 {
+        let off = 4.0 + 10.0 * r.unit();
+        let (f, on) = match k % 2 {
+            0 => (w.at(w.len() - off), 1.0),
+            _ => (v.at(off), -1.0),
+        };
+        let mut x = || r.range(-0.12, 0.12);
+        let dir = (f.tangent * on + DVec3::new(x(), x(), x())).normalize();
+        let eye = f.pos + DVec3::Y * 2.0;
+        let far = |p: Option<DVec3>| p.map_or(60.0, |p| p.distance(eye));
+        let looked = rock::look(&rock.parts, eye, dir, 60.0, &mut |_| {});
+        let looked = far(looked.map(|[a, b]| 0.5 * (a + b)));
+        let hit = far(rock.hit(eye, dir, 60.0));
+        through += usize::from(hit > off + 3.0);
+        // (Along a wall the drawn corners and the rock itself part by some metres.)
+        wrong += usize::from(hit > off + 3.0 && looked < off + 1.0);
+    }
+    println!("{through} looks go through the door, {wrong} are stopped at it");
+    if through < 500 || wrong * 50 > through {
+        return vec![format!("{wrong} of {through} looks end at the door")];
+    }
+    Vec::new()
 }
 
 /// What the supports of a line find on all the rock together that they did not find alone, and
@@ -160,12 +192,17 @@ fn look(mine: &Mine) {
     let mut faults: Vec<String> = Vec::new();
     for (a, b) in doors {
         faults.extend(door(&rock, a, b));
+        faults.extend(looks(&rock, a, b));
     }
     took("doors");
     let all = par_rows(rock.ways.len(), |n| stands(&lines, &rock, &ride, n));
     faults.extend(all.into_iter().flatten());
     took("supports");
     let ride = ride.lay();
+    let drawn = rock.drawn(|m| ride.trim(m));
+    let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
+    seen::hidden(ride, &rock.parts, &rock.ways, &drawn, &dress);
+    took("looked at");
     faults.extend(ridden(
         ride,
         &rock,

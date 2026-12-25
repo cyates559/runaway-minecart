@@ -8,6 +8,10 @@
 //! The ride goes over some of the place's lines one after the other (`mine::Ride`). The place
 //! stands twice: as it lies for the line the cart is on, and, turned and moved, as it lies for
 //! the next one (or still for the last), wherever the cart is near the doorway between the two.
+//!
+//! With `--mine` it is several places as they lie beside each other, and the ride goes out of
+//! one through a door into the next (round `mine-3`, `mine::joined`): one place here is but the
+//! shortest of those.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -21,10 +25,9 @@ use minecart_gen::camera::par_rows;
 use minecart_gen::density::{level_basis, BedJoints, DensityParams};
 use minecart_gen::halls::Opens;
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
-use minecart_gen::mine::rock::{
-    Budget, Cost, Digging, Look, Rock, Seen, Sights, Thing, CHUNK, LEVELS,
-};
-use minecart_gen::mine::{End, Id, Places, Ride, Settings, Standing, Stands, NAMED};
+use minecart_gen::mine::joined::{Joined, Lines, MINES};
+use minecart_gen::mine::rock::{Budget, Cost, Digging, Seen, Sights, Thing, CHUNK, LEVELS};
+use minecart_gen::mine::{End, Id, Ride, Settings, Standing, Stands, NAMED};
 use minecart_gen::space::{SpaceLayout, SpaceParams};
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
 use minecart_gen::track::{
@@ -136,7 +139,7 @@ const SWITCH: f64 = 40.0;
 #[derive(Resource)]
 pub struct Place {
     pub ride: &'static Ride,
-    pub rock: Rock,
+    pub rock: Joined,
     /// The rock in its finest cells for a wreck to hit, in cubes of [`BLOCK`] metres:
     /// triangles from the middle of each.
     blocks: Blocks,
@@ -197,7 +200,7 @@ impl Place {
     /// of `seed`, for which `over` must say which lines are ridden.
     pub fn named(name: &str, seed: Option<u64>, over: Option<&str>) -> Result<Place, String> {
         if let Some(n) = NAMED.iter().find(|n| n.name == name) {
-            return Self::dig(seed.unwrap_or(n.seed), n.id, over.unwrap_or(n.over));
+            return Self::dig(seed.unwrap_or(n.seed), &[n.id], over.unwrap_or(n.over));
         }
         let at: Vec<i64> = name
             .split(',')
@@ -212,25 +215,35 @@ impl Place {
                 names.join("\n")
             ));
         };
-        Self::dig(seed.unwrap_or(3), (i, j, k), over)
+        Self::dig(seed.unwrap_or(3), &[(i, j, k)], over)
     }
 
-    /// Digs a place and lays the ride through it as the game's lap. Takes some ten seconds and
+    /// The ride over several places that `--mine` asks for: one of [`MINES`].
+    pub fn mine(name: &str) -> Result<Place, String> {
+        let Some(m) = MINES.iter().find(|m| m.name == name) else {
+            let names: Vec<&str> = MINES.iter().map(|m| m.name).collect();
+            return Err(format!(
+                "no mine named {name}; there are: {}",
+                names.join(", ")
+            ));
+        };
+        Self::dig(m.seed, m.ids, m.over)
+    }
+
+    /// Digs one place, or several with doors into each other, and lays the ride through as the game's lap. Takes some ten seconds and
     /// says what it is doing. `over`: see [`minecart_gen::mine::Dug::routes`].
-    pub fn dig(seed: u64, id: Id, over: &str) -> Result<Place, String> {
+    pub fn dig(seed: u64, ids: &[Id], over: &str) -> Result<Place, String> {
         let t = std::time::Instant::now();
         let took = || t.elapsed().as_secs_f64();
-        println!("laying the tracks of the place ...");
-        let places = Places::new(seed);
-        let dug = places.dig(id, &Settings::default());
-        let lines = dug.lines.len();
-        let routes = dug.routes(over)?;
-        let ride = Ride::new(dug, &routes).ok_or("no room for a way back between the lines")?;
+        println!("laying the tracks ...");
+        let lines = Lines::lay(seed, ids, &Settings::default()).ok_or("no place to dig")?;
+        let count = lines.all.lines.len();
+        let (lines, ride) = lines.ride(over)?;
         println!(
-            "{lines} tracks in {:.0} s; digging the rock round them ...",
+            "{count} tracks in {:.0} s; digging the rock round them ...",
             took()
         );
-        let rock = Rock::new(&places, &ride.dug, &Digging::default(), Look::of(seed, id));
+        let rock = Joined::dig(seed, &lines, &Digging::default());
         println!("dug after {:.0} s; building what you see ...", took());
         let (drawn, blocks, sights) = Drawn::new(&ride, &rock);
         println!(
@@ -254,7 +267,7 @@ impl Place {
 
     /// How deep in the rock a spot of the game's world lies, about metres; below 0 in the open.
     pub fn depth(&self, p: DVec3) -> f64 {
-        self.ride.depth(&self.rock, &self.stands, p)
+        self.ride.depth_in(|p| self.rock.deep(p), &self.stands, p)
     }
 
     /// The blocks of rock that come within `reach` of some spots of the world: which copy of
@@ -303,8 +316,8 @@ impl Place {
 
 impl Drawn {
     /// Builds all of it, and looks what of it is seen from where.
-    fn new(ride: &Ride, rock: &Rock) -> (Self, Blocks, Sights) {
-        let dress = ride.dress(rock);
+    fn new(ride: &Ride, rock: &Joined) -> (Self, Blocks, Sights) {
+        let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
         let (chunks, blocks) = draw_rock(ride, rock);
         let mut drawn = Drawn {
             rock: chunks,
@@ -312,7 +325,13 @@ impl Drawn {
             in_view: 0,
         };
         let far = (FAR + FADE) as f64;
-        let sights = Sights::new(rock, &ride.looked_from(), &drawn.things(), far);
+        let sights = Sights::new(
+            &rock.parts,
+            &rock.ways,
+            &ride.looked_from(),
+            &drawn.things(),
+            far,
+        );
         drawn.keep_to_budget(&sights);
         (drawn, blocks, sights)
     }
@@ -369,7 +388,7 @@ fn triangles(m: &Mesh) -> u32 {
     (n / 3) as u32
 }
 
-fn draw_rock(ride: &Ride, rock: &Rock) -> (Vec<RockChunkMeshes>, Blocks) {
+fn draw_rock(ride: &Ride, rock: &Joined) -> (Vec<RockChunkMeshes>, Blocks) {
     let drawn = rock.drawn(|m| ride.trim(m));
     let meshes = par_rows(drawn.len(), |i| {
         let levels = &drawn[i].levels;
@@ -395,7 +414,7 @@ fn draw_rock(ride: &Ride, rock: &Rock) -> (Vec<RockChunkMeshes>, Blocks) {
     (meshes, blocks.collect())
 }
 
-fn draw_track(ride: &Ride, rock: &Rock, dress: &[Dress]) -> Vec<Stretch> {
+fn draw_track(ride: &Ride, rock: &Joined, dress: &[Dress]) -> Vec<Stretch> {
     let mut todo = Vec::new();
     for (n, &(a, b)) in ride.shown.iter().enumerate() {
         let b = b.min(rock.ways[n].len());
@@ -459,7 +478,7 @@ const LINE_NO: u64 = 7_000;
 
 /// The lines that run together with one between two of its metres, each measured in that line's
 /// metres; and whether it is the one that changes over there.
-fn beside(rock: &Rock, line: usize, a: f64, b: f64) -> (Vec<Segment>, bool) {
+fn beside(rock: &Joined, line: usize, a: f64, b: f64) -> (Vec<Segment>, bool) {
     let mut out = Vec::new();
     let mut change = false;
     let len = |n: usize| rock.ways[n].len();
@@ -508,7 +527,7 @@ fn plain() -> SpaceLayout {
     SpaceLayout::new(1, params)
 }
 
-fn stretch(rock: &Rock, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
+fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
     let way = &rock.ways[line];
     let mid = way.at(0.5 * (a + b)).pos;
     let offset = WorldOffset(mid);
@@ -1184,13 +1203,16 @@ mod tests {
     /// The user's limit for a picture is 500,000 triangles; and there is room to draw a good
     /// part of a place fine from farther off than its least.
     fn keeps_to_the_budget(name: &str) {
-        let named = NAMED.iter().find(|n| n.name == name).expect("the place");
-        let places = Places::new(named.seed);
-        let dug = places.dig(named.id, &Settings::default());
-        let routes = dug.routes(named.over).expect("ways over its lines");
-        let ride = Ride::new(dug, &routes).expect("a ride");
-        let look = Look::of(named.seed, named.id);
-        let rock = Rock::new(&places, &ride.dug, &Digging::default(), look);
+        let place = NAMED.iter().find(|n| n.name == name);
+        let mine = MINES.iter().find(|m| m.name == name);
+        let (seed, ids, over) = match (&place, mine) {
+            (Some(n), _) => (n.seed, std::slice::from_ref(&n.id), n.over),
+            (_, Some(m)) => (m.seed, m.ids, m.over),
+            _ => panic!("no place and no mine named {name}"),
+        };
+        let lines = Lines::lay(seed, ids, &Settings::default()).expect("places");
+        let (lines, ride) = lines.ride(over).expect("a ride");
+        let rock = Joined::dig(seed, &lines, &Digging::default());
         let (drawn, ..) = Drawn::new(&ride, &rock);
         let all: Vec<f64> = (drawn.rock.iter().map(|c| c.detail))
             .chain(drawn.track.iter().map(|t| t.detail))
@@ -1219,10 +1241,22 @@ mod tests {
         keeps_to_the_budget("shaft");
     }
 
+    #[test]
+    fn mine_one_keeps_to_the_budget_wherever_the_rider_looks() {
+        keeps_to_the_budget("one");
+    }
+
+    #[test]
+    fn mine_two_keeps_to_the_budget_wherever_the_rider_looks() {
+        keeps_to_the_budget("two");
+    }
+
     /// A place that is made ridable has to be tried too.
     #[test]
     fn every_place_with_a_name_is_held_to_the_budget() {
         let names: Vec<&str> = NAMED.iter().map(|n| n.name).collect();
         assert_eq!(names, ["cave", "chasm", "shaft"], "each needs a test here");
+        let mines: Vec<&str> = MINES.iter().map(|m| m.name).collect();
+        assert_eq!(mines, ["one", "two"], "each needs a test here");
     }
 }

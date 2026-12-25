@@ -9,7 +9,7 @@ use super::dress::Dress;
 use super::lines::{Dug, End, Lane, Line};
 use super::places::{Door, Id, Places};
 use super::ride::Ride;
-use super::rock::{drawn, Digging, Drawn, Look, Painted, Rock, Way};
+use super::rock::{drawn, Digging, Drawn, Look, Painted, Rock, Way, CELL};
 use super::Settings;
 use crate::mesh::{BlockClass, ChunkMesh, Field};
 use crate::supports::Rock as Around;
@@ -189,6 +189,9 @@ pub struct Joined {
     pub at: Vec<(usize, usize)>,
     /// The rails of each line of [`Lines::all`], its ends as they are named there.
     pub ways: Vec<Way>,
+    /// How far each part reaches, its low and its high corner: past that it is solid rock, and
+    /// is not asked. (Outside its own grid it would have to work out every spot anew.)
+    reach: Vec<(DVec3, DVec3)>,
 }
 
 impl Joined {
@@ -205,7 +208,20 @@ impl Joined {
             way
         });
         let ways = ways.collect();
-        Self { parts, at, ways }
+        let reach = parts.iter().map(|r| r.reach()).collect();
+        Self {
+            parts,
+            at,
+            ways,
+            reach,
+        }
+    }
+
+    /// The parts that may be open within `off` metres of a spot.
+    fn near(&self, p: DVec3, off: f64) -> impl Iterator<Item = &Rock> {
+        let all = self.parts.iter().zip(&self.reach);
+        all.filter(move |(_, (lo, hi))| (p + off).cmpge(*lo).all() && (p - off).cmple(*hi).all())
+            .map(|(r, _)| r)
     }
 
     /// What stands along a line from one of its metres to another.
@@ -217,9 +233,8 @@ impl Joined {
     /// Every chunk of the rock that is to be seen, `trim`med ([`Rock::drawn`]).
     pub fn drawn(&self, trim: impl Fn(&mut ChunkMesh) + Sync) -> Vec<Drawn> {
         let (mut lo, mut hi) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
-        for r in &self.parts {
-            let (a, b) = r.reach();
-            (lo, hi) = (lo.min(a), hi.max(b));
+        for (a, b) in &self.reach {
+            (lo, hi) = (lo.min(*a), hi.max(*b));
         }
         drawn(self, (lo, hi), trim)
     }
@@ -233,14 +248,14 @@ impl Joined {
 
 impl Around for Joined {
     fn solid(&self, p: DVec3) -> bool {
-        self.parts.iter().all(|r| r.solid(p))
+        self.near(p, 1.0).all(|r| r.solid(p))
     }
     fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
         // The first spot where all of them are rock: from one's face on to the next one's
         // until none is open there any more.
         let mut p = from;
         loop {
-            let open = self.parts.iter().find(|r| !r.solid(p));
+            let open = self.near(p, 1.0).find(|r| !r.solid(p));
             let Some(open) = open else {
                 return (p != from).then_some(p);
             };
@@ -266,12 +281,12 @@ impl Painted for Joined {
 
 impl Field for Joined {
     fn density(&self, p: DVec3) -> f64 {
-        let all = self.parts.iter().map(|r| Field::density(r, p));
+        let all = self.near(p, 1.0).map(|r| Field::density(r, p));
         all.fold(1.0, f64::min)
     }
     fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
         let mut out = BlockClass::Solid;
-        for r in &self.parts {
+        for r in self.near(centre, half_diag + 1.0) {
             match r.classify(centre, half_diag) {
                 BlockClass::Air => return BlockClass::Air,
                 BlockClass::Mixed => out = BlockClass::Mixed,
@@ -283,7 +298,7 @@ impl Field for Joined {
     /// The floor's plane, by the place in whose rock the edge has an end in the open.
     fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
         let cut = |r: &Rock| (Field::density(r, a) > 0.0) != (Field::density(r, b) > 0.0);
-        let mut all = self.parts.iter().filter(|r| cut(r));
+        let mut all = self.near(a, 2.0 * CELL).filter(|r| cut(r));
         all.find_map(|r| r.exact_cut(a, b))
     }
     fn shade(&self, p: DVec3, normal: DVec3) -> [f32; 3] {

@@ -7,7 +7,7 @@ Pane `impl-mine-3`, begun in the night of 2026-12-25 ahead of its grill (Opus 5.
 You can go out of one place of the new mine through the door into the next, as they really lie beside each other. The door cannot be seen: rails, floor, walls and roof run through it.
 
 - **Step 1, two places joined at a door they share: done**, looked at with the headless camera.
-- **Step 2, the ride in the game (`--mine one`, `--mine two`):** built in this pane's folder; it lands after `mine-far-rock`, which has `app/place.rs`.
+- **Step 2, the ride in the game (`--mine one`, `--mine two`): done**, ridden by the bot past the end of a lap, looked at in pictures. How smooth it runs and how long it digs is still to be measured on a quiet PC.
 
 ## Step 1: two places joined (2026-12-25)
 
@@ -40,13 +40,16 @@ Both are more than a kilometre, one line in each place, and lead back to their b
 ## In the real game (2026-12-25, without a window, the bot driving)
 
 - Both rides go through the door with nothing wrong to be seen at it. Both were followed past the end of a lap into the next; the change-over cannot be seen in the pictures.
-- **Stutter: not judged yet.** Every run was made on a full PC, at low priority. Frames over a second long, in runs one after another: `--place chasm` 50, `--mine one` 12, `--mine two` 30, `--place chasm` again 21. The older ride varies as much by itself as the new ones differ from it, so these numbers say nothing about the new rides, neither good nor bad. To be repeated on a quiet PC, together with memory, triangles in view and the time before the window opens (laying and digging took 37 to 53 s for ride one and 78 to 195 s for ride two, all under load; the aim is ten).
+- **Stutter: not judged yet.** Every run was made on a full PC, at low priority. Frames over a second long, in runs one after another: `--place chasm` 50, `--mine one` 12, `--mine two` 30, `--place chasm` again 21. The older ride varies as much by itself as the new ones differ from it, so these numbers say nothing about the new rides, neither good nor bad. To be repeated on a quiet PC, together with memory and the time before the window opens (laying and digging took 37 to 53 s for ride one and 78 to 195 s for ride two, all under load; the aim is ten).
 
-### To do once `mine-far-rock` has landed
+### On top of `mine-far-rock`: what can be seen goes on through a door
 
-1. Rebase; its choice of what can be seen (`sight.rs`) reads the rock of one place and has to go on through a door.
-2. Build `target\mine\minecart.exe` afresh, and in the same step the words in `mine-one.cmd` and `mine-two.cmd`: slower and faster Z and X, on a pad LB and RB; nearer and farther U and O, the mouse wheel, or D-pad up and down.
-3. Ride both again, then the numbers above on a quiet PC, beside `--place chasm`.
+The game draws only what can be seen from the rails. A look now goes on in the next place where it comes to a door (`rock::look`): one place's rock ends 2.5 m past it. Checked against the rock itself, for looks through the door from both sides; the check was seen to fail with looks that end there. From random spots of the camera 4 of 930,000 looks at rock find it hidden, and 12 of 37,000 at rails. Shown at a time: 16 and 22 percent of all there is. **Triangles in view: 476,000 at most in ride one and 473,000 in ride two** (the limit is 500,000).
+
+### Still to do
+
+1. Build `target\mine\minecart.exe` afresh, and in the same step the words in `mine-one.cmd` and `mine-two.cmd`: slower and faster Z and X, on a pad LB and RB; nearer and farther U and O, the mouse wheel, or D-pad up and down.
+2. Ride both again, then the numbers above on a quiet PC, beside `--place chasm`.
 
 ## My choices, for the user to say no to
 

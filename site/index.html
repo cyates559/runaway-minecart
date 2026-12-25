@@ -144,6 +144,10 @@
   .list td { padding: 3px 8px; vertical-align: top; }
   .list tr:nth-child(even) td { background: #f5f7fc; }
   .list td:first-child { white-space: nowrap; }
+  /* the controls: what it does, on the pad, on the keyboard; a blue line heads each group */
+  .controls .list { table-layout: fixed; }
+  .controls .list td, .controls .list td:first-child { white-space: normal; }
+  .controls .list th[scope="colgroup"] { font-weight: bold; color: #215dc6; padding-top: 6px; background: #fff; border: 0; border-bottom: 1px solid #c6d3f7; box-shadow: none; }
   kbd { font: 11px var(--font); padding: 0 4px; border: 1px solid #9a9a8c; border-radius: 2px; background: linear-gradient(#fff, #e6e4d8); }
 
   /* ---------- the field guide */
@@ -498,14 +502,35 @@
     </div>
     <div class="window-body">
       <table class="list">
-        <tr><th>Key · pad</th><th>Does</th></tr>
-        <tr><td><kbd>A</kbd> <kbd>D</kbd> · stick</td><td>lean</td></tr>
-        <tr><td><kbd>S</kbd> <kbd>Space</kbd> · left trigger</td><td>brake</td></tr>
-        <tr><td><kbd>R</kbd></td><td>same ride again</td></tr>
-        <tr><td><kbd>F1</kbd></td><td>the full dev readout instead of speed and distance</td></tr>
-        <tr><td><kbd>F11</kbd> · pause menu</td><td>fullscreen (windowed, fullscreen windowed or fullscreen; remembered)</td></tr>
-        <tr><td><kbd>F8</kbd> · Back</td><td>flag a moment (screenshot + state into <code>notes\playtest</code> beside the exe, or <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac; send it to me)</td></tr>
+        <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+        <tbody>
+          <tr><th scope="colgroup" colspan="3">Riding</th></tr>
+          <tr><td>Lean, and pick a way at a fork</td><td>Left stick or D-pad</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td></tr>
+          <tr><td>Brake</td><td><kbd>LT</kbd></td><td><kbd>S</kbd>, <kbd>↓</kbd> or <kbd>Space</kbd></td></tr>
+          <tr><td>Look around</td><td>Right stick</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td></tr>
+          <tr><td>Pause, resume</td><td><kbd>Start</kbd></td><td><kbd>Esc</kbd></td></tr>
+          <tr><td>Skip the crash</td><td><kbd>A</kbd></td><td><kbd>Enter</kbd></td></tr>
+          <tr><td>Easy or hard balance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>Tab</kbd></td></tr>
+          <tr><td>Flag a moment (see below)</td><td><kbd>Back</kbd></td><td><kbd>F8</kbd></td></tr>
+        </tbody>
+        <tbody>
+          <tr><th scope="colgroup" colspan="3">In the pause menu and on the score card</th></tr>
+          <tr><td>Choose</td><td>D-pad or left stick, then <kbd>A</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd>, then <kbd>Enter</kbd>; or the mouse</td></tr>
+          <tr><td>Same ride again</td><td><em>Retry seed</em></td><td><kbd>R</kbd> (also during a crash)</td></tr>
+          <tr><td>New ride</td><td><em>New seed</em></td><td><kbd>N</kbd></td></tr>
+          <tr><td>Pick a seed</td><td><em>Seed</em>: left, right, then <kbd>A</kbd></td><td><em>Seed</em>: <kbd>←</kbd> <kbd>→</kbd> or type it, then <kbd>Enter</kbd></td></tr>
+          <tr><td>Window or fullscreen</td><td><em>Display</em>, in the pause menu</td><td><kbd>F11</kbd>, at any time</td></tr>
+          <tr><td>Quit</td><td><em>Quit</em></td><td><kbd>Q</kbd></td></tr>
+        </tbody>
+        <tbody>
+          <tr><th scope="colgroup" colspan="3">Developer tools</th></tr>
+          <tr><td>Full readout in place of speed and distance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F1</kbd></td></tr>
+          <tr><td>Tuning panel</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F2</kbd></td></tr>
+          <tr><td>Screenshot</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F12</kbd></td></tr>
+        </tbody>
       </table>
+      <p class="fine">Buttons are named as on an Xbox controller.</p>
+      <p><b>Flag a moment</b> freezes the game, takes a screenshot and lets you type a note. It is saved in <code>notes\playtest</code> beside the game, or in <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac. Send that folder to me.</p>
     </div>
   </section>
 

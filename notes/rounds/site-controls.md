@@ -142,7 +142,9 @@ The Field Guide shows what the game builds now. Five drawings are new and the ol
 
 - Every guide drawing except the cart's, the tunnel set's, the wall's and the trestle-and-crib one was drawn in Edge without a window and looked at. Those I had not touched.
 - Every name in the lists has its piece in a drawing and every piece a name; the page runs without script errors.
-- The guide's window with a piece picked: narrow and wide desktop, and 500 wide. As before this job, drawings scroll sideways when the window is narrower than about 640.
+- The guide's window with a piece picked: narrow and wide desktop, and 500 wide.
+- **Cut off at the right in a narrow window, and left that way** (`impl-mine-2` asked): when the browser is 1,240 wide or less, the drawings of chapters 2 to 5, and the three new ones in chapter 1, keep a width of 640 and are moved sideways, so their labels stay readable. That is an older rule of the page, and the new drawings follow it. Measured before and after this job, at 1200 and at 500 wide: old and new are cut by the same amount (32 and 211) and every one can be moved to its right edge. Measured with a script, not tried with a finger on a phone.
+- If you would rather see them whole: at 1200 wide they would shrink by a twentieth, which costs nothing; on a phone the labels would get very small.
 - Sizes are from the code (`supports.rs`, `chain.rs`, `frames.rs`, `yard/`). Nothing was compiled or ridden.
 
 ## Going live, one without the other

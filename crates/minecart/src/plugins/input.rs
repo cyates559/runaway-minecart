@@ -48,6 +48,15 @@ pub enum Action {
     /// Menus: Left / Right (arrows, D-pad, left stick) adjust the seed row.
     #[actionlike(Axis)]
     MenuNavX,
+    /// The desktop of the pause screen (`super::xp`): S / LB opens the Start menu.
+    MenuStart,
+    /// W / RB: the next window to the front.
+    MenuWindow,
+    /// X / a click of the left stick: the old menus and the desktop change places.
+    MenuSwap,
+    /// Pad Y and X on the desktop: same ride again, new ride (the keys have R and N).
+    PadRetry,
+    PadNewSeed,
     /// F8 / pad Back (View): flag a moment for the tester notes (freeze, screenshot, note box).
     Flag,
     /// Tab: toggle `RollMode` between the two player modes (keyboard only; the user wants no
@@ -93,7 +102,7 @@ pub struct PlayerInput {
     pub last_pad_button: String,
 }
 
-fn spawn_input_map(mut commands: Commands) {
+pub fn spawn_input_map(mut commands: Commands) {
     // The user's pad reports the sticks' Y axes upside down on macOS through the SDL mapping
     // (menu up/down was backwards, 2026-12-12); on Windows the pad is read through XInput with
     // the normal sign, and the same inversion made it backwards there (R6). Lean uses only the
@@ -129,6 +138,14 @@ fn spawn_input_map(mut commands: Commands) {
         .with(Action::Retry, KeyCode::KeyR)
         .with(Action::NewSeed, KeyCode::KeyN)
         .with(Action::Quit, KeyCode::KeyQ)
+        .with(Action::MenuStart, KeyCode::KeyS)
+        .with(Action::MenuStart, GamepadButton::LeftTrigger)
+        .with(Action::MenuWindow, KeyCode::KeyW)
+        .with(Action::MenuWindow, GamepadButton::RightTrigger)
+        .with(Action::MenuSwap, KeyCode::KeyX)
+        .with(Action::MenuSwap, GamepadButton::LeftThumb)
+        .with(Action::PadRetry, GamepadButton::North)
+        .with(Action::PadNewSeed, GamepadButton::West)
         .with(Action::Flag, KeyCode::F8)
         .with(Action::Flag, GamepadButton::Select)
         .with_axis(Action::MenuNavX, VirtualAxis::horizontal_arrow_keys())

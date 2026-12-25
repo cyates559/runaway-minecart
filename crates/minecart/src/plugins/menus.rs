@@ -35,10 +35,15 @@ impl Plugin for MenusPlugin {
                     scripted_restart,
                     sync_menus,
                 )
-                    .chain(),
+                    .chain()
+                    .in_set(MenuSet),
             );
     }
 }
+
+/// The menus' own systems; the desktop (`super::xp`) runs after them.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MenuSet;
 
 /// Which menu is up. `None` is gameplay (or the ragdoll show).
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -168,6 +173,8 @@ const BUTTON_TEXT: Color = Color::srgb(0.92, 0.92, 0.9);
 const BUTTON_FOCUS_TEXT: Color = Color::srgb(0.1, 0.08, 0.04);
 const TITLE_COLOR: Color = Color::srgb(1.0, 0.85, 0.4);
 
+const HINT: &str = "Up / Down: choose    Enter / A: select    Esc / Start / B: back    Seed row: Left / Right or type digits";
+
 fn spawn_menus(mut commands: Commands) {
     for menu in [ActiveMenu::Pause, ActiveMenu::ScoreCard] {
         spawn_menu(&mut commands, menu);
@@ -276,9 +283,12 @@ fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
                         }
                     });
                 panel.spawn((
-                    Text::new(
-                        "Up / Down: choose    Enter / A: select    Esc / Start / B: back    Seed row: Left / Right or type digits",
-                    ),
+                    Text::new(match menu {
+                        ActiveMenu::Pause => format!(
+                            "{HINT}\nX / click the left stick: the new pause screen (a try)"
+                        ),
+                        _ => HINT.to_string(),
+                    }),
                     TextFont {
                         font_size: FontSize::Px(14.0),
                         ..default()
@@ -309,6 +319,7 @@ fn menu_input(
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
     mut display: ResMut<super::display::DisplayMode>,
+    mut xp: ResMut<super::xp::XpMenus>,
 ) {
     // The tester's note box owns Esc / Enter / A / B while it is up, and for a moment after;
     // so does the showroom (Start / Esc leave it instead of pausing over it).
@@ -319,8 +330,10 @@ fn menu_input(
     let entry = &*entry;
     let current = *menu;
     let crashed = reset.crash.active();
+    // The desktop of the pause screen moves its own focus; the hotkeys are the same on both.
+    let desktop = current == ActiveMenu::Pause && xp.on;
     // Esc / Start: pause from gameplay (also during the ragdoll show), resume from the pause menu.
-    if actions.just_pressed(&Action::Pause) {
+    if !desktop && actions.just_pressed(&Action::Pause) {
         match current {
             ActiveMenu::None => {
                 open_menu(&mut menu, &mut focus, ActiveMenu::Pause);
@@ -338,7 +351,7 @@ fn menu_input(
             }
         }
     }
-    if current == ActiveMenu::Pause && actions.just_pressed(&Action::MenuBack) {
+    if current == ActiveMenu::Pause && !desktop && actions.just_pressed(&Action::MenuBack) {
         perform(MenuAction::Resume, entry, &mut reset, &mut menu, &mut exit);
         return;
     }
@@ -363,6 +376,13 @@ fn menu_input(
     }
     if actions.just_pressed(&Action::Quit) {
         perform(MenuAction::Quit, entry, &mut reset, &mut menu, &mut exit);
+        return;
+    }
+    if desktop {
+        return;
+    }
+    if current == ActiveMenu::Pause && actions.just_pressed(&Action::MenuSwap) {
+        xp.set(true);
         return;
     }
     let items = actions_of(current);
@@ -395,6 +415,7 @@ fn seed_row_input(
     menu: Res<ActiveMenu>,
     focus: Res<MenuFocus>,
     seed: Res<RunSeed>,
+    (xp, desktop): (Res<super::xp::XpMenus>, Res<super::xp::Desktop>),
     mut entry: ResMut<SeedEntry>,
     mut prev_menu: Local<ActiveMenu>,
     mut nav_prev: Local<f32>,
@@ -408,17 +429,22 @@ fn seed_row_input(
     if current == ActiveMenu::None {
         return;
     }
-    let on_seed_row = actions_of(current).get(focus.0) == Some(&MenuAction::Seed);
-    if !on_seed_row {
+    let (on_seed_row, typing) = if current == ActiveMenu::Pause && xp.on {
+        (desktop.on_seed_row(), desktop.typing())
+    } else {
+        let on = actions_of(current).get(focus.0) == Some(&MenuAction::Seed);
+        (on, on)
+    };
+    if !typing {
         return;
     }
     let nav = actions.clamped_value(&Action::MenuNavX);
     let right = nav > 0.5 && *nav_prev <= 0.5;
     let left = nav < -0.5 && *nav_prev >= -0.5;
     *nav_prev = nav;
-    if right {
+    if right && on_seed_row {
         entry.step(1);
-    } else if left {
+    } else if left && on_seed_row {
         entry.step(-1);
     }
     const DIGITS: [(KeyCode, KeyCode, char); 10] = [
@@ -506,7 +532,7 @@ fn scripted_restart(
     }
 }
 
-fn perform(
+pub fn perform(
     action: MenuAction,
     entry: &SeedEntry,
     reset: &mut RunReset,
@@ -558,8 +584,13 @@ fn sync_menus(
     mut labels: Query<&mut Text, (Without<MenuTitle>, Without<MenuBody>)>,
     entry: Res<SeedEntry>,
     display: Res<super::display::DisplayMode>,
+    xp: Res<super::xp::XpMenus>,
 ) {
-    let current = *menu;
+    // The desktop stands in for the pause menu.
+    let current = match *menu {
+        ActiveMenu::Pause if xp.on => ActiveMenu::None,
+        menu => menu,
+    };
     for (root, mut node) in &mut roots {
         let want = if root.0 == current {
             Display::Flex

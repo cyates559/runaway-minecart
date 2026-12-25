@@ -56,6 +56,19 @@ impl HudMode {
         }
     }
 
+    /// The other one (F1, the desktop's Start menu), remembered.
+    pub fn toggle(&mut self) {
+        self.set(match *self {
+            HudMode::Simple => HudMode::Dev,
+            HudMode::Dev => HudMode::Simple,
+        });
+    }
+
+    pub fn set(&mut self, mode: HudMode) {
+        *self = mode;
+        self.save();
+    }
+
     fn save(self) {
         crate::settings::set(
             Self::KEY,
@@ -69,11 +82,7 @@ impl HudMode {
 
 fn toggle_hud(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<HudMode>) {
     if keys.just_pressed(KeyCode::F1) {
-        *mode = match *mode {
-            HudMode::Simple => HudMode::Dev,
-            HudMode::Dev => HudMode::Simple,
-        };
-        mode.save();
+        mode.toggle();
     }
 }
 

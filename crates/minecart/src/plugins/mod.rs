@@ -30,6 +30,7 @@ pub mod tuning;
 pub mod views;
 pub mod window_icon;
 pub mod world;
+pub mod xp;
 
 #[cfg(test)]
 mod drawn;
@@ -77,6 +78,7 @@ impl Plugin for GamePlugins {
             window_icon::WindowIconPlugin,
             run::RunPlugin,
             menus::MenusPlugin,
+            xp::XpPlugin,
             tester_notes::TesterNotesPlugin,
             sparks::SparksPlugin,
             gizmos::GizmoPlugin,

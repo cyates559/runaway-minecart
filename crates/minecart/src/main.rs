@@ -31,6 +31,8 @@ pub struct RunSeed(pub u64);
 /// --restart-after <s>   restart automatically this many run seconds after a derail
 /// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
 /// --pause-at <s>        open the pause menu at this run time (menu smoke tests)
+/// --menus <xp|old>      the pause screen for this run: the Windows XP desktop (`plugins::xp`) or the old menu
+/// --menu-do <steps>     press these on the paused desktop, a quarter of a second apart (`plugins::xp::script`)
 /// --cart <n|name>       start with this cart preset (F4 cycles them)
 /// --showroom            start frozen with the camera going round the cart by itself (F5 leaves; F5 in play lets it fly)
 /// --showroom-radius <m> orbit radius for --showroom (default 3)
@@ -99,6 +101,8 @@ pub struct CliOptions {
     pub restart_after: Option<f64>,
     pub crash_at: Option<f64>,
     pub pause_at: Option<f64>,
+    pub menus: Option<String>,
+    pub menu_do: Option<String>,
     pub cart: Option<String>,
     pub showroom: bool,
     pub showroom_radius: Option<f32>,
@@ -196,6 +200,10 @@ fn parse_cli() -> CliOptions {
             opts.crash_at = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--pause-at") {
             opts.pause_at = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--menus") {
+            opts.menus = Some(v);
+        } else if let Some(v) = value(&mut i, "--menu-do") {
+            opts.menu_do = Some(v);
         } else if let Some(v) = value(&mut i, "--cart") {
             opts.cart = Some(v);
         } else if args[i] == "--bot" {

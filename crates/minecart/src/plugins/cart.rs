@@ -314,12 +314,17 @@ pub struct Headlight;
 /// F4 cycles the cart presets (L1 dev hotkey; the F2 panel has the sliders).
 fn cycle_cart_style(keys: Res<ButtonInput<KeyCode>>, mut style: ResMut<CartStyle>) {
     if keys.just_pressed(KeyCode::F4) {
-        let next = style
-            .preset_index()
-            .map_or(1, |i| (i + 1) % CartStyle::PRESETS.len());
-        *style = CartStyle::PRESETS[next].1;
-        info!("cart style → {}", CartStyle::PRESETS[next].0);
+        next_cart_style(&mut style);
     }
+}
+
+/// The next of the presets (F4, the desktop's Start menu).
+pub fn next_cart_style(style: &mut CartStyle) {
+    let next = style
+        .preset_index()
+        .map_or(1, |i| (i + 1) % CartStyle::PRESETS.len());
+    *style = CartStyle::PRESETS[next].1;
+    info!("cart style → {}", CartStyle::PRESETS[next].0);
 }
 
 /// Rebuild the cart's meshes and move its parts when the style changes (panel or F4).

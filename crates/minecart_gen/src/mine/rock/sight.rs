@@ -50,6 +50,9 @@ const STEPS: usize = 40;
 const LAMP_LOOKS: usize = 1_500;
 /// Rails lie on the rock and timber stands on it: a spot of either is looked at so far over it.
 const OVER: f64 = 0.8;
+/// What stands there is looked at spot by spot, but not at two nearer to each other than this,
+/// metres: along the beams there are many, and looking at every one took most of the time.
+const THIN: f64 = 1.0;
 /// Coarser rock (`far.rs`) does not lie just where the finest does: a look that ends this near
 /// to the side of a chunk, metres, sees the chunk beside it too.
 const OFF: f64 = 1.6;
@@ -324,6 +327,20 @@ fn chunks(p: DVec3, off: f64, mut put: impl FnMut([i64; 3])) {
     }
 }
 
+/// The spots of a thing that are looked at one by one: of those nearer than [`THIN`] to each
+/// other the first.
+fn looked_at(thing: &Thing) -> Vec<DVec3> {
+    let mut out: Vec<DVec3> = Vec::new();
+    if let Thing::Stands(spots) = thing {
+        for p in spots {
+            if out.iter().all(|q| q.distance(*p) >= THIN) {
+                out.push(*p);
+            }
+        }
+    }
+    out
+}
+
 /// How near a spot of the rails everything is that was looked from.
 fn reach() -> f64 {
     (EYE.0 * EYE.0 + EYE.1 * EYE.1 + 0.25 * APART * APART).sqrt()
@@ -415,6 +432,7 @@ impl Sights {
             todo.extend((0..=n).map(|i| (line, a + (b - a) * i as f64 / n as f64)));
         }
         let round = ways(LOOKS);
+        let alone: Vec<Vec<DVec3>> = things.iter().map(looked_at).collect();
         let spots = par_rows(todo.len(), |i| {
             let (line, s) = todo[i];
             let mut seen = Seen(vec![0u64; things.len().div_ceil(64)]);
@@ -456,14 +474,14 @@ impl Sights {
                 if seen.has(n) {
                     continue;
                 }
-                let Thing::Stands(spots) = t else { continue };
+                let Thing::Stands(_) = t else { continue };
                 let shows = |eye: &DVec3, p: &DVec3| {
                     let to = *p + DVec3::Y * OVER - *eye;
                     let off = to.length();
                     let end = |to: DVec3| look(rocks, *eye, to, off - 1.0, &mut |_| {});
                     off < far && end(to / off).is_none()
                 };
-                if (eyes.iter()).any(|e| spots.iter().any(|p| shows(e, p))) {
+                if (eyes.iter()).any(|e| alone[n].iter().any(|p| shows(e, p))) {
                     seen.add(n as u32);
                 }
             }

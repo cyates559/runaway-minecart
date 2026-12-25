@@ -27,9 +27,9 @@
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | Started 2026-12-25. `night-panes.md` |
 | 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | **Both on main 2026-12-25** (`88a5f4d`), wait for the user's ride. Next: what is in view zoomed out. `notes/rounds/mine-far-rock.md` |
 | 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Done 2026-12-25: builds and test runs take turns, libraries compiled once for all folders, the test run 248 s in place of 389. `notes/rounds/env-gate.md` |
-| 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Built 2026-12-25, waits for the user to look: seven questions in `rounds/menus-xp.md` |
+| 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | **On main 2026-12-25** (`744099e`), waits for the user: `--menus xp`, or the left stick clicked in the pause. Seven questions in `notes/rounds/menus-xp.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
-| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | **Both on main 2026-12-25**; the rock's mark follows when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
+| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine: **both on main 2026-12-25** | Now: a place worked out quicker, same numbers (`night-panes.md`). The rock's mark follows when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
 | 59 | `impl-mine-3` | Round `mine-3`, begun ahead of its grill while the user is away: from one place through the door into the next (`X:\Games\minecart-impl-mine-3`) | Built in its folder: two rides of over a kilometre (`mine-one.cmd`, `mine-two.cmd`). Lands next. `notes/rounds/mine-3.md` |
 | 60 | `gravel` | Side pane: the gravel's sharp edges, ways to choose from | Started 2026-12-25. `night-panes.md` |
 | 61 | `impl-mine-4` | Round `mine-4`, its part without a picture, begun ahead: every switch works (`X:\Games\minecart-impl-mine-4`) | Started 2026-12-25. `night-panes.md` |

@@ -232,3 +232,17 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 4. In the game: once `impl-mine-3` has landed and `app/place.rs` is free.
 
 **Left open for the user's grill:** junctions at wider angles, connecting curves at level crossings, how a three-way merge reads at speed.
+
+---
+
+## `mine-chores`, second job: a place is worked out quicker, with the same numbers
+
+**Why.** In `mine-5` ("No end") places are worked out ahead of the cart on spare threads, and its greatest risk is *"not smooth"* (`PLAN.md`). Today `mine-roof` counted 8 to 100 seconds to find the lines of one place, on a full PC; the user waits 10 to 30 seconds before a ride starts, and every tool and test pays it again.
+
+**The work**
+
+1. **Know first.** Where the time of one place goes: finding lines, their links, the checks, then the digging, the supports asked, the surface. Over at least ten places of all four kinds, the slow ones too. By processor time or by counted steps, not by the clock: other panes use the PC.
+2. **The lines** (`gen/mine/lines/`): do less for the same answer. Nothing asked twice, cheap checks before dear ones, a hopeless try given up early where that cannot change the outcome.
+3. **The rock** (`rock/dig.rs`, `rock.rs`) only when `mine-roof` and `mine-passages` are through: I say when.
+
+**What must stay true:** every number the same. `the_same_mine_on_every_machine`, `same_rock.rs` and the laps' tests prove it, and a comparison of all lines of a hundred places before and after. No step may depend on the time it has or on how many threads there are. If something can only be won by changing the mine, write it down with what it would win; do not do it.

@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** since 2026-12-25, noon, one pane leads, the `orchestrator`: it talks the user's comments through with them, one topic at a time, and gives out the next jobs. **Where everything stands: `notes/orchestrator.md`**; for the user, `notes/now.html`. Every other pane rests until it writes. Round `mine-2` (`notes/rounds/mine-2.md`) is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: `mine-far-rock` (`notes/rounds/detail-cost.md`), `tunnel-pictures` (`notes/rounds/tunnel-pictures.md`), and the mend for the dark plates lands and goes into the ride version. Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -17,7 +17,7 @@
 | 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | **Built 2026-12-25, waits for the user's ride**: all three. Its questions are at the end of `notes/rounds/camera.md` |
 | 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | **On main 2026-12-25**, waits for the user's look: `screenshots/mine-passages/index.html` in `X:\Games\minecart-mine-passages`; what I chose for the user to say no to is in `notes/rounds/mine-passages.md` |
-| 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | **On main 2026-12-25** (`88a5f4d`, `d1940b4`), zoomed out too; waits for the user's ride. `notes/rounds/mine-far-rock.md` |
+| 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | **On main 2026-12-25** (`88a5f4d`, `d1940b4`), zoomed out too. **Second job 2026-12-25:** what rock costs that never changes before the rider, `notes/rounds/detail-cost.md` |
 | 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Done 2026-12-25: builds and test runs take turns, libraries compiled once for all folders, the test run 248 s in place of 389; while the user rides, everything else waits or steps back. `notes/rounds/env-gate.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | **On main 2026-12-25** (`744099e`), waits for the user: `--menus xp`, or the left stick clicked in the pause. Seven questions in `notes/rounds/menus-xp.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
@@ -29,5 +29,6 @@
 | 63 | `impl-mine-5` | Round `mine-5`, its part without a picture, begun ahead: no end (`X:\Games\minecart-impl-mine-5`) | Started 2026-12-25. `night-panes.md` |
 | 64 | `mine-shape` | Side pane: no more boxes in the new mine's rock, no ruled edges, no flat plates overhead (`X:\Games\minecart-mine-shape`) | Started 2026-12-25 on `fresh-eyes`' first list. `night-panes.md` |
 | 65 | `orchestrator` | Leads: talks with the user, keeps the plan, directs the panes, builds nothing (Fable 5.2, medium effort; `X:\Games\minecart-orchestrator`) | Started 2026-12-25. `.claude/skills/orchestrator/SKILL.md`, `notes/orchestrator.md` |
+| 66 | `tunnel-pictures` | Side pane (Opus 5.6, high effort): pictures of the three tunnel ideas, no code for the game | Started 2026-12-25. `notes/rounds/tunnel-pictures.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

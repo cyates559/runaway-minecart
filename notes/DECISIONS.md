@@ -1772,3 +1772,12 @@ The page (`screenshots/obstacles/index.html`, drawn by `scripts/obstacle-sketch.
     - **Camera:** in tunnels it follows the rails behind the cart, like a second cart; in the open it swings freely as now.
     - **The orchestrator:** a fresh pane, no coding or building; it talks, keeps the plan, briefs and checks the panes; two or three panes at a time, each with one job that ends in something they can see, none without their yes; one page that says what is new, what to try and what waits for them; fresh starts from its notes instead of summaries.
   - **Model and effort for it:** *"I think I'll try medium effort fable for now."* The pane had recommended high.
+
+## 2026-12-25 (user, to orchestrator, about 12:30): the first two jobs, and the plates mend
+
+Asked "what should we work on next?", then in the dialog:
+
+- **May start now:** measuring the rock's detail (`notes/rounds/detail-cost.md`) and the pictures of the tunnel ideas (`notes/rounds/tunnel-pictures.md`). **The camera in bends was not ticked:** it does not start; ask again when its turn comes.
+- **Model and effort for these panes:** Opus 5.6, high.
+- **The mend for the thin dark plates** (`mine-passages`, 4e7d644) goes onto main, and the ride version is refreshed with it while they are not riding.
+- Not asked again, so still open: the gravel pick; whether they rode the shaft and the longer rides.

@@ -63,3 +63,13 @@ So a build now waits for 5 GB of free memory, and **a second one runs beside it 
 ## 5. A kickoff that stands unsent
 
 Twice herdr accepted a kickoff that then stood in the new pane's input line. `spawn-on-gaia.ps1` now looks whether the agent begins (`Confirm-Prompt` in `scripts/herdr-lib.ps1`), presses Enter once when nothing but its own text stands there, and otherwise says NOT STARTED and why. Tried on real screens and with a made-up herdr. **Not yet with a real new pane:** that needs the user's word on model and effort, so the next real start shows it.
+
+## 6. While the user rides
+
+Asked for by `impl-mine-2` (07:55): the user may sit down any time while fourteen panes work. While their game runs, nobody gets a new turn, and what is already running steps back to the lowest priority: the runs that hold a turn, with everything they start, and the counting and picture programs under `X:\Games\minecart*\target`. Afterwards everything gets back the priority it had. Nothing is stopped.
+
+- **The user's game is not called `minecart.exe`:** the shortcuts start a copy, `target\play\minecart-<n>.exe`. Both names count, without `--hidden`. A rule that knew only `minecart.exe` would have slowed the user's own game, as a program under `target`.
+- **How:** `scripts/gate-watch.ps1`, one hidden process for all folders, started by whoever is at the gate, gone ten minutes after the last one. It writes down what it slows before it does so; if it is killed, the next one puts everything back.
+- **Seen to work** in a throwaway clone with made-up programs, the PC at full load: slowed within 1.6 s, back 1 s after the end, a game of 3 s the same; after the watcher was killed in a ride, all back 16 s after the next run came to the gate. A run that waits for memory gives its turn back when a ride begins.
+- **Not covered:** `cargo` outside the turns (`-p minecart_gen`); programs started by hand while nobody has been at the gate for ten minutes; the graphics card, where a picture program still takes its share (the priority is the processor's only); a folder not yet on this main hands out turns as before.
+- **Not tried with the real game:** no window may open. The first real ride shows it: `scripts/gate-lock.ps1 -Show` meanwhile.

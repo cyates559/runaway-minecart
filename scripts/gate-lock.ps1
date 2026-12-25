@@ -7,7 +7,9 @@
 #   tests   a full run of the gate: one at a time. check.ps1 and push.ps1 take it by themselves.
 #
 # A run with the tests turn takes the build turn only while it compiles, so others can build while
-# its tests run. Never the other way round, or two could wait for each other. By hand:
+# its tests run. Never the other way round, or two could wait for each other.
+# While the user rides, nobody gets a new turn, and what holds one goes on at the lowest priority
+# until the game has ended (scripts\gate-watch.ps1). By hand:
 #
 #   powershell -NoProfile -File scripts\gate-lock.ps1 -Show     who has which turn, who waits
 #
@@ -66,6 +68,51 @@ function Open-GateFile([string]$Path) {
     }
 }
 
+function Test-GateHeld([string]$Path, [int]$Tries = 3) {
+    # Reading only, and refusing to share with a writer's handle: looking never takes the turn.
+    foreach ($try in 1..$Tries) {
+        if (-not (Test-Path $Path)) { return $false }
+        try {
+            (New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+                [System.IO.FileShare]::Read)).Dispose()
+            return $false
+        } catch { if ($try -lt $Tries) { Start-Sleep -Milliseconds 200 } }
+    }
+    return $true
+}
+
+$script:NotRiding = @{}    # process id -> start: the panes' hidden games, already looked at
+function Get-Rider {
+    # The process ids of the user's own game; nothing when nobody rides. It is minecart.exe, or the
+    # copy the shortcuts start (scripts\play.ps1: target\play\minecart-<n>.exe), without --hidden.
+    # The app's test programs are called minecart-<16 letters and digits>.exe: not a game.
+    foreach ($p in [System.Diagnostics.Process]::GetProcesses()) {
+        if ($p.ProcessName -notmatch '^minecart(-\d{1,3})?$') { continue }
+        $start = try { $p.StartTime.Ticks } catch { 0 }
+        if ($start -and $script:NotRiding[$p.Id] -eq $start) { continue }
+        $row = Get-CimInstance Win32_Process -Filter "ProcessId = $($p.Id)" -Property ProcessId, CommandLine -ErrorAction SilentlyContinue
+        if (-not $row) { continue }
+        # A command line that cannot be read is not a pane's.
+        if ("$($row.CommandLine)" -match '(^|\s)--hidden(\s|$)') { $script:NotRiding[$p.Id] = $start } else { $p.Id }
+    }
+}
+
+$script:WatchAt = [DateTime]::MinValue
+function Start-GateWatch([string]$Dir) {
+    # One scripts\gate-watch.ps1 for all worktrees, started by whoever is here when none runs. Through
+    # Windows' own service, not as a child: it must outlive this run, or what it slowed stays slow.
+    if (((Get-Date) - $script:WatchAt).TotalSeconds -lt 20) { return }
+    $script:WatchAt = Get-Date
+    if (Test-GateHeld (Join-Path $Dir "watch.txt") 1) { return }
+    try {
+        $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0; PriorityClass = [uint32]128 }
+        $line = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\gate-watch.ps1`" -Dir `"$Dir`""
+        $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+            CommandLine = $line; CurrentDirectory = $Dir; ProcessStartupInformation = $hidden }
+        if ($r.ReturnValue -ne 0) { throw "error $($r.ReturnValue)" }
+    } catch { Write-Host "gate: gate-watch.ps1 did not start ($_): this run would not step back for the user's game" -ForegroundColor Yellow }
+}
+
 function Get-GateTickets([string]$Dir, [string]$Turn) {
     # The waiting runs, oldest first (the name starts with the time).
     return @(Get-ChildItem $Dir -Filter "$Turn-wait-*.txt" -ErrorAction SilentlyContinue | Sort-Object Name)
@@ -89,18 +136,20 @@ function Enter-Gate([string]$What, [string]$Turn = "tests", [switch]$First) {
     try {
         Write-GateFile $ticket "$who, $What, waiting since $(Get-Date -Format 'HH:mm:ss') (process $PID)"
         while ($true) {
+            Start-GateWatch $dir
+            $riding = @(Get-Rider).Count -gt 0
             $before = @(Get-GateTickets $dir $Turn | Where-Object { [string]::CompareOrdinal($_.Name, $name) -lt 0 })
-            if ($before.Count -eq 0) {
+            if ($before.Count -eq 0 -and -not $riding) {
                 $lock = Open-GateLock $dir $Turn
                 if ($lock) { $script:GateHeld[$Turn] = $lock; break }
             }
             if (-not $waited) { $waited = $true; Start-Sleep -Milliseconds 300; continue }
             $holder = @($Turn, "$Turn-2" | ForEach-Object { Read-GateFile (Join-Path $dir "$_.txt") } | Where-Object { $_ }) -join "; "
-            $now = "$holder|$($before.Count)"
+            $now = "$holder|$($before.Count)|$riding"
             if ($now -ne $said -or $sw.Elapsed.TotalMinutes - $saidAt -ge 10) {
                 $said = $now
                 $saidAt = $sw.Elapsed.TotalMinutes
-                $line = "gate: waiting for the $Turn turn, $($before.Count) before this one; running: $(if ($holder) { $holder } elseif ($before.Count -gt 0) { 'the next one, starting' } else { "nobody known; $Turn.txt does not open: $($script:GateWhy)" })"
+                $line = "gate: waiting for the $Turn turn, $($before.Count) before this one; $(if ($riding) { 'THE USER IS RIDING, no new turns until the game has ended; ' })running: $(if ($holder) { $holder } elseif ($riding) { 'nobody' } elseif ($before.Count -gt 0) { 'the next one, starting' } else { "nobody known; $Turn.txt does not open: $($script:GateWhy)" })"
                 Write-Host $line -ForegroundColor Yellow
             }
             Start-Sleep -Milliseconds 2000
@@ -153,7 +202,7 @@ function Get-FreeCommitGB {
 function Enter-Build([string]$What, [switch]$Landing) {
     # The build turn, then the memory, then the limit on cargo's jobs (for this process's cargo).
     # Who waits two minutes for memory gives the turn back and queues again, so that one run never
-    # holds up all the others.
+    # holds up all the others. A ride that begins meanwhile takes the turn back at once.
     $jobs = Get-Limit "BuildJobs"
     if (-not $env:CARGO_BUILD_JOBS -or [int]$env:CARGO_BUILD_JOBS -gt $jobs) { $env:CARGO_BUILD_JOBS = "$jobs" }
     $first = $Landing -or $script:GateHeld.ContainsKey("tests")
@@ -164,6 +213,7 @@ function Enter-Build([string]$What, [switch]$Landing) {
         $since = Get-Date
         $said = $false
         while (($free = Get-FreeCommitGB) -lt ($need = Get-Limit "BuildFreeGB") -and ((Get-Date) - $since).TotalSeconds -lt 120) {
+            if (@(Get-Rider).Count -gt 0) { break }
             if (-not $said) {
                 $said = $true
                 Write-GateFile $script:GateHeld["build"] "$who, $What, WAITING FOR MEMORY ($free GB free, $need needed) since $(Get-Date -Format 'HH:mm:ss') (process $PID)"
@@ -176,9 +226,9 @@ function Enter-Build([string]$What, [switch]$Landing) {
             }
             Start-Sleep -Seconds 3
         }
-        if ($free -ge $need) { break }
+        if ($free -ge $need -and @(Get-Rider).Count -eq 0) { break }
         Exit-Gate "build"
-        $first = $false
+        if (@(Get-Rider).Count -eq 0) { $first = $false }
         Start-Sleep -Seconds 5
     }
     if ($said) { Write-GateFile $script:GateHeld["build"] "$who, $What, since $(Get-Date -Format 'HH:mm:ss') (process $PID)" }
@@ -191,19 +241,12 @@ function Enter-Build([string]$What, [switch]$Landing) {
 if ($Show) {
     Set-Location (Split-Path -Parent $PSScriptRoot)
     $dir = Get-GateDir
+    if (@(Get-Rider).Count -gt 0) { Write-Host "gate: THE USER IS RIDING: no new turns until the game has ended" }
+    $slow = @((Read-GateFile (Join-Path $dir "slowed.txt")) -split "\n" | Where-Object { $_ }).Count
+    if ($slow) { Write-Host "gate: $slow programs were put at the lowest priority for it" }
     foreach ($turn in "build", "build-2", "tests") {
         $file = Join-Path $dir "$turn.txt"
-        $free = $true
-        # Reading only, and refusing to share with a writer's handle: looking never takes the turn.
-        foreach ($try in 1..3) {
-            $free = $true
-            if (-not (Test-Path $file)) { break }
-            try {
-                (New-Object System.IO.FileStream($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
-                    [System.IO.FileShare]::Read)).Dispose()
-                break
-            } catch { $free = $false; Start-Sleep -Milliseconds 200 }
-        }
+        $free = -not (Test-GateHeld $file)
         Write-Host "gate: ${turn}: $(if ($free) { 'free' } else { Read-GateFile $file })"
         Get-GateTickets $dir $turn | ForEach-Object { Write-Host "gate:   next: $(Read-GateFile $_.FullName)" }
     }

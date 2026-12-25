@@ -79,3 +79,35 @@ The brief: `night-panes.md`, "`mine-chores`, second job". Counted by `examples/p
 
 - A chasm is begun again up to five times when a way in gets no way on (place (0, 2, 12) of mine 8: 5.4 million ways tried, 7.7 s). Fewer tries, or giving up the free middle after the second time, would bring the slowest places near the others, but those chasms would come out differently.
 - The hopeless tries cost most of what is left: each has to be drawn to its end to keep the draws in step. Draws of its own for each try would let one stop at once, and let threads share them; it would change every mine.
+
+### The target: a place, lines and rock, under 10 s in the middle and under 30 at worst
+
+Asked for by `impl-mine-2` (05:30), for one thread of this PC when it is quiet; counted by `mine-4` (a ride needs a new place about every 30 s).
+
+Counted on zeus, whose processor is the slower one (i5-7400; Gaia has an i7-8700K, by its clock about a third quicker). Gaia was busy with other panes, so nothing was timed there. 24 places of two mines, each on one processor and one thread, seconds:
+
+| | Middle | Worst |
+|---|---|---|
+| Lines, before | 6.5 | 23.3 |
+| Lines, now | 0.6 | 3.2 |
+| Rock (`Rock::new`: dug, held, its surface decided) | 12.9 | 28.2 |
+| **Lines and rock, before** | 21.7 | 42.1 |
+| **Lines and rock, now** | **13.4** | **29.0** |
+| Drawn (`Rock::drawn`: triangles and colours), on top of that | 7.0 | 11.0 |
+| All three, now | 20.5 | 40.0 |
+
+- **On zeus the worst is just inside the target and the middle a third over it.** On Gaia lines and rock may come to about 10 s in the middle, but that is worked out from the clocks, not measured.
+- **With the triangles it is twice the target in the middle.** They can be made chunk by chunk, those near the cart first, so they need not all be there at once; that is for `mine-5` to decide.
+- The slowest lines of the hundred places (7.7 s) are not among these 24.
+
+**Where the rock's time goes** (8 of those places), of its 99 s:
+
+| | Share |
+|---|---|
+| Whether each corner of the surface grid is rock (`settle`, `corners`) | 70 % |
+| What holds the tracks (`hold`) | 12 % |
+| Thin rock over a track taken away (`trim`) | 10 % |
+| Digging (`dig.rs`) | 3 % |
+| The rest | 5 % |
+
+A place is dug two to four times over, three as a rule: where the supports find nothing, the ground is left and everything is asked again. **What should win most, for when the rock may be touched:** from the second round on, ask again only the corners near lumps that have changed. Then the first round would cost as now and the others little, which is about half of the rock's time. Not tried yet.

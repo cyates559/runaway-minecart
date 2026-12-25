@@ -5,6 +5,9 @@
 //! chunks compute bitwise-identical densities and edge vertices on their shared face and the
 //! surface has no cracks. Bevy-free, f64 inside, f32 buffers out.
 
+// The new mine's rock asks it: the same on every machine (clippy.toml).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use glam::DVec3;
 
 use crate::rng::mix64;

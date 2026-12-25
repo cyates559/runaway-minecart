@@ -10,6 +10,9 @@
 //!
 //! Bevy-free (SPEC §14).
 
+// The new mine's rock asks it: the same on every machine (clippy.toml).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 

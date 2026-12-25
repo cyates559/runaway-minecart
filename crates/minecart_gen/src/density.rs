@@ -328,6 +328,8 @@ const WIDE_SET_SWELL: f64 = 0.35;
 
 /// Level (unbanked) basis for a tangent: `(right, up)`. The tunnel follows yaw and pitch only,
 /// so its floor stays level through banked curves (the same rule as the greybox tube, R1).
+// (The new mine's rock asks it: clippy.toml.)
+#[cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
     let right = tangent.cross(DVec3::Y).normalize_or_zero();
     let right = if right.length_squared() < 0.5 {
@@ -2068,6 +2070,8 @@ impl DensityField {
     /// `solid` answering in it): the share of seven probes a short way out along (and around)
     /// the normal that are inside rock. A crevice or a floor-wall corner darkens; an open wall
     /// does not. 0 when [`DensityParams::ao_strength`] is 0. For [`Self::shade_at`].
+    // (The new mine's rock asks it: clippy.toml.)
+    #[cfg_attr(not(test), deny(clippy::disallowed_methods))]
     pub fn occlusion(&self, centroid: DVec3, normal: DVec3, solid: &dyn Fn(DVec3) -> bool) -> f64 {
         if self.params.ao_strength <= 0.0 {
             return 0.0;
@@ -2091,6 +2095,8 @@ impl DensityField {
     /// Face colour (sRGB) at a surface point with the given outward normal and occlusion in
     /// `[0, 1]`: rock strata by height with a per-band tint, floor dirt where the face points
     /// up, the Trap's darker brown, a per-face jitter, and the occlusion darkening.
+    // (The new mine's rock asks it: clippy.toml.)
+    #[cfg_attr(not(test), deny(clippy::disallowed_methods))]
     pub fn shade_at(
         &self,
         p: DVec3,
@@ -2149,6 +2155,8 @@ impl DensityField {
 
 /// Whether the grid point `g` (in cells) lies in the rock as the lattice style draws it, given
 /// which grid vertices are rock ([`DensityField::drawn_solid`]).
+// (The new mine's rock asks it: clippy.toml.)
+#[cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub fn lattice_solid(g: DVec3, solid: &mut dyn FnMut([i64; 3]) -> bool) -> bool {
     let base = g.floor();
     let f = g - base;

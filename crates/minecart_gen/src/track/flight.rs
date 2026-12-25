@@ -3,9 +3,12 @@
 //! Airborne mode uses the same [`ballistic_step`], so the planner's prediction and the cart's
 //! flight agree.
 
+// The new mine asks it too: the same on every machine (clippy.toml).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use glam::DVec3;
 
-use super::graph::eval_samples;
+use super::graph::eval_samples_alike;
 use super::speed::SpeedModel;
 use super::turtle::Sample;
 
@@ -88,13 +91,13 @@ pub fn simulate_flight_path(
     let mut max_height = 0.0f64;
     let mut path = vec![(start.s, 0.0)];
     while t < MAX_AIR_TIME {
-        let tangent = eval_samples(samples, s).tangent;
+        let tangent = eval_samples_alike(samples, s).tangent;
         ballistic_step(&mut pos, &mut vel, &mut s, tangent, gravity, FLIGHT_DT);
         t += FLIGHT_DT;
         if s > s_end {
             return None;
         }
-        let frame = eval_samples(samples, s);
+        let frame = eval_samples_alike(samples, s);
         let rel = pos - frame.pos;
         let height = rel.dot(frame.up);
         max_height = max_height.max(height);

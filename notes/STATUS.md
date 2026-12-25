@@ -29,7 +29,7 @@
 | 55 | `env-gate` | Side pane: builds and test runs take turns; a quicker test run | Started 2026-12-25. **Turns, two builds at a time, the engine compiled once for all folders: on main**. Next: the test run itself. `notes/rounds/env-gate.md`, `PROCESS-gaia.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Started 2026-12-25. `night-panes.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
-| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | Started 2026-12-25. `night-panes.md` |
+| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | **Built 2026-12-25**: split, moves only; Windows and Linux dig the same rock, one possible leak closed, clippy watches it. Left: the marks as numbers in the test, once `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
 | 59 | `impl-mine-3` | Round `mine-3`, begun ahead of its grill while the user is away: from one place through the door into the next (`X:\Games\minecart-impl-mine-3`) | Started 2026-12-25 with the part that needs no game build. `night-panes.md` |
 
 Panes 51 to 59 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

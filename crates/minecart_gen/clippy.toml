@@ -4,9 +4,10 @@
 # one of each for every machine.
 #
 # The lint is off for the crate (Cargo.toml, [lints.clippy]) and on, with a `deny` at the top of
-# the file, in src/mine/mod.rs (for everything under src/mine/) and in src/track/piece.rs,
-# turtle.rs and speed.rs. Tests are free to use the system's. A new file that decides what stands
-# where in the new mine gets the same line.
+# the file, in src/mine/mod.rs (for everything under src/mine/), in src/track/piece.rs, turtle.rs,
+# speed.rs and flight.rs, and in what the rock and its supports ask: choose.rs, supports.rs,
+# timber.rs, noise.rs, mesh.rs, rng.rs, and four functions of density.rs. Tests are free to use the
+# system's. A new file that decides what stands where in the new mine gets the same line.
 # Square roots, abs, floor, to_radians and mul_add are exact and stay allowed.
 disallowed-methods = [
     { path = "f64::sin", reason = "use crate::maths::sin: the system's differs between machines" },
@@ -91,4 +92,6 @@ disallowed-methods = [
     { path = "glam::DMat3::to_euler", reason = "calls the system's sine: use crate::maths (turn, for a rotation)" },
     { path = "glam::DMat2::from_angle", reason = "calls the system's sine: use crate::maths (turn, for a rotation)" },
     { path = "glam::DMat2::from_scale_angle", reason = "calls the system's sine: use crate::maths (turn, for a rotation)" },
+    { path = "minecart_gen::track::graph::eval_samples", reason = "its slerp calls the system's sine: use eval_samples_alike" },
+    { path = "minecart_gen::track::graph::interpolate", reason = "its slerp calls the system's sine: use eval_samples_alike" },
 ]

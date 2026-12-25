@@ -3,6 +3,9 @@
 //! purposes. A [`Rng`] is a short counter-based stream keyed by one such triple, for the handful
 //! of draws one decision needs (a candidate piece's kind and parameters, for example).
 
+// The new mine's rock asks it: the same on every machine (clippy.toml).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 /// SplitMix64 finaliser: a bijective 64-bit mix.
 pub const fn mix64(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

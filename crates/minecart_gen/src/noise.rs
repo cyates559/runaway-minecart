@@ -2,6 +2,9 @@
 //! and the lattice point alone (no tables, no shared state), so a density sample depends only on
 //! its world position.
 
+// The new mine's rock asks it: the same on every machine (clippy.toml).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use glam::DVec3;
 
 use crate::rng::mix64;

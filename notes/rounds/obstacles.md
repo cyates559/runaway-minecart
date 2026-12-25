@@ -10,7 +10,11 @@ Pane `obstacles` (Fable 5.2, high effort; worktree `X:\Games\minecart-obstacles`
 - 2026-12-24, evening: stopped by the user when the Fable credits ran out; 2026-12-25: told by the user to go on (now Opus 5.6).
 - 2026-12-25: **the first step is built and can be ridden: `--lap obstacles`** ("The build", below). Not yet ridden by the user.
 - 2026-12-25, night: **the damaged timber** is built, with two trestles at the end of the lap, and there are checks of what is drawn.
-- Next: the review, then the user's ride.
+- 2026-12-25, morning: all of it is on main (6b1b370); the review (`review-obstacles`) is running and writes `obstacles-review.md`.
+- Next: mend what the review finds, then the user's ride.
+
+**For the user's return.** Everything picked from the sketches is in the game. Ride it with `.\scripts\play.ps1 --lap obstacles`: boulders first, then what is passed on two wheels, then all in a row, then two trestles. Pictures from the game, on Gaia only: `screenshots/obstacles/built.html`. Asked of them: what is not as they pictured it; other kinds of warning sign; what hangs where the beam is; whether the choices under "The build" are right. **The website is untouched** (a push of `site/` needs their word). Ready for `features.txt`, under "Built, coming in the next release": *"New things in your way: boulders that crushed the rails, rails curled or snapped off, rocks that fell on the track, broken trestles"*.
+
 - Still to hear from the user: the other kinds of warning sign; what hangs where the beam is.
 
 ## What the user has said before this round (their words, and where they are written)

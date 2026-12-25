@@ -75,9 +75,10 @@ fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
         let looked = rock::look(&rock.parts, eye, dir, 60.0, &mut |_| {});
         let looked = far(looked.map(|[a, b]| 0.5 * (a + b)));
         let hit = far(rock.hit(eye, dir, 60.0));
-        through += usize::from(hit > off + 3.0);
-        // (Along a wall the drawn corners and the rock itself part by some metres.)
-        wrong += usize::from(hit > off + 3.0 && looked < off + 1.0);
+        // (Either place's own rock is open to 2.5 m past the door. Along a wall the drawn
+        // corners and the rock itself part by some metres.)
+        through += usize::from(hit > off + 6.0);
+        wrong += usize::from(hit > off + 6.0 && looked < off + 3.0);
     }
     println!("{through} looks go through the door, {wrong} are stopped at it");
     if through < 500 || wrong * 50 > through {

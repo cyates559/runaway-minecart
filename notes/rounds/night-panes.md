@@ -8,8 +8,7 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 
 - **The user cannot be asked.** No question dialog: an open one stops you until they are back. What is settled below, build. A choice that is open: take the way recommended here or in `PLAN.md`, say in your round file that it was your choice, and leave the question there. **The look of anything new stays theirs**: make it so that they can see it and say no.
 - **Your files are in the table.** To change a file of another pane, tell that pane first (`scripts\tell.ps1`), keep it to a few lines and land it soon. New tests go into a file of your own.
-- **The PC is shared.** Build and test your own crate as you need. The full test run at a landing is the heavy part, so **one landing at a time**: before `.\scripts\push.ps1 -Land -Quiet` look for another pane's (`cargo.exe` with `test --workspace`) and wait until it is through. `env-gate` is making this automatic. Land when a step is whole, not every commit.
-- **One build of the game at a time** (2026-12-25, 00:57, after the PC ran out of memory with six panes building; the limit is 38 GB, one compile of the game takes up to 6). For every cargo command that compiles the game itself (`-p minecart`, `--workspace`, clippy too, also inside a commit or a landing): set `CARGO_BUILD_JOBS=4`, and first wait until 14 GB of commit are free: `until [ "$(powershell -NoProfile -Command '[int]((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory/1MB)')" -ge 14 ]; do sleep 20; done`. `-p minecart_gen` alone is small and needs no waiting. `env-gate`'s lock takes this over as soon as it lands. An out-of-memory error, "the paging file is too small" or "invalid metadata files" is no fault in your code: build again.
+- **The PC is shared.** One build of the game and one full test run at a time: put `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1` where `cargo` stood for every command that compiles the game itself (`-p minecart`, `--workspace`, clippy); it waits for its turn and for memory (`PROCESS-gaia.md`, "Building"). Commits and `push.ps1 -Land` take their turns by themselves. `-p minecart_gen` alone is small: plain `cargo`. An out-of-memory error is no fault in your code: build again. (At 00:54 the PC ran out of memory with six panes building.) Land when a step is whole, not every commit.
 - **No cargo and no game window while the user plays**: a `minecart.exe` whose command line has no `--hidden` is theirs. Never open a window yourself: `--hidden` with `--bot` and `--shot-s` or `--views` runs the real game without one.
 - **A new check counts once it has failed**: on a fault planted for it, or on the state before the mend.
 - **Look at your pictures** (the small copies) for what the user catches: rock overhead that nothing holds, timber in timber, anything that floats, ends in the air or is cut off.
@@ -28,12 +27,13 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `mine-passages` | Every passage round, or flat with timber that touches the rock | `gen/mine/rock.rs` from `struct Pill` on, `gen/mine/dress.rs` |
 | `mine-far-rock` | The flicker; no more rock drawn than the budget | `app/place.rs`, `gen/mine/rock/far.rs`, `gen/mine/rock/sight.rs`, `gen/mine/ride.rs`, `gen/tests/place_lap.rs` |
 | `faults` | Timber in timber in the new mine's places | `gen/supports.rs`, `gen/timber.rs`, `app/faults.rs` |
+| `mine-chores` | `lines.rs` split up; the same rock on every machine | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/track/graph.rs`, `gen/tests/mine.rs` |
 | `env-gate` | A quicker test run, one at a time | `scripts/check.ps1`, `scripts/push.ps1`, `notes/spawn-on-gaia.ps1` |
 | `menus-xp` | The menus as a Windows XP desktop | `app/menus.rs` and new files of its own |
 | `site-controls` | The website's controls window (done, waits for the user); then the Field Guide catches up (`guide` in `PLAN.md`) | `site/index.html`, on its own branch only |
 | `obstacles` | Its own round (`obstacles.md`) | as there |
 
-`main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each. Next in line, when there is room: the gravel's sharp edges, the split of `gen/mine/lines.rs`, the film command, the same rock on every machine, `mine-3`.
+`main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each. Next in line, their briefs at the end of this page: `mine-3` (needs `app/place.rs` and `gen/mine/ride.rs` free) and `gravel` (`app/ballast.rs`).
 
 ## For the user, when they are back (kept by `impl-mine-2`)
 
@@ -156,3 +156,44 @@ Keep the old menu until the user has said yes: the new one behind an option, wit
 **The work.** The window with three columns: Actions, Controller, Keyboard. What it says must be true of the download (`v0.5.0`, `app/input.rs` there), not of main. Then a list for the user in your round file: which actions have no pad button today, on main too (`R`, `Tab`, `F11` ...), which of them are developer tools, and a button you would give each of the others, checked against what the buttons do already and what `impl-camera` and the `--place` rides use.
 
 **A push that touches `site/` goes live at once, and that needs the user's word.** Stay on your branch and do not land; give a `file:///` link to your copy. No cargo.
+
+---
+
+## `mine-chores`: the mine's code in order, and the same rock on every machine
+
+Builds `minecart_gen` only, so it needs no waiting. Three jobs, each landed by itself.
+
+1. **Split `gen/mine/lines.rs`** (2,026 lines, 1,400 of them one `impl Work`). Its author went back into it more than a dozen times and it filled their context. Suggested seams: finding one line, the links between lines (seats, switches, detours, lanes), the checks. `gen/mine/lines/road.rs` shows how a part is split off. **Moves only:** `the_same_mine_on_every_machine` (`gen/tests/mine.rs`) stays green with its numbers unchanged.
+2. **The system's maths out of the rock's way.** The user's requirement: two players see the same mine. The tracks are the same to the last digit on Windows, Linux and macOS (`mine-1.md`, near line 285); nobody has looked at the rock. Known: `mine/rock.rs` reads its frames through `track::eval_samples`, whose `interpolate` (`track/graph.rs`) turns with glam's `slerp`. Look through everything else the rock and its supports ask outside `gen/mine/` (`chain`, `grown`, `choose`, `supports`, `timber`, `density`, `space`, `mesh`, noise) for the system's `sin`, `cos`, `acos`, `powf`, `exp`, `hypot` and what hides them in glam, and for anything that depends on the order of a `HashMap` or of threads. Today's game uses the same code: its tests must stay as they are, or the mine gets a copy of its own. A place in `rock.rs` or `dig.rs` you tell `mine-roof`, in `dress.rs` `mine-passages`, in `supports.rs` or `timber.rs` `faults`.
+3. **A mark for the rock.** The rock changes tonight with every step of `mine-roof` and `mine-passages`, so no number written down can hold yet. Make the mark (hollows, drawn corners, what the dress puts where), take it on this PC and on Linux from the same commit, and compare. Written down as a number in the test it becomes once those two are through; `impl-mine-2` tells you.
+
+And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_of_rock_holds_for_a_stretch_of_the_mine` (`gen/mine/rock.rs`). Plant a fault for each; if it stays green, mend the test.
+
+---
+
+## `mine-3`: the first kilometre (starts when `mine-far-rock` has landed `place.rs`)
+
+**Goal** (`PLAN.md`): ride from one place through the door into the next, with other people's tracks above and below you. It is **the planned point to change the design or stop**, so the user has to ride it, and the sooner it can be ridden the better.
+
+**Its grill waits for the user.** Taken meanwhile, as recommended in `PLAN.md`: the way is fixed, the switches are drawn but do nothing yet, except in the lanes. Not touched: today's great halls and sky cuts (a question for them).
+
+**What is there.** `--place <name>` rides some lines of one place one after the other (`gen/mine/ride.rs`, `app/place.rs`). From the end of one line to the start of the next goes a stand-in: a drift that is dug twice, with a timber doorway where the picture changes from the place as it stood to a copy of it, turned and moved. All other lines of the place are already dug, held, drawn and lit: those are the strangers.
+
+**The steps**
+
+1. **Two places as they lie in the mine**, joined by a door they really share (`gen/mine/places.rs`, `Door`): a line of the one ends in it, a line of the other begins in it, at the same spot, heading and slope. No copy, no turning, no doorway. Look first at what the two places' rock does at the door: each is dug by itself. No step, no slit of light, no wall across the track, also where a door is an opening two caves share (`Door::open`) or goes through a floor (`Door::graze`).
+2. **A ride of a kilometre or more over the two**, `--mine <name>`: find two of different kinds that sit well together. Two rides, one picked by you and one drawn blindly, and say in your file which is which, not in the game.
+3. **What it costs:** digging both before the window opens may take ten seconds; memory, triangles in view and frames a second are counted. How the next place could be dug while you ride is `mine-5`; note what you find.
+4. A stretch of lanes and a few of the game's own obstacles, if there is time: a step of its own.
+
+**The user's questions to it** (put them on your page): do the caves look big, do you notice the strangers, does it feel like going round in circles, does it feel like a grid?
+
+---
+
+## `gravel`: the bed's sharp edges (starts when there is room to build the game)
+
+**The user's words:** *"I also want to at some point fix the gravel ballast in the game, it has a very distinct and sharp left and right edge."* Earlier ones that still hold: *"less uniform and more noisy and gravely"*, *"the ballast comes up so high, like a mountain"*, *"a bit shorter/less wide at the bottom"*, *"I want to see gravel ~1.7m away from the track and not dirt"*.
+
+**Why it is so.** `app/ballast.rs`, `profile`: the foot of the shoulder is a ruled line 1.45 m from the middle on both sides (`BallastLook::foot_half_width`), its points are the only ones without any jitter, the whole bed is one grey, and the loose stones end on the shoulder. So grey stops at brown along a straight line. A dirt-coloured apron is there and switched off.
+
+**The work.** Three or four ways to end the bed, built behind one option and drawn at the same spots, in today's tunnels and in the new mine: for the user to choose, the look is theirs. For example: an edge that wanders and thins out with loose stones beyond it; gravel and dirt mixed facet by facet over the last strip; low heaps of bigger stones along it; or the bed sinking into the dirt. Flat-shaded facets, no textures. Say what each costs in triangles per metre. Whatever is chosen: no gravel in the air, no stair steps of the dirt showing through, nothing over the tie tops.

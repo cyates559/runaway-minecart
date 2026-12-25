@@ -85,3 +85,66 @@ F1 full readout, F2 tuning panel, F3 forces drawn on the cart, F4 cart styles, F
 ## Going live
 
 On the user's yes: `.\scripts\push.ps1 -Land -Quiet` from this folder (one landing at a time, `night-panes.md`), then look at runawayminecart.com after about 80 s.
+
+# Second job: the Field Guide catches up (round `guide`)
+
+Passed on by `impl-mine-2`, 2026-12-25. In commits of its own after the controls window's (`c873bfe`), on the same branch. **Not on main and not live.**
+
+## For the user
+
+The Field Guide shows what the game builds now. Five drawings are new and the old ones that no longer matched are redrawn. Each link opens the guide at that drawing:
+
+- **Lanes:** file:///X:/Games/minecart-site-controls/site/index.html#guide/lane
+- **Plunge:** file:///X:/Games/minecart-site-controls/site/index.html#guide/plunge
+- **Level crossing:** file:///X:/Games/minecart-site-controls/site/index.html#guide/crossing
+- **Other lines:** file:///X:/Games/minecart-site-controls/site/index.html#guide/line2
+- **Handing over:** file:///X:/Games/minecart-site-controls/site/index.html#guide/handover
+- **Spiral**, redrawn: file:///X:/Games/minecart-site-controls/site/index.html#guide/shaft
+- **Braced bridge**, redrawn: file:///X:/Games/minecart-site-controls/site/index.html#guide/bracedbridge
+- **Trestle and tall trestle**, redrawn: file:///X:/Games/minecart-site-controls/site/index.html#guide/talltrestle
+
+**Please answer**
+
+1. May the guide go live, with the controls window or after it?
+2. Does any drawing show something other than what you have in mind? The choices of look are listed below.
+3. The names on the new tabs are Lanes, Plunge, Level crossing, Other lines, Handing over. Would you call any of them something else?
+
+## What was corrected
+
+- **Braced bridge:** a cap across the track at every pair of posts, and a strut from each wall up to the bottom beam.
+- **Trestle:** upright, over a floor 8 m under the rails. **Tall trestle:** 16 m, its legs leaning as the code leans them. Both have the storeys of 3.2 m and the slanting timbers between frames that the game builds. The cavern's own trestle follows the same rule.
+- **Spiral:** two lines wind down the wall of an open shaft, its middle empty, on brackets, a bridge and a trestle. Beside it both shapes from above: laps of one size, and each lap tighter.
+- **Drift:** the words about "no hollow to follow" are gone. It also no longer says that every drift is timbered all the way, because `mine-passages` is changing that.
+- **The big cut:** the trestle's cross timbers are level on the slope, as you chose for steep track.
+
+## What I chose for the look
+
+- **Plunge:** the one of 45 degrees over a hollow, to scale; the slopes of 32 and 60 are only three lines in the corner.
+- **Lanes:** three of them, the lowest one closed. The timber sets are left out of the view from above, so the rails can be seen.
+- **Level crossing:** at 60 degrees, to scale, with the connecting curve. Your line's ties run on in the drawing; in the game it can be either line's.
+- **Other lines:** one cavern with four of them round yours (over, alongside, far across, below). Not to scale.
+- **Handing over:** two changes are drawn (wall to trestle, trestle to braced bridge). The one from a timbered tunnel to a bridge is only told in words, and beam bridges are left out.
+- **Spiral:** the shaft is narrower than in the game, so the timber can be seen. It says "not to scale".
+- **The tab "Switch, from above" is now "Switch"**, so that the seven tabs fit on one row.
+
+## Not drawn
+
+- Crews (they wait for `mine-7`) and the new obstacles (yours to design first).
+- The double crossover, two lines merging, the three-way switch, and the small natural cave between two caverns. `plan-audit.md` lists them as missing too, but they were not in this job.
+- The window from a drift onto a cave: I found no sign that it is built.
+
+## To know
+
+- The words on plunges (32, 45 or 60 degrees, 25 to 58 m deep) are those of the test lap you rode. The notes on the mine (`mine-1.md`) speak of 32 and 45 only, so 60 may not occur there yet.
+- `plan.txt` still says "The Field Guide catches up with all of it": the round is not finished before you say so, and the crews are missing.
+
+## Checked
+
+- Every guide drawing except the cart's, the tunnel set's, the wall's and the trestle-and-crib one was drawn in Edge without a window and looked at. Those I had not touched.
+- Every name in the lists has its piece in a drawing and every piece a name; the page runs without script errors.
+- The guide's window with a piece picked: narrow and wide desktop, and 500 wide. As before this job, drawings scroll sideways when the window is narrower than about 640.
+- Sizes are from the code (`supports.rs`, `chain.rs`, `frames.rs`, `yard/`). Nothing was compiled or ridden.
+
+## Going live, one without the other
+
+`push.ps1 -Land` lands the whole branch. For the controls window alone, `c873bfe` has to be landed from a branch that ends there.

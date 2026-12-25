@@ -60,3 +60,4 @@ Metres are what the game shows at the bottom left. Pictures: `screenshots/fresh-
 ## State
 
 - First list: done, the owners told. Next: wait for `impl-mine-2`'s word that the three have landed.
+- **To look at again when `mine-roof` says its second step is on main:** the flat plates (mine two 840 to 879 and 1,119 m, mine one 780 m). That step may change them; `mine-roof` has not looked at those spots yet, so they count as open. It does not aim at the boxes, the patterns in the rock or the stumps at the rail; the cause of the last two is not known yet. All four are in its round file.

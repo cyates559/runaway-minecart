@@ -202,6 +202,16 @@ pub const LONG_BEAM: (f64, f64) = (0.34, 0.46);
 /// A beam bridge on a bend is a deck of long beams no further apart than this, as wide as
 /// the rails wander off the line between its seats.
 pub const DECK_STEP: f64 = 0.4;
+/// A bridge's beams lie lower for a track that dips more than this between its seats; what
+/// lies on them is packed up from them about this often, out to this far from the middle
+/// (inside a trestle's legs).
+const DIP: f64 = 0.04;
+const PACKED: f64 = 2.0;
+const PACK_REACH: f64 = 1.0;
+/// Stacks of blocks beside each other stand this far apart, and one carries beams whose
+/// middles are this far from the first to the last.
+const STACK_WIDE: f64 = 1.22;
+const STACK_CARRIES: f64 = 1.1;
 pub const CHORD: f64 = 0.3;
 /// A framed bridge's frames stand this far from the centre line (as a set's posts, and as the
 /// Field Guide draws them), and its top chord this high
@@ -225,6 +235,8 @@ pub const STACK_STRUT_DROP: f64 = 2.6;
 pub const BEARING_DEPTH: f64 = 5.0;
 /// A bridge's beams bear this far onto the rock at each end.
 pub const BEARING: f64 = 1.2;
+/// And their bearings are under them this far beyond the run's ends.
+const SEAT_PAST: f64 = BEARING - 0.6;
 
 /// What was built: the beams, the points that must lie in rock (every foot and socket), and
 /// whether every member found the rock it needs.
@@ -607,8 +619,21 @@ impl Run<'_> {
                 let (left, right) = self.bows();
                 // A rail is over its own beam still while the track is this near the line
                 // from seat to seat: a beam under each rail.
-                if left.max(right) < 0.5 * LONG_BEAM.0 - 0.05 {
-                    out.add(self.long_beams((0.0, 1.0), GAUGE_HALF, LONG_BEAM, 0.0, 50, ends));
+                let bend = left.max(right) >= 0.5 * LONG_BEAM.0 - 0.05;
+                // The beams are straight and the track may dip between the seats: they lie as
+                // much lower. (On a support's head they have a cap of their own, at its height.)
+                let dip = self.dip();
+                let drop = if dip > DIP && ends == [End::Rock; 2] {
+                    dip
+                } else {
+                    0.0
+                };
+                if drop > 0.0 {
+                    let reach = if bend { (left, right) } else { (0.0, 0.0) };
+                    out.beams.extend(self.packing(drop, reach));
+                }
+                if !bend {
+                    out.add(self.long_beams((0.0, 1.0), GAUGE_HALF, LONG_BEAM, drop, 50, ends));
                 } else {
                     // On a bend the track leaves that line and the beams are straight: a
                     // deck of them, laid as chords are on a real curve, from under the one
@@ -620,15 +645,43 @@ impl Run<'_> {
                     // (No wider than they lie apart: they stood 4 cm in each other.)
                     let wide = LONG_BEAM.0.min((hi - lo) / n as f64 - 0.01);
                     for j in 0..=n {
+                        let x = lo + (hi - lo) * j as f64 / n as f64;
+                        let size = (wide, LONG_BEAM.1);
+                        out.beams
+                            .push(self.long_beam((0.0, 1.0), x, size, drop, 50 + 4 * j, ends));
+                    }
+                    // Stacks side by side, each under all the beams that reach over it: one a
+                    // beam stood in the next (the chasm, line 0 at 122 m, 2026-12-25).
+                    let more = ((hi - lo - STACK_CARRIES) / STACK_WIDE).ceil().max(0.0);
+                    for j in 0..=more as u64 {
+                        let x = 0.5 * (lo + hi) + STACK_WIDE * (j as f64 - 0.5 * more);
                         let part = 50 + 4 * j;
-                        out.add(self.long_beam(
-                            (0.0, 1.0),
-                            lo + (hi - lo) * j as f64 / n as f64,
-                            (wide, LONG_BEAM.1),
-                            0.0,
-                            [part, part + 1, part + 2],
-                            ends,
-                        ));
+                        // (A stack is level across and lies along the track: its top is under
+                        // the lowest corner of what leans over it.)
+                        let (fa, fb) = (self.frac(0.0), self.frac(1.0));
+                        let line = (fb.pos - fa.pos).normalize_or(fa.tangent);
+                        let leans = [fa, fb].map(|f| {
+                            f.right.y.abs() * 0.45 + (line - f.tangent).dot(f.up).abs() * 0.6
+                        });
+                        let size = (LONG_BEAM.1, CRIB_TIMBER + leans[0].max(leans[1]));
+                        out.add(self.bearings(x, size, drop, [part + 1, part + 2], ends));
+                    }
+                    // Between the beams and the stacks a sill, which leans with the track.
+                    for far in [false, true] {
+                        if ends[usize::from(far)] == End::Rock {
+                            let (f, a) = self.under_end(far, lo, LONG_BEAM.1, drop);
+                            let (_, b) = self.under_end(far, hi, LONG_BEAM.1, drop);
+                            let over = (b - a).normalize_or(f.right) * (wide * 0.5);
+                            let down = f.up * (CRIB_TIMBER * 0.5);
+                            out.beams.push(beam(
+                                a - over - down,
+                                b + over - down,
+                                f.up,
+                                CRIB_TIMBER,
+                                CRIB_TIMBER,
+                                (self.key, 0, 28 + u64::from(far)),
+                            ));
+                        }
                     }
                 }
             }
@@ -766,55 +819,131 @@ impl Run<'_> {
         let mut out = Built::new();
         for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
             let i = i as u64;
-            out.add(self.long_beam(
-                (t0, t1),
-                side * x,
-                (w, h),
-                drop,
-                [part + i, part + 10 + i, part + 12 + i],
-                ends,
-            ));
+            if t0 <= 0.0 && t1 >= 1.0 {
+                let parts = [part + 10 + i, part + 12 + i];
+                out.add(self.bearings(side * x, (h, 0.0), drop, parts, ends));
+            }
+            let size = (w, h);
+            out.beams
+                .push(self.long_beam((t0, t1), side * x, size, drop, part + i, ends));
         }
         out
     }
 
-    /// One such beam, `x` metres across from the rails' middle. `parts`: its own key's last
-    /// number, and its two bearings'.
+    /// One such beam, `x` metres across from the rails' middle.
     fn long_beam(
         &self,
         (t0, t1): (f64, f64),
         x: f64,
         (w, h): (f64, f64),
         drop: f64,
-        parts: [u64; 3],
+        part: u64,
+        ends: [End; 2],
+    ) -> Beam {
+        let (fa, fb) = (self.frac(t0), self.frac(t1));
+        let y = TIE_UNDERSIDE - TIMBER - h * 0.5 - drop;
+        let a = fa.pos + fa.right * x + fa.up * y;
+        let b = fb.pos + fb.right * x + fb.up * y;
+        // Past its seats the beam runs on along its own line.
+        let dir = (b - a).normalize_or(fa.tangent);
+        let past = |bears: bool, end: End| match (bears, end) {
+            (false, _) => 0.0,
+            (true, End::Head) => HEAD_PAST,
+            (true, End::Rock) => BEARING,
+        };
+        beam(
+            a - dir * past(t0 <= 0.0, ends[0]),
+            b + dir * past(t1 >= 1.0, ends[1]),
+            fa.up,
+            w,
+            h,
+            (self.key, 0, part),
+        )
+    }
+
+    /// What a beam (or a few beside each other) `h` high, `x` metres across from the rails'
+    /// middle, bears on at each end that lies on rock, its top `low` under the beam.
+    fn bearings(
+        &self,
+        x: f64,
+        (h, low): (f64, f64),
+        drop: f64,
+        parts: [u64; 2],
         ends: [End; 2],
     ) -> Built {
         let mut out = Built::new();
-        let (fa, fb) = (self.frac(t0), self.frac(t1));
-        let y = TIE_UNDERSIDE - TIMBER - h * 0.5 - drop;
-        let mut a = fa.pos + fa.right * x + fa.up * y;
-        let mut b = fb.pos + fb.right * x + fb.up * y;
-        // Past its seats the beam runs on along its own line, which on a bend is not the
-        // track's: its bearing is under it there.
-        let dir = (b - a).normalize_or(fa.tangent);
-        let past = BEARING - 0.6;
-        if t0 <= 0.0 && ends[0] == End::Head {
-            a -= dir * HEAD_PAST;
-        } else if t0 <= 0.0 {
-            a -= dir * BEARING;
-            let x = x - past * dir.dot(fa.right);
-            out.add(self.bearing(false, past, x, y - h * 0.5, parts[1]));
+        for (far, part) in [(false, parts[0]), (true, parts[1])] {
+            if ends[usize::from(far)] == End::Rock {
+                let (f, p) = self.under_end(far, x, h, drop);
+                let (x, top) = ((p - f.pos).dot(f.right), (p - f.pos).dot(f.up));
+                out.add(self.bearing(far, SEAT_PAST, x, top - low, part));
+            }
         }
-        if t1 >= 1.0 && ends[1] == End::Head {
-            b += dir * HEAD_PAST;
-        } else if t1 >= 1.0 {
-            b += dir * BEARING;
-            let x = x + past * dir.dot(fb.right);
-            out.add(self.bearing(true, past, x, y - h * 0.5, parts[2]));
-        }
-        out.beams
-            .push(beam(a, b, fa.up, w, h, (self.key, 0, parts[0])));
         out
+    }
+
+    /// The underside of such a beam over its bearing ([`SEAT_PAST`] beyond the run's end), and
+    /// the frame there. The beam's own line is on a bend, or where the track dips, not the
+    /// track's.
+    fn under_end(&self, far: bool, x: f64, h: f64, drop: f64) -> (Frame, DVec3) {
+        let (fa, fb) = (self.frac(0.0), self.frac(1.0));
+        let under = TIE_UNDERSIDE - TIMBER - h - drop;
+        let at = |f: &Frame| f.pos + f.right * x + f.up * under;
+        let dir = (at(&fb) - at(&fa)).normalize_or(fa.tangent);
+        let (mut f, by) = if far {
+            (fb, SEAT_PAST)
+        } else {
+            (fa, -SEAT_PAST)
+        };
+        let p = at(&f) + dir * by;
+        f.pos += f.tangent * by;
+        (f, p)
+    }
+
+    /// How far the track (under either rail) lies below the straight line between the run's
+    /// ends, at the fraction `t` of it: negative where it lies above.
+    fn below_line(&self, t: f64) -> f64 {
+        let (fa, fb, f) = (self.frac(0.0), self.frac(1.0), self.frac(t));
+        let y = TIE_UNDERSIDE - TIMBER;
+        let up = fa.up.lerp(fb.up, t).normalize_or(fa.up);
+        let line = (fa.pos + fa.up * y).lerp(fb.pos + fb.up * y, t);
+        [-GAUGE_HALF, GAUGE_HALF]
+            .map(|x| (line - (f.pos + f.right * x + f.up * y)).dot(up))
+            .into_iter()
+            .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    /// The most the track dips under the line between the run's ends.
+    fn dip(&self) -> f64 {
+        (1..24)
+            .map(|i| self.below_line(i as f64 / 24.0))
+            .fold(0.0, f64::max)
+    }
+
+    /// Cross timbers between a bridge's beams, which lie `drop` lower for a track that dips,
+    /// and what lies over them: under the cap at each end, and between where there is room.
+    /// `(left, right)`: how far the deck reaches past the rails.
+    fn packing(&self, drop: f64, (left, right): (f64, f64)) -> Vec<Beam> {
+        let n = (((self.s1 - self.s0) / PACKED).round() as u64).max(2);
+        let reach = |past: f64| (GAUGE_HALF + past + LONG_BEAM.0 * 0.5).min(PACK_REACH);
+        (0..=n)
+            .filter_map(|j| {
+                let t = j as f64 / n as f64;
+                let high = drop - self.below_line(t);
+                let f = self.frac(t);
+                let c = f.pos + f.up * (TIE_UNDERSIDE - TIMBER - high * 0.5);
+                (high > DIP).then(|| {
+                    beam(
+                        c - f.right * reach(left),
+                        c + f.right * reach(right),
+                        f.up,
+                        TIMBER,
+                        high,
+                        (self.key, 0, 30 + j),
+                    )
+                })
+            })
+            .collect()
     }
 
     /// How far the track's middle leaves the straight line between the run's ends, seen from
@@ -2245,6 +2374,179 @@ mod tests {
             }
         }
         assert!(bays.contains(&2), "no bridge of two bays among {bays:?}");
+    }
+
+    /// A track that turns on a circle of `turn` metres, banked by `bank`, and dips `sag` in the
+    /// middle of `len`.
+    fn dip(len: f64, sag: f64, turn: f64, bank: f64) -> impl Fn(f64) -> Frame {
+        move |s: f64| {
+            let (sin, cos) = crate::maths::sin_cos(s / turn);
+            let u = 2.0 * s / len - 1.0;
+            let ahead = DVec3::new(sin, 0.0, cos);
+            let tangent = (ahead + DVec3::Y * (4.0 * sag * u / len)).normalize();
+            let level = DVec3::new(cos, 0.0, -sin);
+            let (sb, cb) = crate::maths::sin_cos(bank);
+            let right = level * cb - tangent.cross(level) * sb;
+            Frame {
+                pos: DVec3::new(turn * (1.0 - cos), sag * (u * u - 1.0), turn * sin),
+                tangent,
+                right,
+                up: tangent.cross(right),
+                curvature: DVec3::ZERO,
+            }
+        }
+    }
+
+    /// A floor `0` metres under the rails' ends.
+    struct Floor(f64);
+    impl Rock for Floor {
+        fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+            let t = (-self.0 - from.y) / dir.y;
+            (t > 0.0 && t < max).then(|| from + dir * t)
+        }
+        fn solid(&self, p: DVec3) -> bool {
+            p.y < -self.0
+        }
+    }
+
+    /// The main beams of a beam bridge run straight from seat to seat, the beams under the
+    /// rails with the track: where the track dips between the seats they met (mine-roof's
+    /// bridges in the cave and the chasm, 2026-12-25: a dip of 0.08 to 0.35 m in 19 of 68).
+    /// They lie lower there, and what lies on them is packed up from them.
+    #[test]
+    fn a_beam_bridge_lies_under_a_track_that_dips() {
+        use crate::chain::overlap;
+        for (len, sag, turn) in [
+            (8.0, 0.0, 1e6),
+            (8.0, 0.2, 1e6),
+            (12.0, 0.35, 1e6),
+            (12.0, 0.27, 40.0),
+        ] {
+            let eval = dip(len, sag, turn, 0.0);
+            let (kind, s0, s1, key) = (Kind::Beams, 0.0, len, 1);
+            let run = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &Floor(3.0),
+                key,
+            };
+            let n = run.pitch().1;
+            let all: Vec<Beam> = (0..n).flat_map(|k| run.bay(k).beams).collect();
+            let at = format!("{len} m, dips {sag}, turns on {turn}");
+            let steps = (len / 0.5) as usize;
+            for i in 0..steps {
+                let (a, b) = (eval(i as f64 * 0.5), eval((i + 1) as f64 * 0.5));
+                for rail in crate::timber::stringers(&a, &b, (9, i as u64)) {
+                    for m in &all {
+                        let v = overlap(m, &rail);
+                        assert!(
+                            v < 0.004,
+                            "{at}: {v:.3} m3 of part {} in a rail beam",
+                            m.key.2
+                        );
+                    }
+                }
+            }
+            // The caps at the ends lie on something still.
+            for k in [0, n] {
+                let c = run
+                    .frame(k)
+                    .beams
+                    .into_iter()
+                    .find(|b| b.key.2 == 1)
+                    .unwrap();
+                let under = (c.a + c.b) * 0.5
+                    + eval(run.s0 + (s1 - s0) * (k / n) as f64).right * GAUGE_HALF
+                    - c.up * (TIMBER * 0.5 + 0.03);
+                let on = |b: &Beam| {
+                    let mut probe = c;
+                    probe.a = under - c.up * 0.01;
+                    probe.b = under + c.up * 0.01;
+                    probe.up = eval(0.0).tangent;
+                    (probe.w, probe.h) = (0.02, 0.02);
+                    overlap(b, &probe) > 0.0
+                };
+                assert!(
+                    all.iter().any(on),
+                    "{at}: the cap at {k} of {n} lies on nothing"
+                );
+            }
+        }
+    }
+
+    /// On a bend a beam bridge is a deck of beams, closer than a stack of blocks is wide: the
+    /// stacks at its seats stood in each other (the chasm, line 0 at 122 m: 42 findings).
+    #[test]
+    fn the_stacks_under_a_deck_of_beams_stand_apart() {
+        use crate::chain::overlap;
+        for (turn, bank, sag) in [
+            (60.0, 0.0, 0.0),
+            (40.0, 0.3, 0.0),
+            (25.0, 0.4, 0.2),
+            (16.0, 0.0, 0.0),
+        ] {
+            let eval = dip(8.0, sag, turn, bank);
+            let (kind, s0, s1, key) = (Kind::Beams, 0.0, 8.0, 1);
+            let run = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &Floor(3.0),
+                key,
+            };
+            let all: Vec<Beam> = (0..run.pitch().1).flat_map(|k| run.bay(k).beams).collect();
+            let (blocks, beams): (Vec<&Beam>, Vec<&Beam>) =
+                all.iter().partition(|b| b.w == CRIB_TIMBER);
+            assert!(beams.len() > 2, "a bend of {turn} m asks for no deck");
+            for (i, a) in blocks.iter().enumerate() {
+                for b in &blocks[..i] {
+                    let v = overlap(a, b);
+                    assert!(
+                        v < 0.02,
+                        "turns on {turn}: blocks {:?} and {:?}, {v:.3} m3",
+                        a.key,
+                        b.key
+                    );
+                }
+            }
+            for m in &beams {
+                for b in &blocks {
+                    let v = overlap(m, b);
+                    assert!(
+                        v < 0.004,
+                        "turns on {turn}: block {:?} in beam {:?}, {v:.3} m3",
+                        b.key,
+                        m.key
+                    );
+                }
+            }
+            // Every beam has a block under each of its ends.
+            for m in beams.iter().filter(|b| b.h == LONG_BEAM.1) {
+                let mid = (m.a + m.b) * 0.5;
+                for end in [m.a, m.b] {
+                    let inward = (mid - end).normalize();
+                    let borne = (0..12).any(|i| {
+                        let p = end + inward * (i as f64 * 0.1) - m.up * (m.h * 0.5 + 0.05);
+                        [-0.15, 0.0, 0.15].iter().any(|x| {
+                            let q = p + inward.cross(m.up) * *x;
+                            let probe = beam(
+                                q - m.up * 0.01,
+                                q + m.up * 0.01,
+                                inward,
+                                0.02,
+                                0.02,
+                                (0, 0, 0),
+                            );
+                            blocks.iter().any(|b| overlap(b, &probe) > 0.0)
+                        })
+                    });
+                    assert!(borne, "turns on {turn}: a beam's end on nothing");
+                }
+            }
+        }
     }
 
     /// Where courses of a stack are left off, what lies under the gap goes too: it carries

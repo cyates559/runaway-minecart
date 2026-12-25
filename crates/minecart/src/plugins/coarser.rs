@@ -36,6 +36,14 @@ fn toward(now: f32, want: f32, dt: f32) -> f32 {
     now + (want - now).clamp(-PER_S * dt, PER_S * dt)
 }
 
+/// The factor as it is put to use: in hundredths. The engine keeps every distinct
+/// `VisibilityRange` there ever was in a table of 65,535 and frees none; when that is full,
+/// things come and go at wrong distances, or not at all. A factor that glides freely makes new
+/// ones in every frame and fills it within one ride. A hundredth is less than the eye can tell.
+fn in_steps(k: f32) -> f32 {
+    (k * 100.0).round() / 100.0
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn coarsen(
     place: Res<Place>,
@@ -59,12 +67,16 @@ pub fn coarsen(
     if now == old {
         return;
     }
+    *was = Some(now);
+    let (old, now) = (old.map(in_steps), now.map(in_steps));
+    if now == old {
+        return;
+    }
     for (shown, mut at) in &mut parts {
         if now[shown.copy] != old[shown.copy] {
             *at = shown.times(now[shown.copy]);
         }
     }
-    *was = Some(now);
 }
 
 #[cfg(test)]
@@ -94,5 +106,36 @@ mod tests {
             assert_eq!(near.start_margin, 0.0..0.0);
             assert_eq!(far.end_margin, of(0.0, FAR).times(1.0).end_margin);
         }
+    }
+
+    /// However long one rides and looks round, the engine's table of distances never fills.
+    #[test]
+    fn it_makes_few_distances() {
+        use std::collections::HashSet;
+        // More details than a place has, and every kind of thing (`spawn_place`).
+        let all: Vec<Shown> = (0..=44)
+            .flat_map(|i| {
+                let d = 0.8 + 0.025 * i as f32;
+                let of = |from, to| Shown { copy: 0, from, to };
+                [
+                    of(0.0, 32.0 * d),
+                    of(32.0 * d, 64.0 * d),
+                    of(64.0 * d, FAR),
+                    of(0.0, 26.0 * d),
+                    of(26.0 * d, FAR),
+                ]
+            })
+            .collect();
+        let count = |put: fn(f32) -> f32| {
+            // Zoomed out and in, no two frames alike.
+            let ks = (0..2_000).map(|i| put(0.4 + 0.6 * i as f32 / 2_000.0));
+            let made: HashSet<_> = ks
+                .flat_map(|k| all.iter().map(move |s| s.times(k)))
+                .collect();
+            made.len()
+        };
+        assert!(count(|k| k) > 65_535, "this would have shown it");
+        let made = count(in_steps);
+        assert!(made < 20_000, "{made}");
     }
 }

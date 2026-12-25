@@ -66,8 +66,9 @@ pub struct RunSeed(pub u64);
 ///                       full turn of 12 m, a switch leg alone (`minecart_gen::yard::CURVES_LAP2`)
 /// --curves1             the first curves lap: half turns of 35, 25 and 18 m banked 40 degrees, then full
 ///                       turns of 25 and 18 m
-/// --place <name|i,j,k>  one place of the new mine to ride (round mine-2; `plugins::place`): "cave", or a cell of
-///                       the mine of `--seed`, with `--over` for the lines ridden
+/// --place <name|i,j,k>  one place of the new mine to ride (round mine-2; `plugins::place`): "cave", "chasm" or
+///                       "shaft" (`minecart_gen::mine::NAMED`), or a cell of the mine of `--seed`, with `--over` for
+///                       the lines ridden
 /// --over <lines>        the lines ridden in a place, a leg each: `2,0`; dashes over switches: `2,0,2-4-1`
 /// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit

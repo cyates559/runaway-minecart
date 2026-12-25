@@ -1,12 +1,17 @@
-//! One place of the new mine as a lap to ride (round `mine-2`), in a process of its own: the
-//! yard's lap is built once in a process.
+//! The places of the new mine that can be ridden by name (round `mine-2`,
+//! `minecart_gen::mine::NAMED`), each in a process of its own: the yard's lap is built once in a
+//! process.
 
+use glam::DVec3;
 use minecart_gen::choose::By;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
-use minecart_gen::mine::{Places, Ride, Settings, Stands};
-use minecart_gen::supports::clearance;
+use minecart_gen::mine::{Kind, Named, Places, Ride, Settings, Stands, NAMED};
+use minecart_gen::supports::{clearance, Rock as _};
 use minecart_gen::track::{PlanParams, Planner, Track};
 use minecart_gen::yard;
+
+/// Names the place in the process that rides it.
+const PLACE: &str = "MINECART_PLACE_LAP";
 
 /// Rides the lap from `from` on: the place must lie under the rails at every metre, whichever
 /// of its copies is under the cart, and its rock be open for the cart and the camera behind it.
@@ -57,21 +62,34 @@ fn ride(ride: &Ride, rock: &Rock, from: f64, to: f64) {
     assert!(off.is_empty() && blocked.is_empty());
 }
 
-/// The place that `--place cave` rides (`minecart::plugins::place::NAMED`): it lies under the
-/// rails and is open all the way, for more than two laps and after a restart that begins with
-/// another of its lines; every metre of its lines is held by something, and no timber stands
-/// in a cart's way.
-#[test]
-fn a_place_lies_under_the_lap_that_rides_it() {
-    let (places, id) = (Places::new(3), (0, 1, 1));
-    let dug = places.dig(id, &Settings::default());
-    let routes: Option<Vec<_>> = [&[2][..], &[0], &[2, 4, 1]]
-        .iter()
-        .map(|l| dug.route(l))
-        .collect();
-    assert_eq!(dug.route(&[2, 1]), None);
-    let laid = Ride::new(dug, &routes.expect("three routes")).expect("a ride");
-    let rock = Rock::new(&places, &laid.dug, &Digging::default(), Look::of(3, id));
+/// The lowest rock over the rails of any line, to 0.9 m either side of their middle: metres over
+/// them, the line, the metre along it.
+fn lowest(rock: &Rock) -> (f64, usize, f64) {
+    let mut out = (f64::INFINITY, 0, 0.0);
+    for (n, w) in rock.ways.iter().enumerate() {
+        for i in 2..(2.0 * w.len()) as usize - 1 {
+            let f = w.at(0.5 * i as f64);
+            let aside = f.tangent.cross(DVec3::Y).normalize();
+            for x in [-0.9, 0.0, 0.9] {
+                // (From a metre up: a leaning track's own ground lies beside it.)
+                let over = |h: &f64| rock.solid(f.pos + aside * x + DVec3::Y * *h);
+                let low = (10..45).map(|k| 0.1 * k as f64).find(over);
+                if let Some(h) = low.filter(|h| *h < out.0) {
+                    out = (h, n, 0.5 * i as f64);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn look(name: &Named) {
+    let places = Places::new(name.seed);
+    let dug = places.dig(name.id, &Settings::default());
+    let routes = dug.routes(name.over).expect("ways over its lines");
+    let laid = Ride::new(dug, &routes).expect("a ride");
+    let look = Look::of(name.seed, name.id);
+    let rock = Rock::new(&places, &laid.dug, &Digging::default(), look);
     let laid = laid.lay();
     assert_eq!(PlanParams::lap().v_start, laid.speed());
 
@@ -81,6 +99,19 @@ fn a_place_lies_under_the_lap_that_rides_it() {
         unheld.extend(none.map(|h| (n, h.s0, h.s1)));
     }
     println!("held by nothing (line, from, to): {unheld:?}");
+    let low = lowest(&rock);
+    println!("the lowest rock over the rails (metres, line, metre): {low:?}");
+    // The middle of a shaft or a chasm is free (user).
+    let (mut middle, mut open) = (0, 0);
+    if matches!(laid.dug.kind, Kind::Shaft | Kind::Chasm) {
+        for i in 0..rock.lumps.solid.len() {
+            if laid.dug.outline(rock.lumps.mid(i)) < 0.6 {
+                middle += 1;
+                open += usize::from(!rock.lumps.solid[i]);
+            }
+        }
+        println!("{open} of {middle} lumps of the middle are open");
+    }
     let mut stand_in_it = Vec::new();
     for (n, d) in laid.dress(&rock).iter().enumerate() {
         for (s, b) in &d.beams {
@@ -96,10 +127,51 @@ fn a_place_lies_under_the_lap_that_rides_it() {
     }
     println!("timber in the cart's way (line, metre, key): {stand_in_it:?}");
     assert!(unheld.is_empty() && stand_in_it.is_empty());
+    assert!(low.0 >= 3.45 && open * 10 >= middle * 8);
 
     let len = yard::lap().len;
     ride(laid, &rock, 2.0, yard::LAP_START + 2.2 * len);
     // A restart on the second line begins the lap with that one.
-    assert_eq!(yard::restart_at(yard::LAP_START + 700.0), Some(2));
+    let second = yard::LAP_START + laid.legs[0].len + 200.0;
+    assert_eq!(yard::restart_at(second), Some(2));
     ride(laid, &rock, 2.0, yard::LAP_START + 1.1 * len);
+}
+
+/// Every place that `--place` rides by name lies under the rails and is open all the way, for
+/// more than two laps and after a restart that begins with another of its lines; every metre of
+/// its lines is held by something, and no timber stands in a cart's way.
+#[test]
+fn a_place_lies_under_the_lap_that_rides_it() {
+    if let Ok(name) = std::env::var(PLACE) {
+        look((NAMED.iter().find(|n| n.name == name)).expect("a place of that name"));
+        println!("{name} ridden.");
+        return;
+    }
+    // One after the other: each digs with every thread there is.
+    let mut faults = Vec::new();
+    for n in NAMED {
+        let test = "a_place_lies_under_the_lap_that_rides_it";
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture"])
+            .env(PLACE, n.name)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        println!("== {}\n{said}", n.name);
+        if !out.status.success() || !said.contains(&format!("{} ridden.", n.name)) {
+            println!("{}", String::from_utf8_lossy(&out.stderr));
+            faults.push(n.name);
+        }
+    }
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
+/// A way over a place's lines is refused where two of them do not meet.
+#[test]
+fn a_way_over_lines_that_do_not_meet_is_none() {
+    let (places, n) = (Places::new(NAMED[0].seed), &NAMED[0]);
+    let dug = places.dig(n.id, &Settings::default());
+    assert!(dug.routes(n.over).is_ok());
+    assert!(dug.routes("2-1").is_err());
+    assert!(dug.routes("2,,0").is_err());
 }

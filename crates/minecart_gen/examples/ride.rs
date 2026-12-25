@@ -155,10 +155,7 @@ fn main() {
         ride.apart
     );
     let t = Instant::now();
-    let digging = Digging {
-        rounds: arg("rounds").map_or(Digging::default().rounds, |v| v.parse().unwrap()),
-        ..Default::default()
-    };
+    let digging = Digging::but(&arg("dig").unwrap_or_default()).expect("--dig rounds=1,...");
     let rock = Rock::new(&places, &ride.dug, &digging, Look::of(seed, id));
     println!("dug in {:.1} s", t.elapsed().as_secs_f64());
     for (n, held) in rock.held.iter().enumerate() {

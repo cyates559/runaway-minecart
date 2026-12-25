@@ -8,6 +8,7 @@
 
 mod dig;
 mod far;
+mod shape;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -226,9 +227,10 @@ pub const CELL: f64 = 0.8;
 /// cribs.
 const DRIFT: (f64, f64) = (3.25, 0.8);
 const FLOOR: f64 = -BED_CLEAR_TOP;
-/// In a hollow, the rock keeps this far clear of the track: to the side, below and above
-/// (`density::HALL_CLEAR_*`; nothing hangs lower than a set's cap).
-const CLEAR: (f64, f64, f64) = (3.0, 1.5, 3.45);
+/// The rock keeps this far clear of the track: to the side in a hollow, below where it lies on
+/// none, and above. As it is drawn the lowest rock then hangs 3.5 m over the rails, a little
+/// higher than a set's cap; at 2.6 in a drift, another line's bed reached down into the way.
+const CLEAR: (f64, f64, f64) = (3.0, 1.5, 3.9);
 /// Half a bed's top, and how much further out it stands a metre down: rock put up from the
 /// ground close under a track.
 const BED: (f64, f64) = (2.6, 0.45);
@@ -495,8 +497,14 @@ impl Rock {
         )
     }
 
+    /// Whether a spot lies in the box that is dug.
+    pub fn inside(&self, p: DVec3) -> bool {
+        let (lo, hi) = self.lumps.bounds();
+        p.cmpge(lo).all() && p.cmplt(hi).all()
+    }
+
     /// The hollows' own surface, metres into the rock, roughly.
-    fn hollow(&self, p: DVec3) -> f64 {
+    pub fn hollow(&self, p: DVec3) -> f64 {
         let mut q = p;
         let (step, high) = self.look.layers;
         let mut out = 0.0;
@@ -596,11 +604,15 @@ impl Rock {
             }
             let below = if n.bed { -n.floor - 0.05 } else { CLEAR.1 };
             let wide = ENVELOPE_HALF_WIDTH + 0.5 + (CLEAR.0 - ENVELOPE_HALF_WIDTH - 0.5) * n.open;
-            let high = 2.6 + (CLEAR.2 - 2.6) * n.open + n.lift;
-            let room = (x.abs() - wide).max(y - high).max(-below - y);
-            // The cart and the ties lean with the rails.
+            let room = (x.abs() - wide).max(y - CLEAR.2 - n.lift).max(-below - y);
+            // The cart and the ties lean with the rails. Under them it is open no wider than
+            // the ties and no deeper than the floor: in a steep bend the ground went from under
+            // their low ends (too deep for the supports, 2 m at a time), and on level track a
+            // groove was cut under the gravel.
             let (tx, ty) = (v.dot(n.tilt.0), v.dot(n.tilt.1));
-            let lean = (tx.abs() - 1.6).max(ty - 2.2).max(-0.95 - ty);
+            let deep = -n.floor - 0.05;
+            let half = 1.6 + 0.55 * (ty / deep).clamp(-1.0, 0.0);
+            let lean = (tx.abs() - half).max(ty - 2.2).max(-deep - ty);
             clear = clear.min(room.min(lean).max(z));
             if n.bed {
                 let down = n.floor - y;

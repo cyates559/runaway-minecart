@@ -3,12 +3,14 @@
 //! the rock round it hangs together and no string or spike is left. After the test mine's
 //! `dig.rs` (`notes/rounds/places`).
 
+use std::collections::BTreeSet;
+
 use glam::DVec3;
 
+use super::shape::Shape;
 use super::Way;
-use crate::maths::{cos, len2, sin};
-use crate::mine::{Dug, End, Kind, Places};
-use crate::noise::gradient_noise;
+use crate::maths::len2;
+use crate::mine::{Dug, End, Places};
 
 /// A lump's side, metres, and how many lie across and up.
 pub const LUMP: f64 = 4.0;
@@ -34,9 +36,25 @@ pub struct Digging {
     pub wall: f64,
     /// The longest gap on a straight and in a bend that a bridge crosses.
     pub gap: (f64, f64),
-    /// How far out it digs: 60 is the place's outline. At 110 a cavern looks big from the cart
-    /// for about 60 percent of its track, a chasm or a shaft for some 28 (at 62: 28 and 15).
+    /// How far out a cavern and tunnel ground are dug: 60 is the place's outline, and the rest
+    /// grows round the tangle. At 110 a cavern looks big from the cart for nearly half of a
+    /// ride, at 62 for some 28 percent of its track.
     pub out: f64,
+    /// The same for a shaft and a chasm. Their walls are what tells them from a cavern: at 110
+    /// over half of what was dug lay outside their outline, and the user could no longer tell
+    /// one from the other from the cart (2026-12-24).
+    pub walled: f64,
+    /// The middle of a shaft or a chasm is dug out first, up to here (1 is the outline): what
+    /// a track needs of it stays as a pillar from the floor up.
+    pub core: f64,
+    /// How far a side crack goes along with a line that leaves a chasm, metres.
+    pub along: f64,
+    /// How far a shaft and a chasm go on past their own height, up and down, closing in: no
+    /// flat floor and no roof to be seen.
+    pub tail: f64,
+    /// How far behind a shaft's winding tracks its wall stands, metres: within reach of the
+    /// brackets. At 8 the ground had to stay under them, 16 m deep, in front of lower tracks.
+    pub behind: f64,
     /// The most rock face, square metres.
     pub face: f64,
     /// How often it is dug at most, each time with the ground left where nothing held.
@@ -52,9 +70,45 @@ impl Default for Digging {
             wall: 6.5,
             gap: (36.0, 13.0),
             out: 110.0,
+            walled: 66.0,
+            core: 0.85,
+            along: 110.0,
+            tail: 24.0,
+            behind: 3.5,
             face: 200_000.0,
             rounds: 6,
         }
+    }
+}
+
+impl Digging {
+    /// As by default but for what `words` say: `out=62,tail=0`. For the tools.
+    pub fn but(words: &str) -> Option<Self> {
+        let mut d = Self::default();
+        for word in words.split(',').filter(|w| !w.is_empty()) {
+            let (name, v) = word.split_once('=')?;
+            let v: f64 = v.parse().ok()?;
+            let one = match name {
+                "tall" => &mut d.tall,
+                "bed" => &mut d.bed,
+                "foot" => &mut d.foot,
+                "wall" => &mut d.wall,
+                "out" => &mut d.out,
+                "walled" => &mut d.walled,
+                "core" => &mut d.core,
+                "along" => &mut d.along,
+                "tail" => &mut d.tail,
+                "behind" => &mut d.behind,
+                "face" => &mut d.face,
+                "rounds" => {
+                    d.rounds = v as usize;
+                    continue;
+                }
+                _ => return None,
+            };
+            *one = v;
+        }
+        Some(d)
     }
 }
 
@@ -70,10 +124,10 @@ pub enum Hold {
 
 /// A spot of a line as the digging reads it.
 #[derive(Clone, Copy, Debug)]
-struct Spot {
-    p: DVec3,
+pub(super) struct Spot {
+    pub(super) p: DVec3,
     /// Its right, level.
-    r: [f64; 2],
+    pub(super) r: [f64; 2],
     bends: bool,
     /// There are no rails here: a jump's gap.
     bare: bool,
@@ -116,7 +170,8 @@ impl Lumps {
             q.min_element() >= 0.0 && q.x < NX as f64 && q.z < NX as f64 && q.y < NY as f64;
         inside.then(|| id(q.x as usize, q.y as usize, q.z as usize))
     }
-    fn mid(&self, i: usize) -> DVec3 {
+    /// A lump's middle.
+    pub fn mid(&self, i: usize) -> DVec3 {
         let (x, y, z) = at(i);
         self.o + DVec3::new(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5) * LUMP
     }
@@ -177,6 +232,47 @@ impl Lumps {
             }
         }
         six.iter().all(|&k| !s[k] || seen[k])
+    }
+    /// What was left standing of a place's middle (`core`): a piece that is joined to nothing
+    /// outside it goes on down to the floor, as a pillar.
+    fn stand_pillars(&mut self, core: &[usize], taken: &mut [bool]) {
+        let inside: BTreeSet<usize> = core.iter().copied().collect();
+        let mut seen = vec![false; NN];
+        for &i in core {
+            if !self.solid[i] || seen[i] {
+                continue;
+            }
+            let (mut piece, mut joined) = (vec![i], false);
+            seen[i] = true;
+            let mut k = 0;
+            while k < piece.len() {
+                for j in Self::beside(piece[k]).filter(|&j| self.solid[j]) {
+                    if !inside.contains(&j) {
+                        joined = true;
+                    } else if !seen[j] {
+                        seen[j] = true;
+                        piece.push(j);
+                    }
+                }
+                k += 1;
+            }
+            if joined {
+                continue;
+            }
+            for mut i in piece {
+                while i >= NX * NX {
+                    i -= NX * NX;
+                    if self.solid[i] && !inside.contains(&i) {
+                        break;
+                    }
+                    // (A line that passes below runs through it in its own drift.)
+                    if !self.cut[i] {
+                        self.solid[i] = true;
+                        taken[i] = false;
+                    }
+                }
+            }
+        }
     }
     /// Whether a lump is part of rock two lumps thick every way.
     fn stout(&self, i: usize) -> bool {
@@ -286,52 +382,6 @@ fn crossed(line: &[Spot], held: &[Hold], i: usize, d: &Digging) -> bool {
         d.gap.1
     } else {
         d.gap.0
-    }
-}
-
-/// One of the four outlines: 1 at its edge, less inside.
-struct Outline {
-    c: DVec3,
-    a: f64,
-    b: f64,
-    h: f64,
-    turn: (f64, f64),
-    kind: Kind,
-}
-
-impl Outline {
-    fn of(dug: &Dug) -> Self {
-        let h = &dug.heart;
-        let (a, b) = match dug.kind {
-            Kind::Shaft => (dug.ring + 5.0, dug.ring + 5.0),
-            Kind::Cavern => (h.a + 6.0, h.b + 6.0),
-            _ => (h.a, h.b),
-        };
-        Self {
-            c: h.c,
-            a,
-            b,
-            h: h.h,
-            turn: (sin(h.psi), cos(h.psi)),
-            kind: dug.kind,
-        }
-    }
-    fn deep(&self, p: DVec3) -> f64 {
-        let (dx, dz) = (p.x - self.c.x, p.z - self.c.z);
-        let (s, c) = self.turn;
-        let u = (dx * c + dz * s) / self.a;
-        let v = (dz * c - dx * s) / self.b;
-        let w = (p.y - self.c.y) / self.h;
-        match self.kind {
-            Kind::Cavern => (u * u + v * v + w * w).sqrt(),
-            Kind::Chasm => {
-                let u3 = u * u * u;
-                let narrows = (1.0 - 0.75 * u3 * u3).max(0.05).sqrt();
-                (v.abs() / narrows).max(u.abs()).max(w.abs())
-            }
-            Kind::Shaft => (u * u + v * v).sqrt().max(w.abs()),
-            Kind::Tunnels => f64::INFINITY,
-        }
     }
 }
 
@@ -464,7 +514,8 @@ pub fn dig(
         .collect();
 
     // The lumps to take, from the middle outwards.
-    let outline = Outline::of(dug);
+    let shape = Shape::of(dug, ways, &lines, d, places.seed);
+    let out = if shape.walled { d.walled } else { d.out };
     let mids: Vec<(DVec3, usize, usize)> = lines
         .iter()
         .enumerate()
@@ -476,17 +527,15 @@ pub fn dig(
                 .map(move |(i, s)| (s.p + up, n, i))
         })
         .collect();
-    let seed = places.seed;
     let mut order: Vec<(f64, usize)> = Vec::new();
+    let mut core: Vec<(f64, usize)> = Vec::new();
     for i in (0..NN).filter(|&i| rock.solid[i]) {
         let q = rock.mid(i);
-        let e = outline.deep(q);
-        if e > 1.8 || places.rock_room(&cell, q) < 0.0 {
+        let room = places.rock_room(&cell, q);
+        let deep = shape.deep(q, room);
+        if deep > 1.8 || room < 0.0 {
             continue;
         }
-        let e = e
-            + 0.5 * gradient_noise(seed ^ 0xD16, q / 38.0)
-            + 0.25 * gradient_noise(seed ^ 0xD17, q / 16.0);
         let far = |s: DVec3| {
             let v = s - q;
             (v.x * v.x + v.z * v.z + v.y * v.y * 1.5625).sqrt()
@@ -509,12 +558,19 @@ pub fn dig(
             }
             d2 = d2.min(far(s) * if own { 1.15 } else { 1.0 });
         }
-        let r = 60.0 * e + 0.25 * d2;
-        if r < d.out {
+        let crowd = if shape.walled { 0.0 } else { 0.25 * d2 };
+        let r = 60.0 * shape.strayed(deep, q, d1.0) + crowd;
+        if shape.in_core(q, room) {
+            core.push((r, i));
+        } else if r < out || (shape.walled && deep < d.core) {
             order.push((r, i));
         }
     }
-    order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let sorted = |mut l: Vec<(f64, usize)>| -> Vec<usize> {
+        l.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        l.into_iter().map(|x| x.1).collect()
+    };
+    let (mut left, core) = (sorted(order), sorted(core));
 
     // Takes a lump if every track it has a say in stays held; puts it back if not.
     let take = |rock: &mut Lumps, i: usize| -> bool {
@@ -552,7 +608,15 @@ pub fn dig(
         let open = open.count() as f64;
         (6.0 - 2.0 * open) * side
     };
-    let mut left: Vec<usize> = order.into_iter().map(|x| x.1).collect();
+    if !core.is_empty() {
+        for &i in &core {
+            taken[i] = take(&mut rock, i);
+        }
+        rock.stand_pillars(&core, &mut taken);
+        rock.face = (0..NN).filter(|&i| taken[i]).fold(0.0, |f, i| {
+            f + side * Lumps::beside(i).filter(|&j| rock.solid[j]).count() as f64
+        });
+    }
     for round in 0..3 {
         for _ in 0..8 {
             let before = left.len();

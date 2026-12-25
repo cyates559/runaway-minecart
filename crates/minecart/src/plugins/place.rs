@@ -20,7 +20,7 @@ use minecart_gen::density::{level_basis, BedJoints, DensityParams};
 use minecart_gen::halls::Opens;
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
 use minecart_gen::mine::rock::{Digging, Look, Rock, LEVELS};
-use minecart_gen::mine::{End, Id, Places, Ride, Settings, Standing, Stands};
+use minecart_gen::mine::{End, Id, Places, Ride, Settings, Standing, Stands, NAMED};
 use minecart_gen::space::{SpaceLayout, SpaceParams};
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
 use minecart_gen::track::{
@@ -73,24 +73,6 @@ impl Plugin for PlacePlugin {
             );
     }
 }
-
-/// A place that can be ridden by name (`--place <name>`).
-pub struct Named {
-    pub name: &'static str,
-    pub about: &'static str,
-    pub seed: u64,
-    pub id: Id,
-    /// The lines ridden, a leg each; a leg over switches names its lines with dashes.
-    pub over: &'static str,
-}
-
-pub const NAMED: &[Named] = &[Named {
-    name: "cave",
-    about: "a tangled cave: two lines through it, then one over two switches",
-    seed: 3,
-    id: (0, 1, 1),
-    over: "2,0,2-4-1",
-}];
 
 /// How fast time runs in a place unless told otherwise, so that there is time to look, and how
 /// far the keys take it (minus and plus, or page down and page up).
@@ -193,22 +175,15 @@ impl Place {
     }
 
     /// Digs a place and lays the ride through it as the game's lap. Takes some ten seconds and
-    /// says what it is doing. `over`: see [`Named::over`].
+    /// says what it is doing. `over`: see [`minecart_gen::mine::Dug::routes`].
     pub fn dig(seed: u64, id: Id, over: &str) -> Result<Place, String> {
         let t = std::time::Instant::now();
         let took = || t.elapsed().as_secs_f64();
         println!("laying the tracks of the place ...");
         let places = Places::new(seed);
         let dug = places.dig(id, &Settings::default());
-        let legs: Vec<Vec<usize>> = (over.split(','))
-            .map(|leg| leg.split('-').map(|n| n.trim().parse().ok()).collect())
-            .collect::<Option<_>>()
-            .ok_or(format!("the lines to ride: \"{over}\" is not a list"))?;
         let lines = dug.lines.len();
-        let routes: Option<Vec<_>> = legs.iter().map(|l| dug.route(l)).collect();
-        let routes = routes.ok_or(format!(
-            "no way over the lines {over} (the place has {lines}, counted from 0)"
-        ))?;
+        let routes = dug.routes(over)?;
         let ride = Ride::new(dug, &routes).ok_or("no room for a way back between the lines")?;
         println!(
             "{lines} tracks in {:.0} s; digging the rock round them ...",

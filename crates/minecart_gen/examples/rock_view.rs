@@ -8,7 +8,8 @@
 //! Without `--shots` it writes a sheet's worth of looks along the most open line and prints
 //! where each is; `--shots 4:120,4:150:-20` takes those alone: line, metre, and degrees to look
 //! aside (left below 0) and down. `--kinds 2` only says which kind of place stands where in that layer. `--wide 960` is the width. Without `--look` the place gets its own kind of rock;
-//! `--coarse 64` draws the rock farther than that from the first shot with cells twice as wide.
+//! `--coarse 64` draws the rock farther than that from the first shot with cells twice as wide; `--dig out=62` changes
+//! what the digging goes by (`Digging`).
 
 use glam::DVec3;
 use minecart_gen::camera::{mesh_chunks, Paint, Scene};
@@ -171,11 +172,7 @@ fn main() {
         return;
     }
     let dug = places.dig(id, &Settings::default());
-    let digging = Digging {
-        out: num("dig", Digging::default().out),
-        rounds: num("rounds", Digging::default().rounds as f64) as usize,
-        ..Default::default()
-    };
+    let digging = Digging::but(&text("dig").unwrap_or_default()).expect("--dig out=62,...");
     let rock = Rock::new(&places, &dug, &digging, look);
     eprintln!(
         "{:?} {id:?}, {} lines, {:.0} s",

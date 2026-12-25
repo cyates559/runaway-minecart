@@ -6,7 +6,7 @@
 //! ```
 //!
 //! `--lines` says more of every line. `--sight 100` counts the triangles of rock in view as well, every so many metres.
-//! `--at 0,1,2/3,0,2` counts just those places. `--tall 16`, `--out 62`, `--bed 4.2`, `--look 0` to 2 set what the digging and the look go by.
+//! `--at 0,1,2/3,0,2` counts just those places. `--dig out=62,tall=16` changes what the digging goes by (`Digging`), `--look 0` to 2 the kind of rock.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,33 +16,16 @@ use std::time::Instant;
 use glam::DVec3;
 use minecart_gen::camera::triangles_in_sight;
 use minecart_gen::choose::By;
-use minecart_gen::mine::rock::{Digging, Look, Rock, CELL};
+use minecart_gen::mine::rock::{Digging, Look, Rock, CELL, LOOKS_BIG};
 use minecart_gen::mine::{Dug, Id, Kind, Places, Settings};
 use minecart_gen::supports::{ground, Rock as _};
 
-fn num(name: &str, or: f64) -> f64 {
+fn text(name: &str) -> Option<String> {
     let mut a = std::env::args().skip_while(|a| a != &format!("--{name}"));
-    a.nth(1).and_then(|v| v.parse().ok()).unwrap_or(or)
+    a.nth(1)
 }
-
-/// How much of the picture from the cart is further off than 20 m, at a metre of a line: over
-/// 26 percent looks big (the rider critic's rule, fitted to its eye on 72 pictures,
-/// `notes/rounds/places/critics/rider.md`).
-fn far_off(rock: &Rock, line: usize, s: f64) -> f64 {
-    let f = rock.ways[line].at(s);
-    let ahead = f.tangent;
-    let right = ahead.cross(DVec3::Y).normalize();
-    let up = right.cross(ahead);
-    let eye = f.pos + DVec3::Y * 2.4;
-    let (w, h) = (24, 14);
-    let tan = 40f64.to_radians().tan();
-    let far = (0..w * h).filter(|i| {
-        let u = (2.0 * ((i % w) as f64 + 0.5) / w as f64 - 1.0) * tan * 16.0 / 9.0;
-        let v = (1.0 - 2.0 * ((i / w) as f64 + 0.5) / h as f64) * tan;
-        let dir = (ahead + right * u + up * v).normalize();
-        (1..=27).all(|k| !rock.solid(eye + dir * (0.75 * k as f64)))
-    });
-    far.count() as f64 / (w * h) as f64
+fn num(name: &str, or: f64) -> f64 {
+    text(name).and_then(|v| v.parse().ok()).unwrap_or(or)
 }
 
 /// A stretch that nothing holds, in words: how far under its rails and beside them the rock is,
@@ -129,13 +112,7 @@ struct Counted {
 }
 
 fn main() {
-    let digging = Digging {
-        tall: num("tall", Digging::default().tall),
-        out: num("out", Digging::default().out),
-        bed: num("bed", Digging::default().bed),
-        rounds: num("rounds", Digging::default().rounds as f64) as usize,
-        ..Default::default()
-    };
+    let digging = Digging::but(&text("dig").unwrap_or_default()).expect("--dig out=62,...");
     let look = [Look::LUMPY, Look::LAYERED, Look::BROKEN][num("look", 0.0) as usize];
     let seed = num("seed", 3.0) as u64;
     let many = num("places", 10.0) as usize;
@@ -143,7 +120,7 @@ fn main() {
     let mut ids: Vec<Id> = (0..many as i64)
         .map(|i| (i % 4, i / 4 % 4, k + i / 16))
         .collect();
-    if let Some(at) = std::env::args().skip_while(|a| a != "--at").nth(1) {
+    if let Some(at) = text("at") {
         let place = |t: &str| {
             let v: Vec<i64> = t.split(',').map(|v| v.parse().expect("a number")).collect();
             (v[0], v[1], v[2])
@@ -170,7 +147,7 @@ fn main() {
                         let was = looks.1;
                         for k in 0..(rock.ways[n].len() / 10.0) as usize {
                             looks.0 += 1;
-                            looks.1 += (far_off(&rock, n, 10.0 * k as f64) >= 0.26) as usize;
+                            looks.1 += (rock.far_off(n, 10.0 * k as f64) >= LOOKS_BIG) as usize;
                         }
                         if std::env::args().any(|a| a == "--lines") {
                             let l = &dug.lines[n];

@@ -9,7 +9,7 @@ use glam::{DQuat, DVec3};
 
 use super::dress::Dress;
 use super::lines::{Dug, End, Line};
-use super::places::grade_at;
+use super::places::{grade_at, Id};
 use super::rock::Rock;
 use super::shapes::Shape;
 use crate::maths::{atan2, cos, sin, turn};
@@ -40,6 +40,40 @@ const DOOR: (f64, f64, f64, f64) = (1.75, 3.3, 4.2, 5.2);
 /// The next line's copy of the place stands from this far before the end of a line, the last
 /// one's until this far past the doorway.
 const STANDS: (f64, f64) = (6.0, 46.0);
+
+/// A place that can be ridden by name (the game's `--place <name>`).
+pub struct Named {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub seed: u64,
+    pub id: Id,
+    /// The lines ridden, see [`Dug::routes`].
+    pub over: &'static str,
+}
+
+pub const NAMED: &[Named] = &[
+    Named {
+        name: "cave",
+        about: "a tangled cave: two tracks through it, then one over two switches",
+        seed: 3,
+        id: (0, 1, 1),
+        over: "2,0,2-4-1",
+    },
+    Named {
+        name: "chasm",
+        about: "a chasm: two tracks along its walls and across it",
+        seed: 8,
+        id: (2, 2, 1),
+        over: "0,1",
+    },
+    Named {
+        name: "shaft",
+        about: "a shaft: two tracks that wind down it, one above the other",
+        seed: 8,
+        id: (0, 3, 1),
+        over: "0,1",
+    },
+];
 
 /// A stretch of a line: which, and from which metre to which.
 pub type Part = (usize, f64, f64);
@@ -101,6 +135,20 @@ impl Dug {
             out.push((n, from, line.len));
         }
         (!out.is_empty()).then_some(out)
+    }
+
+    /// The ways over its lines that a word like `2,0,2-4-1` names: line 2, then line 0, then
+    /// from line 2 over a switch to line 4 and over another to line 1.
+    pub fn routes(&self, over: &str) -> Result<Vec<Vec<Part>>, String> {
+        let legs: Option<Vec<Vec<usize>>> = (over.split(','))
+            .map(|leg| leg.split('-').map(|n| n.trim().parse().ok()).collect())
+            .collect();
+        let legs = legs.ok_or(format!("the lines to ride: \"{over}\" is not a list"))?;
+        let routes: Option<Vec<_>> = legs.iter().map(|l| self.route(l)).collect();
+        routes.ok_or(format!(
+            "no way over the lines {over} (the place has {}, counted from 0)",
+            self.lines.len()
+        ))
     }
 }
 

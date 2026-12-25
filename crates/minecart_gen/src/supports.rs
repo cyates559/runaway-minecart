@@ -457,6 +457,7 @@ impl Run<'_> {
                     }
                 };
                 let mut lower = [0.0f64; 2];
+                let mut stands = false;
                 for _ in 0..25 {
                     let g = |x: f64| {
                         found(x)
@@ -467,35 +468,40 @@ impl Run<'_> {
                             }
                     };
                     let Some(feet) = bent_feet_along(&f, DVec3::Y, &g) else {
+                        stands = true;
                         break;
                     };
                     let afloat: Vec<usize> =
                         (0..2).filter(|i| !self.rock.solid(feet[*i])).collect();
                     if afloat.is_empty() {
+                        stands = true;
                         break;
                     }
                     for i in afloat {
                         lower[i] += 0.2;
                     }
                 }
-                let g = |x: f64| {
-                    found(x)
-                        - if x == 0.0 {
-                            0.0
-                        } else {
-                            lower[(x > 0.0) as usize]
-                        }
-                };
-                let mut out = Built::new();
-                let (beams, _) = crate::timber::bent_along(&f, DVec3::Y, &g, key);
-                if beams.is_empty() {
-                    out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
-                } else {
-                    out.feet
-                        .extend(bent_feet_along(&f, DVec3::Y, &g).into_iter().flatten());
-                    out.beams = beams;
+                // (A foot still in the air stands beside a lip: the kind's own frame, below.)
+                if stands {
+                    let g = |x: f64| {
+                        found(x)
+                            - if x == 0.0 {
+                                0.0
+                            } else {
+                                lower[(x > 0.0) as usize]
+                            }
+                    };
+                    let mut out = Built::new();
+                    let (beams, _) = crate::timber::bent_along(&f, DVec3::Y, &g, key);
+                    if beams.is_empty() {
+                        out.beams.push(cap(&f, CAP_HALF, (self.key, k, 1)));
+                    } else {
+                        out.feet
+                            .extend(bent_feet_along(&f, DVec3::Y, &g).into_iter().flatten());
+                        out.beams = beams;
+                    }
+                    return out;
                 }
-                return out;
             }
         }
         match self.kind {
@@ -2545,6 +2551,65 @@ mod tests {
                     });
                     assert!(borne, "turns on {turn}: a beam's end on nothing");
                 }
+            }
+        }
+    }
+
+    /// The low bent of a floor close by stands only where its feet find that floor: beside a
+    /// thin lip a foot was let down 5 m into the air and left there (the shaft, line 10 at
+    /// 89 m: 11 m over the rock; mine-passages, 2026-12-25).
+    #[test]
+    fn no_low_bent_stands_beside_a_lip() {
+        /// A thin lip across the track under the frame's middle, over a floor 14 m further down.
+        struct Lip(DVec3);
+        impl Rock for Lip {
+            fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+                (0..=(max / 0.02) as usize)
+                    .map(|i| from + dir * (i as f64 * 0.02))
+                    .find(|p| self.solid(*p))
+            }
+            fn solid(&self, p: DVec3) -> bool {
+                let p = p - self.0;
+                (p.z.abs() < 0.08 && (-2.6..-1.7).contains(&p.y)) || p.y < -14.0
+            }
+        }
+        // (On a grade a post's head, square under the rails, is a little further along.)
+        for grade in [0.0, 0.3, 0.5] {
+            let (sin, cos) = crate::maths::sin_cos(grade);
+            let eval = |s: f64| Frame {
+                pos: DVec3::new(0.0, sin, cos) * s,
+                tangent: DVec3::new(0.0, sin, cos),
+                right: DVec3::X,
+                up: DVec3::new(0.0, cos, -sin),
+                curvature: DVec3::ZERO,
+            };
+            let (kind, s0, s1, key) = (Kind::Trestle, 0.0, 8.0, 1);
+            let pitch = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &Floor(3.0),
+                key,
+            }
+            .pitch()
+            .0;
+            let lip = Lip(eval(pitch).pos);
+            let run = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &lip,
+                key,
+            };
+            let frame = run.frame(1);
+            assert!(!frame.feet.is_empty());
+            for foot in &frame.feet {
+                assert!(
+                    lip.solid(*foot),
+                    "a grade of {grade}: a foot in the air at {foot:.2}"
+                );
             }
         }
     }

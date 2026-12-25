@@ -9,10 +9,10 @@ use glam::DVec3;
 
 use super::lines::End;
 use super::rock::{Rock, Stretches};
-use crate::choose::By;
+use crate::choose::{By, Held};
 use crate::density::{level_basis, BED_CLEAR_TOP};
 use crate::rng::mix64;
-use crate::supports::{meeting, Kind, Rock as _, Run, SET_CAP_Y};
+use crate::supports::{meeting, Kind, Rock as _, Run, BEARING, SET_CAP_Y};
 use crate::timber::{
     bent, stringers, Beam, CAP_HALF, FOOT_SINK, GAUGE_HALF, STRINGER_W, TIE_UNDERSIDE, TIMBER,
 };
@@ -38,6 +38,9 @@ const TAPER: f64 = 1.5;
 /// A beam under the rails is laid in shorter lengths where the track leaves its straight line
 /// by more than this.
 const BOW: f64 = 0.05;
+/// How far past a beam bridge's end a stack of blocks would stand in its beams: as far as they
+/// reach onto the ground, and half a block.
+const SEAT: f64 = BEARING + 0.6;
 /// Until a line is this far from the one it leaves, that one's timber carries both.
 const CARRIED: f64 = 0.95;
 /// A lamp every so many metres, how high over the rails, how deep its housing is, and how far
@@ -272,6 +275,21 @@ impl Dress {
 
     /// Blocking under both rails, or a bent where the ground is too far down for it.
     fn crib(&mut self, rock: &Rock, line: usize, s: f64) {
+        // Not where a bridge's beams lie on the ground past its end: they carry the rails there,
+        // and the blocks stood in them (fault hunt, 2026-12-25).
+        let seat = |h: &Held| {
+            let (By::Support(kind) | By::Span(kind)) = h.by else {
+                return false;
+            };
+            let under_the_rails = matches!(
+                kind,
+                Kind::Beams | Kind::Strutted | Kind::PierRough | Kind::PierSquared
+            );
+            under_the_rails && s > h.s0 - SEAT && s < h.s1 + SEAT
+        };
+        if rock.held[line].iter().any(seat) {
+            return;
+        }
         let at = |x: f64| ground(rock, line, s, x);
         let (Some(l), Some(r)) = (at(-GAUGE_HALF), at(GAUGE_HALF)) else {
             return;

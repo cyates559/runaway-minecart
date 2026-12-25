@@ -51,6 +51,8 @@ Their words are in `notes/DECISIONS.md`, the last section (2026-12-25), under "T
 
 **Found on the way:** near its rails a place's `depth` is no distance: it stays at about -0.1 for many metres with no rock there. Whoever asks "is rock near" must ask at spots round the point (`Ways::in_rock`), not compare one depth with a margin. The first build did, and the eye snapped to the cart four times a lap.
 
+**Timber can hide the cart** (found by `fresh-eyes`, 2026-12-25): only rock holds the eye back. In `--mine one`, looking behind in the shaft, the slanting props of the track above cross the picture from 301 to 460 m, and at 439 m one hides the cart; in `--mine two` at 861 m a trestle's leg stands close beside the eye. Not checked, but likely: the wider swing made this more frequent, since the eye used to stay inside the tunnel limit. Nothing is built for it before the user has answered (question 6).
+
 ### The pane's own choices, all easy to change
 
 - Zoom's keys, its range (0.45 to 1.7 times the usual arm: about 3.4 to 12 m from the cart), and that it is remembered.
@@ -66,6 +68,8 @@ Their words are in `notes/DECISIONS.md`, the last section (2026-12-25), under "T
 3. Looking round in the cave and the chasm: is the cart where you want it, and does the camera ever tug?
 4. In a note: is the flying fast enough, and could you show the rock you meant?
 5. For the website's `features.txt`, under "Built, coming in the next release" (not pushed; a change of the site needs your word): "Zoom the camera in and out", "The camera keeps the cart in the middle when you look round".
+
+6. May timber pass between you and your cart? (The same question stands in `notes/rounds/fresh-eyes.md`, with the pictures: ask it once.) If not, the eye could come in before a prop as it does before rock, which means more movement of the camera in the shaft.
 
 ## Ends in
 

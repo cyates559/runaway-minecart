@@ -40,16 +40,29 @@ Both are more than a kilometre, one line in each place, and lead back to their b
 ## In the real game (2026-12-25, without a window, the bot driving)
 
 - Both rides go through the door with nothing wrong to be seen at it. Both were followed past the end of a lap into the next; the change-over cannot be seen in the pictures.
-- **Stutter: not judged yet.** Every run was made on a full PC, at low priority. Frames over a second long, in runs one after another: `--place chasm` 50, `--mine one` 12, `--mine two` 30, `--place chasm` again 21. The older ride varies as much by itself as the new ones differ from it, so these numbers say nothing about the new rides, neither good nor bad. To be repeated on a quiet PC, together with memory and the time before the window opens (laying and digging took 37 to 53 s for ride one and 78 to 195 s for ride two, all under load; the aim is ten).
+- **Stutter: not judged yet.** Every run was made on a full PC, at low priority. Frames over a second long, in runs one after another: `--place chasm` 50, `--mine one` 12, `--mine two` 30, `--place chasm` 21; with the newer build one 1, two 26, chasm 22. The older ride varies as much by itself as the new ones differ from it, so these numbers say nothing about the new rides, neither good nor bad. To be measured on a quiet PC.
 
 ### On top of `mine-far-rock`: what can be seen goes on through a door
 
 The game draws only what can be seen from the rails. A look now goes on in the next place where it comes to a door (`rock::look`): one place's rock ends 2.5 m past it. Checked against the rock itself, for looks through the door from both sides; the check was seen to fail with looks that end there. From random spots of the camera 4 of 930,000 looks at rock find it hidden, and 12 of 37,000 at rails. Shown at a time: 16 and 22 percent of all there is. **Triangles in view: 476,000 at most in ride one and 473,000 in ride two** (the limit is 500,000).
 
+### The start, and what `mine-5` can expect
+
+By the clock the window took 73 to 498 s to open, which only shows how full the PC was. So the processor time was counted, which the load changes far less (2026-12-25, with `mine-chores`' quicker lines):
+
+| | laying the tracks | digging | building what is seen | together | most memory |
+|---|---|---|---|---|---|
+| `--mine one` | 2 s | 53 s | 95 s | 150 s | 1.2 GB |
+| `--mine two` | 2 s | 40 s | 119 s | 161 s | 1.8 GB |
+
+Shared over twelve cores that is 13 s at the very least, on an empty PC; the aim is ten. The longest part is no longer the digging but what comes after it: the meshes, and the looks that find out what can be seen.
+
+**For `mine-5`, the next place dug while riding:** a place takes about 20 to 27 s of processor time to dig and 48 to 60 s to build. It is ridden through in 30 to 40 s. So one place ahead fits only if two or three cores work on it all the time, and the building has to become cheaper first. Every place is dug by itself already. Its rock is drawn as one with its neighbour's today, and the looks go through the door: for one place at a time, the chunks at a shared door and what is seen through it need both.
+
 ### Still to do
 
-1. Build `target\mine\minecart.exe` afresh, and in the same step the words in `mine-one.cmd` and `mine-two.cmd`: slower and faster Z and X, on a pad LB and RB; nearer and farther U and O, the mouse wheel, or D-pad up and down.
-2. Ride both again, then the numbers above on a quiet PC, beside `--place chasm`.
+1. Frames a second and the time to the window by the clock, on a quiet PC, beside `--place chasm`.
+2. The building made cheaper, if the start is too slow for the user.
 
 ## My choices, for the user to say no to
 

@@ -21,7 +21,44 @@ file:///X:/Games/minecart-fresh-eyes/screenshots/fresh-eyes/index.html
 - **May timber pass between you and your cart?** The camera keeps out of rock but not out of timber. In the shaft the props of the track above cross the picture. It shows how deep in the timber you are, and it hides the cart for a moment.
 - **Should the grey gravel run on, or come and go?** It lies in short pieces between stretches on timber, some only about 10 m long, each with a pointed end. (Which edge the gravel gets is `gravel`'s question; this one is about how often it starts and stops.)
 
-## The list, worst first
+## Second round: cave, chasm, shaft and both mines, main at 947c745
+
+With `mine-passages`' round and `faults`' bridges, before `mine-roof`'s trestle and `mine-shape`. **Not finished:** the cave and the chasm are looked at (the cave ahead only to 460 m), the shaft and the mines are still to come. Pictures in `screenshots/fresh-eyes/r2/`.
+
+**The passages are much better.** Timber fits under the rock (cave 319 m, chasm 680 to 820 m), round tunnels have a proper arch (cave 401 m, chasm 18 to 40 and 1,318 to 1,360 m), and at 500 m in the cave a round tunnel ends in a planked wall with the timbered part behind it.
+
+### Worst first
+
+| Where | What you see | Picture | With |
+|---|---|---|---|
+| Cave, looking behind, two rides out of two (from about 740 m, and from about 360 m) | **The cart, near rock and stretches of track are no longer drawn, and most of it does not come back;** at 1,220 m only lamps are left in grey. The engine never frees a set of drawing distances, and looking round made new ones in every frame | `vanish-1220.png`, `cave-behind2/` | `mine-far-rock`: confirmed, mended on its branch, not on main at 08:57 |
+| Chasm, about 974 m (line 1, metre 168) | **An upright, flat, nearly black plate stands across both rails, and the cart goes through it.** It is there standing still too. Cause not known | `plate-stand/view-03.png` | `mine-passages`, told |
+| Chasm, line 5, about metre 66 (not on the ride) | The same kind of plate beside the first timber post, up by the cap; not over the rails | `plate-two/view-07.png` | `mine-passages`, told |
+| Cave, about 35, 460 and 1,200 m | A dark block under the roof by the doors between places. Not in the close-ups at the doors, so the exact place is open | `crop-dark.png` | to be looked at again |
+| Cave, 1,039 m, behind | A trestle's slanting prop comes down close beside the outer rail at a passage's mouth; to be checked from ahead | `cave-behind/shot-056.png` | open |
+| Chasm, line 0, metre 500, behind, on the neighbouring track | A bridge post half inside the rock, with a corner poking out lower down | `crop-hanger.png` | `faults`, small, not told yet |
+
+### Your nine spots from the first ride
+
+| Spot | What you noted | Now |
+|---|---|---|
+| Cave 1,832 m | flicker | stills cannot tell; `mine-far-rock` mended it, your ride decides |
+| Cave 1,880 m | rock over the track behind unsupported, frames touch no rock | gone |
+| Cave 2,413 m | rock feels unsupported | gone: the thin slab is away, the roof is high |
+| Cave 3,514 m | rock unsupported by the frame | no slab over the track in the pictures |
+| Chasm 884 m | lighting flickers | stills cannot tell, as above |
+| Chasm 1,483 m | camera stuck, rocks float overhead | nothing hangs overhead, ahead or behind; the camera only a ride can tell |
+| Chasm 3,322 m | square overhang | gone, ahead and behind |
+| Shaft 2,092 m | rocks too thin | not looked at yet |
+| Shaft 2,215 m | ties go into the timber | not looked at yet |
+
+### How it was looked at
+
+- Rides as in the first round. The views behind of the chasm (55, one every 20 m along both lines) are standing pictures, because a ride that looks behind runs into the vanishing above.
+- **While the user rides, no hidden game or picture run** (`impl-mine-2`, 09:19). My queue waits for `gate-lock.ps1 -Show`, and stops and later repeats a run if they start in the middle of it.
+- Still to do: shaft ahead and behind, cave behind (standing) and ahead again, both mines ahead and behind at the first list's spots, `gravel`'s new ends (46ff82f, `--mine two --gravel frayed+sunk` at 340 m), then `mine-roof`'s trestle when it is on main.
+
+## First round: the list, worst first
 
 Metres are what the game shows at the bottom left. Pictures: `screenshots/fresh-eyes/`, `one-ahead/shot-006.png` and so on; "behind" is the camera swung right round.
 
@@ -59,7 +96,7 @@ Metres are what the game shows at the bottom left. Pictures: `screenshots/fresh-
 
 ## State
 
-- First list: done, the owners told. Next: wait for `impl-mine-2`'s word that the three have landed.
+- First list: done, the owners told. The second round runs (its section above says what is left).
 - **To look at again when `mine-roof` says its second step is on main:** the flat plates (mine two 840 to 879 and 1,119 m, mine one 780 m). That step may change them; `mine-roof` has not looked at those spots yet, so they count as open. It does not aim at the boxes, the patterns in the rock or the stumps at the rail; the cause of the last two is not known yet. All four are in its round file.
 - **Who has what** (`impl-mine-2`): the boxes, ruled edges, square pits and fish scales went from `mine-roof` to the new pane `mine-shape`; `mine-roof` keeps the slabs over a track. The dark bands on far walls were not named; I put them with `mine-shape`, as the same kind as the fish scales. The stumps at the rail were not named either and stay with `mine-roof`.
 - **The frame on its corner:** `faults` found it to be the one cross frame of a framed bridge of two bays, with no beams along its top. It leaves the posts and the cap out of a bridge that short and tells me when that is on main. Then look again there and at the beam bridges (changed at bb26d224c). The strip of rock across the trestle's leg on line 9 near 125 it looks at next.

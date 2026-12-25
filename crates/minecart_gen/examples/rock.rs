@@ -5,7 +5,7 @@
 //! cargo run --release -p minecart_gen --example rock -- --seed 3 --places 10 --threads 5
 //! ```
 //!
-//! `--sight 100` counts the triangles of rock in view as well, every so many metres.
+//! `--lines` says more of every line. `--sight 100` counts the triangles of rock in view as well, every so many metres.
 //! `--at 0,1,2/3,0,2` counts just those places. `--tall 16`, `--out 62`, `--bed 4.2`, `--look 0` to 2 set what the digging and the look go by.
 
 use std::collections::BTreeMap;
@@ -167,9 +167,26 @@ fn main() {
                     let mut looks = (0, 0);
                     for n in 0..dug.lines.len() {
                         len += rock.ways[n].len();
+                        let was = looks.1;
                         for k in 0..(rock.ways[n].len() / 10.0) as usize {
                             looks.0 += 1;
                             looks.1 += (far_off(&rock, n, 10.0 * k as f64) >= 0.26) as usize;
+                        }
+                        if std::env::args().any(|a| a == "--lines") {
+                            let l = &dug.lines[n];
+                            eprintln!(
+                                "{id:?} line {n}: {:?} to {:?}, {:.0} m, big {:.0}%, gaps {:?}, \
+                                 highlight {:?}, small {}, slope {:.1}, pitch at its start {:.1}",
+                                l.from,
+                                l.to,
+                                l.len,
+                                1000.0 * (looks.1 - was) as f64 / l.len,
+                                rock.ways[n].gaps,
+                                l.highlight.map(|h| h.0),
+                                l.small.len(),
+                                l.slope,
+                                l.start.pitch.to_degrees(),
+                            );
                         }
                         for h in &rock.held[n] {
                             let what = match h.by {

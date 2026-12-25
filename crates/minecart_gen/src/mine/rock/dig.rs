@@ -9,8 +9,9 @@ use glam::DVec3;
 
 use super::shape::Shape;
 use super::Way;
+use crate::camera::par_rows;
 use crate::maths::len2;
-use crate::mine::{Dug, End, Places};
+use crate::mine::{Cell, Dug, End, Places};
 
 /// A lump's side, metres, and how many lie across and up.
 pub const LUMP: f64 = 4.0;
@@ -151,10 +152,10 @@ pub struct Lumps {
     pub unheld: usize,
 }
 
-fn id(x: usize, y: usize, z: usize) -> usize {
+pub(super) fn id(x: usize, y: usize, z: usize) -> usize {
     (y * NX + z) * NX + x
 }
-fn at(i: usize) -> (usize, usize, usize) {
+pub(super) fn at(i: usize) -> (usize, usize, usize) {
     (i % NX, i / (NX * NX), (i / NX) % NX)
 }
 
@@ -176,7 +177,7 @@ impl Lumps {
         self.o + DVec3::new(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5) * LUMP
     }
     /// The six lumps beside one, as far as the box goes.
-    fn beside(i: usize) -> impl Iterator<Item = usize> {
+    pub(super) fn beside(i: usize) -> impl Iterator<Item = usize> {
         let (x, y, z) = at(i);
         [
             (x > 0).then(|| i - 1),
@@ -189,10 +190,17 @@ impl Lumps {
         .into_iter()
         .flatten()
     }
-    /// Whether the hollow has reached a line's own drift: open rock on two sides of it.
-    pub(super) fn reached(&self, i: usize) -> bool {
-        let open = Self::beside(i).filter(|&j| !self.solid[j] && !self.cut[j]);
-        open.count() >= 2
+    /// Whether a lump is part of the hollow. A line's own drift is only where the hollow has
+    /// reached it: open on two sides.
+    pub(super) fn hollow(&self, i: usize) -> bool {
+        let open = |i: usize| !self.solid[i] && !self.cut[i];
+        !self.solid[i] && (!self.cut[i] || Self::beside(i).filter(|&j| open(j)).count() >= 2)
+    }
+    /// Whether there is any hollow within two lumps of one.
+    pub(super) fn hollow_near(&self, i: usize) -> bool {
+        let (x, y, z) = at(i);
+        let about = |v: usize, n: usize| v.saturating_sub(2)..(v + 3).min(n);
+        about(y, NY).any(|y| about(z, NX).any(|z| about(x, NX).any(|x| self.hollow(id(x, y, z)))))
     }
     fn open_beside(&self, i: usize) -> usize {
         Self::beside(i).filter(|&j| !self.solid[j]).count()
@@ -424,18 +432,31 @@ fn below(lines: &[Vec<Spot>], ways: &[Way]) -> Vec<Vec<f64>> {
         .collect()
 }
 
-/// The hollows of a place round its lines.
-/// `kept`: the stretches of each line that stay on the ground, metres along it; `piers`:
-/// those that get a pier of rock.
-pub fn dig(
-    places: &Places,
-    dug: &Dug,
-    ways: &[Way],
-    kept: &[Stretches],
-    piers: &[Stretches],
-    d: &Digging,
-) -> Lumps {
-    let cell = places.cell(dug.id);
+/// The spots of every line. `kept`: the stretches of each line that stay on the ground, metres
+/// along it; `piers`: those that get a pier of rock.
+fn spots(ways: &[Way], kept: &[Stretches], piers: &[Stretches]) -> Vec<Vec<Spot>> {
+    let one = |(n, w): (usize, &Way)| {
+        let spot = |i: usize| {
+            let s = i as f64 * EVERY;
+            let f = w.at(s);
+            let l = len2(f.tangent.x, f.tangent.z).max(1e-9);
+            let on = |g: &[(f64, f64)]| g.iter().any(|g| s > g.0 && s < g.1);
+            Spot {
+                p: f.pos,
+                r: [-f.tangent.z / l, f.tangent.x / l],
+                bends: f.curvature.length() > 1e-6,
+                bare: on(&w.gaps),
+                kept: kept.get(n).is_some_and(|k| on(k)),
+                pier: piers.get(n).is_some_and(|k| on(k)),
+            }
+        };
+        (0..=(w.len() / EVERY) as usize).map(spot).collect()
+    };
+    ways.iter().enumerate().map(one).collect()
+}
+
+/// Solid rock with every line in its own drift.
+fn drifts(cell: &Cell, lines: &[Vec<Spot>]) -> Lumps {
     let snap = |v: f64, n: usize| ((v / LUMP).floor() - n as f64 * 0.5) * LUMP;
     let mut rock = Lumps {
         o: DVec3::new(snap(cell.c.x, NX), snap(cell.c.y, NY), snap(cell.c.z, NX)),
@@ -446,32 +467,6 @@ pub fn dig(
         face: 0.0,
         unheld: 0,
     };
-    let lines: Vec<Vec<Spot>> = ways
-        .iter()
-        .zip(kept.iter().zip(piers))
-        .map(|(w, (kept, piers))| {
-            let n = (w.len() / EVERY) as usize;
-            (0..=n)
-                .map(|i| {
-                    let f = w.at(i as f64 * EVERY);
-                    let l = len2(f.tangent.x, f.tangent.z).max(1e-9);
-                    let s = i as f64 * EVERY;
-                    let on = |g: &[(f64, f64)]| g.iter().any(|g| s > g.0 && s < g.1);
-                    Spot {
-                        p: f.pos,
-                        r: [-f.tangent.z / l, f.tangent.x / l],
-                        bends: f.curvature.length() > 1e-6,
-                        bare: w.gaps.iter().any(|g| {
-                            let s = i as f64 * EVERY;
-                            s > g.0 && s < g.1
-                        }),
-                        kept: on(kept),
-                        pier: on(piers),
-                    }
-                })
-                .collect()
-        })
-        .collect();
     // Every line in its own drift.
     for s in lines.iter().flatten() {
         for up in [1.5, 4.0] {
@@ -481,6 +476,101 @@ pub fn dig(
             }
         }
     }
+    rock
+}
+
+/// The lumps a place may be dug from, in the order they are taken: first the middle of a shaft
+/// or a chasm, then the rest from the middle outwards. The same however often it is dug.
+pub struct Order {
+    core: Vec<usize>,
+    rest: Vec<usize>,
+}
+
+impl Order {
+    pub fn of(places: &Places, dug: &Dug, ways: &[Way], d: &Digging) -> Self {
+        let (cell, layers) = (&*places.cell(dug.id), &places.layers);
+        let lines = spots(ways, &[], &[]);
+        let rock = drifts(cell, &lines);
+        let shape = Shape::of(dug, ways, &lines, d, places.seed);
+        let out = if shape.walled { d.walled } else { d.out };
+        let mids: Vec<(DVec3, usize, usize)> = lines
+            .iter()
+            .enumerate()
+            .flat_map(|(n, l)| {
+                let up = DVec3::Y * 1.5;
+                l.iter()
+                    .enumerate()
+                    .step_by(2)
+                    .map(move |(i, s)| (s.p + up, n, i))
+            })
+            .collect();
+        // Whether a lump may go, whether it lies in the middle, and when it is its turn.
+        let one = |i: usize| -> Option<(bool, f64)> {
+            let q = rock.mid(i);
+            // (Towards the next place a shape only closes in, so most lumps need not ask.)
+            if shape.deep(q, f64::INFINITY) > 1.8 {
+                return None;
+            }
+            let room = layers.rock_room(cell, q);
+            let deep = shape.deep(q, room);
+            if deep > 1.8 || room < 0.0 {
+                return None;
+            }
+            let far = |s: DVec3| {
+                let v = s - q;
+                (v.x * v.x + v.z * v.z + v.y * v.y * 1.5625).sqrt()
+            };
+            let mut d1 = (f64::INFINITY, 0, 0);
+            for &(s, n, j) in &mids {
+                let v = far(s);
+                if v < d1.0 {
+                    d1 = (v, n, j);
+                }
+            }
+            if d1.0 > 45.0 {
+                return None;
+            }
+            // Where another line, or this one farther on, runs close by, it is dug the sooner.
+            let mut d2 = 60.0f64;
+            for &(s, n, j) in mids.iter().filter(|_| !shape.walled) {
+                let own = n == d1.1;
+                if own && (j as f64 - d1.2 as f64).abs() * EVERY < 70.0 {
+                    continue;
+                }
+                d2 = d2.min(far(s) * if own { 1.15 } else { 1.0 });
+            }
+            let crowd = if shape.walled { 0.0 } else { 0.25 * d2 };
+            let r = 60.0 * shape.strayed(deep, q, d1.0) + crowd;
+            let core = shape.in_core(q, room);
+            (core || r < out || (shape.walled && deep < d.core)).then_some((core, r))
+        };
+        let layers = par_rows(NY, |y| {
+            (y * NX * NX..(y + 1) * NX * NX)
+                .filter(|&i| rock.solid[i])
+                .filter_map(|i| one(i).map(|(core, r)| (core, r, i)))
+                .collect::<Vec<_>>()
+        });
+        let mut all: Vec<(bool, f64, usize)> = layers.into_iter().flatten().collect();
+        all.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)));
+        let of = |core: bool| all.iter().filter(|l| l.0 == core).map(|l| l.2).collect();
+        Self {
+            core: of(true),
+            rest: of(false),
+        }
+    }
+}
+
+/// The hollows of a place round its lines. `kept`, `piers`: see [`spots`].
+pub fn dig(
+    places: &Places,
+    dug: &Dug,
+    ways: &[Way],
+    order: &Order,
+    (kept, piers): (&[Stretches], &[Stretches]),
+    d: &Digging,
+) -> Lumps {
+    let lines = spots(ways, kept, piers);
+    let mut rock = drifts(&places.cell(dug.id), &lines);
     // Where the supports found nothing, a pier of rock stays under the rails; a line that
     // passes below runs through it in its own drift.
     rock.piers = lines
@@ -512,65 +602,6 @@ pub fn dig(
         .zip(&below)
         .map(|(l, b)| l.iter().zip(b).map(|(s, &b)| rock.hold(s, b, d)).collect())
         .collect();
-
-    // The lumps to take, from the middle outwards.
-    let shape = Shape::of(dug, ways, &lines, d, places.seed);
-    let out = if shape.walled { d.walled } else { d.out };
-    let mids: Vec<(DVec3, usize, usize)> = lines
-        .iter()
-        .enumerate()
-        .flat_map(|(n, l)| {
-            let up = DVec3::Y * 1.5;
-            l.iter()
-                .enumerate()
-                .step_by(2)
-                .map(move |(i, s)| (s.p + up, n, i))
-        })
-        .collect();
-    let mut order: Vec<(f64, usize)> = Vec::new();
-    let mut core: Vec<(f64, usize)> = Vec::new();
-    for i in (0..NN).filter(|&i| rock.solid[i]) {
-        let q = rock.mid(i);
-        let room = places.rock_room(&cell, q);
-        let deep = shape.deep(q, room);
-        if deep > 1.8 || room < 0.0 {
-            continue;
-        }
-        let far = |s: DVec3| {
-            let v = s - q;
-            (v.x * v.x + v.z * v.z + v.y * v.y * 1.5625).sqrt()
-        };
-        let mut d1 = (f64::INFINITY, 0, 0);
-        for &(s, n, j) in &mids {
-            let v = far(s);
-            if v < d1.0 {
-                d1 = (v, n, j);
-            }
-        }
-        if d1.0 > 45.0 {
-            continue;
-        }
-        let mut d2 = 60.0f64;
-        for &(s, n, j) in &mids {
-            let own = n == d1.1;
-            if own && (j as f64 - d1.2 as f64).abs() * EVERY < 70.0 {
-                continue;
-            }
-            d2 = d2.min(far(s) * if own { 1.15 } else { 1.0 });
-        }
-        let crowd = if shape.walled { 0.0 } else { 0.25 * d2 };
-        let r = 60.0 * shape.strayed(deep, q, d1.0) + crowd;
-        if shape.in_core(q, room) {
-            core.push((r, i));
-        } else if r < out || (shape.walled && deep < d.core) {
-            order.push((r, i));
-        }
-    }
-    let sorted = |mut l: Vec<(f64, usize)>| -> Vec<usize> {
-        l.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        l.into_iter().map(|x| x.1).collect()
-    };
-    let (mut left, core) = (sorted(order), sorted(core));
 
     // Takes a lump if every track it has a say in stays held; puts it back if not.
     let take = |rock: &mut Lumps, i: usize| -> bool {
@@ -608,11 +639,12 @@ pub fn dig(
         let open = open.count() as f64;
         (6.0 - 2.0 * open) * side
     };
-    if !core.is_empty() {
-        for &i in &core {
+    let mut left = order.rest.clone();
+    if !order.core.is_empty() {
+        for &i in &order.core {
             taken[i] = take(&mut rock, i);
         }
-        rock.stand_pillars(&core, &mut taken);
+        rock.stand_pillars(&order.core, &mut taken);
         rock.face = (0..NN).filter(|&i| taken[i]).fold(0.0, |f, i| {
             f + side * Lumps::beside(i).filter(|&j| rock.solid[j]).count() as f64
         });

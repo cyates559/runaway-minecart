@@ -7,7 +7,9 @@ use glam::{DVec3, Vec3};
 
 use super::{Rock, CELL};
 use crate::camera::par_rows;
-use crate::mesh::{chunks_touching, mesh_chunk_styled, ChunkMesh, Field, MeshStyle, CHUNK_CELLS};
+use crate::mesh::{
+    chunks_touching, mesh_chunk_styled, BlockClass, ChunkMesh, Field, MeshStyle, CHUNK_CELLS,
+};
 
 /// The side of a chunk, metres.
 pub const CHUNK: f64 = CELL * CHUNK_CELLS as f64;
@@ -32,6 +34,9 @@ impl Field for In<'_> {
     }
     fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
         self.0.exact_cut(a, b)
+    }
+    fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
+        self.0.classify(centre, half_diag)
     }
     fn shade(&self, p: DVec3, normal: DVec3) -> [f32; 3] {
         self.shade_probed(p, normal, &|q| Field::density(self.0, q) > 0.0)

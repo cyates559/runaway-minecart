@@ -121,11 +121,58 @@ pub struct Cell {
 
 type Doors = Rc<Vec<Door>>;
 
+/// The layers of boxes, by the depth of the top of each: what the walls between places go by.
+pub(super) struct Layers(Vec<f64>);
+
+impl Layers {
+    fn new() -> Self {
+        let mut tops = vec![0.0];
+        while tops.len() < 600 {
+            let top: f64 = tops[tops.len() - 1];
+            tops.push(top + RUN * tan(grade_at(top).to_radians()));
+        }
+        Self(tops)
+    }
+    fn at(&self, depth: f64) -> i64 {
+        self.0.partition_point(|&t| t <= depth).max(1) as i64 - 1
+    }
+    fn tall(&self, layer: i64) -> f64 {
+        let k = (layer.max(0) as usize).min(self.0.len() - 2);
+        self.0[k + 1] - self.0[k]
+    }
+    /// A height in the measure "nearest" goes by, and how much of it a metre is there.
+    fn flat(&self, y: f64) -> (f64, f64) {
+        let k = self.at(-y);
+        let h = self.tall(k);
+        let top = self.0[(k as usize).min(self.0.len() - 2)];
+        (-TALL * (k as f64 + (-y - top) / h), TALL / h)
+    }
+    /// How far `p` lies on `a`'s side of the wall between two centres, metres, and how much
+    /// the way out through it points down.
+    fn wall(&self, a: DVec3, b: DVec3, p: DVec3) -> (f64, f64) {
+        let ((wa, _), (wb, _), (wp, k)) = (self.flat(a.y), self.flat(b.y), self.flat(p.y));
+        let n = [b.x - a.x, b.z - a.z, wb - wa];
+        let g = (n[0] * n[0] + n[1] * n[1] + n[2] * k * n[2] * k).sqrt();
+        let f = (p.x - 0.5 * (a.x + b.x)) * n[0]
+            + (p.z - 0.5 * (a.z + b.z)) * n[1]
+            + (wp - 0.5 * (wa + wb)) * n[2];
+        (-f / g, -n[2] * k / g)
+    }
+    /// The room between `p` and the nearest wall of a place, less the rock that is left whole
+    /// behind a hollow: 5 m at a side and under a roof, 10 m over a floor.
+    pub(super) fn rock_room(&self, cell: &Cell, p: DVec3) -> f64 {
+        let walls = cell.round.iter().map(|&(_, b)| {
+            let (d, down) = self.wall(cell.c, b, p);
+            d - 5.0 - 5.0 * down.max(0.0)
+        });
+        walls.fold(f64::INFINITY, f64::min)
+    }
+}
+
 /// The mine's places. Remembers what it has worked out; the answers do not depend on it.
 pub struct Places {
     pub seed: u64,
-    /// The depth of the top of each layer of boxes.
-    tops: Vec<f64>,
+    pub(super) layers: Layers,
     cells: RefCell<HashMap<Id, Rc<Cell>>>,
     doors: RefCell<HashMap<(Id, Id), Option<Door>>>,
     wanted: RefCell<HashMap<Id, Doors>>,
@@ -134,14 +181,9 @@ pub struct Places {
 
 impl Places {
     pub fn new(seed: u64) -> Self {
-        let mut tops = vec![0.0];
-        while tops.len() < 600 {
-            let top: f64 = tops[tops.len() - 1];
-            tops.push(top + RUN * tan(grade_at(top).to_radians()));
-        }
         Self {
             seed,
-            tops,
+            layers: Layers::new(),
             cells: RefCell::default(),
             doors: RefCell::default(),
             wanted: RefCell::default(),
@@ -151,18 +193,10 @@ impl Places {
 
     /// The layer of boxes a depth lies in.
     pub fn layer(&self, depth: f64) -> i64 {
-        self.tops.partition_point(|&t| t <= depth).max(1) as i64 - 1
+        self.layers.at(depth)
     }
     fn tall(&self, layer: i64) -> f64 {
-        let k = (layer.max(0) as usize).min(self.tops.len() - 2);
-        self.tops[k + 1] - self.tops[k]
-    }
-    /// A height in the measure "nearest" goes by, and how much of it a metre is there.
-    fn flat(&self, y: f64) -> (f64, f64) {
-        let k = self.layer(-y);
-        let h = self.tall(k);
-        let top = self.tops[(k as usize).min(self.tops.len() - 2)];
-        (-TALL * (k as f64 + (-y - top) / h), TALL / h)
+        self.layers.tall(layer)
     }
     fn centre(&self, id: Id) -> Option<DVec3> {
         if id.2 < 0 {
@@ -174,7 +208,8 @@ impl Places {
         let (x, z) = (stray(id.0), stray(id.1));
         let u = id.2 as f64 + 0.5 + shift + r.range(-STRAY.1, STRAY.1);
         let k = u.floor();
-        let y = -(self.tops[(k as usize).min(self.tops.len() - 2)] + (u - k) * self.tall(k as i64));
+        let tops = &self.layers.0;
+        let y = -(tops[(k as usize).min(tops.len() - 2)] + (u - k) * self.tall(k as i64));
         Some(DVec3::new(x, y, z))
     }
 
@@ -183,7 +218,7 @@ impl Places {
             return c.clone();
         }
         let c = self.centre(id).expect("a place under the top of the world");
-        let me = self.flat(c.y).0;
+        let me = self.layers.flat(c.y).0;
         let mut round = Vec::new();
         for i in -2..=2 {
             for j in -2..=2 {
@@ -192,7 +227,7 @@ impl Places {
                     let Some(p) = self.centre(o).filter(|_| o != id) else {
                         continue;
                     };
-                    let w = self.flat(p.y).0 - me;
+                    let w = self.layers.flat(p.y).0 - me;
                     let d = ((p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z) + w * w).sqrt();
                     if d < 2.3 * WIDE {
                         round.push((d, o, p));
@@ -211,16 +246,8 @@ impl Places {
         cell
     }
 
-    /// How far `p` lies on `a`'s side of the wall between two centres, metres, and how much
-    /// the way out through it points down.
     fn wall(&self, a: DVec3, b: DVec3, p: DVec3) -> (f64, f64) {
-        let ((wa, _), (wb, _), (wp, k)) = (self.flat(a.y), self.flat(b.y), self.flat(p.y));
-        let n = [b.x - a.x, b.z - a.z, wb - wa];
-        let g = (n[0] * n[0] + n[1] * n[1] + n[2] * k * n[2] * k).sqrt();
-        let f = (p.x - 0.5 * (a.x + b.x)) * n[0]
-            + (p.z - 0.5 * (a.z + b.z)) * n[1]
-            + (wp - 0.5 * (wa + wb)) * n[2];
-        (-f / g, -n[2] * k / g)
+        self.layers.wall(a, b, p)
     }
 
     /// The room between `p` and the nearest wall of a place, metres.
@@ -240,16 +267,6 @@ impl Places {
             least = least.min(d - keep);
         }
         least
-    }
-
-    /// The same, less the rock that is left whole behind a hollow: 5 m at a side and under a
-    /// roof, 10 m over a floor.
-    pub(super) fn rock_room(&self, cell: &Cell, p: DVec3) -> f64 {
-        let walls = cell.round.iter().map(|&(_, b)| {
-            let (d, down) = self.wall(cell.c, b, p);
-            d - 5.0 - 5.0 * down.max(0.0)
-        });
-        walls.fold(f64::INFINITY, f64::min)
     }
 
     /// The opening two caves may share: its middle, half its width and half its height.

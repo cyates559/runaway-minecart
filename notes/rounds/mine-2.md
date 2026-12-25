@@ -101,3 +101,9 @@ Place 4 of the page without names, (0,1,1) of seed 3, in the real game as a lap 
 - **No rock lower than 3.5 m over the rails** in any line (it was 2.6 m in a drift, and another line's bed reached down into it).
 - **Two more places to ride**, both of seed 8: `--place chasm` ((2,2,1), 1,367 m, 54 percent looks big) and `--place shaft` ((0,3,1), 1,721 m, 43 percent), two lines each. The list is `NAMED` in `gen/mine/ride.rs`, shared by the game and the test, which goes over every place on it. New in the test, each seen to fail: no rock under 3.45 m, and the middle of a shaft or a chasm four fifths open.
 - **Tools:** `rock_seen` (what a rider sees, kind by kind, and every place with bare track), `rock_cuts` (plans and cuts of a place, the best way to see its shape), `rock_laps` (which lines of a place make a good lap). All take the settings by name: `--digs "/out=62,walled=62"`.
+
+## Digging is four times quicker (2026-12-24, night)
+
+- **The rock of a place takes 2.2 s on average, it was 9.3**; at worst 7.1, it was 20 (48 places of seeds 3 and 8, with other work running). The rock, what holds the tracks and every drawn triangle came out the same in all 48.
+- **How:** the order in which the lumps are taken is worked out once a place, not once a dig, and on every core (`dig::Order`); lumps that are plainly rock or plainly open are settled whole (`Rock::far_from_it_all`), and the mesher skips them (`Rock::all_about`); where two lines meet is looked up only for lines that do meet (`Rock::shares`).
+- **Kept by a test**, seen to fail on two planted faults: `what_is_skipped_is_all_rock_or_all_air`.

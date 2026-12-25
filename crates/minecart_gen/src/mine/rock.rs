@@ -26,7 +26,7 @@ use crate::density::{
     ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG, TIMBER_FLOOR_DROP, TIMBER_GRADE_DEG,
 };
 use crate::maths::{cos, sin, tan};
-use crate::mesh::Field;
+use crate::mesh::{BlockClass, Field};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
 use crate::supports::{Built, Rock as Around};
@@ -238,6 +238,16 @@ const BED: (f64, f64) = (2.6, 0.45);
 const BED_DEEP: f64 = 7.0;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
+/// Corners of the drawn grid along a lump.
+const ALONG: usize = (LUMP / CELL + 0.5) as usize;
+
+/// What all the corners of the drawn grid in a lump are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plain {
+    Rock,
+    Air,
+    Mixed,
+}
 
 /// A spot of a line as the rock reads it, every half metre.
 #[derive(Clone, Copy, Debug)]
@@ -276,6 +286,9 @@ pub struct Rock {
     /// The drawn grid's corners once asked: 0 not yet, 1 rock, 2 air.
     known: Vec<AtomicU8>,
     m: [usize; 3],
+    /// The same lump by lump, and whether there is no hollow near the box's top and bottom.
+    plain: Vec<Plain>,
+    sealed: bool,
     /// The first pill of each line.
     first: Vec<usize>,
     /// Today's rock, for its colours alone.
@@ -293,11 +306,13 @@ impl Rock {
         let mut kept: Vec<Stretches> = vec![Vec::new(); ways.len()];
         let mut piers = kept.clone();
         let mut best: Option<(f64, Self)> = None;
+        let order = dig::Order::of(places, dug, &ways, digging);
         // Dug as if every track could be held; then the supports are asked, the ground is
         // left where they find nothing, and a pier of rock where that was not enough, and the
         // place is dug again.
         for _ in 0..digging.rounds {
-            let mut rock = Self::once(places, dug, ways.clone(), (&kept, &piers), digging, look);
+            let lumps = dig::dig(places, dug, &ways, &order, (&kept, &piers), digging);
+            let mut rock = Self::of(places.seed, ways.clone(), lumps, look);
             rock.held = crate::camera::par_rows(ways.len(), |n| rock.hold(n));
             let mut nothing = 0.0;
             for ((kept, piers), held) in kept.iter_mut().zip(&mut piers).zip(&rock.held) {
@@ -319,24 +334,15 @@ impl Rock {
         best.expect("at least one round").1
     }
 
-    fn once(
-        places: &Places,
-        dug: &Dug,
-        ways: Vec<Way>,
-        (kept, piers): (&[Stretches], &[Stretches]),
-        digging: &Digging,
-        look: Look,
-    ) -> Self {
-        let lumps = dig::dig(places, dug, &ways, kept, piers, digging);
+    /// The rock that is left when the lumps are dug.
+    fn of(seed: u64, ways: Vec<Way>, lumps: Lumps, look: Look) -> Self {
         let half = (LUMP / FINE) as usize;
         let n = [dig::NX * half, dig::NY * half, dig::NX * half];
         let mut fine = vec![0.0f32; n[0] * n[1] * n[2]];
         for (i, v) in fine.iter_mut().enumerate() {
             let (x, y, z) = (i % n[0], i / (n[0] * n[2]), (i / n[0]) % n[2]);
             let j = (y / half * dig::NX + z / half) * dig::NX + x / half;
-            // A line's own drift counts as hollow only where the hollow has reached it.
-            let hollow = !lumps.solid[j] && (!lumps.cut[j] || lumps.reached(j));
-            *v = if hollow { 0.0 } else { 1.0 };
+            *v = if lumps.hollow(j) { 0.0 } else { 1.0 };
         }
         for _ in 0..2 {
             for (step, len) in [(1, n[0]), (n[0], n[2]), (n[0] * n[2], n[1])] {
@@ -349,10 +355,9 @@ impl Rock {
                 }
             }
         }
-        let side = |k: usize| (n[k] as f64 * FINE / CELL) as usize;
-        let m = [side(0), side(1), side(2)];
+        let m = [dig::NX * ALONG, dig::NY * ALONG, dig::NX * ALONG];
         let mut out = Self {
-            seed: places.seed,
+            seed,
             ways,
             lumps,
             look,
@@ -363,58 +368,226 @@ impl Rock {
             bins: HashMap::new(),
             known: (0..m[0] * m[1] * m[2]).map(|_| AtomicU8::new(0)).collect(),
             m,
+            plain: Vec::new(),
+            sealed: false,
             first: Vec::new(),
-            paint: DensityField::empty(places.seed, DensityParams::default()),
+            paint: DensityField::empty(seed, DensityParams::default()),
         };
         out.lay();
         out.settle();
         out
     }
 
+    /// The lumps so far from every hollow's surface and from every track that they are all rock
+    /// or all air whatever the roughness does: two lumps of the same on every side (a corner
+    /// reads the hollows' grid 6 m about it, 1.8 m further up or down in layered rock).
+    fn far_from_it_all(&self) -> Vec<Plain> {
+        debug_assert!(0.4 * self.look.layers.1 <= FINE);
+        let (nx, ny) = (dig::NX, dig::NY);
+        let l = &self.lumps;
+        let mut most: Vec<bool> = (0..l.solid.len()).map(|i| l.hollow(i)).collect();
+        let mut least = most.clone();
+        // Along each axis in turn: whether any, and whether all, of the five about it.
+        for (step, len) in [(1, nx), (nx, nx), (nx * nx, ny)] {
+            let (any, all) = (most.clone(), least.clone());
+            for i in 0..any.len() {
+                let c = (i / step) % len;
+                let near = c.saturating_sub(2)..(c + 3).min(len);
+                let edge = c < 2 || c + 2 >= len;
+                let first = i - c * step;
+                most[i] = near.clone().any(|c| any[first + c * step]);
+                least[i] = !edge && near.clone().all(|c| all[first + c * step]);
+            }
+        }
+        (0..most.len())
+            .map(|i| match (most[i], least[i]) {
+                _ if self.bins.contains_key(&bin(l.mid(i))) => Plain::Mixed,
+                (false, _) => Plain::Rock,
+                (_, true) => Plain::Air,
+                _ => Plain::Mixed,
+            })
+            .collect()
+    }
+
+    /// The corners of a lump, in `known`.
+    fn corners(&self, lump: usize) -> impl Iterator<Item = usize> + use<> {
+        let [nx, _, nz] = self.m;
+        let (x, y, z) = dig::at(lump);
+        let first = ((y * nz + z) * nx + x) * ALONG;
+        (0..ALONG * ALONG * ALONG).map(move |k| {
+            let (a, b, c) = (k % ALONG, k / (ALONG * ALONG), k / ALONG % ALONG);
+            first + (b * nz + c) * nx + a
+        })
+    }
+
     /// Asks every corner of the drawn grid, and takes away the rock that hangs in the air:
     /// what is not joined to the edge of the box, corner by corner.
     fn settle(&mut self) {
+        let mut plain = self.far_from_it_all();
         let [nx, ny, nz] = self.m;
-        let base = (self.lumps.o / CELL).floor();
-        let base = [base.x as i64, base.y as i64, base.z as i64];
-        let this = &*self;
-        crate::camera::par_rows(ny, |y| {
-            for z in 0..nz {
-                for x in 0..nx {
-                    this.corner([base[0] + x as i64, base[1] + y as i64, base[2] + z as i64]);
+        let place = |i: usize| (i % nx, i / (nx * nz), (i / nx) % nz);
+        let base = (self.lumps.o / CELL).floor().as_i64vec3();
+        let (this, was) = (&*self, &plain);
+        let row = dig::NX * dig::NX;
+        let asked = crate::camera::par_rows(dig::NY, |y| {
+            let ask = |l: usize| match was[l] {
+                Plain::Mixed => {
+                    let (mut rock, mut air) = (false, false);
+                    for i in this.corners(l) {
+                        let (x, y, z) = place(i);
+                        let v = [base.x + x as i64, base.y + y as i64, base.z + z as i64];
+                        let solid = this.corner(v);
+                        rock |= solid;
+                        air |= !solid;
+                    }
+                    match (rock, air) {
+                        (true, false) => Plain::Rock,
+                        (false, true) => Plain::Air,
+                        _ => Plain::Mixed,
+                    }
                 }
-            }
+                all => {
+                    let v = if all == Plain::Rock { 1 } else { 2 };
+                    this.corners(l)
+                        .for_each(|i| this.known[i].store(v, Ordering::Relaxed));
+                    all
+                }
+            };
+            (y * row..(y + 1) * row).map(ask).collect::<Vec<Plain>>()
         });
+        let ends = (0..row).chain(row * (dig::NY - 1)..row * dig::NY);
+        self.sealed = ends
+            .into_iter()
+            .all(|l| was[l] == Plain::Rock || !self.lumps.hollow_near(l));
+        plain = asked.into_iter().flatten().collect();
+        // What is joined to the edge: lump by lump where they are all rock, else corner by
+        // corner (3).
         let mut known: Vec<u8> = (self.known.iter_mut().map(|k| *k.get_mut())).collect();
-        let edge = |i: usize| {
-            let (x, y, z) = (i % nx, i / (nx * nz), (i / nx) % nz);
-            x == 0 || y == 0 || z == 0 || x + 1 == nx || y + 1 == ny || z + 1 == nz
+        let lump = |i: usize| {
+            let (x, y, z) = place(i);
+            dig::id(x / ALONG, y / ALONG, z / ALONG)
         };
-        // 3: rock joined to the edge.
-        let mut todo: Vec<usize> = (0..known.len())
-            .filter(|&i| edge(i) && known[i] == 1)
-            .collect();
-        todo.iter().for_each(|&i| known[i] = 3);
-        while let Some(i) = todo.pop() {
-            let (x, y, z) = (i % nx, i / (nx * nz), (i / nx) % nz);
-            let steps = [
-                (x > 0).then(|| i - 1),
-                (x + 1 < nx).then(|| i + 1),
-                (z > 0).then(|| i - nx),
-                (z + 1 < nz).then(|| i + nx),
-                (y > 0).then(|| i - nx * nz),
-                (y + 1 < ny).then(|| i + nx * nz),
-            ];
-            for j in steps.into_iter().flatten() {
-                if known[j] == 1 {
-                    known[j] = 3;
-                    todo.push(j);
+        let mut joined = vec![false; plain.len()];
+        let (mut lumps, mut corners): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+        for l in (0..plain.len()).filter(|&l| Lumps::beside(l).count() < 6) {
+            match plain[l] {
+                Plain::Rock => {
+                    joined[l] = true;
+                    lumps.push(l);
+                }
+                Plain::Air => {}
+                Plain::Mixed => corners.extend(self.corners(l).filter(|&i| {
+                    let (x, y, z) = place(i);
+                    let edge = x == 0 || y == 0 || z == 0;
+                    known[i] == 1 && (edge || x + 1 == nx || y + 1 == ny || z + 1 == nz)
+                })),
+            }
+        }
+        corners.iter().for_each(|&i| known[i] = 3);
+        while !lumps.is_empty() || !corners.is_empty() {
+            if let Some(l) = lumps.pop() {
+                for next in Lumps::beside(l) {
+                    if plain[next] == Plain::Rock && !joined[next] {
+                        joined[next] = true;
+                        lumps.push(next);
+                    } else if plain[next] == Plain::Mixed {
+                        // The corners on the side it has in common with the lump.
+                        let ((x, y, z), (a, b, c)) = (dig::at(l), dig::at(next));
+                        let last = ALONG - 1;
+                        let beside = |own: usize, on: usize, i: usize| match on.cmp(&own) {
+                            std::cmp::Ordering::Equal => true,
+                            std::cmp::Ordering::Less => i % ALONG == last,
+                            std::cmp::Ordering::Greater => i.is_multiple_of(ALONG),
+                        };
+                        for i in self.corners(next) {
+                            let (i0, i1, i2) = place(i);
+                            let near = beside(x, a, i0) && beside(y, b, i1) && beside(z, c, i2);
+                            if near && known[i] == 1 {
+                                known[i] = 3;
+                                corners.push(i);
+                            }
+                        }
+                    }
+                }
+            } else if let Some(i) = corners.pop() {
+                let (x, y, z) = place(i);
+                let steps = [
+                    (x > 0).then(|| i - 1),
+                    (x + 1 < nx).then(|| i + 1),
+                    (z > 0).then(|| i - nx),
+                    (z + 1 < nz).then(|| i + nx),
+                    (y > 0).then(|| i - nx * nz),
+                    (y + 1 < ny).then(|| i + nx * nz),
+                ];
+                for j in steps.into_iter().flatten() {
+                    let l = lump(j);
+                    if known[j] != 1 {
+                        continue;
+                    } else if plain[l] == Plain::Mixed {
+                        known[j] = 3;
+                        corners.push(j);
+                    } else if !joined[l] {
+                        joined[l] = true;
+                        lumps.push(l);
+                    }
                 }
             }
         }
-        self.known = (known.into_iter())
-            .map(|k| AtomicU8::new(if k == 3 { 1 } else { 2 }))
-            .collect();
+        for l in 0..plain.len() {
+            match plain[l] {
+                Plain::Rock if !joined[l] => {
+                    self.corners(l).for_each(|i| known[i] = 2);
+                    plain[l] = Plain::Air;
+                }
+                Plain::Mixed => {
+                    self.corners(l)
+                        .for_each(|i| known[i] = if known[i] == 3 { 1 } else { 2 });
+                }
+                _ => {}
+            }
+        }
+        self.known = known.into_iter().map(AtomicU8::new).collect();
+        self.plain = plain;
+    }
+
+    /// Whether everything within `reach` of a spot is rock, or air.
+    fn all_about(&self, p: DVec3, reach: f64) -> BlockClass {
+        // (Half a cell more: a spot goes by the corner nearest to it.)
+        let r = DVec3::splat(reach + 0.5 * CELL + 1e-6);
+        let lump = |p: DVec3| ((p - self.lumps.o) / LUMP).floor().as_i64vec3();
+        let (a, b) = (lump(p - r), lump(p + r));
+        let mut met = None;
+        for y in a.y..=b.y {
+            for z in a.z..=b.z {
+                for x in a.x..=b.x {
+                    let size = [dig::NX as i64, dig::NY as i64, dig::NX as i64];
+                    let inside = [x, y, z].iter().zip(size).all(|(v, n)| *v >= 0 && *v < n);
+                    let here = if inside {
+                        self.plain[dig::id(x as usize, y as usize, z as usize)]
+                    } else {
+                        // Outside the box it is rock but for a line that sticks out of it.
+                        // (Straight over and under it the layers' shift reads the box's own.)
+                        let mid = DVec3::new(x as f64, y as f64, z as f64) + 0.5;
+                        let track = self.bins.contains_key(&bin(self.lumps.o + mid * LUMP));
+                        let over = (y < 0 || y >= size[1]) && !self.sealed;
+                        if !track && !over {
+                            Plain::Rock
+                        } else {
+                            Plain::Mixed
+                        }
+                    };
+                    if here == Plain::Mixed || met.is_some_and(|m| m != here) {
+                        return BlockClass::Mixed;
+                    }
+                    met = Some(here);
+                }
+            }
+        }
+        match met {
+            Some(Plain::Rock) => BlockClass::Solid,
+            Some(Plain::Air) => BlockClass::Air,
+            _ => BlockClass::Mixed,
+        }
     }
 
     /// The pills of every line.
@@ -791,13 +964,15 @@ impl Rock {
     /// Whether a spot of another line lies on the rails of `own`: just before they part or
     /// just after they join.
     fn shares(&self, n: &Pill, own: usize) -> bool {
-        let w = &self.ways[own];
-        let o = &self.ways[n.line as usize];
-        let near = |e: End, line: usize, s: f64| matches!(e, End::On(m, t) if m == line && (t - s).abs() < 45.0);
-        near(o.from, own, near_s(w, n.pos)) && n.s < 45.0
-            || near(o.to, own, near_s(w, n.pos)) && n.s > o.len() - 45.0
-            || near(w.from, n.line as usize, n.s)
-            || near(w.to, n.line as usize, n.s)
+        let (w, line) = (&self.ways[own], n.line as usize);
+        let o = &self.ways[line];
+        let near = |e: End, line: usize, s: &dyn Fn() -> f64| matches!(e, End::On(m, t) if m == line && (t - s()).abs() < 45.0);
+        // (Looked up only where the lines do meet: it goes through all of `own`.)
+        let on_own = || near_s(w, n.pos);
+        n.s < 45.0 && near(o.from, own, &on_own)
+            || n.s > o.len() - 45.0 && near(o.to, own, &on_own)
+            || near(w.from, line, &|| n.s)
+            || near(w.to, line, &|| n.s)
     }
 }
 
@@ -842,6 +1017,9 @@ impl Around for Rock {
 }
 
 impl Field for Rock {
+    fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
+        self.all_about(centre, half_diag)
+    }
     fn density(&self, p: DVec3) -> f64 {
         let q = (p / CELL).round();
         if self.corner([q.x as i64, q.y as i64, q.z as i64]) {
@@ -881,6 +1059,64 @@ impl Field for Rock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where nobody asks the rock corner by corner, asking would have said the same: in the
+    /// lumps settled as a whole, and in the blocks that the mesher skips. (Layered rock reads
+    /// the farthest up and down; the lines out of this chasm leave the box.)
+    #[test]
+    fn what_is_skipped_is_all_rock_or_all_air() {
+        let places = Places::new(8);
+        let dug = places.dig((2, 2, 1), &crate::mine::Settings::default());
+        let once = Digging {
+            rounds: 1,
+            ..Digging::default()
+        };
+        let rock = Rock::new(&places, &dug, &once, Look::LAYERED);
+        let plain = rock.far_from_it_all();
+        let wrong = crate::camera::par_rows(plain.len(), |l| {
+            if plain[l] == Plain::Mixed {
+                return 0;
+            }
+            let [nx, _, nz] = rock.m;
+            let wrong = rock.corners(l).filter(|i| {
+                let at = DVec3::new(
+                    (i % nx) as f64,
+                    (i / (nx * nz)) as f64,
+                    (i / nx % nz) as f64,
+                );
+                let there = rock.density(rock.lumps.o + at * CELL) > 0.0;
+                there != (plain[l] == Plain::Rock)
+            });
+            wrong.count()
+        });
+        let of = |k: Plain| plain.iter().filter(|p| **p == k).count();
+        let (stone, air, all) = (of(Plain::Rock), of(Plain::Air), plain.len());
+        println!("of {all} lumps {stone} plainly rock and {air} plainly air");
+        assert_eq!(wrong.iter().sum::<usize>(), 0);
+        assert!(stone > all / 2 && air > 200);
+
+        let (lo, hi) = rock.lumps.bounds();
+        let blocks = crate::camera::par_rows(20_000, |i| {
+            let mut r = crate::rng::Rng::from_key(mix64(i as u64));
+            let mut around =
+                |lo: DVec3, hi: DVec3| lo + (hi - lo) * DVec3::new(r.unit(), r.unit(), r.unit());
+            let out = DVec3::splat(20.0);
+            let mid = around(lo - out, hi + out);
+            let reach = [2.8, 5.6, 11.2][i % 3];
+            let what = Field::classify(&rock, mid, reach);
+            let off = (0..40).any(|_| {
+                let p = around(mid - DVec3::splat(reach), mid + DVec3::splat(reach));
+                let stone = Field::density(&rock, p) > 0.0;
+                p.distance(mid) <= reach && stone == (what == BlockClass::Air)
+            });
+            (what != BlockClass::Mixed, what != BlockClass::Mixed && off)
+        });
+        let skipped = blocks.iter().filter(|b| b.0).count();
+        let off = blocks.iter().filter(|b| b.1).count();
+        println!("of {} blocks {skipped} skipped", blocks.len());
+        assert_eq!(off, 0);
+        assert!(skipped > blocks.len() / 2);
+    }
 
     /// All three kinds of rock come up about as often.
     #[test]

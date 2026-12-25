@@ -277,21 +277,13 @@ fn shade(base: (f32, f32, f32), seg: &Segment, a: u64, b: u64) -> (f32, f32, f32
 }
 
 const TIMBER: (f32, f32, f32) = (0.36, 0.26, 0.16);
-const TIMBER_END: (f32, f32, f32) = (0.55, 0.44, 0.30);
-const STONE: (f32, f32, f32) = (0.30, 0.28, 0.25);
 const STEEL: (f32, f32, f32) = (0.26, 0.26, 0.28);
 
-/// The side obstacles of a chunk (SPEC §7.2, R7): a high one is a timber beam from the wall
-/// with a broken inner end and a strut below it; a low one is a rock spur from the wall over
-/// the rail side. Each box is drawn once, by the chunk its centre falls in. The boxes contain
-/// the hazard's rectangle (what kills) and only ever exceed it outward, into the wall, or by
+/// The high side obstacles of a chunk (SPEC §7.2, R7): a timber beam from the wall
+/// with a strut below it. (The low ones are fallen rocks, [`fallen_rocks`].) Each box is drawn
+/// once, by the chunk its centre falls in. The boxes contain the hazard's rectangle (what kills) and only ever exceed it outward, into the wall, or by
 /// less than the planner's margin.
-pub fn obstacle_props(
-    seg: &Segment,
-    s_lo: f64,
-    s_hi: f64,
-    ground: &dyn Fn(f64, f64) -> f64,
-) -> Vec<Prop> {
+pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
     let mut props = Vec::new();
     for (n, hz) in seg.hazards.iter().enumerate() {
         let HazardKind::SideObstacle {
@@ -309,8 +301,7 @@ pub fn obstacle_props(
         let (x0, x1) = (x_in.min(x_out), x_in.max(x_out));
         let pieces = ((hz.s1 - hz.s0) / OBSTACLE_PIECE).ceil().max(1.0) as usize;
         let step = (hz.s1 - hz.s0) / pieces as f64;
-        let rock = y_lo < OBSTACLE_ROCK_BELOW;
-        if rock {
+        if y_lo < OBSTACLE_ROCK_BELOW {
             // Rocks that fell, of the mine's own stuff: [`fallen_rocks`].
             continue;
         }
@@ -322,79 +313,37 @@ pub fn obstacle_props(
                 continue;
             }
             let key = 700 + n as u64 * 50 + k as u64;
-            if rock {
-                // A spur of rock from the wall, sitting on the floor (sunk a little under the
-                // ground the field finds, R10 fix), a little taller and wider toward the wall
-                // so it reads as rock rather than a block.
-                let bump = 0.05 * rnd(seg, key, 1).abs();
-                let floor = ground(mid, (x0 + x1) * 0.5) - 0.15;
-                props.push(frame_box(
-                    seg,
-                    sa,
-                    sb,
-                    x0,
-                    x1,
-                    floor,
-                    y_hi + bump,
-                    shade(STONE, seg, key, 2),
-                ));
-                let x_back = sign * (inner + 0.6 + 0.4 * rnd(seg, key, 3).abs());
-                props.push(frame_box(
-                    seg,
-                    sa + 0.1,
-                    sb - 0.1,
-                    x_back.min(x_out),
-                    x_back.max(x_out),
-                    floor,
-                    y_hi + 0.35 + 0.25 * rnd(seg, key, 4).abs(),
-                    shade(STONE, seg, key, 5),
-                ));
-            } else {
-                props.push(frame_box(
-                    seg,
-                    sa,
-                    sb,
-                    x0,
-                    x1,
-                    y_lo,
-                    y_hi,
-                    shade(TIMBER, seg, key, 2),
-                ));
-            }
+            props.push(frame_box(
+                seg,
+                sa,
+                sb,
+                x0,
+                x1,
+                y_lo,
+                y_hi,
+                shade(TIMBER, seg, key, 2),
+            ));
         }
-        if !rock {
-            let mid = (hz.s0 + hz.s1) * 0.5;
-            if mid >= s_lo && mid < s_hi {
-                // The broken inner end (splintered: a lighter cap a hair proud of the beam).
-                let cap = frame_box(
-                    seg,
-                    hz.s0 - 0.03,
-                    hz.s1 + 0.03,
-                    (x_in - sign * 0.14).min(x_in),
-                    (x_in - sign * 0.14).max(x_in),
-                    y_lo - 0.015,
-                    y_hi + 0.015,
-                    shade(TIMBER_END, seg, 790 + n as u64, 1),
-                );
-                let _ = cap; // (drawn as part of the beam below, flush with the rectangle)
-                             // A strut from under the beam down to the wall, every few metres.
-                let mut s = hz.s0 + 0.8;
-                let mut k = 0u64;
-                while s < hz.s1 - 0.3 {
-                    let f = seg.eval(s);
-                    let a = f.pos + f.right * (sign * (inner + 0.55)) + f.up * (y_lo - 0.02);
-                    let b = f.pos + f.right * (sign * 4.0) + f.up * (y_lo - 2.0);
-                    props.push(bar(
-                        a,
-                        b,
-                        f.tangent,
-                        0.07,
-                        shade(TIMBER, seg, 795 + n as u64, k),
-                    ));
-                    s += 3.0;
-                    k += 1;
-                }
-            }
+        // A strut from under the beam down to the wall, every few metres.
+        let mid = (hz.s0 + hz.s1) * 0.5;
+        if mid < s_lo || mid >= s_hi {
+            continue;
+        }
+        let mut s = hz.s0 + 0.8;
+        let mut k = 0u64;
+        while s < hz.s1 - 0.3 {
+            let f = seg.eval(s);
+            let a = f.pos + f.right * (sign * (inner + 0.55)) + f.up * (y_lo - 0.02);
+            let b = f.pos + f.right * (sign * 4.0) + f.up * (y_lo - 2.0);
+            props.push(bar(
+                a,
+                b,
+                f.tangent,
+                0.07,
+                shade(TIMBER, seg, 795 + n as u64, k),
+            ));
+            s += 3.0;
+            k += 1;
         }
     }
     props
@@ -532,7 +481,7 @@ pub fn chunk_props(
     s_hi: f64,
     ground: &dyn Fn(f64, f64) -> f64,
 ) -> Vec<Prop> {
-    let mut props = obstacle_props(seg, s_lo, s_hi, ground);
+    let mut props = obstacle_props(seg, s_lo, s_hi);
     props.extend(buffer_stop_props(seg, s_lo, s_hi, ground));
     props
 }
@@ -638,7 +587,7 @@ pub fn boulder_faces(
         };
         faces.extend(set_down(
             seg,
-            &spec.lump(),
+            &spec.kept_lump(),
             mid,
             0.0,
             bottom,
@@ -857,6 +806,28 @@ pub fn fallen(seg: &Segment, hz: &minecart_gen::track::Hazard) -> Fallen {
     }
 }
 
+/// The falls of rock on one rail of a segment.
+pub fn falls(seg: &Segment) -> impl Iterator<Item = Fall> + '_ {
+    let low = seg.hazards.iter().filter(|h| h.is_fallen_rocks());
+    low.filter_map(|hz| {
+        let HazardKind::SideObstacle {
+            side, inner, y_hi, ..
+        } = hz.kind
+        else {
+            return None;
+        };
+        Some(Fall {
+            kind: fallen(seg, hz),
+            seed: seg.place_seed(hz.s0),
+            s0: hz.s0,
+            s1: hz.s1,
+            side: side.x_sign(),
+            inner,
+            y_hi,
+        })
+    })
+}
+
 /// The faces of the rocks that fell on one rail (every low side obstacle of the segment),
 /// each rock drawn by the chunk its middle lies in.
 pub fn fallen_rocks(
@@ -866,22 +837,7 @@ pub fn fallen_rocks(
     ground: &dyn Fn(f64, f64) -> f64,
 ) -> Vec<RockFace> {
     let mut faces = Vec::new();
-    for hz in seg.hazards.iter().filter(|h| h.is_fallen_rocks()) {
-        let HazardKind::SideObstacle {
-            side, inner, y_hi, ..
-        } = hz.kind
-        else {
-            continue;
-        };
-        let fall = Fall {
-            kind: fallen(seg, hz),
-            seed: seg.place_seed(hz.s0),
-            s0: hz.s0,
-            s1: hz.s1,
-            side: side.x_sign(),
-            inner,
-            y_hi,
-        };
+    for fall in falls(seg) {
         for rock in fall.rocks() {
             if rock.s >= s_lo && rock.s < s_hi {
                 let r = rock.set_down(&fall, ground);
@@ -1105,6 +1061,46 @@ mod tests {
         }
         println!("in the wheels' way, on the inside (curled, broken): {faults:?}");
         assert_eq!(faults, [(0, 0); 2]);
+    }
+
+    /// Where a mine leaves the look open, the place chooses it: every look comes up, and a look
+    /// does not change with the number of the piece of track.
+    #[test]
+    fn the_place_chooses_the_look() {
+        let mut seen = std::collections::HashSet::new();
+        for mut seg in pieces() {
+            let s0 = seg.s_start() + 6.0;
+            let gap = HazardKind::OneSidedGap { side: Side::Left };
+            let rocks = HazardKind::SideObstacle {
+                side: Side::Right,
+                inner: 0.3,
+                y_lo: 0.0,
+                y_hi: 0.28,
+                phi: DODGE_ROLL.to_radians(),
+            };
+            seg.hazards = vec![
+                hazard(gap, s0, s0 + 8.0, 0),
+                hazard(rocks, s0 + 9.0, s0 + 14.0, 0),
+            ];
+            let looks = |seg: &Segment| {
+                let place = seg.place_seed(s0);
+                [
+                    format!("{:?}", seg.hazards[0].rail_end(place)),
+                    format!("{:?}", seg.hazards[0].damage(place)),
+                    format!("{:?}", fallen(seg, &seg.hazards[1])),
+                ]
+            };
+            let here = looks(&seg);
+            let steel =
+                |seg: &Segment| bent_rails(seg, -1.0, f64::NEG_INFINITY, f64::INFINITY, &[]);
+            let before = steel(&seg);
+            seg.id.0 += 1000;
+            assert_eq!(here, looks(&seg));
+            assert_eq!(before, steel(&seg));
+            seen.extend(here);
+        }
+        // Two rail ends, three damages, three stories of fallen rock.
+        assert_eq!(seen.len(), 8, "{seen:?}");
     }
 
     /// A boulder and the rails it mangled leave the next lane free, for a cart that rides

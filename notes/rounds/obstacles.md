@@ -10,12 +10,31 @@ Pane `obstacles` (Fable 5.2, high effort; worktree `X:\Games\minecart-obstacles`
 - 2026-12-24, evening: stopped by the user when the Fable credits ran out; 2026-12-25: told by the user to go on (now Opus 5.6).
 - 2026-12-25: **the first step is built and can be ridden: `--lap obstacles`** ("The build", below). Not yet ridden by the user.
 - 2026-12-25, night: **the damaged timber** is built, with two trestles at the end of the lap, and there are checks of what is drawn.
-- 2026-12-25, morning: all of it is on main (6b1b370); the review (`review-obstacles`) is running and writes `obstacles-review.md`.
-- Next: mend what the review finds, then the user's ride.
+- 2026-12-25, morning: all of it is on main (6b1b370); the review (`review-obstacles`) is on main: `obstacles-review.md`. **Its findings are mended** but for the ones that are the user's to decide ("After the review", below).
+- Next: the user's ride.
 
-**For the user's return.** Everything picked from the sketches is in the game. Ride it with `.\scripts\play.ps1 --lap obstacles`: boulders first, then what is passed on two wheels, then all in a row, then two trestles. Pictures from the game, on Gaia only: `screenshots/obstacles/built.html`. Asked of them: what is not as they pictured it; other kinds of warning sign; what hangs where the beam is; whether the choices under "The build" are right. **The website is untouched** (a push of `site/` needs their word). Ready for `features.txt`, under "Built, coming in the next release": *"New things in your way: boulders that crushed the rails, rails curled or snapped off, rocks that fell on the track, broken trestles"*.
+**For the user's return.** Everything picked from the sketches is in the game. Ride it with `.\scripts\play.ps1 --lap obstacles`: boulders first (three behind a buffer stop, then three with nothing before them), then what is passed on two wheels, then all in a row, then two trestles. Pictures from the game, on Gaia only: `screenshots/obstacles/built.html`. Asked of them: **what gives a boulder away that has no sign before it** (in the game's own light it is a dark smudge until one is at the lane change, too late to leave the lane); what is not as they pictured it; other kinds of warning sign; what hangs where the beam is; whether the choices under "The build" are right. **The website is untouched** (a push of `site/` needs their word). Ready for `features.txt`, under "Built, coming in the next release": *"New things in your way: boulders that crushed the rails, rails curled or snapped off, rocks that fell on the track, broken trestles"*.
 
 - Still to hear from the user: the other kinds of warning sign; what hangs where the beam is.
+
+## After the review (2026-12-25)
+
+**The user's to decide, asked in the message for their return:**
+
+- **What gives away a boulder with no sign before it.** They want a sign only "sometimes", and their rule is that everything is seen in time. Both hold only if something else shows the rock: a lamp near it, paler freshly broken rock, dust, or their own idea. No look was made up here. Until they say, bare boulders lie only at the end of the lap's first stretch, to be judged there; in the row every boulder has its stop (this pane's choice), and no mine has a boulder yet.
+- **The same, less badly, for rocks on one rail:** plain from about 25 m, 1.3 s, being as dark as the bed. Paler rock would help both.
+- Whether the slabs, two or three end to end, look like paving; whether the slide's big rocks are too square; how often fallen rocks come in the mines (one in about 35 km today).
+
+**Mended:**
+
+- **Time.** The rock is the same, bit for bit (600 lumps compared). A slab took 7 to 11 ms on the full PC and takes 2.9 (one in a hundred: 12); a small rock 0.7 in place of 1.6. The low rocks on the rail are now made on another thread as soon as the track is planned, and a piece of track further than 150 m ahead waits for them. The last 256 rocks are kept, so a crash fetches them and makes none.
+- **A slide between two lanes** is refused by `Sheet::fault()`, also where the kind is left open.
+- **Checks on what the game really draws and crashes into**, on this lap (`plugins/obstacles_tests.rs`): a boulder begins, ends and stands where the crash says, no rail runs through it, its steel stays off the next lane's track; the long beam under a missing rail is gone and the kept rail's is there, and no steel hangs beside a trestle; every drawn face of rock in the cart's way is met by the wreck. And `the_place_chooses_the_look`: every look comes up, none by the number of the piece. Seen to fail on the review's six planted faults and on three more (steel hanging beside a trestle, the look by the piece's number, a slide between two lanes).
+- The old box-shaped spur is out of `obstacle_props`; `SPEC.md` 7.2 knows this round.
+
+**Ridden by a bot in the hidden game** (2026-12-25, development build, full PC): the whole lap without a crash. The pieces of track that now take longest to build are those with places to change lanes, 14 to 30 ms with or without rock on them; pieces with only fallen rock take 11 to 19. That is the lanes' own cost, older than this round. Not measured: a quiet PC, a release build.
+
+**Not mended, and why:** the fall of only 0.4 m in mine 126 (2068 m). `Segment::truncate_at` cuts what lies at the end of a way that is cut short; it is older than this round, harmless, and a change would move the mines' tracks.
 
 ## What the user has said before this round (their words, and where they are written)
 
@@ -116,7 +135,7 @@ Everything below is on the page; each row differs only where the user's words le
 
 ## The build
 
-**`--lap obstacles`**: three lanes, three stretches. (1) Six boulders, each alone: small and large by turns, the rails under them three ways, the last three behind a buffer stop. (2) What is passed on two wheels, each alone: a rail curled aside, a rail broken off, loose rocks, a slab, a slide from the wall. (3) All of it in a row. Then two trestles, a low one of the game's own and a tall one of the catalogue, each with three missing rails, the timber under them damaged the three ways.
+**`--lap obstacles`**: three lanes, three stretches. (1) Six boulders, each alone: small and large by turns, the rails under them three ways, the first three behind a buffer stop, the last three bare. (2) What is passed on two wheels, each alone: a rail curled aside, a rail broken off, loose rocks, a slab, a slide from the wall. (3) All of it in a row. Then two trestles, a low one of the game's own and a tall one of the catalogue, each with three missing rails, the timber under them damaged the three ways.
 
 | Part | Where | What it does |
 |---|---|---|
@@ -140,8 +159,6 @@ Everything below is on the page; each row differs only where the user's words le
 **Checks:** `rocks::tests` (size, one closed piece, faces outward, the same by seed); `sheet::tests` (a thing at a bad place is refused); `gen/tests/obstacles_lap.rs` (each thing is drawn once and met where it is drawn); `sim/tests/obstacles_lap.rs` (riders who choose an open lane and lift their wheels come through in both roll modes; one who sits still hits the boulder; one who never lifts comes off at the first missing rail). In a row the places to change over were 110 m apart at first: a rider who leaned early was still coming down from two wheels and tipped over. They are 120 m apart now.
 
 Of what is drawn (`hazard_dress::tests`, on pieces of six mines): every face of the rocks on one rail is clear of the cart at any roll from 25 to 40 degrees, and there is rock in the way of a cart on four wheels all along, with no bare stretch as long as the cart; bent rail ends are clear of the lifted wheels from 15 degrees on; a boulder and its rails leave the next lane free for a cart leaning toward it. **It found a fault in what had landed:** some slabs did not reach the rail as drawn, so a rider crashed into rock that was not to be seen; a few were a knob over the rails with a broad shelf at rail height that touched the leaning cart. Which rocks lie where is now in `minecart_gen/src/fallen.rs`: placed by the part that shows, the shelf cut off, and a lump that comes to the cart with only a corner made again from the next seed (eight tries at most). `fallen::tests` look at 150 slabs and 40 of each other kind: at most 1.1 m with nothing to hit, 0.5 m past the ends, no touch on two wheels. Faults planted to see the checks fail: a boulder 0.8 m to the side, a rail curled inwards, the long beam left whole. `bite::tests`: nothing left where the bite is, both feet stand, the other side untouched. The fault hunt excuses a post or brace only if its end is one of the broken ends drawn.
-
-**Not known yet:** how long a slab takes to make on a quiet PC (chunks are built while one rides; measured with every core busy: 7 ms for most, one in ten 20 to 40). `cargo test -p minecart_gen --lib -- fallen:: --nocapture` prints it. If it shows as a hitch: fewer tries, or the rocks of a segment made ahead of time.
 
 **Station numbers:** on a lap with both stations and marks (this one is the first) they now share one row of numbers, so `--station` finds each.
 

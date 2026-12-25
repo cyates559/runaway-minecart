@@ -7,10 +7,12 @@
 //! to agree with it: in the way of a cart on four wheels all along the box, clear of one on
 //! two wheels, and nothing in the way before or after it.
 
+use std::sync::Arc;
+
 use glam::DVec3;
 
 use crate::rng::hash3;
-use crate::rocks::{unit_signed, Lump, Spec};
+use crate::rocks::{kept, made, unit_signed, Lump, Spec};
 use crate::track::Fallen;
 
 /// One fall of rock on one rail: from `s0` to `s1`, on the `side` (−1 left, +1 right), its
@@ -41,7 +43,7 @@ pub struct Rock {
 /// A rock where it lies: the middle of its lump along and across the track, its lowest point
 /// over the rails, and the floor there, for the shade at its foot.
 pub struct Set {
-    pub lump: Lump,
+    pub lump: Arc<Lump>,
     pub s: f64,
     pub x: f64,
     pub bottom: f64,
@@ -163,9 +165,40 @@ impl Fall {
         }
         rocks
     }
+
+    /// Makes the rocks that lie on the rail, most of the work of a fall, before they are drawn
+    /// (on another thread, as soon as the track is planned): a slab takes 3 ms and at the worst
+    /// 12, and [`Rock::set_down`] then only fetches it. The others wait for the ground.
+    pub fn make_ahead(&self) {
+        for rock in self.rocks().iter().filter(|r| r.on_bed) {
+            rock.on_rail(self.side);
+        }
+    }
+
+    /// Whether [`Self::make_ahead`] is done (and its rocks still kept).
+    pub fn is_made(&self) -> bool {
+        self.rocks()
+            .iter()
+            .filter(|r| r.on_bed)
+            .all(|r| made(&r.spec, r.more(self.side)).is_some())
+    }
 }
 
 impl Rock {
+    /// The lump of a rock on a rail that lies on this `side`: kept, so that whoever asked for it
+    /// first has the work.
+    fn on_rail(&self, side: f64) -> Arc<Lump> {
+        let over = self.sunk + SEEN_OVER;
+        kept(&self.spec, self.more(side), || {
+            as_long_over(self.spec, over, side)
+        })
+    }
+
+    /// What the lump of a rock on a rail depends on besides its spec.
+    fn more(&self, side: f64) -> u64 {
+        self.sunk.to_bits() ^ (1 + (side > 0.0) as u64)
+    }
+
     /// Sets it down on a floor that is `ground(s, x)` over the rails (negative: under them).
     pub fn set_down(&self, fall: &Fall, ground: &dyn Fn(f64, f64) -> f64) -> Set {
         let x = fall.side * self.out;
@@ -175,7 +208,7 @@ impl Rock {
             let bottom = floor - self.sunk;
             let tall = (self.spec.tall - self.sunk - bottom).max(0.5);
             return Set {
-                lump: Spec { tall, ..self.spec }.lump(),
+                lump: Spec { tall, ..self.spec }.kept_lump(),
                 s: self.s,
                 x,
                 bottom,
@@ -186,7 +219,7 @@ impl Rock {
         // wider and longer, but that is in the bed and in nobody's way: placed by the whole,
         // some slabs did not reach the rail at all.
         let over = self.sunk + SEEN_OVER;
-        let lump = as_long_over(self.spec, over, fall.side);
+        let lump = self.on_rail(fall.side);
         let (mut s, mut at) = (self.s, x);
         if let (Some((x0, x1)), Some((z0, z1))) = (lump.reach_over(over), lump.span_over(over)) {
             at = fall.side * fall.inner - if fall.side > 0.0 { x0 } else { x1 };
@@ -379,6 +412,32 @@ mod tests {
             );
             assert!(bare < CART_LENGTH, "{kind:?}: {bare:.2}");
             assert!(past < CART_LENGTH * 0.5, "{kind:?}: {past:.2}");
+        }
+    }
+
+    /// What is made ahead is what is set down.
+    #[test]
+    fn a_rock_made_ahead_is_fetched() {
+        for side in [-1.0, 1.0] {
+            let fall = Fall {
+                kind: Fallen::Slab,
+                seed: 0xA4EAD,
+                s0: 0.0,
+                s1: 6.0,
+                side,
+                inner: 0.3,
+                y_hi: 0.28,
+            };
+            assert!(!fall.is_made());
+            fall.make_ahead();
+            assert!(fall.is_made());
+            for rock in fall.rocks() {
+                let ahead = rock.on_rail(side);
+                assert!(Arc::ptr_eq(
+                    &ahead,
+                    &rock.set_down(&fall, &|_, _| -0.6).lump
+                ));
+            }
         }
     }
 

@@ -542,6 +542,13 @@ fn maintain_track(
         for id in added {
             if let Some(seg) = track.segment_by_id(id) {
                 pending.extend(chunks_of(seg));
+                // Fallen rocks are made while nobody waits for them; the chunk fetches them.
+                let falls: Vec<_> = super::hazard_dress::falls(seg).collect();
+                let pool = bevy::tasks::AsyncComputeTaskPool::try_get();
+                if let Some(pool) = pool.filter(|_| !falls.is_empty() && seg.show != Show::Ridden) {
+                    pool.spawn(async move { falls.iter().for_each(|f| f.make_ahead()) })
+                        .detach();
+                }
             }
         }
     }
@@ -555,6 +562,21 @@ fn maintain_track(
         }
         pending.retain(|c| c.seg != id);
     }
+}
+
+/// A chunk nearer than this does not wait for its fallen rocks, metres.
+const ROCKS_WAIT: f64 = 150.0;
+
+/// Whether the rocks that fell on this chunk's rails are made (another thread does it as soon as
+/// the track is planned): a chunk far ahead waits for them, a near one makes them itself.
+fn fallen_rocks_made(track: &Track, c: &Chunk, s_cart: f64) -> bool {
+    track.segment_by_id(c.seg).is_none_or(|seg| {
+        let (lo, hi) = (seg.samples[c.first].s, seg.samples[c.last].s);
+        lo < s_cart + ROCKS_WAIT
+            || super::hazard_dress::falls(seg)
+                .filter(|f| f.s1 + 1.0 > lo && f.s0 - 1.0 < hi)
+                .all(|f| f.is_made())
+    })
 }
 
 /// Build at most `SPAWN_PER_FRAME` pending chunks per rendered frame (all of them on the first
@@ -642,6 +664,7 @@ fn build_pending_chunks(
                     // Not before the field has placed the segment among the halls.
                     && halls.is_none_or(|h| h.has_seen(c.seg))
                     && end_joint_known(track, c, cart.cur.s)
+                    && fallen_rocks_made(track, c, cart.cur.s)
             })
             .min_by(|a, b| {
                 let sa = track

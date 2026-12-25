@@ -108,15 +108,19 @@ use Mangled::{Pressed, Snapped, Torn};
 use On::{Gap, Open, Rock, Rocks};
 use Side::{Left, Right};
 
-/// Each boulder alone: the small and the large one by turns, the rails three ways, the last
-/// three behind a buffer stop.
+/// Each boulder alone: the small and the large one by turns, the rails three ways, first
+/// behind a buffer stop, then with nothing before them.
+///
+/// **A bare boulder is not seen in time in the game's own light** (the review, 2026-12-25: a dark
+/// smudge until one is at the points). The user wants a sign only "sometimes"; what gives the
+/// others away is theirs to say. Until then bare ones lie only here, last, to be judged.
 pub const BOULDERS: [[On; 3]; 6] = [
-    [Open, Rock(SMALL, Pressed, false), Open],
-    [Rock(BIG, Snapped, false), Open, Open],
-    [Open, Open, Rock(SMALL, Torn, false)],
     [Open, Rock(BIG, Pressed, true), Open],
     [Rock(SMALL, Snapped, true), Open, Open],
     [Open, Open, Rock(BIG, Torn, true)],
+    [Open, Rock(SMALL, Pressed, false), Open],
+    [Rock(BIG, Snapped, false), Open, Open],
+    [Open, Open, Rock(SMALL, Torn, false)],
 ];
 
 /// Each thing one passes on two wheels alone, on all three lanes alike, so that whichever
@@ -135,7 +139,7 @@ pub const PASSED: [[On; 3]; 5] = [
 ];
 
 /// All of it in a row: one or two lanes closed after each place, and something to pass on
-/// an open one.
+/// an open one. Every boulder here is warned of ([`BOULDERS`] says why).
 pub const ROW: [[On; 3]; 6] = [
     [
         Gap(Left, RailEnd::Broken),
@@ -143,16 +147,16 @@ pub const ROW: [[On; 3]; 6] = [
         Rocks(Right, Fallen::Slide),
     ],
     [
-        Rock(SMALL, Torn, false),
+        Rock(SMALL, Torn, true),
         Gap(Right, RailEnd::Curled),
         Rock(BIG, Pressed, true),
     ],
     [
         Rocks(Left, Fallen::Slab),
-        Rock(SMALL, Pressed, false),
+        Rock(SMALL, Pressed, true),
         Gap(Left, RailEnd::Curled),
     ],
-    [On::Stop, Rocks(Left, Fallen::Loose), Rock(BIG, Torn, false)],
+    [On::Stop, Rocks(Left, Fallen::Loose), Rock(BIG, Torn, true)],
     [
         Gap(Right, RailEnd::Broken),
         Rock(SMALL, Snapped, true),
@@ -174,13 +178,13 @@ pub fn build() -> Lap {
     for (side, words, every, places) in [
         (
             1.0,
-            "boulders: small, large, small; then the same behind a buffer stop",
+            "boulders: three behind a stop, then three bare",
             ALONE_EVERY,
             &BOULDERS[..],
         ),
         (
             -1.0,
-            "on two wheels: a rail curled aside, a rail broken off, loose rocks, a slab, a slide",
+            "on two wheels: two missing rails, three falls of rock",
             ALONE_EVERY,
             &PASSED[..],
         ),
@@ -197,7 +201,7 @@ pub fn build() -> Lap {
     }
     for (name, hold, depth, first) in [
         (
-            "a rail missing on a low trestle: its beam gone, its frames bitten, all in round bites",
+            "a rail missing on a low trestle, three ways",
             Hold::Trestle,
             4.4,
             Side::Left,
@@ -322,6 +326,14 @@ mod tests {
                 }
             }
             assert_eq!(seen, [Damage::Stringer, Damage::Bent, Damage::Bite]);
+        }
+    }
+
+    /// Whoever rides the row is warned of every boulder in it.
+    #[test]
+    fn no_boulder_of_the_row_is_bare() {
+        for on in ROW.iter().flatten() {
+            assert!(!matches!(on, Rock(_, _, false)), "{on:?}");
         }
     }
 

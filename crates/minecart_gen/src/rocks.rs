@@ -9,6 +9,9 @@
 //!
 //! Bevy-free (SPEC §14). `scripts/obstacle-sketch.py` drew the first ones the same way.
 
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
 use glam::{DQuat, DVec3};
 
 use crate::rng::{hash3, mix64};
@@ -191,31 +194,40 @@ impl Grid {
                         ]
                     });
                     for tet in TETS {
-                        let a: Vec<DVec3> = tet
-                            .iter()
-                            .filter(|t| ins[**t])
-                            .map(|t| v(corner[*t]))
-                            .collect();
-                        let o: Vec<DVec3> = tet
-                            .iter()
-                            .filter(|t| !ins[**t])
-                            .map(|t| v(corner[*t]))
-                            .collect();
+                        // The rock's corners and the air's (no lists: this runs for every
+                        // cube of the surface, at every try at the lump's size).
+                        let (mut a, mut na) = ([DVec3::ZERO; 4], 0);
+                        let (mut o, mut no) = ([DVec3::ZERO; 4], 0);
+                        for t in tet {
+                            let p = v(corner[t]);
+                            if ins[t] {
+                                a[na] = p;
+                                na += 1;
+                            } else {
+                                o[no] = p;
+                                no += 1;
+                            }
+                        }
+                        let (a, o) = (&a[..na], &o[..no]);
                         if a.is_empty() || o.is_empty() {
                             continue;
                         }
                         let mid = |p: DVec3, q: DVec3| (p + q) * 0.5;
-                        let ring: Vec<DVec3> = if a.len() == 1 {
-                            o.iter().map(|q| mid(a[0], *q)).collect()
-                        } else if o.len() == 1 {
-                            a.iter().map(|q| mid(o[0], *q)).collect()
+                        let mut ring = [DVec3::ZERO; 4];
+                        let ring = if a.len() == 1 || o.len() == 1 {
+                            let (one, three) = if a.len() == 1 { (a[0], o) } else { (o[0], a) };
+                            for (r, q) in ring.iter_mut().zip(three) {
+                                *r = mid(one, *q);
+                            }
+                            &ring[..3]
                         } else {
-                            vec![
+                            ring = [
                                 mid(a[0], o[0]),
                                 mid(a[0], o[1]),
                                 mid(a[1], o[1]),
                                 mid(a[1], o[0]),
-                            ]
+                            ];
+                            &ring[..]
                         };
                         let inside = a.iter().sum::<DVec3>() / a.len() as f64;
                         let centre = ring.iter().sum::<DVec3>() / ring.len() as f64;
@@ -236,6 +248,46 @@ impl Grid {
             }
         }
         faces
+    }
+}
+
+/// How far the surface is moved at each grid point (the lumps, the dither), kept from one try
+/// at a lump's size to the next: only the size differs between them.
+#[derive(Default)]
+struct Moved {
+    n: [i64; 3],
+    by: Vec<Option<(f64, f64)>>,
+}
+
+impl Moved {
+    fn index(n: [i64; 3], g: [i64; 3]) -> usize {
+        let (y, z) = (2 * n[1] + 1, 2 * n[2] + 1);
+        (((g[0] + n[0]) * y + g[1] + n[1]) * z + g[2] + n[2]) as usize
+    }
+
+    /// Room for the points from `-n` to `n`; what is known already is kept.
+    fn make_room(&mut self, n: [i64; 3]) {
+        if !self.by.is_empty() && n.iter().zip(self.n).all(|(n, have)| *n <= have) {
+            return;
+        }
+        let have = self.n;
+        let n: [i64; 3] = std::array::from_fn(|a| n[a].max(have[a]) + 1);
+        let mut by = vec![None; n.iter().map(|n| (2 * n + 1) as usize).product()];
+        if !self.by.is_empty() {
+            for i in -have[0]..=have[0] {
+                for j in -have[1]..=have[1] {
+                    for k in -have[2]..=have[2] {
+                        let g = [i, j, k];
+                        by[Self::index(n, g)] = self.by[Self::index(have, g)];
+                    }
+                }
+            }
+        }
+        (self.n, self.by) = (n, by);
+    }
+
+    fn at(&mut self, g: [i64; 3], ask: impl FnOnce() -> (f64, f64)) -> (f64, f64) {
+        *self.by[Self::index(self.n, g)].get_or_insert_with(ask)
     }
 }
 
@@ -288,6 +340,7 @@ impl Spec {
         let place = |g: DVec3| rot * (g * cell + off);
         let mut r = want * 0.5;
         let mut kept: Vec<([DVec3; 3], DVec3)> = Vec::new();
+        let mut moved = Moved::default();
         for _ in 0..9 {
             // As far along each axis of the (turned) grid as rock can be, and a point more.
             let n = [DVec3::X, DVec3::Y, DVec3::Z].map(|axis| {
@@ -295,6 +348,7 @@ impl Spec {
                 (far / cell).ceil() as i64 + 1
             });
             let mut grid = Grid::new(n);
+            moved.make_room(n);
             for i in -n[0]..=n[0] {
                 for j in -n[1]..=n[1] {
                     for k in -n[2]..=n[2] {
@@ -307,11 +361,16 @@ impl Spec {
                             grid.rock[at] = d < 1.0;
                             continue;
                         }
-                        let a = 0.8 * self.across;
-                        let b = 0.35 * self.across;
-                        let lump = LUMP[0] * value_noise(seed, p / a + DVec3::new(0.0, 7.3, 0.0))
-                            + LUMP[1] * value_noise(seed ^ 0x2B, p / b + DVec3::new(0.0, 0.0, 3.1));
-                        grid.rock[at] = d < 1.0 + lump + LUMP[2] * jit(seed, &[8, i, j, k]);
+                        let (lump, dither) = moved.at([i, j, k], || {
+                            let a = 0.8 * self.across;
+                            let b = 0.35 * self.across;
+                            let lump = LUMP[0]
+                                * value_noise(seed, p / a + DVec3::new(0.0, 7.3, 0.0))
+                                + LUMP[1]
+                                    * value_noise(seed ^ 0x2B, p / b + DVec3::new(0.0, 0.0, 3.1));
+                            (lump, LUMP[2] * jit(seed, &[8, i, j, k]))
+                        });
+                        grid.rock[at] = d < 1.0 + lump + dither;
                     }
                 }
             }
@@ -354,6 +413,56 @@ impl Spec {
             })
             .collect();
         Lump { faces, spec: *self }
+    }
+}
+
+/// The lumps made last, by what was asked for: the same rocks are asked for again when a cart
+/// crashes among them, in the middle of the crash.
+static KEPT: Mutex<VecDeque<(Asked, Arc<Lump>)>> = Mutex::new(VecDeque::new());
+/// How many are kept. (A fall of rock is up to about twenty.)
+const KEEP: usize = 256;
+
+/// What a kept lump was asked to be: its [`Spec`], and what else its maker went by.
+type Asked = ([u64; 6], u64);
+
+/// The lump `make` gives for this spec and `more` (whatever else it depends on), made only if it
+/// is not among those made last.
+pub(crate) fn kept(spec: &Spec, more: u64, make: impl FnOnce() -> Lump) -> Arc<Lump> {
+    if let Some(lump) = made(spec, more) {
+        return lump;
+    }
+    // (Not made while the others wait.)
+    let lump = Arc::new(make());
+    let mut all = held();
+    if all.len() >= KEEP {
+        all.pop_front();
+    }
+    all.push_back((asked(spec, more), lump.clone()));
+    lump
+}
+
+/// The lump of this spec and `more`, if it is among those made last.
+pub(crate) fn made(spec: &Spec, more: u64) -> Option<Arc<Lump>> {
+    let asked = asked(spec, more);
+    let all = held();
+    let (_, lump) = all.iter().find(|(k, _)| *k == asked)?;
+    Some(lump.clone())
+}
+
+fn asked(spec: &Spec, more: u64) -> Asked {
+    let sizes = [spec.across, spec.tall, spec.long, spec.cell, spec.tumble].map(f64::to_bits);
+    let [a, b, c, d, e] = sizes;
+    ([spec.seed, a, b, c, d, e], more)
+}
+
+fn held() -> std::sync::MutexGuard<'static, VecDeque<(Asked, Arc<Lump>)>> {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Spec {
+    /// [`Self::lump`], kept for the next one who asks.
+    pub fn kept_lump(&self) -> Arc<Lump> {
+        kept(self, 0, || self.lump())
     }
 }
 
@@ -564,6 +673,29 @@ mod tests {
         }
         println!("{} lumps, {faces} faces, {best:.2} ms each", specs.len());
         assert!(best < 20.0, "{best:.2} ms a lump");
+    }
+
+    /// A lump asked for again is the one made before; one that differs in anything is not.
+    #[test]
+    fn a_kept_lump_is_the_one_that_was_asked_for() {
+        let spec = Spec::boulder(0x5EED, 1.5, 1.9);
+        let first = spec.kept_lump();
+        assert_eq!(*first, spec.lump());
+        assert!(Arc::ptr_eq(&first, &spec.kept_lump()));
+        let taller = Spec { tall: 2.0, ..spec };
+        assert_eq!(*taller.kept_lump(), taller.lump());
+        let other = kept(&spec, 1, || taller.lump());
+        assert_eq!(*other, taller.lump());
+        assert_eq!(*spec.kept_lump(), *first);
+        // However many are asked for, only the last ones are held.
+        for n in 0..KEEP as u64 + 8 {
+            kept(&Spec { seed: n, ..spec }, 2, || Lump {
+                faces: vec![],
+                spec,
+            });
+        }
+        assert!(KEPT.lock().unwrap().len() <= KEEP);
+        assert_eq!(*spec.kept_lump(), *first);
     }
 
     /// The same seed gives the same lump, another seed another one.

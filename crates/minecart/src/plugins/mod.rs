@@ -39,6 +39,8 @@ mod drawn;
 #[cfg(test)]
 mod faults;
 #[cfg(test)]
+mod obstacles_tests;
+#[cfg(test)]
 mod pictures;
 #[cfg(test)]
 mod realism_tests;

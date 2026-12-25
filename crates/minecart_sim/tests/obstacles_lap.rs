@@ -3,7 +3,7 @@
 //! rocks fallen on one rail. The rider chooses a lane that is open, as on the lanes' lap, and
 //! gets up on two wheels for what lies on it with the fairness bot's hands (`bot::drive`).
 
-use minecart_gen::track::{PlanParams, Planner, Route, Track};
+use minecart_gen::track::{Closed, PlanParams, Planner, Route, Track, CART_LENGTH};
 use minecart_gen::yard;
 use minecart_sim::bot::{drive, BotParams};
 use minecart_sim::{
@@ -15,8 +15,8 @@ const DT: f64 = 1.0 / 120.0;
 /// Which way through a rider likes best, of those that lead on past the buffer stops.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Likes {
-    /// Sits still whatever comes.
-    Nothing,
+    /// To stay on the lane, but sits still from this far along the lap on, whatever comes.
+    NothingFrom(f64),
     /// To stay on the lane.
     Staying,
     /// To change over, to this side first.
@@ -83,8 +83,8 @@ fn ride(roll_mode: RollMode, likes: Likes, before: f64, after: f64, lifts: bool)
                 .map(|(r, _)| *r)
                 .collect();
             want = match likes {
-                Likes::Nothing => Route::Straight,
-                Likes::Staying => *open
+                Likes::NothingFrom(at) if x > at => Route::Straight,
+                Likes::Staying | Likes::NothingFrom(_) => *open
                     .iter()
                     .find(|r| **r == Route::Straight)
                     .unwrap_or(&open[0]),
@@ -156,7 +156,8 @@ fn ride(roll_mode: RollMode, likes: Likes, before: f64, after: f64, lifts: bool)
 }
 
 /// Whoever goes an open way and gets up on two wheels for what lies on it comes through,
-/// both modes. Whoever sits still runs into the first boulder; whoever chooses well but never
+/// both modes. Whoever sits still runs into the first buffer stop, or, further on, into the
+/// first boulder with nothing before it, where its rails leave their line; whoever chooses well but never
 /// lifts a wheel comes off at the first missing rail.
 #[test]
 fn the_obstacles_are_ridden_through() {
@@ -181,10 +182,24 @@ fn the_obstacles_are_ridden_through() {
                 }
             }
         }
-        let still = ride(mode, Likes::Nothing, 0.3, 0.5, true);
+        let still = ride(mode, Likes::NothingFrom(0.0), 0.3, 0.5, true);
         println!("{} sitting still: off at {:?}", mode.name(), still.off);
-        assert!(matches!(still.off, Some((_, DerailCause::HitBoulder))));
+        assert!(matches!(still.off, Some((_, DerailCause::HitBufferStop))));
         assert_eq!(still.changes, 0);
+        // The first boulder with nothing before it, and a rider who sits still before its points.
+        let lap = yard::lap();
+        let bare = (lap.sheets[0].1.stops.iter())
+            .find(|p| matches!(p.what, Closed::Boulder { warned: false, .. }))
+            .unwrap();
+        let from = lap.marks[0].s0 + bare.z;
+        let late = ride(mode, Likes::NothingFrom(from - 100.0), 0.3, 0.5, true);
+        println!("{} still from there on: off at {:?}", mode.name(), late.off);
+        assert!(
+            matches!(late.off, Some((at, DerailCause::HitBoulder))
+                if (at + CART_LENGTH * 0.5 - from).abs() < 0.3),
+            "{:?}, the rails leave their line at {from:.1}",
+            late.off
+        );
         let flat = ride(mode, Likes::Staying, 0.3, 0.5, false);
         println!("{} never on two wheels: off at {:?}", mode.name(), flat.off);
         let second = yard::lap().marks[1].s0;

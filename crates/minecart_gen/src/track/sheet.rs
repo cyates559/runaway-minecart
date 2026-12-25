@@ -13,6 +13,13 @@ use super::graph::{Boulder, Damage, Fallen, RailEnd, Route, Side, SwitchKind, Wi
 use super::piece::Piece;
 use super::turtle::TurtleState;
 
+/// How near a track may lie beside another whose slide of rock ([`Fallen::Slide`]) comes down on
+/// that side, metres from middle to middle: the slide's big rocks reach 3.25 m, and a cart that
+/// leans toward them needs the rest. (Loose rocks and slabs leave a lane 2.7 m away free.)
+const SLIDE_CLEAR: f64 = 4.2;
+/// How far before and past its box on the rail a slide's rocks lie, metres.
+const SLIDE_PAST: f64 = 2.0;
+
 /// Two places of a sheet nearer than this are the same place, metres.
 const SAME: f64 = 1e-6;
 
@@ -358,6 +365,27 @@ impl Sheet {
             if on.is_none() || w.z1 <= w.z0 {
                 return Some(format!("something in the way on no lane at {:.1} m", w.z0));
             }
+            // A slide comes from a wall: with a track on that side it would lie on that track. (Where
+            // the kind is left open, the place may choose a slide.)
+            if let Thing::Rocks {
+                side,
+                fallen: None | Some(Fallen::Slide),
+            } = w.thing
+            {
+                let beside = self.strands.iter().any(|st| {
+                    let off = [st.x0, st.x1].map(|x| (x - w.x) * side.x_sign());
+                    st.z1 > w.z0 - SLIDE_PAST
+                        && st.z0 < w.z1 + SLIDE_PAST
+                        && off[0].max(off[1]) > SAME
+                        && off[0].min(off[1]) < SLIDE_CLEAR
+                });
+                if beside {
+                    return Some(format!(
+                        "a slide of rock at {:.1} m would lie on the track beside it",
+                        w.z0
+                    ));
+                }
+            }
             let joins = self.strands.iter().any(|st| {
                 !st.is_lane()
                     && [(st.z0, st.x0), (st.z1, st.x1)].iter().any(|(z, x)| {
@@ -521,6 +549,31 @@ mod tests {
             },
         }];
         assert!(sheet.fault().unwrap().contains("closed stretch"));
+    }
+
+    /// A slide needs a wall on its side; loose rocks and a slab may lie between two lanes.
+    #[test]
+    fn a_slide_between_two_lanes_is_at_fault() {
+        let rocks = |x: f64, side: Side, fallen: Option<Fallen>| {
+            let mut sheet = two_lanes();
+            sheet.in_way = vec![InWay {
+                z0: 165.0,
+                z1: 171.0,
+                x,
+                thing: Thing::Rocks { side, fallen },
+            }];
+            sheet.fault()
+        };
+        // Lanes at 0 and at 3 m: their inner sides are the first's right and the second's left.
+        for (x, inner) in [(0.0, Side::Right), (3.0, Side::Left)] {
+            for fallen in [Some(Fallen::Slide), None] {
+                assert!(rocks(x, inner, fallen).unwrap().contains("beside it"));
+                assert_eq!(rocks(x, inner.other(), fallen), None);
+            }
+            for fallen in [Fallen::Loose, Fallen::Slab] {
+                assert_eq!(rocks(x, inner, Some(fallen)), None);
+            }
+        }
     }
 
     /// A stop warns of a boulder five metres on; alone, the boulder closes the lane where its

@@ -23,7 +23,7 @@ file:///X:/Games/minecart-fresh-eyes/screenshots/fresh-eyes/index.html
 
 ## Second round: cave, chasm, shaft and both mines, main at 947c745
 
-With `mine-passages`' round and `faults`' bridges, before `mine-roof`'s trestle and `mine-shape`. **Not finished:** the cave and the chasm are looked at (the cave ahead only to 460 m), the shaft and the mines are still to come. Pictures in `screenshots/fresh-eyes/r2/`.
+With `mine-passages`' round and `faults`' bridges, before `mine-roof`'s trestle and `mine-shape`. **Not finished:** the cave (ahead only to 460 m), the chasm and the shaft ahead are looked at; the shaft behind and both mines are still to come. Pictures in `screenshots/fresh-eyes/r2/`.
 
 **The passages are much better.** Timber fits under the rock (cave 319 m, chasm 680 to 820 m), round tunnels have a proper arch (cave 401 m, chasm 18 to 40 and 1,318 to 1,360 m), and at 500 m in the cave a round tunnel ends in a planked wall with the timbered part behind it.
 
@@ -34,7 +34,8 @@ With `mine-passages`' round and `faults`' bridges, before `mine-roof`'s trestle 
 | Cave, looking behind, two rides out of two (from about 740 m, and from about 360 m) | **The cart, near rock and stretches of track are no longer drawn, and most of it does not come back;** at 1,220 m only lamps are left in grey. The engine never frees a set of drawing distances, and looking round made new ones in every frame | `vanish-1220.png`, `cave-behind2/` | `mine-far-rock`: confirmed, mended on its branch, not on main at 08:57 |
 | Chasm, about 974 m (line 1, metre 168) | **An upright, flat, nearly black plate stands across both rails, and the cart goes through it.** It is there standing still too. Cause not known | `plate-stand/view-03.png` | `mine-passages`, told |
 | Chasm, line 5, about metre 66 (not on the ride) | The same kind of plate beside the first timber post, up by the cap; not over the rails | `plate-two/view-07.png` | `mine-passages`, told |
-| Cave, about 35, 460 and 1,200 m | A dark block under the roof by the doors between places. Not in the close-ups at the doors, so the exact place is open | `crop-dark.png` | to be looked at again |
+| Shaft, 1,658 m; cave, about 35 m, perhaps 460 and 1,200 m too | A black slab hangs slanting under the cap of a timber set, over the track and above the cart, in the tunnel that joins two places. It is not in the close-ups at the cave's own doors | `shaft-ahead/shot-085.png`, `crop-dark.png` | `mine-passages`, told |
+| Shaft, 580, 620, 1,081 and 1,420 m | More thin plates and splinters beside the track: two like flags on poles, a spike out of the wall, three black bars like a fan at a tunnel's mouth, a loose flake. None in the cart's way | `crop-flags.png`, `crop-fin.png`, `shaft-ahead/shot-056.png`, `shot-073.png` | `mine-passages`, told |
 | Cave, 1,039 m, behind | A trestle's slanting prop comes down close beside the outer rail at a passage's mouth; to be checked from ahead | `cave-behind/shot-056.png` | open |
 | Chasm, line 0, metre 500, behind, on the neighbouring track | A bridge post half inside the rock, with a corner poking out lower down | `crop-hanger.png` | `faults`, small, not told yet |
 
@@ -49,14 +50,14 @@ With `mine-passages`' round and `faults`' bridges, before `mine-roof`'s trestle 
 | Chasm 884 m | lighting flickers | stills cannot tell, as above |
 | Chasm 1,483 m | camera stuck, rocks float overhead | nothing hangs overhead, ahead or behind; the camera only a ride can tell |
 | Chasm 3,322 m | square overhang | gone, ahead and behind |
-| Shaft 2,092 m | rocks too thin | not looked at yet |
-| Shaft 2,215 m | ties go into the timber | not looked at yet |
+| Shaft 2,092 m | rocks too thin | gone ahead: only a thick wall there; behind still to see |
+| Shaft 2,215 m | ties go into the timber | no beam goes through a tie any more. The ties lie on a floor of boards, and some look sunk into it; to be looked at close up |
 
 ### How it was looked at
 
 - Rides as in the first round. The views behind of the chasm (55, one every 20 m along both lines) are standing pictures, because a ride that looks behind runs into the vanishing above.
 - **While the user rides, no hidden game or picture run** (`impl-mine-2`, 09:19). My queue waits for `gate-lock.ps1 -Show`, and stops and later repeats a run if they start in the middle of it.
-- Still to do: shaft ahead and behind, cave behind (standing) and ahead again, both mines ahead and behind at the first list's spots, `gravel`'s new ends (46ff82f, `--mine two --gravel frayed+sunk` at 340 m), then `mine-roof`'s trestle when it is on main.
+- Still to do: shaft behind, cave behind (standing) and ahead again, both mines ahead and behind at the first list's spots, `gravel`'s new ends (46ff82f, `--mine two --gravel frayed+sunk` at 340 m), then `mine-roof`'s trestle when it is on main.
 
 ## First round: the list, worst first
 

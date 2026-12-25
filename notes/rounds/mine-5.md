@@ -2,6 +2,12 @@
 
 Pane `impl-mine-5`, begun on 2026-12-25 ahead of its grill (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-5`). The brief: `night-panes.md`, "`impl-mine-5`"; the round: `notes/PLAN.md`, `mine-5`. **The user is away.** Built is only what any version needs and what needs no picture; nothing in the game has changed. What the user should answer is under "For the grill".
 
+## Where it stands (2026-12-25, 10:00)
+
+- Everything below is built and committed on the branch `impl-mine-5`, **not on main**: the user asked to slow down, so the landing was taken out of the queue. Nothing in the game has changed.
+- The lint and the tests of the net pass (`ahead`, `net`, `choose`, `net_cart`, on zeus); the whole test run has not been made. It has to go on top of main first.
+- Open: the ride by the real clock was stopped after four of its ten minutes; the door with no track behind it is not mended. Nothing is running.
+
 ## In short
 
 - **The mine goes on for ever, in a program without a picture.** A driver rides on and on through places that are dug ahead of it on spare threads and forgotten behind it: 46 rides of 10 km in 23 mines. The track went on at every door, nothing jumped at a joint, and the number of places held stayed level, six at most (tracks alone, dug 900 m ahead).
@@ -36,7 +42,17 @@ Reckoned by `examples/ahead_reckon.rs`: rides by chance over the real net of the
 1. **The rock.** Since the passages are round or timbered (`b726ae3`) it takes three times as long to dig: the same 48 places 36 s in the middle and 157 at worst, in place of 10 and 28, on a zeus that others used too; by processor time, over eight of them, 3.0 times. `mine-chores` works on it; the aim is 8 s in the middle and 25 at worst, lines included.
 2. **What is seen of a place**, the meshes and the looks that find out what can be seen: 48 to 60 s of processor time (`mine-3.md`). With that on top of the older rock, six threads are late for more than half of the places. At 12 s, three threads are late for 2 in 100 and four for 1. So it has to come down to about a fifth, or be done for what is near only.
 
-**Still being counted** (added here when done): the same with today's rock and with the aim of `mine-chores`.
+**With today's rock, and with what `mine-chores` aims for** (24 mines, 4 minutes each, 1,200 m ahead; without what is seen of a place, point 2):
+
+| Spare threads | Today's rock: too late | The aim: too late | The aim: least spare |
+|---|---|---|---|
+| 2 | 56 % | none | 14 s |
+| 3 | 34 % | none | 18 s |
+| 4 | 24 % | none | 18 s |
+| 6 | 15 % | none | 18 s |
+
+- **With today's rock it cannot be done while riding**, on however many threads. With the aim two threads are enough, and the start takes 15 s in the middle and 34 at worst.
+- Today's times were measured by the clock while others used zeus, so they are somewhat too high (3.4 times the older ones, against 3.0 by processor time).
 
 ## The digger (step 2)
 
@@ -56,7 +72,7 @@ Reckoned by `examples/ahead_reckon.rs`: rides by chance over the real net of the
 - `examples/ahead_ride.rs` rides by the real clock at the game's settings with the rock really dug.
 - **Seen to fail** with threads that dig by other settings, and with places that are never let go.
 
-**Not done yet:** a ride by the real clock with `ahead_ride`. It needs a quiet zeus. Until then the table above is reckoned, not ridden.
+**A ride by the real clock**, mine 1, two threads on zeus, the rock really dug at the game's settings (as it was before the passages), stopped after four of ten minutes: eight places come to, none late, each there for 27 to 50 s before the cart was; three or four places with rock held and 360 to 590 MB of memory, without triangles. One ride, too short to prove the table.
 
 ## Found on the way
 

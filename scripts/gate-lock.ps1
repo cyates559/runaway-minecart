@@ -1,7 +1,8 @@
 # Turns on this PC, shared by every worktree of the clone (2026-12-25: eight panes built and landed
 # at once; two full test runs side by side took 621 s, and at 00:54 the memory ran out).
 #
-#   build   compiling the game's own crate: one at a time, and only once enough memory is free.
+#   build   compiling the game's own crate: one at a time, and only once enough memory is free;
+#           a second one beside it when there is memory for both.
 #           scripts\cargo.ps1 takes it for a pane's cargo command, check.ps1 for its own.
 #   tests   a full run of the gate: one at a time. check.ps1 and push.ps1 take it by themselves.
 #
@@ -11,8 +12,9 @@
 #   powershell -NoProfile -File scripts\gate-lock.ps1 -Show     who has which turn, who waits
 #
 # Where: <the clone's .git>\gate\, never committed.
-#   <turn>.txt                    whoever holds this file open for writing has the turn
-#   <turn>-wait-<time>-<pid>.txt  one per waiting run; the oldest goes next
+#   <turn>.txt, build-2.txt       whoever holds this file open for writing has the turn
+#   <turn>-wait-<time>-<pid>.txt  one per waiting run; the oldest goes next (one that
+#                                 begins with 0-, a landing about to compile, before the others)
 # Both are open file handles, not files that somebody has to clean up: Windows closes a process's
 # handles when it ends, however it ends, so a run that was killed frees the turn at once, and its
 # ticket is deleted with it. What <turn>.txt says is only for reading; the handle is the lock.
@@ -43,9 +45,18 @@ function Write-GateFile($Stream, [string]$Text) {
 }
 
 function Open-GateLock([string]$Dir, [string]$Turn) {
-    # The handle, or $null while another run has it.
+    # The handle, or $null while another run has it. A second build only on top of plenty of memory:
+    # the first may not have taken its own yet.
+    $lock = Open-GateFile (Join-Path $Dir "$Turn.txt")
+    if (-not $lock -and $Turn -eq "build" -and (Get-FreeCommitGB) -ge $script:SecondFreeGB) {
+        $lock = Open-GateFile (Join-Path $Dir "build-2.txt")
+    }
+    return $lock
+}
+
+function Open-GateFile([string]$Path) {
     try {
-        return New-Object System.IO.FileStream((Join-Path $Dir "$Turn.txt"), [System.IO.FileMode]::OpenOrCreate,
+        return New-Object System.IO.FileStream($Path, [System.IO.FileMode]::OpenOrCreate,
             [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read)
     } catch {
         # Nearly always the run that has it; for a moment also a virus scanner. The caller asks again.
@@ -59,13 +70,15 @@ function Get-GateTickets([string]$Dir, [string]$Turn) {
     return @(Get-ChildItem $Dir -Filter "$Turn-wait-*.txt" -ErrorAction SilentlyContinue | Sort-Object Name)
 }
 
-function Enter-Gate([string]$What, [string]$Turn = "tests") {
+function Enter-Gate([string]$What, [string]$Turn = "tests", [switch]$First) {
     # Waits for the turn and takes it. $true if it had to wait (main may have moved meanwhile).
     if ($script:GateHeld[$Turn]) { return $false }
     $dir = Get-GateDir
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $who = Split-Path -Leaf "$(git rev-parse --show-toplevel)".Trim()
-    $name = "$Turn-wait-{0:yyyyMMdd-HHmmss-fffffff}-{1}.txt" -f [DateTime]::UtcNow, $PID
+    # Whoever has the tests turn compiles next: every landing waits for that run. ("0-" sorts first.)
+    $front = if ($First) { "0-" } else { "" }
+    $name = "$Turn-wait-$front{0:yyyyMMdd-HHmmss-fffffff}-{1}.txt" -f [DateTime]::UtcNow, $PID
     $ticket = New-Object System.IO.FileStream((Join-Path $dir $name), [System.IO.FileMode]::CreateNew,
         [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]"Read, Delete", 4096, [System.IO.FileOptions]::DeleteOnClose)
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -81,7 +94,7 @@ function Enter-Gate([string]$What, [string]$Turn = "tests") {
                 if ($lock) { $script:GateHeld[$Turn] = $lock; break }
             }
             if (-not $waited) { $waited = $true; Start-Sleep -Milliseconds 300; continue }
-            $holder = Read-GateFile (Join-Path $dir "$Turn.txt")
+            $holder = @($Turn, "$Turn-2" | ForEach-Object { Read-GateFile (Join-Path $dir "$_.txt") } | Where-Object { $_ }) -join "; "
             $now = "$holder|$($before.Count)"
             if ($now -ne $said -or $sw.Elapsed.TotalMinutes - $saidAt -ge 10) {
                 $said = $now
@@ -110,7 +123,8 @@ function Exit-Gate([string]$Turn = "") {
 
 # What a build of the game's crate needs (measured: notes\rounds\env-gate.md).
 $script:BuildJobs = 4
-$script:BuildFreeGB = 14
+$script:BuildFreeGB = 10
+$script:SecondFreeGB = 99
 
 function Get-FreeCommitGB {
     # What Windows can still promise to programs: memory and page file together. When it is gone,
@@ -118,9 +132,9 @@ function Get-FreeCommitGB {
     return [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1)
 }
 
-function Enter-Build([string]$What) {
+function Enter-Build([string]$What, [switch]$Landing) {
     # The build turn, then the memory, then the limit on cargo's jobs (for this process's cargo).
-    [void](Enter-Gate $What "build")
+    [void](Enter-Gate $What "build" -First:($Landing -or $script:GateHeld.ContainsKey("tests")))
     if (-not $env:CARGO_BUILD_JOBS -or [int]$env:CARGO_BUILD_JOBS -gt $script:BuildJobs) { $env:CARGO_BUILD_JOBS = "$($script:BuildJobs)" }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $saidAt = -10
@@ -138,7 +152,7 @@ function Enter-Build([string]$What) {
 if ($Show) {
     Set-Location (Split-Path -Parent $PSScriptRoot)
     $dir = Get-GateDir
-    foreach ($turn in "build", "tests") {
+    foreach ($turn in "build", "build-2", "tests") {
         $file = Join-Path $dir "$turn.txt"
         $free = $true
         # Reading only, and refusing to share with a writer's handle: looking never takes the turn.

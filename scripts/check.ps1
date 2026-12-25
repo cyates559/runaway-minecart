@@ -279,7 +279,7 @@ if ($fmtOnly) {
     Write-Host "check: this tree already passed clippy and the tests in the commit hook; cargo steps skipped (-Force runs them)" -ForegroundColor Green
     exit 0
 }
-Enter-Build "check.ps1 $kind"
+Enter-Build "check.ps1 $kind" -Landing:$Locked
 Invoke-Step "cargo clippy -D warnings" { cargo clippy --workspace --all-targets -- -D warnings }
 if (-not $NoTest) {
     Invoke-Step "cargo test --no-run (compiling)" { cargo test --workspace --no-run }

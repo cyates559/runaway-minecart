@@ -6,7 +6,7 @@ Side pane, started 2026-12-25 (Opus 5.6, high effort). The brief: `night-panes.m
 
 At 00:54 the PC ran out of memory with several panes compiling the game at once, so this grew from "one landing at a time" to two turns that all worktrees share (`scripts/gate-lock.ps1`):
 
-- **build**: compiling the game's own crate. `scripts/cargo.ps1` takes it for a pane's command, `check.ps1` for its clippy and for compiling the tests. It also waits until 14 GB of commit memory are free and limits cargo to 4 jobs.
+- **build**: compiling the game's own crate. `scripts/cargo.ps1` takes it for a pane's command, `check.ps1` for its clippy and for compiling the tests. It also waits until 10 GB of commit memory are free (14 at first: with nothing building only 13 are, and the queue stood still for six minutes) and limits cargo to 4 jobs.
 - **tests**: a full run of the gate. `push.ps1` holds it from before the last rebase until both remotes have the commits, so what was tested is what lands.
 
 How to use it: `notes/PROCESS-gaia.md`, "Building".

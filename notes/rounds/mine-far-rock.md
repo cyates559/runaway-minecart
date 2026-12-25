@@ -27,6 +27,7 @@ Brief: `night-panes.md`, "`mine-far-rock`". Opus 5.6, high effort. Started 2026-
 
 - **Dots, camera at the same nine spots of the cave** (`--views`, line 0, 160 to 360 m, 2.8 m over the rails, 1920 x 1080), share of the picture before and after: 1.02 and 0.05 percent, 1.73 and 0.23, 3.06 and 0.71, 2.29 and 0.14, 0.86 and 0.05, 0.66 and 0.09, 0.38 and 0.03, 0.02 and 0.01, 0.91 and 0.02. What is left is the chessboard, which a single picture shows and the next one turns round. "Before" is the unfinished branch, which changes sizes from about 26 m on, nearer than what the user rode.
 - Other settings at 174 m: 2 samples 2.12 percent, 8 samples 0.08, 1 sample 3.10 (the engine's dots). No errors.
+- **The chessboard does turn round with every picture** (asked by `fresh-eyes`, who saw fine dots near lamps in stills; until then it was only what the shader says). The same still view of the cave, 13 and 26 pictures apart: 13 apart 150,000 of 2 million pixels differ, and of neighbours that both differ 97 in 100 go opposite ways; 26 apart 1 pixel differs. The chequered lamp in their picture has two brightnesses, 217 and 190: one sample of four, the half step. Stills will always show it.
 - **Budget:** at most 475,000 triangles in view in the cave, 492,000 in the chasm, 477,000 in the shaft, wherever the rider looks. A test for each (`plugins/place.rs`).
   Seen to fail: with the least detail at 1.1 in place of 0.8 the cave counts 583,000 and the chasm 649,000, both red. The shaft stays at 477,000 and green: its own test has not been seen red.
 - **The shadow half does something, a little.** Six spots of the cave with a copy of the cart's headlight 6 m ahead of the camera, once with the 2 m and once with 0: at 260 m dark stripes and a wedge on the far wall are gone but for a small wedge, at most 0.13 percent of a picture, next to all of it lighter. The dots were by far the bigger part. (`--views` as it is cannot show this: its own lamp throws no shadow.)
@@ -45,5 +46,7 @@ Brief: `night-panes.md`, "`mine-far-rock`". Opus 5.6, high effort. Started 2026-
 - Pictures a second at 3840 x 2160: the PC was too busy with other panes' builds for a number to mean anything.
 
 ## Next
+
+- **Some lamps on walls go out of sight far off.** Rock far off is drawn in wide cells, and those can lie in front of a lamp on a wall, so it fades out as one rides away and in as one comes near. Counted in all five rides, from spots of the rails that see the lamp past the finest rock: lamps on walls and timber are covered in 7 of 100 looks from 70 to 180 m (19 of 191 lamps from most of those spots) and in 1 of 100 from 28 to 70 m; lamps in the open next to never. What they light stays lit. Not mended.
 
 - Pictures a second at 3840 x 2160, when the PC is quiet.

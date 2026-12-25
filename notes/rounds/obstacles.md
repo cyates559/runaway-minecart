@@ -7,7 +7,9 @@ Pane `obstacles` (Fable 5.2, high effort; worktree `X:\Games\minecart-obstacles`
 ## Where it stands
 
 - 2026-12-24: the grill's opening and one dialog answered; the first page of sketches shown; **the user has picked** (DECISIONS, "after the first page of sketches"): everything drawn stays as variety, but for the largest boulder and rail ends bent down into the ground.
-- Next: the build, each thing on the yard's lanes, alone and in a row ("The build", below). It needs a turn at building the game (`two-days.md`).
+- 2026-12-24, evening: stopped by the user when the Fable credits ran out; 2026-12-25: told by the user to go on (now Opus 5.6).
+- 2026-12-25: **the first step is built and can be ridden: `--lap obstacles`** ("The build", below). Not yet ridden by the user.
+- Next: the damaged timber under a missing rail, with a trestle on the lap to show it; checks on what is drawn; the review.
 - Still to hear from the user: the other kinds of warning sign; what hangs where the beam is.
 
 ## What the user has said before this round (their words, and where they are written)
@@ -106,3 +108,27 @@ Everything below is on the page; each row differs only where the user's words le
 - The timber: which of the three, or by seed.
 - The fallen rocks: which story or stories; whether the loose ones may lie in a middle lane.
 - What would hang where the beam is.
+
+## The build
+
+**`--lap obstacles`**: three lanes, three stretches. (1) Six boulders, each alone: small and large by turns, the rails under them three ways, the last three behind a buffer stop. (2) What is passed on two wheels, each alone: a rail curled aside, a rail broken off, loose rocks, a slab, a slide from the wall. (3) All of it in a row.
+
+| Part | Where | What it does |
+|---|---|---|
+| The rock | `minecart_gen/src/rocks.rs` | A lump from a seed, cut by the walls' own rule in the walls' own 0.8 m cell, in one closed piece, of exactly the size asked for. About 2 ms each |
+| What lies on a lane | `track/sheet.rs` (`Closed`, `InWay`), `track/planner.rs` (`lane_stops`) | A sheet says it; the planner makes hazards of it |
+| The look | `track/graph.rs`: `Hazard.look`, `look_of` | 0: by the seed and the place; a lap can fix it |
+| The drawing | `hazard_dress.rs` (`boulders`, `bent_rails`, `fallen`), `track.rs` | Rails bent along a line with their own section; rock faces in the walls' colour |
+| The crash | `derail.rs` | The rock that is drawn is the rock the wreck hits |
+
+**Choices of the pane, to be told to the user:**
+
+- The cart crashes where a boulder's rails leave their line, up to 3.6 m before the rock; the wreck then runs into the rock.
+- A stop before a boulder stands 5 m before it and keeps its red lantern.
+- The bent ends lie inside the gap, so the rail one rides is true right up to it.
+- The low rock in today's mines is now fallen rocks too, one of the three stories by place. The tracks are the same as before.
+- Only the walls' own facet size is built, not the finer one of the sketches.
+
+**Checks:** `rocks::tests` (size, one closed piece, faces outward, the same by seed); `sheet::tests` (a thing at a bad place is refused); `gen/tests/obstacles_lap.rs` (each thing is drawn once and met where it is drawn); `sim/tests/obstacles_lap.rs` (riders who choose an open lane and lift their wheels come through in both roll modes; one who sits still hits the boulder; one who never lifts comes off at the first missing rail). In a row the places to change over were 110 m apart at first: a rider who leaned early was still coming down from two wheels and tipped over. They are 120 m apart now.
+
+**Seen as pictures** (`MINECART_SHOTS`), not in the game's window: all six boulders, both rail ends, the three falls of rock.

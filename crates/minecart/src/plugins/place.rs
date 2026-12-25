@@ -319,6 +319,7 @@ fn segment(no: u64, samples: Vec<Sample>, gaps: &[(f64, f64)], change: bool) -> 
         see_from_s: s0,
         t_react: 0.0,
         v_hi: 0.0,
+        look: 0,
     };
     Segment {
         id: SegmentId(no),

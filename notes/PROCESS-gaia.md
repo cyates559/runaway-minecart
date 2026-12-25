@@ -46,7 +46,7 @@ Only on the user's word, with the model and effort level the user named for this
 | A pane on Cronus | `-Machine Cronus -FromPane w6:p<J> -Cwd /Users/carsen/Documents/minecart` |
 | To see the commands without running them | `-DryRun` |
 
-The caller stays open unless it hands off. The script answers Claude Code's first-launch trust prompt, waits for the agent, and adds four lines to the kickoff: the agent's folder and branch, its tell file, the push command, how it closes. By hand, if a step fails: `herdr pane send-keys <pane> down enter` answers the trust prompt, `herdr agent prompt <name> <text>` sends a kickoff. Never trust a home folder. `send-keys` takes key names only; `pane run` and `send-text` take text.
+The caller stays open unless it hands off. "kickoff delivered" means that the new agent works; if the kickoff stood unsent in its input line, the script pressed Enter once more (only on its own text). "NOT STARTED" says why, and a hand-off then closes nothing. The script answers Claude Code's first-launch trust prompt, waits for the agent, and adds four lines to the kickoff: the agent's folder and branch, its tell file, the push command, how it closes. By hand, if a step fails: `herdr pane send-keys <pane> down enter` answers the trust prompt, `herdr agent prompt <name> <text>` sends a kickoff. Never trust a home folder. `send-keys` takes key names only; `pane run` and `send-text` take text.
 
 ## Telling another pane something: `.\scripts\tell.ps1 <agent> "<text>"`
 

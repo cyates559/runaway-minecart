@@ -30,6 +30,8 @@
 # The caller stays open unless it hands off (-Handoff). Uncommitted files stop nothing: a
 # worktree starts from main as committed, and a hand-off passes the folder on as it is (the
 # script lists what is uncommitted, so the kickoff can say whose it is).
+# It says "kickoff delivered" only once the new agent works; "NOT STARTED" (exit code 1) means that
+# it does not, and a hand-off then closes nothing.
 # From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File notes/spawn-on-gaia.ps1 ...
 param(
     [Parameter(Mandatory = $true, Position = 0)][string]$Name,
@@ -250,9 +252,20 @@ $tail += "`n- When your job is done and the user says to close: the close-pane s
 $full = $Kickoff + $tail
 if ($DryRun) { Write-Host "--- the kickoff as $Name would get it ---"; Write-Host $full; Write-Host "---" }
 Invoke-Herdr @("agent", "prompt", $Name, $full) | Out-Null
+if (-not $DryRun) {
+    # herdr's yes means only that it took the text: look whether the agent begins.
+    $begun = Confirm-Prompt $Name $full -Machine $Machine
+    if (-not $begun.started) {
+        Write-Host "NOT STARTED: $Name sits in $pane and does not work on its kickoff: $($begun.why)" -ForegroundColor Red
+        Write-Host "  look:  herdr agent read $Name        if the kickoff stands in its input line:  herdr agent send-keys $Name enter"
+        if ($Handoff) { Write-Host "  hand-off: this pane stays open" }
+        exit 1
+    }
+    if ($begun.pressed) { Write-Host "the kickoff stood unsent in the input line; pressed Enter once more" }
+}
 if ($Handoff) { Invoke-Herdr @("agent", "focus", $Name) -AllowFail | Out-Null }   # a side pane does not take the screen
 Write-Host "spawned $Name in $pane$(if ($Machine) { " on $Machine" }), checkout $Cwd, $Model at $Effort effort"
-Write-Host "kickoff delivered to $Name"
+Write-Host "kickoff delivered to $Name$(if (-not $DryRun) { ", and it works on it" })"
 if ($Handoff) {
     # The caller's pane is closed by a detached helper after a delay (RETRO "impl-w2" item 7):
     # closed from inside this call, the call died with exit 137 and the pane stayed open, nameless.

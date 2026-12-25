@@ -1719,3 +1719,18 @@ Asked in plain talk what they picture when there is more in the way, after being
 
 - *"Nothing looks wrong, I'd love to ride it, but I also have to leave in several mins. I can't tell 1 from 4 but I think 2 is a tunnel ground and 3 is a chasm... looks great"*. The answers: 1 chasm, 2 tunnel ground, 3 shaft, 4 tangled cave. **One of four named rightly**; in the bare films of `mine-1` it was eight of eight. The look of the rock is liked as it is; what has to come back is the shape of a chasm and of a shaft, seen from the cart.
 - They want to ride it. Which place was left to the pane: the tangled cave, place 4 (seed 3, (0,1,1)).
+
+## 2026-12-25 (user, to impl-mine-2, after riding the tangled cave, the chasm and the shaft in the game): rock over a track is held too; the camera gets a pane of its own
+
+Nine notes left with F8 (the rides of 2026-12-24, 23:05 to 23:20; where and why: `notes/rounds/mine-2.md`, "The first ride").
+
+- **Rock above a track, in the user's words:** *"this rock above the track behind me is so unsupported. Some of the timber frames aren't touching any rock also"*, *"this rock, again feels very unsupported"*, *"rock unsupported by frame"*, *"a bunch of rocks behind me were basically floating above me again"*, and the rule they made of it: *"we might need to make a rule that rock needs to supported upward the same way its supported below (I remember mentioning something about the height of the tresle)... we also want to avoid the rock being square and unsupported... it should either have a rounded shape or have a flat and timber supported section... I think some of the square sections I'm going through without supports just happen to be short enough to not have suppports so maybe there's a workaround for that"*.
+  - The pane's reading, told to the user, who did not correct it: rock over a track goes up as far as rock under a track goes down (16 m, the tallest trestle; 2026-12-23), or to the roof; a passage through rock is either rounded, or flat with timber that touches the rock; short flat passages get timber too. To be shown at their own spots, before and after.
+- **Rock too thin** (shaft): *"some of the rocks behind me and in front of me feel too "thin""*.
+- **Flicker** (cave, chasm): *"seems like as the details come into view they sort of flicker as if there's z-fighting, but it's not z-fighting"*, *"maybe it's the lighting causing the flickering"*.
+- **Ties through timber** (shaft): *"the ties are going into the timber supports, clipping quite a bit"*.
+- **The camera:** *"the camera is stuck for some reason"* (chasm, making a note), then *"I wonder if we can spin up another pane to look into my camera issues... or at least start by grilling me on them"*. The dialog:
+  - The camera of a note (F8, and F5): **fly anywhere**. The right stick turns the view, the left stick flies, through rock too; the note also keeps a picture from where the user stopped. Not chosen: going on circling the cart, through rock or clear of it. (It follows the merge of F5 and F8 of 2026-12-17; that they are one tool stays.)
+  - Looking round while riding: *"It honestly needs to center on the cart"*, typed in place of an option. The pane's reading: the cart is in the middle of the picture at all times, so no turning of the head away from it; the camera swings round the cart, as far out as the rock leaves room. The camera that always aims at the cart (2026-12-12) stands.
+  - What else bothers them: ticked "distance or height", with *"lets add the ability to zoom somehow.."*. How is open.
+  - **A pane for it: Opus, high effort.** `impl-camera`, `notes/rounds/camera.md`.

@@ -82,7 +82,7 @@ Counted with `examples/rock.rs` on the same eight places (seed 3, 200 to 350 m d
 
 Place 4 of the page without names, (0,1,1) of seed 3, in the real game as a lap of three legs: two lines through it, then one over two switches. 1,718 m, 42 percent looks big from the cart (the hard quarter, counted by a ride for the first time).
 
-- **To start it:** double-click `cave.cmd` in this folder (not in git; it starts `target\cave\minecart.exe`, a kept good build, so a pane can go on building). Digging takes about ten seconds before the window opens. Anywhere else: `play.ps1 --place cave`, or `--place i,j,k --over <lines>` for any place of `--seed`. Time runs at 0.6; minus and plus change it.
+- **To start it:** double-click `cave.cmd` (or `chasm.cmd`, `shaft.cmd`) in this folder (not in git; they start `target\cave\minecart.exe`, a kept good build, so a pane can go on building). Digging takes 7 to 10 seconds on a quiet PC before the window opens. Anywhere else: `play.ps1 --place cave`, or `--place i,j,k --over <lines>` for any place of `--seed`. Time runs at 0.6; Z and X change it, or the mouse wheel, or LB and RB. (It was minus and plus only: the user's keyboard has neither. Give letters for anything the user has to press.)
 - **Stand-ins the user should hear about:** a fork is ridden through, not chosen; a timbered doorway joins the end of one line to the start of the next; the lamps; the light is the game's own, so darker than the pages' pictures, which had a lamp at the eye.
 - **How it is made:** `gen/mine/ride.rs` lays the lap over whole lines and stands the place twice, for the line the cart is on and for the next (`Ride::stands`); `gen/mine/dress.rs` says what stands along a line (gravel, cribs, lamps, timber); `gen/mine/rock/far.rs` the rock in three sizes of cells (from 52 and 112 m on twice and four times as wide), with skirts so that no light shows between them; `app/place.rs` draws it all and follows a wreck with rock, `app/views.rs` takes pictures from any spot.
 - **Kept by a test** (`gen/tests/place_lap.rs`, two laps and a restart): the place lies under the rails at every metre, its rock is open for cart and eye, every metre of track is held, no timber stands in a cart's way. Each seen to fail on a planted fault.
@@ -107,3 +107,23 @@ Place 4 of the page without names, (0,1,1) of seed 3, in the real game as a lap 
 - **The rock of a place takes 2.2 s on average, it was 9.3**; at worst 7.1, it was 20 (48 places of seeds 3 and 8, with other work running). The rock, what holds the tracks and every drawn triangle came out the same in all 48.
 - **How:** the order in which the lumps are taken is worked out once a place, not once a dig, and on every core (`dig::Order`); lumps that are plainly rock or plainly open are settled whole (`Rock::far_from_it_all`), and the mesher skips them (`Rock::all_about`); where two lines meet is looked up only for lines that do meet (`Rock::shares`).
 - **Kept by a test**, seen to fail on two planted faults: `what_is_skipped_is_all_rock_or_all_air`.
+
+## The first ride (the user, 2026-12-24, 23:05 to 23:20): nine notes
+
+They rode the tangled cave, the chasm and the shaft. Their words are in `DECISIONS.md` (2026-12-25). The spots, in metres as on the HUD (a track's own `s` is 20 more):
+
+| Where | What they noted | What the pictures show |
+|---|---|---|
+| cave 1,832 | details flicker as they come into view, *"but it's not z-fighting"* | to be found; the cave ahead, 25 to 60 m off |
+| cave 1,880 | rock over the track behind is unsupported, frames touch no rock | a slab of rock overhead; single timber sets in the open |
+| cave 2,413 | rock feels unsupported | a thin flat slab on a few thin pillars, one bit hanging |
+| cave 3,514 | *"rock unsupported by frame"* | a flat slab across the track, the timber set stands beyond it |
+| chasm 884 | maybe the lighting causes the flicker | |
+| chasm 1,483 | camera stuck; rocks float overhead | a box of rock standing out at the side, a thin fin in the roof |
+| chasm 3,322 | the rule: rock is held above as it is below, and is rounded, or flat with timber | a square overhang with nothing under it |
+| shaft 2,092 | rocks too thin | thin columns and slabs between the track and the open shaft |
+| shaft 2,215 | ties go into the timber supports | the plank floor of a tight bend, ties sunk into it |
+
+**Where the rock overhead comes from:** where one track runs close over another, the upper one keeps a pier of rock under its rails and the lower one tunnels through it. Nothing looks after the rock *above* a track: how thick it is, what it hangs on, or its shape.
+
+**The camera** is `impl-camera`'s (`notes/rounds/camera.md`).

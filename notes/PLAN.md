@@ -267,7 +267,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 | `carts` | Other carts on the other lines, *"possibly even piloted by other players, and yes to collision as well"* | New. Takes over R10.10 (the runaway from behind a blockage) and the stray cart. *"I don't know the details yet"*: its grill is most of the round |
 | `menus` | Menus, seeds you can type, high scores (SPEC R14), and game modes | With the attention-span mode the user definitely wants: long calm, then a burst. A score keeps the version of the mine it was made in |
 | `gems` | Crystals to pass close to (SPEC R13) | "Richer branches" become richer lines or places. Their chime comes with them |
-| `polish` | Dust, drips, camera shake, settings, key bindings (SPEC R16) | With the user's older wishes: more camera options, a cart that stays whole until the crash breaks it |
+| `polish` | Dust, drips, camera shake, settings, key bindings (SPEC R16) | With the user's older wish: a cart that stays whole until the crash breaks it. (Their other one, more camera options, is being built by `impl-camera` since 2026-12-25, `rounds/camera.md`) |
 | `guide` | The Field Guide catches up (website, Opus) | Lanes, plunges and strangers' lines are missing (crews wait for `mine-7`); five drawings no longer match a decision (`plan-audit.md`, "Field Guide"). Transitions between supports were held back for it until `yard-2` |
 
 ---

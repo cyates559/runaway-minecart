@@ -192,7 +192,7 @@ fn update_hud(
                         let how = if input.gamepad_connected {
                             "Z or LB slower, X or RB faster"
                         } else {
-                            "Z slower, X faster, or the mouse wheel"
+                            "Z slower, X faster"
                         };
                         let runs = pace.0 * 100.0;
                         format!("{distance:.0} m   {caption}\ntime runs at {runs:.0} % ({how})")

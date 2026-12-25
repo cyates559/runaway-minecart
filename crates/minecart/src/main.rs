@@ -77,6 +77,7 @@ pub struct RunSeed(pub u64);
 /// --zoom <x>            the ride's camera so many times as far from the cart (0.45 to 1.7)
 /// --look <x:y>          the look-round stick held there for the whole ride (-1 to 1 each), for pictures
 /// --fly <right:up:ahead:right:up>  a scripted note's camera flies: metres, then degrees turned
+/// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -129,6 +130,7 @@ pub struct CliOptions {
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
+    pub show_all: bool,
     pub views: Vec<plugins::views::View>,
     pub fly: Option<[f32; 5]>,
     pub zoom: Option<f64>,
@@ -262,6 +264,8 @@ fn parse_cli() -> CliOptions {
             opts.fly = v.try_into().ok();
         } else if args[i] == "--hidden" {
             opts.hidden = true;
+        } else if args[i] == "--show-all" {
+            opts.show_all = true;
         } else if let Some(name) = match args[i].as_str() {
             "--curves" => Some("curves3".to_string()),
             "--curves2" => Some("curves2".to_string()),

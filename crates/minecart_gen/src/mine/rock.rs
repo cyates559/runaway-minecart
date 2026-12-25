@@ -10,6 +10,7 @@ mod dig;
 mod far;
 mod over;
 mod shape;
+mod sight;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -19,6 +20,7 @@ use glam::DVec3;
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 pub use far::{Drawn, CHUNK, LEVELS};
 pub use over::{Lies, Over, THICK};
+pub use sight::{Budget, Cost, Seen, Sights, Thing};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};

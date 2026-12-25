@@ -14,8 +14,9 @@ use crate::mesh::{
 /// The side of a chunk, metres.
 pub const CHUNK: f64 = CELL * CHUNK_CELLS as f64;
 /// The rock is drawn in cells of [`CELL`], of twice that and of four times that; each from
-/// this far on, by the distance to the middle of a chunk.
-pub const LEVELS: [f64; 3] = [0.0, 52.0, 112.0];
+/// this far on, by the distance to the middle of a chunk, times the detail the budget leaves
+/// it (`Sights::detail`).
+pub const LEVELS: [f64; 3] = [0.0, 32.0, 64.0];
 
 /// One chunk of the rock, in every level.
 pub struct Drawn {

@@ -1,4 +1,5 @@
 pub mod ballast;
+pub mod blend;
 pub mod camera;
 pub mod cart;
 pub mod cart_model;
@@ -80,6 +81,7 @@ impl Plugin for GamePlugins {
             sparks::SparksPlugin,
             gizmos::GizmoPlugin,
             devtools::DevToolsPlugin,
+            blend::BlendPlugin,
             place::PlacePlugin,
             views::ViewsPlugin,
         ));

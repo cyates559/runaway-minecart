@@ -438,6 +438,14 @@ impl Ride {
         })
     }
 
+    /// Where the rider goes: the stretches of the place's lines that are ridden, and the drifts
+    /// between them, all of each.
+    pub fn looked_from(&self) -> Vec<Part> {
+        let drifts = self.seams.iter().map(|s| (s.line, 0.0, f64::INFINITY));
+        let legs = self.legs.iter().flat_map(|l| l.over.iter().copied());
+        legs.chain(drifts).collect()
+    }
+
     /// The speed a run begins at: the usual one of the place's depth, m/s.
     pub fn speed(&self) -> f64 {
         let m = SpeedModel::default();

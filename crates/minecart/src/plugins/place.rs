@@ -3,6 +3,8 @@
 //! ([`Place::dig`]). Here it is drawn with the game's own rails, ties, timber, gravel and lamps:
 //! in full near the camera, in plain boxes farther off, and the rock in three sizes of cells.
 //!
+//! Of all that, only what can be seen from the rails by the camera is drawn (`rock::Sights`).
+//!
 //! The ride goes over some of the place's lines one after the other (`mine::Ride`). The place
 //! stands twice: as it lies for the line the cart is on, and, turned and moved, as it lies for
 //! the next one (or still for the last), wherever the cart is near the doorway between the two.
@@ -11,8 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use avian3d::prelude::{LinearVelocity, RigidBody};
-use bevy::camera::visibility::VisibilityRange;
-use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
+use bevy::camera::visibility::{VisibilityRange, VisibilitySystems, VisibleEntities};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use glam::DVec3;
@@ -20,7 +21,9 @@ use minecart_gen::camera::par_rows;
 use minecart_gen::density::{level_basis, BedJoints, DensityParams};
 use minecart_gen::halls::Opens;
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
-use minecart_gen::mine::rock::{Digging, Look, Rock, LEVELS};
+use minecart_gen::mine::rock::{
+    Budget, Cost, Digging, Look, Rock, Seen, Sights, Thing, CHUNK, LEVELS,
+};
 use minecart_gen::mine::{End, Id, Places, Ride, Settings, Standing, Stands, NAMED};
 use minecart_gen::space::{SpaceLayout, SpaceParams};
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
@@ -30,6 +33,7 @@ use minecart_gen::track::{
 };
 use minecart_gen::yard;
 
+use super::blend::{blended, Blended};
 use super::cart::CartSim;
 use super::derail::{Crash, DerailSet, Ragdoll};
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
@@ -62,8 +66,15 @@ impl Plugin for PlacePlugin {
             )
             .add_systems(
                 Update,
-                light_lamps
+                (show_seen, light_lamps)
+                    .chain()
                     .after(super::camera::CameraSet)
+                    .run_if(resource_exists::<Place>),
+            )
+            .add_systems(
+                PostUpdate,
+                count_view
+                    .after(VisibilitySystems::CheckVisibility)
                     .run_if(resource_exists::<Place>),
             )
             .add_systems(
@@ -76,7 +87,7 @@ impl Plugin for PlacePlugin {
 }
 
 /// How fast time runs in a place unless told otherwise, so that there is time to look, and how
-/// far [`SLOWER`] and [`FASTER`], the mouse wheel and a pad's LB and RB take it.
+/// far [`SLOWER`] and [`FASTER`] and a pad's LB and RB take it.
 pub const PACE: f32 = 0.6;
 const PACES: (f32, f32) = (0.2, 1.0);
 /// The letters first: every keyboard has those (the user's has no minus and plus).
@@ -93,14 +104,19 @@ const FASTER: [KeyCode; 4] = [
     KeyCode::NumpadAdd,
 ];
 
-/// A stretch of track is drawn in full this near, metres to its middle; plain boxes from there on.
-const FULL: f32 = 46.0;
+/// A stretch of track is drawn in full this near, metres to its middle, times its detail; plain
+/// boxes from there on.
+const FULL: f32 = 26.0;
+/// The most triangles of a place there may be in view at once (the user's limit for a picture
+/// is 500,000), and how high and low the detail may go for it (`Sights::detail`).
+const BUDGET: usize = 480_000;
+const DETAIL: (f64, f64) = (0.8, 1.9);
 /// Nothing is drawn past this (the fog hides it).
 const FAR: f32 = 205.0;
 /// How gradually one size of rock or one kind of track gives way to the next, metres.
 const FADE: f32 = 5.0;
 /// The length of track in one mesh, metres.
-const STRETCH: f64 = 24.0;
+const STRETCH: f64 = 12.0;
 /// The rock is there for a wreck to hit in cubes this big, metres: those this near to any part
 /// of it, or to where that will be this many seconds on.
 const BLOCK: f64 = 6.4;
@@ -126,6 +142,9 @@ pub struct Place {
     blocks: Blocks,
     /// Drawn once the game has started.
     drawn: Option<Drawn>,
+    /// What can be seen from where along the rails: the chunks of rock, the stretches of
+    /// track, the lamps, numbered on in the order of `drawn` ([`Part`]).
+    sights: Sights,
     stands: Stands,
 }
 
@@ -146,16 +165,24 @@ struct WreckRock {
 pub struct Drawn {
     pub rock: Vec<RockChunkMeshes>,
     pub track: Vec<Stretch>,
+    /// The most triangles of it that are in view from any spot of the rails.
+    pub in_view: usize,
 }
 
 pub struct RockChunkMeshes {
+    /// Its distances of `LEVELS` are taken times this ([`BUDGET`]).
+    pub detail: f64,
     pub mid: DVec3,
     pub levels: [Option<Mesh>; LEVELS.len()],
 }
 
 /// A stretch of a line, everything about its middle.
 pub struct Stretch {
+    /// [`FULL`] is taken times this for it ([`BUDGET`]).
+    pub detail: f64,
     pub mid: DVec3,
+    /// Spots of it, a couple of metres apart.
+    pub spots: Vec<DVec3>,
     pub rails: Mesh,
     /// Ties, timber and gravel.
     pub wood: Mesh,
@@ -205,24 +232,22 @@ impl Place {
         );
         let rock = Rock::new(&places, &ride.dug, &Digging::default(), Look::of(seed, id));
         println!("dug after {:.0} s; building what you see ...", took());
-        let dress = ride.dress(&rock);
-        let (rock_meshes, blocks) = draw_rock(&ride, &rock);
-        let track = draw_track(&ride, &rock, &dress);
+        let (drawn, blocks, sights) = Drawn::new(&ride, &rock);
         println!(
-            "ready after {:.0} s: {} chunks of rock, {} stretches of track, {} lamps",
+            "ready after {:.0} s: {} chunks of rock, {} stretches of track, {} lamps, \
+             {},000 triangles in view at most",
             took(),
-            rock_meshes.len(),
-            track.len(),
-            track.iter().map(|t| t.lights.len()).sum::<usize>(),
+            drawn.rock.len(),
+            drawn.track.len(),
+            drawn.track.iter().map(|t| t.lights.len()).sum::<usize>(),
+            drawn.in_view / 1000,
         );
         Ok(Place {
             ride: ride.lay(),
             rock,
             blocks,
-            drawn: Some(Drawn {
-                rock: rock_meshes,
-                track,
-            }),
+            drawn: Some(drawn),
+            sights,
             stands: [None; 2],
         })
     }
@@ -276,11 +301,80 @@ impl Place {
     }
 }
 
+impl Drawn {
+    /// Builds all of it, and looks what of it is seen from where.
+    fn new(ride: &Ride, rock: &Rock) -> (Self, Blocks, Sights) {
+        let dress = ride.dress(rock);
+        let (chunks, blocks) = draw_rock(ride, rock);
+        let mut drawn = Drawn {
+            rock: chunks,
+            track: draw_track(ride, rock, &dress),
+            in_view: 0,
+        };
+        let far = (FAR + FADE) as f64;
+        let sights = Sights::new(rock, &ride.looked_from(), &drawn.things(), far);
+        drawn.keep_to_budget(&sights);
+        (drawn, blocks, sights)
+    }
+
+    /// All of it as things to be seen or not, in the order that [`Part`] numbers them.
+    fn things(&self) -> Vec<Thing> {
+        let rock = self.rock.iter().map(|c| Thing::Rock(c.mid));
+        let track = (self.track.iter()).map(|t| Thing::Stands(t.spots.clone()));
+        let lamps = self.track.iter().flat_map(|t| {
+            (t.lights.iter()).map(|(at, open)| {
+                let reach = if *open { OPEN_LAMP.1 } else { LAMP_RANGE };
+                Thing::Lamp(t.mid + at.as_dvec3(), reach as f64)
+            })
+        });
+        rock.chain(track).chain(lamps).collect()
+    }
+
+    /// Settles how far off everything is drawn fine.
+    fn keep_to_budget(&mut self, sights: &Sights) {
+        let of = |m: &Mesh| triangles(m) as usize;
+        let rock = self.rock.iter().map(|c| Cost {
+            mid: c.mid,
+            round: 0.87 * CHUNK,
+            sizes: (0..LEVELS.len())
+                .map(|l| (LEVELS[l], c.levels[l].as_ref().map_or(0, of)))
+                .collect(),
+        });
+        let track = self.track.iter().map(|t| Cost {
+            mid: t.mid,
+            round: 0.5 * STRETCH + 6.0,
+            sizes: vec![(0.0, of(&t.rails) + of(&t.wood)), (FULL as f64, of(&t.far))],
+        });
+        let costs: Vec<Cost> = rock.chain(track).collect();
+        let budget = Budget {
+            triangles: BUDGET,
+            detail: DETAIL,
+            fade: FADE as f64,
+            far: (FAR + FADE) as f64,
+        };
+        let (detail, in_view) = sights.detail(&costs, &budget);
+        let (rock, track) = detail.split_at(self.rock.len());
+        for (c, d) in self.rock.iter_mut().zip(rock) {
+            c.detail = *d;
+        }
+        for (t, d) in self.track.iter_mut().zip(track) {
+            t.detail = *d;
+        }
+        self.in_view = in_view;
+    }
+}
+
+fn triangles(m: &Mesh) -> u32 {
+    let n = m.indices().map_or(m.count_vertices(), |i| i.len());
+    (n / 3) as u32
+}
+
 fn draw_rock(ride: &Ride, rock: &Rock) -> (Vec<RockChunkMeshes>, Blocks) {
     let drawn = rock.drawn(|m| ride.trim(m));
     let meshes = par_rows(drawn.len(), |i| {
         let levels = &drawn[i].levels;
         RockChunkMeshes {
+            detail: 1.0,
             mid: drawn[i].mid,
             levels: std::array::from_fn(|l| {
                 (!levels[l].is_empty()).then(|| to_bevy_mesh(&levels[l]))
@@ -475,8 +569,18 @@ fn stretch(rock: &Rock, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
         lights.push((offset.render(lamp.light), lamp.open));
     }
     let far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    let along = |a: DVec3, b: DVec3| {
+        let n = (a.distance(b) / 2.0).ceil().max(1.0);
+        (0..=n as usize).map(move |i| a.lerp(b, i as f64 / n))
+    };
+    let mut spots: Vec<DVec3> = (seg.samples.iter().step_by(4))
+        .map(|s| s.frame.pos)
+        .collect();
+    spots.extend(beams.iter().flat_map(|b| along(b.a, b.b)));
     Stretch {
+        detail: 1.0,
         mid,
+        spots,
         rails,
         wood,
         far,
@@ -623,6 +727,14 @@ fn from_afar(
 #[derive(Component)]
 struct Copy(usize);
 
+/// Which copy's something is, and which of its things to be seen or not ([`Drawn::things`]).
+#[derive(Component)]
+struct Part(usize, usize);
+
+/// How many triangles it has.
+#[derive(Component)]
+struct Triangles(u32);
+
 /// Shown from `from` metres off to `to`, fading into what is shown before and after it.
 fn range(from: f32, to: f32) -> VisibilityRange {
     let ease = |at: f32| {
@@ -644,52 +756,61 @@ fn spawn_place(
     cli: Res<crate::CliOptions>,
     settings: Res<TerrainSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<Blended>>,
     mut commands: Commands,
 ) {
     let Some(drawn) = place.take_drawn() else {
         return;
     };
     let middle = place.ride.dug.heart.c;
-    let rock = materials.add(flat_material(0.0, 1.0));
-    let steel = materials.add(flat_material(0.75, 0.45));
-    let wood = materials.add(flat_material(0.0, 0.95));
-    let glass = materials.add(StandardMaterial {
+    let rock = materials.add(blended(flat_material(0.0, 1.0)));
+    let steel = materials.add(blended(flat_material(0.75, 0.45)));
+    let wood = materials.add(blended(flat_material(0.0, 0.95)));
+    let glass = materials.add(blended(StandardMaterial {
         base_color: LAMP_COLOR,
         emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
         ..default()
-    });
+    }));
     // Everything once: what it looks like, where it is and from how far it is seen.
     struct Thing {
         name: &'static str,
         mesh: Handle<Mesh>,
-        material: Handle<StandardMaterial>,
+        material: Handle<Blended>,
         at: Vec3,
         range: VisibilityRange,
         casts: bool,
+        part: usize,
+        triangles: u32,
     }
+    let mut part = 0;
     let mut things = Vec::new();
     for c in drawn.rock {
         for (l, mesh) in c.levels.into_iter().enumerate() {
             let Some(mesh) = mesh else { continue };
-            let to = LEVELS.get(l + 1).map_or(FAR, |v| *v as f32);
+            let to = LEVELS.get(l + 1).map_or(FAR, |v| (*v * c.detail) as f32);
             things.push(Thing {
-                name: "Rock",
+                name: ["Rock", "Rock farther off", "Rock far off"][l],
+                part,
+                triangles: triangles(&mesh),
                 mesh: meshes.add(mesh),
                 material: rock.clone(),
                 at: (c.mid - middle).as_vec3(),
-                range: range(LEVELS[l] as f32, to),
+                range: range((LEVELS[l] * c.detail) as f32, to),
                 casts: settings.cast_shadows,
             });
         }
+        part += 1;
     }
     let mut lights = Vec::new();
     for t in drawn.track {
         let at = (t.mid - middle).as_vec3();
+        let full = FULL * t.detail as f32;
         lights.extend(t.lights.iter().map(|l| (at + l.0, l.1)));
-        let mut add = |name, mesh, material: &Handle<StandardMaterial>, range, casts| {
+        let mut add = |name, mesh, material: &Handle<Blended>, range, casts| {
             things.push(Thing {
                 name,
+                part,
+                triangles: triangles(&mesh),
                 mesh: meshes.add(mesh),
                 material: material.clone(),
                 at,
@@ -697,12 +818,13 @@ fn spawn_place(
                 casts,
             });
         };
-        add("Rails", t.rails, &steel, range(0.0, FULL), true);
-        add("Ties and timber", t.wood, &wood, range(0.0, FULL), true);
-        add("Track from afar", t.far, &wood, range(FULL, FAR), false);
+        add("Rails", t.rails, &steel, range(0.0, full), true);
+        add("Ties and timber", t.wood, &wood, range(0.0, full), true);
+        add("Track from afar", t.far, &wood, range(full, FAR), false);
         if let Some(lamps) = t.lamps {
             add("Lamps", lamps, &glass, range(0.0, FAR), false);
         }
+        part += 1;
     }
     for copy in 0..2 {
         let root = commands.spawn((
@@ -720,12 +842,14 @@ fn spawn_place(
                     MeshMaterial3d(t.material.clone()),
                     Transform::from_translation(t.at),
                     t.range.clone(),
+                    Part(copy, t.part),
+                    Triangles(t.triangles),
                 ));
                 if !t.casts {
                     e.insert(NotShadowCaster);
                 }
             }
-            for (at, open) in lights.iter().filter(|_| !cli.no_lamps) {
+            for (n, (at, open)) in lights.iter().enumerate().filter(|_| !cli.no_lamps) {
                 let (intensity, range) = if *open {
                     OPEN_LAMP
                 } else {
@@ -733,7 +857,8 @@ fn spawn_place(
                 };
                 p.spawn((
                     Name::new("Lamp"),
-                    PlaceLamp(range),
+                    Part(copy, part + n),
+                    PlaceLamp { range, seen: true },
                     PointLight {
                         color: LAMP_COLOR,
                         intensity,
@@ -790,9 +915,64 @@ fn stand_place(
     }
 }
 
-/// A lamp of the place, and how far it lights from near.
+/// A lamp of the place: how far it lights from near, and whether anything it lights is seen.
 #[derive(Component)]
-struct PlaceLamp(f32);
+struct PlaceLamp {
+    range: f32,
+    seen: bool,
+}
+
+/// Shows what can be seen from where the camera is on the rails, and hides the rest: rock
+/// behind rock, the track in other drifts, lamps that light nothing in sight. Farther from the
+/// rails than was looked from, after a crash or in the showroom, everything is there.
+#[allow(clippy::too_many_arguments)]
+fn show_seen(
+    place: Res<Place>,
+    crash: Res<Crash>,
+    showroom: Res<super::camera::Showroom>,
+    cli: Res<crate::CliOptions>,
+    offset: Res<WorldOffset>,
+    camera: Single<&Transform, With<super::camera::ChaseCamera>>,
+    mut parts: Query<(&Part, &mut Visibility, Option<&mut PlaceLamp>)>,
+    mut was: Local<[Option<Option<Seen>>; 2]>,
+) {
+    let all = crash.active() || showroom.on || !cli.views.is_empty() || cli.show_all;
+    let eye = offset.0 + camera.translation.as_dvec3();
+    let mut now = was.clone();
+    for (now, stand) in now.iter_mut().zip(&place.stands) {
+        // (A copy that does not stand is hidden whole; what it showed last does not matter.)
+        if let Some(stand) = stand {
+            let eye = stand.back(eye);
+            let known = !all && place.sights.covers(eye);
+            *now = Some(known.then(|| place.sights.from(eye)));
+        }
+    }
+    if now == *was {
+        return;
+    }
+    for (Part(copy, part), mut shown, lamp) in &mut parts {
+        if now[*copy] == was[*copy] {
+            continue;
+        }
+        let Some(seen) = &now[*copy] else { continue };
+        let seen = seen.as_ref().is_none_or(|s| s.has(*part));
+        if let Some(mut lamp) = lamp {
+            if lamp.seen != seen {
+                lamp.seen = seen;
+            }
+            continue;
+        }
+        let want = if seen {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *shown != want {
+            *shown = want;
+        }
+    }
+    *was = now;
+}
 
 /// Gives every lamp its reach by how far off it is ([`LAMP_FADE`]).
 fn light_lamps(
@@ -805,20 +985,87 @@ fn light_lamps(
     )>,
 ) {
     let eye = camera.translation();
-    for (lamp, at, mut light, mut seen) in &mut lamps {
+    for (lamp, at, mut light, mut shown) in &mut lamps {
         let far = at.translation().distance(eye);
-        let k = ((far - LAMP_FADE.0) / (LAMP_FADE.1 - LAMP_FADE.0)).clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
-        light.range = lamp.0 + (LAMP_FAR - lamp.0) * k;
-        let want = if far < LAMP_OFF {
+        let want = if lamp.seen && far < LAMP_OFF {
+            let k = ((far - LAMP_FADE.0) / (LAMP_FADE.1 - LAMP_FADE.0)).clamp(0.0, 1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            light.range = lamp.range + (LAMP_FAR - lamp.range) * k;
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
-        if *seen != want {
-            *seen = want;
+        if *shown != want {
+            *shown = want;
         }
     }
+}
+
+/// What the camera has had in view since the last time it was told: spot by spot, two metres
+/// apart, the triangles by what they are of ([`KINDS`]), and the lamps that burn.
+#[derive(Default)]
+struct InView {
+    at: f64,
+    told: f64,
+    spots: Vec<([u32; KINDS.len()], u32, f64)>,
+}
+
+const KINDS: [&str; 7] = [
+    "Rock",
+    "Rock farther off",
+    "Rock far off",
+    "Rails",
+    "Ties and timber",
+    "Track from afar",
+    "Lamps",
+];
+
+/// Counts what is drawn of the place, against the budget of 500,000 triangles in view.
+fn count_view(
+    camera: Single<&VisibleEntities, With<super::camera::ChaseCamera>>,
+    things: Query<(&Triangles, &Name)>,
+    lamps: Query<&ViewVisibility, With<PlaceLamp>>,
+    cart: Res<CartSim>,
+    mut view: Local<InView>,
+) {
+    let s = cart.cur.s;
+    if (s - view.at).abs() < 2.0 {
+        return;
+    }
+    view.at = s;
+    let mut of = [0; KINDS.len()];
+    for e in camera.iter(std::any::TypeId::of::<Mesh3d>()) {
+        if let Ok((n, name)) = things.get(*e) {
+            if let Some(k) = KINDS.iter().position(|k| *k == name.as_str()) {
+                of[k] += n.0;
+            }
+        }
+    }
+    let lit = lamps.iter().filter(|v| v.get()).count() as u32;
+    view.spots.push((of, lit, s));
+    if view.spots.len() < 100 {
+        return;
+    }
+    let mut spots = std::mem::take(&mut view.spots);
+    let all = |v: &([u32; KINDS.len()], u32, f64)| v.0.iter().sum::<u32>();
+    spots.sort_by_key(all);
+    let n = spots.len();
+    let most = &spots[n - 1];
+    let words: Vec<String> = (KINDS.iter().zip(&most.0))
+        .map(|(k, n)| format!("{} {}k", k.to_lowercase(), (n + 500) / 1000))
+        .collect();
+    info!(
+        "in view from {:.0} to {s:.0} m, thousands of triangles: half the spots under {}, most {} (at {:.0} m: {}), over 500 at {} of {n}; lamps: {} on average, {} at most",
+        view.told,
+        all(&spots[n / 2]) / 1000,
+        all(most) / 1000,
+        most.2,
+        words.join(", "),
+        spots.iter().filter(|v| all(v) > 500_000).count(),
+        spots.iter().map(|v| v.1 as usize).sum::<usize>() / n,
+        spots.iter().map(|v| v.1).max().unwrap_or(0),
+    );
+    view.told = s;
 }
 
 /// Puts the rock round a wreck where it can hit it, a little ahead of every part of it: in a
@@ -856,24 +1103,20 @@ fn rock_for_wreck(
 
 fn change_pace(
     keys: Res<ButtonInput<KeyCode>>,
-    wheel: Res<AccumulatedMouseScroll>,
     pads: Query<&Gamepad>,
     crash: Res<Crash>,
+    showroom: Res<super::camera::Showroom>,
     mut pace: ResMut<Pace>,
     mut virt: ResMut<Time<Virtual>>,
-    mut turned: Local<f32>,
 ) {
+    // (There RB makes the camera fly faster.)
+    if showroom.on {
+        return;
+    }
     let pad = |button| pads.iter().any(|p| p.just_pressed(button));
     let up = keys.any_just_pressed(FASTER) || pad(GamepadButton::RightTrigger);
     let down = keys.any_just_pressed(SLOWER) || pad(GamepadButton::LeftTrigger);
-    // (A trackpad scrolls by pixels, a hundred to a notch of a wheel.)
-    *turned += match wheel.unit {
-        MouseScrollUnit::Line => wheel.delta.y,
-        MouseScrollUnit::Pixel => wheel.delta.y / 100.0,
-    };
-    let notches = turned.trunc();
-    *turned -= notches;
-    let steps = notches + f32::from(i8::from(up) - i8::from(down));
+    let steps = f32::from(i8::from(up) - i8::from(down));
     if steps == 0.0 {
         return;
     }
@@ -890,11 +1133,11 @@ mod tests {
 
     /// Every way there is to change how fast time runs does it, each by one step.
     #[test]
-    fn keys_wheel_and_pad_change_the_pace() {
+    fn keys_and_pad_change_the_pace() {
         let mut app = App::new();
         app.insert_resource(Pace(PACE))
             .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<super::super::camera::Showroom>()
             .init_resource::<Crash>()
             .init_resource::<Time<Virtual>>()
             .add_systems(Update, change_pace);
@@ -907,7 +1150,6 @@ mod tests {
             assert_eq!(runs, got, "{what}");
             // All let go again.
             app.insert_resource(ButtonInput::<KeyCode>::default());
-            app.insert_resource(AccumulatedMouseScroll::default());
             *app.world_mut().get_mut::<Gamepad>(pad).unwrap() = Gamepad::default();
         };
         for (down, up) in SLOWER.into_iter().zip(FASTER) {
@@ -918,19 +1160,6 @@ mod tests {
                 now(&mut app, &format!("{key:?}"), want);
             }
         }
-        for (y, want) in [
-            (-1.0, 0.5),
-            (1.0, 0.6),
-            (-9.0, PACES.0),
-            (9.0, PACES.1),
-            (-4.0, 0.6),
-        ] {
-            app.world_mut()
-                .resource_mut::<AccumulatedMouseScroll>()
-                .delta
-                .y = y;
-            now(&mut app, &format!("the wheel by {y}"), want);
-        }
         for (button, want) in [
             (GamepadButton::LeftTrigger, 0.5),
             (GamepadButton::RightTrigger, 0.6),
@@ -939,5 +1168,59 @@ mod tests {
             pad.digital_mut().press(button);
             now(&mut app, &format!("{button:?}"), want);
         }
+        // Not while the camera flies on its own.
+        app.world_mut()
+            .resource_mut::<super::super::camera::Showroom>()
+            .on = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(FASTER[0]);
+        app.update();
+        assert_eq!(app.world().resource::<Pace>().0, 0.6);
+    }
+
+    /// The user's limit for a picture is 500,000 triangles; and there is room to draw a good
+    /// part of a place fine from farther off than its least.
+    fn keeps_to_the_budget(name: &str) {
+        let named = NAMED.iter().find(|n| n.name == name).expect("the place");
+        let places = Places::new(named.seed);
+        let dug = places.dig(named.id, &Settings::default());
+        let routes = dug.routes(named.over).expect("ways over its lines");
+        let ride = Ride::new(dug, &routes).expect("a ride");
+        let look = Look::of(named.seed, named.id);
+        let rock = Rock::new(&places, &ride.dug, &Digging::default(), look);
+        let (drawn, ..) = Drawn::new(&ride, &rock);
+        let all: Vec<f64> = (drawn.rock.iter().map(|c| c.detail))
+            .chain(drawn.track.iter().map(|t| t.detail))
+            .collect();
+        let fine = all.iter().filter(|d| **d > DETAIL.0 + 0.05).count();
+        let (most, n) = (drawn.in_view, all.len());
+        println!(
+            "{name}: {most} triangles in view at most; {fine} of {n} drawn finer than the least"
+        );
+        assert!(most <= 500_000);
+        assert!(fine * 3 > n);
+    }
+
+    #[test]
+    fn the_cave_keeps_to_the_budget_wherever_the_rider_looks() {
+        keeps_to_the_budget("cave");
+    }
+
+    #[test]
+    fn the_chasm_keeps_to_the_budget_wherever_the_rider_looks() {
+        keeps_to_the_budget("chasm");
+    }
+
+    #[test]
+    fn the_shaft_keeps_to_the_budget_wherever_the_rider_looks() {
+        keeps_to_the_budget("shaft");
+    }
+
+    /// A place that is made ridable has to be tried too.
+    #[test]
+    fn every_place_with_a_name_is_held_to_the_budget() {
+        let names: Vec<&str> = NAMED.iter().map(|n| n.name).collect();
+        assert_eq!(names, ["cave", "chasm", "shaft"], "each needs a test here");
     }
 }

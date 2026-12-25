@@ -16,7 +16,9 @@ use std::sync::Mutex;
 
 use minecart_gen::choose::By;
 use minecart_gen::mine::rock::{Digging, Look, Rock, LOOKS_BIG};
-use minecart_gen::mine::{Dug, End, Id, Kind, Places, Settings};
+use minecart_gen::mine::{Dug, End, Id, Kind, Places};
+
+mod kept;
 
 fn text(name: &str, or: &str) -> String {
     let mut a = std::env::args().skip_while(|a| a != &format!("--{name}"));
@@ -156,7 +158,7 @@ fn main() {
                     return;
                 };
                 let places = Places::new(seed);
-                let dug = places.dig(id, &Settings::default());
+                let dug = kept::dig(&places, id);
                 let rock = Rock::new(&places, &dug, &digs[k].1, Look::of(seed, id));
                 let sum = count(&dug, &rock);
                 done.lock().unwrap().push((k, dug.kind, seed, id, sum));

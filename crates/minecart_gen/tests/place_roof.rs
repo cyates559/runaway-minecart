@@ -14,8 +14,12 @@ fn left_over(seed: u64, id: Id) -> (usize, usize) {
     let lines = par_rows(rock.ways.len(), |n| {
         let all = 1..rock.ways[n].len() as usize;
         let cave = |s: &usize| {
-            let thin = rock.thinnest(n, *s as f64);
-            thin.is_some_and(|o| o.lies == Lies::Cave)
+            // (A passage's roof is held: by its timber, or as an arch; `tests/passages.rs`.)
+            let s = *s as f64;
+            let mut passages = rock.passages[n].iter();
+            let roofed = passages.any(|p| s > p.a - 1.0 && s < p.b + 1.0);
+            let thin = rock.thinnest(n, s);
+            !roofed && thin.is_some_and(|o| o.lies == Lies::Cave)
         };
         (all.len(), all.filter(cave).count())
     });

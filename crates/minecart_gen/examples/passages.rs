@@ -8,7 +8,9 @@
 use minecart_gen::choose::By;
 use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
-use minecart_gen::mine::{Id, Places, Settings};
+use minecart_gen::mine::{Id, Places};
+
+mod kept;
 
 fn main() {
     let list = (std::env::args().nth(1)).unwrap_or("3:0,1,1;8:2,2,1;8:0,3,1".into());
@@ -20,7 +22,7 @@ fn main() {
             .collect();
         let (seed, id): (u64, Id) = (seed.parse().expect("a seed"), (v[0], v[1], v[2]));
         let places = Places::new(seed);
-        let dug = places.dig(id, &Settings::default());
+        let dug = kept::dig(&places, id);
         let t = std::time::Instant::now();
         let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
         let took = t.elapsed().as_secs_f64();

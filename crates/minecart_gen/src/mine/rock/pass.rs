@@ -27,6 +27,7 @@ const WIDEST: f64 = 2.75;
 const CORNER: f64 = 0.4;
 /// Rock lower than this over the rails is a passage's roof; in the open it is raised to here.
 const LOW: f64 = 6.2;
+const STILL_LOW: f64 = 5.5;
 const RAISED: f64 = 2.6;
 /// A wall is no farther from the rails than this.
 const BESIDE: f64 = 4.8;
@@ -52,6 +53,13 @@ const MOUTH: (f64, f64) = (1.0, 2.5);
 /// Round passages side by side, at a fork, flow into one dome over this many metres.
 const FORK: f64 = 3.0;
 const CROWN: f64 = 0.8;
+/// Where another line runs over a round passage (from so far to so far over its rails, this
+/// near seen from above), this much rock is left under that line's floor to carry it; but the
+/// arch is never lower than [`LEAST`]. It falls to its sides by [`BOW`] times their square.
+pub(super) const ABOVE: (f64, f64, f64) = (4.4, 10.0, 6.0);
+pub(super) const CARRIES: f64 = 1.5;
+pub(super) const LEAST: f64 = 4.0;
+const BOW: f64 = 0.09;
 /// How uneven a round passage is, and how wide its bumps are.
 const UNEVEN: (f64, f64) = (0.22, 5.0);
 
@@ -99,6 +107,8 @@ pub(super) struct Opening {
     /// Above 0 in the rock it has round it.
     pub shell: f64,
     round: bool,
+    /// How far it is up to where the rock of a line above it begins: below 0 under that.
+    top: f64,
 }
 
 /// All the passages about a spot as one: open where any is, and two round ones side by side as
@@ -108,12 +118,14 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
         let mut far = a.far.min(b.far);
         if a.round && b.round {
             let h = (FORK - (a.far - b.far).abs()).max(0.0) / FORK;
-            far -= h * h * FORK * 0.25;
+            // (No higher than under a line that runs over it.)
+            far = (far - h * h * FORK * 0.25).max(far.min(a.top.max(b.top)));
         }
         Opening {
             far,
             shell: a.shell.max(b.shell),
             round: a.round && b.round,
+            top: a.top.max(b.top),
         }
     })
 }
@@ -153,6 +165,11 @@ impl Pill {
             _ => return None,
         };
         let down = if self.bed { 2.0 } else { 0.5 };
+        let top = match self.roof {
+            Roof::Round { .. } => y - self.under + BOW * (x * x).min(9.0),
+            _ => f64::NEG_INFINITY,
+        };
+        let round = round.max(top);
         let mut far = round.max(self.floor - y);
         if let Roof::Flat { half } = self.roof {
             let aside = x.abs() - half;
@@ -175,6 +192,7 @@ impl Pill {
             far,
             shell,
             round: matches!(self.roof, Roof::Round { .. }),
+            top,
         })
     }
 }
@@ -314,9 +332,13 @@ impl Rock {
         let end = self.first.get(line + 1).copied();
         let pills = &self.pills[self.first[line]..end.unwrap_or(self.pills.len())];
         let rock = |n: &Pill, x: f64, y: f64| self.is_rock(n.pos + n.right * x + n.up * y);
+        // (What has been raised already may come down a little at its sides.)
+        let hangs = if before.is_some() { STILL_LOW } else { LOW };
         let low = |n: &Pill| {
-            let up = |k: usize| 3.0 + n.lift + (LOW - 3.0) * k as f64 / 6.0;
-            (0..=6).any(|k| [0.0, -1.3, 1.3].iter().any(|&x| rock(n, x, up(k))))
+            let up = |k: usize| 3.0 + n.lift + (hangs - 3.0) * k as f64 / 6.0;
+            // (Over most of its width: the edge of a piece of rock beside it is no roof.)
+            let over = |x: &&f64| (0..=6).any(|k| rock(n, **x, up(k)));
+            [0.0, -1.3, 1.3].iter().filter(over).count() > 1
         };
         let wall = |n: &Pill, side: f64| {
             let out = |k: usize| side * (2.4 + (BESIDE - 2.4) * k as f64 / 4.0);
@@ -611,7 +633,12 @@ impl Rock {
             // walls end there as they are, or the grid would let the edge hang into the way.
             (Some(f), None) if f > 0.0 => self.mouth_cut(a, b),
             (None, Some(f)) if f > 0.0 => self.mouth_cut(b, a).map(|t| 1.0 - t),
-            _ => None,
+            // From inside into rock that lies further off than what is kept round the passage:
+            // the same surface, or the middle of the edge would be a pit in the wall.
+            _ => {
+                let far = |p: DVec3| together(self.openings(p)).map(|o| o.far);
+                root((a, far(a)?), (b, far(b)?), far)
+            }
         }
     }
 
@@ -663,6 +690,7 @@ impl Rock {
                 (Some(a), Some(b)) if (a < 0.0) != (b < 0.0) => {
                     let t = a / (a - b);
                     self.to_passage(at(i).lerp(at(j), t))
+                        .filter(|f| f.abs() < 0.05)
                         .map(|f| (t + f / (a - b)).clamp(0.0, 1.0))
                 }
                 _ => None,
@@ -724,8 +752,10 @@ fn root(
         return None;
     }
     let (mut ta, mut tb) = (0.0, 1.0);
-    for _ in 0..12 {
-        let t = ta + (tb - ta) * (fa / (fa - fb)).clamp(0.02, 0.98);
+    for k in 0..16 {
+        // (Halved every other time: where a round piece meets a flat one the surface has a step.)
+        let share = (fa / (fa - fb)).clamp(0.02, 0.98);
+        let t = ta + (tb - ta) * if k % 2 == 0 { share } else { 0.5 };
         let Some(f) = far(a.lerp(b, t)) else {
             break;
         };
@@ -771,6 +801,7 @@ pub(super) fn raised(x: f64, y: f64, z: f64, lift: f64, roof: Roof) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::density::level_basis;
     use crate::mesh::{chunks_touching, mesh_chunk_styled, MeshStyle};
     use crate::mine::rock::{Digging, Look};
     use crate::mine::{Places, Settings};
@@ -816,5 +847,53 @@ mod tests {
         }
         println!("{asked:?} triangles, {wrong} wrong");
         assert!(asked.iter().all(|n| *n > 500) && wrong * 200 < asked[0] + asked[1]);
+    }
+
+    /// The wall of a round passage is as smooth as it was meant: where the grid has a corner just
+    /// inside it, no pit goes from there into the rock.
+    #[test]
+    fn no_pits_in_a_round_wall() {
+        let places = Places::new(3);
+        let dug = places.dig((0, 1, 1), &Settings::default());
+        let once = Digging {
+            rounds: 1,
+            ..Digging::default()
+        };
+        let rock = Rock::new(&places, &dug, &once, Look::of(3, (0, 1, 1)));
+        let far = |p: DVec3| together(rock.openings(p)).map(|o| o.far);
+        let (mut asked, mut pits) = (0, Vec::new());
+        for (n, passages) in rock.passages.iter().enumerate() {
+            for p in passages.iter().filter(|p| !p.flat && p.b - p.a > 12.0) {
+                // (Away from the mouths, which widen, and above the floor.)
+                let f = rock.ways[n].at(0.5 * (p.a + p.b));
+                let up = level_basis(f.tangent).1;
+                let mid = f.pos + up * 2.5;
+                let around = DVec3::splat(5.0);
+                for c in chunks_touching(mid - around, mid + around, CELL) {
+                    let m = mesh_chunk_styled(&rock, c, CELL, MeshStyle::Lattice);
+                    let at = |v: [f32; 3]| m.origin + DVec3::from(v.map(f64::from));
+                    for v in m.positions.iter().map(|v| at(*v)) {
+                        let v0 = v - f.pos;
+                        if v0.dot(f.tangent).abs() > 3.0 || v0.dot(up) < 1.0 {
+                            continue;
+                        }
+                        // (Behind the next line's wall it is another matter.)
+                        let Some(deep) = far(v).filter(|d| *d < 0.9) else {
+                            continue;
+                        };
+                        asked += 1;
+                        if deep > 0.1 {
+                            pits.push((n, 0.5 * (p.a + p.b), deep));
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "{asked} corners of the walls, {} in pits: {:?}",
+            pits.len(),
+            pits.first()
+        );
+        assert!(asked > 2000 && pits.is_empty());
     }
 }

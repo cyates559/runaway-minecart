@@ -237,8 +237,9 @@ const DRIFT: (f64, f64) = (3.25, 0.8);
 const FLOOR: f64 = -BED_CLEAR_TOP;
 /// The rock keeps this far clear of the track: to the side in a hollow, below where it lies on
 /// none, and above. As it is drawn the lowest rock then hangs 3.5 m over the rails, a little
-/// higher than a set's cap; at 2.6 in a drift, another line's bed reached down into the way.
-const CLEAR: (f64, f64, f64) = (3.0, 1.5, 3.9);
+/// higher than a set's cap; at 2.6 in a drift, another line's bed reached down into the way, and
+/// at 3.9 one hung 3.3 m over a track that leans.
+const CLEAR: (f64, f64, f64) = (3.0, 1.5, 4.2);
 /// Half a bed's top, and how much further out it stands a metre down: rock put up from the
 /// ground close under a track.
 const BED: (f64, f64) = (2.6, 0.45);
@@ -281,6 +282,8 @@ struct Pill {
     /// How far out to its left and right the bed stands, metres: as far as there is rock under
     /// it ([`Rock::bears`]).
     sides: [f64; 2],
+    /// How high over the rails it may be open: another line's ground lies over that.
+    under: f64,
     /// How far it is out of the solid rock, 0 to 1: the room it keeps.
     open: f64,
     /// What is made of the rock over it, and whether a passage begins or ends close by.
@@ -412,6 +415,15 @@ impl Rock {
         // The thin rock goes first, or it would be found to be a passage's.
         let mut plain = out.ask();
         out.trim(&mut plain);
+        out.settle(plain);
+        for k in out
+            .known
+            .iter_mut()
+            .map(|k| k.get_mut())
+            .filter(|k| **k == 2)
+        {
+            *k = GONE;
+        }
         out.find_passages();
         let plain = out.ask();
         out.settle(plain);
@@ -632,7 +644,7 @@ impl Rock {
             *k = if *k == GONE { GONE } else { 0 };
         }
         let plain = self.far_from_it_all();
-        let [nx, ny, nz] = self.m;
+        let [nx, _, nz] = self.m;
         let place = |i: usize| (i % nx, i / (nx * nz), (i / nx) % nz);
         let base = (self.lumps.o / CELL).floor().as_i64vec3();
         let (this, was) = (&*self, &plain);
@@ -850,6 +862,7 @@ impl Rock {
                     } else {
                         [0.0; 2]
                     },
+                    under: self.under(n, f.pos).max(pass::LEAST + w.lift(s)),
                     open: ((0.95 - rock) / 0.3).clamp(0.0, 1.0),
                     roof: Roof::Drift,
                     mouth: false,
@@ -1009,7 +1022,8 @@ impl Rock {
             let round = if inside || (n.mouth && z > 0.25) {
                 far
             } else {
-                pass::raised(x, y, z, n.lift, n.roof)
+                // (It leaves the ground of a line that runs over it.)
+                pass::raised(x, y, z, n.lift, n.roof).max(y - n.under)
             };
             // Beside the rails the floor is a plane ([`Field::exact_cut`]).
             let plane = n.bed && x.abs() < BED_PLANE_HALF_WIDTH;
@@ -1102,6 +1116,21 @@ impl Rock {
     pub fn floor(&self, line: usize, s: f64) -> Option<f64> {
         let p = self.pill(line, s);
         p.bed.then_some(p.floor)
+    }
+
+    /// How high over a spot of a line the rock that carries the lines above begins: that much
+    /// of it, [`pass::CARRIES`], is left under their floor.
+    fn under(&self, line: usize, p: DVec3) -> f64 {
+        let others = self.ways.iter().enumerate().filter(|(n, _)| *n != line);
+        others
+            .flat_map(|(_, o)| o.samples.iter().step_by(4))
+            .map(|q| q.frame.pos - p)
+            .filter(|v| {
+                v.y > pass::ABOVE.0
+                    && v.y < pass::ABOVE.1
+                    && v.x * v.x + v.z * v.z < pass::ABOVE.2 * pass::ABOVE.2
+            })
+            .fold(f64::INFINITY, |m, v| m.min(v.y - FLOOR - pass::CARRIES))
     }
 
     /// Whether another line runs within `reach` metres of a spot of this one, seen from above,

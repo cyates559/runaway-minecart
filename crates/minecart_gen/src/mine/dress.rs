@@ -444,7 +444,7 @@ impl Dress {
                 let s = a + (b - a) * i as f64 / bays;
                 let set = self.set(rock, line, s, p.half);
                 if let (Some(a), Some(b)) = (&last, &set) {
-                    self.girts(line, a, b);
+                    self.girts(&rock.ways[line], line, a, b);
                 }
                 out.extend(last.take());
                 last = set;
@@ -455,13 +455,20 @@ impl Dress {
     }
 
     /// The beams from the head of a set's posts to the next one's.
-    fn girts(&mut self, line: usize, a: &Set, b: &Set) {
+    fn girts(&mut self, w: &Way, line: usize, a: &Set, b: &Set) {
         let y = SET_CAP_Y - TIMBER * 0.5 - GIRT * 0.5;
         for (j, x) in [-a.post_x, a.post_x].into_iter().enumerate() {
-            let at = |f: &Frame, out: f64| {
+            let head = |f: &Frame, x: f64| {
                 let (right, up) = level_basis(f.tangent);
-                f.pos + right * x + up * y + f.tangent * out
+                f.pos + right * x + up * y
             };
+            // In a bend the straight beam would run into the wall on the inner side: it lies
+            // that much further in on the posts.
+            let mid = w.at(0.5 * (a.s + b.s));
+            let straight = 0.5 * (head(&a.f, x) + head(&b.f, x));
+            let into = (straight - head(&mid, x)).dot(level_basis(mid.tangent).0) * x.signum();
+            let x = x - x.signum() * into.clamp(0.0, 0.5 * TIMBER);
+            let at = |f: &Frame, out: f64| head(f, x) + f.tangent * out;
             self.beams.push((
                 0.5 * (a.s + b.s),
                 Beam {

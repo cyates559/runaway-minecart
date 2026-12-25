@@ -135,7 +135,7 @@ The Field Guide shows what the game builds now. Five drawings are new and the ol
 
 ## To know
 
-- The words on plunges (32, 45 or 60 degrees, 25 to 58 m deep) are those of the test lap you rode. The notes on the mine (`mine-1.md`) speak of 32 and 45 only, so 60 may not occur there yet.
+- The guide keeps the plunge of 60 degrees: you decided on 2026-12-23 that all four plunges stay (`DECISIONS.md`). The mine's code does not lay one of 60 yet; `impl-mine-2` has that noted.
 - `plan.txt` still says "The Field Guide catches up with all of it": the round is not finished before you say so, and the crews are missing.
 
 ## Checked

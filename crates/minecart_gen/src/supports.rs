@@ -681,7 +681,7 @@ impl Run<'_> {
     pub(crate) fn storeys(&self) -> Storeys {
         let steep = (0..=8).any(|i| {
             let t = self.frac(i as f64 / 8.0).tangent;
-            t.y.abs() > LEVEL_FROM_DEG.to_radians().sin()
+            t.y.abs() > crate::maths::sin(LEVEL_FROM_DEG.to_radians())
         });
         Storeys {
             high: STOREY,
@@ -1143,8 +1143,8 @@ pub(crate) fn bracket_under(
     ));
     out.feet.push(socket);
     let (right, up) = plumb_basis(f.tangent);
-    let a = BRACKET_STRUT_DEG.to_radians();
-    let dir = (right * (side * a.cos()) - up * a.sin()).normalize();
+    let (sin, cos) = crate::maths::sin_cos(BRACKET_STRUT_DEG.to_radians());
+    let dir = (right * (side * cos) - up * sin).normalize();
     let head = c - f.right * (side * (reach - 0.3)) - f.up * (TIMBER * 0.45);
     // Rock already under the arm's outer part (a half shelf's floor risen): no strut.
     if rock.solid(head + dir * 0.4) {
@@ -1212,8 +1212,8 @@ fn corner(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
     // The long strut lies against the arm's face (a lapped joint), leaning away from the wall
     // as it rises.
     let (right, up) = plumb_basis(f.tangent);
-    let a = CORNER_STRUT_DEG.to_radians();
-    let rise = (-right * (side * a.sin()) + up * a.cos()).normalize();
+    let (sin, cos) = crate::maths::sin_cos(CORNER_STRUT_DEG.to_radians());
+    let rise = (-right * (side * sin) + up * cos).normalize();
     let cross = c - f.right * (side * CORNER_STRUT_X) + f.tangent * TIMBER;
     // An end that starts in the rock (the floor close under the arm at a mouth) is held there.
     let end = |from: DVec3, dir: DVec3, reach: f64| {
@@ -1224,7 +1224,7 @@ fn corner(f: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
         }
     };
     match (
-        end(cross + rise * 0.5, rise, CORNER_ROOF / a.cos()),
+        end(cross + rise * 0.5, rise, CORNER_ROOF / cos),
         end(cross - rise * 0.5, -rise, STRUT_REACH),
     ) {
         (Some(top), Some(bottom)) => {

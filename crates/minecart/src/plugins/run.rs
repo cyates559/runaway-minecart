@@ -10,7 +10,7 @@ use super::derail::{Crash, Ragdoll};
 use super::input::{Action, InputTuning};
 use super::terrain::TerrainState;
 use super::track::{PlanSettings, SwitchFlash, TrackState};
-use super::world::{Paused, RebaseSettings, WorldOffset};
+use super::world::{Pace, Paused, RebaseSettings, WorldOffset};
 use crate::RunSeed;
 
 pub struct RunPlugin;
@@ -41,6 +41,7 @@ pub struct RunReset<'w, 's> {
     pub seed: ResMut<'w, RunSeed>,
     pub crash: ResMut<'w, Crash>,
     pub virt: ResMut<'w, Time<Virtual>>,
+    pub pace: Res<'w, Pace>,
     pub ragdoll: Query<'w, 's, Entity, With<Ragdoll>>,
     pub cart: Single<'w, 's, Entity, With<CartBody>>,
     pub offset: ResMut<'w, WorldOffset>,
@@ -50,7 +51,7 @@ pub struct RunReset<'w, 's> {
 
 impl RunReset<'_, '_> {
     /// Start the current seed over: clears the ragdoll and the crash, shows the cart again, puts
-    /// the clock back to 1× and unpauses. Planner settings from the panel apply here.
+    /// the clock back to its pace and unpauses. Planner settings from the panel apply here.
     pub fn restart(&mut self) {
         info!(
             "restart: run time {:.1} s, s = {:.0} m, seed {}",
@@ -63,7 +64,7 @@ impl RunReset<'_, '_> {
             .entity(*self.cart)
             .insert(Visibility::Inherited);
         *self.crash = Crash::default();
-        self.virt.set_relative_speed(1.0);
+        self.virt.set_relative_speed(self.pace.0);
         let seed = self.seed.0;
         let params = self.plan_settings.0;
         // A lap of things to ride begins again with the one the cart had come to.

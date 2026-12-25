@@ -38,7 +38,11 @@ impl Plugin for TrackPlugin {
             .init_resource::<BuildStats>()
             .add_systems(Startup, (setup_materials, init_track))
             .add_systems(FixedUpdate, maintain_track.in_set(TrackSet).after(InputSet))
-            .add_systems(Update, build_pending_chunks);
+            // (A place of the new mine draws its own track.)
+            .add_systems(
+                Update,
+                build_pending_chunks.run_if(not(resource_exists::<super::place::Place>)),
+            );
     }
 }
 
@@ -998,7 +1002,7 @@ impl<'a> Siblings<'a> {
     /// The neighbours of a track on a sheet, among all the tracks beside it. A lane is the one
     /// its neighbours' rails lie on: its ties reach across under a change of lane, which draws
     /// none there.
-    fn on_sheet(seg: &Segment, sheet: Vec<&'a Segment>) -> Siblings<'a> {
+    pub(super) fn on_sheet(seg: &Segment, sheet: Vec<&'a Segment>) -> Siblings<'a> {
         let near = |o: &&Segment| {
             let (a, b) = (o.s_start().max(seg.s_start()), o.s_end().min(seg.s_end()));
             // Two lanes are as far apart everywhere as at the start.

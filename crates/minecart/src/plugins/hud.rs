@@ -130,6 +130,7 @@ fn update_hud(
     flash: Res<SwitchFlash>,
     menu: Res<super::menus::ActiveMenu>,
     mode: Res<HudMode>,
+    (pace, place): (Res<super::world::Pace>, Option<Res<super::place::Place>>),
     real: Res<Time<Real>>,
     mut fps: Local<f32>,
     mut next_update: Local<f64>,
@@ -187,6 +188,10 @@ fn update_hud(
                 ),
                 // The laps to ride name the curve or plunge the cart is in or coming to.
                 None => match minecart_gen::yard::caption(st.s) {
+                    Some(caption) if place.is_some() => format!(
+                        "{distance:.0} m   {caption}\ntime runs at {:.0} % (minus and plus change it)",
+                        pace.0 * 100.0
+                    ),
                     Some(caption) => format!("{distance:.0} m   {caption}"),
                     None => format!("{distance:.0} m"),
                 },

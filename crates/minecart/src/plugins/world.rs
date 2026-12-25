@@ -19,7 +19,8 @@ impl Plugin for WorldPlugin {
         app.init_resource::<WorldOffset>()
             .init_resource::<Paused>()
             .init_resource::<RebaseSettings>()
-            .add_systems(Startup, apply_cli)
+            .init_resource::<Pace>()
+            .add_systems(Startup, (apply_cli, set_pace))
             .add_systems(
                 FixedUpdate,
                 rebase_origin
@@ -75,9 +76,24 @@ fn apply_cli(cli: Res<crate::CliOptions>, mut settings: ResMut<RebaseSettings>) 
     }
 }
 
+/// How fast `Time<Virtual>` runs while nothing slows it down: 1, or less where there is to be
+/// time to look (`--pace`; a place of the new mine is ridden at [`super::place::PACE`]).
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct Pace(pub f32);
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
 /// Esc / Start freezes the simulation (the visuals keep drawing).
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct Paused(pub bool);
+
+fn set_pace(pace: Res<Pace>, mut virt: ResMut<Time<Virtual>>) {
+    virt.set_relative_speed(pace.0);
+}
 
 /// Move the render origin to the cart once it is `rebase_at` away, while on the rails and
 /// with no crash live. The new origin is snapped to whole metres so the shift is exact in

@@ -105,6 +105,11 @@ fn at(i: usize) -> (usize, usize, usize) {
 }
 
 impl Lumps {
+    /// The box the lumps fill.
+    pub fn bounds(&self) -> (DVec3, DVec3) {
+        let size = DVec3::new(NX as f64, NY as f64, NX as f64) * LUMP;
+        (self.o, self.o + size)
+    }
     fn find(&self, p: DVec3) -> Option<usize> {
         let q = ((p - self.o) / LUMP).floor();
         let inside =

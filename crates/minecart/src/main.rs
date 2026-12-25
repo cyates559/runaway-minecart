@@ -66,6 +66,13 @@ pub struct RunSeed(pub u64);
 ///                       full turn of 12 m, a switch leg alone (`minecart_gen::yard::CURVES_LAP2`)
 /// --curves1             the first curves lap: half turns of 35, 25 and 18 m banked 40 degrees, then full
 ///                       turns of 25 and 18 m
+/// --place <name|i,j,k>  one place of the new mine to ride (round mine-2; `plugins::place`): "cave", or a cell of
+///                       the mine of `--seed`, with `--over` for the lines ridden
+/// --over <lines>        the lines ridden in a place, a leg each: `2,0`; dashes over switches: `2,0,2-4-1`
+/// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
+/// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
+///                       (`plugins::views`)
+/// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
 #[derive(Resource, Debug, Clone, Default)]
@@ -113,6 +120,11 @@ pub struct CliOptions {
     pub cull_beyond: Option<f64>,
     pub rebase_at: Option<f64>,
     pub yard: bool,
+    pub place: Option<String>,
+    pub over: Option<String>,
+    pub pace: Option<f32>,
+    pub hidden: bool,
+    pub views: Vec<[f64; 6]>,
 }
 
 fn parse_cli() -> CliOptions {
@@ -219,6 +231,23 @@ fn parse_cli() -> CliOptions {
             opts.fullscreen = true;
         } else if args[i] == "--yard" {
             opts.yard = true;
+        } else if let Some(v) = value(&mut i, "--place") {
+            // A place is a lap with its own rock in place of the game's.
+            opts.place = Some(v);
+            opts.yard = true;
+            opts.no_terrain = true;
+        } else if let Some(v) = value(&mut i, "--over") {
+            opts.over = Some(v);
+        } else if let Some(v) = value(&mut i, "--pace") {
+            opts.pace = v.parse().ok().filter(|p| *p > 0.0);
+        } else if let Some(v) = value(&mut i, "--views") {
+            let view = |v: &str| -> Option<[f64; 6]> {
+                let v: Option<Vec<f64>> = v.split(':').map(|x| x.trim().parse().ok()).collect();
+                v?.try_into().ok()
+            };
+            opts.views = v.split(',').filter_map(view).collect();
+        } else if args[i] == "--hidden" {
+            opts.hidden = true;
         } else if let Some(name) = match args[i].as_str() {
             "--curves" => Some("curves3".to_string()),
             "--curves2" => Some("curves2".to_string()),
@@ -324,6 +353,18 @@ fn main() {
     let seed = cli
         .seed
         .unwrap_or_else(|| if cli.yard { 1 } else { random_seed() });
+    // (Before anything asks for the lap: it lays its own.)
+    let place = cli.place.as_deref().map(|name| {
+        let place = plugins::place::Place::named(name, cli.seed, cli.over.as_deref());
+        place.unwrap_or_else(|why| {
+            eprintln!("{why}");
+            std::process::exit(2);
+        })
+    });
+    let pace = cli.pace.unwrap_or(match place {
+        Some(_) => plugins::place::PACE,
+        None => 1.0,
+    });
     let plan = if cli.yard {
         minecart_gen::track::PlanParams::lap()
     } else {
@@ -333,16 +374,21 @@ fn main() {
     // (R5 performance pass: `PbrPlugin { use_gpu_instance_buffer_builder: false }` was tried to
     // cut per-frame GPU uploads; on this Metal/AMD machine it rendered nothing at all, so the
     // PBR plugin stays at Bevy's defaults. See notes/rounds/R5.md.)
-    App::new()
+    let mut app = App::new();
+    if let Some(place) = place {
+        app.insert_resource(place);
+    }
+    app.insert_resource(plugins::world::Pace(pace))
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: if cli.yard {
-                            "Minecart (test yard)".into()
-                        } else {
-                            "Minecart".into()
+                        title: match (&cli.place, cli.yard) {
+                            (Some(_), _) => "Minecart (a place of the new mine)".into(),
+                            (None, true) => "Minecart (test yard)".into(),
+                            (None, false) => "Minecart".into(),
                         },
+                        visible: !cli.hidden,
                         resolution: cli
                             .window
                             .map(|(w, h)| bevy::window::WindowResolution::new(w, h))

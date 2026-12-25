@@ -157,7 +157,7 @@ pub const TRUSS_BOW: f64 = 0.5;
 pub fn bow(eval: &dyn Fn(f64) -> Frame, a: f64, b: f64) -> f64 {
     let (pa, pb) = (eval(a).pos, eval(b).pos);
     let (cx, cz) = (pb.x - pa.x, pb.z - pa.z);
-    let len = cx.hypot(cz).max(1e-9);
+    let len = crate::maths::len2(cx, cz).max(1e-9);
     let n = ((b - a) / STEP).ceil().max(1.0) as usize;
     (1..n)
         .map(|i| {

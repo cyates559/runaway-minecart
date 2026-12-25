@@ -608,9 +608,32 @@ impl Segment {
 /// possibly shorter last interval), clamped to the run. Hermite position, slerp rotation, linear
 /// curvature between the two bracketing samples.
 pub fn eval_samples(samples: &[Sample], s: f64) -> Frame {
+    let Some((a, b, ds, t)) = bracket(samples, s) else {
+        return samples[0].frame;
+    };
+    interpolate(a, b, ds, t)
+}
+
+/// [`eval_samples`] in plain sums, the same to the last digit on every machine: the turn
+/// between two samples is blended and made unit again, where `slerp` calls the system's sine.
+/// Over a quarter of a metre the two differ by less than a millionth of a degree. For what
+/// stands where in the new mine (`crate::mine`).
+pub fn eval_samples_alike(samples: &[Sample], s: f64) -> Frame {
+    let Some((a, b, ds, t)) = bracket(samples, s) else {
+        return samples[0].frame;
+    };
+    let (qa, qb) = (a.rotation(), b.rotation());
+    let qb = if qa.dot(qb) < 0.0 { -qb } else { qb };
+    let rot = (qa * (1.0 - t) + qb * t).normalize();
+    Frame::from_rotation(hermite(a, b, ds, t), rot, a.curvature.lerp(b.curvature, t))
+}
+
+/// The two samples `s` lies between, how far apart they are, and how far on it is from the
+/// first to the second; `None` for a run of one.
+fn bracket(samples: &[Sample], s: f64) -> Option<(&Frame, &Frame, f64, f64)> {
     let n = samples.len();
     if n == 1 {
-        return samples[0].frame;
+        return None;
     }
     let s0 = samples[0].s;
     let len = samples[n - 1].s - s0;
@@ -630,21 +653,25 @@ pub fn eval_samples(samples: &[Sample], s: f64) -> Frame {
     } else {
         0.0
     };
-    interpolate(&a.frame, &b.frame, ds, t)
+    Some((&a.frame, &b.frame, ds, t))
 }
 
-/// Cubic Hermite position (tangents are unit, scaled by the interval length) and slerp frame.
-pub fn interpolate(a: &Frame, b: &Frame, ds: f64, t: f64) -> Frame {
+/// The point between two frames on the cubic that leaves and arrives along their tangents.
+fn hermite(a: &Frame, b: &Frame, ds: f64, t: f64) -> DVec3 {
     let t2 = t * t;
     let t3 = t2 * t;
     let h00 = 2.0 * t3 - 3.0 * t2 + 1.0;
     let h10 = t3 - 2.0 * t2 + t;
     let h01 = -2.0 * t3 + 3.0 * t2;
     let h11 = t3 - t2;
-    let pos: DVec3 = h00 * a.pos + h10 * ds * a.tangent + h01 * b.pos + h11 * ds * b.tangent;
+    h00 * a.pos + h10 * ds * a.tangent + h01 * b.pos + h11 * ds * b.tangent
+}
+
+/// Cubic Hermite position (tangents are unit, scaled by the interval length) and slerp frame.
+pub fn interpolate(a: &Frame, b: &Frame, ds: f64, t: f64) -> Frame {
     let rot = a.rotation().slerp(b.rotation(), t);
     let curvature = a.curvature.lerp(b.curvature, t);
-    Frame::from_rotation(pos, rot, curvature)
+    Frame::from_rotation(hermite(a, b, ds, t), rot, curvature)
 }
 
 /// An unresolved switch ahead of the cart (SPEC §5.4).

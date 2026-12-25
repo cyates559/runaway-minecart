@@ -5,9 +5,11 @@
 // The same seed, the same mine on every machine: clippy.toml has the list, `crate::maths` the way.
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+pub mod dress;
 mod highlights;
 mod lines;
 mod places;
+mod ride;
 pub mod rock;
 mod shapes;
 mod small;
@@ -15,5 +17,6 @@ mod small;
 pub use highlights::Highlight;
 pub use lines::{Dug, End, Laid, Lane, Line, Settings};
 pub use places::{grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
+pub use ride::{Leg, Part, Ride, Seam, Standing, Stands};
 pub use shapes::{Shape, Shapes, SEAT};
 pub use small::Small;

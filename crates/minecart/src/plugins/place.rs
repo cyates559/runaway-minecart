@@ -1,0 +1,885 @@
+//! One place of the new mine to ride (round `mine-2`, `--place`). `minecart_gen::mine` lays its
+//! lines, digs its rock and says what stands along them; that is done before the window opens
+//! ([`Place::dig`]). Here it is drawn with the game's own rails, ties, timber, gravel and lamps:
+//! in full near the camera, in plain boxes farther off, and the rock in three sizes of cells.
+//!
+//! The ride goes over some of the place's lines one after the other (`mine::Ride`). The place
+//! stands twice: as it lies for the line the cart is on, and, turned and moved, as it lies for
+//! the next one (or still for the last), wherever the cart is near the doorway between the two.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use avian3d::prelude::{LinearVelocity, RigidBody};
+use bevy::camera::visibility::VisibilityRange;
+use bevy::light::NotShadowCaster;
+use bevy::prelude::*;
+use glam::DVec3;
+use minecart_gen::camera::par_rows;
+use minecart_gen::density::{level_basis, BedJoints, DensityParams};
+use minecart_gen::halls::Opens;
+use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
+use minecart_gen::mine::rock::{Digging, Look, Rock, LEVELS};
+use minecart_gen::mine::{End, Id, Places, Ride, Settings, Standing, Stands};
+use minecart_gen::space::{SpaceLayout, SpaceParams};
+use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
+use minecart_gen::track::{
+    Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Sample, Segment, SegmentId, SegmentInfo,
+    Show, Track,
+};
+use minecart_gen::yard;
+
+use super::cart::CartSim;
+use super::derail::{Crash, DerailSet, Ragdoll};
+use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
+use super::meshes::{flat_material, FlatMesh};
+use super::terrain::{to_bevy_mesh, BallastLook, RockChunk, TerrainSettings};
+use super::timber::{crib_under, draw_beams, timber_color};
+use super::track::{
+    build_rails, build_ties, steel_shade, Siblings, TrackState, GAUGE_HALF, LAMP_SOURCE_RADIUS,
+    RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_SPACING, TIE_THICKNESS,
+};
+use super::world::{Pace, WorldOffset};
+
+pub struct PlacePlugin;
+
+impl Plugin for PlacePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<WreckRock>()
+            .add_systems(Startup, spawn_place.run_if(resource_exists::<Place>))
+            .add_systems(
+                FixedUpdate,
+                rock_for_wreck
+                    .after(DerailSet)
+                    .run_if(resource_exists::<Place>),
+            )
+            .add_systems(
+                Update,
+                stand_place
+                    .before(super::camera::CameraSet)
+                    .run_if(resource_exists::<Place>),
+            )
+            .add_systems(
+                Update,
+                light_lamps
+                    .after(super::camera::CameraSet)
+                    .run_if(resource_exists::<Place>),
+            )
+            .add_systems(
+                Update,
+                change_pace
+                    .run_if(super::tester_notes::note_box_closed)
+                    .run_if(resource_exists::<Place>),
+            );
+    }
+}
+
+/// A place that can be ridden by name (`--place <name>`).
+pub struct Named {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub seed: u64,
+    pub id: Id,
+    /// The lines ridden, a leg each; a leg over switches names its lines with dashes.
+    pub over: &'static str,
+}
+
+pub const NAMED: &[Named] = &[Named {
+    name: "cave",
+    about: "a tangled cave: two lines through it, then one over two switches",
+    seed: 3,
+    id: (0, 1, 1),
+    over: "2,0,2-4-1",
+}];
+
+/// How fast time runs in a place unless told otherwise, so that there is time to look, and how
+/// far the keys take it (minus and plus, or page down and page up).
+pub const PACE: f32 = 0.6;
+const PACES: (f32, f32) = (0.2, 1.0);
+
+/// A stretch of track is drawn in full this near, metres to its middle; plain boxes from there on.
+const FULL: f32 = 46.0;
+/// Nothing is drawn past this (the fog hides it).
+const FAR: f32 = 205.0;
+/// How gradually one size of rock or one kind of track gives way to the next, metres.
+const FADE: f32 = 5.0;
+/// The length of track in one mesh, metres.
+const STRETCH: f64 = 24.0;
+/// The rock is there for a wreck to hit in cubes this big, metres: those this near to any part
+/// of it, or to where that will be this many seconds on.
+const BLOCK: f64 = 6.4;
+const WRECK: (f64, [f64; 4]) = (2.5, [0.0, 0.12, 0.25, 0.4]);
+/// A lamp out in the open is brighter than the game's in their drifts: strength and reach.
+const OPEN_LAMP: (f32, f32) = (260_000.0, 18.0);
+/// A lamp far from the eye lights a smaller patch: that near and nearer it has its whole reach,
+/// that far and farther only so much of it, and past the last it is but a speck of light. At
+/// 4K the lamps are nearly all that a picture of the place costs, each by the patch it lights.
+const LAMP_FADE: (f32, f32) = (25.0, 80.0);
+const LAMP_FAR: f32 = 10.0;
+const LAMP_OFF: f32 = 170.0;
+/// Two lines share their ties near a switch: this much of either.
+const SWITCH: f64 = 40.0;
+
+/// The place that is ridden.
+#[derive(Resource)]
+pub struct Place {
+    pub ride: &'static Ride,
+    pub rock: Rock,
+    /// The rock in its finest cells for a wreck to hit, in cubes of [`BLOCK`] metres:
+    /// triangles from the middle of each.
+    blocks: Blocks,
+    /// Drawn once the game has started.
+    drawn: Option<Drawn>,
+    stands: Stands,
+}
+
+type Blocks = HashMap<[i32; 3], Arc<Vec<[f32; 3]>>>;
+
+fn block(p: DVec3) -> [i32; 3] {
+    (p / BLOCK).floor().as_ivec3().to_array()
+}
+
+/// The blocks of rock that stand round the wreck of a crash (its number).
+#[derive(Resource, Default)]
+struct WreckRock {
+    crash: u64,
+    there: HashSet<(usize, [i32; 3])>,
+}
+
+/// Everything that is drawn of a place.
+pub struct Drawn {
+    pub rock: Vec<RockChunkMeshes>,
+    pub track: Vec<Stretch>,
+}
+
+pub struct RockChunkMeshes {
+    pub mid: DVec3,
+    pub levels: [Option<Mesh>; LEVELS.len()],
+}
+
+/// A stretch of a line, everything about its middle.
+pub struct Stretch {
+    pub mid: DVec3,
+    pub rails: Mesh,
+    /// Ties, timber and gravel.
+    pub wood: Mesh,
+    /// The same with the rails, from far off.
+    pub far: Mesh,
+    pub lamps: Option<Mesh>,
+    pub lights: Vec<(Vec3, bool)>,
+}
+
+impl Place {
+    /// The place that `--place` asks for: one of [`NAMED`], or the place at `i,j,k` of the mine
+    /// of `seed`, for which `over` must say which lines are ridden.
+    pub fn named(name: &str, seed: Option<u64>, over: Option<&str>) -> Result<Place, String> {
+        if let Some(n) = NAMED.iter().find(|n| n.name == name) {
+            return Self::dig(seed.unwrap_or(n.seed), n.id, over.unwrap_or(n.over));
+        }
+        let at: Vec<i64> = name
+            .split(',')
+            .filter_map(|v| v.trim().parse().ok())
+            .collect();
+        let (&[i, j, k], Some(over)) = (&at[..], over) else {
+            let names: Vec<String> = (NAMED.iter())
+                .map(|n| format!("  {:<8} {}", n.name, n.about))
+                .collect();
+            return Err(format!(
+                "no place named {name}; there are\n{}\nor --place <i,j,k> --over <lines>",
+                names.join("\n")
+            ));
+        };
+        Self::dig(seed.unwrap_or(3), (i, j, k), over)
+    }
+
+    /// Digs a place and lays the ride through it as the game's lap. Takes some ten seconds and
+    /// says what it is doing. `over`: see [`Named::over`].
+    pub fn dig(seed: u64, id: Id, over: &str) -> Result<Place, String> {
+        let t = std::time::Instant::now();
+        let took = || t.elapsed().as_secs_f64();
+        println!("laying the tracks of the place ...");
+        let places = Places::new(seed);
+        let dug = places.dig(id, &Settings::default());
+        let legs: Vec<Vec<usize>> = (over.split(','))
+            .map(|leg| leg.split('-').map(|n| n.trim().parse().ok()).collect())
+            .collect::<Option<_>>()
+            .ok_or(format!("the lines to ride: \"{over}\" is not a list"))?;
+        let lines = dug.lines.len();
+        let routes: Option<Vec<_>> = legs.iter().map(|l| dug.route(l)).collect();
+        let routes = routes.ok_or(format!(
+            "no way over the lines {over} (the place has {lines}, counted from 0)"
+        ))?;
+        let ride = Ride::new(dug, &routes).ok_or("no room for a way back between the lines")?;
+        println!(
+            "{lines} tracks in {:.0} s; digging the rock round them ...",
+            took()
+        );
+        let rock = Rock::new(&places, &ride.dug, &Digging::default(), Look::of(seed, id));
+        println!("dug after {:.0} s; building what you see ...", took());
+        let dress = ride.dress(&rock);
+        let (rock_meshes, blocks) = draw_rock(&ride, &rock);
+        let track = draw_track(&ride, &rock, &dress);
+        println!(
+            "ready after {:.0} s: {} chunks of rock, {} stretches of track, {} lamps",
+            took(),
+            rock_meshes.len(),
+            track.len(),
+            track.iter().map(|t| t.lights.len()).sum::<usize>(),
+        );
+        Ok(Place {
+            ride: ride.lay(),
+            rock,
+            blocks,
+            drawn: Some(Drawn {
+                rock: rock_meshes,
+                track,
+            }),
+            stands: [None; 2],
+        })
+    }
+
+    /// How deep in the rock a spot of the game's world lies, about metres; below 0 in the open.
+    pub fn depth(&self, p: DVec3) -> f64 {
+        self.ride.depth(&self.rock, &self.stands, p)
+    }
+
+    /// The blocks of rock that come within `reach` of some spots of the world: which copy of
+    /// the place and which block of it.
+    fn blocks_near(&self, spots: &[DVec3], reach: f64) -> HashSet<(usize, [i32; 3])> {
+        let mut out = HashSet::new();
+        for (copy, s) in self.stands.iter().enumerate() {
+            let Some(s) = s else { continue };
+            for p in spots {
+                let p = s.back(*p);
+                let (a, b) = (
+                    block(p - DVec3::splat(reach)),
+                    block(p + DVec3::splat(reach)),
+                );
+                for x in a[0]..=b[0] {
+                    for y in a[1]..=b[1] {
+                        out.extend((a[2]..=b[2]).map(|z| (copy, [x, y, z])));
+                    }
+                }
+            }
+        }
+        out.retain(|(_, k)| self.blocks.contains_key(k));
+        out
+    }
+
+    /// A block of rock as it stands in the world.
+    fn block(&self, (copy, key): (usize, [i32; 3])) -> Option<RockChunk> {
+        let s = self.stands[copy].as_ref()?;
+        let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
+        Some((s.out(mid), s.turn, self.blocks.get(&key)?.clone()))
+    }
+
+    /// Stands the copies of the place where the track wants them for a cart at `s`.
+    pub fn stand(&mut self, track: &Track, s: f64) {
+        self.stands = (self.ride).stands(yard::lap(), track, s, &self.stands);
+    }
+
+    pub fn stands(&self) -> impl Iterator<Item = &Standing> {
+        self.stands.iter().flatten()
+    }
+
+    pub fn take_drawn(&mut self) -> Option<Drawn> {
+        self.drawn.take()
+    }
+}
+
+fn draw_rock(ride: &Ride, rock: &Rock) -> (Vec<RockChunkMeshes>, Blocks) {
+    let drawn = rock.drawn(|m| ride.trim(m));
+    let meshes = par_rows(drawn.len(), |i| {
+        let levels = &drawn[i].levels;
+        RockChunkMeshes {
+            mid: drawn[i].mid,
+            levels: std::array::from_fn(|l| {
+                (!levels[l].is_empty()).then(|| to_bevy_mesh(&levels[l]))
+            }),
+        }
+    });
+    let mut blocks: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
+    for d in &drawn {
+        for tri in d.levels[0].positions.as_chunks::<3>().0 {
+            let at = tri.map(|v| d.mid + Vec3::from(v).as_dvec3());
+            let key = block((at[0] + at[1] + at[2]) / 3.0);
+            let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
+            let own = blocks.entry(key).or_default();
+            own.extend(at.map(|p| (p - mid).as_vec3().to_array()));
+        }
+    }
+    let blocks = blocks.into_iter().map(|(k, v)| (k, Arc::new(v)));
+    (meshes, blocks.collect())
+}
+
+fn draw_track(ride: &Ride, rock: &Rock, dress: &[Dress]) -> Vec<Stretch> {
+    let mut todo = Vec::new();
+    for (n, &(a, b)) in ride.shown.iter().enumerate() {
+        let b = b.min(rock.ways[n].len());
+        let k = ((b - a) / STRETCH).round().max(1.0);
+        for i in 0..k as usize {
+            let at = |i: usize| a + (b - a) * i as f64 / k;
+            todo.push((n, at(i), at(i + 1)));
+        }
+    }
+    par_rows(todo.len(), |i| {
+        let (n, a, b) = todo[i];
+        stretch(rock, &dress[n], n, a, b)
+    })
+}
+
+/// A run of samples as a piece of the game's track, `change` if its ties are another's where
+/// the two run together.
+fn segment(no: u64, samples: Vec<Sample>, gaps: &[(f64, f64)], change: bool) -> Segment {
+    let len = samples[samples.len() - 1].s - samples[0].s;
+    let node = |k: u64| Node {
+        id: NodeId(k),
+        kind: NodeKind::Continue,
+    };
+    let gap = |&(s0, s1): &(f64, f64)| Hazard {
+        kind: HazardKind::FullGap,
+        s0,
+        s1,
+        tell_s: s0,
+        see_from_s: s0,
+        t_react: 0.0,
+        v_hi: 0.0,
+    };
+    Segment {
+        id: SegmentId(no),
+        piece: if change {
+            Piece::Shift { len, across: 1.0 }
+        } else {
+            Piece::Straight { len }
+        },
+        samples,
+        start_node: node(2 * no),
+        end_node: node(2 * no + 1),
+        info: SegmentInfo::default(),
+        parent: None,
+        branch: None,
+        stub: false,
+        show: Show::Both,
+        sets: None,
+        crossed: None,
+        joins: Vec::new(),
+        hazards: gaps.iter().map(gap).collect(),
+        // Its bed is the dressing's to say.
+        timbered_before_cut: Some(false),
+        near_hall: false,
+    }
+}
+
+/// The numbers the lines' ties and rails draw their unevenness from start here.
+const LINE_NO: u64 = 7_000;
+
+/// The lines that run together with one between two of its metres, each measured in that line's
+/// metres; and whether it is the one that changes over there.
+fn beside(rock: &Rock, line: usize, a: f64, b: f64) -> (Vec<Segment>, bool) {
+    let mut out = Vec::new();
+    let mut change = false;
+    let len = |n: usize| rock.ways[n].len();
+    let mut add = |n: usize, from: f64, to: f64, by: f64, changes: bool| {
+        let (from, to) = (from.max(0.0), to.min(len(n)));
+        if to - from > 1.0 && to + by > a - 1.0 && from + by < b + 1.0 {
+            let samples = rock.ways[n].even(from, to, by);
+            out.push(segment(LINE_NO + n as u64, samples, &[], changes));
+            return true;
+        }
+        false
+    };
+    // (Where one only goes on from the end of the other there is no switch.)
+    let leaves = |e: End| match e {
+        End::On(m, at) if at < len(m) - 0.5 => Some((m, at)),
+        _ => None,
+    };
+    let joins = |e: End| match e {
+        End::On(m, at) if at > 0.5 => Some((m, at)),
+        _ => None,
+    };
+    for (n, w) in rock.ways.iter().enumerate().filter(|(n, _)| *n != line) {
+        if let Some((_, at)) = leaves(w.from).filter(|x| x.0 == line) {
+            add(n, 0.0, SWITCH, at, true);
+        }
+        if let Some((_, at)) = joins(w.to).filter(|x| x.0 == line) {
+            add(n, w.len() - SWITCH, w.len(), at - w.len(), true);
+        }
+    }
+    let own = &rock.ways[line];
+    if let Some((m, at)) = leaves(own.from) {
+        change |= add(m, at, at + SWITCH, -at, false);
+    }
+    if let Some((m, at)) = joins(own.to) {
+        change |= add(m, at - SWITCH, at, own.len() - at, false);
+    }
+    (out, change)
+}
+
+/// The game's plain tunnel, for the parts of its drawing that ask about halls.
+fn plain() -> SpaceLayout {
+    let params = SpaceParams {
+        enabled: false,
+        ..Default::default()
+    };
+    SpaceLayout::new(1, params)
+}
+
+fn stretch(rock: &Rock, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
+    let way = &rock.ways[line];
+    let mid = way.at(0.5 * (a + b)).pos;
+    let offset = WorldOffset(mid);
+    let (others, change) = beside(rock, line, a, b);
+    let no = LINE_NO + line as u64;
+    let seg = segment(no, way.even(a, b, 0.0), &way.gaps, change);
+    let siblings = (!others.is_empty()).then(|| Siblings::on_sheet(&seg, others.iter().collect()));
+    let siblings = siblings.as_ref();
+    let here = |s: f64| s >= a && s < b;
+
+    let rails = build_rails(&seg, &seg.samples, siblings, &offset);
+    let mut wood = build_ties(&seg, a, b, siblings, &offset);
+    let beams: Vec<Beam> = (dress.beams.iter())
+        .filter(|(s, _)| here(*s))
+        .map(|b| b.1)
+        .collect();
+    let mut timber = FlatMesh::new();
+    draw_beams(&mut timber, &offset, &beams);
+    for (s, ground) in dress.cribs.iter().filter(|c| here(c.0)) {
+        for (x, y) in [-GAUGE_HALF, GAUGE_HALF].into_iter().zip(ground) {
+            let key = (no, (s * 10.0) as u64 * 2 + u64::from(x > 0.0));
+            crib_under(&mut timber, &offset, &way.at(*s), x, *y, key);
+        }
+    }
+    if !timber.is_empty() {
+        join(&mut wood, &timber.build());
+    }
+    let (space, look) = (plain(), BallastLook::default());
+    for &(g0, g1) in &dress.gravel {
+        let (from, to) = (g0.max(a), g1.min(b));
+        if to - from < 0.1 {
+            continue;
+        }
+        // Ends that go on in the next stretch are cut square, the bed's own ends run out.
+        let samples = way.even(from, to, 0.0);
+        let bed = segment(no, samples, &[], change);
+        let joints = BedJoints {
+            start: from == g0 && g0 > 0.0,
+            end: to == g1 && g1 < way.len(),
+        };
+        let mesh = super::ballast::build_ballast(
+            &bed,
+            &bed.samples,
+            siblings,
+            &look,
+            &Opens::plain(&space),
+            &DensityParams::default(),
+            joints,
+            &offset,
+        );
+        join(&mut wood, &mesh);
+    }
+
+    let mut lamps = FlatMesh::new();
+    let mut lights = Vec::new();
+    for lamp in dress.lamps.iter().filter(|l| here(l.s)) {
+        housing(&mut lamps, lamp, &offset);
+        lights.push((offset.render(lamp.light), lamp.open));
+    }
+    let far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    Stretch {
+        mid,
+        rails,
+        wood,
+        far,
+        lamps: (!lamps.is_empty()).then(|| lamps.build()),
+        lights,
+    }
+}
+
+/// One mesh put to another; both made by [`FlatMesh`].
+fn join(to: &mut Mesh, more: &Mesh) {
+    to.merge(more).expect("two flat meshes of the same make");
+}
+
+/// A lamp's housing: half as wide and high as the game's lamps say, and as deep.
+fn housing(m: &mut FlatMesh, l: &Lamp, offset: &WorldOffset) {
+    m.obb(
+        offset.render(l.base + l.inward * (LAMP_DEEP * 0.5)),
+        (l.along * 0.13).as_vec3(),
+        (l.up * 0.16).as_vec3(),
+        (l.inward * (LAMP_DEEP * 0.5)).as_vec3(),
+        Color::WHITE,
+    );
+}
+
+/// A stretch from far off: every timber a plain box, the rails and the gravel a few faces.
+#[allow(clippy::too_many_arguments)]
+fn from_afar(
+    way: &minecart_gen::mine::rock::Way,
+    dress: &Dress,
+    no: u64,
+    beams: &[Beam],
+    (a, b): (f64, f64),
+    siblings: Option<&Siblings>,
+    seg: &Segment,
+    offset: &WorldOffset,
+) -> Mesh {
+    let mut m = FlatMesh::new();
+    for b in beams {
+        let axis = (b.b - b.a) * 0.5;
+        let side = axis.cross(b.up).normalize_or_zero();
+        let up = side.cross(axis).normalize_or_zero();
+        let (k0, k1, k2) = b.key;
+        let color = if k2 == minecart_gen::timber::STEEL_KEY {
+            steel_shade(0.42, k0, k1, 3)
+        } else {
+            timber_color(k0, k1, k2)
+        };
+        m.obb(
+            offset.render((b.a + b.b) * 0.5),
+            (side * (b.w * 0.5)).as_vec3(),
+            (up * (b.h * 0.5)).as_vec3(),
+            axis.as_vec3(),
+            color,
+        );
+    }
+    for (s, ground) in dress.cribs.iter().filter(|c| c.0 >= a && c.0 < b) {
+        let f = way.at(*s);
+        let (right, up) = level_basis(f.tangent);
+        for (x, y) in [-GAUGE_HALF, GAUGE_HALF].into_iter().zip(ground) {
+            let top = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - TIMBER);
+            let foot = f.pos + right * (top - f.pos).dot(right) + up * *y;
+            let tall = (top - foot).dot(up).max(0.05);
+            m.obb(
+                offset.render(foot + up * (tall * 0.5)),
+                (right * 0.46).as_vec3(),
+                (up * (tall * 0.5)).as_vec3(),
+                (f.tangent * 0.5).as_vec3(),
+                timber_color(no, (s * 10.0) as u64, 20),
+            );
+        }
+    }
+    // The ties, but not where another line's lie.
+    let mut k = (a / TIE_SPACING).ceil() as u64;
+    while (k as f64) * TIE_SPACING < b {
+        let s = k as f64 * TIE_SPACING;
+        k += 1;
+        if way.is_bare(s) || siblings.is_some_and(|x| x.shares_bed(seg, s)) {
+            continue;
+        }
+        let f = way.at(s);
+        let at =
+            |x: f64, y: f64, z: f64| offset.render(f.pos + f.right * x + f.up * y + f.tangent * z);
+        let (w, top) = (TIE_HALF_WIDTH, -RAIL_HEIGHT);
+        let (low, l) = (top - TIE_THICKNESS, TIE_HALF_LEN);
+        let color = timber_color(no, k - 1, 7);
+        let over = at(0.0, 9.0, 0.0);
+        m.quad(
+            at(-w, top, -l),
+            at(w, top, -l),
+            at(w, top, l),
+            at(-w, top, l),
+            color,
+            over,
+        );
+        for (z, way) in [(-l, -9.0), (l, 9.0)] {
+            let face = [at(-w, low, z), at(w, low, z), at(w, top, z), at(-w, top, z)];
+            m.quad(face[0], face[1], face[2], face[3], color, at(0.0, top, way));
+        }
+    }
+    let rings = ((b - a) / 2.0).ceil().max(1.0) as usize;
+    for i in 0..rings {
+        let s = |i: usize| a + (b - a) * i as f64 / rings as f64;
+        let half = 0.5 * (s(i) + s(i + 1));
+        if way.is_bare(half) {
+            continue;
+        }
+        let (f, g) = (way.at(s(i)), way.at(s(i + 1)));
+        let bar =
+            |m: &mut FlatMesh, p: (f64, f64), q: (f64, f64), color: Color, out: (f64, f64)| {
+                let at = |f: &minecart_gen::track::Frame, p: (f64, f64)| {
+                    offset.render(f.pos + f.right * p.0 + f.up * p.1)
+                };
+                m.quad(
+                    at(&f, p),
+                    at(&f, q),
+                    at(&g, q),
+                    at(&g, p),
+                    color,
+                    at(&f, out),
+                );
+            };
+        for x in [-GAUGE_HALF, GAUGE_HALF] {
+            let steel = steel_shade(0.55, no, i as u64, 3);
+            let side = steel_shade(0.38, no, i as u64, 4);
+            let (l, r, low) = (x - 0.033, x + 0.033, -RAIL_HEIGHT);
+            bar(&mut m, (l, 0.0), (r, 0.0), steel, (x, 9.0));
+            bar(&mut m, (l, low), (l, 0.0), side, (-9.0, 0.0));
+            bar(&mut m, (r, low), (r, 0.0), side, (9.0, 0.0));
+        }
+        if dress.gravel.iter().any(|g| half > g.0 && half < g.1) {
+            let look = BallastLook::default();
+            let color = Color::srgb(look.color[0], look.color[1], look.color[2]);
+            let (w, y) = (look.top_half_width, -look.top_below_rail);
+            let (foot, low) = (look.foot_half_width, -look.foot_below_rail);
+            bar(&mut m, (-w, y), (w, y), color, (0.0, 9.0));
+            bar(&mut m, (-foot, low), (-w, y), color, (-9.0, 9.0));
+            bar(&mut m, (w, y), (foot, low), color, (9.0, 9.0));
+        }
+    }
+    m.build()
+}
+
+/// The roots of the two copies: which one (0 or 1).
+#[derive(Component)]
+struct Copy(usize);
+
+/// Shown from `from` metres off to `to`, fading into what is shown before and after it.
+fn range(from: f32, to: f32) -> VisibilityRange {
+    let ease = |at: f32| {
+        if at <= 0.0 {
+            0.0..0.0
+        } else {
+            at - FADE..at + FADE
+        }
+    };
+    VisibilityRange {
+        start_margin: ease(from),
+        end_margin: ease(to),
+        use_aabb: false,
+    }
+}
+
+fn spawn_place(
+    mut place: ResMut<Place>,
+    cli: Res<crate::CliOptions>,
+    settings: Res<TerrainSettings>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut commands: Commands,
+) {
+    let Some(drawn) = place.take_drawn() else {
+        return;
+    };
+    let middle = place.ride.dug.heart.c;
+    let rock = materials.add(flat_material(0.0, 1.0));
+    let steel = materials.add(flat_material(0.75, 0.45));
+    let wood = materials.add(flat_material(0.0, 0.95));
+    let glass = materials.add(StandardMaterial {
+        base_color: LAMP_COLOR,
+        emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
+        ..default()
+    });
+    // Everything once: what it looks like, where it is and from how far it is seen.
+    struct Thing {
+        name: &'static str,
+        mesh: Handle<Mesh>,
+        material: Handle<StandardMaterial>,
+        at: Vec3,
+        range: VisibilityRange,
+        casts: bool,
+    }
+    let mut things = Vec::new();
+    for c in drawn.rock {
+        for (l, mesh) in c.levels.into_iter().enumerate() {
+            let Some(mesh) = mesh else { continue };
+            let to = LEVELS.get(l + 1).map_or(FAR, |v| *v as f32);
+            things.push(Thing {
+                name: "Rock",
+                mesh: meshes.add(mesh),
+                material: rock.clone(),
+                at: (c.mid - middle).as_vec3(),
+                range: range(LEVELS[l] as f32, to),
+                casts: settings.cast_shadows,
+            });
+        }
+    }
+    let mut lights = Vec::new();
+    for t in drawn.track {
+        let at = (t.mid - middle).as_vec3();
+        lights.extend(t.lights.iter().map(|l| (at + l.0, l.1)));
+        let mut add = |name, mesh, material: &Handle<StandardMaterial>, range, casts| {
+            things.push(Thing {
+                name,
+                mesh: meshes.add(mesh),
+                material: material.clone(),
+                at,
+                range,
+                casts,
+            });
+        };
+        add("Rails", t.rails, &steel, range(0.0, FULL), true);
+        add("Ties and timber", t.wood, &wood, range(0.0, FULL), true);
+        add("Track from afar", t.far, &wood, range(FULL, FAR), false);
+        if let Some(lamps) = t.lamps {
+            add("Lamps", lamps, &glass, range(0.0, FAR), false);
+        }
+    }
+    for copy in 0..2 {
+        let root = commands.spawn((
+            Name::new(format!("Place {copy}")),
+            Copy(copy),
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+        let root = root.id();
+        commands.entity(root).with_children(|p| {
+            for t in &things {
+                let mut e = p.spawn((
+                    Name::new(t.name),
+                    Mesh3d(t.mesh.clone()),
+                    MeshMaterial3d(t.material.clone()),
+                    Transform::from_translation(t.at),
+                    t.range.clone(),
+                ));
+                if !t.casts {
+                    e.insert(NotShadowCaster);
+                }
+            }
+            for (at, open) in lights.iter().filter(|_| !cli.no_lamps) {
+                let (intensity, range) = if *open {
+                    OPEN_LAMP
+                } else {
+                    (LAMP_INTENSITY, LAMP_RANGE)
+                };
+                p.spawn((
+                    Name::new("Lamp"),
+                    PlaceLamp(range),
+                    PointLight {
+                        color: LAMP_COLOR,
+                        intensity,
+                        range,
+                        radius: LAMP_SOURCE_RADIUS,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_translation(*at),
+                ));
+            }
+        });
+    }
+    info!(
+        "the place: {} meshes and {} lamps, twice",
+        things.len(),
+        lights.len()
+    );
+}
+
+/// Stands the two copies where the track wants them, and hides the one that is not needed.
+fn stand_place(
+    mut place: ResMut<Place>,
+    track: Res<TrackState>,
+    cart: Res<CartSim>,
+    offset: Res<WorldOffset>,
+    mut roots: Query<(&Copy, &mut Transform, &mut Visibility)>,
+) {
+    let was = place.stands;
+    place.stand(&track.track, cart.cur.s);
+    let middle = place.ride.dug.heart.c;
+    for (copy, mut at, mut seen) in &mut roots {
+        let stand = place.stands[copy.0];
+        if stand.map(|s| s.leg) != was[copy.0].map(|s| s.leg) {
+            info!("copy {} of the place: {stand:?}", copy.0);
+        }
+        let want = match stand {
+            Some(_) => Visibility::Inherited,
+            None => Visibility::Hidden,
+        };
+        if *seen != want {
+            *seen = want;
+        }
+        let Some(stand) = stand else { continue };
+        let to = Transform {
+            translation: offset.render(stand.out(middle)),
+            rotation: stand.turn.as_quat(),
+            ..default()
+        };
+        // (Written only when it changes: a thousand things hang on it.)
+        if *at != to {
+            *at = to;
+        }
+    }
+}
+
+/// A lamp of the place, and how far it lights from near.
+#[derive(Component)]
+struct PlaceLamp(f32);
+
+/// Gives every lamp its reach by how far off it is ([`LAMP_FADE`]).
+fn light_lamps(
+    camera: Single<&GlobalTransform, With<super::camera::ChaseCamera>>,
+    mut lamps: Query<(
+        &PlaceLamp,
+        &GlobalTransform,
+        &mut PointLight,
+        &mut Visibility,
+    )>,
+) {
+    let eye = camera.translation();
+    for (lamp, at, mut light, mut seen) in &mut lamps {
+        let far = at.translation().distance(eye);
+        let k = ((far - LAMP_FADE.0) / (LAMP_FADE.1 - LAMP_FADE.0)).clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        light.range = lamp.0 + (LAMP_FAR - lamp.0) * k;
+        let want = if far < LAMP_OFF {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *seen != want {
+            *seen = want;
+        }
+    }
+}
+
+/// Puts the rock round a wreck where it can hit it, a little ahead of every part of it: in a
+/// tall cave it may come to rest far from any track.
+fn rock_for_wreck(
+    place: Res<Place>,
+    crash: Res<Crash>,
+    offset: Res<WorldOffset>,
+    bodies: Query<(&RigidBody, &Transform, &LinearVelocity), With<Ragdoll>>,
+    mut rock: ResMut<WreckRock>,
+    mut commands: Commands,
+) {
+    if !crash.active() {
+        return;
+    }
+    if rock.crash != crash.count {
+        *rock = WreckRock {
+            crash: crash.count,
+            ..default()
+        };
+    }
+    let mut spots = Vec::new();
+    for (_, at, v) in bodies.iter().filter(|b| *b.0 == RigidBody::Dynamic) {
+        let p = offset.0 + at.translation.as_dvec3();
+        spots.extend(WRECK.1.map(|t| p + v.0.as_dvec3() * t));
+    }
+    for key in place.blocks_near(&spots, WRECK.0) {
+        if rock.there.insert(key) {
+            if let Some(block) = place.block(key) {
+                super::derail::rock_collider(&mut commands, &offset, &block);
+            }
+        }
+    }
+}
+
+fn change_pace(
+    keys: Res<ButtonInput<KeyCode>>,
+    crash: Res<Crash>,
+    mut pace: ResMut<Pace>,
+    mut virt: ResMut<Time<Virtual>>,
+) {
+    use KeyCode::{Equal, Minus, NumpadAdd, NumpadSubtract, PageDown, PageUp};
+    let up = keys.any_just_pressed([Equal, NumpadAdd, PageUp]);
+    let down = keys.any_just_pressed([Minus, NumpadSubtract, PageDown]);
+    if up == down {
+        return;
+    }
+    let by = if up { 0.1 } else { -0.1 };
+    pace.0 = ((pace.0 + by).clamp(PACES.0, PACES.1) * 10.0).round() / 10.0;
+    // (A crash runs its own slow motion and comes back to the pace.)
+    if !crash.active() {
+        virt.set_relative_speed(pace.0);
+    }
+}

@@ -14,6 +14,7 @@ use glam::DVec3;
 
 use super::cart::{CartPose, CartSim, CartVisualSet};
 use super::derail::Crash;
+use super::place::Place;
 use super::track::{TrackState, TUBE_AXIS_HEIGHT, TUBE_FLOOR, TUBE_RADIUS};
 use super::world::{Rebase, WorldOffset};
 use minecart_gen::density::DensityField;
@@ -359,6 +360,11 @@ enum Walls<'a> {
         /// a lattice facet can sit inside the smooth surface (half the cube diagonal).
         margin: f64,
     },
+    /// The same for a place of the new mine, which has its own rock.
+    Place {
+        place: &'a Place,
+        margin: f64,
+    },
     Tube {
         extra: f32,
     },
@@ -376,13 +382,15 @@ fn clamp_eye(
 ) -> Vec3 {
     match walls {
         Walls::Tube { extra } => clamp_in_tube(point, frame, offset, *extra),
-        Walls::Rock { .. } => match wall_reach(point, anchor, offset, walls) {
-            Some(t) => {
-                let arm = point - anchor;
-                anchor + arm * (t / arm.length().max(1e-4))
+        Walls::Rock { .. } | Walls::Place { .. } => {
+            match wall_reach(point, anchor, offset, walls) {
+                Some(t) => {
+                    let arm = point - anchor;
+                    anchor + arm * (t / arm.length().max(1e-4))
+                }
+                None => point,
             }
-            None => point,
-        },
+        }
     }
 }
 
@@ -399,6 +407,9 @@ fn clamp_orbit(
     offset: &WorldOffset,
     walls: &Walls,
 ) -> Vec3 {
+    if let Walls::Place { place, margin } = walls {
+        return clamp_orbit_in_place(point, focus, frame, offset, (place, *margin), walls);
+    }
     let axis = offset.render(frame.pos + level_up(frame.tangent) * TUBE_AXIS_HEIGHT);
     let mut p = clamp_eye(point, axis, frame, offset, walls);
     let d = p.distance(focus);
@@ -410,14 +421,41 @@ fn clamp_orbit(
     p
 }
 
+/// The same in a place of the new mine, where a wreck may lie at the foot of a cave, far from
+/// the track it left: marched from the open right over it, and where a wall leaves no room on
+/// this side of it, looked at from above.
+fn clamp_orbit_in_place(
+    point: Vec3,
+    focus: Vec3,
+    frame: &minecart_gen::track::Frame,
+    offset: &WorldOffset,
+    (place, margin): (&Place, f64),
+    walls: &Walls,
+) -> Vec3 {
+    let open = |p: &Vec3| place.depth(offset.0 + p.as_dvec3()) < -margin;
+    let over = [1.0, 1.6, 2.4, 0.6].map(|h| focus + Vec3::Y * h);
+    let Some(from) = over.into_iter().find(open) else {
+        let axis = offset.render(frame.pos + level_up(frame.tangent) * TUBE_AXIS_HEIGHT);
+        return clamp_eye(point, axis, frame, offset, walls);
+    };
+    let p = clamp_eye(point, from, frame, offset, walls);
+    let short = 1.0 - ((p - focus).length() / ORBIT_MIN_DIST).min(1.0);
+    if short <= 0.0 {
+        return p;
+    }
+    let above = clamp_eye(from + Vec3::Y * ORBIT_RADIUS, from, frame, offset, walls);
+    p.lerp(above, short.sqrt())
+}
+
 /// How far along the arm from `anchor` toward `point` the eye may go before the rock comes
 /// within the margin, metres; `None` when the whole arm is clear. Marched in steps no longer
 /// than the margin (rock within the margin spans at least twice that along any line, so no
 /// step can skip it), bisected, then refined with the density's slope, so the result moves
 /// continuously as the arm swings instead of in bisection quanta.
 fn wall_reach(point: Vec3, anchor: Vec3, offset: &WorldOffset, walls: &Walls) -> Option<f32> {
-    let Walls::Rock { field, margin } = walls else {
-        return None;
+    let margin = match walls {
+        Walls::Rock { margin, .. } | Walls::Place { margin, .. } => *margin,
+        Walls::Tube { .. } => return None,
     };
     let a = offset.0 + anchor.as_dvec3();
     let b = offset.0 + point.as_dvec3();
@@ -427,8 +465,14 @@ fn wall_reach(point: Vec3, anchor: Vec3, offset: &WorldOffset, walls: &Walls) ->
     }
     let dir = (b - a) / len;
     let level = -margin;
-    let idx = field.carve.candidates(a.min(b), a.max(b));
-    let sd = |t: f64| field.density_among_opts(&idx, a + dir * t, false);
+    let sd: Box<dyn Fn(f64) -> f64> = match walls {
+        Walls::Rock { field, .. } => {
+            let idx = field.carve.candidates(a.min(b), a.max(b));
+            Box::new(move |t| field.density_among_opts(&idx, a + dir * t, false))
+        }
+        Walls::Place { place, .. } => Box::new(move |t| place.depth(a + dir * t)),
+        Walls::Tube { .. } => return None,
+    };
     let step = margin.min(0.5);
     let mut ok = 0.0;
     let mut d_ok = sd(0.0);
@@ -589,6 +633,7 @@ fn follow_cart(
     camera: Single<(&mut Transform, &mut Projection, &mut ChaseCamera)>,
     terrain_settings: Res<super::terrain::TerrainSettings>,
     terrain: Res<super::terrain::TerrainState>,
+    place: Option<Res<Place>>,
 ) {
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
@@ -597,27 +642,25 @@ fn follow_cart(
     // camera is clamped to the tube pulled in by the R8 allowance (`tube_extra`: a fixed limit
     // along the tunnel, so the eye never bobs with the ceiling), with the rock as a safety net
     // at the bare wall margin (`net`); user, 2026-12-15.
-    let (walls, tube_extra, net) = match terrain.field.as_deref() {
-        Some(field) if terrain_settings.enabled => {
-            let d = &terrain_settings.density;
-            let lattice = d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice;
-            let facet = if lattice {
-                0.5 * d.cell_size * 3f64.sqrt()
-            } else {
-                0.0
-            };
-            let half_cell = if lattice { 0.5 * d.cell_size } else { 0.0 };
-            (
-                Walls::Rock {
-                    field,
-                    margin: WALL_MARGIN + facet,
-                },
-                (d.wall_noise + d.radius_wobble + half_cell) as f32,
-                Some(Walls::Rock {
-                    field,
-                    margin: WALL_MARGIN,
-                }),
-            )
+    let d = &terrain_settings.density;
+    let lattice = d.mesh_style == minecart_gen::mesh::MeshStyle::Lattice;
+    let (facet, half_cell) = if lattice {
+        (0.5 * d.cell_size * 3f64.sqrt(), 0.5 * d.cell_size)
+    } else {
+        (0.0, 0.0)
+    };
+    let allowance = (d.wall_noise + d.radius_wobble + half_cell) as f32;
+    let field = (terrain.field.as_deref()).filter(|_| terrain_settings.enabled);
+    let (walls, tube_extra, net) = match (place.as_deref(), field) {
+        (Some(place), _) => {
+            let rock = |margin| Walls::Place { place, margin };
+            let (far, near) = (rock(WALL_MARGIN + facet), rock(WALL_MARGIN));
+            (far, allowance, Some(near))
+        }
+        (None, Some(field)) => {
+            let rock = |margin| Walls::Rock { field, margin };
+            let (far, near) = (rock(WALL_MARGIN + facet), rock(WALL_MARGIN));
+            (far, allowance, Some(near))
         }
         _ => (Walls::Tube { extra: 0.0 }, 0.0, None),
     };

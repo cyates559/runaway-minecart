@@ -7,6 +7,7 @@
 //! the same on every machine, as the lines are.
 
 mod dig;
+mod far;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -14,13 +15,14 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use glam::DVec3;
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
+pub use far::{Drawn, CHUNK, LEVELS};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};
 use crate::choose::{self, By, Held};
 use crate::density::{
-    lattice_solid, level_basis, DensityField, DensityParams, ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG,
-    TIMBER_FLOOR_DROP, TIMBER_GRADE_DEG,
+    lattice_solid, level_basis, DensityField, DensityParams, BED_CLEAR_TOP, BED_PLANE_HALF_WIDTH,
+    ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG, TIMBER_FLOOR_DROP, TIMBER_GRADE_DEG,
 };
 use crate::maths::{cos, sin, tan};
 use crate::mesh::Field;
@@ -29,7 +31,7 @@ use crate::rng::mix64;
 use crate::supports::{Built, Rock as Around};
 use crate::timber::Beam;
 use crate::track::{
-    eval_samples, first_lift_off, simulate_flight_path, Frame, Sample, SpeedModel, Turtle,
+    eval_samples_alike, first_lift_off, simulate_flight_path, Frame, Sample, SpeedModel, Turtle,
 };
 
 /// A line's rails, read every quarter of a metre.
@@ -101,7 +103,23 @@ impl Way {
         self.samples.is_empty()
     }
     pub fn at(&self, s: f64) -> Frame {
-        eval_samples(&self.samples, s)
+        // (A line is several pieces, each with a shorter last step: the two samples are looked
+        // up, not counted off.)
+        let i = self.samples.partition_point(|x| x.s <= s);
+        let i = i.clamp(1, self.samples.len() - 1);
+        eval_samples_alike(&self.samples[i - 1..=i], s)
+    }
+    /// The line from `a` to `b` in even steps, `by` added to its metres: what the game draws
+    /// track from.
+    pub fn even(&self, a: f64, b: f64, by: f64) -> Vec<Sample> {
+        let n = ((b - a) / crate::SAMPLE_SPACING - 1e-6).floor().max(0.0) as usize;
+        let steps = (0..=n).map(|i| a + i as f64 * crate::SAMPLE_SPACING);
+        (steps.chain([b]))
+            .map(|s| Sample {
+                s: s + by,
+                frame: self.at(s),
+            })
+            .collect()
     }
     fn lift(&self, s: f64) -> f64 {
         let near = self.flown.iter().filter(|f| (f.0 - s).abs() < 0.6);
@@ -110,6 +128,9 @@ impl Way {
     pub fn timbered(&self, s: f64) -> bool {
         let i = self.timbered.partition_point(|t| t.0 < s);
         self.timbered.get(i).is_some_and(|t| t.1)
+    }
+    pub fn is_bare(&self, s: f64) -> bool {
+        self.gaps.iter().any(|g| s > g.0 && s < g.1)
     }
 }
 
@@ -196,12 +217,15 @@ impl Default for Look {
     }
 }
 
+/// The share of the picture from the cart that is far off where a place looks big.
+pub const LOOKS_BIG: f64 = 0.26;
 /// The side of a cell of the rock's grid as it is drawn, metres (`DensityParams::cell_size`).
 pub const CELL: f64 = 0.8;
 /// The drift: its circle's radius and how high its middle is, its floor under the rails
-/// (`DensityParams`).
+/// (`DensityParams`): under gravel the plane its shoulders end in, under timber lower, for the
+/// cribs.
 const DRIFT: (f64, f64) = (3.25, 0.8);
-const FLOOR: f64 = 0.6;
+const FLOOR: f64 = -BED_CLEAR_TOP;
 /// In a hollow, the rock keeps this far clear of the track: to the side, below and above
 /// (`density::HALL_CLEAR_*`; nothing hangs lower than a set's cap).
 const CLEAR: (f64, f64, f64) = (3.0, 1.5, 3.45);
@@ -250,6 +274,8 @@ pub struct Rock {
     /// The drawn grid's corners once asked: 0 not yet, 1 rock, 2 air.
     known: Vec<AtomicU8>,
     m: [usize; 3],
+    /// The first pill of each line.
+    first: Vec<usize>,
     /// Today's rock, for its colours alone.
     paint: DensityField,
 }
@@ -270,7 +296,7 @@ impl Rock {
         // place is dug again.
         for _ in 0..digging.rounds {
             let mut rock = Self::once(places, dug, ways.clone(), (&kept, &piers), digging, look);
-            rock.held = (0..ways.len()).map(|n| rock.hold(n)).collect();
+            rock.held = crate::camera::par_rows(ways.len(), |n| rock.hold(n));
             let mut nothing = 0.0;
             for ((kept, piers), held) in kept.iter_mut().zip(&mut piers).zip(&rock.held) {
                 for h in held.iter().filter(|h| h.by == By::Nothing) {
@@ -335,6 +361,7 @@ impl Rock {
             bins: HashMap::new(),
             known: (0..m[0] * m[1] * m[2]).map(|_| AtomicU8::new(0)).collect(),
             m,
+            first: Vec::new(),
             paint: DensityField::empty(places.seed, DensityParams::default()),
         };
         out.lay();
@@ -391,6 +418,7 @@ impl Rock {
     /// The pills of every line.
     fn lay(&mut self) {
         for (n, w) in self.ways.iter().enumerate() {
+            self.first.push(self.pills.len());
             let count = (w.len() / PILL).ceil() as usize;
             for i in 0..=count {
                 let s = (i as f64 * PILL).min(w.len());
@@ -559,11 +587,14 @@ impl Rock {
             let (x, y) = (v.dot(n.right), v.dot(n.up));
             let dy = y - DRIFT.1 - n.lift * 0.5;
             let round = (x * x + dy * dy + z * z).sqrt() - DRIFT.0 - n.lift * 0.5;
+            // Beside the rails the floor is a plane ([`Field::exact_cut`]).
+            let plane = n.bed && x.abs() < BED_PLANE_HALF_WIDTH;
             if round < 3.0 {
                 let rough = *rough.get_or_insert_with(|| 0.35 * fbm(self.seed, p, 6.0, 3, 0.5));
-                drift = drift.min((round + rough).max(n.floor - y + 0.2 * rough));
+                let uneven = if plane { 0.0 } else { 0.2 * rough };
+                drift = drift.min((round + rough).max(n.floor - y + uneven));
             }
-            let below = if n.bed { -n.floor } else { CLEAR.1 };
+            let below = if n.bed { -n.floor - 0.05 } else { CLEAR.1 };
             let wide = ENVELOPE_HALF_WIDTH + 0.5 + (CLEAR.0 - ENVELOPE_HALF_WIDTH - 0.5) * n.open;
             let high = 2.6 + (CLEAR.2 - 2.6) * n.open + n.lift;
             let room = (x.abs() - wide).max(y - high).max(-below - y);
@@ -610,10 +641,80 @@ impl Rock {
         }
     }
 
-    /// The colour of the rock at a face: today's strata and floor dirt.
-    fn colour(&self, p: DVec3, normal: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
+    fn pill(&self, line: usize, s: f64) -> &Pill {
+        let first = self.first[line];
+        let end = self.first.get(line + 1).copied();
+        let last = end.unwrap_or(self.pills.len()) - 1;
+        &self.pills[(first + (s.max(0.0) / PILL).round() as usize).min(last)]
+    }
+
+    /// The even floor under a line where it lies on the ground: how high it is over the rails
+    /// (below 0), square to the track. `None` where rock is not close under them.
+    pub fn floor(&self, line: usize, s: f64) -> Option<f64> {
+        let p = self.pill(line, s);
+        p.bed.then_some(p.floor)
+    }
+
+    /// Whether another line runs within `reach` metres of a spot of this one, seen from above,
+    /// and between `low` and `high` over it. One that this line only goes on from, or runs on
+    /// into, end to end, does not count.
+    pub fn others_near(&self, line: usize, s: f64, reach: f64, (low, high): (f64, f64)) -> bool {
+        let p = self.ways[line].at(s).pos;
+        let runs_on = |a: usize, b: usize| {
+            let (a, b, len) = (&self.ways[a], b, self.ways[b].len());
+            matches!(a.to, End::On(m, t) if m == b && t < 0.5)
+                || matches!(a.from, End::On(m, t) if m == b && t > len - 0.5)
+        };
+        (self.ways.iter().enumerate())
+            .filter(|(n, _)| *n != line && !runs_on(*n, line) && !runs_on(line, *n))
+            .any(|(_, o)| {
+                o.samples.iter().step_by(4).any(|q| {
+                    let v = q.frame.pos - p;
+                    v.y > low && v.y < high && v.x * v.x + v.z * v.z < reach * reach
+                })
+            })
+    }
+
+    /// How much of the picture from the cart is further off than 20 m, at a metre of a line:
+    /// over [`LOOKS_BIG`] the place looks big (the rider critic's rule, fitted to its eye on 72
+    /// pictures, `notes/rounds/places/critics/rider.md`).
+    pub fn far_off(&self, line: usize, s: f64) -> f64 {
+        let f = self.ways[line].at(s);
+        let ahead = f.tangent;
+        let right = ahead.cross(DVec3::Y).normalize();
+        let up = right.cross(ahead);
+        let eye = f.pos + DVec3::Y * 2.4;
+        let (w, h) = (24, 14);
+        let wide = tan(40f64.to_radians());
+        let far = (0..w * h).filter(|i| {
+            let u = (2.0 * ((i % w) as f64 + 0.5) / w as f64 - 1.0) * wide * 16.0 / 9.0;
+            let v = (1.0 - 2.0 * ((i / w) as f64 + 0.5) / h as f64) * wide;
+            let dir = (ahead + right * u + up * v).normalize();
+            (1..=27).all(|k| !self.solid(eye + dir * (0.75 * k as f64)))
+        });
+        far.count() as f64 / (w * h) as f64
+    }
+
+    /// The colour of the rock at a face: today's strata and floor dirt. The dirt lies by how
+    /// the rock slopes over two cells about the face, not by the face alone: on an even slope
+    /// the grid makes single steps, and their tops and sides would stand out as a chequer.
+    fn colour(
+        &self,
+        p: DVec3,
+        normal: DVec3,
+        solid: &dyn Fn(DVec3) -> bool,
+        cell: f64,
+    ) -> [f32; 3] {
         let dark = self.paint.occlusion(p, normal, solid);
-        self.paint.shade_at(p, normal, dark, None)
+        let mut out = DVec3::ZERO;
+        for i in (0..27).filter(|i| *i != 13) {
+            let to = DVec3::new((i % 3) as f64, (i / 3 % 3) as f64, (i / 9) as f64) - DVec3::ONE;
+            if !solid(p + to * cell) {
+                out += to / to.length();
+            }
+        }
+        let slope = (out.normalize_or(normal) * 3.0 + normal).normalize_or(normal);
+        self.paint.shade_at(p, slope, dark, None)
     }
 
     fn hold(&self, line: usize) -> Vec<Held> {
@@ -630,6 +731,22 @@ impl Rock {
     /// `a..b`), and one that runs into or out of it there, are kept clear of as narrowly as
     /// the supports are built.
     pub fn free(&self, m: &Beam, own: usize, (a, b): (f64, f64)) -> bool {
+        self.clear_of(m, &|n| {
+            if n.line as usize == own {
+                n.s > a - 12.0 && n.s < b + 12.0
+            } else {
+                self.shares(n, own)
+            }
+        })
+    }
+
+    /// Whether a timber that holds no track stands clear of every line, with room for the
+    /// player's eye over the rails too.
+    pub fn well_clear(&self, m: &Beam) -> bool {
+        self.clear_of(m, &|_| false)
+    }
+
+    fn clear_of(&self, m: &Beam, mine: &dyn Fn(&Pill) -> bool) -> bool {
         let dir = (m.b - m.a).normalize_or_zero();
         let u = (m.up - dir * m.up.dot(dir)).normalize_or_zero();
         let v = dir.cross(u);
@@ -646,12 +763,7 @@ impl Rock {
                 if rel.dot(n.tangent).abs() > 0.3 + ext(n.tangent) {
                     return true;
                 }
-                let mine = if n.line as usize == own {
-                    n.s > a - 12.0 && n.s < b + 12.0
-                } else {
-                    self.shares(n, own)
-                };
-                let (half, high) = if mine {
+                let (half, high) = if mine(n) {
                     crate::grown::WAY_OWN
                 } else {
                     crate::grown::WAY
@@ -726,11 +838,31 @@ impl Field for Rock {
             -1.0
         }
     }
+    /// The floor beside the rails is cut to its plane, not to the middle of the grid's edges
+    /// (as `DensityField::bed_plane_cut` in today's tunnels).
+    fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
+        let near = self.bins.get(&bin((a + b) * 0.5))?;
+        let mut best: Option<(f64, f64)> = None;
+        for &i in near {
+            let n = &self.pills[i as usize];
+            let (va, vb) = (a - n.pos, b - n.pos);
+            let z = ((va + vb) * 0.5).dot(n.tangent).abs();
+            if !n.bed || z > PILL * 0.55 || best.is_some_and(|b| b.0 <= z) {
+                continue;
+            }
+            let across = va.dot(n.right).abs().max(vb.dot(n.right).abs());
+            let (ya, yb) = (va.dot(n.up) - n.floor, vb.dot(n.up) - n.floor);
+            if across < BED_PLANE_HALF_WIDTH && (ya > 0.0) != (yb > 0.0) && (ya - yb).abs() > 1e-9 {
+                best = Some((z, (ya / (ya - yb)).clamp(0.0, 1.0)));
+            }
+        }
+        best.map(|b| b.1)
+    }
     fn shade(&self, p: DVec3, normal: DVec3) -> [f32; 3] {
-        self.colour(p, normal, &|q| Field::density(self, q) > 0.0)
+        self.colour(p, normal, &|q| Field::density(self, q) > 0.0, CELL)
     }
     fn shade_probed(&self, p: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
-        self.colour(p, n, solid)
+        self.colour(p, n, solid, CELL)
     }
 }
 

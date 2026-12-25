@@ -14,6 +14,7 @@ pub mod input;
 pub mod lighting;
 pub mod menus;
 pub mod meshes;
+pub mod place;
 pub mod run;
 pub mod runaway;
 pub mod shots;
@@ -23,6 +24,7 @@ pub mod tester_notes;
 pub mod timber;
 pub mod track;
 pub mod tuning;
+pub mod views;
 pub mod window_icon;
 pub mod world;
 
@@ -76,6 +78,8 @@ impl Plugin for GamePlugins {
             sparks::SparksPlugin,
             gizmos::GizmoPlugin,
             devtools::DevToolsPlugin,
+            place::PlacePlugin,
+            views::ViewsPlugin,
         ));
     }
 }

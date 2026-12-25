@@ -20,7 +20,7 @@ use super::track::{
     ring_indices, tube_ring_pit, TrackState, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH,
     TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS, TUBE_RING_STEP,
 };
-use super::world::{Paused, WorldOffset};
+use super::world::{Pace, Paused, WorldOffset};
 use minecart_gen::track::HazardKind;
 
 pub struct DerailPlugin;
@@ -209,14 +209,15 @@ fn refresh_assets(
 }
 
 /// The slow-mo curve: `SLOWMO_SPEED` for `SLOWMO_HOLD` real seconds, then a smooth ease back
-/// to 1× over `SLOWMO_EASE`.
-pub fn slowmo_speed(real_since_crash: f64) -> f32 {
+/// to the ride's own `pace` (1×) over `SLOWMO_EASE`.
+pub fn slowmo_speed(real_since_crash: f64, pace: f32) -> f32 {
+    let slow = SLOWMO_SPEED.min(pace);
     if real_since_crash <= SLOWMO_HOLD {
-        return SLOWMO_SPEED;
+        return slow;
     }
     let t = ((real_since_crash - SLOWMO_HOLD) / SLOWMO_EASE).clamp(0.0, 1.0);
     let smooth = t * t * (3.0 - 2.0 * t);
-    SLOWMO_SPEED + (1.0 - SLOWMO_SPEED) * smooth as f32
+    slow + (pace - slow) * smooth as f32
 }
 
 /// Player-facing wording for the score card.
@@ -231,6 +232,7 @@ fn spawn_ragdoll_on_derail(
     track: Res<TrackState>,
     terrain: Res<TerrainState>,
     terrain_settings: Res<TerrainSettings>,
+    place: Option<Res<super::place::Place>>,
     offset: Res<WorldOffset>,
     assets: Res<RagdollAssets>,
     style: Res<CartStyle>,
@@ -268,9 +270,15 @@ fn spawn_ragdoll_on_derail(
         count,
         true,
     );
-    let rock = terrain_settings
-        .enabled
-        .then(|| rock_around(&terrain, &track.track, sim.cur.s));
+    let rock = match &place {
+        // (A place brings its rock to the wreck itself, `place::rock_for_wreck`.)
+        Some(_) => Some(RockColliders {
+            chunks: Vec::new(),
+            missing: 0,
+            follows: true,
+        }),
+        None => (terrain_settings.enabled).then(|| rock_around(&terrain, &track.track, sim.cur.s)),
+    };
     // The floor-sitting rocks and props stand where the drawn ones do (the field's ground).
     let field = terrain
         .field
@@ -312,6 +320,8 @@ fn spawn_ragdoll_on_derail(
 pub struct RockColliders {
     pub chunks: Vec<super::terrain::RockChunk>,
     pub missing: usize,
+    /// None of them here, but there will be rock wherever the wreck goes.
+    pub follows: bool,
 }
 
 /// The rock the ragdoll can reach: every chunk the track from `ENV_BEHIND` behind the crash
@@ -326,7 +336,33 @@ pub fn rock_around(terrain: &TerrainState, track: &Track, s_crash: f64) -> RockC
         s += 4.0;
     }
     let (chunks, missing) = terrain.rock_near(points);
-    RockColliders { chunks, missing }
+    RockColliders {
+        chunks,
+        missing,
+        follows: false,
+    }
+}
+
+/// Rock for the ragdoll to hit.
+pub fn rock_collider(
+    commands: &mut Commands,
+    offset: &WorldOffset,
+    (origin, rot, positions): &super::terrain::RockChunk,
+) {
+    let vertices: Vec<Vec3> = positions.iter().map(|p| Vec3::from(*p)).collect();
+    let indices: Vec<[u32; 3]> = (0..vertices.len() as u32 / 3)
+        .map(|t| [3 * t, 3 * t + 1, 3 * t + 2])
+        .collect();
+    commands.spawn((
+        Name::new("Crash collider: rock chunk"),
+        Ragdoll,
+        RigidBody::Static,
+        Collider::trimesh(vertices, indices),
+        CollisionMargin(0.02),
+        Friction::new(0.7),
+        Restitution::new(0.1),
+        Transform::from_translation(offset.render(*origin)).with_rotation(rot.as_quat()),
+    ));
 }
 
 /// Spawn the dynamic bodies: tub (with the headlight housing), four wheels kicked outward, and
@@ -490,26 +526,11 @@ pub fn spawn_environment(
 ) -> usize {
     let mut n = 0;
     let use_rock = rock.is_some_and(|r| !r.chunks.is_empty());
-    let use_tube = !use_rock || rock.is_some_and(|r| r.missing > 0);
+    let use_tube =
+        !rock.is_some_and(|r| r.follows) && (!use_rock || rock.is_some_and(|r| r.missing > 0));
     if let Some(rock) = rock.filter(|_| use_rock) {
-        for (origin, rot, positions) in &rock.chunks {
-            let vertices: Vec<Vec3> = positions.iter().map(|p| Vec3::from(*p)).collect();
-            let indices: Vec<[u32; 3]> = (0..vertices.len() as u32 / 3)
-                .map(|t| [3 * t, 3 * t + 1, 3 * t + 2])
-                .collect();
-            if indices.is_empty() {
-                continue;
-            }
-            commands.spawn((
-                Name::new("Crash collider: rock chunk"),
-                Ragdoll,
-                RigidBody::Static,
-                Collider::trimesh(vertices, indices),
-                CollisionMargin(0.02),
-                Friction::new(0.7),
-                Restitution::new(0.1),
-                Transform::from_translation(offset.render(*origin)).with_rotation(rot.as_quat()),
-            ));
+        for chunk in rock.chunks.iter().filter(|c| !c.2.is_empty()) {
+            rock_collider(commands, offset, chunk);
             n += 1;
         }
     }
@@ -739,11 +760,16 @@ fn watch_ragdoll(
 }
 
 /// Drive `Time<Virtual>` along the slow-mo curve while a crash is live.
-fn slow_mo(crash: Res<Crash>, paused: Res<Paused>, mut virt: ResMut<Time<Virtual>>) {
+fn slow_mo(
+    crash: Res<Crash>,
+    paused: Res<Paused>,
+    pace: Res<Pace>,
+    mut virt: ResMut<Time<Virtual>>,
+) {
     if !crash.active() || paused.0 {
         return;
     }
-    let speed = slowmo_speed(crash.real_time);
+    let speed = slowmo_speed(crash.real_time, pace.0);
     if (virt.relative_speed() - speed).abs() > 1e-4 {
         virt.set_relative_speed(speed);
     }
@@ -760,15 +786,19 @@ mod tests {
 
     #[test]
     fn slowmo_holds_then_eases_back_to_full_speed() {
-        assert_eq!(slowmo_speed(0.0), SLOWMO_SPEED);
-        assert_eq!(slowmo_speed(SLOWMO_HOLD), SLOWMO_SPEED);
-        let mid = slowmo_speed(SLOWMO_HOLD + SLOWMO_EASE * 0.5);
+        assert_eq!(slowmo_speed(0.0, 1.0), SLOWMO_SPEED);
+        assert_eq!(slowmo_speed(SLOWMO_HOLD, 1.0), SLOWMO_SPEED);
+        let mid = slowmo_speed(SLOWMO_HOLD + SLOWMO_EASE * 0.5, 1.0);
         assert!(mid > SLOWMO_SPEED && mid < 1.0, "{mid}");
-        assert!((slowmo_speed(SLOWMO_HOLD + SLOWMO_EASE) - 1.0).abs() < 1e-6);
-        assert_eq!(slowmo_speed(100.0), 1.0);
+        assert!((slowmo_speed(SLOWMO_HOLD + SLOWMO_EASE, 1.0) - 1.0).abs() < 1e-6);
+        assert_eq!(slowmo_speed(100.0, 1.0), 1.0);
+        // A slow ride goes back to its own pace.
+        assert_eq!(slowmo_speed(0.0, 0.6), SLOWMO_SPEED);
+        assert_eq!(slowmo_speed(100.0, 0.6), 0.6);
+        assert_eq!(slowmo_speed(0.0, 0.1), 0.1);
         let mut last = 0.0;
         for i in 0..=40 {
-            let v = slowmo_speed(i as f64 * 0.1);
+            let v = slowmo_speed(i as f64 * 0.1, 1.0);
             assert!(v >= last - 1e-6, "slow-mo speed is monotone");
             last = v;
         }
@@ -918,7 +948,11 @@ mod tests {
             "{} rock chunks around the crash",
             chunks.len()
         );
-        let rock = RockColliders { chunks, missing: 0 };
+        let rock = RockColliders {
+            chunks,
+            missing: 0,
+            follows: false,
+        };
         let (t, v) = settle(&track, s, Some(&rock));
         assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);
         let (h, x) = tub_in_tunnel(&track, &t);

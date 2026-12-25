@@ -18,7 +18,7 @@ pub mod switches;
 pub mod transitions;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::RwLock;
+use std::sync::{OnceLock, RwLock};
 
 use crate::chain::{Look, Part};
 use crate::density::Plug;
@@ -145,7 +145,7 @@ const LEAD_GRADE: f64 = 12.0;
 pub const LAP_START: f64 = FIRST_STRAIGHT + LEAD_GRADE;
 /// The yard's steady descent, degrees (the planner's root pitch is −4°).
 pub const PITCH_DEG: f64 = -3.0;
-const ROOT_PITCH_DEG: f64 = -4.0;
+pub(crate) const ROOT_PITCH_DEG: f64 = -4.0;
 /// Plain tunnel before and after a hollow, so the pieces beside it are farther than
 /// `density::HALL_TIMBER_REACH` from it and keep their bed.
 pub const HOLLOW_LEAD: f64 = 40.0;
@@ -344,9 +344,18 @@ pub fn use_lap(name: &str) -> bool {
     }
 }
 
+/// A lap that is not on the list, made by its caller.
+static OWN: OnceLock<LapEntry> = OnceLock::new();
+
+/// Lay a lap that is not on the list; false if there is one already. As with [`use_lap`],
+/// before anything asks for the lap.
+pub fn use_own(entry: LapEntry) -> bool {
+    OWN.set(entry).is_ok()
+}
+
 /// The lap that is laid.
 pub fn chosen() -> &'static LapEntry {
-    &LAPS[CHOSEN.load(Ordering::Relaxed)]
+    (OWN.get()).unwrap_or_else(|| &LAPS[CHOSEN.load(Ordering::Relaxed)])
 }
 
 fn bend(left: bool) -> Piece {

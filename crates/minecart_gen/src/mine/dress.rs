@@ -12,7 +12,7 @@ use super::rock::{Rock, Stretches};
 use crate::choose::By;
 use crate::density::{level_basis, BED_CLEAR_TOP};
 use crate::rng::mix64;
-use crate::supports::{Kind, Rock as _, Run, SET_CAP_Y};
+use crate::supports::{meeting, Kind, Rock as _, Run, SET_CAP_Y};
 use crate::timber::{
     bent, stringers, Beam, CAP_HALF, FOOT_SINK, GAUGE_HALF, STRINGER_W, TIE_UNDERSIDE, TIMBER,
 };
@@ -163,10 +163,14 @@ impl Dress {
         let eval = |s: f64| w.at(s);
         let own = |s: f64| aside(rock, line, s).is_none_or(|x| x.abs() >= CARRIED);
         let mut joints = Vec::new();
+        // The support that ended where the next one begins: its kind, that metre, and where in
+        // `beams` its last frame starts.
+        let mut last: Option<(Kind, f64, usize)> = None;
         for (i, h) in rock.held[line].iter().enumerate() {
             let (By::Support(kind) | By::Span(kind)) = h.by else {
                 continue;
             };
+            let met = last.filter(|l| (l.1 - h.s0).abs() < 0.05);
             let run = Run {
                 kind,
                 s0: h.s0,
@@ -181,9 +185,23 @@ impl Dress {
                 if !on_rock(h.by) {
                     joints.push(s);
                 }
+                let from = self.beams.len();
                 if on.has(s) && own(s) {
-                    self.beams
-                        .extend(run.frame(k).beams.into_iter().map(|b| (s, b)));
+                    let frame = run.frame(k).beams;
+                    let was = met.filter(|_| k == 0).map(|(was, _, i)| (was, i));
+                    match was {
+                        // One frame where two supports meet: both used to build theirs, one in
+                        // the other (fault hunt, 2026-12-25).
+                        Some((was, i)) => {
+                            let had = self.beams.split_off(i).into_iter().map(|b| b.1);
+                            let one = meeting((was, had.collect()), (kind, frame));
+                            self.beams.extend(one.into_iter().map(|b| (s, b)));
+                        }
+                        None => self.beams.extend(frame.into_iter().map(|b| (s, b))),
+                    }
+                }
+                if k == n {
+                    last = Some((kind, s, from));
                 }
                 let mid = s + 0.5 * pitch;
                 if k < n && on.has(mid) && own(mid) {

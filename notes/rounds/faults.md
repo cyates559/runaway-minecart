@@ -114,3 +114,24 @@ On a yes: set those two numbers, run the hunt with rock over all laps, and `rock
 Not asked, looked at and left: the stacked trestle's joints (they read as splices), ties level with the timber shelf's planks (they read as inlaid).
 
 ## Not mine, told to others
+
+## The new mine's places (2026-12-25, `night-panes.md`)
+
+The user, in the shaft at 2,215 m: *"the ties are going into the timber supports, clipping quite a bit"*.
+
+**The hunt over a place:** `MINECART_HUNT_PLACE=shaft cargo test -p minecart a_hunt_in_a_place -- --nocapture` (`plugins/faults/places.rs`; cave, chasm, shaft; list in `screenshots/faults/hunt/place-<name>.tsv`, by line and metre). It asks of what stands along the lines: ties deeper than 5 cm in a timber, timber in timber, feet in the air, posts that hold nothing, lamps with nothing behind them. The test `no_timber_fault_in_a_place` holds a small limit for each kind.
+
+| | cave | chasm | shaft |
+|---|---|---|---|
+| Ties in timber | 8 to 1 | 100 to 0 | 255 to 0 |
+| Timber drawn twice | 9 to 2 | 29 to 0 | 23 to 0 |
+| Timber through timber | 5 to 5 | 25 to 11 | 13 to 5 |
+
+**Mended**
+
+- **A timber shelf's floor** (`Run::deck`, `supports.rs`). Its boards lay on the arms, whose tops are where the ties' undersides are: every tie lay 6 cm in the floor, more in a banked bend, where a 4 m board is straight and the track is not. The boards' tops now lie under the ties, the arms a board lower, no board where the two beams under the rails lie, and in a bend the boards come in the same short lengths as those beams, each joint on a joist. Test `the_ties_lie_on_a_shelfs_floor`.
+- **The wide fan of planks**: the floor went to the wall however far off it was (up to 9 m). It goes to a wall within 2.4 m of the track's middle; else it is as wide on that side as on the open one and the arms run on bare. **My choice, for the user to say no to.**
+- **Two frames where one support ends and the next begins** (`supports::meeting`, called in `dress.rs`): one stands there now.
+- **A beam bridge on a bend**: its beams lay closer than they are wide, 4 cm in each other; they are as wide as there is room.
+
+**Left:** two bridges' long beams that run into each other near the start of the chasm's line 2 (0.37 cubic metres, the largest); kerb stakes beside each other where two ledges meet; the beams under the rails up to 6 cm into a bridge's beams on a slope; a set's post 0.38 m short in the cave (line 0, 374 m: `dress.rs`, `mine-passages`).

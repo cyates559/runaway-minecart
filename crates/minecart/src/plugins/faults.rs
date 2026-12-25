@@ -25,6 +25,32 @@ use minecart_gen::track::{Frame, SegmentId};
 use super::drawn::{Built, Seen, World};
 use super::timber::drawn::BROKEN;
 
+mod places;
+
+/// What a check asks about the place where the timber stands: the game's mine or lap
+/// ([`World`]), or a place of the new mine (`places.rs`).
+trait Ground: Sync {
+    fn solid(&self, p: DVec3) -> bool;
+    /// Where a ray from the air enters rock.
+    fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3>;
+    /// Where along its own track a timber is, at `p`.
+    fn s_of(&self, t: &Timber, p: DVec3) -> f64;
+}
+
+impl Ground for World {
+    fn solid(&self, p: DVec3) -> bool {
+        self.field.solid_at(p)
+    }
+
+    fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+        self.field.wall_hit(from, dir, max)
+    }
+
+    fn s_of(&self, t: &Timber, p: DVec3) -> f64 {
+        s_of(self, t, p)
+    }
+}
+
 /// One thing found.
 #[derive(Clone, Debug)]
 pub struct Finding {
@@ -290,6 +316,14 @@ impl Gravel {
         Gravel { cells }
     }
 
+    fn at(points: Vec<DVec3>) -> Gravel {
+        let mut cells: HashMap<[i32; 3], Vec<DVec3>> = HashMap::new();
+        for p in points {
+            cells.entry(cell(p)).or_default().push(p);
+        }
+        Gravel { cells }
+    }
+
     /// Whether gravel lies within `by` of the box of `b`.
     fn under(&self, b: &Beam, by: f64) -> bool {
         let n = (b.len() / CELL).ceil().max(1.0) as usize;
@@ -322,19 +356,19 @@ fn s_of(w: &World, t: &Timber, p: DVec3) -> f64 {
 }
 
 /// Whether rock, as the mesh shows it, holds a timber's end at `p`: there or a hand under it.
-fn in_rock(w: &World, p: DVec3) -> bool {
-    w.field.solid_at(p) || w.field.solid_at(p - DVec3::Y * 0.15)
+fn in_rock(w: &dyn Ground, p: DVec3) -> bool {
+    w.solid(p) || w.solid(p - DVec3::Y * 0.15)
 }
 
 /// The rock (`#`) down a plumb line, ten centimetres a sign, a metre and a half either way.
-fn plumb_line(w: &World, at: DVec3) -> String {
+fn plumb_line(w: &dyn Ground, at: DVec3) -> String {
     (-15..=15)
         .map(|k| in_rock_at(w, at - DVec3::Y * (k as f64 * 0.1)))
         .collect()
 }
 
-fn in_rock_at(w: &World, p: DVec3) -> char {
-    if w.field.solid_at(p) {
+fn in_rock_at(w: &dyn Ground, p: DVec3) -> char {
+    if w.solid(p) {
         '#'
     } else {
         '.'
@@ -342,8 +376,8 @@ fn in_rock_at(w: &World, p: DVec3) -> char {
 }
 
 /// Whether any of a beam is in rock.
-fn grounded(w: &World, b: &Beam) -> bool {
-    skin(b).into_iter().any(|p| w.field.solid_at(p))
+fn grounded(w: &dyn Ground, b: &Beam) -> bool {
+    skin(b).into_iter().any(|p| w.solid(p))
 }
 
 /// How far a straight beam under the rails may stray from the ties' undersides in its middle.
@@ -422,7 +456,13 @@ fn broken_ends(seen: &Seen) -> Vec<DVec3> {
 /// Posts "that aren't touching the ground" (user, 2026-12-17), and posts that hold nothing: a
 /// timber that stands (within 30 degrees of plumb, 0.8 m or longer) ends at its foot in rock
 /// or on another timber, and at its head on a timber or in rock.
-fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near, broken: &[DVec3]) -> Vec<Finding> {
+fn posts(
+    w: &dyn Ground,
+    all: &[Timber],
+    own: &[bool],
+    near: &Near,
+    broken: &[DVec3],
+) -> Vec<Finding> {
     each(all.len(), |i| {
         let mut out = Vec::new();
         let t = &all[i];
@@ -459,11 +499,11 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near, broken: &[DVec3])
             || borne(foot, 0.25)
             || borne(foot + up * 0.15, 0.2);
         if !stands {
-            let drop = w.field.wall_hit(foot, -DVec3::Y, 40.0);
+            let drop = w.hit(foot, -DVec3::Y, 40.0);
             let gap = drop.map_or(40.0, |p| p.distance(foot));
             out.push(Finding {
                 kind: "foot in the air",
-                s: s_of(w, t, foot),
+                s: w.s_of(t, foot),
                 seg: t.seg,
                 at: foot,
                 size: gap,
@@ -480,13 +520,13 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near, broken: &[DVec3])
         if t.part != LAMP_POSTS
             && !broken.iter().any(|p| p.distance(head) < 0.02)
             && !in_rock(w, head)
-            && !w.field.solid_at(head + DVec3::Y * 0.2)
+            && !w.solid(head + DVec3::Y * 0.2)
             && !held(head, 0.3)
             && !held(head - up * 0.2, 0.25)
         {
             out.push(Finding {
                 kind: "post holds nothing",
-                s: s_of(w, t, head),
+                s: w.s_of(t, head),
                 seg: t.seg,
                 at: head,
                 size: b.len(),
@@ -505,7 +545,13 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near, broken: &[DVec3])
 /// Anything that floats: timbers that touch each other form a group, and a group none of
 /// whose timbers is in the rock hangs in the air. (The track's own ties and rails are not
 /// timbers here, so stringers alone are a group too: they need a crib, a frame or the rock.)
-fn afloat(w: &World, all: &[Timber], own: &[bool], near: &Near, gravel: &Gravel) -> Vec<Finding> {
+fn afloat(
+    w: &dyn Ground,
+    all: &[Timber],
+    own: &[bool],
+    near: &Near,
+    gravel: &Gravel,
+) -> Vec<Finding> {
     let mut out = Vec::new();
     let n = all.len();
     let mut group: Vec<usize> = (0..n).collect();
@@ -554,10 +600,10 @@ fn afloat(w: &World, all: &[Timber], own: &[bool], near: &Near, gravel: &Gravel)
             .map(|i| all[*i].b.a.y.min(all[*i].b.b.y))
             .fold(f64::INFINITY, f64::min);
         let low = DVec3::new(at.x, lowest, at.z);
-        let gap = (w.field.wall_hit(low, -DVec3::Y, 40.0)).map_or(40.0, |p| p.distance(low));
+        let gap = (w.hit(low, -DVec3::Y, 40.0)).map_or(40.0, |p| p.distance(low));
         out.push(Finding {
             kind: "afloat",
-            s: s_of(w, t, at),
+            s: w.s_of(t, at),
             seg: t.seg,
             at,
             size: gap,
@@ -575,7 +621,7 @@ fn afloat(w: &World, all: &[Timber], own: &[bool], near: &Near, gravel: &Gravel)
 /// "They clip": timber through timber. Two timbers share more wood than any joint of the
 /// catalogue takes (`tests/transitions_lap.rs`, the deepest is 0.03 cubic metres), or one lies
 /// mostly inside the other (the same timber drawn twice flickers).
-fn through(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
+fn through(w: &dyn Ground, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
     each(all.len(), |i| {
         let mut out = Vec::new();
         let t = &all[i];
@@ -605,7 +651,7 @@ fn through(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding>
                     } else {
                         "timber through timber"
                     },
-                    s: s_of(w, t, at),
+                    s: w.s_of(t, at),
                     seg: t.seg,
                     at,
                     size: v,

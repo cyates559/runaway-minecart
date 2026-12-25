@@ -22,7 +22,7 @@ use glam::DVec3;
 use crate::density::{level_basis, DensityField};
 use crate::timber::{
     bent_feet_along, plumb_basis, Beam, BRACE_H, BRACE_W, CAP_HALF, CRIB_TIMBER, FOOT_SINK,
-    GAUGE_HALF, POST_X, RAIL_HEIGHT, TIE_THICKNESS, TIE_UNDERSIDE, TIMBER,
+    GAUGE_HALF, POST_X, RAIL_HEIGHT, STRINGER_W, TIE_THICKNESS, TIE_UNDERSIDE, TIMBER,
 };
 use crate::track::Frame;
 
@@ -490,7 +490,8 @@ impl Run<'_> {
             Kind::LedgeBare => Built::new(),
             Kind::LedgeKerb => ledge_post(&f, self.rock, key, false),
             Kind::LedgePosts => ledge_post(&f, self.rock, key, true),
-            Kind::HalfShelf | Kind::Bracket | Kind::TimberShelf => bracket(&f, self.rock, key),
+            Kind::HalfShelf | Kind::Bracket => bracket(&f, self.rock, key),
+            Kind::TimberShelf => bracket_under(&f, self.rock, key, DECK_DROP, CAP_HALF),
             Kind::CornerShelf => corner(&f, self.rock, key),
             Kind::Trestle => trestle(
                 &f,
@@ -594,7 +595,7 @@ impl Run<'_> {
                     ));
                 }
             }
-            Kind::TimberShelf => out.add(deck(&f0, &f1, self.rock, (self.key, k))),
+            Kind::TimberShelf => out.add(self.deck(k)),
             Kind::Beams if k == 0 => {
                 let (left, right) = self.bows();
                 // A rail is over its own beam still while the track is this near the line
@@ -609,12 +610,14 @@ impl Run<'_> {
                     // 0.47 m beside the two beams of a bridge on a bend).
                     let (lo, hi) = (-GAUGE_HALF - left, GAUGE_HALF + right);
                     let n = ((hi - lo) / DECK_STEP).ceil().max(1.0) as u64;
+                    // (No wider than they lie apart: they stood 4 cm in each other.)
+                    let wide = LONG_BEAM.0.min((hi - lo) / n as f64 - 0.01);
                     for j in 0..=n {
                         let part = 50 + 4 * j;
                         out.add(self.long_beam(
                             (0.0, 1.0),
                             lo + (hi - lo) * j as f64 / n as f64,
-                            LONG_BEAM,
+                            (wide, LONG_BEAM.1),
                             0.0,
                             [part, part + 1, part + 2],
                             ends,
@@ -1164,31 +1167,131 @@ pub(crate) fn bracket_under(
     out
 }
 
-/// The plank deck of a timber shelf between two frames: planks along the track from the wall
-/// out to the arms' ends, lying on the arms.
-fn deck(f0: &Frame, f1: &Frame, rock: &dyn Rock, key: (u64, u64)) -> Built {
-    let mut out = Built::new();
-    let (Some((side, d0)), Some((_, d1))) = (wall_side(f0, rock), wall_side(f1, rock)) else {
-        out.sound = false;
-        return out;
+/// The one frame that stands where two supports of a line meet, from what each would build
+/// there: of two that hang on the wall the one the other's timber fits (a floor's arm lies a
+/// board lower, a corner shelf's strut goes on past the arm), of others both, but no timber
+/// that lies in one of the other's.
+pub fn meeting((a, one): (Kind, Vec<Beam>), (b, two): (Kind, Vec<Beam>)) -> Vec<Beam> {
+    let rank = |k: Kind| match k {
+        Kind::HalfShelf | Kind::Bracket => Some(1),
+        Kind::TimberShelf => Some(2),
+        Kind::CornerShelf => Some(3),
+        _ => None,
     };
-    let (w, t) = (0.28, 0.06);
-    let width = d0.min(d1) + CAP_HALF;
-    let n = (width / (w + 0.02)).floor().max(1.0) as u64;
-    for i in 0..n {
-        // From the open end in toward the wall.
-        let x = -side * (CAP_HALF - w * 0.5 - i as f64 * (w + 0.02));
-        let y = TIE_UNDERSIDE + t * 0.5;
-        out.beams.push(beam(
-            f0.pos + f0.right * x + f0.up * y,
-            f1.pos + f1.right * x + f1.up * y,
-            f0.up,
-            w,
-            t,
-            (key.0, key.1, 100 + i),
-        ));
+    if let (Some(x), Some(y)) = (rank(a), rank(b)) {
+        return if x >= y { one } else { two };
+    }
+    let size = |b: &Beam| b.w * b.h * b.len();
+    let lies_in = |b: &Beam, all: &[Beam]| {
+        all.iter()
+            .any(|o| size(o) >= size(b) && crate::chain::overlap(b, o) > 0.6 * size(b))
+    };
+    let two: Vec<Beam> = two.into_iter().filter(|b| !lies_in(b, &one)).collect();
+    let mut out: Vec<Beam> = one.into_iter().filter(|b| !lies_in(b, &two)).collect();
+    out.extend(two);
+    out
+}
+
+/// The boards of a timber shelf's floor: how thick, how far their tops lie under the ties, and
+/// so how far under the ties the arms are that they lie on.
+const BOARD: f64 = 0.035;
+const BOARD_UNDER: f64 = 0.01;
+const DECK_DROP: f64 = BOARD + BOARD_UNDER;
+/// The floor goes on to the wall where that is this near to the track's middle; else it is as
+/// wide on the wall's side as on the open one, and the arms run on bare.
+const DECK_WALL: f64 = 2.4;
+/// A board is laid in shorter lengths where the track leaves its line by more than this, as the
+/// beams under the rails are; under each joint between two arms lies a joist this thick.
+const DECK_BOW: f64 = 0.05;
+const JOIST: f64 = 0.12;
+
+/// The boards of a timber shelf's floor side by side, `(middle, width)` to the right of the
+/// track's middle, between `lo` and `hi`: all but where the two beams under the rails lie, whose
+/// tops are part of the floor.
+fn boards(lo: f64, hi: f64) -> Vec<(f64, f64)> {
+    const GAP: f64 = 0.015;
+    let (inner, outer) = (GAUGE_HALF - STRINGER_W * 0.5, GAUGE_HALF + STRINGER_W * 0.5);
+    let mut out = Vec::new();
+    for (a, b) in [(lo, -outer), (-inner, inner), (outer, hi)] {
+        let n = ((b - a) / 0.3).round();
+        if n < 1.0 {
+            continue;
+        }
+        let step = (b - a) / n;
+        out.extend((0..n as usize).map(|i| (a + step * (i as f64 + 0.5), step - GAP)));
     }
     out
+}
+
+impl Run<'_> {
+    /// The floor of a timber shelf between two of its frames: boards along the track that lie on
+    /// the arms, the ties on them (user, 2026-12-24: "the ties are going into the timber
+    /// supports, clipping quite a bit").
+    fn deck(&self, k: u64) -> Built {
+        let mut out = Built::new();
+        let (f0, f1) = (self.at(k), self.at(k + 1));
+        let (Some((side, d0)), Some((side1, d1))) =
+            (wall_side(&f0, self.rock), wall_side(&f1, self.rock))
+        else {
+            out.sound = false;
+            return out;
+        };
+        let wall = if side == side1 && d0.max(d1) <= DECK_WALL {
+            d0.min(d1)
+        } else {
+            CAP_HALF
+        };
+        let (lo, hi) = if side > 0.0 {
+            (-CAP_HALF, wall)
+        } else {
+            (-wall, CAP_HALF)
+        };
+        // Where its lengths meet, in parts of the bay.
+        let pitch = self.pitch().0;
+        let on = |t: f64| (self.eval)(self.s0 + (k as f64 + t) * pitch);
+        let mut parts = 1;
+        while parts < 8 && pitch / parts as f64 > 1.0 {
+            let bows = |i: usize| {
+                let at = |t: f64| on((i as f64 + t) / parts as f64);
+                let (a, m, b) = (at(0.0), at(0.5), at(1.0));
+                [-GAUGE_HALF, GAUGE_HALF].into_iter().any(|x| {
+                    let under = |f: &Frame| f.pos + f.right * x + f.up * TIE_UNDERSIDE;
+                    (under(&m) - (under(&a) + under(&b)) * 0.5).length() > DECK_BOW
+                })
+            };
+            if !(0..parts).any(bows) {
+                break;
+            }
+            parts *= 2;
+        }
+        let ends: Vec<Frame> = (0..=parts).map(|i| on(i as f64 / parts as f64)).collect();
+        for (i, two) in ends.windows(2).enumerate() {
+            for (j, (x, w)) in boards(lo, hi).into_iter().enumerate() {
+                let at = |f: &Frame| {
+                    f.pos + f.right * x + f.up * (TIE_UNDERSIDE - BOARD_UNDER - BOARD * 0.5)
+                };
+                let part = 100 + (i * 40 + j) as u64;
+                let key = (self.key, k, part);
+                out.beams
+                    .push(beam(at(&two[0]), at(&two[1]), two[0].up, w, BOARD, key));
+            }
+        }
+        // Joists, let in between the beams under the rails and out from them on either side.
+        let (inner, outer) = (GAUGE_HALF - STRINGER_W * 0.5, GAUGE_HALF + STRINGER_W * 0.5);
+        for (i, f) in ends.iter().enumerate().take(parts).skip(1) {
+            for (j, (a, b)) in [(lo, -outer), (-inner, inner), (outer, hi)]
+                .into_iter()
+                .enumerate()
+                .filter(|(_, (a, b))| b - a > 0.15)
+            {
+                let at =
+                    |x: f64| f.pos + f.right * x + f.up * (TIE_UNDERSIDE - DECK_DROP - JOIST * 0.5);
+                let key = (self.key, k, 60 + (i * 3 + j) as u64);
+                out.beams.push(beam(at(a), at(b), f.up, JOIST, JOIST, key));
+            }
+        }
+        out
+    }
 }
 
 /// A corner shelf's frame at `f` (1F): an arm from a socket in the wall out past the track,
@@ -1918,6 +2021,162 @@ mod tests {
     use crate::density::DensityParams;
     use crate::track::{PlanParams, Planner, Track};
     use crate::yard;
+
+    /// The ties of a timber shelf lie on its floor and not in it, in a tight bend on a bank too;
+    /// every board ends on an arm or a joist; and where the wall is far the floor stops short of
+    /// it (user, 2026-12-24, in the shaft: "the ties are going into the timber supports,
+    /// clipping quite a bit").
+    #[test]
+    fn the_ties_lie_on_a_shelfs_floor() {
+        /// Rock from this far off the axis of a shaft on.
+        struct Shaft(f64);
+        impl Rock for Shaft {
+            fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+                (0..=(max / 0.02) as usize)
+                    .map(|i| from + dir * (i as f64 * 0.02))
+                    .find(|p| self.solid(*p))
+            }
+            fn solid(&self, p: DVec3) -> bool {
+                DVec3::new(p.x, 0.0, p.z).length() > self.0
+            }
+        }
+        let inside = |b: &Beam, p: DVec3| {
+            let d = (b.b - b.a).normalize();
+            let u = (b.up - d * b.up.dot(d)).normalize();
+            let r = p - (b.a + b.b) * 0.5;
+            r.dot(d).abs() < b.len() * 0.5 + 0.02
+                && r.dot(u).abs() < b.h * 0.5
+                && r.dot(d.cross(u)).abs() < b.w * 0.5
+        };
+        for (radius, bank, wall) in [
+            (60.0f64, 0.0f64, 1.9),
+            (12.0, 0.6, 1.9),
+            (12.0, 0.6, 6.0),
+            (7.0, 0.8, 3.0),
+        ] {
+            let eval = |s: f64| {
+                let (sin, cos) = crate::maths::sin_cos(s / radius);
+                let tangent = DVec3::new(-sin, -0.05, cos).normalize();
+                let (right, up) = plumb_basis(tangent);
+                // Leaning in toward the shaft's axis.
+                let lean = bank * right.dot(DVec3::new(cos, 0.0, sin)).signum();
+                let (sb, cb) = crate::maths::sin_cos(lean);
+                Frame {
+                    pos: DVec3::new(radius * cos, -0.05 * s, radius * sin),
+                    tangent,
+                    right: right * cb + up * sb,
+                    up: up * cb - right * sb,
+                    curvature: DVec3::ZERO,
+                }
+            };
+            let rock = Shaft(radius + wall);
+            let run = Run {
+                kind: Kind::TimberShelf,
+                s0: 0.0,
+                s1: 16.0,
+                eval: &eval,
+                rock: &rock,
+                key: 1,
+            };
+            let all = run.all().beams;
+            let floor: Vec<&Beam> = all.iter().filter(|b| b.key.2 >= 100).collect();
+            assert!(floor.len() > 20);
+            let mut deepest = 0.0f64;
+            for i in 0..26 {
+                let f = eval(0.3 + 0.6 * i as f64);
+                for x in -6..=6 {
+                    for k in 1..=8 {
+                        let up = 0.01 * k as f64;
+                        let p = f.pos + f.right * (0.1 * x as f64) + f.up * (TIE_UNDERSIDE + up);
+                        if floor.iter().any(|b| inside(b, p)) {
+                            deepest = deepest.max(up);
+                        }
+                    }
+                }
+            }
+            assert!(
+                deepest < 0.03,
+                "ties {deepest:.2} m in the floor: bend {radius}, bank {bank}"
+            );
+            for b in &floor {
+                for end in [b.a, b.b] {
+                    let under = end - b.up * (b.h * 0.5 + 0.03);
+                    let held = all.iter().any(|o| o.key.2 < 100 && inside(o, under));
+                    assert!(held, "a board ends on nothing: bend {radius}, wall {wall}");
+                }
+                let mid = (b.a + b.b) * 0.5;
+                assert!(
+                    DVec3::new(mid.x, 0.0, mid.z).length() < radius + DECK_WALL,
+                    "a floor out to a wall {wall} m off"
+                );
+            }
+        }
+    }
+
+    /// Where two supports of a line meet one frame stands: no timber of it lies in another, and
+    /// what either support needs is there (the hunt over the new mine's places, 2026-12-25).
+    #[test]
+    fn one_frame_stands_where_two_supports_meet() {
+        /// A floor 6 m down and a wall 2 m to the right.
+        struct Corner;
+        impl Rock for Corner {
+            fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
+                (0..=(max / 0.02) as usize)
+                    .map(|i| from + dir * (i as f64 * 0.02))
+                    .find(|p| self.solid(*p))
+            }
+            fn solid(&self, p: DVec3) -> bool {
+                p.y < -6.0 || p.x > 2.0
+            }
+        }
+        let eval = |s: f64| Frame {
+            pos: DVec3::Z * s,
+            tangent: DVec3::Z,
+            right: DVec3::X,
+            up: DVec3::Y,
+            curvature: DVec3::ZERO,
+        };
+        let frame = |kind: Kind| {
+            let (s0, s1, key) = (0.0, 8.0, 1);
+            let run = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &Corner,
+                key,
+            };
+            run.frame(0).beams
+        };
+        let kinds = [
+            Kind::Bracket,
+            Kind::TimberShelf,
+            Kind::CornerShelf,
+            Kind::Trestle,
+        ];
+        let doubled = |all: &[Beam]| {
+            let size = |b: &Beam| b.w * b.h * b.len();
+            let two = |i: usize| {
+                (0..i).any(|k| {
+                    crate::chain::overlap(&all[i], &all[k]) > 0.6 * size(&all[i]).min(size(&all[k]))
+                })
+            };
+            (0..all.len()).any(two)
+        };
+        for a in kinds {
+            for b in kinds {
+                let (one, two) = (frame(a), frame(b));
+                let both: Vec<Beam> = one.iter().chain(&two).copied().collect();
+                assert!(
+                    doubled(&both),
+                    "{a:?} and {b:?} have no timber in common to begin with"
+                );
+                let met = meeting((a, one.clone()), (b, two));
+                assert!(!doubled(&met), "{a:?} and {b:?}: timber in timber");
+                assert!(met.len() >= one.len().min(3) - 1);
+            }
+        }
+    }
 
     /// Under a bridge's end a block that comes out through the rock face is left off, and what
     /// would then stand on nothing with it; one that shows whole on a ledge stays (user,

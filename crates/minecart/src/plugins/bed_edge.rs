@@ -150,6 +150,8 @@ impl Ground for Plane {
 const STEP: f64 = 0.16;
 /// Facets of gravel lie this far over the dirt.
 const LAID: f64 = 0.014;
+/// Of a bed that runs out, its top goes under the dirt where this much of it is left.
+pub const UNDER: f64 = 0.42;
 /// Nothing beyond the foot this near to the middle of another track (its own bed is there), nor
 /// to the middle of a level crossing.
 const OTHER_BED: f64 = 1.65;
@@ -163,8 +165,9 @@ const COLUMN: f64 = 0.15;
 pub struct Shoulder {
     pub top: DVec3,
     pub foot: DVec3,
-    /// How far out the foot is, metres from the middle.
+    /// How far out the foot is, metres from the middle, and the top's edge.
     pub out: f64,
+    pub wide: f64,
 }
 
 /// What the edge of one piece's bed is built from.
@@ -206,6 +209,35 @@ impl Edge<'_> {
         (f.pos + right * (side * out) + up * BED_CLEAR_TOP, up)
     }
 
+    /// How wide the bed still is on one side where `t` of it is left: it goes on nearly whole
+    /// and ends round, the one side sooner than the other. (Its top is under the dirt from
+    /// [`UNDER`] on.)
+    pub fn narrow(&self, s: f64, side: f64, t: f64) -> f64 {
+        if t >= 1.0 {
+            return 1.0;
+        }
+        let u = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+        let round = (1.0 - (1.0 - u) * (1.0 - u)).sqrt();
+        let (p, _) = self.beside(s, side, 1.0);
+        ((0.5 + 0.5 * round) * (1.0 + 0.25 * (1.0 - u) * uneven(7, p, 1.2))).min(1.0)
+    }
+
+    /// How much higher or lower the top lies at a spot where the bed runs out, so that it does
+    /// not go under the dirt in one straight line.
+    pub fn rough(&self, p: DVec3, t: f64) -> f64 {
+        0.18 * (1.0 - t) * uneven(8, p, 0.6)
+    }
+
+    /// The colour of a facet of the top where the bed runs out.
+    pub fn top(&self, gravel: LinearRgba, dirt: LinearRgba, t: f64, no: (u64, u64)) -> LinearRgba {
+        let u = ((t - UNDER) / (1.0 - UNDER)).clamp(0.0, 1.0);
+        if self.look.edge.patches > 0.0 && unit(self.seg.id.0, no.0, 980 + no.1) < 0.7 * (1.0 - u) {
+            let some = 0.3 * unit(self.seg.id.0, no.0, 1020 + no.1) as f32;
+            return mix(dirt, gravel, some);
+        }
+        gravel
+    }
+
     /// Where the foot of the bed lies, `t` of it being left where it tapers out: `out` metres
     /// from the middle, and how far under the rails (negative).
     pub fn foot(&self, s: f64, side: f64, t: f64) -> (f64, f64) {
@@ -220,7 +252,8 @@ impl Edge<'_> {
         }
         // It goes down to the ground there is, so that no edge of it hangs over a step.
         let low = spot.map_or(0.0, |g| g.over.min(0.0));
-        (out * t, low - look.foot_below_rail - FOOT_SINK - self.drop)
+        let out = out * self.narrow(s, side, t);
+        (out, low - look.foot_below_rail - FOOT_SINK - self.drop)
     }
 
     /// Whether another track's bed lies there, or a level crossing.
@@ -253,7 +286,7 @@ impl Edge<'_> {
             return self.lie(s, side, sh.out + past).map(|l| (l.0, l.1));
         }
         let (_, up) = self.beside(s, side, sh.out);
-        let run = (sh.out - self.look.top_half_width).max(0.05);
+        let run = (sh.out - sh.wide).max(0.05);
         Some((sh.foot.lerp(sh.top, (-past / run).min(1.0)), up))
     }
 
@@ -318,13 +351,17 @@ impl Edge<'_> {
         b: (f64, f64, [Shoulder; 2]),
     ) {
         let e = self.look.edge;
-        let whole = a.1 >= 1.0 && b.1 >= 1.0;
+        // Where the bed has gone under the dirt, what lies on the dirt there.
+        let left = a.1.min(b.1);
+        if left < UNDER {
+            self.spill(m, a.0, b.0, 0.5 * (a.1 + b.1), a.1.max(b.1) >= UNDER);
+        }
         for (i, side) in [-1.0, 1.0].into_iter().enumerate() {
             let ends = ((a.0, a.1, a.2[i]), (b.0, b.1, b.2[i]));
             if e.sunk > 0.0 {
                 self.drift(m, side, ends);
             }
-            if !whole {
+            if left < UNDER {
                 continue;
             }
             if e.patches > 0.0 {
@@ -352,7 +389,7 @@ impl Edge<'_> {
         (near, far, thin): (f64, f64, f64),
     ) {
         let ds = b.0 - a.0;
-        let (id, r) = (self.seg.id.0, (a.0 * 2.0).round() as u64);
+        let (id, r) = (self.seg.id.0, ring_no(a.0, b.0));
         let own = 1000 + 400 * u64::from(side > 0.0) + 5000 * lot;
         let (p, _) = self.beside(a.0, side, 1.6);
         let want = many * 0.5 * ds * (1.0 + 0.7 * uneven(2, p, 2.5));
@@ -377,6 +414,52 @@ impl Edge<'_> {
                 size,
                 (r, own + 1 + k * 8 + 3),
             );
+        }
+    }
+
+    /// What has run out past the end of the bed, on the ground under the rails and beside them,
+    /// `t` of the bed being left (its top is under the dirt); `end`: here it goes under.
+    fn spill(&self, m: &mut FlatMesh, a: f64, b: f64, t: f64, end: bool) {
+        let e = self.look.edge;
+        let (id, r, own) = (self.seg.id.0, ring_no(a, b), 6000);
+        // Nothing of the bed is there to lie on: all of it is measured from the middle.
+        let (p, _) = self.beside(a, 1.0, 0.0);
+        let middle = Shoulder {
+            top: p,
+            foot: p,
+            out: 0.0,
+            wide: 0.0,
+        };
+        let want = 2.6 * (b - a) * (3.0 + e.scatter) * (t / UNDER).min(1.0);
+        let n = want.floor() as u64 + u64::from(unit(id, r, own) < want.fract());
+        for k in 0..n {
+            let u = |j: u64| unit(id, r, own + 1 + k * 8 + j);
+            let (s, x) = (a + (b - a) * u(0), 2.6 * u(1) - 1.3);
+            let (side, out) = (x.signum(), x.abs().max(0.12));
+            let size = 0.035 + 0.075 * u(2) * u(2);
+            if self.taken(s, side, out) {
+                continue;
+            }
+            if let Some((p, up)) = self.seat(s, side, &middle, out, 0.8 * size) {
+                let p = p - up * (0.12 * size);
+                self.stone(m, s, p, up, size, (r, own + 1 + k * 8 + 3));
+            }
+        }
+        if e.heaps <= 0.0 || !end {
+            return;
+        }
+        // (Beside the beams under the rails, not under them.)
+        for k in 0..6 {
+            let u = |j: u64| unit(id, r, own + 1000 + k * 20 + j);
+            let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+            let (s, out) = (a + (b - a) * u(0), 1.0 + 0.45 * u(1));
+            let size = 0.06 + 0.09 * u(2);
+            if self.taken(s, side, out) {
+                continue;
+            }
+            if let Some((p, up)) = self.seat(s, side, &middle, out, 1.2 * size) {
+                self.lump(m, s, p, up, size, (r, own + 1000 + k * 20 + 3));
+            }
         }
     }
 
@@ -479,7 +562,7 @@ impl Edge<'_> {
     /// Low heaps of bigger stones on the line where the gravel ends, near each other in places.
     fn heaps(&self, m: &mut FlatMesh, side: f64, (a, b): (Ring, Ring)) {
         let ds = b.0 - a.0;
-        let (id, r) = (self.seg.id.0, (a.0 * 2.0).round() as u64);
+        let (id, r) = (self.seg.id.0, ring_no(a.0, b.0));
         let own = 3000 + 400 * u64::from(side > 0.0);
         let (p, _) = self.beside(a.0, side, 1.6);
         let chance = self.look.edge.heaps * 0.5 * ds * (1.0 + 0.8 * uneven(4, p, 3.0));
@@ -579,7 +662,7 @@ impl Edge<'_> {
         let (Some((p, c0)), Some((q, c1))) = (ring(&a), ring(&b)) else {
             return;
         };
-        let (id, r) = (self.seg.id.0, (a.0 * 2.0).round() as u64);
+        let (id, r) = (self.seg.id.0, ring_no(a.0, b.0));
         let own = 4000 + 40 * u64::from(side > 0.0);
         let up = level_basis(self.seg.eval(a.0).tangent).1;
         let gravel = linear(self.look.color);
@@ -601,11 +684,22 @@ impl Edge<'_> {
 /// A ring of the bed on one side: its arc length, how much of the bed is left, the shoulder.
 type Ring = (f64, f64, Shoulder);
 
+/// The number everything between two rings is drawn by lot from (where the bed runs out they
+/// are nearer each other).
+fn ring_no(a: f64, b: f64) -> u64 {
+    if b - a > 0.3 {
+        (a * 2.0).round() as u64
+    } else {
+        (1 << 32) + (a * 8.0).round() as u64
+    }
+}
+
 fn between(a: &Shoulder, b: &Shoulder, t: f64) -> Shoulder {
     Shoulder {
         top: a.top.lerp(b.top, t),
         foot: a.foot.lerp(b.foot, t),
         out: a.out + (b.out - a.out) * t,
+        wide: a.wide + (b.wide - a.wide) * t,
     }
 }
 
@@ -619,7 +713,7 @@ mod tests {
     use minecart_gen::halls::Opens;
     use minecart_gen::track::{PlanParams, Planner, Track};
 
-    use super::super::ballast::{build_ballast, build_ballast_on};
+    use super::super::ballast::{bed_factor, build_ballast, build_ballast_on};
     use super::*;
 
     /// How far over the ground the lowest corner of anything loose may be, metres.
@@ -638,6 +732,8 @@ mod tests {
         metres: f64,
         triangles: usize,
         loose: usize,
+        /// Of them where the bed runs out.
+        at_ends: usize,
         /// The worst: how far over the ground, and where.
         air: (f64, f64, f64),
         /// The highest corner beyond the foot, under the rails.
@@ -647,11 +743,12 @@ mod tests {
     impl Count {
         fn say(&self) -> String {
             format!(
-                "{:3.0} triangles a metre over {:.0} m, {} things loose, the worst {:.3} m over \
+                "{:3.0} triangles a metre over {:.0} m, {} things loose ({} at the ends), the worst {:.3} m over \
                  the ground ({:.1} m, {:.2} out), highest {:.2}",
                 self.triangles as f64 / self.metres,
                 self.metres,
                 self.loose,
+                self.at_ends,
                 self.air.0,
                 self.air.1,
                 self.air.2,
@@ -662,7 +759,14 @@ mod tests {
 
     /// What lies beyond the bed's own shoulder: each thing by itself (triangles that share a
     /// corner), its lowest corner against the ground as it is drawn.
-    fn look_at(mesh: &Mesh, edge: &Edge, (lo, hi): (f64, f64), c: &mut Count) {
+    /// `left`: how much of the bed there is at a metre (1 but where it runs out).
+    fn look_at(
+        mesh: &Mesh,
+        edge: &Edge,
+        (lo, hi): (f64, f64),
+        left: &dyn Fn(f64) -> f64,
+        c: &mut Count,
+    ) {
         let (seg, g) = (edge.seg, edge.ground);
         let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
         else {
@@ -692,6 +796,12 @@ mod tests {
                 root[a] = b;
             }
         }
+        // The bed itself is the biggest thing there is.
+        let mut sizes: HashMap<usize, usize> = HashMap::new();
+        for id in names.values() {
+            *sizes.entry(top(&mut root, *id)).or_default() += 1;
+        }
+        let bed = sizes.iter().max_by_key(|s| *s.1).map(|s| *s.0);
         // (Metre along, out, over the ground, under the rails) of the lowest corner of each.
         let mut lowest: HashMap<usize, (f64, f64, f64, f64)> = HashMap::new();
         for (k, id) in &names {
@@ -723,7 +833,17 @@ mod tests {
             let corner = f.right * (side * look.top_half_width) - f.up * look.top_below_rail;
             let foot = right * (side * out) + up * deep;
             let down = (x.abs() - look.top_half_width) / (out - look.top_half_width);
-            let over = if down < 1.0 {
+            let t = left(s.clamp(lo, hi));
+            let over = if t < 1.0 {
+                // Where it runs out: the ground, or the bed where that is higher.
+                let ground = g.at(p, up).map_or(f64::NEG_INFINITY, |s| y + s.over);
+                let wide = look.top_half_width * edge.narrow(s, side, t);
+                let (out, deep) = edge.foot(s, side, t);
+                let high = -look.top_below_rail - (1.0 - t) * look.taper_drop;
+                let down = ((x.abs() - wide) / (out - wide)).max(0.0);
+                let bed = high + edge.rough(p, t) + (deep - high) * down;
+                y - if down < 1.0 { ground.max(bed) } else { ground }
+            } else if down < 1.0 {
                 y - corner.lerp(foot, down.max(0.0)).dot(up)
             } else {
                 g.at(p, up).map_or(f64::INFINITY, |s| -s.over)
@@ -735,8 +855,13 @@ mod tests {
                 *e = (near.s, x, over, y);
             }
         }
-        for (s, x, over, _) in lowest.into_values().filter(|l| l.1.abs() > 1.35) {
+        for (id, (s, x, over, _)) in lowest {
+            let end = left(s.clamp(lo, hi)) < 1.0 && Some(id) != bed;
+            if x.abs() <= 1.35 && !end {
+                continue;
+            }
             c.loose += 1;
+            c.at_ends += usize::from(end);
             if over > c.air.0 {
                 c.air = (over, s, x);
             }
@@ -796,7 +921,8 @@ mod tests {
                         drop: 0.0,
                         offset: &offset,
                     };
-                    look_at(&mesh, &edge, ends, &mut c);
+                    let left = |s: f64| bed_factor(seg, s, &opens, joints).unwrap_or(0.0);
+                    look_at(&mesh, &edge, ends, &left, &mut c);
                 }
             }
             println!(
@@ -855,22 +981,23 @@ mod tests {
             };
             let runs = dress.iter().enumerate();
             for (line, (a, b)) in runs.flat_map(|(n, d)| d.gravel.iter().map(move |g| (n, *g))) {
-                // (Away from its ends, and from where another line's bed lies in this one's.)
-                if b - a < 20.0 {
-                    continue;
-                }
-                let samples = rock.ways[line].even(a + 5.0, b - 5.0, 0.0);
+                let samples = rock.ways[line].even(a, b, 0.0);
                 let seg = super::super::place::segment(line as u64, samples, &[], false);
                 let g = Drawn::new(&rock, CELL, |p| p);
+                let joints = BedJoints {
+                    start: a > 0.0,
+                    end: b < rock.ways[line].len(),
+                };
+                let opens = Opens::plain(&space);
                 let ends = (seg.samples[0].s, seg.samples[seg.samples.len() - 1].s);
                 let mesh = build_ballast_on(
                     &seg,
                     &seg.samples,
                     None,
                     &look,
-                    &Opens::plain(&space),
+                    &opens,
                     &density,
-                    BedJoints::NONE,
+                    joints,
                     &g,
                     &offset,
                 );
@@ -882,7 +1009,8 @@ mod tests {
                     drop: 0.0,
                     offset: &offset,
                 };
-                look_at(&mesh, &edge, ends, &mut c);
+                let left = |s: f64| bed_factor(&seg, s, &opens, joints).unwrap_or(0.0);
+                look_at(&mesh, &edge, ends, &left, &mut c);
             }
             println!("the chasm, {name:<7}: {}", c.say());
             if !edge.is_today() && (c.air.0 > IN_THE_AIR || c.high > -0.1) {

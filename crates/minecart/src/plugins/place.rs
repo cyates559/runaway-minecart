@@ -36,6 +36,7 @@ use minecart_gen::track::{
     Show, Track,
 };
 use minecart_gen::yard;
+use minecart_gen::SAMPLE_SPACING;
 
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
@@ -594,21 +595,27 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
     }
     let (space, look) = (plain(), BallastLook::default());
     for &(g0, g1) in &dress.gravel {
-        let (from, to) = (g0.max(a), g1.min(b));
-        if to - from < 0.1 {
+        if g0 >= b || g1 <= a {
             continue;
         }
-        // Ends that go on in the next stretch are cut square, the bed's own ends run out.
-        let samples = way.even(from, to, 0.0);
-        let bed = segment(no, samples, &[], change);
+        // The whole bed, so that its ends run out in one also where a stretch ends in them; of
+        // it what lies in this stretch, cut where the next one goes on.
+        let bed = segment(no, way.even(g0, g1, 0.0), &[], change);
+        let last = bed.samples.len() - 1;
+        let at = |s: f64| (((s - g0) / SAMPLE_SPACING).round().max(0.0) as usize).min(last);
+        let from = at(a);
+        let to = if b >= g1 { last } else { at(b) };
+        if to <= from {
+            continue;
+        }
         let joints = BedJoints {
-            start: from == g0 && g0 > 0.0,
-            end: to == g1 && g1 < way.len(),
+            start: g0 > 0.0,
+            end: g1 < way.len(),
         };
         let ground = minecart_gen::ground::Drawn::new(rock, minecart_gen::mine::rock::CELL, |p| p);
         let mesh = super::ballast::build_ballast_on(
             &bed,
-            &bed.samples,
+            &bed.samples[from..=to],
             siblings,
             &look,
             &Opens::plain(&space),

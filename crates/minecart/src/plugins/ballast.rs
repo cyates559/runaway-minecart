@@ -315,7 +315,8 @@ fn profile(
     // The feet (and the apron) lie on the level floor plane of the clear zone, so they are
     // placed in the level frame; the rest tilts with the rails.
     let (lr, lu) = level_basis(f.tangent);
-    let wt = (look.top_half_width * t).max(0.12);
+    let wide = |side: f64| edge.map_or(t, |e| e.narrow(s, side, t));
+    let wts = [-1.0, 1.0].map(|side| (look.top_half_width * wide(side)).max(0.12));
     let y_top = -look.top_below_rail - (1.0 - t) * look.taper_drop - drop_extra;
     let r = (s * 2.0).round() as u64;
     let vj = look.vertex_jitter * t;
@@ -325,6 +326,7 @@ fn profile(
     // surface, the foot drawn in toward the centre as the profile tapers; the apron from the
     // foot out `apron_width` (tapering too) on that surface, its rim dropping a lip.
     let shoulder = |side: usize| -> (f64, f64, f64, f64) {
+        let wt = wts[side];
         let x_foot = (look.foot_half_width * t).max(wt + 0.05);
         let y_apron = (foot.at(s, side) - drop_extra).min(y_top - 0.05 + FOOT_SINK);
         let y_foot = y_apron - FOOT_SINK;
@@ -346,14 +348,15 @@ fn profile(
         pts.push((-x_rim_l, y_apron_l, true));
     }
     for &fr in SHOULDER_FRACS.iter().rev() {
-        pts.push((-(wt + fr * run_l), y_top - fr * drop_l, fr >= 1.0));
+        pts.push((-(wts[0] + fr * run_l), y_top - fr * drop_l, fr >= 1.0));
     }
     for i in 0..=TOP_STRIPS {
-        pts.push((-wt + 2.0 * wt * i as f64 / TOP_STRIPS as f64, y_top, false));
+        let x = -wts[0] + (wts[0] + wts[1]) * i as f64 / TOP_STRIPS as f64;
+        pts.push((x, y_top, false));
     }
     let (run_r, drop_r, x_rim_r, y_apron_r) = shoulder(1);
     for &fr in SHOULDER_FRACS.iter() {
-        pts.push((wt + fr * run_r, y_top - fr * drop_r, fr >= 1.0));
+        pts.push((wts[1] + fr * run_r, y_top - fr * drop_r, fr >= 1.0));
     }
     if na > 0 {
         pts.push((x_rim_r, y_apron_r, true));
@@ -378,7 +381,12 @@ fn profile(
                         1.2 * vj * jitter(seg.id.0, r, 120 + k as u64) as f64,
                     )
                 };
-                bf.centre + bf.right * (x + dx) + bf.up * (y + dy)
+                let mut y = y + dy;
+                if let Some(edge) = edge.filter(|_| t < 1.0) {
+                    let rough = edge.rough(bf.centre + lr * x, t);
+                    y = (y + rough).min(-look.top_below_rail - drop_extra);
+                }
+                bf.centre + bf.right * (x + dx) + bf.up * y
             })
             .collect(),
     )
@@ -504,8 +512,19 @@ pub fn build_ballast_on(
             top: ring[top],
             foot: ring[foot],
             out: (ring[foot] - f.pos).dot(right).abs(),
+            wide: (ring[top] - f.pos).dot(right).abs(),
         })
     };
+    if edge.is_some() {
+        // Where the bed runs out its rings lie nearer each other.
+        let less = |s: f64| bed_factor(seg, s, space, joints).is_none_or(|t| t < 1.0);
+        let more: Vec<f64> = (ring_s.windows(2))
+            .filter(|w| w[1] - w[0] > 0.3 && (less(w[0]) || less(w[1])))
+            .map(|w| (w[0] + w[1]) * 0.5)
+            .collect();
+        ring_s.extend(more);
+        ring_s.sort_by(f64::total_cmp);
+    }
     let mut prev: Option<(f64, Vec<DVec3>)> = None;
     for &s in &ring_s {
         let cur = profile(seg, s, look, space, joints, &foot, drop_extra, edge);
@@ -535,6 +554,14 @@ pub fn build_ballast_on(
                         let down = 1.0 - from_foot as f64 / SHOULDER_FRACS.len() as f64;
                         for (n, t) in [[p0, p1, p2], [p0, p2, p3]].into_iter().enumerate() {
                             let c = edge.shoulder(c, dirt, down, (r, (k * 2 + n) as u64));
+                            m.tri(t[0], t[1], t[2], Color::from(c), toward);
+                        }
+                        continue;
+                    }
+                    if let Some(edge) = edge.filter(|_| t_mid < 1.0) {
+                        for (n, t) in [[p0, p1, p2], [p0, p2, p3]].into_iter().enumerate() {
+                            let no = ((s0 * 8.0).round() as u64, (k * 2 + n) as u64);
+                            let c = edge.top(c, dirt, t_mid, no);
                             m.tri(t[0], t[1], t[2], Color::from(c), toward);
                         }
                         continue;

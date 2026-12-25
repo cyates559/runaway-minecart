@@ -1,0 +1,281 @@
+//! A way found becomes a line: the game's own pieces, ending where they should, and the speed
+//! on them near the usual.
+
+use super::*;
+
+/// What a line with a plunge may pull, degrees, and press, times the weight; and how fast over
+/// the usual speed a line may end, or be where a way out leaves it.
+const PULL_MOST: f64 = 46.0;
+const PRESS_MOST: f64 = 4.6;
+/// The spots of a line, every [`STEP`] metres.
+pub(super) fn laid(samples: &[Sample], bands: &[Band], u: f64) -> Vec<Laid> {
+    let bent = |s: &Sample| s.frame.curvature.length_squared() > 1e-12;
+    let every = (STEP / crate::SAMPLE_SPACING) as usize;
+    let mut way: Vec<Laid> = Vec::new();
+    let mut last_bent = 0.0;
+    for (i, s) in samples.iter().enumerate() {
+        if bent(s) {
+            last_bent = s.s;
+        }
+        if i % every == 0 {
+            let t = s.frame.tangent;
+            way.push(Laid {
+                at: s.frame.pos,
+                psi: atan2(t.z, t.x),
+                s: s.s,
+                before: s.s - last_bent,
+                after: 0.0,
+                fast: bands[i].hi / u,
+                slope: -asin(t.y).to_degrees(),
+            });
+        }
+    }
+    let (mut next_bent, mut j) = (samples.last().map_or(0.0, |s| s.s), way.len());
+    for (i, s) in samples.iter().enumerate().rev() {
+        if bent(s) {
+            next_bent = s.s;
+        }
+        if i % every == 0 {
+            j -= 1;
+            way[j].after = next_bent - s.s;
+        }
+    }
+    way
+}
+
+/// Whether every piece the cart flies off is cleared by one a tenth slower than the slowest
+/// that never brakes, and lands one an eighth faster than the fastest before the piece ends.
+fn flights_fit(pieces: &[Piece], samples: &[Sample], bands: &[Band]) -> bool {
+    let model = SpeedModel::default();
+    let mut s0 = 0.0;
+    pieces.iter().all(|p| {
+        let from = s0;
+        s0 += p.len();
+        if !p.is_airtime() {
+            return true;
+        }
+        let i0 = samples.partition_point(|s| s.s < from - 1e-6);
+        let i1 = samples.partition_point(|s| s.s <= s0 + 1e-6);
+        let (own, bands) = (&samples[i0..i1], &bands[i0..i1]);
+        let gap = p.gap_span().map(|(a, b)| (from + a, from + b));
+        let lip = gap.map(|(a, _)| own.partition_point(|s| s.s < a - 1e-9));
+        let flies = |v: &dyn Fn(usize) -> f64| {
+            let i = match (first_lift_off(&model, own, v), lip) {
+                (Some(i), Some(j)) => i.min(j),
+                (i, j) => i.or(j)?,
+            };
+            Some(simulate_flight(model.gravity, own, i, v(i)).map_or(f64::INFINITY, |f| f.s_land))
+        };
+        let slow = flies(&|i| 0.9 * bands[i].lo);
+        let fast = flies(&|i| FAST * bands[i].hi);
+        gap.is_none_or(|(_, b)| slow.is_some_and(|s| s > b + 0.5))
+            && fast.is_some_and(|s| s < s0 - 4.0)
+    })
+}
+
+impl Work<'_> {
+    /// The moves as the game's own pieces, at a slope.
+    pub(super) fn pieces(&self, r: &Rough, moves: &[Move], pitch: f64) -> Vec<Piece> {
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut slopes = [
+            pitch + r.from.slope.to_radians(),
+            -r.to.slope.to_radians() - pitch,
+        ]
+        .into_iter();
+        for m in moves {
+            match *m {
+                Move::Run(l) => match pieces.last_mut() {
+                    Some(Piece::Straight { len }) => *len += l,
+                    _ if l > 1e-6 => pieces.push(Piece::Straight { len: l }),
+                    _ => {}
+                },
+                Move::Turn(s, a) => pieces.push(s.piece(-a)),
+                Move::Fork(s) => pieces.push(self.shapes.fork.piece(-s)),
+                Move::Fall(i) => pieces.push(self.shapes.falls[i].piece(-pitch)),
+                Move::Slope => pieces.push(Piece::Grade {
+                    len: EASE,
+                    pitch_delta: slopes.next().unwrap_or(0.0),
+                }),
+            }
+        }
+        pieces
+    }
+
+    /// The way in the game's own pieces, ending where it should: its slope and two of its
+    /// measures take up what the search left over (two straights that do not run the same
+    /// way, or a straight and how far the first bend turns, which the last makes good).
+    pub(super) fn lay(&self, r: &Rough) -> Option<Line> {
+        #[derive(Clone, Copy)]
+        enum Give {
+            Run(usize),
+            Swing(usize, usize),
+        }
+        let start = TurtleState::new(
+            r.from.p,
+            -std::f64::consts::FRAC_PI_2 - r.from.psi,
+            -r.from.slope.to_radians(),
+        );
+        let mut runs: Vec<(usize, f64)> = Vec::new();
+        let mut turns: Vec<usize> = Vec::new();
+        let mut h = r.from.psi;
+        for (i, m) in r.moves.iter().enumerate() {
+            match m {
+                Move::Run(l) if *l > 1.5 => runs.push((i, h)),
+                Move::Turn(_, a) => {
+                    h += a;
+                    turns.push(i);
+                }
+                Move::Fork(s) => h += s * self.shapes.fork.angle,
+                _ => {}
+            }
+        }
+        let mut pair = (0.0, 0, 0);
+        for a in 0..runs.len() {
+            for b in a + 1..runs.len() {
+                let s = sin(runs[a].1 - runs[b].1).abs();
+                if s > pair.0 {
+                    pair = (s, runs[a].0, runs[b].0);
+                }
+            }
+        }
+        let gives = if pair.0 > 0.25 {
+            [Give::Run(pair.1), Give::Run(pair.2)]
+        } else {
+            let (first, last) = (*turns.first()?, *turns.last()?);
+            let run = runs.iter().find(|x| first < x.0 && x.0 < last)?;
+            [Give::Run(run.0), Give::Swing(first, last)]
+        };
+        let give = |moves: &mut [Move], g: Give, d: f64| match g {
+            Give::Run(i) => {
+                if let Move::Run(l) = &mut moves[i] {
+                    *l += d;
+                }
+            }
+            Give::Swing(i, j) => {
+                for (k, d) in [(i, d), (j, -d)] {
+                    if let Move::Turn(_, a) = &mut moves[k] {
+                        *a += d;
+                    }
+                }
+            }
+        };
+        let fair = |moves: &[Move]| {
+            moves.iter().all(|m| match m {
+                Move::Run(l) => *l >= 0.0,
+                Move::Turn(s, a) => a.abs() >= s.least,
+                _ => true,
+            })
+        };
+        let run = |pieces: &[Piece]| pieces.iter().fold(start, Turtle::end);
+        let mut moves = r.moves.clone();
+        let (drop, dropped) = self.dropped(&r.moves);
+        let mut pitch = -asin((r.from.p.y - r.to.p.y - drop) / (r.len - dropped));
+        for _ in 0..10 {
+            let pieces = self.pieces(r, &moves, pitch);
+            let end = run(&pieces);
+            let off = r.to.p - end.pos;
+            if off.length() < 0.003 {
+                let mut samples: Vec<Sample> = Vec::new();
+                let mut at = start;
+                for p in &pieces {
+                    let (s, e) = Turtle::integrate(at, p);
+                    samples.extend(s.into_iter().skip(usize::from(!samples.is_empty())));
+                    at = e;
+                }
+                let bit = r.bit.map(|(b, x, y)| {
+                    let now = |s: f64| self.moved(s, &r.moves, &moves);
+                    (b, now(x), now(y))
+                });
+                return self.judge(&Rough { bit, ..r.clone() }, pieces, start, samples, pitch);
+            }
+            // How the end moves with each of the two, by trying.
+            let mut cols = [[0.0; 2]; 2];
+            for (col, g) in cols.iter_mut().zip(gives) {
+                let step = if let Give::Run(_) = g { 0.05 } else { 1e-3 };
+                let mut m = moves.clone();
+                give(&mut m, g, step);
+                if !fair(&m) {
+                    return None;
+                }
+                let e = run(&self.pieces(r, &m, pitch)).pos - end.pos;
+                *col = [e.x / step, e.z / step];
+            }
+            pitch += off.y / end.s;
+            let [a, b] = cols;
+            let det = a[0] * b[1] - a[1] * b[0];
+            if det.abs() < 1e-3 {
+                return None;
+            }
+            give(&mut moves, gives[0], (off.x * b[1] - off.z * b[0]) / det);
+            give(&mut moves, gives[1], (a[0] * off.z - a[1] * off.x) / det);
+            if !fair(&moves) {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// The laid line, if it is clear as laid and the speed on it is near the usual.
+    pub(super) fn judge(
+        &self,
+        r: &Rough,
+        pieces: Vec<Piece>,
+        start: TurtleState,
+        samples: Vec<Sample>,
+        pitch: f64,
+    ) -> Option<Line> {
+        let len = samples.last()?.s;
+        let u = 0.5 * (speed_at(-r.from.p.y) + speed_at(-r.to.p.y));
+        let v0 = speed_at(-r.from.p.y);
+        let bands = SpeedModel::default().integrate(&samples, Band { lo: v0, hi: v0 }, 1.0);
+        let (mut slow, mut fast) = (0.0, 0.0);
+        for (w, b) in samples.windows(2).zip(&bands) {
+            let d = w[1].s - w[0].s;
+            slow += d / b.lo.max(0.5);
+            fast += d / b.hi.max(0.5);
+        }
+        let speed = (len / slow / u, len / fast / u);
+        if !flights_fit(&pieces, &samples, &bands) {
+            return None;
+        }
+        // A short link has no time to go wrong.
+        let mut off = self.set.off * if len < 250.0 { 1.6 } else { 1.0 };
+        let end = bands.last()?;
+        if plunges(&r.moves) {
+            // A plunge may raise its minute by 15 percent; but nobody is thrown out of the
+            // bends after it, and the next place gets a cart at about its usual speed.
+            off = off.max(0.14);
+            let model = SpeedModel::default();
+            let rough = samples.iter().zip(&bands).step_by(4).any(|(s, b)| {
+                model.tilt(&s.frame, b.hi).to_degrees() > PULL_MOST
+                    || -model.specific_force(&s.frame, b.hi).1 > PRESS_MOST * model.gravity
+            });
+            if rough || end.hi > FAST * speed_at(-r.to.p.y) {
+                return None;
+            }
+        }
+        if speed.0 < 1.0 - off || speed.1 > 1.0 + off {
+            return None;
+        }
+        let way = laid(&samples, &bands, u);
+        let spots: Vec<Spot> = way.iter().map(|w| Spot { p: w.at, s: w.s }).collect();
+        if !self.clear(&spots, len, &r.from, &r.to, 0.4) {
+            return None;
+        }
+        Some(Line {
+            from: r.from.end,
+            to: r.to.end,
+            pieces,
+            start,
+            way,
+            len,
+            slope: -pitch.to_degrees(),
+            winds: Self::winds_of(&r.moves, r.len),
+            speed,
+            ends: (end.lo, end.hi),
+            highlight: r.bit,
+            small: Vec::new(),
+            change: false,
+        })
+    }
+}

@@ -285,7 +285,7 @@ if (-not $NoTest) {
     Invoke-Step "cargo test --no-run (compiling)" { cargo test --workspace --no-run }
     Exit-Gate "build"
     # The same tests as `cargo test --workspace`, side by side (scripts\run-tests.ps1 says how).
-    Invoke-Step "every test" { & "$PSScriptRoot\run-tests.ps1" }
+    Invoke-Step "every test" { & "$PSScriptRoot\run-tests.ps1" -Compiled }
 }
 Save-Pass
 if ($quick) { Write-Host "check: fmt and clippy green; the tests run at the landing (scripts\push.ps1 -Land)" -ForegroundColor Green }

@@ -15,7 +15,8 @@
 # Tests marked #[ignore] are left out as cargo leaves them out. Doc tests: cargo runs them.
 # The tests end with this script, also when it is killed. They run at normal priority: below it, a
 # run beside other panes' programs took 862 s in place of 389, and every landing waits for it.
-param([int]$Slots = 10, [string]$Match = "")
+# By hand it takes the build turn while cargo compiles; check.ps1 has compiled already (-Compiled).
+param([int]$Slots = 10, [string]$Match = "", [switch]$Compiled)
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 . "$PSScriptRoot\gate-lock.ps1"
@@ -102,8 +103,11 @@ public static class TestRunner {
 '@
 
 # --- the test programs, as cargo built them -------------------------------------------------
-$said = @(& cargo test --workspace --no-run --message-format=json-render-diagnostics)
-if ($LASTEXITCODE -ne 0) { Write-Host "error: the tests did not compile"; exit 101 }
+try {
+    if (-not $Compiled) { Enter-Build "run-tests.ps1 $Match" }
+    $said = @(& cargo test --workspace --no-run --message-format=json-render-diagnostics)
+    if ($LASTEXITCODE -ne 0) { Write-Host "error: the tests did not compile"; exit 101 }
+} finally { if (-not $Compiled) { Exit-Gate "build" } }
 $programs = @($said | Where-Object { "$_".StartsWith('{"reason":"compiler-artifact"') -and "$_".Contains('"executable":"') } |
     ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.profile.test -and $_.executable })
 if ($programs.Count -eq 0) { Write-Host "error: cargo named no test program"; exit 101 }

@@ -51,7 +51,8 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 ## `mine-4`: every switch works
 
 - **A level crossing's danger** and the rail gaps of the crossing itself.
-- **A three-way merge** brings two lines into yours at once: how it reads at speed is unseen.
+- **A three-way merge** brings two lines into yours at once: how it reads at speed is unseen. (Counted: rare, `notes/rounds/mine-4.md`.)
+- **How early a switch must be seen, and how far from the bend before it:** half come in sight about two seconds ahead, and nearly half stand within half a second of a bend. Questions 1 and 2 in `notes/rounds/mine-4.md`.
 
 ## `mine-5`: no end
 

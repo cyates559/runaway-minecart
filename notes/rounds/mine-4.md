@@ -8,7 +8,7 @@ A cart can choose its way at every switch of the new mine, through a door into t
 
 - **Step 1, the net: done** (`gen/mine/net.rs`).
 - **Step 2, the driver: done** (`gen/mine/drive.rs`, `tests/net.rs`, and with the real cart `minecart_sim/tests/net_cart.rs`).
-- **Step 3, counted for the grill:** under way (`examples/net_rides.rs`).
+- **Step 3, counted for the grill: done** (`examples/net_rides.rs`; "Counted" below).
 - **Step 4, in the game:** waits for `impl-mine-3` (`app/place.rs`).
 
 ## How it works
@@ -38,14 +38,31 @@ At the game's own settings (the tests in the gate dig with fewer tries, by the s
 - **The simulated cart**, leaning at the switches as a player does, rode 105 km in the easy mode and in Physical and never came off, at 16.7 to 20.5 m/s. It stopped only at the buffer stops of closed lanes.
 - Planted faults and real ones that the checks have caught: a switch moved by a metre; lines nobody began a ride on; a switch that stood on neither of two segments because of the last digit of a number.
 
+## Counted
+
+18 rides that choose by chance, 45 km in three mines from the first level down, about 41 minutes of riding; and 76 switches in 12 places looked at with their rock. The places were dug with fewer tries than the game's (`--full 1` for the game's), so take the numbers as sizes, not to the digit.
+
+- **The track never ended ahead of the cart.** At the joints of these rides it was off by 5 mm at worst.
+- **From one switch to the next: about 20 seconds** (380 m) in the middle. One in ten comes within 5.4 seconds, one in ten takes over 39; the shortest was 3.1, the longest 84.
+- **A switch comes in sight late.** Half of them are seen less than 2.2 seconds before the points, one in ten less than 1.3. All the ways out are seen a little later still: 2.0 and 1.0 seconds. The tunnels are the worst (middle 1.5), lanes the best (3.8). Timber was not asked, so in the game it is rather less. Today's game shows a hazard 3.0 seconds ahead at the start and 1.2 at the hardest.
+- **Nearly half the switches (46 of 100) have less than half a second without a bend before them.**
+- **Three tracks at once are rare:** two switches in 45 km with three ways out, and two lines running in at one spot never happened. A line runs into yours about twice a kilometre.
+
+Under load, with other panes testing: 85 to 115 s for each of the two new tests in the gate, nearly all of it digging.
+
 ## Found on the way
 
-1. **A switch can stand right behind a bend.** In mine 5 one is 1.25 m past the end of a tight curve. In the easy mode a rider who only holds the lean the curve asks for is sent to that side. The generator asks for straight track after a switch, not before one (`lines/links.rs`, `seats`). Question 1.
+1. **A switch can stand right behind a bend.** In mine 5 one is 1.25 m past the end of a tight curve. In the easy mode a rider who only holds the lean the curve asks for is sent to that side (six rides, all at this one switch; in Physical none). The generator asks for straight track after a switch, not before one (`lines/links.rs`, `seats`). Question 1.
 2. **Today's game had a fault of the same kind as the lanes' camera:** past a switch that is still open, the track answered with whichever way's piece began last, not with the one the cart takes if nobody leans. So the camera could look along the wrong way for a moment. Mended (`Track::segment_at`), with a test that failed before.
+
+3. **For `mine-5`: two choices ahead is too short a warning for the digging.** The nearest unknown place was 242 m ahead when it was asked for, about 13 seconds, and a ride needs a new place at least every 600 m. One place took 6 to 34 s here at the game's settings on a busy PC, and far longer at low priority. Places have to be asked for well before the track is laid into them.
 
 ## For the user
 
 1. **May switches keep a little distance from the bend before them**, so that the lean for the curve is not taken for a choice? Recommended: yes, half a second (10 m). It moves tracks in every place, so it is not built; it should go in when no place you are to ride hangs on it.
+2. **How early must a switch be seen?** Half of them show themselves about two seconds before you are there. Recommended: ride it first (`mine-4` in the game), then decide whether switches need a longer view, or a sign or lamp before them. What such a sign looks like is yours to say.
+3. **Is a choice about every 20 seconds right?** Recommended: judge it by riding.
+4. Still open from the plan, and not to be judged without a picture: junctions at wider angles, a curve that joins two lines where they cross on the level, and how three tracks coming together read at speed. The last is rare enough to wait.
 
 ## My choices, for the user to say no to
 

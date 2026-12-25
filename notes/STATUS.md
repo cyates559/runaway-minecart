@@ -32,6 +32,6 @@
 | 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine: **both on main 2026-12-25** | Now: a place worked out quicker, same numbers (`night-panes.md`). The rock's mark follows when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
 | 59 | `impl-mine-3` | Round `mine-3`, begun ahead of its grill while the user is away: from one place through the door into the next (`X:\Games\minecart-impl-mine-3`) | Built in its folder: two rides of over a kilometre (`mine-one.cmd`, `mine-two.cmd`). Lands next. `notes/rounds/mine-3.md` |
 | 60 | `gravel` | Side pane: the gravel's sharp edges, ways to choose from | **On main 2026-12-25** behind `--gravel`, waits for the user's choice: four ways, any two together; `gravel.cmd` in its folder. `notes/rounds/gravel.md` |
-| 61 | `impl-mine-4` | Round `mine-4`, its part without a picture, begun ahead: every switch works (`X:\Games\minecart-impl-mine-4`) | Started 2026-12-25. `night-panes.md` |
+| 61 | `impl-mine-4` | Round `mine-4`, its part without a picture, begun ahead: every switch works (`X:\Games\minecart-impl-mine-4`) | **The part without a picture is built 2026-12-25**, nothing to see yet. In the game once `mine-3` has landed. Four questions in `notes/rounds/mine-4.md` |
 
 Panes 51 to 61 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

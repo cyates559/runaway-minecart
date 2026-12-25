@@ -53,8 +53,7 @@ Under load, with other panes testing: 85 to 115 s for each of the two new tests 
 ## Found on the way
 
 1. **A switch can stand right behind a bend.** In mine 5 one is 1.25 m past the end of a tight curve. In the easy mode a rider who only holds the lean the curve asks for is sent to that side (six rides, all at this one switch; in Physical none). The generator asks for straight track after a switch, not before one (`lines/links.rs`, `seats`). Question 1.
-2. **Today's game had a fault of the same kind as the lanes' camera:** past a switch that is still open, the track answered with whichever way's piece began last, not with the one the cart takes if nobody leans. So the camera could look along the wrong way for a moment. Mended (`Track::segment_at`), with a test that failed before.
-
+2. **Today's game could look along the wrong way.** Past a switch that is still open the track answered with whichever way's piece began last, not with the way the cart takes if nobody leans; in three tracks looked at, that was a spot 390 to 730 m away. The camera asks for it when it looks ahead. Mended (`Track::eval`), with a test that failed before. A first mend of mine was wrong and the gate stopped it. Three tests of the old rock (`density.rs`) had probed the wrong way by luck; they now name the way they probe, the same spots as before (the default way there is a spiral, which has no hall by the user's decision).
 3. **For `mine-5`: two choices ahead is too short a warning for the digging.** The nearest unknown place was 242 m ahead when it was asked for, about 13 seconds, and a ride needs a new place at least every 600 m. One place took 6 to 34 s here at the game's settings on a busy PC, and far longer at low priority. Places have to be asked for well before the track is laid into them.
 
 ## For the user

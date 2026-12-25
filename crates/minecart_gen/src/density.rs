@@ -2558,6 +2558,12 @@ mod space_carve_tests {
         track
     }
 
+    /// The track at `s` on the way whose piece begins last: past open switches several ways lie
+    /// at one `s`, and the default one may be a helix, which has no hall and no swell.
+    fn last_piece_at(track: &Track, s: f64) -> Option<Frame> {
+        track.segment_at(s).map(|seg| seg.eval(s))
+    }
+
     fn first_span(seed: u64, kind: SpaceKind, dist: f64) -> Option<crate::space::Span> {
         SpaceLayout::new(seed, SpaceParams::default())
             .open_spans(0.0, dist)
@@ -2683,7 +2689,7 @@ mod space_carve_tests {
         let mid = (sp.s0 + sp.s1) * 0.5;
         let sec = layout.section_at(mid);
         assert_eq!(sec.t, 1.0);
-        let f = track.eval(mid).expect("the track reaches the cavern");
+        let f = last_piece_at(&track, mid).expect("the track reaches the cavern");
         let (right, up) = level_basis(f.tangent);
         let c = f.pos + right * sec.x_off;
         let noise = DensityParams::default().cavern_noise + 1.0;
@@ -2701,7 +2707,7 @@ mod space_carve_tests {
         // either side from 1.4 m under the rails to 2.9 m over them, along the middle of the hall.
         let mut s = sp.s0 + 25.0;
         while s < sp.s1 - 25.0 {
-            let f = track.eval(s).unwrap();
+            let f = last_piece_at(&track, s).unwrap();
             let (r, u) = level_basis(f.tangent);
             for (x, y) in [
                 (-2.9, -1.4),
@@ -2779,7 +2785,7 @@ mod space_carve_tests {
         let mut probed = 0;
         let mut s = st.s0 + 20.0;
         while s < st.s1 - 20.0 {
-            if let Some(f) = track.eval(s) {
+            if let Some(f) = last_piece_at(&track, s) {
                 let (right, up) = level_basis(f.tangent);
                 for side in [-1.0, 1.0] {
                     let p = f.pos + up * 3.6 + right * (1.9 * side);
@@ -2852,7 +2858,7 @@ mod space_carve_tests {
         let field = DensityField::new(&track, seed, params);
         let sky = SpaceParams::default();
         let mid = (sp.s0 + sp.s1) * 0.5;
-        let f = track.eval(mid).expect("the track reaches the sky cut");
+        let f = last_piece_at(&track, mid).expect("the track reaches the sky cut");
         let (right, up) = level_basis(f.tangent);
         let noise = params.cavern_noise + 1.0;
         for h in [5.0, 15.0, 30.0, 44.0] {

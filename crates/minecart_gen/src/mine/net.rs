@@ -664,7 +664,8 @@ impl Ways {
     /// Where on the real track the cart is at `s`: the line, and the metre along it. `None`
     /// past a switch that is still open.
     pub fn place(&self, track: &Track, s: f64) -> Option<(Rail, f64)> {
-        let seg = track.segment_at(s)?;
+        let open = track.next_switch().map_or(f64::INFINITY, |sw| sw.frog_s);
+        let seg = track.segment_at(s).filter(|_| s <= open + SAME)?;
         self.place_on(seg, s)
     }
     /// The same for a spot of a segment.

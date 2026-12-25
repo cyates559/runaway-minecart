@@ -1039,14 +1039,11 @@ impl Track {
     }
 
     /// The ridable segment under `s`, when it is unambiguous. At a piece join the later segment
-    /// wins; at an unresolved frog the trunk wins (the choice is not made yet); past an
-    /// unresolved frog there is no single answer and `None` is returned.
+    /// wins; at an unresolved frog the trunk wins (the choice is not made yet); just past an
+    /// unresolved frog there is no single answer and `None` is returned. (Further on the later
+    /// piece wins there too, whichever way it is of: ask `eval` for the way nobody has to lean
+    /// for.)
     pub fn segment_at(&self, s: f64) -> Option<&Segment> {
-        // (The ways past a frog are cut into pieces of their own: the one that begins last is
-        // not the one the cart will be on.)
-        if self.next_switch().is_some_and(|sw| s > sw.frog_s + 1e-9) {
-            return None;
-        }
         let mut best: Option<&Segment> = None;
         let mut ambiguous_at = f64::NEG_INFINITY;
         for seg in self.live_segments() {
@@ -1073,42 +1070,46 @@ impl Track {
     /// Frame at global arc length `s`, or `None` outside the live track. Past an unresolved
     /// frog the frame is the **default route's** (the branch every switch on the way takes
     /// with no lean), which is what the camera looks at until the choice is made (user,
-    /// 2026-12-15: no averaged path); the mean of the open branches only if no branch there is
-    /// on the default path, which a well-formed switch never leaves.
+    /// 2026-12-15: no averaged path); where that way is not laid as far as `s`, the frame of the
+    /// one that leaves it last.
     pub fn eval(&self, s: f64) -> Option<Frame> {
-        if let Some(seg) = self.segment_at(s) {
-            return Some(seg.eval(s));
-        }
-        let open: Vec<&Segment> = self.live_segments().filter(|seg| seg.contains(s)).collect();
-        if let Some(seg) = open.iter().find(|seg| self.on_default_path(seg)) {
-            return Some(seg.eval(s));
-        }
-        let frames: Vec<Frame> = open.iter().map(|seg| seg.eval(s)).collect();
-        match frames.len() {
-            0 => None,
-            1 => Some(frames[0]),
-            n => {
-                let pos = frames.iter().map(|f| f.pos).sum::<DVec3>() / n as f64;
-                let curvature = frames.iter().map(|f| f.curvature).sum::<DVec3>() / n as f64;
-                let rot = frames[0].rotation().slerp(frames[1].rotation(), 0.5);
-                Some(Frame::from_rotation(pos, rot, curvature))
-            }
-        }
+        // (The ways past an open frog are cut into pieces of their own, so the one that begins
+        // last, `segment_at`'s answer, need not be the one the cart will be on.)
+        let seg = if self.next_switch().is_some_and(|sw| s > sw.frog_s + 1e-9) {
+            self.default_way_at(s)
+        } else {
+            self.segment_at(s).or_else(|| self.default_way_at(s))
+        };
+        seg.map(|seg| seg.eval(s))
     }
 
-    /// Is every switch between the committed path and this segment taken by its default route?
-    fn on_default_path(&self, seg: &Segment) -> bool {
-        let mut cur = seg;
-        loop {
-            match cur.branch {
-                Some(b) if !b.default => return false,
-                _ => {}
-            }
-            match cur.parent.and_then(|p| self.segment_by_id(p)) {
-                Some(p) if p.branch.is_some() || self.segment_at(p.s_start()).is_none() => cur = p,
-                _ => return true,
-            }
-        }
+    /// The segment under `s` that a cart comes to when nobody leans. Where that way is not laid
+    /// as far as `s`, the one that leaves it last.
+    fn default_way_at(&self, s: f64) -> Option<&Segment> {
+        let there = self.live_segments().filter(|seg| seg.contains(s));
+        // (By the first switch at which it takes another way; the first of equals.)
+        there
+            .fold(None, |best: Option<(Vec<bool>, &Segment)>, seg| {
+                let way = self.defaults_to(seg);
+                match best {
+                    Some(b) if b.0 >= way => Some(b),
+                    _ => Some((way, seg)),
+                }
+            })
+            .map(|(_, seg)| seg)
+    }
+
+    /// Whether each switch on the way to a segment is taken by its default route, from the first
+    /// open one on.
+    fn defaults_to(&self, seg: &Segment) -> Vec<bool> {
+        let open = self.next_switch().map_or(f64::INFINITY, |sw| sw.frog_s);
+        let up = |x: &&Segment| x.parent.and_then(|p| self.segment_by_id(p));
+        let way = std::iter::successors(Some(seg), up);
+        // (What begins before the first open frog is the committed path.)
+        let way = way.take_while(|x| x.s_start() >= open - 1e-9);
+        let mut way: Vec<bool> = way.filter_map(|x| Some(x.branch?.default)).collect();
+        way.reverse();
+        way
     }
 
     /// Which rails exist under `s` on the committed path (R6). `None` when there is no track
@@ -1376,9 +1377,8 @@ mod tests {
         assert_eq!(track.segments().count(), 1);
     }
 
-    /// Past a switch that is still open there is no one segment, however the two ways are cut
-    /// into pieces; and the frame there is the default way's, not of the way whose piece
-    /// happens to begin last.
+    /// Past a switch that is still open the frame is the default way's, however the two ways are
+    /// cut into pieces, and not of the way whose piece happens to begin last.
     #[test]
     fn past_an_open_switch_the_default_way_answers() {
         let mut track = chain(&[Piece::Straight { len: 50.0 }]);
@@ -1394,8 +1394,12 @@ mod tests {
             angle: 0.35,
         };
         for (first, route, pieces) in [
-            (10, Route::Straight, [straight(20.0), straight(80.0)]),
-            (20, Route::Right, [off, straight(80.0)]),
+            (
+                10,
+                Route::Straight,
+                [straight(20.0), straight(30.0), straight(50.0)],
+            ),
+            (20, Route::Right, [off, straight(6.0), straight(50.0)]),
         ] {
             let (mut state, mut parent) = (at, 0);
             for (k, piece) in pieces.into_iter().enumerate() {
@@ -1429,7 +1433,6 @@ mod tests {
             default_route: Route::Straight,
         });
         for s in [51.0, 65.0, 75.0, 95.0, 120.0] {
-            assert!(track.segment_at(s).is_none(), "at {s}");
             assert!(track.eval(s).unwrap().pos.x.abs() < 1e-9, "at {s}");
         }
         assert_eq!(track.segment_at(50.0).unwrap().id, SegmentId(0));

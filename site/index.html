@@ -618,8 +618,18 @@
             <g id="crib"></g>
           </svg>
           <!-- a switch from above, drawn by the script -->
-          <svg class="dg" data-view="switch" viewBox="0 0 740 330" data-name="Switch, from above" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
+          <svg class="dg" data-view="switch" viewBox="0 0 740 330" data-name="Switch" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
             <g id="switch"></g>
+          </svg>
+          <!-- lanes, a plunge, a level crossing: chapter 1, drawn by the script -->
+          <svg class="dg side" data-view="lanes" data-chapter="0" viewBox="0 0 760 452" data-name="Lanes" role="img" aria-label="Three tracks side by side. Left, looking along them: one wide timber set over all three, two posts only at the outside, two beams one above the other with blocks between. Right: the buffer stop that closes a lane, with a red lantern on it. Below, from above: a change of lane leads from the closed lane to the one beside it, before the buffer stop">
+            <g id="lanes"></g>
+          </svg>
+          <svg class="dg side" data-view="plunge" data-chapter="0" viewBox="0 0 760 430" data-name="Plunge" role="img" aria-label="A plunge of 45 degrees from the side: a nearly level run-up, a rounded lip, a straight steep stretch and a rounded foot. It stands on a trestle whose legs are upright and whose cross timbers are level. In the corner the three slopes there are: 32, 45 and 60 degrees">
+            <g id="plunge"></g>
+          </svg>
+          <svg class="dg side" data-view="crossing" data-chapter="0" viewBox="0 0 760 375" data-name="Level crossing" role="img" aria-label="A level crossing from above. Left: another line goes straight through yours at a slant, and a connecting curve leaves your line before the crossing and joins the other one past it. Right, close up: your rails run on, the other line's rails end against them, your ties run on and the other line's stop beside them">
+            <g id="crossing"></g>
           </svg>
           <!-- chapters 2 to 4, drawn by the script. None of it is in the download yet: the rounds of notes/PLAN.md build it, and its round `guide` corrects these -->
           <!-- side supports: shelves held by timber, ledges cut in rock, the stacked trestle, a spiral -->
@@ -639,6 +649,9 @@
           <svg class="dg side" data-view="bigcut" data-chapter="2" viewBox="0 0 760 450" data-name="The big cut" role="img" aria-label="The rock sliced open, the track running downhill from left to right: through a timbered drift, out into a cavern on a tall trestle, along the cavern's floor, through a winding cave, over a chasm on a strutted bridge, and into another drift. A second line runs on a ledge along the cavern's back wall">
             <g id="cutrock"></g>
             <g id="bigcut"></g>
+          </svg>
+          <svg class="dg side" data-view="otherlines" data-chapter="2" viewBox="0 0 760 420" data-name="Other lines" role="img" aria-label="A cavern with five lines in it, looking along yours, not to scale. Yours stands on a trestle. One crosses over it on a braced bridge from wall to wall, one runs alongside on brackets, one goes by on a ledge far across the hollow, one lies on the floor below with no way down to it in sight">
+            <g id="otherlines"></g>
           </svg>
           <svg class="dg side" data-view="cave" data-chapter="2" viewBox="0 0 760 370" data-name="Cave" role="img" aria-label="A cave. From above: a winding passage that pinches and swells, the track following it, a side passage leading off. End-on: a rough round hollow about as wide as it is tall, the track on gravel on its floor">
             <g id="cavetypes1"></g>
@@ -671,6 +684,10 @@
           <svg class="dg side" data-view="pier" data-chapter="3" viewBox="0 0 760 352" data-name="Rock pier" role="img" aria-label="Two piers in wide chasms, from the side: a rough natural column with timber blocking on top, and a column cut square with a timber cap and struts">
             <g id="rockpier"></g>
           </svg>
+          <svg class="dg side" data-view="handover" data-chapter="3" viewBox="0 0 760 500" data-name="Handing over" role="img" aria-label="How one kind of support hands over to the next. Above, from the side: a ledge narrows to a shelf, the shelf's timbers turn into brackets, and the brackets into a trestle; beside it the frame that belongs to both, one end in the wall and a leg under the other. Below: a trestle gets wider and carries a braced bridge, whose bottom beams lie on a second cap under the trestle's own">
+            <g id="handover1"></g>
+            <g id="handover2" transform="translate(0 252)"></g>
+          </svg>
           <!-- the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
           <svg class="dg side" data-view="cartside" data-chapter="4" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
             <g id="cartside"></g>
@@ -687,6 +704,7 @@
           </svg>
           <svg width="0" height="0" style="position:absolute" aria-hidden="true">
             <defs><radialGradient id="lampglow"><stop offset="0" stop-color="#ffd28c" stop-opacity=".75"/><stop offset=".4" stop-color="#ffc070" stop-opacity=".25"/><stop offset="1" stop-color="#ffb060" stop-opacity="0"/></radialGradient>
+<radialGradient id="redglow"><stop offset="0" stop-color="#ff5a3c" stop-opacity=".7"/><stop offset="1" stop-color="#ff5a3c" stop-opacity="0"/></radialGradient>
               <linearGradient id="deepdark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0b0a" stop-opacity="0"/><stop offset="1" stop-color="#0d0b0a" stop-opacity=".95"/></linearGradient></defs>
           </svg>
         </div>
@@ -1559,6 +1577,191 @@ AFTER THAT
       });
     })();
 
+    // a curved track seen from the side or from above: P is a list of [x, y] in metres, set close together
+    function inches(P) { var out = [0]; for (var i = 1; i < P.length; i++) out.push(out[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return out; }
+    // the point d metres along P, and the direction there
+    function spot(P, L, d) {
+      var i = 1; while (i < P.length - 1 && L[i] < d) i++;
+      var t = (d - L[i - 1]) / (L[i] - L[i - 1]), a = P[i - 1], b = P[i], w = L[i] - L[i - 1];
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / w, (b[1] - a[1]) / w];
+    }
+    // a line beside P, off to its left, from d0 to d1 metres
+    function beside(g, cx, cy, S, P, off, d0, d1, term, color, w) {
+      var L = inches(P), q = [], n = Math.max(2, Math.ceil((d1 - d0) / .5));
+      for (var i = 0; i <= n; i++) { var c = spot(P, L, d0 + (d1 - d0) * i / n); q.push([cx + (c[0] - c[3] * off) * S, cy - (c[1] + c[2] * off) * S]); }
+      el(g, "path", { fill: "none", stroke: color, "stroke-width": w, "data-term": term, d: "M" + pts(q).replace(/ /g, " L") });
+    }
+
+    // three lanes: the wide set and the buffer stop end-on, and a change of lane from above
+    // (frames.rs: SECOND_BEAM_UP and its blocks; yard/lanes.rs: lanes 2.7 m apart, a change 36 m long, the buffer stop 40 m after the points)
+    (function () {
+      var g = document.getElementById("lanes"), LANE = 2.7;
+      function redLight(g, x, y, r) { el(g, "circle", { "class": "glow", cx: x, cy: y, r: r, fill: "url(#redglow)" }); }
+      twoUp("lanes", 232, function (g) {
+        rockFill(el(g, "g", {}), [0, 0, 500, 232]);
+        var p = pen(g, 250, 196, 38), X = LANE + 1.9, k;
+        p.poly("hollow", "drift", [[-5.3, -.6], [-5.2, 3.6], [-4.8, 4.25], [4.8, 4.3], [5.2, 3.5], [5.3, -.6]]);
+        p.poly("bal", "ballast", [[-LANE - 1.9, -.6], [-LANE - 1.15, -.25], [LANE + 1.15, -.25], [LANE + 1.9, -.6]]);
+        [-LANE, 0, LANE].forEach(function (l) { p.box("tie", "tie lane", l - 1.3, l + 1.3, -.35, -.2); [-.7, .7].forEach(function (o) { p.box("rail", "rail lane", l + o - .07, l + o + .07, -.2, 0); }); });
+        [-1, 1].forEach(function (d) {
+          p.box("tm", "post set wideset", d * X - .15, d * X + .15, -.8, 3.3);
+          p.beam("tm2", "knee set wideset", d * (X - .1), 2.72, d * (X - .75), 3.37, .16);
+        });
+        p.box("tm", "cap set wideset", -X - .15, X + .15, 3.3, 3.6);
+        p.box("tm", "secondbeam wideset", -X - .15, X + .15, 3.72, 4.02);
+        for (k = 0; k < 5; k++) { var x = -X + 2 * X * k / 4, h = k % 4 ? .2 : .15; p.box("tm2", "secondbeam wideset", x - h, x + h, 3.6, 3.72); }
+        p.lamp(-X + .4, 2.1);
+        p.tag(-1.2, 2.5, "two beams, blocks between", -1.2, 3.8, "middle");
+        p.tag(3.6, 1.9, "posts only at the outside", 4.45, 1.5, "end");
+        p.tag(0, .9, "you ride one of three", 0, .05, "middle");
+      }, function (g) {
+        rockFill(el(g, "g", {}), [508, 0, 252, 232]);
+        var p = pen(g, 634, 168, 56);
+        p.poly("hollow", "drift", [[-2.2, -.6], [-2.2, 3.4], [2.2, 3.4], [2.2, -.6]]);
+        p.track("gravel");
+        [-1, 1].forEach(function (d) { p.box("tm2", "bufferstop", d * .8 - .12, d * .8 + .12, -.35, 1); });
+        p.box("tm", "bufferstop", -1.05, 1.05, .45, .8);
+        p.box("steel", "bufferstop", -.75, .75, .5, .75);
+        p.box("steel3", "lantern bufferstop", -.15, .15, .8, .86);
+        redLight(g, 634, 168 - 1.03 * 56, 52);
+        el(g, "rect", { "data-term": "lantern bufferstop", x: 634 - 7.5, y: 168 - 1.2 * 56, width: 15, height: 19, fill: "#e23b2a", stroke: "#5a120b" });
+        p.box("steel3", "lantern bufferstop", -.17, .17, 1.2, 1.26);
+        p.tag(0, 2.2, "red lantern", 0, 1.3, "middle");
+        p.tag(0, -.93, "buffer stop, across both rails", 0, -.93, "middle");
+      }, "End-on: one wide set over three lanes", "A closed lane");
+      // from above: 60 m of the three lanes
+      var id = "clip-cave" + (++clips), Y0 = 264, S = 12.6, CY = Y0 + 80, T0 = 4, T1 = 40, STOP = 44, x;
+      el(el(g, "clipPath", { id: id }), "rect", { x: 0, y: Y0, width: 760, height: 160 });
+      g = el(g, "g", { "clip-path": "url(#" + id + ")" });
+      el(g, "rect", { "class": "dirt", x: 0, y: Y0, width: 760, height: 160 });
+      el(g, "rect", { "class": "bal", "data-term": "ballast", x: -2, y: CY - 4.5 * S, width: 764, height: 9 * S });
+      function c(x) { var t = Math.max(0, Math.min(1, (x - T0) / (T1 - T0))); return LANE * (1 - t * t * (3 - 2 * t)); }
+      function tie(x, a, b) { box(g, "tie", "tie", x * S - 2, CY + (a - 1.2) * S, 4, (b - a + 2.4) * S); }
+      for (x = .5; x < 61; x += 1) { tie(x, -LANE, -LANE); if (x > T0 + 5 && x < T1 - 5) tie(x, 0, LANE); else { tie(x, 0, 0); tie(x, LANE, LANE); } }
+      function rail(f, a, b, term) { var q = []; for (var x = a; x <= b + .01; x += .5) q.push([x * S, CY + f(x) * S]); el(g, "path", { "data-term": term, fill: "none", stroke: "#b4b7c6", "stroke-width": 3, d: "M" + pts(q).replace(/ /g, " L") }); }
+      function flat(y) { return function () { return y; }; }
+      function off(d) { return function (x) { return c(x) + d; }; }
+      // where the change's rails run clear of the lanes' own, and where they cross them
+      function when(y, from) { for (var x = from; x < T1; x += .1) if (c(x) <= y) return x; return T1; }
+      var part = when(LANE - .22, T0), meet = when(.22, T0), f1 = when(LANE - 1.4, T0), f2 = when(1.4, T0);
+      rail(flat(-LANE - .7), 0, 61, "rail lane"); rail(flat(-LANE + .7), 0, 61, "rail lane");
+      rail(flat(LANE + .7), 0, 61, "rail lane");
+      rail(flat(LANE - .7), 0, T0, "rail lane"); rail(flat(LANE - .7), part, f1 - .7, "rail lane"); rail(flat(LANE - .7), f1 + .2, 61, "rail lane");
+      rail(flat(-.7), 0, meet, "rail lane"); rail(flat(-.7), T1, 61, "rail lane");
+      rail(flat(.7), 0, f2 - .2, "rail lane"); rail(flat(.7), f2 + .7, meet, "rail lane"); rail(flat(.7), T1, 61, "rail lane");
+      rail(off(-.7), T0, f2 - .7, "rail lanechange"); rail(off(-.7), f2 + .2, T1, "rail lanechange");
+      rail(off(.7), part, f1 - .2, "rail lanechange"); rail(off(.7), f1 + .7, T1, "rail lanechange");
+      box(g, "stand", "switch", T0 * S - 6, CY + 5.1 * S - 6, 12, 12);
+      // the buffer stop from above: its beam, the braces behind it, the lantern
+      [-.8, .8].forEach(function (d) { box(g, "tm2", "bufferstop", STOP * S, CY + (LANE + d) * S - 2, 1.7 * S, 4); });
+      box(g, "tm", "bufferstop", STOP * S - 3, CY + (LANE - 1.05) * S, 6, 2.1 * S);
+      redLight(g, STOP * S, CY + LANE * S, 22);
+      el(g, "rect", { "data-term": "lantern bufferstop", x: STOP * S - 3.5, y: CY + LANE * S - 3.5, width: 7, height: 7, fill: "#e23b2a", stroke: "#5a120b" });
+      say(g, T0 * S + 12, CY + 5.1 * S + 5, "switch: change here ...");
+      say(g, STOP * S, CY + 5.1 * S + 5, "... or run into the buffer stop", "middle");
+      say(g, 22 * S, CY - 4.8 * S, "a change of lane", "middle"); lead(g, 22 * S, CY - 4.6 * S, 26 * S, CY + (c(26) - .8) * S);
+      say(g, 50 * S, CY - 4.8 * S, "at least one lane is always open", "middle");
+      el(g, "polygon", { points: pts([[8, CY - LANE * S - 5], [8, CY - LANE * S + 5], [18, CY - LANE * S]]), fill: "#ffd18c", "class": "glow" });
+      el(g, "polygon", { points: pts([[8, CY - 5], [8, CY + 5], [18, CY]]), fill: "#ffd18c", "class": "glow" });
+      el(g, "polygon", { points: pts([[8, CY + LANE * S - 5], [8, CY + LANE * S + 5], [18, CY + LANE * S]]), fill: "#ffd18c", "class": "glow" });
+      say(document.getElementById("lanes"), 380, Y0 + 179, "From above, the timber sets left out", "middle", true);
+    })();
+
+    // a plunge of 45 degrees from the side, to scale (yard/plunges.rs: lip 36 m, 12 m straight, foot 23 m)
+    (function () {
+      var g = document.getElementById("plunge"), S = 9, CX = 108, CY = 62, id = "clip-cave" + (++clips), k, i;
+      el(el(g, "clipPath", { id: id }), "rect", { x: 0, y: 0, width: 760, height: 430 });
+      g = el(g, "g", { "clip-path": "url(#" + id + ")" });
+      el(g, "rect", { "class": "air", x: 0, y: 0, width: 760, height: 430 });
+      // the bend is laid so that the same share of the cart's weight stays on the rails while it gathers speed (Piece::Plunge)
+      var th = 5.5 * Math.PI / 180, x = 0, y = 0, v2 = 256, P = [[-13, 1.25], [0, 0]], ds = .5;
+      function go(len, press, dir) { for (var d = 0; d < len; d += ds) { th += dir * press * 9.81 * Math.cos(th) / v2 * ds; x += Math.cos(th) * ds; y -= Math.sin(th) * ds; v2 += 18.6 * Math.sin(th) * ds; P.push([x, y]); } }
+      go(36, .8, 1); go(12, 0, 1); go(23, 2.96, -1); P.push([x + 14, y - 14 * Math.tan(th)]);
+      var L = inches(P), end = L[L.length - 1];
+      function at(d) { return spot(P, L, d); }
+      function floor(x) { var F = [[-12, .5], [-1, -.75], [4, -3], [12, -12], [22, -21.5], [32, -31], [40, -38], [50, -39.6], [56, -38.6], [61, -36.4], [77, -37.8]]; for (var i = 1; i < F.length; i++) if (x <= F[i][0]) { var a = F[i - 1], b = F[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return -38; }
+      var rock = [[0, 430]]; for (x = -12; x <= 76; x += 3) rock.push([CX + x * S, CY - floor(x) * S]);
+      rockShape(g, rock.concat([[760, 430]]));
+      var p = pen(g, CX, CY, S), legs = [];
+      for (k = 16; k < end - 10; k += 4) { var q = at(k), top = q[1] - .65, f = floor(q[0]); if (top - f > 1.2) legs.push([q[0], top, f]); }
+      for (k = -41.6; k < 0; k += 3.2) for (i = 1; i < legs.length; i++) if (k < Math.min(legs[i][1], legs[i - 1][1]) - .7 && k > Math.max(legs[i][2], legs[i - 1][2]) + .4) p.box("tm2", "storey plunge", legs[i - 1][0], legs[i][0], k - .12, k + .12);
+      legs.forEach(function (l) { p.box("tm", "post plunge", l[0] - .17, l[0] + .17, l[2] - .5, l[1]); });
+      beside(g, CX, CY, S, P, -.55, 0, 14, "ballast", "#5c6378", 4);
+      beside(g, CX, CY, S, P, -.55, end - 14, end, "ballast", "#5c6378", 4);
+      beside(g, CX, CY, S, P, -.5, 14, end - 14, "stringer", "#a5703f", 3.4);
+      for (k = .5; k < end; k += 1) { q = at(k); p.beam("tie", "tie", q[0] + q[3] * .32 - q[2] * .14, q[1] - q[2] * .32 - q[3] * .14, q[0] + q[3] * .32 + q[2] * .14, q[1] - q[2] * .32 + q[3] * .14, .2); }
+      beside(g, CX, CY, S, P, -.05, 0, end, "rail plunge", "#b4b7c6", 2.8);
+      // a cart on the steep part
+      q = at(13 + 38);
+      var cart = el(g, "g", { transform: "translate(" + (CX + q[0] * S) + " " + (CY - q[1] * S) + ") rotate(45)" });
+      el(cart, "circle", { "class": "glow", cx: 14, cy: -9, r: 17, fill: "url(#lampglow)" });
+      el(cart, "polygon", { "class": "tm", points: "-9,-15 9,-15 7,-5 -7,-5" });
+      [-4, 4].forEach(function (d) { el(cart, "circle", { "class": "steel2", cx: d, cy: -3.5, r: 2.6 }); });
+      function mark(d, text, dx, dy) { var q = at(d), X = CX + q[0] * S, Y = CY - q[1] * S; say(g, X + dx, Y + dy, text, "start"); lead(g, X + dx - 4, Y + dy - 4, X + 3, Y - 3); }
+      say(g, 10, 30, "nearly level first, so you see it coming");
+      mark(13 + 17, "the lip: the cart goes light", 34, -22);
+      mark(13 + 43, "45 degrees", 36, -20);
+      mark(13 + 60, "the foot: you are pressed down", 20, -56);
+      say(g, 232, 372, "posts upright,", "end"); say(g, 232, 388, "timbers level", "end"); lead(g, 236, 372, CX + legs[7][0] * S, CY - legs[7][2] * S - 26);
+      // the three slopes there are
+      [[32, "32"], [45, "45"], [60, "60"]].forEach(function (a) {
+        var t = a[0] * Math.PI / 180, X = 560 + 120 * Math.cos(t), Y = 48 + 120 * Math.sin(t);
+        el(g, "path", { "data-term": "plunge", fill: "none", stroke: "#b4b7c6", "stroke-width": 3, d: "M536,46 L556,47 L" + X.toFixed(1) + "," + Y.toFixed(1) });
+        say(g, X + 6, Y + 8, a[1] + "\u00b0");
+      });
+      say(g, 560, 34, "how steep they come", "middle");
+    })();
+
+    // a level crossing from above, to scale: left with the connecting curve, right close up (yard/crossings.rs)
+    (function () {
+      var A = Math.PI / 3, u = [Math.cos(A), -Math.sin(A)], R = 60, back = R * Math.tan(A / 2);
+      function other(d) { return [u[0] * d, u[1] * d]; }
+      function ties(g, cx, cy, S, P, d0, d1, skip) {
+        var L = inches(P);
+        for (var k = d0; k < d1; k += 1) { var c = spot(P, L, k); if (skip && skip(c)) continue; beam(g, "tie", "tie", cx + (c[0] - c[3] * 1.3) * S, cy - (c[1] + c[2] * 1.3) * S, cx + (c[0] + c[3] * 1.3) * S, cy - (c[1] - c[2] * 1.3) * S, .28 * S); }
+      }
+      function arrow(g, x, y, a) { el(g, "polygon", { "class": "glow", fill: "#ffd18c", points: "-6,-4 -6,4 8,0", transform: "translate(" + x + " " + y + ") rotate(" + a + ")" }); }
+      twoUp("crossing", 345, function (g) {
+        var S = 7.4, cx = 312, cy = 92, i, mine = [[-43, 0], [26, 0]], them = [other(-16), other(40)], curve = [];
+        for (i = 0; i <= 60; i++) { var t = A * i / 60; curve.push([-back + R * Math.sin(t), -R * (1 - Math.cos(t))]); }
+        el(g, "rect", { "class": "dirt", x: 0, y: 0, width: 500, height: 345 });
+        [[mine, 69], [them, 56], [curve, R * A]].forEach(function (q) { beside(g, cx, cy, S, q[0], 0, 0, q[1], "ballast", "#5c6378", 3.7 * S); });
+        ties(g, cx, cy, S, them, .5, 56, function (c) { return Math.abs(c[1]) < 2.1; });
+        ties(g, cx, cy, S, curve, 13, R * A - 13);
+        ties(g, cx, cy, S, mine, .5, 69);
+        [-.7, .7].forEach(function (o) {
+          beside(g, cx, cy, S, curve, o, o > 0 ? 9 : 0, o > 0 ? R * A - 9 : R * A, "rail connecting", "#b4b7c6", 2.2);
+          beside(g, cx, cy, S, them, o, 0, 56, "rail crossing", "#b4b7c6", 2.2);
+          beside(g, cx, cy, S, mine, o, 0, 69, "rail crossing", "#b4b7c6", 2.2);
+        });
+        box(g, "stand", "switch", cx - back * S - 6, cy - 32, 12, 12);
+        arrow(g, 18, cy, 0); arrow(g, 480, cy, 0);
+        var a = other(-13), b = other(33); arrow(g, cx + a[0] * S, cy - a[1] * S, 60); arrow(g, cx + b[0] * S, cy - b[1] * S, 60);
+        say(g, 12, cy + 34, "your line");
+        say(g, cx - 52, cy - 62, "another line", "end"); lead(g, cx - 48, cy - 66, cx - 38, cy - 66);
+        say(g, cx + 34, cy - 18, "straight over, no choice");
+        say(g, 150, 214, "the connecting curve:", "middle"); say(g, 150, 230, "a way onto the other line", "middle"); lead(g, 176, 200, cx - 12.5 * S, cy + 5.1 * S);
+        say(g, 12, 333, "any angle from 35 to 125 degrees");
+      }, function (g) {
+        var S = 27, cx = 634, cy = 165, sn = Math.sin(A), mine = [[-6, 0], [6, 0]], them = [other(-8), other(8)], gap = .2;
+        el(g, "rect", { "class": "dirt", x: 508, y: 0, width: 252, height: 345 });
+        beside(g, cx, cy, S, them, 0, 0, 16, "ballast", "#5c6378", 3.7 * S);
+        beside(g, cx, cy, S, mine, 0, 0, 12, "ballast", "#5c6378", 3.7 * S);
+        ties(g, cx, cy, S, them, .5, 16, function (c) { return Math.abs(c[1]) < 2.15; });
+        ties(g, cx, cy, S, mine, .5, 12);
+        // my rails, each with a gap for the flange just inside each of the other line's
+        [-.7, .7].forEach(function (o) {
+          var m = 6 - o / Math.tan(A), h = .7 / sn;
+          [[0, m - h], [m - h + gap, m + h - gap], [m + h, 12]].forEach(function (q) { beside(g, cx, cy, S, mine, o, q[0], q[1], "rail crossing", "#b4b7c6", 4); });
+          // the other line's end against mine, with a gap inside
+          m = 8 + o / Math.tan(A);
+          [[0, m - h - .08], [m - h + gap, m + h - gap], [m + h + .08, 16]].forEach(function (q) { beside(g, cx, cy, S, them, o, q[0], q[1], "rail crossing", "#b4b7c6", 4); });
+        });
+        say(g, 634, 20, "a gap for the wheel's flange", "middle"); lead(g, 634, 26, 639, cy - .9 * S);
+        say(g, 634, 318, "one line's ties run on,", "middle"); say(g, 634, 334, "the other's stop beside them", "middle");
+      }, "From above", "Close up");
+    })();
+
     // a shaft with two lines winding down it: left, cut open down the middle, looking at the back wall; right, from above. Not to scale
     (function () {
       var R = 18, DROP = 6, FL = -26, WALL = 2.1;
@@ -1816,6 +2019,122 @@ AFTER THAT
       p.tag(2.5, -4.6, "strut", 2.02, -4.4);
     });
 
+    // other lines in the same cavern, looking along yours, not to scale
+    (function () {
+      var g = document.getElementById("otherlines"), S = 13, CX = 330, CY = 236, i;
+      rockFill(g, [0, 0, 760, 420]);
+      el(g, "polygon", { "class": "hollow", "data-term": "cavern", points: pts([[96, 60], [180, 28], [300, 40], [420, 18], [560, 34], [650, 62], [664, 130], [650, 200], [672, 280], [690, 372], [560, 384], [420, 374], [300, 384], [190, 376], [104, 382], [88, 300], [104, 220], [90, 140]]) });
+      [[-2, 100], [650, 762]].forEach(function (q) { box(g, "hollow", "drift", q[0], CY - 9.3 * S, q[1] - q[0], 4.35 * S); });
+      // far across, on the back wall
+      function backY(x) { return 268 + (x - 440) * .11; }
+      el(g, "ellipse", { "class": "hole", "data-term": "line2", cx: 444, cy: 258, rx: 11, ry: 15 });
+      el(g, "polygon", { "class": "backrock", "data-term": "ledge line2", points: pts([[442, backY(442)], [640, backY(640)], [636, backY(636) + 11], [580, backY(580) + 8], [520, backY(520) + 13], [446, backY(446) + 10]]) });
+      for (i = 450; i < 632; i += 7) box(g, "tie", "line2", i, backY(i) - 2, 2.5, 2);
+      beam(g, "rail", "line2", 444, backY(444) - 3.5, 638, backY(638) - 3.5, 2);
+      el(g, "ellipse", { "class": "hole", "data-term": "line2", cx: 642, cy: 281, rx: 10, ry: 14 });
+      // yours, on a trestle; one alongside, on brackets; one down on the floor
+      var p = pen(g, CX, CY, S);
+      bent(p, "tiered", "post", -.65, 10.8); p.track();
+      var b = pen(g, 134, 226, S);
+      b.beam("tm2", "strut bracket sidesup", 1.1, -.95, -3.2, -5.6, .24); b.box("tm", "arm bracket sidesup", -3.4, 1.35, -.95, -.65); b.track();
+      var d = pen(g, 598, 370, S); d.track("gravel");
+      [b, d].forEach(function (q) { q.box("tie", "line2 tie", -1.3, 1.3, -.35, -.2); [-.7, .7].forEach(function (x) { q.box("rail", "line2 rail", x - .07, x + .07, -.2, 0); }); });
+      // one crossing over yours, 5.5 m up, on a braced bridge from wall to wall
+      var o = pen(g, 377, CY - 5.5 * S, S), n = 8, w = 4.6, x0 = -n / 2 * w;
+      o.box("tm", "bottombeam bracedbridge bridge", x0 - 2.8, -x0 + 2.8, -1.4, -1.1);
+      o.side(-31, 31); o.box("rail", "line2 rail", -31, 31, -.2, 0);
+      for (i = 0; i <= n; i++) {
+        var x = x0 + i * w;
+        o.box("tm", "post bracedbridge bridge", x - .13, x + .13, -1.1, 3);
+        o.box("tm", "bridgecap bracedbridge bridge", x - .15, x + .15, 3.3, 3.6);
+        if (i < n) o.beam("tm2", "diagonal bracedbridge bridge", x, i < n / 2 ? -1 : 2.9, x + w, i < n / 2 ? 2.9 : -1, .16);
+      }
+      o.box("tm", "topbeam bracedbridge bridge", x0 - .3, -x0 + .3, 3, 3.3);
+      [-1, 1].forEach(function (d) { o.beam("tm", "bracedbridge bridge", d * (x0 - 2.2), -1.2, d * x0, 3.1, .24); });
+      say(g, 377, 66, "a line that crosses over yours", "middle");
+      say(g, CX + 26, CY - 12, "your line"); lead(g, CX + 22, CY - 14, CX + 14, CY - 4);
+      say(g, 196, 262, "one alongside", "middle"); say(g, 196, 278, "for a while", "middle"); lead(g, 176, 248, 152, 232);
+      say(g, 540, 244, "one far across the hollow", "middle"); lead(g, 540, 250, 540, 272);
+      say(g, 540, 330, "one below, and no way", "middle"); say(g, 540, 346, "down in sight", "middle"); lead(g, 574, 350, 588, 362);
+      say(g, 14, 408, "not to scale");
+    })();
+
+    // supports that hand over to one another (chain.rs, look Shared): one frame at each change, and it belongs to both
+    (function () {
+      var S = 12.4, H = 216;
+      function wall(g, shade) { rockFill(el(g, "g", {}), [0, 0, 500, H]); el(g, "rect", { x: 0, y: 0, width: 500, height: H, fill: "#000", opacity: shade, "pointer-events": "none" }); }
+      // a trestle's frame from the side, and the timbers from one to the next, over a floor 11 m down
+      function frame(p, x, deep, term) { p.box("tm", "post " + (term || "tiered"), x - .15, x + .15, -deep - .5, -.95); p.box("tm", "cap " + (term || "tiered"), x - .2, x + .2, -.95, -.65); }
+      twoUp("handover1", H, function (g) {
+        wall(g, .5);
+        var p = pen(g, 0, 50, S), x, D = 11.2;
+        p.rock([[0, -.6], [9, -.6], [9.4, -1.1], [17.6, -1.1], [18.4, -4], [17.4, -8], [18.6, -11.4], [40.5, -11.2], [40.5, -14], [0, -14]]);
+        p.side(0, 40.4);
+        p.box("bal", "ballast", 0, 9.8, -.62, -.3);
+        p.box("tm", "kerb ledge", 0, 10, -.66, -.3);
+        for (x = 10; x <= 18; x += 4) p.box("tm", "arm halfshelf sidesup", x - .15, x + .15, -.95, -.65);
+        for (x = 22; x <= 26; x += 4) { p.box("hole", "socket bracket", x - .3, x + .3, -5.2, -4.3); p.box("tm2", "strut bracket sidesup", x - .13, x + .13, -4.7, -.95); p.box("tm", "arm bracket sidesup", x - .15, x + .15, -.95, -.65); }
+        for (x = 30; x < 40; x += 4) bay(p, "tiered", x, x + 4, -.65, D, (x - 30) / 4 + 100);
+        for (x = 30; x <= 38; x += 4) frame(p, x, D, x === 30 ? "halfframe handover" : "tiered");
+        [4.15, 7.35].forEach(function (y) { p.box("tm2", "halfframe handover", 29.7, 30.3, -y - .15, -y + .15); });
+        p.tag(4.8, 2.4, "ledge", 4.8, -.4, "middle");
+        p.tag(14, 2.4, "half shelf", 14, -.7, "middle");
+        p.tag(23.6, 2.4, "brackets", 22.1, -.7, "middle");
+        p.tag(34.6, 2.4, "trestle", 34.1, -.7, "middle");
+        p.tag(28.4, -9.4, "the frame both share", 29.8, -8.8, "end");
+      }, function (g) {
+        el(g, "rect", { "class": "air", x: 508, y: 0, width: 252, height: H });
+        rockShape(g, [[508, 0], [560, 0], [553, 40], [562, 90], [551, 150], [560, 190], [660, 194], [760, 190], [760, H], [508, H]]);
+        var p = pen(g, 622, 50, S);
+        p.beam("tm2", "halfframe handover", 1.2, -2.4, -.3, -.9, .2);
+        p.box("tm2", "halfframe handover", -5.4, 1.35, -4.3, -4.05); p.box("tm2", "halfframe handover", -5.4, 1.35, -7.5, -7.25);
+        p.box("tm", "post halfframe handover", 1.05, 1.35, -11.9, -.9);
+        p.box("tm", "arm halfframe handover", -5.6, 1.5, -.95, -.65);
+        p.track();
+        p.tag(2.6, 1.6, "arm, one end", 1.5, -.75); p.tag(2.6, .3, "in the wall", 2.6, .3);
+        p.tag(2.4, -5.6, "a leg under", 1.4, -5.6); p.tag(2.4, -6.9, "the other end", 2.4, -6.9);
+        p.tag(2.4, -10, "timbers to", 1.1, -7.3); p.tag(2.4, -11.3, "the wall", 2.4, -11.3);
+      }, "From the side: the wall gives way to a floor", "The frame both share, end-on");
+      twoUp("handover2", H, function (g) {
+        el(g, "rect", { "class": "air", x: 0, y: 0, width: 500, height: H });
+        var p = pen(g, 0, 72, S), x, D = 10, i;
+        p.rock([[0, -D], [10.4, -D - .2], [11.4, -13], [0, -13]]);
+        p.rock([[25, -13], [26, -D - .1], [40.5, -D], [40.5, -13]]);
+        [[-2, 2], [2, 6], [6, 10], [26, 30], [30, 34], [34, 38], [38, 42]].forEach(function (b, k) { bay(p, "tiered", b[0], b[1], -.65, D, k + 100); });
+        [2, 6, 10, 26, 30, 34, 38].forEach(function (x) { frame(p, x, D); });
+        p.box("tm", "bottombeam bracedbridge bridge", 9.6, 26.4, -1.25, -.95);
+        [10, 26].forEach(function (x) { p.box("tm", "secondcap handover", x - .2, x + .2, -1.55, -1.25); });
+        p.side(0, 40.4);
+        for (x = 12; x < 26; x += 2) if (x % 4) p.box("tm2", "crossbeam bracedbridge bridge", x - .15, x + .15, -.95, -.65);
+        for (i = 14; i <= 22; i += 4) { p.box("tm", "post bracedbridge bridge", i - .13, i + .13, -.95, 3); p.box("tm", "bridgecap bracedbridge bridge", i - .15, i + .15, 3.3, 3.6); }
+        p.beam("tm2", "diagonal bracedbridge bridge", 14, -.8, 18, 2.9, .18); p.beam("tm2", "diagonal bracedbridge bridge", 22, -.8, 18, 2.9, .18);
+        p.beam("tm", "bracedbridge bridge", 10.4, -.9, 14, 3.1, .28); p.beam("tm", "bracedbridge bridge", 25.6, -.9, 22, 3.1, .28);
+        p.box("tm", "topbeam bracedbridge bridge", 13.7, 22.3, 3, 3.3);
+        p.tag(4.4, 2.6, "trestle", 6, -.7, "middle");
+        p.tag(18, 4.2, "braced bridge", 18, 4.2, "middle");
+        p.tag(32, 2.6, "trestle", 30, -.7, "middle");
+        p.tag(18, -5, "the bottom beams lie", 18, -5, "middle"); p.tag(18, -6.3, "on a second cap", 18, -6.3, "middle");
+        lead(g, 13.4 * S, 72 + 4 * S, 10.3 * S, 72 + 1.5 * S); lead(g, 22.6 * S, 72 + 4 * S, 25.7 * S, 72 + 1.5 * S);
+      }, function (g) {
+        el(g, "rect", { "class": "air", x: 508, y: 0, width: 252, height: H });
+        rockShape(g, [[508, 186], [580, 188], [650, 184], [760, 187], [760, H], [508, H]]);
+        var p = pen(g, 598, 62, S), x = lean(10);
+        [-1, 1].forEach(function (d) {
+          p.beam("tm2", "xbrace tiered", -d * 1.8, -1.8, d * (1.8 + 3.2 * x), -4.7, .16); p.beam("tm2", "xbrace tiered", -d * (1.8 + 3.2 * x), -5.2, d * (1.8 + 6.4 * x), -9.4, .16);
+        });
+        p.box("tm", "storey tiered", -2.4, 2.4, -5.05, -4.8);
+        [-1, 1].forEach(function (d) { p.beam("tm", "post tiered", d * 1.9, -1.4, d * (1.9 + 9 * x), -10.5, .3); });
+        p.box("tm", "secondcap handover", -2.2, 2.2, -1.55, -1.25);
+        [-1.9, 1.9].forEach(function (x) { p.box("tm", "bottombeam bracedbridge bridge", x - .15, x + .15, -1.25, -.95); });
+        p.box("tm", "cap tiered", -2.15, 2.15, -.95, -.65);
+        p.track();
+        p.tag(3.2, 1.7, "its own cap", 2.1, -.75);
+        p.tag(3.2, -.2, "bottom beam", 2.05, -1.1);
+        p.tag(3.2, -2.4, "second cap", 2.2, -1.45);
+        p.tag(3.5, -5.6, "legs set wider", 2.4, -5.6); p.tag(3.5, -6.9, "for the bridge", 3.5, -6.9);
+      }, "From the side: a trestle carries a braced bridge", "Where they meet, end-on");
+    })();
+
     // the four places, two pictures each, not to scale
     function rockWith(g, x0, w, H, term, hollow) {
       rockFill(el(g, "g", {}), [x0, 0, w, H]);
@@ -1995,6 +2314,8 @@ AFTER THAT
 
     var TERMS = [
       ["set", "timber", "set", "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
+      ["wideset", "timber", "lanes", "Wide set", "One set over several lanes. It has posts only at the outside, so nothing stands between the tracks, and a second beam to carry the longer way across."],
+      ["secondbeam", "timber", "lanes", "Second beam", "Lies above the cap of a wide set, with blocks between the two."],
       ["post", "timber", "set", "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
       ["cap", "timber", "set", "Cap", "The beam across the tops of two posts. A set's cap spans the tunnel 3.45 m above the rails, clear of the chase camera; a bent's cap carries the stringers."],
       ["girt", "timber", "wall", "Girt", "A 0.2 m timber running along the track from one set's post to the next, just under the caps. It ties the sets into one frame. In the end-on view you see it end-on."],
@@ -2011,13 +2332,20 @@ AFTER THAT
       ["ballast", "track", "set", "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
       ["switch", "track", "switch", "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
       ["frog", "track", "switch", "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
+      ["lane", "track", "lanes", "Lane", "One of two or three tracks side by side. Lanes begin and end as you go, and here and there one is closed, never all of them at once."],
+      ["lanechange", "track", "lanes", "Change of lane", "A way across from one lane to the one beside it. You choose it at a switch, like any other."],
+      ["bufferstop", "track", "lanes", "Buffer stop", "Two posts and a beam across both rails: this track is closed. In the lanes it carries a red lantern, so you see it from far off."],
+      ["lantern", "track", "lanes", "Red lantern", "Burns on the buffer stop of a closed lane. Change lanes before you get there."],
+      ["plunge", "track", "plunge", "Plunge", "A steep drop, at 32, 45 or 60 degrees and 25 to 58 m deep. At the lip the cart goes light, at the foot you are pressed down. In rock it stands on cribs, over a hollow on a trestle."],
+      ["crossing", "track", "crossing", "Level crossing", "Two lines straight through each other at the same height. You go straight over: there is nothing to choose, unless a connecting curve leaves before it."],
+      ["connecting", "track", "crossing", "Connecting curve", "Leaves your line before a level crossing and runs into the other line past it, the way that line already goes."],
       ["sidesup", "side", "shelves", "Side support", "Anything that holds the track from beside it instead of from below: the shelves on a rock wall, and the stacked trestle."],
       ["arm", "side", "shelves", "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
       ["strut", "side", "shelves", "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the tower. It stops the arm bending. A knee brace is a small one."],
       ["socket", "side", "shelves", "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
       ["stacked", "side", "stacked", "Stacked trestle", "A timber tower beside the tracks, with arms out to one track above another, on one side or both. Posts under the upper track would stand in the way of the lower one; here nothing does."],
       ["helix", "side", "spiral", "Helix", "A spiral of track going down, each lap passing over the one below. The laps are all one size, or each one is tighter than the one above. It has no supports of its own: they change along the way, brackets where the wall is near, a bridge where it steps back, a trestle near the floor."],
-      ["shaft", "places", "spiral", "Shaft", "A tall round hole. Tracks wind down along its wall and the middle stays empty, so you can look across it and see other track."],
+      ["shaft", "side", "spiral", "Shaft", "A tall round hole. Tracks wind down along its wall and the middle stays empty, so you can look across it and see other track."],
       ["headlight", "cart", "headlight", "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
       ["lens", "cart", "headlight", "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
       ["can", "cart", "headlight", "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
@@ -2042,7 +2370,7 @@ AFTER THAT
       ["cavern", "places", "cavern", "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
       ["chasm", "places", "chasm", "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
       ["drift", "places", "drift", "Drift", "A tunnel people dug through solid rock to get from one place to another. It is cut square, with a flat floor, and held up by timber sets. Drift is the miners' own word."],
-      ["line2", "places", "bigcut", "Another line", "Yours is not the only track down here. Other lines run in and out of the same caves, and split and merge with yours."],
+      ["line2", "places", "otherlines", "Another line", "Yours is not the only track down here. Other lines cross over and under yours, run alongside for a while or pass far across a hollow, and split and merge with yours. All of them can be ridden, if you find the way."],
       ["bracket", "shelves", "shelves", "Bracket", "The plain shelf: one arm and one strut, fixed to a rock wall. It carries track close along a wall with the floor far below, where posts would have to be very tall. The other shelves are brackets with something added."],
       ["halfshelf", "shelves", "shelves", "Half shelf", "A bracket with its inner side on the rock: that side of the track rests on a narrow cut, so the arm and strut only carry the outer side. For a wall too steep for a full ledge."],
       ["timbershelf", "shelves", "shelves", "Timber shelf", "A bracket with a deck of planks on top, all of it standing out from the wall. For a steep wall with no rock to spare."],
@@ -2070,7 +2398,10 @@ AFTER THAT
       ["diagonal", "cross", "bracedbridge", "Diagonal", "A slanting timber between two posts of a braced bridge's frame. The diagonals stop the frame folding flat."],
       ["pier", "cross", "pier", "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
       ["roughpier", "cross", "pier", "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
-      ["cutpier", "cross", "pier", "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."]
+      ["cutpier", "cross", "pier", "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."],
+      ["handover", "cross", "handover", "Handing over", "Supports take hold of whatever is there, so one kind changes into the next along the way. At each change stands one frame that belongs to both. A bridge that begins at a timbered tunnel has a tunnel set for its first frame."],
+      ["halfframe", "cross", "handover", "Half frame", "Where brackets hand over to a trestle: a beam with one end still in the wall, a leg to the floor under the other, and timbers that hold the leg off the wall."],
+      ["secondcap", "cross", "handover", "Second cap", "A cap under the first one, on the last frame of a trestle. The beams of a bridge lie on it."]
     ];
     // up in December only, as in the game
     if (noel) TERMS.push(["xmas", "body", "cartside", "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);

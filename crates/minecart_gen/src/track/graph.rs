@@ -1042,6 +1042,11 @@ impl Track {
     /// wins; at an unresolved frog the trunk wins (the choice is not made yet); past an
     /// unresolved frog there is no single answer and `None` is returned.
     pub fn segment_at(&self, s: f64) -> Option<&Segment> {
+        // (The ways past a frog are cut into pieces of their own: the one that begins last is
+        // not the one the cart will be on.)
+        if self.next_switch().is_some_and(|sw| s > sw.frog_s + 1e-9) {
+            return None;
+        }
         let mut best: Option<&Segment> = None;
         let mut ambiguous_at = f64::NEG_INFINITY;
         for seg in self.live_segments() {
@@ -1369,6 +1374,65 @@ mod tests {
         let removed = track.drop_before(1e9);
         assert_eq!(removed, vec![SegmentId(1)]);
         assert_eq!(track.segments().count(), 1);
+    }
+
+    /// Past a switch that is still open there is no one segment, however the two ways are cut
+    /// into pieces; and the frame there is the default way's, not of the way whose piece
+    /// happens to begin last.
+    #[test]
+    fn past_an_open_switch_the_default_way_answers() {
+        let mut track = chain(&[Piece::Straight { len: 50.0 }]);
+        let at = TurtleState {
+            s: 50.0,
+            ..TurtleState::new(DVec3::new(0.0, 0.0, -50.0), 0.0, 0.0)
+        };
+        let like = track.segments().next().unwrap().clone();
+        let straight = |len: f64| Piece::Straight { len };
+        let off = Piece::Fork {
+            side: -1.0,
+            radius: 120.0,
+            angle: 0.35,
+        };
+        for (first, route, pieces) in [
+            (10, Route::Straight, [straight(20.0), straight(80.0)]),
+            (20, Route::Right, [off, straight(80.0)]),
+        ] {
+            let (mut state, mut parent) = (at, 0);
+            for (k, piece) in pieces.into_iter().enumerate() {
+                let (samples, end) = Turtle::integrate(state, &piece);
+                let id = first + k as u64;
+                track.push(Segment {
+                    id: SegmentId(id),
+                    piece,
+                    samples,
+                    parent: Some(SegmentId(parent)),
+                    branch: (k == 0).then_some(Branch {
+                        switch: NodeId(0),
+                        route,
+                        siblings: [Some(SegmentId(30 - first)), None],
+                        kind: BranchKind::Trunk,
+                        default: route == Route::Straight,
+                    }),
+                    ..like.clone()
+                });
+                (state, parent) = (end, id);
+            }
+        }
+        track.add_switch(Switch {
+            id: NodeId(0),
+            frog_s: 50.0,
+            trunk: SegmentId(0),
+            branches: [None, Some(SegmentId(10)), Some(SegmentId(20))],
+            kind: SwitchKind::Turnout {
+                diverging: Side::Right,
+            },
+            default_route: Route::Straight,
+        });
+        for s in [51.0, 65.0, 75.0, 95.0, 120.0] {
+            assert!(track.segment_at(s).is_none(), "at {s}");
+            assert!(track.eval(s).unwrap().pos.x.abs() < 1e-9, "at {s}");
+        }
+        assert_eq!(track.segment_at(50.0).unwrap().id, SegmentId(0));
     }
 
     /// A hand-built switch: trunk, two forks, a follow-on piece on each; resolving it cuts the

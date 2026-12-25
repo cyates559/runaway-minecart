@@ -6,8 +6,10 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
 pub mod dress;
+pub mod drive;
 mod highlights;
 mod lines;
+pub mod net;
 mod places;
 mod ride;
 pub mod rock;

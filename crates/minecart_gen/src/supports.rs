@@ -547,22 +547,16 @@ impl Run<'_> {
             }
             Kind::Framed | Kind::FramedPlain => {
                 let mut out = Built::new();
-                // A floor beam out to the frames; between the ends a post up each side.
+                // A floor beam out to the frames; between the ends a post up each side, where the
+                // bridge has beams along the top for them to carry (`truss_bay`: three bays).
                 out.beams
                     .push(cap(&f, TRUSS_X + CHORD * 0.5 + 0.1, (self.key, k, 1)));
-                if k > 0 && k < n {
-                    // (A bridge of two bays has no top beams: `truss_bay`. The cap lies on the
-                    // posts themselves there; it hung 15 cm over them.)
-                    let head = if n < 3 {
-                        SET_CAP_Y - TIMBER * 0.5
-                    } else {
-                        TRUSS_TOP
-                    };
+                if n > 2 && k > 0 && k < n {
                     for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
                         let base = f.pos + f.right * (side * TRUSS_X);
                         out.beams.push(beam(
                             base + f.up * (TIE_UNDERSIDE - TIMBER),
-                            base + f.up * head,
+                            base + f.up * TRUSS_TOP,
                             f.right,
                             STRUT,
                             STRUT,
@@ -2327,9 +2321,10 @@ mod tests {
         }
     }
 
-    /// The cap over a framed bridge lies on its posts or on the beams along their heads, in the
-    /// shortest bridge too: one of two bays has no such beams, and its cap hung 15 cm over the
-    /// posts (the hunt in the cave, line 1 at 49.4 m, 2026-12-25).
+    /// The cap over a framed bridge lies on the beams along the posts' heads. A bridge of two
+    /// bays has no such beams, and so no posts and no cap: its one frame held nothing, and on a
+    /// steep bank it stood on a corner like a diamond (fresh-eyes, mine two at 959 m,
+    /// 2026-12-25; before that its cap hung 15 cm over the posts).
     #[test]
     fn a_framed_bridges_cap_lies_on_something() {
         struct Air;
@@ -2363,6 +2358,8 @@ mod tests {
             bays.push(n);
             let mut all: Vec<Beam> = (0..=n).flat_map(|k| run.frame(k).beams).collect();
             all.extend((0..n).flat_map(|k| run.bay(k).beams));
+            let over = all.iter().filter(|b| b.a.y.max(b.b.y) > 0.5).count();
+            assert_eq!(over > 0, n > 2, "{n} bays: {over} timbers over the rails");
             for cap in all.iter().filter(|b| b.key.2 == 2) {
                 let under = SET_CAP_Y - TIMBER * 0.5;
                 let bears = |b: &Beam| {

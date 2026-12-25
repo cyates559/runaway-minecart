@@ -29,8 +29,9 @@
 | 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Done 2026-12-25: builds and test runs take turns, libraries compiled once for all folders, the test run 248 s in place of 389. `notes/rounds/env-gate.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Started 2026-12-25. `night-panes.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
-| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | **Built 2026-12-25**: split, moves only; Windows and Linux dig the same rock, one possible leak closed, clippy watches it. Left: the marks as numbers in the test, once `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
+| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | **Both on main 2026-12-25**; the rock's mark follows when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
 | 59 | `impl-mine-3` | Round `mine-3`, begun ahead of its grill while the user is away: from one place through the door into the next (`X:\Games\minecart-impl-mine-3`) | Started 2026-12-25 with the part that needs no game build. `night-panes.md` |
 | 60 | `gravel` | Side pane: the gravel's sharp edges, ways to choose from | Started 2026-12-25. `night-panes.md` |
+| 61 | `impl-mine-4` | Round `mine-4`, its part without a picture, begun ahead: every switch works (`X:\Games\minecart-impl-mine-4`) | Started 2026-12-25. `night-panes.md` |
 
-Panes 51 to 60 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.
+Panes 51 to 61 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

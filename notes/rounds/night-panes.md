@@ -27,8 +27,9 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `mine-passages` | Every passage round, or flat with timber that touches the rock | `gen/mine/rock.rs` from `struct Pill` on, `gen/mine/dress.rs` |
 | `mine-far-rock` | The flicker; no more rock drawn than the budget | `app/place.rs`, `gen/mine/rock/far.rs`, `gen/mine/rock/sight.rs`, `gen/mine/ride.rs`, `gen/tests/place_lap.rs` |
 | `faults` | Timber in timber in the new mine's places | `gen/supports.rs`, `gen/timber.rs`, `app/faults.rs` |
-| `mine-chores` | `lines.rs` split up; the same rock on every machine | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/track/graph.rs`, `gen/tests/mine.rs` |
+| `mine-chores` | `lines.rs` split up; the same rock on every machine: **done**, but for the rock's mark | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/tests/mine.rs` |
 | `impl-mine-3` | The first kilometre: from one place through the door into the next | new files of its own in `gen/mine/`; `app/place.rs` and `gen/mine/ride.rs` only once `mine-far-rock` has landed them |
+| `impl-mine-4` | Every switch works: the part without a picture, begun ahead | new files of its own in `gen/mine/`, `gen/track/graph.rs` |
 | `gravel` | The gravel's sharp edges: ways to end the bed, for the user to choose | `app/ballast.rs`, `BallastLook` in `app/terrain.rs` |
 | `env-gate` | A quicker test run, one at a time | `scripts/check.ps1`, `scripts/push.ps1`, `notes/spawn-on-gaia.ps1` |
 | `menus-xp` | The menus as a Windows XP desktop | `app/menus.rs` and new files of its own |
@@ -202,3 +203,24 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 **Why it is so.** `app/ballast.rs`, `profile`: the foot of the shoulder is a ruled line 1.45 m from the middle on both sides (`BallastLook::foot_half_width`), its points are the only ones without any jitter, the whole bed is one grey, and the loose stones end on the shoulder. So grey stops at brown along a straight line. A dirt-coloured apron is there and switched off.
 
 **The work.** Three or four ways to end the bed, built behind one option and drawn at the same spots, in today's tunnels and in the new mine: for the user to choose, the look is theirs. For example: an edge that wanders and thins out with loose stones beyond it; gravel and dirt mixed facet by facet over the last strip; low heaps of bigger stones along it; or the bed sinking into the dirt. Flat-shaded facets, no textures. Say what each costs in triangles per metre. Whatever is chosen: no gravel in the air, no stair steps of the dirt showing through, nothing over the tie tops.
+
+---
+
+## `impl-mine-4`: every switch works (its core, begun ahead)
+
+**Goal** (`PLAN.md`, `mine-4`): choose your way through the places, and end up on a track you saw from another one. The user has not ridden `mine-3` yet and may still say "change" or "stop" there. So build now only what any version of the new mine needs: without pictures, in `minecart_gen`, in files of your own.
+
+**What is there**
+
+- A place's lines (`gen/mine/lines.rs`, `Dug`): each begins and ends in a door or on another line (`End`), some are changes of lane. `Dug::routes` strings some together with the way fixed; `Ride` (`gen/mine/ride.rs`) makes a lap of them.
+- `impl-mine-3` joins two places at a door into one list of lines (`gen/mine/joined.rs`, on its branch, soon on main).
+- The cart rides a `Track` (`gen/track/graph.rs`): segments in a tree, each with one parent; at a `Switch` the lean chooses. Two ways to the same metre of rail are two segments there. `yard-1` met that with the lanes and found a way round (`notes/rounds/yard-1.md`, near lines 83 and 284: `Show`, `Segment::joins`): what is drawn and carved is one thing, what the cart rides may be a copy.
+
+**The steps**
+
+1. **The net.** From where the cart is, what it may ride, worked out two choices ahead out of the places' lines and forgotten behind. Each real track is one thing for the drawing, the rock and the supports, whichever way you came. Nothing behind you is walled up or taken away.
+2. **A driver without a picture** rides every line of two places and takes every switch each way, by chance and by aim. Checked at every joint: place, heading, slope and bank go on; the speed stays inside what the cart holds; no way ends ahead of the cart, on many seeds. And one ride that comes to the same place by two ways.
+3. **Counted for the grill:** the time between two choices, how far ahead a switch and its two ways can be seen, how often three tracks come together at once.
+4. In the game: once `impl-mine-3` has landed and `app/place.rs` is free.
+
+**Left open for the user's grill:** junctions at wider angles, connecting curves at level crossings, how a three-way merge reads at speed.

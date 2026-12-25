@@ -65,6 +65,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 - **Blockages fixed per seed or per run.** Fixed: "I know what is there" stays true, seeds can be shared, playing together works; against it, a replayed seed has no surprises. The middle way: the blockage fixed, the falling rocks per run.
 - **The score when lines come round again:** distance ridden or depth?
+- **Decided and not built yet:** the plunge of 60 degrees in the mine, always after a slow run-up (the user, 2026-12-23, `DECISIONS.md`). `gen/mine/shapes.rs` lays 32 and 45 only. It moves every line of every seed, so it goes in when no named place is being ridden.
 - **Small ones:** a clearer sign that a way is a dead end (archive 225); two hazards in a row rarely fit (143); the feel at 23 m/s and more (227).
 
 ## `mine-7`: the crews

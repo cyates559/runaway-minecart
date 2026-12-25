@@ -25,11 +25,25 @@ const EYE: (f64, f64) = (2.6, 4.0);
 /// What is seen from a spot of the rails is what the looks came by from it and from every
 /// other spot no more than this much farther from the eye than the nearest, metres.
 const ROUND: f64 = 8.0;
+/// The same for an eye farther from the rails than was looked from, zoomed out: it sees round
+/// more corners, but next to nothing that is not seen from any rails this near.
+const WIDE: f64 = 60.0;
 /// Where the game's camera follows the cart: so far behind and so far over the rails; and how
 /// far from the middle of the picture its sides, and its top and foot, lie at riding speed,
 /// degrees.
-const CHASE: (f64, f64) = (5.8, 2.8);
+const CHASE: (f64, f64) = (7.6, 2.8);
 const PICTURE: (f64, f64) = (54.0, 38.0);
+/// A rider who looks round and zooms out has the eye up to so far from the cart, any way that
+/// rock leaves room (the game's `ride_cam::FARTHEST`); and the cart is so far over the rails.
+const SWUNG: f64 = 12.0;
+const CART: f64 = 0.8;
+/// The ways out that are counted: so many round about, at each of these heights (the sine).
+const ROUND_ABOUT: usize = 8;
+const HEIGHTS: [f64; 3] = [0.0, 0.5, 0.87];
+/// Behind the cart the eye is no farther than this from a spot of the rails, metres.
+const USUAL: f64 = 3.6;
+/// However much there is to see: sizes that change nearer than this would run into each other.
+const COARSEST: f64 = 0.4;
 /// How many details are tried between the highest and the least.
 const STEPS: usize = 40;
 /// The looks a lamp sends out.
@@ -64,6 +78,8 @@ struct Spot {
     at: DVec3,
     /// The way the rider goes.
     ahead: DVec3,
+    /// Where the eye may be when the rider looks round, zoomed out.
+    swung: Vec<DVec3>,
     /// A bit for every thing.
     seen: Vec<u64>,
 }
@@ -308,6 +324,29 @@ fn chunks(p: DVec3, off: f64, mut put: impl FnMut([i64; 3])) {
     }
 }
 
+/// How near a spot of the rails everything is that was looked from.
+fn reach() -> f64 {
+    (EYE.0 * EYE.0 + EYE.1 * EYE.1 + 0.25 * APART * APART).sqrt()
+}
+
+/// Where the eye may be when the rider looks round, zoomed out, with the cart at `at`.
+fn swung(rocks: &[Rock], at: DVec3) -> Vec<DVec3> {
+    let cart = at + DVec3::Y * CART;
+    let ways = HEIGHTS.iter().flat_map(|up| {
+        (0..ROUND_ABOUT).map(move |i| {
+            let (sin, cos) = sin_cos((360.0 * i as f64 / ROUND_ABOUT as f64).to_radians());
+            let flat = (1.0 - up * up).sqrt();
+            DVec3::new(flat * cos, *up, flat * sin)
+        })
+    });
+    ways.flat_map(|way| {
+        let wall = look(rocks, cart, way, SWUNG + 1.0, &mut |_| {});
+        let room = wall.map_or(SWUNG, |w| w[0].distance(cart) - 0.5);
+        [1.0, 0.6].map(|part| cart + way * (part * room.clamp(0.0, SWUNG)))
+    })
+    .collect()
+}
+
 impl Sights {
     /// From along the rails of the stretches `from` of the lines `ways_of`, as far as `far`
     /// metres. They lie in one place, or in several with doors into each other.
@@ -432,6 +471,7 @@ impl Sights {
             Spot {
                 at: f.pos,
                 ahead: f.tangent,
+                swung: swung(rocks, f.pos),
                 seen: seen.0,
             }
         });
@@ -441,20 +481,26 @@ impl Sights {
         }
     }
 
-    /// Whether `eye` is as near to the rails as was looked from. From farther out more may be
-    /// seen than [`Self::from`] says.
+    /// Whether `eye` is as near to the rails as was looked from.
     pub fn covers(&self, eye: DVec3) -> bool {
-        let reach = EYE.0 * EYE.0 + EYE.1 * EYE.1 + 0.25 * APART * APART;
-        let near = self.spots.iter().map(|s| s.at.distance_squared(eye));
-        near.fold(f64::INFINITY, f64::min) <= reach
+        self.off(eye) <= reach()
     }
 
-    /// What is seen from `eye`, a spot by the rails.
-    pub fn from(&self, eye: DVec3) -> Seen {
+    /// What is seen from `eye`; none if it is farther out than the rider's camera goes, and
+    /// anything may be seen.
+    pub fn from(&self, eye: DVec3) -> Option<Seen> {
+        let off = self.off(eye);
+        let round = if off <= reach() { ROUND } else { WIDE };
+        (off <= SWUNG + CART + APART).then(|| self.within(eye, round))
+    }
+
+    /// What is seen from the spots of the rails no more than `round` metres farther from the
+    /// eye than the nearest.
+    fn within(&self, eye: DVec3, round: f64) -> Seen {
         let far = |s: &Spot| s.at.distance(eye);
         let near = self.spots.iter().map(far).fold(f64::INFINITY, f64::min);
         let mut out = vec![0u64; self.things.div_ceil(64)];
-        for spot in self.spots.iter().filter(|s| far(s) <= near + ROUND) {
+        for spot in self.spots.iter().filter(|s| far(s) <= near + round) {
             out.iter_mut().zip(&spot.seen).for_each(|(o, s)| *o |= s);
         }
         Seen(out)
@@ -463,8 +509,12 @@ impl Sights {
     /// Which of the first things (`costs`, in the order they were given in) a rider who looks
     /// ahead has in view at a spot, and how far off.
     fn in_view(&self, spot: &Spot, costs: &[Cost], far: f64) -> Vec<(usize, f64)> {
-        let ahead = spot.ahead;
-        let eye = spot.at + DVec3::Y * CHASE.1 - ahead * CHASE.0;
+        let eye = spot.at + DVec3::Y * CHASE.1 - spot.ahead * CHASE.0;
+        self.in_picture(eye, spot.ahead, costs, far)
+    }
+
+    /// The same for an eye anywhere that looks along `ahead`.
+    fn in_picture(&self, eye: DVec3, ahead: DVec3, costs: &[Cost], far: f64) -> Vec<(usize, f64)> {
         let right = ahead.cross(DVec3::Y).normalize();
         let up = right.cross(ahead);
         // The way out of each side of the picture.
@@ -479,8 +529,9 @@ impl Sights {
             side(-up, PICTURE.1),
         ];
         let seen = self.from(eye);
+        let there = |n: usize| seen.as_ref().is_none_or(|s| s.has(n));
         let mut out = Vec::new();
-        for (n, c) in costs.iter().enumerate().filter(|(n, _)| seen.has(*n)) {
+        for (n, c) in costs.iter().enumerate().filter(|(n, _)| there(*n)) {
             let to = c.mid - eye;
             let off = to.length();
             if off < far && sides.iter().all(|s| to.dot(*s) < c.round) {
@@ -522,6 +573,48 @@ impl Sights {
         };
         let worst = views.iter().map(|v| all(&v.1)).max().unwrap_or(0);
         (out, worst)
+    }
+
+    /// When the rider looks round zoomed out, the eye up to [`SWUNG`] from the cart and looking
+    /// back at it: what to take the details times there for the budget to hold (1 or less),
+    /// and the most triangles in view then.
+    pub fn coarser(&self, costs: &[Cost], detail: &[f64], budget: &Budget) -> (f64, usize) {
+        let views = par_rows(self.spots.len(), |i| {
+            let spot = &self.spots[i];
+            let cart = spot.at + DVec3::Y * CART;
+            let eyes = spot.swung.iter().filter(|e| e.distance(cart) > 1.0);
+            let view = |e: &DVec3| self.in_picture(*e, (cart - *e).normalize(), costs, budget.far);
+            eyes.map(view).collect::<Vec<_>>()
+        });
+        let views: Vec<_> = views.into_iter().flatten().collect();
+        let most = |k: f64| {
+            let all = par_rows(views.len(), |i| {
+                let of = |v: &(usize, f64)| budget.drawn(&costs[v.0], v.1, detail[v.0] * k);
+                views[i].iter().map(of).sum::<usize>()
+            });
+            all.into_iter().max().unwrap_or(0)
+        };
+        let mut k = 1.0;
+        loop {
+            let now = most(k);
+            if now <= budget.triangles || k <= COARSEST {
+                return (k, now);
+            }
+            k = (k - 0.02_f64).max(COARSEST);
+        }
+    }
+
+    /// How far out the eye is: 0 as far from the rails as it usually is, 1 from where on it is
+    /// farther out than was looked from ([`Self::covers`]), and between the two by and by.
+    pub fn out(&self, eye: DVec3) -> f64 {
+        let t = ((self.off(eye) - USUAL) / (reach() - USUAL)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    /// How far the nearest spot of the rails is.
+    fn off(&self, eye: DVec3) -> f64 {
+        let near = self.spots.iter().map(|s| s.at.distance_squared(eye));
+        near.fold(f64::INFINITY, f64::min).sqrt()
     }
 }
 

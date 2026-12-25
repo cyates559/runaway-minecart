@@ -5,6 +5,7 @@ pub mod camera;
 pub mod cart;
 pub mod cart_model;
 pub mod christmas;
+mod coarser;
 pub mod derail;
 pub mod devtools;
 pub mod display;

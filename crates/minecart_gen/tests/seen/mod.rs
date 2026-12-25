@@ -63,71 +63,88 @@ pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress:
         known.iter().filter(|k| **k).count() as f64 / known.len() as f64
     };
     assert!(over(2.8) == 1.0 && over(12.0) < 0.5);
-    let counts = par_rows(240, |i| {
-        let mut r = Rng::from_key(i as u64);
-        let mut out = ([[0usize; 2]; 3], [0usize; 2]);
-        let (line, a, b) = legs[i % legs.len()];
-        let w = &ways[line];
-        let f = w.at(a + (b.min(w.len()) - a) * r.unit());
-        // Up to 5 m to a side, up or back.
-        let mid = f.pos + DVec3::Y * 2.4;
-        let to = (any(&mut r) * DVec3::new(1.0, 0.4, 1.0)).normalize();
-        let wall = look(rocks, mid, to, 6.0, &mut |_| {});
-        let room = wall.map_or(5.0, |w| w[0].distance(mid) - 0.8);
-        let eye = mid + to * room.clamp(0.0, 5.0) * r.unit();
-        // (Farther out the game hides nothing.)
-        if !sights.covers(eye) {
-            return out;
-        }
-        let seen = sights.from(eye);
-        out.1 = [
-            things.len(),
-            (0..things.len()).filter(|n| seen.has(*n)).count(),
-        ];
-        let mut met = Vec::new();
-        for _ in 0..4_000 {
-            let dir = any(&mut r).normalize();
-            let Some([a, b]) = look(rocks, eye, dir, FAR, &mut |_| {}) else {
-                continue;
-            };
-            met.push(a);
-            if let Some(n) = chunks.get(&chunk(0.5 * (a + b))) {
-                out.0[0][0] += 1;
-                out.0[0][1] += usize::from(!seen.has(*n));
+    // With the usual eye, and with one that is `swung` out up to 12 m from the cart;
+    let count = |swung: bool| {
+        par_rows(240, |i| {
+            let mut r = Rng::from_key(i as u64);
+            let mut out = ([[0usize; 2]; 3], [0usize; 2]);
+            let (line, a, b) = legs[i % legs.len()];
+            let w = &ways[line];
+            let f = w.at(a + (b.min(w.len()) - a) * r.unit());
+            // Up to 5 m to a side, up or back.
+            let mid = f.pos + DVec3::Y * 2.4;
+            let to = (any(&mut r) * DVec3::new(1.0, 0.4, 1.0)).normalize();
+            let wall = look(rocks, mid, to, 6.0, &mut |_| {});
+            let room = wall.map_or(5.0, |w| w[0].distance(mid) - 0.8);
+            let mut eye = mid + to * room.clamp(0.0, 5.0) * r.unit();
+            if swung {
+                let cart = f.pos + DVec3::Y * 0.8;
+                let to = (any(&mut r) * DVec3::new(1.0, 0.5, 1.0) + DVec3::Y * 0.4).normalize();
+                let wall = look(rocks, cart, to, 13.0, &mut |_| {});
+                let room = wall.map_or(12.0, |w| w[0].distance(cart) - 0.5);
+                eye = cart + to * room.clamp(0.0, 12.0) * r.range(0.4, 1.0);
             }
-        }
-        for (n, spots) in rails.iter().enumerate() {
-            let near = |p: &&DVec3| p.distance(eye) < FAR;
-            for p in spots.iter().filter(near) {
-                // (A hand over the rails: they lie on the rock.)
-                if free(eye, *p + DVec3::Y * 0.8) {
-                    out.0[1][0] += 1;
-                    out.0[1][1] += usize::from(!seen.has(drawn.len() + n));
+            if sights.covers(eye) == swung {
+                return out;
+            }
+            let seen = sights.from(eye).expect("as far as the camera goes");
+            out.1 = [
+                things.len(),
+                (0..things.len()).filter(|n| seen.has(*n)).count(),
+            ];
+            let mut met = Vec::new();
+            for _ in 0..4_000 {
+                let dir = any(&mut r).normalize();
+                let Some([a, b]) = look(rocks, eye, dir, FAR, &mut |_| {}) else {
+                    continue;
+                };
+                met.push(a);
+                if let Some(n) = chunks.get(&chunk(0.5 * (a + b))) {
+                    out.0[0][0] += 1;
+                    out.0[0][1] += usize::from(!seen.has(*n));
                 }
             }
-        }
-        for (n, (at, reach)) in lamps.iter().enumerate() {
-            let lit = |p: &DVec3| p.distance(*at) < reach - 1.0 && free(*at, *p);
-            if met.iter().any(lit) {
-                out.0[2][0] += 1;
-                out.0[2][1] += usize::from(!seen.has(drawn.len() + rails.len() + n));
+            for (n, spots) in rails.iter().enumerate() {
+                let near = |p: &&DVec3| p.distance(eye) < FAR;
+                for p in spots.iter().filter(near) {
+                    // (A hand over the rails: they lie on the rock.)
+                    if free(eye, *p + DVec3::Y * 0.8) {
+                        out.0[1][0] += 1;
+                        out.0[1][1] += usize::from(!seen.has(drawn.len() + n));
+                    }
+                }
             }
+            for (n, (at, reach)) in lamps.iter().enumerate() {
+                let lit = |p: &DVec3| p.distance(*at) < reach - 1.0 && free(*at, *p);
+                if met.iter().any(lit) {
+                    out.0[2][0] += 1;
+                    out.0[2][1] += usize::from(!seen.has(drawn.len() + rails.len() + n));
+                }
+            }
+            out
+        })
+    };
+    for swung in [false, true] {
+        let counts = count(swung);
+        println!("{}", if swung { "zoomed out:" } else { "as usual:" });
+        let sum = |k: usize, h: usize| counts.iter().map(|c| c.0[k][h]).sum::<usize>();
+        let all = |h: usize| counts.iter().map(|c| c.1[h]).sum::<usize>();
+        for (k, (what, of)) in [("rock", 20_000), ("rails", 1_000), ("lamps", 200)]
+            .into_iter()
+            .enumerate()
+        {
+            println!(
+                "of {} looks that end on {what} {} find it hidden",
+                sum(k, 0),
+                sum(k, 1)
+            );
+            assert!(
+                sum(k, 0) > if swung { 1_500 } else { 5_000 } && sum(k, 1) * of <= sum(k, 0),
+                "{what}"
+            );
         }
-        out
-    });
-    let sum = |k: usize, h: usize| counts.iter().map(|c| c.0[k][h]).sum::<usize>();
-    let all = |h: usize| counts.iter().map(|c| c.1[h]).sum::<usize>();
-    for (k, (what, of)) in [("rock", 20_000), ("rails", 1_000), ("lamps", 200)]
-        .into_iter()
-        .enumerate()
-    {
-        println!(
-            "of {} looks that end on {what} {} find it hidden",
-            sum(k, 0),
-            sum(k, 1)
-        );
-        assert!(sum(k, 0) > 5_000 && sum(k, 1) * of <= sum(k, 0), "{what}");
+        println!("shown: {:.0} %", 100.0 * all(1) as f64 / all(0) as f64);
+        // (Zoomed out most of an open cave is in sight.)
+        assert!(swung || all(1) * 4 < all(0) * 3);
     }
-    println!("shown: {:.0} %", 100.0 * all(1) as f64 / all(0) as f64);
-    assert!(all(1) * 4 < all(0) * 3);
 }

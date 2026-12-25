@@ -16,7 +16,7 @@ Brief: `night-panes.md`, "`mine-far-rock`". Opus 5.6, high effort. Started 2026-
   - `blend_shadow.wesl`: while two sizes are there, what throws the shadow is moved 2 m away from the lamp, so that they shade what is behind them both and not each other.
 - With one sample a pixel (`--msaa 0`) it falls back to the engine's dots.
 - `examples/speckle.rs` counts dots in pictures.
-- **Only what can be seen from the rails is drawn** (`Sights`, begun by `impl-mine-2`), and as fine as 500,000 triangles in view allow. Looked from up to 4 m beside the rails and 2.6 m over them. Farther out than that (`Sights::covers`, about 5 m) everything is drawn, so that a camera zoomed out never sees a hole; it costs triangles there.
+- **Only what can be seen from the rails is drawn** (`Sights`, begun by `impl-mine-2`), and as fine as 500,000 triangles in view allow. Looked from up to 4 m beside the rails and 2.6 m over them. Zoomed out farther than that, see below.
 - **The pace keys:** Z and X, LB and RB. The mouse wheel is left to `impl-camera`'s zoom, and the keys rest while the camera flies on its own (F5, a note).
 
 ## My choices, for the user to say no to
@@ -28,16 +28,22 @@ Brief: `night-panes.md`, "`mine-far-rock`". Opus 5.6, high effort. Started 2026-
 - **Dots, camera at the same nine spots of the cave** (`--views`, line 0, 160 to 360 m, 2.8 m over the rails, 1920 x 1080), share of the picture before and after: 1.02 and 0.05 percent, 1.73 and 0.23, 3.06 and 0.71, 2.29 and 0.14, 0.86 and 0.05, 0.66 and 0.09, 0.38 and 0.03, 0.02 and 0.01, 0.91 and 0.02. What is left is the chessboard, which a single picture shows and the next one turns round. "Before" is the unfinished branch, which changes sizes from about 26 m on, nearer than what the user rode.
 - Other settings at 174 m: 2 samples 2.12 percent, 8 samples 0.08, 1 sample 3.10 (the engine's dots). No errors.
 - **Budget:** at most 475,000 triangles in view in the cave, 492,000 in the chasm, 477,000 in the shaft, wherever the rider looks. A test for each (`plugins/place.rs`).
+  Seen to fail: with the least detail at 1.1 in place of 0.8 the cave counts 583,000 and the chasm 649,000, both red. The shaft stays at 477,000 and green: its own test has not been seen red.
+- **The shadow half does something, a little.** Six spots of the cave with a copy of the cart's headlight 6 m ahead of the camera, once with the 2 m and once with 0: at 260 m dark stripes and a wedge on the far wall are gone but for a small wedge, at most 0.13 percent of a picture, next to all of it lighter. The dots were by far the bigger part. (`--views` as it is cannot show this: its own lamp throws no shadow.)
+- **Zoomed out behind the cart** (`--zoom 1.7`, counted by the game on a ride): at most 453,000 triangles in the cave, 407,000 in the chasm. The shaft's ride was stopped after half an hour on the busy PC, no number.
+- **Zoomed out and looking round** (24 ways out from the cart, 7 and 12 m far, from every spot; counted without a ride). Before: cave 606,000, chasm 584,000, shaft 838,000, because everything was drawn there. Now at most 479,000 in the three places and in `--mine one` and `two`, and the usual view is as fine as before. Two things do it:
+  - What no rails within 60 m of the eye see is left out (`Sights::from`). Of 1.9 million looks at rock from out there none finds it hidden, of 145,000 at rails 31. With 8 m, as for the usual view, it was up to 275 of 34,000: too little out there.
+  - All distances at which rock and track turn coarser are taken times 0.62 to 0.74, by the place, and by and by as the eye goes out (`plugins/coarser.rs`). Not with F5, a note or after a crash.
+  - Dropped: letting those views choose the detail for all. Half of the cave went to the least detail in the usual view, and it still counted 571,000.
+  - Looked at in pictures of two rides (cave to the side, `--mine one` from above): nothing missing. How it looks while one zooms, only the user can say.
 - **Nothing in plain sight is hidden** (`place_lap`, all three places): of 960,000 looks that end on rock at most 20 find it hidden, of about 40,000 on rails at most 25.
 
 ## Not checked
 
 - DirectX 12: the game cannot start there with a hidden window, with or without this change. The game takes Vulkan on this PC. Metal (macOS) and Linux: not run.
 - How it looks in motion: only the user can say. The chessboard especially.
-- Whether the shadow half of the change shows: it is reasoned from the engine's source, no picture has been made of it alone.
 - Pictures a second at 3840 x 2160: the PC was too busy with other panes' builds for a number to mean anything.
 
 ## Next
 
-- **Look from as far out as the camera now goes:** up to 12 m from the cart, every way (`impl-camera`, `ride_cam::FARTHEST`), so that the budget holds there too. More will be seen from there, so more of it has to be coarse: whether 500,000 still hold is to be counted.
-- A build with the shadow's 2 m set to 0, and one with the least detail at 0.9: the first shows what the shadow half does, the second has to turn the chasm's budget test red.
+- Pictures a second at 3840 x 2160, when the PC is quiet.

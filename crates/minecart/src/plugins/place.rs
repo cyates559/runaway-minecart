@@ -38,6 +38,7 @@ use minecart_gen::yard;
 
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
+use super::coarser::Shown;
 use super::derail::{Crash, DerailSet, Ragdoll};
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
 use super::meshes::{flat_material, FlatMesh};
@@ -69,7 +70,7 @@ impl Plugin for PlacePlugin {
             )
             .add_systems(
                 Update,
-                (show_seen, light_lamps)
+                (show_seen, super::coarser::coarsen, light_lamps)
                     .chain()
                     .after(super::camera::CameraSet)
                     .run_if(resource_exists::<Place>),
@@ -115,7 +116,7 @@ const FULL: f32 = 26.0;
 const BUDGET: usize = 480_000;
 const DETAIL: (f64, f64) = (0.8, 1.9);
 /// Nothing is drawn past this (the fog hides it).
-const FAR: f32 = 205.0;
+pub const FAR: f32 = 205.0;
 /// How gradually one size of rock or one kind of track gives way to the next, metres.
 const FADE: f32 = 5.0;
 /// The length of track in one mesh, metres.
@@ -148,6 +149,8 @@ pub struct Place {
     /// What can be seen from where along the rails: the chunks of rock, the stretches of
     /// track, the lamps, numbered on in the order of `drawn` ([`Part`]).
     sights: Sights,
+    /// [`Drawn::swung`].
+    swung: f64,
     stands: Stands,
 }
 
@@ -170,6 +173,9 @@ pub struct Drawn {
     pub track: Vec<Stretch>,
     /// The most triangles of it that are in view from any spot of the rails.
     pub in_view: usize,
+    /// What all distances are taken times when the rider looks round zoomed out, and the most
+    /// triangles in view then ([`super::coarser`]).
+    pub swung: (f64, usize),
 }
 
 pub struct RockChunkMeshes {
@@ -259,6 +265,7 @@ impl Place {
             ride: ride.lay(),
             rock,
             blocks,
+            swung: drawn.swung.0,
             drawn: Some(drawn),
             sights,
             stands: [None; 2],
@@ -309,6 +316,13 @@ impl Place {
         self.stands.iter().flatten()
     }
 
+    /// What all distances of a copy are taken times for an eye in the world.
+    pub fn coarser(&self, copy: usize, eye: DVec3) -> f32 {
+        let out = self.stands[copy].as_ref();
+        let out = out.map_or(0.0, |s| self.sights.out(s.back(eye)));
+        (1.0 - out * (1.0 - self.swung)) as f32
+    }
+
     pub fn take_drawn(&mut self) -> Option<Drawn> {
         self.drawn.take()
     }
@@ -323,6 +337,7 @@ impl Drawn {
             rock: chunks,
             track: draw_track(ride, rock, &dress),
             in_view: 0,
+            swung: (1.0, 0),
         };
         let far = (FAR + FADE) as f64;
         let sights = Sights::new(
@@ -372,6 +387,7 @@ impl Drawn {
             far: (FAR + FADE) as f64,
         };
         let (detail, in_view) = sights.detail(&costs, &budget);
+        self.swung = sights.coarser(&costs, &detail, &budget);
         let (rock, track) = detail.split_at(self.rock.len());
         for (c, d) in self.rock.iter_mut().zip(rock) {
             c.detail = *d;
@@ -757,7 +773,7 @@ struct Part(usize, usize);
 struct Triangles(u32);
 
 /// Shown from `from` metres off to `to`, fading into what is shown before and after it.
-fn range(from: f32, to: f32) -> VisibilityRange {
+pub fn range(from: f32, to: f32) -> VisibilityRange {
     let ease = |at: f32| {
         if at <= 0.0 {
             0.0..0.0
@@ -798,7 +814,7 @@ fn spawn_place(
         mesh: Handle<Mesh>,
         material: Handle<Blended>,
         at: Vec3,
-        range: VisibilityRange,
+        range: (f32, f32),
         casts: bool,
         part: usize,
         triangles: u32,
@@ -816,7 +832,7 @@ fn spawn_place(
                 mesh: meshes.add(mesh),
                 material: rock.clone(),
                 at: (c.mid - middle).as_vec3(),
-                range: range((LEVELS[l] * c.detail) as f32, to),
+                range: ((LEVELS[l] * c.detail) as f32, to),
                 casts: settings.cast_shadows,
             });
         }
@@ -839,11 +855,11 @@ fn spawn_place(
                 casts,
             });
         };
-        add("Rails", t.rails, &steel, range(0.0, full), true);
-        add("Ties and timber", t.wood, &wood, range(0.0, full), true);
-        add("Track from afar", t.far, &wood, range(full, FAR), false);
+        add("Rails", t.rails, &steel, (0.0, full), true);
+        add("Ties and timber", t.wood, &wood, (0.0, full), true);
+        add("Track from afar", t.far, &wood, (full, FAR), false);
         if let Some(lamps) = t.lamps {
-            add("Lamps", lamps, &glass, range(0.0, FAR), false);
+            add("Lamps", lamps, &glass, (0.0, FAR), false);
         }
         part += 1;
     }
@@ -857,12 +873,15 @@ fn spawn_place(
         let root = root.id();
         commands.entity(root).with_children(|p| {
             for t in &things {
+                let (from, to) = t.range;
+                let shown = Shown { copy, from, to };
                 let mut e = p.spawn((
                     Name::new(t.name),
                     Mesh3d(t.mesh.clone()),
                     MeshMaterial3d(t.material.clone()),
                     Transform::from_translation(t.at),
-                    t.range.clone(),
+                    shown.times(1.0),
+                    shown,
                     Part(copy, t.part),
                     Triangles(t.triangles),
                 ));
@@ -945,7 +964,7 @@ struct PlaceLamp {
 
 /// Shows what can be seen from where the camera is on the rails, and hides the rest: rock
 /// behind rock, the track in other drifts, lamps that light nothing in sight. Farther from the
-/// rails than was looked from, after a crash or in the showroom, everything is there.
+/// rails than the rider's camera goes, after a crash or in the showroom, everything is there.
 #[allow(clippy::too_many_arguments)]
 fn show_seen(
     place: Res<Place>,
@@ -964,8 +983,8 @@ fn show_seen(
         // (A copy that does not stand is hidden whole; what it showed last does not matter.)
         if let Some(stand) = stand {
             let eye = stand.back(eye);
-            let known = !all && place.sights.covers(eye);
-            *now = Some(known.then(|| place.sights.from(eye)));
+            let seen = (!all).then(|| place.sights.from(eye));
+            *now = Some(seen.flatten());
         }
     }
     if now == *was {
@@ -1222,7 +1241,9 @@ mod tests {
         println!(
             "{name}: {most} triangles in view at most; {fine} of {n} drawn finer than the least"
         );
-        assert!(most <= 500_000);
+        let (k, swung) = drawn.swung;
+        println!("{name}: {swung} zoomed out and looking round, all distances times {k:.2}");
+        assert!(most <= 500_000 && swung <= 500_000);
         assert!(fine * 3 > n);
     }
 

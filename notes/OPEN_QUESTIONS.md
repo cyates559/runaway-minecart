@@ -56,6 +56,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 ## `mine-5`: no end
 
+- **Four questions for its grill, with what each costs**, are in `rounds/mine-5.md`: fresh or prepared places, a place that is late, the length of the start, the door with no track behind it.
 - **The start:** does the opening drop stay, or is it the top of a shaft? The first minute is the same mix, only easier (DECISIONS 2026-12-23).
 - **The same mine on every machine.** Windows (Gaia) and Linux (zeus) do not build exactly the same world from one seed today: the system's own `sin`, `cos` and `powf` differ from about the twelfth digit, and now and then that flips a choice. The user's requirement: *"two players seeing the same thing without having to sync the world"*. The new mine's *tracks* are the same to the last digit since `mine-1` (2026-12-24, tested on both and on an Apple processor, by GitHub at every push); this round checks the rock and timber too. Until then all pictures of one place are made on one machine.
 

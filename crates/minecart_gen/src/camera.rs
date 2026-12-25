@@ -377,8 +377,28 @@ fn ray_tri(eye: DVec3, dir: DVec3, tri: &[DVec3; 3]) -> Option<(f64, f64)> {
     (t > NEAR).then(|| (t, e1.cross(e2).normalize().dot(dir)))
 }
 
-/// `f(i)` for `i` in `0..n` on every core, in order.
+thread_local! {
+    static ALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Does `f` on this thread and no other: inside it [`par_rows`] shares nothing out. For work
+/// beside a running game, which must not take every core at once.
+pub fn alone<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ALONE.set(self.0);
+        }
+    }
+    let _back = Back(ALONE.replace(true));
+    f()
+}
+
+/// `f(i)` for `i` in `0..n` on every core ([`alone`]: on this one), in order.
 pub fn par_rows<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    if ALONE.get() {
+        return (0..n).map(f).collect();
+    }
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut out: Vec<(usize, T)> = std::thread::scope(|s| {

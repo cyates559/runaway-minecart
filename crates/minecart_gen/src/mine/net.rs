@@ -34,6 +34,10 @@ pub const CHOICES: usize = 2;
 pub const AHEAD: (f64, f64) = (250.0, 700.0);
 /// Metres nearer than this are the same spot of a line.
 const SAME: f64 = 1e-6;
+/// A line that leaves or joins another so near a joint between two of its pieces does so at the
+/// joint: lines are laid to a fraction of a millimetre, and a switch meant for the end of a bend
+/// would else lie in it.
+const JOINT_NEAR: f64 = 0.001;
 /// What the names of a segment's followers are worked out with: the next one, the switch at its
 /// end, the joint at its start. (The ways out of a switch have [`Route::child_index`], 1 to 3.)
 const NEXT: u64 = 0;
@@ -92,6 +96,13 @@ impl Host {
         }
         matches!(piece, Piece::Straight { .. })
             .then(|| Turtle::end(*start, &Piece::Straight { len: on }))
+    }
+    /// The metre itself, or that of the joint it is as good as on ([`JOINT_NEAR`]).
+    fn snapped(&self, at: f64) -> f64 {
+        // (Not the line's own beginning or end: a switch there would be another thing.)
+        let joints = self.pieces.iter().skip(1).map(|p| p.0.s);
+        let near = joints.min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()));
+        near.filter(|s| (s - at).abs() < JOINT_NEAR).unwrap_or(at)
     }
     /// The piece a metre lies on; at a joint, the one that begins there.
     fn piece_at(&self, at: f64) -> usize {
@@ -209,6 +220,7 @@ impl Net {
             let wrong = |what: &str| format!("line {n} of {:?}: {what}", dug.id);
             if let End::On(m, s) = l.from {
                 let host = hosts.get_mut(m).ok_or(wrong("leaves no line"))?;
+                let s = host.snapped(s);
                 if s > host.len - SAME {
                     // It goes on from the other one's end.
                     host.onward = Onward::On(n, 0.0);
@@ -229,9 +241,13 @@ impl Net {
             }
             if let End::On(m, s) = l.to {
                 let host = hosts.get_mut(m).ok_or(wrong("joins no line"))?;
+                let (laid, s) = (s, host.snapped(s));
                 let at = host.pose(s).ok_or(wrong("joins another in a bend"))?;
                 if let Some(side) = side_from(at, l.start, &l.pieces) {
                     host.joins.push((s, n, side));
+                }
+                if hosts[n].onward == Onward::On(m, laid) {
+                    hosts[n].onward = Onward::On(m, s);
                 }
             }
         }

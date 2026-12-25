@@ -620,7 +620,15 @@ impl Dress {
         // In the ground, as near as the line leaves room.
         OWN_POST.iter().find_map(|x| {
             let from = f.pos + right * (side * x) + up * 0.5;
-            let foot = rock.hit(from, -DVec3::Y, 2.5)? - DVec3::Y * 0.5;
+            let hit = rock.hit(from, -DVec3::Y, 2.5)?;
+            // (Not on a thin lip of rock with air under it, as for a set's post.)
+            if ![0.15, 0.3, 0.5, 0.8]
+                .iter()
+                .all(|d| rock.solid(hit - DVec3::Y * d))
+            {
+                return None;
+            }
+            let foot = hit - DVec3::Y * 0.5;
             self.posted(rock, line, s, side, foot, (1.0, 0.0))
         })
     }

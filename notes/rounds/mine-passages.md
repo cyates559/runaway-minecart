@@ -17,7 +17,8 @@ Side pane, started 2026-12-25 (Opus 5.6, high effort; worktree `X:\Games\minecar
 2. **Round, although the rock over it is thin,** where timber cannot stand: another track within 5 m (every fork), no rock under the rails, a jump. Such a passage changes from flat to round inside.
 3. **Where the track leans the passage is wider** (up to 5.5 m, else 4.1), so that the leaning cart has room between upright posts.
 4. The shortest passage is 4 m. A shorter one is opened up instead.
-5. **At a door between two places a passage is always flat and 4.1 m wide**, with the first set 2 m from the door (asked for by `impl-mine-3`: each place is dug by itself, so only a fixed rule makes both sides match). The exception is a door with no rock under its rails: one of 26 in the four places counted, seed 8 (2,2,1), line 2 at its start.
+5. **At a door between two places a passage is always flat and 4.1 m wide**, with the first set 2 m from the door (asked for by `impl-mine-3`: each place is dug by itself, so only a fixed rule makes both sides match). A door with no rock under its rails is left out.
+6. **Under a track that runs above, an arch is cut off level** where it would take that track's ground away.
 
 ## How it is made
 
@@ -27,14 +28,22 @@ Side pane, started 2026-12-25 (Opus 5.6, high effort; worktree `X:\Games\minecar
 - `gen/mine/dress.rs` puts the sets where the passages say. `examples/rock_view.rs` draws the game's own timber and lamps now, no longer a stand-in.
 - To list a place's passages, and why one has no timber: `cargo run -p minecart_gen --example passages -- "3:0,1,1"`.
 
+- **Order:** `mine-roof`'s thin rock is taken away first, then the passages are looked for in what is left, so nothing it removed comes back (`Rock::ask`, `GONE`).
+- **A post's foot** goes to rock that is at least half a metre thick, not to a thin lip (`foot` in `dress.rs`). The corner between floor and wall slopes now; cut square, it left lumps of rock in the air there.
+
 ## Checks
 
 - `gen/tests/passages.rs` (cave, chasm, shaft, one tunnel ground): every set has rock on its cap and at both posts, a window's at one; no roof under 5 m is flat without timber for two metres on end; a passage at a door is flat and plain. It was red many times on the way: on sets with 0.2 to 6 m of air beside them, on bare slabs, on doors.
 - `pass.rs`, `the_rock_that_is_asked_is_the_rock_that_is_drawn`.
 
-| Four places (cave, chasm, shaft, tunnel ground) | Before | Now |
+| Four places (cave, chasm, shaft, tunnel ground) | Before | Now, joined with `mine-roof`'s first step |
 |---|---|---|
-| Timber sets | 810 | 1,117 |
+| Timber sets | 810 | 604 (much thin rock is gone, and its passages with it) |
 | with over half a metre of air over the cap | 347 | 0 |
 | with over a metre of air beside a post | 692 | 0, but for the open side of a window |
-| Lowest rock over the rails in the three places to ride | 3.5 m | 3.5 m |
+| Flat and bare, metres | not counted | 0 |
+| Doors in passages that are not flat and plain | not counted | 0 of 20 |
+
+## Told to others
+
+- `faults`: two posts under line 10 of the shaft (89 and 95 m) hang 11 m over the rock. The low bent in `supports.rs` is built even when its foot finds no rock. `faults` mends it.

@@ -17,7 +17,7 @@ The user: *"I also want to at some point fix the gravel ballast in the game, it 
 
 (In today's tunnels; in the chasm of the new mine 48, 104, 103, 163, 70 and 127. Beside them, from an old count: ties 197 a metre, rock about 470.)
 
-**To look:** `file:///X:/Games/minecart-gravel/screenshots/gravel/index.html` (keys A to F change every picture at once, from the same spots). **To ride:** `.\scripts\play.ps1 --seed 3 --gravel frayed`, or `--place chasm --gravel heaps+sunk`, from a folder whose game is built after this landed.
+**To look:** `file:///X:/Games/minecart-gravel/screenshots/gravel/index.html` (keys A to F change every picture at once, from the same spots). **To ride:** double-click `gravel.cmd` in this pane's folder (it asks which way, and today's tunnels or the chasm); or `.\scripts\play.ps1 --seed 3 --gravel frayed`, or `--place chasm --gravel heaps+sunk`, from a folder whose game is built after this landed.
 
 ## For the user
 
@@ -39,5 +39,6 @@ The user: *"I also want to at some point fix the gravel ballast in the game, it 
 - **Build time.** The bed of a 16 m chunk of track is built on the game's main thread: today about 0.2 ms, the ways 4 to 12 ms, measured while other panes had the PC busy. To be measured on a quiet PC and brought down before one becomes the default.
 - **Today's bed has the fault the new ones do not:** where the dirt steps down beside it, its foot and its stones hang over the step: the foot at about one spot in ten of three mines, by up to 0.48 m (`how_far_todays_foot_hangs`, `--ignored`), a stone by up to 0.55 m. It goes when a way is chosen.
 - **From afar** (over 46 m, new mine only) the bed is still plain with a straight line: `from_afar` in `app/place.rs`, `mine-far-rock`'s file.
+- **Between about 32 and 46 m** (new mine only) the rock is already drawn in wider cells while the track is still drawn in full: loose gravel lies on the fine rock and may stand off the coarse one there. Not looked at yet.
 - `heaps+sunk` and `frayed+sunk`: stones lie on the ground, so some are under the dirt that is laid up against the bed.
 - The headless pictures (`pictures.rs`) take a way from `MINECART_GRAVEL`.

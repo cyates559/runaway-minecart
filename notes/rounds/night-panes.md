@@ -30,6 +30,8 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `mine-chores` | `lines.rs` split up; the same rock on every machine: **done**, but for the rock's mark | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/tests/mine.rs` |
 | `impl-mine-3` | The first kilometre: from one place through the door into the next. **On main** | `gen/mine/joined.rs`, `gen/mine/ride.rs` |
 | `impl-mine-4` | Every switch works: the part without a picture is **on main**; now in the game | `app/place.rs`, `gen/mine/net.rs`, `gen/mine/drive.rs`, `gen/track/graph.rs` |
+| `impl-mine-5` | No end: the part without a picture, begun ahead | `gen/mine/ahead.rs` (new) and examples and tests of its own; `gen/mine/net.rs` after a word with `impl-mine-4` |
+| `fresh-eyes` | Rides all that is new and looks with the user's eyes | none: it changes no code |
 | `gravel` | The gravel's sharp edges: ways to end the bed, for the user to choose | `app/ballast.rs`, `BallastLook` in `app/terrain.rs` |
 | `env-gate` | A quicker test run, one at a time | `scripts/check.ps1`, `scripts/push.ps1`, `notes/spawn-on-gaia.ps1` |
 | `menus-xp` | The menus as a Windows XP desktop | `app/menus.rs` and new files of its own |
@@ -47,7 +49,7 @@ Newest at the end. Each pane's own file has the whole of it.
 - **`mine-roof`:** the thin rock over the tracks in the open caves is gone, and with it every lone pillar thinner than two lumps (8 m). Pictures of six of their spots, before and now: `file:///X:/Games/minecart-mine-roof/screenshots/mine-roof/index.html`. (1) Should some thick pillars come back, as something to ride round? (2) In a closed tunnel 5 m of rock up to another track counts as enough, not 16: the pane's choice, since a rider in there sees one mass of rock. (3) In the chasm, where timber finds no ground for its legs: fewer tracks above each other, or longer bridges?
 - **`impl-mine-3`, the first ride out of one place into the next:** `X:\Games\minecart-impl-mine-3\mine-one.cmd` and `mine-two.cmd`. One of the two was picked, the other drawn blindly; which is which stands in `mine-3.md` and **is not told before they have ridden both**. Its six questions are there; the last is the planned point for "go on, change something, or stop".
 - **`mine-far-rock`:** (1) is the flicker of the rock 20 to 60 m ahead gone? (2) Does anything still shimmer? Only a ride can show it.
-- **`impl-mine-4`, every switch works** (nothing to see yet; `mine-4.md`): (1) may switches keep half a second, 10 m, from the bend before them, so that the lean for the curve is not taken for a choice? Nearly half do not. It moves tracks in every place. (2) How early must a switch be seen? Half come in sight about two seconds ahead. (3) Is a choice about every 20 seconds right? The last two are better answered after riding it.
+- **`impl-mine-4`, every switch works** (to ride after `mine-one` and `mine-two`: `X:\Games\minecart-impl-mine-4\choose-one.cmd` and `choose-two.cmd`; lean at a switch and you leave by it, it never runs out; `mine-4.md`): (1) may switches keep half a second, 10 m, from the bend before them, so that the lean for the curve is not taken for a choice? Nearly half do not. It moves tracks in every place. (2) How early must a switch be seen? Half come in sight about two seconds ahead. (3) Is a choice about every 20 seconds right? The last two are better answered after riding it.
 - **`impl-camera`:** (1) with the zoom where they like it, is the usual distance or height still wrong? (2) Is the range right, and are D-pad up and down the right buttons? (3) Looking round: does the camera ever tug? (4) In a note: is the flying fast enough?
 - **`menus-xp`:** (1) does the desktop become the pause screen, and the old menu goes? The rest are the same as `site-controls` 2 to 4: Y and X, balance for players; a pad now has a number pad for the seed.
 - **`gravel`:** `file:///X:/Games/minecart-gravel/screenshots/gravel/index.html` (keys A to F change every picture at once); to ride one, double-click `X:\Games\minecart-gravel\gravel.cmd`. (1) Which way to end the bed, or which two together? Its pick: `frayed` with `sunk`. (2) Enough, too much, too little? (3) Is the grey itself right?
@@ -260,3 +262,21 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 **Look with the user's eyes, not with the panes' numbers.** What they have objected to so far, in their words: rock that is *"so unsupported"*, *"basically floating above me"*, *"too thin"*, *"square and unsupported"*; frames that *"aren't touching any rock"*; ties *"going into the timber supports, clipping quite a bit"*; an edge that is *"very distinct and sharp"*; supports that look *"more segmented"* than they need to be; details that *"flicker"*. Beyond those: a lamp or a post in the cart's way, rails that lead into rock, holes to the outside, timber that carries nothing.
 
 **What comes out.** `notes/rounds/fresh-eyes.md`: a short list, worst first, each with its place and metre, a picture and one sentence in plain words; what is fine is said in one line. Send each finding to the pane whose file it is (the table above) with `scripts\tell.ps1`, and look again when it says it is mended. A page with the ten pictures the user should see first, five good and five doubtful: `screenshots/fresh-eyes/index.html`.
+
+---
+
+## `impl-mine-5`: no end (its part without a picture, begun ahead)
+
+**Goal** (`PLAN.md`, `mine-5`): ride down for as long as you like, and the same place is there however you come to it. The user has not ridden `mine-3` yet and may still say "change" or "stop"; so again only what any version needs, in `minecart_gen`, in files of your own. Nothing in the game, nothing about the start at the top: that is the user's grill.
+
+**What there is**
+
+- The net (`gen/mine/net.rs`, `notes/rounds/mine-4.md`): places are added and forgotten one by one, `Net::unknown` says which doors lead to a place nobody has dug and how far off they are.
+- **Counted by `mine-4` and `mine-chores`:** a ride needs a new place about every 600 m, 30 seconds; with two choices ahead the nearest unknown one was 242 m off, 13 seconds, when it was first asked for. A place takes 13 seconds in the middle and 29 at worst, lines and rock, on one thread of zeus; its triangles 7 more, and those can be made piece by piece. The rock gets quicker still (`mine-chores`).
+
+**The steps**
+
+1. **Reckon before you build.** With those times as a table and rides by chance over the net of a hundred seeds: how far ahead must places be asked for, with one, two and three spare threads, so that the cart never comes to a door before the place behind it is there? How many are held at once, how much memory is that, how many are dug for nothing? Which rule asks best (nearest in seconds, both ways out of the next switches, down before sideways)?
+2. **The digger** (`gen/mine/ahead.rs`): asked for a place, digs it on a spare thread, hands it over whole; drops what nobody needs any more. The same place whichever way it is come to, in whatever order and on however many threads: a mark per place, compared.
+3. **The endless driver:** rides ten kilometres and more on many seeds with places really dug ahead (few tries, as in `tests/net.rs`), forgets them behind. No line ends ahead of the cart, no jump at a door, memory that stays level. One spot come to by two ways is the same spot.
+4. **For the grill, with numbers:** always fresh, or some hundreds made beforehand (against *"never the same mine twice"*, SPEC section 1)? What happens when a place is late after all: ride slower, a longer drift, a closed door? Do not decide it; say what each costs.

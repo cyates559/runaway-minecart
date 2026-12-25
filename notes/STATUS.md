@@ -25,13 +25,15 @@
 | 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | **Built 2026-12-25, waits for the user's ride**: all three. Its questions are at the end of `notes/rounds/camera.md` |
 | 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | Started 2026-12-25. `night-panes.md` |
-| 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | **Both on main 2026-12-25** (`88a5f4d`), wait for the user's ride. Next: what is in view zoomed out. `notes/rounds/mine-far-rock.md` |
+| 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | **On main 2026-12-25** (`88a5f4d`, `d1940b4`), zoomed out too; waits for the user's ride. `notes/rounds/mine-far-rock.md` |
 | 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Done 2026-12-25: builds and test runs take turns, libraries compiled once for all folders, the test run 248 s in place of 389. `notes/rounds/env-gate.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | **On main 2026-12-25** (`744099e`), waits for the user: `--menus xp`, or the left stick clicked in the pause. Seven questions in `notes/rounds/menus-xp.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
 | 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine; a place worked out quicker | **On main 2026-12-25**: all three, the lines in a twelfth of the time. The rock's time and its mark follow when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
 | 59 | `impl-mine-3` | Round `mine-3`, begun ahead of its grill while the user is away: from one place through the door into the next (`X:\Games\minecart-impl-mine-3`) | **On main 2026-12-25, waits for the user's ride**: `mine-one.cmd`, `mine-two.cmd` in its folder. `notes/rounds/mine-3.md` |
 | 60 | `gravel` | Side pane: the gravel's sharp edges, ways to choose from | **On main 2026-12-25** behind `--gravel`, waits for the user's choice: four ways, any two together; `gravel.cmd` in its folder. `notes/rounds/gravel.md` |
-| 61 | `impl-mine-4` | Round `mine-4`, begun ahead of its grill: every switch works (`X:\Games\minecart-impl-mine-4`) | **In the game behind `--choose-ways` 2026-12-25**, waits for a ride, after the two of `mine-3`: `choose-one.cmd`, `choose-two.cmd` in its folder. Four questions in `notes/rounds/mine-4.md` |
+| 61 | `impl-mine-4` | Round `mine-4`, begun ahead: every switch works (`X:\Games\minecart-impl-mine-4`) | **On main 2026-12-25, waits for the user's ride**: `choose-one.cmd`, `choose-two.cmd` in its folder (`--choose-ways`). `notes/rounds/mine-4.md` |
+| 62 | `fresh-eyes` | Side pane: rides all that is new without a window and looks for what the user would object to; changes no code | Started 2026-12-25. `night-panes.md` |
+| 63 | `impl-mine-5` | Round `mine-5`, its part without a picture, begun ahead: no end (`X:\Games\minecart-impl-mine-5`) | Started 2026-12-25. `night-panes.md` |
 
-Panes 51 to 61 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.
+Panes 51 to 63 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

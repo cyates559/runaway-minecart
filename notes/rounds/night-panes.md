@@ -29,12 +29,13 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `faults` | Timber in timber in the new mine's places | `gen/supports.rs`, `gen/timber.rs`, `app/faults.rs` |
 | `mine-chores` | `lines.rs` split up; the same rock on every machine | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/track/graph.rs`, `gen/tests/mine.rs` |
 | `impl-mine-3` | The first kilometre: from one place through the door into the next | new files of its own in `gen/mine/`; `app/place.rs` and `gen/mine/ride.rs` only once `mine-far-rock` has landed them |
+| `gravel` | The gravel's sharp edges: ways to end the bed, for the user to choose | `app/ballast.rs`, `BallastLook` in `app/terrain.rs` |
 | `env-gate` | A quicker test run, one at a time | `scripts/check.ps1`, `scripts/push.ps1`, `notes/spawn-on-gaia.ps1` |
 | `menus-xp` | The menus as a Windows XP desktop | `app/menus.rs` and new files of its own |
 | `site-controls` | The website's controls window (done, waits for the user); then the Field Guide catches up (`guide` in `PLAN.md`) | `site/index.html`, on its own branch only |
 | `obstacles` | Its own round (`obstacles.md`) | as there |
 
-`main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each. Next in line, its brief at the end of this page: `gravel` (`app/ballast.rs`).
+`main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each.
 
 ## For the user, when they are back (kept by `impl-mine-2`)
 
@@ -194,7 +195,7 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 
 ---
 
-## `gravel`: the bed's sharp edges (starts when there is room to build the game)
+## `gravel`: the bed's sharp edges
 
 **The user's words:** *"I also want to at some point fix the gravel ballast in the game, it has a very distinct and sharp left and right edge."* Earlier ones that still hold: *"less uniform and more noisy and gravely"*, *"the ballast comes up so high, like a mountain"*, *"a bit shorter/less wide at the bottom"*, *"I want to see gravel ~1.7m away from the track and not dirt"*.
 

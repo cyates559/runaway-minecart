@@ -15,6 +15,20 @@ A **worktree** is a second folder of the same repository on its own branch: two 
 - **The commit hook backs this up.** In a folder where herdr shows more than one agent, a plain `git commit` is refused; name your files: `git commit -m "..." -- <path> <path>` (a new file: `git add <path>` first). Git shows the hook a named-path commit as a temporary index file, which is how it tells. A merge or rebase being finished passes. Where herdr cannot be asked (a contributor's clone, CI, a pane over plain SSH) there is nothing to count and the commit passes.
 - **Moving a running pane into a worktree** (a pane that shares `X:\Games\minecart` and is not the round's): at a quiet moment, commit your own files by path, then `git worktree add -b <your-name> X:\Games\minecart-<your-name> main`, tell the user, and have them (or the pane that spawned you) restart you there with `-Cwd`. Uncommitted files do not travel with a worktree; commit first.
 
+## Building: one pane at a time
+
+On 2026-12-25 at 00:54 the PC ran out of memory because too many panes compiled the game at once. So every cargo command that compiles the game's own crate (`-p minecart`, `--workspace`, clippy) takes **turns**. Put this where `cargo` stood, the same in Bash and in PowerShell:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 test -p minecart faults -- --nocapture
+```
+
+- It waits for the build turn and for enough free memory, says so while it waits, limits cargo's jobs, and gives cargo's exit code. Waiting can take minutes: run it in the background.
+- `-p minecart_gen` and `-p minecart_sim` are small: plain `cargo`, no turn.
+- `check.ps1`, `push.ps1` and the commit hook take their turns by themselves. A full test run has a turn of its own (one at a time); others may build while its tests run. A push without Rust changes waits for nobody.
+- Who has which turn, and who waits: `powershell -NoProfile -File scripts/gate-lock.ps1 -Show`. A run that was killed gives its turn back; there is nothing to clean up.
+- "LLVM ERROR: out of memory", "the paging file is too small", "memory allocation failed" and "found invalid metadata files" are no fault in the code: build again.
+
 ## Spawning: `.\notes\spawn-on-gaia.ps1 <agent-name> "<kickoff>" -Model <id> -Effort <level>`
 
 Only on the user's word, with the model and effort level the user named for this pane (rule zero); the script stops without both. The script's header lists every switch; the ones that matter:

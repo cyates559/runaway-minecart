@@ -22,10 +22,15 @@
 # whose tree has the same key skips the cargo steps. In hook mode the tree asked about is the
 # staged one (`git write-tree`), so the hook skips only when what is being committed is exactly
 # what was tested; any changed, added or removed file gives another tree and runs everything.
+# **One full run at a time on this PC** (scripts\gate-lock.ps1): a run with the tests waits for its
+# turn, says who has it, and gives it back when it ends, killed or not. Every run, the hook's too,
+# compiles in the build turn: one build of the game at a time, once enough memory is free.
+#   -Locked and -Ask are for push.ps1: the caller has the turn; only say whether cargo would run
+#   (exit code 10) or not (0).
 # Every run, the hook's too, first checks that notes\STATUS.md is within its length limit.
 # Installed as the pre-commit hook by scripts\install-hooks.ps1; `git commit --no-verify` skips it.
 # Run it before every push to GitHub regardless: CI goes red on the same three commands.
-param([switch]$NoTest, [switch]$Staged, [switch]$Force, [switch]$Quiet, [string]$Since = "")
+param([switch]$NoTest, [switch]$Staged, [switch]$Force, [switch]$Quiet, [string]$Since = "", [switch]$Locked, [switch]$Ask)
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -182,6 +187,7 @@ if ($askKey -and -not $Force -and (Test-Path $stampFile)) {
 # run on the same tree has only that left to ask (2 s, where the tests take three minutes).
 $fmtOnly = $askKey -and -not $Force -and $kind -eq "full" -and (Test-Path $stampFile) -and
     @(Get-Content $stampFile | Where-Object { $f = $_ -split ' '; $f[0] -eq $askKey -and $f[1] -eq "staged" }).Count -gt 0
+if ($Ask) { exit $(if ($fmtOnly) { 0 } else { 10 }) }
 if ($Staged -and $askKey -ne $diskKey) {
     Write-Host "check: files on disk differ from the staged tree (unstaged or untracked files); cargo tests what is on disk" -ForegroundColor Yellow
 }
@@ -234,6 +240,19 @@ function Invoke-Step($name, [scriptblock]$cmd) {
     Write-Host ("check: {0} ok ({1:n0} s)" -f $name, $sw.Elapsed.TotalSeconds) -ForegroundColor Green
 }
 
+$takesTurn = -not $NoTest -and -not $fmtOnly -and -not $Locked
+. "$PSScriptRoot\gate-lock.ps1"
+try {
+if ($takesTurn) {
+    if ((Enter-Gate "check.ps1 $kind") -and $Since) {
+        # Whoever had the turn has probably landed: what would be tested now could not be pushed.
+        git merge-base --is-ancestor main HEAD 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "check: main moved while this run waited for its turn; nothing was tested. Run the push again (it goes on top of main first)" -ForegroundColor Yellow
+            exit 1
+        }
+    }
+}
 if ($Staged) {
     # rustfmt follows `mod` declarations, so it cannot be pointed at the staged files alone:
     # list every unformatted file in the workspace and fail only on the staged ones.
@@ -260,11 +279,15 @@ if ($fmtOnly) {
     Write-Host "check: this tree already passed clippy and the tests in the commit hook; cargo steps skipped (-Force runs them)" -ForegroundColor Green
     exit 0
 }
+Enter-Build "check.ps1 $kind"
 Invoke-Step "cargo clippy -D warnings" { cargo clippy --workspace --all-targets -- -D warnings }
 if (-not $NoTest) {
+    Invoke-Step "cargo test --no-run (compiling)" { cargo test --workspace --no-run }
+    Exit-Gate "build"
     Invoke-Step "cargo test" { cargo test --workspace }
 }
 Save-Pass
 if ($quick) { Write-Host "check: fmt and clippy green; the tests run at the landing (scripts\push.ps1 -Land)" -ForegroundColor Green }
 else { Write-Host "check: all green" -ForegroundColor Green }
 exit 0
+} finally { Exit-Gate }

@@ -26,7 +26,7 @@
 | 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. `night-panes.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | Started 2026-12-25. `night-panes.md` |
 | 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | Started 2026-12-25 on `impl-mine-2`'s unfinished work. `night-panes.md` |
-| 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Started 2026-12-25. `night-panes.md` |
+| 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Builds and test runs take turns since 2026-12-25 (`scripts\cargo.ps1`); the quicker run is next. `notes/rounds/env-gate.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Started 2026-12-25. `night-panes.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; lands nothing without the user | Started 2026-12-25. `night-panes.md` |
 

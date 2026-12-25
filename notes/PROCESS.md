@@ -72,6 +72,7 @@ Agent names say the job: `impl-<round>`, `review-<thing>`, `site-<thing>`, `env-
   - `.\scripts\install-hooks.ps1` installs it as the clone's pre-commit hook, once per clone; every worktree shares it. `git commit --no-verify` skips it once.
   - The hook skips the cargo steps for a commit that stages no Rust, manifest or golden file.
   - **In a worktree, on its own branch, the hook runs fmt and clippy only; `push.ps1 -Land` runs everything**, once, on what is about to reach main, and refuses while a Rust, manifest or golden file is uncommitted (the tests read the files on disk). On main the hook runs the tests too. A light pass is never remembered as a full one (retro of impl-mine-1-b, 2026-12-24).
+  - **One build of the game and one full test run at a time on Gaia:** the scripts wait for their turn by themselves; your own cargo commands for the game go through `scripts\cargo.ps1` (`notes/PROCESS-gaia.md`, "Building").
   - It remembers the tree it last passed on (`target\check-passed.txt`): run it by hand, stage, commit, and the hook answers in about 2 s. `-Force` runs everything regardless.
   - The hook refuses a plain commit from a folder that several agents share (`notes/PROCESS-gaia.md`, "One checkout per pane").
 - **The repo is public.** Nothing private goes into tracked files (`notes/PROCESS-release.md`).

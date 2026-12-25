@@ -49,6 +49,7 @@ Newest at the end. Each pane's own file has the whole of it.
 - **`mine-far-rock`:** (1) is the flicker of the rock 20 to 60 m ahead gone? (2) Does anything still shimmer? Only a ride can show it.
 - **`impl-camera`:** (1) with the zoom where they like it, is the usual distance or height still wrong? (2) Is the range right, and are D-pad up and down the right buttons? (3) Looking round: does the camera ever tug? (4) In a note: is the flying fast enough?
 - **`menus-xp`:** (1) does the desktop become the pause screen, and the old menu goes? The rest are the same as `site-controls` 2 to 4: Y and X, balance for players; a pad now has a number pad for the seed.
+- **`gravel`:** `file:///X:/Games/minecart-gravel/screenshots/gravel/index.html` (keys A to F change every picture at once); to ride one, double-click `X:\Games\minecart-gravel\gravel.cmd`. (1) Which way to end the bed, or which two together? Its pick: `frayed` with `sunk`. (2) Enough, too much, too little? (3) Is the grey itself right?
 - **`mine-passages`:** flat or round goes by the seed, but always flat with timber where the rock over it is thin: its choice.
 - **`env-gate`, two Windows settings, left alone:** a page file on X: ends "out of memory" for good (C: is full); the virus scanner could leave the game's build folders out.
 - **`obstacles`** (`--lap obstacles`; pictures `file:///X:/Games/minecart-obstacles/screenshots/obstacles/built.html`): (1) does each one look as they pictured it; (2) which other warning signs besides the buffer stop, theirs to describe; (3) what would really hang high on one side in a mine?
@@ -246,3 +247,15 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 3. **The rock** (`rock/dig.rs`, `rock.rs`) only when `mine-roof` and `mine-passages` are through: I say when.
 
 **What must stay true:** every number the same. `the_same_mine_on_every_machine`, `same_rock.rs` and the laps' tests prove it, and a comparison of all lines of a hundred places before and after. No step may depend on the time it has or on how many threads there are. If something can only be won by changing the mine, write it down with what it would win; do not do it.
+
+---
+
+## `fresh-eyes`: ride all that is new and see what the user would see (starts when `mine-passages`, `mine-roof` and `impl-mine-3` are on main)
+
+**Why.** In `yard-2` a picture showed ties buried in dirt; the pane that made it and the reviewer both passed it, and the user saw it on the first ride (`two-days.md`). Every pane of this night has looked at its own work only.
+
+**The work.** You change no code. Build the game from main, ride it without a window and look at the pictures yourself, ahead **and behind** (six of the user's nine notes were about what lay behind them): `--place cave`, `chasm`, `shaft`, `--mine one`, `--mine two`, a picture each way every 20 m over a whole lap, on contact sheets of a dozen; then single ones in full size where something looks odd. What the rider sees: `--shot-s`; from anywhere: `--views` (`app/views.rs`).
+
+**Look with the user's eyes, not with the panes' numbers.** What they have objected to so far, in their words: rock that is *"so unsupported"*, *"basically floating above me"*, *"too thin"*, *"square and unsupported"*; frames that *"aren't touching any rock"*; ties *"going into the timber supports, clipping quite a bit"*; an edge that is *"very distinct and sharp"*; supports that look *"more segmented"* than they need to be; details that *"flicker"*. Beyond those: a lamp or a post in the cart's way, rails that lead into rock, holes to the outside, timber that carries nothing.
+
+**What comes out.** `notes/rounds/fresh-eyes.md`: a short list, worst first, each with its place and metre, a picture and one sentence in plain words; what is fine is said in one line. Send each finding to the pane whose file it is (the table above) with `scripts\tell.ps1`, and look again when it says it is mended. A page with the ten pictures the user should see first, five good and five doubtful: `screenshots/fresh-eyes/index.html`.

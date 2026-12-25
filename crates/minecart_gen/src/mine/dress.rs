@@ -8,7 +8,7 @@
 use glam::DVec3;
 
 use super::lines::End;
-use super::rock::{Rock, Stretches};
+use super::rock::{Rock, Stretches, Way};
 use crate::choose::{By, Held};
 use crate::density::{level_basis, BED_CLEAR_TOP};
 use crate::rng::mix64;
@@ -18,17 +18,16 @@ use crate::timber::{
 };
 use crate::track::Frame;
 
-/// A set stands every this many metres of a drift; its posts this far to each side.
+/// The sets of a flat passage stand this far apart at most, the first and the last this far
+/// inside its mouths; a set's posts are this far to each side, farther where the track leans.
 const SETS: f64 = 4.0;
-const POST_X: f64 = 1.9;
+const INSIDE: f64 = 1.1;
+/// And this far from a door, so that the next place's first set is one step on.
+const FROM_DOOR: f64 = 0.5 * SETS;
+pub(super) const POST_X: f64 = 1.9;
 /// The beam from set to set at the top of the posts, the brace under each end of the cap.
 const GIRT: f64 = 0.2;
 const BRACE: (f64, f64, f64, f64) = (0.6, 0.2, 0.15, 0.1);
-/// A set stands only under rock: this far over its cap at most, and with walls beside it.
-const ROOF: f64 = 2.0;
-const WALLS: f64 = 4.2;
-/// No set where another line runs this near.
-const ALONE: f64 = 5.0;
 /// Cribs under the beams of a line on the ground, every so many metres, and the tallest.
 const CRIBS: f64 = 2.4;
 const CRIB_MAX: f64 = 1.5;
@@ -75,6 +74,8 @@ pub struct Dress {
     pub cribs: Vec<(f64, [f64; 2])>,
     /// The stretches on gravel.
     pub gravel: Stretches,
+    /// The timber sets of its passages: where each stands, and half its width.
+    pub sets: Vec<(f64, f64)>,
     pub lamps: Vec<Lamp>,
 }
 
@@ -92,6 +93,8 @@ fn on_rock(by: By) -> bool {
 struct Set {
     s: f64,
     f: Frame,
+    /// How far its posts stand to each side.
+    post_x: f64,
     /// Under each post, over the rail plane.
     feet: [f64; 2],
 }
@@ -141,6 +144,53 @@ impl On {
     }
 }
 
+fn set_key(s: f64) -> u64 {
+    (s * 4.0) as u64
+}
+
+/// The timber of a set: two posts, a brace at the head of each, and the cap. `feet`: the ground
+/// under each post, over the rail plane.
+pub(super) fn set_beams(w: &Way, line: usize, s: f64, post_x: f64, feet: [f64; 2]) -> Vec<Beam> {
+    let f = w.at(s);
+    let (right, up) = level_basis(f.tangent);
+    let stick = |a: DVec3, b: DVec3, up: DVec3, (w, h): (f64, f64), part: u64| Beam {
+        a,
+        b,
+        up,
+        w,
+        h,
+        key: (line as u64, set_key(s), part),
+    };
+    let cap_bottom = SET_CAP_Y - TIMBER * 0.5;
+    let mut parts = Vec::new();
+    for (j, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let x = side * post_x;
+        parts.push(stick(
+            f.pos + right * x + up * cap_bottom,
+            f.pos + right * x + up * (feet[j] - FOOT_SINK * 0.5),
+            right,
+            (TIMBER, TIMBER),
+            40 + j as u64,
+        ));
+        let (leg, deep, wide, bury) = BRACE;
+        let face = x - side * TIMBER * 0.5;
+        let p = f.pos + right * face + up * (cap_bottom - leg);
+        let q = f.pos + right * (face - side * leg) + up * cap_bottom;
+        let d = (q - p).normalize();
+        parts.push(stick(
+            p - d * bury,
+            q + d * bury,
+            f.tangent,
+            (deep, wide),
+            46 + j as u64,
+        ));
+    }
+    let half = right * (post_x + TIMBER * 0.5);
+    let cap = f.pos + up * SET_CAP_Y;
+    parts.push(stick(cap - half, cap + half, up, (TIMBER, TIMBER), 42));
+    parts
+}
+
 impl Dress {
     /// What stands along a line from metre `a` to metre `b`.
     pub fn of(rock: &Rock, line: usize, (a, b): (f64, f64)) -> Self {
@@ -153,7 +203,7 @@ impl Dress {
         let mut joints = out.supports(rock, on);
         out.bed(rock, on, &mut joints);
         out.rails_beams(rock, on, joints);
-        let sets = out.sets(rock, on);
+        let sets = out.stand_sets(rock, on);
         out.lamps(rock, on, &sets);
         out.beams.sort_by(|a, b| a.0.total_cmp(&b.0));
         out
@@ -365,58 +415,74 @@ impl Dress {
         }
     }
 
-    /// The sets of a line's drifts, with the beams from one to the next.
-    fn sets(&mut self, rock: &Rock, on: On) -> Vec<Set> {
+    /// The sets of a line's flat passages, with the beams from one to the next.
+    fn stand_sets(&mut self, rock: &Rock, on: On) -> Vec<Set> {
         let line = on.line;
-        let n = ((rock.ways[line].len() - 1.0) / SETS) as usize;
-        let mut last: Option<Set> = None;
         let mut out = Vec::new();
-        for i in 0..n {
-            let s = 0.5 * SETS + SETS * i as f64;
-            // (Not in the doorway at either end.)
-            let room = s > on.a + 1.0 && s < on.b - 1.0;
-            let set = if room { self.set(rock, line, s) } else { None };
-            if let (Some(a), Some(b)) = (&last, &set) {
-                let y = SET_CAP_Y - TIMBER * 0.5 - GIRT * 0.5;
-                for (j, x) in [-POST_X, POST_X].into_iter().enumerate() {
-                    let at = |f: &Frame, out: f64| {
-                        let (right, up) = level_basis(f.tangent);
-                        f.pos + right * x + up * y + f.tangent * out
-                    };
-                    self.beams.push((
-                        a.s + 0.5 * SETS,
-                        Beam {
-                            a: at(&a.f, 0.5 * TIMBER),
-                            b: at(&b.f, -0.5 * TIMBER),
-                            up: level_basis(a.f.tangent).1,
-                            w: GIRT,
-                            h: GIRT,
-                            key: (line as u64, i as u64, 44 + j as u64),
-                        },
-                    ));
-                }
+        for p in rock.passages[line].iter().filter(|p| p.flat) {
+            // (Not in the doorway at either end of what is shown.)
+            let w = &rock.ways[line];
+            let door = |end: End, there: bool| there && matches!(end, End::Door(_));
+            let from = if door(w.from, p.a < 0.1) {
+                FROM_DOOR
+            } else {
+                INSIDE
+            };
+            let to = if door(w.to, p.b > w.len() - 0.1) {
+                FROM_DOOR
+            } else {
+                INSIDE
+            };
+            let a = (p.a + from).max(on.a + 1.1);
+            let b = (p.b - to).min(on.b - 1.1);
+            if b < a {
+                continue;
             }
-            out.extend(last.take());
-            last = set;
+            let bays = ((b - a) / SETS).ceil().max(1.0);
+            let mut last: Option<Set> = None;
+            for i in 0..=bays as usize {
+                let s = a + (b - a) * i as f64 / bays;
+                let set = self.set(rock, line, s, p.half);
+                if let (Some(a), Some(b)) = (&last, &set) {
+                    self.girts(line, a, b);
+                }
+                out.extend(last.take());
+                last = set;
+            }
+            out.extend(last);
         }
-        out.extend(last);
         out
     }
 
-    /// One set, if there is a roof to hold up and room for it.
-    fn set(&mut self, rock: &Rock, line: usize, s: f64) -> Option<Set> {
+    /// The beams from the head of a set's posts to the next one's.
+    fn girts(&mut self, line: usize, a: &Set, b: &Set) {
+        let y = SET_CAP_Y - TIMBER * 0.5 - GIRT * 0.5;
+        for (j, x) in [-a.post_x, a.post_x].into_iter().enumerate() {
+            let at = |f: &Frame, out: f64| {
+                let (right, up) = level_basis(f.tangent);
+                f.pos + right * x + up * y + f.tangent * out
+            };
+            self.beams.push((
+                0.5 * (a.s + b.s),
+                Beam {
+                    a: at(&a.f, 0.5 * TIMBER),
+                    b: at(&b.f, -0.5 * TIMBER),
+                    up: level_basis(a.f.tangent).1,
+                    w: GIRT,
+                    h: GIRT,
+                    key: (line as u64, set_key(a.s), 44 + j as u64),
+                },
+            ));
+        }
+    }
+
+    /// One set, if the rock lies on it (a piece of rock that hung in the air is gone) and
+    /// there is room for it.
+    fn set(&mut self, rock: &Rock, line: usize, s: f64, half: f64) -> Option<Set> {
+        let post_x = half - 0.5 * TIMBER;
         let w = &rock.ways[line];
         let f = w.at(s);
         let (right, up) = level_basis(f.tangent);
-        let mid = f.pos + up * 2.0;
-        let near = |d: DVec3, reach: f64| rock.hit(mid, d, reach).is_some();
-        let under_rock = near(up, SET_CAP_Y + TIMBER * 0.5 - 2.0 + ROOF);
-        if w.is_bare(s) || !under_rock || !near(right, WALLS) || !near(-right, WALLS) {
-            return None;
-        }
-        if rock.others_near(line, s, ALONE, (-3.0, 6.0)) {
-            return None;
-        }
         // Its own posts' ground: the plane beside the rails, or the rock under them.
         let foot = |x: f64| {
             let from = f.pos + right * x + up * 0.5;
@@ -425,48 +491,14 @@ impl Dress {
                 .map(|h| (h - f.pos).dot(up))
                 .or(rock.floor(line, s))
         };
-        let feet = [foot(-POST_X)?, foot(POST_X)?];
-        let i = (s / SETS) as u64;
-        let stick = |a: DVec3, b: DVec3, up: DVec3, (w, h): (f64, f64), part: u64| Beam {
-            a,
-            b,
-            up,
-            w,
-            h,
-            key: (line as u64, i, part),
-        };
-        let cap_bottom = SET_CAP_Y - TIMBER * 0.5;
-        let mut parts = Vec::new();
-        for (j, side) in [-1.0f64, 1.0].into_iter().enumerate() {
-            let x = side * POST_X;
-            parts.push(stick(
-                f.pos + right * x + up * cap_bottom,
-                f.pos + right * x + up * (feet[j] - FOOT_SINK * 0.5),
-                right,
-                (TIMBER, TIMBER),
-                40 + j as u64,
-            ));
-            let (leg, deep, wide, bury) = BRACE;
-            let face = x - side * TIMBER * 0.5;
-            let p = f.pos + right * face + up * (cap_bottom - leg);
-            let q = f.pos + right * (face - side * leg) + up * cap_bottom;
-            let d = (q - p).normalize();
-            parts.push(stick(
-                p - d * bury,
-                q + d * bury,
-                f.tangent,
-                (deep, wide),
-                46 + j as u64,
-            ));
-        }
-        let half = right * (POST_X + TIMBER * 0.5);
-        let cap = f.pos + up * SET_CAP_Y;
-        parts.push(stick(cap - half, cap + half, up, (TIMBER, TIMBER), 42));
-        if !parts.iter().all(|b| rock.free(b, line, (s, s))) {
+        let feet = [foot(-post_x)?, foot(post_x)?];
+        let parts = set_beams(w, line, s, post_x, feet);
+        if !rock.rests_on_a_set(line, s) || !parts.iter().all(|b| rock.free(b, line, (s, s))) {
             return None;
         }
         self.beams.extend(parts.into_iter().map(|b| (s, b)));
-        Some(Set { s, f, feet })
+        self.sets.push((s, half));
+        Some(Set { s, f, post_x, feet })
     }
 
     /// The lamps: on a set's post, on a wall close by, on the end of a support's beam, or on
@@ -520,7 +552,7 @@ impl Dress {
         let near = sets.iter().filter(|t| (t.s - s).abs() <= 0.5 * SETS + 0.1);
         if let Some(t) = near.min_by(|a, b| (a.s - s).abs().total_cmp(&(b.s - s).abs())) {
             let (right, up) = level_basis(t.f.tangent);
-            let x = side * (POST_X - TIMBER * 0.5);
+            let x = side * (t.post_x - TIMBER * 0.5);
             let base = t.f.pos + right * x + up * LAMP_UP;
             let high = LAMP_UP - t.feet[usize::from(side > 0.0)];
             debug_assert!(high > 1.0);

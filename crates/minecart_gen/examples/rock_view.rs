@@ -13,9 +13,9 @@
 
 use glam::DVec3;
 use minecart_gen::camera::{mesh_chunks, Paint, Scene};
-use minecart_gen::choose::{timber_of, By};
 use minecart_gen::density::level_basis;
 use minecart_gen::mesh::{chunks_touching, mesh_chunk_styled, ChunkCoord, MeshStyle};
+use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::rock::{Digging, Look, Rock, CELL};
 use minecart_gen::mine::{Id, Places};
 use minecart_gen::replay::{paint_beam, png};
@@ -52,7 +52,6 @@ fn room(rock: &Rock, line: usize, s: f64) -> [f64; 4] {
 fn dress(rock: &Rock) -> (Vec<Paint>, Vec<DVec3>) {
     let (mut out, mut lamps) = (Vec::new(), Vec::new());
     for (n, w) in rock.ways.iter().enumerate() {
-        let eval = |s: f64| w.at(s);
         let bare = |s: f64| w.gaps.iter().any(|g| s > g.0 && s < g.1);
         let steps = (w.len() / 0.6) as usize;
         for i in 0..steps {
@@ -82,71 +81,15 @@ fn dress(rock: &Rock) -> (Vec<Paint>, Vec<DVec3>) {
                 ));
             }
         }
-        for h in &rock.held[n] {
-            for b in timber_of(rock, &eval, h, n as u64) {
-                out.extend(paint_beam(b.a, b.b, b.up, b.w, b.h, WOOD));
-            }
-            let kind = !matches!(h.by, By::Ground | By::Nothing);
-            let m = ((h.s1 - h.s0) / 2.0).ceil() as usize;
-            for k in (0..m).filter(|_| kind) {
-                let (f, g) = (
-                    w.at(h.s0 + (h.s1 - h.s0) * k as f64 / m as f64),
-                    w.at(h.s0 + (h.s1 - h.s0) * (k + 1) as f64 / m as f64),
-                );
-                for x in [-0.45, 0.45] {
-                    let (a, b) = (f.pos + f.right * x, g.pos + g.right * x);
-                    out.extend(paint_beam(
-                        a - f.up * 0.33,
-                        b - g.up * 0.33,
-                        f.up,
-                        0.26,
-                        0.26,
-                        WOOD,
-                    ));
-                }
-            }
+        let own = Dress::of(rock, n, (0.0, w.len()));
+        for (_, b) in &own.beams {
+            out.extend(paint_beam(b.a, b.b, b.up, b.w, b.h, WOOD));
         }
-        // Sets where there is rock close over the track, a lamp at every third, and at every
-        // sixth spot in the open.
-        for i in 0..(w.len() / 4.0) as usize {
-            let s = 2.0 + 4.0 * i as f64;
-            let f = w.at(s);
-            let (r, up) = level_basis(f.tangent);
-            let near = |d: DVec3, reach: f64| rock.hit(f.pos + up * 2.0, d, reach).is_some();
-            let set = near(up, 3.6) && near(r, 4.2) && near(-r, 4.2);
-            if set {
-                for x in [-1.9, 1.9] {
-                    let foot = f.pos + r * x;
-                    out.extend(paint_beam(
-                        foot - up * 1.1,
-                        foot + up * 3.3,
-                        r,
-                        0.3,
-                        0.3,
-                        WOOD,
-                    ));
-                }
-                let cap = f.pos + up * 3.45;
-                out.extend(paint_beam(cap - r * 2.2, cap + r * 2.2, up, 0.3, 0.3, WOOD));
-            }
-            if i % if set { 3 } else { 6 } == 0 {
-                // On a post beside the track in the open, on a set's post in a drift.
-                let x = if set { 1.6 } else { 1.75 };
-                let at = f.pos + r * x + up * 2.1;
-                lamps.push(at - r * 0.3);
-                out.extend(paint_beam(
-                    at,
-                    at + up * 0.28,
-                    r,
-                    0.18,
-                    0.18,
-                    [255, 226, 160],
-                ));
-                if !set {
-                    let foot = f.pos + r * x - up * 0.2;
-                    out.extend(paint_beam(foot, at + up * 0.34, r, 0.12, 0.12, DARK));
-                }
-            }
+        for l in &own.lamps {
+            lamps.push(l.light);
+            let on = l.base + l.inward * 0.1;
+            let (a, b) = (on - l.up * 0.14, on + l.up * 0.14);
+            out.extend(paint_beam(a, b, l.inward, 0.18, 0.18, [255, 226, 160]));
         }
     }
     (out, lamps)

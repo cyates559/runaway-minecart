@@ -1,0 +1,147 @@
+//! Every passage of a line through the new mine's rock is round, or flat with timber that
+//! touches the rock above and at both sides, a window's at one (round `mine-passages`; user,
+//! 2026-12-24: *"it should either have a rounded shape or have a flat and timber supported
+//! section"*, *"Some of the timber frames aren't touching any rock"*).
+
+use minecart_gen::density::level_basis;
+use minecart_gen::mine::dress::Dress;
+use minecart_gen::mine::rock::{Digging, Look, Passage, Rock, FLAT};
+use minecart_gen::mine::{End, Id, Places, Settings, NAMED};
+use minecart_gen::supports::{Rock as _, SET_CAP_Y};
+use minecart_gen::timber::TIMBER;
+
+/// So near the rock lies to the timber, metres, and a roof is flat that falls less than this
+/// from its middle to 2 m aside.
+const TOUCHES: f64 = 0.2;
+const NEAR: f64 = 0.5;
+const FALLS: f64 = 0.3;
+/// Rock lower than this over the rails is a passage's.
+const LOW: f64 = 5.0;
+
+fn look(seed: u64, id: Id) {
+    let places = Places::new(seed);
+    let dug = places.dig(id, &Settings::default());
+    let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
+    let (mut sets, mut windows, mut low) = (0, 0, 0);
+    let (mut free, mut bare) = (Vec::new(), Vec::new());
+    let (mut doors, mut odd) = (0, Vec::new());
+    for (n, w) in rock.ways.iter().enumerate() {
+        let dress = Dress::of(&rock, n, (0.0, w.len()));
+        let of = |s: f64| {
+            let p = rock.passages[n].iter().find(|p| s >= p.a && s <= p.b);
+            p.map_or("no passage".into(), |p| {
+                format!("{p:?}, walls {:?}", rock.walls_at(n, s))
+            })
+        };
+        // How high the roof is, and how far the walls, from inside; none near: 9 m.
+        let roof = |s: f64, x: f64| {
+            let f = w.at(s);
+            let (right, up) = level_basis(f.tangent);
+            let from = f.pos + right * x + up * 2.0;
+            if rock.solid(from) {
+                return 0.0;
+            }
+            rock.hit(from, up, 7.0).map_or(9.0, |h| (h - f.pos).dot(up))
+        };
+        let wall = |s: f64, side: f64, y: f64| {
+            let f = w.at(s);
+            let (right, up) = level_basis(f.tangent);
+            let from = f.pos + up * y;
+            (rock.hit(from, right * side, 9.0)).map_or(9.0, |h| (h - from).length())
+        };
+        // Where a passage goes on through a door, the next place's side has to match it.
+        for (end, at) in [(dug.lines[n].from, 0.0), (dug.lines[n].to, w.len())] {
+            let here = |p: &&Passage| (p.a - at).abs() < 0.1 || (p.b - at).abs() < 0.1;
+            let Some(p) =
+                (rock.passages[n].iter().find(here)).filter(|_| matches!(end, End::Door(_)))
+            else {
+                continue;
+            };
+            // (One of them has no rock under its rails at all.)
+            if rock.no_timber(n, at) == Some("no ground") {
+                println!("no ground at the door of line {n} at {at:.1}");
+                continue;
+            }
+            doors += 1;
+            let near = (dress.sets.iter()).fold(9.0f64, |m, s| m.min((s.0 - at).abs()));
+            if !p.flat || (p.half - FLAT.0).abs() > 0.02 || (near - 2.0).abs() > 0.05 {
+                odd.push(format!(
+                    "line {n} at {at:.1}: the first set {near:.2} m off, {p:?}"
+                ));
+            }
+        }
+        for &(s, half) in &dress.sets {
+            sets += 1;
+            let walls = rock.walls_at(n, s);
+            windows += usize::from(walls != [true; 2]);
+            // The cap at one of three spots at least, a post at one of two heights, and nowhere
+            // far off. (Below 0 the timber is let into the rock.)
+            let over = [-1.0, 0.0, 1.0].map(|x| roof(s, x) - SET_CAP_Y - TIMBER * 0.5);
+            let mut off = vec![over.to_vec()];
+            for (side, _) in [-1.0, 1.0].into_iter().zip(walls).filter(|w| w.1) {
+                off.push([1.0, 2.0].map(|y| wall(s, side, y) - half).to_vec());
+            }
+            let touches =
+                |v: &Vec<f64>| v.iter().any(|v| *v <= TOUCHES) && v.iter().all(|v| v.abs() <= NEAR);
+            if !off.iter().all(touches) {
+                free.push(format!("line {n} at {s:.1}: {off:.2?}, {}", of(s)));
+            }
+        }
+        let mut before = false;
+        for s in 1..w.len() as usize {
+            let was = std::mem::take(&mut before);
+            let s = s as f64;
+            let high = [-2.0, 0.0, 2.0].map(|x| roof(s, x));
+            if high[1] > LOW {
+                continue;
+            }
+            low += 1;
+            // Beside another line the two have one dome, wider than a passage.
+            let wide = rock.others_near(n, s, 5.5, (-3.0, 4.4));
+            let out: &[f64] = if wide { &[2.0, 3.0, 4.0, 5.0] } else { &[2.0] };
+            let falls = |side: f64| out.iter().any(|x| high[1] - roof(s, side * x) >= FALLS);
+            let flat = !falls(-1.0) && !falls(1.0);
+            before = flat && !dress.sets.iter().any(|c| (c.0 - s).abs() < 2.6);
+            // (At its very mouth an arch is broken off as the grid has it: two metres on end.)
+            if before && was {
+                bare.push(format!("line {n} at {s}: {high:.1?}, {}", of(s)));
+            }
+        }
+    }
+    println!(
+        "{sets} sets, {windows} of them in windows, {} not at the rock; {low} m under low rock, \
+         {} flat and bare",
+        free.len(),
+        bare.len()
+    );
+    free.iter().for_each(|v| println!("  not at the rock, {v}"));
+    bare.iter().for_each(|v| println!("  flat and bare, {v}"));
+    println!(
+        "{doors} doors in passages, {} not flat and plain",
+        odd.len()
+    );
+    odd.iter()
+        .for_each(|v| println!("  not flat at a door, {v}"));
+    assert!(sets > 10 && low > 100 && doors > 1);
+    assert!(free.is_empty() && bare.is_empty() && odd.is_empty());
+}
+
+#[test]
+fn passages_of_the_cave() {
+    look(NAMED[0].seed, NAMED[0].id);
+}
+
+#[test]
+fn passages_of_the_chasm() {
+    look(NAMED[1].seed, NAMED[1].id);
+}
+
+#[test]
+fn passages_of_the_shaft() {
+    look(NAMED[2].seed, NAMED[2].id);
+}
+
+#[test]
+fn passages_of_tunnel_ground() {
+    look(3, (1, 1, 1));
+}

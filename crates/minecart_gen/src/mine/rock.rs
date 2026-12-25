@@ -9,11 +9,13 @@
 mod dig;
 mod far;
 mod over;
+mod pass;
 mod shape;
 mod sight;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::OnceLock;
 
 use glam::DVec3;
 
@@ -21,12 +23,14 @@ pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 pub use far::{drawn, Drawn, Painted, CHUNK, LEVELS};
 pub use over::{Lies, Over, THICK};
 pub use sight::{look, Budget, Cost, Seen, Sights, Thing};
+use pass::Roof;
+pub use pass::{Passage, FLAT};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};
 use crate::choose::{self, By, Held};
 use crate::density::{
-    lattice_solid, level_basis, DensityField, DensityParams, BED_CLEAR_TOP, BED_PLANE_HALF_WIDTH,
+    level_basis, DensityField, DensityParams, BED_CLEAR_TOP, BED_PLANE_HALF_WIDTH,
     ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG, TIMBER_FLOOR_DROP, TIMBER_GRADE_DEG,
 };
 use crate::maths::{cos, sin, tan};
@@ -243,6 +247,8 @@ const BED_DEEP: f64 = 7.0;
 /// Rock that stands by itself is this wide at least, metres: two lumps, less what the
 /// roughness takes.
 const STOUT: f64 = 6.4;
+/// In `known`: rock that was taken away ([`Rock::trim`]).
+const GONE: u8 = 4;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
 /// Corners of the drawn grid along a lump.
@@ -269,13 +275,19 @@ struct Pill {
     tilt: (DVec3, DVec3),
     lift: f64,
     floor: f64,
-    /// On ground: a bed under it.
+    /// On ground: a bed under it, and how deep that goes to find its ground.
     bed: bool,
+    deep: f64,
     /// How far out to its left and right the bed stands, metres: as far as there is rock under
     /// it ([`Rock::bears`]).
     sides: [f64; 2],
     /// How far it is out of the solid rock, 0 to 1: the room it keeps.
     open: f64,
+    /// What is made of the rock over it, and whether a passage begins or ends close by.
+    roof: Roof,
+    mouth: bool,
+    /// Whether a passage has a wall there, to the left and to the right.
+    walls: [bool; 2],
 }
 
 const PILL: f64 = 0.5;
@@ -303,6 +315,13 @@ pub struct Rock {
     first: Vec<usize>,
     /// Rock over a track thinner than this goes ([`Rock::trim`]), metres.
     trimmed: f64,
+    /// The passages of each line through the rock, in order.
+    pub passages: Vec<Vec<Passage>>,
+    /// The pills of passages alone, as `bins`.
+    in_passages: HashMap<[i32; 3], Vec<u32>>,
+    /// How far the drawn grid's corners are from a passage's surface, lump by lump once asked;
+    /// NaN away from them.
+    far: Vec<OnceLock<Box<[f32]>>>,
     /// Today's rock, for its colours alone.
     paint: DensityField,
 }
@@ -384,10 +403,19 @@ impl Rock {
             sealed: false,
             first: Vec::new(),
             trimmed,
+            passages: Vec::new(),
+            in_passages: HashMap::new(),
+            far: Vec::new(),
             paint: DensityField::empty(seed, DensityParams::default()),
         };
         out.lay();
-        out.settle();
+        // The thin rock goes first, or it would be found to be a passage's.
+        let mut plain = out.ask();
+        out.trim(&mut plain);
+        out.find_passages();
+        let plain = out.ask();
+        out.settle(plain);
+        out.find_holes();
         out
     }
 
@@ -531,7 +559,7 @@ impl Rock {
     /// A corner of the drawn grid is air from now on.
     fn open(&self, i: usize, plain: &mut [Plain]) {
         let [nx, _, nz] = self.m;
-        self.known[i].store(2, Ordering::Relaxed);
+        self.known[i].store(GONE, Ordering::Relaxed);
         let (x, y, z) = (i % nx, i / (nx * nz), i / nx % nz);
         let l = dig::id(x / ALONG, y / ALONG, z / ALONG);
         if plain[l] == Plain::Rock {
@@ -588,18 +616,31 @@ impl Rock {
         }
     }
 
-    /// Asks every corner of the drawn grid, and takes away the rock that hangs in the air:
-    /// what is not joined to the edge of the box, corner by corner.
-    fn settle(&mut self) {
-        let mut plain = self.far_from_it_all();
+    /// Whether a spot's rock was taken away as too thin.
+    fn gone(&self, p: DVec3) -> bool {
+        let k = (p / CELL).round().as_i64vec3() - (self.lumps.o / CELL).floor().as_i64vec3();
+        let [nx, ny, nz] = self.m.map(|m| m as i64);
+        let inside = k.x >= 0 && k.y >= 0 && k.z >= 0 && k.x < nx && k.y < ny && k.z < nz;
+        let at = |k: glam::I64Vec3| ((k.y * nz + k.z) * nx + k.x) as usize;
+        inside && self.known[at(k)].load(Ordering::Relaxed) == GONE
+    }
+
+    /// Asks every corner of the drawn grid; what is known already is forgotten, but for what
+    /// was taken away.
+    fn ask(&mut self) -> Vec<Plain> {
+        for k in self.known.iter_mut().map(|k| k.get_mut()) {
+            *k = if *k == GONE { GONE } else { 0 };
+        }
+        let plain = self.far_from_it_all();
         let [nx, ny, nz] = self.m;
         let place = |i: usize| (i % nx, i / (nx * nz), (i / nx) % nz);
         let base = (self.lumps.o / CELL).floor().as_i64vec3();
         let (this, was) = (&*self, &plain);
         let row = dig::NX * dig::NX;
         let asked = crate::camera::par_rows(dig::NY, |y| {
+            let gone = |i: usize| this.known[i].load(Ordering::Relaxed) == GONE;
             let ask = |l: usize| match was[l] {
-                Plain::Mixed => {
+                all if all == Plain::Mixed || this.corners(l).any(gone) => {
                     let (mut rock, mut air) = (false, false);
                     for i in this.corners(l) {
                         let (x, y, z) = place(i);
@@ -627,8 +668,14 @@ impl Rock {
         self.sealed = ends
             .into_iter()
             .all(|l| was[l] == Plain::Rock || !self.lumps.hollow_near(l));
-        plain = asked.into_iter().flatten().collect();
-        self.trim(&mut plain);
+        asked.into_iter().flatten().collect()
+    }
+
+    /// Takes away the rock that hangs in the air: what is not joined to the edge of the box,
+    /// corner by corner.
+    fn settle(&mut self, mut plain: Vec<Plain>) {
+        let [nx, ny, nz] = self.m;
+        let place = |i: usize| (i % nx, i / (nx * nz), (i / nx) % nz);
         // What is joined to the edge: lump by lump where they are all rock, else corner by
         // corner (3).
         let mut known: Vec<u8> = (self.known.iter_mut().map(|k| *k.get_mut())).collect();
@@ -797,19 +844,23 @@ impl Rock {
                             0.0
                         },
                     bed: ground && !bare,
+                    deep: BED_DEEP,
                     sides: if ground && !bare {
                         [-1.0, 1.0].map(|x| self.bears(f.pos, right * x))
                     } else {
                         [0.0; 2]
                     },
                     open: ((0.95 - rock) / 0.3).clamp(0.0, 1.0),
+                    roof: Roof::Drift,
+                    mouth: false,
+                    walls: [true; 2],
                 });
             }
         }
         for (i, p) in self.pills.iter().enumerate() {
-            let reach = DVec3::new(6.0, 0.0, 6.0);
-            let lo = bin(p.pos - reach - DVec3::Y * (BED_DEEP + 1.0));
-            let hi = bin(p.pos + reach + DVec3::Y * (6.0 + 1.5 * p.lift));
+            let (side, down, up) = pass::reach(p.lift);
+            let lo = bin(p.pos - DVec3::new(side, down, side));
+            let hi = bin(p.pos + DVec3::new(side, up, side));
             for x in lo[0]..=hi[0] {
                 for y in lo[1]..=hi[1] {
                     for z in lo[2]..=hi[2] {
@@ -938,6 +989,9 @@ impl Rock {
         };
         let far = f64::INFINITY;
         let (mut drift, mut bed, mut clear) = (far, -far, far);
+        // A passage has rock round it, and nothing but its own shape is open in it.
+        let (shell, passage) =
+            pass::together(self.openings(p)).map_or((-far, far), |o| (o.shell, o.far));
         // The drift's walls are as rough as the game's; its floor is nearly even, or the
         // roughness stands up beside the track as crumbs, a cell at a time.
         // The same goes for a bed: rough at its sides, even on top.
@@ -951,8 +1005,12 @@ impl Rock {
                 continue;
             }
             let (x, y) = (v.dot(n.right), v.dot(n.up));
-            let dy = y - DRIFT.1 - n.lift * 0.5;
-            let round = (x * x + dy * dy + z * z).sqrt() - DRIFT.0 - n.lift * 0.5;
+            let inside = matches!(n.roof, Roof::Flat { .. } | Roof::Round { .. });
+            let round = if inside || (n.mouth && z > 0.25) {
+                far
+            } else {
+                pass::raised(x, y, z, n.lift, n.roof)
+            };
             // Beside the rails the floor is a plane ([`Field::exact_cut`]).
             let plane = n.bed && x.abs() < BED_PLANE_HALF_WIDTH;
             if round < 3.0 {
@@ -971,12 +1029,18 @@ impl Rock {
             let deep = -n.floor - 0.05;
             let half = 1.6 + 0.55 * (ty / deep).clamp(-1.0, 0.0);
             let lean = (tx.abs() - half).max(ty - 2.2).max(-deep - ty);
-            clear = clear.min(room.min(lean).max(z));
+            // (A passage is wide enough for the cart by its own shape: only the ties' room.)
+            let own = if inside {
+                lean.max(y - 0.3)
+            } else {
+                room.min(lean)
+            };
+            clear = clear.min(own.max(z));
             if n.bed {
                 let down = n.floor - y;
                 let wide = (BED.0 + BED.1 * down.max(0.0)).min(n.sides[(x > 0.0) as usize]);
                 let side = wide - x.abs();
-                let own = side.min(BED_DEEP - down) - z;
+                let own = side.min(n.deep - down) - z;
                 if own > -1.0 && down > -1.0 {
                     let crumble = *crumble
                         .get_or_insert_with(|| 0.25 * gradient_noise(self.seed ^ 0xBED, p / 3.0));
@@ -985,9 +1049,14 @@ impl Rock {
             }
         }
         let mut out = hollow;
+        if shell > 0.0 {
+            out = out.max(shell);
+        }
+        // (After it: or the rock round one passage would hang low over the next line, that
+        // would be a passage too, and so on through the cave.)
         out = out.min(drift);
         out = out.max(bed);
-        out.min(clear - 0.05)
+        out.min(passage).min(clear - 0.05)
     }
 
     fn corner(&self, v: [i64; 3]) -> bool {
@@ -1006,6 +1075,15 @@ impl Rock {
             0 => {
                 let rock = self.density(p) > 0.0;
                 self.known[i].store(2 - rock as u8, Ordering::Relaxed);
+                rock
+            }
+            // Only what a passage has round it stands there again.
+            GONE => {
+                let round = pass::together(self.openings(p)).is_some_and(|o| o.shell > 0.0);
+                let rock = round && self.density(p) > 0.0;
+                if rock {
+                    self.known[i].store(1, Ordering::Relaxed);
+                }
                 rock
             }
             k => k == 1,
@@ -1174,7 +1252,7 @@ fn near_s(w: &Way, p: DVec3) -> f64 {
 
 impl Around for Rock {
     fn solid(&self, p: DVec3) -> bool {
-        lattice_solid(p / CELL, &mut |v| self.corner(v))
+        self.drawn_solid(p)
     }
     fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
         if self.solid(from) {
@@ -1214,9 +1292,12 @@ impl Field for Rock {
             -1.0
         }
     }
-    /// The floor beside the rails is cut to its plane, not to the middle of the grid's edges
-    /// (as `DensityField::bed_plane_cut` in today's tunnels).
+    /// A passage is cut to its own shape, and the floor beside the rails to its plane, not to
+    /// the middle of the grid's edges (as `DensityField::bed_plane_cut` in today's tunnels).
     fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
+        if let Some(t) = self.passage_cut(a, b) {
+            return Some(t);
+        }
         let near = self.bins.get(&bin((a + b) * 0.5))?;
         let mut best: Option<(f64, f64)> = None;
         for &i in near {

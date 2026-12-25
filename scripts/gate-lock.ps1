@@ -128,7 +128,7 @@ function Exit-Gate([string]$Turn = "") {
 # because every waiting run kept the number it had started with.
 # A build claims 2.9 GB at most, compiling every test 3.3. A folder still on the libraries with debug
 # information (before 2026-12-25) claims 6.5 and more: it gets the old limits, and no second place.
-$script:Limits = @{ BuildJobs = 4; BuildFreeGB = 5; SecondFreeGB = 8 }
+$script:Limits = @{ BuildJobs = 4; BuildFreeGB = 5; SecondFreeGB = 7 }
 $script:OldLimits = @{ BuildJobs = 4; BuildFreeGB = 10; SecondFreeGB = 99 }
 
 function Test-LightLibs {

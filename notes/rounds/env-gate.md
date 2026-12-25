@@ -35,7 +35,7 @@ What a pane loses: function names of the libraries in a backtrace. Nothing here 
 | claimed while compiling every test | over 12 GB (not measured: two such compilers) | 3.3 GB |
 | the debug file of the game | 1.8 GB | 165 MB |
 
-So a build now waits for 5 GB of free memory, and **a second one runs beside it when 8 are free**. A folder not yet on this main keeps the old limits.
+So a build now waits for 5 GB of free memory, and **a second one runs beside it when 7 are free** (8 at first, which kept the place shut with 7.4 free and nine waiting; with two builds and a landing at once 5.8 stayed free at the least, watched for 40 seconds). A folder not yet on this main keeps the old limits.
 
 **For the user, not urgent:** the limit that ran out is memory plus page file. The page file lies on C:, which is full, so it cannot grow. One on X: (460 GB free, 16 GB would do) ends "out of memory" for good. It is a Windows setting (System, Advanced, Performance, Virtual memory), so it was left alone. And the virus scanner reads every program a build writes: a fresh test program once started 17 s late. Leaving `X:\Games\minecart*` out of its scan would be quicker; also yours to decide.
 
@@ -53,6 +53,13 @@ So a build now waits for 5 GB of free memory, and **a second one runs beside it 
 - **Where the time goes** (2,640 s of processor time in all, so 220 s is the least 12 threads can do): the two hunts for faulty timber (`plugins/faults.rs`) 815 s, the tracks' lattice 960 s, rock in the ties 207 s, one test of `roam` 210 s; 298 of the tests take 73 s together. To get well below that, those would have to do less work for the same answer; that is for whoever owns them.
 - **Tried and dropped:** compiling `minecart_gen` in 16 pieces or in one, in place of up to 256. The tests take the same time to the second, and one piece takes 386 s to build in place of 114.
 
+- **In a real landing** (`impl-camera`, 03:39): 355 tests in 284 s with other builds beside it, 10.5 minutes for the whole landing. Compiling and waiting are now the larger half.
+- **Not measured:** whether 8 compile jobs in place of 4 shorten a build, now that memory allows it (`BuildJobs` in `limits.txt`). It takes five builds one after another, and nine panes were waiting; worth doing on a quiet hour.
+
 ## 4. A new worktree with a finished build
 
 `notes/spawn-on-gaia.ps1` puts the compiled libraries into the worktree it makes (about 15 seconds), so the first build there compiles our three crates only.
+
+## 5. A kickoff that stands unsent
+
+Twice herdr accepted a kickoff that then stood in the new pane's input line. `spawn-on-gaia.ps1` now looks whether the agent begins (`Confirm-Prompt` in `scripts/herdr-lib.ps1`), presses Enter once when nothing but its own text stands there, and otherwise says NOT STARTED and why. Tried on real screens and with a made-up herdr. **Not yet with a real new pane:** that needs the user's word on model and effort, so the next real start shows it.

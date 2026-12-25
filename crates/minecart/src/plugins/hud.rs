@@ -188,10 +188,15 @@ fn update_hud(
                 ),
                 // The laps to ride name the curve or plunge the cart is in or coming to.
                 None => match minecart_gen::yard::caption(st.s) {
-                    Some(caption) if place.is_some() => format!(
-                        "{distance:.0} m   {caption}\ntime runs at {:.0} % (minus and plus change it)",
-                        pace.0 * 100.0
-                    ),
+                    Some(caption) if place.is_some() => {
+                        let how = if input.gamepad_connected {
+                            "Z or LB slower, X or RB faster"
+                        } else {
+                            "Z slower, X faster, or the mouse wheel"
+                        };
+                        let runs = pace.0 * 100.0;
+                        format!("{distance:.0} m   {caption}\ntime runs at {runs:.0} % ({how})")
+                    }
                     Some(caption) => format!("{distance:.0} m   {caption}"),
                     None => format!("{distance:.0} m"),
                 },

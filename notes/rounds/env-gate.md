@@ -82,3 +82,9 @@ Asked for by `impl-mine-2` (07:55): the user may sit down any time while fourtee
 - **Why the programs started by hand had to go last:** below normal but equal to them, `impl-mine-3`'s landing took 31 minutes (tests 1,048 s). While the next landing compiled, they often had nearly the whole processor and it had 0.3 to 2 cores.
 - **The other half is the tests themselves:** at least six heavy ones came in after 02:57. Each full run now writes its length and its processor time to `X:\Games\minecart\.git\gate\test-runs.txt`.
 - **Seen to work** with made-up programs in a throwaway clone: a turn held, a ride in the middle of it, the ride over, the turn over; each program had the right priority within two seconds, a landing's own tests were spared, and a newer version of the script took over by itself.
+
+## Where it stands (2026-12-25, 10:00: everybody rests until the user has spoken)
+
+- **On main and at work:** the turns, the shared libraries, the quicker test run, the step back for the user's ride (seen with their real rides), programs started by hand last while a turn is held. Nothing half done, nothing waiting to land but this note.
+- **Open, asked for by `impl-mine-2` at 09:31:** the test run back under 400 s (1,048 s at 09:18). No list of the dearest tests yet and no pane has been written to; the next full run that has f9147a258 leaves it in `X:\Games\minecart\.git\gate\test-cpu.txt`. Then each owner gets their line: the same check on two places in the gate, the wide count on zeus by hand.
+- **Not known yet:** how much of the slower landings is the added tests and how much was the programs started by hand; the next runs in `test-runs.txt` show it.

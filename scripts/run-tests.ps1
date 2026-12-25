@@ -15,7 +15,8 @@
 # Tests marked #[ignore] are left out as cargo leaves them out. Doc tests: cargo runs them.
 # The tests end with this script, also when it is killed. They run below normal
 # priority, as everything in a turn does (gate-lock.ps1), so that small commands come first.
-# Each full run adds a line to <the clone's .git>\gate\test-runs.txt: when, how long, how many.
+# Each full run adds a line to <the clone's .git>\gate\test-runs.txt: when, how long, how
+# much processor time (more of it: more work; the same in a longer run: less of the processor).
 # By hand it takes the build turn while cargo compiles; check.ps1 has compiled already (-Compiled).
 param([int]$Slots = 10, [string]$Match = "", [switch]$Compiled)
 $root = Split-Path -Parent $PSScriptRoot
@@ -41,7 +42,18 @@ public static class TestRunner {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr a, string n);
     [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr j, int c, IntPtr i, uint l);
     [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr j, IntPtr p);
+    [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(IntPtr j, int c, IntPtr i, uint l, IntPtr r);
     static IntPtr job = IntPtr.Zero;
+
+    // The processor time of all tests so far, with what they started.
+    public static double CpuSeconds() {
+        IntPtr info = Marshal.AllocHGlobal(48);
+        for (int i = 0; i < 48; i++) Marshal.WriteByte(info, i, 0);
+        QueryInformationJobObject(job, 1, info, 48, IntPtr.Zero);
+        long ticks = Marshal.ReadInt64(info, 0) + Marshal.ReadInt64(info, 8);
+        Marshal.FreeHGlobal(info);
+        return ticks / 1e7;
+    }
 
     // A job that Windows ends with this process, with everything the tests themselves started.
     static void MakeJob() {
@@ -178,7 +190,7 @@ try {
 
 if (-not $Match) {
     $mine = "$([System.Diagnostics.Process]::GetCurrentProcess().PriorityClass)"
-    $line = "{0:yyyy-MM-dd HH:mm} {1:n0} s, {2} tests, {3} at once, {4}, {5}" -f (Get-Date), $sw.Elapsed.TotalSeconds, $jobs.Count, $Slots, $mine, (Split-Path -Leaf $root)
+    $line = "{0:yyyy-MM-dd HH:mm} {1:n0} s, {6:n0} s of processor time, {2} tests, {3} at once, {4}, {5}" -f (Get-Date), $sw.Elapsed.TotalSeconds, $jobs.Count, $Slots, $mine, (Split-Path -Leaf $root), [TestRunner]::CpuSeconds()
     try { [System.IO.File]::AppendAllText((Join-Path (Get-GateDir) "test-runs.txt"), "$line`r`n") } catch { }
     & cargo test --workspace --doc
     exit $LASTEXITCODE

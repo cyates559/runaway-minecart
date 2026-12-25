@@ -28,18 +28,20 @@ Written by `impl-mine-2`, who no longer writes code but gathers what the panes m
 | `mine-far-rock` | The flicker; no more rock drawn than the budget | `app/place.rs`, `gen/mine/rock/far.rs`, `gen/mine/rock/sight.rs`, `gen/mine/ride.rs`, `gen/tests/place_lap.rs` |
 | `faults` | Timber in timber in the new mine's places | `gen/supports.rs`, `gen/timber.rs`, `app/faults.rs` |
 | `mine-chores` | `lines.rs` split up; the same rock on every machine | `gen/mine/lines.rs`, `gen/mine/lines/`, `gen/track/graph.rs`, `gen/tests/mine.rs` |
+| `impl-mine-3` | The first kilometre: from one place through the door into the next | new files of its own in `gen/mine/`; `app/place.rs` and `gen/mine/ride.rs` only once `mine-far-rock` has landed them |
 | `env-gate` | A quicker test run, one at a time | `scripts/check.ps1`, `scripts/push.ps1`, `notes/spawn-on-gaia.ps1` |
 | `menus-xp` | The menus as a Windows XP desktop | `app/menus.rs` and new files of its own |
 | `site-controls` | The website's controls window (done, waits for the user); then the Field Guide catches up (`guide` in `PLAN.md`) | `site/index.html`, on its own branch only |
 | `obstacles` | Its own round (`obstacles.md`) | as there |
 
-`main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each. Next in line, their briefs at the end of this page: `mine-3` (needs `app/place.rs` and `gen/mine/ride.rs` free) and `gravel` (`app/ballast.rs`).
+`main.rs`, `app/mod.rs` and `gen/lib.rs` may get a line or two from each. Next in line, its brief at the end of this page: `gravel` (`app/ballast.rs`).
 
 ## For the user, when they are back (kept by `impl-mine-2`)
 
 Newest at the end. Each pane's own file has the whole of it.
 
 - **`site-controls`:** the website's controls window has the columns Actions, Controller, Keyboard. `file:///X:/Games/minecart-site-controls/site/index.html#controls`. (1) May it go live? (2) Y for "same ride again" and X for "new ride", in the menus? (3) Is easy or hard balance something for players? It is the one player action a pad cannot reach. (4) How should a pad enter a seed? Today it only steps by one.
+  - And the **Field Guide** on the same branch: five new drawings (lanes, plunge, level crossing, other lines, supports handing over) and four redrawn ones. `file:///X:/Games/minecart-site-controls/site/index.html#guide/lane`. (5) May it go live, with the controls window or after it? (6) Does a drawing show something else than what you have in mind? (7) Are the names of the tabs right: Lanes, Plunge, Level crossing, Other lines, Handing over? Its branch goes live as a whole; the controls window alone is commit `c873bfe`.
 - **`faults`:** how deep to dig beside the low rail of a banked bend (its page has the pictures).
 - **`sound`** stands still because the user left it so when the Fable credits ran out on 2026-12-24 (`DECISIONS.md`); **nobody starts it but them**. (`impl-mine-2` woke it by mistake at 00:58 on 2026-12-25 and took that back three minutes later.) To ask: does it go on, and with Opus? Its one open question stands: *when you picture the ride with your eyes closed, what do you hear, and what would get on your nerves after an hour?*
 - **PR #2** of a contributor (lights off on slower PCs): reviewed in `X:\Games\minecart-pr-2`, waits for the user.
@@ -171,7 +173,7 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 
 ---
 
-## `mine-3`: the first kilometre (starts when `mine-far-rock` has landed `place.rs`)
+## `impl-mine-3`: the first kilometre
 
 **Goal** (`PLAN.md`): ride from one place through the door into the next, with other people's tracks above and below you. It is **the planned point to change the design or stop**, so the user has to ride it, and the sooner it can be ridden the better.
 
@@ -179,7 +181,7 @@ And two tests nobody has seen fail: `every_kind_of_rock_comes_up` and `the_kind_
 
 **What is there.** `--place <name>` rides some lines of one place one after the other (`gen/mine/ride.rs`, `app/place.rs`). From the end of one line to the start of the next goes a stand-in: a drift that is dug twice, with a timber doorway where the picture changes from the place as it stood to a copy of it, turned and moved. All other lines of the place are already dug, held, drawn and lit: those are the strangers.
 
-**The steps**
+**The steps.** The first needs `minecart_gen` alone, in files of your own: start with it, and look at it with the headless camera (`examples/rock_view.rs`, `rock_cuts.rs`). The others need `app/place.rs` and `gen/mine/ride.rs`, which `mine-far-rock` has tonight: ask it when it is through with them.
 
 1. **Two places as they lie in the mine**, joined by a door they really share (`gen/mine/places.rs`, `Door`): a line of the one ends in it, a line of the other begins in it, at the same spot, heading and slope. No copy, no turning, no doorway. Look first at what the two places' rock does at the door: each is dug by itself. No step, no slit of light, no wall across the track, also where a door is an opening two caves share (`Door::open`) or goes through a floor (`Door::graze`).
 2. **A ride of a kilometre or more over the two**, `--mine <name>`: find two of different kinds that sit well together. Two rides, one picked by you and one drawn blindly, and say in your file which is which, not in the game.

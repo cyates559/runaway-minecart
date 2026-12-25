@@ -30,5 +30,6 @@
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Started 2026-12-25. `night-panes.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
 | 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | Started 2026-12-25. `night-panes.md` |
+| 59 | `impl-mine-3` | Round `mine-3`, begun ahead of its grill while the user is away: from one place through the door into the next (`X:\Games\minecart-impl-mine-3`) | Started 2026-12-25 with the part that needs no game build. `night-panes.md` |
 
-Panes 51 to 58 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.
+Panes 51 to 59 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

@@ -44,6 +44,18 @@ Side pane, started 2026-12-25 (Opus 5.6, high effort; worktree `X:\Games\minecar
 | Flat and bare, metres | not counted | 0 |
 | Doors in passages that are not flat and plain | not counted | 0 of 20 |
 
+- The timber hunt (`no_timber_fault_in_a_place`) is green on the joined rock with `faults`' limits as they were.
+- **Still open when this landed: the wide count** (`rock_seen`, 128 places: is every metre of track held, how much looks big). It was 50 m unheld and 29 % before the ceiling under upper tracks was built; the count since then had not finished. In the three places to ride every metre is held (`place_lap`). The result comes here.
+- **Not measured yet:** how long digging a place takes, joined with `mine-roof`'s step.
+
+## To look at
+
+`screenshots/mine-passages/index.html` in `X:\Games\minecart-mine-passages` (not in git): 13 spots in cave, chasm and shaft, before and now, the game's own pictures.
+
+## Next, small
+
+- Two lamp posts side by side between two tracks, one for each (`fresh-eyes`, mine two, 479 m): one will do.
+
 ## Told to others
 
-- `faults`: two posts under line 10 of the shaft (89 and 95 m) hang 11 m over the rock. The low bent in `supports.rs` is built even when its foot finds no rock. `faults` mends it.
+- `faults`: posts under line 10 of the shaft (89 and 95 m) and line 0 of the chasm (26 m) hung over the rock: the low bent in `supports.rs` was built even when its foot found no rock. Mended by `faults`, on main.

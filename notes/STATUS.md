@@ -23,10 +23,10 @@
 | 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, max effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber | Three places **ridden by the user 2026-12-24, nine notes**. Since 2026-12-25 it writes no code: it starts panes, gathers what they make, keeps this file true. `notes/rounds/mine-2.md`, `notes/rounds/night-panes.md` |
 | 50 | `env-retro-5` | Side pane (Opus 5.6; worktree `X:\Games\minecart-env-retro-5`): the five retro items of impl-mine-1-b | **Done 2026-12-24**, all five on main; closed on the user's word. `notes/RETRO.md` "What changed (env-retro-5)" |
 | 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | Started 2026-12-25 on the user's word. `notes/rounds/camera.md` |
-| 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. `night-panes.md` |
+| 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | Started 2026-12-25. `night-panes.md` |
 | 54 | `mine-far-rock` | Side pane: the flicker; no more rock drawn than the budget | Started 2026-12-25 on `impl-mine-2`'s unfinished work. `night-panes.md` |
-| 55 | `env-gate` | Side pane: a quicker test run at a landing, one at a time | Builds and test runs take turns since 2026-12-25 (`scripts\cargo.ps1`); the quicker run is next. `notes/rounds/env-gate.md` |
+| 55 | `env-gate` | Side pane: builds and test runs take turns; a quicker test run | Started 2026-12-25. **Turns, two builds at a time, the engine compiled once for all folders: on main**. Next: the test run itself. `notes/rounds/env-gate.md`, `PROCESS-gaia.md` |
 | 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop, behind an option | Started 2026-12-25. `night-panes.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
 | 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine | Started 2026-12-25. `night-panes.md` |

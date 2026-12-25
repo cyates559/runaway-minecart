@@ -28,7 +28,8 @@ Each is a function in `faults.rs` over a stretch as the game shows it. Seven kin
 - **Timber in the cart's way:** a timber inside the space a cart needs (1.1 m either side, from the ties' top to 1.3 m up).
 - **Set under no rock:** a set's cap (3 m or longer) with no rock within 2.5 m over it.
 - **Timber through timber** (in the gate for mines; on the laps listed only): two timbers share more wood than the deepest joint of the yard's catalogue (0.03 cubic metres), or one lies six tenths inside the other. Most of what it finds are the stacked trestle's joints, which read as splices in the pictures.
-- **Timber through rock** (listed): 0.3 m or more of rock along a timber's middle line with air at both ends of it.
+- **Timber through rock** (listed): 0.3 m or more of rock along a timber's middle line with air at both ends of it. The same in a tunnel's set or girt is **set timber through rock** and is in the gate.
+- **Hardly any timber seen**: fewer than 0.7 timbers a metre of track (the thinnest lap, plunges, has 0.77; lanes-bare and crossings have none by design), so a hunt that sees nothing is red.
 - **Rock in the ties, rock in the cart's way** (listed, need the rock's mesh): rock over the underside of the ties as far out as a tie reaches; rock over the rails' plane within a metre of the middle. The gate's older check, `rock_in_the_track.rs`, counts the first.
 - **Lamp sunk in the rock, lamp off the wall** (listed, need the rock's mesh): from out in the tunnel toward a wall lamp, down its middle and its four long edges, where the drawn rock begins: over the lamp's front, or more than a hand behind its back.
 
@@ -69,6 +70,10 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 
 - **Ties sunk in the beam under them** (the eighth, from a fresh seed's picture). The beams under the rails run straight from frame to frame, 4 m; in a sharp dip the ties sank up to 0.12 m into them, on a sharp crest they stood up to 0.15 m off (seed 208 at 864 and 872 m). Where the track bows more than 5 cm between two frames the beam is laid in two lengths (`stringers_laid` in `ballast.rs`). Check, new and in the gate: "beam off the ties" 4 on transitions, 2 on twists and 0 to 4 a mine before, 0 after.
 
+- **The user's three answers** (2026-12-24, "yes that all sounds right to me"). (1) `ballast::cross_beams` lists a yard support's level beams across under the ties; a lamp post stands on the nearest one's end, one post to a beam, and on a frame that carries several tracks on that frame's cap. Transitions "foot in the air" 19 to 2. (2) `lamp_post_frame` is upright along the track, for good; test `a_lamp_post_stands_upright_on_a_drop`. (3) `standing_whole` in `supports.rs` leaves off the blocks of a bridge's bearing that come out through the rock face and what would then stand on nothing; test `no_block_comes_out_of_a_rock_face`.
+- **Girts through a spur of rock** (from the review). The girt from one set to the next is left out on the side where 0.3 m of rock or more stands between them (`frames::rock_across`). Mine 301 7 to 0, 302 6 to 0, 4 1 to 0.
+- **Three thin checks** (from the review). A post's foot no longer counts as standing on its own brace (posts cut 1.2 m short: seed 11 found 210 with the old rule, 344 now); a beam under the rails that is off the ties all along counts too; `wall_lamps_hang_on_rock_at_their_spacing` asks for flat rock behind a lamp (10 of 272 uneven, 93 with the search off, limit one in ten).
+
 ## Ten fresh seeds (201 to 210, to 3,000 m, rock included)
 
 Before the eighth mend, with the seven others in: nothing floats, nothing is doubled, no foot in the air. Six lamps with one corner at the rock (the front shows whole or nearly), rock 5 and 10 cm under the rail at two caverns' mouths (201 at 2,594 m, 209 at 2,522 m), and the dip above.
@@ -78,17 +83,29 @@ Before the eighth mend, with the seven others in: nothing floats, nothing is dou
 - Rock up to the ties at a cavern's mouth, two in ten seeds, and the five in `rock_in_the_track.rs`.
 
 - Seed 120 at 1,996 m: a mine set at a cavern's mouth stands with one post on a lip 0.3 m thick (one in twenty seeds; nobody sees it from the seat).
-- Lamp posts whose foot is a hand to 0.9 m short of the floor beside the trestle: seed 11 at 1,957 and 2,733 m, the long seed 1346... at 2,099 m. They go with the user's answer about lamp posts.
+- Lamp posts whose foot is a hand to 0.9 m short of the floor beside the trestle: seed 11 at 1,957 and 2,733 m, the long seed 1346... at 2,099 m. (The game's own trestle, so not the yard's supports the user's answer is about.)
 - Frames' feet 0.22 m short at transitions 3,513 and 3,529 m; one crib timber 0.27 m up in seed 11 at 2,626 m and one 0.47 m up in seed 115 at 1,987 m.
-- "Timber through rock", 23 to 71 a mine: crib timbers and low frames' caps half set in an uneven floor. Looked at in seeds 101, 102 and 106: it reads as blocking bedded in the ground.
+- "Timber through rock", 23 to 71 a mine: crib timbers and low frames' caps half set in an uneven floor. Looked at in seeds 101, 102 and 106: it reads as blocking bedded in the ground. This set too much aside: the review found the tunnel's girts in it (mended) and three trestle braces (mine 777 at 747 m, 301 at 2,093 m, 302 at 2,177 m; left: without its brace a frame looks unfinished, and nobody has seen one from the seat).
+- From the review, left: a foot and sill out of a mouth's edge (mine 777 at 751 m); a stack of blocks hanging at a cavern's mouth in the game's own track (mine 301 at about 866 m); track chunks take about a quarter longer to build than before the hunt (10.2 to 12.8 s for all of the review's chunks), since the ground is now asked for exactly: speed is not this job's, `PLAN.md`'s speed round should know.
 
 ## For the user: the doubtful ones
 
-`screenshots/faults/index.html` in the worktree `minecart-faults` (not in git). Three questions, each yes or no; "yes" is what I recommend. **The user, 2026-12-24, to all three: "yes that all sounds right to me".** To be built.
+`screenshots/faults/index.html` in the worktree `minecart-faults` (not in git). Three questions, each yes or no; "yes" is what I recommend. **The user, 2026-12-24, to all three: "yes that all sounds right to me".** Built (Mended, above).
 
 1. **Lamp posts that stand on nothing** (the yard's brackets, beam bridges, three-track trestle): move each along to the nearest cross beam and stand it on that beam's end?
-2. **A trestle's lamp posts on a drop** (released game) lean with the track: stand them upright, like the posts under them? (Built as a picture only: `MINECART_LOOK=lamps-upright`, test builds.)
+2. **A trestle's lamp posts on a drop** (released game) lean with the track: stand them upright, like the posts under them? 
 3. **The blocks under a bridge's end** sit half in the rock face and their ends poke out of it: leave off the blocks that come out through the face, and keep those that show whole?
+
+**Open, on the page now: how deep to dig beside the low rail of a banked bend.** The review found what the first page left out: the leaning clearance leaves thin blades of rock beside the track and makes lone tall frames among the cribs (a crib over 1.5 m becomes a frame), which the user has disliked ("more segmented"). Tried by dial, `BANK_CLEAR_BELOW` and a cap on `grow` in `envelope_sd` (lone frames on banks over 6 degrees; "rock in the ties"):
+
+| Dig | twists | curves2 | curves1 |
+|---|---|---|---|
+| as landed (0.55, no cap) | 17; 0 | 9; 0 | not counted |
+| **0.30, cap 0.36 (recommended)** | 3; 1 | 2; 0 | 0; 1 |
+| 0.30, cap 0.30 | 2; 2 | 1; 0 | 0; 1 |
+| 0.30, cap 0.20 | 0; 3 | 0; 6 | not tried |
+
+On a yes: set those two numbers, run the hunt with rock over all laps, and `rock_in_the_track.rs`'s list may change.
 
 Not asked, looked at and left: the stacked trestle's joints (they read as splices), ties level with the timber shelf's planks (they read as inlaid).
 

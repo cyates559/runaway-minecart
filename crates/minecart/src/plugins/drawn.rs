@@ -18,6 +18,7 @@ use minecart_gen::timber::Beam;
 use minecart_gen::track::{PlanParams, Planner, Segment, SegmentId, Track};
 use minecart_gen::yard;
 
+use super::terrain::FORGET_BEHIND;
 use super::track::{chunk_meshes, chunks_of, Chunk, Siblings};
 use super::world::WorldOffset;
 
@@ -74,12 +75,12 @@ impl World {
     }
 
     /// The rock as the game has it while the cart is between `a` and `b`: carved by the track
-    /// planned by then ([`PLANNED_AHEAD`]) and not yet forgotten ([`FORGET_BEHIND`]), in plan
+    /// planned by then (the planner's `horizon_min`) and not yet forgotten ([`FORGET_BEHIND`]), in plan
     /// order. A stretch planned later or forgotten sooner never shares the game's rock with
     /// this one: an open cut 700 m on may lie right under this tunnel and take its rock away,
     /// long after the track here is gone.
     pub fn focus(&mut self, a: f64, b: f64) {
-        let (lo, hi) = (a - FORGET_BEHIND, b + PLANNED_AHEAD);
+        let (lo, hi) = (a - FORGET_BEHIND, b + PlanParams::default().horizon_min);
         let mut field = DensityField::with_space(self.seed, self.density, self.space.params);
         let held = |seg: &&Segment| seg.s_end() >= lo && seg.s_start() <= hi;
         for seg in self.track.segments().filter(held) {
@@ -265,11 +266,6 @@ fn paint(mesh: &Mesh, tint: [f32; 3]) -> Vec<Paint> {
 
 /// A mesh that is kept, and the turn it was last asked for in.
 type Kept<T> = (Arc<T>, u32);
-
-/// The game forgets the carve of track this far behind the cart (`terrain.rs`), and has the
-/// track planned about this far ahead of it (the planner's `horizon_min`).
-const FORGET_BEHIND: f64 = 1000.0;
-const PLANNED_AHEAD: f64 = 250.0;
 
 /// How far from the tracks rock is put into a picture, metres: about as far as the fog lets a
 /// rider see.

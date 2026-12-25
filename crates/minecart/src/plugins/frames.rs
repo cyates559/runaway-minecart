@@ -173,6 +173,27 @@ fn next_frame(
     Some(f)
 }
 
+/// The longest stretch of rock, 0.3 m or more, that a timber from `a` to `b` runs into and comes
+/// out of again: how long it is, and its middle.
+pub fn rock_across(field: &DensityField, a: DVec3, b: DVec3) -> Option<(f64, DVec3)> {
+    let len = a.distance(b);
+    let n = (len / 0.1).ceil() as usize;
+    let at = |k: f64| a.lerp(b, k / n as f64);
+    let (mut worst, mut from) = ((0, 0), None);
+    for k in 0..=n {
+        if field.solid_at(at(k as f64)) {
+            from.get_or_insert(k);
+        } else if let Some(f) = from.take() {
+            // (Not an end that is bedded in the rock.)
+            if f > 2 && k < n - 1 && k - f > worst.1 - worst.0 {
+                worst = (f, k);
+            }
+        }
+    }
+    let through = (worst.1 - worst.0) as f64 * len / n as f64;
+    (through >= 0.3).then(|| (through, at((worst.0 + worst.1) as f64 * 0.5)))
+}
+
 /// The sets of one chunk, `s_lo` inclusive to `s_hi` exclusive. The posts stand on the ground
 /// the field finds under them (R10 fix, user's note 8, 2026-12-17: posts "that aren't touching
 /// the ground"; the carried track's floor is lower than the nominal one).
@@ -293,7 +314,9 @@ pub fn build_frames(
         }
         // Girts: from this set's posts to the next set's, at the top of the posts under the
         // cap, butted against the post faces. None where the next set is skipped (a pit, a
-        // fork, the end of the stretch).
+        // fork, the end of the stretch), nor on a side where a spur of rock stands between the
+        // two sets (it ran through the rock and out again: user, 2026-12-24, "Timbers/rails
+        // Clipping through dirt/rock").
         if let Some(fnx) = next_frame(seg, s, sibling, field, space) {
             let (right2, up2, longer2) = basis(&fnx);
             let y = cap_bottom - GIRT * 0.5 * longer;
@@ -301,6 +324,9 @@ pub fn build_frames(
             for (i, x) in xs.into_iter().enumerate() {
                 let a = f.pos + right * x + up * y + f.tangent * (TIMBER * 0.5);
                 let b = fnx.pos + right2 * x + up2 * y2 - fnx.tangent * (TIMBER * 0.5);
+                if field.is_some_and(|field| rock_across(field, a, b).is_some()) {
+                    continue;
+                }
                 beam(
                     &mut m,
                     offset,

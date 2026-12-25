@@ -500,7 +500,7 @@ fn apply_cli(cli: Res<crate::CliOptions>, mut settings: ResMut<TerrainSettings>)
 }
 
 /// Pills of segments whose rails end this far behind the cart are forgotten.
-const FORGET_BEHIND: f64 = 1000.0;
+pub const FORGET_BEHIND: f64 = 1000.0;
 
 /// The streaming step (fixed, after the track is maintained): keep the plan extended, add
 /// new segments to the field, note truncations and discards, plug cut stubs, refresh the

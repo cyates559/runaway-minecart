@@ -19,7 +19,7 @@ use minecart_gen::camera::par_rows;
 use minecart_gen::chain::overlap;
 use minecart_gen::density::{gap_pit_depth, scree_start};
 use minecart_gen::supports::clearance;
-use minecart_gen::timber::{Beam, TIE_UNDERSIDE};
+use minecart_gen::timber::{Beam, STRINGER_W, TIE_UNDERSIDE};
 use minecart_gen::track::{Frame, SegmentId};
 
 use super::drawn::{Built, Seen, World};
@@ -186,6 +186,7 @@ fn timbers(seen: &Seen, a: f64, b: f64) -> (Vec<Timber>, Vec<bool>) {
 }
 
 /// The mesh a wall lamp's housing is listed with (`track::build_lamps`).
+const LAMP_POSTS: &str = "lamp posts";
 const LAMPS: &str = "lamps";
 /// How far in front of a wall lamp the look for its wall begins, metres.
 const LAMP_EYE: f64 = 0.8;
@@ -370,13 +371,24 @@ fn bowed(w: &World, all: &[Timber], own: &[bool]) -> Vec<Finding> {
             let f = seg.eval(s);
             ((p - f.pos).dot(f.up) - TIE_UNDERSIDE + b.h * 0.5, f, s)
         };
-        let ((e0, f, _), (e1, _, _)) = (over(b.a), over(b.b));
+        let ((e0, f, s0), (e1, _, s1)) = (over(b.a), over(b.b));
         let along = (b.b - b.a).normalize_or_zero().dot(f.tangent).abs();
-        if along < 0.9 || e0.abs() > 0.02 || e1.abs() > 0.02 {
+        // One of the two right under this track's rails. (A beam low or high all along counts
+        // as well as one that bows: review-faults, 2026-12-24.)
+        let side = |p: DVec3, s: f64| {
+            let f = seg.eval(s);
+            ((p - f.pos).dot(f.right).abs() - minecart_gen::timber::GAUGE_HALF).abs()
+        };
+        let rail = side(b.a, s0) < 0.05 && side(b.b, s1) < 0.05;
+        if along < 0.9 || !rail || b.w != STRINGER_W || e0.abs() > 0.25 || e1.abs() > 0.25 {
             return out;
         }
         let mid = (b.a + b.b) * 0.5;
         let (bow, _, s) = over(mid);
+        let bow = [bow, e0, e1]
+            .into_iter()
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap();
         if bow.abs() > BOW {
             out.push(Finding {
                 kind: "beam off the ties",
@@ -385,7 +397,7 @@ fn bowed(w: &World, all: &[Timber], own: &[bool]) -> Vec<Finding> {
                 at: mid,
                 size: bow.abs(),
                 how: format!(
-                    "a {} beam {:.1} m long, {:.2} m {} the ties' undersides in its middle",
+                    "a {} beam {:.1} m long, {:.2} m {} the ties' undersides",
                     t.part,
                     b.len(),
                     bow.abs(),
@@ -420,11 +432,23 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
             (near.round(p).into_iter())
                 .any(|k| k != i && all[k].part != "rails" && off(&all[k].b, p) < by)
         };
+        // (A post's foot stands on a level timber, on one square to it or on another post, not
+        // on the brace nailed to it: review-faults, 2026-12-24. A brace is held by its nails.)
+        let post = up.y > 0.95 || t.part == LAMP_POSTS;
+        let borne = |p: DVec3, by: f64| {
+            (near.round(p).into_iter()).any(|k| {
+                let o = &all[k];
+                let along = (o.b.b - o.b.a).normalize_or_zero();
+                let to_post = along.dot(up).abs();
+                let brace = post && along.y.abs() >= 0.3 && (0.3..0.95).contains(&to_post);
+                k != i && o.part != "rails" && !brace && off(&o.b, p) < by
+            })
+        };
         // Its foot: the end itself, or a little up it (a foot sunk through a sill).
         let stands = in_rock(w, foot)
             || in_rock(w, foot + up * 0.1)
-            || held(foot, 0.25)
-            || held(foot + up * 0.15, 0.2);
+            || borne(foot, 0.25)
+            || borne(foot + up * 0.15, 0.2);
         if !stands {
             let drop = w.field.wall_hit(foot, -DVec3::Y, 40.0);
             let gap = drop.map_or(40.0, |p| p.distance(foot));
@@ -444,7 +468,7 @@ fn posts(w: &World, all: &[Timber], own: &[bool], near: &Near) -> Vec<Finding> {
             });
         }
         // Its head: a lamp sits on a lamp post, so those are not asked.
-        if t.part != "lamp posts"
+        if t.part != LAMP_POSTS
             && !in_rock(w, head)
             && !w.field.solid_at(head + DVec3::Y * 0.2)
             && !held(head, 0.3)
@@ -510,7 +534,7 @@ fn afloat(w: &World, all: &[Timber], own: &[bool], near: &Near, gravel: &Gravel)
             continue;
         }
         // (A lamp post alone is a post with its foot in the air: `posts`.)
-        if list.iter().all(|i| all[*i].part == "lamp posts") {
+        if list.iter().all(|i| all[*i].part == LAMP_POSTS) {
             continue;
         }
         let t = &all[list[0]];
@@ -712,31 +736,14 @@ fn through_rock(w: &World, all: &[Timber], own: &[bool]) -> Vec<Finding> {
         if !own[i] || b.len() < 1.0 {
             return out;
         }
-        let n = (b.len() / 0.1).ceil() as usize;
-        let solid: Vec<bool> = (0..=n)
-            .map(|k| w.field.solid_at(b.a.lerp(b.b, k as f64 / n as f64)))
-            .collect();
-        // Runs of rock that have air before and after.
-        let mut k = 0;
-        let mut worst = (0usize, 0usize);
-        while k <= n {
-            if !solid[k] {
-                k += 1;
-                continue;
-            }
-            let from = k;
-            while k <= n && solid[k] {
-                k += 1;
-            }
-            if from > 2 && k < n - 1 && k - from > worst.1 - worst.0 {
-                worst = (from, k);
-            }
-        }
-        let len = (worst.1 - worst.0) as f64 * b.len() / n as f64;
-        if len >= 0.3 {
-            let at = b.a.lerp(b.b, (worst.0 + worst.1) as f64 * 0.5 / n as f64);
+        if let Some((len, at)) = super::frames::rock_across(&w.field, b.a, b.b) {
             out.push(Finding {
-                kind: "timber through rock",
+                // (The girts between a tunnel's sets are left out there, and gated.)
+                kind: if t.part == "frames" {
+                    "set timber through rock"
+                } else {
+                    "timber through rock"
+                },
                 s: s_of(w, t, at),
                 seg: t.seg,
                 at,
@@ -840,6 +847,9 @@ fn seen_from(w: &World, seg: SegmentId, s: f64, p: DVec3) -> Option<f64> {
     best
 }
 
+/// The least timbers a metre of track that a lap or a mine shows, or the hunt was blind.
+const LEAST_TIMBER: f64 = 0.7;
+
 /// Every finding of a lap or a mine, in order of arc length, and for each kind a picture of
 /// its first `shots` places (written under `dir`).
 pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<Finding> {
@@ -851,6 +861,7 @@ pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<F
     let mut all_found = Vec::new();
     let mut shot: HashMap<&'static str, usize> = HashMap::new();
     let mut a = (w.from / WINDOW).floor() * WINDOW;
+    let mut timbers_seen = 0;
     while a < w.end {
         let b = a + WINDOW;
         // (The rock of this window alone: nothing built for the last one holds.)
@@ -860,6 +871,9 @@ pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<F
         built.no_rock = !with_rock;
         let seen = built.scene(w, a - MARGIN, b + MARGIN);
         let (all, own) = timbers(&seen, a, b);
+        timbers_seen += (all.iter().zip(&own))
+            .filter(|(t, own)| **own && t.part != "rails" && t.part != LAMP_POSTS)
+            .count();
         let near = Near::of(&all);
         let ways = Ways::of(w, a - MARGIN, b + MARGIN);
         let mut found = posts(w, &all, &own, &near);
@@ -890,6 +904,27 @@ pub fn hunt(w: &mut World, shots: usize, dir: Option<&std::path::Path>) -> Vec<F
         }
         all_found.extend(found);
         a = b;
+    }
+    // A hunt that saw no timber found nothing because there was nothing to look at.
+    if std::env::var("MINECART_TIMBERS").is_ok() {
+        println!(
+            "{}: {timbers_seen} timbers over {:.0} m",
+            w.name,
+            w.end - w.from
+        );
+    }
+    // (Two laps have none: the bare lanes and the level crossings.)
+    let bare = ["lanes-bare", "crossings"].contains(&w.name.as_str());
+    if !bare && (timbers_seen as f64) < (w.end - w.from) * LEAST_TIMBER {
+        all_found.push(Finding {
+            kind: "hardly any timber seen",
+            s: w.from,
+            seg: w.track.drawn_segments().next().unwrap().id,
+            at: DVec3::ZERO,
+            size: timbers_seen as f64,
+            how: format!("{timbers_seen} timbers over {:.0} m", w.end - w.from),
+            seen: None,
+        });
     }
     all_found
 }
@@ -1010,7 +1045,9 @@ fn a_hunt() {
 
 /// The kinds the gate counts: those with one meaning and no size to argue about. Timber
 /// through timber (on the yard) and through rock are listed by [`a_hunt`] and looked at.
-const GATE: [&str; 7] = [
+const GATE: [&str; 9] = [
+    "set timber through rock",
+    "hardly any timber seen",
     "foot in the air",
     "post holds nothing",
     "afloat",
@@ -1023,7 +1060,7 @@ const GATE: [&str; 7] = [
 /// What is still there, to be mended or asked about (`notes/rounds/faults.md`): lap or mine,
 /// kind, how many. Whoever mends one takes it off here; none is ever added.
 const KNOWN: &[(&str, &str, usize)] = &[
-    ("transitions", "foot in the air", 19),
+    ("transitions", "foot in the air", 2),
     ("mine:13466426571386268339", "foot in the air", 1),
     ("mine:4", "timber through timber", 1),
     ("mine:11", "foot in the air", 2),

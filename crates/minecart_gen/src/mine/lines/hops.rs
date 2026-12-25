@@ -120,16 +120,20 @@ impl Work<'_> {
             on(s.s) && model.specific_force(&s.frame, FAST * b.hi).1 > -0.05 * model.gravity
         });
         let way = laid(&samples, &bands, u);
-        let clear = way.iter().filter(|w| on(w.s)).all(|w| {
-            let spot = Spot { p: w.at, s: w.s };
-            self.within(&spot, len, old.from, old.to, 0.4)
-                && !self.net.any(w.at, |m, i| {
+        let spots: Vec<Spot> = way
+            .iter()
+            .filter(|w| on(w.s))
+            .map(|w| Spot { p: w.at, s: w.s })
+            .collect();
+        let clear = self.within(&spots, len, (old.from, old.to), 0.4)
+            && !spots.iter().any(|w| {
+                self.net.any(w.p, |m, i| {
                     let o = &self.lines[m].way[i];
-                    len2(w.at.x - o.at.x, w.at.z - o.at.z) < NEAR - 0.4
-                        && (w.at.y - o.at.y).abs() < OVER - 0.4
+                    len2(w.p.x - o.at.x, w.p.z - o.at.z) < NEAR - 0.4
+                        && (w.p.y - o.at.y).abs() < OVER - 0.4
                         && (m != l || (o.s - w.s).abs() > 25.0)
                 })
-        });
+            });
         if lifts || !clear {
             return None;
         }

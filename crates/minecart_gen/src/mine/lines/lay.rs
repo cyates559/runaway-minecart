@@ -166,13 +166,17 @@ impl Work<'_> {
                 _ => true,
             })
         };
-        let run = |pieces: &[Piece]| pieces.iter().fold(start, Turtle::end);
         let mut moves = r.moves.clone();
         let (drop, dropped) = self.dropped(&r.moves);
         let mut pitch = -asin((r.from.p.y - r.to.p.y - drop) / (r.len - dropped));
         for _ in 0..10 {
             let pieces = self.pieces(r, &moves, pitch);
-            let end = run(&pieces);
+            // Where each piece begins, and the last ends.
+            let mut at = vec![start];
+            for p in &pieces {
+                at.push(Turtle::end(at[at.len() - 1], p));
+            }
+            let end = at[pieces.len()];
             let off = r.to.p - end.pos;
             if off.length() < 0.003 {
                 let mut samples: Vec<Sample> = Vec::new();
@@ -197,7 +201,10 @@ impl Work<'_> {
                 if !fair(&m) {
                     return None;
                 }
-                let e = run(&self.pieces(r, &m, pitch)).pos - end.pos;
+                // The same as before up to the first piece that is not.
+                let new = self.pieces(r, &m, pitch);
+                let same = new.iter().zip(&pieces).take_while(|(a, b)| a == b).count();
+                let e = new[same..].iter().fold(at[same], Turtle::end).pos - end.pos;
                 *col = [e.x / step, e.z / step];
             }
             pitch += off.y / end.s;

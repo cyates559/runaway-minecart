@@ -99,7 +99,7 @@ impl TurtleState {
     fn turned(&self, pos: DVec3, tangent: DVec3, along: f64) -> TurtleState {
         let up = frame_at(self.pos, self.yaw, self.pitch, self.bank, 0.0, 0.0).up;
         let (yaw, pitch) = (maths::atan2(-tangent.x, -tangent.z), maths::asin(tangent.y));
-        let (_, level_right, level_up) = level_basis(yaw, pitch);
+        let (_, level_right, level_up) = level_basis(maths::sin_cos(yaw), maths::sin_cos(pitch));
         TurtleState {
             pos,
             yaw: self.yaw + (yaw - self.yaw + PI).rem_euclid(TAU) - PI,
@@ -142,10 +142,9 @@ fn shift_at(t: f64) -> (f64, f64, f64) {
     )
 }
 
-/// Level (unbanked) basis for a heading: `(tangent, level_right, level_up)`.
-fn level_basis(yaw: f64, pitch: f64) -> (DVec3, DVec3, DVec3) {
-    let (sy, cy) = maths::sin_cos(yaw);
-    let (sp, cp) = maths::sin_cos(pitch);
+/// Level (unbanked) basis for a heading, by the sine and cosine of its yaw and of its pitch:
+/// `(tangent, level_right, level_up)`.
+fn level_basis((sy, cy): (f64, f64), (sp, cp): (f64, f64)) -> (DVec3, DVec3, DVec3) {
     let tangent = DVec3::new(-sy * cp, sp, -cy * cp);
     let level_right = DVec3::new(cy, 0.0, -sy);
     let level_up = level_right.cross(tangent);
@@ -161,9 +160,10 @@ pub fn frame_at(
     yaw_rate: f64,
     pitch_rate: f64,
 ) -> Frame {
-    let (tangent, level_right, level_up) = level_basis(yaw, pitch);
+    let tilt = maths::sin_cos(pitch);
+    let (tangent, level_right, level_up) = level_basis(maths::sin_cos(yaw), tilt);
     // ∂t/∂yaw = −cos(pitch)·level_right,  ∂t/∂pitch = level_up.
-    let curvature = yaw_rate * (-maths::cos(pitch)) * level_right + pitch_rate * level_up;
+    let curvature = yaw_rate * (-tilt.1) * level_right + pitch_rate * level_up;
     let up = maths::turn(tangent, bank) * level_up;
     let right = tangent.cross(up);
     Frame {
@@ -295,9 +295,11 @@ impl Turtle {
         let n_intervals = n_full + usize::from(rem > 1e-9);
         let yaw_at = |x: f64| start.yaw + prof.yaw_rate.integral(x);
         let pitch_at = |x: f64| start.pitch + prof.pitch_rate.integral(x);
-        // (On a straight the heading stays what it was: its tangent is not worked out again.)
+        // (Nothing that stays what it was is worked out again: the heading of a straight, the
+        // slope of a level bend.)
         let mut last = (start.yaw, start.pitch);
-        let mut tangent = level_basis(last.0, last.1).0;
+        let (mut turn, mut tilt) = (maths::sin_cos(last.0), maths::sin_cos(last.1));
+        let mut tangent = level_basis(turn, tilt).0;
         let mut pos = start.pos;
         let mut x = 0.0;
         for i in 0..n_intervals {
@@ -308,8 +310,14 @@ impl Turtle {
                 let xm = x + (k as f64 + 0.5) * h;
                 let now = (yaw_at(xm), pitch_at(xm));
                 if now != last {
+                    if now.0 != last.0 {
+                        turn = maths::sin_cos(now.0);
+                    }
+                    if now.1 != last.1 {
+                        tilt = maths::sin_cos(now.1);
+                    }
                     last = now;
-                    tangent = level_basis(now.0, now.1).0;
+                    tangent = level_basis(turn, tilt).0;
                 }
                 pos += h * tangent;
             }
@@ -404,7 +412,7 @@ mod tests {
 
     impl TurtleState {
         fn tangent_facing_pos_z(&self) -> bool {
-            level_basis(self.yaw, self.pitch)
+            level_basis(maths::sin_cos(self.yaw), maths::sin_cos(self.pitch))
                 .0
                 .abs_diff_eq(DVec3::Z, 1e-9)
         }

@@ -117,7 +117,43 @@ pub struct Cell {
     /// Height of its box, metres.
     pub tall: f64,
     round: Vec<(Id, DVec3)>,
+    /// The wall to each of those, in the same order.
+    walls: Vec<Wall>,
 }
+
+/// The wall between two centres, `a`'s and `b`'s: what of it does not hang on the spot asked
+/// about, for a place's lines ask at millions of spots.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Wall {
+    /// From `a` to `b`, and halfway: x, z and the height "nearest" goes by.
+    n: [f64; 3],
+    mid: [f64; 3],
+}
+
+impl Wall {
+    /// How far past the wall `p` lies, `b`'s side positive, in lengths of `n`; and that length
+    /// squared. `wp` is `p`'s height as [`Layers::flat`] has it.
+    fn past(&self, p: DVec3, (wp, k): (f64, f64)) -> (f64, f64) {
+        let (n, m) = (self.n, self.mid);
+        let g2 = n[0] * n[0] + n[1] * n[1] + n[2] * k * n[2] * k;
+        let f = (p.x - m[0]) * n[0] + (p.z - m[1]) * n[1] + (wp - m[2]) * n[2];
+        (f, g2)
+    }
+    /// How far `p` lies on `a`'s side, metres, and how much the way out through it points down.
+    fn off(&self, p: DVec3, wp: (f64, f64)) -> (f64, f64) {
+        let (f, g2) = self.past(p, wp);
+        let g = g2.sqrt();
+        (-f / g, -self.n[2] * wp.1 / g)
+    }
+}
+
+/// No line asks for more room than this to a wall, with a metre to spare.
+const FAR: f64 = 9.0;
+
+/// The walls of a place that come within [`FAR`] of a few spots, and so all that need asking
+/// about those.
+#[derive(Default)]
+pub(super) struct Nearby(Vec<Wall>);
 
 type Doors = Rc<Vec<Door>>;
 
@@ -147,22 +183,19 @@ impl Layers {
         let top = self.0[(k as usize).min(self.0.len() - 2)];
         (-TALL * (k as f64 + (-y - top) / h), TALL / h)
     }
-    /// How far `p` lies on `a`'s side of the wall between two centres, metres, and how much
-    /// the way out through it points down.
-    fn wall(&self, a: DVec3, b: DVec3, p: DVec3) -> (f64, f64) {
-        let ((wa, _), (wb, _), (wp, k)) = (self.flat(a.y), self.flat(b.y), self.flat(p.y));
-        let n = [b.x - a.x, b.z - a.z, wb - wa];
-        let g = (n[0] * n[0] + n[1] * n[1] + n[2] * k * n[2] * k).sqrt();
-        let f = (p.x - 0.5 * (a.x + b.x)) * n[0]
-            + (p.z - 0.5 * (a.z + b.z)) * n[1]
-            + (wp - 0.5 * (wa + wb)) * n[2];
-        (-f / g, -n[2] * k / g)
+    fn between(&self, a: DVec3, b: DVec3) -> Wall {
+        let (wa, wb) = (self.flat(a.y).0, self.flat(b.y).0);
+        Wall {
+            n: [b.x - a.x, b.z - a.z, wb - wa],
+            mid: [0.5 * (a.x + b.x), 0.5 * (a.z + b.z), 0.5 * (wa + wb)],
+        }
     }
     /// The room between `p` and the nearest wall of a place, less the rock that is left whole
     /// behind a hollow: 5 m at a side and under a roof, 10 m over a floor.
     pub(super) fn rock_room(&self, cell: &Cell, p: DVec3) -> f64 {
-        let walls = cell.round.iter().map(|&(_, b)| {
-            let (d, down) = self.wall(cell.c, b, p);
+        let wp = self.flat(p.y);
+        let walls = cell.walls.iter().map(|w| {
+            let (d, down) = w.off(p, wp);
             d - 5.0 - 5.0 * down.max(0.0)
         });
         walls.fold(f64::INFINITY, f64::min)
@@ -240,33 +273,47 @@ impl Places {
             id,
             c,
             tall: self.tall(self.layer(-c.y)),
+            walls: round
+                .iter()
+                .map(|&(_, _, p)| self.layers.between(c, p))
+                .collect(),
             round: round.into_iter().map(|(_, o, p)| (o, p)).collect(),
         });
         self.cells.borrow_mut().insert(id, cell.clone());
         cell
     }
 
-    fn wall(&self, a: DVec3, b: DVec3, p: DVec3) -> (f64, f64) {
-        self.layers.wall(a, b, p)
+    /// Finds the walls near the spots of a box from `lo` to `hi`.
+    pub(super) fn nearby(&self, cell: &Cell, lo: DVec3, hi: DVec3, out: &mut Nearby) {
+        let l = &self.layers;
+        let (low, high) = (l.flat(lo.y).0, l.flat(hi.y).0);
+        let k = (l.at(-hi.y)..=l.at(-lo.y))
+            .map(|i| TALL / l.tall(i))
+            .fold(0.0, f64::max);
+        out.0.clear();
+        out.0.extend(cell.walls.iter().filter(|w| {
+            let (n, m) = (w.n, w.mid);
+            let most = |lo: f64, hi: f64, i: usize| ((lo - m[i]) * n[i]).max((hi - m[i]) * n[i]);
+            // How far past the wall the spot of the box nearest to it may lie.
+            let past = most(lo.x, hi.x, 0) + most(lo.z, hi.z, 1) + most(low, high, 2);
+            let g2 = n[0] * n[0] + n[1] * n[1] + n[2] * k * n[2] * k;
+            past >= 0.0 || past * past <= FAR * FAR * g2
+        }));
     }
-
-    /// The room between `p` and the nearest wall of a place, metres.
-    pub fn inside(&self, cell: &Cell, p: DVec3) -> f64 {
-        cell.round
-            .iter()
-            .map(|&(_, b)| self.wall(cell.c, b, p).0)
-            .fold(f64::INFINITY, f64::min)
+    /// Whether `p` is more than `least` metres (0 or under) from every wall of its place.
+    pub(super) fn inside(&self, near: &Nearby, p: DVec3, least: f64) -> bool {
+        let wp = self.layers.flat(p.y);
+        near.0.iter().all(|w| w.off(p, wp).0 > least)
     }
     /// The same, less what a line keeps from a wall: 3 m at a side, 8 m of rock over a floor,
     /// 6 m under a roof.
-    pub fn room(&self, cell: &Cell, p: DVec3) -> f64 {
-        let mut least = f64::INFINITY;
-        for &(_, b) in &cell.round {
-            let (d, down) = self.wall(cell.c, b, p);
+    pub(super) fn room(&self, near: &Nearby, p: DVec3, least: f64) -> bool {
+        let wp = self.layers.flat(p.y);
+        near.0.iter().all(|w| {
+            let (d, down) = w.off(p, wp);
             let keep = 3.0 + if down > 0.0 { 5.0 * down } else { -3.0 * down };
-            least = least.min(d - keep);
-        }
-        least
+            d - keep > least
+        })
     }
 
     /// The opening two caves may share: its middle, half its width and half its height.
@@ -280,12 +327,67 @@ impl Places {
         }
         let m = 0.5 * (a.c + b.c);
         let clear = |own: &Cell, other: Id| {
+            let wp = self.layers.flat(m.y);
             own.round
                 .iter()
-                .filter(|x| x.0 != other)
-                .all(|&(_, c)| self.wall(own.c, c, m).0 >= w + 4.0)
+                .zip(&own.walls)
+                .filter(|((o, _), _)| *o != other)
+                .all(|(_, wall)| wall.off(m, wp).0 >= w + 4.0)
         };
         (clear(a, b.id) && clear(b, a.id)).then_some((m, w, h))
+    }
+
+    /// Whether two places share enough wall for a door, at a height for one: a spot on it 5 m
+    /// from every other wall of the upper place. (A door asks for 6 at least, so where there is
+    /// no such spot none needs looking for: most neighbours only meet others in between.)
+    fn share(&self, up: &Cell, lo: &Cell, (low, high): (f64, f64)) -> bool {
+        const ASKED: f64 = 5.0;
+        let l = &self.layers;
+        // Seen with heights as "nearest" has them every wall is flat. What a metre of height
+        // is there differs from layer to layer: the least it is where a door may be.
+        let k = (l.at(-high)..=l.at(-low))
+            .map(|i| TALL / l.tall(i))
+            .fold(f64::INFINITY, f64::min);
+        let wall = l.between(up.c, lo.c);
+        // A big square of the shared wall, cut down by one wall after the other.
+        let n = DVec3::from(wall.n).normalize();
+        let a = n.any_orthogonal_vector().normalize();
+        let b = n.cross(a);
+        let mid = DVec3::from(wall.mid);
+        let mut left: Vec<DVec3> = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+            .into_iter()
+            .map(|(u, v)| mid + 2000.0 * (u * a + v * b))
+            .collect();
+        let mut was = Vec::new();
+        // Leaves what lies under 0 of `f`, which is linear.
+        let mut cut = |f: &dyn Fn(DVec3) -> f64| {
+            std::mem::swap(&mut left, &mut was);
+            left.clear();
+            for (i, &q) in was.iter().enumerate() {
+                let p = was[(i + was.len() - 1) % was.len()];
+                let (fp, fq) = (f(p), f(q));
+                if (fp <= 0.0) != (fq <= 0.0) {
+                    left.push(p + (q - p) * (fp / (fp - fq)));
+                }
+                if fq <= 0.0 {
+                    left.push(q);
+                }
+            }
+            !left.is_empty()
+        };
+        let (low, high) = (l.flat(low).0 - 1.0, l.flat(high).0 + 1.0);
+        cut(&|q| low - q.z)
+            && cut(&|q| q.z - high)
+            && up
+                .round
+                .iter()
+                .zip(&up.walls)
+                .filter(|(o, _)| o.0 != lo.id)
+                .all(|(_, w)| {
+                    let n = DVec3::from(w.n);
+                    let g = (n.x * n.x + n.y * n.y + n.z * k * n.z * k).sqrt();
+                    cut(&|q| (q - DVec3::from(w.mid)).dot(n) + ASKED * g)
+                })
     }
 
     /// The one door there may be between two neighbours, whether or not it is used.
@@ -305,7 +407,16 @@ impl Places {
         if up.c.y - lo.c.y < off_up + off_lo {
             return None;
         }
+        let heights = (lo.c.y + off_lo, up.c.y - off_up);
+        self.share(up, lo, heights)
+            .then(|| self.try_doors(up, lo, heights))?
+    }
+
+    /// The first good spot for a door out of many, between two heights.
+    fn try_doors(&self, up: &Cell, lo: &Cell, (low, high): (f64, f64)) -> Option<Door> {
         let mut r = Rng::from_key(pair_key(self.seed, up.id, lo.id, 3));
+        let wall = self.layers.between(up.c, lo.c);
+        let off = |p: DVec3| wall.off(p, self.layers.flat(p.y)).0;
         let toward = atan2(lo.c.z - up.c.z, lo.c.x - up.c.x);
         let open = self.opening(up, lo);
         let mid = 0.5 * (up.c + lo.c);
@@ -333,8 +444,8 @@ impl Places {
             let slope = grade_at(-p.y);
             let d = dir(psi);
             let ahead = DVec3::new(d[0], -tan(slope.to_radians()), d[1]);
-            let f0 = self.wall(up.c, lo.c, p).0;
-            let through = f0 - self.wall(up.c, lo.c, p + ahead).0;
+            let f0 = off(p);
+            let through = f0 - off(p + ahead);
             if through
                 < if graze {
                     0.03
@@ -347,11 +458,7 @@ impl Places {
                 continue;
             }
             let at = p + ahead * (f0 / through);
-            if (at - p).length() > 90.0
-                || self.wall(up.c, lo.c, at).0.abs() > 0.05
-                || at.y > up.c.y - off_up
-                || at.y < lo.c.y + off_lo
-            {
+            if (at - p).length() > 90.0 || off(at).abs() > 0.05 || at.y > high || at.y < low {
                 continue;
             }
             let reach = if graze { 60.0 } else { 28.0 };
@@ -359,10 +466,12 @@ impl Places {
             let roomy = [-1.0, -0.5, 0.0, 0.5, 1.0].into_iter().all(|k| {
                 let e = at + ahead * (k * reach);
                 let own = if k <= 0.0 { up } else { lo };
+                let wp = self.layers.flat(e.y);
                 own.round
                     .iter()
-                    .filter(|x| x.0 != up.id && x.0 != lo.id)
-                    .all(|&(_, c)| self.wall(own.c, c, e).0 >= keep)
+                    .zip(&own.walls)
+                    .filter(|((o, _), _)| *o != up.id && *o != lo.id)
+                    .all(|(_, w)| w.off(e, wp).0 >= keep)
             });
             if roomy {
                 return Some(Door {
@@ -527,5 +636,41 @@ impl Heart {
         );
         let w = (p.y - self.c.y) / self.h;
         u * u + v * v + w * w <= 1.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where no door is looked for, none would be found: every door between two neighbours is
+    /// in a wall they share.
+    #[test]
+    fn no_door_is_missed() {
+        let (mut found, mut spared) = (0, 0);
+        for (seed, id) in [(3, (1, 1, 3)), (5, (2, 0, 1)), (8, (0, 3, 9))] {
+            let places = Places::new(seed);
+            let me = places.cell(id);
+            for &(o, _) in &me.round {
+                let other = places.cell(o);
+                let (up, lo) = if me.c.y > other.c.y {
+                    (&me, &other)
+                } else {
+                    (&other, &me)
+                };
+                let heights = (lo.c.y + DOOR_OFF * lo.tall, up.c.y - DOOR_OFF * up.tall);
+                if heights.0 > heights.1 {
+                    continue;
+                }
+                let share = places.share(up, lo, heights);
+                if let Some(d) = places.try_doors(up, lo, heights) {
+                    assert!(share, "{d:?}");
+                    found += 1;
+                }
+                spared += usize::from(!share);
+            }
+        }
+        println!("{found} doors found, {spared} pairs spared");
+        assert!(found > 20 && spared > 60);
     }
 }

@@ -88,6 +88,18 @@ pub struct Profile {
     /// Instead of sections: `(arc length, value)` corners joined by straight lines, the
     /// first at 0 ([`Profile::lines`]).
     knots: Vec<(f64, f64)>,
+    /// `∫` from 0 to each corner: a bend has 35 of them and is asked thousands of times.
+    sums: Vec<f64>,
+}
+
+/// `∫` over the line from one corner towards the next, as far as `x`.
+fn under(((x0, v0), (x1, v1)): ((f64, f64), (f64, f64)), x: f64) -> f64 {
+    if x1 <= x0 {
+        return 0.0;
+    }
+    let to = x.clamp(x0, x1);
+    let v = v0 + (v1 - v0) * (to - x0) / (x1 - x0);
+    0.5 * (v0 + v) * (to - x0)
 }
 
 impl Profile {
@@ -102,6 +114,7 @@ impl Profile {
         Self {
             sections,
             knots: Vec::new(),
+            sums: Vec::new(),
         }
     }
 
@@ -118,9 +131,14 @@ impl Profile {
             knots.windows(2).all(|w| w[1].0 >= w[0].0),
             "a profile's corners run forward"
         );
+        let mut sums = vec![0.0; knots.len()];
+        for (i, w) in knots.windows(2).enumerate() {
+            sums[i + 1] = sums[i] + under((w[0], w[1]), w[1].0);
+        }
         Self {
             sections: Vec::new(),
             knots,
+            sums,
         }
     }
 
@@ -168,17 +186,10 @@ impl Profile {
     /// `∫₀ˣ value`.
     pub fn integral(&self, x: f64) -> f64 {
         if !self.knots.is_empty() {
-            let mut acc = 0.0;
-            for w in self.knots.windows(2) {
-                let ((x0, v0), (x1, v1)) = (w[0], w[1]);
-                if x1 <= x0 {
-                    continue;
-                }
-                let to = x.clamp(x0, x1);
-                let v = v0 + (v1 - v0) * (to - x0) / (x1 - x0);
-                acc += 0.5 * (v0 + v) * (to - x0);
-            }
-            return acc;
+            // The corners behind `x` are summed up already, those ahead add nothing.
+            let i = self.knots.partition_point(|k| k.0 < x).max(1) - 1;
+            let next = self.knots.get(i + 1);
+            return self.sums[i] + next.map_or(0.0, |&k| under((self.knots[i], k), x));
         }
         let mut start = 0.0;
         let mut acc = 0.0;
@@ -250,6 +261,26 @@ mod tests {
         assert!((p.integral(11.0) - (4.0 + 12.0 + 3.0)).abs() < 1e-12);
         assert!((p.total() - (4.0 + 12.0 + 8.0 + 24.0)).abs() < 1e-12);
         assert!((p.integral(99.0) - p.total()).abs() < 1e-12);
+    }
+
+    /// Summed from the corner before, it is the sum over all of them to the last bit.
+    #[test]
+    fn a_profile_of_lines_sums_the_same_from_any_corner() {
+        let knots: Vec<(f64, f64)> = (0..35)
+            .map(|i| {
+                let t = i as f64;
+                // Two corners in one place, as where nothing is held between two eases.
+                let x = if i == 17 { 16.0 } else { t };
+                (x * 0.73, 0.05 * (t * 0.61).sin() / (1.0 + 0.1 * t))
+            })
+            .collect();
+        let p = Profile::lines(knots.clone());
+        for i in -20..5400 {
+            let x = i as f64 * 0.005;
+            let pairs = knots.windows(2).map(|w| (w[0], w[1]));
+            let whole = pairs.fold(0.0, |sum, w| sum + under(w, x));
+            assert_eq!(p.integral(x), whole, "{x}");
+        }
     }
 
     #[test]

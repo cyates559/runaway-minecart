@@ -1,7 +1,16 @@
 //! Finding one line: the stops its kind of place makes for, a way by them, and which of the
 //! ways found is the best.
 
+use super::moves::SIDES;
 use super::*;
+
+/// The ring a shaft's lines wind in: which way about, and the bend they do it with.
+pub(super) fn ring(places: &Places, id: Id, shapes: &Shapes) -> (f64, Shape) {
+    let mut p = draws(places.seed, id, 34);
+    let (hand, wide) = (p.sign(), p.range(21.0, 30.0));
+    let shape = shapes.between(wide, wide + 4.0).last();
+    (hand, *shape.unwrap_or(&shapes.all[0]))
+}
 
 impl Work<'_> {
     /// The spots a line of this kind of place makes for.
@@ -67,7 +76,7 @@ impl Work<'_> {
             Kind::Shaft => {
                 // Everyone winds round the same hole, the same way about, at the same width,
                 // for as long as the height lasts that the ways there and back leave.
-                let (hand, shape) = self.ring();
+                let (hand, shape) = self.ring;
                 let on = shape.wide * self.flat;
                 let off = |p: &Pose| len2(p.p.x - h.c.x, p.p.z - h.c.z);
                 let spare =
@@ -216,8 +225,8 @@ impl Work<'_> {
     /// One try at a line from a way in to a way out, by way of the kind's stops.
     pub(super) fn wander(
         &self,
-        from: &Pose,
-        to: &Pose,
+        (from, heads): (&Pose, &[Gate; 2]),
+        (to, tails): (&Pose, &[Gate; 2]),
         kind: Kind,
         want: Option<Highlight>,
         r: &mut Rng,
@@ -246,13 +255,11 @@ impl Work<'_> {
         let (least, most) = (least + dropped, most + dropped);
         let radii = habit(kind, -self.cell.c.y).1;
         // From and to a switch there is a side to choose.
-        let mut side = |end: End| match end {
-            End::On(..) => r.sign(),
-            _ => 0.0,
-        };
-        let sides = (side(from.end), side(to.end));
-        let (head, tail, mut at, goal) = self.ends(from, to, sides);
-        let mut len = self.len_of(&head) + self.len_of(&tail);
+        let mut side = |end: End| matches!(end, End::On(..)) && r.sign() > 0.0;
+        let head = &heads[usize::from(side(from.end))];
+        let tail = &tails[usize::from(side(to.end))];
+        let (mut at, mut ahead) = (head.at, head.dir);
+        let mut len = head.len + tail.len;
         // Too long already as the crow flies.
         if want.is_some() {
             let (mut p, mut crow) = (at.0, len);
@@ -261,17 +268,18 @@ impl Work<'_> {
                 crow += len2(s.at[0] - p[0], s.at[1] - p[1]) + self.len_of(&s.does);
                 p = end;
             }
-            if crow + len2(goal.0[0] - p[0], goal.0[1] - p[1]) > most {
+            if crow + len2(tail.at.0[0] - p[0], tail.at.0[1] - p[1]) > most {
                 return None;
             }
         }
-        let mut moves = head;
+        let mut moves = Vec::with_capacity(4 + 3 * (stops.len() + 1) + 8);
+        moves.extend(head.moves);
         let mut bit = None;
         let mut fast = false;
         for i in 0..=stops.len() {
-            let (q, run) = match stops.get(i) {
-                Some(s) => ((s.at, s.psi), s.run),
-                None => (goal, 0.0),
+            let (q, there, run) = match stops.get(i) {
+                Some(s) => ((s.at, s.psi), dir(s.psi), s.run),
+                None => (tail.at, tail.dir, 0.0),
             };
             // Wide bends for a cart that comes out of a plunge.
             let radii = if fast {
@@ -285,23 +293,25 @@ impl Work<'_> {
                 asked.unwrap_or(*self.pick(r, radii.0, radii.1)),
                 asked.unwrap_or(*self.pick(r, radii.0, radii.1)),
             );
-            let mut ways = [None; 4];
-            for (k, (sa, sb)) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
-                .into_iter()
-                .enumerate()
-            {
-                ways[k] = way(at, (&a, sa), q, (&b, sb), self.flat).map(|w| {
-                    (
-                        a.len(w.0) + w.1 + b.len(w.2),
-                        [
-                            Move::Turn(a, sa * w.0),
-                            Move::Run(w.1),
-                            Move::Turn(b, sb * w.2),
-                        ],
-                    )
-                });
+            let way = Way::new((at, ahead), &a, (q, there), &b, self.flat);
+            // Too long whichever way it bends. (What is drawn for it is drawn all the same.)
+            if len + way.least() > most {
+                if SIDES
+                    .into_iter()
+                    .any(|(sa, sb)| way.by(sa, sb, f64::INFINITY).is_some())
+                    && !r.chance(0.65)
+                {
+                    r.next_u64();
+                }
+                return None;
             }
-            let mut found: Vec<_> = ways.into_iter().flatten().collect();
+            let mut found: Vec<_> = SIDES
+                .into_iter()
+                .filter_map(|(sa, sb)| {
+                    let w = way.by(sa, sb, f64::INFINITY)?;
+                    Some((a.len(w.0) + w.1 + b.len(w.2), (sa * w.0, w.1, sb * w.2)))
+                })
+                .collect();
             if found.is_empty() {
                 return None;
             }
@@ -312,8 +322,13 @@ impl Work<'_> {
                 r.below(found.len() as u64) as usize
             };
             len += found[k].0;
-            moves.extend(found[k].1);
-            at = q;
+            let (first, straight, last) = found[k].1;
+            moves.extend([
+                Move::Turn(a, first),
+                Move::Run(straight),
+                Move::Turn(b, last),
+            ]);
+            (at, ahead) = (q, there);
             if let Some(s) = stops.get(i).filter(|s| !s.does.is_empty()) {
                 let long = self.len_of(&s.does);
                 // A special one begins with the straight for a switch.
@@ -322,24 +337,24 @@ impl Work<'_> {
                     _ => 0.0,
                 };
                 // (The line's last moves are in its length already.)
-                let here = len - self.len_of(&tail);
+                let here = len - tail.len;
                 bit = bit.or(s.bit.map(|b| (b, here + lead, here + long)));
                 fast |= plunges(&s.does);
                 len += long;
                 at = self.after(at, &s.does);
+                ahead = dir(at.1);
                 moves.extend(&s.does);
             }
             if run > 0.0 {
                 moves.push(Move::Run(run / self.flat));
                 len += run / self.flat;
-                let d = dir(at.1);
-                at.0 = [at.0[0] + run * d[0], at.0[1] + run * d[1]];
+                at.0 = [at.0[0] + run * ahead[0], at.0[1] + run * ahead[1]];
             }
             if len > most {
                 return None;
             }
         }
-        moves.extend(tail);
+        moves.extend(tail.moves);
         (len >= least).then(|| Rough {
             winds: Self::winds_of(&moves, len),
             moves,
@@ -350,20 +365,12 @@ impl Work<'_> {
         })
     }
 
-    /// The ring a shaft's lines wind in: which way about, and the bend they do it with.
-    pub(super) fn ring(&self) -> (f64, Shape) {
-        let mut p = draws(self.places.seed, self.cell.id, 34);
-        let (hand, wide) = (p.sign(), p.range(21.0, 30.0));
-        let shape = self.shapes.between(wide, wide + 4.0).last();
-        (hand, *shape.unwrap_or(&self.shapes.all[0]))
-    }
-
     /// How much of a way follows the pattern of its kind of place, 0 to 1: along the one axis
     /// of a tunnel ground; along a chasm and between its walls; round a shaft's ring; inside a
     /// cavern.
     pub(super) fn grain(&self, spots: &[Spot]) -> f64 {
         let h = &self.heart;
-        let (d, ring) = (dir(h.psi), self.ring().1.wide * self.flat);
+        let (d, ring) = (dir(h.psi), self.ring.1.wide * self.flat);
         let fits = spots.windows(2).filter(|w| {
             let (p, q) = (w[0].p, w[1].p);
             let (x, z) = (q.x - p.x, q.z - p.z);
@@ -469,15 +476,16 @@ impl Work<'_> {
         let ring = kind == Kind::Shaft;
         let picky = matches!(self.kind, Kind::Shaft | Kind::Chasm);
         let steepest = sin((self.slope + 0.8).to_radians());
+        let (heads, tails) = (self.leaving(from), self.coming(to));
+        let mut spots = Vec::new();
         for _ in 0..self.set.tries * if picky && want.is_none() { 5 } else { 1 } {
-            let Some(w) = self.wander(from, to, kind, want, r) else {
+            let Some(w) = self.wander((from, &heads), (to, &tails), kind, want, r) else {
                 continue;
             };
             if ring && (from.p.y - to.p.y) / w.len > steepest {
                 continue;
             }
-            let spots = self.trace(&w);
-            if self.clear(&spots, w.len, from, to, 0.0) {
+            if self.way_clear(&w, &mut spots) {
                 good.push((self.worth(&w, &spots), w));
                 if good.len() >= self.set.keep * if kind == Kind::Chasm { 4 } else { 1 } {
                     break;

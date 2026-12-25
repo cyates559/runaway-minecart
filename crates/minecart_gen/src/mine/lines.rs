@@ -15,7 +15,9 @@ use std::f64::consts::{PI, TAU};
 use glam::DVec3;
 
 use super::highlights::Highlight;
-use super::places::{draws, grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
+use super::places::{
+    draws, grade_at, Cell, Door, Heart, Id, Kind, Nearby, Places, NEAR, OVER, STUB,
+};
 use super::shapes::{Fall, Shape, Shapes, SEAT};
 use super::small::{fitting, Hop, Small};
 use crate::maths::{asin, atan2, cos, dir, len2, sin, tan};
@@ -33,7 +35,7 @@ mod moves;
 mod road;
 use clear::Net;
 use lay::laid;
-use moves::{plunges, way};
+use moves::{plunges, Gate, Way};
 pub use road::Lane;
 
 /// Metres between the spots a line is checked at.
@@ -234,6 +236,10 @@ struct Work<'a> {
     /// The usual slope here, degrees, and its cosine: how much shorter track is from above.
     slope: f64,
     flat: f64,
+    /// The sines of the steepest and the gentlest slope a line may have on the whole.
+    steep: (f64, f64),
+    /// The ring a shaft's lines wind in: which way about, and the bend they do it with.
+    ring: (f64, Shape),
     lines: Vec<Line>,
     net: Net,
     /// Whether the middle of a shaft or a chasm is kept free.
@@ -311,6 +317,7 @@ impl Places {
         let slope = grade_at(depth);
         let highlight = self.highlight(id);
         let mut r = draws(self.seed, id, 50 + round as i64);
+        let shapes = Shapes::new(speed_at(depth), slope, depth);
         let mut work = Work {
             places: self,
             cell: &cell,
@@ -318,9 +325,14 @@ impl Places {
             kind,
             heart,
             doors,
-            shapes: Shapes::new(speed_at(depth), slope, depth),
+            ring: find::ring(self, id, &shapes),
+            shapes,
             slope,
             flat: cos(slope.to_radians()),
+            steep: (
+                sin((slope + 1.9).to_radians()),
+                sin((slope - 0.4).to_radians()),
+            ),
             lines: Vec::new(),
             net: Net::new(cell.c),
             strict: round < set.rounds,
@@ -465,7 +477,7 @@ impl Places {
             }
         }
         work.small(&mut draws(self.seed, id, 70 + round as i64));
-        let ring = work.ring().1.wide * work.flat;
+        let ring = work.ring.1.wide * work.flat;
         Dug {
             id,
             kind,

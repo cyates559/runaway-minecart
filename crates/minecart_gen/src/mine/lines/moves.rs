@@ -13,39 +13,105 @@ pub(super) fn turned(a: f64) -> f64 {
     }
 }
 
-/// A bend, a straight and a bend from one pose to another, seen from above: the angles and
-/// the straight between the pieces.
-pub(super) fn way(
-    (p0, h0): ([f64; 2], f64),
-    (a, sa): (&Shape, f64),
-    (p1, h1): ([f64; 2], f64),
-    (b, sb): (&Shape, f64),
-    flat: f64,
-) -> Option<(f64, f64, f64)> {
-    let (ra, rb, la, lb) = (a.wide * flat, b.wide * flat, a.lead * flat, b.lead * flat);
-    let (d0, d1) = (dir(h0), dir(h1));
-    let c0 = [
-        p0[0] + la * d0[0] - sa * ra * d0[1],
-        p0[1] + la * d0[1] + sa * ra * d0[0],
-    ];
-    let c1 = [
-        p1[0] - lb * d1[0] - sb * rb * d1[1],
-        p1[1] - lb * d1[1] + sb * rb * d1[0],
-    ];
-    let d = [c1[0] - c0[0], c1[1] - c0[1]];
-    let far = len2(d[0], d[1]);
-    let q = sb * rb - sa * ra;
-    if far <= q.abs() + la + lb {
-        return None;
-    }
-    let run = (far * far - q * q).sqrt() - la - lb;
-    if run < 0.0 {
-        return None;
-    }
-    let th = atan2(d[1], d[0]) - asin(q / far);
-    let (t0, t1) = (turned(sa * (th - h0)), turned(sb * (h1 - th)));
-    (t0 >= a.least && t1 >= b.least && t0 < 5.2 && t1 < 5.2).then_some((t0, run / flat, t1))
+/// One end of a way between stops: its first two or last two moves, where one is when those are
+/// done (or before them), and which way that points.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Gate {
+    pub moves: [Move; 2],
+    pub at: Flat,
+    pub dir: [f64; 2],
+    pub len: f64,
 }
+
+/// The ways from one pose to another by a bend, a straight and a bend, seen from above.
+pub(super) struct Way {
+    /// The middles of the first bend's circle to the right and to the left, and of the last's.
+    from: [[f64; 2]; 2],
+    to: [[f64; 2]; 2],
+    /// The headings; the plain arcs' radii; the straights that belong to the bends; the smallest
+    /// angles.
+    h: [f64; 2],
+    r: [f64; 2],
+    leads: (f64, f64),
+    least: [f64; 2],
+    flat: f64,
+}
+
+impl Way {
+    pub(super) fn new(
+        ((p0, h0), d0): (Flat, [f64; 2]),
+        a: &Shape,
+        ((p1, h1), d1): (Flat, [f64; 2]),
+        b: &Shape,
+        flat: f64,
+    ) -> Way {
+        let (ra, rb, la, lb) = (a.wide * flat, b.wide * flat, a.lead * flat, b.lead * flat);
+        Way {
+            from: [-1.0, 1.0].map(|sa| {
+                [
+                    p0[0] + la * d0[0] - sa * ra * d0[1],
+                    p0[1] + la * d0[1] + sa * ra * d0[0],
+                ]
+            }),
+            to: [-1.0, 1.0].map(|sb| {
+                [
+                    p1[0] - lb * d1[0] - sb * rb * d1[1],
+                    p1[1] - lb * d1[1] + sb * rb * d1[0],
+                ]
+            }),
+            h: [h0, h1],
+            r: [ra, rb],
+            leads: (la, lb),
+            least: [a.least, b.least],
+            flat,
+        }
+    }
+
+    /// No straight between the bends is shorter than this.
+    pub(super) fn least(&self) -> f64 {
+        let (la, lb) = self.leads;
+        SIDES
+            .into_iter()
+            .map(|(sa, sb)| {
+                let c0 = self.from[usize::from(sa > 0.0)];
+                let c1 = self.to[usize::from(sb > 0.0)];
+                let d = [c1[0] - c0[0], c1[1] - c0[1]];
+                let q = sb * self.r[1] - sa * self.r[0];
+                let run = (d[0] * d[0] + d[1] * d[1] - q * q).max(0.0).sqrt() - la - lb;
+                run / self.flat
+            })
+            .fold(f64::INFINITY, f64::min)
+            - 1e-6
+    }
+
+    /// The angles and the straight between the pieces, bending these ways (+1 the way headings
+    /// grow), if there is such a way with no longer a straight than `most`.
+    pub(super) fn by(&self, sa: f64, sb: f64, most: f64) -> Option<(f64, f64, f64)> {
+        let (la, lb) = self.leads;
+        let c0 = self.from[usize::from(sa > 0.0)];
+        let c1 = self.to[usize::from(sb > 0.0)];
+        let d = [c1[0] - c0[0], c1[1] - c0[1]];
+        let far = len2(d[0], d[1]);
+        let q = sb * self.r[1] - sa * self.r[0];
+        if far <= q.abs() + la + lb {
+            return None;
+        }
+        let run = (far * far - q * q).sqrt() - la - lb;
+        if run < 0.0 || run / self.flat > most {
+            return None;
+        }
+        let th = atan2(d[1], d[0]) - asin(q / far);
+        let (t0, t1) = (turned(sa * (th - self.h[0])), turned(sb * (self.h[1] - th)));
+        (t0 >= self.least[0] && t1 >= self.least[1] && t0 < 5.2 && t1 < 5.2).then_some((
+            t0,
+            run / self.flat,
+            t1,
+        ))
+    }
+}
+
+/// Which ways the two bends of a way may go.
+pub(super) const SIDES: [(f64, f64); 4] = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)];
 
 /// Whether a plunge is among these: a cart comes out of it faster than usual.
 pub(super) fn plunges(moves: &[Move]) -> bool {
@@ -53,49 +119,58 @@ pub(super) fn plunges(moves: &[Move]) -> bool {
 }
 
 impl Work<'_> {
-    /// The first and last moves of a line and the poses between them.
-    pub(super) fn ends(
-        &self,
-        from: &Pose,
-        to: &Pose,
-        sides: (f64, f64),
-    ) -> (Vec<Move>, Vec<Move>, Flat, Flat) {
-        let f = &self.shapes.fork;
-        let (mut p0, mut h0) = ([from.p.x, from.p.z], from.psi);
-        let mut head = Vec::new();
-        let mut on = EASE;
-        if let End::On(..) = from.end {
-            let (d, s) = (dir(h0), sides.0);
-            let (x, y) = (f.on * self.flat, s * f.side * self.flat);
-            p0 = [p0[0] + x * d[0] - y * d[1], p0[1] + x * d[1] + y * d[0]];
-            h0 += s * f.angle;
-            head.extend([Move::Fork(s), Move::Slope]);
-        } else {
-            head.extend([Move::Slope, Move::Run(AT_DOOR - EASE)]);
-            on = AT_DOOR;
+    /// The first moves of a line that leaves here, and where they end; of a switch, by its right
+    /// and by its left.
+    pub(super) fn leaving(&self, from: &Pose) -> [Gate; 2] {
+        [-1.0, 1.0].map(|s| {
+            let f = &self.shapes.fork;
+            let (mut p, mut h) = ([from.p.x, from.p.z], from.psi);
+            let (moves, on);
+            if let End::On(..) = from.end {
+                let d = dir(h);
+                let (x, y) = (f.on * self.flat, s * f.side * self.flat);
+                p = [p[0] + x * d[0] - y * d[1], p[1] + x * d[1] + y * d[0]];
+                h += s * f.angle;
+                (moves, on) = ([Move::Fork(s), Move::Slope], EASE);
+            } else {
+                (moves, on) = ([Move::Slope, Move::Run(AT_DOOR - EASE)], AT_DOOR);
+            }
+            let d = dir(h);
+            let p = [p[0] + on * self.flat * d[0], p[1] + on * self.flat * d[1]];
+            self.gate(moves, (p, h), d)
+        })
+    }
+    /// The last moves of a line that ends here, and where they begin, likewise.
+    pub(super) fn coming(&self, to: &Pose) -> [Gate; 2] {
+        [-1.0, 1.0].map(|s| {
+            let f = &self.shapes.fork;
+            let (mut p, mut h) = ([to.p.x, to.p.z], to.psi);
+            let (moves, back);
+            if let End::On(..) = to.end {
+                h -= s * f.angle;
+                let d = dir(h);
+                let (x, y) = (f.on * self.flat, s * f.side * self.flat);
+                p = [p[0] - x * d[0] + y * d[1], p[1] - x * d[1] - y * d[0]];
+                (moves, back) = ([Move::Slope, Move::Fork(s)], EASE);
+            } else {
+                (moves, back) = ([Move::Run(AT_DOOR - EASE), Move::Slope], AT_DOOR);
+            }
+            let d = dir(h);
+            let p = [
+                p[0] - back * self.flat * d[0],
+                p[1] - back * self.flat * d[1],
+            ];
+            self.gate(moves, (p, h), d)
+        })
+    }
+    fn gate(&self, moves: [Move; 2], at: Flat, dir: [f64; 2]) -> Gate {
+        let len = self.len_of(&moves);
+        Gate {
+            moves,
+            at,
+            dir,
+            len,
         }
-        let d = dir(h0);
-        p0 = [p0[0] + on * self.flat * d[0], p0[1] + on * self.flat * d[1]];
-        let (mut p1, mut h1) = ([to.p.x, to.p.z], to.psi);
-        let mut tail = Vec::new();
-        let mut back = EASE;
-        if let End::On(..) = to.end {
-            let s = sides.1;
-            h1 -= s * f.angle;
-            let d = dir(h1);
-            let (x, y) = (f.on * self.flat, s * f.side * self.flat);
-            p1 = [p1[0] - x * d[0] + y * d[1], p1[1] - x * d[1] - y * d[0]];
-            tail.extend([Move::Slope, Move::Fork(s)]);
-        } else {
-            tail.extend([Move::Run(AT_DOOR - EASE), Move::Slope]);
-            back = AT_DOOR;
-        }
-        let d = dir(h1);
-        p1 = [
-            p1[0] - back * self.flat * d[0],
-            p1[1] - back * self.flat * d[1],
-        ];
-        (head, tail, (p0, h0), (p1, h1))
     }
 
     pub(super) fn len_of(&self, moves: &[Move]) -> f64 {
@@ -128,10 +203,7 @@ impl Work<'_> {
     /// The lengths a line may have for its fall: its slope a little gentler than usual to a
     /// good deal steeper, because bends cost speed.
     pub(super) fn lens(&self, fall: f64) -> (f64, f64) {
-        (
-            fall / sin((self.slope + 1.9).to_radians()),
-            fall / sin((self.slope - 0.4).to_radians()),
-        )
+        (fall / self.steep.0, fall / self.steep.1)
     }
 
     /// How far down the plunges among these moves come, and how long they are.
@@ -189,85 +261,87 @@ impl Work<'_> {
         b + s - a
     }
 
-    /// The way from above and in height, every [`STEP`] metres.
-    pub(super) fn trace(&self, r: &Rough) -> Vec<Spot> {
-        let mut out = Vec::new();
+    /// The way from above and in height, every [`STEP`] metres, put into `out`: for as long as
+    /// what there is of it is `fine` (asked after every move). Whether all of it was.
+    pub(super) fn trace(
+        &self,
+        r: &Rough,
+        out: &mut Vec<Spot>,
+        mut fine: impl FnMut(&[Spot]) -> bool,
+    ) -> bool {
+        out.clear();
         let (mut p, mut h) = ([r.from.p.x, r.from.p.z], r.from.psi);
+        // Which way `h` points: worked out again only where it turns.
+        let mut d = dir(h);
         let (mut s, mut next) = (0.0, 0.0);
         let (drop, dropped) = self.dropped(&r.moves);
         let fall = (r.from.p.y - r.to.p.y - drop) / (r.len - dropped);
         // How far down the plunges behind have come beyond the line's own slope.
         let mut deeper = 0.0;
         // An arc or a straight of `len` metres of track, `plan` metres from above.
-        let mut go =
-            |k: f64, plan: f64, len: f64, p: &mut [f64; 2], h: &mut f64, f: Option<&Fall>| {
-                let at = |t: f64| {
-                    if k == 0.0 {
-                        let d = dir(*h);
-                        ([p[0] + t * d[0], p[1] + t * d[1]], *h)
-                    } else {
-                        let h1 = *h + k * t;
-                        let (a, b) = (dir(*h), dir(h1));
-                        ([p[0] + (b[1] - a[1]) / k, p[1] - (b[0] - a[0]) / k], h1)
-                    }
-                };
-                if let Some(f) = f {
-                    let d = dir(*h);
-                    while next <= s + len {
-                        let (on, down) = f.at(next - s);
-                        out.push(Spot {
-                            p: DVec3::new(
-                                p[0] + on * d[0],
-                                r.from.p.y - fall * s - deeper - down,
-                                p[1] + on * d[1],
-                            ),
-                            s: next,
-                        });
-                        next += STEP;
-                    }
-                    deeper += f.end().1 - fall * len;
+        let mut go = |k: f64, plan: f64, len: f64, f: Option<&Fall>, out: &mut Vec<Spot>| {
+            let at = |t: f64| {
+                if k == 0.0 {
+                    ([p[0] + t * d[0], p[1] + t * d[1]], h, d)
+                } else {
+                    let h1 = h + k * t;
+                    let (a, b) = (d, dir(h1));
+                    ([p[0] + (b[1] - a[1]) / k, p[1] - (b[0] - a[0]) / k], h1, b)
                 }
+            };
+            if let Some(f) = f {
                 while next <= s + len {
-                    let q = at((next - s) / len.max(1e-9) * plan).0;
+                    let (on, down) = f.at(next - s);
                     out.push(Spot {
-                        p: DVec3::new(q[0], r.from.p.y - fall * next - deeper, q[1]),
+                        p: DVec3::new(
+                            p[0] + on * d[0],
+                            r.from.p.y - fall * s - deeper - down,
+                            p[1] + on * d[1],
+                        ),
                         s: next,
                     });
                     next += STEP;
                 }
-                s += len;
-                (*p, *h) = at(plan);
-            };
+                deeper += f.end().1 - fall * len;
+            }
+            while next <= s + len {
+                let q = at((next - s) / len.max(1e-9) * plan).0;
+                out.push(Spot {
+                    p: DVec3::new(q[0], r.from.p.y - fall * next - deeper, q[1]),
+                    s: next,
+                });
+                next += STEP;
+            }
+            s += len;
+            (p, h, d) = at(plan);
+        };
         for m in &r.moves {
             match *m {
-                Move::Run(l) => go(0.0, l * self.flat, l, &mut p, &mut h, None),
-                Move::Slope => go(0.0, EASE * self.flat, EASE, &mut p, &mut h, None),
+                Move::Run(l) => go(0.0, l * self.flat, l, None, out),
+                Move::Slope => go(0.0, EASE * self.flat, EASE, None, out),
                 Move::Fall(i) => {
                     let f = &self.shapes.falls[i];
-                    go(0.0, f.end().0, f.len, &mut p, &mut h, Some(f));
+                    go(0.0, f.end().0, f.len, Some(f), out);
                 }
                 Move::Fork(side) => {
                     let f = &self.shapes.fork;
                     let k = side * f.angle / (f.len * self.flat);
-                    go(k, f.len * self.flat, f.len, &mut p, &mut h, None);
+                    go(k, f.len * self.flat, f.len, None, out);
                 }
                 Move::Turn(sh, a) => {
                     let (r, l) = (sh.wide * self.flat, sh.lead * self.flat);
                     let whole = 2.0 * l + r * a.abs();
                     let part = sh.len(a) / whole;
-                    go(0.0, l, l * part, &mut p, &mut h, None);
-                    go(
-                        a.signum() / r,
-                        r * a.abs(),
-                        r * a.abs() * part,
-                        &mut p,
-                        &mut h,
-                        None,
-                    );
-                    go(0.0, l, l * part, &mut p, &mut h, None);
+                    go(0.0, l, l * part, None, out);
+                    let arc = r * a.abs();
+                    go(a.signum() / r, arc, arc * part, None, out);
+                    go(0.0, l, l * part, None, out);
                 }
             }
+            if !fine(out) {
+                return false;
+            }
         }
-        out
+        true
     }
 }

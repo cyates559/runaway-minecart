@@ -1,7 +1,44 @@
 //! The links between the lines, which are the choices: where a switch can stand, and the lines
 //! from one switch to another.
 
+use super::moves::SIDES;
 use super::*;
+
+/// A link that has the right length, not yet looked at: a bend, a straight and a bend between
+/// two ends.
+struct Fit<'a> {
+    ends: (&'a Pose, &'a Pose),
+    gates: (&'a Gate, &'a Gate),
+    bends: (Shape, Shape),
+    /// How far the bends turn and, between them, how long the straight is.
+    turns: (f64, f64, f64),
+    len: f64,
+}
+
+impl Fit<'_> {
+    fn rough(&self) -> Rough {
+        let [m, n] = self.gates.0.moves;
+        let [y, z] = self.gates.1.moves;
+        let (first, straight, last) = self.turns;
+        let moves = vec![
+            m,
+            n,
+            Move::Turn(self.bends.0, first),
+            Move::Run(straight),
+            Move::Turn(self.bends.1, last),
+            y,
+            z,
+        ];
+        Rough {
+            winds: Work::winds_of(&moves, self.len),
+            moves,
+            from: *self.ends.0,
+            to: *self.ends.1,
+            len: self.len,
+            bit: None,
+        }
+    }
+}
 
 impl Work<'_> {
     /// The spots of the lines where a switch can stand: to leave a line, or to join one.
@@ -103,6 +140,7 @@ impl Work<'_> {
             return None;
         }
         let mut good: Vec<(f64, Rough)> = Vec::new();
+        let mut spots = Vec::new();
         for _ in 0..self.set.tries {
             let f = &from[r.below(from.len() as u64) as usize];
             let t = &to[r.below(to.len() as u64) as usize];
@@ -110,11 +148,12 @@ impl Work<'_> {
             if !(18.0..=70.0).contains(&(f.p.y - t.p.y)) {
                 continue;
             }
-            let Some(w) = self.wander(f, t, self.kind, Some(want), r) else {
+            let (heads, tails) = (self.leaving(f), self.coming(t));
+            let ends = ((f, &heads), (t, &tails));
+            let Some(w) = self.wander(ends.0, ends.1, self.kind, Some(want), r) else {
                 continue;
             };
-            let spots = self.trace(&w);
-            if self.clear(&spots, w.len, f, t, 0.0) {
+            if self.way_clear(&w, &mut spots) {
                 good.push((self.worth(&w, &spots), w));
                 if good.len() >= 8 {
                     break;
@@ -132,7 +171,7 @@ impl Work<'_> {
         // (The ways to and from the lanes have little room.)
         let least = if self.bed.is_some() { 0.0 } else { radii.0 };
         let radii = (least.max(13.0), radii.1);
-        let mut fits: Vec<(u64, Rough)> = Vec::new();
+        let mut fits: Vec<(u64, Fit)> = Vec::new();
         let linking = from.len().min(to.len()) > 1;
         // How much of a link must follow the pattern of the place. None of it round a shaft or
         // beside a chasm: what goes there is in the rock, and asking for it left a rider in a
@@ -149,8 +188,10 @@ impl Work<'_> {
         };
         // More tries for each pair where there are few pairs.
         let turns = (12_000 / (from.len() * to.len()).max(1)).clamp(3, 40);
-        for f in from {
-            for t in to {
+        let heads: Vec<[Gate; 2]> = from.iter().map(|f| self.leaving(f)).collect();
+        let tails: Vec<[Gate; 2]> = to.iter().map(|t| self.coming(t)).collect();
+        for (f, heads) in from.iter().zip(&heads) {
+            for (t, tails) in to.iter().zip(&tails) {
                 let fall = f.p.y - t.p.y;
                 if !(3.2..=48.0).contains(&fall) {
                     continue;
@@ -165,14 +206,18 @@ impl Work<'_> {
                     continue;
                 }
                 for _ in 0..turns {
-                    let (head, tail, p0, p1) = self.ends(f, t, (r.sign(), r.sign()));
-                    let fixed = self.len_of(&head) + self.len_of(&tail);
-                    let (a, b) = (
+                    let mut side = || usize::from(r.sign() > 0.0);
+                    let (head, tail) = (&heads[side()], &tails[side()]);
+                    let fixed = head.len + tail.len;
+                    let bends = (
                         *self.pick(r, radii.0, radii.1),
                         *self.pick(r, radii.0, radii.1),
                     );
-                    for (sa, sb) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-                        let Some(w) = way(p0, (&a, sa), p1, (&b, sb), self.flat) else {
+                    let (a, b) = &bends;
+                    let ways = Way::new((head.at, head.dir), a, (tail.at, tail.dir), b, self.flat);
+                    for (sa, sb) in SIDES {
+                        // (A straight longer than the whole line may be: no need to know more.)
+                        let Some(w) = ways.by(sa, sb, most) else {
                             continue;
                         };
                         let once = fixed + a.len(w.0) + w.1 + b.len(w.2);
@@ -181,22 +226,15 @@ impl Work<'_> {
                             if len < least || len > most {
                                 continue;
                             }
-                            let mut moves = head.clone();
-                            moves.extend([
-                                Move::Turn(a, sa * (w.0 + lap)),
-                                Move::Run(w.1),
-                                Move::Turn(b, sb * w.2),
-                            ]);
-                            moves.extend(&tail);
+                            let turns = (sa * (w.0 + lap), w.1, sb * w.2);
                             fits.push((
                                 r.next_u64(),
-                                Rough {
-                                    winds: Self::winds_of(&moves, len),
-                                    moves,
-                                    from: *f,
-                                    to: *t,
+                                Fit {
+                                    ends: (f, t),
+                                    gates: (head, tail),
+                                    bends,
+                                    turns,
                                     len,
-                                    bit: None,
                                 },
                             ));
                         }
@@ -205,12 +243,16 @@ impl Work<'_> {
             }
         }
         fits.sort_unstable_by_key(|x| x.0);
-        let mut good: Vec<(f64, &Rough)> = Vec::new();
-        for (_, w) in fits.iter().take(1500) {
-            let spots = self.trace(w);
-            let grain = self.grain(&spots);
+        let mut good: Vec<(f64, Rough)> = Vec::new();
+        let mut spots = Vec::new();
+        for (_, fit) in fits.iter().take(1500) {
+            let w = fit.rough();
+            if !self.way_clear(&w, &mut spots) {
+                continue;
+            }
             // A choice is worth more than the pattern, but not a line right across it.
-            if (grain < least && linking) || !self.clear(&spots, w.len, &w.from, &w.to, 0.0) {
+            let grain = self.grain(&spots);
+            if grain < least && linking {
                 continue;
             }
             let other = !matches!((w.from.end, w.to.end), (End::On(a, _), End::On(b, _)) if a == b);

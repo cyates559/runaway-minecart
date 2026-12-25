@@ -11,6 +11,9 @@ const SHELF: f64 = 10.0;
 /// how much must where it runs by the wall.
 const OVER_IT: f64 = 0.5;
 const BY_WALL: f64 = 0.9;
+/// So many spots are asked about together: 40 m of a line.
+const AT_ONCE: usize = 16;
+
 /// The lines laid so far, found by where they are seen from above.
 pub(super) struct Net {
     o: [f64; 2],
@@ -55,18 +58,45 @@ impl Net {
 }
 
 impl Work<'_> {
-    /// Whether a spot of a line of this length keeps inside the place, nearer to its wall by the
-    /// line's own doors.
-    pub(super) fn within(&self, w: &Spot, len: f64, from: End, to: End, ease: f64) -> bool {
+    /// Whether these spots of a line of this length, one after the other, keep inside the place,
+    /// nearer to its wall by the line's own doors.
+    pub(super) fn within(&self, spots: &[Spot], len: f64, ends: (End, End), ease: f64) -> bool {
         let near_wall = |end: End, along: f64| match end {
             End::Door(d) => along < if self.doors[d].graze { 140.0 } else { 60.0 },
             _ => false,
         };
-        if near_wall(from, w.s) || near_wall(to, len - w.s) {
-            self.places.inside(self.cell, w.p) > -0.8
-        } else {
-            self.places.room(self.cell, w.p) > -ease
-        }
+        let mut near = Nearby::default();
+        spots.chunks(AT_ONCE).all(|some| {
+            let (lo, hi) = some.iter().fold((some[0].p, some[0].p), |(lo, hi), w| {
+                (lo.min(w.p), hi.max(w.p))
+            });
+            self.places.nearby(self.cell, lo, hi, &mut near);
+            some.iter().all(|w| {
+                if near_wall(ends.0, w.s) || near_wall(ends.1, len - w.s) {
+                    self.places.inside(&near, w.p, -0.8)
+                } else {
+                    self.places.room(&near, w.p, -ease)
+                }
+            })
+        })
+    }
+
+    /// Whether a way found is clear; its spots are put into `spots`. It is laid only as far as
+    /// it stays inside the place and out of its middle: most ways do not get far.
+    pub(super) fn way_clear(&self, w: &Rough, spots: &mut Vec<Spot>) -> bool {
+        let ends = (w.from.end, w.to.end);
+        let mut done = 0;
+        let mut fine = |spots: &[Spot], least: usize| {
+            if spots.len() < done + least {
+                return true;
+            }
+            let from = std::mem::replace(&mut done, spots.len());
+            (!self.strict || self.open_middle(&spots[from.saturating_sub(1)..]))
+                && self.within(&spots[from..], w.len, ends, 0.0)
+        };
+        self.trace(w, spots, |spots| fine(spots, AT_ONCE))
+            && fine(spots, 1)
+            && self.free(spots, w.len, &w.from, &w.to, 0.0)
     }
 
     /// Whether a way keeps inside the place and clear of itself, of the doors' own metres and
@@ -82,18 +112,23 @@ impl Work<'_> {
         if self.strict && !self.open_middle(spots) {
             return false;
         }
-        if !spots
-            .iter()
-            .all(|w| self.within(w, len, from.end, to.end, ease))
-        {
-            return false;
-        }
+        self.within(spots, len, (from.end, to.end), ease) && self.free(spots, len, from, to, ease)
+    }
+
+    /// Whether a way keeps clear of itself, of the doors' own metres and of every line laid.
+    fn free(&self, spots: &[Spot], len: f64, from: &Pose, to: &Pose, ease: f64) -> bool {
         // Itself: over or under with room.
         let skip = (25.0 / STEP) as usize;
         let near = NEAR - ease;
+        // How high the rest of the way comes from each spot on: where that is deep enough
+        // under it, nothing that follows can be in its way.
+        let mut high = vec![f64::NEG_INFINITY; spots.len() + 1];
+        for (j, w) in spots.iter().enumerate().rev() {
+            high[j] = w.p.y.max(high[j + 1]);
+        }
         for i in 0..spots.len() {
             let mut j = i + skip;
-            while j < spots.len() {
+            while j < spots.len() && spots[i].p.y - high[j] < OVER - ease {
                 let d = len2(spots[i].p.x - spots[j].p.x, spots[i].p.z - spots[j].p.z);
                 if d < near {
                     if spots[i].p.y - spots[j].p.y < OVER - ease {
@@ -143,8 +178,11 @@ impl Work<'_> {
     /// chasm to look at: everything in a shaft winds along its wall; in a chasm a line runs
     /// along one of the walls, or straight over from one to the other.
     pub(super) fn open_middle(&self, spots: &[Spot]) -> bool {
+        if !matches!(self.kind, Kind::Shaft | Kind::Chasm) {
+            return true;
+        }
         let h = &self.heart;
-        let (d, ring) = (dir(h.psi), self.ring().1.wide * self.flat);
+        let (d, ring) = (dir(h.psi), self.ring.1.wide * self.flat);
         spots.windows(2).all(|w| {
             let (p, q) = (w[0].p, w[1].p);
             if (p.y - h.c.y).abs() > h.h {

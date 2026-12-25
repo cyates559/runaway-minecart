@@ -7,13 +7,14 @@
 //!
 //! Without `--shots` it writes a sheet's worth of looks along the most open line and prints
 //! where each is; `--shots 4:120,4:150:-20` takes those alone: line, metre, and degrees to look
-//! aside. `--wide 960` is the width.
+//! aside. `--kinds 2` only says which kind of place stands where in that layer. `--wide 960` is the width. Without `--look` the place gets its own kind of rock;
+//! `--coarse 64` draws the rock farther than that from the first shot with cells twice as wide.
 
 use glam::DVec3;
 use minecart_gen::camera::{mesh_chunks, Paint, Scene};
 use minecart_gen::choose::{timber_of, By};
 use minecart_gen::density::level_basis;
-use minecart_gen::mesh::{chunks_touching, mesh_chunk_styled, MeshStyle};
+use minecart_gen::mesh::{chunks_touching, mesh_chunk_styled, ChunkCoord, MeshStyle};
 use minecart_gen::mine::rock::{Digging, Look, Rock, CELL};
 use minecart_gen::mine::{Id, Places, Settings};
 use minecart_gen::replay::{paint_beam, png};
@@ -153,9 +154,22 @@ fn main() {
         .map(|v| v.parse().unwrap())
         .collect();
     let id: Id = (at[0], at[1], at[2]);
-    let look = [Look::LUMPY, Look::LAYERED, Look::BROKEN][num("look", 0.0) as usize];
+    let seed = num("seed", 3.0) as u64;
+    let look = match text("look") {
+        Some(k) => Look::ALL[k.parse::<usize>().unwrap()],
+        None => Look::of(seed, id),
+    };
     let t = std::time::Instant::now();
-    let places = Places::new(num("seed", 3.0) as u64);
+    let places = Places::new(seed);
+    if let Some(k) = text("kinds") {
+        // What stands where, one layer of the mine, without digging it.
+        for i in 0..16 {
+            let id = (i % 4, i / 4, k.parse().unwrap());
+            let look = Look::ALL.iter().position(|l| *l == Look::of(seed, id));
+            println!("{id:?} {:?}, look {}", places.kind(id), look.unwrap());
+        }
+        return;
+    }
     let dug = places.dig(id, &Settings::default());
     let digging = Digging {
         out: num("dig", Digging::default().out),
@@ -218,11 +232,27 @@ fn main() {
     let chunks: Vec<_> = chunks_touching(lo - pad, hi + pad, CELL)
         .filter(|c| eyes.iter().any(|e| c.centre(CELL).distance(*e) < far))
         .collect();
+    // Far rock in cells twice as wide: a chunk of those takes the place of eight.
+    let coarse = num("coarse", f64::INFINITY);
+    let wide_of =
+        |c: &ChunkCoord| ChunkCoord(c.0.div_euclid(2), c.1.div_euclid(2), c.2.div_euclid(2));
+    let is_far =
+        |c: &ChunkCoord| wide_of(c).centre(2.0 * CELL).distance(eyes[0]) > coarse + 0.87 * 51.2;
+    let mut wides: Vec<ChunkCoord> = chunks.iter().filter(|c| is_far(c)).map(wide_of).collect();
+    wides.sort_unstable();
+    wides.dedup();
+    let chunks: Vec<_> = chunks.into_iter().filter(|c| !is_far(c)).collect();
     let mut scene = Scene::new();
     scene.headlight = num("headlight", 0.35);
     let mut rocks = 0;
     for m in mesh_chunks(&chunks, |c| {
         mesh_chunk_styled(&rock, c, CELL, MeshStyle::Lattice)
+    }) {
+        rocks += m.triangles();
+        scene.add_mesh(&m, |p| p);
+    }
+    for m in mesh_chunks(&wides, |c| {
+        mesh_chunk_styled(&rock, c, 2.0 * CELL, MeshStyle::Lattice)
     }) {
         rocks += m.triangles();
         scene.add_mesh(&m, |p| p);

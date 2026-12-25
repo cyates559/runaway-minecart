@@ -16,7 +16,7 @@ use glam::DVec3;
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 
 use super::lines::{Dug, End};
-use super::places::{grade_at, Places};
+use super::places::{grade_at, Id, Places};
 use crate::choose::{self, By, Held};
 use crate::density::{
     lattice_solid, level_basis, DensityField, DensityParams, ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG,
@@ -150,7 +150,43 @@ impl Look {
         layers: (0.0, 5.0),
         blocks: (2.4, 8.0),
     };
+    pub const ALL: [Self; 3] = [Self::LUMPY, Self::LAYERED, Self::BROKEN];
+
+    /// The kind of rock a place lies in: stretches of the mine, several places on end, share
+    /// one (user, 2026-12-24). Every place goes with the nearest of the spots strewn through
+    /// the mine, one to every [`STRETCH`] places each way, and the spot has drawn the kind.
+    pub fn of(seed: u64, id: Id) -> Self {
+        let mix = |c: [i64; 3], salt: u64| {
+            c.iter().fold(mix64(seed ^ salt), |h, &v| {
+                mix64(h ^ (v as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+            })
+        };
+        let p = [id.0, id.1, id.2];
+        let home = p.map(|v| v.div_euclid(STRETCH));
+        let mut near = (i64::MAX, 0);
+        for k in 0..27 {
+            let c = [
+                home[0] + k % 3 - 1,
+                home[1] + k / 3 % 3 - 1,
+                home[2] + k / 9 - 1,
+            ];
+            // In sixteenths of a place, so that nothing hangs on a last digit.
+            let h = mix(c, 0x57E7);
+            let far: i64 = (0..3)
+                .map(|i| {
+                    let off = (h >> (16 * i)) as i64 & 0xFFFF;
+                    let v = 16 * (c[i] * STRETCH - p[i]) + off % (16 * STRETCH);
+                    v * v
+                })
+                .sum();
+            near = near.min((far, mix(c, 0x10C4) % 3));
+        }
+        Self::ALL[near.1 as usize]
+    }
 }
+
+/// How far apart the spots lie that give the rock round them its kind, in places.
+const STRETCH: i64 = 5;
 
 impl Default for Look {
     /// The halls of today's game (`DensityParams::cavern_noise`, `wall_noise`), its big
@@ -508,6 +544,11 @@ impl Rock {
         };
         let far = f64::INFINITY;
         let (mut drift, mut bed, mut clear) = (far, -far, far);
+        // The drift's walls are as rough as the game's; its floor is nearly even, or the
+        // roughness stands up beside the track as crumbs, a cell at a time.
+        // The same goes for a bed: rough at its sides, even on top.
+        let mut rough = None;
+        let mut crumble = None;
         for &i in near {
             let n = &self.pills[i as usize];
             let v = p - n.pos;
@@ -518,7 +559,10 @@ impl Rock {
             let (x, y) = (v.dot(n.right), v.dot(n.up));
             let dy = y - DRIFT.1 - n.lift * 0.5;
             let round = (x * x + dy * dy + z * z).sqrt() - DRIFT.0 - n.lift * 0.5;
-            drift = drift.min(round.max(n.floor - y));
+            if round < 3.0 {
+                let rough = *rough.get_or_insert_with(|| 0.35 * fbm(self.seed, p, 6.0, 3, 0.5));
+                drift = drift.min((round + rough).max(n.floor - y + 0.2 * rough));
+            }
             let below = if n.bed { -n.floor } else { CLEAR.1 };
             let wide = ENVELOPE_HALF_WIDTH + 0.5 + (CLEAR.0 - ENVELOPE_HALF_WIDTH - 0.5) * n.open;
             let high = 2.6 + (CLEAR.2 - 2.6) * n.open + n.lift;
@@ -530,17 +574,17 @@ impl Rock {
             if n.bed {
                 let down = n.floor - y;
                 let side = BED.0 + BED.1 * down.max(0.0) - x.abs();
-                bed = bed.max(down.min(side).min(BED_DEEP - down) - z);
+                let own = side.min(BED_DEEP - down) - z;
+                if own > -1.0 && down > -1.0 {
+                    let crumble = *crumble
+                        .get_or_insert_with(|| 0.25 * gradient_noise(self.seed ^ 0xBED, p / 3.0));
+                    bed = bed.max((own + crumble).min(down - z));
+                }
             }
         }
         let mut out = hollow;
-        if drift < 3.0 {
-            // The drift's walls are as rough as the game's, its floor nearly even.
-            out = out.min(drift + 0.35 * fbm(self.seed, p, 6.0, 3, 0.5));
-        }
-        if bed > -1.0 {
-            out = out.max(bed + 0.25 * gradient_noise(self.seed ^ 0xBED, p / 3.0));
-        }
+        out = out.min(drift);
+        out = out.max(bed);
         out.min(clear - 0.05)
     }
 
@@ -687,5 +731,48 @@ impl Field for Rock {
     }
     fn shade_probed(&self, p: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
         self.colour(p, n, solid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All three kinds of rock come up about as often.
+    #[test]
+    fn every_kind_of_rock_comes_up() {
+        let mut met = [0usize; 3];
+        for i in 0..16_384i64 {
+            let kind = Look::of(i as u64 / 64, (i % 4 * 5, i / 4 % 4 * 5, i / 16 % 4 * 5));
+            met[Look::ALL.iter().position(|l| *l == kind).unwrap()] += 1;
+        }
+        let share = met.map(|m| 100 * m / 16_384);
+        println!("shares {share:?}");
+        assert!(share.iter().all(|s| (22..=45).contains(s)), "{share:?}");
+    }
+
+    /// Along a ride several places on end share one kind of rock.
+    #[test]
+    fn the_kind_of_rock_holds_for_a_stretch_of_the_mine() {
+        let places = Places::new(3);
+        let (mut met, mut stretches) = (0usize, 0usize);
+        for ride in 0..18i64 {
+            let mut id: Id = (ride % 5 * 3, ride / 5 * 3, 0);
+            let mut last = None;
+            for step in 0..12u64 {
+                let kind = Look::of(places.seed, id);
+                met += 1;
+                stretches += usize::from(last != Some(kind));
+                last = Some(kind);
+                let doors = places.doors_of(id);
+                let down: Vec<Id> = (doors.iter().filter(|d| d.upper == id))
+                    .map(|d| d.lower)
+                    .collect();
+                id = down[mix64((ride as u64) << 8 ^ step) as usize % down.len()];
+            }
+        }
+        let on_end = met as f64 / stretches as f64;
+        println!("{on_end:.1} places on end");
+        assert!((3.0..=8.0).contains(&on_end), "{on_end} places on end");
     }
 }

@@ -78,6 +78,10 @@ Places are a lap or a mine's seed and metres along the track. "Sure" means I loo
 
 Before the eighth mend, with the seven others in: nothing floats, nothing is doubled, no foot in the air. Six lamps with one corner at the rock (the front shows whole or nearly), rock 5 and 10 cm under the rail at two caverns' mouths (201 at 2,594 m, 209 at 2,522 m), and the dip above.
 
+## The last pass: every lap and ten more fresh seeds (211 to 220, to 3,000 m, rock included)
+
+On the landed code with everything above in. No new kind. Nothing afloat, nothing drawn twice, nothing in the cart's way, no girt through rock, no foot in the air in the ten seeds. Left, one place each: ties 6 cm in the beam at a jump's lip (211 at 763 m), rock at the ties on a banked sweeper (217 at 2,029 m), a 0.3 m stub inside a beam at a switch (216 at 1,773 m), two trestle legs two thirds in each other at a fork, not seen from the track (218 at 627 m); and seven wall lamps with a corner in the rock. On the laps: what `KNOWN` holds, a few lamps, rock at the ties at three places of the yard and one of reaches, one place of rock in the cart's way on curves2 (known since the fourth mend).
+
 ## Still there, and left
 
 - Rock up to the ties at a cavern's mouth, two in ten seeds, and the five in `rock_in_the_track.rs`.

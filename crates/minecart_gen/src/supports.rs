@@ -712,8 +712,8 @@ impl Run<'_> {
         match footing_along(self.rock, &f, (right, up), x).filter(|(g, _)| *g > top - BEARING_DEPTH)
         {
             Some((_, deep)) => {
-                out.beams
-                    .extend(blocking(&f, x, top, deep + 0.3, (self.key, part)));
+                let stack = blocking(&f, x, top, deep + 0.3, (self.key, part));
+                out.beams.extend(standing_whole(self.rock, stack));
                 out.feet.push(f.pos + right * x + up * deep);
             }
             None => out.sound = false,
@@ -1858,6 +1858,31 @@ pub fn blocking(f: &Frame, x_rail: f64, y_top: f64, ground: f64, key: (u64, u64)
     out
 }
 
+/// A stack of blocks at the edge of a rock face without the ones that come out through the face,
+/// and without those that then stand on nothing (user, 2026-12-24: the ends of such blocks stuck
+/// out of the wall like loose cubes). A block bedded in the ground stays.
+fn standing_whole(rock: &dyn Rock, stack: Vec<Beam>) -> Vec<Beam> {
+    let points =
+        |b: &Beam| -> Vec<DVec3> { (0..=12).map(|i| b.a.lerp(b.b, i as f64 / 12.0)).collect() };
+    let whole = |b: &Beam| {
+        let p = points(b);
+        let inside = p.iter().any(|p| rock.solid(*p));
+        let over_air = |p: &DVec3| !rock.solid(*p) && !rock.solid(*p - b.up * (b.h + 0.05));
+        !(inside && p.iter().any(over_air))
+    };
+    let mut kept: Vec<Beam> = Vec::new();
+    // From the lowest course up (the stack is made from the top).
+    for b in stack.into_iter().rev().filter(whole) {
+        let on_rock = (points(&b).iter()).any(|p| rock.solid(*p - b.up * (b.h * 0.5 + 0.1)));
+        let course = b.key.2;
+        if on_rock || kept.iter().any(|k| k.key.2 == course + 1) {
+            kept.push(b);
+        }
+    }
+    kept.reverse();
+    kept
+}
+
 /// The lowest point of a beam's clearance from the cart's space at the frame `f`: negative
 /// when the beam passes through the box the cart, its rider and the ties above the stringers
 /// take up (`density::ENVELOPE_HALF_WIDTH` either side, from the ties' top to
@@ -1890,6 +1915,48 @@ mod tests {
     use crate::density::DensityParams;
     use crate::track::{PlanParams, Planner, Track};
     use crate::yard;
+
+    /// Under a bridge's end a block that comes out through the rock face is left off, and what
+    /// would then stand on nothing with it; one that shows whole on a ledge stays (user,
+    /// 2026-12-24).
+    #[test]
+    fn no_block_comes_out_of_a_rock_face() {
+        /// Rock below y = 0 and behind x = 0, up to `top` there.
+        struct Face(f64);
+        impl Rock for Face {
+            fn hit(&self, _: DVec3, _: DVec3, _: f64) -> Option<DVec3> {
+                None
+            }
+            fn solid(&self, p: DVec3) -> bool {
+                p.y < 0.0 || (p.x < 0.0 && p.y < self.0)
+            }
+        }
+        let f = Frame {
+            pos: DVec3::ZERO,
+            tangent: DVec3::Z,
+            right: DVec3::X,
+            up: DVec3::Y,
+            curvature: DVec3::ZERO,
+        };
+        // Clear of the face, on the ground: all of it stays.
+        let stack = blocking(&f, 2.0, 1.0, -0.3, (1, 1));
+        assert!(stack.len() >= 6);
+        let kept = standing_whole(&Face(9.0), stack.clone());
+        assert_eq!(kept.len(), stack.len());
+        // Across the face, high over the ground: nothing that sticks out of it is left.
+        let stack = blocking(&f, 0.0, 6.0, 4.0, (1, 1));
+        let kept = standing_whole(&Face(9.0), stack.clone());
+        assert!(kept.len() < stack.len());
+        for b in &kept {
+            let (lo, hi) = (b.a.x.min(b.b.x), b.a.x.max(b.b.x));
+            assert!(
+                hi < 0.0 || lo >= 0.0,
+                "a block from {lo} to {hi} across the face"
+            );
+        }
+        // In the open: nothing under it, nothing stays.
+        assert!(standing_whole(&Face(0.0), blocking(&f, 3.0, 6.0, 4.0, (1, 1))).is_empty());
+    }
 
     /// Every support of the catalogue, built on its station of the yard from the rock alone:
     /// every member finds its rock, every foot is in it, nothing is in the cart's way. Checked

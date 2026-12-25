@@ -1553,13 +1553,6 @@ fn build_lanterns(
     ((!m.is_empty()).then(|| m.build()), lights)
 }
 
-/// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
-/// `LAMP_HEIGHT`, or on the rock where the terrain field has a wall there (R8: a ray from the
-/// axis finds the carved surface), on a set's post in a timbered stretch, and in a hall on a
-/// post standing on the cap end of every [`LAMP_BENT_EVERY`]-th trestle bent (R10 fix, user's
-/// notes 4, 6, 7 and 11 of 2026-12-17: "lots of lanterns aren't connected to any other
-/// timber"; no post stands between bents). Returns the housings, the lamp posts and the light
-/// positions (render space).
 /// Half the width, half the height and the depth of a lamp's housing.
 const LAMP_BOX: (f64, f64, f64) = (0.13, 0.16, 0.22);
 
@@ -1613,28 +1606,31 @@ fn lamp_wall(
     best.map(|(_, hit)| hit)
 }
 
-/// The frame a trestle's lamp post is built in (along, right, up): the track's own, so the lamp
-/// stays on its post on a banked bend (R10, the user's note 6). On a drop that leans the post
-/// downhill, while the trestle's posts under it are plumb (fault hunt, 2026-12-24): a picture
-/// may ask for the post upright along the track, leaning only with the bank
-/// (`MINECART_LOOK=lamps-upright`), to lay the two side by side.
+/// The frame a trestle's lamp post is built in (along, right, up): upright along the track, as
+/// the trestle's posts under it are (user, 2026-12-24: on a drop it leaned downhill with the
+/// track), and leaning with the bank, so the lamp stays on its post on a banked bend (R10, the
+/// user's note 6).
 fn lamp_post_frame(f: &minecart_gen::track::Frame) -> (DVec3, DVec3, DVec3) {
-    #[cfg(test)]
-    if std::env::var("MINECART_LOOK").as_deref() == Ok("lamps-upright") {
-        let flat = DVec3::new(f.tangent.x, 0.0, f.tangent.z).normalize_or_zero();
-        if flat != DVec3::ZERO {
-            let (right, up) = level_basis(f.tangent);
-            let (cos, sin) = (f.up.dot(up), f.up.dot(right));
-            return (
-                flat,
-                right * cos - DVec3::Y * sin,
-                DVec3::Y * cos + right * sin,
-            );
-        }
+    let flat = DVec3::new(f.tangent.x, 0.0, f.tangent.z).normalize_or_zero();
+    if flat == DVec3::ZERO {
+        return (f.tangent, f.right, f.up);
     }
-    (f.tangent, f.right, f.up)
+    let (right, up) = level_basis(f.tangent);
+    let (cos, sin) = (f.up.dot(up), f.up.dot(right));
+    (
+        flat,
+        right * cos - DVec3::Y * sin,
+        DVec3::Y * cos + right * sin,
+    )
 }
 
+/// Wall lamps every `LAMP_SPACING` metres, alternating sides, hung on the tube wall at
+/// `LAMP_HEIGHT`, or on the rock where the terrain field has a wall there (R8: a ray from the
+/// axis finds the carved surface), on a set's post in a timbered stretch, and in a hall on a
+/// post standing on the cap end of every [`LAMP_BENT_EVERY`]-th trestle bent (R10 fix, user's
+/// notes 4, 6, 7 and 11 of 2026-12-17: "lots of lanterns aren't connected to any other
+/// timber"; no post stands between bents). Returns the housings, the lamp posts and the light
+/// positions (render space).
 fn build_lamps(
     seg: &Segment,
     s0: f64,
@@ -1644,7 +1640,7 @@ fn build_lamps(
     space: &Opens,
     offset: &WorldOffset,
 ) -> (Mesh, Mesh, Vec<Vec3>) {
-    use super::ballast::{bent_pitch, caverns_between};
+    use super::ballast::{bent_pitch, caverns_between, cross_beams, BENT_LINK};
     use super::frames::{frame_s_near, post_xs, set_stands};
     use super::timber::{beam, timber_color, CAP_HALF, TIE_UNDERSIDE, TIMBER};
     let mut m = FlatMesh::new();
@@ -1719,8 +1715,35 @@ fn build_lamps(
     // (R10 fix, user's note 6: the housing floated off the post on a banked sweeper).
     for sp in caverns_between(seg, space, s0, s1) {
         let (pitch, n) = bent_pitch(&sp);
+        // A support of the yard's has its beams where it needs them: there the post stands on
+        // the nearest one, and one post to a beam.
+        let beams = cross_beams(seg, &sp, sibling, field, space);
+        let mut last = f64::NEG_INFINITY;
         for kb in (0..=n).step_by(LAMP_BENT_EVERY) {
-            let s = sp.s0 + kb as f64 * pitch;
+            let mut s = sp.s0 + kb as f64 * pitch;
+            // How far to each side the beam it stands on reaches: over the game's own trestle
+            // the frame's cap, which may carry other tracks beside this one.
+            let reach = match &beams {
+                Some(beams) => {
+                    let near =
+                        (beams.iter()).min_by(|a, b| (a.s - s).abs().total_cmp(&(b.s - s).abs()));
+                    let Some(near) = near.filter(|b| b.s - last > 0.5) else {
+                        continue;
+                    };
+                    (s, last) = (near.s, near.s);
+                    near.reach
+                }
+                None => {
+                    let over = match sibling {
+                        Some(sib) => sib.stands_under(seg, s, BENT_LINK),
+                        None => Some((0.0, 0.0)),
+                    };
+                    let Some((x0, x1)) = over else {
+                        continue;
+                    };
+                    (x0 - CAP_HALF, x1 + CAP_HALF)
+                }
+            };
             if s < s0 || s >= s1 || !seg.contains(s) {
                 continue;
             }
@@ -1730,7 +1753,16 @@ fn build_lamps(
                 -1.0
             };
             let f = seg.eval(s);
-            let x = side * (CAP_HALF - 0.1);
+            // (A bracket's beam runs on into the wall: beside the track is far enough.)
+            let tracks = match sibling {
+                Some(sib) => sib.stands_under(seg, s, BENT_LINK).unwrap_or_default(),
+                None => (0.0, 0.0),
+            };
+            let x = if side > 0.0 {
+                reach.1.min(tracks.1 + CAP_HALF) - 0.1
+            } else {
+                reach.0.max(tracks.0 - CAP_HALF) + 0.1
+            };
             let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - 0.12);
             // The post and its lamp in the track's own frame: or, for a picture that lays the
             // two side by side, upright along the track and leaning only with the bank.
@@ -3293,7 +3325,7 @@ mod tests {
         use super::super::frames::{set_stands, FRAME_SPACING};
         use minecart_gen::density::DensityParams;
         let offset = WorldOffset::default();
-        let (mut on_walls, mut on_posts) = (0, 0);
+        let (mut on_walls, mut on_posts, mut uneven) = (0, 0, 0);
         for seed in [13466426571386268339u64, 1, 4] {
             let mut track = Track::new();
             let mut planner = Planner::new(seed, PlanParams::default());
@@ -3325,10 +3357,13 @@ mod tests {
                             .unwrap();
                         let s = near.s + (p - near.frame.pos).dot(near.frame.tangent);
                         // A hall's lamps stand on its bents (checked on their own); `s` is
-                        // read off the nearest sample, so allow a metre at the stretch's ends.
+                        // read off the nearest sample, so allow a metre at the stretch's ends,
+                        // and on a slope as much more as an upright post's lamp lies up or down
+                        // the track from its foot.
+                        let slack = 1.0 + 3.0 * near.frame.tangent.y.abs();
                         if stretches
                             .iter()
-                            .any(|sp| s > sp.s0 - 1.0 && s < sp.s1 + 1.0)
+                            .any(|sp| s > sp.s0 - slack && s < sp.s1 + slack)
                         {
                             continue;
                         }
@@ -3350,6 +3385,19 @@ mod tests {
                             .wall_hit(p, right * side, back + 2.0)
                             .map(|h| h.distance(p));
                         on_walls += 1;
+                        // Its corners too: the rock lies about as far behind each of them.
+                        let (_, up) = level_basis(near.frame.tangent);
+                        let far = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                            .into_iter()
+                            .map(|(u, v)| {
+                                let corner = p
+                                    + near.frame.tangent * (u * LAMP_BOX.0)
+                                    + up * (v * LAMP_BOX.1);
+                                (field.wall_hit(corner, right * side, back + 2.0))
+                                    .map_or(2.0, |h| (h.distance(corner) - back).abs())
+                            })
+                            .fold(0.0, f64::max);
+                        uneven += usize::from(far > 0.2);
                         assert!(
                             hit.is_some_and(|d| (d - back).abs() < 0.15),
                             "seed {seed} s {s:.1}: the wall is {hit:?} m from a lamp's light, its housing's back at {back:.2}"
@@ -3362,6 +3410,43 @@ mod tests {
             on_walls > 100 && on_posts > 20,
             "{on_walls} wall lamps, {on_posts} on posts"
         );
+        // (10 of 272; 93 with a lamp hung wherever the wall is, flat or not: `lamp_wall`.)
+        assert!(
+            uneven * 10 < on_walls,
+            "{uneven} of {on_walls} wall lamps with a corner in the rock or off it"
+        );
+    }
+
+    /// A trestle's lamp post stands upright on a drop, as the trestle's posts do (user,
+    /// 2026-12-24), and leans with the bank on a banked bend (R10, the user's note 6).
+    #[test]
+    fn a_lamp_post_stands_upright_on_a_drop() {
+        let frame = |tangent: DVec3, bank: f64| {
+            let (right, up) = level_basis(tangent);
+            let (sin, cos) = bank.sin_cos();
+            minecart_gen::track::Frame {
+                pos: DVec3::ZERO,
+                tangent,
+                right: right * cos - up * sin,
+                up: up * cos + right * sin,
+                curvature: DVec3::ZERO,
+            }
+        };
+        let level = DVec3::new(0.6, 0.0, 0.8);
+        let drop = DVec3::new(0.6 * 0.8, -0.6, 0.8 * 0.8);
+        for bank in [0.0f64, 0.4, -0.4] {
+            for tangent in [level, drop] {
+                let f = frame(tangent, bank);
+                let (along, right, up) = lamp_post_frame(&f);
+                assert!(along.y.abs() < 1e-9 && up.dot(along).abs() < 1e-9);
+                assert!((up.y - bank.cos()).abs() < 1e-9, "{up} at a bank of {bank}");
+                assert!(
+                    (up.dot(level_basis(tangent).0) - f.up.dot(level_basis(tangent).0)).abs()
+                        < 1e-9
+                );
+                assert!(right.dot(up).abs() < 1e-9 && (right.length() - 1.0).abs() < 1e-9);
+            }
+        }
     }
 
     /// Measurement (R10 review, item 20's leftover: a track chunk costs 2-6 ms on the main

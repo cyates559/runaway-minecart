@@ -958,51 +958,18 @@ pub fn build_bed_timber(
             }
         }
         let (pitch, n) = bent_pitch(sp);
-        // Several tracks side by side over it stand on one row of frames, in the middle one's
-        // place.
-        let mine = under((sp.s0 + sp.s1) * 0.5, BENT_LINK);
         // On the test yard a station of the catalogue has its own support in place of the
-        // bents (`minecart_gen::supports`, W1b), frame by frame at the bents' places.
+        // bents (`minecart_gen::supports`, W1b), frame by frame at the bents' places; or
+        // several supports in one hollow, one handing over to the next.
         let eval = |q: f64| seg.eval(q.clamp(seg.s_start(), seg.s_end()));
-        let run = yard_kind(space, (sp.s0 + sp.s1) * 0.5)
-            .zip(field)
-            .map(|(kind, rock)| Run {
-                kind,
-                s0: sp.s0,
-                s1: sp.s1,
-                eval: &eval,
-                rock,
-                key: seg.id.0,
-            });
-        // Several supports in one hollow, one handing over to the next.
-        let row = yard_station(space, (sp.s0 + sp.s1) * 0.5).and_then(|st| match st.hold {
-            minecart_gen::yard::Hold::Chain(parts, look) => Some((parts, drawn_look(look))),
-            _ => None,
-        });
-        if let Some(((parts, look), rock)) = row.zip(field) {
-            // (Past the piece's ends, where the tunnel's last set stands, straight on.)
-            let on = |q: f64| {
-                let mut f = eval(q);
-                f.pos += f.tangent * (q - q.clamp(seg.s_start(), seg.s_end()));
-                f
-            };
-            let chain = Chain {
-                parts: parts.iter().map(|p| p.moved(sp.s0)).collect(),
-                eval: &on,
-                rock,
-                key: seg.id.0,
-                look,
-                tracks: mine.unwrap_or_default(),
-                sets: sets_beside(sp.s0, sp.s1, &|s| {
-                    super::frames::frame_at_any(seg, s, sibling, space)
-                }),
-            };
+        let run = yard_run(seg, sp, field, space, &eval);
+        let row = yard_row(seg, sp, sibling, field, space, &mut |chain| {
             for slot in chain.slots() {
-                if mine.is_some() && slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
+                if slot.s >= s_lo && slot.s < s_hi && seg.contains(slot.s) {
                     timber::draw_beams(&mut m, offset, &chain.build(slot.what).beams);
                 }
             }
-        }
+        });
         for k in 0..=n {
             let s = sp.s0 + k as f64 * pitch;
             if k > 0 {
@@ -1014,7 +981,7 @@ pub fn build_bed_timber(
                     lay_stringers(&mut m, offset, seg, (a, b), sibling, (seg.id.0, key + 1));
                 }
             }
-            if row.is_none() && s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
+            if !row && s >= s_lo && s < s_hi && seg.contains(s) && !shared(s) {
                 match &run {
                     Some(run) => {
                         timber::draw_beams(&mut m, offset, &run.frame(k).beams);
@@ -1074,6 +1041,126 @@ pub fn build_bed_timber(
         return empty_mesh(seg, offset);
     }
     m.build()
+}
+
+/// The catalogue support that stands over the cavern stretch `sp` on the test yard.
+fn yard_run<'a>(
+    seg: &Segment,
+    sp: &Span,
+    field: Option<&'a DensityField>,
+    space: &Opens,
+    eval: &'a dyn Fn(f64) -> Frame,
+) -> Option<Run<'a>> {
+    let kind = yard_kind(space, (sp.s0 + sp.s1) * 0.5)?;
+    Some(Run {
+        kind,
+        s0: sp.s0,
+        s1: sp.s1,
+        eval,
+        rock: field?,
+        key: seg.id.0,
+    })
+}
+
+/// Hands `to` the supports that stand one after another over the cavern stretch `sp` on the
+/// test yard, if this is the track that carries them (several tracks side by side stand on one
+/// row of frames, in the middle one's place). Says whether there are such supports at all.
+fn yard_row(
+    seg: &Segment,
+    sp: &Span,
+    sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
+    space: &Opens,
+    to: &mut dyn FnMut(&Chain),
+) -> bool {
+    let mid = (sp.s0 + sp.s1) * 0.5;
+    let Some(minecart_gen::yard::Hold::Chain(parts, look)) =
+        yard_station(space, mid).map(|st| st.hold)
+    else {
+        return false;
+    };
+    let mine = match sibling {
+        Some(sib) => sib.stands_under(seg, mid, BENT_LINK),
+        None => Some((0.0, 0.0)),
+    };
+    if let (Some(tracks), Some(rock)) = (mine, field) {
+        // (Past the piece's ends, where the tunnel's last set stands, straight on.)
+        let on = |q: f64| {
+            let at = q.clamp(seg.s_start(), seg.s_end());
+            let mut f = seg.eval(at);
+            f.pos += f.tangent * (q - at);
+            f
+        };
+        to(&Chain {
+            parts: parts.iter().map(|p| p.moved(sp.s0)).collect(),
+            eval: &on,
+            rock,
+            key: seg.id.0,
+            look: drawn_look(look),
+            tracks,
+            sets: sets_beside(sp.s0, sp.s1, &|s| {
+                super::frames::frame_at_any(seg, s, sibling, space)
+            }),
+        });
+    }
+    true
+}
+
+/// A beam across under the ties: where along the track it lies, and how far to the left (under
+/// zero) and to the right of the track's middle it reaches.
+pub struct CrossBeam {
+    pub s: f64,
+    pub reach: (f64, f64),
+}
+
+/// The cross beams of the test yard's own support over the cavern stretch `sp`, in order, for
+/// what stands on them (a lamp post: the user, 2026-12-24, "move each along to the nearest
+/// cross beam"). `None` where the game's own trestle stands, which has one on every frame.
+pub fn cross_beams(
+    seg: &Segment,
+    sp: &Span,
+    sibling: Option<&Siblings>,
+    field: Option<&DensityField>,
+    space: &Opens,
+) -> Option<Vec<CrossBeam>> {
+    let eval = |q: f64| seg.eval(q.clamp(seg.s_start(), seg.s_end()));
+    let mut out: Vec<CrossBeam> = Vec::new();
+    let mut take = |s: f64, beams: &[minecart_gen::timber::Beam]| {
+        if !seg.contains(s) {
+            return;
+        }
+        let f = seg.eval(s);
+        for b in beams {
+            let at = |p: DVec3| {
+                let d = p - f.pos;
+                (d.dot(f.right), d.dot(f.up), d.dot(f.tangent))
+            };
+            let (a, b, h) = (at(b.a), at(b.b), b.h);
+            let (l, r) = if a.0 < b.0 { (a, b) } else { (b, a) };
+            // Level across under the ties, from one side of the track to the other.
+            let top = |p: (f64, f64, f64)| (p.1 + h * 0.5 - timber::TIE_UNDERSIDE).abs() < 0.05;
+            if l.0 < -1.0 && r.0 > 1.0 && top(l) && top(r) && (l.2 - r.2).abs() < 0.2 {
+                out.push(CrossBeam {
+                    s: s + (l.2 + r.2) * 0.5,
+                    reach: (l.0, r.0),
+                });
+            }
+        }
+    };
+    if let Some(run) = yard_run(seg, sp, field, space, &eval) {
+        let (pitch, n) = run.pitch();
+        for k in 0..=n {
+            take(sp.s0 + k as f64 * pitch, &run.frame(k).beams);
+        }
+    } else if !yard_row(seg, sp, sibling, field, space, &mut |chain| {
+        for slot in chain.slots() {
+            take(slot.s, &chain.build(slot.what).beams);
+        }
+    }) {
+        return None;
+    }
+    out.sort_by(|a, b| a.s.total_cmp(&b.s));
+    Some(out)
 }
 
 /// The look a change of support is drawn in: the station's own. (A picture may ask for

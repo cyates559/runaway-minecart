@@ -39,7 +39,7 @@ const DOOR: (f64, f64, f64, f64) = (1.75, 3.3, 4.2, 5.2);
 
 /// The next line's copy of the place stands from this far before the end of a line, the last
 /// one's until this far past the doorway.
-const STANDS: (f64, f64) = (6.0, 46.0);
+pub(super) const STANDS: (f64, f64) = (6.0, 46.0);
 
 /// A place that can be ridden by name (the game's `--place <name>`).
 pub struct Named {
@@ -115,6 +115,8 @@ pub struct Ride {
     pub seams: Vec<Seam>,
     /// The nearest any of the added drifts comes to another line, metres.
     pub apart: f64,
+    /// What else a rider can come to who may choose the way ([`super::choose`]).
+    pub aside: Vec<Part>,
 }
 
 impl Dug {
@@ -441,6 +443,7 @@ impl Ride {
             shown,
             seams,
             apart,
+            aside: Vec::new(),
         })
     }
 
@@ -449,7 +452,9 @@ impl Ride {
     pub fn looked_from(&self) -> Vec<Part> {
         let drifts = self.seams.iter().map(|s| (s.line, 0.0, f64::INFINITY));
         let legs = self.legs.iter().flat_map(|l| l.over.iter().copied());
-        legs.chain(drifts).collect()
+        legs.chain(self.aside.iter().copied())
+            .chain(drifts)
+            .collect()
     }
 
     /// The speed a run begins at: the usual one of the place's depth, m/s.

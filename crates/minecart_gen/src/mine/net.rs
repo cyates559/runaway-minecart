@@ -11,8 +11,12 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use glam::DVec3;
+
 use super::lines::{Dug, End, Line};
 use super::places::{Door, Id};
+use super::ride::Standing;
+use crate::maths::turn;
 use crate::rng::child_id;
 use crate::track::{
     Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Piece,
@@ -76,7 +80,7 @@ pub struct Host {
 
 impl Host {
     /// The pose at a metre of it that lies on a straight or between two pieces.
-    fn pose(&self, at: f64) -> Option<TurtleState> {
+    pub(super) fn pose(&self, at: f64) -> Option<TurtleState> {
         let k = self.piece_at(at);
         let (start, piece) = self.pieces.get(k)?;
         let on = at - start.s;
@@ -137,12 +141,51 @@ fn side_from(to: TurtleState, start: TurtleState, pieces: &[Piece]) -> Option<Si
     })
 }
 
+/// How the places stand for the cart: turned about the upright and moved. They lie as they are
+/// but on a ride that comes round again ([`Net::round`]), where they stand anew each time.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stand {
+    /// How many times the ride has come round.
+    pub round: u64,
+    yaw: f64,
+    shift: DVec3,
+}
+
+impl Stand {
+    /// How they have to stand for `here`, a pose of a line, to come to lie at `there`.
+    pub fn onto(here: &TurtleState, there: &TurtleState, round: u64) -> Self {
+        let yaw = there.yaw - here.yaw;
+        Self {
+            round,
+            yaw,
+            shift: there.pos - turn(DVec3::Y, yaw) * here.pos,
+        }
+    }
+    fn out(&self, at: TurtleState) -> TurtleState {
+        TurtleState {
+            pos: self.shift + turn(DVec3::Y, self.yaw) * at.pos,
+            yaw: self.yaw + at.yaw,
+            ..at
+        }
+    }
+    pub fn standing(&self) -> Standing {
+        Standing {
+            leg: self.round,
+            turn: turn(DVec3::Y, self.yaw),
+            shift: self.shift,
+        }
+    }
+}
+
 /// The lines of all the places that are known, joined.
 #[derive(Clone, Debug, Default)]
 pub struct Net {
     places: BTreeMap<Id, Vec<Host>>,
     /// The line that begins in a door, by the two places it joins, upper and lower.
     begins: BTreeMap<(Id, Id), Rail>,
+    /// Drifts at whose end a ride goes on at a metre of another line, the places turned and
+    /// moved so that it fits.
+    rounds: BTreeMap<Rail, (Rail, f64)>,
 }
 
 impl Net {
@@ -207,8 +250,18 @@ impl Net {
         Ok(())
     }
 
+    /// Lets a ride go on from the end of a drift that leads nowhere at metre `at` of another
+    /// line. Both must have the same slope there.
+    pub fn round(&mut self, end: Rail, to: Rail, at: f64) {
+        self.rounds.insert(end, (to, at));
+    }
+    pub fn comes_round(&self, end: Rail) -> Option<(Rail, f64)> {
+        self.rounds.get(&end).copied()
+    }
+
     /// Lets a place go.
     pub fn forget(&mut self, id: Id) {
+        self.rounds.retain(|end, to| end.0 != id && to.0 .0 != id);
         self.places.remove(&id);
         self.begins.retain(|_, rail| rail.0 != id);
     }
@@ -255,7 +308,7 @@ impl Net {
         match self.line(rail)?.onward {
             Onward::On(m, s) => Some(((rail.0, m), s)),
             Onward::Door(d) => Some((self.behind(&d)?, 0.0)),
-            Onward::Open => None,
+            Onward::Open => self.comes_round(rail),
         }
     }
 
@@ -292,6 +345,8 @@ impl Net {
         } else if let Some(x) = split {
             let mut aside = x.ways.iter().map(|w| (rail.0, w.1));
             self.leads(rail, x.at, known) || aside.any(|r| self.leads(r, 0.0, known))
+        } else if self.rounds.contains_key(&rail) {
+            true
         } else {
             match self.onward(rail) {
                 Some((next, s)) => self.leads(next, s, known),
@@ -346,6 +401,8 @@ struct On {
     rail: Rail,
     /// The metre of the line at the segment's start.
     at: f64,
+    /// How the places stand for it.
+    stand: Stand,
 }
 
 /// An end of what is laid ahead.
@@ -389,7 +446,11 @@ impl Ways {
         let from = host.pieces[host.piece_at((at - behind).max(0.0))].0.s;
         let tip = Tip {
             seg: None,
-            on: On { rail, at: from },
+            on: On {
+                rail,
+                at: from,
+                stand: Stand::default(),
+            },
             s: s - (at - from),
             band: Band { lo: v, hi: v },
             index: 0,
@@ -400,6 +461,12 @@ impl Ways {
             on: HashMap::new(),
             model: SpeedModel::default(),
         })
+    }
+
+    /// The same ways with the places standing so for them. Before anything is laid.
+    pub fn standing(mut self, stand: Stand) -> Self {
+        self.tips.iter_mut().for_each(|t| t.on.stand = stand);
+        self
     }
 
     /// Lays on ahead of a cart at `s`, up to [`CHOICES`] switches and [`AHEAD`] metres on
@@ -443,7 +510,15 @@ impl Ways {
             let Some((rail, at)) = net.onward(on.rail) else {
                 return false;
             };
-            self.tips[k].on = On { rail, at };
+            let mut stand = on.stand;
+            if net.comes_round(on.rail).is_some() {
+                let to = net.line(rail).and_then(|h| h.pose(at));
+                let (Some(end), Some(to)) = (host.pose(host.len), to) else {
+                    return false;
+                };
+                stand = Stand::onto(&to, &stand.out(end), stand.round + 1);
+            }
+            self.tips[k].on = On { rail, at, stand };
         }
         let on = self.tips[k].on;
         let host = net.line(on.rail).expect("the line it is on");
@@ -488,7 +563,15 @@ impl Ways {
         let mut ways = vec![(Route::Straight, tip.on)];
         ways.extend(split.ways.iter().map(|&(side, line)| {
             let rail = (tip.on.rail.0, line);
-            (Route::of(side), On { rail, at: 0.0 })
+            let stand = tip.on.stand;
+            (
+                Route::of(side),
+                On {
+                    rail,
+                    at: 0.0,
+                    stand,
+                },
+            )
         }));
         let id = |r: Route| SegmentId(child_id(trunk.0, r.child_index()));
         let mut branches = [None; 3];
@@ -548,7 +631,7 @@ impl Ways {
         } else {
             whole
         };
-        let from = host.pose(tip.on.at).unwrap_or(begin);
+        let from = tip.on.stand.out(host.pose(tip.on.at).unwrap_or(begin));
         let (samples, _) = Turtle::integrate(TurtleState { s: tip.s, ..from }, &piece);
         let bands = self.model.integrate(&samples, tip.band, 1.0);
         let last = bands[bands.len() - 1];
@@ -672,6 +755,11 @@ impl Ways {
     pub fn place_on(&self, seg: &Segment, s: f64) -> Option<(Rail, f64)> {
         let on = self.on.get(&seg.id)?;
         Some((on.rail, on.at + s - seg.s_start()))
+    }
+
+    /// How the places stand for a segment.
+    pub fn stand(&self, seg: &Segment) -> Option<Stand> {
+        Some(self.on.get(&seg.id)?.stand)
     }
 
     /// Every metre of the real track that is laid for the cart, each once however many ways lead

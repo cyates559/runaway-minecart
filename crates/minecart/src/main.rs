@@ -74,6 +74,8 @@ pub struct RunSeed(pub u64);
 /// --over <lines>        the lines ridden in a place, a leg each: `2,0`; dashes over switches: `2,0,2-4-1`
 /// --mine <name>         a ride over several places of the new mine as they lie beside each other, out of
 ///                       one through a door into the next (round mine-3): "one" or "two"
+/// --choose-ways         with --mine: every switch works (round mine-4); lean to a side to leave by it, do
+///                       nothing to stay on the ride
 /// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
@@ -136,6 +138,7 @@ pub struct CliOptions {
     pub yard: bool,
     pub place: Option<String>,
     pub mine: Option<String>,
+    pub choose_ways: bool,
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
@@ -263,6 +266,8 @@ fn parse_cli() -> CliOptions {
             opts.mine = Some(v);
             opts.yard = true;
             opts.no_terrain = true;
+        } else if args[i] == "--choose-ways" {
+            opts.choose_ways = true;
         } else if let Some(v) = value(&mut i, "--over") {
             opts.over = Some(v);
         } else if let Some(v) = value(&mut i, "--pace") {
@@ -397,9 +402,13 @@ fn main() {
     let seed = cli
         .seed
         .unwrap_or_else(|| if cli.yard { 1 } else { random_seed() });
+    if cli.choose_ways && cli.mine.is_none() {
+        eprintln!("--choose-ways goes with --mine one or --mine two");
+        std::process::exit(2);
+    }
     // (Before anything asks for the lap: it lays its own.)
     use plugins::place::Place;
-    let mine = cli.mine.as_deref().map(Place::mine);
+    let mine = (cli.mine.as_deref()).map(|name| Place::mine(name, cli.choose_ways));
     let named = |name| Place::named(name, cli.seed, cli.over.as_deref());
     let place = mine.or_else(|| cli.place.as_deref().map(named));
     let place = place.map(|place| {
@@ -422,7 +431,10 @@ fn main() {
     // cut per-frame GPU uploads; on this Metal/AMD machine it rendered nothing at all, so the
     // PBR plugin stays at Bevy's defaults. See notes/rounds/R5.md.)
     let mut app = App::new();
-    if let Some(place) = place {
+    if let Some(mut place) = place {
+        if let Some(choosing) = place.choosing.take() {
+            app.insert_resource(plugins::place::Choices(choosing));
+        }
         app.insert_resource(place);
     }
     app.insert_resource(plugins::world::Pace(pace))

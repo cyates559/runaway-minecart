@@ -24,6 +24,7 @@ use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::density::{level_basis, BedJoints, DensityParams};
 use minecart_gen::halls::Opens;
+use minecart_gen::mine::choose::{every_way, Choosing};
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
 use minecart_gen::mine::joined::{Joined, Lines, MINES};
 use minecart_gen::mine::rock::{Budget, Cost, Digging, Seen, Sights, Thing, CHUNK, LEVELS};
@@ -136,9 +137,16 @@ const LAMP_OFF: f32 = 170.0;
 /// Two lines share their ties near a switch: this much of either.
 const SWITCH: f64 = 40.0;
 
+/// The ways over the lines of the place, where every switch works (`--choose-ways`, round
+/// `mine-4`): the track is laid by them in place of the lap.
+#[derive(Resource)]
+pub struct Choices(pub Choosing);
+
 /// The place that is ridden.
 #[derive(Resource)]
 pub struct Place {
+    /// Until the game starts, which has it as [`Choices`].
+    pub choosing: Option<Choosing>,
     pub ride: &'static Ride,
     pub rock: Joined,
     /// The rock in its finest cells for a wreck to hit, in cubes of [`BLOCK`] metres:
@@ -206,7 +214,12 @@ impl Place {
     /// of `seed`, for which `over` must say which lines are ridden.
     pub fn named(name: &str, seed: Option<u64>, over: Option<&str>) -> Result<Place, String> {
         if let Some(n) = NAMED.iter().find(|n| n.name == name) {
-            return Self::dig(seed.unwrap_or(n.seed), &[n.id], over.unwrap_or(n.over));
+            return Self::dig(
+                seed.unwrap_or(n.seed),
+                &[n.id],
+                over.unwrap_or(n.over),
+                false,
+            );
         }
         let at: Vec<i64> = name
             .split(',')
@@ -221,11 +234,12 @@ impl Place {
                 names.join("\n")
             ));
         };
-        Self::dig(seed.unwrap_or(3), &[(i, j, k)], over)
+        Self::dig(seed.unwrap_or(3), &[(i, j, k)], over, false)
     }
 
-    /// The ride over several places that `--mine` asks for: one of [`MINES`].
-    pub fn mine(name: &str) -> Result<Place, String> {
+    /// The ride over several places that `--mine` asks for: one of [`MINES`]. With `choose`
+    /// every switch of it works.
+    pub fn mine(name: &str, choose: bool) -> Result<Place, String> {
         let Some(m) = MINES.iter().find(|m| m.name == name) else {
             let names: Vec<&str> = MINES.iter().map(|m| m.name).collect();
             return Err(format!(
@@ -233,18 +247,24 @@ impl Place {
                 names.join(", ")
             ));
         };
-        Self::dig(m.seed, m.ids, m.over)
+        Self::dig(m.seed, m.ids, m.over, choose)
     }
 
     /// Digs one place, or several with doors into each other, and lays the ride through as the game's lap. Takes some ten seconds and
     /// says what it is doing. `over`: see [`minecart_gen::mine::Dug::routes`].
-    pub fn dig(seed: u64, ids: &[Id], over: &str) -> Result<Place, String> {
+    pub fn dig(seed: u64, ids: &[Id], over: &str, choose: bool) -> Result<Place, String> {
         let t = std::time::Instant::now();
         let took = || t.elapsed().as_secs_f64();
         println!("laying the tracks ...");
         let lines = Lines::lay(seed, ids, &Settings::default()).ok_or("no place to dig")?;
         let count = lines.all.lines.len();
-        let (lines, ride) = lines.ride(over)?;
+        let (lines, ride, choosing) = if choose {
+            let (lines, ride, choosing) = every_way(lines, over)?;
+            (lines, ride, Some(choosing))
+        } else {
+            let (lines, ride) = lines.ride(over)?;
+            (lines, ride, None)
+        };
         println!(
             "{count} tracks in {:.0} s; digging the rock round them ...",
             took()
@@ -262,6 +282,7 @@ impl Place {
             drawn.in_view / 1000,
         );
         Ok(Place {
+            choosing,
             ride: ride.lay(),
             rock,
             blocks,
@@ -922,13 +943,17 @@ fn spawn_place(
 /// Stands the two copies where the track wants them, and hides the one that is not needed.
 fn stand_place(
     mut place: ResMut<Place>,
+    choices: Option<Res<Choices>>,
     track: Res<TrackState>,
     cart: Res<CartSim>,
     offset: Res<WorldOffset>,
     mut roots: Query<(&Copy, &mut Transform, &mut Visibility)>,
 ) {
     let was = place.stands;
-    place.stand(&track.track, cart.cur.s);
+    match choices {
+        Some(c) => place.stands = c.0.stands(&track.track, cart.cur.s, &was),
+        None => place.stand(&track.track, cart.cur.s),
+    }
     let middle = place.ride.dug.heart.c;
     for (copy, mut at, mut seen) in &mut roots {
         let stand = place.stands[copy.0];
@@ -1221,7 +1246,9 @@ mod tests {
 
     /// The user's limit for a picture is 500,000 triangles; and there is room to draw a good
     /// part of a place fine from farther off than its least.
+    /// (`one+`: mine one with every way of it to be chosen.)
     fn keeps_to_the_budget(name: &str) {
+        let (name, choose) = (name.trim_end_matches('+'), name.ends_with('+'));
         let place = NAMED.iter().find(|n| n.name == name);
         let mine = MINES.iter().find(|m| m.name == name);
         let (seed, ids, over) = match (&place, mine) {
@@ -1230,7 +1257,11 @@ mod tests {
             _ => panic!("no place and no mine named {name}"),
         };
         let lines = Lines::lay(seed, ids, &Settings::default()).expect("places");
-        let (lines, ride) = lines.ride(over).expect("a ride");
+        let (lines, ride) = match choose {
+            true => every_way(lines, over).map(|x| (x.0, x.1)),
+            false => lines.ride(over),
+        }
+        .expect("a ride");
         let rock = Joined::dig(seed, &lines, &Digging::default());
         let (drawn, ..) = Drawn::new(&ride, &rock);
         let all: Vec<f64> = (drawn.rock.iter().map(|c| c.detail))
@@ -1270,6 +1301,16 @@ mod tests {
     #[test]
     fn mine_two_keeps_to_the_budget_wherever_the_rider_looks() {
         keeps_to_the_budget("two");
+    }
+
+    #[test]
+    fn mine_one_keeps_to_the_budget_on_every_way() {
+        keeps_to_the_budget("one+");
+    }
+
+    #[test]
+    fn mine_two_keeps_to_the_budget_on_every_way() {
+        keeps_to_the_budget("two+");
     }
 
     /// A place that is made ridable has to be tried too.

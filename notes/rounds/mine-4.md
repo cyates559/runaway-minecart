@@ -1,6 +1,6 @@
 # `mine-4`: every switch works
 
-Pane `impl-mine-4`, begun in the night of 2026-12-25 ahead of its grill (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-4`). The brief: `night-panes.md`, "`impl-mine-4`"; the round: `notes/PLAN.md`, `mine-4`. **The user is away; what they should answer is under "For the user".** There is nothing to see yet: this is the part without a picture.
+Pane `impl-mine-4`, begun in the night of 2026-12-25 ahead of its grill (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-mine-4`). The brief: `night-panes.md`, "`impl-mine-4`"; the round: `notes/PLAN.md`, `mine-4`. **The user is away; what they should answer is under "For the user".** To ride: "In the game" below, **after** the two rides of `mine-3`.
 
 ## In short
 
@@ -9,7 +9,7 @@ A cart can choose its way at every switch of the new mine, through a door into t
 - **Step 1, the net: done** (`gen/mine/net.rs`).
 - **Step 2, the driver: done** (`gen/mine/drive.rs`, `tests/net.rs`, and with the real cart `minecart_sim/tests/net_cart.rs`).
 - **Step 3, counted for the grill: done** (`examples/net_rides.rs`; "Counted" below).
-- **Step 4, in the game:** waits for `impl-mine-3` (`app/place.rs`).
+- **Step 4, in the game: done** behind `--choose-ways`, on the two rides of `mine-3`; ridden by the bot without a window and looked at in pictures. Nobody has ridden it by hand.
 
 ## How it works
 
@@ -19,7 +19,20 @@ A cart can choose its way at every switch of the new mine, through a door into t
 - **Places are added and forgotten one by one** (`Net::add`, `Net::forget`); two find each other by the door they share. `Ways::held` says which door the laid track has come to without knowing what is behind, `Net::unknown` which come next and how far off they are: for `mine-5`.
 - **Doing nothing stays on the line**; a way out needs a lean to its side.
 
-**For step 4:** in the game `Ways::maintain`, `choose` and `drop_before` stand where the planner's `maintain`, `resolve` and `Track::drop_before` stand today (`app/track.rs`, `maintain_track`). `Ways::place` says where in the place the cart is. `Host::splits` and `Host::joins` say which tracks part and meet where, and to which side, for the drawing of the rails there.
+**For whoever lays the next mine:** in the game `Ways::maintain`, `choose` and `drop_before` stand where the planner's `maintain`, `resolve` and `Track::drop_before` stand today (`app/track.rs`, `maintain_track`). `Ways::place` says where in the place the cart is. `Host::splits` and `Host::joins` say which tracks part and meet where, and to which side, for the drawing of the rails there.
+
+## In the game (2026-12-25)
+
+`choose-one.cmd` and `choose-two.cmd` in `X:\Games\minecart-impl-mine-4` (or `minecart.exe --mine one --choose-ways`). Without `--choose-ways` the rides are as `mine-3` built them.
+
+- **Lean to a side at a switch and you leave by it. Do nothing and you ride exactly the ride of `mine-3`.** No sign, no lamp, no new word on the screen; the length named there stays the known ride's, whichever way you take.
+- **It never runs out.** Every way ends in a door behind which nothing is dug yet. From each of them (four in mine one, three in mine two) a drift leads back to the beginning, with a timber doorway, as from the end of the known ride. The nearest any comes to another track is 21 m.
+- **One thing differs in mine one even if you do nothing:** the drift that closes the lap bends to the other side, so that all four fit.
+- **How:** `gen/mine/choose.rs` (`every_way`). At the end of a drift back the places stand anew, turned and moved, as they do for the lap (`net::Stand`).
+
+Checked in `tests/choose.rs`: doing nothing gives the known track to 2 cm and stands the places as the known ride does; 96 km by chance came round by every way out, with no jump over 3 mm. Seen to fail on three planted faults (coming round a bend too early, the old copy gone before the doorway, a lean that is not there). Two more budget tests hold every way to the 500,000 triangles (477,000 at most).
+
+Ridden without a window, leaning at the switches: both mines more than two rounds by different ways, nobody came off. Mine two had one hitch over 0.1 s in two minutes on a quiet PC; mine one had 118, with other panes at work, so that says nothing yet.
 
 ## What the driver checked
 
@@ -67,3 +80,4 @@ Under load, with other panes testing: 85 to 115 s for each of the two new tests 
 
 - Doing nothing at a switch means straight on along the line you are on, in every place.
 - 250 m laid ahead at the least, as in today's game.
+- After a crash the ride begins at its beginning again, not where you were.

@@ -10,8 +10,8 @@
 use bevy::prelude::*;
 use glam::DVec3;
 use minecart_gen::track::{
-    NodeKind, Piece, PlanParams, Planner, Route, Sample, Segment, SegmentId, SegmentInfo, Show,
-    Switch, Track,
+    NodeKind, Piece, PlanParams, Planner, Resolution, Route, Sample, Segment, SegmentId,
+    SegmentInfo, Show, Switch, Track,
 };
 use std::collections::{HashMap, VecDeque};
 
@@ -392,6 +392,8 @@ fn maintain_track(
     mut flash: ResMut<SwitchFlash>,
     time: Res<Time<Fixed>>,
     mut costs: ResMut<super::devtools::FrameCosts>,
+    // (Where every switch of a place works, its lines are laid on in place of the plan.)
+    mut choices: Option<ResMut<super::place::Choices>>,
     mut commands: Commands,
 ) {
     let _cost = super::devtools::CostTimer::new(&mut costs.plan_ms);
@@ -438,7 +440,19 @@ fn maintain_track(
                 };
                 let before = track.eval(s_cart);
                 let t0 = std::time::Instant::now();
-                let res = planner.resolve(track, sw.id, lean);
+                let deadzone = planner.params.switch_deadzone;
+                let ways = choices.as_deref_mut();
+                let chosen = ways.map(|c| c.0.choose(track, sw.id, lean, deadzone));
+                let res = match chosen.flatten() {
+                    Some(c) => Resolution {
+                        switch: sw.id,
+                        route: c.route,
+                        by_default: !c.by_lean,
+                        cut: c.cut,
+                        added: Vec::new(),
+                    },
+                    None => planner.resolve(track, sw.id, lean),
+                };
                 let resolve_ms = t0.elapsed().as_secs_f64() * 1000.0;
                 if resolve_ms > 5.0 {
                     warn!(
@@ -516,7 +530,10 @@ fn maintain_track(
         }
     }
     let t0 = std::time::Instant::now();
-    let added = planner.maintain(track, s_cart);
+    let added = match choices.as_deref_mut() {
+        Some(c) => c.0.maintain(track, s_cart, planner.params.v_start),
+        None => planner.maintain(track, s_cart),
+    };
     if !added.is_empty() {
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         if ms > 5.0 {
@@ -528,7 +545,11 @@ fn maintain_track(
             }
         }
     }
-    for id in track.drop_before(s_cart - KEEP_BEHIND) {
+    let gone = match choices {
+        Some(mut c) => c.0.drop_before(track, s_cart - KEEP_BEHIND),
+        None => track.drop_before(s_cart - KEEP_BEHIND),
+    };
+    for id in gone {
         if let Some(e) = spawned.remove(&id) {
             commands.entity(e).despawn();
         }

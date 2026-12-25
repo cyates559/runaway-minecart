@@ -370,6 +370,9 @@ fn snapshot(
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::Rockfall,
                 } => "rockfall (Trap)",
+                HazardKind::Block {
+                    kind: minecart_gen::track::BlockKind::Boulder(_),
+                } => "boulder on both rails (closed lane)",
             };
             format!(
                 "{what} {:.0}–{:.0} m ({:+.0} m), tell from {:.0} m, in sight from {:.0} m",

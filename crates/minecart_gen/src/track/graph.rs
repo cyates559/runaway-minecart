@@ -262,6 +262,58 @@ pub struct Hazard {
     /// `T_react(d)` the fairness rule used, seconds, and the predicted `v_hi` at the action point.
     pub t_react: f64,
     pub v_hi: f64,
+    /// Which of its looks it wears, counted from 1 ([`RailEnd`] at a missing rail, [`Fallen`]
+    /// where rocks lie on one side); 0 leaves it to the seed and the place. A look changes
+    /// nothing about where the cart may be.
+    pub look: u8,
+}
+
+/// How a rail ends where it is missing (round `obstacles`; the user, 2026-12-24: "mangled bits
+/// of rail (maybe bent and/or broken off to the side"). Not bent down into the ground: "the
+/// rails just disappear into the ground".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RailEnd {
+    /// Curled off to the outside, flat.
+    Curled,
+    /// Snapped off: a short kinked stub, and the broken length lying beside the track.
+    Broken,
+}
+
+/// The story of rocks lying on one side of a track (the user, 2026-12-24: "it should look
+/// like rocks fell on the track one way or another").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fallen {
+    /// A tongue of rubble from the wall: big at the back, small and low over the rail.
+    Slide,
+    /// A handful from the roof on and beside the one rail.
+    Loose,
+    /// One slab that came down flat and lies across the rail.
+    Slab,
+}
+
+/// How the timber under a missing rail is damaged, where the track rides on timber (the
+/// user, 2026-12-24: "make those timbers (like a trestle) look damaged along with the rail").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Damage {
+    /// The long beam under the missing rail is gone with it.
+    Stringer,
+    /// The frames under the gap have lost their side too.
+    Bent,
+    /// The same, and the broken edge of the ties runs in round bites.
+    Bite,
+}
+
+/// One of `n` looks for a hazard at `s0` on segment `id`: its own ([`Hazard::look`]) or, when
+/// that is 0, one by the seed and the place.
+pub fn look_of(look: u8, n: u64, id: u64, s0: f64) -> u64 {
+    if look > 0 {
+        return (look as u64 - 1) % n;
+    }
+    crate::rng::hash3(
+        id,
+        (s0 * 10.0).round() as i64 as u64,
+        crate::rng::fnv1a("look"),
+    ) % n
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -293,6 +345,10 @@ pub enum HazardKind {
     Block { kind: BlockKind },
 }
 
+/// A side obstacle that begins below this height over the rails is rock on the rail's side,
+/// above it a beam on the wall.
+pub const ROCKS_BELOW: f64 = 0.4;
+
 /// What blocks the rails at a [`HazardKind::Block`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockKind {
@@ -300,6 +356,68 @@ pub enum BlockKind {
     BufferStop,
     /// Boulders spilled across the track from the collapse behind.
     Rockfall,
+    /// One boulder that fell on both rails and mangled them. The hazard is where the rails
+    /// leave their line; the rock's near face is [`Mangled::reach`] further on.
+    Boulder(Boulder),
+}
+
+/// A boulder on a track (round `obstacles`; the user, 2026-12-24: "it lies in the middle of
+/// the track ... it tells a story of a large boulder falling hard right on the two rails,
+/// would be great if it was enough to mangle those two rails").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Boulder {
+    /// How wide it is, centimetres: from [`Boulder::SMALL`] (about the cart's size) to
+    /// [`Boulder::BIG`] (half as big again). Larger was "a bit too large".
+    pub across_cm: u16,
+    pub rails: Mangled,
+}
+
+/// What the boulder did to the two rails. All three stay (the user: "creates a lot of
+/// variation and options").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mangled {
+    /// Driven down into the bed, both ways out from under the rock.
+    Pressed,
+    /// Broken short of the rock, the ends sprung up.
+    Snapped,
+    /// One rail ripped off its ties and thrown aside, the other humped.
+    Torn,
+}
+
+impl Mangled {
+    pub const ALL: [Mangled; 3] = [Mangled::Pressed, Mangled::Snapped, Mangled::Torn];
+
+    /// How far before the rock's near face the first rail leaves its line, metres.
+    pub fn reach(self) -> f64 {
+        match self {
+            Mangled::Pressed => 1.1,
+            Mangled::Snapped => 2.65,
+            Mangled::Torn => 3.6,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mangled::Pressed => "rails driven into the bed",
+            Mangled::Snapped => "rails snapped and sprung up",
+            Mangled::Torn => "one rail torn off and thrown aside",
+        }
+    }
+}
+
+impl Boulder {
+    pub const SMALL: u16 = 150;
+    pub const BIG: u16 = 210;
+
+    /// Across the track, metres.
+    pub fn across(self) -> f64 {
+        self.across_cm as f64 * 0.01
+    }
+
+    /// Its top over the rails, metres: 1.0 m at the smallest, 1.6 m at the largest.
+    pub fn high(self) -> f64 {
+        self.across() - 0.5
+    }
 }
 
 impl BlockKind {
@@ -307,6 +425,7 @@ impl BlockKind {
         match self {
             BlockKind::BufferStop => "buffer stop",
             BlockKind::Rockfall => "rockfall",
+            BlockKind::Boulder(_) => "boulder",
         }
     }
 }
@@ -330,6 +449,9 @@ impl Hazard {
             HazardKind::Block {
                 kind: BlockKind::Rockfall,
             } => "rockfall",
+            HazardKind::Block {
+                kind: BlockKind::Boulder(_),
+            } => "boulder",
         }
     }
 
@@ -350,6 +472,22 @@ impl Hazard {
                 y_lo,
                 y_hi,
             )),
+            _ => None,
+        }
+    }
+
+    /// Whether this is rock fallen on one rail (a side obstacle low enough for the lifted
+    /// wheels to pass over), not a beam on the wall.
+    pub fn is_fallen_rocks(&self) -> bool {
+        matches!(self.kind, HazardKind::SideObstacle { y_lo, .. } if y_lo < ROCKS_BELOW)
+    }
+
+    /// The boulder here, if this is one.
+    pub fn boulder(&self) -> Option<Boulder> {
+        match self.kind {
+            HazardKind::Block {
+                kind: BlockKind::Boulder(b),
+            } => Some(b),
             _ => None,
         }
     }

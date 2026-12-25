@@ -1315,7 +1315,7 @@ pub(super) fn chunk_meshes(
     let (lanterns, lantern_lights) = build_lanterns(seg, s_lo, s_hi, offset);
     let floor = density.floor;
     part("dressing");
-    let dressing = build_dressing(seg, s_lo, s_hi, sibling, field, space, floor, offset);
+    let dressing = build_dressing(seg, s_lo, s_hi, sibling, field, space, density, offset);
     let ballast =
         super::ballast::build_ballast(seg, samples, sibling, look, space, density, joints, offset);
     part("bed timber");
@@ -2279,6 +2279,13 @@ pub(super) fn build_rails(
                 cap(&mut m, &rings[rings.len() - 1].0, s_last, true);
             }
         }
+        // Round `obstacles`: what a boulder made of this rail, and its bent ends where it
+        // is missing.
+        let (lo, hi) = whole_at_the_ends(seg, s_lo, s_hi);
+        let bedded = !minecart_gen::density::segment_timbered(seg);
+        for bent in super::hazard_dress::bent_rails(seg, side, lo, hi, bedded) {
+            sweep_bent_rail(&mut m, seg, &bent, side, &profile, offset);
+        }
     }
     if m.is_empty() {
         return empty_mesh(seg, offset);
@@ -2509,6 +2516,7 @@ fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64,
             _ => None,
         })
         .collect();
+    gaps.extend(super::hazard_dress::rail_cuts(seg, side));
     gaps.extend(crossing_voids(seg, side));
     if let Some(sibs) = sibling {
         for (a, b) in sibs.inner_rail_voids(seg, side) {
@@ -2610,9 +2618,10 @@ fn build_dressing(
     sibling: Option<&Siblings>,
     field: Option<&DensityField>,
     space: &Opens,
-    floor: f64,
+    density: &minecart_gen::density::DensityParams,
     offset: &WorldOffset,
 ) -> Mesh {
+    let floor = density.floor;
     let mut m = FlatMesh::new();
     if s_lo <= seg.s_start() + 1e-9 {
         if seg.branch.is_some_and(|b| b.default) {
@@ -2642,10 +2651,138 @@ fn build_dressing(
             Color::srgb(r, g, b),
         );
     }
+    // Round `obstacles`: the boulders and the rocks that fell on one rail, of the mine's own
+    // rock in the walls' own facets.
+    let (lo, hi) = whole_at_the_ends(seg, s_lo, s_hi);
+    for face in super::hazard_dress::rock_faces(seg, lo, hi, &ground) {
+        let p = face.p.map(|q| offset.render(q));
+        let mid = (p[0] + p[1] + p[2]) / 3.0;
+        m.tri(
+            p[0],
+            p[1],
+            p[2],
+            fallen_rock_color(density, &face),
+            mid + face.normal.as_vec3(),
+        );
+    }
     if m.is_empty() {
         return empty_mesh(seg, offset);
     }
     m.build()
+}
+
+/// The colour of a face of fallen rock: the walls' rock, each face a little different like
+/// theirs, and darker at the foot where it stands in its own shade (the walls darken in
+/// their corners the same way). No dirt lies on it: it has only just come down.
+fn fallen_rock_color(
+    density: &minecart_gen::density::DensityParams,
+    face: &super::hazard_dress::RockFace,
+) -> Color {
+    let jitter = 1.0 + density.color_jitter as f32 * face.tone;
+    let shade = 1.0 - density.ao_strength as f32 * 0.6 * (1.0 - face.lift);
+    let c = density.rock.map(|v| (v * jitter * shade).clamp(0.0, 1.0));
+    Color::srgb(c[0], c[1], c[2])
+}
+
+/// A chunk's stretch, open at the segment's two ends: what lies a little before a segment's
+/// first chunk or past its last is drawn by that chunk.
+fn whole_at_the_ends(seg: &Segment, s_lo: f64, s_hi: f64) -> (f64, f64) {
+    (
+        if s_lo <= seg.s_start() + 1e-9 {
+            f64::NEG_INFINITY
+        } else {
+            s_lo
+        },
+        if s_hi >= seg.s_end() - 1e-9 {
+            f64::INFINITY
+        } else {
+            s_hi
+        },
+    )
+}
+
+/// A length of rail bent out of its line (a boulder's, or the end of a missing rail): the
+/// rails' own section carried along it.
+fn sweep_bent_rail(
+    m: &mut FlatMesh,
+    seg: &Segment,
+    bent: &super::hazard_dress::Bent,
+    side: f64,
+    profile: &[(f64, f64, f32); 12],
+    offset: &WorldOffset,
+) {
+    if bent.line.len() < 2 {
+        return;
+    }
+    let n = profile.len();
+    // Each point in the world, with the track's right and up there.
+    let at: Vec<(DVec3, DVec3, DVec3)> = bent
+        .line
+        .iter()
+        .map(|q| {
+            let sc = q.z.clamp(seg.s_start(), seg.s_end());
+            let f = seg.eval(sc);
+            (
+                f.pos + f.tangent * (q.z - sc) + f.right * q.x + f.up * q.y,
+                f.right,
+                f.up,
+            )
+        })
+        .collect();
+    let last = at.len() - 1;
+    // The section's own sideways and up at each point: square to the rail as it runs there.
+    let rings: Vec<(Vec<Vec3>, Vec3, Vec3, Vec3)> = (0..=last)
+        .map(|i| {
+            let (p, right, up) = at[i];
+            let t = (at[(i + 1).min(last)].0 - at[i.saturating_sub(1)].0).normalize_or_zero();
+            let across = (right - t * right.dot(t)).normalize_or_zero() * side;
+            let mut over = across.cross(t).normalize_or_zero();
+            if over.dot(up) < 0.0 {
+                over = -over;
+            }
+            let pts = profile
+                .iter()
+                .map(|&(px, py, _)| offset.render(p + across * px + over * py))
+                .collect();
+            (pts, across.as_vec3(), over.as_vec3(), t.as_vec3())
+        })
+        .collect();
+    let normal2 = |k: usize| -> (f32, f32) {
+        let (x0, y0, _) = profile[k];
+        let (x1, y1, _) = profile[(k + 1) % n];
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let len = (dx * dx + dy * dy).sqrt().max(1e-9);
+        ((dy / len) as f32, (-dx / len) as f32)
+    };
+    for (i, w) in rings.windows(2).enumerate() {
+        let (a, across, over, _) = &w[0];
+        let (b, _, _, _) = &w[1];
+        for k in 0..n {
+            let k2 = (k + 1) % n;
+            let color = steel_shade(profile[k].2, bent.key, (i * 16 + k) as u64, 3);
+            let (nx, ny) = normal2(k);
+            let face_c = (a[k] + a[k2] + b[k2] + b[k]) / 4.0;
+            m.quad(
+                a[k],
+                a[k2],
+                b[k2],
+                b[k],
+                color,
+                face_c + *across * nx + *over * ny,
+            );
+        }
+    }
+    // Its two ends: where it tore, rust.
+    let rust = Color::srgb(0.36, 0.22, 0.15);
+    for (ring, forward, torn) in [(&rings[0], -1.0, false), (&rings[last], 1.0, bent.torn)] {
+        let c = ring.0.iter().sum::<Vec3>() / n as f32;
+        let color = if torn {
+            rust
+        } else {
+            steel_shade(0.3, bent.key, 77, 7)
+        };
+        m.polygon(&ring.0, color, c + ring.3 * forward);
+    }
 }
 
 /// A valid mesh with (almost) nothing in it, for chunks that draw no geometry: one centimetre
@@ -2981,7 +3118,16 @@ mod tests {
                         ),
                         (
                             "stops",
-                            build_dressing(seg, lo, hi, sb, None, &opens, -0.6, &offset),
+                            build_dressing(
+                                seg,
+                                lo,
+                                hi,
+                                sb,
+                                None,
+                                &opens,
+                                &Default::default(),
+                                &offset,
+                            ),
                         ),
                     ] {
                         let Some(VertexAttributeValues::Float32x3(pos)) =
@@ -3521,7 +3667,14 @@ mod tests {
                     time(3, t0);
                     let t0 = Instant::now();
                     std::hint::black_box(build_dressing(
-                        seg, s_lo, s_hi, None, f, &opens, -0.6, &offset,
+                        seg,
+                        s_lo,
+                        s_hi,
+                        None,
+                        f,
+                        &opens,
+                        &Default::default(),
+                        &offset,
                     ));
                     time(4, t0);
                     let t0 = Instant::now();

@@ -5,3 +5,4 @@ screenshots/
 notes/playtest/
 dist/
 notes/settings.txt
+__pycache__/

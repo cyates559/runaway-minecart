@@ -565,6 +565,31 @@ pub fn spawn_environment(
             ));
             n += 1;
         }
+        // Round `obstacles`: the boulders and the rocks fallen on one rail, face for face.
+        let fallen =
+            super::hazard_dress::rock_faces(seg, f64::NEG_INFINITY, f64::INFINITY, &|s, x| {
+                ground(seg, s, x)
+            });
+        if !fallen.is_empty() {
+            let vertices: Vec<Vec3> = fallen
+                .iter()
+                .flat_map(|face| face.p.map(|q| offset.render(q)))
+                .collect();
+            let indices: Vec<[u32; 3]> = (0..fallen.len() as u32)
+                .map(|t| [3 * t, 3 * t + 1, 3 * t + 2])
+                .collect();
+            commands.spawn((
+                Name::new(format!("Crash collider: fallen rock {}", seg.info.index)),
+                Ragdoll,
+                RigidBody::Static,
+                Collider::trimesh(vertices, indices),
+                CollisionMargin(0.02),
+                Friction::new(0.8),
+                Restitution::new(0.05),
+                Transform::IDENTITY,
+            ));
+            n += 1;
+        }
         // Hazard dressing: the side obstacles and the buffer stop, plus the wall that closes a
         // dead end where the tube stands in for the rock.
         let rocks = rock_shapes(seg, offset, use_tube, &|s, x| ground(seg, s, x));

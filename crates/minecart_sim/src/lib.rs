@@ -326,6 +326,10 @@ pub enum DerailCause {
     HitBufferStop,
     /// Ran into a Trap's rockfall across the rails (R7).
     HitRockfall,
+    /// Ran onto the rails a boulder mangled, and into it (round `obstacles`).
+    HitBoulder,
+    /// The wheels met rocks fallen on one rail: not lifted over them (round `obstacles`).
+    HitRocks,
     /// A runaway cart caught up from behind (SPEC §7.6, R7).
     Rammed,
 }
@@ -343,6 +347,8 @@ impl DerailCause {
             DerailCause::HitObstacle => "hit the beam",
             DerailCause::HitBufferStop => "hit the buffer stop",
             DerailCause::HitRockfall => "ran into the rockfall",
+            DerailCause::HitBoulder => "ran into the boulder",
+            DerailCause::HitRocks => "hit the fallen rocks",
             DerailCause::Rammed => "rammed by a runaway cart",
         }
     }
@@ -575,7 +581,12 @@ pub fn step(
                                 let rect = hz.obstacle_rect(OBSTACLE_OUTER).unwrap();
                                 let pivot_x = state.pivot.x(params.b).unwrap_or(0.0);
                                 if cart_hits_rect(state.phi, pivot_x, &rect) {
-                                    derail(state, &mut rep, DerailCause::HitObstacle);
+                                    let cause = if hz.is_fallen_rocks() {
+                                        DerailCause::HitRocks
+                                    } else {
+                                        DerailCause::HitObstacle
+                                    };
+                                    derail(state, &mut rep, cause);
                                     break;
                                 }
                             }
@@ -584,6 +595,7 @@ pub fn step(
                                 let cause = match kind {
                                     BlockKind::BufferStop => DerailCause::HitBufferStop,
                                     BlockKind::Rockfall => DerailCause::HitRockfall,
+                                    BlockKind::Boulder(_) => DerailCause::HitBoulder,
                                 };
                                 derail(state, &mut rep, cause);
                                 break;
@@ -2562,6 +2574,7 @@ mod tests {
             see_from_s: 100.0,
             t_react: 3.0,
             v_hi: 15.0,
+            look: 0,
         };
         let make = || {
             let mut t = straight(-3.0, 300.0);
@@ -2655,6 +2668,7 @@ mod tests {
                     see_from_s: 50.0,
                     t_react: 3.0,
                     v_hi: 15.0,
+                    look: 0,
                 },
             );
             let params = SimParams::default();

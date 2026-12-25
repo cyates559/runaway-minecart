@@ -9,7 +9,7 @@
 //! over a sheet is equally long, all of them end on the one track that goes on, and nothing
 //! behind the sheet has to be laid twice.
 
-use super::graph::{Route, SwitchKind, WideSets};
+use super::graph::{Boulder, Fallen, RailEnd, Route, Side, SwitchKind, WideSets};
 use super::piece::Piece;
 use super::turtle::TurtleState;
 
@@ -62,11 +62,80 @@ impl Strand {
     }
 }
 
-/// A buffer stop across both rails of a lane, its face at `z`, on the lane `x` to the right.
+/// A lane closed at `z`, on the lane `x` to the right: there a cart that stays on it crashes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stop {
     pub z: f64,
     pub x: f64,
+    pub what: Closed,
+}
+
+/// What closes a lane (the user, 2026-12-24: "A buffer stop is a "warning sign" for something
+/// directly ahead of you that you can't pass such as a boulder and/or damaged track or just
+/// the end of a line ... the boulder is one of the "whole track" obstacle options").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Closed {
+    /// A buffer stop alone, its face at `z`; the rails run on behind it.
+    Stop,
+    /// A boulder on both rails. Unwarned, `z` is where its rails leave their line; warned, a
+    /// buffer stop stands at `z` and the rock's near face lies [`WARN_AHEAD`] behind it.
+    Boulder { boulder: Boulder, warned: bool },
+}
+
+/// From a buffer stop's face to the near face of the boulder it warns of, metres (as the
+/// sketch the user saw: 5 m).
+pub const WARN_AHEAD: f64 = 5.0;
+
+impl Stop {
+    /// A buffer stop alone.
+    pub fn at(z: f64, x: f64) -> Stop {
+        Stop {
+            z,
+            x,
+            what: Closed::Stop,
+        }
+    }
+
+    /// Where the buffer stop's face is, if one stands here.
+    pub fn stop_face(&self) -> Option<f64> {
+        match self.what {
+            Closed::Stop | Closed::Boulder { warned: true, .. } => Some(self.z),
+            Closed::Boulder { warned: false, .. } => None,
+        }
+    }
+
+    /// The boulder here and where its rails leave their line.
+    pub fn boulder(&self) -> Option<(Boulder, f64)> {
+        match self.what {
+            Closed::Stop => None,
+            Closed::Boulder {
+                boulder,
+                warned: false,
+            } => Some((boulder, self.z)),
+            Closed::Boulder {
+                boulder,
+                warned: true,
+            } => Some((boulder, self.z + WARN_AHEAD - boulder.rails.reach())),
+        }
+    }
+}
+
+/// Something on a lane that a rider gets past on two wheels: from `z0` to `z1` on the lane
+/// `x` to the right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InWay {
+    pub z0: f64,
+    pub z1: f64,
+    pub x: f64,
+    pub thing: Thing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Thing {
+    /// The rail on `side` is missing; its two ends look like `ends` (by the place if `None`).
+    Gap { side: Side, ends: Option<RailEnd> },
+    /// Rocks have fallen on the rail of `side`: lift those wheels over them.
+    Rocks { side: Side, fallen: Option<Fallen> },
 }
 
 /// A stretch of tracks side by side. The first strand is the main track: it lies on the line
@@ -77,6 +146,8 @@ pub struct Sheet {
     pub strands: Vec<Strand>,
     /// The lanes that are closed, and where. The rails run on behind a stop.
     pub stops: Vec<Stop>,
+    /// What lies on a lane and can be passed.
+    pub in_way: Vec<InWay>,
     /// From where to where one row of timber sets stands over all the lanes.
     pub timbered: Option<(f64, f64)>,
 }
@@ -98,6 +169,7 @@ impl Sheet {
             len,
             strands,
             stops: Vec::new(),
+            in_way: Vec::new(),
             timbered: None,
         }
     }
@@ -214,11 +286,23 @@ impl Sheet {
 
     /// Where strand `i` is closed between `z0` and `z1`.
     pub fn stops_on(&self, i: usize, z0: f64, z1: f64) -> impl Iterator<Item = f64> + '_ {
+        self.closed_on(i, z0, z1).map(|p| p.z)
+    }
+
+    /// What closes strand `i` between `z0` and `z1`.
+    pub fn closed_on(&self, i: usize, z0: f64, z1: f64) -> impl Iterator<Item = &Stop> + '_ {
         let st = self.strands[i];
         self.stops
             .iter()
             .filter(move |p| st.is_lane() && (p.x - st.x0).abs() < SAME && p.z >= z0 && p.z < z1)
-            .map(|p| p.z)
+    }
+
+    /// What lies on strand `i` and begins between `z0` and `z1`.
+    pub fn in_way_on(&self, i: usize, z0: f64, z1: f64) -> impl Iterator<Item = &InWay> + '_ {
+        let st = self.strands[i];
+        self.in_way
+            .iter()
+            .filter(move |p| st.is_lane() && (p.x - st.x0).abs() < SAME && p.z0 >= z0 && p.z0 < z1)
     }
 
     /// Whether a rider who begins this leg can still come through to the sheet's end.
@@ -258,6 +342,38 @@ impl Sheet {
             (0..self.strands.len()).all(|i| self.stops_on(i, p.z, p.z + SAME).count() == 0)
         }) {
             return Some(format!("a stop on no lane at {:.1} m", p.z));
+        }
+        // What can be passed lies on one lane, clear of the changes of lane at both ends (a
+        // rider up on two wheels cannot steer), and of what closes the lane.
+        for w in &self.in_way {
+            let on = (0..self.strands.len()).find(|&i| {
+                let st = &self.strands[i];
+                st.is_lane() && (w.x - st.x0).abs() < SAME && w.z0 > st.z0 && w.z1 < st.z1
+            });
+            if on.is_none() || w.z1 <= w.z0 {
+                return Some(format!("something in the way on no lane at {:.1} m", w.z0));
+            }
+            let joins = self.strands.iter().any(|st| {
+                !st.is_lane()
+                    && [(st.z0, st.x0), (st.z1, st.x1)].iter().any(|(z, x)| {
+                        (x - w.x).abs() < SAME && *z > w.z0 - SAME && *z < w.z1 + SAME
+                    })
+            });
+            if joins {
+                return Some(format!(
+                    "a change of lane inside what lies at {:.1} m",
+                    w.z0
+                ));
+            }
+            let shut = self.stops.iter().any(|p| {
+                let far = p
+                    .boulder()
+                    .map_or(p.z, |(b, at)| at + b.rails.reach() + 3.0);
+                (p.x - w.x).abs() < SAME && p.z < w.z1 + SAME && far > w.z0 - SAME
+            });
+            if shut {
+                return Some(format!("what lies at {:.1} m is in a closed stretch", w.z0));
+            }
         }
         if !self.open(&self.first()) {
             return Some("no way through".into());
@@ -351,15 +467,86 @@ mod tests {
     fn a_lane_nobody_can_leave_in_time_is_at_fault() {
         let mut sheet = two_lanes();
         // Your own lane closed after the points: change over.
-        sheet.stops = vec![Stop { z: 170.0, x: 0.0 }];
+        sheet.stops = vec![Stop::at(170.0, 0.0)];
         assert_eq!(sheet.fault(), None);
         // Both closed, a stop before the points, a stop beside the tracks.
-        sheet.stops.push(Stop { z: 180.0, x: 3.0 });
+        sheet.stops.push(Stop::at(180.0, 3.0));
         assert!(sheet.fault().unwrap().contains("no way through"));
-        sheet.stops = vec![Stop { z: 90.0, x: 0.0 }];
+        sheet.stops = vec![Stop::at(90.0, 0.0)];
         assert!(sheet.fault().unwrap().contains("no way through"));
-        sheet.stops = vec![Stop { z: 90.0, x: 6.0 }];
+        sheet.stops = vec![Stop::at(90.0, 6.0)];
         assert!(sheet.fault().unwrap().contains("on no lane"));
+    }
+
+    /// What can be passed has to lie on a lane, away from the points and from what closes it.
+    #[test]
+    fn something_in_the_way_at_a_bad_place_is_at_fault() {
+        use super::super::graph::{Boulder, Mangled};
+        let gap = |z0: f64, z1: f64, x: f64| InWay {
+            z0,
+            z1,
+            x,
+            thing: Thing::Gap {
+                side: Side::Left,
+                ends: None,
+            },
+        };
+        let mut sheet = two_lanes();
+        sheet.in_way = vec![gap(175.0, 185.0, 0.0)];
+        assert_eq!(sheet.fault(), None);
+        assert_eq!(sheet.in_way_on(0, 100.0, 200.0).count(), 1);
+        assert_eq!(sheet.in_way_on(0, 180.0, 200.0).count(), 0);
+        sheet.in_way = vec![gap(175.0, 185.0, 1.0)];
+        assert!(sheet.fault().unwrap().contains("on no lane"));
+        // Over the points where a change of lane leaves the main track (at 110 m).
+        sheet.in_way = vec![gap(108.0, 116.0, 0.0)];
+        assert!(sheet.fault().unwrap().contains("change of lane inside"));
+        // Under a boulder.
+        sheet.in_way = vec![gap(175.0, 185.0, 0.0)];
+        sheet.stops = vec![Stop {
+            z: 172.0,
+            x: 0.0,
+            what: Closed::Boulder {
+                boulder: Boulder {
+                    across_cm: Boulder::BIG,
+                    rails: Mangled::Torn,
+                },
+                warned: false,
+            },
+        }];
+        assert!(sheet.fault().unwrap().contains("closed stretch"));
+    }
+
+    /// A stop warns of a boulder five metres on; alone, the boulder closes the lane where its
+    /// rails leave their line.
+    #[test]
+    fn a_boulder_lies_behind_its_stop() {
+        use super::super::graph::{Boulder, Mangled};
+        let boulder = Boulder {
+            across_cm: Boulder::SMALL,
+            rails: Mangled::Snapped,
+        };
+        let warned = Stop {
+            z: 100.0,
+            x: 0.0,
+            what: Closed::Boulder {
+                boulder,
+                warned: true,
+            },
+        };
+        assert_eq!(warned.stop_face(), Some(100.0));
+        let (_, at) = warned.boulder().unwrap();
+        assert!((at + boulder.rails.reach() - 105.0).abs() < 1e-9);
+        let bare = Stop {
+            what: Closed::Boulder {
+                boulder,
+                warned: false,
+            },
+            ..warned
+        };
+        assert_eq!(bare.stop_face(), None);
+        assert_eq!(bare.boulder(), Some((boulder, 100.0)));
+        assert_eq!(Stop::at(100.0, 0.0).boulder(), None);
     }
 
     #[test]

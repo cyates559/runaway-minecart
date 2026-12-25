@@ -43,7 +43,7 @@ use super::graph::{
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
-use super::sheet::{switch_kind, Leg, Sheet};
+use super::sheet::{switch_kind, Leg, Sheet, Thing};
 use super::speed::SpeedModel;
 use super::turtle::{frame_at, Sample, Turtle, TurtleState};
 use crate::rng::{child_id, fnv1a, hash3, Rng};
@@ -702,8 +702,9 @@ struct Walk {
 /// ends would double at every change of lane.
 const WALK_OPEN_MAX: u32 = 2;
 
-/// The buffer stops on a stretch of one track of a sheet laid from `base_s`, as hazards: the
-/// cart's middle is half a cart short of a stop's face when its front meets it.
+/// What closes a stretch of one track of a sheet laid from `base_s` and what lies on it, as
+/// hazards: the cart's middle is half a cart short of a stop's face, or of where a boulder's
+/// rails leave their line, when its front meets it.
 fn lane_stops(
     sheet: &Sheet,
     base_s: f64,
@@ -711,21 +712,80 @@ fn lane_stops(
     z0: f64,
     z1: f64,
 ) -> impl Iterator<Item = Hazard> + '_ {
-    sheet.stops_on(strand, z0, z1).map(move |z| {
-        let at = base_s + z - super::section::CART_LENGTH * 0.5;
-        Hazard {
-            kind: HazardKind::Block {
-                kind: BlockKind::BufferStop,
-            },
-            s0: at,
-            s1: at,
-            tell_s: at,
+    let half = super::section::CART_LENGTH * 0.5;
+    let block = move |kind: BlockKind, z: f64| Hazard {
+        kind: HazardKind::Block { kind },
+        s0: base_s + z - half,
+        s1: base_s + z - half,
+        tell_s: base_s + z - half,
+        see_from_s: base_s,
+        t_react: 0.0,
+        v_hi: 0.0,
+        look: 0,
+    };
+    let closed = sheet.closed_on(strand, z0, z1).flat_map(move |stop| {
+        let face = stop.stop_face().map(|z| block(BlockKind::BufferStop, z));
+        let rock = stop
+            .boulder()
+            .map(|(boulder, z)| block(BlockKind::Boulder(boulder), z));
+        face.into_iter().chain(rock)
+    });
+    let passed = sheet.in_way_on(strand, z0, z1).filter_map(move |w| {
+        let (s0, s1) = (base_s + w.z0, base_s + w.z1);
+        let (kind, tell_s, look) = match w.thing {
+            Thing::Gap { side, ends } => (
+                HazardKind::OneSidedGap { side },
+                s0 - LANE_GAP_TELL,
+                ends.map_or(0, |e| e as u8 + 1),
+            ),
+            Thing::Rocks { side, fallen } => {
+                let phi = LANE_ROCKS_PHI.to_radians();
+                let (y_lo, y_hi) = LANE_ROCKS_Y;
+                let inner = super::section::obstacle_inner(
+                    side.x_sign(),
+                    crate::timber::GAUGE_HALF,
+                    phi,
+                    OBSTACLE_PHI_SLACK,
+                    y_lo,
+                    y_hi,
+                    0.1,
+                    0.15,
+                )?;
+                (
+                    HazardKind::SideObstacle {
+                        side,
+                        inner,
+                        y_lo,
+                        y_hi,
+                        phi,
+                    },
+                    s0,
+                    fallen.map_or(0, |f| f as u8 + 1),
+                )
+            }
+        };
+        Some(Hazard {
+            kind,
+            s0,
+            s1,
+            tell_s,
             see_from_s: base_s,
             t_react: 0.0,
             v_hi: 0.0,
-        }
-    })
+            look,
+        })
+    });
+    let mut all: Vec<Hazard> = closed.chain(passed).collect();
+    all.sort_by(|a, b| a.s0.total_cmp(&b.s0));
+    all.into_iter()
 }
+
+/// On a lane of a sheet: how far before a missing rail its ties begin to go missing, the roll
+/// rocks on one side ask for (degrees), and from and to what height over the rails they kill
+/// (the planner's own are `gap_tell_lead`, `phi_dodge` and the low side obstacle's).
+const LANE_GAP_TELL: f64 = 8.0;
+const LANE_ROCKS_PHI: f64 = 25.0;
+const LANE_ROCKS_Y: (f64, f64) = (0.0, 0.28);
 
 impl Leaf {
     /// Waiting at a choice until an earlier one is made.
@@ -1704,7 +1764,7 @@ impl Planner {
         }
         match kind {
             BlockKind::BufferStop => self.stats.buffer_stops += 1,
-            BlockKind::Rockfall => self.stats.rockfalls += 1,
+            BlockKind::Rockfall | BlockKind::Boulder(_) => self.stats.rockfalls += 1,
         }
         Some(Hazard {
             kind: HazardKind::Block { kind },
@@ -1714,6 +1774,7 @@ impl Planner {
             see_from_s: hz.see_from_s,
             t_react: hz.t_react,
             v_hi: hz.v_hi,
+            look: 0,
         })
     }
 
@@ -2796,6 +2857,7 @@ impl Planner {
                     see_from_s: see_from,
                     t_react,
                     v_hi,
+                    look: 0,
                 });
             }
         } else {
@@ -3197,6 +3259,7 @@ impl Planner {
                         see_from_s: see_from,
                         t_react,
                         v_hi,
+                        look: 0,
                     });
                     self.stats.gaps += 1;
                     return true;
@@ -3386,6 +3449,7 @@ impl Planner {
                     see_from_s: see_from,
                     t_react,
                     v_hi,
+                    look: 0,
                 });
                 self.stats.obstacles += 1;
                 return true;
@@ -3782,6 +3846,7 @@ impl Leaf {
             see_from_s: see_from,
             t_react,
             v_hi,
+            look: 0,
         };
         self.trap_record = Some(hz);
         Some(hz)

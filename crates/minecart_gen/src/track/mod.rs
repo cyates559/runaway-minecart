@@ -21,9 +21,10 @@ pub use flight::{
     ballistic_step, first_lift_off, simulate_flight, simulate_flight_path, FlightOutcome, FLIGHT_DT,
 };
 pub use graph::{
-    eval_samples, eval_samples_alike, Ahead, Band, BlockKind, Branch, BranchKind, Crossed, Cut,
-    Hazard, HazardKind, Node, NodeId, NodeKind, RailsAt, Route, Segment, SegmentId, SegmentInfo,
-    Show, Side, Switch, SwitchKind, Track, WideSets,
+    eval_samples, eval_samples_alike, look_of, Ahead, Band, BlockKind, Boulder, Branch, BranchKind,
+    Crossed, Cut, Damage, Fallen, Hazard, HazardKind, Mangled, Node, NodeId, NodeKind, RailEnd,
+    RailsAt, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch, SwitchKind, Track,
+    WideSets, ROCKS_BELOW,
 };
 pub use los::visible_through_tube;
 pub use piece::{balanced, bank_for, bend_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
@@ -36,7 +37,7 @@ pub use section::{
     cart_hits_rect, cart_polygons, cart_section, obstacle_inner, obstacle_rect, polygons_hit_rect,
     Rect, CART_LENGTH, SECTION_HALF_WIDTH, SECTION_HEIGHT,
 };
-pub use sheet::{Leg, Sheet, Stop, Strand};
+pub use sheet::{Closed, InWay, Leg, Sheet, Stop, Strand, Thing};
 pub use source::{RepeatingSource, START_PITCH};
 pub use speed::SpeedModel;
 pub use turtle::{Frame, Sample, Turtle, TurtleState};

@@ -13,8 +13,8 @@ pub const BARE_APART: f64 = 3.0;
 pub const CHANGE: f64 = 36.0;
 /// How far off to the side a track that joins yours comes out of the rock, and how long it
 /// takes to come alongside, metres.
-const FROM: f64 = 12.0;
-const ALONGSIDE: f64 = 60.0;
+pub(super) const FROM: f64 = 12.0;
+pub(super) const ALONGSIDE: f64 = 60.0;
 
 /// The bare test (the first thing to look at): a second track comes alongside on `side` (+1
 /// right, -1 left), there is one change over to it, and further on it runs into yours again.
@@ -104,13 +104,15 @@ impl Lanes {
         let mut sheet = Sheet::new(back + CHANGE + 24.0, &others);
         for (k, lanes) in self.closed.iter().enumerate() {
             let z = first + self.every * k as f64 + STOPS_AT;
-            sheet.stops.extend(lanes.chars().map(|lane| Stop {
-                z,
-                x: match lane {
-                    'L' => -APART,
-                    'R' => APART,
-                    _ => 0.0,
-                },
+            sheet.stops.extend(lanes.chars().map(|lane| {
+                Stop::at(
+                    z,
+                    match lane {
+                        'L' => -APART,
+                        'R' => APART,
+                        _ => 0.0,
+                    },
+                )
             }));
         }
         sheet.timbered = Some((ALONGSIDE, back));

@@ -13,6 +13,7 @@
 
 pub mod crossings;
 pub mod lanes;
+pub mod obstacles;
 pub mod plunges;
 pub mod switches;
 pub mod transitions;
@@ -305,6 +306,13 @@ pub static LAPS: &[LapEntry] = &[
         about: "three lanes under one timber set with buffer stops in the way, easy and hard",
         v_start: plunges::SPEED,
         build: lanes::build,
+    },
+    LapEntry {
+        name: "obstacles",
+        about:
+            "boulders, bent rail ends and fallen rocks on three lanes: each alone, then in a row",
+        v_start: plunges::SPEED,
+        build: obstacles::build,
     },
     LapEntry {
         name: "switches",

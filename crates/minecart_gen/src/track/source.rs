@@ -202,6 +202,7 @@ impl RepeatingSource {
                     see_from_s: s_piece - 60.0,
                     t_react: 3.0,
                     v_hi: 20.0,
+                    look: 0,
                 })
                 .into_iter()
                 .collect(),

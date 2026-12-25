@@ -12,7 +12,8 @@
 # landing's tests at normal priority had all twelve threads, and a small command of another pane
 # took 97 s). All of them, or the one that steps down waits for the others: 862 s for 389.
 # While the user rides, nobody gets a new turn, and what holds one goes on at the lowest priority
-# until the game has ended (scripts\gate-watch.ps1). By hand:
+# until the game has ended. While anybody holds a turn, the programs that panes started by hand get
+# the lowest priority, so that builds and landings go first (scripts\gate-watch.ps1). By hand:
 #
 #   powershell -NoProfile -File scripts\gate-lock.ps1 -Show     who has which turn, who waits
 #
@@ -115,12 +116,15 @@ $script:WatchAt = [DateTime]::MinValue
 function Start-GateWatch([string]$Dir) {
     # One scripts\gate-watch.ps1 for all worktrees, started by whoever is here when none runs. Through
     # Windows' own service, not as a child: it must outlive this run, or what it slowed stays slow.
+    # Always the one of the clone's own folder, where main is: not every worktree has the newest.
     if (((Get-Date) - $script:WatchAt).TotalSeconds -lt 20) { return }
     $script:WatchAt = Get-Date
     if (Test-GateHeld (Join-Path $Dir "watch.txt") 1) { return }
+    $watch = Join-Path (Split-Path -Parent (Split-Path -Parent $Dir)) "scripts\gate-watch.ps1"
+    if (-not (Test-Path $watch)) { $watch = "$PSScriptRoot\gate-watch.ps1" }
     try {
         $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0; PriorityClass = [uint32]128 }
-        $line = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSScriptRoot\gate-watch.ps1`" -Dir `"$Dir`""
+        $line = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$watch`" -Dir `"$Dir`""
         $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
             CommandLine = $line; CurrentDirectory = $Dir; ProcessStartupInformation = $hidden }
         if ($r.ReturnValue -ne 0) { throw "error $($r.ReturnValue)" }
@@ -257,9 +261,10 @@ function Enter-Build([string]$What, [switch]$Landing) {
 if ($Show) {
     Set-Location (Split-Path -Parent $PSScriptRoot)
     $dir = Get-GateDir
-    if (@(Get-Rider).Count -gt 0) { Write-Host "gate: THE USER IS RIDING: no new turns until the game has ended" }
+    $riding = @(Get-Rider).Count -gt 0
+    if ($riding) { Write-Host "gate: THE USER IS RIDING: no new turns until the game has ended" }
     $slow = @((Read-GateFile (Join-Path $dir "slowed.txt")) -split "\n" | Where-Object { $_ }).Count
-    if ($slow) { Write-Host "gate: $slow programs were put at the lowest priority for it" }
+    if ($slow) { Write-Host "gate: $slow programs are at the lowest priority until $(if ($riding) { 'then' } else { 'nobody holds a turn: those started by hand' })" }
     foreach ($turn in "build", "build-2", "tests") {
         $file = Join-Path $dir "$turn.txt"
         $free = -not (Test-GateHeld $file)

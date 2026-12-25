@@ -72,4 +72,13 @@ Asked for by `impl-mine-2` (07:55): the user may sit down any time while fourtee
 - **How:** `scripts/gate-watch.ps1`, one hidden process for all folders, started by whoever is at the gate, gone ten minutes after the last one. It writes down what it slows before it does so; if it is killed, the next one puts everything back.
 - **Seen to work** in a throwaway clone with made-up programs, the PC at full load: slowed within 1.6 s, back 1 s after the end, a game of 3 s the same; after the watcher was killed in a ride, all back 16 s after the next run came to the gate. A run that waits for memory gives its turn back when a ride begins. Then once at the real gate, with a made-up game of nine seconds: 14 programs of two builds and two picture programs slowed, none of them still slow four seconds after it.
 - **Not covered:** `cargo` outside the turns (`-p minecart_gen`); programs started by hand while nobody has been at the gate for ten minutes; the graphics card, where a picture program still takes its share (the priority is the processor's only); a folder not yet on this main hands out turns as before.
-- **Not tried with the real game:** no window may open. The first real ride shows it: `scripts/gate-lock.ps1 -Show` meanwhile.
+- **The first real ride** (09:31): 27 programs stepped back, the build that wanted a turn waited, the game kept its own priority.
+
+## 7. Who goes first on a full PC
+
+`impl-mine-2`, 08:33: a landing's tests at normal priority had all twelve threads, and a small command of another pane took 97 s. Now small commands come first, then whatever holds a turn (below normal), then what panes started by hand (the lowest, while anybody holds a turn; decided by `impl-mine-2`, 09:31). `scripts/gate-watch.ps1` does the last part, as for a ride.
+
+- **Small commands** beside ten running tests: 0.2 s nearly always, 1.2 at the most.
+- **Why the programs started by hand had to go last:** below normal but equal to them, `impl-mine-3`'s landing took 31 minutes (tests 1,048 s). While the next landing compiled, they often had nearly the whole processor and it had 0.3 to 2 cores.
+- **The other half is the tests themselves:** at least six heavy ones came in after 02:57. Each full run now writes its length and its processor time to `X:\Games\minecart\.git\gate\test-runs.txt`.
+- **Seen to work** with made-up programs in a throwaway clone: a turn held, a ride in the middle of it, the ride over, the turn over; each program had the right priority within two seconds, a landing's own tests were spared, and a newer version of the script took over by itself.

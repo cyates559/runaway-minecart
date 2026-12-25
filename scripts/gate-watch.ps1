@@ -1,13 +1,15 @@
-# While the user rides, the panes' programs step back (2026-12-25: fourteen panes at work, and the
-# user may sit down any time). Nobody starts this by hand: whoever takes a turn or waits for one
-# (scripts\gate-lock.ps1) starts it, hidden, and one runs at a time for all worktrees. It ends by
-# itself ten minutes after the last run was at the gate, when nobody rides and nothing is slowed.
+# Who gives way to whom (2026-12-25: fourteen panes at work on one PC). Nobody starts this by hand:
+# whoever takes a turn or waits for one (scripts\gate-lock.ps1) starts it, hidden, and one runs at
+# a time for all worktrees. It ends by itself ten minutes after the last run was at the gate, when
+# nobody rides and nothing is slowed.
 #
-# While the user's game runs (Get-Rider in gate-lock.ps1 says which program that is), these get the
-# lowest priority, each with everything it started:
-#   - the runs that hold a turn;
-#   - every program under <the clone>*\target: the counting and picture programs of the panes.
-# Never the game itself. When it has ended, each gets back the priority it had. Nothing is stopped.
+# The lowest priority, each with everything it started:
+#   - while the user's game runs (Get-Rider in gate-lock.ps1 says which program that is): the runs
+#     that hold a turn, and every program under <the clone>*\target (the counting and picture
+#     programs of the panes). Never the game itself;
+#   - while somebody holds a turn: the programs under <the clone>*\target that belong to no turn.
+#     They had nearly the whole processor while a landing compiled: 31 minutes for one landing.
+# As soon as that is over, each gets back the priority it had. Nothing is stopped.
 #
 # What is slowed stands in <the clone's .git>\gate\slowed.txt before it is slowed (process, its
 # start, its priority before). So when this script is killed, the next one puts everything back.
@@ -113,33 +115,59 @@ function Find-Inherited($All, [hashtable]$Except) {
     return $found
 }
 
-function Invoke-Slow([int[]]$Riders) {
-    $all = [Procs]::All()
-    $game = Get-Tree $all $Riders
-    [void](Find-Inherited $all $game)
-    $roots = @(foreach ($turn in "build", "build-2", "tests") {
+function Get-Holders {
+    # The runs that hold a turn; $null for one that has only just taken it and not yet said who it is.
+    foreach ($turn in "build", "build-2", "tests") {
         $file = Join-Path $Dir "$turn.txt"
-        if ((Test-GateHeld $file 1) -and (Read-GateFile $file) -match '\(process (\d+)\)') { [int]$Matches[1] }
-    })
-    $roots += @(foreach ($p in $all) { if ($p.Path -like $programs) { $p.Id } })
-    $tree = Get-Tree $all $roots
+        if (Test-GateHeld $file 1) { if ((Read-GateFile $file) -match '\(process (\d+)\)') { [int]$Matches[1] } else { $null } }
+    }
+}
+
+function Get-Lowest($All, [int[]]$Riders, $Holders) {
+    # The processes that belong at the lowest priority now, by id.
+    if ($Riders.Count -eq 0 -and $Holders.Count -eq 0) { return @{} }
+    $byHand = @(foreach ($p in $All) { if ($p.Path -like $programs) { $p.Id } })
+    if ($Riders.Count -gt 0) {
+        $spared = Get-Tree $All $Riders
+        $lowest = Get-Tree $All @($byHand + @($Holders | Where-Object { $_ }))
+    } else {
+        $spared = Get-Tree $All @($Holders)
+        $lowest = Get-Tree $All $byHand
+    }
+    foreach ($id in @($spared.Keys) + $PID) { $lowest.Remove($id) }
+    return $lowest
+}
+
+function Set-Priorities([int[]]$Riders, $Holders) {
+    # Down with what belongs there and is not there yet.
+    $all = [Procs]::All()
+    [void](Find-Inherited $all (Get-Tree $all $Riders))
+    $lowest = Get-Lowest $all $Riders $Holders
     $new = @(foreach ($p in $all) {
-        if (-not $tree.ContainsKey($p.Id) -or $game.ContainsKey($p.Id) -or $p.Id -eq $PID -or $p.Class -eq $idle -or $p.Class -eq 0) { continue }
+        if (-not $lowest.ContainsKey($p.Id) -or $p.Class -eq $idle -or $p.Class -eq 0) { continue }
         if (-not ($slowed[$p.Id] -and $slowed[$p.Id].Start -eq $p.Start)) { Add-Slowed $p $p.Class }
         $p
     })
     foreach ($p in $new) { [Procs]::Set($p.Id, $p.Start, 0, $idle) }
-}
 
-function Invoke-Restore {
-    # Again until nothing new turns up: a process may start another one while this goes on.
+    # And back with what no longer does. Again until nothing new turns up: a process may start
+    # another one while this goes on.
+    $back = @($slowed.Keys | Where-Object { -not $lowest.ContainsKey($_) })
+    if ($back.Count -eq 0) { return }
     foreach ($pass in 1..10) {
-        $new = Find-Inherited ([Procs]::All()) @{}
-        foreach ($id in $slowed.Keys) { [Procs]::Set($id, $slowed[$id].Start, $idle, $slowed[$id].Was) }
-        if ($pass -gt 1 -and $new -eq 0) { break }
+        foreach ($id in $back) { [Procs]::Set($id, $slowed[$id].Start, $idle, $slowed[$id].Was) }
+        $all = [Procs]::All()
+        $found = Find-Inherited $all (Get-Tree $all $Riders)
+        $lowest = Get-Lowest $all $Riders $Holders
+        $back = @($slowed.Keys | Where-Object { -not $lowest.ContainsKey($_) })
+        if ($found -eq 0) { break }
     }
-    $slowed.Clear()
-    Remove-Item $slowedFile -ErrorAction SilentlyContinue
+    foreach ($id in $back) { [Procs]::Set($id, $slowed[$id].Start, $idle, $slowed[$id].Was); $slowed.Remove($id) }
+    if ($slowed.Count -eq 0) { Remove-Item $slowedFile -ErrorAction SilentlyContinue; return }
+    # In one step: killed in between, the old list stands, and putting back twice does no harm.
+    $lines = @(foreach ($id in $slowed.Keys) { "$id $($slowed[$id].Start) $($slowed[$id].Was)" })
+    [System.IO.File]::WriteAllLines("$slowedFile.new", [string[]]$lines)
+    [System.IO.File]::Replace("$slowedFile.new", $slowedFile, [NullString]::Value)
 }
 
 if (Test-Path $slowedFile) {
@@ -149,28 +177,38 @@ if (Test-Path $slowedFile) {
     }
 }
 
+function Get-Version {
+    # Changes when a newer version of these scripts has landed.
+    return ("gate-watch.ps1", "gate-lock.ps1" | ForEach-Object { [System.IO.File]::GetLastWriteTimeUtc((Join-Path $PSScriptRoot $_)).Ticks }) -join " "
+}
+
+$version = Get-Version
 $passes = 0
-$slowAt = [DateTime]::MinValue
+$lookedAt = [DateTime]::MinValue
+$before = ""
 $quietSince = Get-Date
 while ($true) {
     try {
         $riders = @(Get-Rider)
-        if ($riders.Count -gt 0) {
-            $quietSince = Get-Date
-            # Three looks in a row, for what was being started just then; after that a slowed run's
-            # new processes are slow from birth, and only what is started elsewhere is still to find.
-            if ($passes -lt 3 -or ((Get-Date) - $slowAt).TotalSeconds -ge 10) {
-                Invoke-Slow $riders
-                $passes++
-                $slowAt = Get-Date
-            }
-        } else {
-            $passes = 0
-            if ($slowed.Count -gt 0 -or (Test-Path $slowedFile)) { Invoke-Restore }
-            $busy = @("build", "build-2", "tests" | Where-Object {
-                (Test-GateHeld (Join-Path $Dir "$_.txt") 1) -or @(Get-GateTickets $Dir $_).Count -gt 0 })
-            if ($busy.Count -gt 0) { $quietSince = Get-Date }
-            if (((Get-Date) - $quietSince).TotalSeconds -ge 600) { break }
+        $holders = @(Get-Holders)
+        $now = "$riders|$holders"
+        if ($now -ne $before) { $before = $now; $passes = 0 }
+        # Three looks in a row after every change, for what was being started just then; after that
+        # only what a pane starts by hand is still to find.
+        if ($passes -lt 3 -or ((Get-Date) - $lookedAt).TotalSeconds -ge 10) {
+            Set-Priorities $riders $holders
+            $passes++
+            $lookedAt = Get-Date
+        }
+        $waiting = @("build", "tests" | Where-Object { @(Get-GateTickets $Dir $_).Count -gt 0 }).Count
+        if ($riders.Count + $holders.Count + $slowed.Count + $waiting -gt 0) { $quietSince = Get-Date }
+        if (((Get-Date) - $quietSince).TotalSeconds -ge 600) { break }
+        if ((Get-Version) -ne $version) {
+            # The new version takes over; what is slowed it reads from the file.
+            $me.Dispose()
+            Start-Sleep -Milliseconds 1000
+            Start-GateWatch $Dir
+            break
         }
     } catch {
         [System.IO.File]::WriteAllText((Join-Path $Dir "watch-error.txt"), "$(Get-Date -Format 's') $_ $($_.ScriptStackTrace)")

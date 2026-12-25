@@ -307,10 +307,12 @@
     .pane { flex-direction: row; flex-wrap: wrap; }
     .pane-box { flex: 1 1 160px; }
     .viewer { margin-top: 0; }
-    /* the side-support drawings carry many labels: they scroll sideways rather than shrink */
+    .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+  }
+  @media (max-width: 700px) {
+    /* a phone: these drawings carry many labels, so they scroll sideways rather than shrink any further */
     .canvas { overflow-x: auto; }
     .canvas svg.dg.side { min-width: 640px; }
-    .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   }
   @media (max-width: 560px) {
     .wz-side { display: none; }

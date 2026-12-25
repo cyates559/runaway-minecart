@@ -6,7 +6,7 @@ For a pane that cuts a release or works on `site/`. The index is `notes/PROCESS.
 
 - https://github.com/cyates559/runaway-minecart, public, 0BSD (`LICENSE`, `README.md` with the player controls; the Cargo manifest's `license` is `0BSD`). The remote is named `github`; `scripts\push.ps1` pushes to it and to `zeus`.
 - **Nothing private goes into tracked files:** no play-test sessions (`notes/playtest/` is ignored), no credentials, and machine details only as far as the PROCESS files already have them (LAN addresses and the `fatbu` login; the user accepted that).
-- A push to GitHub runs CI (tests and clippy `-D warnings` on windows-latest). Job logs need admin rights through the API; the job page in Chrome shows them without signing in. **Status checks without `gh`:** the anonymous API allows 60 requests an hour per address; read the release page HTML (`/releases/expanded_assets/<tag>`) or the Actions page in Chrome instead.
+- A push to GitHub runs CI (tests and clippy `-D warnings` on windows-latest; the new mine's tests, `same-mine`, on Linux and macOS). Job logs need admin rights through the API; the job page in Chrome shows them without signing in. **Status checks without `gh`:** the anonymous API allows 60 requests an hour per address; read the release page HTML (`/releases/expanded_assets/<tag>`) or the Actions page in Chrome instead.
 
 ## A release is a tag
 

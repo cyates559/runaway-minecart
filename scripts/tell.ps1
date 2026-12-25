@@ -15,6 +15,9 @@
 #      every -EverySec seconds for up to -TimeoutMin minutes.
 # A dialog can stay open for an hour, so run it in the background (the Bash or PowerShell tool's
 # run_in_background) and carry on; it prints one line when the message lands or when it gives up.
+# To the agent "orchestrator" it does the first only: that pane talks with the user, and every
+# prompt typed into it pushed the answers to them off the screen (2026-12-25). It looks into its
+# file by itself.
 # Exit code 0: delivered. 2: still blocked at the timeout (the message is in the file).
 # 1: herdr refused for another reason (unknown agent, no herdr); the message is in the file.
 param(
@@ -50,6 +53,11 @@ if ($DryRun) {
 }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $tellFile) | Out-Null
 if (-not $Resend) { [System.IO.File]::AppendAllText($tellFile, $entry, (New-Object System.Text.UTF8Encoding($false))) }
+
+if ($Agent -eq "orchestrator") {
+    Write-Host "tell: written to $tellFile; the orchestrator looks there by itself, nothing is typed into its pane"
+    exit 0
+}
 
 $message = "From ${from}: $Text"
 $deadline = (Get-Date).AddMinutes($TimeoutMin)

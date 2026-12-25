@@ -127,3 +127,7 @@ They rode the tangled cave, the chasm and the shaft. Their words are in `DECISIO
 **Where the rock overhead comes from:** where one track runs close over another, the upper one keeps a pier of rock under its rails and the lower one tunnels through it. Nothing looks after the rock *above* a track: how thick it is, what it hangs on, or its shape.
 
 **The camera** is `impl-camera`'s (`notes/rounds/camera.md`).
+
+## Handed over (2026-12-25, noon)
+
+The user asked for one pane that only talks with them and directs the others. That is `orchestrator` now; what `impl-mine-2` coordinated went to it (`notes/orchestrator.md`). **The round is not finished:** the user's comments after the second ride (DECISIONS, last section) are about this round's rock and its tunnels. What is open here is given out by the orchestrator, to a fresh pane rather than to this one, whose context has been summarized fourteen times.

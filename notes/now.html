@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- The user's page, kept by the orchestrator (.claude/skills/orchestrator/SKILL.md).
+     Plain words. What the user has dealt with goes out; the date in the header is changed with every edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecart: where things stand</title>
+<style>
+  :root { --back: #f6f3ee; --card: #ffffff; --ink: #26221d; --soft: #6b6359; --line: #ddd5ca; --lamp: #a85a00; --glow: #fff4e0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --back: #1b1815; --card: #25211d; --ink: #ece6dd; --soft: #a79d90; --line: #3a342d; --lamp: #ffb454; --glow: #2f2618; }
+  }
+  body { margin: 0; background: var(--back); color: var(--ink); font: 18px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0; }
+  h2 { font-size: 1.2rem; margin: 2.6rem 0 .6rem; }
+  p { margin: .5rem 0; }
+  .when { color: var(--soft); margin: .3rem 0 0; }
+  .next { background: var(--glow); border: 1px solid var(--lamp); border-radius: 10px; padding: 1.1rem 1.3rem 1.2rem; margin-top: 1.8rem; }
+  .next h2 { margin: 0 0 .3rem; color: var(--lamp); }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  li { padding: .8rem 1.2rem; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  li b { display: block; }
+  .seen { color: var(--soft); font-size: .92rem; }
+  a { color: var(--lamp); }
+  code { font: .92em Consolas, monospace; overflow-wrap: anywhere; }
+  kbd { font: .88em Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 .35em; background: var(--card); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Minecart: where things stand</h1>
+  <p class="when">25 December 2026, 12:20</p>
+
+  <section class="next">
+    <h2>Next for you</h2>
+    <p>Pick how the gravel should end beside the track. Open the pictures and press <kbd>A</kbd> to <kbd>F</kbd>: they all change at once. Then tell the orchestrator the letter.</p>
+    <p><a href="file:///X:/Games/minecart-gravel/screenshots/gravel/index.html">The six gravel edges</a></p>
+    <p class="seen">D costs the PC the most and E the least of the new ones, but the difference is small. Pick by looks.</p>
+  </section>
+
+  <h2>To talk through, one at a time</h2>
+  <ul>
+    <li><b>Rock that changes while you ride towards it</b>
+      Idea: how fine a piece of rock is drawn gets decided once, when it is dug. Fine near every track, coarser where no track comes close. We measure first what that costs.</li>
+    <li><b>Tunnels that look too round or too square</b>
+      Idea: short bits overhead look natural, long tunnels look blasted by miners, timbered ones get rough rock behind the timber. You get pictures to compare first.</li>
+    <li><b>The camera that catches on walls in bends</b>
+      Idea: in tunnels it follows the rails behind you, like a second cart. In the open it swings freely, as now.</li>
+  </ul>
+
+  <h2>New since Christmas Eve, and how to try it</h2>
+  <p>Double-click <code>X:\Games\minecart-impl-mine-1\ride.cmd</code>. A list opens; type the number.</p>
+  <ul>
+    <li><b>1 and 2: the tangled cave and the chasm</b> No thin rock overhead any more, new tunnels.
+      <span class="seen">You have ridden both.</span></li>
+    <li><b>3: the shaft</b> The ties no longer go into the timber.
+      <span class="seen">No word from you on it yet.</span></li>
+    <li><b>4 and 5: a longer ride</b> Over a kilometre, out of one place and straight into the next.
+      <span class="seen">No word from you on it yet.</span></li>
+    <li><b>6 and 7: the same, and you choose</b> Lean at a switch to take the other track.
+      <span class="seen">No word from you on it yet.</span></li>
+    <li><b>8: the new obstacles</b>
+      <span class="seen">You said: "All the new obstacles I saw looked great."</span></li>
+    <li><b>9: the six gravel edges</b>
+      <span class="seen">Ridden; the pick is open.</span></li>
+    <li><b>Zoom and notes</b> <kbd>U</kbd> and <kbd>O</kbd>, the mouse wheel, or up and down on the D-pad zoom while you ride. In a note (<kbd>F8</kbd>) the camera flies wherever you like.</li>
+    <li><b>A pause screen like Windows XP</b> Pause, then press <kbd>X</kbd> or click the left stick. The same again brings the old one back.
+      <span class="seen">Not seen yet.</span></li>
+    <li><b>The website</b> <a href="file:///X:/Games/minecart-site-controls/site/index.html#controls">A window with the controls</a> and <a href="file:///X:/Games/minecart-site-controls/site/index.html#guide/lane">new drawings in the Field Guide</a>. Neither is online; that waits for your yes.
+      <span class="seen">Not seen yet.</span></li>
+  </ul>
+
+  <h2>Finished, but not in your version yet</h2>
+  <ul>
+    <li>The thin dark plates sticking out of the rock are gone. In your version one still stands across the rails in the chasm, at 974 m.</li>
+    <li>Rock is dug more than four times faster. You will notice a shorter wait at the start.</li>
+    <li>The mine without an end works in a test without pictures. Getting each place ready still has to become quicker before you can ride it.</li>
+  </ul>
+
+  <h2>Begun, not finished</h2>
+  <ul>
+    <li>Timber in place of the block of rock, where one track runs close over another.</li>
+    <li>Rock that looks less like it was built from boxes.</li>
+  </ul>
+
+  <h2>Being worked on right now</h2>
+  <p>Nothing. Everybody waits until you have said what comes first.</p>
+
+  <h2>After that</h2>
+  <p>The mine without an end becomes something you can ride. Then things happen on the way: obstacles, blocked tracks, the cart that comes after you. Then each part of the mine gets the look of the crew that dug it. When all that holds together, the new mine becomes the game people download.</p>
+</main>
+<script>
+  // Coming back to this tab shows the newest version of the page.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) location.reload(); });
+</script>
+</body>
+</html>

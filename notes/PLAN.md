@@ -26,7 +26,7 @@ The rounds on the right need the user too: with two panes, step 1 is two grills 
 
 ## How the rounds run
 
-- **One pane builds what the user rides next; at most one more works beside it** on the round after. (Set aside by the user for the night of 2026-12-25: `rounds/night-panes.md`.) They share the PC and may share a usage limit. If it runs short, the main folder goes first.
+- **One pane builds what the user rides next; at most two more work beside it** (agreed with the user 2026-12-25, after a night with up to fourteen; it was one more until then). The `orchestrator` gives out the jobs. They share the PC and may share a usage limit. If it runs short, the main folder goes first.
 - **A round ends in something the user rides or looks at**, and is finished when they say so. They judge by riding and looking, not by counts.
 - **Every round opens with its own grill.** Its open choices are listed here and in `notes/OPEN_QUESTIONS.md`; numbers here are proposals unless a line says the user chose them.
 - **The look of anything new is the user's.** Ask, and draw what they describe (DECISIONS 2026-12-23).

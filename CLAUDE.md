@@ -6,6 +6,7 @@ Endless procedural minecart game. Rust + Bevy, Avian 3D for ragdoll physics. Fla
 
 **This repo is built by a relay of herdr panes. Before doing anything, read `notes/PROCESS.md` and `notes/STATUS.md`, then the one branch file PROCESS names for your work (Gaia panes, play-testing, releases and the website, contributions).** Every pane gets closed, so anything that should outlive yours (decisions, answers, handoff state) must be written to `notes/` and committed.
 
+- **One pane leads, the `orchestrator`** (user, 2026-12-25): it talks with the user, keeps the plan and gives out the jobs. Every other pane works from its brief and reports to it (PROCESS, "The orchestrator").
 - Every change the user asks for is grilled first (`.claude/skills/grill/SKILL.md`; PROCESS → "A round"): questions with recommended answers, decisions written down, then code.
 - Record user decisions in `notes/DECISIONS.md` and park non-blocking questions in `notes/OPEN_QUESTIONS.md`.
 - Keep the generation and simulation code Bevy-free, so it can be tested headlessly (SPEC §14).

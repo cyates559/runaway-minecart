@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** the user is away for many hours (from 2026-12-25, 00:35) and asked for new panes to get us further: **`notes/rounds/night-panes.md`** (rules, who has which files, a brief for each). `impl-mine-2` gathers what they make for the user's return and starts the next ones. Round `mine-2` (`notes/rounds/mine-2.md`) is ridden once; its nine notes are what most of the panes mend.
+**Next step:** since 2026-12-25, noon, one pane leads, the `orchestrator`: it talks the user's comments through with them, one topic at a time, and gives out the next jobs. **Where everything stands: `notes/orchestrator.md`**; for the user, `notes/now.html`. Every other pane rests until it writes. Round `mine-2` (`notes/rounds/mine-2.md`) is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
 | 48 | `sound`, `obstacles`, then `faults` | The user's list for two days (worktrees `X:\Games\minecart-<name>`) | Started 2026-12-24. `faults` has landed; one question is open, banked bends (`notes/rounds/faults.md`). `sound` is stopped by the user. `obstacles` (Opus 5.6): **all that was picked is on main 2026-12-25, waits for the user's ride**, `--lap obstacles`; reviewed and mended (`notes/rounds/obstacles.md`). `notes/rounds/two-days.md` |
-| 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, max effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber | Three places **ridden by the user 2026-12-24, nine notes**. Since 2026-12-25 it writes no code: it starts panes, gathers what they make, keeps this file true. `notes/rounds/mine-2.md`, `notes/rounds/night-panes.md` |
+| 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, max effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber; in the night of 2026-12-25 it coordinated the others | **Handed over to `orchestrator` 2026-12-25**; answers questions until it is closed. The ride version lies in its folder (`ride.cmd`). `notes/rounds/mine-2.md`, `notes/rounds/night-panes.md` |
 | 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | **Built 2026-12-25, waits for the user's ride**: all three. Its questions are at the end of `notes/rounds/camera.md` |
 | 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | **On main 2026-12-25**, waits for the user's look: `screenshots/mine-passages/index.html` in `X:\Games\minecart-mine-passages`; what I chose for the user to say no to is in `notes/rounds/mine-passages.md` |
@@ -28,5 +28,6 @@
 | 62 | `fresh-eyes` | Side pane: rides all that is new without a window and looks for what the user would object to; changes no code | **First list 2026-12-25** (mine one and two): they hold together, the rock still looks made of boxes. Second round when `mine-passages`, `mine-roof` and `faults` have landed. `notes/rounds/fresh-eyes.md` |
 | 63 | `impl-mine-5` | Round `mine-5`, its part without a picture, begun ahead: no end (`X:\Games\minecart-impl-mine-5`) | Started 2026-12-25. `night-panes.md` |
 | 64 | `mine-shape` | Side pane: no more boxes in the new mine's rock, no ruled edges, no flat plates overhead (`X:\Games\minecart-mine-shape`) | Started 2026-12-25 on `fresh-eyes`' first list. `night-panes.md` |
+| 65 | `orchestrator` | Leads: talks with the user, keeps the plan, directs the panes, builds nothing (Fable 5.2, medium effort; `X:\Games\minecart-orchestrator`) | Started 2026-12-25. `.claude/skills/orchestrator/SKILL.md`, `notes/orchestrator.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

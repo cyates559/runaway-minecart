@@ -1,0 +1,55 @@
+# The orchestrator's memory
+
+Rewritten at every break in the talk, two pages at most. How to work is in `.claude/skills/orchestrator/SKILL.md`. First written by `impl-mine-2`, who coordinated the night of 2026-12-25 and handed over at noon.
+
+## Where it stands (2026-12-25, 12:15)
+
+**Every pane rests since 10:00**, on the user's *"I think we need to slow down a bit here. You've been working all night and I don't know what all has been done."* Nothing starts, lands or goes live until they say what comes first. They came back to more than they could take in, and asked twice what they were supposed to test: give them one thing at a time.
+
+**What they have seen:** the cave and the chasm again, the obstacles, all six gravel edges, the flying camera of a note. Their comments are word for word in `DECISIONS.md`, last section, with the directions they said yes to in outline.
+**Not seen yet:** the XP pause screen and the website's two new parts, by their word. **No word yet on** the shaft since its notes and the rides from one place into the next (3 to 7 on the list): whether they rode them is not known, a ride without a note leaves no trace. Ask.
+**Never tell them before they have ridden both:** which of `mine one` and `mine two` was picked and which was drawn blindly (`rounds/mine-3.md`).
+
+## To talk through with them, in the order I would take
+
+1. **Gravel, a quick pick.** *"looks good but I haven't decided which is best yet"*. Pictures: `file:///X:/Games/minecart-gravel/screenshots/gravel/index.html` (keys A to F). They asked for the cost and were told: D (heaps) most, then F, B and C about equal, E least of the new ones; by my estimate even D adds only 1 to 3 % to the picture. Triangles a metre in the chasm: A 48, B 104, C 103, D 163, E 70, F 127. Our pick is F. Whichever it is, it has to be laid off the main thread first (4 to 12 ms a piece against 0.2).
+2. **Detail that changes in front of them.** The facts: rock is drawn in cells of 0.8 m, from 26 to 61 m on in 1.6 m, from 51 to 122 m on in 3.2 m (`LEVELS` in `rock/far.rs`, `DETAIL` in `app/place.rs`); a timbered tunnel is 4.1 m wide. The changes come that near only to stay under 500,000 triangles, a number R9 chose on 2026-12-14; theirs is the aim behind it, big rooms at speed on a much cheaper graphics card. Nobody has ever measured one. On this PC the lamps cost more than the triangles (`mine-2.md`). Nearly a third of the time to get a place ready goes into finding rock that cannot be seen, mostly for that number.
+   **First job:** measure. All rock in the finest cells, and the idea they liked (fine within so many metres of any rail, coarser elsewhere, fixed when dug): triangles in view at the worst spots, frames a second at 4K here and on a weak graphics chip (zeus has an Intel HD 630; whether the game starts on it is not known), seconds saved in getting ready. `mine-far-rock` knows the matter. **It decides before `mine-roof` and `mine-shape` go on:** both are held up by that number.
+3. **Tunnels: too round, too square.** The facts: a round one has bumps of 22 cm, 5 m wide (`UNEVEN` in `rock/pass.rs`), so it looks like a pipe; short ones under thin rock are always flat and timbered; nothing finer than the 0.8 m cells can be shown without more triangles, so this hangs on 2.
+   **First job:** pictures of the three ideas at one and the same spot, no code for the game. `mine-passages` made today's tunnels, but has been through much: perhaps a fresh pane from its round file.
+4. **The camera in bends.** Worked out from the numbers, not yet seen by anybody: it may swing 2.05 m to the side, measured for the old tunnels with walls at 3.5 m; the new timbered walls stand at 2.05 m and their posts begin at 1.75. It knows rock, not timber. Its check (`the_places` in `ride_cam.rs`) was last run before the new tunnels came.
+   **First job:** `impl-camera` runs that check on main and takes pictures in a timbered bend, then builds the idea they liked (in tunnels it follows the rails, like a second cart).
+5. **After these, the smaller questions** of the other panes, a few at a time: `rounds/night-panes.md`, "For the user, when they are back". Those only a ride can answer wait for the ride.
+
+## What lies on branches, nothing of it on main
+
+| Branch | What | State |
+|---|---|---|
+| `mine-passages`, commit 4e7d644 | The thin dark plates in the rock are gone (chasm, shaft, cave) | Green, seen in pictures. **Small: lands first, and belongs in the next ride version** |
+| `mine-passages`, the rest | One lamp post between two tracks, not two | Green by its word. Its door mend is unfinished (`mine-passages-doors`, local) |
+| `mine-roof` | A trestle instead of the block of rock where one track runs close over another | Red: 11 stretches unheld in the joined mines, the cave over 500,000 |
+| `mine-chores` | The rock dug more than four times faster, the same to the last digit | Sits on `mine-roof`; whole test run not made. Could be put on main without it: ask |
+| `mine-shape` | Rock that looks less like boxes | Red: thin rock over tracks again; no page yet |
+| `impl-mine-5` | The mine without an end, in a test without pictures | Whole test run not made. One place in 800 has a door with no track behind it |
+| `site-controls` | The website's controls window and new Field Guide drawings | Done; goes live only on the user's word |
+| `fresh-eyes`, `gravel`, `impl-mine-3`, `env-gate` | Notes only | |
+
+## The panes
+
+- They wait for a word from `impl-mine-2`. Your first message to each says that you lead now (PROCESS, "The orchestrator") and that it rebases onto main first: that also brings the `tell.ps1` that types nothing into your pane.
+- **Done, could close on the user's word** once their questions are asked: `faults`, `menus-xp`, `obstacles`, `review-obstacles`, `impl-mine-4`, `impl-mine-3`, `gravel`, `env-gate`, `site-controls`. Each open pane costs memory.
+- `impl-mine-2` (`X:\Games\minecart-impl-mine-1`) has handed its job to you and answers questions until it is closed. **The ride version lies in its folder** and has to move before that folder goes: `ride.cmd`, `target\ride\minecart.exe` (main at 26835c1 with the mend of the vanishing world), the page of the nine notes then and now, `file:///X:/Games/minecart-impl-mine-1/screenshots/mine-2/ride.html`.
+- `sound` (Fable) stands still because the user left it so. **Only they start it.**
+- A pane without a name, w4:p1H, holds a long unsent draft of the user's. Leave it alone.
+- Not ours: every herdr workspace but w4.
+
+## Promised to the user
+
+Nothing is built before it is talked through. Two or three panes at a time, none without their yes. Pictures before anything new in the tunnels; a measurement before the detail is changed. The other topics are taken one at a time, and they need not repeat themselves.
+
+## Known and waiting
+
+- In the ride version they have, the plates are still there (chasm, 974 m on the display, right across the rails).
+- In the chasm rock reaches into the cart's room at 660 m of line 0 (`mine-passages`, not looked into).
+- Two Windows settings only the user can change (a page file on X:, the virus scanner leaving the build folders out), and pull request 2 of a contributor (`X:\Games\minecart-pr-2`).
+- On 2026-12-24 they said there were two days of nearly unlimited tokens; after about the 26th the weekly limit counts again.

@@ -27,10 +27,20 @@ Older notes point at sections this file once held: *Panes on Gaia* is now `notes
 
 The other exception is a continuation pane for the *same* job when a pane runs out of context mid-task (Handoff, below); even then, tell the user first if they are around, and ask for its model and effort; if they are away it gets the ones of the pane it continues.
 
+## The orchestrator (user, 2026-12-25)
+
+One pane, `orchestrator`, talks with the user, keeps the plan and directs the others; it builds nothing itself (`.claude/skills/orchestrator/SKILL.md`). For every other pane:
+
+- **Your job comes from it, and your questions go to it**, for the user or for another pane: `.\scripts\tell.ps1 orchestrator "<text>"` (into its file; nothing is typed into its pane). It brings you the answers. If the user comes to your pane and talks with you there, answer them, and tell it what they decided.
+- **It says who starts, who lands next and who closes**, on the user's word. Three panes at work at most.
+- **It keeps `notes/STATUS.md`, `notes/PLAN.md` and the user's page** (`notes/now.html`); you keep your round file true, with where it stands at the top.
+- Where this file or a skill has a pane ask the user, spawn its successor or update STATUS, that now goes through the orchestrator.
+
 ## Files
 
 | File | Purpose |
 |---|---|
+| `notes/orchestrator.md`, `notes/now.html` | The orchestrator's memory; the page that tells the user where things stand |
 | `SPEC.md` | The game spec: the source of truth for how the game works. Its section 18 keeps the finished rounds |
 | `notes/PLAN.md` | **The plan: every round that is left, in order**, with what each builds, what it ends in, what it waits for and what may run beside it. Its player version is `plan.txt` on the website; both change in the same commit |
 | `notes/STATUS.md` | Current phase, next step, the pane log. **Read it first; update it before you hand off.** The round's pane keeps **Phase** and **Next step** true and naming panes that exist; each pane has one short row (job, state in a few words, where its story is). The gate fails over 8,000 bytes or a line over 500 characters; move the oldest rows to `notes/STATUS-archive.md` then with `.\scripts\status-archive.ps1` |

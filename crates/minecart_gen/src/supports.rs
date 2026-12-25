@@ -533,11 +533,18 @@ impl Run<'_> {
                 out.beams
                     .push(cap(&f, TRUSS_X + CHORD * 0.5 + 0.1, (self.key, k, 1)));
                 if k > 0 && k < n {
+                    // (A bridge of two bays has no top beams: `truss_bay`. The cap lies on the
+                    // posts themselves there; it hung 15 cm over them.)
+                    let head = if n < 3 {
+                        SET_CAP_Y - TIMBER * 0.5
+                    } else {
+                        TRUSS_TOP
+                    };
                     for (i, side) in [-1.0f64, 1.0].into_iter().enumerate() {
                         let base = f.pos + f.right * (side * TRUSS_X);
                         out.beams.push(beam(
                             base + f.up * (TIE_UNDERSIDE - TIMBER),
-                            base + f.up * TRUSS_TOP,
+                            base + f.up * head,
                             f.right,
                             STRUT,
                             STRUT,
@@ -1966,7 +1973,7 @@ pub fn blocking(f: &Frame, x_rail: f64, y_top: f64, ground: f64, key: (u64, u64)
 
 /// A stack of blocks at the edge of a rock face without the ones that come out through the face,
 /// and without those that then stand on nothing (user, 2026-12-24: the ends of such blocks stuck
-/// out of the wall like loose cubes). A block bedded in the ground stays.
+/// out of the wall like loose cubes), or that lie under a gap. A block bedded in the ground stays.
 fn standing_whole(rock: &dyn Rock, stack: Vec<Beam>) -> Vec<Beam> {
     let points =
         |b: &Beam| -> Vec<DVec3> { (0..=12).map(|i| b.a.lerp(b.b, i as f64 / 12.0)).collect() };
@@ -1986,6 +1993,13 @@ fn standing_whole(rock: &dyn Rock, stack: Vec<Beam>) -> Vec<Beam> {
         }
     }
     kept.reverse();
+    // What lies under a gap carries nothing: a loose block on the ground.
+    let courses: Vec<u64> = kept.iter().map(|b| b.key.2).collect();
+    let mut last = courses.first().copied().unwrap_or(0);
+    while courses.contains(&(last + 1)) {
+        last += 1;
+    }
+    kept.retain(|b| b.key.2 <= last);
     kept
 }
 
@@ -2176,6 +2190,92 @@ mod tests {
                 assert!(met.len() >= one.len().min(3) - 1);
             }
         }
+    }
+
+    /// The cap over a framed bridge lies on its posts or on the beams along their heads, in the
+    /// shortest bridge too: one of two bays has no such beams, and its cap hung 15 cm over the
+    /// posts (the hunt in the cave, line 1 at 49.4 m, 2026-12-25).
+    #[test]
+    fn a_framed_bridges_cap_lies_on_something() {
+        struct Air;
+        impl Rock for Air {
+            fn hit(&self, _: DVec3, _: DVec3, _: f64) -> Option<DVec3> {
+                None
+            }
+            fn solid(&self, _: DVec3) -> bool {
+                false
+            }
+        }
+        let eval = |s: f64| Frame {
+            pos: DVec3::Z * s,
+            tangent: DVec3::Z,
+            right: DVec3::X,
+            up: DVec3::Y,
+            curvature: DVec3::ZERO,
+        };
+        let mut bays = Vec::new();
+        for s1 in [5.0, 8.0, 12.0, 20.0] {
+            let (kind, s0, key) = (Kind::Framed, 0.0, 1);
+            let run = Run {
+                kind,
+                s0,
+                s1,
+                eval: &eval,
+                rock: &Air,
+                key,
+            };
+            let n = run.pitch().1;
+            bays.push(n);
+            let mut all: Vec<Beam> = (0..=n).flat_map(|k| run.frame(k).beams).collect();
+            all.extend((0..n).flat_map(|k| run.bay(k).beams));
+            for cap in all.iter().filter(|b| b.key.2 == 2) {
+                let under = SET_CAP_Y - TIMBER * 0.5;
+                let bears = |b: &Beam| {
+                    let level = (b.b - b.a).normalize().y.abs() < 0.1;
+                    let half = if level { b.h * 0.5 } else { 0.0 };
+                    let top = b.a.y.max(b.b.y) + half;
+                    let (lo, hi) = (b.a.z.min(b.b.z) - 0.2, b.a.z.max(b.b.z) + 0.2);
+                    (top - under).abs() < 0.02 && (lo..hi).contains(&cap.a.z)
+                };
+                assert!(
+                    all.iter().any(bears),
+                    "{n} bays: a cap on nothing at {:.1} m",
+                    cap.a.z
+                );
+            }
+        }
+        assert!(bays.contains(&2), "no bridge of two bays among {bays:?}");
+    }
+
+    /// Where courses of a stack are left off, what lies under the gap goes too: it carries
+    /// nothing (the hunt in the chasm, line 3 at 80.2 m: one block four courses down).
+    #[test]
+    fn no_block_lies_loose_under_a_gap_in_its_stack() {
+        /// A wall behind x = 0 whose foot is cut away below y = 1.3, over a floor at 0.
+        struct Undercut;
+        impl Rock for Undercut {
+            fn hit(&self, _: DVec3, _: DVec3, _: f64) -> Option<DVec3> {
+                None
+            }
+            fn solid(&self, p: DVec3) -> bool {
+                p.y < 0.0 || (p.x < 0.0 && p.y > 1.3)
+            }
+        }
+        let f = Frame {
+            pos: DVec3::ZERO,
+            tangent: DVec3::Z,
+            right: DVec3::X,
+            up: DVec3::Y,
+            curvature: DVec3::ZERO,
+        };
+        let kept = standing_whole(&Undercut, blocking(&f, 0.0, 6.0, 0.0, (1, 1)));
+        let courses: std::collections::BTreeSet<u64> = kept.iter().map(|b| b.key.2).collect();
+        let (first, last) = (courses.first().unwrap(), courses.last().unwrap());
+        assert_eq!(
+            (last - first + 1) as usize,
+            courses.len(),
+            "a gap in {courses:?}"
+        );
     }
 
     /// Under a bridge's end a block that comes out through the rock face is left off, and what

@@ -214,6 +214,7 @@ fn timbers(seen: &Seen, a: f64, b: f64) -> (Vec<Timber>, Vec<bool>) {
 
 /// The mesh a wall lamp's housing is listed with (`track::build_lamps`).
 const LAMP_POSTS: &str = "lamp posts";
+const BRACES: &str = "braces";
 const LAMPS: &str = "lamps";
 /// How far in front of a wall lamp the look for its wall begins, metres.
 const LAMP_EYE: f64 = 0.8;
@@ -483,7 +484,8 @@ fn posts(
         };
         // (A post's foot stands on a level timber, on one square to it or on another post, not
         // on the brace nailed to it: review-faults, 2026-12-24. A brace is held by its nails.)
-        let post = up.y > 0.95 || t.part == LAMP_POSTS;
+        // (On a steep bank a brace may stand upright, its foot on the leaning strut it is for.)
+        let post = (up.y > 0.95 && t.part != BRACES) || t.part == LAMP_POSTS;
         let borne = |p: DVec3, by: f64| {
             (near.round(p).into_iter()).any(|k| {
                 let o = &all[k];

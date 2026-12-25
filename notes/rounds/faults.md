@@ -133,5 +133,9 @@ The user, in the shaft at 2,215 m: *"the ties are going into the timber supports
 - **The wide fan of planks**: the floor went to the wall however far off it was (up to 9 m). It goes to a wall within 2.4 m of the track's middle; else it is as wide on that side as on the open one and the arms run on bare. **My choice, for the user to say no to.**
 - **Two frames where one support ends and the next begins** (`supports::meeting`, called in `dress.rs`): one stands there now.
 - **A beam bridge on a bend**: its beams lay closer than they are wide, 4 cm in each other; they are as wide as there is room.
+- **A framed bridge of two bays** (cave, line 1 at 49 m): its cap hung 15 cm over its own posts, because so short a bridge has no top beams for it to lie on. The posts reach the cap now (`a_framed_bridges_cap_lies_on_something`).
+- **A loose block under a bridge's end** (chasm, line 3 at 80 m): where courses are left off because they come out of the rock, what lies under the gap goes too (`no_block_lies_loose_under_a_gap_in_its_stack`).
+
+These last two showed when `mine-roof`'s rock came to main (`cea2c22`): the cap had touched the thin rock that is gone now. The rock is right, the timber was wrong. Four "feet in the air" in the shaft (line 4, 75 to 87 m) were the hunt's own misreading: a corner shelf's short brace stands upright on a steep bank, and its foot is on the strut.
 
 **Left:** two bridges' long beams that run into each other near the start of the chasm's line 2 (0.37 cubic metres, the largest); kerb stakes beside each other where two ledges meet; the beams under the rails up to 6 cm into a bridge's beams on a slope; a set's post 0.38 m short in the cave (line 0, 374 m: `dress.rs`, `mine-passages`).

@@ -18,7 +18,9 @@ use minecart_gen::supports::Rock as _;
 use minecart_gen::timber::{Beam, GAUGE_HALF, TIE_THICKNESS, TIE_UNDERSIDE};
 use minecart_gen::track::SegmentId;
 
-use super::{afloat, each, off, posts, through, Finding, Gravel, Ground, Near, Timber, LAMP_POSTS};
+use super::{
+    afloat, each, off, posts, through, Finding, Gravel, Ground, Near, Timber, BRACES, LAMP_POSTS,
+};
 use crate::plugins::timber::{crib_under, drawn};
 use crate::plugins::track::{TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_SPACING};
 use crate::plugins::{meshes::FlatMesh, world::WorldOffset};
@@ -65,6 +67,8 @@ impl Dug {
                     50 if b.w < 0.2 => LAMP_POSTS,
                     // (A kerb's stake stands half a metre over the kerb it holds.)
                     41 if b.w < 0.25 => STAKES,
+                    // (A corner shelf's short brace, from its arm to its strut.)
+                    5 if b.w < 0.25 => BRACES,
                     40..=48 if b.key.1 < 9000 => "frames",
                     _ => "bed timber",
                 };

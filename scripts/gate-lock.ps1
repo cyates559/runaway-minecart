@@ -8,6 +8,9 @@
 #
 # A run with the tests turn takes the build turn only while it compiles, so others can build while
 # its tests run. Never the other way round, or two could wait for each other.
+# Whoever takes a turn goes below normal priority, with everything it starts (2026-12-25, 08:30: a
+# landing's tests at normal priority had all twelve threads, and a small command of another pane
+# took 97 s). All of them, or the one that steps down waits for the others: 862 s for 389.
 # While the user rides, nobody gets a new turn, and what holds one goes on at the lowest priority
 # until the game has ended (scripts\gate-watch.ps1). By hand:
 #
@@ -65,6 +68,17 @@ function Open-GateFile([string]$Path) {
         # Nearly always the run that has it; for a moment also a virus scanner. The caller asks again.
         $script:GateWhy = "$($_.Exception.GetBaseException().Message)"
         return $null
+    }
+}
+
+$script:SteppedDown = $false
+function Set-StepDown([bool]$Down) {
+    # This process below normal, and what it starts from now on; back again only if this did it.
+    $me = [System.Diagnostics.Process]::GetCurrentProcess()
+    if ($Down -and "$($me.PriorityClass)" -eq "Normal") { $me.PriorityClass = "BelowNormal"; $script:SteppedDown = $true }
+    elseif (-not $Down -and $script:SteppedDown) {
+        $script:SteppedDown = $false
+        if ("$($me.PriorityClass)" -eq "BelowNormal") { $me.PriorityClass = "Normal" }
     }
 }
 
@@ -156,12 +170,13 @@ function Enter-Gate([string]$What, [string]$Turn = "tests", [switch]$First) {
         }
         Write-GateFile $script:GateHeld[$Turn] "$who, $What, since $(Get-Date -Format 'HH:mm:ss') (process $PID)"
     } finally { $ticket.Dispose() }
+    Set-StepDown $true
     if ($waited) { Write-Host ("gate: the $Turn turn is here after {0:n0} s" -f $sw.Elapsed.TotalSeconds) -ForegroundColor Green }
     return $waited
 }
 
 function Exit-Gate([string]$Turn = "") {
-    # Gives one turn back, or all of them.
+    # Gives one turn back, or all of them, and with all of them the priority.
     foreach ($t in @($script:GateHeld.Keys)) {
         if ($Turn -and $t -ne $Turn) { continue }
         $lock = $script:GateHeld[$t]
@@ -169,6 +184,7 @@ function Exit-Gate([string]$Turn = "") {
         try { $lock.SetLength(0) } catch { }
         $lock.Dispose()
     }
+    if (-not $Turn) { Set-StepDown $false }
 }
 
 # What a build of the game's crate needs (measured: notes\rounds\env-gate.md). A line in

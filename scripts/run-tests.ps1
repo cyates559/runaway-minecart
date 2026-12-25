@@ -13,8 +13,9 @@
 # A test counts as passed only when its program says "1 passed" and ends with 0; the run fails
 # when one test fails, when a program cannot list its tests, or when fewer ran than were listed.
 # Tests marked #[ignore] are left out as cargo leaves them out. Doc tests: cargo runs them.
-# The tests end with this script, also when it is killed. They run at normal priority: below it, a
-# run beside other panes' programs took 862 s in place of 389, and every landing waits for it.
+# The tests end with this script, also when it is killed. They run below normal
+# priority, as everything in a turn does (gate-lock.ps1), so that small commands come first.
+# Each full run adds a line to <the clone's .git>\gate\test-runs.txt: when, how long, how many.
 # By hand it takes the build turn while cargo compiles; check.ps1 has compiled already (-Compiled).
 param([int]$Slots = 10, [string]$Match = "", [switch]$Compiled)
 $root = Split-Path -Parent $PSScriptRoot
@@ -176,6 +177,9 @@ try {
 } catch { }
 
 if (-not $Match) {
+    $mine = "$([System.Diagnostics.Process]::GetCurrentProcess().PriorityClass)"
+    $line = "{0:yyyy-MM-dd HH:mm} {1:n0} s, {2} tests, {3} at once, {4}, {5}" -f (Get-Date), $sw.Elapsed.TotalSeconds, $jobs.Count, $Slots, $mine, (Split-Path -Leaf $root)
+    try { [System.IO.File]::AppendAllText((Join-Path (Get-GateDir) "test-runs.txt"), "$line`r`n") } catch { }
     & cargo test --workspace --doc
     exit $LASTEXITCODE
 }

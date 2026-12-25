@@ -8,6 +8,7 @@
 
 mod dig;
 mod far;
+mod over;
 mod shape;
 
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ use glam::DVec3;
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 pub use far::{Drawn, CHUNK, LEVELS};
+pub use over::{Lies, Over, THICK};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};
@@ -236,6 +238,9 @@ const CLEAR: (f64, f64, f64) = (3.0, 1.5, 3.9);
 const BED: (f64, f64) = (2.6, 0.45);
 /// How deep a bed goes to find its ground.
 const BED_DEEP: f64 = 7.0;
+/// Rock that stands by itself is this wide at least, metres: two lumps, less what the
+/// roughness takes.
+const STOUT: f64 = 6.4;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
 /// Corners of the drawn grid along a lump.
@@ -264,6 +269,9 @@ struct Pill {
     floor: f64,
     /// On ground: a bed under it.
     bed: bool,
+    /// How far out to its left and right the bed stands, metres: as far as there is rock under
+    /// it ([`Rock::bears`]).
+    sides: [f64; 2],
     /// How far it is out of the solid rock, 0 to 1: the room it keeps.
     open: f64,
 }
@@ -291,6 +299,8 @@ pub struct Rock {
     sealed: bool,
     /// The first pill of each line.
     first: Vec<usize>,
+    /// Rock over a track thinner than this goes ([`Rock::trim`]), metres.
+    trimmed: f64,
     /// Today's rock, for its colours alone.
     paint: DensityField,
 }
@@ -312,7 +322,7 @@ impl Rock {
         // place is dug again.
         for _ in 0..digging.rounds {
             let lumps = dig::dig(places, dug, &ways, &order, (&kept, &piers), digging);
-            let mut rock = Self::of(places.seed, ways.clone(), lumps, look);
+            let mut rock = Self::of(places.seed, ways.clone(), lumps, look, digging.trim);
             rock.held = crate::camera::par_rows(ways.len(), |n| rock.hold(n));
             let mut nothing = 0.0;
             for ((kept, piers), held) in kept.iter_mut().zip(&mut piers).zip(&rock.held) {
@@ -335,7 +345,7 @@ impl Rock {
     }
 
     /// The rock that is left when the lumps are dug.
-    fn of(seed: u64, ways: Vec<Way>, lumps: Lumps, look: Look) -> Self {
+    fn of(seed: u64, ways: Vec<Way>, lumps: Lumps, look: Look, trimmed: f64) -> Self {
         let half = (LUMP / FINE) as usize;
         let n = [dig::NX * half, dig::NY * half, dig::NX * half];
         let mut fine = vec![0.0f32; n[0] * n[1] * n[2]];
@@ -371,6 +381,7 @@ impl Rock {
             plain: Vec::new(),
             sealed: false,
             first: Vec::new(),
+            trimmed,
             paint: DensityField::empty(seed, DensityParams::default()),
         };
         out.lay();
@@ -420,6 +431,161 @@ impl Rock {
         })
     }
 
+    /// Takes away the thin sheets over the tracks: rock with air under it and over it, less
+    /// than `trimmed` metres thick, that carries no track's bed. A sheet goes as a whole, back
+    /// to where the rock is thick, so no slot is cut through it. (The lumps' own rule cannot
+    /// see these: they come of making the lumps into a natural surface.)
+    fn trim(&mut self, plain: &mut [Plain]) {
+        let [nx, ny, nz] = self.m;
+        let most = (self.trimmed / CELL) as usize;
+        if most == 0 {
+            return;
+        }
+        let base = (self.lumps.o / CELL).floor();
+        let column = |p: DVec3, reach: f64| {
+            let q = p / CELL - base;
+            let span = move |v: f64, n: usize| {
+                let (a, b) = ((v - reach / CELL).ceil().max(0.0), v + reach / CELL);
+                a as usize..((b.floor().max(-1.0) + 1.0) as usize).min(n)
+            };
+            span(q.z, nz).flat_map(move |z| span(q.x, nx).map(move |x| z * nx + x))
+        };
+        // Of every column: the lowest track in it, and the heights of the beds.
+        let mut low = vec![f64::INFINITY; nx * nz];
+        let mut beds: Vec<Vec<f32>> = vec![Vec::new(); nx * nz];
+        for p in &self.pills {
+            for c in column(p.pos, 1.7) {
+                low[c] = low[c].min(p.pos.y / CELL - base.y);
+            }
+            if p.bed {
+                for c in column(p.pos, BED.0 + 0.8) {
+                    beds[c].push(((p.pos.y + p.floor) / CELL - base.y) as f32);
+                }
+            }
+        }
+        self.shave(&beds, plain);
+        // The thin runs, a column at a time.
+        let this = &*self;
+        let rock = |c: usize, y: usize| {
+            let i = (y * nz + c / nx) * nx + c % nx;
+            this.known[i].load(Ordering::Relaxed) == 1
+        };
+        let rows = crate::camera::par_rows(nz, |z| {
+            let mut out: Vec<(usize, usize, usize)> = Vec::new();
+            for (c, beds) in beds.iter().enumerate().skip(z * nx).take(nx) {
+                let mut y = 0;
+                while y < ny {
+                    if !rock(c, y) {
+                        y += 1;
+                        continue;
+                    }
+                    let a = y;
+                    while y < ny && rock(c, y) {
+                        y += 1;
+                    }
+                    let bears = |f: &f32| *f > a as f32 && (*f - y as f32).abs() < 2.5;
+                    if a > 0 && y < ny && y - a < most && !beds.iter().any(bears) {
+                        out.push((c, a, y));
+                    }
+                }
+            }
+            out
+        });
+        let runs: Vec<(usize, usize, usize)> = rows.into_iter().flatten().collect();
+        let runs = &runs;
+        let of = |c: usize| {
+            let from = runs.partition_point(|r| r.0 < c);
+            (from..runs.len()).take_while(move |&k| runs[k].0 == c)
+        };
+        // Those over a track, and every thin run that touches one of them.
+        let mut gone = vec![false; runs.len()];
+        let mut todo: Vec<usize> = (0..runs.len())
+            .filter(|&k| low[runs[k].0] < runs[k].1 as f64)
+            .collect();
+        todo.iter().for_each(|&k| gone[k] = true);
+        while let Some(k) = todo.pop() {
+            let (c, a, b) = runs[k];
+            let (x, z) = (c % nx, c / nx);
+            let beside = [
+                (x > 0).then(|| c - 1),
+                (x + 1 < nx).then(|| c + 1),
+                (z > 0).then(|| c - nx),
+                (z + 1 < nz).then(|| c + nx),
+            ];
+            for c in beside.into_iter().flatten() {
+                for j in of(c) {
+                    if !gone[j] && runs[j].1 < b && runs[j].2 > a {
+                        gone[j] = true;
+                        todo.push(j);
+                    }
+                }
+            }
+        }
+        for (&(c, a, b), _) in runs.iter().zip(&gone).filter(|(_, gone)| **gone) {
+            (a..b).for_each(|y| self.open(y * nz * nx + c, plain));
+        }
+    }
+
+    /// A corner of the drawn grid is air from now on.
+    fn open(&self, i: usize, plain: &mut [Plain]) {
+        let [nx, _, nz] = self.m;
+        self.known[i].store(2, Ordering::Relaxed);
+        let (x, y, z) = (i % nx, i / (nx * nz), i / nx % nz);
+        let l = dig::id(x / ALONG, y / ALONG, z / ALONG);
+        if plain[l] == Plain::Rock {
+            plain[l] = Plain::Mixed;
+        }
+    }
+
+    /// Takes away columns and stubs less than [`STOUT`] across both ways, and fins less than
+    /// half that, but for the rock that a track's bed stands on. `beds`: of every column of
+    /// the grid, the heights of the beds in it.
+    fn shave(&mut self, beds: &[Vec<f32>], plain: &mut [Plain]) {
+        let [nx, ny, nz] = self.m;
+        let (stout, fin) = ((STOUT / CELL) as usize, (0.5 * STOUT / CELL) as usize);
+        let deep = (THICK / CELL) as f32;
+        for _ in 0..2 {
+            let this = &*self;
+            let layers = crate::camera::par_rows(ny, |y| {
+                let first = y * nz * nx;
+                let rock = |c: usize| this.known[first + c].load(Ordering::Relaxed) == 1;
+                // How long the run of rock is that every corner lies in, along x and along z.
+                let runs = |step: usize, len: usize, starts: &mut dyn Iterator<Item = usize>| {
+                    let mut out = vec![0u16; nx * nz];
+                    for start in starts {
+                        let mut k = 0;
+                        while k < len {
+                            let from = k;
+                            while k < len && rock(start + k * step) {
+                                k += 1;
+                            }
+                            // (One that meets the edge of the box goes on behind it.)
+                            let edge = from == 0 || k == len;
+                            let long = if edge { u16::MAX } else { (k - from) as u16 };
+                            (from..k).for_each(|j| out[start + j * step] = long);
+                            k += 1;
+                        }
+                    }
+                    out
+                };
+                let along_x = runs(1, nx, &mut (0..nz).map(|z| z * nx));
+                let along_z = runs(nx, nz, &mut (0..nx));
+                let thin = |c: &usize| {
+                    let (a, b) = (along_x[*c] as usize, along_z[*c] as usize);
+                    let bears = |f: &f32| (-1.5..deep).contains(&(*f - y as f32));
+                    a > 0 && (a.max(b) < stout || a.min(b) < fin) && !beds[*c].iter().any(bears)
+                };
+                (0..nx * nz)
+                    .filter(thin)
+                    .map(|c| first + c)
+                    .collect::<Vec<_>>()
+            });
+            for i in layers.into_iter().flatten() {
+                self.open(i, plain);
+            }
+        }
+    }
+
     /// Asks every corner of the drawn grid, and takes away the rock that hangs in the air:
     /// what is not joined to the edge of the box, corner by corner.
     fn settle(&mut self) {
@@ -460,6 +626,7 @@ impl Rock {
             .into_iter()
             .all(|l| was[l] == Plain::Rock || !self.lumps.hollow_near(l));
         plain = asked.into_iter().flatten().collect();
+        self.trim(&mut plain);
         // What is joined to the edge: lump by lump where they are all rock, else corner by
         // corner (3).
         let mut known: Vec<u8> = (self.known.iter_mut().map(|k| *k.get_mut())).collect();
@@ -628,6 +795,11 @@ impl Rock {
                             0.0
                         },
                     bed: ground && !bare,
+                    sides: if ground && !bare {
+                        [-1.0, 1.0].map(|x| self.bears(f.pos, right * x))
+                    } else {
+                        [0.0; 2]
+                    },
                     open: ((0.95 - rock) / 0.3).clamp(0.0, 1.0),
                 });
             }
@@ -644,6 +816,17 @@ impl Rock {
                 }
             }
         }
+    }
+
+    /// How far out to one side of a track there is rock for its bed to stand on, metres: past
+    /// that the bed would hang in the air.
+    fn bears(&self, p: DVec3, side: DVec3) -> f64 {
+        let deep = |x: f64| {
+            let down = (1..=(BED_DEEP + 1.0) as usize).map(|k| k as f64);
+            (down.clone()).any(|k| self.share(p + side * x - DVec3::Y * k) > 0.5)
+        };
+        let out = (0..=6).map(|k| BED.0 + 0.5 * k as f64);
+        out.take_while(|&x| deep(x)).last().unwrap_or(BED.0 - 0.6)
     }
 
     /// How much of the hollows' grid is rock at a point, 0 to 1.
@@ -789,7 +972,8 @@ impl Rock {
             clear = clear.min(room.min(lean).max(z));
             if n.bed {
                 let down = n.floor - y;
-                let side = BED.0 + BED.1 * down.max(0.0) - x.abs();
+                let wide = (BED.0 + BED.1 * down.max(0.0)).min(n.sides[(x > 0.0) as usize]);
+                let side = wide - x.abs();
                 let own = side.min(BED_DEEP - down) - z;
                 if own > -1.0 && down > -1.0 {
                     let crumble = *crumble

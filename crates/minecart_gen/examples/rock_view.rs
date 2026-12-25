@@ -17,9 +17,11 @@ use minecart_gen::choose::{timber_of, By};
 use minecart_gen::density::level_basis;
 use minecart_gen::mesh::{chunks_touching, mesh_chunk_styled, ChunkCoord, MeshStyle};
 use minecart_gen::mine::rock::{Digging, Look, Rock, CELL};
-use minecart_gen::mine::{Id, Places, Settings};
+use minecart_gen::mine::{Id, Places};
 use minecart_gen::replay::{paint_beam, png};
 use minecart_gen::supports::Rock as _;
+
+mod kept;
 
 fn text(name: &str) -> Option<String> {
     let mut a = std::env::args().skip_while(|a| a != &format!("--{name}"));
@@ -171,7 +173,7 @@ fn main() {
         }
         return;
     }
-    let dug = places.dig(id, &Settings::default());
+    let dug = kept::dig(&places, id);
     let digging = Digging::but(&text("dig").unwrap_or_default()).expect("--dig out=62,...");
     let rock = Rock::new(&places, &dug, &digging, look);
     eprintln!(

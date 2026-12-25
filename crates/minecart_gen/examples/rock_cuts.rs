@@ -12,9 +12,11 @@
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
-use minecart_gen::mine::{Id, Places, Settings};
+use minecart_gen::mine::{Id, Places};
 use minecart_gen::replay::write_png;
 use minecart_gen::supports::Rock as _;
+
+mod kept;
 
 /// Pixels to a metre; half a cut's width and height, metres.
 const FINE: f64 = 1.3;
@@ -43,7 +45,7 @@ fn main() {
 }
 
 fn one(places: &Places, id: Id, digs: &[Digging], dir: &std::path::Path) {
-    let dug = places.dig(id, &Settings::default());
+    let dug = kept::dig(places, id);
     let heart = dug.heart;
     let c = heart.c;
     let side = |h: f64| (2.0 * h * FINE) as usize;

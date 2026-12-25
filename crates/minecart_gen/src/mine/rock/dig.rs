@@ -18,6 +18,8 @@ pub const LUMP: f64 = 4.0;
 pub const NX: usize = 74;
 pub const NY: usize = 46;
 const NN: usize = NX * NX * NY;
+/// Lumps of rock between a passage and the track over it.
+const CROWN: usize = 2;
 /// The tracks are read this often, metres.
 pub const EVERY: f64 = 2.5;
 
@@ -56,6 +58,11 @@ pub struct Digging {
     /// How far behind a shaft's winding tracks its wall stands, metres: within reach of the
     /// brackets. At 8 the ground had to stay under them, 16 m deep, in front of lower tracks.
     pub behind: f64,
+    /// Rock over a track is this thick, metres, or there is none: thinner rock that carries
+    /// nothing is taken away. 0: nobody looks.
+    pub roof: f64,
+    /// The same once the lumps are made into a surface, metres.
+    pub trim: f64,
     /// The most rock face, square metres.
     pub face: f64,
     /// How often it is dug at most, each time with the ground left where nothing held.
@@ -76,6 +83,8 @@ impl Default for Digging {
             along: 110.0,
             tail: 24.0,
             behind: 3.5,
+            roof: 16.0,
+            trim: 16.0,
             face: 200_000.0,
             rounds: 6,
         }
@@ -100,6 +109,8 @@ impl Digging {
                 "along" => &mut d.along,
                 "tail" => &mut d.tail,
                 "behind" => &mut d.behind,
+                "roof" => &mut d.roof,
+                "trim" => &mut d.trim,
                 "face" => &mut d.face,
                 "rounds" => {
                     d.rounds = v as usize;
@@ -144,6 +155,8 @@ pub struct Lumps {
     pub solid: Vec<bool>,
     /// A line's own drift.
     pub cut: Vec<bool>,
+    /// The hollow, with the drifts it has reached.
+    open: Vec<bool>,
     pub held: Vec<Vec<Hold>>,
     /// Whether a spot stands on a pier of rock left for it.
     pub piers: Vec<Vec<bool>>,
@@ -190,11 +203,28 @@ impl Lumps {
         .into_iter()
         .flatten()
     }
-    /// Whether a lump is part of the hollow. A line's own drift is only where the hollow has
-    /// reached it: open on two sides.
+    /// Whether a lump is part of the hollow.
     pub(super) fn hollow(&self, i: usize) -> bool {
-        let open = |i: usize| !self.solid[i] && !self.cut[i];
-        !self.solid[i] && (!self.cut[i] || Self::beside(i).filter(|&j| open(j)).count() >= 2)
+        self.open[i]
+    }
+    /// What is hollow, once all is dug. A line's own drift is only where the hollow has reached
+    /// it: open on two sides, or with rock over it that is thinner than `roof` (a drift with
+    /// the open cave right over it came out as a slab one lump thick over the track).
+    fn open_up(&mut self, roof: f64) {
+        let dug = |i: usize| !self.solid[i] && !self.cut[i];
+        let thin = |i: usize| {
+            let over = (1..NY - at(i).1).map(|k| i + k * NX * NX);
+            let rock = |i: &usize| self.solid[*i] || self.cut[*i];
+            let mut over = over.take((roof / LUMP) as usize);
+            over.any(|i| !rock(&i))
+        };
+        self.open = (0..NN)
+            .map(|i| {
+                dug(i)
+                    || !self.solid[i]
+                        && (Self::beside(i).filter(|&j| dug(j)).count() >= 2 || thin(i))
+            })
+            .collect();
     }
     /// Whether there is any hollow within two lumps of one.
     pub(super) fn hollow_near(&self, i: usize) -> bool {
@@ -280,6 +310,38 @@ impl Lumps {
                     }
                 }
             }
+        }
+    }
+    /// The lumps of the first rock over a spot of track, `aside` metres to its right, that is
+    /// thinner than `roof`; empty where it is open or thick. Another line's own drift through
+    /// it is no end of it, if there is a lump of rock between the two. `from`: how far up to
+    /// begin, in lumps.
+    fn thin_over(&self, s: &Spot, aside: f64, from: usize, roof: f64) -> Vec<usize> {
+        let p = s.p + DVec3::new(aside * s.r[0], 4.0, aside * s.r[1]);
+        let Some(i) = self.find(p) else {
+            return Vec::new();
+        };
+        let up = |k: usize| i + k * NX * NX;
+        let end = NY - at(i).1;
+        let Some(first) = (from..end).find(|&k| self.solid[up(k)]) else {
+            return Vec::new();
+        };
+        let passage = |j: usize| self.cut[j] && self.open_beside(j) <= 2;
+        // Inside a mass of rock two lumps are enough of a crown under what runs above.
+        let dug = |j: usize| !self.solid[j] && !self.cut[j];
+        let shut = |j: usize| !Self::beside(j).any(dug);
+        if shut(i) {
+            let over = (first..end).find(|&k| !self.solid[up(k)]);
+            if over.is_some_and(|k| self.cut[up(k)] && k - first >= CROWN) {
+                return Vec::new();
+            }
+        }
+        let top = (first..end).find(|&k| !self.solid[up(k)] && !passage(up(k)));
+        match top {
+            Some(top) if ((top - first) as f64) * LUMP < roof => {
+                (first..top).map(up).filter(|&j| self.solid[j]).collect()
+            }
+            _ => Vec::new(),
         }
     }
     /// Whether a lump is part of rock two lumps thick every way.
@@ -462,6 +524,7 @@ fn drifts(cell: &Cell, lines: &[Vec<Spot>]) -> Lumps {
         o: DVec3::new(snap(cell.c.x, NX), snap(cell.c.y, NY), snap(cell.c.z, NX)),
         solid: vec![true; NN],
         cut: vec![false; NN],
+        open: Vec::new(),
         held: Vec::new(),
         piers: Vec::new(),
         face: 0.0,
@@ -668,6 +731,27 @@ pub fn dig(
                 break;
             }
         }
+        // Thin rock over a track goes where it carries nothing, and what then lies over that.
+        if d.roof > 0.0 {
+            for s in lines.iter().flatten() {
+                for aside in [0.0, -3.0, 3.0] {
+                    for _ in 0..4 {
+                        let thin = rock.thin_over(s, aside, 0, d.roof);
+                        let mut any = false;
+                        for i in thin {
+                            if take(&mut rock, i) {
+                                rock.face += faces(&rock, &taken, i);
+                                taken[i] = true;
+                                any = true;
+                            }
+                        }
+                        if !any {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         if round == 2 {
             break;
         }
@@ -706,6 +790,7 @@ pub fn dig(
     for (s, seen) in rock.solid.iter_mut().zip(seen) {
         *s &= seen;
     }
+    rock.open_up(d.roof);
     rock.held = lines
         .iter()
         .zip(&below)

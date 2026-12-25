@@ -84,7 +84,7 @@ Before the eighth mend, with the seven others in: nothing floats, nothing is dou
 
 ## For the user: the doubtful ones
 
-`screenshots/faults/index.html` in the worktree `minecart-faults` (not in git). Three questions, each yes or no; "yes" is what I recommend. Not asked in a dialog yet; no answers yet.
+`screenshots/faults/index.html` in the worktree `minecart-faults` (not in git). Three questions, each yes or no; "yes" is what I recommend. **The user, 2026-12-24, to all three: "yes that all sounds right to me".** To be built.
 
 1. **Lamp posts that stand on nothing** (the yard's brackets, beam bridges, three-track trestle): move each along to the nearest cross beam and stand it on that beam's end?
 2. **A trestle's lamp posts on a drop** (released game) lean with the track: stand them upright, like the posts under them? (Built as a picture only: `MINECART_LOOK=lamps-upright`, test builds.)

@@ -1704,3 +1704,8 @@ Asked in plain talk what they picture when there is more in the way, after being
 ## 2026-12-24 (user, to impl-mine-1-b): `mine-1` is finished; `mine-2` starts; the website's plan says so
 
 - *"1 and 2 sound good"*: (1) a fresh tab for `mine-2`, rock and timber, with **Opus 5.6 at high effort**, which takes over the folder `X:\Games\minecart-impl-mine-1`; (2) in plan.txt on the website "The new mine's tracks" goes to DONE and "Rock and timber" to FIRST. Told with it what fell short: climbs on momentum not built, fewer special stretches and small drops than planned, hardly a choice in shafts, no line of the generator ridden with its lanes and hops.
+
+## 2026-12-24 (user, to `faults`): lamp posts stand on a beam and upright; no loose blocks under a bridge's end
+
+- *"yes that all sounds right to me"*, to the three questions of the fault hunt's page, each a yes: (1) on the yard's supports a lamp post that stands on nothing moves along to the nearest cross beam and stands on its end; (2) a trestle's lamp posts stand upright on a drop, like the trestle's own posts (before, they leaned with the track; the lamp still stays on its post on a banked bend, R10 note 6); (3) under a bridge's end the blocks that come out through the rock face are left off, and those that show whole stay.
+- The answer does not cover what the review found afterwards about banked bends (lone trestle frames among the cribs, slabs of rock beside the low rail): the page did not show it.

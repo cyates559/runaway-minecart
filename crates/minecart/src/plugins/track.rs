@@ -1317,8 +1317,27 @@ pub(super) fn chunk_meshes(
     let floor = density.floor;
     part("dressing");
     let dressing = build_dressing(seg, s_lo, s_hi, sibling, field, space, density, offset);
-    let ballast =
-        super::ballast::build_ballast(seg, samples, sibling, look, space, density, joints, offset);
+    // (Only a bed that asks for it looks at the ground.)
+    let ground = field.filter(|_| !look.edge.is_today()).map(|field| {
+        let at = |s: &Sample| s.frame.pos;
+        let (lo, hi) = samples
+            .iter()
+            .map(at)
+            .fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p), hi.max(p))
+            });
+        let wide = DVec3::splat(3.5);
+        let near = field.field_between(lo - wide, hi + wide);
+        minecart_gen::ground::Drawn::new(near, field.params.cell_size, |p| field.to_grid(p))
+    });
+    let plane = super::bed_edge::Plane(density.dirt);
+    let ground: &dyn minecart_gen::ground::Ground = match &ground {
+        Some(g) => g,
+        None => &plane,
+    };
+    let ballast = super::ballast::build_ballast_on(
+        seg, samples, sibling, look, space, density, joints, ground, offset,
+    );
     part("bed timber");
     let bed_timber = super::ballast::build_bed_timber(
         seg, s_lo, s_hi, sibling, look, field, space, floor, joints, offset,

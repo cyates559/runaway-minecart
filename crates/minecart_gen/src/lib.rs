@@ -12,6 +12,7 @@ pub mod choose;
 pub mod density;
 pub mod fallen;
 pub mod first_line;
+pub mod ground;
 pub mod grown;
 pub mod halls;
 pub mod hollows;

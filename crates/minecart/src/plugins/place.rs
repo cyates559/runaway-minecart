@@ -413,7 +413,7 @@ fn draw_track(ride: &Ride, rock: &Rock, dress: &[Dress]) -> Vec<Stretch> {
 
 /// A run of samples as a piece of the game's track, `change` if its ties are another's where
 /// the two run together.
-fn segment(no: u64, samples: Vec<Sample>, gaps: &[(f64, f64)], change: bool) -> Segment {
+pub(super) fn segment(no: u64, samples: Vec<Sample>, gaps: &[(f64, f64)], change: bool) -> Segment {
     let len = samples[samples.len() - 1].s - samples[0].s;
     let node = |k: u64| Node {
         id: NodeId(k),
@@ -549,7 +549,8 @@ fn stretch(rock: &Rock, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
             start: from == g0 && g0 > 0.0,
             end: to == g1 && g1 < way.len(),
         };
-        let mesh = super::ballast::build_ballast(
+        let ground = minecart_gen::ground::Drawn::new(rock, minecart_gen::mine::rock::CELL, |p| p);
+        let mesh = super::ballast::build_ballast_on(
             &bed,
             &bed.samples,
             siblings,
@@ -557,6 +558,7 @@ fn stretch(rock: &Rock, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch {
             &Opens::plain(&space),
             &DensityParams::default(),
             joints,
+            &ground,
             &offset,
         );
         join(&mut wood, &mesh);

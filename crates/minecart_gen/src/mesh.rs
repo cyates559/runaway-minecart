@@ -58,6 +58,29 @@ pub trait Field: Sync {
     }
 }
 
+impl<F: Field> Field for &F {
+    fn density(&self, p: DVec3) -> f64 {
+        (**self).density(p)
+    }
+    fn shade(&self, centroid: DVec3, normal: DVec3) -> [f32; 3] {
+        (**self).shade(centroid, normal)
+    }
+    fn classify(&self, centre: DVec3, half_diag: f64) -> BlockClass {
+        (**self).classify(centre, half_diag)
+    }
+    fn shade_probed(
+        &self,
+        centroid: DVec3,
+        normal: DVec3,
+        solid: &dyn Fn(DVec3) -> bool,
+    ) -> [f32; 3] {
+        (**self).shade_probed(centroid, normal, solid)
+    }
+    fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
+        (**self).exact_cut(a, b)
+    }
+}
+
 /// Smallest block the coarse-first sampler classifies, in cells; a `Mixed` block of this size
 /// is sampled point by point.
 pub const SAMPLE_BLOCK_MIN: usize = 4;
@@ -235,7 +258,7 @@ impl ChunkMesh {
 /// The six tetrahedra of the Kuhn split, as local cube-corner indices (bit 0 = +x, bit 1 = +y,
 /// bit 2 = +z). All share the diagonal 0 → 7; each is one monotone path along the cube's
 /// edges, so the six tile the cube and neighbouring cubes' faces are split the same way.
-const TETS: [[usize; 4]; 6] = [
+pub(crate) const TETS: [[usize; 4]; 6] = [
     [0, 1, 3, 7],
     [0, 1, 5, 7],
     [0, 2, 3, 7],

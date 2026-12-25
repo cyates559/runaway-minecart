@@ -144,6 +144,8 @@ pub struct BallastLook {
     pub stones_per_m: f64,
     /// How far the top sinks over the taper into a pit lip, metres (past the floor).
     pub taper_drop: f64,
+    /// How it ends on both sides (`--gravel`).
+    pub edge: super::bed_edge::BedEdge,
 }
 
 impl Default for BallastLook {
@@ -160,6 +162,7 @@ impl Default for BallastLook {
             vertex_jitter: 0.03,
             stones_per_m: 2.0,
             taper_drop: 0.5,
+            edge: super::bed_edge::chosen(),
         }
     }
 }

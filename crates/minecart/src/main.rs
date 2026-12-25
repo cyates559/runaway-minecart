@@ -80,6 +80,8 @@ pub struct RunSeed(pub u64);
 /// --look <x:y>          the look-round stick held there for the whole ride (-1 to 1 each), for pictures
 /// --fly <right:up:ahead:right:up>  a scripted note's camera flies: metres, then degrees turned
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
+/// --gravel <name>       how the gravel ends beside the track: today, frayed, mixed, heaps, sunk, or several
+///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`)
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -270,6 +272,15 @@ fn parse_cli() -> CliOptions {
         } else if let Some(v) = value(&mut i, "--fly") {
             let v: Vec<f32> = v.split(':').filter_map(|x| x.trim().parse().ok()).collect();
             opts.fly = v.try_into().ok();
+        } else if let Some(names) = value(&mut i, "--gravel") {
+            // Before anything asks how the bed looks.
+            if !plugins::bed_edge::choose(&names) {
+                eprintln!("no gravel named {names}; the ways it can end are:");
+                for (name, about, _) in plugins::bed_edge::WAYS {
+                    eprintln!("  {name:<10} {about}");
+                }
+                std::process::exit(2);
+            }
         } else if args[i] == "--hidden" {
             opts.hidden = true;
         } else if args[i] == "--show-all" {

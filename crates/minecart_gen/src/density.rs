@@ -1993,6 +1993,13 @@ impl DensityField {
         ChunkField { field: self, idx }
     }
 
+    /// The same for a box of the world between two corners.
+    pub fn field_between(&self, lo: DVec3, hi: DVec3) -> ChunkField<'_> {
+        let pad = DVec3::splat(self.params.ao_reach + self.params.cell_size * 2.0 + 1.0);
+        let idx = self.carve.candidates(lo.min(hi) - pad, lo.max(hi) + pad);
+        ChunkField { field: self, idx }
+    }
+
     /// The chunks the carve touches, nearest to the start of the run first, minus those a
     /// continuation of an open leaf could still carve (every chunk with a corner less than
     /// `reach` behind a leaf end's plane; see `notes/rounds/R8.md`).

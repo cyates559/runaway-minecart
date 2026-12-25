@@ -1,4 +1,5 @@
 pub mod ballast;
+pub mod bed_edge;
 pub mod blend;
 pub mod camera;
 pub mod cart;

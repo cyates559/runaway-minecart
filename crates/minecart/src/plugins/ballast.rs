@@ -26,12 +26,14 @@ use minecart_gen::chain::{sets_beside, Chain, Look};
 use minecart_gen::density::{
     gap_pit_depth, BedJoints, DensityField, DensityParams, GAP_PIT_LEAD, TIMBER_FLOOR_DROP,
 };
+use minecart_gen::ground::Ground;
 use minecart_gen::halls::Opens;
 use minecart_gen::space::{SpaceKind, Span};
 use minecart_gen::supports::Run;
 use minecart_gen::timber::bent_over;
 use minecart_gen::track::{Frame, HazardKind, Piece, Sample, Segment};
 
+use super::bed_edge::{Edge, Plane, Shoulder};
 use super::meshes::{jitter, FlatMesh};
 use super::terrain::BallastLook;
 use super::timber;
@@ -296,6 +298,7 @@ fn apron_pts(look: &BallastLook) -> usize {
 /// the per-vertex jitter): the apron's lip bottom and rim, the shoulder, the top, and the
 /// same back out (the apron points only when the look has one, see [`apron_pts`]). `None`
 /// where there is no bed.
+#[allow(clippy::too_many_arguments)]
 fn profile(
     seg: &Segment,
     s: f64,
@@ -304,6 +307,7 @@ fn profile(
     joints: BedJoints,
     foot: &FootLine,
     drop_extra: f64,
+    edge: Option<&Edge>,
 ) -> Option<Vec<DVec3>> {
     let t = bed_factor(seg, s, space, joints)?;
     let f = seg.eval(s);
@@ -324,6 +328,11 @@ fn profile(
         let x_foot = (look.foot_half_width * t).max(wt + 0.05);
         let y_apron = (foot.at(s, side) - drop_extra).min(y_top - 0.05 + FOOT_SINK);
         let y_foot = y_apron - FOOT_SINK;
+        if let Some(edge) = edge {
+            let (x, y) = edge.foot(s, [-1.0, 1.0][side], t);
+            let (x, y) = (x.max(wt + 0.05), y.min(y_top - 0.05));
+            return (x - wt, y_top - y, x, y);
+        }
         (
             x_foot - wt,
             y_top - y_foot,
@@ -375,9 +384,9 @@ fn profile(
     )
 }
 
-/// The bed of one chunk: strips of jittered facets, the dirt-coloured apron beside them, and
-/// the loose stones on the shoulders. `density` gives the carved floor and the dirt colour.
+/// [`build_ballast_on`] where nothing is known of the ground.
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn build_ballast(
     seg: &Segment,
     samples: &[Sample],
@@ -386,6 +395,27 @@ pub fn build_ballast(
     space: &Opens,
     density: &DensityParams,
     joints: BedJoints,
+    offset: &WorldOffset,
+) -> Mesh {
+    let ground = Plane(density.dirt);
+    build_ballast_on(
+        seg, samples, sibling, look, space, density, joints, &ground, offset,
+    )
+}
+
+/// The bed of one chunk: strips of jittered facets, the dirt-coloured apron beside them, the
+/// loose stones on the shoulders, and how it ends beyond them (`bed_edge`). `density` gives the
+/// carved floor and the dirt colour, `ground` the rock as it is drawn.
+#[allow(clippy::too_many_arguments)]
+pub fn build_ballast_on(
+    seg: &Segment,
+    samples: &[Sample],
+    sibling: Option<&Siblings>,
+    look: &BallastLook,
+    space: &Opens,
+    density: &DensityParams,
+    joints: BedJoints,
+    ground: &dyn Ground,
     offset: &WorldOffset,
 ) -> Mesh {
     let mut m = FlatMesh::new();
@@ -456,9 +486,29 @@ pub fn build_ballast(
     let base = Color::srgb(look.color[0], look.color[1], look.color[2]).to_linear();
     let dirt = Color::srgb(density.dirt[0], density.dirt[1], density.dirt[2]).to_linear();
     let na = apron_pts(look);
+    let edge = Edge {
+        seg,
+        look,
+        siblings: sibling,
+        ground,
+        drop: drop_extra,
+        offset,
+    };
+    let edge = (!look.edge.is_today()).then_some(&edge);
+    // The two shoulders of a ring, for what lies beyond them.
+    let shoulders = |s: f64, ring: &[DVec3]| -> [Shoulder; 2] {
+        let f = seg.eval(s);
+        let right = level_basis(f.tangent).0;
+        let (n, deep) = (ring.len(), SHOULDER_FRACS.len());
+        [(na, na + deep), (n - 1 - na, n - 1 - na - deep)].map(|(foot, top)| Shoulder {
+            top: ring[top],
+            foot: ring[foot],
+            out: (ring[foot] - f.pos).dot(right).abs(),
+        })
+    };
     let mut prev: Option<(f64, Vec<DVec3>)> = None;
     for &s in &ring_s {
-        let cur = profile(seg, s, look, space, joints, &foot, drop_extra);
+        let cur = profile(seg, s, look, space, joints, &foot, drop_extra, edge);
         if let (Some((s0, a)), Some(cur)) = (prev.as_ref(), cur.as_ref()) {
             let mid = (s0 + s) * 0.5;
             if let Some(t_mid) = bed_factor(seg, mid, space, joints) {
@@ -478,9 +528,27 @@ pub fn build_ballast(
                         offset.render(cur[k]),
                     );
                     let toward = (p0 + p1 + p2 + p3) / 4.0 + bf.up.as_vec3() * 3.0;
+                    // How far down the shoulder this strip is (1 the lowest).
+                    let strips = a.len() - 1 - 2 * na;
+                    let from_foot = (k - na.min(k)).min((strips - 1).saturating_sub(k - na.min(k)));
+                    if let Some(edge) = edge.filter(|_| from_foot < SHOULDER_FRACS.len()) {
+                        let down = 1.0 - from_foot as f64 / SHOULDER_FRACS.len() as f64;
+                        for (n, t) in [[p0, p1, p2], [p0, p2, p3]].into_iter().enumerate() {
+                            let c = edge.shoulder(c, dirt, down, (r, (k * 2 + n) as u64));
+                            m.tri(t[0], t[1], t[2], Color::from(c), toward);
+                        }
+                        continue;
+                    }
                     m.quad(p0, p1, p2, p3, Color::from(c), toward);
                 }
-                if t_mid >= 1.0 {
+                if let Some(edge) = edge {
+                    let ring = |s: f64, pts: &[DVec3]| {
+                        let t = bed_factor(seg, s, space, joints).unwrap_or(0.0);
+                        (s, t, shoulders(s, pts))
+                    };
+                    edge.lay(&mut m, ring(*s0, a), ring(s, cur));
+                }
+                if t_mid >= 1.0 && edge.is_none() {
                     stones(&mut m, seg, *s0, s, look, &foot, drop_extra, base, offset);
                 }
             }
@@ -1484,7 +1552,7 @@ mod tests {
         if !segment_timbered(seg) {
             let look = BallastLook::default();
             let foot = FootLine::flat(&look);
-            let p = profile(seg, s_probe, &look, sp, NO_JOINTS, &foot, 0.0).unwrap();
+            let p = profile(seg, s_probe, &look, sp, NO_JOINTS, &foot, 0.0, None).unwrap();
             let f = seg.eval(s_probe);
             // The tapered top sits below the floor and is narrow.
             let na = apron_pts(&look);
@@ -1530,7 +1598,17 @@ mod tests {
         let s = (seg.s_start() + seg.s_end()) * 0.5;
         assert_eq!(bed_cut(seg, s, &Opens::plain(&space), joints), Some(1.0));
         let foot = FootLine::flat(&look);
-        let p = profile(seg, s, &look, &Opens::plain(&space), joints, &foot, 0.0).unwrap();
+        let p = profile(
+            seg,
+            s,
+            &look,
+            &Opens::plain(&space),
+            joints,
+            &foot,
+            0.0,
+            None,
+        )
+        .unwrap();
         let f = seg.eval(s);
         let (lr, lu) = level_basis(f.tangent);
         let x = |q: &DVec3| (*q - f.pos).dot(lr);
@@ -1547,7 +1625,17 @@ mod tests {
             apron_width: 1.0,
             ..look
         };
-        let p = profile(seg, s, &aproned, &Opens::plain(&space), joints, &foot, 0.0).unwrap();
+        let p = profile(
+            seg,
+            s,
+            &aproned,
+            &Opens::plain(&space),
+            joints,
+            &foot,
+            0.0,
+            None,
+        )
+        .unwrap();
         assert!((x(&p[0]) + 2.45).abs() < 1e-9);
         assert!((y(&p[1]) - y(&p[0]) - APRON_LIP).abs() < 1e-6);
     }

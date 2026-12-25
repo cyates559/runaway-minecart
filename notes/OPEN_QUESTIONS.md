@@ -97,4 +97,4 @@ Their words, in full: *"I want to document some ideas while the other herdr pane
 
 - **The XP pause screen:** built behind an option by `menus-xp`; seven questions for the user in `rounds/menus-xp.md`.
 - **The website's controls window:** `site-controls` makes it on its branch; it goes live only on the user's word. With it comes a list of the actions that have no pad button.
-- **The gravel's sharp edges:** the next pane that is free makes variants to choose from; the look is the user's.
+- **The gravel's sharp edges:** `gravel` has built four ways to end it, behind `--gravel`; the user chooses (`rounds/gravel.md`).

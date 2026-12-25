@@ -32,7 +32,7 @@ A cart can choose its way at every switch of the new mine, through a door into t
 
 Checked in `tests/choose.rs`: doing nothing gives the known track to 2 cm and stands the places as the known ride does; 96 km by chance came round by every way out, with no jump over 3 mm. Seen to fail on three planted faults (coming round a bend too early, the old copy gone before the doorway, a lean that is not there). Two more budget tests hold every way to the 500,000 triangles (477,000 at most).
 
-Ridden without a window, leaning at the switches: both mines more than two rounds by different ways, nobody came off. Mine two had one hitch over 0.1 s in two minutes on a quiet PC; mine one had 118, with other panes at work, so that says nothing yet.
+Ridden without a window, leaning at the switches: both mines more than two rounds by different ways, nobody came off. Mine two had one hitch over 0.1 s in two minutes on a quiet PC; mine one had 2 (118 in a run with other panes at work).
 
 ## What the driver checked
 

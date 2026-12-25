@@ -1764,8 +1764,7 @@ fn build_lamps(
                 reach.0.max(tracks.0 - CAP_HALF) + 0.1
             };
             let foot = f.pos + f.right * x + f.up * (TIE_UNDERSIDE - 0.12);
-            // The post and its lamp in the track's own frame: or, for a picture that lays the
-            // two side by side, upright along the track and leaning only with the bank.
+            // The post and its lamp: upright along the track, leaning only with the bank.
             let (post_tangent, post_right, post_up) = lamp_post_frame(&f);
             let under = TIE_UNDERSIDE - 0.12;
             let top = foot + post_up * (LAMP_HEIGHT + 0.25 - under);
@@ -2801,7 +2800,7 @@ mod tests {
     #[test]
     fn hall_lamps_stand_on_the_bents_whoever_owns_the_hall() {
         use super::super::ballast::bent_pitch;
-        use super::super::timber::CAP_HALF;
+        use super::super::timber::{CAP_HALF, TIE_UNDERSIDE};
         use minecart_gen::density::DensityParams;
         let offset = WorldOffset::default();
         let (mut in_owned, mut in_others) = (0, 0);
@@ -2836,7 +2835,15 @@ mod tests {
                                     .total_cmp(&b.frame.pos.distance_squared(p))
                             })
                             .unwrap();
-                        let s = near.s + (p - near.frame.pos).dot(near.frame.tangent);
+                        // The cap straight under the lamp, whose post is upright along the
+                        // track; the cap lies square under the ties.
+                        let mut s = near.s;
+                        for _ in 0..4 {
+                            let f = seg.eval(s.clamp(seg.s_start(), seg.s_end()));
+                            let flat = DVec3::new(f.tangent.x, 0.0, f.tangent.z);
+                            let cap = f.pos + f.up * (TIE_UNDERSIDE - 0.12);
+                            s += (p - cap).dot(flat) / flat.length_squared();
+                        }
                         let Some(sp) = stretches.iter().find(|sp| sp.contains(s)) else {
                             continue;
                         };

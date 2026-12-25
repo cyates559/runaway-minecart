@@ -96,7 +96,7 @@ Before the eighth mend, with the seven others in: nothing floats, nothing is dou
 2. **A trestle's lamp posts on a drop** (released game) lean with the track: stand them upright, like the posts under them? 
 3. **The blocks under a bridge's end** sit half in the rock face and their ends poke out of it: leave off the blocks that come out through the face, and keep those that show whole?
 
-**Open, on the page now: how deep to dig beside the low rail of a banked bend.** The review found what the first page left out: the leaning clearance leaves thin blades of rock beside the track and makes lone tall frames among the cribs (a crib over 1.5 m becomes a frame), which the user has disliked ("more segmented"). Tried by dial, `BANK_CLEAR_BELOW` and a cap on `grow` in `envelope_sd` (lone frames on banks over 6 degrees; "rock in the ties"):
+**Open, on the page now: how deep to dig beside the low rail of a banked bend.** The review found what the first page left out: the leaning clearance leaves thin blades of rock beside the track and makes lone tall frames among the cribs (a crib over 1.5 m becomes a frame), which the user has disliked ("more segmented"). Tried by dial, `BANK_CLEAR_BELOW` and a cap on `grow` where `envelope_sd` adds it to the depth (not to the width; it is 0.45 at a full bank, so now the digging goes 1.0 m under the rails, recommended 0.66) (lone frames on banks over 6 degrees; "rock in the ties"):
 
 | Dig | twists | curves2 | curves1 |
 |---|---|---|---|

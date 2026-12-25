@@ -15,8 +15,9 @@
 # Tests marked #[ignore] are left out as cargo leaves them out. Doc tests: cargo runs them.
 # The tests end with this script, also when it is killed. They run below normal
 # priority, as everything in a turn does (gate-lock.ps1), so that small commands come first.
-# Each full run adds a line to <the clone's .git>\gate\test-runs.txt: when, how long, how
-# much processor time (more of it: more work; the same in a longer run: less of the processor).
+# Each full run adds a line to <the clone's .git>\gate\test-runs.txt (how long, how much processor
+# time: more of it is more work; the same in a longer run, less of the processor) and leaves the
+# processor time of every test, the dearest first, in test-cpu.txt beside it.
 # By hand it takes the build turn while cargo compiles; check.ps1 has compiled already (-Compiled).
 param([int]$Slots = 10, [string]$Match = "", [switch]$Compiled)
 $root = Split-Path -Parent $PSScriptRoot
@@ -33,7 +34,7 @@ using System.Threading;
 
 public class TestJob {
     public string Exe, Dir, Package, Program, Name, Output = "";
-    public double Expected = 1e9, Seconds;
+    public double Expected = 1e9, Seconds, Cpu;
     public int Code = -1;
     public bool Passed;
 }
@@ -45,11 +46,13 @@ public static class TestRunner {
     [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(IntPtr j, int c, IntPtr i, uint l, IntPtr r);
     static IntPtr job = IntPtr.Zero;
 
-    // The processor time of all tests so far, with what they started.
-    public static double CpuSeconds() {
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+    // The processor time of everything that ran in a job.
+    static double CpuSeconds(IntPtr j) {
         IntPtr info = Marshal.AllocHGlobal(48);
         for (int i = 0; i < 48; i++) Marshal.WriteByte(info, i, 0);
-        QueryInformationJobObject(job, 1, info, 48, IntPtr.Zero);
+        QueryInformationJobObject(j, 1, info, 48, IntPtr.Zero);
         long ticks = Marshal.ReadInt64(info, 0) + Marshal.ReadInt64(info, 8);
         Marshal.FreeHGlobal(info);
         return ticks / 1e7;
@@ -67,7 +70,9 @@ public static class TestRunner {
         Marshal.FreeHGlobal(info);
     }
 
-    public static string Capture(string exe, string args, string dir, string package, out int code) {
+    public static string Capture(string exe, string args, string dir, string package, out int code) { double cpu; return Capture(exe, args, dir, package, out code, out cpu); }
+
+    public static string Capture(string exe, string args, string dir, string package, out int code, out double cpu) {
         var psi = new ProcessStartInfo(exe, args);
         psi.UseShellExecute = false; psi.CreateNoWindow = true;
         psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
@@ -82,10 +87,15 @@ public static class TestRunner {
             p.OutputDataReceived += add; p.ErrorDataReceived += add;
             p.Start();
             MakeJob(); AssignProcessToJobObject(job, p.Handle);
+            // One of its own inside that, which adds up what the test and its children use.
+            IntPtr own = CreateJobObject(IntPtr.Zero, null);
+            AssignProcessToJobObject(own, p.Handle);
             p.StandardInput.Close();
             p.BeginOutputReadLine(); p.BeginErrorReadLine();
             p.WaitForExit();
             code = p.ExitCode;
+            cpu = CpuSeconds(own);
+            CloseHandle(own);
             return text.ToString();
         }
     }
@@ -102,7 +112,7 @@ public static class TestRunner {
                     var j = jobs[k];
                     var w = Stopwatch.StartNew();
                     try {
-                        j.Output = Capture(j.Exe, "--exact \"" + j.Name + "\"", j.Dir, j.Package, out j.Code);
+                        j.Output = Capture(j.Exe, "--exact \"" + j.Name + "\"", j.Dir, j.Package, out j.Code, out j.Cpu);
                     } catch (Exception e) { j.Output = "could not run: " + e.Message; }
                     j.Seconds = w.Elapsed.TotalSeconds;
                     j.Passed = j.Code == 0 && j.Output.Contains("test result: ok. 1 passed; 0 failed");
@@ -167,7 +177,7 @@ $sw = [System.Diagnostics.Stopwatch]::StartNew()
 [TestRunner]::RunAll($jobs, $Slots)
 $failed = @($jobs | Where-Object { -not $_.Passed })
 foreach ($j in ($jobs | Where-Object { $_.Passed } | Sort-Object Seconds -Descending)) {
-    Write-Host ("test {0}/{1} {2} ... ok ({3:n1} s)" -f $j.Package, $j.Program, $j.Name, $j.Seconds)
+    Write-Host ("test {0}/{1} {2} ... ok ({3:n1} s, {4:n1} of processor time)" -f $j.Package, $j.Program, $j.Name, $j.Seconds, $j.Cpu)
 }
 foreach ($j in $failed) {
     Write-Host "---- $($j.Package)/$($j.Program) $($j.Name) stdout ----"
@@ -175,6 +185,17 @@ foreach ($j in $failed) {
 }
 $ok = $jobs.Count - $failed.Count
 Write-Host ("test result: {0}. {1} passed; {2} failed; {3} ignored; finished in {4:n0} s" -f $(if ($failed) { "FAILED" } else { "ok" }), $ok, $failed.Count, $ignored, $sw.Elapsed.TotalSeconds)
+if (-not $Match) {
+    # How long and how much, for whoever wants to know why landings take what they take.
+    $mine = "$([System.Diagnostics.Process]::GetCurrentProcess().PriorityClass)"
+    $cpu = ($jobs | Measure-Object Cpu -Sum).Sum
+    $line = "{0:yyyy-MM-dd HH:mm} {1:n0} s, {2:n0} s of processor time, {3} tests, {4} failed, {5} at once, {6}, {7}" -f (Get-Date), $sw.Elapsed.TotalSeconds, $cpu, $jobs.Count, $failed.Count, $Slots, $mine, (Split-Path -Leaf $root)
+    $each = @($line) + @($jobs | Sort-Object Cpu -Descending | ForEach-Object { "{0,7:n1} {1}/{2} {3}" -f $_.Cpu, $_.Package, $_.Program, $_.Name })
+    try {
+        [System.IO.File]::AppendAllText((Join-Path (Get-GateDir) "test-runs.txt"), "$line`r`n")
+        [System.IO.File]::WriteAllLines((Join-Path (Get-GateDir) "test-cpu.txt"), [string[]]$each)
+    } catch { }
+}
 if ($failed) {
     $failed | ForEach-Object { Write-Host "error: test failed: $($_.Package)/$($_.Program) $($_.Name)" }
     exit 101
@@ -189,9 +210,6 @@ try {
 } catch { }
 
 if (-not $Match) {
-    $mine = "$([System.Diagnostics.Process]::GetCurrentProcess().PriorityClass)"
-    $line = "{0:yyyy-MM-dd HH:mm} {1:n0} s, {6:n0} s of processor time, {2} tests, {3} at once, {4}, {5}" -f (Get-Date), $sw.Elapsed.TotalSeconds, $jobs.Count, $Slots, $mine, (Split-Path -Leaf $root), [TestRunner]::CpuSeconds()
-    try { [System.IO.File]::AppendAllText((Join-Path (Get-GateDir) "test-runs.txt"), "$line`r`n") } catch { }
     & cargo test --workspace --doc
     exit $LASTEXITCODE
 }

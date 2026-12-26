@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). The user is away for the night of 2026-12-25 (`notes/DECISIONS.md`, "the night"). At work: `rock-mixed`, `tunnel-shapes`, `endless` (rows below); no code lands before the user has looked. Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). The user is away for the night of 2026-12-25 (`notes/DECISIONS.md`, "the night"). At work: `rock-mixed`, `endless` (rows below); no code lands before the user has looked. Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

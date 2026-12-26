@@ -18,6 +18,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **`menus-xp` worked with the user directly (about 23:15) and landed ce10885:** the desktop is the pause screen, the old pause menu and `--menus` are gone, "tools" on T, the seed on one line (DECISIONS, their words). Started from the Start menu, "Runaway Minecart (new menu)" (its folder's build); the ride version does not have it. Open with the user, asked by that pane: a website line; a fresh build in `X:\Games\minecart` for their "(dev)" shortcut. A pane the user talks to may work and land without me: look at the watcher's "has stopped" lines.
 
+**`tunnel-shapes` done 01:53, rests, on the user's page:** rides `ride-cave-tunnels.cmd`, `ride-chasm-tunnels.cmd`, `ride-mine-tunnels.cmd` in ITS folder, page `screenshots/tunnel-shapes/index.html`; code on its local branch `tunnel-shapes-code`, nothing on main, the whole gate not run. I saw a blasted tunnel today and built (cave 547 m): plainly different. Its own word: rough rock behind timber is hard to see from the cart (dark between frames; deeper `BACK` or light would show it). Not tried with the mixed rock. Its choices for the user to say no to are at the top of `rounds/tunnel-shapes.md`. It sent no tell, only the notes.
+
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 
 **Cronus** is out of herdr again; it does not sleep fully (a `caffeinate` of the user's keeps it awake).

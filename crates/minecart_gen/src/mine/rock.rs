@@ -20,7 +20,9 @@ use std::sync::OnceLock;
 use glam::DVec3;
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{along_rails, drawn, fineness, full_track, Drawn, Fineness, Painted, CHUNK, LEVELS};
+pub use far::{
+    along_rails, blocks_of, drawn, fineness, full_track, Drawn, Fineness, Painted, CHUNK, LEVELS,
+};
 pub use over::{Lies, Over, THICK};
 use pass::Roof;
 pub use pass::{Passage, FLAT};

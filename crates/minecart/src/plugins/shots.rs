@@ -35,8 +35,12 @@ pub fn small_path(path: &Path) -> PathBuf {
 /// Shoot the primary window: the full frame to `full` (if given) and the small copy to `small`
 /// (if given). Returns at once; the files appear a moment later.
 pub fn take(commands: &mut Commands, full: Option<PathBuf>, small: Option<PathBuf>) {
+    let shot = match crate::no_screen::picture() {
+        Some(image) => Screenshot::image(image),
+        None => Screenshot::primary_window(),
+    };
     commands
-        .spawn(Screenshot::primary_window())
+        .spawn(shot)
         .observe(save_full_and_small(full, small));
 }
 

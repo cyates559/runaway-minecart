@@ -237,7 +237,32 @@ impl Joined {
             (lo, hi) = (lo.min(*a), hi.max(*b));
         }
         let rails = crate::mine::rock::along_rails(&self.ways);
-        drawn(self, (lo, hi), &rails, trim)
+        let kept = crate::mine::rock::blocks_of(&self.touched());
+        drawn(self, (lo, hi), &rails, &kept, trim)
+    }
+
+    /// Spots of the room the carts take, and of all timber and lamps.
+    fn touched(&self) -> Vec<DVec3> {
+        let mut out = Vec::new();
+        for (n, w) in self.ways.iter().enumerate() {
+            for i in 0..=w.len() as usize {
+                let f = w.at(i as f64);
+                for x in [-1.3, 0.0, 1.3] {
+                    out.extend([-0.6, 1.0, 2.6].map(|y| f.pos + f.right * x + f.up * y));
+                }
+            }
+            let dress = self.dress(n, (0.0, w.len()));
+            for (_, b) in &dress.beams {
+                let k = b.a.distance(b.b).ceil().max(1.0) as usize;
+                out.extend((0..=k).map(|i| b.a.lerp(b.b, i as f64 / k as f64)));
+            }
+            out.extend(dress.lamps.iter().map(|l| l.base));
+            for (s, ground) in &dress.cribs {
+                let f = w.at(*s);
+                out.extend(ground.map(|y| f.pos + f.up * y));
+            }
+        }
+        out
     }
 
     /// Above 0: rock.

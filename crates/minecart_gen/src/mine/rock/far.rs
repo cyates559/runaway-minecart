@@ -4,6 +4,7 @@
 //! its edge into the rock, so that no light shows between them. It ends where the rock ends:
 //! through a thin floor it came out on top and stood across the rails.
 
+use std::collections::HashSet;
 use std::sync::RwLock;
 
 use glam::{DVec3, Vec3};
@@ -13,6 +14,7 @@ use crate::camera::par_rows;
 use crate::mesh::{
     chunks_touching, mesh_chunk_styled, BlockClass, ChunkMesh, Field, MeshStyle, CHUNK_CELLS,
 };
+use crate::rng::mix64;
 
 /// The side of a chunk, metres.
 pub const CHUNK: f64 = CELL * CHUNK_CELLS as f64;
@@ -31,10 +33,13 @@ pub enum Fineness {
     /// Each chunk in one size, settled when it is dug: the finest within the first so many
     /// metres of any rail, twice as wide within the second, four times beyond.
     Dug(f64, f64),
+    /// As `Dug(8, all)`, and near the rails so many of a hundred blocks are in the wider cells
+    /// too, by chance: none that the cart goes through, or that timber or a lamp stands on.
+    Mix(u64),
 }
 
 impl Fineness {
-    /// `main`, `fine`, `dug:25` or `dug:25:60`; `+track` behind it: rails and timber in full
+    /// `main`, `fine`, `mix:20`, `dug:25` or `dug:25:60`; `+track` behind it: rails and timber in full
     /// however far off they are.
     pub fn choose(v: &str) -> bool {
         let (v, track) = v.strip_suffix("+track").map_or((v, false), |v| (v, true));
@@ -57,6 +62,7 @@ impl Fineness {
                     .map_or(Some(f64::INFINITY), |v| v.parse().ok())?;
                 Self::Dug(near, mid)
             }
+            "mix" => Self::Mix(parts.next()?.parse().ok()?),
             _ => return None,
         };
         parts.next().is_none().then_some(out)
@@ -69,7 +75,18 @@ impl Fineness {
             Self::Dug(near, _) if off <= near => 0,
             Self::Dug(_, mid) if off <= mid => 1,
             Self::Dug(..) => 2,
+            Self::Mix(_) => usize::from(off > MIX_NEAR),
         }
+    }
+
+    /// The size of one block.
+    fn of(self, key: [i64; 3], off: f64, kept: &HashSet<[i64; 3]>) -> usize {
+        let Self::Mix(share) = self else {
+            return self.level(off);
+        };
+        let draw = key.iter().fold(11, |h, k| mix64(h ^ *k as u64));
+        let wide = draw % 100 < share && !kept.contains(&key);
+        usize::from(off > MIX_NEAR || wide)
     }
 }
 
@@ -82,6 +99,24 @@ pub fn fineness() -> Fineness {
 /// Whether rails and timber are drawn in full however far off they are.
 pub fn full_track() -> bool {
     FINENESS.read().unwrap().1
+}
+
+/// Rock is small this near to the rails in `Mix`, but for the blocks mixed in, metres.
+const MIX_NEAR: f64 = 8.0;
+
+/// The blocks that have one of some spots in them or no more than half a metre beside.
+pub fn blocks_of(spots: &[DVec3]) -> HashSet<[i64; 3]> {
+    let mut out = HashSet::new();
+    for p in spots {
+        let of = |p: DVec3| (p / UNIT).floor().as_i64vec3();
+        let (a, b) = (of(*p - DVec3::splat(0.5)), of(*p + DVec3::splat(0.5)));
+        for x in a.x..=b.x {
+            for y in a.y..=b.y {
+                out.extend((a.z..=b.z).map(|z| [x, y, z]));
+            }
+        }
+    }
+    out
 }
 
 /// The side of the pieces of rock that are given a size each, metres: eight of the finest cells.
@@ -99,12 +134,13 @@ fn settled<F: Painted>(
     how: Fineness,
     (lo, hi): (DVec3, DVec3),
     rails: &[DVec3],
+    kept: &HashSet<[i64; 3]>,
     trim: impl Fn(&mut ChunkMesh) + Sync,
 ) -> Vec<Drawn> {
-    let levels = if matches!(how, Fineness::Dug(..)) {
-        3
-    } else {
-        1
+    let levels = match how {
+        Fineness::Dug(..) => 3,
+        Fineness::Mix(_) => 2,
+        _ => 1,
     };
     let mut todo = Vec::new();
     for level in 0..levels {
@@ -119,6 +155,7 @@ fn settled<F: Painted>(
         // The rails that have a say here, and whether any of it may be of this size.
         let reach = match how {
             Fineness::Dug(near, mid) => near.max(if mid.is_finite() { mid } else { 0.0 }),
+            Fineness::Mix(_) => MIX_NEAR,
             _ => 0.0,
         };
         let near: Vec<DVec3> = (rails.iter().copied())
@@ -126,7 +163,8 @@ fn settled<F: Painted>(
             .collect();
         let least = off_rails(low, side, &near);
         let (a, b) = (how.level(least), how.level(least + side * 3f64.sqrt()));
-        if !(a..=b).contains(&level) {
+        let mixed = matches!(how, Fineness::Mix(_)) && level == 1;
+        if !mixed && !(a..=b).contains(&level) {
             return Vec::new();
         }
         let mut mesh = mesh_chunk_styled(&In(rock, cell), coord, cell, MeshStyle::Lattice);
@@ -134,11 +172,8 @@ fn settled<F: Painted>(
         let mut known = std::collections::HashMap::new();
         let mut of = |k: [i64; 3]| {
             *known.entry(k).or_insert_with(|| {
-                how.level(off_rails(
-                    DVec3::from(k.map(|k| k as f64)) * UNIT,
-                    UNIT,
-                    &near,
-                ))
+                let low = DVec3::from(k.map(|k| k as f64)) * UNIT;
+                how.of(k, off_rails(low, UNIT, &near), kept)
             })
         };
         parts_of(&mesh, cell, rock, level, &mut of)
@@ -298,7 +333,8 @@ impl<F: Painted> Field for In<'_, F> {
 impl Rock {
     /// Every chunk of the place that has rock to see, `trim`med. On every core.
     pub fn drawn(&self, trim: impl Fn(&mut ChunkMesh) + Sync) -> Vec<Drawn> {
-        drawn(self, self.reach(), &along_rails(&self.ways), trim)
+        let rails = along_rails(&self.ways);
+        drawn(self, self.reach(), &rails, &HashSet::new(), trim)
     }
 
     /// The low and the high corner of all there is to draw.
@@ -318,11 +354,12 @@ pub fn drawn<F: Painted>(
     rock: &F,
     (lo, hi): (DVec3, DVec3),
     rails: &[DVec3],
+    kept: &HashSet<[i64; 3]>,
     trim: impl Fn(&mut ChunkMesh) + Sync,
 ) -> Vec<Drawn> {
     let how = fineness();
     if how != Fineness::ByDistance {
-        return settled(rock, how, (lo, hi), rails, trim);
+        return settled(rock, how, (lo, hi), rails, kept, trim);
     }
     // Whole blocks of the widest cells, so that no level begins in the middle of one.
     let wide = CELL * 4.0;

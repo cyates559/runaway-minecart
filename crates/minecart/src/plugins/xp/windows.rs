@@ -1,5 +1,5 @@
 //! The window system behind the pause screen's desktop: which windows are open, which one is in
-//! front, where they stand, what the focus is on, and the Start menu. Nothing here draws or
+//! front, where they stand, what the focus is on, and the Tools menu. Nothing here draws or
 //! reads a device: `super` turns the pad, the keys and the mouse into these calls and draws what
 //! comes of them, so all of it is tested without a game.
 //!
@@ -61,7 +61,10 @@ impl Win {
                 Item::Resume,
                 Item::Retry,
                 Item::NewSeed,
-                Item::Seed,
+                Item::StepSeed(-1),
+                Item::StepSeed(1),
+                Item::Open(Win::Seed),
+                Item::RideSeed,
                 Item::Balance,
                 Item::NextDisplay,
                 Item::Quit,
@@ -92,39 +95,57 @@ impl Win {
         }
     }
 
-    /// How many of them stand side by side.
-    pub fn columns(self) -> usize {
+    /// How many of them stand side by side in each line, top to bottom.
+    fn lines(self) -> &'static [usize] {
         match self {
-            Win::Seed => 3,
-            _ => 1,
+            // (The fourth is the seed's: two arrows, Digits... and Ride.)
+            Win::Ride => &[1, 1, 1, 4, 1, 1, 1],
+            Win::Controls | Win::About => &[1],
+            Win::Display => &[1; 6],
+            Win::Seed => &[PAD_COLUMNS; 4],
         }
+    }
+
+    /// The line item `at` stands in, that line's first item, and how many are in it.
+    fn line_of(self, at: usize) -> (usize, usize, usize) {
+        let mut first = 0;
+        for (line, n) in self.lines().iter().enumerate() {
+            if at < first + n {
+                return (line, first, *n);
+            }
+            first += n;
+        }
+        (0, 0, self.lines()[0])
     }
 
     /// Where it opens the first time. The cart is in the middle of the picture, so the pause
     /// window stands to its left.
     fn first_place(self) -> Vec2 {
         match self {
-            Win::Ride => Vec2::new(36.0, 40.0),
+            Win::Ride => Vec2::new(16.0, 40.0),
             Win::Controls => Vec2::new(520.0, 16.0),
-            Win::Display => Vec2::new(430.0, 90.0),
-            Win::About => Vec2::new(470.0, 170.0),
-            Win::Seed => Vec2::new(400.0, 150.0),
+            Win::Display => Vec2::new(486.0, 90.0),
+            Win::About => Vec2::new(486.0, 170.0),
+            Win::Seed => Vec2::new(486.0, 150.0),
         }
     }
 }
 
-/// Everything that can be chosen, in a window or in the Start menu.
+/// The number pad's keys side by side.
+pub const PAD_COLUMNS: usize = 3;
+
+/// Everything that can be chosen, in a window or in the Tools menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
     Resume,
     Retry,
     NewSeed,
-    /// The seed's box: Left / Right step it, digits type it. Choosing it rides the seed once it
-    /// is another than the ride's, and opens the number pad before that.
-    Seed,
+    /// An arrow beside the seed: one less, one more; held, it counts on (`super::held_steps`).
+    StepSeed(i64),
     /// The number pad's keys.
     Digit(char),
     Erase,
+    /// Ride the seed shown, whether it is another or not.
     RideSeed,
     /// Who holds the cart's balance (Tab).
     Balance,
@@ -148,18 +169,15 @@ pub enum Item {
     NextCart,
     /// The camera round the cart (F5).
     LookRound,
-    /// Back to the menus as they were.
-    OldMenus,
 }
 
-/// The Start menu's two columns; the last of each stands in the blue strip at the bottom.
+/// The Tools menu's two columns; the last of each stands in the blue strip at the bottom.
 pub const START: [&[Item]; 2] = [
     &[
         Item::Resume,
         Item::Open(Win::Controls),
         Item::Open(Win::Display),
         Item::Open(Win::About),
-        Item::OldMenus,
         Item::Retry,
     ],
     &[
@@ -199,7 +217,7 @@ pub struct Desktop {
     pub stack: Vec<Pane>,
     /// The same in the order they were opened: the taskbar's.
     pub tasks: Vec<Win>,
-    /// The focus in the open Start menu: column and row.
+    /// The focus in the open Tools menu: column and row.
     pub start: Option<(usize, usize)>,
     /// Where each window stands, or stood when it was closed.
     places: [Vec2; Win::ALL.len()],
@@ -341,7 +359,7 @@ impl Desktop {
         };
     }
 
-    /// What the focus is on: in the Start menu while it is open, else in the front window.
+    /// What the focus is on: in the Tools menu while it is open, else in the front window.
     pub fn focused(&self) -> Option<Item> {
         if let Some((column, row)) = self.start {
             return START[column].get(row).copied();
@@ -350,41 +368,56 @@ impl Desktop {
         win.items().get(self.pane(win)?.focus).copied()
     }
 
-    /// Left and right step the seed.
-    pub fn on_seed_row(&self) -> bool {
-        self.focused() == Some(Item::Seed)
+    /// Digits on the keyboard go to the seed: on its line in the pause window, and on the number
+    /// pad.
+    pub fn typing(&self) -> bool {
+        let on_its_line = matches!(
+            self.focused(),
+            Some(Item::StepSeed(_) | Item::Open(Win::Seed) | Item::RideSeed)
+        );
+        self.start.is_none() && (on_its_line || self.active() == Some(Win::Seed))
     }
 
-    /// Digits on the keyboard go to the seed.
-    pub fn typing(&self) -> bool {
-        self.on_seed_row() || (self.start.is_none() && self.active() == Some(Win::Seed))
+    /// The keyboard changed the seed: Enter rides it.
+    pub fn typed(&mut self) {
+        if let Some((win, focus)) = self.front_focus() {
+            if let Some(at) = win.items().iter().position(|i| *i == Item::RideSeed) {
+                *focus = at;
+            }
+        }
     }
 
     /// Up (-1) and down (1), round at the ends.
     pub fn up_down(&mut self, by: i32) {
         if let Some((column, row)) = &mut self.start {
             *row = step(*row, by, START[*column].len());
-        } else if let Some((focus, items, columns)) = self.front_focus() {
-            let row = step(*focus / columns, by, items / columns);
-            *focus = row * columns + *focus % columns;
+        } else if let Some((win, focus)) = self.front_focus() {
+            let (line, first, _) = win.line_of(*focus);
+            let to = step(line, by, win.lines().len());
+            let across = (*focus - first).min(win.lines()[to] - 1);
+            *focus = win.lines()[..to].iter().sum::<usize>() + across;
         }
     }
 
-    /// Left (-1) and right (1): the Start menu's other column, the number pad's next key.
+    /// Left (-1) and right (1): the Tools menu's other column, the next button of a line.
     pub fn left_right(&mut self, by: i32) {
         if let Some((column, row)) = &mut self.start {
+            let last = START[*column].len() - 1;
             *column = step(*column, by, START.len());
-            *row = (*row).min(START[*column].len() - 1);
-        } else if let Some((focus, _, columns)) = self.front_focus() {
-            *focus = *focus / columns * columns + step(*focus % columns, by, columns);
+            let to = START[*column].len() - 1;
+            // (The strip at the bottom goes to the strip, a line to a line.)
+            *row = if *row == last { to } else { (*row).min(to - 1) };
+        } else if let Some((win, focus)) = self.front_focus() {
+            let (_, first, n) = win.line_of(*focus);
+            *focus = first + step(*focus - first, by, n);
         }
     }
 
-    /// The front window's focus, how many items it has and how many stand side by side.
-    fn front_focus(&mut self) -> Option<(&mut usize, usize, usize)> {
+    /// The front window and its focus.
+    fn front_focus(&mut self) -> Option<(Win, &mut usize)> {
         let win = self.active()?;
         let pane = self.stack.iter_mut().find(|p| p.win == win)?;
-        Some((&mut pane.focus, win.items().len(), win.columns()))
+        Some((win, &mut pane.focus))
     }
 
     /// The mouse is on item `at` of `win`, which has to be the front window: one behind does not
@@ -397,7 +430,7 @@ impl Desktop {
         }
     }
 
-    /// One step back: the Start menu closes, else the front window; the pause window, or an
+    /// One step back: the Tools menu closes, else the front window; the pause window, or an
     /// empty desktop, is the way back to the ride.
     pub fn back(&mut self) -> Back {
         if self.start.take().is_some() {
@@ -516,9 +549,8 @@ mod tests {
         for win in Win::ALL {
             d.open(win);
             let mut seen = Vec::new();
-            let columns = win.columns();
-            for _ in 0..win.items().len() / columns {
-                for _ in 0..columns {
+            for n in win.lines() {
+                for _ in 0..*n {
                     seen.push(d.focused().unwrap());
                     d.left_right(1);
                 }
@@ -537,12 +569,57 @@ mod tests {
             }
             d.left_right(1);
         }
-        assert_eq!(seen, 12);
+        assert_eq!(seen, 11);
         // The windows that are not open yet are opened from there (the number pad: from the
         // pause window's seed).
         for win in [Win::Controls, Win::Display, Win::About] {
             assert!(START[0].contains(&Item::Open(win)));
         }
+    }
+
+    /// User, 2026-12-25: "the left/right movement of the controller stick should navigate between
+    /// all these buttons".
+    #[test]
+    fn left_and_right_go_along_the_seeds_line() {
+        let mut d = paused();
+        (0..3).for_each(|_| d.up_down(1));
+        let line = [
+            Item::StepSeed(-1),
+            Item::StepSeed(1),
+            Item::Open(Win::Seed),
+            Item::RideSeed,
+        ];
+        for item in line {
+            assert_eq!(d.focused(), Some(item));
+            assert!(d.typing());
+            d.left_right(1);
+        }
+        assert_eq!(d.focused(), Some(line[0]), "round at the end");
+        d.left_right(-1);
+        d.up_down(1);
+        assert_eq!(d.focused(), Some(Item::Balance));
+        assert!(!d.typing());
+        d.up_down(-1);
+        // Typed on the keyboard, Enter rides it, here and on the number pad.
+        d.typed();
+        assert_eq!(d.focused(), Some(Item::RideSeed));
+        d.open(Win::Seed);
+        d.typed();
+        assert_eq!(d.focused(), Some(Item::RideSeed));
+    }
+
+    #[test]
+    fn the_strip_of_the_tools_menu_is_one_line() {
+        let mut d = paused();
+        d.toggle_start();
+        d.up_down(-1);
+        assert_eq!(d.focused(), Some(Item::Retry));
+        d.left_right(1);
+        assert_eq!(d.focused(), Some(Item::Quit));
+        d.up_down(-1);
+        assert_eq!(d.focused(), Some(Item::LookRound));
+        d.left_right(1);
+        assert_eq!(d.focused(), Some(Item::Open(Win::About)));
     }
 
     #[test]

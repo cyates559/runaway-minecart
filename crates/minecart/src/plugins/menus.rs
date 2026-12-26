@@ -1,9 +1,11 @@
-//! The score card and the pause menu (SPEC §2, R4), in Bevy UI. Both are small panels with a
-//! focused button: Up / Down (arrows, D-pad, stick) move the focus, Enter / A activate it, the
-//! mouse hovers and clicks, and R / N / Q are hotkeys for Retry / New seed / Quit. Esc / Start
-//! pause and resume; B also backs out of the pause menu. The **Seed** row (user, after R6) picks
-//! a seed in-game: Left / Right step it, digits type it, Enter / A restarts with it. R14 replaces
-//! these with the real menus.
+//! The score card (SPEC §2, R4), in Bevy UI: a small panel with a focused button. Up / Down (arrows,
+//! D-pad, stick) move the focus, Enter / A activate it, the mouse hovers and clicks, and R / N / Q
+//! are hotkeys for Retry / New seed / Quit, on the pause screen too. Its **Seed** row (user, after
+//! R6) picks a seed in-game: Left / Right step it, digits type it, Enter / A restarts with it. R14
+//! replaces it with the real one.
+//!
+//! Esc / Start pause the ride here; what is on the paused screen is the desktop (`super::xp`), which
+//! took the old pause menu's place (user, 2026-12-25).
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -14,7 +16,6 @@ use super::derail::{cause_phrase, Crash, CrashPhase};
 use super::input::Action;
 use super::run::RunReset;
 use super::tester_notes::NoteBox;
-use super::world::Paused;
 use crate::RunSeed;
 
 pub struct MenusPlugin;
@@ -25,7 +26,7 @@ impl Plugin for MenusPlugin {
             .init_resource::<MenuFocus>()
             .init_resource::<PendingClick>()
             .init_resource::<SeedEntry>()
-            .add_systems(Startup, spawn_menus)
+            .add_systems(Startup, spawn_score_card)
             .add_systems(
                 Update,
                 (
@@ -62,8 +63,8 @@ pub struct MenuFocus(pub usize);
 #[derive(Resource, Debug, Default)]
 struct PendingClick(Option<Entity>);
 
-/// The seed shown on the menus' Seed row: starts at the run's seed whenever a menu opens,
-/// Left / Right step it, typed digits replace it (Backspace deletes), Enter / A restarts with it.
+/// The seed shown on the score card's Seed row and on the desktop: starts at the run's seed whenever
+/// a menu opens; steps change it, typed digits replace it (Backspace deletes).
 #[derive(Resource, Debug, Default)]
 pub struct SeedEntry {
     pub value: u64,
@@ -107,9 +108,6 @@ pub enum MenuAction {
     NewSeed,
     /// Restart with the seed on the Seed row.
     Seed,
-    /// Cycle the display mode (window / fullscreen windowed / fullscreen); the label shows the
-    /// current one.
-    Display,
     Quit,
 }
 
@@ -120,20 +118,11 @@ impl MenuAction {
             MenuAction::Retry => "Retry seed  (R)",
             MenuAction::NewSeed => "New seed  (N)",
             MenuAction::Seed => "Seed",
-            MenuAction::Display => "Display",
             MenuAction::Quit => "Quit  (Q)",
         }
     }
 }
 
-const PAUSE_ACTIONS: [MenuAction; 6] = [
-    MenuAction::Resume,
-    MenuAction::Retry,
-    MenuAction::NewSeed,
-    MenuAction::Seed,
-    MenuAction::Display,
-    MenuAction::Quit,
-];
 const SCORE_ACTIONS: [MenuAction; 4] = [
     MenuAction::Retry,
     MenuAction::NewSeed,
@@ -141,26 +130,17 @@ const SCORE_ACTIONS: [MenuAction; 4] = [
     MenuAction::Quit,
 ];
 
-fn actions_of(menu: ActiveMenu) -> &'static [MenuAction] {
-    match menu {
-        ActiveMenu::None => &[],
-        ActiveMenu::Pause => &PAUSE_ACTIONS,
-        ActiveMenu::ScoreCard => &SCORE_ACTIONS,
-    }
-}
+#[derive(Component)]
+struct MenuRoot;
 
 #[derive(Component)]
-struct MenuRoot(ActiveMenu);
+struct MenuTitle;
 
 #[derive(Component)]
-struct MenuTitle(ActiveMenu);
-
-#[derive(Component)]
-struct MenuBody(ActiveMenu);
+struct MenuBody;
 
 #[derive(Component)]
 struct MenuButton {
-    menu: ActiveMenu,
     index: usize,
     action: MenuAction,
 }
@@ -175,21 +155,11 @@ const TITLE_COLOR: Color = Color::srgb(1.0, 0.85, 0.4);
 
 const HINT: &str = "Up / Down: choose    Enter / A: select    Esc / Start / B: back    Seed row: Left / Right or type digits";
 
-fn spawn_menus(mut commands: Commands) {
-    for menu in [ActiveMenu::Pause, ActiveMenu::ScoreCard] {
-        spawn_menu(&mut commands, menu);
-    }
-}
-
-fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
-    let name = match menu {
-        ActiveMenu::Pause => "Pause menu",
-        _ => "Score card",
-    };
+fn spawn_score_card(mut commands: Commands) {
     commands
         .spawn((
-            Name::new(name),
-            MenuRoot(menu),
+            Name::new("Score card"),
+            MenuRoot,
             Node {
                 position_type: PositionType::Absolute,
                 width: percent(100),
@@ -218,7 +188,7 @@ fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
             ))
             .with_children(|panel| {
                 panel.spawn((
-                    MenuTitle(menu),
+                    MenuTitle,
                     Text::new(""),
                     TextFont {
                         font_size: FontSize::Px(40.0),
@@ -231,7 +201,7 @@ fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
                     },
                 ));
                 panel.spawn((
-                    MenuBody(menu),
+                    MenuBody,
                     Text::new(""),
                     TextFont {
                         font_size: FontSize::Px(20.0),
@@ -253,14 +223,10 @@ fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
                         ..default()
                     })
                     .with_children(|column| {
-                        for (index, &action) in actions_of(menu).iter().enumerate() {
+                        for (index, &action) in SCORE_ACTIONS.iter().enumerate() {
                             column
                                 .spawn((
-                                    MenuButton {
-                                        menu,
-                                        index,
-                                        action,
-                                    },
+                                    MenuButton { index, action },
                                     Hovered::default(),
                                     Node {
                                         padding: UiRect::axes(px(22), px(9)),
@@ -283,12 +249,7 @@ fn spawn_menu(commands: &mut Commands, menu: ActiveMenu) {
                         }
                     });
                 panel.spawn((
-                    Text::new(match menu {
-                        ActiveMenu::Pause => format!(
-                            "{HINT}\nX / click the left stick: the new pause screen (a try)"
-                        ),
-                        _ => HINT.to_string(),
-                    }),
+                    Text::new(HINT),
                     TextFont {
                         font_size: FontSize::Px(14.0),
                         ..default()
@@ -318,8 +279,6 @@ fn menu_input(
     mut nav_prev: Local<f32>,
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
-    mut display: ResMut<super::display::DisplayMode>,
-    mut xp: ResMut<super::xp::XpMenus>,
 ) {
     // The tester's note box owns Esc / Enter / A / B while it is up, and for a moment after;
     // so does the showroom (Start / Esc leave it instead of pausing over it).
@@ -330,9 +289,9 @@ fn menu_input(
     let entry = &*entry;
     let current = *menu;
     let crashed = reset.crash.active();
-    // The desktop of the pause screen moves its own focus; the hotkeys are the same on both.
-    let desktop = current == ActiveMenu::Pause && xp.on;
-    // Esc / Start: pause from gameplay (also during the ragdoll show), resume from the pause menu.
+    // The desktop of the pause screen moves its own focus; the hotkeys work there too.
+    let desktop = current == ActiveMenu::Pause;
+    // Esc / Start: pause from gameplay (also during the ragdoll show).
     if !desktop && actions.just_pressed(&Action::Pause) {
         match current {
             ActiveMenu::None => {
@@ -340,20 +299,13 @@ fn menu_input(
                 reset.set_paused(true);
                 return;
             }
-            ActiveMenu::Pause => {
-                perform(MenuAction::Resume, entry, &mut reset, &mut menu, &mut exit);
-                return;
-            }
+            ActiveMenu::Pause => {}
             ActiveMenu::ScoreCard => {
                 // User (R4 check-in): Esc on the score card is a quick retry.
                 perform(MenuAction::Retry, entry, &mut reset, &mut menu, &mut exit);
                 return;
             }
         }
-    }
-    if current == ActiveMenu::Pause && !desktop && actions.just_pressed(&Action::MenuBack) {
-        perform(MenuAction::Resume, entry, &mut reset, &mut menu, &mut exit);
-        return;
     }
     // Enter / A during the ragdoll show skips the wait and opens the score card (user: for
     // power users).
@@ -381,32 +333,24 @@ fn menu_input(
     if desktop {
         return;
     }
-    if current == ActiveMenu::Pause && actions.just_pressed(&Action::MenuSwap) {
-        xp.set(true);
-        return;
-    }
-    let items = actions_of(current);
     let nav = actions.clamped_value(&Action::MenuNav);
     let up = nav > 0.5 && *nav_prev <= 0.5;
     let down = nav < -0.5 && *nav_prev >= -0.5;
     *nav_prev = nav;
     if up {
-        focus.0 = (focus.0 + items.len() - 1) % items.len();
+        focus.0 = (focus.0 + SCORE_ACTIONS.len() - 1) % SCORE_ACTIONS.len();
     } else if down {
-        focus.0 = (focus.0 + 1) % items.len();
+        focus.0 = (focus.0 + 1) % SCORE_ACTIONS.len();
     }
     if actions.just_pressed(&Action::MenuConfirm) {
-        if let Some(&action) = items.get(focus.0) {
-            if action == MenuAction::Display {
-                display.cycle();
-            } else {
-                perform(action, entry, &mut reset, &mut menu, &mut exit);
-            }
+        if let Some(&action) = SCORE_ACTIONS.get(focus.0) {
+            perform(action, entry, &mut reset, &mut menu, &mut exit);
         }
     }
 }
 
-/// The Seed row: Left / Right step the seed, digits type it, Backspace deletes. The entry
+/// The score card's Seed row: Left / Right step the seed, digits type it, Backspace deletes. On
+/// the desktop digits and Backspace do the same, and Left / Right go between its buttons. The entry
 /// resets to the run's seed whenever a menu opens.
 #[allow(clippy::too_many_arguments)]
 fn seed_row_input(
@@ -415,7 +359,7 @@ fn seed_row_input(
     menu: Res<ActiveMenu>,
     focus: Res<MenuFocus>,
     seed: Res<RunSeed>,
-    (xp, desktop): (Res<super::xp::XpMenus>, Res<super::xp::Desktop>),
+    mut desktop: ResMut<super::xp::Desktop>,
     mut entry: ResMut<SeedEntry>,
     mut prev_menu: Local<ActiveMenu>,
     mut nav_prev: Local<f32>,
@@ -429,11 +373,11 @@ fn seed_row_input(
     if current == ActiveMenu::None {
         return;
     }
-    let (on_seed_row, typing) = if current == ActiveMenu::Pause && xp.on {
-        (desktop.on_seed_row(), desktop.typing())
+    let on_desktop = current == ActiveMenu::Pause;
+    let typing = if on_desktop {
+        desktop.typing()
     } else {
-        let on = actions_of(current).get(focus.0) == Some(&MenuAction::Seed);
-        (on, on)
+        SCORE_ACTIONS.get(focus.0) == Some(&MenuAction::Seed)
     };
     if !typing {
         return;
@@ -442,9 +386,9 @@ fn seed_row_input(
     let right = nav > 0.5 && *nav_prev <= 0.5;
     let left = nav < -0.5 && *nav_prev >= -0.5;
     *nav_prev = nav;
-    if right && on_seed_row {
+    if right && !on_desktop {
         entry.step(1);
-    } else if left && on_seed_row {
+    } else if left && !on_desktop {
         entry.step(-1);
     }
     const DIGITS: [(KeyCode, KeyCode, char); 10] = [
@@ -459,13 +403,19 @@ fn seed_row_input(
         (KeyCode::Digit8, KeyCode::Numpad8, '8'),
         (KeyCode::Digit9, KeyCode::Numpad9, '9'),
     ];
+    let mut typed = false;
     for (a, b, d) in DIGITS {
         if keys.just_pressed(a) || keys.just_pressed(b) {
             entry.push_digit(d);
+            typed = true;
         }
     }
     if keys.just_pressed(KeyCode::Backspace) {
         entry.backspace();
+        typed = true;
+    }
+    if typed && on_desktop {
+        desktop.typed();
     }
 }
 
@@ -484,29 +434,24 @@ fn menu_mouse(
     mut focus: ResMut<MenuFocus>,
     mut reset: RunReset,
     mut exit: MessageWriter<AppExit>,
-    mut display: ResMut<super::display::DisplayMode>,
 ) {
-    let current = *menu;
+    let up = *menu == ActiveMenu::ScoreCard;
     for (h, button) in &hovered {
-        if h.0 && button.menu == current {
+        if h.0 && up {
             focus.0 = button.index;
         }
     }
     if let Some(entity) = pending.0.take() {
         if let Ok(button) = buttons.get(entity) {
-            if button.menu == current {
-                if button.action == MenuAction::Display {
-                    display.cycle();
-                } else {
-                    perform(button.action, &entry, &mut reset, &mut menu, &mut exit);
-                }
+            if up {
+                perform(button.action, &entry, &mut reset, &mut menu, &mut exit);
             }
         }
     }
 }
 
 /// `--restart-after <s>`: retry this many run seconds after a derail; `--pause-at <s>`: open
-/// the pause menu once at that run time (smoke tests).
+/// the pause screen once at that run time (smoke tests).
 fn scripted_restart(
     cli: Res<crate::CliOptions>,
     mut menu: ResMut<ActiveMenu>,
@@ -562,12 +507,10 @@ pub fn perform(
         MenuAction::Quit => {
             exit.write(AppExit::Success);
         }
-        // Handled by the callers, which hold the display resource; the menu stays up.
-        MenuAction::Display => {}
     }
 }
 
-/// Show the active menu, fill its text and colour the focused button.
+/// Show the score card, fill its text and colour the focused button.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn sync_menus(
     menu: Res<ActiveMenu>,
@@ -575,75 +518,49 @@ fn sync_menus(
     sim: Res<CartSim>,
     seed: Res<RunSeed>,
     crash: Res<Crash>,
-    paused: Res<Paused>,
-    mut roots: Query<(&MenuRoot, &mut Node)>,
-    mut titles: Query<(&MenuTitle, &mut Text), Without<MenuBody>>,
-    mut bodies: Query<(&MenuBody, &mut Text), Without<MenuTitle>>,
+    mut roots: Query<&mut Node, With<MenuRoot>>,
+    mut titles: Query<&mut Text, (With<MenuTitle>, Without<MenuBody>)>,
+    mut bodies: Query<&mut Text, (With<MenuBody>, Without<MenuTitle>)>,
     mut buttons: Query<(&MenuButton, &mut BackgroundColor, &Children)>,
     mut texts: Query<&mut TextColor>,
     mut labels: Query<&mut Text, (Without<MenuTitle>, Without<MenuBody>)>,
     entry: Res<SeedEntry>,
-    display: Res<super::display::DisplayMode>,
-    xp: Res<super::xp::XpMenus>,
 ) {
-    // The desktop stands in for the pause menu.
-    let current = match *menu {
-        ActiveMenu::Pause if xp.on => ActiveMenu::None,
-        menu => menu,
-    };
-    for (root, mut node) in &mut roots {
-        let want = if root.0 == current {
-            Display::Flex
-        } else {
-            Display::None
-        };
+    let up = *menu == ActiveMenu::ScoreCard;
+    let want = if up { Display::Flex } else { Display::None };
+    for mut node in &mut roots {
         if node.display != want {
             node.display = want;
         }
     }
-    if current == ActiveMenu::None {
+    if !up {
         return;
     }
     let distance = (sim.cur.s_max - START_S).max(0.0).floor();
     let score = distance;
-    let title = match current {
-        ActiveMenu::Pause => "PAUSED".to_string(),
-        _ => format!("DERAILED\n{}", cause_phrase(crash.cause)),
-    };
-    let body = match current {
-        ActiveMenu::Pause => format!(
-            "Seed {}     Distance {distance:.0} m{}",
-            seed.0,
-            if paused.0 { "" } else { "   (not paused?)" }
-        ),
-        _ => format!(
-            "Distance  {distance:.0} m\nScore  {score:.0}\nSeed  {}\n\nA new seed means a new mine; a retry replays this one (R or Esc).",
-            seed.0
-        ),
-    };
-    for (t, mut text) in &mut titles {
-        if t.0 == current && text.0 != title {
+    let title = format!("DERAILED\n{}", cause_phrase(crash.cause));
+    let body = format!(
+        "Distance  {distance:.0} m\nScore  {score:.0}\nSeed  {}\n\nA new seed means a new mine; a retry replays this one (R or Esc).",
+        seed.0
+    );
+    for mut text in &mut titles {
+        if text.0 != title {
             text.0 = title.clone();
         }
     }
-    for (b, mut text) in &mut bodies {
-        if b.0 == current && text.0 != body {
+    for mut text in &mut bodies {
+        if text.0 != body {
             text.0 = body.clone();
         }
     }
     for (button, mut bg, children) in &mut buttons {
-        if button.menu != current {
-            continue;
-        }
         let focused = button.index == focus.0;
         bg.0 = if focused { BUTTON_FOCUS_BG } else { BUTTON_BG };
-        if matches!(button.action, MenuAction::Seed | MenuAction::Display) {
-            let label = match button.action {
-                MenuAction::Seed if focused => {
-                    format!("Seed  {}   ◀ ▶ or type, Enter restarts", entry.value)
-                }
-                MenuAction::Seed => format!("Seed  {}", entry.value),
-                _ => format!("Display: {}   (F11)", display.kind.label()),
+        if button.action == MenuAction::Seed {
+            let label = if focused {
+                format!("Seed  {}   ◀ ▶ or type, Enter restarts", entry.value)
+            } else {
+                format!("Seed  {}", entry.value)
             };
             for child in children.iter() {
                 if let Ok(mut text) = labels.get_mut(child) {
@@ -670,12 +587,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn score_card_defaults_to_retry_and_pause_to_resume() {
+    fn score_card_defaults_to_retry() {
         assert_eq!(SCORE_ACTIONS[0], MenuAction::Retry);
-        assert_eq!(PAUSE_ACTIONS[0], MenuAction::Resume);
-        assert!(actions_of(ActiveMenu::None).is_empty());
         assert!(SCORE_ACTIONS.contains(&MenuAction::Seed));
-        assert!(PAUSE_ACTIONS.contains(&MenuAction::Seed));
     }
 
     #[test]

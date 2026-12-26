@@ -753,6 +753,37 @@ impl Segment {
         crate::rng::hash3(q(p.x), q(p.y), q(p.z))
     }
 
+    /// This segment with only its samples round `lo..hi` (two at least): what a neighbour's
+    /// builder asks of it there, without the rest of a long lane.
+    pub fn between(&self, lo: f64, hi: f64) -> Segment {
+        let last = self.samples.len() - 1;
+        let a = self
+            .samples
+            .partition_point(|x| x.s <= lo)
+            .saturating_sub(1);
+        let b = self.samples.partition_point(|x| x.s < hi).min(last);
+        let a = a.min(b.saturating_sub(1));
+        let b = b.max((a + 1).min(last));
+        Segment {
+            id: self.id,
+            piece: self.piece,
+            samples: self.samples[a..=b].to_vec(),
+            start_node: self.start_node,
+            end_node: self.end_node,
+            info: self.info,
+            parent: self.parent,
+            branch: self.branch,
+            stub: self.stub,
+            show: self.show,
+            sets: self.sets,
+            crossed: self.crossed,
+            joins: self.joins.clone(),
+            hazards: self.hazards.clone(),
+            timbered_before_cut: self.timbered_before_cut,
+            near_hall: self.near_hall,
+        }
+    }
+
     /// Cut the samples at the first one at or past `s_cut` (keeping at least two). Returns true
     /// if anything was removed.
     pub fn truncate_at(&mut self, s_cut: f64) -> bool {

@@ -96,10 +96,14 @@ impl<F: Field, T: Fn(DVec3) -> DVec3> Drawn<F, T> {
             return;
         }
         let at = |k: usize| self.point(corner(k));
-        let cross = |a: usize, b: usize| {
+        // (Neighbouring tetrahedra share their edges: each is cut once.)
+        let mut known: [[Option<DVec3>; 8]; 8] = Default::default();
+        let mut cross = |a: usize, b: usize| {
             let (a, b) = (a.min(b), a.max(b));
-            let t = self.field.exact_cut(at(a), at(b)).unwrap_or(0.5);
-            at(a).lerp(at(b), t)
+            *known[a][b].get_or_insert_with(|| {
+                let t = self.field.exact_cut(at(a), at(b)).unwrap_or(0.5);
+                at(a).lerp(at(b), t)
+            })
         };
         for tet in &TETS {
             let r: Vec<usize> = tet.iter().copied().filter(|k| rock[*k]).collect();
@@ -129,15 +133,22 @@ impl<F: Field, T: Fn(DVec3) -> DVec3> Ground for Drawn<F, T> {
     fn at(&self, p: DVec3, up: DVec3) -> Option<Spot> {
         let (g, u) = ((self.to_grid)(p), (self.to_grid)(up));
         let mut best: Option<(f64, DVec3)> = None;
-        let mut last = None;
         const STEPS: i32 = 70;
-        for i in -STEPS..=STEPS {
-            let q = (g + u * (LOOK * i as f64 / STEPS as f64)) / self.cell;
+        const STEP: f64 = LOOK / STEPS as f64;
+        // From the asked spot outwards, down and up by turns, and no farther than the nearest
+        // ground found: most spots lie close to it, and every cell looked at costs.
+        let mut last = [None; 2];
+        for i in 0..=2 * STEPS {
+            let (way, far) = ((i % 2) as usize, ((i + 1) / 2) as f64 * STEP);
+            if best.is_some_and(|b| b.0.abs() + STEP < far) {
+                break;
+            }
+            let q = (g + u * if way == 0 { far } else { -far }) / self.cell;
             let c = [q.x, q.y, q.z].map(|v| v.floor() as i64);
-            if last == Some(c) {
+            if last.contains(&Some(c)) {
                 continue;
             }
-            last = Some(c);
+            last[way] = Some(c);
             let mut cells = self.cells.borrow_mut();
             for ([a, b, c], n) in cells.entry(c).or_insert_with(|| self.faces(c)) {
                 // Only what one can lie on, not a wall or a roof.

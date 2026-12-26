@@ -19,9 +19,12 @@ fn main() {
     let name = args.first().map_or("shaft", |v| v.as_str());
     let named = NAMED.iter().find(|n| n.name == name).expect("a place");
     let lines = Lines::lay(named.seed, &[named.id], &Settings::default()).expect("a place");
-    let (lines, _) = lines.ride(named.over).expect("a ride");
+    let (lines, ride) = lines.ride(named.over).expect("a ride");
     let joined = Joined::dig(named.seed, &lines, &Digging::default());
     let rock = &joined.parts[0];
+    let lap = ride.lap();
+    println!("a lap is {:.0} m; its lines begin at", lap.len);
+    lap.marks.iter().for_each(|m| println!("  {:.0} m", m.s0));
     for (n, w) in rock.ways.iter().enumerate() {
         println!("line {n}, {:.0} m: {:?}", w.len(), rock.passages.get(n));
     }

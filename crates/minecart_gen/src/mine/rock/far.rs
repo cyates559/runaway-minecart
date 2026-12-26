@@ -269,7 +269,10 @@ fn blocks<F: Field>(
         let (a, b) = if low { (a, b) } else { (b, a) };
         a + (b - a) * rock.exact_cut(a, b).unwrap_or(0.5)
     };
-    // A face, and a way out of the rock (of no length: the face's corners say it).
+    // A face, and a way out of the rock. Along a seam (no way out given: the face's corners say
+    // it) the surface follows the small cubes, and so its shade asks the rock at their corners:
+    // the nearest wide one is often the rock it lies on.
+    let small_at = |p: DVec3| rock.density(p) > 0.0;
     let mut put = |[a, b, c]: [DVec3; 3], toward: DVec3| {
         let normal = (b - a).cross(c - a);
         if normal.length_squared() < 1e-20 {
@@ -280,7 +283,12 @@ fn blocks<F: Field>(
         } else {
             ([a, b, c], normal.normalize())
         };
-        let colour = rock.shade_probed((a + b + c) / 3.0, normal, &solid_at);
+        let asked: &dyn Fn(DVec3) -> bool = if toward == DVec3::ZERO {
+            &small_at
+        } else {
+            &solid_at
+        };
+        let colour = rock.shade_probed((a + b + c) / 3.0, normal, asked);
         for p in t {
             out.positions.push((p - out.origin).as_vec3().to_array());
             out.normals.push(normal.as_vec3().to_array());

@@ -48,12 +48,10 @@ pub enum Action {
     /// Menus: Left / Right (arrows, D-pad, left stick) adjust the seed row.
     #[actionlike(Axis)]
     MenuNavX,
-    /// The desktop of the pause screen (`super::xp`): S / LB opens the Start menu.
-    MenuStart,
+    /// The desktop of the pause screen (`super::xp`): T / LB opens the Tools menu.
+    MenuTools,
     /// W / RB: the next window to the front.
     MenuWindow,
-    /// X / a click of the left stick: the old menus and the desktop change places.
-    MenuSwap,
     /// Pad Y and X on the desktop: same ride again, new ride (the keys have R and N).
     PadRetry,
     PadNewSeed,
@@ -138,12 +136,10 @@ pub fn spawn_input_map(mut commands: Commands) {
         .with(Action::Retry, KeyCode::KeyR)
         .with(Action::NewSeed, KeyCode::KeyN)
         .with(Action::Quit, KeyCode::KeyQ)
-        .with(Action::MenuStart, KeyCode::KeyS)
-        .with(Action::MenuStart, GamepadButton::LeftTrigger)
+        .with(Action::MenuTools, KeyCode::KeyT)
+        .with(Action::MenuTools, GamepadButton::LeftTrigger)
         .with(Action::MenuWindow, KeyCode::KeyW)
         .with(Action::MenuWindow, GamepadButton::RightTrigger)
-        .with(Action::MenuSwap, KeyCode::KeyX)
-        .with(Action::MenuSwap, GamepadButton::LeftThumb)
         .with(Action::PadRetry, GamepadButton::North)
         .with(Action::PadNewSeed, GamepadButton::West)
         .with(Action::Flag, KeyCode::F8)

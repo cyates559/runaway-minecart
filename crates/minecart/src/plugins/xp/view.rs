@@ -1,4 +1,4 @@
-//! What is on the screen while the desktop is up: the windows, the taskbar and the Start menu,
+//! What is on the screen while the desktop is up: the windows, the taskbar and the Tools menu,
 //! spawned when they open and despawned when they close, and kept in step with [`Desktop`] every
 //! frame. The mouse's presses are heard here and handed on.
 
@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use super::look::{self, across, down, hex, Face, Icon, Look};
-use super::windows::{Desktop, Item, Win, START};
-use super::{Click, Clicks, DesktopSet, MouseMoved, XpMenus};
+use super::windows::{Desktop, Item, Win, PAD_COLUMNS, START};
+use super::{Click, Clicks, DesktopSet, MouseMoved};
 use crate::plugins::cart::{CartSim, START_S};
 use crate::plugins::cart_model::CartStyle;
 use crate::plugins::display::{DisplayKind, DisplayMode};
@@ -63,7 +63,7 @@ struct StartMenu;
 #[derive(Component)]
 struct StartButton;
 
-/// Where a choice stands: item `at` of a window, or a column and row of the Start menu.
+/// Where a choice stands: item `at` of a window, or a column and row of the Tools menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Window(Win, usize),
@@ -75,9 +75,9 @@ enum Place {
 enum Kind {
     /// A push button: warm, with a glow round it.
     Push,
-    /// A line of the Start menu: white on blue.
+    /// A line of the Tools menu: white on blue.
     Line,
-    /// A line of the blue strip under the Start menu.
+    /// A line of the blue strip under the Tools menu.
     Strip,
     /// A row with a box in it: a glow round the row.
     Row,
@@ -100,7 +100,6 @@ struct Label;
 enum Says {
     Where,
     Seed,
-    SeedButton,
     Balance,
     Display,
     Cart,
@@ -128,7 +127,6 @@ struct Mark(Item);
 fn put_up(
     mut commands: Commands,
     menu: Res<ActiveMenu>,
-    xp: Res<XpMenus>,
     root: Query<Entity, With<Root>>,
     look: Option<Res<Look>>,
     (mut fonts, mut images): (ResMut<Assets<Font>>, ResMut<Assets<Image>>),
@@ -137,7 +135,7 @@ fn put_up(
     mut desktop: ResMut<Desktop>,
     mut waited: Local<bool>,
 ) {
-    let up = *menu == ActiveMenu::Pause && xp.on;
+    let up = *menu == ActiveMenu::Pause;
     if !up {
         *waited = false;
         for e in &root {
@@ -183,7 +181,7 @@ fn spawn_desktop(commands: &mut Commands, look: &Look) {
             },
             GlobalZIndex(10),
         ))
-        // A click on the wallpaper puts the Start menu away.
+        // A click on the wallpaper puts the Tools menu away.
         .observe(|_: On<PointerClick>, mut desktop: ResMut<Desktop>| desktop.start = None)
         .with_children(|root| {
             spawn_taskbar(root, look);
@@ -230,7 +228,7 @@ fn spawn_taskbar(root: &mut ChildSpawnerCommands, look: &Look) {
         .with_children(|b| {
             b.spawn(look.icon(Icon::CartSmall, 20.0));
             b.spawn((
-                look.text(Face::Start, 18.0, Color::WHITE, "start"),
+                look.text(Face::Start, 18.0, Color::WHITE, "tools"),
                 TextShadow {
                     offset: Vec2::splat(1.0),
                     color: hex(0x174d13),
@@ -266,7 +264,7 @@ fn spawn_taskbar(root: &mut ChildSpawnerCommands, look: &Look) {
     });
 }
 
-/// The name and the icon of a line in the Start menu, with the key that does the same in the
+/// The name and the icon of a line in the Tools menu, with the key that does the same in the
 /// ride where there is one.
 fn start_line(item: Item) -> (Icon, &'static str, &'static str) {
     match item {
@@ -274,7 +272,6 @@ fn start_line(item: Item) -> (Icon, &'static str, &'static str) {
         Item::Open(Win::Controls) => (Icon::Pad, "Controls", ""),
         Item::Open(Win::Display) => (Icon::Monitor, "Display", ""),
         Item::Open(Win::About) => (Icon::About, "About", ""),
-        Item::OldMenus => (Icon::OldMenus, "The old pause menu", "X"),
         Item::Retry => (Icon::Again, "Same ride again", ""),
         Item::ToggleReadout => (Icon::Dial, "Full readout", "F1"),
         Item::Tuning => (Icon::Sliders, "Tuning panel", "F2"),
@@ -291,7 +288,7 @@ const START_WIDTH: f32 = 424.0;
 fn spawn_start_menu(root: &mut ChildSpawnerCommands, look: &Look) {
     let frame = hex(0x1c51c4);
     root.spawn((
-        Name::new("Start menu"),
+        Name::new("Tools menu"),
         StartMenu,
         Node {
             position_type: PositionType::Absolute,
@@ -461,7 +458,10 @@ fn choice(node: &mut EntityCommands, place: Place, kind: Kind, item: Item) {
     .observe(
         move |mut click: On<PointerClick>, mut clicks: ResMut<Clicks>| {
             click.propagate(false);
-            clicks.0.push(Click::Item(item));
+            // (An arrow beside the seed has done its step when the mouse went down.)
+            if !matches!(item, Item::StepSeed(_)) {
+                clicks.0.push(Click::Item(item));
+            }
         },
     );
 }
@@ -803,7 +803,7 @@ fn ride(w: &mut ChildSpawnerCommands, look: &Look) {
     let place = look.text(Face::Text, 12.0, hex(0x333333), "");
     banner(w, look, Icon::Cart, "Paused", (Says::Where, place));
     w.spawn(Node {
-        width: px(330),
+        width: px(450),
         ..body(6.0)
     })
     .with_children(|b| {
@@ -817,10 +817,12 @@ fn ride(w: &mut ChildSpawnerCommands, look: &Look) {
                 Item::Retry => (Some(Icon::Again), "Same ride again", "Y    R"),
                 Item::NewSeed => (Some(Icon::NewSeed), "New ride", "X    N"),
                 Item::Quit => (Some(Icon::Quit), "Quit the game", "Q"),
-                Item::Seed => {
-                    row(b, look, (at, *item, "Seed"), |r| seed_box(r, look));
+                Item::StepSeed(-1) => {
+                    seed_line(b, look, at);
                     continue;
                 }
+                // (In the seed's line.)
+                Item::StepSeed(_) | Item::Open(_) | Item::RideSeed => continue,
                 Item::Balance => {
                     row(b, look, (at, *item, "Balance"), |r| {
                         list_box(r, look, Says::Balance);
@@ -844,46 +846,78 @@ fn ride(w: &mut ChildSpawnerCommands, look: &Look) {
     );
 }
 
-fn seed_box(r: &mut ChildSpawnerCommands, look: &Look) {
-    r.spawn(field(Node {
-        flex_grow: 1.0,
-        flex_basis: px(0),
-        padding: UiRect::new(px(6), px(1), px(1), px(1)),
-        justify_content: JustifyContent::SpaceBetween,
-        overflow: Overflow::clip(),
+/// The seed on one line: the number between its arrows, then the number pad and the ride. `first` is
+/// the left arrow's place among the window's items; the others follow it.
+fn seed_line(b: &mut ChildSpawnerCommands, look: &Look, first: usize) {
+    let place = |n| Place::Window(Win::Ride, first + n);
+    let wide = |width| Node {
+        width: px(width),
+        height: px(24),
+        justify_content: JustifyContent::Center,
         ..default()
-    }))
-    .with_children(|b| {
-        b.spawn((Says::Seed, look.text(Face::Text, 13.0, look::INK, "")));
-        b.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(1),
+    };
+    b.spawn(Node {
+        align_items: AlignItems::Center,
+        column_gap: px(5),
+        padding: UiRect::axes(px(6), px(3)),
+        ..default()
+    })
+    .with_children(|r| {
+        r.spawn(Node {
+            width: px(62),
             ..default()
         })
-        .with_children(|arrows| {
-            for (icon, by) in [(Icon::Up, 1), (Icon::Down, -1)] {
-                small_button(arrows, look, icon, 9.0).observe(
-                    move |mut click: On<PointerClick>, mut clicks: ResMut<Clicks>| {
-                        click.propagate(false);
-                        clicks.0.push(Click::Step(by));
-                    },
-                );
-            }
-        });
-    });
-    r.spawn((
-        Node {
-            width: px(66),
+        .with_child(look.text(Face::Text, 13.0, look::INK, "Seed"));
+        arrow(r, look, place(0), -1, Icon::Left);
+        // Wide enough for the longest seed there is, 20 digits.
+        r.spawn(field(Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            height: px(24),
             justify_content: JustifyContent::Center,
-            padding: UiRect::axes(px(0), px(2)),
+            overflow: Overflow::clip(),
+            ..default()
+        }))
+        .with_child((Says::Seed, look.text(Face::Text, 13.0, look::INK, "")));
+        arrow(r, look, place(1), 1, Icon::Right);
+        let digits = (None, "Digits...", "");
+        push(r, look, place(2), Item::Open(Win::Seed), digits, wide(64.0));
+        push(
+            r,
+            look,
+            place(3),
+            Item::RideSeed,
+            (None, "Ride", ""),
+            wide(46.0),
+        );
+    });
+}
+
+/// An arrow beside the seed. It counts from when the mouse goes down, for as long as it is held.
+fn arrow(r: &mut ChildSpawnerCommands, look: &Look, place: Place, by: i64, icon: Icon) {
+    let mut button = r.spawn((
+        Node {
+            width: px(24),
+            height: px(24),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(3)),
             ..default()
         },
         BorderColor::all(hex(0x003c74)),
         look::push(false),
-    ))
-    .with_child((Says::SeedButton, look.text(Face::Text, 12.0, look::INK, "")));
+    ));
+    choice(&mut button, place, Kind::Push, Item::StepSeed(by));
+    button
+        .observe(move |press: On<PointerPress>, mut clicks: ResMut<Clicks>| {
+            if press.button == PointerButton::Primary {
+                clicks.0.push(Click::Hold(by));
+            }
+        })
+        .observe(|_: On<PointerRelease>, mut clicks: ResMut<Clicks>| clicks.0.push(Click::LetGo))
+        .observe(|_: On<PointerOut>, mut clicks: ResMut<Clicks>| clicks.0.push(Click::LetGo))
+        .with_child(look.icon(icon, 11.0));
 }
 
 fn status_bar(w: &mut ChildSpawnerCommands, look: &Look, hints: &[Hint]) {
@@ -942,13 +976,12 @@ const CONTROLS: &[(&str, &[[&str; 3]])] = &[
         &[
             ["Move and choose", "D-pad or left stick, A", "Arrows, Enter"],
             ["Close, one step back", "B", "Esc"],
-            ["Start menu", "LB", "S"],
+            ["Tools menu", "LB", "T"],
             ["Next window", "RB", "W"],
             ["Move the window", "Right stick", "I J K L, or drag it"],
             ["Same ride again", "Y", "R"],
             ["New ride", "X", "N"],
             ["Quit", "in the menus", "Q"],
-            ["Old pause menu and back", "Click the left stick", "X"],
         ],
     ),
     (
@@ -956,8 +989,8 @@ const CONTROLS: &[(&str, &[[&str; 3]])] = &[
         &[
             ["Easy or hard balance", "in the pause window", "Tab"],
             ["Window or fullscreen", "in the pause window", "F11"],
-            ["Readout, tuning, forces", "in the Start menu", "F1, F2, F3"],
-            ["Next cart, fly the camera", "in the Start menu", "F4, F5"],
+            ["Readout, tuning, forces", "in the Tools menu", "F1, F2, F3"],
+            ["Next cart, fly the camera", "in the Tools menu", "F4, F5"],
             ["Screenshot", "", "F12"],
         ],
     ),
@@ -1154,19 +1187,19 @@ fn number_pad(w: &mut ChildSpawnerCommands, look: &Look) {
         }))
         .with_child((Says::Seed, look.text(Face::Text, 16.0, look::INK, "")));
         let items = Win::Seed.items();
-        for (row, keys) in items.chunks(Win::Seed.columns()).enumerate() {
+        for (row, keys) in items.chunks(PAD_COLUMNS).enumerate() {
             b.spawn(Node {
                 column_gap: px(6),
                 ..default()
             })
             .with_children(|r| {
                 for (column, item) in keys.iter().enumerate() {
-                    let at = row * Win::Seed.columns() + column;
+                    let at = row * PAD_COLUMNS + column;
                     let mut digit = [0; 4];
                     let name = match item {
                         Item::Digit(d) => &*d.encode_utf8(&mut digit),
                         Item::Erase => "Erase",
-                        _ => "Ride it",
+                        _ => "Ride",
                     };
                     push(
                         r,
@@ -1405,8 +1438,6 @@ impl Now<'_> {
                 format!("{far:.0} m into seed {}", self.seed.0)
             }
             Says::Seed => self.entry.value.to_string(),
-            Says::SeedButton if self.entry.value == self.seed.0 => "Digits...".into(),
-            Says::SeedButton => "Ride it".into(),
             Says::Balance => match self.sim.params.roll_mode {
                 RollMode::Kinematic => "Easy".into(),
                 RollMode::Physical => "Hard".into(),
@@ -1422,10 +1453,10 @@ impl Now<'_> {
                 let (pad, keys) = match hint {
                     Hint::Choose => ("A  choose", "Enter  choose"),
                     Hint::Back => ("B  back", "Esc  back"),
-                    Hint::Start => ("LB  Start menu", "S  Start menu"),
+                    Hint::Start => ("LB  Tools", "T  Tools"),
                     Hint::Next => ("RB  next window", "W  next window"),
                     Hint::Digits => (
-                        "A  type    X  erase    Y  ride it",
+                        "A  type    X  erase    Y  ride",
                         "Type it, or click the digits",
                     ),
                 };

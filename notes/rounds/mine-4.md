@@ -23,7 +23,7 @@ A cart can choose its way at every switch of the new mine, through a door into t
 
 ## In the game (2026-12-25)
 
-`choose-one.cmd` and `choose-two.cmd` in `X:\Games\minecart-impl-mine-4` (or `minecart.exe --mine one --choose-ways`). Without `--choose-ways` the rides are as `mine-3` built them.
+Entries 6 and 7 of `X:\Games\minecart-impl-mine-1\ride.cmd` (or `minecart.exe --mine one --choose-ways`). Without `--choose-ways` the rides are as `mine-3` built them.
 
 - **Lean to a side at a switch and you leave by it. Do nothing and you ride exactly the ride of `mine-3`.** No sign, no lamp, no new word on the screen; the length named there stays the known ride's, whichever way you take.
 - **It never runs out.** Every way ends in a door behind which nothing is dug yet. From each of them (four in mine one, three in mine two) a drift leads back to the beginning, with a timber doorway, as from the end of the known ride. The nearest any comes to another track is 21 m.

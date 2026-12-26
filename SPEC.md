@@ -36,11 +36,13 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 |---|---|---|
 | Lean (analog axis `u ∈ [-1, 1]`) | A/D or ←/→ (ramped) | Left stick X (proportional); D-pad ←/→ (ramped like the keys) |
 | Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Left trigger (racing convention; the right trigger is reserved for a gas-like input such as the §17 pump) |
-| Pause / resume (Esc on the score card = quick retry) | Esc | Start (B also backs out of the pause menu) |
+| Pause / resume (Esc on the score card = quick retry) | Esc | Start (B also backs out of the pause screen) |
 | Menus (score card, pause; R4): move focus / select | ↑ ↓ / Enter | D-pad or left stick / A |
 | Menu hotkeys (R4) | R retry seed, N new seed, Q quit | (A on the focused button) |
-| Roll mode easy/hard (R2 hotkey; R14 moves it to the menu) | Tab | (none, by the user's choice; the menu will own it) |
-| Menus: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→, A |
+| Roll mode easy/hard | Tab | the pause window's Balance row |
+| Score card: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→, A |
+| The pause screen, a desktop with windows (2026-12-25; `notes/rounds/menus-xp.md`) | arrows / Enter, Esc back, T tools, W next window, I J K L push the window | D-pad or left stick / A, B back, LB tools, RB next window, right stick pushes, Y same ride, X new ride |
+| Its **seed line**: ◀ number ▶ Digits... Ride | ←/→ from button to button, Enter (held on an arrow: counts on); digits type it | the same with the stick and A |
 | **Flag a moment** for the tester notes (dev; user, after R6; R10 fix: Enter / Esc / Start save and resume with the camera put back; 2026-12-25: the camera flies under the box and saving takes a picture from where it stopped): freeze, screenshot, fly, note box | F8 | Back / View |
 | Look round the cart (springs back) | I J K L | Right stick |
 | **Zoom** (2026-12-25; remembered for the next ride) | U nearer, O farther; mouse wheel | D-pad ↑ nearer, ↓ farther |

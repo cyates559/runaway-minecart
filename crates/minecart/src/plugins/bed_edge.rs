@@ -1,27 +1,34 @@
 //! How the gravel ends beside the track (the user, 2026-12-25: "I also want to at some point fix
 //! the gravel ballast in the game, it has a very distinct and sharp left and right edge"). The
 //! bed's foot was a ruled line 1.45 m out on both sides, grey on one side of it and brown on the
-//! other. Four ways to end it, to choose from (`--gravel <name>`, [`WAYS`]); `today` until the
-//! user has chosen. `notes/rounds/gravel.md`.
+//! other. The user chose `heaps` of four ways to end it ([`WAYS`]; `--gravel <name>` still
+//! shows the others, `today` the ruled line). `notes/rounds/gravel.md`, `gravel-d.md`.
+//!
+//! Asking the ground takes some milliseconds a chunk, so the game lays today's plain bed at
+//! once and has the real one laid on another thread ([`Beds`]).
 //!
 //! Everything beyond the foot lies on the ground as it is drawn ([`Ground`]) or is left out, so
 //! no gravel hangs in the air over the dirt's steps. All of it is hashed by the ring of the bed
 //! it belongs to, and the foot wanders by where it is in the world, so neither a chunk's end
 //! nor a piece's shows.
 
+use std::collections::VecDeque;
 use std::sync::OnceLock;
 
 use bevy::prelude::*;
+use bevy::tasks::{block_on, poll_once, AsyncComputeTaskPool, Task};
 use glam::DVec3;
-use minecart_gen::density::{level_basis, BED_CLEAR_TOP};
-use minecart_gen::ground::{Ground, Spot};
+use minecart_gen::density::{level_basis, BedJoints, DensityField, DensityParams, BED_CLEAR_TOP};
+use minecart_gen::ground::{Drawn, Ground, Spot};
+use minecart_gen::halls::Opens;
 use minecart_gen::noise::fbm;
-use minecart_gen::track::Segment;
+use minecart_gen::space::SpaceLayout;
+use minecart_gen::track::{Sample, Segment};
 
-use super::ballast::FOOT_SINK;
+use super::ballast::{build_ballast_on, FOOT_SINK};
 use super::meshes::{jitter, FlatMesh};
 use super::terrain::BallastLook;
-use super::track::{at_crossing, Siblings};
+use super::track::{at_crossing, Chunk, Siblings};
 use super::world::WorldOffset;
 
 /// How the bed ends. All 0: the ruled line of old. The ways can be put together
@@ -98,7 +105,8 @@ pub fn chosen() -> BedEdge {
     if let Ok(names) = std::env::var("MINECART_GRAVEL") {
         return BedEdge::named(&names).expect("a way to end the gravel");
     }
-    CHOSEN.get().copied().unwrap_or(BedEdge::TODAY)
+    let heaps = || BedEdge::named("heaps").expect("the way the user chose");
+    CHOSEN.get().copied().unwrap_or_else(heaps)
 }
 
 impl BedEdge {
@@ -142,6 +150,176 @@ impl Ground for Plane {
     }
     fn colour(&self, _p: DVec3, _normal: DVec3) -> [f32; 3] {
         self.0
+    }
+}
+
+/// The box in the world a chunk's bed may ask the ground in.
+fn around(samples: &[Sample]) -> (DVec3, DVec3) {
+    let at = samples.iter().map(|s| s.frame.pos);
+    let (lo, hi) = at.fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(lo, hi), p| {
+        (lo.min(p), hi.max(p))
+    });
+    let wide = DVec3::splat(3.5);
+    (lo - wide, hi + wide)
+}
+
+/// The bed of one chunk of today's track, on the ground of `field`.
+#[allow(clippy::too_many_arguments)]
+pub fn bed(
+    seg: &Segment,
+    samples: &[Sample],
+    siblings: Option<&Siblings>,
+    field: Option<&DensityField>,
+    space: &Opens,
+    look: &BallastLook,
+    density: &DensityParams,
+    joints: BedJoints,
+    offset: &WorldOffset,
+) -> Mesh {
+    #[cfg(test)]
+    if !look.edge.is_today() {
+        LAID_HERE.set(LAID_HERE.get() + 1);
+    }
+    // (Only a bed that asks for it looks at the ground.)
+    let ground = field.filter(|_| !look.edge.is_today()).map(|field| {
+        let (lo, hi) = around(samples);
+        let near = field.field_between(lo, hi);
+        Drawn::new(near, field.params.cell_size, |p| field.to_grid(p))
+    });
+    let plane = Plane(density.dirt);
+    let ground: &dyn Ground = match &ground {
+        Some(g) => g,
+        None => &plane,
+    };
+    build_ballast_on(
+        seg, samples, siblings, look, space, density, joints, ground, offset,
+    )
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many beds that ask the ground were laid on this thread.
+    pub static LAID_HERE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// All that [`bed`] needs for one chunk, to take to another thread.
+pub struct Order {
+    seg: Segment,
+    /// The chunk's first and last sample.
+    chunk: (usize, usize),
+    /// The neighbours near the chunk, of a switch and of a sheet, and the rest of [`Siblings`].
+    segs: Vec<Segment>,
+    sheet: Vec<Segment>,
+    siblings: Option<(f64, bool, bool)>,
+    /// The rock round the chunk ([`DensityField::part`]).
+    field: Option<DensityField>,
+    space: SpaceLayout,
+    look: BallastLook,
+    density: DensityParams,
+    joints: BedJoints,
+    offset: DVec3,
+}
+
+impl Order {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        seg: &Segment,
+        chunk: (usize, usize),
+        siblings: Option<&Siblings>,
+        field: Option<&DensityField>,
+        space: &SpaceLayout,
+        look: &BallastLook,
+        density: &DensityParams,
+        joints: BedJoints,
+        offset: &WorldOffset,
+    ) -> Order {
+        // (Nothing of a bed lies as far as this past its chunk's ends.)
+        let (lo, hi) = (seg.samples[chunk.0].s - 4.0, seg.samples[chunk.1].s + 4.0);
+        let (box_lo, box_hi) = around(&seg.samples[chunk.0..=chunk.1]);
+        let near = |all: &[&Segment]| all.iter().map(|o| o.between(lo, hi)).collect();
+        Order {
+            seg: seg.clone(),
+            chunk,
+            segs: siblings.map_or(Vec::new(), |s| near(&s.segs)),
+            sheet: siblings.map_or(Vec::new(), |s| near(&s.sheet)),
+            siblings: siblings.map(|s| (s.side, s.is_default, s.sheet_voids.is_some())),
+            field: field.map(|f| f.part(box_lo, box_hi)),
+            space: *space,
+            look: *look,
+            density: *density,
+            joints,
+            offset: offset.0,
+        }
+    }
+
+    pub fn lay(&self) -> Mesh {
+        let siblings = self.siblings.map(|(side, is_default, sheet)| Siblings {
+            segs: self.segs.iter().collect(),
+            side,
+            is_default,
+            // (The bed asks only whether it is a sheet; the voids are the rails'.)
+            sheet_voids: sheet.then(Default::default),
+            sheet: self.sheet.iter().collect(),
+        });
+        let field = self.field.as_ref();
+        bed(
+            &self.seg,
+            &self.seg.samples[self.chunk.0..=self.chunk.1],
+            siblings.as_ref(),
+            field,
+            &Opens::new(&self.space, field.map(|f| &f.carve.halls)),
+            &self.look,
+            &self.density,
+            self.joints,
+            &WorldOffset(self.offset),
+        )
+    }
+}
+
+/// The beds that are to take the place of plain ones, each with that one's mesh.
+#[derive(Default)]
+pub struct Beds {
+    wanted: VecDeque<(AssetId<Mesh>, Chunk)>,
+    laying: Vec<(AssetId<Mesh>, Task<Mesh>)>,
+}
+
+impl Beds {
+    pub(super) fn want(&mut self, plain: AssetId<Mesh>, chunk: Chunk) {
+        self.wanted.push_back((plain, chunk));
+    }
+
+    /// One step, for a frame that has no chunk to build: put a bed that is laid in the place of
+    /// its plain one, or else have the next one laid on another thread. (Where the track a bed
+    /// was for is gone, so is its plain mesh, and it is forgotten.)
+    pub(super) fn step(
+        &mut self,
+        meshes: &mut Assets<Mesh>,
+        order: impl Fn(Chunk) -> Option<Order>,
+    ) {
+        self.wanted.retain(|(plain, _)| meshes.contains(*plain));
+        self.laying.retain(|(plain, _)| meshes.contains(*plain));
+        for i in 0..self.laying.len() {
+            if let Some(mesh) = block_on(poll_once(&mut self.laying[i].1)) {
+                let (plain, _) = self.laying.remove(i);
+                let _ = meshes.insert(plain, mesh);
+                return;
+            }
+        }
+        if let Some((plain, chunk)) = self.wanted.pop_front() {
+            if let Some(order) = order(chunk) {
+                let task = AsyncComputeTaskPool::get().spawn(async move { order.lay() });
+                self.laying.push((plain, task));
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        *self = Beds::default();
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.wanted.is_empty() && self.laying.is_empty()
     }
 }
 
@@ -708,12 +886,10 @@ mod tests {
     use std::collections::HashMap;
 
     use bevy::mesh::VertexAttributeValues;
-    use minecart_gen::density::{segment_timbered, BedJoints, DensityField, DensityParams};
-    use minecart_gen::ground::Drawn;
-    use minecart_gen::halls::Opens;
+    use minecart_gen::density::segment_timbered;
     use minecart_gen::track::{PlanParams, Planner, Track};
 
-    use super::super::ballast::{bed_factor, build_ballast, build_ballast_on};
+    use super::super::ballast::{bed_factor, build_ballast};
     use super::*;
 
     /// How far over the ground the lowest corner of anything loose may be, metres.
@@ -865,6 +1041,92 @@ mod tests {
             if over > c.air.0 {
                 c.air = (over, s, x);
             }
+        }
+    }
+
+    /// What laying the bed of each real chunk of 1.5 km of track takes, on one thread:
+    /// `cargo test -p minecart --bin minecart bench_beds -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn bench_beds() {
+        let seed = 3;
+        let mut track = Track::new();
+        let mut planner = Planner::new(seed, PlanParams::default());
+        planner.plan_to(&mut track, 1500.0);
+        let space = *planner.space();
+        let density = DensityParams::default();
+        let field = DensityField::new_with_space(&track, seed, density, space.params);
+        let opens = Opens::new(&space, Some(&field.carve.halls));
+        let offset = WorldOffset(DVec3::ZERO);
+        // What the game pays where the rock changes while another thread still reads it.
+        let t = std::time::Instant::now();
+        std::hint::black_box(field.clone());
+        println!(
+            "a copy of the rock's field: {:.3} ms",
+            t.elapsed().as_secs_f64() * 1e3
+        );
+        for (name, edge) in &tried() {
+            let look = BallastLook {
+                edge: *edge,
+                ..BallastLook::default()
+            };
+            let (mut all, mut handed) = (Vec::new(), Vec::new());
+            let mut parts = 0.0;
+            for seg in track.segments().filter(|g| !segment_timbered(g)) {
+                let joints = BedJoints::of(&track, seg);
+                for chunk in super::super::track::chunks_of(seg) {
+                    let samples = &seg.samples[chunk.first..=chunk.last];
+                    let ends = (samples[0].s, samples[samples.len() - 1].s);
+                    let sibs = Siblings::around(&track, seg, ends.0, ends.1);
+                    // The best of three: what the work takes, not what the PC does beside it.
+                    let best = (0..3).map(|_| {
+                        let t = std::time::Instant::now();
+                        std::hint::black_box(bed(
+                            seg,
+                            samples,
+                            sibs.as_ref(),
+                            Some(&field),
+                            &opens,
+                            &look,
+                            &density,
+                            joints,
+                            &offset,
+                        ));
+                        t.elapsed().as_secs_f64() * 1e3
+                    });
+                    all.push(best.fold(f64::INFINITY, f64::min));
+                    let t = std::time::Instant::now();
+                    std::hint::black_box(Order::new(
+                        seg,
+                        (chunk.first, chunk.last),
+                        sibs.as_ref(),
+                        Some(&field),
+                        &space,
+                        &look,
+                        &density,
+                        joints,
+                        &offset,
+                    ));
+                    handed.push(t.elapsed().as_secs_f64() * 1e3);
+                    let (lo, hi) = around(samples);
+                    let t = std::time::Instant::now();
+                    std::hint::black_box(field.part(lo, hi));
+                    parts += t.elapsed().as_secs_f64() * 1e3;
+                }
+            }
+            handed.sort_by(f64::total_cmp);
+            all.sort_by(f64::total_cmp);
+            let n = all.len();
+            println!(
+                "{name:<11}: {n} chunks, {:.2} ms on average, half under {:.2}, the worst {:.2}; \
+                 handed over in {:.2} on average ({:.2} of it the rock), {:.2} at the worst",
+                all.iter().sum::<f64>() / n as f64,
+                all[n / 2],
+                all[n - 1],
+                handed.iter().sum::<f64>() / n as f64,
+                parts / n as f64,
+                handed[n - 1]
+            );
         }
     }
 
@@ -1124,7 +1386,11 @@ mod tests {
         planner.plan_to(&mut track, 200.0);
         let space = *planner.space();
         let seg = track.segments().find(|g| !segment_timbered(g)).unwrap();
-        let (look, offset) = (BallastLook::default(), WorldOffset(DVec3::ZERO));
+        let look = BallastLook {
+            edge: BedEdge::TODAY,
+            ..BallastLook::default()
+        };
+        let offset = WorldOffset(DVec3::ZERO);
         let (opens, density) = (Opens::plain(&space), DensityParams::default());
         let joints = BedJoints::of(&track, seg);
         let all = &seg.samples;

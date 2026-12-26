@@ -168,12 +168,12 @@ pub enum Icon {
     Lamp,
     Close,
     Minimise,
-    Up,
+    Left,
     Down,
     Cart,
     NewSeed,
     Go,
-    OldMenus,
+    Right,
     Tick,
 }
 

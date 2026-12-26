@@ -1797,3 +1797,116 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 18:45): the pane that measures the rock starts
 
 - *"yes start the pane to measure the rock."* A fresh pane `detail-cost`, Opus 5.6 at high effort as named for this job at 12:30. The check of the ride version and the short timbered pictures were not answered: they do not start.
+
+## 2026-12-25 (user, to orchestrator, about 19:00): the pane that checks the ride version starts
+
+- *"yes start the pane to check the ride version"*. A fresh pane `ride-check`, Opus 5.6 at high effort (asked so in the same message). `notes/rounds/ride-check.md`.
+
+## 2026-12-25 (user, to orchestrator, about 20:00, after riding the three ways of `detail-cost`): rock fixed when dug, and bigger triangles may be the better look
+
+- *"dug8 looks better honestly. I deliberated this for a while. bigger triangles makes the rocks feel bigger and scarier.. it makes me wonder how much farther we could push it. the rock triangles in the game currently might be a bit too small already... I wonder if the bigger sized triangles could be more mixed in with the smaller ones close to the track. just an idea..."*
+  - **Chosen:** fixed when dug (small pieces within 8 m of a track, bigger beyond), over all rock fine. Chosen for its look, not for its cost.
+  - **A suggestion of theirs, to be shown before it is built:** bigger pieces mixed in among the small ones close to the track too; and how much farther bigger could go. *"just an idea"*.
+- *"yes please try on zeus if that will yield some worthwhile results."* The weak card may be tried on zeus. They have to run `sudo usermod -aG render carsen` there themselves.
+- Not answered: whether the timber's change from boxes to beams at 26 m bothers them.
+
+## 2026-12-25 (user, to orchestrator, about 20:10): the timber's change with distance is not noticed
+
+- *"i guess I don't notice the timber..."* So the timber may go on being drawn simpler far off (it changes at 26 m); nothing is to be done about it unless they see it one day.
+- Then, told what it is: *"put a pin in that one. ask me again later now that I'm aware that's being done... I had my eyes glued to rock haha..."* So it is **open, not settled**: ask again after a later ride.
+
+## 2026-12-25 (user, to orchestrator, about 20:20): the flip page of bigger triangles may be made
+
+- Asked whether `detail-cost` may make one page that flips in place (the rock fixed when dug as ridden; bigger pieces mixed in near the track, a little and a lot; bigger altogether, two ways), then a ride for the ones they pick: *"yes"*. Pictures and rides only; nothing of the game's code lands.
+
+## 2026-12-25 (user, to orchestrator, about 20:45, after flipping through the six ways of bigger rock): C so far
+
+- *"So far I like C from the pictures."* C is bigger pieces mixed in near the track, a lot (every block that may be bigger is, none that touches the cart's room or carries timber or a lamp). "So far", and from pictures: a ride comes before it counts as chosen.
+
+## 2026-12-25 (user, to orchestrator, about 21:00): gravel D goes into the game
+
+- In the dialog, for the free slot: "Gravel D into the game", on Opus 5.6 at high effort. A fresh pane `gravel-d`, `notes/rounds/gravel-d.md`. Not picked this time: the pictures of short timbered bits, the camera in bends.
+
+## 2026-12-25 (user, to orchestrator, about 21:25, after the numbers from zeus): the weak machine to measure on is a MacBook; the folder on zeus goes
+
+- *"yeah remove the zeus folder."* (`~/minecart-weak-card`, `detail-cost`'s own.)
+- *"I think we should test on a macbook and if it can keep 60fps at a reasonable resolution (ideally the native resolution, but hopefully at least somewhere around 1080p... if the game can at least do that I feel it will be efficient enough for the wider audience... but I may be naive to that. I also have other pcs with lesser graphics cards. I think zeus is a bad example for testing because it just has the intel integrated card and is a server...I'm setting up the macbook now for you to connect over herdr and I'll let you know when I have it ready"*
+  - **A goal, in their words not a fixed requirement** ("I feel", "I may be naive"): 60 frames a second on a MacBook at its native resolution if it can be, at least around 1080p. That stands in place of R9's 500,000 triangles as what "efficient enough for the wider audience" is measured by.
+  - Zeus is not the measure: an integrated chip in a server. Other PCs of theirs with lesser cards could be tried too.
+  - Which MacBook, and whether it is Cronus (the Mac of `PROCESS.md`), was not said. Wait for their word that it is ready.
+
+## 2026-12-25 (user, to orchestrator, about 21:50): the test on Cronus may run
+
+- *"yes run the test on Cronus. Note it's where development originally started, I opened the repo in a new space for you on cronus so you know where to start. it's plugged in and charging. it may be in low power mode or something since it was dead.. feel free to start a claude opus high ON cronus but also feel free to use the existing panes we have here, whatever is more efficient for the task."* Asked with it and so allowed: Rust installed or brought up to date there if it is missing. A pane on Cronus, if one is started, is Opus at high effort.
+- Cronus is `carsen@10.0.0.172`, added to herdr on Gaia again this evening (label `Cronus`).
+
+## 2026-12-25 (user, to orchestrator, about 22:25): short timbered pictures; eight panes close
+
+- In the dialog: the free slot goes to the pictures of short timbered bits (`tunnel-pictures`, Opus 5.6, high). The hanging slab in the shaft and the camera in bends were not picked this time.
+- **May close, with their folders:** `faults`, `obstacles`, `review-obstacles`, `env-gate`, `impl-mine-3`, `impl-mine-4`, `fresh-eyes`, `mine-far-rock`. They were told that pictures in those folders that are not in git go with them.
+
+## 2026-12-25 (user, to orchestrator, about 22:40): three yeses after gravel D
+
+- *"yes to all three, the flicker page can go"*:
+  - `mine-far-rock` closes and its before-and-after page of the flicker goes with the folder.
+  - The website's features list gets, under "Built, coming in the next release": **"Gravel that ends in loose heaps of stones, not in a straight line"**. It goes live with the push; this is their word for it.
+  - The ride version (`ride.cmd`) is refreshed with gravel D once that is on main, and checked again before they are told.
+
+## 2026-12-25 (user, play-test note 1 of 22:38 in the ride version, entry 1, the cave, and to orchestrator after it): the heaps are good but too much
+
+The note (`X:\Games\minecart-impl-mine-1\notes\playtest\2026-12-25_22-33-35\notes.md`, with the picture they flew to, at line 8 of the cave, its 90 m):
+
+- *"I think the gravel right now looks good but it's too much now. The base part should be shorter just a tiny bit, which would make it also get a bit less wide where it connects with the ground I would think, and we could move the extra loose pieces... (sorry not sure the term) closer inward to compensate. I also think some of the loose pieces are too big, we should decrease the max size for themand also make them a tad less "spread" from the edge."*
+- To the orchestrator: *"I realize that my requested changes could possibly impact the rules where gravel is allowed, I'm okay with that (but I'm not reqiring that)"*. So the rules for where gravel may lie may change with it; that is allowed, not asked for.
+
+The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gravel the ties lie on) a little lower, so its foot is a little narrower; the loose stones nearer the bed; the largest stones smaller; the stones scattered less far out. How much of each is not said: "a tiny bit", "a tad".
+- Asked whether `gravel-d` (Opus 5.6, high) may make a page that flips between the heaps as they are and two strengths of these changes, nothing in the game changing before they pick: *"yes"* (about 22:50).
+
+## 2026-12-25 (user, to orchestrator, about 23:00, after riding C and A in cave and chasm): mixed is the rock; it flickers in spots
+
+- *"I still think that the mixed is better than dug8. I did leave some notes about (what I think is) z fighting in the mixed version earlier (it's still there). Let me know if help is needed in pinpointing it"*
+  - **Chosen after riding:** C, "mixed": rock fixed when it is dug, small pieces at the track, bigger pieces mixed in near it wherever a block does not touch the cart's room or carry timber or a lamp, bigger beyond. Over A (`dug8`).
+  - **To mend before it is the game's rock:** what they take for z-fighting (two surfaces flickering through each other). Their two notes, in the cave with `--rock mix:100`, in `X:\Games\minecart-detail-cost\notes\playtest\2026-12-25_21-11-15\notes.md`:
+    - Note 1, 21:11, 467 m into the run: *"occasional z fighting"*; they flew to a rock face 7.7 m from line 2 at its 386 m (`--views @93.41:-137.01:380.47:91.75:-135.45:377.19`).
+    - Note 2, 21:12, 691 m into the run: *"more z fighting in a bunch of spots here... two spots on the ceiling in the middle. several spots on the dirt all around"* (`--views @104.03:-106.54:386.44:97.13:-105.40:393.02`, 6.2 m from line 0 at its 132 m).
+  - The orchestrator did not know of these notes until now: a ride from a pane's own folder leaves its notes there, and nobody was looking.
+- Asked whether a fresh pane may find and mend the flicker and the black faces of the mixed rock, the rock becoming the game's own only after they have ridden the mend: *"yes start the rock-mixed pane"* (Opus 5.6, high). `notes/rounds/rock-mixed.md`.
+
+## 2026-12-25 (user, to orchestrator, about 23:20, after the MacBook's numbers): good enough
+
+- *"this seems good enough. hoping that future optimizations will help... at least it could probably run perfectly smoothly at 720p or something I'd assume. You may delete that folder for now. that's good enough"*
+  - The game's speed on the MacBook (60 on average at about 1080p, 36 to 39 at its native size, the rock making no difference) is **good enough for now**. No job for a setting of how many pixels are drawn; "future optimizations" is a hope, not an order. 720p there was not measured; their guess.
+  - With it the 500,000 triangles no longer stand in anybody's way: on Gaia, zeus and Cronus the number of triangles did not decide the speed. (The orchestrator's conclusion from their words and the numbers; the budget's test is changed when mixed becomes the game's rock.)
+  - `~/minecart-mac-measure` on Cronus goes.
+
+## 2026-12-25 (user, to orchestrator, about 23:30): the night
+
+- *"can you put the cronus machine to sleep and then remove it from herdr?"* Done: removed from herdr on Gaia. `pmset sleepnow` was sent twice; the Mac only goes into a half sleep, because a `caffeinate` of the user's own (running for 318 hours) and another program keep it awake. Not touched.
+- *"I'm leaving for the night, feel free to keep things cooking overnight..."* They named no jobs, no number of panes and no model. **How the orchestrator reads it, by what they chose all day:** three panes at work at most; Opus 5.6 at high effort; only work that follows from what they decided today and ends in something to look at or ride in the morning; **nothing of the game's code lands on main, nothing under `site/`, no pane is closed, no release**; the ride version is not swapped. If that is too little or too much, it is theirs to say in the morning.
+  - Running: `gravel-d` (the page to tune the heaps), `rock-mixed` (flicker and black faces of the rock they chose). Started on this word: `tunnel-shapes` (the three tunnel ideas built to ride, `notes/rounds/tunnel-shapes.md`).
+
+## 2026-12-25 (user, to orchestrator, about 23:55, before leaving for the night): the speed-up may land; the endless mine's questions
+
+Asked "can I unblock anything", and whether the world will be made fully streamable. In the dialog:
+
+- **The fourfold speed-up of the digging** (`mine-chores`, commit ee68c11, built on `mine-roof`'s unfinished branch) may go onto main tonight, once a slot frees, by a fresh pane on Opus 5.6 at high effort, **if every test is green and the rock is unchanged**; otherwise it reports and lands nothing.
+- **When a place is not ready in time** (endless mine): they chose the third option, the game waits, with this: *"I want to optimize the game as much as possible so it never ever happens and if these optimizations aren't possible then we should discuss"*. So: a requirement of theirs in spirit, that a late place never happens in play; waiting is only the net under it; closing a way with a buffer stop and riding slower are not chosen.
+- **Fresh places or places made beforehand:** *"not sure I understand the pros and cons"*. Open; explain again.
+- **The dead door (1 place in 800):** *"I don't understand this either... is there a reason we wouldn't just do 1? pros and cons?"* Open; explain again. (Option 1 was: dig the place again until every door has a track.)
+
+## 2026-12-26 (user, to orchestrator, about 00:05, after the two questions were explained again): fresh places; a place with a dead door is dug again
+
+- *"fresh, and dig the place again for the dead door"*.
+  - **Every place of the endless mine is dug fresh while one rides**, from the seed; none is made beforehand.
+  - **A place with a door that has no track behind it is dug again** until every door has a track; no buffer stop before a dead door.
+- With 23:55: a late place must never happen in play; the game waiting is only the net under it. The start (about 20 s until everything within 600 m is there) was named to them and not objected to; not asked as a question.
+- So the grill of `mine-5` has its four answers; what is left for it is under "My choices, to say no to" in `notes/rounds/mine-5.md` on the branch `impl-mine-5`.
+## 2026-12-25 (user, to menus-xp, about 23:15, after riding with it): the desktop is the pause screen
+
+- *"I think the onyl things I want to change are instead of "start" lets have it say "tools" and we have to come up with a better number selector control in the pause menu under seed. I think we should always show both the "digits..." and "Ride" buttons next to each other, and instead of up/down buttons we should have left right buttons and the left/right movement of the controller stick should navigate between all these buttons instead of increasing/decreasing the seed number."*
+- Asked in one round (their choices):
+  - **The seed row is one line in a wider window**: left arrow, the number, right arrow, Digits..., Ride. (Over two lines in a window as wide as before.) Left and right only go from button to button.
+  - **Holding A (or the mouse) on an arrow counts on, faster and faster.** A press is one step.
+  - **"Tools" everywhere**, also in the hints and the Controls window; the key is T in place of S. LB stays.
+  - **The old pause menu goes**, and the left stick's click and X that swapped the two. The score card stays as it is.
+- Taken from "the only things I want to change", and told to them: Y for the same ride again, X for a new ride and the balance row stay as built.

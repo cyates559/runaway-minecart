@@ -1,6 +1,6 @@
 # `gravel`: the bed's sharp edges
 
-Side pane beside `impl-mine-2`, from the night of 2026-12-25 (Opus 5.6, high effort; worktree `X:\Games\minecart-gravel`). The brief: `night-panes.md`, "`gravel`". The user is away; what they should answer is below. **The game draws the old edge until they have chosen.**
+Side pane beside `impl-mine-2`, from the night of 2026-12-25 (Opus 5.6, high effort; worktree `X:\Games\minecart-gravel`). The brief: `night-panes.md`, "`gravel`". The user is away; what they should answer is below. **The user chose `heaps` on 2026-12-25; it is the game's edge now, laid on another thread (`gravel-d.md`).**
 
 ## In short
 

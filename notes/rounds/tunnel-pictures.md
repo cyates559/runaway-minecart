@@ -1,6 +1,30 @@
 # `tunnel-pictures`: three ideas for the tunnels, as pictures to compare
 
-**Where it stands:** pictures and page done 2026-12-25 (`tunnel-pictures`, Opus 5.6, high effort); the user read the page the same day and agrees with the pick below, as a direction to build and ride (`notes/DECISIONS.md`, "the strengths of the three tunnel ideas"): `screenshots/tunnel-pictures/index.html` in `X:\Games\minecart-tunnel-pictures` (not in git). Nothing of the game has changed.
+**Where it stands:** pictures and page done 2026-12-25 (`tunnel-pictures`, Opus 5.6, high effort); the user read the page the same day and agrees with the pick below, as a direction to build and ride (`notes/DECISIONS.md`, "the strengths of the three tunnel ideas"): `screenshots/tunnel-pictures/index.html` in `X:\Games\minecart-tunnel-pictures` (not in git). Nothing of the game has changed. A new part at the page's top, later the same day, shows short timbered bits with one frame; it waits for the user.
+
+## Short timbered bits: one frame, two, or as today
+
+The user: *"shorter timbered sections (like one single frame, which should be the minimum btw) look right... I can look for that if you have something for me to try."* Five spots, each as today, with two frames and with one, the last two with the rough rock "a lot"; from the cart twice, from outside, and cut open along the track. The page flips them in place (keys 1, 2, 3).
+
+What the hole has over and beside **one** frame, 0.2 m inside its mouths (at the frame itself the rock is within 0.15 m, but for the open side in the third row):
+
+| Spot | Long | Frames today | Hole higher by up to | Wider on a side by up to | To my eye |
+|---|---|---|---|---|---|
+| Chasm line 4, 91.0 to 94.5 (a side track) | 3.5 m | 2, 1.3 m apart | 1.25 m | 1.15 m | right, better than two |
+| Cave line 3, 139.0 to 142.5 (a side track, a bend) | 3.5 m | 2 | 1.35 m | 1.10 m | right |
+| Cave line 2, 276 to 281 (on the lap) | 5.0 m | 2 | 0.65 m | 0.95 m; the left is open | weak: the left post stands free, 3 to 4 m from the wall, as today |
+| Chasm line 0, 400 to 406 (on the lap) | 6.0 m | 2 | 1.65 m | 1.30 m | just about right |
+| Chasm line 1, 157.0 to 164.5 (on the lap) | 7.5 m | 3 | 1.85 m | 1.10 m | not right: small in the middle of a wide hole |
+
+**What I would take (on the page as "say no"):** one frame up to about 5 m, two from there to 8 m, longer ones as today; two where a side is open to the cave. Not yet asked of the user.
+
+**What a build has to do:** the sets are placed in `stand_sets` (`dress.rs`), always one at each end; the rock's shape has to ask the same source where they stand. Between frames the noise can still bring the roof down to a frame's height with no frame under it (chasm line 0 at 400.7, one frame): keep it higher there.
+
+**Checked in the cave and the chasm, one frame and two:** no metre of track is held by nothing. In every bit under 8 m that is not at a line's beginning just the one frame, or the two, stand; none falls out. Rock in the strict cart box: cave 49 and 54 spots of 685 (63 with the rough rock and today's frames), chasm 76 and 82 of 928 (84).
+
+**A fault seen beside it, in the game as it is:** two points of rock stick up between the ties of chasm line 0, about 398 m, just before that passage, on a bridge's end. In today's picture too. I changed nothing.
+
+**Not looked at:** the ideas moving, in the game. The drawings are of main at `20418c6`, before the new gravel edge and the mend of the dark plates. At the cave's line 3 the timber of the track above changes a little with the rougher rock.
 
 ## What came out
 

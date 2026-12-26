@@ -32,7 +32,6 @@ pub struct RunSeed(pub u64);
 /// --restart-after <s>   restart automatically this many run seconds after a derail
 /// --crash-at <s>        force a tip-over derail at this run time (ragdoll smoke tests)
 /// --pause-at <s>        open the pause menu at this run time (menu smoke tests)
-/// --menus <xp|old>      the pause screen for this run: the Windows XP desktop (`plugins::xp`) or the old menu
 /// --menu-do <steps>     press these on the paused desktop, a quarter of a second apart (`plugins::xp::script`)
 /// --cart <n|name>       start with this cart preset (F4 cycles them)
 /// --showroom            start frozen with the camera going round the cart by itself (F5 leaves; F5 in play lets it fly)
@@ -86,7 +85,7 @@ pub struct RunSeed(pub u64);
 /// --fly <right:up:ahead:right:up>  a scripted note's camera flies: metres, then degrees turned
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
 /// --gravel <name>       how the gravel ends beside the track: today, frayed, mixed, heaps, sunk, or several
-///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`)
+///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`); heaps if left out
 /// --rock <way>          how fine the rock is drawn (`detail-cost`, a measurement): main (by distance), fine
 ///                       (all of it), dug:<m>[:<m>] (settled when dug, by how far the rails are)
 /// --steady              every picture is a sixtieth of a second on from the last, however long it took: two
@@ -114,7 +113,6 @@ pub struct CliOptions {
     pub restart_after: Option<f64>,
     pub crash_at: Option<f64>,
     pub pause_at: Option<f64>,
-    pub menus: Option<String>,
     pub menu_do: Option<String>,
     pub cart: Option<String>,
     pub showroom: bool,
@@ -217,8 +215,6 @@ fn parse_cli() -> CliOptions {
             opts.crash_at = v.parse().ok();
         } else if let Some(v) = value(&mut i, "--pause-at") {
             opts.pause_at = v.parse().ok();
-        } else if let Some(v) = value(&mut i, "--menus") {
-            opts.menus = Some(v);
         } else if let Some(v) = value(&mut i, "--menu-do") {
             opts.menu_do = Some(v);
         } else if let Some(v) = value(&mut i, "--cart") {

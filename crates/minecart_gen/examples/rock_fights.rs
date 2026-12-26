@@ -213,6 +213,38 @@ fn main() {
             }
             print!("  view {:.0} {:.0} {:.0}: ", v[0], v[1], v[2]);
             say(&out, false);
+            // What is odd in a part of the picture (`PART=x0:x1:y0:y1`, shares of the way from
+            // the middle to 45 degrees): dark, seen nearly from its edge, or lit from behind.
+            let Ok(part) = std::env::var("PART") else {
+                continue;
+            };
+            let part: Vec<f64> = part.split(':').filter_map(|v| v.parse().ok()).collect();
+            let mut met: BTreeMap<u32, (usize, f64, f64, DVec3)> = BTreeMap::new();
+            for i in 0..160 {
+                for j in 0..120 {
+                    let x = part[0] + (part[1] - part[0]) * i as f64 / 159.0;
+                    let y = part[2] + (part[3] - part[2]) * j as f64 / 119.0;
+                    let dir = (ahead + right * x + up * y).normalize();
+                    let front = |n: &u32| all.faces[*n as usize].front.dot(dir) < 0.0;
+                    if let Some((_, n)) = all.look(eye, dir).into_iter().find(|v| front(&v.1)) {
+                        met.entry(n).or_insert((0, x, y, dir)).0 += 1;
+                    }
+                }
+            }
+            for (n, (k, x, y, dir)) in met {
+                let f = &all.faces[n as usize];
+                let (front, lit) = (f.front.dot(dir), f.lit.dot(dir));
+                if front > -0.35 || lit > -0.35 || f.bright() < 0.3 {
+                    println!(
+                        "    {k} at {x:.2}:{y:.2}, {}: front {front:.2}, lit {lit:.2}, brightness {:.2}, {:.2?} {:.2?} {:.2?}",
+                        f.name(),
+                        f.bright(),
+                        f.at[0].to_array(),
+                        f.at[1].to_array(),
+                        f.at[2].to_array()
+                    );
+                }
+            }
         }
         let mut spots = Vec::new();
         for (n, (w, (a, b))) in rock.ways.iter().zip(&ride.shown).enumerate() {

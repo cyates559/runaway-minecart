@@ -194,6 +194,8 @@ pub struct TrackState {
     /// built track rebuilds its dressing (bed, trestle, lamps).
     hall_version: u64,
     hall_sig: HashMap<SegmentId, u64>,
+    /// The gravel that is being laid on other threads.
+    beds: super::bed_edge::Beds,
 }
 
 /// A piece's last chunk is held back this close to the cart at most (the fog hides 180 m).
@@ -295,6 +297,7 @@ impl TrackState {
             switches_taken: 0,
             hall_version: 0,
             hall_sig: HashMap::new(),
+            beds: Default::default(),
         }
     }
 
@@ -306,6 +309,7 @@ impl TrackState {
         self.pending.clear();
         self.hall_version = 0;
         self.hall_sig.clear();
+        self.beds.clear();
         self.track = Track::new();
         self.planner = Planner::new(seed, params);
         self.switches_taken = 0;
@@ -606,6 +610,7 @@ fn build_pending_chunks(
         pending,
         hall_version,
         hall_sig,
+        beds,
         ..
     } = &mut *state;
     let space = *planner.space();
@@ -703,6 +708,7 @@ fn build_pending_chunks(
             &terrain_settings,
             &space,
             joints,
+            beds,
             &mut meshes,
             &mut commands,
         );
@@ -725,6 +731,27 @@ fn build_pending_chunks(
             .or_insert_with(|| hall_signature(seg, &space));
     }
     costs.track_chunks += chunks_built;
+    // Never in a frame that has a chunk to build.
+    if chunks_built == 0 {
+        beds.step(&mut meshes, |c| {
+            let seg = track.segment_by_id(c.seg)?;
+            let ends = [c.first, c.last].map(|i| seg.samples.get(i).map(|x| x.s));
+            let [Some(lo), Some(hi)] = ends else {
+                return None;
+            };
+            Some(super::bed_edge::Order::new(
+                seg,
+                (c.first, c.last),
+                Siblings::around(track, seg, lo, hi).as_ref(),
+                terrain.field.as_deref(),
+                space.space,
+                &terrain_settings.ballast,
+                &terrain_settings.density,
+                BedJoints::of(track, seg),
+                &WorldOffset(segment_anchor(seg)),
+            ))
+        });
+    }
 }
 
 /// Build one chunk's meshes (tube, rails, ties, lamps) as children of the segment's root entity,
@@ -1361,26 +1388,8 @@ pub(super) fn chunk_meshes(
     let floor = density.floor;
     part("dressing");
     let dressing = build_dressing(seg, s_lo, s_hi, sibling, field, space, density, offset);
-    // (Only a bed that asks for it looks at the ground.)
-    let ground = field.filter(|_| !look.edge.is_today()).map(|field| {
-        let at = |s: &Sample| s.frame.pos;
-        let (lo, hi) = samples
-            .iter()
-            .map(at)
-            .fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p), hi.max(p))
-            });
-        let wide = DVec3::splat(3.5);
-        let near = field.field_between(lo - wide, hi + wide);
-        minecart_gen::ground::Drawn::new(near, field.params.cell_size, |p| field.to_grid(p))
-    });
-    let plane = super::bed_edge::Plane(density.dirt);
-    let ground: &dyn minecart_gen::ground::Ground = match &ground {
-        Some(g) => g,
-        None => &plane,
-    };
-    let ballast = super::ballast::build_ballast_on(
-        seg, samples, sibling, look, space, density, joints, ground, offset,
+    let ballast = super::bed_edge::bed(
+        seg, samples, sibling, field, space, look, density, joints, offset,
     );
     part("bed timber");
     let bed_timber = super::ballast::build_bed_timber(
@@ -1418,6 +1427,7 @@ fn spawn_chunk(
     terrain_settings: &super::terrain::TerrainSettings,
     space: &Opens,
     joints: BedJoints,
+    beds: &mut super::bed_edge::Beds,
     meshes: &mut Assets<Mesh>,
     commands: &mut Commands,
 ) -> Entity {
@@ -1446,6 +1456,13 @@ fn spawn_chunk(
             ),
     );
     let t_tube = t.elapsed();
+    // The bed with its straight edge for now; the one that asks the ground comes from another
+    // thread.
+    let look = &terrain_settings.ballast;
+    let plain = super::terrain::BallastLook {
+        edge: super::bed_edge::BedEdge::TODAY,
+        ..*look
+    };
     let ChunkMeshes {
         rails: rails_mesh,
         ties: ties_mesh,
@@ -1465,7 +1482,7 @@ fn spawn_chunk(
         sibling,
         field,
         space,
-        &terrain_settings.ballast,
+        &plain,
         &terrain_settings.density,
         joints,
         offset,
@@ -1478,6 +1495,9 @@ fn spawn_chunk(
     let dressing = meshes.add(dressing_mesh);
     let lanterns = lantern_mesh.map(|m| meshes.add(m));
     let ballast_handle = meshes.add(ballast_mesh);
+    if *look != plain && look.enabled && !space.timbered(seg) {
+        beds.want(ballast_handle.id(), chunk);
+    }
     let bed_timber = meshes.add(bed_timber_mesh);
     let frames = meshes.add(frames_mesh);
     let lamp_posts = meshes.add(lamp_post_mesh);
@@ -3809,6 +3829,115 @@ mod tests {
                 worst[k]
             );
         }
+    }
+
+    /// No frame waits for a chunk's gravel: the bed that asks the ground (12 ms a chunk when it
+    /// became the game's, 2026-12-25) is never laid on the thread the game runs on, and it is the
+    /// very bed that thread would have laid.
+    #[test]
+    fn the_gravel_is_laid_beside_the_game() {
+        use super::super::bed_edge::{bed, LAID_HERE};
+        use super::super::terrain::{BallastLook, TerrainSettings};
+        use bevy::ecs::system::RunSystemOnce;
+        use minecart_gen::density::DensityParams;
+        // (The second with a switch ahead: its ways lie in each other's beds.)
+        let mut in_a_fork = 0;
+        for (seed, open) in [(3, false), (1, true)] {
+            let mut state = TrackState::new(seed, PlanParams::default());
+            if open {
+                state.planner.extend_to(&mut state.track, 900.0);
+            } else {
+                state.planner.plan_to(&mut state.track, 400.0);
+            }
+            let ids: Vec<_> = state.track.segments().map(|g| g.id).collect();
+            state.queue_segments(&ids);
+            let (space, density) = (*state.planner.space(), DensityParams::default());
+            let field = DensityField::new_with_space(&state.track, seed, density, space.params);
+            let mut terrain = TerrainState::default();
+            terrain.field = Some(std::sync::Arc::new(field.clone()));
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+                .init_asset::<Mesh>()
+                .init_asset::<StandardMaterial>()
+                .insert_resource(TerrainSettings::default())
+                .insert_resource(terrain)
+                .insert_resource(crate::CliOptions {
+                    mesh_ahead: Some(900.0),
+                    ..default()
+                })
+                .init_resource::<crate::plugins::lighting::GraphicsSettings>()
+                .init_resource::<WorldOffset>()
+                .init_resource::<CartSim>()
+                .init_resource::<BuildStats>()
+                .init_resource::<crate::plugins::devtools::FrameCosts>()
+                .insert_resource(state);
+            let world = app.world_mut();
+            world.run_system_once(setup_materials).unwrap();
+            LAID_HERE.set(0);
+            let mut ordered = 0;
+            for _ in 0..5000 {
+                // (On this thread, as the game's own would run it.)
+                world.run_system_once(build_pending_chunks).unwrap();
+                let state = world.resource::<TrackState>();
+                if state.beds.is_empty() && ordered > 0 {
+                    break;
+                }
+                ordered += 1;
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            assert_eq!(LAID_HERE.get(), 0, "beds were laid while the game waited");
+            assert!(world.resource::<TrackState>().beds.is_empty());
+
+            let mut drawn = Vec::new();
+            let mut all = world.query::<(&Name, &Mesh3d, &ChildOf)>();
+            for (name, mesh, of) in all.iter(world) {
+                if let Some(k) = name.strip_prefix("Ballast ") {
+                    let seg = world.get::<TrackSegment>(of.parent()).unwrap().0;
+                    drawn.push((seg, k.parse::<usize>().unwrap(), mesh.0.clone()));
+                }
+            }
+            let (state, meshes) = (
+                world.resource::<TrackState>(),
+                world.resource::<Assets<Mesh>>(),
+            );
+            let opens = Opens::new(&space, Some(&field.carve.halls));
+            let corners = |m: &Mesh| match m.attribute(Mesh::ATTRIBUTE_POSITION) {
+                Some(VertexAttributeValues::Float32x3(p)) => p.clone(),
+                _ => panic!("no positions"),
+            };
+            let (mut same, mut metres) = (0, 0.0);
+            for (id, k, mesh) in drawn {
+                let seg = state.track.segment_by_id(id).unwrap();
+                let c = chunks_of(seg)[k];
+                let samples = &seg.samples[c.first..=c.last];
+                let (lo, hi) = (samples[0].s, samples[samples.len() - 1].s);
+                let want = bed(
+                    seg,
+                    samples,
+                    Siblings::around(&state.track, seg, lo, hi).as_ref(),
+                    Some(&field),
+                    &opens,
+                    &BallastLook::default(),
+                    &density,
+                    BedJoints::of(&state.track, seg),
+                    &WorldOffset(segment_anchor(seg)),
+                );
+                let is = corners(meshes.get(&mesh).unwrap());
+                assert!(
+                    is == corners(&want),
+                    "chunk {k} of {} differs",
+                    seg.info.index
+                );
+                if is.len() > 1000 {
+                    same += 1;
+                    metres += hi - lo;
+                    in_a_fork += usize::from(seg.branch.is_some());
+                }
+            }
+            println!("seed {seed}: {same} beds, {metres:.0} m, landed after {ordered} frames");
+            assert!(same >= 5, "{same} beds");
+        }
+        assert!(in_a_fork > 0, "no bed beside another way's");
     }
 
     /// Every chunk mesh of seed 1's first 700 m is finite and sane in size (L1 chunking).

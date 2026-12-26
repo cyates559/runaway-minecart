@@ -2,6 +2,12 @@
 
 Brief: `night-panes.md`, "`mine-far-rock`". Opus 5.6, high effort. Started 2026-12-25.
 
+## Where it stands (2026-12-25, 10:06; at rest, the user wants to slow down)
+
+- On main (dcd06e6): the flicker's mend, no more drawn than can be seen and at most 500,000 triangles, zoomed out too, a place ready sooner, and the mend of the vanishing world. Nothing unlanded but these lines.
+- Not begun: lamps on walls that go out of sight from about 70 m on; pictures a second at 3840 x 2160.
+- For the user to say: is the flicker 20 to 60 m ahead gone, does anything still shimmer, and does rock jump or change shape while zooming out and looking round?
+
 ## What it was, in plain words
 
 *"seems like as the details come into view they sort of flicker as if there's z-fighting, but it's not z-fighting"* and *"maybe it's the lighting causing the flickering"*. Rock far off is drawn in bigger pieces than rock near by. Over 10 m of the way both sizes are there at once, and two things went wrong meanwhile:

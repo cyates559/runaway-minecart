@@ -1923,3 +1923,11 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - *"the mixed rock looks great.  I think now the thing I notice is actaully the timbers/ties/tracks lod changing as I get closer to them. not a huge issue but I would like to look into it eventually."*
   - **The mixed rock, mended, is accepted after a ride.** Step two of `rock-mixed` (it becomes the game's rock on main) may be briefed; it goes to a fresh pane, which needs their yes with model and effort.
   - **The pinned question of 2026-12-25 is answered:** they do notice timbers, ties and rails changing as they come near. Not urgent ("eventually"): a job to look into, not started. It is also `rock-mixed`'s question (rails and timber still change at 26 m).
+
+## 2026-12-26 (user, to orchestrator, morning, after reading the endless mine's page): the round `mine-5`, four answers
+
+- **The wait before a ride:** "About 40 s worst" (10 s in the middle, 39 at worst on Gaia, with all threads together on the nearest place).
+- **Which PC a place must never be late on:** *"lets try the macbook in 720p and see what it can do.  if it can't do that lets chat.  if it can run endlessly then I think we're good right?"* So the measure is: **the MacBook (Cronus) rides the mine without an end at 1280x720 with no place late.** If it cannot, talk before building more. A goal with a talk behind it, not a requirement.
+- **Threads:** *"I'd like to use all the processor cores/threads available to a given PC and be able to change the max number of cores in settings, that way if I want to play but still have a core free I can, but the default could be "use all my cores" if that makes sense and is feasible?"* So: **by default the making of the mine uses all the cores a PC has; a setting gives the most it may take.** Asked as a question ("if that makes sense and is feasible"): the orchestrator answered that it is feasible, and named one thing to settle when it is built (whether "all" leaves out what the game itself needs to keep its frames).
+- **What is built next toward it:** wait for the mixed rock to be on main; then time the showing again, then all threads together on the nearest place, then the showing in half the time if still needed.
+- With 2026-12-25/26: places always fresh; a dead door dug again; a late place must never happen in play, waiting is the net.

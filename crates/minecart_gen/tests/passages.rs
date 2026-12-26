@@ -98,7 +98,14 @@ fn look(seed: u64, id: Id) {
             low += 1;
             // Beside another line the two have one dome, wider than a passage.
             let wide = rock.others_near(n, s, 5.5, (-3.0, 4.4));
-            let out: &[f64] = if wide { &[2.0, 3.0, 4.0, 5.0] } else { &[2.0] };
+            // (A natural hole is uneven: its roof may come down a little farther out.)
+            let natural = (rock.passages[n].iter())
+                .any(|p| !p.flat && p.b - p.a < 16.0 && s >= p.a && s <= p.b);
+            let out: &[f64] = match (wide, natural) {
+                (true, _) => &[2.0, 3.0, 4.0, 5.0],
+                (_, true) => &[2.0, 2.6],
+                _ => &[2.0],
+            };
             let falls = |side: f64| out.iter().any(|x| high[1] - roof(s, side * x) >= FALLS);
             let flat = !falls(-1.0) && !falls(1.0);
             before = flat && !dress.sets.iter().any(|c| (c.0 - s).abs() < 2.6);

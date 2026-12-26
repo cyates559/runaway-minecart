@@ -4,16 +4,22 @@
 //! ```text
 //! cargo run -p minecart_gen --example passages -- "3:0,1,1;8:2,2,1"
 //! ```
+//!
+//! `plain` after the list: with the passages as they were before round `tunnel-shapes`.
 
 use minecart_gen::choose::By;
 use minecart_gen::mine::dress::Dress;
-use minecart_gen::mine::rock::{Digging, Look, Rock};
+use minecart_gen::mine::rock::{Digging, Lies, Look, Rock};
 use minecart_gen::mine::{Id, Places};
 
 mod kept;
 
 fn main() {
     let list = (std::env::args().nth(1)).unwrap_or("3:0,1,1;8:2,2,1;8:0,3,1".into());
+    let digging = Digging {
+        rough: std::env::args().nth(2).as_deref() != Some("plain"),
+        ..Digging::default()
+    };
     for word in list.split(';') {
         let (seed, id) = word.split_once(':').expect("seed:i,j,k");
         let v: Vec<i64> = id
@@ -24,7 +30,7 @@ fn main() {
         let places = Places::new(seed);
         let dug = kept::dig(&places, id);
         let t = std::time::Instant::now();
-        let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
+        let rock = Rock::new(&places, &dug, &digging, Look::of(seed, id));
         let took = t.elapsed().as_secs_f64();
         let (mut flat, mut round, mut track) = ((0, 0.0), (0, 0.0), 0.0);
         println!("== {seed}:{id:?} {:?}, rock in {took:.1} s", dug.kind);
@@ -55,6 +61,19 @@ fn main() {
                 (rock.why_round(n).iter()).map(|(why, m)| format!("[no timber: {why} {m:.0} m]")),
             );
             println!("line {n}, {:.0} m: {}", w.len(), words.join("; "));
+            // (As `tests/place_roof.rs` counts it.)
+            let left = (1..w.len() as usize).filter_map(|s| {
+                let s = s as f64;
+                let mut own = rock.passages[n].iter();
+                let o = rock.thinnest(n, s).filter(|o| o.lies == Lies::Cave)?;
+                (!own.any(|p| s > p.a - 1.0 && s < p.b + 1.0)).then_some((s, o))
+            });
+            let left: Vec<String> = left
+                .map(|(s, o)| format!("{s:.0} ({:.1} thick at {:.1})", o.thick, o.low))
+                .collect();
+            if !left.is_empty() {
+                println!("   {} m under thin rock: {}", left.len(), left.join(", "));
+            }
         }
         println!(
             "{track:.0} m of track: {} flat, {:.0} m; {} round, {:.0} m",

@@ -587,8 +587,7 @@ mod tests {
         }
     }
 
-    /// Where big pieces meet small ones there is neither a hole nor a second face in the same
-    /// spot: every edge of a face is the edge of exactly one other, which runs along it the    /// Every third block by chance, small beside big every way there is.
+    /// Every third block by chance, small beside big every way there is.
     fn some_small() -> Blocks {
         let all = (0..1000i64).map(|n| [n / 100 - 5, n / 10 % 10 - 5, n % 10 - 5]);
         let draw = |k: &[i64; 3]| k.iter().fold(11, |h, k| mix64(h ^ *k as u64));

@@ -426,10 +426,7 @@ mod tests {
                 ..digging
             };
             let dig = || dig::dig(&places, &dug, &ways, &order, (&kept, &none), &digging);
-            let of = |before| {
-                let trim = digging.trim;
-                Rock::of(5, ways.clone(), dig(), Look::LAYERED, trim, before)
-            };
+            let of = |before| Rock::of(5, ways.clone(), dig(), Look::LAYERED, &digging, before);
             let (rock, this) = of(before);
             let (alone, by_itself) = of(None);
             for (a, b) in this.asked.iter().zip(&by_itself.asked) {

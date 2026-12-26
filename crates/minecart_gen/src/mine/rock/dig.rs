@@ -67,6 +67,9 @@ pub struct Digging {
     pub face: f64,
     /// How often it is dug at most, each time with the ground left where nothing held.
     pub rounds: usize,
+    /// The passages are rough: natural holes, blasted tunnels, rock that falls back between the
+    /// timber sets (round `tunnel-shapes`). Else the plain pipes and boxes, to compare with.
+    pub rough: bool,
 }
 
 impl Default for Digging {
@@ -87,6 +90,7 @@ impl Default for Digging {
             trim: 16.0,
             face: 200_000.0,
             rounds: 6,
+            rough: true,
         }
     }
 }

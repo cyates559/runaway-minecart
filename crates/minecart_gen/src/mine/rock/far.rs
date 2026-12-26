@@ -7,7 +7,7 @@
 //! there is neither a gap nor a face twice ([`blocks`]).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use glam::{DVec3, Vec3};
 
@@ -527,6 +527,70 @@ impl Rock {
     }
 }
 
+/// A chunk of rock, by where it lies in the grid of them ([`CHUNK`]): the same for every place.
+pub type Key = [i64; 3];
+
+/// The chunk a spot lies in.
+pub fn chunk_of(p: DVec3) -> Key {
+    (p / CHUNK).floor().as_i64vec3().to_array()
+}
+
+/// How far about a chunk rock has to be of one place alone for that place to draw it alone,
+/// metres: what a face, its colour and the cut of its cubes ask.
+const ABOUT: f64 = 4.0;
+
+impl Rock {
+    /// The chunks in which this place has a say: all others are solid rock as far as it goes.
+    /// Where two places have one in the same chunk, at a door, it has to be drawn of both.
+    pub fn touched(&self, small: &Blocks) -> BTreeSet<Key> {
+        let (lo, hi) = self.reach();
+        let (lo, hi) = ((lo - ABOUT) / UNIT, (hi + ABOUT) / UNIT);
+        let (lo, hi) = (lo.floor().as_i64vec3(), hi.floor().as_i64vec3());
+        let round = 0.5 * UNIT * 3f64.sqrt() + ABOUT;
+        let of = |block: [i64; 3]| block.map(|k| k.div_euclid(4));
+        let rows = par_rows((hi.y - lo.y + 1) as usize, |y| {
+            let y = lo.y + y as i64;
+            let mut out: BTreeSet<Key> = BTreeSet::new();
+            for x in lo.x..=hi.x {
+                for z in lo.z..=hi.z {
+                    let mid = (DVec3::new(x as f64, y as f64, z as f64) + 0.5) * UNIT;
+                    if !out.contains(&of([x, y, z]))
+                        && self.classify(mid, round) != BlockClass::Solid
+                    {
+                        out.insert(of([x, y, z]));
+                    }
+                }
+            }
+            out
+        });
+        // (And where it has small blocks, or the chunk beside has one at their side.)
+        let beside = small.iter().flat_map(|b| {
+            let d = |k: usize| [k % 3, k / 3 % 3, k / 9].map(|v| v as i64 - 1);
+            (0..27).map(move |k| of(std::array::from_fn(|i| b[i] + d(k)[i])))
+        });
+        rows.into_iter().flatten().chain(beside).collect()
+    }
+}
+
+/// Some chunks of a rock, those that have a face to see, just as [`drawn`] has them.
+pub fn drawn_in<F: Painted>(rock: &F, keys: &BTreeSet<Key>, small: &Blocks) -> Vec<Drawn> {
+    // (The grid of the wide cells has eight of them in one.)
+    let mut todo: HashSet<(usize, ChunkCoord)> = HashSet::new();
+    for key in keys {
+        let lo = DVec3::from(key.map(|k| k as f64)) * CHUNK;
+        for level in 0..2 {
+            let cell = CELL * (1 << level) as f64;
+            let all = chunks_touching(lo + 0.01, lo + CHUNK - 0.01, cell);
+            todo.extend(all.map(|c| (level, c)));
+        }
+    }
+    let mut todo: Vec<_> = todo.into_iter().collect();
+    todo.sort_by_key(|(level, c)| (*level, c.0, c.1, c.2));
+    let mut out = drawn_of(rock, todo, small, &|_| {});
+    out.retain(|d| keys.contains(&chunk_of(d.mid)));
+    out
+}
+
 /// Every chunk of some rock between two corners that has a face to see, `trim`med: the blocks
 /// of `small` in small pieces, all others in big ones.
 pub fn drawn<F: Painted>(
@@ -540,6 +604,15 @@ pub fn drawn<F: Painted>(
         let cell = CELL * (1 << level) as f64;
         todo.extend(chunks_touching(lo, hi, cell).map(|c| (level, c)));
     }
+    drawn_of(rock, todo, small, &trim)
+}
+
+fn drawn_of<F: Painted>(
+    rock: &F,
+    todo: Vec<(usize, ChunkCoord)>,
+    small: &Blocks,
+    trim: &(impl Fn(&mut ChunkMesh) + Sync),
+) -> Vec<Drawn> {
     let all = par_rows(todo.len(), |i| {
         let (level, coord) = todo[i];
         let cell = CELL * (1 << level) as f64;
@@ -597,6 +670,30 @@ mod tests {
         let all = (0..1000i64).map(|n| [n / 100 - 5, n / 10 % 10 - 5, n % 10 - 5]);
         let draw = |k: &[i64; 3]| k.iter().fold(11, |h, k| mix64(h ^ *k as u64));
         all.filter(|k| draw(k) % 3 == 0).collect()
+    }
+
+    /// Drawn chunk by chunk the rock is the same, corner by corner.
+    #[test]
+    fn some_chunks_are_drawn_as_in_the_whole() {
+        let small = some_small();
+        let all = drawn(
+            &Ball,
+            (DVec3::splat(-30.0), DVec3::splat(30.0)),
+            &small,
+            |_| {},
+        );
+        let keys: BTreeSet<Key> = all.iter().map(|d| chunk_of(d.mid)).collect();
+        assert!(keys.len() > 4);
+        for pick in [0, 1] {
+            let some: BTreeSet<Key> = keys.iter().copied().skip(pick).step_by(2).collect();
+            let own = drawn_in(&Ball, &some, &small);
+            assert_eq!(own.len(), some.len());
+            for d in &own {
+                let whole = all.iter().find(|w| w.mid == d.mid).unwrap();
+                assert_eq!(whole.mesh.positions, d.mesh.positions);
+                assert_eq!(whole.mesh.colors, d.mesh.colors);
+            }
+        }
     }
 
     /// Where big pieces meet small ones there is neither a hole nor a second face in the same

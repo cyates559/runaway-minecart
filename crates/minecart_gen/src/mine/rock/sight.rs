@@ -110,6 +110,30 @@ impl Seen {
     fn add(&mut self, thing: u32) {
         self.0[thing as usize / 64] |= 1 << (thing % 64);
     }
+    /// What is seen from here is seen too.
+    pub fn join(&mut self, more: &Seen) {
+        self.0.resize(self.0.len().max(more.0.len()), 0);
+        self.0.iter_mut().zip(&more.0).for_each(|(a, b)| *a |= b);
+    }
+    /// The things in which two of them differ.
+    pub fn changed(&self, was: &Seen) -> Vec<usize> {
+        let n = self.0.len().max(was.0.len());
+        let word = |s: &Seen, i: usize| s.0.get(i).copied().unwrap_or(0);
+        let mut out = Vec::new();
+        for i in 0..n {
+            let mut bits = word(self, i) ^ word(was, i);
+            while bits != 0 {
+                out.push(64 * i + bits.trailing_zeros() as usize);
+                bits &= bits - 1;
+            }
+        }
+        out
+    }
+    pub fn hide(&mut self, thing: usize) {
+        if let Some(w) = self.0.get_mut(thing / 64) {
+            *w &= !(1 << (thing % 64));
+        }
+    }
     pub fn has(&self, thing: usize) -> bool {
         self.0
             .get(thing / 64)
@@ -603,6 +627,13 @@ impl Sights {
     /// Whether `eye` is as near to the rails as was looked from.
     pub fn covers(&self, eye: DVec3) -> bool {
         self.off(eye) <= reach()
+    }
+
+    /// Every one of the things.
+    pub fn all(&self) -> Seen {
+        let mut out = Seen(vec![0; self.things.div_ceil(64)]);
+        (0..self.things as u32).for_each(|n| out.add(n));
+        out
     }
 
     /// What is seen from `eye`; none if it is farther out than the rider's camera goes, and

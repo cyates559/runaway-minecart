@@ -1,0 +1,158 @@
+//! The ride without an end as the game plays it (round `mine-5`).
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use minecart_gen::hands::Crew;
+use minecart_gen::mine::dress::Dress;
+use minecart_gen::mine::endless::Endless;
+use minecart_gen::mine::joined::Joined;
+use minecart_gen::mine::net::Rail;
+use minecart_gen::mine::rock::{drawn_in, small_blocks, Blocks, Digging, Drawn, Key, Look, Rock};
+use minecart_gen::mine::{Dug, Id, Places, Settings};
+use minecart_gen::rng::Rng;
+use minecart_gen::track::Track;
+
+/// Rides a mine without rock, a choice of its own at every switch: into every way there is, dead
+/// ends too. Says where it came by, and whether it ended at a buffer stop.
+fn ride(mine: &mut Endless, luck: u64, far: f64) -> (Vec<Rail>, bool) {
+    let mut track = Track::new();
+    let mut r = Rng::from_key(luck);
+    let (mut s, mut been) = (20.0, Vec::new());
+    loop {
+        // (No rock: a place is there with its lines.)
+        while mine.start().is_none() {
+            mine.ahead().digger().wait();
+            mine.dig(&track, s);
+        }
+        mine.maintain(&mut track, s, 0.0);
+        mine.dig(&track, s);
+        while let Some(id) = {
+            let known: BTreeSet<Id> = mine.ahead().places().map(|p| p.0).collect();
+            mine.late(&track, s, |id| known.contains(&id))
+        } {
+            assert!(
+                !mine.ahead().wrong.keys().any(|j| j.place() == id),
+                "{id:?}"
+            );
+            mine.ahead().digger().wait();
+            mine.dig(&track, s);
+            mine.maintain(&mut track, s, 0.0);
+        }
+        let seg = track.segment_at(s).expect("track under the cart");
+        if seg.hazards.iter().any(|h| {
+            matches!(h.kind, minecart_gen::track::HazardKind::Block { .. }) && h.s0 < s + 10.0
+        }) {
+            return (been, true);
+        }
+        let (rail, _) = mine.place(&track, s).unwrap_or_else(|| {
+            let w = mine.ways().unwrap();
+            w.place_on(seg, s).expect("a line under it")
+        });
+        if been.last() != Some(&rail) {
+            been.push(rail);
+        }
+        if s > far {
+            return (been, false);
+        }
+        if let Some(sw) = track.next_switch().copied().filter(|x| x.frog_s < s + 5.0) {
+            let lean = r.range(-1.0, 1.0);
+            assert!(mine.choose(&mut track, sw.id, lean, 0.33).is_some());
+        }
+        s += 4.0;
+        mine.drop_before(&mut track, s - 120.0);
+    }
+}
+
+fn mine(seed: u64) -> Endless {
+    Endless::new(seed, None, Crew::new(6, || {}), None)
+}
+
+/// Every mine can be ridden on and on, whatever is chosen; the same seed and the same choices
+/// are the same ride, begun again in the same mine or in a new one, and another seed is another.
+#[test]
+fn a_seed_is_a_mine_and_a_retry_rides_it_again() {
+    let mut stops = 0;
+    for seed in 1..=12 {
+        let mut one = mine(seed);
+        let (first, stopped) = ride(&mut one, seed, 3000.0);
+        stops += usize::from(stopped);
+        assert_eq!(
+            ride(&mut one, seed, 3000.0).0,
+            first,
+            "mine {seed}, begun again"
+        );
+        assert_eq!(
+            ride(&mut mine(seed), seed, 3000.0).0,
+            first,
+            "mine {seed}, anew"
+        );
+        for luck in 100..104 {
+            stops += usize::from(ride(&mut one, luck, 3000.0).1);
+        }
+        assert!(one.ahead().wrong.is_empty(), "{:?}", one.ahead().wrong);
+    }
+    println!("{stops} of 60 rides ended at a buffer stop");
+    assert!(stops > 0, "no closed lane was ever ridden into");
+    let line = |seed: u64| {
+        let mut m = mine(seed);
+        while m.start().is_none() {
+            m.ahead().digger().wait();
+            m.dig(&Track::new(), 0.0);
+        }
+        m.net().line(m.start().unwrap()).unwrap().len
+    };
+    assert_ne!(line(1), line(2));
+}
+
+fn small(rock: &Arc<Rock>) -> Blocks {
+    small_blocks(&rock.ways, |n| {
+        Dress::of(rock, n, (0.0, rock.ways[n].len()))
+    })
+}
+
+/// Two places with a door between them, each drawn alone, and together only what both have a say
+/// in, are the rock that is drawn of both at once.
+#[test]
+fn a_door_is_drawn_of_both_places() {
+    let (seed, ids) = (8, [(2, 2, 1), (2, 1, 2)]);
+    let places = Places::new(seed);
+    let digging = Digging::default();
+    let rocks = ids.map(|id: Id| {
+        let dug: Dug = places.dig(id, &Settings::default());
+        Arc::new(Rock::new(&places, &dug, &digging, Look::of(seed, id)))
+    });
+    let smalls = [0, 1].map(|k| small(&rocks[k]));
+    let touched = [0, 1].map(|k| rocks[k].touched(&smalls[k]));
+    let both: BTreeSet<Key> = touched[0].intersection(&touched[1]).copied().collect();
+    let all: Blocks = smalls.iter().flatten().copied().collect();
+    let joined = Joined::of(rocks.to_vec());
+    let mut parts: Vec<Drawn> = drawn_in(&joined, &both, &all);
+    for k in 0..2 {
+        let own: BTreeSet<Key> = touched[k].difference(&both).copied().collect();
+        parts.extend(drawn_in(&*rocks[k], &own, &smalls[k]));
+    }
+    let whole = joined.drawn(|_| {});
+    let faces = |all: &[Drawn]| {
+        let mut out: Vec<[i64; 3]> = (all.iter().flat_map(|d| d.faces()))
+            .map(|t| {
+                ((t[0] + t[1] + t[2]) * 100.0)
+                    .round()
+                    .as_i64vec3()
+                    .to_array()
+            })
+            .collect();
+        out.sort_unstable();
+        out
+    };
+    let (parts, whole) = (faces(&parts), faces(&whole));
+    println!(
+        "{} chunks of {} and {} drawn of both; {} faces",
+        both.len(),
+        touched[0].len(),
+        touched[1].len(),
+        whole.len()
+    );
+    assert!(!both.is_empty());
+    assert!(parts == whole, "{} faces, not {}", parts.len(), whole.len());
+}

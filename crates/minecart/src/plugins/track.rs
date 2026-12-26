@@ -359,9 +359,17 @@ pub fn segment_anchor(seg: &Segment) -> DVec3 {
 
 /// The red lantern on the buffer stop of a closed lane (user, 2026-12-23): every other lamp is
 /// warm white, so red always means closed.
-const LANTERN_COLOR: Color = Color::srgb(1.0, 0.1, 0.05);
-const LANTERN_INTENSITY: f32 = 40_000.0;
-const LANTERN_RANGE: f32 = 9.0;
+pub(super) const LANTERN_COLOR: Color = Color::srgb(1.0, 0.1, 0.05);
+pub(super) const LANTERN_INTENSITY: f32 = 40_000.0;
+pub(super) const LANTERN_RANGE: f32 = 9.0;
+
+pub(super) fn lantern_glass() -> StandardMaterial {
+    StandardMaterial {
+        base_color: LANTERN_COLOR,
+        emissive: LinearRgba::rgb(12.0, 0.5, 0.25),
+        ..default()
+    }
+}
 
 fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
     commands.insert_resource(TrackMaterials {
@@ -374,11 +382,7 @@ fn setup_materials(mut commands: Commands, mut materials: ResMut<Assets<Standard
             emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
             ..default()
         }),
-        lantern: materials.add(StandardMaterial {
-            base_color: LANTERN_COLOR,
-            emissive: LinearRgba::rgb(12.0, 0.5, 0.25),
-            ..default()
-        }),
+        lantern: materials.add(lantern_glass()),
         rock: materials.add(flat_material(0.0, 1.0)),
     });
 }
@@ -446,7 +450,7 @@ fn maintain_track(
                 let t0 = std::time::Instant::now();
                 let deadzone = planner.params.switch_deadzone;
                 let ways = choices.as_deref_mut();
-                let chosen = ways.map(|c| c.0.choose(track, sw.id, lean, deadzone));
+                let chosen = ways.map(|c| c.choose(track, sw.id, lean, deadzone));
                 let res = match chosen.flatten() {
                     Some(c) => Resolution {
                         switch: sw.id,
@@ -535,7 +539,7 @@ fn maintain_track(
     }
     let t0 = std::time::Instant::now();
     let added = match choices.as_deref_mut() {
-        Some(c) => c.0.maintain(track, s_cart, planner.params.v_start),
+        Some(c) => c.maintain(track, s_cart, planner.params.v_start),
         None => planner.maintain(track, s_cart),
     };
     if !added.is_empty() {
@@ -557,7 +561,7 @@ fn maintain_track(
         }
     }
     let gone = match choices {
-        Some(mut c) => c.0.drop_before(track, s_cart - KEEP_BEHIND),
+        Some(mut c) => c.drop_before(track, s_cart - KEEP_BEHIND),
         None => track.drop_before(s_cart - KEEP_BEHIND),
     };
     for id in gone {
@@ -1617,7 +1621,7 @@ fn spawn_chunk(
 /// The glass of the red lantern on each closed lane's buffer stop, on the middle of its head
 /// beam, and where their lights are: a little towards the cart. (Its foot and lid are wood and
 /// steel of the stop's own, `hazard_dress::buffer_stop_props`.)
-fn build_lanterns(
+pub(super) fn build_lanterns(
     seg: &Segment,
     s_lo: f64,
     s_hi: f64,

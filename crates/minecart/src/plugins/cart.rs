@@ -137,10 +137,15 @@ impl CartSim {
     }
 }
 
-fn apply_start_speed(mut sim: ResMut<CartSim>, settings: Res<super::track::PlanSettings>) {
+fn apply_start_speed(
+    mut sim: ResMut<CartSim>,
+    settings: Res<super::track::PlanSettings>,
+    cli: Res<crate::CliOptions>,
+) {
     sim.set_start_speed(settings.0.v_start);
     // The test yard: no runaway cart, so the cart may be braked to a stop to look at a support.
-    if settings.0.yard {
+    // (Nor in the mine without an end yet: user, 2026-12-26, "can be dropped for now".)
+    if settings.0.yard || cli.endless {
         sim.runaway_params.t_back = f64::INFINITY;
     }
 }

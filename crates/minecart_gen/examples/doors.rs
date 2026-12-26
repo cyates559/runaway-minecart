@@ -182,7 +182,7 @@ fn look(seed: u64, a: Id, b: Id) -> String {
         }
     }
     // Where both are open, or one is right beside the other: a way through that is no door.
-    let (p, q) = (&rock.parts[0], &rock.parts[1]);
+    let (p, q) = (&*rock.parts[0], &*rock.parts[1]);
     let ((a0, a1), (b0, b1)) = (p.lumps.bounds(), q.lumps.bounds());
     let (lo, hi) = (a0.max(b0), a1.min(b1));
     let n = ((hi - lo) / CELL).floor().max(DVec3::ZERO).as_usizevec3();

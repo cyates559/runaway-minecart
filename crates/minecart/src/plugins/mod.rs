@@ -9,6 +9,7 @@ pub mod derail;
 pub mod devtools;
 pub mod digging;
 pub mod display;
+pub mod endless;
 pub mod fly;
 pub mod frames;
 pub mod gizmos;
@@ -90,7 +91,7 @@ impl Plugin for GamePlugins {
             gizmos::GizmoPlugin,
             devtools::DevToolsPlugin,
             blend::BlendPlugin,
-            place::PlacePlugin,
+            (place::PlacePlugin, endless::EndlessPlugin),
             (views::ViewsPlugin, digging::DiggingPlugin),
         ));
     }

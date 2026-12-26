@@ -28,14 +28,16 @@ use minecart_gen::halls::Opens;
 use minecart_gen::mesh::ChunkMesh;
 use minecart_gen::mine::choose::{every_way, Choosing};
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
+use minecart_gen::mine::endless::Endless;
 use minecart_gen::mine::joined::{Joined, Lines, MINES};
-use minecart_gen::mine::rock::{Digging, Seen, Sights, Thing};
+use minecart_gen::mine::net::Chosen;
+use minecart_gen::mine::rock::{chunk_of, Digging, Key, Seen, Sights, Thing};
 use minecart_gen::mine::{End, Id, Ride, Settings, Standing, Stands, NAMED};
 use minecart_gen::space::{SpaceLayout, SpaceParams};
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
 use minecart_gen::track::{
-    Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Sample, Segment, SegmentId, SegmentInfo,
-    Show, Track,
+    BlockKind, Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Sample, Segment, SegmentId,
+    SegmentInfo, Show, Track, CART_LENGTH,
 };
 use minecart_gen::yard;
 use minecart_gen::SAMPLE_SPACING;
@@ -43,13 +45,15 @@ use minecart_gen::SAMPLE_SPACING;
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
 use super::derail::{Crash, DerailSet, Ragdoll};
+use super::endless::Piece as Whole;
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
 use super::meshes::{flat_material, FlatMesh};
 use super::terrain::{to_bevy_mesh, BallastLook, RockChunk, TerrainSettings};
 use super::timber::{crib_under, draw_beams, timber_color};
 use super::track::{
     build_rails, build_ties, steel_shade, Siblings, TrackState, GAUGE_HALF, LAMP_SOURCE_RADIUS,
-    RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_SPACING, TIE_THICKNESS,
+    LANTERN_COLOR, LANTERN_INTENSITY, LANTERN_RANGE, RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH,
+    TIE_SPACING, TIE_THICKNESS,
 };
 use super::world::{Pace, WorldOffset};
 
@@ -112,7 +116,7 @@ const FASTER: [KeyCode; 4] = [
 ];
 
 /// A stretch of track is drawn in full this near, metres to its middle; plain boxes from there on.
-const FULL: f32 = 26.0;
+pub const FULL: f32 = 26.0;
 /// The most triangles of a place that may be in view at once from anywhere along the rails: as
 /// the rider looks ahead, and as they look round zoomed out. A guard against rock that runs
 /// away, no promise of speed: on three PCs it was not the triangles that decided how many
@@ -144,30 +148,68 @@ const SWITCH: f64 = 40.0;
 /// The ways over the lines of the place, where every switch works (`--choose-ways`, round
 /// `mine-4`): the track is laid by them in place of the lap.
 #[derive(Resource)]
-pub struct Choices(pub Choosing);
+pub enum Choices {
+    Known(Choosing),
+    /// The ride without an end ([`super::endless`]).
+    Endless(Box<Endless>),
+}
+
+impl Choices {
+    pub fn maintain(&mut self, track: &mut Track, s: f64, v: f64) -> Vec<SegmentId> {
+        match self {
+            Self::Known(c) => c.maintain(track, s, v),
+            Self::Endless(c) => c.maintain(track, s, v),
+        }
+    }
+    pub fn choose(
+        &mut self,
+        track: &mut Track,
+        switch: NodeId,
+        lean: f64,
+        deadzone: f64,
+    ) -> Option<Chosen> {
+        match self {
+            Self::Known(c) => c.choose(track, switch, lean, deadzone),
+            Self::Endless(c) => c.choose(track, switch, lean, deadzone),
+        }
+    }
+    pub fn drop_before(&mut self, track: &mut Track, s: f64) -> Vec<SegmentId> {
+        match self {
+            Self::Known(c) => c.drop_before(track, s),
+            Self::Endless(c) => c.drop_before(track, s),
+        }
+    }
+}
 
 /// The place that is ridden.
 #[derive(Resource)]
 pub struct Place {
     /// Until the game starts, which has it as [`Choices`].
     pub choosing: Option<Choosing>,
-    pub ride: &'static Ride,
+    /// `None` for the ride without an end.
+    pub ride: Option<&'static Ride>,
+    /// The rock that is there: of the ride without an end, that of the places round the cart.
     pub rock: Joined,
     /// The rock as it is drawn for a wreck to hit, in cubes of [`BLOCK`] metres:
-    /// triangles from the middle of each.
-    blocks: Blocks,
+    /// triangles from the middle of each. Where two places meet both have some of a cube.
+    blocks: Vec<Arc<Blocks>>,
+    /// The chunks that are drawn of two places together, and their cubes.
+    joints: HashMap<Key, Arc<Blocks>>,
     /// Drawn once the game has started.
     drawn: Option<Drawn>,
     /// What can be seen from where along the rails: the chunks of rock, the stretches of
-    /// track, the lamps, numbered on in the order of `drawn` ([`Part`]).
-    sights: Sights,
+    /// track, the lamps, numbered on in the order of `drawn` ([`Part`]). None for the ride
+    /// without an end, whose places have each their own.
+    sights: Option<Sights>,
     /// The cubic metres of its passages that the rails go through, and those round them.
-    passages: HashSet<[i32; 3]>,
+    passages: Vec<Arc<Passages>>,
     stands: Stands,
 }
 
+pub type Passages = HashSet<[i32; 3]>;
+
 /// See [`Place::passages`].
-fn passages(rock: &Joined) -> HashSet<[i32; 3]> {
+pub fn passages(rock: &Joined) -> Passages {
     let mut out = HashSet::new();
     for (way, &(part, n)) in rock.ways.iter().zip(&rock.at) {
         for p in &rock.parts[part].passages[n] {
@@ -184,7 +226,7 @@ fn passages(rock: &Joined) -> HashSet<[i32; 3]> {
     out
 }
 
-type Blocks = HashMap<[i32; 3], Arc<Vec<[f32; 3]>>>;
+pub type Blocks = HashMap<[i32; 3], Arc<Vec<[f32; 3]>>>;
 
 fn block(p: DVec3) -> [i32; 3] {
     (p / BLOCK).floor().as_ivec3().to_array()
@@ -219,7 +261,36 @@ pub struct Stretch {
     /// The same with the rails, from far off.
     pub far: Mesh,
     pub lamps: Option<Mesh>,
-    pub lights: Vec<(Vec3, bool)>,
+    /// The glass of the red lantern on a closed lane's buffer stop.
+    pub lantern: Option<Mesh>,
+    pub lights: Vec<Light>,
+}
+
+/// A light, from the middle of its stretch.
+#[derive(Clone, Copy)]
+pub struct Light {
+    pub at: Vec3,
+    pub kind: Burns,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Burns {
+    /// A lamp in a drift, and one out in the open.
+    Drift,
+    Open,
+    /// The lantern of a closed lane.
+    Red,
+}
+
+impl Burns {
+    /// Its colour, strength and reach.
+    pub fn burns(self) -> (Color, f32, f32) {
+        match self {
+            Self::Drift => (LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE),
+            Self::Open => (LAMP_COLOR, OPEN_LAMP.0, OPEN_LAMP.1),
+            Self::Red => (LANTERN_COLOR, LANTERN_INTENSITY, LANTERN_RANGE),
+        }
+    }
 }
 
 impl Place {
@@ -294,25 +365,60 @@ impl Place {
         );
         Ok(Place {
             choosing,
-            ride: ride.lay(),
-            passages: passages(&rock),
+            ride: Some(ride.lay()),
+            passages: vec![Arc::new(passages(&rock))],
             rock,
-            blocks,
+            blocks: vec![Arc::new(blocks)],
+            joints: HashMap::new(),
             drawn: Some(drawn),
-            sights,
+            sights: Some(sights),
             stands: [None; 2],
         })
     }
 
+    /// The ride without an end, before anything of it is there.
+    pub fn endless() -> Place {
+        Place {
+            choosing: None,
+            ride: None,
+            rock: Joined::of(Vec::new()),
+            blocks: Vec::new(),
+            joints: HashMap::new(),
+            drawn: None,
+            sights: None,
+            passages: Vec::new(),
+            stands: [None; 2],
+        }
+    }
+
+    /// These are the places round the cart now, and the chunks that are drawn of two together.
+    pub fn round(
+        &mut self,
+        pieces: &[Arc<Whole>],
+        joints: HashMap<Key, Arc<Blocks>>,
+        stand: Standing,
+    ) {
+        self.rock = Joined::of(pieces.iter().map(|p| p.rock.clone()).collect());
+        self.blocks = pieces.iter().map(|p| p.blocks.clone()).collect();
+        self.passages = pieces.iter().map(|p| p.passages.clone()).collect();
+        self.joints = joints;
+        self.stands = [Some(stand), None];
+    }
+
     /// How deep in the rock a spot of the game's world lies, about metres; below 0 in the open.
     pub fn depth(&self, p: DVec3) -> f64 {
-        self.ride.depth_in(|p| self.rock.deep(p), &self.stands, p)
+        let Some(ride) = self.ride else {
+            let stand = self.stands[0].filter(|_| !self.rock.parts.is_empty());
+            return stand.map_or(-1e3, |s| self.rock.deep(s.back(p)));
+        };
+        ride.depth_in(|p| self.rock.deep(p), &self.stands, p)
     }
 
     /// Whether a spot on the rails, in the game's world, lies in a passage through the rock.
     pub fn in_passage(&self, p: DVec3) -> bool {
         let at = |s: &Standing| s.back(p).floor().as_ivec3().to_array();
-        self.stands().any(|s| self.passages.contains(&at(s)))
+        let within = |at: [i32; 3]| self.passages.iter().any(|p| p.contains(&at));
+        self.stands().any(|s| within(at(s)))
     }
 
     /// The blocks of rock that come within `reach` of some spots of the world: which copy of
@@ -334,20 +440,35 @@ impl Place {
                 }
             }
         }
-        out.retain(|(_, k)| self.blocks.contains_key(k));
+        out.retain(|(_, k)| !self.cube(k).is_empty());
         out
     }
 
-    /// A block of rock as it stands in the world.
-    fn block(&self, (copy, key): (usize, [i32; 3])) -> Option<RockChunk> {
-        let s = self.stands[copy].as_ref()?;
+    /// The rock of a block, by the places that have some.
+    fn cube(&self, key: &[i32; 3]) -> Vec<Arc<Vec<[f32; 3]>>> {
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
-        Some((s.out(mid), s.turn, self.blocks.get(&key)?.clone()))
+        if let Some(both) = self.joints.get(&chunk_of(mid)) {
+            return both.get(key).cloned().into_iter().collect();
+        }
+        let all = self.blocks.iter().filter_map(|b| b.get(key).cloned());
+        all.collect()
+    }
+
+    /// A block of rock as it stands in the world.
+    fn block(&self, (copy, key): (usize, [i32; 3])) -> Vec<RockChunk> {
+        let Some(s) = self.stands[copy].as_ref() else {
+            return Vec::new();
+        };
+        let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
+        let all = self.cube(&key).into_iter();
+        all.map(|c| (s.out(mid), s.turn, c)).collect()
     }
 
     /// Stands the copies of the place where the track wants them for a cart at `s`.
     pub fn stand(&mut self, track: &Track, s: f64) {
-        self.stands = (self.ride).stands(yard::lap(), track, s, &self.stands);
+        if let Some(ride) = self.ride {
+            self.stands = ride.stands(yard::lap(), track, s, &self.stands);
+        }
     }
 
     pub fn stands(&self) -> impl Iterator<Item = &Standing> {
@@ -372,74 +493,29 @@ impl Drawn {
         (drawn, blocks, sights)
     }
 
-    /// The same of places as they lie, every line from its beginning to its end.
-    pub fn whole(rock: &Joined) -> (Self, Blocks, Sights) {
-        let len = |n: usize| (0.0, rock.ways[n].len());
-        let dress = par_rows(rock.ways.len(), |n| rock.dress(n, len(n)));
-        let (chunks, blocks) = draw_rock(rock, |_| {});
-        let shown: Vec<(f64, f64)> = (0..rock.ways.len()).map(len).collect();
-        let drawn = Drawn {
-            rock: chunks,
-            track: draw_track(rock, &dress, &shown),
-        };
-        let from: Vec<_> = (0..shown.len()).map(|n| (n, 0.0, shown[n].1)).collect();
-        let sights = drawn.sights(rock, &from);
-        (drawn, blocks, sights)
-    }
-
-    /// What the steps of [`Drawn::whole`] cost by a clock, and the megabytes of the meshes.
-    #[cfg(test)]
-    pub fn cost(rock: &Joined, clock: impl Fn() -> f64) -> ([f64; 4], [f64; 2]) {
-        let mut t = clock();
-        let mut took = || {
-            let was = std::mem::replace(&mut t, clock());
-            t - was
-        };
-        let len = |n: usize| (0.0, rock.ways[n].len());
-        let dress = par_rows(rock.ways.len(), |n| rock.dress(n, len(n)));
-        let dressed = took();
-        let (chunks, _) = draw_rock(rock, |_| {});
-        let faces = took();
-        let shown: Vec<(f64, f64)> = (0..rock.ways.len()).map(len).collect();
-        let track = draw_track(rock, &dress, &shown);
-        let drawn = Drawn {
-            rock: chunks,
-            track,
-        };
-        let tracks = took();
-        let from: Vec<_> = (0..shown.len()).map(|n| (n, 0.0, shown[n].1)).collect();
-        drawn.sights(rock, &from);
-        // (A corner: where it is, its normal, its colour.)
-        let mb = |m: &Mesh| m.count_vertices() as f64 * 40.0 / 1e6;
-        let of_rock = drawn.rock.iter().map(|c| mb(&c.mesh)).sum();
-        let of_track = drawn
-            .track
-            .iter()
-            .map(|t| mb(&t.rails) + mb(&t.wood) + mb(&t.far));
-        let of_track = of_track.sum();
-        ([dressed, faces, tracks, took()], [of_rock, of_track])
-    }
-
     fn sights(&self, rock: &Joined, from: &[(usize, f64, f64)]) -> Sights {
-        let far = (FAR + FADE) as f64;
-        Sights::new(&rock.parts, &rock.ways, from, &self.things(), far)
+        sights(rock, from, &self.things())
     }
 
     /// All of it as things to be seen or not, in the order that [`Part`] numbers them.
-    fn things(&self) -> Vec<Thing> {
+    pub fn things(&self) -> Vec<Thing> {
         let rock = self.rock.iter().map(|c| Thing::Rock(c.mid));
         let track = (self.track.iter()).map(|t| Thing::Stands(t.spots.clone()));
         let lamps = self.track.iter().flat_map(|t| {
-            (t.lights.iter()).map(|(at, open)| {
-                let reach = if *open { OPEN_LAMP.1 } else { LAMP_RANGE };
-                Thing::Lamp(t.mid + at.as_dvec3(), reach as f64)
-            })
+            let lamp = |l: &Light| Thing::Lamp(t.mid + l.at.as_dvec3(), l.kind.burns().2 as f64);
+            t.lights.iter().map(lamp)
         });
         rock.chain(track).chain(lamps).collect()
     }
 }
 
-fn triangles(m: &Mesh) -> u32 {
+/// What of some things is seen from along lines of a rock, as far as there is anything drawn.
+pub fn sights(rock: &Joined, from: &[(usize, f64, f64)], things: &[Thing]) -> Sights {
+    let far = (FAR + FADE) as f64;
+    Sights::new(&rock.parts, &rock.ways, from, things, far)
+}
+
+pub fn triangles(m: &Mesh) -> u32 {
     let n = m.indices().map_or(m.count_vertices(), |i| i.len());
     (n / 3) as u32
 }
@@ -448,7 +524,11 @@ fn draw_rock(
     rock: &Joined,
     trim: impl Fn(&mut ChunkMesh) + Sync,
 ) -> (Vec<RockChunkMeshes>, Blocks) {
-    let drawn = rock.drawn(trim);
+    meshes_of(&rock.drawn(trim))
+}
+
+/// Chunks of rock as the game draws them, and the cubes a wreck hits.
+pub fn meshes_of(drawn: &[minecart_gen::mine::rock::Drawn]) -> (Vec<RockChunkMeshes>, Blocks) {
     let meshes = par_rows(drawn.len(), |i| RockChunkMeshes {
         mid: drawn[i].mid,
         mesh: to_bevy_mesh(&drawn[i].mesh),
@@ -464,7 +544,7 @@ fn draw_rock(
     (meshes, blocks.collect())
 }
 
-fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
+pub fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
     let mut todo = Vec::new();
     for (n, &(a, b)) in shown.iter().enumerate() {
         let b = b.min(rock.ways[n].len());
@@ -643,7 +723,20 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
     let mut lights = Vec::new();
     for lamp in dress.lamps.iter().filter(|l| here(l.s)) {
         housing(&mut lamps, lamp, &offset);
-        lights.push((offset.render(lamp.light), lamp.open));
+        lights.push(Light {
+            at: offset.render(lamp.light),
+            kind: if lamp.open { Burns::Open } else { Burns::Drift },
+        });
+    }
+    let mut lantern = None;
+    for at in way.stops.iter().copied().filter(|s| here(*s)) {
+        let (stop, glass, red) = closed(rock, line, at, &offset);
+        join(&mut wood, &stop);
+        lantern = glass;
+        lights.extend(red.into_iter().map(|at| Light {
+            at,
+            kind: Burns::Red,
+        }));
     }
     let far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
     let along = |a: DVec3, b: DVec3| {
@@ -661,8 +754,57 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         wood,
         far,
         lamps: (!lamps.is_empty()).then(|| lamps.build()),
+        lantern,
         lights,
     }
+}
+
+/// The released game's buffer stop where a lane is closed, with its red lantern: the wood, the
+/// glass, and where it burns. Its face is where the cart meets it (`net::Ways`).
+fn closed(
+    rock: &Joined,
+    line: usize,
+    at: f64,
+    offset: &WorldOffset,
+) -> (Mesh, Option<Mesh>, Vec<Vec3>) {
+    let way = &rock.ways[line];
+    let (a, b) = ((at - 4.0).max(0.0), (at + 4.0).min(way.len()));
+    let mut seg = segment(LINE_NO + line as u64, way.even(a, b, 0.0), &[], false);
+    let meets = at - 0.5 * CART_LENGTH;
+    seg.show = Show::Drawn;
+    seg.hazards = vec![Hazard {
+        kind: HazardKind::Block {
+            kind: BlockKind::BufferStop,
+        },
+        s0: meets,
+        s1: meets,
+        tell_s: meets,
+        see_from_s: meets,
+        t_react: 0.0,
+        v_hi: 0.0,
+        look: 0,
+    }];
+    // Its posts stand on the rock under the rails, or on the ties where there is none near.
+    let ground = |s: f64, _: f64| {
+        let f = way.at(s);
+        let up = level_basis(f.tangent).1;
+        let down = (3..15).map(|k| -0.1 * k as f64);
+        let rock = |y: &f64| rock.deep(f.pos + up * *y) > 0.0;
+        down.into_iter().find(rock).unwrap_or(TIE_UNDERSIDE)
+    };
+    let mut wood = FlatMesh::new();
+    for prop in super::hazard_dress::buffer_stop_props(&seg, a, b, &ground) {
+        let (r, g, b) = prop.color;
+        wood.obb(
+            offset.render(prop.centre),
+            prop.hx.as_vec3(),
+            prop.hy.as_vec3(),
+            prop.hz.as_vec3(),
+            Color::srgb(r, g, b),
+        );
+    }
+    let (glass, red) = super::track::build_lanterns(&seg, a, b, offset);
+    (wood.build(), glass, red)
 }
 
 /// One mesh put to another; both made by [`FlatMesh`].
@@ -809,13 +951,13 @@ struct Part(usize, usize);
 
 /// How many triangles it has.
 #[derive(Component)]
-struct Triangles(u32);
+pub struct Triangles(pub u32);
 
 /// Shown from `from` metres off to `to`, fading into what is shown before and after it. (The
 /// engine keeps every distinct range there ever was in a table of 65,535 and frees none: when
 /// that is full, things come and go at wrong distances. So a range is never made anew while one
 /// rides: `notes/rounds/mine-far-rock.md`.)
-fn range(from: f32, to: f32) -> VisibilityRange {
+pub fn range(from: f32, to: f32) -> VisibilityRange {
     let ease = |at: f32| {
         if at <= 0.0 {
             0.0..0.0
@@ -830,6 +972,14 @@ fn range(from: f32, to: f32) -> VisibilityRange {
     }
 }
 
+pub fn lamp_glass() -> StandardMaterial {
+    StandardMaterial {
+        base_color: LAMP_COLOR,
+        emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
+        ..default()
+    }
+}
+
 fn spawn_place(
     mut place: ResMut<Place>,
     cli: Res<crate::CliOptions>,
@@ -839,18 +989,15 @@ fn spawn_place(
     mut materials: ResMut<Assets<Blended>>,
     mut commands: Commands,
 ) {
-    let Some(drawn) = place.take_drawn() else {
+    let (Some(drawn), Some(ride)) = (place.take_drawn(), place.ride) else {
         return;
     };
-    let middle = place.ride.dug.heart.c;
+    let middle = ride.dug.heart.c;
     let rock = plain.add(flat_material(0.0, 1.0));
     let steel = materials.add(blended(flat_material(0.75, 0.45)));
     let wood = materials.add(blended(flat_material(0.0, 0.95)));
-    let glass = materials.add(blended(StandardMaterial {
-        base_color: LAMP_COLOR,
-        emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
-        ..default()
-    }));
+    let glass = materials.add(blended(lamp_glass()));
+    let red = materials.add(blended(super::track::lantern_glass()));
     /// Rock comes and goes whole, far off in the fog; the others blend.
     enum Looks {
         Rock,
@@ -885,7 +1032,7 @@ fn spawn_place(
     let mut lights = Vec::new();
     for t in drawn.track {
         let at = (t.mid - middle).as_vec3();
-        lights.extend(t.lights.iter().map(|l| (at + l.0, l.1)));
+        lights.extend(t.lights.iter().map(|l| (at + l.at, l.kind)));
         let mut add = |name, mesh, material: &Handle<Blended>, range, casts| {
             things.push(Thing {
                 name,
@@ -903,6 +1050,9 @@ fn spawn_place(
         add("Track from afar", t.far, &wood, (FULL, FAR), false);
         if let Some(lamps) = t.lamps {
             add("Lamps", lamps, &glass, (0.0, FAR), false);
+        }
+        if let Some(lantern) = t.lantern {
+            add("Lamps", lantern, &red, (0.0, FAR), false);
         }
         part += 1;
     }
@@ -937,26 +1087,8 @@ fn spawn_place(
                     e.insert(NotShadowCaster);
                 }
             }
-            for (n, (at, open)) in lights.iter().enumerate().filter(|_| !cli.no_lamps) {
-                let (intensity, range) = if *open {
-                    OPEN_LAMP
-                } else {
-                    (LAMP_INTENSITY, LAMP_RANGE)
-                };
-                p.spawn((
-                    Name::new("Lamp"),
-                    Part(copy, part + n),
-                    PlaceLamp { range, seen: true },
-                    PointLight {
-                        color: LAMP_COLOR,
-                        intensity,
-                        range,
-                        radius: LAMP_SOURCE_RADIUS,
-                        shadow_maps_enabled: false,
-                        ..default()
-                    },
-                    Transform::from_translation(*at),
-                ));
+            for (n, (at, kind)) in lights.iter().enumerate().filter(|_| !cli.no_lamps) {
+                p.spawn((Part(copy, part + n), lamp(*at, *kind, true)));
             }
         });
     }
@@ -965,6 +1097,25 @@ fn spawn_place(
         things.len(),
         lights.len()
     );
+}
+
+/// A lamp of a place, `seen` or not yet.
+pub fn lamp(at: Vec3, kind: Burns, seen: bool) -> impl Bundle {
+    let (color, intensity, range) = kind.burns();
+    (
+        Name::new("Lamp"),
+        PlaceLamp { range, seen },
+        PointLight {
+            color,
+            intensity,
+            range,
+            radius: LAMP_SOURCE_RADIUS,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(at),
+        Visibility::Hidden,
+    )
 }
 
 /// Stands the two copies where the track wants them, and hides the one that is not needed.
@@ -977,11 +1128,13 @@ fn stand_place(
     mut roots: Query<(&Copy, &mut Transform, &mut Visibility)>,
 ) {
     let was = place.stands;
-    match choices {
-        Some(c) => place.stands = c.0.stands(&track.track, cart.cur.s, &was),
+    match choices.as_deref() {
+        Some(Choices::Known(c)) => place.stands = c.stands(&track.track, cart.cur.s, &was),
+        Some(Choices::Endless(_)) => return,
         None => place.stand(&track.track, cart.cur.s),
     }
-    let middle = place.ride.dug.heart.c;
+    let Some(ride) = place.ride else { return };
+    let middle = ride.dug.heart.c;
     for (copy, mut at, mut seen) in &mut roots {
         let stand = place.stands[copy.0];
         if stand.map(|s| s.leg) != was[copy.0].map(|s| s.leg) {
@@ -1009,9 +1162,9 @@ fn stand_place(
 
 /// A lamp of the place: how far it lights from near, and whether anything it lights is seen.
 #[derive(Component)]
-struct PlaceLamp {
+pub struct PlaceLamp {
     range: f32,
-    seen: bool,
+    pub seen: bool,
 }
 
 /// Shows what can be seen from where the camera is on the rails, and hides the rest: rock
@@ -1035,7 +1188,8 @@ fn show_seen(
         // (A copy that does not stand is hidden whole; what it showed last does not matter.)
         if let Some(stand) = stand {
             let eye = stand.back(eye);
-            let seen = (!all).then(|| place.sights.from(eye));
+            let sights = place.sights.as_ref().filter(|_| !all);
+            let seen = sights.map(|s| s.from(eye));
             *now = Some(seen.flatten());
         }
     }
@@ -1185,7 +1339,7 @@ fn rock_for_wreck(
     }
     for key in place.blocks_near(&spots, WRECK.0) {
         if rock.there.insert(key) {
-            if let Some(block) = place.block(key) {
+            for block in place.block(key) {
                 super::derail::rock_collider(&mut commands, &offset, &block);
             }
         }

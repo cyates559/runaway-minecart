@@ -9,6 +9,7 @@ pub mod ahead;
 pub mod choose;
 pub mod dress;
 pub mod drive;
+pub mod endless;
 mod highlights;
 pub mod joined;
 mod lines;
@@ -18,6 +19,7 @@ mod ride;
 pub mod rock;
 mod shapes;
 mod small;
+pub mod start;
 
 pub use highlights::Highlight;
 pub use lines::{Dug, End, Laid, Lane, Line, Settings};

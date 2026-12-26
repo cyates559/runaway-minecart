@@ -23,7 +23,7 @@ use glam::DVec3;
 use again::{Answers, Before, Told};
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{drawn, small_blocks, Blocks, Drawn, Painted, CHUNK};
+pub use far::{chunk_of, drawn, drawn_in, small_blocks, Blocks, Drawn, Key, Painted, CHUNK};
 pub use over::{Lies, Over, THICK};
 pub use pass::{Passage, FLAT, SETS};
 use pass::{Piece, Roof};
@@ -56,6 +56,8 @@ pub struct Way {
     pub gaps: Vec<(f64, f64)>,
     /// How high over the rails a cart flies: metres along the line, height.
     pub flown: Vec<(f64, f64)>,
+    /// Where a closed lane's buffer stops stand on it, metres along it.
+    pub stops: Vec<f64>,
     /// Whether each piece rides on timber (else on gravel), by where it ends.
     timbered: Vec<(f64, bool)>,
 }
@@ -68,6 +70,7 @@ impl Way {
             to: line.to,
             gaps: Vec::new(),
             flown: Vec::new(),
+            stops: Vec::new(),
             timbered: Vec::new(),
         };
         let mut at = line.start;
@@ -583,7 +586,10 @@ fn bin(p: DVec3) -> [i32; 3] {
 
 impl Rock {
     pub fn new(places: &Places, dug: &Dug, digging: &Digging, look: Look) -> Self {
-        let ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
+        let mut ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
+        for &(line, at) in &dug.stops {
+            ways[line].stops.push(at);
+        }
         let mut kept: Vec<Stretches> = vec![Vec::new(); ways.len()];
         let mut piers = kept.clone();
         let mut best: Option<(f64, Self)> = None;

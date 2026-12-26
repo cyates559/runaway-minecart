@@ -6,13 +6,13 @@
 //! by `--cores <n|all>`. The threads that dig stand back behind everything else on the PC, the
 //! game's own among them ([`stand_back`]).
 //!
-//! The game has no mine without an end yet. `--dig-beside <mine>` digs places of a mine one after
-//! the other beside a ride and throws them away, to see what that does to the pictures.
+//! The ride without an end is dug so ([`super::endless`]). `--dig-beside <mine>` digs places of a
+//! mine one after the other beside any other ride and throws them away, to see what that does to
+//! the pictures.
 
 use bevy::prelude::*;
 use minecart_gen::hands::Crew;
 use minecart_gen::mine::ahead::{Digger, Done, Job, Task, Want};
-use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::Digging;
 use minecart_gen::mine::{Id, Settings};
 
@@ -89,8 +89,8 @@ fn dig_beside(seed: u64, hands: usize) {
     let dig = move || {
         let (set, digging) = (Settings::default(), Digging::default());
         let digger = Digger::new(seed, set, digging, Crew::new(hands, stand_back));
-        digger.also(std::sync::Arc::new(|_, rock| {
-            super::place::Drawn::whole(&Joined::of(vec![rock.clone()]));
+        digger.also(std::sync::Arc::new(|dug, rock| {
+            std::hint::black_box(super::endless::Piece::of(dug, rock));
         }));
         // Three asked for at any time, as on a ride.
         let id = |k: i64| -> Id { (k % 5, k / 5 % 5, 1 + k / 25 % 12) };

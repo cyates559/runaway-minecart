@@ -19,6 +19,7 @@ use super::lines::{Dug, Settings};
 use super::net::{Net, Onward, Rail, Ways};
 use super::places::{Id, Places};
 use super::rock::{Digging, Drawn, Look, Rock, Sights, Thing};
+use super::start;
 use crate::hands::{self, broken_off, Crew, Rank, GIVEN_UP};
 use crate::track::{SegmentId, Track};
 
@@ -241,6 +242,8 @@ struct Desk {
     jobs: BTreeMap<Job, Asked>,
     done: Vec<Done>,
     also: Option<Also>,
+    /// The place a ride begins in: it has the way in ([`start`]).
+    start: Option<Id>,
     /// Jobs that were begun and given up.
     given_up: usize,
 }
@@ -337,6 +340,11 @@ impl Digger {
         self.shared.desk().also = Some(also);
     }
 
+    /// From now on this place is dug with the way in that a ride begins on ([`start`]).
+    pub fn start(&self, id: Id) {
+        self.shared.desk().start = Some(id);
+    }
+
     /// What is being dug now.
     pub fn busy(&self) -> Vec<Job> {
         let desk = self.shared.desk();
@@ -426,7 +434,11 @@ fn dig(shared: &Shared, task: &Task, also: &Option<Also>) -> Done {
     // (The places anew each time: they remember all they were ever asked, and a ride has no end.)
     let places = Places::new(shared.seed);
     match task {
-        Task::Lines(id) => Done::Lines(Arc::new(places.dig(*id, &shared.set))),
+        Task::Lines(id) => {
+            let dug = places.dig(*id, &shared.set);
+            let begins = shared.desk().start == Some(*id);
+            Done::Lines(Arc::new(if begins { start::led_in(dug) } else { dug }))
+        }
         Task::Rock(dug) => {
             let look = Look::of(shared.seed, dug.id);
             let rock = Arc::new(Rock::new(&places, dug, &shared.digging, look));
@@ -455,6 +467,8 @@ pub struct Ahead {
     /// What went wrong: places no cart can ride, or whose digging broke off. They are not asked
     /// for again.
     pub wrong: BTreeMap<Job, String>,
+    /// Places that are never let go: those a ride begins in, for when it begins again.
+    kept: BTreeSet<Id>,
 }
 
 impl Ahead {
@@ -473,6 +487,7 @@ impl Ahead {
             reach,
             rock: digging.is_some(),
             wrong: BTreeMap::new(),
+            kept: BTreeSet::new(),
         }
     }
 
@@ -484,6 +499,13 @@ impl Ahead {
     }
     pub fn places(&self) -> impl Iterator<Item = (Id, &Place)> {
         self.places.iter().map(|(id, p)| (*id, p))
+    }
+    /// Never lets these places go from now on.
+    pub fn keep(&mut self, ids: impl IntoIterator<Item = Id>) {
+        self.kept.extend(ids);
+    }
+    pub fn keeps(&self, id: Id) -> bool {
+        self.kept.contains(&id)
     }
     pub fn digger(&self) -> &Digger {
         &self.digger
@@ -554,7 +576,7 @@ impl Ahead {
     fn step(&mut self, wants: &[Want], laid: &[Id]) -> Vec<Id> {
         let wanted: BTreeSet<Id> = wants.iter().map(|w| w.id).chain(laid.to_vec()).collect();
         let gone: Vec<Id> = (self.places.keys().copied())
-            .filter(|id| !wanted.contains(id))
+            .filter(|id| !wanted.contains(id) && !self.kept.contains(id))
             .collect();
         for id in &gone {
             self.places.remove(id);

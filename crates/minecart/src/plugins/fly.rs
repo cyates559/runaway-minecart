@@ -283,7 +283,7 @@ impl Whereabouts<'_> {
 /// The same in the place's own metres, as `--views` takes them, and by the nearest line.
 fn in_place(place: &Place, eye: DVec3, to: DVec3) -> String {
     let stand = (place.stands())
-        .filter(|s| !place.ride.hides(s.back(to)))
+        .filter(|s| !place.ride.is_some_and(|r| r.hides(s.back(to))))
         .min_by_key(|s| s.leg);
     let Some(stand) = stand.or(place.stands().min_by_key(|s| s.leg)) else {
         return String::new();

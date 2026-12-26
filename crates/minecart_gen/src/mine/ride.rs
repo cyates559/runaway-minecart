@@ -198,7 +198,7 @@ fn spots(start: TurtleState, pieces: &[Piece]) -> Vec<(f64, DVec3)> {
 }
 
 /// Where a run of pieces that begins on `pitch` starts if it is to end at `end`.
-fn led(pieces: &[Piece], pitch: f64, end: TurtleState) -> TurtleState {
+pub(super) fn led(pieces: &[Piece], pitch: f64, end: TurtleState) -> TurtleState {
     let to = run(TurtleState::new(DVec3::ZERO, 0.0, pitch), pieces);
     let yaw = end.yaw - to.yaw;
     TurtleState::new(end.pos - turn(DVec3::Y, yaw) * to.pos, yaw, pitch)
@@ -215,17 +215,17 @@ struct Way {
 }
 
 /// A drift that is added to the place: its line but for the end it hangs on.
-struct Drift {
-    start: TurtleState,
-    pieces: Vec<Piece>,
+pub(super) struct Drift {
+    pub(super) start: TurtleState,
+    pub(super) pieces: Vec<Piece>,
     /// The line it hangs on, and whether it goes on from that line's end.
-    on: usize,
-    after: bool,
+    pub(super) on: usize,
+    pub(super) after: bool,
 }
 
 impl Drift {
     /// How near it comes to any other line, all this place's, near its joint not asked.
-    fn apart(&self, lines: &[Line]) -> f64 {
+    pub(super) fn apart(&self, lines: &[Line]) -> f64 {
         debug_assert_eq!(self.start.s, 0.0);
         let own = spots(self.start, &self.pieces);
         let len = own.last().map_or(0.0, |s| s.0);
@@ -246,7 +246,7 @@ impl Drift {
         }
         least
     }
-    fn line(&self, lines: &[Line]) -> Line {
+    pub(super) fn line(&self, lines: &[Line]) -> Line {
         let end = run(self.start, &self.pieces);
         let joint = if self.after { lines[self.on].len } else { 0.0 };
         let (own, open) = (End::On(self.on, joint), End::Lane(0.0));

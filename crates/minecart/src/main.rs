@@ -75,6 +75,8 @@ pub struct RunSeed(pub u64);
 ///                       one through a door into the next (round mine-3): "one" or "two"
 /// --choose-ways         with --mine: every switch works (round mine-4); lean to a side to leave by it, do
 ///                       nothing to stay on the ride
+/// --endless             the new mine without an end (round mine-5): the mine of the seed is dug ahead of the
+///                       cart, every switch works, a retry rides the same mine and a new seed digs another
 /// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
@@ -143,6 +145,7 @@ pub struct CliOptions {
     pub yard: bool,
     pub place: Option<String>,
     pub mine: Option<String>,
+    pub endless: bool,
     pub choose_ways: bool,
     pub over: Option<String>,
     pub pace: Option<f32>,
@@ -272,6 +275,9 @@ fn parse_cli() -> CliOptions {
         } else if let Some(v) = value(&mut i, "--mine") {
             opts.mine = Some(v);
             opts.yard = true;
+            opts.no_terrain = true;
+        } else if args[i] == "--endless" {
+            opts.endless = true;
             opts.no_terrain = true;
         } else if args[i] == "--choose-ways" {
             opts.choose_ways = true;
@@ -432,15 +438,18 @@ fn main() {
             std::process::exit(2);
         })
     });
+    let place = place.or(cli.endless.then(Place::endless));
     let pace = cli.pace.unwrap_or(match place {
         Some(_) => plugins::place::PACE,
         None => 1.0,
     });
-    let plan = if cli.yard {
+    let mut plan = if cli.yard {
         minecart_gen::track::PlanParams::lap()
     } else {
         minecart_gen::track::PlanParams::default()
     };
+    // (The mine brings its own hollows.)
+    plan.space.enabled &= !cli.endless;
     load_gamepad_mappings();
     // (R5 performance pass: `PbrPlugin { use_gpu_instance_buffer_builder: false }` was tried to
     // cut per-frame GPU uploads; on this Metal/AMD machine it rendered nothing at all, so the
@@ -448,7 +457,7 @@ fn main() {
     let mut app = App::new();
     if let Some(mut place) = place {
         if let Some(choosing) = place.choosing.take() {
-            app.insert_resource(plugins::place::Choices(choosing));
+            app.insert_resource(plugins::place::Choices::Known(choosing));
         }
         app.insert_resource(place);
     }
@@ -458,6 +467,7 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: match (cli.mine.as_ref().or(cli.place.as_ref()), cli.yard) {
+                            _ if cli.endless => "Minecart (the new mine)".into(),
                             (Some(_), _) => "Minecart (the new mine)".into(),
                             (None, true) => "Minecart (test yard)".into(),
                             (None, false) => "Minecart".into(),

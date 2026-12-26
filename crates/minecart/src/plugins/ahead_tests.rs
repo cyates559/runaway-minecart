@@ -10,11 +10,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use minecart_gen::hands::alone;
-use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
 use minecart_gen::mine::{Id, Places, Settings};
 
-use super::place::Drawn;
+use super::endless::Piece;
 
 #[path = "../../../minecart_gen/examples/ahead_ride.rs"]
 mod ahead_ride;
@@ -24,8 +23,8 @@ mod worked;
 #[test]
 #[ignore = "a measurement of ten minutes"]
 fn a_ride_by_the_clock() {
-    let also = Arc::new(|_: &_, rock: &Arc<Rock>| {
-        std::hint::black_box(Drawn::whole(&Joined::of(vec![rock.clone()])));
+    let also = Arc::new(|dug: &_, rock: &Arc<Rock>| {
+        std::hint::black_box(Piece::of(dug, rock));
     });
     ahead_ride::ride(Some(also), super::digging::stand_back);
 }
@@ -37,7 +36,7 @@ fn a_ride_by_the_clock() {
 fn what_a_place_costs() {
     let n = std::env::var("PLACES").map_or(24, |v| v.parse().unwrap());
     let next = AtomicUsize::new(0);
-    println!("rock, dressed, faces, track, looks; megabytes of rock's and track's meshes");
+    println!("rock, and all that is made of it");
     let one = || loop {
         let i = next.fetch_add(1, Ordering::Relaxed);
         if i >= n {
@@ -50,12 +49,10 @@ fn what_a_place_costs() {
         let t = worked::worked().0;
         let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
         let dig = worked::worked().0 - t;
-        let (cost, mb) = Drawn::cost(&Joined::of(vec![Arc::new(rock)]), || worked::worked().0);
-        let cost = cost.map(|c| format!("{c:.1}")).join(" ");
-        println!(
-            "{seed} {id:?} {:?} {dig:.1} {cost}; {:.0} {:.0}",
-            dug.kind, mb[0], mb[1]
-        );
+        let t = worked::worked().0;
+        Piece::of(&dug, &Arc::new(rock));
+        let all = worked::worked().0 - t;
+        println!("{seed} {id:?} {:?} {dig:.1} {all:.1}", dug.kind);
     };
     std::thread::scope(|s| {
         for _ in 0..11 {

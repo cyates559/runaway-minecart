@@ -184,6 +184,15 @@ fn update_hud(
     let rep = &sim.report;
     let distance = (st.s_max - super::cart::START_S).max(0.0);
     let kmh = st.v * 3.6;
+    let endless = place.as_ref().is_some_and(|p| p.ride.is_none());
+    let runs = || {
+        let how = if input.gamepad_connected {
+            "Z or LB slower, X or RB faster"
+        } else {
+            "Z slower, X faster"
+        };
+        format!("time runs at {:.0} % ({how})", pace.0 * 100.0)
+    };
     for (which, mut text, _) in &mut simple {
         let want = if which.speed {
             format!("{:.1} m/s  ({kmh:.0} km/h)", st.v)
@@ -197,14 +206,9 @@ fn update_hud(
                 ),
                 // The laps to ride name the curve or plunge the cart is in or coming to.
                 None => match minecart_gen::yard::caption(st.s) {
+                    _ if endless => format!("{distance:.0} m\n{}", runs()),
                     Some(caption) if place.is_some() => {
-                        let how = if input.gamepad_connected {
-                            "Z or LB slower, X or RB faster"
-                        } else {
-                            "Z slower, X faster"
-                        };
-                        let runs = pace.0 * 100.0;
-                        format!("{distance:.0} m   {caption}\ntime runs at {runs:.0} % ({how})")
+                        format!("{distance:.0} m   {caption}\n{}", runs())
                     }
                     Some(caption) => format!("{distance:.0} m   {caption}"),
                     None => format!("{distance:.0} m"),

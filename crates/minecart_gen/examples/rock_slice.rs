@@ -27,6 +27,9 @@ fn main() {
     lap.marks.iter().for_each(|m| println!("  {:.0} m", m.s0));
     for (n, w) in rock.ways.iter().enumerate() {
         println!("line {n}, {:.0} m: {:?}", w.len(), rock.passages.get(n));
+        for h in &rock.held[n] {
+            println!("  held {n}: {:.1} to {:.1} m by {:?}", h.s0, h.s1, h.by);
+        }
     }
     for slice in &args[1..] {
         let v: Vec<f64> = slice.split(':').filter_map(|v| v.parse().ok()).collect();

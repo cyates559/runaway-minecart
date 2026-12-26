@@ -259,7 +259,9 @@ const GONE: u8 = 4;
 /// at most, and so many tall at least.
 const CURTAIN: usize = 2;
 const CURTAIN_TALL: usize = 3;
-/// So far down under a track's bed it stays, metres.
+/// Beside a passage: so far from its rails at most, seen from above, and so high over them.
+const CURTAIN_BESIDE: (f64, f64) = (4.5, 5.0);
+/// So far down under the bed of a track over the passage it stays, metres.
 const CURTAIN_BED: f64 = 4.0;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
@@ -867,26 +869,46 @@ impl Rock {
     /// Takes away the curtains that the passages leave: sheets of rock at most [`CURTAIN`]
     /// corners thick that hang over open air, where a passage and the room of another line
     /// come close to each other. (What was thin before went before the passages were dug.) One
-    /// goes as a whole, up to where the rock is thick, but for what a track's bed stands on.
+    /// goes as a whole, up to where the rock is thick, but for what a track's bed stands on:
+    /// over a passage that is the roof, elsewhere all the rock under it.
     fn take_curtains(&mut self) {
         let [nx, ny, nz] = self.m;
         let base = (self.lumps.o / CELL).floor();
-        let deep = (CURTAIN_BED / CELL) as f32;
+        // Of every column: the beds in it, and from where to where a passage runs beside it.
         let mut beds: HashMap<usize, Vec<f32>> = HashMap::new();
-        for p in self.pills.iter().filter(|p| p.bed) {
+        let mut beside: HashMap<usize, Vec<(f32, f32)>> = HashMap::new();
+        for p in &self.pills {
             let q = p.pos / CELL - base;
-            let r = (BED.0 + 0.8) / CELL;
-            let span = |v: f64, n: usize| {
-                (v - r).ceil().max(0.0) as usize
-                    ..((v + r).floor().max(-1.0) + 1.0).min(n as f64) as usize
+            let columns = |reach: f64| {
+                let span = move |v: f64, n: usize| {
+                    let (a, b) = ((v - reach / CELL).ceil().max(0.0), v + reach / CELL);
+                    a as usize..((b.floor().max(-1.0) + 1.0) as usize).min(n)
+                };
+                span(q.z, nz).flat_map(move |z| span(q.x, nx).map(move |x| z * nx + x))
             };
-            for z in span(q.z, nz) {
-                for x in span(q.x, nx) {
-                    let floor = (p.pos.y + p.floor) / CELL - base.y;
-                    beds.entry(z * nx + x).or_default().push(floor as f32);
-                }
+            if p.bed {
+                let floor = (q.y + p.floor / CELL) as f32;
+                columns(BED.0 + 0.8).for_each(|c| beds.entry(c).or_default().push(floor));
+            }
+            if matches!(p.roof, Roof::Flat { .. } | Roof::Round { .. }) {
+                let runs = (q.y as f32, (q.y + CURTAIN_BESIDE.1 / CELL) as f32);
+                columns(CURTAIN_BESIDE.0).for_each(|c| beside.entry(c).or_default().push(runs));
             }
         }
+        let by_a_passage = |c: usize, y: usize| {
+            let runs = beside.get(&c).into_iter().flatten();
+            runs.into_iter().any(|r| (r.0..r.1).contains(&(y as f32)))
+        };
+        let bears = |c: usize, y: usize| {
+            let deep = if by_a_passage(c, y) {
+                CURTAIN_BED
+            } else {
+                THICK
+            };
+            let on = -1.5..(deep / CELL) as f32;
+            let beds = beds.get(&c).into_iter().flatten();
+            beds.into_iter().any(|f| on.contains(&(f - y as f32)))
+        };
         let this = &*self;
         let rock = |i: usize| this.known[i].load(Ordering::Relaxed) == 1;
         // How many corners of rock lie in a row about one, no more than matter.
@@ -905,8 +927,7 @@ impl Rock {
                     let here = rock(i)
                         && (from.is_some() || !rock(i - nx * nz))
                         && (row(i, x, nx, 1).min(row(i, z, nz, nx)) <= CURTAIN)
-                        && !(beds.get(&(z * nx + x)).into_iter().flatten())
-                            .any(|f| (-1.5..deep).contains(&(*f - y as f32)));
+                        && !bears(z * nx + x, y);
                     from = if here { from.or(Some(y)) } else { None };
                     if let Some(a) = from {
                         out.push((i, y - a + 1));
@@ -917,14 +938,6 @@ impl Rock {
         });
         let hangs: Vec<(usize, usize)> = hangs.into_iter().flatten().collect();
         let mut high: HashMap<usize, usize> = hangs.iter().copied().collect();
-        let near_a_passage = |i: usize| {
-            let v = DVec3::new(
-                (i % nx) as f64,
-                (i / (nx * nz)) as f64,
-                (i / nx % nz) as f64,
-            );
-            this.in_passages.contains_key(&bin((v + base) * CELL))
-        };
         let mut gone: Vec<usize> = Vec::new();
         for (i, _) in hangs {
             let Some(mut tall) = high.remove(&i) else {
@@ -948,7 +961,9 @@ impl Rock {
             // (One corner wide it is a rib of the wall.)
             if tall >= CURTAIN_TALL
                 && sheet.len() >= 2 * tall
-                && sheet.iter().any(|&i| near_a_passage(i))
+                && sheet
+                    .iter()
+                    .any(|&i| by_a_passage(i % (nx * nz), i / (nx * nz)))
             {
                 gone.extend(sheet);
             }

@@ -1910,3 +1910,16 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **"Tools" everywhere**, also in the hints and the Controls window; the key is T in place of S. LB stays.
   - **The old pause menu goes**, and the left stick's click and X that swapped the two. The score card stays as it is.
 - Taken from "the only things I want to change", and told to them: Y for the same ride again, X for a new ride and the balance row stay as built.
+
+## 2026-12-26 (user, to orchestrator, morning, after flipping through the page of tuned heaps): C
+
+- *"my pick for gravel is C (more)."*
+  - **The heaps become C:** the base part 22 cm over the ground (from 30) and 2.62 m wide at the ground (from 2.90), the largest loose piece 33 cm across (from 56), loose pieces at most 16 cm past the edge (from 49).
+  - They were told before picking what C brings with it: the ties stand in the way of lowering the gravel's top, so the ground beside the track comes up 8 cm; that moves a little of the dug ground in the new mine (in the chasm 927 m of gravel where there are 976, one support differs). On 2026-12-25 they said of such changes: *"I'm okay with that (but I'm not reqiring that)"*.
+- `gravel-d` builds it (the pane that made D and the page; Opus 5.6 high, the user's choice for it on 2026-12-25) and lands it as D landed: the whole gate green, golden files that change named.
+
+## 2026-12-26 (user, to orchestrator, morning, after riding the mended mixed rock in `X:\Games\minecart-rock-mixed`)
+
+- *"the mixed rock looks great.  I think now the thing I notice is actaully the timbers/ties/tracks lod changing as I get closer to them. not a huge issue but I would like to look into it eventually."*
+  - **The mixed rock, mended, is accepted after a ride.** Step two of `rock-mixed` (it becomes the game's rock on main) may be briefed; it goes to a fresh pane, which needs their yes with model and effort.
+  - **The pinned question of 2026-12-25 is answered:** they do notice timbers, ties and rails changing as they come near. Not urgent ("eventually"): a job to look into, not started. It is also `rock-mixed`'s question (rails and timber still change at 26 m).

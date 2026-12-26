@@ -33,7 +33,7 @@
 | 67 | `detail-cost` | Side pane (Opus 5.6, high effort): measures what rock costs that never changes before the rider; lands no code | Measured on Gaia, zeus and Cronus 2026-12-25; the user chose mixed. Rests. `notes/rounds/detail-cost.md` |
 | 68 | `ride-check` | Starts and rides the ride version before the user is told; changes no code | Two checks 2026-12-25; rests. `notes/rounds/ride-check.md` |
 | 69 | `gravel-d` | Side pane (Opus 5.6, high effort): the heaps become the game's gravel edge, at no cost the rider feels | **On main 2026-12-25** (d5e288e); a page to tune the heaps waits for the user's pick. Rests. `notes/rounds/gravel-d.md` |
-| 70 | `rock-mixed` | Side pane (Opus 5.6, high effort): the rock the user chose (fixed when dug, bigger pieces mixed in), without its flicker and black faces | Started 2026-12-25. `notes/rounds/rock-mixed.md` |
+| 70 | `rock-mixed` | Side pane (Opus 5.6, high effort): the rock the user chose (fixed when dug, bigger pieces mixed in), without its flicker and black faces | Step one done 2026-12-26, waits for the user's ride; goes on with the rock's other faults on its branch. `notes/rounds/rock-mixed.md` |
 | 71 | `tunnel-shapes` | Side pane (Opus 5.6, high effort): the three tunnel ideas built to ride; lands no code | Started 2026-12-25, night. `notes/rounds/tunnel-shapes.md` |
 | 72 | `dig-speed` | Side pane (Opus 5.6, high effort): `mine-chores`' quicker digging onto main without `mine-roof`, if the rock stays the same | Started 2026-12-26, night. `notes/rounds/dig-speed.md` |
 

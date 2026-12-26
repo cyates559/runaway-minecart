@@ -1801,3 +1801,11 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 19:00): the pane that checks the ride version starts
 
 - *"yes start the pane to check the ride version"*. A fresh pane `ride-check`, Opus 5.6 at high effort (asked so in the same message). `notes/rounds/ride-check.md`.
+
+## 2026-12-25 (user, to orchestrator, about 20:00, after riding the three ways of `detail-cost`): rock fixed when dug, and bigger triangles may be the better look
+
+- *"dug8 looks better honestly. I deliberated this for a while. bigger triangles makes the rocks feel bigger and scarier.. it makes me wonder how much farther we could push it. the rock triangles in the game currently might be a bit too small already... I wonder if the bigger sized triangles could be more mixed in with the smaller ones close to the track. just an idea..."*
+  - **Chosen:** fixed when dug (small pieces within 8 m of a track, bigger beyond), over all rock fine. Chosen for its look, not for its cost.
+  - **A suggestion of theirs, to be shown before it is built:** bigger pieces mixed in among the small ones close to the track too; and how much farther bigger could go. *"just an idea"*.
+- *"yes please try on zeus if that will yield some worthwhile results."* The weak card may be tried on zeus. They have to run `sudo usermod -aG render carsen` there themselves.
+- Not answered: whether the timber's change from boxes to beams at 26 m bothers them.

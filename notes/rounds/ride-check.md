@@ -1,6 +1,24 @@
 # `ride-check`: the refreshed ride version, started and ridden before the user is told
 
-**Where it stands:** brief written 2026-12-25 by `orchestrator`; a fresh pane `ride-check` (Opus 5.6, high effort, the user's word of 2026-12-25, evening). Keep this line true.
+**Where it stands:** half done (2026-12-25, 19:20, pane `ride-check`, Opus 5.6): six of the nine plate spots looked at, waiting for the orchestrator's word to start games again. Keep this line true.
+
+## Found so far (2026-12-25, 19:20; not finished)
+
+The file holds main at 3bea9a5, the build with the mend. Metres are the display's.
+
+| Spot | Before | Now |
+|---|---|---|
+| Chasm 974 m | a dark plate across both rails | **gone** |
+| Shaft 580 m | two dark plates on the wall, one like a flag on a pole | the flag is gone; **a small dark splinter is still there**, beside the track and not in the way. The other dark shape is a face of the rock |
+| Shaft 620 m | a spike out of the wall | **gone** |
+| Shaft 1,081 m | three black bars at the tunnel's mouth | **gone** |
+| Shaft 1,420 m | a loose flake beside the track | **gone**, but for a thin edge on the ground |
+| Shaft 1,658 m | the black slab in the joining tunnel | **gone** |
+| Cave 35, 460, 1,200 m | the same black slab | not seen looking behind; still to be looked at ahead |
+
+- **Entries:** 2 and 3 started, rode a lap and closed. Still to start: 1 ahead, 4 to 8, 9A to 9F.
+- **The lap behind, zoomed out** (cave, `--zoom 1.7 --look 1.496:0`, 87 pictures to 1,740 m): no "More than 65535 distinct" in the log, and at 1,220 m, where the world was gone before, everything is drawn.
+- No game was started after the orchestrator asked for quiet at 19:17.
 
 ## What it is for
 

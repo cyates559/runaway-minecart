@@ -7,6 +7,7 @@ pub mod cart_model;
 pub mod christmas;
 pub mod derail;
 pub mod devtools;
+pub mod digging;
 pub mod display;
 pub mod fly;
 pub mod frames;
@@ -88,7 +89,7 @@ impl Plugin for GamePlugins {
             devtools::DevToolsPlugin,
             blend::BlendPlugin,
             place::PlacePlugin,
-            views::ViewsPlugin,
+            (views::ViewsPlugin, digging::DiggingPlugin),
         ));
     }
 }

@@ -87,6 +87,10 @@ pub struct RunSeed(pub u64);
 ///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`); heaps if left out
 /// --steady              every picture is a sixtieth of a second on from the last, however long it took: two
 ///                       rides take their screenshots from the very same spots
+/// --cores <n|all>       how many of the processor's cores the mine ahead is dug on, for this run; the settings
+///                       file has it as `cores = all` (`plugins::digging`)
+/// --dig-beside <mine>   digs places of that mine on and on beside the ride and throws them away: what
+///                       digging does to the pictures
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -142,6 +146,8 @@ pub struct CliOptions {
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
+    pub cores: Option<String>,
+    pub dig_beside: Option<u64>,
     pub steady: bool,
     pub show_all: bool,
     pub views: Vec<plugins::views::View>,
@@ -292,6 +298,10 @@ fn parse_cli() -> CliOptions {
                 }
                 std::process::exit(2);
             }
+        } else if let Some(v) = value(&mut i, "--cores") {
+            opts.cores = Some(v);
+        } else if let Some(v) = value(&mut i, "--dig-beside") {
+            opts.dig_beside = v.parse().ok();
         } else if args[i] == "--hidden" {
             opts.hidden = true;
         } else if args[i] == "--steady" {

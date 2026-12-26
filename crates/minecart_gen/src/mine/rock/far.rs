@@ -6,7 +6,8 @@
 //! scarier"). Where the two sizes meet the wide cubes are cut as the small ones are, so that
 //! there is neither a gap nor a face twice ([`blocks`]).
 
-use std::collections::{BTreeMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use glam::{DVec3, Vec3};
 
@@ -143,11 +144,15 @@ fn blocks<F: Field>(
         return out;
     }
     let solid_at = |p: DVec3| rock.density((p / cell).round() * cell) > 0.0;
-    // From the lower corner on, whichever cube asks, so that all cut an edge alike.
+    // From the lower corner on, whichever cube asks, so that all cut an edge alike. (Five or so
+    // ask for the same, and the rock takes long to say: it is remembered.)
+    let known: RefCell<HashMap<[u64; 6], DVec3>> = RefCell::default();
     let cut = |a: DVec3, b: DVec3| {
         let low = (a.z, a.y, a.x) < (b.z, b.y, b.x);
         let (a, b) = if low { (a, b) } else { (b, a) };
-        a + (b - a) * rock.exact_cut(a, b).unwrap_or(0.5)
+        let edge = [a.x, a.y, a.z, b.x, b.y, b.z].map(f64::to_bits);
+        let mut known = known.borrow_mut();
+        *(known.entry(edge)).or_insert_with(|| a + (b - a) * rock.exact_cut(a, b).unwrap_or(0.5))
     };
     // A face, and a way out of the rock. Along a seam (no way out given: the face's corners say
     // it) the surface follows the small cubes, and so its shade asks the rock at their corners:

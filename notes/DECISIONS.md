@@ -1964,3 +1964,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 
 - Of the proposed line "Rock that no longer changes shape as you ride towards it": *"'...no longer...' is not really describing a 'feature' so much as a fix (for something that I don't think is in the existing release) ... rigth?"* Right: the new mine is not released. **A fix to something no player has seen gets no line on the features list.** No line for the rock.
 - Asked: may the new-mine item be reworded to say "tunnels blasted out of the rock or held up by timber" (in place of "straight timbered tunnels") when the tunnels land, with no other lines added: *"yes, reword the new-mine item when the tunnels land"*.
+
+## 2026-12-26 (user, to orchestrator, afternoon, in the dialog): the free slot goes to the endless mine
+
+- "Endless mine, first step", on Opus 5.6 at high effort. A fresh pane `endless-2`, `notes/rounds/endless-2.md`. Not picked this time: timber and rails changing as one comes near; the rock behind the timber.

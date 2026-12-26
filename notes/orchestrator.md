@@ -40,6 +40,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Standing word (user, 2026-12-26):** the website's `plan.txt` (with `notes/PLAN.md`) may be kept current without asking; it is removed from the site when all is done. `features.txt` lines are still asked one by one, and **a fix to something no player has seen (anything in the unreleased new mine) gets no line**; the new-mine item is reworded when the tunnels land (`tunnel-land` is told the words). **Whenever a build is named to the user, say which file, what is in it and what is not** (they did not know `ride.cmd` from the `(dev)` shortcut).
 
+**Afternoon: `endless-2` started** (fresh, Opus 5.6 high, the user's pick; `rounds/endless-2.md`; branch from `endless`): times a place on the mixed rock, all threads on the nearest place, the cores setting, the start; will ask me for quiet minutes and, when Gaia holds, for the MacBook. **At work: `camera-bends` (found the catch: the eye is let out of the tunnel limit and put back within 1 to 4 frames where a passage widens or narrows; page follows), `tunnel-land`, `endless-2`.** Then "Brief `mine-5`" above is done by this.
+
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 
 **Cronus** is out of herdr again; it does not sleep fully (a `caffeinate` of the user's keeps it awake).

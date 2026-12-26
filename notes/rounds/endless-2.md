@@ -1,0 +1,44 @@
+# `endless-2`: the mine without an end, first step: no place late, all cores, a setting
+
+**Where it stands:** brief written 2026-12-26, afternoon, by `orchestrator`; a fresh pane `endless-2` (Opus 5.6, high effort: the user's pick in the dialog). Your branch starts from `endless` (the work of `impl-mine-5` and `endless`; main was merged into it at the dead-door mend). Keep this line true.
+
+## The user's words (all in `notes/DECISIONS.md`, 2026-12-25 and 26)
+
+- *"we are still building an endless world that can be built/streamed as you ride, right?"*
+- A late place: *"I want to optimize the game as much as possible so it never ever happens and if these optimizations aren't possible then we should discuss"*. The game waiting is only the net.
+- *"fresh, and dig the place again for the dead door"* (the mend is on main, 1f60939).
+- The wait before a ride: about 40 s at worst (10 in the middle, as reckoned for all threads together).
+- The measure: *"lets try the macbook in 720p and see what it can do. if it can't do that lets chat. if it can run endlessly then I think we're good right?"*
+- Threads: *"I'd like to use all the processor cores/threads available to a given PC and be able to change the max number of cores in settings, that way if I want to play but still have a core free I can, but the default could be 'use all my cores' if that makes sense and is feasible?"* Answered: feasible; to settle when built: whether "all" leaves out what the game itself needs for its frames (my suggestion to them: the default leaves those, the setting goes up to truly all; theirs to decide when they see it).
+- The order they chose: wait for the mixed rock (on main since 77f68f1), **then time the showing again, then all threads together on the nearest place, then the showing in half the time if still needed**, then the MacBook.
+
+## What is there
+
+`notes/rounds/endless.md`, whole: what was measured (digging is 27 % of a place's work, the faces 32 %, the looks of `rock/sight.rs` 40 %), the tables, "What would bring it to never", "For the round `mine-5`", "Not known". The measuring programs are on your branch. `git show impl-mine-5:notes/rounds/mine-5.md` for the round's older notes and "My choices, to say no to".
+
+## The job, on your branch; no code lands without my word
+
+1. **Take main in** (the mixed rock: one size of drawn rock in place of three; gravel C; soon the tunnel shapes, see below) and **time a place's work again**, by kind of place, quiet and busy as `endless` did. Say what the mixed rock made of the faces and the looks.
+2. **All spare threads on the nearest place** (`ahead::Digger`, `par_rows`), and breaking off what nobody can come to any more. Then the rides by the clock again (ten minutes, both mines, quiet and busy) and the reckoning over 100 mines: how many late, least time to spare.
+3. **The number of threads:** by default all the cores the PC has; one number caps it (a setting in the game's settings and a switch on the command line; where the settings live, look at how the game keeps its others; the settings menu itself is a later round, so a file and a switch are enough, say which). Measure what "truly all" does to the frames of a running game against "all but two", on Gaia, on a quiet PC (ask me for the quiet minutes): that is the fact the user needs for the default.
+4. **If a place is still late on a busy Gaia:** the showing in half the time, as `endless` reckoned it; say what it takes before building a large change.
+5. **The start:** what the wait before a ride is now, middle and worst.
+6. **The MacBook** (Cronus, `carsen@10.0.0.172`, SSH from Gaia works; it is on and unlocked; 2019 16-inch, i9, it gets hot and macOS then holds the processor at a third to a half): when 1 to 3 hold on Gaia, ask me; I ask the user. The test is theirs: the mine without an end ridden at 1280x720 with no place late. Whether that needs the endless mine in the game with a window (the round `mine-5` proper) or can be answered first by the hidden rides by the clock there, say which and what each would tell.
+
+## It ends in
+
+A page for the user, `screenshots/endless-2/index.html` in your folder: five plain lines first (is a place ever late now; what was built; what the cores setting does; what the start takes; what is not known), one small table, the strip of time if it helps. "A place" is a piece of mine with doors to the next. Your findings at the top of this file; what the round `mine-5` still has to decide and build (the endless mine in the game itself, with a window). A report to me (`scripts\tell.ps1 orchestrator`).
+
+## Others
+
+- **`tunnel-land` lands the tunnel shapes on main today** (`rock/pass.rs`, `mine/dress.rs`, `rock.rs`: rough walls cost a little more rock): take main in again after it, and time again if the cost moved.
+- `camera-bends` rides hidden today. One build of the game at a time (`notes/PROCESS-gaia.md`, "Building"); long measuring runs at low priority; **nothing while the user rides** unless it is at low priority and you have told me; look for their game. Do not count frames or seconds while another pane builds.
+- `endless` and `impl-mine-5` rest: short questions only. On your branch the test `a_dead_door_is_dug_again` is there twice (`tests/net.rs` on main, `tests/ahead.rs` on the branch): drop the second. `mine-5`'s commits also put a switch that lies a hair from a joint onto the joint, in any place: that changes places a rider sees, the user has not been asked; keep it off main and tell me what it is for.
+
+## Read now
+
+This file; `notes/rounds/endless.md`; `notes/PROCESS.md` ("The orchestrator", "A round"); `notes/PROCESS-gaia.md` ("Building").
+
+## If it cannot be done
+
+If all threads together and the halved showing still leave a place late on a busy Gaia, stop there: the user said that is when we talk. Bring the numbers and what else could be done.

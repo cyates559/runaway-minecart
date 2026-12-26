@@ -1,24 +1,32 @@
 # `ride-check`: the refreshed ride version, started and ridden before the user is told
 
-**Where it stands:** half done (2026-12-25, 19:20, pane `ride-check`, Opus 5.6): six of the nine plate spots looked at, waiting for the orchestrator's word to start games again. Keep this line true.
+**Where it stands:** looked at (2026-12-25, 20:50, pane `ride-check`, Opus 5.6): **every entry of the list starts, and the dark plates are gone but for one splinter.** The page is `X:/Games/minecart-ride-check/screenshots/ride-check/index.html` (on this PC only). Next: `orchestrator` looks at it, then the user. Keep this line true.
 
-## Found so far (2026-12-25, 19:20; not finished)
-
-The file holds main at 3bea9a5, the build with the mend. Metres are the display's.
+## Found (the file holds main at 3bea9a5; metres are the display's)
 
 | Spot | Before | Now |
 |---|---|---|
 | Chasm 974 m | a dark plate across both rails | **gone** |
-| Shaft 580 m | two dark plates on the wall, one like a flag on a pole | the flag is gone; **a small dark splinter is still there**, beside the track and not in the way. The other dark shape is a face of the rock |
+| Shaft 580 m | two dark shapes on the wall, one like a flag | the flag is gone; **a small dark splinter is still there** (583 m, right of the lamp post), not in the way. The larger shape looks like a face of the rock |
 | Shaft 620 m | a spike out of the wall | **gone** |
 | Shaft 1,081 m | three black bars at the tunnel's mouth | **gone** |
 | Shaft 1,420 m | a loose flake beside the track | **gone**, but for a thin edge on the ground |
 | Shaft 1,658 m | the black slab in the joining tunnel | **gone** |
-| Cave 35, 460, 1,200 m | the same black slab | not seen looking behind; still to be looked at ahead |
+| Cave about 35 and 460 m | the same black slab | **gone** |
+| Cave 1,200 m | only suspected, no picture ahead | nothing there |
 
-- **Entries:** 2 and 3 started, rode a lap and closed. Still to start: 1 ahead, 4 to 8, 9A to 9F.
-- **The lap behind, zoomed out** (cave, `--zoom 1.7 --look 1.496:0`, 87 pictures to 1,740 m): no "More than 65535 distinct" in the log, and at 1,220 m, where the world was gone before, everything is drawn.
-- No game was started after the orchestrator asked for quiet at 19:17.
+- **Entries:** 1 to 5 started and rode a whole lap; 6, 7 and 8 rode 380 m, 9A to 9F about 200 m (the six edges differ, seen at chasm 117 m). Each went back to the list, and Q closed it. In 6 and 7 the bot stayed on the ride; a second ride of each turned off (6: right at 110 m; 7: left at 275 and 389 m) and rode on to 480 m with everything drawn.
+- **The lap behind, zoomed out** (cave, `--zoom 1.7 --look 1.496:0`, the file's own pace, 87 pictures to 1,740 m): no "More than 65535 distinct" in the log, and everything is drawn, at 1,220 m too.
+
+### What the user might still object to
+
+- Shaft 609 m, right: a broad flap of rock hangs down between two tracks and ends in the air (looked at from the side too: a slab hanging from above, not in the way).
+- Cave 180 m, right: small dark triangles in a line up the wall.
+- Mine two with choosing, 479 m after two left turns, top right: a block of rock that also seems to end in the air (one picture).
+- Shaft 587 m, right: thin dark cracks along the wall.
+- Every start: the picture is black or grey for the first 1.5 to 2 s while the cart already rolls 5 to 7 m (entries 2, 3 and 5, one game of mine at a time). `fresh-eyes`' older shaft ride began black too.
+
+These are stills: flicker and stutter only a ride can tell.
 
 ## What it is for
 

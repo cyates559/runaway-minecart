@@ -1851,3 +1851,12 @@ Asked "what should we work on next?", then in the dialog:
   - `mine-far-rock` closes and its before-and-after page of the flicker goes with the folder.
   - The website's features list gets, under "Built, coming in the next release": **"Gravel that ends in loose heaps of stones, not in a straight line"**. It goes live with the push; this is their word for it.
   - The ride version (`ride.cmd`) is refreshed with gravel D once that is on main, and checked again before they are told.
+
+## 2026-12-25 (user, play-test note 1 of 22:38 in the ride version, entry 1, the cave, and to orchestrator after it): the heaps are good but too much
+
+The note (`X:\Games\minecart-impl-mine-1\notes\playtest\2026-12-25_22-33-35\notes.md`, with the picture they flew to, at line 8 of the cave, its 90 m):
+
+- *"I think the gravel right now looks good but it's too much now. The base part should be shorter just a tiny bit, which would make it also get a bit less wide where it connects with the ground I would think, and we could move the extra loose pieces... (sorry not sure the term) closer inward to compensate. I also think some of the loose pieces are too big, we should decrease the max size for themand also make them a tad less "spread" from the edge."*
+- To the orchestrator: *"I realize that my requested changes could possibly impact the rules where gravel is allowed, I'm okay with that (but I'm not reqiring that)"*. So the rules for where gravel may lie may change with it; that is allowed, not asked for.
+
+The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gravel the ties lie on) a little lower, so its foot is a little narrower; the loose stones nearer the bed; the largest stones smaller; the stones scattered less far out. How much of each is not said: "a tiny bit", "a tad".

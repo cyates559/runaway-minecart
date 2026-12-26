@@ -2,7 +2,15 @@
 
 Rewritten at every break in the talk, two pages at most. How to work is in `.claude/skills/orchestrator/SKILL.md`. First written by `impl-mine-2`, who coordinated the night of 2026-12-25 and handed over at noon.
 
-## Where it stands (2026-12-25, 17:10)
+## Where it stands (2026-12-25, 23:45): the user is away for the night
+
+**Their word:** "feel free to keep things cooking overnight". **My reading (DECISIONS, "the night"):** three panes at most, Opus 5.6 high, only what follows from today's decisions and ends in something to see or ride; no code lands on main, nothing under `site/`, no pane closes, the ride version is not swapped. The watcher runs under a Monitor; re-arm it when it expires.
+
+**At work:** `gravel-d` (page to tune the heaps), `rock-mixed` (flicker and black faces of the chosen rock), `tunnel-shapes` (fresh, the three tunnel ideas built to ride, `rounds/tunnel-shapes.md`). When one finishes: look at its page, write it onto `now.html` for the morning; a next job only if it follows as plainly (candidates: the hanging slab at shaft 609 m and the splinter at 583 m, but they lie in the rock `rock-mixed` changes: give them to `rock-mixed` after its mend, not to a fourth pane).
+
+**For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
+
+**Cronus** is out of herdr again; it does not sleep fully (a `caffeinate` of the user's keeps it awake).
 
 **`ride-check` is done (20:53) and rests; told the user 21:15.** The ride version (main at 3bea9a5) is checked: every entry starts, the lap behind zoomed out holds, the switches in 6 and 7 work, the plates are gone but for a splinter at shaft 583 m. **New faults it found, nobody's job yet:** a pale slab of rock hanging in the air beside the track at shaft 609 m (I saw the picture: large, plain to see); dark cracks at shaft 587 m; small dark triangles at cave 180 m; perhaps a hanging block in mine two at 479 m; every start black or grey for 1.5 to 2 s. Page: `screenshots/ride-check/index.html` in its folder; findings at the top of `rounds/ride-check.md`. It could close on the user's word.
 

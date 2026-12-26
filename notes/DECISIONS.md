@@ -1878,3 +1878,9 @@ The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gr
   - The game's speed on the MacBook (60 on average at about 1080p, 36 to 39 at its native size, the rock making no difference) is **good enough for now**. No job for a setting of how many pixels are drawn; "future optimizations" is a hope, not an order. 720p there was not measured; their guess.
   - With it the 500,000 triangles no longer stand in anybody's way: on Gaia, zeus and Cronus the number of triangles did not decide the speed. (The orchestrator's conclusion from their words and the numbers; the budget's test is changed when mixed becomes the game's rock.)
   - `~/minecart-mac-measure` on Cronus goes.
+
+## 2026-12-25 (user, to orchestrator, about 23:30): the night
+
+- *"can you put the cronus machine to sleep and then remove it from herdr?"* Done: removed from herdr on Gaia. `pmset sleepnow` was sent twice; the Mac only goes into a half sleep, because a `caffeinate` of the user's own (running for 318 hours) and another program keep it awake. Not touched.
+- *"I'm leaving for the night, feel free to keep things cooking overnight..."* They named no jobs, no number of panes and no model. **How the orchestrator reads it, by what they chose all day:** three panes at work at most; Opus 5.6 at high effort; only work that follows from what they decided today and ends in something to look at or ride in the morning; **nothing of the game's code lands on main, nothing under `site/`, no pane is closed, no release**; the ride version is not swapped. If that is too little or too much, it is theirs to say in the morning.
+  - Running: `gravel-d` (the page to tune the heaps), `rock-mixed` (flicker and black faces of the rock they chose). Started on this word: `tunnel-shapes` (the three tunnel ideas built to ride, `notes/rounds/tunnel-shapes.md`).

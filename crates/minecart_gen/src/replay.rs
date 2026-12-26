@@ -741,7 +741,7 @@ pub fn probe(r: &Replay, s: f64, islands: bool) -> String {
     }
 
     // 3. The ground under the rails.
-    let _ = writeln!(out, "\n== Ground under the rails (m from the rail plane; the gravel bed's floor is cut at -0.6) ==");
+    let _ = writeln!(out, "\n== Ground under the rails (m from the rail plane; the gravel bed's floor is cut at -0.46) ==");
     let _ = writeln!(
         out,
         "   s      x = -1.7   -0.75     0.0   +0.75    +1.7    roof over the centre"

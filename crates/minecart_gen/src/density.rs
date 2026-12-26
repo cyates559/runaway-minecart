@@ -66,12 +66,15 @@ pub const BANK_CLEAR_BELOW: f64 = 0.55;
 /// centre line above `BED_CLEAR_TOP` (metres over the rail plane). The lattice cuts the rock at
 /// grid-edge midpoints, so sideways its steps bleed up to about 0.7 m in from the zone's edge,
 /// which is why it reaches 2.3 m; the zone's floor is cut as an exact plane
-/// (`BED_PLANE_HALF_WIDTH`), 0.60 m under the rails, the tunnel floor's own height (0.74 m
+/// (`BED_PLANE_HALF_WIDTH`), 0.46 m under the rails, about the tunnel floor's own height (0.74 m
 /// until 2026-12-18, when the user asked for the gravel "a bit shorter/less wide at the
 /// bottom": its side showed 0.36 m then, from the top 0.24 m under the rails, its foot
-/// 1.55 m out; the same day, "just a tiny bit less wide and/or short": 0.30 m and 1.45 m).
+/// 1.55 m out; the same day, "just a tiny bit less wide and/or short": 0.30 m and 1.45 m; 2026-12-26, their pick C of
+/// "the base part should be shorter just a tiny bit": 0.22 m and 1.31 m). The gravel's top
+/// cannot come down, the ties would hang over it; so the dirt comes up, here and in
+/// `DensityParams::floor`, and `TIMBER_FLOOR_DROP` takes it back under timber.
 pub const BED_CLEAR_HALF_WIDTH: f64 = 2.3;
-pub const BED_CLEAR_TOP: f64 = -0.54;
+pub const BED_CLEAR_TOP: f64 = -0.46;
 /// The zone's ceiling: it only clears the floor, never a wall or a ceiling.
 pub const BED_CLEAR_CEIL: f64 = 0.0;
 
@@ -163,7 +166,7 @@ fn in_bed_zone(x: f64, y: f64, z_pen: f64) -> bool {
 /// of the first 3 km bedded and nothing after, 8° about 65 % early and 30 % at 35 km.
 pub const TIMBER_GRADE_DEG: f64 = 8.0;
 pub const TIMBER_BANK_DEG: f64 = 12.0;
-pub const TIMBER_FLOOR_DROP: f64 = 0.35;
+pub const TIMBER_FLOOR_DROP: f64 = 0.43;
 /// The thresholds are read with this much slack, so rounding never decides (a piece at
 /// exactly the limit is bedded).
 const TIMBER_THRESHOLD_SLACK_DEG: f64 = 0.01;
@@ -408,7 +411,7 @@ impl Default for DensityParams {
             mesh_style: MeshStyle::Lattice,
             tunnel_radius: 3.25,
             axis_height: 0.8,
-            floor: -0.6,
+            floor: -0.52,
             pit_half_width: 2.2,
             wall_noise: 0.35,
             noise_scale: 6.0,
@@ -1844,12 +1847,18 @@ impl DensityField {
     /// Where the segment from `a` to `b` (world) crosses the floor plane of a bedded pill's
     /// clear zone (`BED_CLEAR_TOP`), as a fraction from `a`: for an edge lying within
     /// `BED_PLANE_HALF_WIDTH` of the centre line inside the pill's straight part, one end over
-    /// the plane and one under it. Of several such pills the one whose straight part holds the
-    /// edge's midpoint most centrally decides (coincident pills at a joint share a frame).
+    /// the plane and one under it. Of a track's several such pills the one whose straight part
+    /// holds the edge's midpoint most centrally decides (coincident pills at a joint share a
+    /// frame); of several tracks, at a switch or a crossing, the one that leaves the least rock:
+    /// the higher track's floor stood in the lower one's ties.
+    /// The straight part counts as far as the zone's own does ([`ZONE_Z_SLACK`]): in the wedge
+    /// between two pills on the outside of a bend the zone was dug and its floor not cut, and
+    /// the rock drawn halfway up a cell there came through the ties (2026-12-26).
     /// Makes the dirt beside the gravel an exact plane instead of the lattice's stair steps.
     pub fn bed_plane_cut(&self, idx: &[u32], a: DVec3, b: DVec3) -> Option<f64> {
         let mid = (a + b) * 0.5;
-        let mut best: Option<(f64, f64)> = None;
+        // (A track's best: which, how central, the cut, how much of the edge is air.)
+        let mut best: [Option<(SegmentId, f64, f64, f64)>; 4] = [None; 4];
         for &i in idx {
             let n = &self.carve.samples[i as usize];
             if !n.bed {
@@ -1857,7 +1866,7 @@ impl DensityField {
             }
             let rel = mid - n.pos;
             let z = rel.dot(n.tangent).abs();
-            if z > n.half_len + 1e-9 {
+            if z >= n.half_len + ZONE_Z_SLACK {
                 continue;
             }
             let ra = a - n.pos;
@@ -1871,11 +1880,17 @@ impl DensityField {
                 continue;
             }
             let t = ((BED_CLEAR_TOP - ya) / (yb - ya)).clamp(0.0, 1.0);
-            if best.is_none_or(|(bz, _)| z < bz) {
-                best = Some((z, t));
+            let air = if ya > BED_CLEAR_TOP { t } else { 1.0 - t };
+            let own = best.iter_mut().find(|b| b.is_none_or(|b| b.0 == n.seg));
+            if let Some(own) = own.filter(|b| b.is_none_or(|b| z < b.1)) {
+                *own = Some((n.seg, z, t, air));
             }
         }
-        best.map(|(_, t)| t)
+        let least = best
+            .into_iter()
+            .flatten()
+            .max_by(|a, b| a.3.total_cmp(&b.3));
+        least.map(|b| b.2)
     }
 
     /// The segments whose carve holds `p` (air there before any roughness), deepest first:
@@ -2536,10 +2551,11 @@ mod tests {
         let f_lip = jump.eval(hz.s0 - 1.5);
         let (_, up_lip) = level_basis(f_lip.tangent);
         assert!(field.density(f_lip.pos + up_lip * (floor - 2.0)) < 0.0);
-        // Away from the gap, 0.5 m below the floor is rock and 0.3 m above it is air.
+        // Away from the gap, 0.6 m below the floor is rock (this piece is on timber: its own
+        // floor is 0.43 m down) and 0.3 m above it is air.
         let f2 = jump.eval(hz.s0 - 12.0);
         let (_, up2) = level_basis(f2.tangent);
-        assert!(field.density(f2.pos + up2 * (floor - 0.5)) > 0.0);
+        assert!(field.density(f2.pos + up2 * (floor - 0.6)) > 0.0);
         assert!(field.density(f2.pos + up2 * (floor + 0.3)) < 0.0);
         // A dead end: the axis is air 3 m past the last rail and rock 12 m past it.
         let (seed, track) = (1..40u64)

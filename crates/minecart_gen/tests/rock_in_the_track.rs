@@ -191,3 +191,74 @@ fn no_rock_stands_in_the_ties_of_a_mine() {
         }
     });
 }
+
+/// The same in the places of the new mine. (The dirt under gravel came up 8 cm on 2026-12-26,
+/// and rock stood in the ties at 19 places of these three, where there had been 6.) What is left:
+/// timber on rock put up for it (cave), timber at a line's start and in a bend (shaft), a
+/// bracket's end, and one spot that two lines share, on the skirt between two pieces (chasm).
+/// No more than these; whoever mends one takes it off.
+#[test]
+fn no_more_rock_stands_in_the_ties_of_a_place() {
+    use minecart_gen::mine::rock::{Digging, Look, Rock};
+    use minecart_gen::mine::{Places, Ride, Settings, NAMED};
+    const LEFT: [(&str, usize); 3] = [("cave", 3), ("chasm", 3), ("shaft", 2)];
+    let look = |name: &str| {
+        let n = NAMED.iter().find(|n| n.name == name).unwrap();
+        let places = Places::new(n.seed);
+        let dug = places.dig(n.id, &Settings::default());
+        let routes = dug.routes(n.over).unwrap();
+        let ride = Ride::new(dug, &routes).unwrap();
+        let rock = Rock::new(
+            &places,
+            &ride.dug,
+            &Digging::default(),
+            Look::of(n.seed, n.id),
+        );
+        let cell = |p: DVec3| [p.x, p.y, p.z].map(|v| v.floor() as i64);
+        let mut ties: HashMap<[i64; 3], Vec<(usize, f64, Frame)>> = HashMap::new();
+        for (line, w) in rock.ways.iter().enumerate() {
+            for i in 0..(w.len() / EVERY).ceil() as usize {
+                let s = i as f64 * EVERY;
+                if !w.is_bare(s) {
+                    let f = w.at(s);
+                    ties.entry(cell(f.pos)).or_default().push((line, s, f));
+                }
+            }
+        }
+        let mut found: Vec<(usize, f64, f64)> = Vec::new();
+        for d in rock.drawn(|_| ()) {
+            for p in &d.levels[0].positions {
+                let p = d.mid + DVec3::from(p.map(|v| v as f64));
+                let k = cell(p);
+                for i in 0..27 {
+                    let near = [k[0] + i % 3 - 1, k[1] + i / 3 % 3 - 1, k[2] + i / 9 - 1];
+                    for (line, s, f) in ties.get(&near).into_iter().flatten() {
+                        let r = p - f.pos;
+                        let (x, y, z) = (r.dot(f.right), r.dot(f.up), r.dot(f.tangent));
+                        if x.abs() < HALF_TIE
+                            && z.abs() <= EVERY * 0.5
+                            && y > TIE_UNDERSIDE + TOUCH
+                            && y < 0.3
+                            && !found.iter().any(|o| o.0 == *line && (o.1 - s).abs() < 4.0)
+                        {
+                            found.push((*line, *s, y));
+                        }
+                    }
+                }
+            }
+        }
+        println!("{name}: line, arc length, height over the rails: {found:.2?}");
+        found.len()
+    };
+    std::thread::scope(|scope| {
+        for (name, left) in LEFT {
+            scope.spawn(move || {
+                let found = look(name);
+                assert!(
+                    found <= left,
+                    "{name}: {found} places with rock in the ties"
+                );
+            });
+        }
+    });
+}

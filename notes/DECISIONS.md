@@ -1986,3 +1986,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 
 - *"if the macbook is not needed could we allow it to sleep. tbh it probably supports WOL"*. They turned on "Wake for network access" themselves and said *"go ahead"* to stopping the `caffeinate` that had kept it awake since 12 December. Of waking it: *"not a big deal, you can always ask me and I'll wake it"*.
   - **The MacBook sleeps when nobody measures on it.** A pane that needs it tries to wake it first; if that fails, the orchestrator asks the user.
+
+## 2026-12-26 (user, to orchestrator, about 12:45): the quicker drawing may land alone
+
+- Asked whether `endless-2` may put its quicker drawing of a place (the same faces, a shorter wait before a ride) onto main ahead of the rest: *"yes, put the quicker drawing in"*. Then: *"It sounds like we have to brainstorm our options for making digging faster?"* (answered: not shown to be needed yet; the MacBook's test decides).

@@ -1977,3 +1977,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **How to switch:** a setting on the pause screen, "follow the rails" (default) or "cinematic", remembered between rides. No key.
   - **The details, as `camera-bends` suggested, to be judged on a ride** (means, free to change after it): the second cart only in real passages from mouth to mouth, not under a single frame or in a short hole; the change begins about a second before a mouth and lets go as slowly; looking round and zoom keep working in tunnels.
   - **Who builds:** `camera-bends` goes on, Opus 5.6 at high effort, once the tunnels are on main. It ends in a ride with both cameras.
+
+## 2026-12-26 (user, to orchestrator, about 12:15): the tunnels on main, from pictures
+
+- Of `tunnel-land`'s page (before and now): *"the new photos look good"*. From pictures only; the ride is still to come.

@@ -1822,3 +1822,7 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 20:45, after flipping through the six ways of bigger rock): C so far
 
 - *"So far I like C from the pictures."* C is bigger pieces mixed in near the track, a lot (every block that may be bigger is, none that touches the cart's room or carries timber or a lamp). "So far", and from pictures: a ride comes before it counts as chosen.
+
+## 2026-12-25 (user, to orchestrator, about 21:00): gravel D goes into the game
+
+- In the dialog, for the free slot: "Gravel D into the game", on Opus 5.6 at high effort. A fresh pane `gravel-d`, `notes/rounds/gravel-d.md`. Not picked this time: the pictures of short timbered bits, the camera in bends.

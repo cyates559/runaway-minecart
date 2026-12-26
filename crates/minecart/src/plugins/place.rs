@@ -160,7 +160,27 @@ pub struct Place {
     /// What can be seen from where along the rails: the chunks of rock, the stretches of
     /// track, the lamps, numbered on in the order of `drawn` ([`Part`]).
     sights: Sights,
+    /// The cubic metres of its passages that the rails go through, and those round them.
+    passages: HashSet<[i32; 3]>,
     stands: Stands,
+}
+
+/// See [`Place::passages`].
+fn passages(rock: &Joined) -> HashSet<[i32; 3]> {
+    let mut out = HashSet::new();
+    for (way, &(part, n)) in rock.ways.iter().zip(&rock.at) {
+        for p in &rock.parts[part].passages[n] {
+            let steps = (p.b - p.a).ceil().max(1.0);
+            for i in 0..=steps as usize {
+                let at = way.at(p.a + (p.b - p.a) * i as f64 / steps).pos;
+                let [x, y, z] = at.floor().as_ivec3().to_array();
+                for d in 0..27 {
+                    out.insert([x + d % 3 - 1, y + d / 3 % 3 - 1, z + d / 9 - 1]);
+                }
+            }
+        }
+    }
+    out
 }
 
 type Blocks = HashMap<[i32; 3], Arc<Vec<[f32; 3]>>>;
@@ -274,6 +294,7 @@ impl Place {
         Ok(Place {
             choosing,
             ride: ride.lay(),
+            passages: passages(&rock),
             rock,
             blocks,
             drawn: Some(drawn),
@@ -285,6 +306,12 @@ impl Place {
     /// How deep in the rock a spot of the game's world lies, about metres; below 0 in the open.
     pub fn depth(&self, p: DVec3) -> f64 {
         self.ride.depth_in(|p| self.rock.deep(p), &self.stands, p)
+    }
+
+    /// Whether a spot on the rails, in the game's world, lies in a passage through the rock.
+    pub fn in_passage(&self, p: DVec3) -> bool {
+        let at = |s: &Standing| s.back(p).floor().as_ivec3().to_array();
+        self.stands().any(|s| self.passages.contains(&at(s)))
     }
 
     /// The blocks of rock that come within `reach` of some spots of the world: which copy of

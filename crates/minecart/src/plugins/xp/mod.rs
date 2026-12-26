@@ -24,6 +24,7 @@ use super::gizmos::DebugGizmos;
 use super::hud::HudMode;
 use super::input::Action;
 use super::menus::{perform, ActiveMenu, MenuAction, MenuSet, SeedEntry};
+use super::ride_cam::Follow;
 use super::run::RunReset;
 use super::tester_notes::NoteBox;
 use super::tuning::TuningPanel;
@@ -139,6 +140,7 @@ struct Hands<'w, 's> {
     exit: MessageWriter<'w, AppExit>,
     display: ResMut<'w, DisplayMode>,
     hud: ResMut<'w, HudMode>,
+    follow: ResMut<'w, Follow>,
     tuning: Option<ResMut<'w, TuningPanel>>,
     guides: ResMut<'w, DebugGizmos>,
     cart: ResMut<'w, CartStyle>,
@@ -187,6 +189,7 @@ impl Hands<'_, '_> {
                 .hud
                 .set(if dev { HudMode::Dev } else { HudMode::Simple }),
             Item::ToggleReadout => self.hud.toggle(),
+            Item::Camera(follow) => self.follow.set(follow),
             Item::Tuning => {
                 if let Some(panel) = &mut self.tuning {
                     panel.open = !panel.open;

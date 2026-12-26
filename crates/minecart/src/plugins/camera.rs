@@ -15,7 +15,7 @@ use super::cart::{CartPose, CartSim, CartVisualSet};
 use super::derail::Crash;
 use super::fly::{Flight, FlyInput};
 use super::place::Place;
-use super::ride_cam::{self, zoom_ride, Look, RideEye, Ways, Zoom};
+use super::ride_cam::{self, zoom_ride, Follow, Look, RideEye, Tunnels, Ways, Zoom};
 use super::track::{TrackState, TUBE_AXIS_HEIGHT, TUBE_FLOOR, TUBE_RADIUS};
 use super::world::{Rebase, WorldOffset};
 use minecart_gen::density::DensityField;
@@ -27,7 +27,8 @@ impl Plugin for CameraPlugin {
         app.init_resource::<Showroom>()
             .init_resource::<CameraTuning>()
             .init_resource::<Zoom>()
-            .add_systems(Startup, ride_cam::load_zoom)
+            .init_resource::<Follow>()
+            .add_systems(Startup, (ride_cam::load_zoom, ride_cam::load_follow))
             .add_systems(Startup, spawn_camera)
             .add_systems(
                 Update,
@@ -507,6 +508,7 @@ struct Around<'w> {
     terrain: Res<'w, super::terrain::TerrainState>,
     place: Option<Res<'w, Place>>,
     zoom: Res<'w, Zoom>,
+    follow: Res<'w, Follow>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -532,6 +534,7 @@ fn follow_cart(
         terrain,
         place,
         zoom,
+        follow,
     } = around;
     let Some(pose) = pose else { return };
     let (mut transform, mut projection, mut cam) = camera.into_inner();
@@ -689,6 +692,10 @@ fn follow_cart(
         tune: &tune,
         tube_extra,
         rock: net,
+        tunnels: (*follow == Follow::Rails).then(|| match place.as_deref() {
+            Some(place) => Tunnels::Place(place),
+            None => Tunnels::Space(track.planner.space()),
+        }),
     };
     if let Some(eye) = ways.eye(&mut cam.ride, pose.s, v, &look, dt) {
         transform.translation = eye;

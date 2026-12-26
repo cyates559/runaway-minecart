@@ -1996,3 +1996,49 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - *"this pc should be able to do 144hz ideally. so if we can't do that in 4k I'm already starting to wonder if there's some more optimizations to be had... but I'd still rather just be able to test the endless world with all the decisions we've made up to today (whenever that's ready, I'm patient)"*
   - **A goal** ("ideally"): 144 frames a second at 4K on Gaia, also in the slowest moments. Where it stood when said: on average about 210 to 220 in the cave's busiest stretch, the slowest 1 in 100 frames 113 to 132, with or without digging.
   - **The order is theirs:** first the endless mine to ride, with all that is decided up to today. No job for more speed before that.
+
+## 2026-12-26 (user, to orchestrator, about 14:10): the two cameras
+
+- After `camera-bends`' ride with both cameras and the setting: *"I think the camera settings are fine for now. they work"*. Accepted "for now": they land as built (second cart by default, cinematic beside it, the setting under Tools, Display). The details that were to be judged on a ride (tunnels under 16 m do not count; over the rails between two tunnels less than 2.5 s apart; the change a second before a mouth) drew no comment.
+
+## 2026-12-26 (user, to orchestrator, about 14:20): a features line for the cameras
+
+- *"yes, add the camera line to the website"*: "Two riding cameras: one follows the rails through tunnels, one swings freely. Pick yours on the pause screen." under "Built, coming in the next release", once the cameras are on main. Only that line.
+
+## 2026-12-26 (user, to orchestrator, about 14:45): the "(new menu)" shortcut goes
+
+- *"can we remove that shortcut?"*: the Start menu's "Runaway Minecart (new menu)", which started the game out of `menus-xp`'s folder, is removed. Closing the pane `menus-xp` itself was not said.
+
+## 2026-12-26 (user, to orchestrator, about 15:00): the black faces, the pause-screen pane
+
+- Asked whether the tunnel pane shall mend the almost black faces in the new tunnel walls, and whether `menus-xp` may close: *"yes to both, mend the black faces and close the pause-screen pane. But what is "ride version"?"* They do not know the word "ride version": say what it is whenever it is named.
+
+## 2026-12-26 (user, to orchestrator, about 15:10): a new orchestrator in a new pane
+
+- *"okay, so no endless mode yet... I can test my ride version really quick while you start a new orchestrator in a new herdr pane, close this orchestrator when ready."* Started as a hand-off of the same job, so on the model and effort of the pane it continues (Fable 5.2, medium: their choice of 2026-12-25 for the orchestrator); told them so, not asked again while they rode.
+
+## 2026-12-26 (user, to orchestrator, about 15:10): build the endless mine into the game; the ride file looks fine
+
+- Asked for their word on building the endless mine into the game: *"yes, build the endless mine into the game, opus high. The next thing I want to test is that along with the new camera and anything else that's ready that I haven't tested. I tried the current ride version in minecart-impl-mine-1 and it looks fine..."*
+  - **The go for round `mine-5` proper**, on Opus 5.6 at high effort.
+  - **What they test next (theirs):** one version with the endless mine, the two cameras and whatever else is ready and not yet ridden by them (the quicker start; the mended black faces once done).
+  - The ride file of 12:12 (mixed rock, tunnels): "looks fine". Which entries they rode was not said.
+## 2026-12-26 (user, to orchestrator, about 15:20): the endless mine's first ride: cores, the switch mend, the wait
+
+- Asked through the dialog, each with the measurements in the question:
+  - **The cores that dig by default: all but two** (chosen as recommended; "all" stays to be had in the settings file). This replaces their earlier "all" as the default. A means, not a requirement: the requirement stays that no place is late.
+  - **The switch mend may land:** a switch lying less than 1 mm beside a joint of two track pieces is put onto the joint (`JOINT_NEAR`, `snapped` in `mine/net.rs`), though it changes such places by under a millimetre.
+  - **The wait before a ride and a late place: plain for now.** The wait as it is today; if a place is late the ride stands still until it is there. The real look is theirs to design after they have ridden.
+  - How much goes into the first ride: not answered; they asked *"what's the whole round? what's the top of the mine changes?"*
+## 2026-12-26 (user, to orchestrator, about 15:20): the whole round `mine-5` but the runaway cart; what the starting points must be
+
+- *"the runaway cart when you stand still can be dropped for now. I want to test the whole round otherwise."* So their next test holds the endless ride, the start of the mine and the same mine on every machine; the runaway cart is out of `mine-5` for now.
+- *"Did I make it a requirement that the start of the world has tracks side-by-side? My only requirement was that there "theoretically" be an infinite number of starting points to go with the infinite world, and that for now the player only uses one/the default starting point. The other starting points don't have to work the same way as the actual player starting point for now, I just want the door open for massive multiplayer at some point."*
+  - **Requirement, in their words now:** in theory there is an infinite number of starting points, to go with the infinite world; the player uses one, the default, for now. The other starting points need not work, nor work the same way, for now. What for: the door stays open for massive multiplayer.
+  - **Not a requirement:** tracks side by side at the top. On 2026-12-21 they had said *"infinite starting points at the top of the world"*; "lines begin all across the top" (`W-requirements.md` item 3, `PLAN.md`) was our wording and said more than they did.
+## 2026-12-26 (user, to orchestrator, about 15:35): after a crash, the seed, obstacles (answers that corrected the questions)
+
+- Asked where a crash in the endless mine puts them: *"the way the menu works in the release now is fine. You have the option to retry or start a new mine after a crash"*. So: the release's crash menu, retry or a new mine, as it is.
+- Asked whether the ride-list entry is always the same mine or a new one: *"I think I'm confused about what's being asked. we have the ability to choose a seed, if I want to replay I can play the same seed..."* So: the seed decides, as in the game; no separate entries are wanted for it.
+- Asked what to do with closed lanes whose buffer stops the new mine does not draw: *"I thought we already had the obstacles working"*. Not answered; they took the obstacles of the released game to be in the new mine already. To be told plainly what the new mine has and lacks.
+- My reading, not their words: they picture the next test as the game itself (its menu, its seed, its obstacles) with the endless new mine in it, not as another entry in a list of test rides.

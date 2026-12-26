@@ -1,6 +1,6 @@
 # `camera-two`: two riding cameras, the second cart by default
 
-**Where it stands:** brief written 2026-12-26 by `orchestrator`. The pane `camera-bends` builds it (Opus 5.6, high effort: the user's pick in the dialog), in its own folder, **starting when the tunnel shapes (`tunnel-land`) are on main**: the orchestrator tells you. Keep this line true.
+**Where it stands:** built and landed 2026-12-26 by `camera-bends`. The user rode it: *"I think the camera settings are fine for now. they work"*. What came out is at the end, with what is left. The line on the website's features list is the user's yes, word for word. Keep this line true.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-25 and 2026-12-26)
 
@@ -44,3 +44,15 @@ If the two cameras cannot both be kept without hops, or the setting does not fit
 ## When done
 
 Tell the orchestrator (`.\scripts\tell.ps1 orchestrator`): the file to double-click, what you rode and did not, and the words you would put on the website's features list, if any (the user decides that line).
+
+## What came out
+
+- **The setting:** pause, Tools (T, on a pad LB), Display, "The camera" at the bottom: "Follow the rails" or "Cinematic". Remembered between rides.
+- **Where to look:** the two differ most in tunnels that bend. By the metres at the bottom left: cave 341, 970 and 1041; chasm 67 and 669; shaft 59 and 172. In the open and on straights they are the same.
+- **The test** (`no_hop_in_the_places`, a process for each place) was seen to fail on the camera before: 77 frames over 0.25 degrees in the cave, 23 in the chasm, 69 in the shaft, up to 0.9. With both new ones: none, 0.03 at most. The same for the endless tunnels on one seed (`no_hop_in_the_endless_tunnels`).
+- **Worked out without pictures** (`more_rides`, by hand), cave, chasm, shaft and all of mine one, both cameras: 6, 17.5 and 28 m/s, zoom 0.45 and 1.7, looking to both sides and back. The eye is never in rock.
+- **What is left:** looking square to the side **and** zoomed out all the way, the picture jerks a little at some spots (up to 0.48 degrees; cave 1 to 3 spots, chasm 1, mine one 1 or 2, shaft none): there the eye slides past an edge of rock. Not compared with the camera before.
+- **Ridden hidden in the game**, a picture every 24 to 60 m, all looked at: cave (both cameras, zoomed out, looking to the side), chasm (both), shaft, mine one through its door (rails, and cinematic zoomed out), the endless tunnels (both). The bot leaned and braked.
+- **Not tried:** that a normal start takes the saved choice up again: it is written to the settings file, but hidden runs do not read it, as with the zoom. `--choose-ways`, mine two, the test yard.
+- **Two choices of mine, free to change:** tunnels under 16 m do not count (`HOLE`); between two tunnels closer than 2.5 s the eye stays over the rails (`BETWEEN`).
+- **Cost:** 0.05 to 0.4 ms a frame, measured with several rides at once.

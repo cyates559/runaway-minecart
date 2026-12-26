@@ -9,6 +9,7 @@
 use bevy::prelude::{Resource, Vec2};
 
 use crate::plugins::display::DisplayKind;
+use crate::plugins::ride_cam::Follow;
 
 /// The windows there are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +77,8 @@ impl Win {
                 Item::Mode(DisplayKind::Fullscreen),
                 Item::Readout { dev: false },
                 Item::Readout { dev: true },
+                Item::Camera(Follow::Rails),
+                Item::Camera(Follow::Cinematic),
                 Item::Close,
             ],
             Win::Seed => &[
@@ -101,7 +104,7 @@ impl Win {
             // (The fourth is the seed's: two arrows, Digits... and Ride.)
             Win::Ride => &[1, 1, 1, 4, 1, 1, 1],
             Win::Controls | Win::About => &[1],
-            Win::Display => &[1; 6],
+            Win::Display => &[1; 8],
             Win::Seed => &[PAD_COLUMNS; 4],
         }
     }
@@ -161,6 +164,8 @@ pub enum Item {
         dev: bool,
     },
     ToggleReadout,
+    /// How the camera follows the cart.
+    Camera(Follow),
     /// The tuning panel (F2).
     Tuning,
     /// The guide lines (F3).

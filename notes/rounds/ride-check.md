@@ -1,6 +1,16 @@
 # `ride-check`: the refreshed ride version, started and ridden before the user is told
 
-**Where it stands:** looked at twice (2026-12-25, pane `ride-check`, Opus 5.6). The second time, 22:15 to 22:35, with the file refreshed at main 6486735 (gravel D): **every entry starts, the heaps are there, the old straight edge was not seen after a switch.** The page is `X:/Games/minecart-ride-check/screenshots/ride-check/index.html` (on this PC only), the second look at its top. Next: `orchestrator` looks at it, then the user. Keep this line true.
+**Where it stands:** looked at three times (pane `ride-check`, Opus 5.6). The third time, 2026-12-26 13:44 to 14:35, the file at main df6eb50 (mixed rock, new tunnel shapes): **every entry starts, nothing is in the way or missing; a few almost black faces in the rough walls are what the user might object to.** The page is `X:/Games/minecart-ride-check/screenshots/ride-check/index.html` (on this PC only), the third look at its top. Next: `orchestrator` looks at it, then the user. Keep this line true.
+
+## The third look (the file at main df6eb50)
+
+- **Almost black faces in the rough walls** (stills, none in the way): cave 537 m looking behind, a niche on the right; shaft 538 m, two on the left, one beside a lamp; cave 960 m behind, two on a lit wall; chasm 1,360 m, narrow ones by the steps; cave 617 m, a few; shaft 737 m, one. The small dark triangles at cave 180 m are still there. Why they are that dark was not looked into.
+- **Flicker: none found.** 28 spots (cave 10, chasm 9, shaft 9), eight pictures each, the camera 2 mm on each time; counted are pixels that change by more than 8 of 255 and are back a picture later. At most 25 of 921,600. The control, `mix100` in `minecart-detail-cost` at the user's two spots of `rock-mixed.md`: up to 633 and 151; the 12:12 file there: 1 and 14. `--views` has no shadows, so flickering shadows are not covered.
+- **Rough rock behind the timber shows** where a lamp or the cart's light falls on it (cave 939 to 1,118 m behind); hardly in the dark. Blasted steps and natural arches show clearly (cave 540 to 617 m, chasm 1,317 to 1,378 m, shaft 817 to 898 m).
+- **The pale sliver, cave line 3 at 141 m, is not seen from the cart.** `tunnel-land` found that the view stood inside the rock. Ridden past at a picture a metre ahead, behind, and to the left and right zoomed out: no sliver, the camera did not go into the wall. Entry 1's lap never rides line 3 (`--over 3` does).
+- **Switches:** 6 and 7, each to the left and to the right, to 780 m, whole; 8 too.
+- **Entries:** 1 to 8 and 9A to 9F start, go back to the list, close on Q; no error, no "More than 65535". Whole laps ahead of 1 to 5 and a lap of 1 behind, zoomed out (double pace, a picture every 20 m): nothing missing, nothing seen hanging. The shaft's slab at 609 m was not in the pictures at 600 and 620 m; not looked at from the side.
+- **Not checked:** the grey start alone at the file's pace (three at once and double pace: drawn from between 20 and 98 m); stutter; two pale patches on the ground at cave 1,499 and 1,517 m behind, which look like the cart's light through timber.
 
 ## The second look (the file at main 6486735)
 

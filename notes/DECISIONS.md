@@ -1834,3 +1834,8 @@ Asked "what should we work on next?", then in the dialog:
   - **A goal, in their words not a fixed requirement** ("I feel", "I may be naive"): 60 frames a second on a MacBook at its native resolution if it can be, at least around 1080p. That stands in place of R9's 500,000 triangles as what "efficient enough for the wider audience" is measured by.
   - Zeus is not the measure: an integrated chip in a server. Other PCs of theirs with lesser cards could be tried too.
   - Which MacBook, and whether it is Cronus (the Mac of `PROCESS.md`), was not said. Wait for their word that it is ready.
+
+## 2026-12-25 (user, to orchestrator, about 21:50): the test on Cronus may run
+
+- *"yes run the test on Cronus. Note it's where development originally started, I opened the repo in a new space for you on cronus so you know where to start. it's plugged in and charging. it may be in low power mode or something since it was dead.. feel free to start a claude opus high ON cronus but also feel free to use the existing panes we have here, whatever is more efficient for the task."* Asked with it and so allowed: Rust installed or brought up to date there if it is missing. A pane on Cronus, if one is started, is Opus at high effort.
+- Cronus is `carsen@10.0.0.172`, added to herdr on Gaia again this evening (label `Cronus`).

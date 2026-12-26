@@ -1,5 +1,7 @@
 # The flicker, and no more rock than the budget (side pane `mine-far-rock`)
 
+**Overtaken 2026-12-26 by `rock-game`:** rock no longer changes with distance, so `LEVELS`, `Sights::detail`, `coarser.rs` and the strips described here are gone. Leaving out what cannot be seen stays, and so does the trap with the engine's table of distances (below).
+
 Brief: `night-panes.md`, "`mine-far-rock`". Opus 5.6, high effort. Started 2026-12-25.
 
 ## Where it stands (2026-12-25, 10:06; at rest, the user wants to slow down)

@@ -1,7 +1,8 @@
 //! One place of the new mine to ride (round `mine-2`, `--place`). `minecart_gen::mine` lays its
 //! lines, digs its rock and says what stands along them; that is done before the window opens
 //! ([`Place::dig`]). Here it is drawn with the game's own rails, ties, timber, gravel and lamps:
-//! in full near the camera, in plain boxes farther off, and the rock in three sizes of cells.
+//! in full near the camera, in plain boxes farther off. The rock is drawn in one way however far
+//! off it is (`mine::rock::Drawn`).
 //!
 //! Of all that, only what can be seen from the rails by the camera is drawn (`rock::Sights`).
 //!
@@ -27,7 +28,7 @@ use minecart_gen::halls::Opens;
 use minecart_gen::mine::choose::{every_way, Choosing};
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
 use minecart_gen::mine::joined::{Joined, Lines, MINES};
-use minecart_gen::mine::rock::{Budget, Cost, Digging, Seen, Sights, Thing, CHUNK, LEVELS};
+use minecart_gen::mine::rock::{Digging, Seen, Sights, Thing};
 use minecart_gen::mine::{End, Id, Ride, Settings, Standing, Stands, NAMED};
 use minecart_gen::space::{SpaceLayout, SpaceParams};
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
@@ -40,7 +41,6 @@ use minecart_gen::SAMPLE_SPACING;
 
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
-use super::coarser::Shown;
 use super::derail::{Crash, DerailSet, Ragdoll};
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
 use super::meshes::{flat_material, FlatMesh};
@@ -72,7 +72,7 @@ impl Plugin for PlacePlugin {
             )
             .add_systems(
                 Update,
-                (show_seen, super::coarser::coarsen, light_lamps)
+                (show_seen, light_lamps)
                     .chain()
                     .after(super::camera::CameraSet)
                     .run_if(resource_exists::<Place>),
@@ -110,16 +110,18 @@ const FASTER: [KeyCode; 4] = [
     KeyCode::NumpadAdd,
 ];
 
-/// A stretch of track is drawn in full this near, metres to its middle, times its detail; plain
-/// boxes from there on.
+/// A stretch of track is drawn in full this near, metres to its middle; plain boxes from there on.
 const FULL: f32 = 26.0;
-/// The most triangles of a place there may be in view at once (the user's limit for a picture
-/// is 500,000), and how high and low the detail may go for it (`Sights::detail`).
-const BUDGET: usize = 480_000;
-const DETAIL: (f64, f64) = (0.8, 1.9);
+/// The most triangles of a place that may be in view at once from anywhere along the rails: as
+/// the rider looks ahead, and as they look round zoomed out. A guard against rock that runs
+/// away, no promise of speed: on three PCs it was not the triangles that decided how many
+/// pictures a second there are (`notes/rounds/detail-cost.md`). Counted 2026-12-26, thousands:
+/// cave 709 and 948, chasm 847 and 1,093, shaft 468 and 798, mine one 634 and 946, mine two 847
+/// and 1,104. The limit is some 30 percent over the worst.
+const MOST_IN_VIEW: [usize; 2] = [1_100_000, 1_400_000];
 /// Nothing is drawn past this (the fog hides it).
 pub const FAR: f32 = 205.0;
-/// How gradually one size of rock or one kind of track gives way to the next, metres.
+/// How gradually one kind of track gives way to the next, metres.
 const FADE: f32 = 5.0;
 /// The length of track in one mesh, metres.
 const STRETCH: f64 = 12.0;
@@ -150,7 +152,7 @@ pub struct Place {
     pub choosing: Option<Choosing>,
     pub ride: &'static Ride,
     pub rock: Joined,
-    /// The rock in its finest cells for a wreck to hit, in cubes of [`BLOCK`] metres:
+    /// The rock as it is drawn for a wreck to hit, in cubes of [`BLOCK`] metres:
     /// triangles from the middle of each.
     blocks: Blocks,
     /// Drawn once the game has started.
@@ -158,8 +160,6 @@ pub struct Place {
     /// What can be seen from where along the rails: the chunks of rock, the stretches of
     /// track, the lamps, numbered on in the order of `drawn` ([`Part`]).
     sights: Sights,
-    /// [`Drawn::swung`].
-    swung: f64,
     stands: Stands,
 }
 
@@ -180,24 +180,15 @@ struct WreckRock {
 pub struct Drawn {
     pub rock: Vec<RockChunkMeshes>,
     pub track: Vec<Stretch>,
-    /// The most triangles of it that are in view from any spot of the rails.
-    pub in_view: usize,
-    /// What all distances are taken times when the rider looks round zoomed out, and the most
-    /// triangles in view then ([`super::coarser`]).
-    pub swung: (f64, usize),
 }
 
 pub struct RockChunkMeshes {
-    /// Its distances of `LEVELS` are taken times this ([`BUDGET`]).
-    pub detail: f64,
     pub mid: DVec3,
-    pub levels: [Option<Mesh>; LEVELS.len()],
+    pub mesh: Mesh,
 }
 
 /// A stretch of a line, everything about its middle.
 pub struct Stretch {
-    /// [`FULL`] is taken times this for it ([`BUDGET`]).
-    pub detail: f64,
     pub mid: DVec3,
     /// Spots of it, a couple of metres apart.
     pub spots: Vec<DVec3>,
@@ -274,20 +265,17 @@ impl Place {
         println!("dug after {:.0} s; building what you see ...", took());
         let (drawn, blocks, sights) = Drawn::new(&ride, &rock);
         println!(
-            "ready after {:.0} s: {} chunks of rock, {} stretches of track, {} lamps, \
-             {},000 triangles in view at most",
+            "ready after {:.0} s: {} chunks of rock, {} stretches of track, {} lamps",
             took(),
             drawn.rock.len(),
             drawn.track.len(),
             drawn.track.iter().map(|t| t.lights.len()).sum::<usize>(),
-            drawn.in_view / 1000,
         );
         Ok(Place {
             choosing,
             ride: ride.lay(),
             rock,
             blocks,
-            swung: drawn.swung.0,
             drawn: Some(drawn),
             sights,
             stands: [None; 2],
@@ -338,13 +326,6 @@ impl Place {
         self.stands.iter().flatten()
     }
 
-    /// What all distances of a copy are taken times for an eye in the world.
-    pub fn coarser(&self, copy: usize, eye: DVec3) -> f32 {
-        let out = self.stands[copy].as_ref();
-        let out = out.map_or(0.0, |s| self.sights.out(s.back(eye)));
-        (1.0 - out * (1.0 - self.swung)) as f32
-    }
-
     pub fn take_drawn(&mut self) -> Option<Drawn> {
         self.drawn.take()
     }
@@ -355,11 +336,9 @@ impl Drawn {
     fn new(ride: &Ride, rock: &Joined) -> (Self, Blocks, Sights) {
         let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
         let (chunks, blocks) = draw_rock(ride, rock);
-        let mut drawn = Drawn {
+        let drawn = Drawn {
             rock: chunks,
             track: draw_track(ride, rock, &dress),
-            in_view: 0,
-            swung: (1.0, 0),
         };
         let far = (FAR + FADE) as f64;
         let sights = Sights::new(
@@ -369,7 +348,6 @@ impl Drawn {
             &drawn.things(),
             far,
         );
-        drawn.keep_to_budget(&sights);
         (drawn, blocks, sights)
     }
 
@@ -385,40 +363,6 @@ impl Drawn {
         });
         rock.chain(track).chain(lamps).collect()
     }
-
-    /// Settles how far off everything is drawn fine.
-    fn keep_to_budget(&mut self, sights: &Sights) {
-        let of = |m: &Mesh| triangles(m) as usize;
-        let rock = self.rock.iter().map(|c| Cost {
-            mid: c.mid,
-            round: 0.87 * CHUNK,
-            sizes: (0..LEVELS.len())
-                .map(|l| (LEVELS[l], c.levels[l].as_ref().map_or(0, of)))
-                .collect(),
-        });
-        let track = self.track.iter().map(|t| Cost {
-            mid: t.mid,
-            round: 0.5 * STRETCH + 6.0,
-            sizes: vec![(0.0, of(&t.rails) + of(&t.wood)), (FULL as f64, of(&t.far))],
-        });
-        let costs: Vec<Cost> = rock.chain(track).collect();
-        let budget = Budget {
-            triangles: BUDGET,
-            detail: DETAIL,
-            fade: FADE as f64,
-            far: (FAR + FADE) as f64,
-        };
-        let (detail, in_view) = sights.detail(&costs, &budget);
-        self.swung = sights.coarser(&costs, &detail, &budget);
-        let (rock, track) = detail.split_at(self.rock.len());
-        for (c, d) in self.rock.iter_mut().zip(rock) {
-            c.detail = *d;
-        }
-        for (t, d) in self.track.iter_mut().zip(track) {
-            t.detail = *d;
-        }
-        self.in_view = in_view;
-    }
 }
 
 fn triangles(m: &Mesh) -> u32 {
@@ -428,25 +372,16 @@ fn triangles(m: &Mesh) -> u32 {
 
 fn draw_rock(ride: &Ride, rock: &Joined) -> (Vec<RockChunkMeshes>, Blocks) {
     let drawn = rock.drawn(|m| ride.trim(m));
-    let meshes = par_rows(drawn.len(), |i| {
-        let levels = &drawn[i].levels;
-        RockChunkMeshes {
-            detail: 1.0,
-            mid: drawn[i].mid,
-            levels: std::array::from_fn(|l| {
-                (!levels[l].is_empty()).then(|| to_bevy_mesh(&levels[l]))
-            }),
-        }
+    let meshes = par_rows(drawn.len(), |i| RockChunkMeshes {
+        mid: drawn[i].mid,
+        mesh: to_bevy_mesh(&drawn[i].mesh),
     });
     let mut blocks: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
-    for d in &drawn {
-        for tri in d.levels[0].positions.as_chunks::<3>().0 {
-            let at = tri.map(|v| d.mid + Vec3::from(v).as_dvec3());
-            let key = block((at[0] + at[1] + at[2]) / 3.0);
-            let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
-            let own = blocks.entry(key).or_default();
-            own.extend(at.map(|p| (p - mid).as_vec3().to_array()));
-        }
+    for at in drawn.iter().flat_map(|d| d.faces()) {
+        let key = block((at[0] + at[1] + at[2]) / 3.0);
+        let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
+        let own = blocks.entry(key).or_default();
+        own.extend(at.map(|p| (p - mid).as_vec3().to_array()));
     }
     let blocks = blocks.into_iter().map(|(k, v)| (k, Arc::new(v)));
     (meshes, blocks.collect())
@@ -643,7 +578,6 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         .collect();
     spots.extend(beams.iter().flat_map(|b| along(b.a, b.b)));
     Stretch {
-        detail: 1.0,
         mid,
         spots,
         rails,
@@ -800,8 +734,11 @@ struct Part(usize, usize);
 #[derive(Component)]
 struct Triangles(u32);
 
-/// Shown from `from` metres off to `to`, fading into what is shown before and after it.
-pub fn range(from: f32, to: f32) -> VisibilityRange {
+/// Shown from `from` metres off to `to`, fading into what is shown before and after it. (The
+/// engine keeps every distinct range there ever was in a table of 65,535 and frees none: when
+/// that is full, things come and go at wrong distances. So a range is never made anew while one
+/// rides: `notes/rounds/mine-far-rock.md`.)
+fn range(from: f32, to: f32) -> VisibilityRange {
     let ease = |at: f32| {
         if at <= 0.0 {
             0.0..0.0
@@ -821,6 +758,7 @@ fn spawn_place(
     cli: Res<crate::CliOptions>,
     settings: Res<TerrainSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
     mut materials: ResMut<Assets<Blended>>,
     mut commands: Commands,
 ) {
@@ -828,7 +766,7 @@ fn spawn_place(
         return;
     };
     let middle = place.ride.dug.heart.c;
-    let rock = materials.add(blended(flat_material(0.0, 1.0)));
+    let rock = plain.add(flat_material(0.0, 1.0));
     let steel = materials.add(blended(flat_material(0.75, 0.45)));
     let wood = materials.add(blended(flat_material(0.0, 0.95)));
     let glass = materials.add(blended(StandardMaterial {
@@ -836,11 +774,16 @@ fn spawn_place(
         emissive: LinearRgba::rgb(9.0, 6.5, 3.5),
         ..default()
     }));
+    /// Rock comes and goes whole, far off in the fog; the others blend.
+    enum Looks {
+        Rock,
+        Of(Handle<Blended>),
+    }
     // Everything once: what it looks like, where it is and from how far it is seen.
     struct Thing {
         name: &'static str,
         mesh: Handle<Mesh>,
-        material: Handle<Blended>,
+        looks: Looks,
         at: Vec3,
         range: (f32, f32),
         casts: bool,
@@ -850,26 +793,21 @@ fn spawn_place(
     let mut part = 0;
     let mut things = Vec::new();
     for c in drawn.rock {
-        for (l, mesh) in c.levels.into_iter().enumerate() {
-            let Some(mesh) = mesh else { continue };
-            let to = LEVELS.get(l + 1).map_or(FAR, |v| (*v * c.detail) as f32);
-            things.push(Thing {
-                name: ["Rock", "Rock farther off", "Rock far off"][l],
-                part,
-                triangles: triangles(&mesh),
-                mesh: meshes.add(mesh),
-                material: rock.clone(),
-                at: (c.mid - middle).as_vec3(),
-                range: ((LEVELS[l] * c.detail) as f32, to),
-                casts: settings.cast_shadows,
-            });
-        }
+        things.push(Thing {
+            name: "Rock",
+            part,
+            triangles: triangles(&c.mesh),
+            mesh: meshes.add(c.mesh),
+            looks: Looks::Rock,
+            at: (c.mid - middle).as_vec3(),
+            range: (0.0, FAR),
+            casts: settings.cast_shadows,
+        });
         part += 1;
     }
     let mut lights = Vec::new();
     for t in drawn.track {
         let at = (t.mid - middle).as_vec3();
-        let full = FULL * t.detail as f32;
         lights.extend(t.lights.iter().map(|l| (at + l.0, l.1)));
         let mut add = |name, mesh, material: &Handle<Blended>, range, casts| {
             things.push(Thing {
@@ -877,15 +815,15 @@ fn spawn_place(
                 part,
                 triangles: triangles(&mesh),
                 mesh: meshes.add(mesh),
-                material: material.clone(),
+                looks: Looks::Of(material.clone()),
                 at,
                 range,
                 casts,
             });
         };
-        add("Rails", t.rails, &steel, (0.0, full), true);
-        add("Ties and timber", t.wood, &wood, (0.0, full), true);
-        add("Track from afar", t.far, &wood, (full, FAR), false);
+        add("Rails", t.rails, &steel, (0.0, FULL), true);
+        add("Ties and timber", t.wood, &wood, (0.0, FULL), true);
+        add("Track from afar", t.far, &wood, (FULL, FAR), false);
         if let Some(lamps) = t.lamps {
             add("Lamps", lamps, &glass, (0.0, FAR), false);
         }
@@ -901,18 +839,23 @@ fn spawn_place(
         let root = root.id();
         commands.entity(root).with_children(|p| {
             for t in &things {
-                let (from, to) = t.range;
-                let shown = Shown { copy, from, to };
                 let mut e = p.spawn((
                     Name::new(t.name),
                     Mesh3d(t.mesh.clone()),
-                    MeshMaterial3d(t.material.clone()),
                     Transform::from_translation(t.at),
-                    shown.times(1.0),
-                    shown,
                     Part(copy, t.part),
                     Triangles(t.triangles),
                 ));
+                match &t.looks {
+                    Looks::Rock => e.insert((
+                        MeshMaterial3d(rock.clone()),
+                        VisibilityRange::abrupt(t.range.0, t.range.1),
+                    )),
+                    Looks::Of(material) => e.insert((
+                        MeshMaterial3d(material.clone()),
+                        range(t.range.0, t.range.1),
+                    )),
+                };
                 if !t.casts {
                     e.insert(NotShadowCaster);
                 }
@@ -1082,17 +1025,15 @@ struct InView {
     spots: Vec<([u32; KINDS.len()], u32, f64)>,
 }
 
-const KINDS: [&str; 7] = [
+const KINDS: [&str; 5] = [
     "Rock",
-    "Rock farther off",
-    "Rock far off",
     "Rails",
     "Ties and timber",
     "Track from afar",
     "Lamps",
 ];
 
-/// Counts what is drawn of the place, against the budget of 500,000 triangles in view.
+/// Counts what is drawn of the place, against the most there may be in view.
 fn count_view(
     camera: Single<&VisibleEntities, With<super::camera::ChaseCamera>>,
     things: Query<(&Triangles, &Name)>,
@@ -1127,13 +1068,14 @@ fn count_view(
         .map(|(k, n)| format!("{} {}k", k.to_lowercase(), (n + 500) / 1000))
         .collect();
     info!(
-        "in view from {:.0} to {s:.0} m, thousands of triangles: half the spots under {}, most {} (at {:.0} m: {}), over 500 at {} of {n}; lamps: {} on average, {} at most",
+        "in view from {:.0} to {s:.0} m, thousands of triangles: half the spots under {}, most {} (at {:.0} m: {}), over {} at {} of {n}; lamps: {} on average, {} at most",
         view.told,
         all(&spots[n / 2]) / 1000,
         all(most) / 1000,
         most.2,
         words.join(", "),
-        spots.iter().filter(|v| all(v) > 500_000).count(),
+        MOST_IN_VIEW[0] / 1000,
+        spots.iter().filter(|v| all(v) as usize > MOST_IN_VIEW[0]).count(),
         spots.iter().map(|v| v.1 as usize).sum::<usize>() / n,
         spots.iter().map(|v| v.1).max().unwrap_or(0),
     );
@@ -1201,6 +1143,8 @@ fn change_pace(
 
 #[cfg(test)]
 mod tests {
+    use minecart_gen::mine::rock::{Cost, CHUNK};
+
     use super::*;
 
     /// Every way there is to change how fast time runs does it, each by one step.
@@ -1251,8 +1195,7 @@ mod tests {
         assert_eq!(app.world().resource::<Pace>().0, 0.6);
     }
 
-    /// The user's limit for a picture is 500,000 triangles; and there is room to draw a good
-    /// part of a place fine from farther off than its least.
+    /// No picture from anywhere along the rails has more than [`MOST_IN_VIEW`].
     /// (`one+`: mine one with every way of it to be chosen.)
     fn keeps_to_the_budget(name: &str) {
         let (name, choose) = (name.trim_end_matches('+'), name.ends_with('+'));
@@ -1270,19 +1213,23 @@ mod tests {
         }
         .expect("a ride");
         let rock = Joined::dig(seed, &lines, &Digging::default());
-        let (drawn, ..) = Drawn::new(&ride, &rock);
-        let all: Vec<f64> = (drawn.rock.iter().map(|c| c.detail))
-            .chain(drawn.track.iter().map(|t| t.detail))
-            .collect();
-        let fine = all.iter().filter(|d| **d > DETAIL.0 + 0.05).count();
-        let (most, n) = (drawn.in_view, all.len());
-        println!(
-            "{name}: {most} triangles in view at most; {fine} of {n} drawn finer than the least"
-        );
-        let (k, swung) = drawn.swung;
-        println!("{name}: {swung} zoomed out and looking round, all distances times {k:.2}");
-        assert!(most <= 500_000 && swung <= 500_000);
-        assert!(fine * 3 > n);
+        let (drawn, _, sights) = Drawn::new(&ride, &rock);
+        let of = |m: &Mesh| triangles(m) as usize;
+        let chunks = drawn.rock.iter().map(|c| Cost {
+            mid: c.mid,
+            round: 0.87 * CHUNK,
+            sizes: vec![(0.0, of(&c.mesh))],
+        });
+        let track = drawn.track.iter().map(|t| Cost {
+            mid: t.mid,
+            round: 0.5 * STRETCH + 6.0,
+            sizes: vec![(0.0, of(&t.rails) + of(&t.wood)), (FULL as f64, of(&t.far))],
+        });
+        let costs: Vec<Cost> = chunks.chain(track).collect();
+        let far = (FAR + FADE) as f64;
+        let [ahead, round] = sights.most(&rock.parts, &costs, FADE as f64, far);
+        println!("{name}: {ahead} triangles in view at most, {round} zoomed out and looking round");
+        assert!(ahead > 100_000 && ahead <= MOST_IN_VIEW[0] && round <= MOST_IN_VIEW[1]);
     }
 
     #[test]

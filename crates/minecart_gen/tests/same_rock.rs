@@ -87,12 +87,10 @@ fn marks(rock: &Rock) -> Marks {
     }
     for d in rock.drawn(|_| ()) {
         m.corners.all(d.mid.to_array());
-        for l in &d.levels {
-            let all = |v: &[[f32; 3]]| v.iter().flatten().map(|v| *v as f64).collect::<Vec<_>>();
-            m.corners.all(all(&l.positions));
-            m.corners.all(all(&l.normals));
-            m.colours.all(all(&l.colors));
-        }
+        let all = |v: &[[f32; 3]]| v.iter().flatten().map(|v| *v as f64).collect::<Vec<_>>();
+        m.corners.all(all(&d.mesh.positions));
+        m.corners.all(all(&d.mesh.normals));
+        m.colours.all(all(&d.mesh.colors));
     }
     for (n, w) in rock.ways.iter().enumerate() {
         let d = Dress::of(rock, n, (0.0, w.len()));

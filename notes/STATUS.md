@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). The user is away for the night of 2026-12-25 (`notes/DECISIONS.md`, "the night"). At work: `rock-game` (row 74), `endless` (lands the dead-door mend); no code lands before the user has looked. Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). The user is away for the night of 2026-12-25 (`notes/DECISIONS.md`, "the night"). At work: `camera-bends` (row 75), `tunnel-land` (row 76), `endless-2` (row 77); no code lands before the user has looked. Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -12,10 +12,6 @@
 | # | Agent | Job | State and where to read |
 |---|---|---|---|
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
-| 48 | `sound`, `obstacles`, then `faults` | The user's list for two days (`faults` and `obstacles` closed 2026-12-25) | Started 2026-12-24. `faults` has landed; one question is open, banked bends (`notes/rounds/faults.md`). `sound` is stopped by the user. `obstacles` (Opus 5.6): **all that was picked is on main 2026-12-25, waits for the user's ride**, `--lap obstacles`; reviewed and mended (`notes/rounds/obstacles.md`). `notes/rounds/two-days.md` |
-| 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, max effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber; in the night of 2026-12-25 it coordinated the others | **Handed over to `orchestrator` 2026-12-25**; answers questions until it is closed. The ride version lies in its folder (`ride.cmd`). `notes/rounds/mine-2.md`, `notes/rounds/night-panes.md` |
-| 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | **Built 2026-12-25, waits for the user's ride**: all three. Its questions are at the end of `notes/rounds/camera.md` |
-| 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | **On main 2026-12-25**, waits for the user's look: `screenshots/mine-passages/index.html` in `X:\Games\minecart-mine-passages`; what I chose for the user to say no to is in `notes/rounds/mine-passages.md` |
 | 54 | `mine-far-rock` | The flicker; no more rock than the budget | On main 2026-12-25; pane closed. `notes/rounds/mine-far-rock.md` |
 | 55 | `env-gate` | A quicker test run, one at a time | Done 2026-12-25; pane closed. `notes/rounds/env-gate.md` |
@@ -36,7 +32,10 @@
 | 70 | `rock-mixed` | Side pane (Opus 5.6, high effort): the rock the user chose (fixed when dug, bigger pieces mixed in), without its flicker and black faces | Step one done 2026-12-26, both parts done 2026-12-26 on its branch (the shaft's hanging slab too), waits for the user's ride; rests. `notes/rounds/rock-mixed.md` |
 | 71 | `tunnel-shapes` | Side pane (Opus 5.6, high effort): the three tunnel ideas built to ride; lands no code | Built 2026-12-26 on its local branch, waits for the user's ride; rests, keep its folder. `notes/rounds/tunnel-shapes.md` |
 | 72 | `dig-speed` | Side pane (Opus 5.6, high effort): `mine-chores`' quicker digging onto main without `mine-roof`, if the rock stays the same | **On main 2026-12-26** (4564695): a place's rock in under a third of the time, the same in every digit. Rests. `notes/rounds/dig-speed.md` |
-| 73 | `endless` | Side pane (Opus 5.6, high effort): the mine without an end on today's main, on a branch: the dead door dug again, and whether a place is ever late; lands no code | Done 2026-12-26 on its branch; a page for the user. Rests. `notes/rounds/endless.md` |
-| 74 | `rock-game` | Side pane (Opus 5.6, high effort): the mended mixed rock becomes the game's rock on main | Started 2026-12-26. `notes/rounds/rock-game.md` |
+| 73 | `endless` | Side pane (Opus 5.6, high effort): the mine without an end on today's main, on a branch: the dead door dug again, and whether a place is ever late; lands no code | Done 2026-12-26; the dead-door mend on main (1f60939), the rest on its branch for `mine-5`. Rests. `notes/rounds/endless.md` |
+| 74 | `rock-game` | Side pane (Opus 5.6, high effort): the mended mixed rock becomes the game's rock on main | **On main 2026-12-26** (77f68f1). Rests, open for questions. `notes/rounds/rock-game.md` |
+| 75 | `camera-bends` | Side pane (Opus 5.6, high effort): where the riding camera catches in a bend, shown; changes nothing | Started 2026-12-26. `notes/rounds/camera-bends.md` |
+| 76 | `tunnel-land` | Side pane (Opus 5.6, high effort): `tunnel-shapes`' three tunnel shapes onto main, on the mixed rock | Started 2026-12-26. `notes/rounds/tunnel-land.md` |
+| 77 | `endless-2` | Side pane (Opus 5.6, high effort): the mine without an end, first step: no place late, all cores with a setting; on a branch | Started 2026-12-26. `notes/rounds/endless-2.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

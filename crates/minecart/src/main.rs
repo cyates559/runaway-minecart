@@ -85,6 +85,8 @@ pub struct RunSeed(pub u64);
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
 /// --gravel <name>       how the gravel ends beside the track: today, frayed, mixed, heaps, sunk, or several
 ///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`); heaps if left out
+/// --steady              every picture is a sixtieth of a second on from the last, however long it took: two
+///                       rides take their screenshots from the very same spots
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -140,6 +142,7 @@ pub struct CliOptions {
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
+    pub steady: bool,
     pub show_all: bool,
     pub views: Vec<plugins::views::View>,
     pub fly: Option<[f32; 5]>,
@@ -291,6 +294,8 @@ fn parse_cli() -> CliOptions {
             }
         } else if args[i] == "--hidden" {
             opts.hidden = true;
+        } else if args[i] == "--steady" {
+            opts.steady = true;
         } else if args[i] == "--show-all" {
             opts.show_all = true;
         } else if let Some(name) = match args[i].as_str() {
@@ -480,6 +485,11 @@ fn main() {
         .insert_resource(Time::<Virtual>::from_max_delta(
             std::time::Duration::from_millis(50),
         ))
-        .add_plugins(plugins::GamePlugins)
-        .run();
+        .add_plugins(plugins::GamePlugins);
+    if cli.steady {
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_secs_f64(1.0 / 60.0),
+        ));
+    }
+    app.run();
 }

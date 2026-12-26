@@ -12,7 +12,7 @@ use std::time::Instant;
 use glam::DVec3;
 use minecart_gen::choose::By;
 use minecart_gen::mine::dress::Dress;
-use minecart_gen::mine::rock::{Digging, Look, Rock, CHUNK, LEVELS, LOOKS_BIG};
+use minecart_gen::mine::rock::{Digging, Look, Rock, CHUNK, LOOKS_BIG};
 use minecart_gen::mine::{Id, Part, Places, Ride, Settings};
 use minecart_gen::supports::{clearance, Rock as _};
 use minecart_gen::track::Frame;
@@ -229,14 +229,11 @@ fn main() {
     }
     let t = Instant::now();
     let drawn = rock.drawn(|m| ride.trim(m));
-    let count = |l: usize| drawn.iter().map(|d| d.levels[l].triangles()).sum::<usize>();
     println!(
-        "meshed in {:.1} s: {} chunks, triangles in cells of 0.8, 1.6 and 3.2 m: {}, {}, {}",
+        "meshed in {:.1} s: {} chunks, {} triangles",
         t.elapsed().as_secs_f64(),
         drawn.len(),
-        count(0),
-        count(1),
-        count(2),
+        drawn.iter().map(|d| d.mesh.triangles()).sum::<usize>(),
     );
     // Of a leg: how much of it looks big, and the rock ahead of the cart (what lies within the
     // camera's cone, chunk by chunk, whether rock hides it or not).
@@ -274,8 +271,7 @@ fn main() {
                 for d in &drawn {
                     let far = d.mid.distance(eye);
                     if far < 230.0 && seen(d.mid) {
-                        let level = LEVELS.iter().rposition(|l| far >= *l).unwrap_or(0);
-                        t += d.levels[level].triangles();
+                        t += d.mesh.triangles();
                     }
                 }
                 tris.push(t);

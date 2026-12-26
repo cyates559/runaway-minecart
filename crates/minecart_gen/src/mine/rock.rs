@@ -23,11 +23,11 @@ use glam::DVec3;
 use again::{Answers, Before, Told};
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{drawn, Drawn, Painted, CHUNK, LEVELS};
+pub use far::{drawn, small_blocks, Drawn, Painted, CHUNK};
 pub use over::{Lies, Over, THICK};
 use pass::Roof;
 pub use pass::{Passage, FLAT};
-pub use sight::{look, Budget, Cost, Seen, Sights, Thing};
+pub use sight::{look, Cost, Seen, Sights, Thing};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};
@@ -256,6 +256,14 @@ const BED_DEEP: f64 = 7.0;
 const STOUT: f64 = 6.4;
 /// In `known`: rock that was taken away ([`Rock::trim`]).
 const GONE: u8 = 4;
+/// A sheet of rock that hangs in the open beside a passage: so many corners of the grid thick
+/// at most, and so many tall at least.
+const CURTAIN: usize = 2;
+const CURTAIN_TALL: usize = 3;
+/// Beside a passage: so far from its rails at most, seen from above, and so high over them.
+const CURTAIN_BESIDE: (f64, f64) = (4.5, 5.0);
+/// So far down under the bed of a track over the passage it stays, metres.
+const CURTAIN_BED: f64 = 4.0;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
 /// Corners of the drawn grid along a lump.
@@ -678,6 +686,7 @@ impl Rock {
         out.find_passages();
         let (plain, second) = out.ask(second);
         out.settle(plain);
+        out.take_curtains();
         out.find_holes();
         let before = Before {
             fine: out.fine.clone(),
@@ -856,6 +865,120 @@ impl Rock {
                 }
             }
         }
+    }
+
+    /// Takes away the curtains that the passages leave: sheets of rock at most [`CURTAIN`]
+    /// corners thick that hang over open air, where a passage and the room of another line
+    /// come close to each other. (What was thin before went before the passages were dug.) One
+    /// goes as a whole, up to where the rock is thick, but for what a track's bed stands on:
+    /// over a passage that is the roof, elsewhere all the rock under it.
+    fn take_curtains(&mut self) {
+        let [nx, ny, nz] = self.m;
+        let base = (self.lumps.o / CELL).floor();
+        // Of every column: the beds in it, and from where to where a passage runs beside it.
+        let mut beds: HashMap<usize, Vec<f32>> = HashMap::new();
+        let mut beside: HashMap<usize, Vec<(f32, f32)>> = HashMap::new();
+        for p in &self.pills {
+            let q = p.pos / CELL - base;
+            let columns = |reach: f64| {
+                let span = move |v: f64, n: usize| {
+                    let (a, b) = ((v - reach / CELL).ceil().max(0.0), v + reach / CELL);
+                    a as usize..((b.floor().max(-1.0) + 1.0) as usize).min(n)
+                };
+                span(q.z, nz).flat_map(move |z| span(q.x, nx).map(move |x| z * nx + x))
+            };
+            if p.bed {
+                let floor = (q.y + p.floor / CELL) as f32;
+                columns(BED.0 + 0.8).for_each(|c| beds.entry(c).or_default().push(floor));
+            }
+            if matches!(p.roof, Roof::Flat { .. } | Roof::Round { .. }) {
+                let runs = (q.y as f32, (q.y + CURTAIN_BESIDE.1 / CELL) as f32);
+                columns(CURTAIN_BESIDE.0).for_each(|c| beside.entry(c).or_default().push(runs));
+            }
+        }
+        let by_a_passage = |c: usize, y: usize| {
+            let runs = beside.get(&c).into_iter().flatten();
+            runs.into_iter().any(|r| (r.0..r.1).contains(&(y as f32)))
+        };
+        let bears = |c: usize, y: usize| {
+            let deep = if by_a_passage(c, y) {
+                CURTAIN_BED
+            } else {
+                THICK
+            };
+            let on = -1.5..(deep / CELL) as f32;
+            let beds = beds.get(&c).into_iter().flatten();
+            beds.into_iter().any(|f| on.contains(&(f - y as f32)))
+        };
+        let this = &*self;
+        let rock = |i: usize| this.known[i].load(Ordering::Relaxed) == 1;
+        // How many corners of rock lie in a row about one, no more than matter.
+        let row = |i: usize, c: usize, n: usize, step: usize| {
+            let down = (1..=c.min(CURTAIN)).take_while(|k| rock(i - k * step));
+            let up = (1..=(n - 1 - c).min(CURTAIN)).take_while(|k| rock(i + k * step));
+            1 + down.count() + up.count()
+        };
+        // The thin corners of every column that hang over open air, from the lowest up.
+        let hangs = crate::camera::par_rows(nz, |z| {
+            let mut out: Vec<(usize, usize)> = Vec::new();
+            for x in 0..nx {
+                let mut from = None;
+                for y in 1..ny {
+                    let i = (y * nz + z) * nx + x;
+                    let here = rock(i)
+                        && (from.is_some() || !rock(i - nx * nz))
+                        && (row(i, x, nx, 1).min(row(i, z, nz, nx)) <= CURTAIN)
+                        && !bears(z * nx + x, y);
+                    from = if here { from.or(Some(y)) } else { None };
+                    if let Some(a) = from {
+                        out.push((i, y - a + 1));
+                    }
+                }
+            }
+            out
+        });
+        let hangs: Vec<(usize, usize)> = hangs.into_iter().flatten().collect();
+        let mut high: HashMap<usize, usize> = hangs.iter().copied().collect();
+        let mut gone: Vec<usize> = Vec::new();
+        for (i, _) in hangs {
+            let Some(mut tall) = high.remove(&i) else {
+                continue;
+            };
+            // All that hangs together.
+            let mut sheet = vec![i];
+            let mut k = 0;
+            while k < sheet.len() {
+                let i = sheet[k];
+                k += 1;
+                for step in [1, nx, nx * nz] {
+                    for j in [i.wrapping_sub(step), i + step] {
+                        if let Some(h) = high.remove(&j) {
+                            tall = tall.max(h);
+                            sheet.push(j);
+                        }
+                    }
+                }
+            }
+            // (One corner wide it is a rib of the wall.)
+            if tall >= CURTAIN_TALL
+                && sheet.len() >= 2 * tall
+                && sheet
+                    .iter()
+                    .any(|&i| by_a_passage(i % (nx * nz), i / (nx * nz)))
+            {
+                gone.extend(sheet);
+            }
+        }
+        if gone.is_empty() {
+            return;
+        }
+        let mut plain = std::mem::take(&mut self.plain);
+        for i in gone {
+            *self.known[i].get_mut() = 2;
+            let (x, y, z) = (i % nx, i / (nx * nz), i / nx % nz);
+            plain[dig::id(x / ALONG, y / ALONG, z / ALONG)] = Plain::Mixed;
+        }
+        self.settle(plain);
     }
 
     /// Whether a spot's rock was taken away as too thin.
@@ -1493,7 +1616,11 @@ impl Rock {
         solid: &dyn Fn(DVec3) -> bool,
         cell: f64,
     ) -> [f32; 3] {
-        let dark = self.paint.occlusion(p, normal, solid);
+        // A face of wide cells asks as many cells far as a small one does: nearer by, the next
+        // of its corners is often the rock it lies on, and an open face came out black.
+        let wide = cell / CELL;
+        let asked = |q: DVec3| solid(p + (q - p) * wide);
+        let dark = self.paint.occlusion(p, normal, &asked);
         let mut out = DVec3::ZERO;
         for i in (0..27).filter(|i| *i != 13) {
             let to = DVec3::new((i % 3) as f64, (i / 3 % 3) as f64, (i / 9) as f64) - DVec3::ONE;
@@ -1807,6 +1934,26 @@ mod tests {
     }
 
     /// All three kinds of rock come up about as often.
+    /// A slab hung in the air beside the shaft's upper line at 576 m, all that was left of the
+    /// rock between its passage and the next line (`ride-check`, 2026-12-25).
+    #[test]
+    fn no_sheet_of_rock_hangs_beside_a_passage() {
+        use crate::mine::joined::{Joined, Lines};
+        let shaft = crate::mine::NAMED.iter().find(|n| n.name == "shaft");
+        let shaft = shaft.expect("the shaft that is ridden");
+        let lines = Lines::lay(shaft.seed, &[shaft.id], &crate::mine::Settings::default());
+        let (lines, _) = lines.expect("a place").ride(shaft.over).expect("a ride");
+        let rock = &Joined::dig(shaft.seed, &lines, &Digging::default()).parts[0];
+        let f = rock.ways[0].at(576.0);
+        let (right, up) = level_basis(f.tangent);
+        let at = |x: f64, y: f64| f.pos + right * x + up * y;
+        let there = |y: f64| (0..=8).any(|k| rock.drawn_solid(at(2.0 + 0.2 * k as f64, y)));
+        assert!(!there(2.4) && !there(3.2), "the slab hangs there");
+        // The roof it hung from is still there, and carries the line above.
+        assert!(there(5.5));
+        assert!(rock.held.iter().flatten().all(|h| h.by != By::Nothing));
+    }
+
     #[test]
     fn every_kind_of_rock_comes_up() {
         let mut met = [0usize; 3];

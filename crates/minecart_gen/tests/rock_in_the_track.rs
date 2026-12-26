@@ -201,7 +201,7 @@ fn no_rock_stands_in_the_ties_of_a_mine() {
 fn no_more_rock_stands_in_the_ties_of_a_place() {
     use minecart_gen::mine::rock::{Digging, Look, Rock};
     use minecart_gen::mine::{Places, Ride, Settings, NAMED};
-    const LEFT: [(&str, usize); 3] = [("cave", 3), ("chasm", 3), ("shaft", 2)];
+    const LEFT: [(&str, usize); 3] = [("cave", 3), ("chasm", 0), ("shaft", 2)];
     let look = |name: &str| {
         let n = NAMED.iter().find(|n| n.name == name).unwrap();
         let places = Places::new(n.seed);
@@ -227,8 +227,7 @@ fn no_more_rock_stands_in_the_ties_of_a_place() {
         }
         let mut found: Vec<(usize, f64, f64)> = Vec::new();
         for d in rock.drawn(|_| ()) {
-            for p in &d.levels[0].positions {
-                let p = d.mid + DVec3::from(p.map(|v| v as f64));
+            for p in d.faces().flatten() {
                 let k = cell(p);
                 for i in 0..27 {
                     let near = [k[0] + i % 3 - 1, k[1] + i / 3 % 3 - 1, k[2] + i / 9 - 1];

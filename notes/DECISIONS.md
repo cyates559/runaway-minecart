@@ -1948,3 +1948,23 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - **The website:** yes to the line "A new pause screen: a retro desktop with your ride as the wallpaper" under "Built, coming in the next release"; the "Planned" line about desktop-style menus goes with it. Only that line: other lines are asked for one by one.
 - **The "(dev)" shortcut:** a fresh build of main in `X:\Games\minecart` once the mixed rock and the tunnels have landed, not before.
 - **The free slot: the camera in bends.** Their words of 2026-12-25 stand: *"the camera (in non-note mode, just while you're playing) just seems to get occasionally hitched on things in the environment, like timbers on a wall as you're going around a curve ... we have to talk that one out too"*; first pictures of where it catches, then the talk. Not picked this time: timber and rails changing as one comes near; the rock behind the timber.
+
+## 2026-12-26 (user, to orchestrator, about 12:45): two fresh panes
+
+- Asked: a fresh pane for the camera in bends now, and a second fresh pane to land the tunnels as soon as the mixed rock is on main, both on Opus 5.6 at high effort. *"yes to both"*.
+
+## 2026-12-26 (user, to orchestrator, early afternoon): the website's plan may be kept current without asking
+
+- Asked whether the features list may get lines for the rock and the tunnels: *"WHich part of the website? the plan? you can update the plan part as you go, I'd like that eventually removed when we're all done"*.
+  - **`plan.txt` on the website (with `notes/PLAN.md`) may be updated as the work goes, without asking each time.** It is to be **removed from the website when all of it is done**.
+  - The features list (`features.txt`) was what the question meant; they have not answered for it. Its lines stay theirs one by one until they say otherwise.
+- *"I'm not priivy to what's been put in the ride.cmd since I last played. (is ride.cmd the same as the dev shortcut?)"*: they do not have the two apart, nor what each holds. Say it plainly whenever a build is named: which file, what is in it, what is not.
+
+## 2026-12-26 (user, to orchestrator, afternoon): what belongs on the features list
+
+- Of the proposed line "Rock that no longer changes shape as you ride towards it": *"'...no longer...' is not really describing a 'feature' so much as a fix (for something that I don't think is in the existing release) ... rigth?"* Right: the new mine is not released. **A fix to something no player has seen gets no line on the features list.** No line for the rock.
+- Asked: may the new-mine item be reworded to say "tunnels blasted out of the rock or held up by timber" (in place of "straight timbered tunnels") when the tunnels land, with no other lines added: *"yes, reword the new-mine item when the tunnels land"*.
+
+## 2026-12-26 (user, to orchestrator, afternoon, in the dialog): the free slot goes to the endless mine
+
+- "Endless mine, first step", on Opus 5.6 at high effort. A fresh pane `endless-2`, `notes/rounds/endless-2.md`. Not picked this time: timber and rails changing as one comes near; the rock behind the timber.

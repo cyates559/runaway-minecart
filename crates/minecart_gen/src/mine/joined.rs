@@ -9,7 +9,7 @@ use super::dress::Dress;
 use super::lines::{Dug, End, Lane, Line};
 use super::places::{Door, Id, Places};
 use super::ride::Ride;
-use super::rock::{drawn, Digging, Drawn, Look, Painted, Rock, Way, CELL};
+use super::rock::{drawn, small_blocks, Digging, Drawn, Look, Painted, Rock, Way, CELL};
 use super::Settings;
 use crate::mesh::{BlockClass, ChunkMesh, Field};
 use crate::supports::Rock as Around;
@@ -236,7 +236,8 @@ impl Joined {
         for (a, b) in &self.reach {
             (lo, hi) = (lo.min(*a), hi.max(*b));
         }
-        drawn(self, (lo, hi), trim)
+        let small = small_blocks(&self.ways, |n| self.dress(n, (0.0, self.ways[n].len())));
+        drawn(self, (lo, hi), &small, trim)
     }
 
     /// Above 0: rock.

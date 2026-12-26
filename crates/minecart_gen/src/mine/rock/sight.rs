@@ -1,9 +1,8 @@
 //! What of a place is seen from its rails: looks are sent out every way from where the
 //! player's eye goes, through the drawn grid, until they meet rock. What none of them comes
 //! by need not be drawn while the cart is there, and a lamp that lights nothing they come by
-//! need not burn. And how far off the rest may be drawn fine, for the triangles in view to
-//! stay within a budget ([`Sights::detail`]). Several places may be looked through at once: a
-//! look that comes to a door goes on in the rock of the next ([`look`]).
+//! need not burn. Several places may be looked through at once: a look that comes to a door
+//! goes on in the rock of the next ([`look`]).
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
@@ -40,12 +39,6 @@ const CART: f64 = 0.8;
 /// The ways out that are counted: so many round about, at each of these heights (the sine).
 const ROUND_ABOUT: usize = 8;
 const HEIGHTS: [f64; 3] = [0.0, 0.5, 0.87];
-/// Behind the cart the eye is no farther than this from a spot of the rails, metres.
-const USUAL: f64 = 3.6;
-/// However much there is to see: sizes that change nearer than this would run into each other.
-const COARSEST: f64 = 0.4;
-/// How many details are tried between the highest and the least.
-const STEPS: usize = 40;
 /// The looks a lamp sends out.
 const LAMP_LOOKS: usize = 1_500;
 /// Rails lie on the rock and timber stands on it: a spot of either is looked at so far over it.
@@ -53,7 +46,7 @@ const OVER: f64 = 0.8;
 /// What stands there is looked at spot by spot, but not at two nearer to each other than this,
 /// metres: along the beams there are many, and looking at every one took most of the time.
 const THIN: f64 = 1.0;
-/// Coarser rock (`far.rs`) does not lie just where the finest does: a look that ends this near
+/// Big pieces of rock (`far.rs`) do not lie just where small ones do: a look that ends this near
 /// to the side of a chunk, metres, sees the chunk beside it too.
 const OFF: f64 = 1.6;
 
@@ -81,8 +74,6 @@ struct Spot {
     at: DVec3,
     /// The way the rider goes.
     ahead: DVec3,
-    /// Where the eye may be when the rider looks round, zoomed out.
-    swung: Vec<DVec3>,
     /// A bit for every thing.
     seen: Vec<u64>,
 }
@@ -96,26 +87,14 @@ pub struct Cost {
     pub sizes: Vec<(f64, usize)>,
 }
 
-/// How much may be drawn at once, and how.
-pub struct Budget {
-    pub triangles: usize,
-    /// The distances of [`Cost::sizes`] are taken times a factor between these, its detail.
-    pub detail: (f64, f64),
-    /// One size gives way to the next over so many metres before and after the distance: both
-    /// are drawn there.
-    pub fade: f64,
-    /// Nothing is drawn past this, metres.
-    pub far: f64,
-}
-
-impl Budget {
-    /// The triangles that are drawn of a thing from `off` metres away.
-    fn drawn(&self, thing: &Cost, off: f64, detail: f64) -> usize {
+impl Cost {
+    /// The triangles that are drawn of it from `off` metres away. One size gives way to the
+    /// next over `fade` metres before and after its distance: both are drawn there.
+    fn drawn(&self, off: f64, fade: f64) -> usize {
         let mut out = 0;
-        for (i, (from, triangles)) in thing.sizes.iter().enumerate() {
-            let next = thing.sizes.get(i + 1);
-            let to = next.map_or(self.far, |n| n.0 * detail + self.fade);
-            if (i == 0 || off >= from * detail - self.fade) && off < to {
+        for (i, (from, triangles)) in self.sizes.iter().enumerate() {
+            let next = self.sizes.get(i + 1);
+            if (i == 0 || off >= from - fade) && next.is_none_or(|n| off < n.0 + fade) {
                 out += triangles;
             }
         }
@@ -489,7 +468,6 @@ impl Sights {
             Spot {
                 at: f.pos,
                 ahead: f.tangent,
-                swung: swung(rocks, f.pos),
                 seen: seen.0,
             }
         });
@@ -524,14 +502,8 @@ impl Sights {
         Seen(out)
     }
 
-    /// Which of the first things (`costs`, in the order they were given in) a rider who looks
-    /// ahead has in view at a spot, and how far off.
-    fn in_view(&self, spot: &Spot, costs: &[Cost], far: f64) -> Vec<(usize, f64)> {
-        let eye = spot.at + DVec3::Y * CHASE.1 - spot.ahead * CHASE.0;
-        self.in_picture(eye, spot.ahead, costs, far)
-    }
-
-    /// The same for an eye anywhere that looks along `ahead`.
+    /// Which of the first things (`costs`, in the order they were given in) an eye that looks
+    /// along `ahead` has in the picture, and how far off.
     fn in_picture(&self, eye: DVec3, ahead: DVec3, costs: &[Cost], far: f64) -> Vec<(usize, f64)> {
         let right = ahead.cross(DVec3::Y).normalize();
         let up = right.cross(ahead);
@@ -559,74 +531,26 @@ impl Sights {
         out
     }
 
-    /// The detail of each of the first things (`costs`, in the order they were given in): as
-    /// high as the budget lets it be at every spot of the rails that has it in view. So the
-    /// rock of a narrow drift stays fine as far as it can be seen, and turns coarse nearer by
-    /// in a big cave. And the most triangles that are in view at any spot then.
-    pub fn detail(&self, costs: &[Cost], budget: &Budget) -> (Vec<f64>, usize) {
-        let (least, most) = budget.detail;
-        let views = par_rows(self.spots.len(), |i| {
-            let view = self.in_view(&self.spots[i], costs, budget.far);
-            let all = |k: f64| -> usize {
-                let of = |v: &(usize, f64)| budget.drawn(&costs[v.0], v.1, k);
-                view.iter().map(of).sum()
-            };
-            let mut tried = (0..STEPS).map(|i| most + (least - most) * i as f64 / STEPS as f64);
-            let k = tried.find(|k| all(*k) <= budget.triangles);
-            (k.unwrap_or(least), view)
-        });
-        let mut out = vec![most; costs.len()];
-        for (k, view) in &views {
-            for &(n, off) in view {
-                // (What is in its last size whatever the detail has no say.)
-                let last = costs[n].sizes.last().map_or(0.0, |s| s.0);
-                if off < last * most + budget.fade {
-                    out[n] = out[n].min(*k);
-                }
-            }
-        }
-        let all = |view: &Vec<(usize, f64)>| -> usize {
-            let of = |v: &(usize, f64)| budget.drawn(&costs[v.0], v.1, out[v.0]);
-            view.iter().map(of).sum()
+    /// The most triangles of the first things (`costs`, in the order they were given in) in one
+    /// picture, from anywhere along the rails and no farther than `far` metres off: as the
+    /// rider looks ahead, and as they look round zoomed out, the eye up to [`SWUNG`] from the
+    /// cart and looking back at it. `fade`: see [`Cost::drawn`].
+    pub fn most(&self, rocks: &[Rock], costs: &[Cost], fade: f64, far: f64) -> [usize; 2] {
+        let count = |eye: DVec3, ahead: DVec3| -> usize {
+            let all = self.in_picture(eye, ahead, costs, far);
+            all.iter().map(|(n, off)| costs[*n].drawn(*off, fade)).sum()
         };
-        let worst = views.iter().map(|v| all(&v.1)).max().unwrap_or(0);
-        (out, worst)
-    }
-
-    /// When the rider looks round zoomed out, the eye up to [`SWUNG`] from the cart and looking
-    /// back at it: what to take the details times there for the budget to hold (1 or less),
-    /// and the most triangles in view then.
-    pub fn coarser(&self, costs: &[Cost], detail: &[f64], budget: &Budget) -> (f64, usize) {
-        let views = par_rows(self.spots.len(), |i| {
-            let spot = &self.spots[i];
-            let cart = spot.at + DVec3::Y * CART;
-            let eyes = spot.swung.iter().filter(|e| e.distance(cart) > 1.0);
-            let view = |e: &DVec3| self.in_picture(*e, (cart - *e).normalize(), costs, budget.far);
-            eyes.map(view).collect::<Vec<_>>()
+        let all = par_rows(self.spots.len(), |i| {
+            let Spot { at, ahead, .. } = self.spots[i];
+            let usual = count(at + DVec3::Y * CHASE.1 - ahead * CHASE.0, ahead);
+            let cart = at + DVec3::Y * CART;
+            let eyes = swung(rocks, at).into_iter();
+            let eyes = eyes.filter(|e| e.distance(cart) > 1.0);
+            let round = eyes.map(|e| count(e, (cart - e).normalize()));
+            [usual, round.max().unwrap_or(0)]
         });
-        let views: Vec<_> = views.into_iter().flatten().collect();
-        let most = |k: f64| {
-            let all = par_rows(views.len(), |i| {
-                let of = |v: &(usize, f64)| budget.drawn(&costs[v.0], v.1, detail[v.0] * k);
-                views[i].iter().map(of).sum::<usize>()
-            });
-            all.into_iter().max().unwrap_or(0)
-        };
-        let mut k = 1.0;
-        loop {
-            let now = most(k);
-            if now <= budget.triangles || k <= COARSEST {
-                return (k, now);
-            }
-            k = (k - 0.02_f64).max(COARSEST);
-        }
-    }
-
-    /// How far out the eye is: 0 as far from the rails as it usually is, 1 from where on it is
-    /// farther out than was looked from ([`Self::covers`]), and between the two by and by.
-    pub fn out(&self, eye: DVec3) -> f64 {
-        let t = ((self.off(eye) - USUAL) / (reach() - USUAL)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
+        let most = |k: usize| all.iter().map(|v| v[k]).max().unwrap_or(0);
+        [most(0), most(1)]
     }
 
     /// How far the nearest spot of the rails is.

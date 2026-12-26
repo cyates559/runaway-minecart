@@ -1826,3 +1826,11 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 21:00): gravel D goes into the game
 
 - In the dialog, for the free slot: "Gravel D into the game", on Opus 5.6 at high effort. A fresh pane `gravel-d`, `notes/rounds/gravel-d.md`. Not picked this time: the pictures of short timbered bits, the camera in bends.
+
+## 2026-12-25 (user, to orchestrator, about 21:25, after the numbers from zeus): the weak machine to measure on is a MacBook; the folder on zeus goes
+
+- *"yeah remove the zeus folder."* (`~/minecart-weak-card`, `detail-cost`'s own.)
+- *"I think we should test on a macbook and if it can keep 60fps at a reasonable resolution (ideally the native resolution, but hopefully at least somewhere around 1080p... if the game can at least do that I feel it will be efficient enough for the wider audience... but I may be naive to that. I also have other pcs with lesser graphics cards. I think zeus is a bad example for testing because it just has the intel integrated card and is a server...I'm setting up the macbook now for you to connect over herdr and I'll let you know when I have it ready"*
+  - **A goal, in their words not a fixed requirement** ("I feel", "I may be naive"): 60 frames a second on a MacBook at its native resolution if it can be, at least around 1080p. That stands in place of R9's 500,000 triangles as what "efficient enough for the wider audience" is measured by.
+  - Zeus is not the measure: an integrated chip in a server. Other PCs of theirs with lesser cards could be tried too.
+  - Which MacBook, and whether it is Cronus (the Mac of `PROCESS.md`), was not said. Wait for their word that it is ready.

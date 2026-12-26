@@ -8,6 +8,10 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **At work:** `gravel-d` (page to tune the heaps), `rock-mixed` (flicker and black faces of the chosen rock), `tunnel-shapes` (fresh, the three tunnel ideas built to ride, `rounds/tunnel-shapes.md`). When one finishes: look at its page, write it onto `now.html` for the morning; a next job only if it follows as plainly (candidates: the hanging slab at shaft 609 m and the splinter at 583 m, but they lie in the rock `rock-mixed` changes: give them to `rock-mixed` after its mend, not to a fourth pane).
 
+**To start when the first slot frees (the user's yes, 23:55): `dig-speed`**, a fresh pane, Opus 5.6 high, `rounds/dig-speed.md` is on main: `.\notes\spawn-on-gaia.ps1 dig-speed "<the usual kickoff>" -Model claude-opus-5-6 -Effort high -NewTab dig-speed`. It is the one thing that may land code tonight. Add its STATUS row then.
+
+**Endless mine, the user's answers (DECISIONS, 23:55):** a late place must never happen in play, the game waiting is only the net; fresh or made beforehand, and the dead door, were not understood: explained again at midnight, their answers open.
+
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 
 **Cronus** is out of herdr again; it does not sleep fully (a `caffeinate` of the user's keeps it awake).

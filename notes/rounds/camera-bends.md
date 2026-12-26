@@ -20,7 +20,7 @@
 | 3, **limit always on** unless the rider looks round | 0 | Held in a little in the open too; no pictures |
 
 For who builds it:
-- **Do not ask the rock in every frame whether it is a tunnel.** The first trial did, and hopped worse than today (up to 2.6 degrees), as the answer jumps where rock is ragged; a spring hid it. The mine knows its passages from mouth to mouth (`mine/rock/pass.rs`, `Passage`; not public yet). The endless tunnels need their own answer (`SpaceLayout::open_spans`).
+- **Do not ask the rock in every frame whether it is a tunnel.** The first trial did, and hopped worse than today (up to 2.6 degrees), as the answer jumps where rock is ragged; a spring hid it. The mine knows its passages from mouth to mouth (`Rock::passages`, one list for each line, with where each begins and ends: public already). The endless tunnels need their own answer (`SpaceLayout::open_spans`).
 - Not tried: looking round, zoom, other speeds than 17.5 with the new ways, leaning, `--mine`, the tunnel shapes (`tunnel-land`).
 - A test for it: no hop over 0.25 degrees in the three places. `it_rides_through_a_place_without_a_jump` allows 0.25 m a frame, so it never saw this; the chasm alone is ridden there.
 

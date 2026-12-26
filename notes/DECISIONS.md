@@ -1959,3 +1959,8 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **`plan.txt` on the website (with `notes/PLAN.md`) may be updated as the work goes, without asking each time.** It is to be **removed from the website when all of it is done**.
   - The features list (`features.txt`) was what the question meant; they have not answered for it. Its lines stay theirs one by one until they say otherwise.
 - *"I'm not priivy to what's been put in the ride.cmd since I last played. (is ride.cmd the same as the dev shortcut?)"*: they do not have the two apart, nor what each holds. Say it plainly whenever a build is named: which file, what is in it, what is not.
+
+## 2026-12-26 (user, to orchestrator, afternoon): what belongs on the features list
+
+- Of the proposed line "Rock that no longer changes shape as you ride towards it": *"'...no longer...' is not really describing a 'feature' so much as a fix (for something that I don't think is in the existing release) ... rigth?"* Right: the new mine is not released. **A fix to something no player has seen gets no line on the features list.** No line for the rock.
+- Asked: may the new-mine item be reworded to say "tunnels blasted out of the rock or held up by timber" (in place of "straight timbered tunnels") when the tunnels land, with no other lines added: *"yes, reword the new-mine item when the tunnels land"*.

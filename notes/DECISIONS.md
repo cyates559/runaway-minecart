@@ -2004,3 +2004,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 14:20): a features line for the cameras
 
 - *"yes, add the camera line to the website"*: "Two riding cameras: one follows the rails through tunnels, one swings freely. Pick yours on the pause screen." under "Built, coming in the next release", once the cameras are on main. Only that line.
+
+## 2026-12-26 (user, to orchestrator, about 14:45): the "(new menu)" shortcut goes
+
+- *"can we remove that shortcut?"*: the Start menu's "Runaway Minecart (new menu)", which started the game out of `menus-xp`'s folder, is removed. Closing the pane `menus-xp` itself was not said.

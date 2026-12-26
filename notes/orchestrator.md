@@ -19,13 +19,13 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 **The ride version (`impl-mine-2`, swapped 12:12, main at df6eb50):** `X:\Games\minecart-impl-mine-1\ride.cmd`: mixed rock, tunnels, door mend, gravel C. Not in it: the quicker drawing, the two cameras. Before it: `target\ride\before-0953-c04f0dc.exe`. Do not promise a shorter wait. **Next refresh:** after `ride-check`'s report, to main with the cameras (ask `impl-mine-2`, then a check by a fresh pane). **"(dev)" in the Start menu** starts a build of 12:10 in `X:\Games\minecart` and shows the OLD mine (the new one only behind `--place` and `--mine` until round mine-8); told the user, who has not asked for a shortcut into the new mine.
 
 **Closed today on the user's word, folders and branches gone:** at 12:02 `gravel-d`, `dig-speed`, `rock-game`, `rock-mixed`, `impl-camera`; at 14:30 `tunnel-pictures`, `detail-cost`, `endless` (its commits live in `endless-2`), `gravel` and `tunnel-shapes` (abandoned; their work is on main through their successors). The user's play-test sessions out of those folders are in `X:\Games\minecart\notes\playtest\*_from-<pane>`.
-**Asked and not closed: `menus-xp`.** The user asked what the catch is ("explain what you mean with 3?"); answered 14:35: its work is all on main, but the Start menu's "Runaway Minecart (new menu)" starts the game out of its folder and would be dead; "(dev)" has the same pause screen. **Wait for their word.**
+**`menus-xp` is still open.** Its work is all on main. The Start menu's "(new menu)" shortcut into its folder is removed (the user's word, 14:45); **asked whether the pane may close now, wait for their word** (`close-pane.ps1 -Agent menus-xp`, dry run first). Three other Start menu shortcuts (hops, mine, twists) start out of `X:\Games\minecart-impl-mine-1`: tell the user before that folder ever goes.
 **Still open, each for a reason:** `site-controls` (8 commits, wait for the user's word on the website's controls window and Field Guide drawings), `mine-roof`, `mine-shape`, `mine-chores`, `mine-passages`, `impl-mine-5` (work not on main: go on or drop is the user's), `tunnel-land`, `camera-bends`, `ride-check`, `impl-mine-2` (in use or just done).
 
 **Told the user today, parked:** how generation works; places can be entered by several doors and routes merge (multiplayer, an idea only: OPEN_QUESTIONS).
 ## The builds the user has (say which file, what is in it, what not)
 
-- **"Runaway Minecart (new menu)"** in the Start menu: `menus-xp`'s folder's build. **"(dev)"**: `X:\Games\minecart`, old until the build above.
+- **"(dev)"** in the Start menu: `X:\Games\minecart`, old until the build above.
 - Rides out of a pane's folder leave their notes in THAT folder's `notes\playtest`: look after every ride.
 
 ## Open with the user

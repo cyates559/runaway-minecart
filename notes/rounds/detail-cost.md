@@ -1,6 +1,38 @@
 # `detail-cost`: what it costs when rock never changes in front of the rider
 
-**Where it stands:** brief written 2026-12-25 by `orchestrator`; a fresh pane `detail-cost` (Opus 5.6, high effort, the user's word of 2026-12-25, evening; `mine-far-rock` declined, its context was worn). Keep this line true.
+**Where it stands:** measured 2026-12-25 by `detail-cost` (Opus 5.6, high effort). The page is `screenshots/detail-cost/index.html` and the rides are `ride-*.cmd`, both in `X:\Games\minecart-detail-cost`; they wait for the user. Open: the test on a weak card, which needs the user's word (below). The code is on the branch `detail-cost-measure`, not for main.
+
+## Findings
+
+**On this PC rock that never changes costs no frames.** What I would take: all rock fine, always. If a weak card cannot do it, fixed when dug with fine rock within 8 m of any rail: a third fewer triangles.
+
+| | as on main | all fine | fixed, 8 m | fixed, 16 m | fixed, 25 m |
+|---|---|---|---|---|---|
+| Triangles in view at the worst spot, thousands: cave | 463 | 1,433 | 986 | 1,237 | 1,385 |
+| chasm | 466 | 1,495 | 1,025 | 1,285 | 1,446 |
+| shaft | 479 | 528 | 504 | 519 | 527 |
+| `--mine one` | 483 | 1,308 | 926 | 1,155 | 1,245 |
+| Zoomed out and looking round, the most of the four | 480 | 2,217 | 1,461 | 1,886 | 2,142 |
+| Nothing hidden left out (`Sights` off), cave | 568 | 2,123 | 1,356 | 1,712 | 1,970 |
+| the same, chasm | 604 | 2,399 | 1,593 | 2,051 | 2,319 |
+| Frames a second at 4K, cave (slowest 1 in 100) | 171 (103) | 191 (107) | 205 (112) | | |
+| the same, chasm | 180 (109) | 194 (129) | 206 (140) | | |
+| Drawing the rock, processor seconds, cave | 30 | 20 | 18 | 20 | 22 |
+| the same, chasm | 35 | 23 | 21 | 24 | 24 |
+
+- **Why the distances of "fixed" hardly matter:** nearly all rock lies near some rail; nothing in the cave and the chasm is more than about 40 m from one. Sizes are given out in pieces of 6.4 m; in the drawn chunks of 25.6 m it saved less still.
+- **Frames:** hidden window, 3840 x 2160, vsync off, pace 1, quiet PC, RTX 4060 Ti at 99 percent; the busiest ten seconds of the first 32 s of the ride, one run each. As on main ran first; repeated last in the cave it gave 173 (99), so the order is not the reason. All fine in the chasm at `--zoom 1.7`: 203 (135). Why the unchanging ways are quicker I have not looked into; a guess: where one size gives way to the next both are drawn.
+- **The 500,000:** on this PC it can go up to 1.5 million. For a weak card nobody knows. (More was not in view while frames were counted.)
+- **Getting ready:** a third of the time for drawing the rock falls away. Looking for what cannot be seen (`Sights`, about 30 processor seconds) does not: without it the worst spots have half as much again, up to twice in `--mine one`. Settling the detail falls away, it was 0.3 s. On the clock the cave is ready in 9 s in place of 10.
+- **What the user saw, in pictures:** at 860 m of the chasm main draws dark bars on a smooth wall, at 820 m of the cave it closes an open archway, both from the bigger cells. Neither is there in the two other ways.
+- **Rails and timber still change** at 26 m in the unchanging ways. In full always (`--rock fine+track`) the worst spots have 1,894 (cave), 1,951 (chasm), 797 (shaft) and 1,632 (`one`) thousand. Its frames are not measured.
+- **Rock near a rail in 1.6 m cells?** With 8 m the rock beyond is as coarse as main's middle size and stays so when the rider passes at 9 m. I saw nothing wrong in the pictures; only a ride tells.
+
+**Not measured:** frames looking round zoomed out (up to 2.2 million), frames in the shaft and `--mine one`, a weak card, DirectX, memory on the card.
+
+**The weak card (zeus, looked at only, nothing changed):** Intel HD 630 with Mesa's Vulkan driver 25.2.8, Ubuntu 24.04, 4 cores, Xvfb and Rust are there. In the way: `carsen` is not in the group `render`, so the game would not get the chip. Needed: the user runs `sudo usermod -aG render carsen` on zeus, then a build of the branch `detail-cost-measure` for Linux (there, or by the release job) and `xvfb-run` with the same `--place`, `--rock`, `--no-vsync`. Whether the Linux build libraries are installed there, and whether the game starts, is not known. It has no screen, so 1920 x 1080 without a window is what can be measured.
+
+**How to do it again:** `--rock main | fine | dug:<m>[:<m>]`, `+track` behind it for full timber; the variable `MINECART_COUNT=main,fine,dug:8` prints the counts of every way on one dig and quits.
 
 ## The user's words
 

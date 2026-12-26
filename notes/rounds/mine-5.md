@@ -1,0 +1,57 @@
+# `mine-5`: the endless mine in the game
+
+**Where it stands (2026-12-26, 15:40, orchestrator):** briefed; `endless-2` builds it (Opus 5.6, high effort: the user's word). Keep this paragraph true, with where you are.
+
+## The user's words (all in `notes/DECISIONS.md`, 2026-12-26 from 12:55 on)
+
+- *"I'd still rather just be able to test the endless world with all the decisions we've made up to today (whenever that's ready, I'm patient)"*
+- *"yes, build the endless mine into the game, opus high. The next thing I want to test is that along with the new camera and anything else that's ready that I haven't tested."*
+- *"the runaway cart when you stand still can be dropped for now. I want to test the whole round otherwise."*
+- After a crash: *"the way the menu works in the release now is fine. You have the option to retry or start a new mine after a crash"*
+- Which mine: *"we have the ability to choose a seed, if I want to replay I can play the same seed..."*
+- The starting points: *"My only requirement was that there "theoretically" be an infinite number of starting points to go with the infinite world, and that for now the player only uses one/the default starting point. The other starting points don't have to work the same way as the actual player starting point for now, I just want the door open for massive multiplayer at some point."*
+- Standing: a late place must never happen in play; the start about 40 s at worst; the measure is the MacBook at 720p; 60 frames there is the goal.
+
+They picture this test as the game itself with the endless new mine in it (its menu, its seed), not as one more test lap. That reading is mine.
+
+## Decided for it (dialog, 2026-12-26 about 15:20)
+
+- Cores that dig by default: **all but two**; `all` stays in the settings file.
+- **The switch a hair from a joint may land** (`JOINT_NEAR`, `snapped`).
+- **The wait before a ride and a late place: plain for now.** The wait as today; a late place makes the ride stand still until it is there, and the log says so. The look is the user's, after they have ridden.
+
+## The job, in this order; each step lands when green, by my word
+
+1. **Your correction first:** time the shapes of rails, ties, timber, gravel and lamps, put them into the crew's work, ride by the clock again. If a place is late then, stop and tell me.
+2. **The endless ride** (your path b to g of 15:12 in my tell file): the cart over the endless net, every switch works; places come to the graphics card a little each frame and go behind; the door (rock on both sides as one, the next place seen through it; all of the next place near a door is fine for now); wreck, both cameras and notes ask the place the cart is in; the net for a late place; a driver over many mines; a hidden ten-minute ride with the frames counted.
+3. **The game's own menu holds in it:** the seed picks the mine (`--seed`, the score card's Seed row, the pause screen's seed line); "Retry seed" starts the same mine again without a new wait; "New seed" really digs another mine (today the number changes and the mine stays: `menus.rs` about 496 to 543, `main.rs` about 415; `--mine` knows only "one" and "two").
+4. **The same mine from one seed on every machine and by every way to a spot**, checked by a fingerprint (PLAN, `mine-5`). The MacBook with a window at 720p before the round is called done.
+5. **The start of the mine: wait for me.** I grill the user on what it looks like. What must hold is only their sentence above: the default start is one of endlessly many in theory; the others need not work. Nothing side by side is required. Until then the ride starts a little way inside a first place, as you proposed.
+
+**Out:** the runaway cart; obstacles other than what the new mine has today (jump gaps); the menu line for the cores; a nicer wait; the map.
+
+**Closed lanes** (a switch into a dead end with a buffer stop that crashes the cart and is not drawn): leave them shut until I bring the user's answer; never an invisible stop in a ride of theirs.
+
+## It ends in
+
+One thing the user starts by double-click: the game with the endless new mine, the two cameras, the quicker start and the mended tunnel walls if they are on main by then, at 0.6 speed with X for faster like the other rides (your choice; theirs to say no to). Before they are told: a fresh pane rides it from that very file (skill `orchestrator`, "Before the user rides or looks"). Tell me what is new in it and what is still wrong with it.
+
+## What has to stay true
+
+- The rides of the list (`ride.cmd` entries 1 to 9F) and the released game's old mine start and ride as before; `place_lap`, `mine_ride`, `plates`, `ahead`, `net`, `hands` and the whole gate green at each landing.
+- A place comes out the same whoever digs which part (your tests in `hands.rs`, `tests/ahead.rs`).
+- Generation and simulation stay free of Bevy (SPEC section 14).
+
+## Others, and whose files
+
+- `tunnel-land` mends almost black faces in the rough tunnel walls (the rock's faces where tunnels are blasted): ask it through me before you change those files. No other pane builds now.
+- `X:\Games\minecart-impl-mine-1` holds the user's ride file: touch nothing there.
+- Your questions and reports go into my tell file. Land early and often; you share the usage limit with every pane.
+
+## Read now
+
+This file; your own `notes/rounds/endless-2.md`; PLAN, `mine-5`; `notes/rounds/mine-4.md` (switches, retry in `--mine`).
+
+## If it cannot be done
+
+Say which step, what you tried and what you saw, in my tell file, and go on with the next step that does not hang on it.

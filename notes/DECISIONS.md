@@ -2030,3 +2030,15 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **The switch mend may land:** a switch lying less than 1 mm beside a joint of two track pieces is put onto the joint (`JOINT_NEAR`, `snapped` in `mine/net.rs`), though it changes such places by under a millimetre.
   - **The wait before a ride and a late place: plain for now.** The wait as it is today; if a place is late the ride stands still until it is there. The real look is theirs to design after they have ridden.
   - How much goes into the first ride: not answered; they asked *"what's the whole round? what's the top of the mine changes?"*
+## 2026-12-26 (user, to orchestrator, about 15:20): the whole round `mine-5` but the runaway cart; what the starting points must be
+
+- *"the runaway cart when you stand still can be dropped for now. I want to test the whole round otherwise."* So their next test holds the endless ride, the start of the mine and the same mine on every machine; the runaway cart is out of `mine-5` for now.
+- *"Did I make it a requirement that the start of the world has tracks side-by-side? My only requirement was that there "theoretically" be an infinite number of starting points to go with the infinite world, and that for now the player only uses one/the default starting point. The other starting points don't have to work the same way as the actual player starting point for now, I just want the door open for massive multiplayer at some point."*
+  - **Requirement, in their words now:** in theory there is an infinite number of starting points, to go with the infinite world; the player uses one, the default, for now. The other starting points need not work, nor work the same way, for now. What for: the door stays open for massive multiplayer.
+  - **Not a requirement:** tracks side by side at the top. On 2026-12-21 they had said *"infinite starting points at the top of the world"*; "lines begin all across the top" (`W-requirements.md` item 3, `PLAN.md`) was our wording and said more than they did.
+## 2026-12-26 (user, to orchestrator, about 15:35): after a crash, the seed, obstacles (answers that corrected the questions)
+
+- Asked where a crash in the endless mine puts them: *"the way the menu works in the release now is fine. You have the option to retry or start a new mine after a crash"*. So: the release's crash menu, retry or a new mine, as it is.
+- Asked whether the ride-list entry is always the same mine or a new one: *"I think I'm confused about what's being asked. we have the ability to choose a seed, if I want to replay I can play the same seed..."* So: the seed decides, as in the game; no separate entries are wanted for it.
+- Asked what to do with closed lanes whose buffer stops the new mine does not draw: *"I thought we already had the obstacles working"*. Not answered; they took the obstacles of the released game to be in the new mine already. To be told plainly what the new mine has and lacks.
+- My reading, not their words: they picture the next test as the game itself (its menu, its seed, its obstacles) with the endless new mine in it, not as another entry in a list of test rides.

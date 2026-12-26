@@ -111,6 +111,8 @@ struct Found {
     fights: BTreeMap<String, Vec<Spot>>,
     holes: Vec<Spot>,
     strips: Vec<Spot>,
+    /// How bright the faces are that are seen.
+    bright: Vec<f32>,
 }
 
 fn tell(rock: &Rock, from: DVec3, dir: DVec3, at: (usize, f64), out: &mut Found) {
@@ -130,6 +132,8 @@ fn tell(rock: &Rock, from: DVec3, dir: DVec3, at: (usize, f64), out: &mut Found)
         out.holes.push((at.0, at.1, from + dir * met[0].0));
     }
     let spot = (at.0, at.1, from + dir * first.0);
+    out.bright
+        .push(face(first).colour.iter().sum::<f32>() / 3.0);
     if face(first).strip() {
         out.strips.push(spot);
     }
@@ -235,6 +239,7 @@ fn main() {
             sum.looks += f.looks;
             sum.holes.extend(f.holes);
             sum.strips.extend(f.strips);
+            sum.bright.extend(f.bright);
             for (k, v) in f.fights {
                 sum.fights.entry(k).or_default().extend(v);
             }
@@ -253,6 +258,16 @@ fn say(f: &Found, long: bool) {
         per(f.holes.len()),
         per(f.strips.len()),
         f.looks
+    );
+    let mut bright = f.bright.clone();
+    bright.sort_by(f32::total_cmp);
+    let mid = bright[bright.len() / 2];
+    let dark = |part: f32| per(bright.partition_point(|b| *b < part * mid));
+    println!(
+        "    middling brightness {mid:.3}; under 0.7 of it {:.0}, under 0.6 {:.0}, under 0.5 {:.0}",
+        dark(0.7),
+        dark(0.6),
+        dark(0.5)
     );
     for (k, v) in &f.fights {
         println!("    {k}: {}", v.len());

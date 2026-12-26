@@ -1185,7 +1185,11 @@ impl Rock {
         solid: &dyn Fn(DVec3) -> bool,
         cell: f64,
     ) -> [f32; 3] {
-        let dark = self.paint.occlusion(p, normal, solid);
+        // A face of wide cells asks as many cells far as a small one does: nearer by, the next
+        // of its corners is often the rock it lies on, and an open face came out black.
+        let wide = cell / CELL;
+        let asked = |q: DVec3| solid(p + (q - p) * wide);
+        let dark = self.paint.occlusion(p, normal, &asked);
         let mut out = DVec3::ZERO;
         for i in (0..27).filter(|i| *i != 13) {
             let to = DVec3::new((i % 3) as f64, (i / 3 % 3) as f64, (i / 9) as f64) - DVec3::ONE;

@@ -363,29 +363,26 @@ fn blocks<F: Field>(
 /// The lines along which the rock's surface comes through the sides of a cube ([`cut_sides`]),
 /// each closed: the edges it crosses one after the other, by the numbers of their ends. Seen
 /// from the open they run against the clock.
-fn rings(sides: &[[[i64; 3]; 3]], solid: &[bool; 27]) -> Vec<Vec<[usize; 2]>> {
+fn rings(sides: &[Vec<[i64; 3]>], solid: &[bool; 27]) -> Vec<Vec<[usize; 2]>> {
     let mut on: std::collections::BTreeMap<[usize; 2], [usize; 2]> = Default::default();
-    for t in sides {
-        let k = t.map(number);
-        let Some(one) = (0..3).find(|&i| {
-            solid[k[i]] != solid[k[(i + 1) % 3]] && solid[k[i]] != solid[k[(i + 2) % 3]]
-        }) else {
-            continue;
-        };
-        let [s, a, b] = [0, 1, 2].map(|i| (one + i) % 3);
-        let edge = |i: usize| [k[s].min(k[i]), k[s].max(k[i])];
-        let p = t.map(|g| DVec3::from(g.map(|g| g as f64)));
-        // Out of the cube, and out of the rock.
-        let axis = (0..3)
-            .find(|&x| t[0][x] != 1 && t[0][x] == t[1][x] && t[0][x] == t[2][x])
-            .expect("a side");
-        let mut away = DVec3::ZERO;
-        away[axis] = (t[0][axis] - 1) as f64;
-        let open = ((p[a] + p[b]) * 0.5 - p[s]) * if solid[k[s]] { 1.0 } else { -1.0 };
-        if (p[b] - p[a]).cross(-away).dot(open) > 0.0 {
-            on.insert(edge(a), edge(b));
-        } else {
-            on.insert(edge(b), edge(a));
+    for side in sides {
+        // Where the surface crosses the outline: into the rock, or out of it.
+        let k: Vec<usize> = side.iter().map(|g| number(*g)).collect();
+        let mut over: Vec<([usize; 2], bool)> = (0..k.len())
+            .map(|i| (k[i], k[(i + 1) % k.len()]))
+            .filter(|(a, b)| solid[*a] != solid[*b])
+            .map(|(a, b)| ([a.min(b), a.max(b)], solid[b]))
+            .collect();
+        // From where it goes in to where it comes out next; or, if the middle of the side is
+        // rock, to where it came out before: then it is the open that is cut off.
+        let middle = [0, 1, 2].map(|x| (0..k.len()).map(|i| side[i][x]).sum::<i64>());
+        let middle = number(middle.map(|m| m / k.len() as i64));
+        if over.len() > 2 && solid[middle] {
+            over.reverse();
+        }
+        let n = over.len();
+        for i in (0..n).filter(|&i| over[i].1) {
+            on.insert(over[i].0, over[(i + 1) % n].0);
         }
     }
     let mut out = Vec::new();
@@ -448,55 +445,64 @@ fn number(g: [i64; 3]) -> usize {
     (g[0] * 9 + g[1] * 3 + g[2]) as usize
 }
 
-/// The sides of a wide cube in triangles, their corners as in [`beside`]. `small`: which of the
-/// cubes round it are drawn small. A side to a small one is cut as the four small cubes behind
-/// it are; an edge that touches one is cut in half, and the sides along it that lie between two
-/// wide cubes are cut from their middle, the same from both.
-fn cut_sides(small: &[bool; 27]) -> Vec<[[i64; 3]; 3]> {
+/// The sides of a wide cube in pieces: the corners of each as in [`beside`], against the clock
+/// as seen from outside. `small`: which of the cubes round it are drawn small. A side to a small
+/// one is cut as the four small cubes behind it are; a side between two wide ones is cut as
+/// ever, but stays whole, with the middles of its edges among its corners, where a small cube
+/// touches one of them: the same from both.
+fn cut_sides(small: &[bool; 27]) -> Vec<Vec<[i64; 3]>> {
     let mut out = Vec::new();
     for axis in 0..3 {
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
         for side in [0, 2] {
-            let on = |a: i64, b: i64| {
+            let on = |(a, b): (i64, i64)| {
                 let mut g = [0; 3];
                 (g[axis], g[u], g[v]) = (side, a, b);
                 g
             };
+            let mut put = |piece: &[(i64, i64)]| {
+                let mut piece: Vec<[i64; 3]> = piece.iter().map(|p| on(*p)).collect();
+                if side == 0 {
+                    piece.reverse();
+                }
+                out.push(piece);
+            };
             // Each square from its lowest corner to its highest, as in `TETS`.
             let mut square = |a: i64, b: i64, w: i64| {
-                let (low, high) = (on(a, b), on(a + w, b + w));
-                out.push([low, on(a + w, b), high]);
-                out.push([low, on(a, b + w), high]);
+                put(&[(a, b), (a + w, b), (a + w, b + w)]);
+                put(&[(a, b), (a + w, b + w), (a, b + w)]);
             };
-            if small[number(on(1, 1))] {
+            if small[number(on((1, 1)))] {
                 for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                     square(a, b, 1);
                 }
                 continue;
             }
-            // The middle of each of its edges, if a small cube touches it.
-            let halved = |a: i64, b: i64| {
-                let g = on(a, b);
+            // The middle of an edge is a corner if a small cube touches it.
+            let halved = |p: (i64, i64)| {
+                let g = on(p);
                 (0..27).any(|k| {
                     let c = beside(k);
                     small[k] && (0..3).all(|x| c[x] == 1 || c[x] == g[x])
                 })
             };
-            let edges = [(1, 0), (2, 1), (1, 2), (0, 1)];
-            if !edges.iter().any(|e| halved(e.0, e.1)) {
+            let round = [
+                (0, 0),
+                (1, 0),
+                (2, 0),
+                (2, 1),
+                (2, 2),
+                (1, 2),
+                (0, 2),
+                (0, 1),
+            ];
+            let piece: Vec<_> = (round.into_iter())
+                .filter(|p| (p.0 != 1 && p.1 != 1) || halved(*p))
+                .collect();
+            if piece.len() == 4 {
                 square(0, 0, 2);
-                continue;
-            }
-            let corners = [(0, 0), (2, 0), (2, 2), (0, 2)];
-            for k in 0..4 {
-                let (a, m, b) = (corners[k], edges[k], corners[(k + 1) % 4]);
-                let (a, half, b) = (on(a.0, a.1), on(m.0, m.1), on(b.0, b.1));
-                if halved(m.0, m.1) {
-                    out.push([on(1, 1), a, half]);
-                    out.push([on(1, 1), half, b]);
-                } else {
-                    out.push([on(1, 1), a, b]);
-                }
+            } else {
+                put(&piece);
             }
         }
     }

@@ -1,6 +1,6 @@
 # `detail-cost`: what it costs when rock never changes in front of the rider
 
-**Where it stands (2026-12-25, `detail-cost`, Opus 5.6):** measured, and the user rode it and chose **dug8**: fixed when dug, small pieces within 8 m of a rail (`DECISIONS.md`). Then, from a page of pictures with bigger pieces: *"So far I like C from the pictures."* The rides for C wait for them (next section). The weak card is measured (below). Their MacBook, not zeus, is the measure: 60 frames a second, and it was measured on the evening of 2026-12-25 (next section). The code is on the branch `detail-cost-measure`, on Gaia only, not for main.
+**Where it stands (2026-12-25, `detail-cost`, Opus 5.6):** measured, and the user rode it and chose **dug8**: fixed when dug, small pieces within 8 m of a rail (`DECISIONS.md`). Then, from a page of pictures with bigger pieces: *"So far I like C from the pictures."* They rode it and **chose C, mixed** (`--rock mix:100`). The pane `rock-mixed` mends its flicker and black faces, from the branch `detail-cost-measure`; this pane rests, keeps its folder and that branch, and answers questions. The weak card is measured (below). Their MacBook, not zeus, is the measure: 60 frames a second, and it was measured on the evening of 2026-12-25 (next section). The code is on the branch `detail-cost-measure`, on Gaia only, not for main.
 
 ## Cronus, the user's MacBook: is 60 held?
 
@@ -34,9 +34,9 @@ They ran in the order C, main, dug8, so C's lead in the cave may be heat. The ch
 - **Trap: sizes on a Mac are in points.** `--window 1920x1080` gave 3584 x 2116 pixels. And **over the whole screen the game draws 3584 x 2240 there, more than the screen has** (macOS scales it down): 38 on average, 20 in the lowest ten seconds. A setting for how many pixels are drawn would be the first thing to try; the game has none.
 - Drawing into memory (`--no-screen`) gave half the window's frames there: not usable for a Mac.
 - **Not measured:** an Apple chip, the Intel chip of this Mac, dug8 and main capped in the chasm, the shaft, a game without the bot riding.
-- Mine there: `~/minecart-mac-measure` (2.6 GB). Nothing installed, no setting changed.
+- Nothing installed, no setting changed; my folder there is removed (the user's word: *"this seems good enough"*).
 
-## The job now: bigger pieces, pictures first
+## Bigger pieces, pictures first (done: C chosen)
 
 The user: *"dug8 looks better honestly. I deliberated this for a while. bigger triangles makes the rocks feel bigger and scarier.. it makes me wonder how much farther we could push it. the rock triangles in the game currently might be a bit too small already... I wonder if the bigger sized triangles could be more mixed in with the smaller ones close to the track. just an idea..."* They said yes to a page that flips in place. **A ride only for what they pick**, and nothing of the code lands.
 
@@ -134,7 +134,7 @@ For each: triangles in view at the worst spots (the cave, the chasm, the shaft; 
 
 ## What `mine-far-rock` knows and its round file may not say
 
-It rests in `X:\Games\minecart-mine-far-rock` and answers questions (`scripts\tell.ps1 mine-far-rock`).
+(That pane is closed.)
 
 - **Frames a second at 4K were never measured:** the PC was never quiet. It needs a quiet PC and the user not riding, so plan that run first and tell me when you want it; I ask the user for the quiet.
 - Nobody has counted all rock fine. The nearest: with the fine rock reaching only somewhat farther (`DETAIL` 1.1) the worst views had 583,000 (cave), 649,000 (chasm) and 477,000 (shaft) triangles. So all fine is expected well over 500,000; whether the limit can go up, only the frames say.

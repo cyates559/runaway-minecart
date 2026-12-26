@@ -1952,3 +1952,10 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 12:45): two fresh panes
 
 - Asked: a fresh pane for the camera in bends now, and a second fresh pane to land the tunnels as soon as the mixed rock is on main, both on Opus 5.6 at high effort. *"yes to both"*.
+
+## 2026-12-26 (user, to orchestrator, early afternoon): the website's plan may be kept current without asking
+
+- Asked whether the features list may get lines for the rock and the tunnels: *"WHich part of the website? the plan? you can update the plan part as you go, I'd like that eventually removed when we're all done"*.
+  - **`plan.txt` on the website (with `notes/PLAN.md`) may be updated as the work goes, without asking each time.** It is to be **removed from the website when all of it is done**.
+  - The features list (`features.txt`) was what the question meant; they have not answered for it. Its lines stay theirs one by one until they say otherwise.
+- *"I'm not priivy to what's been put in the ride.cmd since I last played. (is ride.cmd the same as the dev shortcut?)"*: they do not have the two apart, nor what each holds. Say it plainly whenever a build is named: which file, what is in it, what is not.

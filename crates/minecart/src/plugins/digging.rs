@@ -85,7 +85,7 @@ fn dig_beside(seed: u64, hands: usize) {
         // Three asked for at any time, as on a ride.
         let id = |k: i64| -> Id { (k % 5, k / 5 % 5, 1 + k / 25 % 12) };
         let mut asked: Vec<(i64, Task)> = Vec::new();
-        for k in 0.. {
+        for k in 0..i64::MAX {
             asked.push((k, Task::Lines(id(k))));
             while asked.len() == 3 {
                 let wants = asked.iter().map(|(k, _)| Want {

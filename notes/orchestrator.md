@@ -12,6 +12,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Endless mine, the user's answers (DECISIONS, 23:55):** a late place must never happen in play, the game waiting is only the net; **fresh places; a place with a dead door is dug again** (00:05). The grill of `mine-5` has its four answers; the round can be briefed once the mixed rock is the game's rock and `dig-speed` is on main.
 
+**`menus-xp` worked with the user directly (about 23:15) and landed ce10885:** the desktop is the pause screen, the old pause menu and `--menus` are gone, "tools" on T, the seed on one line (DECISIONS, their words). Started from the Start menu, "Runaway Minecart (new menu)" (its folder's build); the ride version does not have it. Open with the user, asked by that pane: a website line; a fresh build in `X:\Games\minecart` for their "(dev)" shortcut. A pane the user talks to may work and land without me: look at the watcher's "has stopped" lines.
+
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 
 **Cronus** is out of herdr again; it does not sleep fully (a `caffeinate` of the user's keeps it awake).

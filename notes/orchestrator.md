@@ -30,6 +30,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The endless mine (`mine-5`), decided 2026-12-26 (DECISIONS):** start about 40 s at worst; the measure is the MacBook riding it at 720p with no place late, else talk; all cores by default with a setting for the most; built after the mixed rock is on main (time the showing again, threads together, then halve the showing). The dead-door mend may land (user, yes): `endless` is told to land it, whole gate green. The MacBook is on and unlocked (not in herdr). To do: a brief for `mine-5` once `rock-game` has landed. **At work: `gravel-d`, `rock-game`, `endless`.** The user is riding the tunnels.
 
+**Noon, 2026-12-26:** gravel C is on main (85fe812, `gravel-d`, whole gate green, no golden changed; it also added a check for rock in the ties in the new mine: 8 places left, 4 older; page `screenshots/gravel-c/index.html` in its folder, I saw the user's view). `impl-mine-2` is asked to refresh the ride version; then `ride-check`. **The user rode the tunnels: accepted, they go into the game on the mixed rock:** `tunnel-shapes` is told to wait for `rock-game`'s landing, then take main in, look at its steps on big pieces, gate, land; tell it when `rock-game` is on main. `gravel-d` rests.
+
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 
 **Cronus** is out of herdr again; it does not sleep fully (a `caffeinate` of the user's keeps it awake).

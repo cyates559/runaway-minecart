@@ -1936,3 +1936,9 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 
 - *"yes to the dead-door mend."* Asked: may the dead-door mend go into the game by itself (it changes only the few places that had a dead door, 6 in 3,800). `endless` lands it, the whole gate green.
 - *"I powered on and unlocked the macbook fyi."* For the ride at 720p later; nothing runs there yet (it is not in herdr since 2026-12-25; `carsen@10.0.0.172`).
+
+## 2026-12-26 (user, to orchestrator, about noon, after riding the tunnels in `X:\Games\minecart-tunnel-shapes`)
+
+- *"the tunnel shapes look a lot better, I'm excited for them to be added to the game with the mixed LOD we picked..."*
+  - **The three tunnel shapes are accepted after a ride and go into the game**, on the mixed rock. The pane's choices they did not say no to stand (one frame to about 5 m, two to 8 m, two where a side is open, short is under 16 m, a step every 3.2 to 3.6 m, uneven walls just outside a mouth, plain rock next to a door, rock behind timber back up to about 1.2 m).
+  - Order: `rock-game` lands the mixed rock first; then `tunnel-shapes` takes main in, looks at its shapes on the bigger pieces (its steps are about 0.3 m and may blur there), the whole gate, and lands.

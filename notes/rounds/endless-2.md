@@ -1,6 +1,6 @@
 # `endless-2`: the mine without an end, first step: no place late, all cores, a setting
 
-**Where it stands (2026-12-26, `endless-2`, Opus 5.6):** RESULT_LINE
+**Where it stands (2026-12-26, `endless-2`, Opus 5.6):** measured and written, **waits for the user's look** at `X:\Games\minecart-endless-2\screenshots\endless-2\index.html`. No place is late any more, on a busy Gaia (closest 13 s) or on the MacBook with the game at 720p beside it (closest 9 s). On main: only the quicker drawing and looking round (f15db822d). The rest is on the branch `endless-2` (Gaia only): all threads on the nearest place, breaking off, the cores setting, the measuring programs, and `mine-5`'s two commits. Open: the default of the setting (below).
 
 # What came out
 
@@ -39,7 +39,7 @@ Seconds of one thread with twelve places made side by side on a quiet Gaia, the 
 | Gaia, mine 2 | 10 | a game (the user's, I think) | 21 | 32 | 53 | 13 s |
 | MacBook, mine 1 | 14 | nothing | 17 | 29 | 53 | 27 s |
 | MacBook, mine 2 | 14 | the game at 720p; something else for four minutes | 21 | 9 | 40 | 16 s |
-| MacBook, mine 1 | 14 | the game at 720p | MAC1 |
+| MacBook, mine 1, hot | 14 | the game at 720p | 17 | 29 | 44 | 22 s |
 
 Before (`endless`): 4 of 38 late on a busy Gaia, by up to 14 s.
 
@@ -58,7 +58,7 @@ Reckoned over 100 mines, 5 minutes each, 929 places (`ahead_reckon --times mixed
 
 ## The MacBook
 
-16-inch of 2019, i9-9880H, 8 cores and 16 threads, on the cable. The game (dev build) hidden, 1280 x 720 pixels (`--window 640x360`: sizes on a Mac are in points; checked on a picture), cave, bot. A hidden window does not wait for the screen, so it draws all it can and heats more than play would. Average (slowest 1 in 100), the middle of nine stretches of ten seconds, hot, the processor held at 52 to 64 %: no digging 119 (89), digging without a pause on 14 threads 87 (53), on all 16 78 (30). Beside the ride of mine 2: some 95 (57), but only 24 to 70 in its first four minutes, when something else kept the machine busy (load up to 95; Spotlight's workers were started, the trackpad was touched at 14:20; not found out).
+16-inch of 2019, i9-9880H, 8 cores and 16 threads, on the cable. The game (dev build) hidden, 1280 x 720 pixels (`--window 640x360`: sizes on a Mac are in points; checked on a picture), cave, bot. A hidden window does not wait for the screen, so it draws all it can and heats more than play would. Average (slowest 1 in 100), the middle of nine stretches of ten seconds, hot, the processor held at 52 to 64 %: no digging 119 (89), digging without a pause on 14 threads 87 (53), on all 16 78 (30). **Beside the ride of mine 1, ten minutes: 107 (70) in the middle, the worst ten seconds 86 (53), no frame over 35 ms.** Beside the ride of mine 2: some 95 (57), but only 24 to 70 in its first four minutes, when something else kept the machine busy (load up to 95; Spotlight's workers were started, the trackpad was touched at 14:20; not found out).
 
 - **Waking it:** `ssh carsen@10.0.0.209 true` wakes it only half (`DarkWake` in `pmset -g log`): it sleeps again in spite of `caffeinate -i`, and the processor is held at 20 %. `caffeinate -u -t 3` wakes it fully (the screen goes on), `caffeinate -s -i -t 7200` holds it. Start long work with `nohup`: the connection may drop.
 - The digging threads had the class "utility" there, as in the game (`taskpolicy -c utility`).

@@ -1793,3 +1793,7 @@ Asked "what should we work on next?", then in the dialog:
 
 - *"D definitely wins now that I can just flip to compare."* D is the heaps (`notes/rounds/gravel.md`). It costs the most of the six, by our estimate 1 to 3 % of the picture; they were told so before they picked. Making it the game's gravel is a job not yet given out: a piece takes 4 to 12 ms to lay against 0.2, so it has to be laid off the main thread first.
 - A page that flips in place is how they compare best.
+
+## 2026-12-25 (user, to orchestrator, about 18:45): the pane that measures the rock starts
+
+- *"yes start the pane to measure the rock."* A fresh pane `detail-cost`, Opus 5.6 at high effort as named for this job at 12:30. The check of the ride version and the short timbered pictures were not answered: they do not start.

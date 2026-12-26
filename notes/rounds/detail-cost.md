@@ -1,6 +1,6 @@
 # `detail-cost`: what it costs when rock never changes in front of the rider
 
-**Where it stands:** brief written 2026-12-25 by `orchestrator`; given to `mine-far-rock` (Opus 5.6, high effort, the user's word of 2026-12-25). Keep this line true.
+**Where it stands:** brief written 2026-12-25 by `orchestrator`; a fresh pane `detail-cost` (Opus 5.6, high effort, the user's word of 2026-12-25, evening; `mine-far-rock` declined, its context was worn). Keep this line true.
 
 ## The user's words
 
@@ -22,6 +22,18 @@ For each: triangles in view at the worst spots (the cave, the chasm, the shaft; 
 
 **The weak card:** find out what a measurement on one would take (zeus, the user's server, has an Intel HD 630; whether the game starts there is not known). Do not install or change anything on zeus or in the PC's settings: write down what would be needed, and I ask the user.
 
+## What `mine-far-rock` knows and its round file may not say
+
+It rests in `X:\Games\minecart-mine-far-rock` and answers questions (`scripts\tell.ps1 mine-far-rock`).
+
+- **Frames a second at 4K were never measured:** the PC was never quiet. It needs a quiet PC and the user not riding, so plan that run first and tell me when you want it; I ask the user for the quiet.
+- Nobody has counted all rock fine. The nearest: with the fine rock reaching only somewhat farther (`DETAIL` 1.1) the worst views had 583,000 (cave), 649,000 (chasm) and 477,000 (shaft) triangles. So all fine is expected well over 500,000; whether the limit can go up, only the frames say.
+- **Two things are easily mixed up:** leaving out rock nobody can see (`Sights`, `sight.rs`) and changing a piece's size with distance (`LEVELS`, `DETAIL`, and `coarser.rs` when zoomed out). The first is not meant to change anything in front of the rider and could stay in all three ways: count each way with it and without it.
+- `coarser.rs` makes rock coarser when the camera zooms out. For rock that never changes it has to be off too.
+- Time to get ready, processor seconds for `--mine one` (counted by `impl-mine-3`): digging 33, drawn rock 36, `Sights` 53 (about 31 since). With one size only, part of the 36 should fall away; not measured.
+- The budget test in `place.rs` will go red for the finer ways. Expected on your branch, not a fault.
+- Pictures: `--views` uses a lamp of its own without shadows, so take pictures from a hidden ride where shadows matter; ride a whole lap and look behind too (short rides missed the vanishing world).
+
 ## It ends in
 
 1. **A page the user reads**, `screenshots/detail-cost/index.html` in your folder: five plain lines first (what they saw, why it happens, the ways tried, what each costs, what you would do), then pictures of the same view in each way, then the numbers in a small table. Their words, not ours: no "LOD" without saying what it is.
@@ -36,7 +48,7 @@ For each: triangles in view at the worst spots (the cave, the chasm, the shaft; 
 
 ## Read now
 
-This file; `notes/rounds/mine-far-rock.md` (yours); `notes/PROCESS.md`, "The orchestrator"; `notes/PROCESS-gaia.md`, "Building".
+This file; `notes/rounds/mine-far-rock.md`; `notes/PROCESS.md`, "The orchestrator"; `notes/PROCESS-gaia.md`, "Building".
 
 ## If it cannot be done
 

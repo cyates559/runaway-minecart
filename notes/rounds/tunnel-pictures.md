@@ -1,6 +1,6 @@
 # `tunnel-pictures`: three ideas for the tunnels, as pictures to compare
 
-**Where it stands:** pictures and page done 2026-12-25 (`tunnel-pictures`, Opus 5.6, high effort); the page waits for the user: `screenshots/tunnel-pictures/index.html` in `X:\Games\minecart-tunnel-pictures` (not in git). Nothing of the game has changed.
+**Where it stands:** pictures and page done 2026-12-25 (`tunnel-pictures`, Opus 5.6, high effort); the user read the page the same day and agrees with the pick below, as a direction to build and ride (`notes/DECISIONS.md`, "the strengths of the three tunnel ideas"): `screenshots/tunnel-pictures/index.html` in `X:\Games\minecart-tunnel-pictures` (not in git). Nothing of the game has changed.
 
 ## What came out
 

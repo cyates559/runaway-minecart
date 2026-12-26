@@ -1307,6 +1307,40 @@ impl TrackCarve {
         out.dedup();
         out
     }
+
+    /// The carve with only the pills [`Self::candidates`] finds between two corners, in their
+    /// order; all the halls and plugs. It answers for that box as the whole does.
+    fn part(&self, min: DVec3, max: DVec3) -> TrackCarve {
+        let ids = self.candidates(min, max);
+        let lo = Self::key(min - DVec3::splat(self.reach), self.cell);
+        let hi = Self::key(max + DVec3::splat(self.reach), self.cell);
+        let mut grid = HashMap::new();
+        for x in lo.0..=hi.0 {
+            for y in lo.1..=hi.1 {
+                for z in lo.2..=hi.2 {
+                    if let Some(v) = self.grid.get(&(x, y, z)) {
+                        let own = |i: &u32| ids.binary_search(i).expect("a candidate") as u32;
+                        grid.insert((x, y, z), v.iter().map(own).collect());
+                    }
+                }
+            }
+        }
+        TrackCarve {
+            samples: ids.iter().map(|&i| self.samples[i as usize]).collect(),
+            grid,
+            cell: self.cell,
+            reach: self.reach,
+            min: self.min,
+            max: self.max,
+            by_seg: HashMap::new(),
+            asks: HashMap::new(),
+            plugs: self.plugs.clone(),
+            seed: self.seed,
+            params: self.params,
+            space: self.space,
+            halls: self.halls.clone(),
+        }
+    }
 }
 
 /// Local coordinates of a point relative to its nearest pill.
@@ -1995,9 +2029,27 @@ impl DensityField {
 
     /// The same for a box of the world between two corners.
     pub fn field_between(&self, lo: DVec3, hi: DVec3) -> ChunkField<'_> {
-        let pad = DVec3::splat(self.params.ao_reach + self.params.cell_size * 2.0 + 1.0);
-        let idx = self.carve.candidates(lo.min(hi) - pad, lo.max(hi) + pad);
+        let (lo, hi) = self.padded(lo, hi);
+        let idx = self.carve.candidates(lo, hi);
         ChunkField { field: self, idx }
+    }
+
+    fn padded(&self, lo: DVec3, hi: DVec3) -> (DVec3, DVec3) {
+        let pad = DVec3::splat(self.params.ao_reach + self.params.cell_size * 2.0 + 1.0);
+        (lo.min(hi) - pad, lo.max(hi) + pad)
+    }
+
+    /// A field that knows only the rock between two corners, and answers there as this one
+    /// does ([`Self::field_between`] the same corners): to take to another thread. A thread
+    /// that held the whole would make the game copy it (8 ms) when the track grows meanwhile.
+    pub fn part(&self, lo: DVec3, hi: DVec3) -> DensityField {
+        let (lo, hi) = self.padded(lo, hi);
+        DensityField {
+            params: self.params,
+            seed: self.seed,
+            carve: self.carve.part(lo, hi),
+            rot: self.rot,
+        }
     }
 
     /// The chunks the carve touches, nearest to the start of the run first, minus those a

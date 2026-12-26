@@ -85,7 +85,7 @@ pub struct RunSeed(pub u64);
 /// --fly <right:up:ahead:right:up>  a scripted note's camera flies: metres, then degrees turned
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
 /// --gravel <name>       how the gravel ends beside the track: today, frayed, mixed, heaps, sunk, or several
-///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`)
+///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`); heaps if left out
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```

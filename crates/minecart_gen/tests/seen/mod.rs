@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::mine::dress::Dress;
-use minecart_gen::mine::rock::{look, Drawn, Rock, Sights, Thing, Way, CHUNK};
+use minecart_gen::mine::rock::{look, Drawn, Grid, Rock, Sights, Thing, Way, CHUNK};
 use minecart_gen::mine::Ride;
 use minecart_gen::rng::Rng;
 
@@ -35,6 +35,7 @@ pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress:
     let t = std::time::Instant::now();
     let sights = Sights::new(rocks, ways, &ride.looked_from(), &things, FAR + 5.0);
     println!("looked round in {:.1} s", t.elapsed().as_secs_f64());
+    let grids: Vec<Grid> = rocks.iter().map(Grid::of).collect();
     let chunk = |p: DVec3| (p / CHUNK).floor().as_i64vec3();
     let chunks: HashMap<_, usize> = (drawn.iter().enumerate())
         .map(|(n, d)| (chunk(d.mid), n))
@@ -43,7 +44,7 @@ pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress:
     let legs: Vec<(usize, f64, f64)> = ride.legs.iter().flat_map(|l| l.over.clone()).collect();
     let free = |a: DVec3, b: DVec3| {
         let to = b - a;
-        look(rocks, a, to.normalize(), to.length() - 1.0, &mut |_| {}).is_none()
+        look(&grids, a, to.normalize(), to.length() - 1.0, &mut |_| {}).is_none()
     };
     let any = |r: &mut Rng| {
         let mut x = || r.range(-1.0, 1.0);
@@ -74,13 +75,13 @@ pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress:
             // Up to 5 m to a side, up or back.
             let mid = f.pos + DVec3::Y * 2.4;
             let to = (any(&mut r) * DVec3::new(1.0, 0.4, 1.0)).normalize();
-            let wall = look(rocks, mid, to, 6.0, &mut |_| {});
+            let wall = look(&grids, mid, to, 6.0, &mut |_| {});
             let room = wall.map_or(5.0, |w| w[0].distance(mid) - 0.8);
             let mut eye = mid + to * room.clamp(0.0, 5.0) * r.unit();
             if swung {
                 let cart = f.pos + DVec3::Y * 0.8;
                 let to = (any(&mut r) * DVec3::new(1.0, 0.5, 1.0) + DVec3::Y * 0.4).normalize();
-                let wall = look(rocks, cart, to, 13.0, &mut |_| {});
+                let wall = look(&grids, cart, to, 13.0, &mut |_| {});
                 let room = wall.map_or(12.0, |w| w[0].distance(cart) - 0.5);
                 eye = cart + to * room.clamp(0.0, 12.0) * r.range(0.4, 1.0);
             }
@@ -95,7 +96,7 @@ pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress:
             let mut met = Vec::new();
             for _ in 0..4_000 {
                 let dir = any(&mut r).normalize();
-                let Some([a, b]) = look(rocks, eye, dir, FAR, &mut |_| {}) else {
+                let Some([a, b]) = look(&grids, eye, dir, FAR, &mut |_| {}) else {
                     continue;
                 };
                 met.push(a);

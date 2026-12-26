@@ -1,6 +1,10 @@
 # `endless-2`: the mine without an end, first step: no place late, all cores, a setting
 
-**Where it stands:** brief written 2026-12-26, afternoon, by `orchestrator`; a fresh pane `endless-2` (Opus 5.6, high effort: the user's pick in the dialog). Your branch starts from `endless` (the work of `impl-mine-5` and `endless`; main was merged into it at the dead-door mend). Keep this line true.
+**Where it stands (2026-12-26, `endless-2`, Opus 5.6):** at work. **On main, alone and ahead of the rest (the user: yes): the rock is drawn and looked round quicker, the very same faces.** Everything else is on the branch `endless-2`, with its own findings here.
+
+- **Drawing** (`rock/far.rs`): the mixed rock asked a whole chunk of 26 m for one small block, once a size; now block by block, and an edge that is cut is worked out once, not some five times. **Looking round** (`rock/sight.rs`): the drawn grid, 31 MB, is packed into a bit a corner, so that a look touches little memory.
+- **The same:** `start_cost` prints a mark over every face and one over all that is seen from everywhere; both equal before and after in mine one and mine two, and in three places by themselves (tunnel ground, a chasm, a cavern). No golden file changed.
+- **The start of `--mine`, quiet Gaia, two runs each alike:** the rock drawn 3.9 s to 2.4 (one) and 4.1 to 2.3 (two), looked round 1.9 s to 1.3 in both. In all about 2 s less.
 
 ## The user's words (all in `notes/DECISIONS.md`, 2026-12-25 and 26)
 

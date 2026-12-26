@@ -1,6 +1,6 @@
 //! What it costs to make a ride over several places ready (`mine::joined::MINES`), step by step:
-//! prints a line after each. On a busy PC the clock says little; read the processor time the
-//! program has used at each line instead.
+//! prints a line after each, with the seconds since the one before. On a busy PC the clock says
+//! little; read the processor time the program has used at each line instead.
 //! `cargo run -p minecart_gen --example start_cost -- one`
 
 use glam::DVec3;
@@ -12,15 +12,19 @@ use minecart_gen::rng::mix64;
 fn main() {
     let name = std::env::args().nth(1).unwrap_or("one".into());
     let mine = MINES.iter().find(|m| m.name == name).expect("a mine");
-    println!("begun");
+    let mut t = std::time::Instant::now();
+    let mut say = |what: String| {
+        println!("{:5.1} s  {what}", t.elapsed().as_secs_f64());
+        t = std::time::Instant::now();
+    };
     let lines = Lines::lay(mine.seed, mine.ids, &Settings::default()).expect("places");
-    println!("lines laid");
+    say("lines laid".into());
     let (lines, ride) = lines.ride(mine.over).expect("a ride");
-    println!("ride found");
+    say("ride found".into());
     let rock = Joined::dig(mine.seed, &lines, &Digging::default());
-    println!("rock dug");
+    say("rock dug".into());
     let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
-    println!("dressed");
+    say("dressed".into());
     let drawn = rock.drawn(|m| ride.trim(m));
     // The same mark, the same picture.
     let mut mark = 0u64;
@@ -31,7 +35,10 @@ fn main() {
         }
         mark = mix64(mark ^ m.positions.len() as u64);
     }
-    println!("rock drawn: {} chunks, mark {mark:016x}", drawn.len());
+    say(format!(
+        "rock drawn: {} chunks, mark {mark:016x}",
+        drawn.len()
+    ));
     // The rails in stretches of 6 m and the lamps, as the game asks.
     let mut things: Vec<Thing> = drawn.iter().map(|d| Thing::Rock(d.mid)).collect();
     for (w, (a, b)) in rock.ways.iter().zip(&ride.shown) {
@@ -44,10 +51,15 @@ fn main() {
     let stands = things.len() - drawn.len();
     let from = ride.looked_from();
     let sights = |things: &[Thing]| Sights::new(&rock.parts, &rock.ways, &from, things, 205.0);
-    sights(&things);
-    println!("looked round without lamps: {stands} stretches");
+    let mark = sights(&things).mark();
+    say(format!(
+        "looked round without lamps: {stands} stretches, mark {mark:016x}"
+    ));
     let lamps = dress.iter().flat_map(|d| &d.lamps);
     things.extend(lamps.map(|l| Thing::Lamp(l.light, if l.open { 18.0 } else { 14.0 })));
-    sights(&things);
-    println!("looked round with lamps: {} things", things.len());
+    let mark = sights(&things).mark();
+    say(format!(
+        "looked round with lamps: {} things, mark {mark:016x}",
+        things.len()
+    ));
 }

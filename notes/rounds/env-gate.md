@@ -2,6 +2,14 @@
 
 Side pane, started 2026-12-25 (Opus 5.6, high effort). The brief: `night-panes.md`, "env-gate".
 
+## Where it stands (2026-12-25, 22:00: the pane closes)
+
+- **On main and at work:** the turns, the shared libraries, the quicker test run, the step back for the user's ride (seen with their real rides), programs started by hand last while a turn is held. Nothing half done.
+- **Open, asked for by `impl-mine-2` at 09:31, not begun:** the test run back under 400 s. It took 1,048 s at 09:18 and 451 to 517 s in the four runs since (425 to 430 tests, 4,659 to 5,147 s of processor time). No owner has been written to. The idea: the same check on two places in the gate, the wide count over many on zeus, by hand.
+- **The ten dearest tests** (seconds of processor time, run of 21:41, 5,147 in all): `faults::no_timber_fault_on_any_lap` 504, `faults::no_timber_fault_in_a_mine` 354, `place_lap a_place_lies_under_the_lap_that_rides_it` 321, `place::tests::mine_two_keeps_to_the_budget_on_every_way` 249, `roam::tests::nodes_and_links_come_from_the_seed_and_the_place_alone` 209, `place::tests::mine_two_keeps_to_the_budget_wherever_the_rider_looks` 206, `place::tests::mine_one_keeps_to_the_budget_on_every_way` 205, `mine_ride mine_two_is_ridden_from_place_to_place` 200, `faults::places::no_timber_fault_in_a_place` 187, `place::tests::mine_one_keeps_to_the_budget_wherever_the_rider_looks` 167. Every full run writes the list anew to `X:\Games\minecart\.git\gate\test-cpu.txt`, and its own line to `test-runs.txt` beside it.
+- **The slow landing of 09:18** had about as many tests as the run of 10:05 (424 and 425) and took more than twice as long, so most of it was probably the programs running beside it; its processor time was not recorded, so that is not proved.
+- **Not measured:** 8 compile jobs against 4 (five builds in a row, for a quiet hour). **The user's to decide:** a page file on X:, and the virus scanner leaving the build folders out.
+
 ## 1. Turns (built 2026-12-25)
 
 At 00:54 the PC ran out of memory with several panes compiling the game at once, so this grew from "one landing at a time" to two turns that all worktrees share (`scripts/gate-lock.ps1`):
@@ -82,9 +90,3 @@ Asked for by `impl-mine-2` (07:55): the user may sit down any time while fourtee
 - **Why the programs started by hand had to go last:** below normal but equal to them, `impl-mine-3`'s landing took 31 minutes (tests 1,048 s). While the next landing compiled, they often had nearly the whole processor and it had 0.3 to 2 cores.
 - **The other half is the tests themselves:** at least six heavy ones came in after 02:57. Each full run now writes its length and its processor time to `X:\Games\minecart\.git\gate\test-runs.txt`.
 - **Seen to work** with made-up programs in a throwaway clone: a turn held, a ride in the middle of it, the ride over, the turn over; each program had the right priority within two seconds, a landing's own tests were spared, and a newer version of the script took over by itself.
-
-## Where it stands (2026-12-25, 10:00: everybody rests until the user has spoken)
-
-- **On main and at work:** the turns, the shared libraries, the quicker test run, the step back for the user's ride (seen with their real rides), programs started by hand last while a turn is held. Nothing half done, nothing waiting to land but this note.
-- **Open, asked for by `impl-mine-2` at 09:31:** the test run back under 400 s (1,048 s at 09:18). No list of the dearest tests yet and no pane has been written to; the next full run that has f9147a258 leaves it in `X:\Games\minecart\.git\gate\test-cpu.txt`. Then each owner gets their line: the same check on two places in the gate, the wide count on zeus by hand.
-- **Not known yet:** how much of the slower landings is the added tests and how much was the programs started by hand; the next runs in `test-runs.txt` show it.

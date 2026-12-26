@@ -25,11 +25,11 @@ Seconds of one thread with twelve places made side by side on a quiet Gaia, the 
 | Chasm (19) | 1.7 | 16.9 | 10.9 | 14.6 | 69 |
 
 - **What the mixed rock did**, before the quicker drawing: the faces of a cavern cheaper (11.0 to 8.5 s of one thread), of tunnel ground nearly twice as dear (3.7 to 7.1); the looks unchanged. The rough tunnels then made the digging dearer too (seven places: rock 23.7 to 29.6 s, faces 41 to 56, looks 51 to 57).
-- **All twelve threads on one place, quiet:** a chasm 5.7 s, two caverns 7.0 and 9.0 s, everything needed to show it included. The heaviest took 51 s on one thread, 16 on four. 8 to 11 % of the work cannot be shared.
+- **All twelve threads on one place, quiet:** a chasm 5.7 s, two caverns 7.0 and 9.0 s, faces and looks included (not the track's meshes, see "Is a place late?"). The heaviest took 51 s on one thread, 16 on four. 8 to 11 % of the work cannot be shared.
 
 ## Is a place late?
 
-**No place was late, on Gaia or on the MacBook.** Rides of ten minutes and 12 km, no picture, everything made that is needed to show a place, by the clock on the wall (`ahead_ride --minutes 10 --shown 1 --wall 1`), seconds a place was ready before the cart:
+**No place was late, on Gaia or on the MacBook.** Rides of ten minutes and 12 km, no picture, by the clock on the wall (`ahead_ride --minutes 10 --shown 1 --wall 1`), seconds a place was ready before the cart:
 
 | Ride | Threads | Beside it | Places | Least | Middle | Start |
 |---|---|---|---|---|---|---|
@@ -40,6 +40,8 @@ Seconds of one thread with twelve places made side by side on a quiet Gaia, the 
 | MacBook, mine 1 | 14 | nothing | 17 | 29 | 53 | 27 s |
 | MacBook, mine 2 | 14 | the game at 720p; something else for four minutes | 21 | 9 | 40 | 16 s |
 | MacBook, mine 1, hot | 14 | the game at 720p | 17 | 29 | 44 | 22 s |
+
+**Corrected 2026-12-26, afternoon: I had called this "everything needed to show a place", and it is not.** The rides make the rock, its faces and the looks; the game also builds the meshes of rails, ties, timber, gravel and lamps for every stretch (`draw_track` in `plugins/place.rs`) and turns the faces into its own meshes. None of that is in the rides, the cost tables, the reckoning or the seconds of `start_cost`. It has to be timed first in the next step. Each place was also drawn alone: at a door the rock of both sides has to be drawn together (`Joined` does), and looks go through the door.
 
 Before (`endless`): 4 of 38 late on a busy Gaia, by up to 14 s.
 

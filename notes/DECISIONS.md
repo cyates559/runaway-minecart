@@ -1809,3 +1809,7 @@ Asked "what should we work on next?", then in the dialog:
   - **A suggestion of theirs, to be shown before it is built:** bigger pieces mixed in among the small ones close to the track too; and how much farther bigger could go. *"just an idea"*.
 - *"yes please try on zeus if that will yield some worthwhile results."* The weak card may be tried on zeus. They have to run `sudo usermod -aG render carsen` there themselves.
 - Not answered: whether the timber's change from boxes to beams at 26 m bothers them.
+
+## 2026-12-25 (user, to orchestrator, about 20:10): the timber's change with distance is not noticed
+
+- *"i guess I don't notice the timber..."* So the timber may go on being drawn simpler far off (it changes at 26 m); nothing is to be done about it unless they see it one day.

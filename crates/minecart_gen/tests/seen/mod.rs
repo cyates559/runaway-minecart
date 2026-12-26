@@ -1,6 +1,8 @@
 //! The check of what the game hides (`rock::Sights`), for the tests of one place and of
 //! several with doors into each other.
 
+use std::borrow::Borrow;
+
 use std::collections::HashMap;
 
 use glam::DVec3;
@@ -12,7 +14,13 @@ use minecart_gen::rng::Rng;
 
 /// What the game hides of a place for not being seen from the rails (`rock::Sights`): from
 /// spots all round where the camera goes, almost nothing of it may be in plain sight.
-pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress: &[Dress]) {
+pub fn hidden(
+    ride: &Ride,
+    rocks: &[impl Borrow<Rock> + Sync],
+    ways: &[Way],
+    drawn: &[Drawn],
+    dress: &[Dress],
+) {
     const FAR: f64 = 200.0;
     // The rails in stretches of 12 m, and every lamp.
     let mut rails: Vec<Vec<DVec3>> = Vec::new();
@@ -35,7 +43,7 @@ pub fn hidden(ride: &Ride, rocks: &[Rock], ways: &[Way], drawn: &[Drawn], dress:
     let t = std::time::Instant::now();
     let sights = Sights::new(rocks, ways, &ride.looked_from(), &things, FAR + 5.0);
     println!("looked round in {:.1} s", t.elapsed().as_secs_f64());
-    let grids: Vec<Grid> = rocks.iter().map(Grid::of).collect();
+    let grids: Vec<Grid> = rocks.iter().map(|r| Grid::of(r.borrow())).collect();
     let chunk = |p: DVec3| (p / CHUNK).floor().as_i64vec3();
     let chunks: HashMap<_, usize> = (drawn.iter().enumerate())
         .map(|(n, d)| (chunk(d.mid), n))

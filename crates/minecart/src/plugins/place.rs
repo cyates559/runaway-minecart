@@ -25,6 +25,7 @@ use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::density::{level_basis, BedJoints, DensityParams};
 use minecart_gen::halls::Opens;
+use minecart_gen::mesh::ChunkMesh;
 use minecart_gen::mine::choose::{every_way, Choosing};
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
 use minecart_gen::mine::joined::{Joined, Lines, MINES};
@@ -359,23 +360,69 @@ impl Place {
 }
 
 impl Drawn {
-    /// Builds all of it, and looks what of it is seen from where.
+    /// Builds all of a ride, and looks what of it is seen from where.
     fn new(ride: &Ride, rock: &Joined) -> (Self, Blocks, Sights) {
         let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
-        let (chunks, blocks) = draw_rock(ride, rock);
+        let (chunks, blocks) = draw_rock(rock, |m| ride.trim(m));
         let drawn = Drawn {
             rock: chunks,
-            track: draw_track(ride, rock, &dress),
+            track: draw_track(rock, &dress, &ride.shown),
         };
-        let far = (FAR + FADE) as f64;
-        let sights = Sights::new(
-            &rock.parts,
-            &rock.ways,
-            &ride.looked_from(),
-            &drawn.things(),
-            far,
-        );
+        let sights = drawn.sights(rock, &ride.looked_from());
         (drawn, blocks, sights)
+    }
+
+    /// The same of places as they lie, every line from its beginning to its end.
+    pub fn whole(rock: &Joined) -> (Self, Blocks, Sights) {
+        let len = |n: usize| (0.0, rock.ways[n].len());
+        let dress = par_rows(rock.ways.len(), |n| rock.dress(n, len(n)));
+        let (chunks, blocks) = draw_rock(rock, |_| {});
+        let shown: Vec<(f64, f64)> = (0..rock.ways.len()).map(len).collect();
+        let drawn = Drawn {
+            rock: chunks,
+            track: draw_track(rock, &dress, &shown),
+        };
+        let from: Vec<_> = (0..shown.len()).map(|n| (n, 0.0, shown[n].1)).collect();
+        let sights = drawn.sights(rock, &from);
+        (drawn, blocks, sights)
+    }
+
+    /// What the steps of [`Drawn::whole`] cost by a clock, and the megabytes of the meshes.
+    #[cfg(test)]
+    pub fn cost(rock: &Joined, clock: impl Fn() -> f64) -> ([f64; 4], [f64; 2]) {
+        let mut t = clock();
+        let mut took = || {
+            let was = std::mem::replace(&mut t, clock());
+            t - was
+        };
+        let len = |n: usize| (0.0, rock.ways[n].len());
+        let dress = par_rows(rock.ways.len(), |n| rock.dress(n, len(n)));
+        let dressed = took();
+        let (chunks, _) = draw_rock(rock, |_| {});
+        let faces = took();
+        let shown: Vec<(f64, f64)> = (0..rock.ways.len()).map(len).collect();
+        let track = draw_track(rock, &dress, &shown);
+        let drawn = Drawn {
+            rock: chunks,
+            track,
+        };
+        let tracks = took();
+        let from: Vec<_> = (0..shown.len()).map(|n| (n, 0.0, shown[n].1)).collect();
+        drawn.sights(rock, &from);
+        // (A corner: where it is, its normal, its colour.)
+        let mb = |m: &Mesh| m.count_vertices() as f64 * 40.0 / 1e6;
+        let of_rock = drawn.rock.iter().map(|c| mb(&c.mesh)).sum();
+        let of_track = drawn
+            .track
+            .iter()
+            .map(|t| mb(&t.rails) + mb(&t.wood) + mb(&t.far));
+        let of_track = of_track.sum();
+        ([dressed, faces, tracks, took()], [of_rock, of_track])
+    }
+
+    fn sights(&self, rock: &Joined, from: &[(usize, f64, f64)]) -> Sights {
+        let far = (FAR + FADE) as f64;
+        Sights::new(&rock.parts, &rock.ways, from, &self.things(), far)
     }
 
     /// All of it as things to be seen or not, in the order that [`Part`] numbers them.
@@ -397,8 +444,11 @@ fn triangles(m: &Mesh) -> u32 {
     (n / 3) as u32
 }
 
-fn draw_rock(ride: &Ride, rock: &Joined) -> (Vec<RockChunkMeshes>, Blocks) {
-    let drawn = rock.drawn(|m| ride.trim(m));
+fn draw_rock(
+    rock: &Joined,
+    trim: impl Fn(&mut ChunkMesh) + Sync,
+) -> (Vec<RockChunkMeshes>, Blocks) {
+    let drawn = rock.drawn(trim);
     let meshes = par_rows(drawn.len(), |i| RockChunkMeshes {
         mid: drawn[i].mid,
         mesh: to_bevy_mesh(&drawn[i].mesh),
@@ -414,9 +464,9 @@ fn draw_rock(ride: &Ride, rock: &Joined) -> (Vec<RockChunkMeshes>, Blocks) {
     (meshes, blocks.collect())
 }
 
-fn draw_track(ride: &Ride, rock: &Joined, dress: &[Dress]) -> Vec<Stretch> {
+fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
     let mut todo = Vec::new();
-    for (n, &(a, b)) in ride.shown.iter().enumerate() {
+    for (n, &(a, b)) in shown.iter().enumerate() {
         let b = b.min(rock.ways[n].len());
         let k = ((b - a) / STRETCH).round().max(1.0);
         for i in 0..k as usize {

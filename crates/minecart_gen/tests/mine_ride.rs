@@ -60,7 +60,7 @@ fn door(rock: &Joined, line: usize, next: usize) -> Vec<String> {
 /// game shows and hides goes by them (`rock::Sights`).
 fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
     let (w, v) = (&rock.ways[line], &rock.ways[next]);
-    let grids: Vec<_> = rock.parts.iter().map(rock::Grid::of).collect();
+    let grids: Vec<_> = rock.parts.iter().map(|r| rock::Grid::of(r)).collect();
     let mut r = Rng::from_key(line as u64);
     let (mut through, mut wrong) = (0, 0);
     for k in 0..2_000 {

@@ -55,9 +55,9 @@ fn main() {
         let threads = num("threads", 4);
         let crew = Crew::new(threads, || {});
         let digger = Digger::new(seed, Settings::default(), Digging::default(), crew);
-        digger.also(|dug, rock| {
+        digger.also(std::sync::Arc::new(|dug, rock| {
             shown::show(dug, rock);
-        });
+        }));
         let want = [Want { id, off: 0.0 }];
         digger.ask([Task::Lines(id)], &want);
         digger.wait();

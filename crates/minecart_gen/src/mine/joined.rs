@@ -3,6 +3,8 @@
 //! place is dug by itself and is solid past its own walls, so the rock of all of them is open
 //! wherever one of them is. Nothing is moved or turned.
 
+use std::sync::Arc;
+
 use glam::DVec3;
 
 use super::dress::Dress;
@@ -184,7 +186,7 @@ impl Lines {
 
 /// The rock of several places as one.
 pub struct Joined {
-    pub parts: Vec<Rock>,
+    pub parts: Vec<Arc<Rock>>,
     /// Where each line of [`Lines::all`] is: which part, and its number there.
     pub at: Vec<(usize, usize)>,
     /// The rails of each line of [`Lines::all`], its ends as they are named there.
@@ -199,8 +201,8 @@ impl Joined {
     pub fn dig(seed: u64, lines: &Lines, digging: &Digging) -> Self {
         let places = Places::new(seed);
         let (own, at) = lines.apart();
-        let parts: Vec<Rock> = (own.iter())
-            .map(|d| Rock::new(&places, d, digging, Look::of(seed, d.id)))
+        let parts: Vec<Arc<Rock>> = (own.iter())
+            .map(|d| Arc::new(Rock::new(&places, d, digging, Look::of(seed, d.id))))
             .collect();
         let ways = (at.iter().zip(&lines.all.lines)).map(|(&(k, n), l)| {
             let mut way = parts[k].ways[n].clone();
@@ -217,11 +219,37 @@ impl Joined {
         }
     }
 
+    /// Places that are dug, one or several with doors into each other. Their lines are numbered on
+    /// from one place to the next.
+    pub fn of(parts: Vec<Arc<Rock>>) -> Self {
+        let (mut at, mut ways) = (Vec::new(), Vec::new());
+        for (k, rock) in parts.iter().enumerate() {
+            let by = ways.len();
+            let on = |e: End| match e {
+                End::On(m, s) => End::On(m + by, s),
+                other => other,
+            };
+            for (n, w) in rock.ways.iter().enumerate() {
+                let mut way = w.clone();
+                (way.from, way.to) = (on(w.from), on(w.to));
+                at.push((k, n));
+                ways.push(way);
+            }
+        }
+        let reach = parts.iter().map(|r| r.reach()).collect();
+        Self {
+            parts,
+            at,
+            ways,
+            reach,
+        }
+    }
+
     /// The parts that may be open within `off` metres of a spot.
     fn near(&self, p: DVec3, off: f64) -> impl Iterator<Item = &Rock> {
         let all = self.parts.iter().zip(&self.reach);
         all.filter(move |(_, (lo, hi))| (p + off).cmpge(*lo).all() && (p - off).cmple(*hi).all())
-            .map(|(r, _)| r)
+            .map(|(r, _)| &**r)
     }
 
     /// What stands along a line from one of its metres to another.

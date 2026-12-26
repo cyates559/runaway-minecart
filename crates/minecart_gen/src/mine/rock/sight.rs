@@ -4,6 +4,7 @@
 //! need not burn. Several places may be looked through at once: a look that comes to a door
 //! goes on in the rock of the next ([`look`]).
 
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use glam::DVec3;
@@ -455,17 +456,19 @@ impl Sights {
     /// From along the rails of the stretches `from` of the lines `ways_of`, as far as `far`
     /// metres. They lie in one place, or in several with doors into each other.
     pub fn new(
-        rocks: &[Rock],
+        rocks: &[impl Borrow<Rock> + Sync],
         ways_of: &[Way],
         from: &[(usize, f64, f64)],
         things: &[Thing],
         far: f64,
     ) -> Self {
-        let grids: Vec<Grid> = rocks.iter().map(Grid::of).collect();
+        let rocks: Vec<&Rock> = rocks.iter().map(|r| r.borrow()).collect();
+        let grids: Vec<Grid> = rocks.iter().map(|r| Grid::of(r)).collect();
         let grids = &grids[..];
         // (A spot near a door may lie in the box of both places.)
+        let of = &rocks;
         let lumps = |p: DVec3| {
-            rocks.iter().enumerate().filter_map(move |(n, r)| {
+            of.iter().enumerate().filter_map(move |(n, r)| {
                 let k = ((p - r.lumps.o) / super::LUMP).floor();
                 let inside = k.min_element() >= 0.0 && k.x.max(k.z) < NX as f64 && k.y < NY as f64;
                 inside.then(|| n * EACH + dig::id(k.x as usize, k.y as usize, k.z as usize))
@@ -655,12 +658,18 @@ impl Sights {
     /// picture, from anywhere along the rails and no farther than `far` metres off: as the
     /// rider looks ahead, and as they look round zoomed out, the eye up to [`SWUNG`] from the
     /// cart and looking back at it. `fade`: see [`Cost::drawn`].
-    pub fn most(&self, rocks: &[Rock], costs: &[Cost], fade: f64, far: f64) -> [usize; 2] {
+    pub fn most(
+        &self,
+        rocks: &[impl Borrow<Rock>],
+        costs: &[Cost],
+        fade: f64,
+        far: f64,
+    ) -> [usize; 2] {
         let count = |eye: DVec3, ahead: DVec3| -> usize {
             let all = self.in_picture(eye, ahead, costs, far);
             all.iter().map(|(n, off)| costs[*n].drawn(*off, fade)).sum()
         };
-        let grids: Vec<Grid> = rocks.iter().map(Grid::of).collect();
+        let grids: Vec<Grid> = rocks.iter().map(|r| Grid::of(r.borrow())).collect();
         let all = par_rows(self.spots.len(), |i| {
             let Spot { at, ahead, .. } = self.spots[i];
             let usual = count(at + DVec3::Y * CHASE.1 - ahead * CHASE.0, ahead);

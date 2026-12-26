@@ -35,6 +35,8 @@ pub mod world;
 pub mod xp;
 
 #[cfg(test)]
+mod ahead_tests;
+#[cfg(test)]
 mod drawn;
 #[cfg(test)]
 mod faults;

@@ -12,6 +12,9 @@
 //! `--wall 1`: the clock on the wall, whatever else the PC does.
 //! `--shown 1`: a place counts as there only when what the game needs to show it is made too.
 //!
+//! (Or the same names in the environment, `RIDE_SEED=1`: the game has this ride too, with all that
+//! it draws itself: `plugins/ahead_tests.rs`.)
+//!
 //! A row a place come to: seconds into the ride, how long its rock had been there, places held,
 //! the program's memory. A place that is not there when the cart is at its door: the cart waits,
 //! and the row says how long.
@@ -19,10 +22,11 @@
 mod shown;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use minecart_gen::hands::Crew;
-use minecart_gen::mine::ahead::{wants, Ahead, Job, Reach};
+use minecart_gen::mine::ahead::{wants, Ahead, Also, Job, Reach};
 use minecart_gen::mine::drive::{Come, Drive};
 use minecart_gen::mine::rock::Digging;
 use minecart_gen::mine::{Id, Kind, Settings};
@@ -31,7 +35,9 @@ use minecart_gen::track::Route;
 
 fn num(name: &str, or: f64) -> f64 {
     let mut a = std::env::args().skip_while(|a| a != &format!("--{name}"));
-    a.nth(1).and_then(|v| v.parse().ok()).unwrap_or(or)
+    let env = || std::env::var(format!("RIDE_{}", name.to_uppercase())).ok();
+    let said = a.nth(1).or_else(env);
+    said.and_then(|v| v.parse().ok()).unwrap_or(or)
 }
 
 /// The ride's own clock. While something is dug it goes as fast as the digging threads get to
@@ -78,7 +84,16 @@ impl Clock {
     }
 }
 
+#[allow(dead_code)]
 fn main() {
+    let shown = Arc::new(|dug: &_, rock: &Arc<_>| {
+        shown::show(dug, rock);
+    });
+    ride((num("shown", 0.0) > 0.0).then_some(shown as Also), || {});
+}
+
+/// The ride, `also` made for every place; what a digging thread does first.
+pub fn ride(also: Option<Also>, begin: fn()) {
     let seed = num("seed", 1.0) as u64;
     let (minutes, lean) = (num("minutes", 10.0), num("lean", 0.5));
     let reach = Reach {
@@ -92,12 +107,10 @@ fn main() {
         Settings::default(),
         Some(Digging::default()),
         reach,
-        Crew::new(num("threads", 2.0) as usize, || {}),
+        Crew::new(num("threads", 2.0) as usize, begin),
     );
-    if num("shown", 0.0) > 0.0 {
-        ahead.digger().also(|dug, rock| {
-            shown::show(dug, rock);
-        });
+    if let Some(also) = also {
+        ahead.digger().also(also);
     }
     ahead.begin(first);
     while ahead.place(first).is_none() {

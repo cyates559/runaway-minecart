@@ -201,7 +201,7 @@ pub enum Done {
 
 /// More to be done for a place once it is dug, before it counts as there: what a program needs
 /// to show it. ([`par_rows`](hands::par_rows) in it shares its work out as in the digging.)
-pub type Also = fn(&Dug, &Rock);
+pub type Also = Arc<dyn Fn(&Dug, &Arc<Rock>) + Send + Sync>;
 
 /// What stands along the lines of a place, and the faces of its rock: the first half of what is
 /// needed to show it.
@@ -397,10 +397,10 @@ fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
             let Some(asked) = desk.jobs.get(&job) else {
                 return;
             };
-            (asked.task.clone(), desk.also)
+            (asked.task.clone(), desk.also.clone())
         };
         let mut desk = loop {
-            let done = catch_unwind(AssertUnwindSafe(|| dig(&shared, &task, also)));
+            let done = catch_unwind(AssertUnwindSafe(|| dig(&shared, &task, &also)));
             let mut desk = shared.desk();
             match done {
                 Ok(done) => desk.done.push(done),
@@ -422,18 +422,18 @@ fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
     })
 }
 
-fn dig(shared: &Shared, task: &Task, also: Option<Also>) -> Done {
+fn dig(shared: &Shared, task: &Task, also: &Option<Also>) -> Done {
     // (The places anew each time: they remember all they were ever asked, and a ride has no end.)
     let places = Places::new(shared.seed);
     match task {
         Task::Lines(id) => Done::Lines(Arc::new(places.dig(*id, &shared.set))),
         Task::Rock(dug) => {
             let look = Look::of(shared.seed, dug.id);
-            let rock = Rock::new(&places, dug, &shared.digging, look);
+            let rock = Arc::new(Rock::new(&places, dug, &shared.digging, look));
             if let Some(also) = also {
                 also(dug, &rock);
             }
-            Done::Rock(dug.id, Arc::new(rock))
+            Done::Rock(dug.id, rock)
         }
     }
 }

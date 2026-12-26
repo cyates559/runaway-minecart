@@ -1,7 +1,8 @@
-//! How many of the processor's cores the mine ahead is dug on (user, 2026-12-26: "use all my
-//! cores" by default, and a number of one's own "if I want to play but still have a core free").
+//! How many of the processor's cores the mine ahead is dug on: all but two, or a number of one's
+//! own, or truly all (user, 2026-12-26: digging on all of them took a third to two thirds of the
+//! slowest pictures and no place was there sooner).
 //!
-//! The number stands in the settings file (`cores = all`, or `cores = 6`) and is set for one run
+//! The number stands in the settings file (`cores = 6`, or `cores = all`) and is set for one run
 //! by `--cores <n|all>`. The threads that dig stand back behind everything else on the PC, the
 //! game's own among them ([`stand_back`]).
 //!
@@ -10,7 +11,8 @@
 
 use bevy::prelude::*;
 use minecart_gen::hands::Crew;
-use minecart_gen::mine::ahead::{faces, sights, Digger, Done, Job, Task, Want};
+use minecart_gen::mine::ahead::{Digger, Done, Job, Task, Want};
+use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::Digging;
 use minecart_gen::mine::{Id, Settings};
 
@@ -29,17 +31,25 @@ impl Plugin for DiggingPlugin {
     }
 }
 
-/// How many threads dig: all the cores there are, or fewer if the player says so.
+/// How many threads dig: all but [`FREE`], or what the player says.
 pub fn hands(cli: &crate::CliOptions) -> usize {
     let have = std::thread::available_parallelism().map_or(4, |n| n.get());
     let saved = crate::settings::get(KEY);
     most(cli.cores.as_deref().or(saved.as_deref()), have)
 }
 
-/// `all`, nothing, or what is no number: every core.
+/// Threads that are left to the game and whatever else runs.
+const FREE: usize = 2;
+
+/// `all`, a number, or else (nothing said, or what is neither) all but [`FREE`].
 fn most(said: Option<&str>, have: usize) -> usize {
-    let said = said.and_then(|v| v.trim().parse::<usize>().ok());
-    said.unwrap_or(have).clamp(1, have)
+    let said = said.map(str::trim);
+    let own = said.and_then(|v| v.parse::<usize>().ok());
+    let n = match said {
+        Some("all") => have,
+        _ => own.unwrap_or(have.saturating_sub(FREE)),
+    };
+    n.clamp(1, have)
 }
 
 /// What a digging thread does first: it takes only what nobody else on the PC wants just then.
@@ -79,9 +89,9 @@ fn dig_beside(seed: u64, hands: usize) {
     let dig = move || {
         let (set, digging) = (Settings::default(), Digging::default());
         let digger = Digger::new(seed, set, digging, Crew::new(hands, stand_back));
-        digger.also(|_, rock| {
-            sights(rock, &faces(rock), 205.0);
-        });
+        digger.also(std::sync::Arc::new(|_, rock| {
+            super::place::Drawn::whole(&Joined::of(vec![rock.clone()]));
+        }));
         // Three asked for at any time, as on a ride.
         let id = |k: i64| -> Id { (k % 5, k / 5 % 5, 1 + k / 25 % 12) };
         let mut asked: Vec<(i64, Task)> = Vec::new();
@@ -119,8 +129,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_cores_unless_a_number_is_said() {
-        assert_eq!(most(None, 12), 12);
+    fn all_cores_but_two_unless_something_else_is_said() {
+        assert_eq!(most(None, 12), 10);
+        assert_eq!(most(Some("many"), 12), 10);
+        assert_eq!(most(None, 2), 1);
         assert_eq!(most(Some("all"), 12), 12);
         assert_eq!(most(Some(" 5 "), 12), 5);
         // More than there are, or none, is not to be had.

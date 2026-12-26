@@ -4,9 +4,11 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The clock:** look at it (`Get-Date`) before writing a time. On 2026-12-26 the notes and DECISIONS headings between "noon" and "afternoon" ran about two hours ahead: the mixed rock landed at 10:59, not 13:00.
 
-## Where it stands (2026-12-26, 14:35): handed over at a `/clear`, on the user's word
+## Where it stands (2026-12-26, 15:10): handed over to a new pane, on the user's word
 
-**Read every new heading of the tell file at the start of each turn** (`Select-String '^## 2026'` on it, then every message since the last one read: the last read is 14:33 from `ride-check`). I missed two reports for an hour and a half at noon by reading only the tail.
+**The user is riding the list in `X:\Games\minecart-impl-mine-1\ride.cmd` right now** ("I can test my ride version really quick"): the mixed rock and the tunnels, as of 12:12, with the known black faces. Look for a new session in `X:\Games\minecart-impl-mine-1\notes\playtest` and ask them how it was. They know there is "no endless mode yet". Greet them in ten lines: what the ride showed is theirs to say first.
+
+**Read every new heading of the tell file at the start of each turn** (`Select-String '^## 2026'` on it, then every message since the last one read: the last read is 14:33 from `ride-check`; nothing newer at 15:10). I missed two reports for an hour and a half at noon by reading only the tail.
 
 **At work (2 of 3) at 15:00: `endless-2` and `tunnel-land`; `ride-check` is done.**
 - **`endless-2`** (Opus 5.6 high, `rounds/endless-2.md`): measures on the MacBook since about 14:04 (ten-minute rides, then the same with the hidden game at 720p beside it; folder `~/Documents/minecart-endless-2` there, deleted afterwards). **Its report is the next thing for the user:** late or not, how near, the wait before the ride, frames at 720p. On Gaia: no place late in 55 while busy, nearest 13 s early; none reckoned over 100 mines from four threads up; ten threads digging cost the frames next to nothing, all twelve a third of the slowest: "all but two" as the default (the user's to decide when built). Its quicker drawing is on main (f15db82). What its test does not tell: the endless mine as one game with a window (round mine-5 proper): **that is what the user waits for** ("I'd still rather just be able to test the endless world with all the decisions we've made up to today (whenever that's ready, I'm patient)"). After the MacBook: brief that step, their yes with model and effort.

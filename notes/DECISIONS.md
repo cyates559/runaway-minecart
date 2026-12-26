@@ -2012,3 +2012,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 15:00): the black faces, the pause-screen pane
 
 - Asked whether the tunnel pane shall mend the almost black faces in the new tunnel walls, and whether `menus-xp` may close: *"yes to both, mend the black faces and close the pause-screen pane. But what is "ride version"?"* They do not know the word "ride version": say what it is whenever it is named.
+
+## 2026-12-26 (user, to orchestrator, about 15:10): a new orchestrator in a new pane
+
+- *"okay, so no endless mode yet... I can test my ride version really quick while you start a new orchestrator in a new herdr pane, close this orchestrator when ready."* Started as a hand-off of the same job, so on the model and effort of the pane it continues (Fable 5.2, medium: their choice of 2026-12-25 for the orchestrator); told them so, not asked again while they rode.

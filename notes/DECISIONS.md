@@ -1797,3 +1797,7 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 18:45): the pane that measures the rock starts
 
 - *"yes start the pane to measure the rock."* A fresh pane `detail-cost`, Opus 5.6 at high effort as named for this job at 12:30. The check of the ride version and the short timbered pictures were not answered: they do not start.
+
+## 2026-12-25 (user, to orchestrator, about 19:00): the pane that checks the ride version starts
+
+- *"yes start the pane to check the ride version"*. A fresh pane `ride-check`, Opus 5.6 at high effort (asked so in the same message). `notes/rounds/ride-check.md`.

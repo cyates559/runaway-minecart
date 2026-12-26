@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: At work: `detail-cost` (`notes/rounds/detail-cost.md`). Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: At work: `detail-cost` (`notes/rounds/detail-cost.md`) and `ride-check` (`notes/rounds/ride-check.md`). Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -31,5 +31,6 @@
 | 65 | `orchestrator` | Leads: talks with the user, keeps the plan, directs the panes, builds nothing (Fable 5.2, medium effort; `X:\Games\minecart-orchestrator`) | Started 2026-12-25. `.claude/skills/orchestrator/SKILL.md`, `notes/orchestrator.md` |
 | 66 | `tunnel-pictures` | Side pane (Opus 5.6, high effort): pictures of the three tunnel ideas, no code for the game | Page done 2026-12-25, the user agrees with its pick; rests. `notes/rounds/tunnel-pictures.md` |
 | 67 | `detail-cost` | Side pane (Opus 5.6, high effort): measures what rock costs that never changes before the rider; lands no code | Started 2026-12-25. `notes/rounds/detail-cost.md` |
+| 68 | `ride-check` | Side pane (Opus 5.6, high effort): starts and rides the refreshed ride version, looks at every plate spot; changes no code | Started 2026-12-25. `notes/rounds/ride-check.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

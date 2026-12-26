@@ -4,12 +4,11 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 ## Where it stands (2026-12-25, 17:10)
 
-**At work:** nobody. The refreshed ride version (main at 3bea9a5) is unchecked: `fresh-eyes` declined (summarized three times; its hints are in my tell file, 18:39). A fresh pane has to check it: asked of the user.
+**At work (Opus 5.6, high, the user's word of the evening):** `detail-cost` (fresh pane, `rounds/detail-cost.md`; it asks me for a quiet PC before its frames run, and I ask the user) and `ride-check` (fresh pane, `rounds/ride-check.md`: the refreshed ride version, main at 3bea9a5, and every plate spot). Look at their pages before the user is told.
 
 **Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.
 
-**Asked twice, no answer yet** (do not start without it):
-- a fresh pane for `rounds/detail-cost.md` (`mine-far-rock` declined: summarized twice; its seven hints are in my tell file under 12:17 and belong in the brief before the pane starts);
+**Asked, no answer yet** (do not start without it):
 - `tunnel-pictures` (at rest, page done, notes on its branch at ef2c257 not landed) adds pictures of one-frame and two-frame timbered stretches.
 
 **Jobs to propose next:** D as the game's gravel, laid off the main thread (`gravel` pane, at rest); building the three tunnel ideas to ride (needs a rule for the leaning cart's room, `rounds/tunnel-pictures.md` on its branch); the camera in bends (not ticked at 12:30).

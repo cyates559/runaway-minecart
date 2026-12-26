@@ -1,0 +1,280 @@
+//! Where two faces of the drawn rock lie in the same spot, so that they change places as the
+//! camera moves (flicker), and where a look meets the back of a face or nothing (black holes),
+//! for the ways to draw it (`notes/rounds/rock-mixed.md`). Looks go every way from the eye
+//! behind the cart along all rails, and from the spots given.
+//! `cargo run --release -p minecart_gen --example rock_fights -- cave fine,mix:100 [x:y:z:x:y:z ..]`
+
+use std::collections::{BTreeMap, HashMap};
+
+use glam::DVec3;
+use minecart_gen::camera::par_rows;
+use minecart_gen::mine::joined::{Joined, Lines};
+use minecart_gen::mine::rock::{Digging, Fineness};
+use minecart_gen::mine::{Settings, NAMED};
+
+const BUCKET: f64 = 3.2;
+const FAR: f64 = 60.0;
+const APART: f64 = 4.0;
+const LOOKS: usize = 3000;
+/// Two faces no farther from each other than this along a look are in the same spot, metres.
+const SAME: f64 = 1e-3;
+
+struct Face {
+    at: [DVec3; 3],
+    /// The way it is seen from (by its corners' order).
+    front: DVec3,
+    /// The way it is lit.
+    lit: DVec3,
+    colour: [f32; 3],
+}
+
+impl Face {
+    /// A strip that closes a seam: lit as the face it hangs from.
+    fn strip(&self) -> bool {
+        self.front.dot(self.lit) < 0.99
+    }
+    fn wide(&self) -> bool {
+        (0..3).any(|k| self.at[k].distance(self.at[(k + 1) % 3]) > 1.2)
+    }
+    fn name(&self) -> &'static str {
+        match (self.strip(), self.wide()) {
+            (true, _) => "strip",
+            (false, true) => "big",
+            (false, false) => "small",
+        }
+    }
+}
+
+struct Rock {
+    faces: Vec<Face>,
+    by: HashMap<[i32; 3], Vec<u32>>,
+}
+
+fn bucket(p: DVec3) -> [i32; 3] {
+    (p / BUCKET).floor().as_ivec3().to_array()
+}
+
+fn meets(from: DVec3, dir: DVec3, t: &[DVec3; 3]) -> Option<f64> {
+    let (e, f) = (t[1] - t[0], t[2] - t[0]);
+    let h = dir.cross(f);
+    let a = e.dot(h);
+    if a.abs() < 1e-9 {
+        return None;
+    }
+    let s = from - t[0];
+    let u = s.dot(h) / a;
+    let q = s.cross(e);
+    let v = dir.dot(q) / a;
+    let on = f.dot(q) / a;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && on > 1e-6).then_some(on)
+}
+
+impl Rock {
+    /// All faces along a look as far as the first that is seen, and a little on.
+    fn look(&self, from: DVec3, dir: DVec3) -> Vec<(f64, u32)> {
+        let mut out: Vec<(f64, u32)> = Vec::new();
+        let mut best = FAR;
+        let mut last = None;
+        for i in 0..=(FAR / 0.2) as usize {
+            let on = 0.2 * i as f64;
+            if on > best + 1.0 {
+                break;
+            }
+            let k = bucket(from + dir * on);
+            if last.replace(k) == Some(k) {
+                continue;
+            }
+            for &n in self.by.get(&k).into_iter().flatten() {
+                let f = &self.faces[n as usize];
+                if let Some(d) = meets(from, dir, &f.at) {
+                    out.push((d, n));
+                    if f.front.dot(dir) < 0.0 {
+                        best = best.min(d);
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        out.dedup();
+        out.retain(|v| v.0 <= best + SAME);
+        out
+    }
+}
+
+/// A way, metres along it, and the spot that was looked at from there.
+type Spot = (usize, f64, DVec3);
+
+#[derive(Default)]
+struct Found {
+    looks: usize,
+    /// By the kinds of the two faces: how many looks, and where (way, metres, the spot).
+    fights: BTreeMap<String, Vec<Spot>>,
+    holes: Vec<Spot>,
+    strips: Vec<Spot>,
+}
+
+fn tell(rock: &Rock, from: DVec3, dir: DVec3, at: (usize, f64), out: &mut Found) {
+    out.looks += 1;
+    let met = rock.look(from, dir);
+    let face = |v: &(f64, u32)| &rock.faces[v.1 as usize];
+    let front: Vec<_> = (met.iter())
+        .filter(|v| face(v).front.dot(dir) < 0.0)
+        .collect();
+    let Some(first) = front.first() else {
+        if let Some(v) = met.first() {
+            out.holes.push((at.0, at.1, from + dir * v.0));
+        }
+        return;
+    };
+    if met[0].0 < first.0 - SAME {
+        out.holes.push((at.0, at.1, from + dir * met[0].0));
+    }
+    let spot = (at.0, at.1, from + dir * first.0);
+    if face(first).strip() {
+        out.strips.push(spot);
+    }
+    for v in &front[1..] {
+        let (a, b) = (face(first), face(v));
+        let other = (0..3).any(|k| (a.colour[k] - b.colour[k]).abs() > 0.004);
+        if a.lit.dot(b.lit) < 0.999 || other {
+            let mut names = [a.name(), b.name()];
+            names.sort();
+            out.fights.entry(names.join(" on ")).or_default().push(spot);
+            break;
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let name = args.first().cloned().unwrap_or("cave".into());
+    let n = NAMED.iter().find(|n| n.name == name).expect("a place");
+    let lines = Lines::lay(n.seed, &[n.id], &Settings::default()).expect("a place");
+    let (lines, ride) = lines.ride(n.over).expect("a ride");
+    let rock = Joined::dig(n.seed, &lines, &Digging::default());
+    let views: Vec<[f64; 6]> = (args.iter().skip(2))
+        .map(|v| {
+            let v: Vec<f64> = v.split(':').map(|v| v.parse().unwrap()).collect();
+            v.try_into().expect("six numbers")
+        })
+        .collect();
+    for way in args.get(1).map_or("fine,mix:100", |v| v).split(',') {
+        assert!(Fineness::choose(way), "no way {way}");
+        let mut all = Rock {
+            faces: Vec::new(),
+            by: HashMap::new(),
+        };
+        for d in &rock.drawn(|m| ride.trim(m)) {
+            let m = &d.levels[0];
+            for (i, t) in m.positions.as_chunks::<3>().0.iter().enumerate() {
+                let at = t.map(|v| d.mid + DVec3::from(v.map(f64::from)));
+                let front = (at[1] - at[0]).cross(at[2] - at[0]).normalize_or_zero();
+                let n = all.faces.len() as u32;
+                let (a, b) = (
+                    bucket(at[0].min(at[1]).min(at[2]) - 1e-6),
+                    bucket(at[0].max(at[1]).max(at[2]) + 1e-6),
+                );
+                for x in a[0]..=b[0] {
+                    for y in a[1]..=b[1] {
+                        for z in a[2]..=b[2] {
+                            all.by.entry([x, y, z]).or_default().push(n);
+                        }
+                    }
+                }
+                all.faces.push(Face {
+                    at,
+                    front,
+                    lit: DVec3::from(m.normals[3 * i].map(f64::from)),
+                    colour: m.colors[3 * i],
+                });
+            }
+        }
+        println!("{name}, {way}: {} faces", all.faces.len());
+        for v in &views {
+            let eye = DVec3::new(v[0], v[1], v[2]);
+            let ahead = (DVec3::new(v[3], v[4], v[5]) - eye).normalize();
+            let right = ahead.cross(DVec3::Y).normalize();
+            let up = right.cross(ahead);
+            let mut out = Found::default();
+            for i in 0..320 {
+                for j in 0..180 {
+                    let (x, y) = ((i as f64 - 159.5) / 160.0, (j as f64 - 89.5) / 160.0);
+                    let dir = (ahead + right * x + up * y).normalize();
+                    tell(&all, eye, dir, (0, 0.0), &mut out);
+                }
+            }
+            print!("  view {:.0} {:.0} {:.0}: ", v[0], v[1], v[2]);
+            say(&out, false);
+        }
+        let mut spots = Vec::new();
+        for (n, (w, (a, b))) in rock.ways.iter().zip(&ride.shown).enumerate() {
+            for i in 0..((b.min(w.len()) - a) / APART) as usize {
+                let s = a + APART * i as f64;
+                spots.push((n, s, w.at(s).pos + DVec3::Y * 2.6));
+            }
+        }
+        let found = par_rows(spots.len(), |i| {
+            let (n, s, eye) = spots[i];
+            let mut out = Found::default();
+            for k in 0..LOOKS {
+                // Spread evenly over the ball.
+                let y = 1.0 - 2.0 * (k as f64 + 0.5) / LOOKS as f64;
+                let (r, a) = ((1.0 - y * y).sqrt(), 2.399_963_229_728_653 * k as f64);
+                tell(
+                    &all,
+                    eye,
+                    DVec3::new(r * a.cos(), y, r * a.sin()),
+                    (n, s),
+                    &mut out,
+                );
+            }
+            out
+        });
+        let mut sum = Found::default();
+        for f in found {
+            sum.looks += f.looks;
+            sum.holes.extend(f.holes);
+            sum.strips.extend(f.strips);
+            for (k, v) in f.fights {
+                sum.fights.entry(k).or_default().extend(v);
+            }
+        }
+        print!("  whole ride: ");
+        say(&sum, true);
+    }
+}
+
+fn say(f: &Found, long: bool) {
+    let per = |n: usize| 1e5 * n as f64 / f.looks as f64;
+    let fights: usize = f.fights.values().map(Vec::len).sum();
+    println!(
+        "of 100,000 looks {:.0} on two faces in one spot, {:.0} into a hole, {:.0} on a strip ({} looks)",
+        per(fights),
+        per(f.holes.len()),
+        per(f.strips.len()),
+        f.looks
+    );
+    for (k, v) in &f.fights {
+        println!("    {k}: {}", v.len());
+    }
+    if !long {
+        return;
+    }
+    let mut lists: Vec<(&str, &Vec<Spot>)> = vec![("holes", &f.holes)];
+    lists.extend(f.fights.iter().map(|(k, v)| (k.as_str(), v)));
+    for (what, v) in lists {
+        let mut by: HashMap<(usize, i64), (usize, DVec3)> = HashMap::new();
+        for (n, s, p) in v {
+            by.entry((*n, *s as i64)).or_insert((0, *p)).0 += 1;
+        }
+        let mut by: Vec<_> = by.into_iter().collect();
+        by.sort_by_key(|(k, v)| (std::cmp::Reverse(v.0), *k));
+        println!("    {what}, from {} spots; most:", by.len());
+        for ((n, s), (k, p)) in by.iter().take(8) {
+            println!(
+                "      line {n} at {s} m: {k}, one at {:.2}:{:.2}:{:.2}",
+                p.x, p.y, p.z
+            );
+        }
+    }
+}

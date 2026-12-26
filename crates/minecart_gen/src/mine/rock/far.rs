@@ -12,7 +12,8 @@ use glam::{DVec3, Vec3};
 use super::{Rock, CELL};
 use crate::camera::par_rows;
 use crate::mesh::{
-    chunks_touching, mesh_chunk_styled, BlockClass, ChunkMesh, Field, MeshStyle, CHUNK_CELLS,
+    chunks_touching, mesh_chunk_styled, sample_grid, BlockClass, ChunkCoord, ChunkMesh, Field,
+    MeshStyle, CHUNK_CELLS, TETS,
 };
 use crate::rng::mix64;
 
@@ -138,8 +139,8 @@ fn settled<F: Painted>(
     trim: impl Fn(&mut ChunkMesh) + Sync,
 ) -> Vec<Drawn> {
     let levels = match how {
-        Fineness::Dug(..) => 3,
-        Fineness::Mix(_) => 2,
+        Fineness::Dug(_, mid) if mid.is_finite() => 3,
+        Fineness::Dug(..) | Fineness::Mix(_) => 2,
         _ => 1,
     };
     let mut todo = Vec::new();
@@ -167,8 +168,6 @@ fn settled<F: Painted>(
         if !mixed && !(a..=b).contains(&level) {
             return Vec::new();
         }
-        let mut mesh = mesh_chunk_styled(&In(rock, cell), coord, cell, MeshStyle::Lattice);
-        trim(&mut mesh);
         let mut known = std::collections::HashMap::new();
         let mut of = |k: [i64; 3]| {
             *known.entry(k).or_insert_with(|| {
@@ -176,6 +175,13 @@ fn settled<F: Painted>(
                 how.of(k, off_rails(low, UNIT, &near), kept)
             })
         };
+        if levels == 2 {
+            let mut mesh = blocks(&In(rock, cell), coord, cell, level, &mut of);
+            trim(&mut mesh);
+            return by_chunk(&mesh);
+        }
+        let mut mesh = mesh_chunk_styled(&In(rock, cell), coord, cell, MeshStyle::Lattice);
+        trim(&mut mesh);
         parts_of(&mesh, cell, rock, level, &mut of)
     });
     let mut out: std::collections::BTreeMap<[i64; 3], ChunkMesh> = Default::default();
@@ -197,6 +203,304 @@ fn settled<F: Painted>(
         levels: [mesh, Default::default(), Default::default()],
     };
     out.into_iter().map(chunk).collect()
+}
+
+/// A mesh by the chunks of [`CHUNK`] metres its triangles lie in.
+fn by_chunk(mesh: &ChunkMesh) -> Vec<([i64; 3], ChunkMesh)> {
+    let mut out: std::collections::BTreeMap<[i64; 3], ChunkMesh> = Default::default();
+    for (i, t) in mesh.positions.as_chunks::<3>().0.iter().enumerate() {
+        let at = t.map(|v| mesh.origin + Vec3::from(v).as_dvec3());
+        let key = ((at[0] + at[1] + at[2]) / 3.0 / CHUNK).floor();
+        let mid = (key + DVec3::splat(0.5)) * CHUNK;
+        let to = (out.entry(key.as_i64vec3().to_array())).or_insert_with(|| ChunkMesh {
+            origin: mid,
+            ..Default::default()
+        });
+        to.positions
+            .extend(at.map(|p| (p - mid).as_vec3().to_array()));
+        to.normals.extend(&mesh.normals[3 * i..3 * i + 3]);
+        to.colors.extend(&mesh.colors[3 * i..3 * i + 3]);
+    }
+    out.into_iter().collect()
+}
+
+/// The blocks ([`UNIT`]) of one chunk that are drawn in its size, 0 or 1 (`of` a block: its
+/// size), as [`MeshStyle::Lattice`] draws them. Where a wide cube touches a small block it is
+/// cut up so that its sides there are the small cubes' own: both sizes then ask the rock at the
+/// same spots along the seam, and the two surfaces meet edge to edge.
+fn blocks<F: Field>(
+    rock: &F,
+    coord: ChunkCoord,
+    cell: f64,
+    level: usize,
+    of: &mut impl FnMut([i64; 3]) -> usize,
+) -> ChunkMesh {
+    let per = (UNIT / cell).round() as i64;
+    let count = CHUNK_CELLS as i64 / per;
+    let base = [coord.0, coord.1, coord.2].map(|c| c as i64 * CHUNK_CELLS as i64);
+    let mut out = ChunkMesh {
+        coord: Some(coord),
+        origin: coord.origin(cell),
+        ..Default::default()
+    };
+    let mine: Vec<[i64; 3]> = (0..count * count * count)
+        .map(|n| [n / (count * count), n / count % count, n % count])
+        .filter(|b| of([0, 1, 2].map(|a| base[a].div_euclid(per) + b[a])) == level)
+        .collect();
+    if mine.is_empty() {
+        return out;
+    }
+    let (values, _) = sample_grid(rock, base, cell, true);
+    let n = CHUNK_CELLS + 1;
+    let value = |g: [i64; 3]| values[(g[0] as usize * n + g[1] as usize) * n + g[2] as usize] > 0.0;
+    let solid_at = |p: DVec3| -> bool {
+        let g = (p / cell).round();
+        let q = g.as_i64vec3().to_array();
+        let q = [0, 1, 2].map(|a| q[a] - base[a]);
+        if q.iter().all(|q| (0..=CHUNK_CELLS as i64).contains(q)) {
+            value(q)
+        } else {
+            rock.density(g * cell) > 0.0
+        }
+    };
+    // From the lower corner on, whichever cube asks, so that all cut an edge alike.
+    let cut = |a: DVec3, b: DVec3| {
+        let low = (a.z, a.y, a.x) < (b.z, b.y, b.x);
+        let (a, b) = if low { (a, b) } else { (b, a) };
+        a + (b - a) * rock.exact_cut(a, b).unwrap_or(0.5)
+    };
+    // A face, and a way out of the rock (of no length: the face's corners say it).
+    let mut put = |[a, b, c]: [DVec3; 3], toward: DVec3| {
+        let normal = (b - a).cross(c - a);
+        if normal.length_squared() < 1e-20 {
+            return;
+        }
+        let (t, normal) = if normal.dot(toward) < 0.0 {
+            ([a, c, b], -normal.normalize())
+        } else {
+            ([a, b, c], normal.normalize())
+        };
+        let colour = rock.shade_probed((a + b + c) / 3.0, normal, &solid_at);
+        for p in t {
+            out.positions.push((p - out.origin).as_vec3().to_array());
+            out.normals.push(normal.as_vec3().to_array());
+            out.colors.push(colour);
+        }
+    };
+    // One tetrahedron: its corners, and which of them are rock.
+    let tet = |at: [DVec3; 4], solid: [bool; 4], put: &mut dyn FnMut([DVec3; 3], DVec3)| {
+        let rocky: Vec<DVec3> = (0..4).filter(|&k| solid[k]).map(|k| at[k]).collect();
+        let open: Vec<DVec3> = (0..4).filter(|&k| !solid[k]).map(|k| at[k]).collect();
+        let mean = |v: &[DVec3]| v.iter().sum::<DVec3>() / v.len() as f64;
+        match (&rocky[..], &open[..]) {
+            ([s], [a, b, c]) | ([a, b, c], [s]) => {
+                let t = [cut(*s, *a), cut(*s, *b), cut(*s, *c)];
+                put(t, mean(&open) - mean(&rocky));
+            }
+            ([s, t], [a, b]) => {
+                let q = [cut(*s, *a), cut(*s, *b), cut(*t, *b), cut(*t, *a)];
+                put([q[0], q[1], q[2]], mean(&open) - mean(&rocky));
+                put([q[0], q[2], q[3]], mean(&open) - mean(&rocky));
+            }
+            _ => {}
+        }
+    };
+    for b in mine {
+        for i in 0..per * per * per {
+            let c = [i / (per * per), i / per % per, i % per];
+            let cube = [0, 1, 2].map(|a| b[a] * per + c[a]);
+            let spot = |g: [i64; 3]| DVec3::from([0, 1, 2].map(|a| (base[a] + g[a]) as f64)) * cell;
+            let mut small = [false; 27];
+            if level == 1 && c.iter().any(|&c| c == 0 || c == per - 1) {
+                for (k, small) in small.iter_mut().enumerate() {
+                    let by = beside(k).map(|d| d - 1);
+                    let key = [0, 1, 2].map(|a| (base[a] + cube[a] + by[a]).div_euclid(per));
+                    *small = of(key) < level;
+                }
+            }
+            if !small.contains(&true) {
+                let corner = |k: usize| [0, 1, 2].map(|a| cube[a] + (k as i64 >> a & 1));
+                let solid: [bool; 8] = std::array::from_fn(|k| value(corner(k)));
+                if solid.contains(&true) && solid.contains(&false) {
+                    for t in &TETS {
+                        tet(t.map(|k| spot(corner(k))), t.map(|k| solid[k]), &mut put);
+                    }
+                }
+                continue;
+            }
+            let half = 0.5 * cell;
+            let mid = spot(cube) + DVec3::splat(half);
+            if rock.classify(mid, half * 3f64.sqrt()) != BlockClass::Mixed {
+                continue;
+            }
+            // The cube's corners and the spots half-way between them.
+            let at = |g: [i64; 3]| spot(cube) + DVec3::from(g.map(|g| g as f64)) * half;
+            let solid: [bool; 27] = std::array::from_fn(|k| {
+                let g = beside(k);
+                if g.contains(&1) {
+                    rock.density(at(g)) > 0.0
+                } else {
+                    value([0, 1, 2].map(|a| cube[a] + g[a] / 2))
+                }
+            });
+            if solid.iter().all(|s| *s == solid[0]) {
+                continue;
+            }
+            for ring in rings(&cut_sides(&small), &solid) {
+                let ring: Vec<DVec3> = (ring.iter())
+                    .map(|[a, b]| cut(at(beside(*a)), at(beside(*b))))
+                    .collect();
+                let (low, high) = (at([0; 3]), at([2; 3]));
+                for t in spanned(&ring, low, high) {
+                    put(t, DVec3::ZERO);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The lines along which the rock's surface comes through the sides of a cube ([`cut_sides`]),
+/// each closed: the edges it crosses one after the other, by the numbers of their ends. Seen
+/// from the open they run against the clock.
+fn rings(sides: &[[[i64; 3]; 3]], solid: &[bool; 27]) -> Vec<Vec<[usize; 2]>> {
+    let mut on: std::collections::BTreeMap<[usize; 2], [usize; 2]> = Default::default();
+    for t in sides {
+        let k = t.map(number);
+        let Some(one) = (0..3).find(|&i| {
+            solid[k[i]] != solid[k[(i + 1) % 3]] && solid[k[i]] != solid[k[(i + 2) % 3]]
+        }) else {
+            continue;
+        };
+        let [s, a, b] = [0, 1, 2].map(|i| (one + i) % 3);
+        let edge = |i: usize| [k[s].min(k[i]), k[s].max(k[i])];
+        let p = t.map(|g| DVec3::from(g.map(|g| g as f64)));
+        // Out of the cube, and out of the rock.
+        let axis = (0..3)
+            .find(|&x| t[0][x] != 1 && t[0][x] == t[1][x] && t[0][x] == t[2][x])
+            .expect("a side");
+        let mut away = DVec3::ZERO;
+        away[axis] = (t[0][axis] - 1) as f64;
+        let open = ((p[a] + p[b]) * 0.5 - p[s]) * if solid[k[s]] { 1.0 } else { -1.0 };
+        if (p[b] - p[a]).cross(-away).dot(open) > 0.0 {
+            on.insert(edge(a), edge(b));
+        } else {
+            on.insert(edge(b), edge(a));
+        }
+    }
+    let mut out = Vec::new();
+    while let Some((first, mut next)) = on.pop_first() {
+        let mut ring = vec![first];
+        while next != first {
+            ring.push(next);
+            next = on.remove(&next).expect("a ring is closed");
+        }
+        out.push(ring);
+    }
+    out
+}
+
+/// Faces between the corners of a ring on the sides of a cube, as little of them as can be, so
+/// that they lie as flat as the ring does. None lies in a side: the next cube might have it too.
+fn spanned(ring: &[DVec3], low: DVec3, high: DVec3) -> Vec<[DVec3; 3]> {
+    const NEVER: f64 = 1e3;
+    let n = ring.len();
+    let cost = |i: usize, j: usize, k: usize| {
+        let t = [ring[i], ring[j], ring[k]];
+        let area = (t[1] - t[0]).cross(t[2] - t[0]).length();
+        let flat = |x: usize, v: f64| t.iter().all(|p| (p[x] - v).abs() < 1e-6);
+        let side = (0..3).any(|x| flat(x, low[x]) || flat(x, high[x]));
+        area + if side || area < 1e-6 { NEVER } else { 0.0 }
+    };
+    // The best way to fill the ring from corner i to corner j, and the corner between them.
+    let mut best = vec![vec![(0.0, 0); n]; n];
+    for wide in 2..n {
+        for i in 0..n - wide {
+            let j = i + wide;
+            best[i][j] = (i + 1..j)
+                .map(|k| (best[i][k].0 + best[k][j].0 + cost(i, k, j), k))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .expect("a corner between");
+        }
+    }
+    if n < 3 || best[0][n - 1].0 >= NEVER {
+        let mid = ring.iter().sum::<DVec3>() / n as f64;
+        return (0..n).map(|i| [ring[i], ring[(i + 1) % n], mid]).collect();
+    }
+    let (mut out, mut todo) = (Vec::new(), vec![(0, n - 1)]);
+    while let Some((i, j)) = todo.pop() {
+        if j - i > 1 {
+            let k = best[i][j].1;
+            out.push([ring[i], ring[k], ring[j]]);
+            todo.extend([(i, k), (k, j)]);
+        }
+    }
+    out
+}
+
+/// The 27 cubes round a cube and itself, or the 27 spots of its own corners and half-ways, by
+/// number: 0, 1 or 2 along each side; the middle is 13.
+fn beside(k: usize) -> [i64; 3] {
+    [k / 9, k / 3 % 3, k % 3].map(|k| k as i64)
+}
+
+fn number(g: [i64; 3]) -> usize {
+    (g[0] * 9 + g[1] * 3 + g[2]) as usize
+}
+
+/// The sides of a wide cube in triangles, their corners as in [`beside`]. `small`: which of the
+/// cubes round it are drawn small. A side to a small one is cut as the four small cubes behind
+/// it are; an edge that touches one is cut in half, and the sides along it that lie between two
+/// wide cubes are cut from their middle, the same from both.
+fn cut_sides(small: &[bool; 27]) -> Vec<[[i64; 3]; 3]> {
+    let mut out = Vec::new();
+    for axis in 0..3 {
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        for side in [0, 2] {
+            let on = |a: i64, b: i64| {
+                let mut g = [0; 3];
+                (g[axis], g[u], g[v]) = (side, a, b);
+                g
+            };
+            // Each square from its lowest corner to its highest, as in `TETS`.
+            let mut square = |a: i64, b: i64, w: i64| {
+                let (low, high) = (on(a, b), on(a + w, b + w));
+                out.push([low, on(a + w, b), high]);
+                out.push([low, on(a, b + w), high]);
+            };
+            if small[number(on(1, 1))] {
+                for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    square(a, b, 1);
+                }
+                continue;
+            }
+            // The middle of each of its edges, if a small cube touches it.
+            let halved = |a: i64, b: i64| {
+                let g = on(a, b);
+                (0..27).any(|k| {
+                    let c = beside(k);
+                    small[k] && (0..3).all(|x| c[x] == 1 || c[x] == g[x])
+                })
+            };
+            let edges = [(1, 0), (2, 1), (1, 2), (0, 1)];
+            if !edges.iter().any(|e| halved(e.0, e.1)) {
+                square(0, 0, 2);
+                continue;
+            }
+            let corners = [(0, 0), (2, 0), (2, 2), (0, 2)];
+            for k in 0..4 {
+                let (a, m, b) = (corners[k], edges[k], corners[(k + 1) % 4]);
+                let (a, half, b) = (on(a.0, a.1), on(m.0, m.1), on(b.0, b.1));
+                if halved(m.0, m.1) {
+                    out.push([on(1, 1), a, half]);
+                    out.push([on(1, 1), half, b]);
+                } else {
+                    out.push([on(1, 1), a, b]);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Of a mesh the pieces that are drawn in its size, by the chunk they lie in, with a skirt only
@@ -475,5 +779,69 @@ fn in_rock(rock: &impl Field, from: DVec3, down: DVec3, cell: f64) -> f64 {
         most
     } else {
         cell
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    /// A lumpy ball of rock, all of it inside the box that is drawn.
+    struct Ball;
+
+    impl Field for Ball {
+        fn density(&self, p: DVec3) -> f64 {
+            let q = (p / CELL).round() * CELL;
+            let lumps = (q.x * 0.9).sin() + (q.y * 1.1).sin() + (q.z * 0.7).sin();
+            14.0 + 1.5 * lumps - q.length()
+        }
+        fn shade(&self, _: DVec3, _: DVec3) -> [f32; 3] {
+            [0.5; 3]
+        }
+    }
+
+    impl Painted for Ball {
+        fn painted(&self, _: DVec3, _: DVec3, _: &dyn Fn(DVec3) -> bool, _: f64) -> [f32; 3] {
+            [0.5; 3]
+        }
+    }
+
+    /// Where big pieces meet small ones there is neither a hole nor a second face in the same
+    /// spot: every edge of a face is the edge of exactly one other, which runs along it the
+    /// other way.
+    #[test]
+    fn two_sizes_meet_edge_to_edge() {
+        let box_ = (DVec3::splat(-20.0), DVec3::splat(20.0));
+        for how in [Fineness::Mix(50), Fineness::Dug(8.0, f64::INFINITY)] {
+            let rails = [DVec3::new(14.0, 0.0, 0.0), DVec3::new(0.0, 12.0, 3.0)];
+            let drawn = settled(&Ball, how, box_, &rails, &HashSet::new(), |_| {});
+            let mut edges: HashMap<[[i64; 3]; 2], i32> = HashMap::new();
+            let (mut big, mut small) = (0, 0);
+            for d in &drawn {
+                for t in d.levels[0].positions.as_chunks::<3>().0 {
+                    let t = t.map(|v| d.mid + Vec3::from(v).as_dvec3());
+                    let longest = (0..3).map(|k| t[k].distance(t[(k + 1) % 3]));
+                    if longest.fold(0.0, f64::max) > 1.2 {
+                        big += 1;
+                    } else {
+                        small += 1;
+                    }
+                    let t = t.map(|p| (p * 1e3).round().as_i64vec3().to_array());
+                    for k in 0..3 {
+                        let (a, b) = (t[k], t[(k + 1) % 3]);
+                        *edges.entry([a, b]).or_default() += 1;
+                        *edges.entry([b, a]).or_default() -= 1;
+                    }
+                }
+            }
+            assert!(
+                big > 100 && small > 100,
+                "{how:?}: {big} big, {small} small"
+            );
+            let loose = edges.values().filter(|n| **n != 0).count();
+            assert_eq!(loose, 0, "{how:?}: of {} edges", edges.len());
+        }
     }
 }

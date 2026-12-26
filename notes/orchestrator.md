@@ -2,16 +2,19 @@
 
 Rewritten at every break in the talk, two pages at most. How to work is in `.claude/skills/orchestrator/SKILL.md`. First written by `impl-mine-2`, who coordinated the night of 2026-12-25 and handed over at noon.
 
-## Where it stands (2026-12-25, 12:40)
+## Where it stands (2026-12-25, 17:10)
 
-**At work, on the user's word of 12:30 (Opus 5.6, high):**
-- `mine-far-rock`: measures the rock's detail, `rounds/detail-cost.md`. Ends in `screenshots/detail-cost/index.html` in its folder and, if a way holds, something to ride.
-- `tunnel-pictures` (new pane): the three tunnel ideas as pictures, `rounds/tunnel-pictures.md`. Ends in `screenshots/tunnel-pictures/index.html` in its folder.
-- The plates mend: `mine-passages` lands 4e7d644 alone; then `impl-mine-2` refreshes the ride version while nobody rides; then `fresh-eyes` starts every entry from that file with `--hidden` and rides a lap, and I look at its pictures before the user is told.
+**At work:** only `fresh-eyes`, checking the refreshed ride version (main at 3bea9a5). Tell the user when it has reported and I have looked at its pictures.
 
-**Not started: the camera in bends.** They did not tick it. Ask again when a pane is free. Everything else rests; nothing else lands or goes live without their word. They came back on 2026-12-25 to more than they could take in: one thing at a time.
+**Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.
 
-**They have had the account of the endless world** (11:45, from `impl-mine-2`) and said "this all sounds good...".
+**Asked twice, no answer yet** (do not start without it):
+- a fresh pane for `rounds/detail-cost.md` (`mine-far-rock` declined: summarized twice; its seven hints are in my tell file under 12:17 and belong in the brief before the pane starts);
+- `tunnel-pictures` (at rest, page done, notes on its branch at ef2c257 not landed) adds pictures of one-frame and two-frame timbered stretches.
+
+**Jobs to propose next:** D as the game's gravel, laid off the main thread (`gravel` pane, at rest); building the three tunnel ideas to ride (needs a rule for the leaning cart's room, `rounds/tunnel-pictures.md` on its branch); the camera in bends (not ticked at 12:30).
+
+**My mistake of the afternoon:** I ended my turn at 12:40 and read no messages until the user came back at 16:45. While they are away, run the watcher (skill, "Follow").
 
 **What they have seen:** the cave and the chasm again, the obstacles, all six gravel edges, the flying camera of a note. Their comments are word for word in `DECISIONS.md`, last section, with the directions they said yes to in outline.
 **Not seen yet:** the XP pause screen and the website's two new parts, by their word. **No word yet on** the shaft since its notes and the rides from one place into the next (3 to 7 on the list): whether they rode them is not known, a ride without a note leaves no trace. Ask.

@@ -6,8 +6,9 @@
 //! | step | is |
 //! |---|---|
 //! | `a b x y lb rb l3 start up down left right` | a button of the pad |
+//! | `hold:a` `free:a` | the same button kept down over the steps between |
 //! | `push:x:y` | the right stick, until the next step |
-//! | `key:s` `key:7` `key:esc` `key:enter` | a key |
+//! | `key:t` `key:7` `key:esc` `key:enter` | a key |
 //! | `hover:x:y` `click:x:y` `press` `release` | the mouse, in the desktop's own pixels |
 //! | `wait` | nothing |
 //! | `shot` | a picture, `menu-01.png` and on, in `--shot-dir` |
@@ -84,9 +85,8 @@ fn button(name: &str) -> Option<GamepadButton> {
 
 fn key(name: &str) -> Option<KeyCode> {
     Some(match name {
-        "s" => KeyCode::KeyS,
+        "t" => KeyCode::KeyT,
         "w" => KeyCode::KeyW,
-        "x" => KeyCode::KeyX,
         "r" => KeyCode::KeyR,
         "n" => KeyCode::KeyN,
         "f8" => KeyCode::F8,
@@ -196,6 +196,11 @@ fn play(
             RawGamepadButtonChangedEvent::new(pad, b, 1.0),
         );
         script.down.push(Down::Button(b));
+        return;
+    }
+    if let ("hold" | "free", Some(b)) = (name, button(rest)) {
+        let v = if name == "hold" { 1.0 } else { 0.0 };
+        pads_button(&mut commands, RawGamepadButtonChangedEvent::new(pad, b, v));
         return;
     }
     match name {

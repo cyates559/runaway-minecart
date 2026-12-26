@@ -1,17 +1,16 @@
 //! The pause screen as an early-2000s desktop (user, 2026-12-16 and 2026-12-25: "the pause menu
 //! is a window open and the camera view of the minecart should feel like the desktop
-//! background"): the ride is the wallpaper, a taskbar with a Start button and a clock lies along
-//! the bottom, the pause menu is a window, and the options and tools are in the Start menu.
+//! background"): the ride is the wallpaper, a taskbar with a Tools button and a clock lies along
+//! the bottom, the pause menu is a window, and the options and tools are in the Tools menu.
 //!
 //! - [`windows`]: the window system, without drawing or devices;
 //! - [`look`]: colours, letters, icons;
 //! - [`view`]: what is on the screen;
 //! - [`script`]: `--menu-do`, a pad, a keyboard and a mouse for runs with nobody there;
-//! - here: the option, and what the pad, the keys and the mouse do.
+//! - here: what the pad, the keys and the mouse do.
 //!
-//! The old pause menu (`super::menus`) stays the one a player gets until the user has chosen:
-//! `--menus xp` for one run, or X / a click of the left stick on either pause screen, which is
-//! remembered (`menus = xp` in the settings file). Everything here is our own drawing.
+//! It is the pause screen since 2026-12-25, when the user had ridden with it; the menu before it is
+//! gone. The score card is still `super::menus`. Everything here is our own drawing.
 
 use bevy::ecs::system::SystemParam;
 use bevy::picking::pointer::PointerLocation;
@@ -41,9 +40,7 @@ pub struct XpPlugin;
 
 impl Plugin for XpPlugin {
     fn build(&self, app: &mut App) {
-        let menus = XpMenus::load(app.world().resource::<crate::CliOptions>());
-        app.insert_resource(menus)
-            .init_resource::<Desktop>()
+        app.init_resource::<Desktop>()
             .init_resource::<Clicks>()
             .add_plugins((view::ViewPlugin, script::ScriptPlugin))
             .add_systems(Update, desktop_input.after(MenuSet).in_set(DesktopSet));
@@ -54,34 +51,6 @@ impl Plugin for XpPlugin {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DesktopSet;
 
-/// Which pause screen the player gets: the desktop, or the old menu (the default for now).
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct XpMenus {
-    pub on: bool,
-}
-
-impl XpMenus {
-    const KEY: &'static str = "menus";
-
-    fn load(cli: &crate::CliOptions) -> Self {
-        let saved = crate::settings::get(Self::KEY);
-        let which = cli.menus.as_deref().or(saved.as_deref());
-        Self {
-            on: which == Some("xp"),
-        }
-    }
-
-    /// Change over, and remember it.
-    pub fn set(&mut self, on: bool) {
-        self.on = on;
-        crate::settings::set(Self::KEY, if on { "xp" } else { "old" });
-        info!(
-            "pause screen: {}",
-            if on { "the desktop" } else { "the old menu" }
-        );
-    }
-}
-
 /// What the mouse chose since the last frame (the observers in [`view`]).
 #[derive(Resource, Debug, Default)]
 pub struct Clicks(pub Vec<Click>);
@@ -89,8 +58,9 @@ pub struct Clicks(pub Vec<Click>);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Click {
     Item(Item),
-    /// The small arrows beside the seed.
-    Step(i64),
+    /// The mouse went down on an arrow beside the seed, and came up or left it.
+    Hold(i64),
+    LetGo,
     /// A window's X.
     Close(Win),
 }
@@ -106,11 +76,10 @@ enum Press {
     Back,
     /// Straight back to the ride, whatever is open (the pad's Start).
     Resume,
-    StartMenu,
+    ToolsMenu,
     NextWindow,
     Again,
     NewRide,
-    Swap,
 }
 
 /// This frame's presses. `held` is where the stick stood, so that one push is one step.
@@ -138,11 +107,10 @@ fn presses(
     for (action, press) in [
         (Action::MenuConfirm, Press::Choose),
         (Action::MenuBack, Press::Back),
-        (Action::MenuStart, Press::StartMenu),
+        (Action::MenuTools, Press::ToolsMenu),
         (Action::MenuWindow, Press::NextWindow),
         (Action::PadRetry, Press::Again),
         (Action::PadNewSeed, Press::NewRide),
-        (Action::MenuSwap, Press::Swap),
     ] {
         if actions.just_pressed(&action) {
             out.push(press);
@@ -175,7 +143,6 @@ struct Hands<'w, 's> {
     guides: ResMut<'w, DebugGizmos>,
     cart: ResMut<'w, CartStyle>,
     showroom: ResMut<'w, Showroom>,
-    xp: ResMut<'w, XpMenus>,
 }
 
 impl Hands<'_, '_> {
@@ -194,8 +161,8 @@ impl Hands<'_, '_> {
             Item::Resume => self.ride(MenuAction::Resume),
             Item::Retry => self.ride(MenuAction::Retry),
             Item::NewSeed => self.ride(MenuAction::NewSeed),
-            Item::Seed if self.entry.value == self.reset.seed.0 => desktop.open(Win::Seed),
-            Item::Seed | Item::RideSeed => {
+            Item::StepSeed(by) => self.entry.step(by),
+            Item::RideSeed => {
                 desktop.close(Win::Seed);
                 self.ride(MenuAction::Seed);
             }
@@ -232,9 +199,26 @@ impl Hands<'_, '_> {
                 *self.menu = ActiveMenu::None;
                 self.showroom.open(false);
             }
-            Item::OldMenus => self.xp.set(false),
         }
     }
+}
+
+/// An arrow beside the seed that is held: by A, by Enter or by the mouse.
+#[derive(Debug, Clone, Copy)]
+struct Counting {
+    by: i64,
+    since: f64,
+    /// Steps taken since the first.
+    done: u64,
+    mouse: bool,
+}
+
+/// How many steps an arrow held for `secs` has taken after its first: none for a moment, so that a
+/// press is one step, then faster and faster (about 20 after a second and a half, 340 after five
+/// and a half).
+fn held_steps(secs: f64) -> u64 {
+    let t = (secs - 0.4).max(0.0);
+    (8.0 * t + 12.0 * t * t) as u64
 }
 
 /// True on the frame the desktop comes up, at every pause: `was_up` has to follow it down too.
@@ -254,12 +238,14 @@ fn desktop_input(
     mut hands: Hands,
     mut was_up: Local<bool>,
     mut held: Local<Vec2>,
+    mut counting: Local<Option<Counting>>,
 ) {
     let clicked = std::mem::take(&mut clicks.0);
-    let up = *hands.menu == ActiveMenu::Pause && hands.xp.on;
+    let up = *hands.menu == ActiveMenu::Pause;
     let news = came_up(&mut was_up, up);
     let pressed = presses(&actions, &keys, &mut held);
     if !up {
+        *counting = None;
         return;
     }
     if news {
@@ -269,12 +255,25 @@ fn desktop_input(
     }
     let now = real.elapsed_secs_f64();
     if note.blocks_menus(now) || hands.showroom.blocks_menus(now) {
+        *counting = None;
         return;
     }
+    let count = |by, mouse| {
+        Some(Counting {
+            by,
+            since: now,
+            done: 0,
+            mouse,
+        })
+    };
     for click in clicked {
         match click {
             Click::Item(item) => hands.act(item, &mut desktop),
-            Click::Step(by) => hands.entry.step(by),
+            Click::Hold(by) => {
+                hands.act(Item::StepSeed(by), &mut desktop);
+                *counting = count(by, true);
+            }
+            Click::LetGo => *counting = None,
             // The pause window's X leaves the pause, as the old menu's Resume.
             Click::Close(Win::Ride) => hands.ride(MenuAction::Resume),
             Click::Close(win) => desktop.close(win),
@@ -288,7 +287,12 @@ fn desktop_input(
             Press::Left => desktop.left_right(-1),
             Press::Right => desktop.left_right(1),
             Press::Choose => match desktop.focused() {
-                Some(item) => hands.act(item, &mut desktop),
+                Some(item) => {
+                    hands.act(item, &mut desktop);
+                    if let Item::StepSeed(by) = item {
+                        *counting = count(by, false);
+                    }
+                }
                 None => desktop.open(Win::Ride),
             },
             Press::Back => {
@@ -297,7 +301,7 @@ fn desktop_input(
                 }
             }
             Press::Resume => hands.ride(MenuAction::Resume),
-            Press::StartMenu => desktop.toggle_start(),
+            Press::ToolsMenu => desktop.toggle_start(),
             Press::NextWindow => desktop.next(1),
             // On the number pad X takes a digit away and Y rides: a slip there must not throw
             // the ride away.
@@ -305,10 +309,25 @@ fn desktop_input(
             Press::NewRide if on_pad => hands.act(Item::Erase, &mut desktop),
             Press::Again => hands.ride(MenuAction::Retry),
             Press::NewRide => hands.ride(MenuAction::NewSeed),
-            Press::Swap => hands.xp.set(false),
         }
-        if *hands.menu != ActiveMenu::Pause || !hands.xp.on {
+        if *hands.menu != ActiveMenu::Pause {
             return;
+        }
+    }
+    if let Some(c) = counting.as_mut() {
+        let on = if c.mouse {
+            desktop.active() == Some(Win::Ride)
+        } else {
+            actions.pressed(&Action::MenuConfirm) && desktop.focused() == Some(Item::StepSeed(c.by))
+        };
+        if on {
+            let due = held_steps(now - c.since);
+            if due > c.done {
+                hands.entry.step(c.by * (due - c.done) as i64);
+                c.done = due;
+            }
+        } else {
+            *counting = None;
         }
     }
     let push = actions.axis_pair(&Action::Look);
@@ -390,11 +409,10 @@ mod tests {
             (B::South, Press::Choose),
             (B::East, Press::Back),
             (B::Start, Press::Resume),
-            (B::LeftTrigger, Press::StartMenu),
+            (B::LeftTrigger, Press::ToolsMenu),
             (B::RightTrigger, Press::NextWindow),
             (B::North, Press::Again),
             (B::West, Press::NewRide),
-            (B::LeftThumb, Press::Swap),
         ] {
             let to = |v| RawGamepadEvent::Button(RawGamepadButtonChangedEvent::new(pad, button, v));
             assert_eq!(heard(&mut app, to(1.0), &mut held), [want], "{button:?}");
@@ -428,12 +446,13 @@ mod tests {
     }
 
     #[test]
-    fn the_old_menu_stays_until_it_is_chosen_away() {
-        let cli = |menus: Option<&str>| crate::CliOptions {
-            menus: menus.map(String::from),
-            ..Default::default()
-        };
-        assert!(XpMenus::load(&cli(Some("xp"))).on);
-        assert!(!XpMenus::load(&cli(Some("old"))).on);
+    fn an_arrow_pressed_is_one_step_and_held_goes_faster_and_faster() {
+        assert_eq!(held_steps(0.0), 0);
+        assert_eq!(held_steps(0.35), 0, "a slow press is still one step");
+        let each_second: Vec<u64> = (1..6)
+            .map(|s| held_steps(s as f64) - held_steps(s as f64 - 1.0))
+            .collect();
+        assert!(each_second[0] >= 5, "{each_second:?}");
+        assert!(each_second.is_sorted_by(|a, b| a < b), "{each_second:?}");
     }
 }

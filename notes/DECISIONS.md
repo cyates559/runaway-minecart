@@ -1901,3 +1901,12 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **A place with a door that has no track behind it is dug again** until every door has a track; no buffer stop before a dead door.
 - With 23:55: a late place must never happen in play; the game waiting is only the net under it. The start (about 20 s until everything within 600 m is there) was named to them and not objected to; not asked as a question.
 - So the grill of `mine-5` has its four answers; what is left for it is under "My choices, to say no to" in `notes/rounds/mine-5.md` on the branch `impl-mine-5`.
+## 2026-12-25 (user, to menus-xp, about 23:15, after riding with it): the desktop is the pause screen
+
+- *"I think the onyl things I want to change are instead of "start" lets have it say "tools" and we have to come up with a better number selector control in the pause menu under seed. I think we should always show both the "digits..." and "Ride" buttons next to each other, and instead of up/down buttons we should have left right buttons and the left/right movement of the controller stick should navigate between all these buttons instead of increasing/decreasing the seed number."*
+- Asked in one round (their choices):
+  - **The seed row is one line in a wider window**: left arrow, the number, right arrow, Digits..., Ride. (Over two lines in a window as wide as before.) Left and right only go from button to button.
+  - **Holding A (or the mouse) on an arrow counts on, faster and faster.** A press is one step.
+  - **"Tools" everywhere**, also in the hints and the Controls window; the key is T in place of S. LB stays.
+  - **The old pause menu goes**, and the left stick's click and X that swapped the two. The score card stays as it is.
+- Taken from "the only things I want to change", and told to them: Y for the same ride again, X for a new ride and the balance row stay as built.

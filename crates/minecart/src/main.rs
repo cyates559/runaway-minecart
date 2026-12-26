@@ -86,6 +86,8 @@ pub struct RunSeed(pub u64);
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
 /// --gravel <name>       how the gravel ends beside the track: today, frayed, mixed, heaps, sunk, or several
 ///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`)
+/// --rock <way>          how fine the rock is drawn (`detail-cost`, a measurement): main (by distance), fine
+///                       (all of it), dug:<m>[:<m>] (settled when dug, by how far the rails are)
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -291,6 +293,11 @@ fn parse_cli() -> CliOptions {
                 for (name, about, _) in plugins::bed_edge::WAYS {
                     eprintln!("  {name:<10} {about}");
                 }
+                std::process::exit(2);
+            }
+        } else if let Some(v) = value(&mut i, "--rock") {
+            if !minecart_gen::mine::rock::Fineness::choose(&v) {
+                eprintln!("--rock main, fine, dug:<m> or dug:<m>:<m>, and +track behind it");
                 std::process::exit(2);
             }
         } else if args[i] == "--hidden" {

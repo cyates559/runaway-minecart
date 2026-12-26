@@ -27,7 +27,9 @@ use minecart_gen::halls::Opens;
 use minecart_gen::mine::choose::{every_way, Choosing};
 use minecart_gen::mine::dress::{Dress, Lamp, LAMP_DEEP};
 use minecart_gen::mine::joined::{Joined, Lines, MINES};
-use minecart_gen::mine::rock::{Budget, Cost, Digging, Seen, Sights, Thing, CHUNK, LEVELS};
+use minecart_gen::mine::rock::{
+    fineness, full_track, Budget, Cost, Digging, Fineness, Seen, Sights, Thing, CHUNK, LEVELS,
+};
 use minecart_gen::mine::{End, Id, Ride, Settings, Standing, Stands, NAMED};
 use minecart_gen::space::{SpaceLayout, SpaceParams};
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
@@ -271,7 +273,22 @@ impl Place {
             took()
         );
         let rock = Joined::dig(seed, &lines, &Digging::default());
-        println!("dug after {:.0} s; building what you see ...", took());
+        println!(
+            "dug after {:.0} s, {:.0} s of processor; building what you see ...",
+            took(),
+            worked()
+        );
+        if let Ok(ways) = std::env::var("MINECART_COUNT") {
+            // Every way on the same rock, one after the other, and no window.
+            for way in ways.split(',') {
+                println!("WAY {way}");
+                if !Fineness::choose(way) {
+                    return Err("no such way to draw rock".into());
+                }
+                Drawn::new(&ride, &rock);
+            }
+            std::process::exit(0);
+        }
         let (drawn, blocks, sights) = Drawn::new(&ride, &rock);
         println!(
             "ready after {:.0} s: {} chunks of rock, {} stretches of track, {} lamps, \
@@ -353,11 +370,16 @@ impl Place {
 impl Drawn {
     /// Builds all of it, and looks what of it is seen from where.
     fn new(ride: &Ride, rock: &Joined) -> (Self, Blocks, Sights) {
+        let mut clock = Clock::new();
         let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
+        clock.lap("dressing");
         let (chunks, blocks) = draw_rock(ride, rock);
+        clock.lap("drawing rock");
+        let track = draw_track(ride, rock, &dress);
+        clock.lap("drawing track");
         let mut drawn = Drawn {
             rock: chunks,
-            track: draw_track(ride, rock, &dress),
+            track,
             in_view: 0,
             swung: (1.0, 0),
         };
@@ -369,7 +391,12 @@ impl Drawn {
             &drawn.things(),
             far,
         );
+        clock.lap("what is seen from where");
         drawn.keep_to_budget(&sights);
+        clock.lap("settling the detail");
+        if std::env::var_os("MINECART_COUNT").is_some() {
+            drawn.count(&sights);
+        }
         (drawn, blocks, sights)
     }
 
@@ -386,28 +413,84 @@ impl Drawn {
         rock.chain(track).chain(lamps).collect()
     }
 
-    /// Settles how far off everything is drawn fine.
-    fn keep_to_budget(&mut self, sights: &Sights) {
+    /// What everything costs to draw: the rock, then the track.
+    fn costs(&self) -> (Vec<Cost>, Budget) {
         let of = |m: &Mesh| triangles(m) as usize;
+        let one = settled();
         let rock = self.rock.iter().map(|c| Cost {
             mid: c.mid,
             round: 0.87 * CHUNK,
-            sizes: (0..LEVELS.len())
-                .map(|l| (LEVELS[l], c.levels[l].as_ref().map_or(0, of)))
-                .collect(),
+            sizes: if one {
+                vec![(0.0, c.levels.iter().flatten().map(of).sum())]
+            } else {
+                (0..LEVELS.len())
+                    .map(|l| (LEVELS[l], c.levels[l].as_ref().map_or(0, of)))
+                    .collect()
+            },
         });
-        let track = self.track.iter().map(|t| Cost {
-            mid: t.mid,
-            round: 0.5 * STRETCH + 6.0,
-            sizes: vec![(0.0, of(&t.rails) + of(&t.wood)), (FULL as f64, of(&t.far))],
+        let track = self.track.iter().map(|t| {
+            let full = (0.0, of(&t.rails) + of(&t.wood));
+            Cost {
+                mid: t.mid,
+                round: 0.5 * STRETCH + 6.0,
+                sizes: if full_track() {
+                    vec![full]
+                } else {
+                    vec![full, (FULL as f64, of(&t.far))]
+                },
+            }
         });
-        let costs: Vec<Cost> = rock.chain(track).collect();
+        let costs = rock.chain(track).collect();
         let budget = Budget {
             triangles: BUDGET,
             detail: DETAIL,
             fade: FADE as f64,
             far: (FAR + FADE) as f64,
         };
+        (costs, budget)
+    }
+
+    /// `detail-cost`: says what is in view at the worst spots, the rock and the track by
+    /// themselves, with and without leaving out what cannot be seen.
+    fn count(&self, sights: &Sights) {
+        let (costs, budget) = self.costs();
+        let detail: Vec<f64> = (self.rock.iter().map(|c| c.detail))
+            .chain(self.track.iter().map(|t| t.detail))
+            .collect();
+        let rocks = self.rock.len();
+        let kind = |n: usize| usize::from(n >= rocks);
+        let k = |n: usize| (n + 500) / 1000;
+        for (name, swung) in [("usual view", None), ("zoomed out", Some(self.swung.0))] {
+            for hide in [true, false] {
+                let mut all = sights.count(&costs, &detail, &budget, kind, swung, hide);
+                all.sort_by_key(|v| v[0] + v[1]);
+                let (most, half) = (all[all.len() - 1], all[all.len() / 2]);
+                println!(
+                    "COUNT {name}, {}: most {}k (rock {}k, track {}k), half the pictures under {}k",
+                    if hide { "hidden left out" } else { "all there" },
+                    k(most[0] + most[1]),
+                    k(most[0]),
+                    k(most[1]),
+                    k(half[0] + half[1]),
+                );
+            }
+        }
+        let all: u32 = (self.rock.iter())
+            .flat_map(|c| c.levels.iter().flatten().map(triangles))
+            .sum();
+        println!(
+            "COUNT all the rock there is, in every size: {}k",
+            all / 1000
+        );
+    }
+
+    /// Settles how far off everything is drawn fine.
+    fn keep_to_budget(&mut self, sights: &Sights) {
+        if settled() {
+            // Nothing changes: there is nothing to settle.
+            return;
+        }
+        let (costs, budget) = self.costs();
         let (detail, in_view) = sights.detail(&costs, &budget);
         self.swung = sights.coarser(&costs, &detail, &budget);
         let (rock, track) = detail.split_at(self.rock.len());
@@ -419,6 +502,48 @@ impl Drawn {
         }
         self.in_view = in_view;
     }
+}
+
+/// Whether everything is drawn in one size, whatever the eye does (`--rock fine` and `dug`).
+fn settled() -> bool {
+    fineness() != Fineness::ByDistance
+}
+
+/// `detail-cost`: says how long each step took, on the clock and in seconds of processor time.
+struct Clock(std::time::Instant, f64);
+
+impl Clock {
+    fn new() -> Self {
+        Self(std::time::Instant::now(), worked())
+    }
+    fn lap(&mut self, what: &str) {
+        let now = Self::new();
+        println!(
+            "TIME {what}: {:.1} s, {:.1} s of processor",
+            (now.0 - self.0).as_secs_f64(),
+            now.1 - self.1
+        );
+        *self = now;
+    }
+}
+
+/// Seconds the processors have worked for this program.
+#[cfg(windows)]
+fn worked() -> f64 {
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn GetProcessTimes(p: isize, a: *mut u64, b: *mut u64, c: *mut u64, d: *mut u64) -> i32;
+    }
+    let mut t = [0u64; 4];
+    let [a, b, c, d] = &mut t;
+    // SAFETY: four places of eight bytes, as the call wants them (FILETIME).
+    unsafe { GetProcessTimes(GetCurrentProcess(), a, b, c, d) };
+    (t[2] + t[3]) as f64 / 1e7
+}
+
+#[cfg(not(windows))]
+fn worked() -> f64 {
+    0.0
 }
 
 fn triangles(m: &Mesh) -> u32 {
@@ -860,7 +985,11 @@ fn spawn_place(
                 mesh: meshes.add(mesh),
                 material: rock.clone(),
                 at: (c.mid - middle).as_vec3(),
-                range: ((LEVELS[l] * c.detail) as f32, to),
+                range: if settled() {
+                    (0.0, FAR)
+                } else {
+                    ((LEVELS[l] * c.detail) as f32, to)
+                },
                 casts: settings.cast_shadows,
             });
         }
@@ -869,7 +998,11 @@ fn spawn_place(
     let mut lights = Vec::new();
     for t in drawn.track {
         let at = (t.mid - middle).as_vec3();
-        let full = FULL * t.detail as f32;
+        let full = if full_track() {
+            FAR
+        } else {
+            FULL * t.detail as f32
+        };
         lights.extend(t.lights.iter().map(|l| (at + l.0, l.1)));
         let mut add = |name, mesh, material: &Handle<Blended>, range, casts| {
             things.push(Thing {
@@ -885,7 +1018,9 @@ fn spawn_place(
         };
         add("Rails", t.rails, &steel, (0.0, full), true);
         add("Ties and timber", t.wood, &wood, (0.0, full), true);
-        add("Track from afar", t.far, &wood, (full, FAR), false);
+        if !full_track() {
+            add("Track from afar", t.far, &wood, (full, FAR), false);
+        }
         if let Some(lamps) = t.lamps {
             add("Lamps", lamps, &glass, (0.0, FAR), false);
         }

@@ -236,7 +236,8 @@ impl Joined {
         for (a, b) in &self.reach {
             (lo, hi) = (lo.min(*a), hi.max(*b));
         }
-        drawn(self, (lo, hi), trim)
+        let rails = crate::mine::rock::along_rails(&self.ways);
+        drawn(self, (lo, hi), &rails, trim)
     }
 
     /// Above 0: rock.

@@ -533,6 +533,18 @@ impl Sights {
 
     /// The same for an eye anywhere that looks along `ahead`.
     fn in_picture(&self, eye: DVec3, ahead: DVec3, costs: &[Cost], far: f64) -> Vec<(usize, f64)> {
+        self.picture_of(eye, ahead, costs, far, self.from(eye))
+    }
+
+    /// The same with what is seen given; `None`: all of it, hidden or not.
+    fn picture_of(
+        &self,
+        eye: DVec3,
+        ahead: DVec3,
+        costs: &[Cost],
+        far: f64,
+        seen: Option<Seen>,
+    ) -> Vec<(usize, f64)> {
         let right = ahead.cross(DVec3::Y).normalize();
         let up = right.cross(ahead);
         // The way out of each side of the picture.
@@ -546,7 +558,6 @@ impl Sights {
             side(up, PICTURE.1),
             side(-up, PICTURE.1),
         ];
-        let seen = self.from(eye);
         let there = |n: usize| seen.as_ref().is_none_or(|s| s.has(n));
         let mut out = Vec::new();
         for (n, c) in costs.iter().enumerate().filter(|(n, _)| there(*n)) {
@@ -620,6 +631,45 @@ impl Sights {
             }
             k = (k - 0.02_f64).max(COARSEST);
         }
+    }
+
+    /// `detail-cost`: the triangles in view of every kind (`kind` of a thing), from every spot of
+    /// the rails looking ahead, or with `swung` looking round zoomed out, all distances times
+    /// `k`; with `hide` without what cannot be seen. A row a picture.
+    #[allow(clippy::too_many_arguments)]
+    pub fn count(
+        &self,
+        costs: &[Cost],
+        detail: &[f64],
+        budget: &Budget,
+        kind: impl Fn(usize) -> usize + Sync,
+        swung: Option<f64>,
+        hide: bool,
+    ) -> Vec<[usize; 2]> {
+        let all = par_rows(self.spots.len(), |i| {
+            let spot = &self.spots[i];
+            let cart = spot.at + DVec3::Y * CART;
+            let eyes: Vec<(DVec3, DVec3)> = match swung {
+                None => vec![(
+                    spot.at + DVec3::Y * CHASE.1 - spot.ahead * CHASE.0,
+                    spot.ahead,
+                )],
+                Some(_) => (spot.swung.iter().filter(|e| e.distance(cart) > 1.0))
+                    .map(|e| (*e, (cart - *e).normalize()))
+                    .collect(),
+            };
+            let k = swung.unwrap_or(1.0);
+            let count = |(eye, ahead): (DVec3, DVec3)| {
+                let seen = hide.then(|| self.from(eye)).flatten();
+                let mut out = [0; 2];
+                for (n, off) in self.picture_of(eye, ahead, costs, budget.far, seen) {
+                    out[kind(n)] += budget.drawn(&costs[n], off, detail[n] * k);
+                }
+                out
+            };
+            eyes.into_iter().map(count).collect::<Vec<_>>()
+        });
+        all.into_iter().flatten().collect()
     }
 
     /// How far out the eye is: 0 as far from the rails as it usually is, 1 from where on it is

@@ -4,6 +4,8 @@
 //! its edge into the rock, so that no light shows between them. It ends where the rock ends:
 //! through a thin floor it came out on top and stood across the rails.
 
+use std::sync::RwLock;
+
 use glam::{DVec3, Vec3};
 
 use super::{Rock, CELL};
@@ -19,7 +21,229 @@ pub const CHUNK: f64 = CELL * CHUNK_CELLS as f64;
 /// it (`Sights::detail`).
 pub const LEVELS: [f64; 3] = [0.0, 32.0, 64.0];
 
-/// One chunk of the rock, in every level.
+/// How the sizes are given out (`detail-cost`, a measurement: `--rock`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fineness {
+    /// By how far off the eye is, every chunk in all of [`LEVELS`]: as on main.
+    ByDistance,
+    /// Every chunk in the finest cells, always.
+    Fine,
+    /// Each chunk in one size, settled when it is dug: the finest within the first so many
+    /// metres of any rail, twice as wide within the second, four times beyond.
+    Dug(f64, f64),
+}
+
+impl Fineness {
+    /// `main`, `fine`, `dug:25` or `dug:25:60`; `+track` behind it: rails and timber in full
+    /// however far off they are.
+    pub fn choose(v: &str) -> bool {
+        let (v, track) = v.strip_suffix("+track").map_or((v, false), |v| (v, true));
+        let Some(f) = Self::parse(v) else {
+            return false;
+        };
+        *FINENESS.write().unwrap() = (f, track);
+        true
+    }
+
+    fn parse(v: &str) -> Option<Self> {
+        let mut parts = v.split(':');
+        let out = match parts.next()? {
+            "main" => Self::ByDistance,
+            "fine" => Self::Fine,
+            "dug" => {
+                let near = parts.next()?.parse().ok()?;
+                let mid = parts
+                    .next()
+                    .map_or(Some(f64::INFINITY), |v| v.parse().ok())?;
+                Self::Dug(near, mid)
+            }
+            _ => return None,
+        };
+        parts.next().is_none().then_some(out)
+    }
+
+    /// The one size of a piece of rock `off` metres from the nearest rail.
+    fn level(self, off: f64) -> usize {
+        match self {
+            Self::ByDistance | Self::Fine => 0,
+            Self::Dug(near, _) if off <= near => 0,
+            Self::Dug(_, mid) if off <= mid => 1,
+            Self::Dug(..) => 2,
+        }
+    }
+}
+
+static FINENESS: RwLock<(Fineness, bool)> = RwLock::new((Fineness::ByDistance, false));
+
+pub fn fineness() -> Fineness {
+    FINENESS.read().unwrap().0
+}
+
+/// Whether rails and timber are drawn in full however far off they are.
+pub fn full_track() -> bool {
+    FINENESS.read().unwrap().1
+}
+
+/// The side of the pieces of rock that are given a size each, metres: eight of the finest cells.
+const UNIT: f64 = CHUNK / 4.0;
+
+/// How far the nearest rail is from a box, metres.
+fn off_rails(lo: DVec3, side: f64, rails: &[DVec3]) -> f64 {
+    let off = |p: &DVec3| p.distance_squared(p.clamp(lo, lo + DVec3::splat(side)));
+    rails.iter().map(off).fold(f64::INFINITY, f64::min).sqrt()
+}
+
+/// Every chunk with each [`UNIT`] of it in its own size, all of them in the first level.
+fn settled<F: Painted>(
+    rock: &F,
+    how: Fineness,
+    (lo, hi): (DVec3, DVec3),
+    rails: &[DVec3],
+    trim: impl Fn(&mut ChunkMesh) + Sync,
+) -> Vec<Drawn> {
+    let levels = if matches!(how, Fineness::Dug(..)) {
+        3
+    } else {
+        1
+    };
+    let mut todo = Vec::new();
+    for level in 0..levels {
+        let cell = CELL * (1 << level) as f64;
+        todo.extend(chunks_touching(lo, hi, cell).map(|c| (level, c)));
+    }
+    let all = par_rows(todo.len(), |i| {
+        let (level, coord) = todo[i];
+        let cell = CELL * (1 << level) as f64;
+        let side = cell * CHUNK_CELLS as f64;
+        let low = DVec3::new(coord.0 as f64, coord.1 as f64, coord.2 as f64) * side;
+        // The rails that have a say here, and whether any of it may be of this size.
+        let reach = match how {
+            Fineness::Dug(near, mid) => near.max(if mid.is_finite() { mid } else { 0.0 }),
+            _ => 0.0,
+        };
+        let near: Vec<DVec3> = (rails.iter().copied())
+            .filter(|p| off_rails(low, side, &[*p]) <= reach + 2.0 * UNIT)
+            .collect();
+        let least = off_rails(low, side, &near);
+        let (a, b) = (how.level(least), how.level(least + side * 3f64.sqrt()));
+        if !(a..=b).contains(&level) {
+            return Vec::new();
+        }
+        let mut mesh = mesh_chunk_styled(&In(rock, cell), coord, cell, MeshStyle::Lattice);
+        trim(&mut mesh);
+        let mut known = std::collections::HashMap::new();
+        let mut of = |k: [i64; 3]| {
+            *known.entry(k).or_insert_with(|| {
+                how.level(off_rails(
+                    DVec3::from(k.map(|k| k as f64)) * UNIT,
+                    UNIT,
+                    &near,
+                ))
+            })
+        };
+        parts_of(&mesh, cell, rock, level, &mut of)
+    });
+    let mut out: std::collections::BTreeMap<[i64; 3], ChunkMesh> = Default::default();
+    for (key, mesh) in all.into_iter().flatten() {
+        match out.entry(key) {
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert(mesh);
+            }
+            std::collections::btree_map::Entry::Occupied(mut e) => {
+                let to = e.get_mut();
+                to.positions.extend(mesh.positions);
+                to.normals.extend(mesh.normals);
+                to.colors.extend(mesh.colors);
+            }
+        }
+    }
+    let chunk = |(_, mesh): (_, ChunkMesh)| Drawn {
+        mid: mesh.origin,
+        levels: [mesh, Default::default(), Default::default()],
+    };
+    out.into_iter().map(chunk).collect()
+}
+
+/// Of a mesh the pieces that are drawn in its size, by the chunk they lie in, with a skirt only
+/// where a piece of another size is next to them.
+fn parts_of(
+    mesh: &ChunkMesh,
+    cell: f64,
+    rock: &impl Field,
+    level: usize,
+    of: &mut impl FnMut([i64; 3]) -> usize,
+) -> Vec<([i64; 3], ChunkMesh)> {
+    let mut out: std::collections::BTreeMap<[i64; 3], ChunkMesh> = Default::default();
+    for (i, t) in mesh.positions.as_chunks::<3>().0.iter().enumerate() {
+        let at = t.map(|v| mesh.origin + Vec3::from(v).as_dvec3());
+        let unit = ((at[0] + at[1] + at[2]) / 3.0 / UNIT).floor();
+        let key = [unit.x as i64, unit.y as i64, unit.z as i64];
+        if of(key) != level {
+            continue;
+        }
+        let chunk = key.map(|k| k.div_euclid(4));
+        let mid = (DVec3::from(chunk.map(|k| k as f64)) + DVec3::splat(0.5)) * CHUNK;
+        let to = out.entry(chunk).or_insert_with(|| ChunkMesh {
+            origin: mid,
+            ..Default::default()
+        });
+        let n = Vec3::from(mesh.normals[3 * i]);
+        let colour = mesh.colors[3 * i];
+        let mut put = |t: [DVec3; 3]| {
+            for p in t {
+                to.positions.push((p - mid).as_vec3().to_array());
+                to.normals.push(n.to_array());
+                to.colors.push(colour);
+            }
+        };
+        put(at);
+        let down = -n.as_dvec3();
+        for k in 0..3 {
+            let (a, b) = (at[k], at[(k + 1) % 3]);
+            for axis in 0..3 {
+                for (plane, step) in [(key[axis], -1), (key[axis] + 1, 1)] {
+                    let x = plane as f64 * UNIT;
+                    if (a[axis] - x).abs() > 1e-3 || (b[axis] - x).abs() > 1e-3 {
+                        continue;
+                    }
+                    let mut beside = key;
+                    beside[axis] += step;
+                    if of(beside) == level {
+                        continue;
+                    }
+                    let mut way = DVec3::ZERO;
+                    way[axis] = step as f64;
+                    let deep = [a, (a + b) * 0.5, b]
+                        .map(|p| in_rock(rock, p, down, cell))
+                        .into_iter()
+                        .fold(f64::INFINITY, f64::min);
+                    let (c, d) = (b + down * deep, a + down * deep);
+                    if (b - a).cross(c - a).dot(way) >= 0.0 {
+                        put([a, b, c]);
+                        put([a, c, d]);
+                    } else {
+                        put([a, c, b]);
+                        put([a, d, c]);
+                    }
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// Spots along some lines, 2 m apart.
+pub fn along_rails(ways: &[super::Way]) -> Vec<DVec3> {
+    let spots = |w: &super::Way| {
+        let n = (w.len() / 2.0).ceil() as usize;
+        (0..=n)
+            .map(|i| w.at((2.0 * i as f64).min(w.len())).pos)
+            .collect::<Vec<_>>()
+    };
+    ways.iter().flat_map(spots).collect()
+}
+
+/// One chunk of the rock, in every level (or in the one that [`fineness`] gives it).
 pub struct Drawn {
     /// Its middle.
     pub mid: DVec3,
@@ -74,7 +298,7 @@ impl<F: Painted> Field for In<'_, F> {
 impl Rock {
     /// Every chunk of the place that has rock to see, `trim`med. On every core.
     pub fn drawn(&self, trim: impl Fn(&mut ChunkMesh) + Sync) -> Vec<Drawn> {
-        drawn(self, self.reach(), trim)
+        drawn(self, self.reach(), &along_rails(&self.ways), trim)
     }
 
     /// The low and the high corner of all there is to draw.
@@ -88,12 +312,18 @@ impl Rock {
     }
 }
 
-/// Every chunk of some rock between two corners that has a face to see, `trim`med.
+/// Every chunk of some rock between two corners that has a face to see, `trim`med. `rails`:
+/// spots along them, for [`fineness`].
 pub fn drawn<F: Painted>(
     rock: &F,
     (lo, hi): (DVec3, DVec3),
+    rails: &[DVec3],
     trim: impl Fn(&mut ChunkMesh) + Sync,
 ) -> Vec<Drawn> {
+    let how = fineness();
+    if how != Fineness::ByDistance {
+        return settled(rock, how, (lo, hi), rails, trim);
+    }
     // Whole blocks of the widest cells, so that no level begins in the middle of one.
     let wide = CELL * 4.0;
     let blocks: Vec<_> = chunks_touching(lo, hi, wide).collect();

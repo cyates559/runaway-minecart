@@ -99,3 +99,7 @@ Their words, in full: *"I want to document some ideas while the other herdr pane
 - **The XP pause screen:** the game's pause screen since 2026-12-25 (`rounds/menus-xp.md`). Open: the score card and the HUD in the same look; a font of our own.
 - **The website's controls window:** `site-controls` makes it on its branch; it goes live only on the user's word. With it comes a list of the actions that have no pad button.
 - **The gravel's sharp edges:** `gravel` has built four ways to end it, behind `--gravel`; the user chooses (`rounds/gravel.md`).
+
+## Multiplayer, an idea only (user, to orchestrator, 2026-12-26)
+
+- *"what interests me the most is the opportunities for multiplayer ... (we don't have to plan for this just hypothetical) where two players meet for the first time entering the same room from completely different entrances, possibly even ride the same track together ... it could happen all the time from one player's perspective in an massively multiplayer situation"*. Not planned. What it would lean on: every place follows from seed and position alone, the same on every machine. Not known: by how many doors a place can be entered (the code asks for up to 3 doors down and 1 up; whether two riders can come into one place by different doors is unchecked).

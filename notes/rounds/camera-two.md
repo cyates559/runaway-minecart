@@ -1,6 +1,6 @@
 # `camera-two`: two riding cameras, the second cart by default
 
-**Where it stands:** built and landed 2026-12-26 by `camera-bends`. The user rode it: *"I think the camera settings are fine for now. they work"*. What came out is at the end, with what is left. The line for the website's features list is the user's to choose. Keep this line true.
+**Where it stands:** built and landed 2026-12-26 by `camera-bends`. The user rode it: *"I think the camera settings are fine for now. they work"*. What came out is at the end, with what is left. The line on the website's features list is the user's yes, word for word. Keep this line true.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-25 and 2026-12-26)
 

@@ -4,7 +4,9 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 ## Where it stands (2026-12-25, 17:10)
 
-**At work (Opus 5.6, high, the user's word of the evening):** `detail-cost` (fresh pane, `rounds/detail-cost.md`; it asks me for a quiet PC before its frames run, and I ask the user) and `ride-check` (fresh pane, `rounds/ride-check.md`: the refreshed ride version, main at 3bea9a5, and every plate spot). Look at their pages before the user is told.
+**At work:** `ride-check` (fresh pane, `rounds/ride-check.md`): entries 1 to 3 ride, plates gone but for a small dark splinter at shaft 580 m; entries 4 to 9 and the cave spots still to come, then its page. Look at it before the user is told.
+
+**`detail-cost` is done and rests** (19:29; findings at the top of `rounds/detail-cost.md`, code on its local branch `detail-cost-measure`). On this PC at 4K all rock fine runs about a tenth quicker than main (cave 191 against 171 frames, chasm 194 against 180) with 1.3 to 1.5 million triangles; fine within 8 m of a rail takes a third off. Page and six rides are before the user (19:35). **Their three answers are open:** which way; whether the timber's change at 26 m bothers them; whether zeus may be tried (they run `sudo usermod -aG render carsen` there). Until they have chosen and the weak card is tried or waived, `mine-roof` and `mine-shape` are told nothing about a higher limit.
 
 **Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.
 

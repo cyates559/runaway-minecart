@@ -4,16 +4,16 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The clock:** look at it (`Get-Date`) before writing a time. On 2026-12-26 the notes and DECISIONS headings between "noon" and "afternoon" ran about two hours ahead: the mixed rock landed at 10:59, not 13:00.
 
-## Where it stands (2026-12-26, 11:50), after a `/clear`
+## Where it stands (2026-12-26, 12:10)
 
-**At work (2 of 3):**
-- **`tunnel-land`** (Opus 5.6 high, `rounds/tunnel-land.md`, folder `X:\Games\minecart-tunnel-land`): the three tunnel shapes on the mixed rock. Its commit 9ce42d1 is on its branch and it is landing; its round file already says "on main", main did not have it at 11:48. Page `screenshots/tunnel-land/index.html` in its folder: **look at it before telling the user.** It rewords the new-mine item of `features.txt` (the user's yes, DECISIONS: "tunnels blasted out of the rock or held up by timber"), no other line. The old folder `X:\Games\minecart-tunnel-shapes` (branch `tunnel-shapes-code`, on no remote) stays until this has landed.
+**At work (3 of 3):**
+- **`camera-bends`** (Opus 5.6 high, the user's yes): builds the two cameras, `rounds/camera-two.md`, told "go" at 12:05. Decided (DECISIONS, 11:51): the second cart is the default, the soft-limit camera ("cinematic") is kept, a setting on the pause screen switches them; its three details are judged on a ride. Ends in a ride from its folder; nothing lands before the user rode.
 - **`endless-2`** (Opus 5.6 high, `rounds/endless-2.md`, branch from `endless`): times a place on the mixed rock, all threads on the nearest place, the cores setting, the start. It will ask for quiet minutes on Gaia and then for the MacBook.
+- **`impl-mine-2`**: refreshes the ride version to main and makes a build in `X:\Games\minecart` for the "(dev)" shortcut (told 12:05). **When it reports: send `ride-check`** (every entry with `--hidden`, a whole lap looking back zoomed out, the new tunnels), look at its pictures, then tell the user what each build holds.
 
-**The camera, decided 11:55 (DECISIONS):** the second cart is the default, the soft-limit camera ("cinematic") is kept, a setting on the pause screen switches them; the pane's three details are built as suggested and judged on a ride. **`camera-bends` builds it** (Opus 5.6 high, the user's yes), brief `rounds/camera-two.md`, told to wait: **tell it "go" when the tunnels are on main.** It ends in a ride from its folder; nothing lands before the user rode. Then it counts as the third pane at work.
+**The tunnels are on main (0cd7733, `tunnel-land`, 11:58, gate green; rests for the user's feedback).** I saw its page (blasted tunnel at cave 547 m, a timber set at 303 m: as the user rode them). Page: `file:///X:/Games/minecart-tunnel-land/screenshots/tunnel-land/index.html`. The features list's new-mine item is reworded and live. Not checked by it: flicker while moving, frames, mine two in the game. Its finds: the short two-frame timbered tunnel at chasm 432 m is gone from main since some commit after 09c492d, not through the tunnels (nobody looked for the commit: **ask the user whether somebody should**); the empty first moment of a ride. `X:\Games\minecart-tunnel-shapes` (branch `tunnel-shapes-code`) is no longer needed for the landing: could close with `-Abandon` on the user's word, its code came in through `tunnel-land`.
 
-**When the tunnels are on main, in this order:** (1) `impl-mine-2` refreshes the ride version, `ride-check` checks it (both at rest, tell them); (2) a build of main in `X:\Games\minecart` for the user's "(dev)" shortcut (the user's yes of 2026-12-26; whose hands: ask a pane); (3) tell the user what each of the two holds.
-
+**Closed 12:02 on the user's word ("close the finished panes"), folders and branches gone:** `gravel-d`, `dig-speed`, `rock-game`, `rock-mixed`, `impl-camera`. Their pages went with the folders. The user's play-test session out of `rock-mixed`'s folder is kept in `X:\Games\minecart\notes\playtest\2026-12-26_08-51-27_from-rock-mixed`. **Not closed, each for a reason to tell the user:** `gravel` (one commit of notes not on main, an uncommitted `gravel.cmd`), `detail-cost` (uncommitted ride files), `endless` (6 commits, `endless-2` builds on them), `mine-passages`, `mine-chores`, `mine-roof`, `mine-shape`, `impl-mine-5` (work not on main: go on or drop is the user's), `tunnel-pictures` (its pictures of the short timbered bits still wait for the user's answer), `site-controls` (waits for their word), `menus-xp` (the Start menu's "(new menu)" build lies in its folder), `tunnel-shapes`, `tunnel-land`, `ride-check`, `impl-mine-2` (in use).
 **To tell the user, not told yet:** `rock-game` chose a limit for what is in view, 1.1 million triangles ahead and 1.4 zoomed out, theirs to say no to. `camera-bends` ran three hidden rides while they rode mine one at about 11:10 (a minute of possible stutter, its mistake).
 
 ## The builds the user has (say which file, what is in it, what not)
@@ -27,7 +27,6 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 - From earlier: the short timbered bits (`tunnel-pictures`: one frame up to about 5 m and two to 8 m? two frames where a side is open to the cave?); the shaft and entries 4 to 7 of the ride version (no word yet whether they rode them); the website's controls window and Field Guide drawings (`site-controls`, live only on their word); what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5`.
 - Pinned: timber, ties and rails change as one comes near (now at 26 m everywhere, `FULL` in `plugins/place.rs`): they notice it; "eventually", no job yet. Also not picked: the rock behind the timber (dark between frames).
 - Never tell them before they have ridden both which of mine one and mine two was picked and which was drawn blindly (`rounds/mine-3.md`).
-- Many panes rest and cost memory; closing is on their word (`close-pane` skill). Candidates once their branch is not needed: `faults`-era panes are gone; still open and done: `gravel`, `gravel-d`, `tunnel-pictures`, `detail-cost`, `ride-check` (after the next check), `dig-speed`, `endless`, `rock-mixed`, `rock-game`, `tunnel-shapes` (after the landing), `camera-bends` (after the talk), `mine-passages`, `site-controls`, `menus-xp`, `impl-camera`.
 
 ## Standing words of the user
 
@@ -40,14 +39,12 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 | Branch | What | State |
 |---|---|---|
-| `tunnel-land` | The tunnel shapes | Landing |
 | `endless`, `endless-2` | The mine without an end | At work |
 | `camera-bends-trial` (local) | Trials of the camera's ways | Never lands |
 | `mine-roof` | A trestle where one track runs close over another | Red, rests; the 500,000 limit that held it is gone |
 | `mine-shape` | Rock that looks less like boxes | Red, rests, no page |
 | `mine-passages`, the rest | One lamp post between two tracks; a door mend unfinished | Rests |
 | `site-controls` | The website's controls window, Field Guide drawings | Done, waits for the user's word |
-| `rock-mixed` | Measuring parts | Kept, not to land |
 
 ## The panes and machines
 

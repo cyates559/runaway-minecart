@@ -1996,3 +1996,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - *"this pc should be able to do 144hz ideally. so if we can't do that in 4k I'm already starting to wonder if there's some more optimizations to be had... but I'd still rather just be able to test the endless world with all the decisions we've made up to today (whenever that's ready, I'm patient)"*
   - **A goal** ("ideally"): 144 frames a second at 4K on Gaia, also in the slowest moments. Where it stood when said: on average about 210 to 220 in the cave's busiest stretch, the slowest 1 in 100 frames 113 to 132, with or without digging.
   - **The order is theirs:** first the endless mine to ride, with all that is decided up to today. No job for more speed before that.
+
+## 2026-12-26 (user, to orchestrator, about 14:10): the two cameras
+
+- After `camera-bends`' ride with both cameras and the setting: *"I think the camera settings are fine for now. they work"*. Accepted "for now": they land as built (second cart by default, cinematic beside it, the setting under Tools, Display). The details that were to be judged on a ride (tunnels under 16 m do not count; over the rails between two tunnels less than 2.5 s apart; the change a second before a mouth) drew no comment.

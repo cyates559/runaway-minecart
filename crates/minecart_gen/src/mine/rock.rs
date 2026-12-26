@@ -252,6 +252,12 @@ const BED_DEEP: f64 = 7.0;
 const STOUT: f64 = 6.4;
 /// In `known`: rock that was taken away ([`Rock::trim`]).
 const GONE: u8 = 4;
+/// A sheet of rock that hangs in the open beside a passage: so many corners of the grid thick
+/// at most, and so many tall at least.
+const CURTAIN: usize = 2;
+const CURTAIN_TALL: usize = 3;
+/// So far down under a track's bed it stays, metres.
+const CURTAIN_BED: f64 = 4.0;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
 /// Corners of the drawn grid along a lump.
@@ -429,6 +435,7 @@ impl Rock {
         out.find_passages();
         let plain = out.ask();
         out.settle(plain);
+        out.take_curtains();
         out.find_holes();
         out
     }
@@ -628,6 +635,128 @@ impl Rock {
                 self.open(i, plain);
             }
         }
+    }
+
+    /// Takes away the curtains that the passages leave: sheets of rock at most [`CURTAIN`]
+    /// corners thick that hang over open air, where a passage and the room of another line
+    /// come close to each other. (What was thin before went before the passages were dug.) One
+    /// goes as a whole, up to where the rock is thick, but for what a track's bed stands on.
+    fn take_curtains(&mut self) {
+        let [nx, ny, nz] = self.m;
+        let base = (self.lumps.o / CELL).floor();
+        let deep = (CURTAIN_BED / CELL) as f32;
+        let mut beds: HashMap<usize, Vec<f32>> = HashMap::new();
+        for p in self.pills.iter().filter(|p| p.bed) {
+            let q = p.pos / CELL - base;
+            let r = (BED.0 + 0.8) / CELL;
+            let span = |v: f64, n: usize| {
+                (v - r).ceil().max(0.0) as usize
+                    ..((v + r).floor().max(-1.0) + 1.0).min(n as f64) as usize
+            };
+            for z in span(q.z, nz) {
+                for x in span(q.x, nx) {
+                    let floor = (p.pos.y + p.floor) / CELL - base.y;
+                    beds.entry(z * nx + x).or_default().push(floor as f32);
+                }
+            }
+        }
+        let this = &*self;
+        let rock = |i: usize| this.known[i].load(Ordering::Relaxed) == 1;
+        // How many corners of rock lie in a row about one, no more than matter.
+        let row = |i: usize, c: usize, n: usize, step: usize| {
+            let down = (1..=c.min(CURTAIN)).take_while(|k| rock(i - k * step));
+            let up = (1..=(n - 1 - c).min(CURTAIN)).take_while(|k| rock(i + k * step));
+            1 + down.count() + up.count()
+        };
+        // The thin corners of every column that hang over open air, from the lowest up.
+        let hangs = crate::camera::par_rows(nz, |z| {
+            let mut out: Vec<(usize, usize)> = Vec::new();
+            for x in 0..nx {
+                let mut from = None;
+                for y in 1..ny {
+                    let i = (y * nz + z) * nx + x;
+                    let here = rock(i)
+                        && (from.is_some() || !rock(i - nx * nz))
+                        && (row(i, x, nx, 1).min(row(i, z, nz, nx)) <= CURTAIN)
+                        && !(beds.get(&(z * nx + x)).into_iter().flatten())
+                            .any(|f| (-1.5..deep).contains(&(*f - y as f32)));
+                    from = if here { from.or(Some(y)) } else { None };
+                    if let Some(a) = from {
+                        out.push((i, y - a + 1));
+                    }
+                }
+            }
+            out
+        });
+        let hangs: Vec<(usize, usize)> = hangs.into_iter().flatten().collect();
+        let mut high: HashMap<usize, usize> = hangs.iter().copied().collect();
+        let near_a_passage = |i: usize| {
+            let v = DVec3::new(
+                (i % nx) as f64,
+                (i / (nx * nz)) as f64,
+                (i / nx % nz) as f64,
+            );
+            this.in_passages.contains_key(&bin((v + base) * CELL))
+        };
+        let mut gone: Vec<usize> = Vec::new();
+        for (i, _) in hangs {
+            let Some(mut tall) = high.remove(&i) else {
+                continue;
+            };
+            // All that hangs together.
+            let mut sheet = vec![i];
+            let mut k = 0;
+            while k < sheet.len() {
+                let i = sheet[k];
+                k += 1;
+                for step in [1, nx, nx * nz] {
+                    for j in [i.wrapping_sub(step), i + step] {
+                        if let Some(h) = high.remove(&j) {
+                            tall = tall.max(h);
+                            sheet.push(j);
+                        }
+                    }
+                }
+            }
+            // (One corner wide it is a rib of the wall.)
+            if tall >= CURTAIN_TALL
+                && sheet.len() >= 2 * tall
+                && sheet.iter().any(|&i| near_a_passage(i))
+            {
+                if std::env::var("CURTAINS").is_ok() {
+                    let v = DVec3::new(
+                        (i % nx) as f64,
+                        (i / (nx * nz)) as f64,
+                        (i / nx % nz) as f64,
+                    );
+                    let p = (v + base) * CELL;
+                    let near = (self.pills.iter()).min_by(|a, b| {
+                        a.pos
+                            .distance_squared(p)
+                            .total_cmp(&b.pos.distance_squared(p))
+                    });
+                    let n = near.unwrap();
+                    eprintln!(
+                        "CURTAIN {} corners, {tall} tall at {p:.1}, line {} at {} m, {:.1} m off",
+                        sheet.len(),
+                        n.line,
+                        n.s,
+                        n.pos.distance(p)
+                    );
+                }
+                gone.extend(sheet);
+            }
+        }
+        if gone.is_empty() {
+            return;
+        }
+        let mut plain = std::mem::take(&mut self.plain);
+        for i in gone {
+            *self.known[i].get_mut() = 2;
+            let (x, y, z) = (i % nx, i / (nx * nz), i / nx % nz);
+            plain[dig::id(x / ALONG, y / ALONG, z / ALONG)] = Plain::Mixed;
+        }
+        self.settle(plain);
     }
 
     /// Whether a spot's rock was taken away as too thin.

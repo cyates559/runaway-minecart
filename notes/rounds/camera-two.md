@@ -1,6 +1,6 @@
 # `camera-two`: two riding cameras, the second cart by default
 
-**Where it stands:** built 2026-12-26 by `camera-bends` on its own branch, not on main: **the user rides it next** (`ride-cameras.cmd` in `X:\Games\minecart-camera-bends`); it lands only after that, on the orchestrator's word. What came out is at the end. Keep this line true.
+**Where it stands:** built and landed 2026-12-26 by `camera-bends`. The user rode it: *"I think the camera settings are fine for now. they work"*. What came out is at the end, with what is left. The line for the website's features list is the user's to choose. Keep this line true.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-25 and 2026-12-26)
 
@@ -53,6 +53,6 @@ Tell the orchestrator (`.\scripts\tell.ps1 orchestrator`): the file to double-cl
 - **Worked out without pictures** (`more_rides`, by hand), cave, chasm, shaft and all of mine one, both cameras: 6, 17.5 and 28 m/s, zoom 0.45 and 1.7, looking to both sides and back. The eye is never in rock.
 - **What is left:** looking square to the side **and** zoomed out all the way, the picture jerks a little at some spots (up to 0.48 degrees; cave 1 to 3 spots, chasm 1, mine one 1 or 2, shaft none): there the eye slides past an edge of rock. Not compared with the camera before.
 - **Ridden hidden in the game**, a picture every 24 to 60 m, all looked at: cave (both cameras, zoomed out, looking to the side), chasm (both), shaft, mine one through its door (rails, and cinematic zoomed out), the endless tunnels (both). The bot leaned and braked.
-- **Not tried:** nobody has ridden it by hand. That a normal start takes the saved choice up again: it is written to the settings file, but hidden runs do not read it, as with the zoom. `--choose-ways`, mine two, the test yard.
+- **Not tried:** that a normal start takes the saved choice up again: it is written to the settings file, but hidden runs do not read it, as with the zoom. `--choose-ways`, mine two, the test yard.
 - **Two choices of mine, free to change:** tunnels under 16 m do not count (`HOLE`); between two tunnels closer than 2.5 s the eye stays over the rails (`BETWEEN`).
 - **Cost:** 0.05 to 0.4 ms a frame, measured with several rides at once.

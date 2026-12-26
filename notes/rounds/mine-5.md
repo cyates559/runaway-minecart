@@ -26,11 +26,11 @@ They picture this test as the game itself with the endless new mine in it (its m
 2. **The endless ride** (your path b to g of 15:12 in my tell file): the cart over the endless net, every switch works; places come to the graphics card a little each frame and go behind; the door (rock on both sides as one, the next place seen through it; all of the next place near a door is fine for now); wreck, both cameras and notes ask the place the cart is in; the net for a late place; a driver over many mines; a hidden ten-minute ride with the frames counted.
 3. **The game's own menu holds in it:** the seed picks the mine (`--seed`, the score card's Seed row, the pause screen's seed line); "Retry seed" starts the same mine again without a new wait; "New seed" really digs another mine (today the number changes and the mine stays: `menus.rs` about 496 to 543, `main.rs` about 415; `--mine` knows only "one" and "two").
 4. **The same mine from one seed on every machine and by every way to a spot**, checked by a fingerprint (PLAN, `mine-5`). The MacBook with a window at 720p before the round is called done.
-5. **The start of the mine: wait for me.** I grill the user on what it looks like. What must hold is only their sentence above: the default start is one of endlessly many in theory; the others need not work. Nothing side by side is required. Until then the ride starts a little way inside a first place, as you proposed.
+5. **The start of the mine, as in the release** (user, 15:50): *"I want the cart to essentially start stopped or almost stopped, but on a hill so it starts up quickly.. that's the current release"*. The released game: a standing start, a short straight, then an opening drop (SPEC section 2 and 16). What must hold besides is their sentence above: the default start is one of endlessly many in theory; the others need not work. Nothing side by side is required. They are open to more elaborate starting pieces later; build none.
 
 **Out:** the runaway cart; obstacles other than what the new mine has today (jump gaps); the menu line for the cores; a nicer wait; the map.
 
-**Closed lanes** (a switch into a dead end with a buffer stop that crashes the cart and is not drawn): leave them shut until I bring the user's answer; never an invisible stop in a ride of theirs.
+**The choices must be there** (user, 15:50: *"I do want the choices to be there to get the real feel of the game"*): every switch the mine has can be taken, dead ends too. **A dead end gets the released game's buffer stop, drawn** (*"the existing buffer stops are fine for now"*; hazard_dress.rs about 356, 	rack.rs about 2728): never an invisible stop. The new obstacles of the round obstacles are not wanted in this test.
 
 ## It ends in
 

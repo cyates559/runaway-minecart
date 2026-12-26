@@ -4,7 +4,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 ## Where it stands (2026-12-25, 17:10)
 
-**At work:** only `fresh-eyes`, checking the refreshed ride version (main at 3bea9a5). Tell the user when it has reported and I have looked at its pictures.
+**At work:** nobody. The refreshed ride version (main at 3bea9a5) is unchecked: `fresh-eyes` declined (summarized three times; its hints are in my tell file, 18:39). A fresh pane has to check it: asked of the user.
 
 **Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.
 

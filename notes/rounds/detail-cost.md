@@ -1,6 +1,38 @@
 # `detail-cost`: what it costs when rock never changes in front of the rider
 
-**Where it stands:** measured 2026-12-25 by `detail-cost` (Opus 5.6, high effort). The page is `screenshots/detail-cost/index.html` and the rides are `ride-*.cmd`, both in `X:\Games\minecart-detail-cost`; they wait for the user. Open: the test on a weak card, which needs the user's word (below). The code is on the branch `detail-cost-measure`, not for main.
+**Where it stands (2026-12-25, `detail-cost`, Opus 5.6):** measured, and the user rode it and chose **dug8**: fixed when dug, small pieces within 8 m of a rail (`DECISIONS.md`). Then, from a page of pictures with bigger pieces: *"So far I like C from the pictures."* The rides for C wait for them (next section). The weak card is measured (below). A MacBook is to be the measure, not zeus: 60 frames a second at its native resolution or at least about 1080p; nothing to do for it until the orchestrator writes. The code is on the branch `detail-cost-measure`, on Gaia only, not for main.
+
+## The job now: bigger pieces, pictures first
+
+The user: *"dug8 looks better honestly. I deliberated this for a while. bigger triangles makes the rocks feel bigger and scarier.. it makes me wonder how much farther we could push it. the rock triangles in the game currently might be a bit too small already... I wonder if the bigger sized triangles could be more mixed in with the smaller ones close to the track. just an idea..."* They said yes to a page that flips in place. **A ride only for what they pick**, and nothing of the code lands.
+
+The page: `screenshots/bigger-rock/index.html` in `X:\Games\minecart-detail-cost`, nine views, keys A to F. A block is 6.4 m on each side; pieces are 0.8 m, twice as big 1.6 m, four times 3.2 m.
+
+| | `--rock` | what | triangles in view at the worst spot, thousands: cave / chasm |
+|---|---|---|---|
+| A | `dug:8` | as ridden | 986 / 1,025 |
+| B | `mix:60` | A, and within 8 m of a rail 60 of 100 allowed blocks twice as big, by chance | 857 / 920 |
+| C | `mix:100` | the same, every allowed block | 738 / 827 |
+| D | `dug:4` | small within 4 m only | 817 / 864 |
+| E | `dug:8:25` | A, and four times as big from 25 m on | 980 / 1,017 |
+| F | `dug:8:8` | four times as big from 8 m on (added: E hardly differs from A) | 869 / 919 |
+
+- **Allowed** is a block the cart does not pass through and no timber or lamp stands on.
+- **Seen:** C changes the walls at the track most, without bars or steps in the pictures; small shapes there are smoothed away. F draws dark bars and steps on smooth walls, E a few. I would let them ride C first.
+- **Rock in the cart's way:** looks along the rails through the cart's room (1 m to each side, up to 2.2 m), every metre: no way has any where all-small rock has none. All-small has it on 13 m of 2,597 in the cave and 4 of 3,232 in the chasm; not looked into. The check does find it when made to: with 3.2 m pieces right up to the track, 289 m more. (`cargo run -p minecart_gen --example rock_sizes -- cave fine,mix:100`, on the branch.)
+- **Big pieces err both ways** about equally often: 8 to 29 m off, 1.6 m pieces draw the wall half a metre or more too near in 20 of 100 looks and too far in 18; 3.2 m pieces in 40 and 28.
+- The archway at 820 m of the cave, closed on main, is open in all six. Other arches: not looked at.
+- **Same spots for every way:** `--steady` moves every picture on by a sixtieth of a second, however long it took.
+
+**The rides:** `ride-cave-mixed.cmd` and `ride-chasm-mixed.cmd` (C), beside `ride-cave-dug8.cmd` and `ride-chasm-dug8.cmd` (A), in `X:\Games\minecart-detail-cost`, not in git. C's copy of the game was built in another folder, so its files set `MINECART_ROOT` to this one: same settings, same place for F8 notes. Ridden hidden: C's copy more than a lap of both places, looking ahead and looking behind, in both ways at the same spots every 30 m (464 pairs of pictures compared); A's own copy a lap of both, looking behind. No errors.
+
+**Where C stands out beside A** (metres as the display shows them):
+- Cave 190 and 300 m: hollows and a narrow slot in the wall are smoothed over.
+- Cave 549 m, in the round tunnel: one big black face, like a hole, low in the left wall. The most striking one.
+- Cave 1,270 m: the rock left of the track is a bigger lump and hides a stretch of the track below.
+- Chasm 220 m: bigger, darker lumps left and right of the track. Chasm 1,209 m: the wall on the left is broken into big slabs, and a tall post ends lower in the rock.
+- Chasm 1,238 m, looking back: a flat black slab beside the track. Chasm 249 m, looking back: two thin black ledges over the lamp. My guess: edges where big and small blocks meet, not looked into.
+- The start: the picture is empty for the first half second in the chasm, in A as in C. Not looked into on main.
 
 ## Findings
 
@@ -28,9 +60,21 @@
 - **Rails and timber still change** at 26 m in the unchanging ways. In full always (`--rock fine+track`) the worst spots have 1,894 (cave), 1,951 (chasm), 797 (shaft) and 1,632 (`one`) thousand. Its frames are not measured.
 - **Rock near a rail in 1.6 m cells?** With 8 m the rock beyond is as coarse as main's middle size and stays so when the rider passes at 9 m. I saw nothing wrong in the pictures; only a ride tells.
 
-**Not measured:** frames looking round zoomed out (up to 2.2 million), frames in the shaft and `--mine one`, a weak card, DirectX, memory on the card.
+**Not measured:** frames looking round zoomed out (up to 2.2 million), frames in the shaft and `--mine one`, DirectX, memory on the card.
 
-**The weak card (zeus, looked at only, nothing changed):** Intel HD 630 with Mesa's Vulkan driver 25.2.8, Ubuntu 24.04, 4 cores, Xvfb and Rust are there. In the way: `carsen` is not in the group `render`, so the game would not get the chip. Needed: the user runs `sudo usermod -aG render carsen` on zeus, then a build of the branch `detail-cost-measure` for Linux (there, or by the release job) and `xvfb-run` with the same `--place`, `--rock`, `--no-vsync`. To build it on zeus itself four packages are missing (`libasound2-dev`, `libudev-dev`, `libwayland-dev`, `libxkbcommon-dev`); a build by the Linux release job needs none of them. Whether the game starts there is not known. It has no screen, so 1920 x 1080 without a window is what can be measured.
+**The weak card (zeus, 2026-12-25): the game runs there, far too slowly, and the rock's triangles are not why.** Intel HD 630 (a processor's built-in graphics of 2017), i5-7400, Mesa 25.2.8, Ubuntu 24.04; 1920 x 1080, pace 1, the first ten seconds of the ride (the busiest of the cave), one run each:
+
+| | as on main | dug8 | all fine | C (`mix:100`) |
+|---|---|---|---|---|
+| Cave, frames a second (slowest 1 in 100) | 15 (6), repeated 13 (7) | 15 (7), repeated 14 (7) | 13 (6) | 15 (7) |
+| Chasm | 16 (8) | 16 (9) | 16 (8) | |
+| Most triangles in view there, cave, thousands | 411 | 1,019 | 1,503 | 769 |
+
+- Two and a half times the triangles cost nothing that one run can show, all fine at most a tenth. **So the 500,000 was not what a weak card needs**, at least not at this speed of frames.
+- **What does cost:** pixels in part (cave, as on main: 23 at 1280 x 720, 36 at 640 x 360; dug8: 23 and 34). Without the headlight's shadow 15, without edge smoothing 18, without both 20 (at 640 x 360: 48). What is left then, 21 ms a picture, is probably the processor: in the slow frames the log gives the game's own work there about 20 ms.
+- The game itself took 17 s to get the cave ready there, 25 s the chasm; dug8 two seconds less.
+- **It does not start on a virtual screen (Xvfb):** the released v0.5.0 finds the chip, then "No DRI3 support" and no way to show pictures. So these are drawn into memory (`--no-screen`, on the branch), each picture waited for. A game in a window may be a little slower or quicker.
+- The folder `~/minecart-weak-card` is removed (the user's word). The user had put `carsen` into the group `render` and installed four `-dev` packages; those are still there.
 
 **How to do it again:** `--rock main | fine | dug:<m>[:<m>]`, `+track` behind it for full timber; the variable `MINECART_COUNT=main,fine,dug:8` prints the counts of every way on one dig and quits.
 

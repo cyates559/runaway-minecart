@@ -1,6 +1,6 @@
 # `gravel-d`: the heaps become the game's gravel edge
 
-**Where it stands (2026-12-25, 21:20):** built and committed on the branch `gravel-d`, not landed. Left: pictures from the game for the page (waiting: the user is riding), the look at the two known faults from afar, then the landing with the whole gate.
+**Where it stands (2026-12-25, 21:35):** built, the page is made (`screenshots/gravel-d/index.html` in `X:\Games\minecart-gravel-d`, keys A and D), the whole gate is green (21:41), no golden file changed; it lands when the orchestrator says so. Then it waits for the user's look.
 
 ## Found and built
 
@@ -16,8 +16,16 @@
 - **How:** a chunk goes up with the plain bed, the same work as before. In frames that have no chunk to build, one step each: hand a bed to another thread, or put a finished one in the plain one's place (`Beds::step`, `app/bed_edge.rs`). What that thread needs is copied for it (`Order`): the piece, its neighbours near the chunk, and the rock round the chunk (`DensityField::part`).
 - **Why it does not simply hold the rock's field:** while another thread holds it, the game copies all of it when the track grows, 8 to 9 ms in one frame. The threads that build the rock do hold it, today as before; whether that is felt was not looked at. Somebody's job, perhaps.
 - **The ground is asked quicker** (`gen/ground.rs`): from the asked spot outwards until the nearest ground is certain, not 1.4 m every time; an edge of a cell is cut once, not for each tetrahedron. The same answers.
-- **What can be seen of it:** track that is built near the cart (after a switch, at the start) shows the straight edge for some frames, then the heaps. Not measured in the game yet.
+- **What can be seen of it:** track that is built near the cart (after a switch, at the start) shows the straight edge for some frames, then the heaps. How long that is in the game was not measured; in the check, two frames a bed.
+- **Ridden, hidden, the old edge against the heaps:** seed 3: 69 chunks of track in 330 ms with either; seed 18: 59 chunks in 151 and in 147 ms. 300 to 330 frames a second on average with both. (Two rides ran at once, so the single slow frames say nothing: 38 and 49, 10 and 11, the track's share of the worst 7.0 and 7.4 ms.)
 - **The new mine** lays its beds while the place is loaded, on all threads, as before: no frame there.
+
+**The two known faults from afar** (new mine only), looked at with the heaps and not mended:
+
+- **Over about 46 m the bed is plain with a straight line: true, and plain to see** where another track runs beside the ridden one (the last picture of the page: the cave, 119 m, the track on the left). It is `from_afar` in `app/place.rs`; to do with the new far rock.
+- **Loose stones standing off the coarser rock between 32 and 46 m:** not seen on the ridden track in three pictures of the cave at 2560 x 1440. Not measured, and beds seen from the side at that distance were too small and too dark to judge.
+
+**The line for features.txt, "Built, coming in the next release"** (not put in): `Gravel that ends in loose heaps of stones, not in a straight line`
 
 **Checks:** `the_gravel_is_laid_beside_the_game` (`app/track.rs`): two mines, one with an open switch, 67 beds: none is laid on the game's thread, and each is to the last corner the bed that thread would have laid. Seen to fail with the bed laid in the frame: 45 beds. By hand, for the times: `bench_beds` (`--ignored`). `bed_edge::tests` are green with the new default.
 

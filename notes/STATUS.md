@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: At work: `detail-cost` (rides of bigger rock), `gravel-d` (`notes/rounds/gravel-d.md`). `detail-cost` tries the weak card on zeus and makes a page of bigger rock pieces (`notes/rounds/detail-cost.md`). Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: At work: `gravel-d` (`notes/rounds/gravel-d.md`). `detail-cost` tries the weak card on zeus and makes a page of bigger rock pieces (`notes/rounds/detail-cost.md`). Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

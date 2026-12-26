@@ -1,4 +1,4 @@
-// The game's flat rock and timber, lit just as the engine lights them; but where one size of a
+// The game's flat timber and steel, lit just as the engine lights them; but where one size of a
 // thing gives way to the next, the two share out the samples of every pixel between them, and
 // the pixel comes out as a true blend of both. (The engine gives each whole pixel to one or the
 // other, in a pattern of dots that stays put on the screen while the picture moves.)

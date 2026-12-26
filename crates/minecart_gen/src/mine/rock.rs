@@ -23,13 +23,11 @@ use glam::DVec3;
 use again::{Answers, Before, Told};
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{
-    along_rails, blocks_of, drawn, fineness, full_track, Drawn, Fineness, Painted, CHUNK, LEVELS,
-};
+pub use far::{drawn, small_blocks, Drawn, Painted, CHUNK};
 pub use over::{Lies, Over, THICK};
 use pass::Roof;
 pub use pass::{Passage, FLAT};
-pub use sight::{look, Budget, Cost, Seen, Sights, Thing};
+pub use sight::{look, Cost, Seen, Sights, Thing};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};

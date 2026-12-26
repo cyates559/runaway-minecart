@@ -9,7 +9,7 @@ use super::dress::Dress;
 use super::lines::{Dug, End, Lane, Line};
 use super::places::{Door, Id, Places};
 use super::ride::Ride;
-use super::rock::{drawn, Digging, Drawn, Look, Painted, Rock, Way, CELL};
+use super::rock::{drawn, small_blocks, Digging, Drawn, Look, Painted, Rock, Way, CELL};
 use super::Settings;
 use crate::mesh::{BlockClass, ChunkMesh, Field};
 use crate::supports::Rock as Around;
@@ -236,33 +236,8 @@ impl Joined {
         for (a, b) in &self.reach {
             (lo, hi) = (lo.min(*a), hi.max(*b));
         }
-        let rails = crate::mine::rock::along_rails(&self.ways);
-        let kept = crate::mine::rock::blocks_of(&self.touched());
-        drawn(self, (lo, hi), &rails, &kept, trim)
-    }
-
-    /// Spots of the room the carts take, and of all timber and lamps.
-    fn touched(&self) -> Vec<DVec3> {
-        let mut out = Vec::new();
-        for (n, w) in self.ways.iter().enumerate() {
-            for i in 0..=w.len() as usize {
-                let f = w.at(i as f64);
-                for x in [-1.3, 0.0, 1.3] {
-                    out.extend([-0.6, 1.0, 2.6].map(|y| f.pos + f.right * x + f.up * y));
-                }
-            }
-            let dress = self.dress(n, (0.0, w.len()));
-            for (_, b) in &dress.beams {
-                let k = b.a.distance(b.b).ceil().max(1.0) as usize;
-                out.extend((0..=k).map(|i| b.a.lerp(b.b, i as f64 / k as f64)));
-            }
-            out.extend(dress.lamps.iter().map(|l| l.base));
-            for (s, ground) in &dress.cribs {
-                let f = w.at(*s);
-                out.extend(ground.map(|y| f.pos + f.up * y));
-            }
-        }
-        out
+        let small = small_blocks(&self.ways, |n| self.dress(n, (0.0, self.ways[n].len())));
+        drawn(self, (lo, hi), &small, trim)
     }
 
     /// Above 0: rock.

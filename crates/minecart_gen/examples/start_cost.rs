@@ -24,7 +24,7 @@ fn main() {
     let drawn = rock.drawn(|m| ride.trim(m));
     // The same mark, the same picture.
     let mut mark = 0u64;
-    for m in drawn.iter().flat_map(|d| &d.levels) {
+    for m in drawn.iter().map(|d| &d.mesh) {
         let all = [&m.positions, &m.normals, &m.colors];
         for x in all.into_iter().flatten().flatten() {
             mark = mix64(mark ^ x.to_bits() as u64);

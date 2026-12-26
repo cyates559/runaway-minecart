@@ -2,7 +2,6 @@
 //! `minecart_gen` and `minecart_sim`; this crate renders them and reads input.
 
 mod build_info;
-mod no_screen;
 mod paths;
 mod plugins;
 mod settings;
@@ -86,12 +85,8 @@ pub struct RunSeed(pub u64);
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
 /// --gravel <name>       how the gravel ends beside the track: today, frayed, mixed, heaps, sunk, or several
 ///                       put together, frayed+sunk (`plugins::bed_edge::WAYS`); heaps if left out
-/// --rock <way>          how fine the rock is drawn (`detail-cost`, a measurement): main (by distance), fine
-///                       (all of it), dug:<m>[:<m>] (settled when dug, by how far the rails are)
 /// --steady              every picture is a sixtieth of a second on from the last, however long it took: two
 ///                       rides take their screenshots from the very same spots
-/// --no-screen           no window at all, the picture goes into memory (`no_screen`): to measure on a machine
-///                       without a screen
 /// --hidden              no window on the desktop: scripted runs while someone else is at the machine
 /// --rebase-at <m>       floating origin: move the render origin once the cart is this far from it (default 1000)
 /// ```
@@ -147,7 +142,6 @@ pub struct CliOptions {
     pub over: Option<String>,
     pub pace: Option<f32>,
     pub hidden: bool,
-    pub no_screen: bool,
     pub steady: bool,
     pub show_all: bool,
     pub views: Vec<plugins::views::View>,
@@ -298,19 +292,10 @@ fn parse_cli() -> CliOptions {
                 }
                 std::process::exit(2);
             }
-        } else if let Some(v) = value(&mut i, "--rock") {
-            if !minecart_gen::mine::rock::Fineness::choose(&v) {
-                eprintln!(
-                    "--rock main, fine, mix:<share>, dug:<m> or dug:<m>:<m>, and +track behind it"
-                );
-                std::process::exit(2);
-            }
         } else if args[i] == "--hidden" {
             opts.hidden = true;
         } else if args[i] == "--steady" {
             opts.steady = true;
-        } else if args[i] == "--no-screen" {
-            opts.no_screen = true;
         } else if args[i] == "--show-all" {
             opts.show_all = true;
         } else if let Some(name) = match args[i].as_str() {
@@ -453,10 +438,9 @@ fn main() {
         }
         app.insert_resource(place);
     }
-    let no_screen = cli.no_screen;
     app.insert_resource(plugins::world::Pace(pace))
-        .add_plugins({
-            let all = DefaultPlugins
+        .add_plugins(
+            DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: match (cli.mine.as_ref().or(cli.place.as_ref()), cli.yard) {
@@ -480,13 +464,8 @@ fn main() {
                     // Every log line also goes to the tester notes' session log (game.log).
                     custom_layer: plugins::tester_notes::log_layer,
                     ..default()
-                });
-            if no_screen {
-                all.disable::<bevy::winit::WinitPlugin>()
-            } else {
-                all
-            }
-        })
+                }),
+        )
         // Keep updating when the window is unfocused, so scripted runs launched from a
         // terminal (never focused) behave like a focused game. Note: a *locked* screen still
         // throttles the app and blanks screenshots; see notes/TESTING.md §6.
@@ -511,9 +490,6 @@ fn main() {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
             std::time::Duration::from_secs_f64(1.0 / 60.0),
         ));
-    }
-    if no_screen {
-        app.add_plugins(no_screen::NoScreenPlugin);
     }
     app.run();
 }

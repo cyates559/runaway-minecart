@@ -1,7 +1,7 @@
-//! How one size of a thing gives way to the next without a flicker: the material of whatever
-//! is drawn finer near by and coarser far off (`VisibilityRange`). `blend.wesl` shares out the
-//! samples of each pixel between the two sizes, `blend_shadow.wesl` keeps them from throwing
-//! shadows on each other meanwhile.
+//! How one size of a thing gives way to the next without a flicker: the material of rails and
+//! timber, drawn finer near by and coarser far off (`VisibilityRange`; rock never changes).
+//! `blend.wesl` shares out the samples of each pixel between the two sizes, `blend_shadow.wesl`
+//! keeps them from throwing shadows on each other meanwhile.
 
 use bevy::asset::embedded_asset;
 use bevy::mesh::MeshVertexBufferLayoutRef;

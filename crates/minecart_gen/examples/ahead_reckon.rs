@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_reckon -- [--mines 100] [--minutes 5]
-//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown]
+//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown|ideas|team|pcs]
 //!     [--times gaia|now|then|aim]
 //! cargo run --release -p minecart_gen --example ahead_reckon -- --blind 1000
 //!     [--game 1]
@@ -44,14 +44,10 @@ include!("ahead_times.in");
 fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64, f64) {
     let h = hash3(seed, hash3(id.0 as u64, id.1 as u64, id.2 as u64), 77);
     if text("times").as_deref() == Some("gaia") {
-        // (Not every place was shown: of those that were, one of the kind, for itself.)
         let own = || GAIA.iter().filter(|t| t.0 == kind);
-        let pick = |n: usize| (h % n as u64) as usize;
-        let t = own().nth(pick(own().count())).expect("a measured place");
-        let shown = || own().filter(|t| t.3 > 0.0);
-        // Dearer rock has more to show: by its own share.
-        let by = shown().nth(pick(shown().count())).expect("one shown");
-        return (t.1, t.2, t.2 * by.3 / by.2);
+        let t = own().nth((h % own().count() as u64) as usize);
+        let t = t.expect("a measured place");
+        return (t.1, t.2, t.3);
     }
     // (The aim: 8 s in the middle and 25 at worst, lines and rock.)
     let (table, by) = match text("times").as_deref() {
@@ -180,6 +176,10 @@ struct Way {
     more: f64,
     /// How much of the measured time for showing a place is counted (`--times gaia`).
     shown: f64,
+    /// Work on a place nobody can come to any more is broken off.
+    stop: bool,
+    /// What is needed to show a place is a step of its own, done only this near, metres.
+    near: Option<f64>,
     /// Metres round the start that are dug before the ride begins.
     before: f64,
 }
@@ -195,6 +195,8 @@ const WAY: Way = Way {
     slow: 1.0,
     more: 0.0,
     shown: 0.0,
+    stop: false,
+    near: None,
     before: 600.0,
 };
 
@@ -235,6 +237,9 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
     }
     let mut rock: BTreeSet<Id> = BTreeSet::from([first]);
     let mut lines: BTreeSet<Id> = BTreeSet::from([first]);
+    // Places dug and not yet to be seen, and those that are being made so.
+    let mut bare: BTreeSet<Id> = BTreeSet::new();
+    let mut showing: BTreeSet<Id> = BTreeSet::new();
     let mut busy: Vec<(f64, Job)> = Vec::new();
     // The clock, and how much of it went by before the ride.
     let (mut clock, mut riding) = (0.0_f64, false);
@@ -264,7 +269,9 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
                     out.wrong.get_or_insert(e);
                 }
             }
-            if matches!(job, Job::Rock(_)) || way.whole {
+            if matches!(job, Job::Rock(_)) && way.near.is_some() && !showing.remove(&id) {
+                bare.insert(id);
+            } else if matches!(job, Job::Rock(_)) || way.whole {
                 rock.insert(id);
                 out.dug += 1;
                 if let Some(c) = comes.get(&id) {
@@ -285,10 +292,21 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
             if !keep.contains(&id) {
                 lines.remove(&id);
                 net.forget(id);
+                bare.remove(&id);
                 if rock.remove(&id) && !comes.contains_key(&id) {
                     out.nothing += 1;
                 }
             }
+        }
+        if way.stop {
+            busy.retain(|b| {
+                let on = keep.contains(&b.1.place());
+                if !on {
+                    out.work -= b.0 - clock;
+                    showing.remove(&b.1.place());
+                }
+                on
+            });
         }
         if !riding {
             let ready = |w: &minecart_gen::mine::ahead::Want| rock.contains(&w.id);
@@ -307,6 +325,10 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
                 |id| lines.contains(&id),
                 |id| rock.contains(&id),
             );
+            if let Some(near) = way.near {
+                let far = |id: Id| want.iter().any(|w| w.id == id && w.off > near);
+                jobs.retain(|j| !bare.contains(&j.place()) || !far(j.place()));
+            }
             jobs.retain(|j| !busy.iter().any(|b| b.1 == *j));
             match way.rule {
                 Rule::Nearest => {}
@@ -326,7 +348,14 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
                 let id = job.place();
                 let kind = mine.get(id).kind;
                 let (a, b, c) = cost(seed, id, kind);
-                let b = b + way.shown * c;
+                let b = match way.near {
+                    None => b + way.shown * c,
+                    Some(_) if bare.remove(&id) => {
+                        showing.insert(id);
+                        way.shown * c
+                    }
+                    Some(_) => b,
+                };
                 let takes = way.slow
                     * match job {
                         _ if way.whole => a + b + way.more,
@@ -454,6 +483,117 @@ fn ways() -> Vec<(String, Way)> {
                         ..WAY
                     },
                 ));
+            }
+        }
+    }
+    if only.as_deref() == Some("ideas") {
+        let all = Way { shown: 1.0, ..WAY };
+        let far = Reach {
+            lines: 2400.0,
+            rock: 1800.0,
+        };
+        for threads in [3, 4, 6] {
+            let all = Way { threads, ..all };
+            let ideas = [
+                ("as it is", all),
+                ("broken off", Way { stop: true, ..all }),
+                (
+                    "shown within 600 m",
+                    Way {
+                        near: Some(600.0),
+                        ..all
+                    },
+                ),
+                (
+                    "both",
+                    Way {
+                        stop: true,
+                        near: Some(600.0),
+                        ..all
+                    },
+                ),
+                (
+                    "both, 1800 m, shown within 900",
+                    Way {
+                        stop: true,
+                        near: Some(900.0),
+                        reach: far,
+                        ..all
+                    },
+                ),
+                (
+                    "both, showing it in half",
+                    Way {
+                        stop: true,
+                        near: Some(600.0),
+                        shown: 0.5,
+                        ..all
+                    },
+                ),
+                (
+                    "the same, 1800 m, within 900",
+                    Way {
+                        stop: true,
+                        near: Some(900.0),
+                        reach: far,
+                        shown: 0.5,
+                        ..all
+                    },
+                ),
+            ];
+            let named = |(name, way): (&str, Way)| (format!("{threads} threads, {name}"), way);
+            out.extend(ideas.into_iter().map(named));
+        }
+    }
+    // The PC with nothing else to do (the heaviest places take 0.55 of the table's times then), as
+    // busy as when the table was made, and one half as quick as that.
+    if only.as_deref() == Some("pcs") {
+        for (pc, slow) in [("quiet", 0.55), ("busy", 1.0), ("half as quick", 2.0)] {
+            let own = Way {
+                threads: 4,
+                shown: 1.0,
+                slow,
+                ..WAY
+            };
+            let team = Way {
+                threads: 1,
+                slow: slow / 3.2,
+                stop: true,
+                ..own
+            };
+            let half = Way { shown: 0.5, ..team };
+            let six = Way {
+                slow: slow / 4.2,
+                ..half
+            };
+            for (name, way) in [
+                ("4, a place each", own),
+                ("4 on one place", team),
+                ("4 on one, showing in half", half),
+                ("6 on one, showing in half", six),
+            ] {
+                out.push((format!("{pc}: {name}"), way));
+            }
+        }
+    }
+    // Several threads on one place at a time, the nearest: as if one thread did it so much
+    // quicker, a fifth of what they do lost by sharing.
+    if only.as_deref() == Some("team") {
+        for team in [2.0, 3.0, 4.0, 6.0] {
+            for (rock, shown) in [(1200.0, 1.0), (1800.0, 1.0), (1200.0, 0.5), (1800.0, 0.5)] {
+                let way = Way {
+                    threads: 1,
+                    slow: 1.0 / (0.8 * team),
+                    stop: true,
+                    shown,
+                    reach: Reach {
+                        lines: rock + 600.0,
+                        rock,
+                    },
+                    ..WAY
+                };
+                let name = format!("{team} on one place, {rock:.0} m, {shown} of showing");
+                out.push((name, way));
             }
         }
     }

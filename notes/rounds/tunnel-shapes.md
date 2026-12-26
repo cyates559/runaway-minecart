@@ -1,6 +1,33 @@
 # `tunnel-shapes`: the three tunnel ideas, built to ride
 
-**Where it stands:** brief written 2026-12-25, 23:40, by `orchestrator`; a fresh pane `tunnel-shapes` for the night (Opus 5.6, high effort: what the user chose for every pane of the day; their word for the night: *"I'm leaving for the night, feel free to keep things cooking overnight..."*). Keep this line true.
+**Where it stands (2026-12-26, night):** built and ridden without a window; waits for the user to ride it. **No code is on main.** The code is the local branch `tunnel-shapes-code` (4abc3a4, on main as of 09c492d) in `X:\Games\minecart-tunnel-shapes`. Page: `X:/Games/minecart-tunnel-shapes/screenshots/tunnel-shapes/index.html` (this PC only). Keep this line true.
+
+## What came out
+
+- **Rides**, by double click in `X:\Games\minecart-tunnel-shapes`: `ride-cave-tunnels.cmd`, `ride-chasm-tunnels.cmd`, `ride-mine-tunnels.cmd` (mine one, through its door). All three use one copy of the game, `target\ride\tunnels\`.
+- **Ridden hidden**, a whole lap and more each, ahead and behind (double pace, a picture every 25 m): nothing in the way, nothing missing, no "More than 65535 distinct".
+- **Blasted tunnels change the most**, and read well in the game's dark. **Natural holes** no longer look bored.
+- **Rough rock behind the timber is hard to see while riding.** The rock falls back as planned, but between the frames it is dark; today and new look much alike from the cart. The drawings were brighter and promised more. The page says so. If the user wants more: deeper (`BACK` in `rock/pass.rs`), or light between the frames.
+- **One single frame looks right** (cave, 330 m on the display).
+
+## For the user to say no to
+
+One frame up to 5.25 m, two up to 8 m, longer as today; two where a side is open to the cave; short is under 16 m; a step every 3.2 to 3.6 m; rock behind the timber back up to about 1.2 m. Not in the brief, chosen here: the cave's wall just outside a mouth is uneven too; next to a door the rock is plain for 2 m and gets rough over the next 2.
+
+## What was checked
+
+- **The cart's room:** new `tests/room.rs`, plain against rough in the cave, the chasm, the shaft, tunnel ground and both places of mine one. No rock in the cart's room that is not there today (at fewer spots than today everywhere), every frame stands, no roof comes down away from a frame, no metre loses its hold (0 m before and after). **Seen to fail** with the rule switched off: 46 spots of new rock in the cave, 63 in the chasm.
+- **One source for the frames:** `Passage::sets()` in `rock/pass.rs`; `dress.rs` and the rock's shape both ask it. The passages themselves (from where to where, flat or round) are the same as today's; only short timbered bits have other frames.
+- Green on the final shapes: `passages`, `place_lap`, `place_roof`, `plates`, `same_rock`, `mine_ride`, `drawn_rock`, and the library's tests under `mine::`. **Not run: the whole gate**, since nothing lands.
+- **Two checks changed.** `passages`: a natural hole also counts as closed when its roof comes down 2.6 m aside, not only at 2.0, because a track above can cut its uneven roof level. `no_pits_in_a_round_wall` holds unchanged for plain passages; a second one for rough walls lets the face of a step pass.
+- Loose thin rock (`place_roof`): cave 5 m, chasm 27, shaft 19. The limit is 28, so the chasm is close to it.
+
+## For whoever goes on
+
+- `Digging::rough` (on by default there) switches between the shapes and today's passages.
+- **Not tried with the bigger, mixed rock** of `rock-mixed`. The steps are about 0.3 m high and were only seen in the 0.8 m pieces, so they may blur where bigger pieces reach the wall.
+- Not looked at: flicker over the rough walls (all of it is stills), the shaft and mine two in the game, every way of mine one with choosing.
+- `examples/tunnel_pictures.rs` draws a spot plain or rough; `examples/ride_legs.rs` prints which line a lap is on, by the metre.
 
 ## The user's words
 

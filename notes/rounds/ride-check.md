@@ -1,8 +1,17 @@
 # `ride-check`: the refreshed ride version, started and ridden before the user is told
 
-**Where it stands:** looked at (2026-12-25, 20:50, pane `ride-check`, Opus 5.6): **every entry of the list starts, and the dark plates are gone but for one splinter.** The page is `X:/Games/minecart-ride-check/screenshots/ride-check/index.html` (on this PC only). Next: `orchestrator` looks at it, then the user. Keep this line true.
+**Where it stands:** looked at twice (2026-12-25, pane `ride-check`, Opus 5.6). The second time, 22:15 to 22:35, with the file refreshed at main 6486735 (gravel D): **every entry starts, the heaps are there, the old straight edge was not seen after a switch.** The page is `X:/Games/minecart-ride-check/screenshots/ride-check/index.html` (on this PC only), the second look at its top. Next: `orchestrator` looks at it, then the user. Keep this line true.
 
-## Found (the file holds main at 3bea9a5; metres are the display's)
+## The second look (the file at main 6486735)
+
+- **Entries:** 1 to 8 and 9A to 9F start, go back to the list, close on Q; no error in the logs. Ridden: a lap of 1 (behind), 2, 3, 4 and 5; 6 to 238 m, 7 to 382 m, 8 to 325 m; 9 past the gravel at 121 m.
+- **Looking behind, zoomed out** (cave, one lap, double pace, 44 pictures): all drawn, no "More than 65535 distinct".
+- **Heaps** in the three places, both mines and the obstacles. Not equally thick: some metres have few stones or none and a smooth edge (mine one about 95 to 105 m). That is how `Edge::heaps` lays them (its chance goes up and down along the track), not a bed left plain, as far as the code and the pictures tell.
+- **The straight edge after a switch: not seen.** Mine one at 90 and 225 m, mine two at 255 and 369 m, the obstacles at 290 m; the file's own pace, a picture a metre, about 0.1 s apart. A change shorter than that can slip between two pictures. In the mines the log says "0 planned" at the switch: the way turned into was there already.
+- **The list in `ride.cmd`** still calls 9A "as it is today"; that is the old edge, the game now has D.
+- **Not done:** the grey start was not timed again, because the user began to ride at 22:31. With three games at once and double pace the shaft was still grey at 59 m, once; the first look had it alone at 1.5 to 2 s.
+
+## The first look, 20:50 (the file held main at 3bea9a5; metres are the display's)
 
 | Spot | Before | Now |
 |---|---|---|

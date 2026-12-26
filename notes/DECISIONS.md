@@ -1814,3 +1814,7 @@ Asked "what should we work on next?", then in the dialog:
 
 - *"i guess I don't notice the timber..."* So the timber may go on being drawn simpler far off (it changes at 26 m); nothing is to be done about it unless they see it one day.
 - Then, told what it is: *"put a pin in that one. ask me again later now that I'm aware that's being done... I had my eyes glued to rock haha..."* So it is **open, not settled**: ask again after a later ride.
+
+## 2026-12-25 (user, to orchestrator, about 20:20): the flip page of bigger triangles may be made
+
+- Asked whether `detail-cost` may make one page that flips in place (the rock fixed when dug as ridden; bigger pieces mixed in near the track, a little and a lot; bigger altogether, two ways), then a ride for the ones they pick: *"yes"*. Pictures and rides only; nothing of the game's code lands.

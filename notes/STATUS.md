@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: At work: `detail-cost` (measures on Cronus), `gravel-d` (a page to tune the heaps after the user's note), `rock-mixed` (`notes/rounds/rock-mixed.md`). `detail-cost` tries the weak card on zeus and makes a page of bigger rock pieces (`notes/rounds/detail-cost.md`). Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work on the user's word of 2026-12-25, 12:30: At work: `gravel-d` (a page to tune the heaps after the user's note), `rock-mixed` (`notes/rounds/rock-mixed.md`). `detail-cost` tries the weak card on zeus and makes a page of bigger rock pieces (`notes/rounds/detail-cost.md`). Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -30,7 +30,7 @@
 | 64 | `mine-shape` | Side pane: no more boxes in the new mine's rock, no ruled edges, no flat plates overhead (`X:\Games\minecart-mine-shape`) | Started 2026-12-25 on `fresh-eyes`' first list. `night-panes.md` |
 | 65 | `orchestrator` | Leads: talks with the user, keeps the plan, directs the panes, builds nothing (Fable 5.2, medium effort; `X:\Games\minecart-orchestrator`) | Started 2026-12-25. `.claude/skills/orchestrator/SKILL.md`, `notes/orchestrator.md` |
 | 66 | `tunnel-pictures` | Side pane (Opus 5.6, high effort): pictures of the three tunnel ideas, no code for the game | Page done 2026-12-25, the user agrees with its pick; rests. `notes/rounds/tunnel-pictures.md` |
-| 67 | `detail-cost` | Side pane (Opus 5.6, high effort): measures what rock costs that never changes before the rider; lands no code | Measured and ridden 2026-12-25; now zeus and a page of bigger pieces. `notes/rounds/detail-cost.md` |
+| 67 | `detail-cost` | Side pane (Opus 5.6, high effort): measures what rock costs that never changes before the rider; lands no code | Measured on Gaia, zeus and Cronus 2026-12-25; the user chose mixed. Rests. `notes/rounds/detail-cost.md` |
 | 68 | `ride-check` | Side pane (Opus 5.6, high effort): starts and rides the refreshed ride version, looks at every plate spot; changes no code | Done 2026-12-25: the version holds; new faults at the top of `notes/rounds/ride-check.md`. Rests |
 | 69 | `gravel-d` | Side pane (Opus 5.6, high effort): the heaps become the game's gravel edge, at no cost the rider feels | **On main 2026-12-25** (d5e288e), the features line live. Rests. `notes/rounds/gravel-d.md` |
 | 70 | `rock-mixed` | Side pane (Opus 5.6, high effort): the rock the user chose (fixed when dug, bigger pieces mixed in), without its flicker and black faces | Started 2026-12-25. `notes/rounds/rock-mixed.md` |

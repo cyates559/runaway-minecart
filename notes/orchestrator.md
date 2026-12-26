@@ -18,6 +18,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **`gravel-d` works again since 22:50 (the user's yes):** a flip page `screenshots/gravel-tune/index.html` for their note on the heaps (too much: bed a little lower and narrower, stones nearer, smaller, less spread; DECISIONS). Nothing lands before they pick. Before that: the heaps are on main (d5e288e) and the features line is live (6486735). **The ride version holds 6486735 since 22:14** (the one before is kept beside it as `before-1650.exe`); `ride-check` checked it (22:32): every entry starts, heaps everywhere but thin in places, no old edge seen after switches; told the user. **`detail-cost` measures on Cronus until about 23:10**; the MacBook throttles hard when hot.
 
+**Cronus is measured (23:03), told the user 23:10; `detail-cost` rests, the Mac is free.** Capped at 60, hot: about 1080p holds 60 on average (C 60, main and dug8 58; slowest 1 in 100 about 43); native 3072x1920 does not (36 to 39). How the rock is drawn makes no difference. What costs is pixels and heat; full screen there draws 3584x2240, more than the screen has, and the game has no setting for it: the first thing to try if native should run well, a job not asked for yet. Numbers at the top of `rounds/detail-cost.md`. Open with the user: may `~/minecart-mac-measure` on Cronus (2.6 GB) go.
+
 **Pinned by the user, ask again after a later ride:** does the timber's change at 26 m (far timber drawn simpler) bother them? They had their eyes on the rock.
 
 **Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.

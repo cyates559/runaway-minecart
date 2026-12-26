@@ -2,6 +2,25 @@
 
 **Where it stands (2026-12-25, 22:05):** on main (`2737a8155` and the two commits before it), the gate green, no golden file changed. The page is `screenshots/gravel-d/index.html` in `X:\Games\minecart-gravel-d`, keys A and D. The pane rests; the ride version gets it at its next refresh.
 
+## The second job: the heaps, a bit less (pictures only, 2026-12-25, 23:55)
+
+**Where it stands:** the page waits for the user's pick: `screenshots/gravel-tune/index.html` in `X:\Games\minecart-gravel-d`, keys A, B, C, L. The game is unchanged. The code of the pictures is the local branch `gravel-tune` (`3a4bd82`), which never lands: it changes sizes by a switch set at the start.
+
+| key (`--gravel` on that branch) | base over the dirt | width at the ground | largest loose stone, across | loose stones past the edge |
+|---|---|---|---|---|
+| A, as on main (`heaps`) | 30 cm | 2.90 m | 56 cm | most up to 23 cm, a few 49 |
+| B, a little (`heaps-little`) | 26 cm | 2.76 m | 44 cm | most up to 10 cm, a few 30 |
+| C, more (`heaps-more`) | 22 cm | 2.62 m | 33 cm | most on the slope, a few 16 |
+| L, the loose stones of B, the base of A (`heaps-stones`) | 30 cm | 2.90 m | 44 cm | most up to 10 cm, a few 30 |
+
+(The stones: worked out from the numbers they are drawn with, 40,000 heaps; "largest" is the one in 200, "most" is 95 of 100, to the stone's middle.)
+
+- **The ties stand in the way of a lower top.** They hang 4 cm over the gravel already; a top 4 to 8 cm lower would leave them in the air. So the top stays and **the dirt comes up**: `BED_CLEAR_TOP`, the floor of today's tunnels and the floor of the new mine, all by the same 4 or 8 cm. Under timber the floor stays where it is.
+- **`bed_edge::tests` do not stand in the way:** green for all four; the check of the new mine too, run for A and C.
+- **Where gravel may lie:** the rule is kept in all pictures. Today's tunnels: grade, bank and halls decide, so nothing moves. New mine, counted on every line: the cave 1054 m of gravel in all three heights (half a metre in C), the shaft 1569 m in all three, **the chasm 976 m, 961 m with B, 927 m with C**: the higher floor changes some rock there, and with it which stretches lie on the ground. A few timbers change too (at 479 m of the chasm a support on the left is gone with C). L changes none of this, which is why it has its own key.
+- **What building B or C would mean:** the dirt's height is part of the dug rock, so golden files of the rock will very likely change in both mines (not run), and `mine/rock.rs` and `mine/dress.rs` are touched. Some places have the floor written in as -0.6 (`derail.rs`, `hazard_dress.rs`) and were not looked at. L is numbers in `bed_edge.rs` only.
+- **The pictures:** hidden rides with every frame a 60th of a second, so all keys show the same metre; the user's own view without the light the views carry. There a lamp near the track is lit that was off in the user's picture, so it is brighter than theirs.
+
 ## Found and built
 
 **What laying the heaps costs.** All on the real chunks of today's track, which are 30 m long (the 16 m of the brief was the length the old check used), 66 of them, seed 3, the best of three each, one thread, the PC quiet for the last column:

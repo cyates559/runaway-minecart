@@ -1910,3 +1910,41 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **"Tools" everywhere**, also in the hints and the Controls window; the key is T in place of S. LB stays.
   - **The old pause menu goes**, and the left stick's click and X that swapped the two. The score card stays as it is.
 - Taken from "the only things I want to change", and told to them: Y for the same ride again, X for a new ride and the balance row stay as built.
+
+## 2026-12-26 (user, to orchestrator, morning, after flipping through the page of tuned heaps): C
+
+- *"my pick for gravel is C (more)."*
+  - **The heaps become C:** the base part 22 cm over the ground (from 30) and 2.62 m wide at the ground (from 2.90), the largest loose piece 33 cm across (from 56), loose pieces at most 16 cm past the edge (from 49).
+  - They were told before picking what C brings with it: the ties stand in the way of lowering the gravel's top, so the ground beside the track comes up 8 cm; that moves a little of the dug ground in the new mine (in the chasm 927 m of gravel where there are 976, one support differs). On 2026-12-25 they said of such changes: *"I'm okay with that (but I'm not reqiring that)"*.
+- `gravel-d` builds it (the pane that made D and the page; Opus 5.6 high, the user's choice for it on 2026-12-25) and lands it as D landed: the whole gate green, golden files that change named.
+
+## 2026-12-26 (user, to orchestrator, morning, after riding the mended mixed rock in `X:\Games\minecart-rock-mixed`)
+
+- *"the mixed rock looks great.  I think now the thing I notice is actaully the timbers/ties/tracks lod changing as I get closer to them. not a huge issue but I would like to look into it eventually."*
+  - **The mixed rock, mended, is accepted after a ride.** Step two of `rock-mixed` (it becomes the game's rock on main) may be briefed; it goes to a fresh pane, which needs their yes with model and effort.
+  - **The pinned question of 2026-12-25 is answered:** they do notice timbers, ties and rails changing as they come near. Not urgent ("eventually"): a job to look into, not started. It is also `rock-mixed`'s question (rails and timber still change at 26 m).
+
+## 2026-12-26 (user, to orchestrator, morning, after reading the endless mine's page): the round `mine-5`, four answers
+
+- **The wait before a ride:** "About 40 s worst" (10 s in the middle, 39 at worst on Gaia, with all threads together on the nearest place).
+- **Which PC a place must never be late on:** *"lets try the macbook in 720p and see what it can do.  if it can't do that lets chat.  if it can run endlessly then I think we're good right?"* So the measure is: **the MacBook (Cronus) rides the mine without an end at 1280x720 with no place late.** If it cannot, talk before building more. A goal with a talk behind it, not a requirement.
+- **Threads:** *"I'd like to use all the processor cores/threads available to a given PC and be able to change the max number of cores in settings, that way if I want to play but still have a core free I can, but the default could be "use all my cores" if that makes sense and is feasible?"* So: **by default the making of the mine uses all the cores a PC has; a setting gives the most it may take.** Asked as a question ("if that makes sense and is feasible"): the orchestrator answered that it is feasible, and named one thing to settle when it is built (whether "all" leaves out what the game itself needs to keep its frames).
+- **What is built next toward it:** wait for the mixed rock to be on main; then time the showing again, then all threads together on the nearest place, then the showing in half the time if still needed.
+- With 2026-12-25/26: places always fresh; a dead door dug again; a late place must never happen in play, waiting is the net.
+
+## 2026-12-26 (user, to orchestrator, late morning): the dead-door mend may land; the MacBook is on
+
+- *"yes to the dead-door mend."* Asked: may the dead-door mend go into the game by itself (it changes only the few places that had a dead door, 6 in 3,800). `endless` lands it, the whole gate green.
+- *"I powered on and unlocked the macbook fyi."* For the ride at 720p later; nothing runs there yet (it is not in herdr since 2026-12-25; `carsen@10.0.0.172`).
+
+## 2026-12-26 (user, to orchestrator, about noon, after riding the tunnels in `X:\Games\minecart-tunnel-shapes`)
+
+- *"the tunnel shapes look a lot better, I'm excited for them to be added to the game with the mixed LOD we picked..."*
+  - **The three tunnel shapes are accepted after a ride and go into the game**, on the mixed rock. The pane's choices they did not say no to stand (one frame to about 5 m, two to 8 m, two where a side is open, short is under 16 m, a step every 3.2 to 3.6 m, uneven walls just outside a mouth, plain rock next to a door, rock behind timber back up to about 1.2 m).
+  - Order: `rock-game` lands the mixed rock first; then `tunnel-shapes` takes main in, looks at its shapes on the bigger pieces (its steps are about 0.3 m and may blur there), the whole gate, and lands.
+
+## 2026-12-26 (user, to orchestrator, about 12:30, in the dialog): a website line, the dev build, the camera next
+
+- **The website:** yes to the line "A new pause screen: a retro desktop with your ride as the wallpaper" under "Built, coming in the next release"; the "Planned" line about desktop-style menus goes with it. Only that line: other lines are asked for one by one.
+- **The "(dev)" shortcut:** a fresh build of main in `X:\Games\minecart` once the mixed rock and the tunnels have landed, not before.
+- **The free slot: the camera in bends.** Their words of 2026-12-25 stand: *"the camera (in non-note mode, just while you're playing) just seems to get occasionally hitched on things in the environment, like timbers on a wall as you're going around a curve ... we have to talk that one out too"*; first pictures of where it catches, then the talk. Not picked this time: timber and rails changing as one comes near; the rock behind the timber.

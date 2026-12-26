@@ -293,3 +293,30 @@ fn two_ways_lead_to_the_same_track() {
     println!("{at_once} times one track was laid by two ways at once; {on_two_rides} spots come to by another way than before");
     assert!(at_once > 0 && on_two_rides > 0);
 }
+
+/// Every door in has a track behind it, also where the usual rounds find none: the cart rode into
+/// rock at this one after 9 km (mine 4). It is the game's own settings that failed here.
+#[test]
+fn a_dead_door_is_dug_again() {
+    let dug = Places::new(4).dig((3, 0, 3), &Settings::default());
+    let dead: Vec<usize> = (dug.unserved.iter().copied())
+        .filter(|&d| dug.is_in(d))
+        .collect();
+    assert!(dead.is_empty(), "no line behind {dead:?}");
+    // Worth something only as long as the usual rounds do not do.
+    assert!(dug.rounds > 2 * Settings::default().rounds);
+    // Its lines may bend sooner behind a door, and are ridden all the same.
+    let net = Net::of([&dug]).expect("a net");
+    let mut joints = 0;
+    for (from, plan) in plans(&net, &net.starts()).into_values() {
+        let mut d = Drive::new(&net, from, 0.0, 18.0).unwrap();
+        d.follow(&net, &plan, f64::INFINITY);
+        let j = d.joints;
+        assert!(
+            j.apart < 0.005 && j.heading < 1e-4 && j.upright < 1e-4,
+            "{j:?}"
+        );
+        joints += j.seen;
+    }
+    assert!(joints > 0);
+}

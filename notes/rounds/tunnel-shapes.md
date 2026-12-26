@@ -1,10 +1,26 @@
 # `tunnel-shapes`: the three tunnel ideas, built to ride
 
-**Where it stands (2026-12-26, night):** built and ridden without a window; waits for the user to ride it. **No code is on main.** The code is the local branch `tunnel-shapes-code` (4abc3a4, on main as of 09c492d) in `X:\Games\minecart-tunnel-shapes`. Page: `X:/Games/minecart-tunnel-shapes/screenshots/tunnel-shapes/index.html` (this PC only). Keep this line true.
+**Where it stands (2026-12-26):** ridden by the user and accepted; the shapes go into the game on the mixed rock (`notes/DECISIONS.md`, 2026-12-26). **No code is on main yet.** It waits for `rock-game` to land the mixed rock; the orchestrator says when. The code is the local branch `tunnel-shapes-code` (4abc3a4, on main as of 09c492d, on no remote) in `X:\Games\minecart-tunnel-shapes`: do not remove that folder or branch before it has landed. The pane that built it is worn out (summarized twice); a fresh one lands it. Keep this line true.
+
+## To land it (for the fresh pane)
+
+Work in `X:\Games\minecart-tunnel-shapes`: the branch, the build, the pictures and the scripts are there.
+
+1. Take main in. A trial merge with c04f0dc (gravel C and the quicker digging in it) had no conflict; `rock-game`'s work was not in it. Expect it in `rock.rs`. My changes there: `Rock::of` takes the whole `&Digging` where it took `trim`; `uneven_beside` is asked in **both** `Rock::density` and `Rock::rocky`, through `Pill::drift`. Forget one and two tests fail.
+2. Look at the shapes on the bigger pieces before anything else. All sizes in `rock/pass.rs` (`HOLE`, `ROUND`, `FLARE`, `DIFFERS`, `ROUGH`, `BACK`, `ROOM`) were picked by eye on the 0.8 m pieces. At risk: the steps of a blasted tunnel (about 0.3 m) and the rock between two timber sets.
+3. `ROOM` is a little wider than the cart's box because the triangles of the 0.8 m grid cut corners. Bigger pieces near the track would cut more, and **`tests/room.rs` would not notice**: it asks `Rock::solid`, which is the rock as drawn in 0.8 m pieces. Find out how near the track the mixed rock lets bigger pieces come; if they reach a passage's wall, the check must ask for the rock as it is then drawn, and be seen to fail again (switch the room rule off).
+4. Before landing: the three `ride-*-tunnels.cmd` say that none of it is on main, and the first commit says "never to land as it is"; drop the one, reword the other. The website's features.txt line belongs in the same commit (CLAUDE.md).
+5. The whole gate was never run on this code. The chasm has 27 m of loose thin rock where 28 is the limit (`place_roof`).
+
+**Scripts**, in `screenshots/tunnel-shapes/tools/` (that PC only), run from the checkout's root in Git Bash; the first two want the tests built with `--release`, and write their output beside themselves:
+
+- `checks.sh <tag>`: the cart's room and the passages in the cave, the chasm, the shaft and tunnel ground, four at a time (not mine one: `room` has two more tests for it). `laps.sh`: `place_lap` and `place_roof`. Both take the newest test program there is, so after a failed build they run the old one.
+- `pairs.sh <today|tunnels> <cave|chasm>`: the page's spots in the game, from `target/ride/<name>/minecart.exe`. For a before-and-after on the mixed rock, `today` must become a fresh copy of main's game; the one there is older than the mixed rock. `pair.ps1` lays the two side by side.
+- `ride.sh <cave|chasm|mine> <ahead|behind> <last metre> <step>`: a hidden ride with pictures (it starts the `ride-*.cmd`); `sheet.ps1` puts them on one sheet. `cuts.sh`: the cuts through the rock.
 
 ## What came out
 
-- **Rides**, by double click in `X:\Games\minecart-tunnel-shapes`: `ride-cave-tunnels.cmd`, `ride-chasm-tunnels.cmd`, `ride-mine-tunnels.cmd` (mine one, through its door). All three use one copy of the game, `target\ride\tunnels\`.
+- **Rides** (on the small pieces, before the mixed rock), by double click in `X:\Games\minecart-tunnel-shapes`: `ride-cave-tunnels.cmd`, `ride-chasm-tunnels.cmd`, `ride-mine-tunnels.cmd` (mine one, through its door). All three use one copy of the game, `target\ride\tunnels\`.
 - **Ridden hidden**, a whole lap and more each, ahead and behind (double pace, a picture every 25 m): nothing in the way, nothing missing, no "More than 65535 distinct".
 - **Blasted tunnels change the most**, and read well in the game's dark. **Natural holes** no longer look bored.
 - **Rough rock behind the timber is hard to see while riding.** The rock falls back as planned, but between the frames it is dark; today and new look much alike from the cart. The drawings were brighter and promised more. The page says so. If the user wants more: deeper (`BACK` in `rock/pass.rs`), or light between the frames.

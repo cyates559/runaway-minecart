@@ -238,6 +238,9 @@ pub const CELL: f64 = 0.8;
 /// cribs.
 const DRIFT: (f64, f64) = (3.25, 0.8);
 const FLOOR: f64 = -BED_CLEAR_TOP;
+/// Timber on rock put up for it: that much lower than gravel, so that the rock as it is drawn
+/// stays out of the ties.
+const PIER_DROP: f64 = 0.08;
 /// The rock keeps this far clear of the track: to the side in a hollow, below where it lies on
 /// none, and above. As it is drawn the lowest rock then hangs 3.5 m over the rails, a little
 /// higher than a set's cap; at 2.6 in a drift, another line's bed reached down into the way, and
@@ -1118,10 +1121,10 @@ impl Rock {
                     tilt: (f.right, f.up),
                     lift: w.lift(s),
                     floor: -FLOOR
-                        - if w.timbered(s) && !pier {
-                            TIMBER_FLOOR_DROP
-                        } else {
-                            0.0
+                        - match w.timbered(s) {
+                            true if pier => PIER_DROP,
+                            true => TIMBER_FLOOR_DROP,
+                            false => 0.0,
                         },
                     bed: ground && !bare,
                     deep: BED_DEEP,
@@ -1662,26 +1665,39 @@ impl Field for Rock {
     }
     /// A passage is cut to its own shape, and the floor beside the rails to its plane, not to
     /// the middle of the grid's edges (as `DensityField::bed_plane_cut` in today's tunnels).
+    /// Of several cuts, where lines meet or pass another's passage, the one that leaves the
+    /// least rock: the others stood in a line's ties (2026-12-26).
     fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
-        if let Some(t) = self.passage_cut(a, b) {
-            return Some(t);
-        }
-        let near = self.bins.get(&bin((a + b) * 0.5))?;
-        let mut best: Option<(f64, f64)> = None;
+        let shape = self.passage_cut(a, b);
+        let Some(near) = self.bins.get(&bin((a + b) * 0.5)) else {
+            return shape;
+        };
+        // A line's own: which line, how central, the cut, whether `a` is the end in the air.
+        let mut own: [Option<(u32, f64, f64, bool)>; 4] = [None; 4];
         for &i in near {
             let n = &self.pills[i as usize];
             let (va, vb) = (a - n.pos, b - n.pos);
             let z = ((va + vb) * 0.5).dot(n.tangent).abs();
-            if !n.bed || z > PILL * 0.55 || best.is_some_and(|b| b.0 <= z) {
+            // (In a bend the pills stand farther apart on the outside. A line inside a passage
+            // has the passage's floor.)
+            if !n.bed || z > PILL * 0.8 || (shape.is_some() && n.in_passage()) {
                 continue;
             }
             let across = va.dot(n.right).abs().max(vb.dot(n.right).abs());
             let (ya, yb) = (va.dot(n.up) - n.floor, vb.dot(n.up) - n.floor);
             if across < BED_PLANE_HALF_WIDTH && (ya > 0.0) != (yb > 0.0) && (ya - yb).abs() > 1e-9 {
-                best = Some((z, (ya / (ya - yb)).clamp(0.0, 1.0)));
+                let slot = own.iter_mut().find(|o| o.is_none_or(|o| o.0 == n.line));
+                if let Some(slot) = slot.filter(|o| o.is_none_or(|o| z < o.1)) {
+                    *slot = Some((n.line, z, (ya / (ya - yb)).clamp(0.0, 1.0), ya > 0.0));
+                }
             }
         }
-        best.map(|b| b.1)
+        let own = own.into_iter().flatten();
+        own.fold(shape, |cut, (_, _, t, from_air)| match cut {
+            Some(cut) if from_air => Some(cut.max(t)),
+            Some(cut) => Some(cut.min(t)),
+            None => Some(t),
+        })
     }
     fn shade(&self, p: DVec3, normal: DVec3) -> [f32; 3] {
         self.colour(p, normal, &|q| Field::density(self, q) > 0.0, CELL)

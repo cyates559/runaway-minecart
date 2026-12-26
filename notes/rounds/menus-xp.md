@@ -79,7 +79,8 @@ Keyboard: arrows and Enter, Esc, S for the Start menu, W for the next window, I 
 
 - Hidden runs, every picture looked at: all five windows and the Start menu by pad alone; the mouse (hover, click, dragging a title bar), the keys; the swap to the old menu and back; a 4K screen and a narrow window; a note (F8) taken over the desktop. Riding a seed picked on the number pad and one typed on the keyboard, the same ride again, and flying the camera leave the desktop as they should.
 - 14 tests, each seen to fail on a planted fault.
-- Not checked: a real pad in a hand, Linux.
+- First ride by the user (2026-12-25, 20:29): "I can only pause once." The press that paused was taken as Resume from the second pause on; mended, with a test and hidden runs of several pauses.
+- Not checked: Linux.
 - Seen and left: the last line of help in the note box lies over the taskbar and is hard to read there.
 
 ## Not done

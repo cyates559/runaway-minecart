@@ -237,6 +237,12 @@ impl Hands<'_, '_> {
     }
 }
 
+/// True on the frame the desktop comes up, at every pause: `was_up` has to follow it down too.
+fn came_up(was_up: &mut bool, up: bool) -> bool {
+    let before = std::mem::replace(was_up, up);
+    up && !before
+}
+
 #[allow(clippy::too_many_arguments)]
 fn desktop_input(
     actions: Single<&ActionState<Action>>,
@@ -251,7 +257,7 @@ fn desktop_input(
 ) {
     let clicked = std::mem::take(&mut clicks.0);
     let up = *hands.menu == ActiveMenu::Pause && hands.xp.on;
-    let news = up && !std::mem::replace(&mut *was_up, up);
+    let news = came_up(&mut was_up, up);
     let pressed = presses(&actions, &keys, &mut held);
     if !up {
         return;
@@ -409,6 +415,16 @@ mod tests {
         assert_eq!(heard(&mut app, to(0.9), &mut held), []);
         assert_eq!(heard(&mut app, to(0.0), &mut held), []);
         assert_eq!(heard(&mut app, to(-1.0), &mut held), [Press::Left]);
+    }
+
+    /// The press that pauses the ride is not one on the desktop: at the second pause it was, and
+    /// ended the pause at once (user, 2026-12-25: "I can only pause once").
+    #[test]
+    fn every_pause_is_news_not_only_the_first() {
+        let mut was_up = false;
+        let news =
+            [false, true, true, false, true, true, false, true].map(|up| came_up(&mut was_up, up));
+        assert_eq!(news, [false, true, false, false, true, false, false, true]);
     }
 
     #[test]

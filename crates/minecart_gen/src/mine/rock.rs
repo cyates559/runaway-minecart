@@ -264,6 +264,9 @@ const CURTAIN_TALL: usize = 3;
 const CURTAIN_BESIDE: (f64, f64) = (4.5, 5.0);
 /// So far down under the bed of a track over the passage it stays, metres.
 const CURTAIN_BED: f64 = 4.0;
+/// The most that a face by a passage is darkened by the rock before it: two of the seven spots
+/// that are asked.
+const DARKEST: f64 = 2.0 / 7.0;
 /// The hollows' grid, metres.
 const FINE: f64 = 2.0;
 /// Corners of the drawn grid along a lump.
@@ -1638,6 +1641,23 @@ impl Rock {
         far.count() as f64 / (w * h) as f64
     }
 
+    /// How much rock stands before a face, 0 to 1, of a face of `cell` metres.
+    fn dark(&self, p: DVec3, normal: DVec3, solid: &dyn Fn(DVec3) -> bool, cell: f64) -> f64 {
+        // A face of wide cells asks as many cells far as a small one does: nearer by, the next
+        // of its corners is often the rock it lies on, and an open face came out black.
+        let wide = cell / CELL;
+        let asked = |q: DVec3| solid(p + (q - p) * wide);
+        let dark = self.paint.occlusion(p, normal, &asked);
+        // By a passage only so dark: its walls do not follow the grid, whose corners say "rock"
+        // before open steps, and so far out every niche ends in rock. Both came out black
+        // (`ride-check`, 2026-12-26). (To ask the rock as it is drawn is right more often, but
+        // drawing took nearly three times as long.)
+        if dark > DARKEST && self.openings(p).next().is_some() {
+            return DARKEST;
+        }
+        dark
+    }
+
     /// The colour of the rock at a face: today's strata and floor dirt. The dirt lies by how
     /// the rock slopes over two cells about the face, not by the face alone: on an even slope
     /// the grid makes single steps, and their tops and sides would stand out as a chequer.
@@ -1648,11 +1668,7 @@ impl Rock {
         solid: &dyn Fn(DVec3) -> bool,
         cell: f64,
     ) -> [f32; 3] {
-        // A face of wide cells asks as many cells far as a small one does: nearer by, the next
-        // of its corners is often the rock it lies on, and an open face came out black.
-        let wide = cell / CELL;
-        let asked = |q: DVec3| solid(p + (q - p) * wide);
-        let dark = self.paint.occlusion(p, normal, &asked);
+        let dark = self.dark(p, normal, solid, cell);
         let mut out = DVec3::ZERO;
         for i in (0..27).filter(|i| *i != 13) {
             let to = DVec3::new((i % 3) as f64, (i / 3 % 3) as f64, (i / 9) as f64) - DVec3::ONE;
@@ -1984,6 +2000,40 @@ mod tests {
         // The roof it hung from is still there, and carries the line above.
         assert!(there(5.5));
         assert!(rock.held.iter().flatten().all(|h| h.by != By::Nothing));
+    }
+
+    /// The niches and steps of a blasted wall came out almost black, in small pieces of rock and
+    /// where they meet big ones (`ride-check`, 2026-12-26: cave 537 m, shaft 538 m).
+    #[test]
+    fn no_black_faces_by_a_passage() {
+        use crate::mine::joined::{Joined, Lines};
+        let cave = crate::mine::NAMED.iter().find(|n| n.name == "cave");
+        let cave = cave.expect("the cave that is ridden");
+        let lines = Lines::lay(cave.seed, &[cave.id], &crate::mine::Settings::default());
+        let (lines, _) = lines.expect("a place").ride(cave.over).expect("a ride");
+        let rock = &Joined::dig(cave.seed, &lines, &Digging::default()).parts[0];
+        // As dark as a face may be, of the darker of what it can be made of, rock or dirt. (Each
+        // face is a little lighter or darker by chance, and its middle is known to a hair only.)
+        let paint = DensityParams::default();
+        let chance = (1.0 - paint.color_jitter) / (1.0 + paint.color_jitter);
+        let least = ((1.0 - paint.ao_strength * DARKEST) * chance) as f32 - 0.01;
+        let (mut looked, mut black) = (0, 0);
+        for d in rock.drawn(|_| ()) {
+            let colours = d.mesh.colors.iter().step_by(3);
+            for (t, colour) in d.faces().zip(colours) {
+                let p = (t[0] + t[1] + t[2]) / 3.0;
+                if rock.openings(p).next().is_none() {
+                    continue;
+                }
+                let bare = [DVec3::X, DVec3::Y].map(|n| rock.paint.shade_at(p, n, 0.0, None));
+                let light = |c: [f32; 3]| c.iter().sum::<f32>();
+                looked += 1;
+                black += usize::from(light(*colour) < least * light(bare[0]).min(light(bare[1])));
+            }
+        }
+        println!("{black} black of {looked}");
+        assert!(looked > 100_000);
+        assert_eq!(black, 0);
     }
 
     #[test]

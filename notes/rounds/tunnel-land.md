@@ -1,6 +1,6 @@
 # `tunnel-land`: the three tunnel shapes go into the game, on the mixed rock
 
-**Where it stands (2026-12-26, `tunnel-land`, Opus 5.6):** the three tunnel shapes are on main, on the mixed rock, the whole gate green. The user has not ridden this build; the ride version and the "(dev)" shortcut wait for the orchestrator's word. Keep this line true.
+**Where it stands (2026-12-26, `tunnel-land`, Opus 5.6):** the three tunnel shapes are on main, on the mixed rock, the whole gate green. The black faces that `ride-check` found in them are mended on the branch, not landed: the orchestrator is asked first. The user has not ridden this build; the ride version and the "(dev)" shortcut wait for the orchestrator's word. Keep this line true.
 
 - **The page:** `X:\Games\minecart-tunnel-land\screenshots\tunnel-land\index.html` (before against now, flipping in place).
 
@@ -15,6 +15,17 @@
 - **Golden files:** none changed.
 - **Ridden hidden**, cave, chasm, shaft and mine one, 2,300 m each, ahead and behind, a picture every 25 m, all looked at: nothing in the way, nothing missing, no error.
 - `Digging::rough` (on) still switches to the plain passages: `tests/room.rs` compares the two.
+
+## The black faces (2026-12-26, the user: mend them)
+
+`ride-check` found almost black faces at the steps and niches of the rough walls: cave 537 and 960 m behind, shaft 538 m, chasm 1,360 m. Page: `screenshots/tunnel-land/black.html` (this PC only).
+
+- **The cause is the shade in corners** (`DensityField::occlusion`), no hole and no lamp: with it off all of them are gone. A face asks seven spots before it, each at the nearest corner of the grid. A passage's walls are cut to their own shape between those corners, so open steps read as rock. Big pieces and seams ask twice as far out (`rock-mixed.md`), and in a niche that is always rock: the one at cave 537 m.
+- **The mend:** by a passage a face counts at most two of the seven (`DARKEST`, `Rock::dark` in `rock.rs`). Only colours change.
+- **Tried and dropped:** asking the rock as it is drawn (`drawn_solid`) is right more often, but alone it left the niche and others black; with the limit it looks the same as the limit alone, and drawing mine one took 8 s, not 3.
+- **The test** `no_black_faces_by_a_passage` reads the colours of the cave as drawn; it fails without the limit.
+- Rock away from passages is shaded as before. Left: a dark diamond beside a lamp at 740 m in the shaft and a dark patch of floor at 618 m in the cave, hardly changed; not looked into.
+- **Checked:** laps of cave, chasm and shaft, ahead and behind, old against new, a picture every 20 m: once the rock is loaded, no picture is darker anywhere. The whole gate is green, no golden file changed. Starts, one program with the limit on and off, eight pairs (shaft, double pace, faster than the clock): the rock is all there at 120 m and at 116 m on average, 85 to 145 and 105 to 145; no difference to be seen in that spread.
 
 ## Found on the way, not from the tunnels
 

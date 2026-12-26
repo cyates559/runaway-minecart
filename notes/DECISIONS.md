@@ -1861,3 +1861,12 @@ The note (`X:\Games\minecart-impl-mine-1\notes\playtest\2026-12-25_22-33-35\note
 
 The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gravel the ties lie on) a little lower, so its foot is a little narrower; the loose stones nearer the bed; the largest stones smaller; the stones scattered less far out. How much of each is not said: "a tiny bit", "a tad".
 - Asked whether `gravel-d` (Opus 5.6, high) may make a page that flips between the heaps as they are and two strengths of these changes, nothing in the game changing before they pick: *"yes"* (about 22:50).
+
+## 2026-12-25 (user, to orchestrator, about 23:00, after riding C and A in cave and chasm): mixed is the rock; it flickers in spots
+
+- *"I still think that the mixed is better than dug8. I did leave some notes about (what I think is) z fighting in the mixed version earlier (it's still there). Let me know if help is needed in pinpointing it"*
+  - **Chosen after riding:** C, "mixed": rock fixed when it is dug, small pieces at the track, bigger pieces mixed in near it wherever a block does not touch the cart's room or carry timber or a lamp, bigger beyond. Over A (`dug8`).
+  - **To mend before it is the game's rock:** what they take for z-fighting (two surfaces flickering through each other). Their two notes, in the cave with `--rock mix:100`, in `X:\Games\minecart-detail-cost\notes\playtest\2026-12-25_21-11-15\notes.md`:
+    - Note 1, 21:11, 467 m into the run: *"occasional z fighting"*; they flew to a rock face 7.7 m from line 2 at its 386 m (`--views @93.41:-137.01:380.47:91.75:-135.45:377.19`).
+    - Note 2, 21:12, 691 m into the run: *"more z fighting in a bunch of spots here... two spots on the ceiling in the middle. several spots on the dirt all around"* (`--views @104.03:-106.54:386.44:97.13:-105.40:393.02`, 6.2 m from line 0 at its 132 m).
+  - The orchestrator did not know of these notes until now: a ride from a pane's own folder leaves its notes there, and nobody was looking.

@@ -29,7 +29,19 @@ Seconds of one thread with twelve places made side by side on a quiet Gaia, the 
 
 ## Is a place late?
 
-RIDES
+**No place was late, on Gaia or on the MacBook.** Rides of ten minutes and 12 km, no picture, everything made that is needed to show a place, by the clock on the wall (`ahead_ride --minutes 10 --shown 1 --wall 1`), seconds a place was ready before the cart:
+
+| Ride | Threads | Beside it | Places | Least | Middle | Start |
+|---|---|---|---|---|---|---|
+| Gaia, mine 1 | 12 | mine 2's ride, builds, tests | 17 | 28 | 52 | 22 s |
+| Gaia, mine 2 | 12 | mine 1's ride, builds, tests | 21 | 29 | 52 | 18 s |
+| Gaia, mine 1 | 10 | nothing; in the last 3 minutes another pane's whole build and tests | 17 | 13 | 53 | 13 s |
+| Gaia, mine 2 | 10 | a game (the user's, I think) | 21 | 32 | 53 | 13 s |
+| MacBook, mine 1 | 14 | nothing | 17 | 29 | 53 | 27 s |
+| MacBook, mine 2 | 14 | the game at 720p; something else for four minutes | 21 | 9 | 40 | 16 s |
+| MacBook, mine 1 | 14 | the game at 720p | MAC1 |
+
+Before (`endless`): 4 of 38 late on a busy Gaia, by up to 14 s.
 
 Reckoned over 100 mines, 5 minutes each, 929 places (`ahead_reckon --times mixed --only crew --own 0.1`), late / closest in seconds (below 0: too late) / the start, middle and worst. "Slow": each thread takes so many times as long as Gaia's.
 
@@ -44,9 +56,40 @@ Reckoned over 100 mines, 5 minutes each, 929 places (`ahead_reckon --times mixed
 
 (Two threads: 21 % late on Gaia.) So the halved showing (job 4) is not needed on Gaia.
 
+## The MacBook
+
+16-inch of 2019, i9-9880H, 8 cores and 16 threads, on the cable. The game (dev build) hidden, 1280 x 720 pixels (`--window 640x360`: sizes on a Mac are in points; checked on a picture), cave, bot. A hidden window does not wait for the screen, so it draws all it can and heats more than play would. Average (slowest 1 in 100), the middle of nine stretches of ten seconds, hot, the processor held at 52 to 64 %: no digging 119 (89), digging without a pause on 14 threads 87 (53), on all 16 78 (30). Beside the ride of mine 2: some 95 (57), but only 24 to 70 in its first four minutes, when something else kept the machine busy (load up to 95; Spotlight's workers were started, the trackpad was touched at 14:20; not found out).
+
+- **Waking it:** `ssh carsen@10.0.0.209 true` wakes it only half (`DarkWake` in `pmset -g log`): it sleeps again in spite of `caffeinate -i`, and the processor is held at 20 %. `caffeinate -u -t 3` wakes it fully (the screen goes on), `caffeinate -s -i -t 7200` holds it. Start long work with `nohup`: the connection may drop.
+- The digging threads had the class "utility" there, as in the game (`taskpolicy -c utility`).
+
 ## What the digging does to the frames
 
 Game hidden, 4K, vsync off, `--place cave --bot --pace 1`, `--dig-beside 3` digging without a pause, dev build, nothing else running (runs during which another pane's game or build started were thrown away). The busiest ten seconds (from 21 s), average and the slowest 1 in 100, two rides each: no digging 218 (132), 212 (125); ten threads 209 (120), 209 (122); twelve 202 (80), 196 (79). No frame over 30 ms in any of them. **Two threads left free cost the digging nothing that counts and keep the frames.** Suggested default: all but two, with `all` to be had in the setting; the user decides.
+
+## For the round `mine-5`: the endless mine in the game
+
+To decide (the user):
+- **The default of the cores setting: all, or all but two?** They said "all my cores ... if that makes sense and is feasible". Measured: all but two is as good for the digging and much better for the slowest frames, on both machines. My advice: all but two, `all` to be had in the setting. In the code the default is still all: one line in `plugins/digging.rs` (`most`).
+- What the rider sees when the wait before a ride is on (8 to 20 s here, up to about 30 on the MacBook), and what the game does in the worst case, should a place be late after all (waiting is the net; how it looks is open).
+- The line in the settings menu, with the menus' own round.
+
+To build:
+- The ride of the game over `Ahead` in place of the fixed lap: `Ahead::new(.., reach, crew)` with `Crew::new(digging::hands(cli), digging::stand_back)`; faces and looks are made by the same crew (`Digger::also`, `faces`, `sights`).
+- **Handing a finished place to the graphics card in small helpings, and letting go of the ones behind.** Nothing here measures that; it is where a hitch can still come from. Measure on the MacBook at 720p with a window.
+- Looks through a door into the next place: `sights` here looks at one place by itself and ends at the door.
+- The collision blocks of a place (`Blocks`), choosing at every switch, the map, seeds.
+
+## A switch a hair from a joint (NOT for main without a word from the user)
+
+`mine-5`'s commits also carry `JOINT_NEAR` and `snapped` in `mine/net.rs`: a switch that lies less than 1 mm from the joint of two pieces of track is put onto the joint. What for: tracks are laid to a fraction of a millimetre, and a switch meant for the end of a bend could lie 0.3 mm inside it; the net then refused the whole place ("joins another in a bend", mine 23, place 1,5,10, dug with few tries). It moves such a switch by less than a millimetre, in any place that has one, so nobody can see it; but it does change places. The endless mine needs it, or a ride can end at a refused place. Two tests hold it (`tests/ahead.rs`, the two "a hair inside a bend").
+
+## Not known, not done
+
+- The game with an endless mine; whether a new place hitches as it comes on the screen.
+- The memory on the MacBook (`ahead_ride` reads it only on Windows; on Gaia the rides held 200 to 1,300 MB).
+- An Apple chip. A PC with fewer than four cores: reckoned, two threads are not enough (1 place in 5 late).
+- The whole gate has not been run on this branch, only on the part that landed. Run and green: the lint of everything; the tests of `hands`, the rock, `ahead`, `net`, `mine_ride`, `place_lap`, `plates`; the setting's own.
 
 # The brief
 

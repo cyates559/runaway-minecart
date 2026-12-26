@@ -1,9 +1,9 @@
 # `rock-mixed`: the rock the user chose, without its flicker and black faces
 
-**Where it stands (2026-12-26, `rock-mixed`, Opus 5.6):** step one is done and waits for the user's look and ride. The flicker is gone, the known black faces too; one new dark triangle is left (below). The code is on the branch `rock-mixed` (f77b5fc, a50f571), on Gaia only, not for main. Step two is at the end of this file.
+**Where it stands (2026-12-26, `rock-mixed`, Opus 5.6):** step one and a second part (what was left unchecked, and the odd rock `ride-check` found) are done and wait for the user's look and ride. The flicker, the known black faces and the slab that hung in the air in the shaft are gone. The code is on the branch `rock-mixed` (main taken in with `4e804e2`, the slab's mend in `efb8804`), on Gaia only, not for main. Step two is at the end of this file.
 
 - **The page:** `X:\Games\minecart-rock-mixed\screenshots\rock-mixed\index.html`
-- **The rides:** `ride-cave-mixed.cmd` and `ride-chasm-mixed.cmd` in the same folder (`target\ride\mended`).
+- **The rides:** `ride-cave-mixed.cmd`, `ride-chasm-mixed.cmd` and `ride-shaft-mixed.cmd` in the same folder (`target\ride\slab`).
 
 ## What it was, and what is built
 
@@ -26,16 +26,35 @@ Big pieces keep the shape the user rode; only the row of cubes at a seam is new.
 - **The game's own pictures** at the user's two spots, the camera moved 2 mm at a time: before, 472 to 14,871 pixels jump from one picture to the next at note 1 and 305 to 662 at note 2, where the user described them; mended, none.
 - **Rock in the cart's room:** nowhere that all-small rock has none (cave and chasm, every metre).
 - Faces: cave 948,000 (was 1,004,000), chasm 1,151,000 (was 1,224,000).
-- The test `two_sizes_meet_edge_to_edge`: every edge belongs to exactly two faces. On the old strips it fails with 4,122 loose edges. All tests of `minecart_gen` pass; those of the game's crate were not run.
+- The test `two_sizes_meet_edge_to_edge`: every edge belongs to exactly two faces. On the old strips it fails with 4,122 loose edges. All tests of `minecart_gen` passed.
 - Again: `cargo run --release -p minecart_gen --example rock_fights -- cave fine,mix:100`, on the branch.
 
 **Ridden hidden:** a whole lap of cave and chasm, looking ahead and looking behind, a picture every 20 to 30 m, all looked at (small, on sheets). No errors.
 
+## The second part: odd rock, spot by spot (metres on the display)
+
+| Spot | What it is | Now |
+|---|---|---|
+| Shaft 609 m, the slab in the air | **the digging**, the same on main: see below | gone |
+| Shaft 583 m, the splinter | a strip of main's far rock | gone with the strips |
+| Shaft 587 m, the cracks | undersides of single steps in the wall, on main too | stays |
+| Cave 179 m, the triangles (and 119 m) | single steps turned away from the lamps, in all-small rock too, more of them there | stays |
+| Mine two 478 m (`--choose-ways`, left four times), the block | the edge of a broad, thick ceiling that runs into the wall | nothing to mend |
+| Chasm 1,590 m looking back, the triangle | the shade again, and only in my first mend: a big face on a seam asked the big corners | mended: seam faces ask the small corners (`blocks` in `rock/far.rs`) |
+
+**The slab.** Thin rock is taken away before the passages are dug, so what two passages leave between them was never looked at. At the shaft's 609 m (line 0, 576 m) that was a sheet 0.8 m thick, from the ceiling down to 1.6 m over the rails. `take_curtains` in `rock.rs` now runs after the passages: a sheet at most two corners thick, at least three tall, with open air under it and beside a passage, goes. What a track's bed stands on stays, and so does a rib one corner wide.
+- **Held:** no metre of track is held by nothing, in all three places, with the rule and without. One support changes its kind (shaft, line 0, 532 to 540 m: a bracket became beams). A wider first version changed supports in the chasm as well; it was narrowed.
+- **What it changes to the eye:** the slab at 609 m; elsewhere in the three laps, ahead and behind, under 2 % of any picture.
+- The test `no_sheet_of_rock_hangs_beside_a_passage` fails without the rule.
+- **Main has the slab too.** The rule does not need mixed rock, so it could land by itself; it changes the rock of every place a little.
+
+**Checked on the build the rides start:** whole laps of cave, chasm and shaft, ahead and behind, hidden, no errors, no "More than 65535" in any log. The shaft's pictures were all looked at, small, on sheets; for cave and chasm that was done with the build just before, and the last one differs from it by at most 1 % of a picture (the first picture of a lap, still loading, left out). All 439 tests pass (`scripts/run-tests.ps1`). Counted again: no two faces in one spot in any of the three places, holes as in all-small rock (cave 0, chasm 99, shaft 5 in 100,000), rock in the cart's room nowhere that all-small rock has none.
+
 ## Left, and not checked
 
-- **One new dark triangle:** chasm 1,590 m, looking back, right of the track. Not looked into. Small dark faces at 119 m (two) and 179 m (two) of the cave were there before.
-- The shaft: counted with an earlier state of the mend (no faces in one spot), not ridden.
-- Frames a second: not measured. Zoomed out: not ridden; `coarser.rs` is off for this rock as before.
+- Zoomed out: one lap, the cave looking behind, with the build before the slab's mend: no errors. Chasm and shaft not ridden zoomed out.
+- Mines one and two beyond that one spot: not ridden. Frames a second: not measured.
+- `ride_cam::tests::it_rides_through_a_place_without_a_jump` fails under plain `cargo test -p minecart` (another test asks for the lap first, and it is remembered per process); alone, as the gate runs it, it passes. Not from this branch.
 - The chasm's picture is empty for the first half second, as before.
 
 ## The user's words
@@ -88,5 +107,5 @@ If the cause lies in how blocks of two sizes meet and has no small mend, show me
 2. **Changing with distance goes for rock:** `plugins/coarser.rs` and the rock's part of `plugins/blend.rs`. Rails and timber still change at 26 m and still need the blending; whether they should is a question for the user.
 3. **The budget:** 500,000 in view does not fit. `detail-cost` counted 738,000 (cave) and 827,000 (chasm) at the worst spots, before this mend. A new number and its test, from the MacBook's measurements. Settling the detail (`Sights::detail`) goes; leaving out what cannot be seen stays.
 4. **The gravel from afar** has to lie on rock of either size: not looked into. `gravel-d` works in those files, so after it or with it.
-5. **To check:** the shaft, `--mine one` and `two` with their doors, `--choose-ways`, zoomed out, lamps on walls against big pieces, getting ready in seconds, the whole gate.
-6. The branch is behind main, so a rebase first; the measuring parts (`no_screen`, `--steady`, the counting) stay out or land by themselves.
+5. **To check:** `--mine one` and `two` with their doors, `--choose-ways`, zoomed out, lamps on walls against big pieces, getting ready in seconds, the whole gate.
+6. Main was taken in on 2026-12-26 by a merge; the measuring parts (`no_screen`, `--steady`, the counting) stay out or land by themselves.

@@ -1977,3 +1977,22 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **How to switch:** a setting on the pause screen, "follow the rails" (default) or "cinematic", remembered between rides. No key.
   - **The details, as `camera-bends` suggested, to be judged on a ride** (means, free to change after it): the second cart only in real passages from mouth to mouth, not under a single frame or in a short hole; the change begins about a second before a mouth and lets go as slowly; looking round and zoom keep working in tunnels.
   - **Who builds:** `camera-bends` goes on, Opus 5.6 at high effort, once the tunnels are on main. It ends in a ride with both cameras.
+
+## 2026-12-26 (user, to orchestrator, about 12:15): the tunnels on main, from pictures
+
+- Of `tunnel-land`'s page (before and now): *"the new photos look good"*. From pictures only; the ride is still to come.
+
+## 2026-12-26 (user, to orchestrator, about 12:30): the MacBook may sleep
+
+- *"if the macbook is not needed could we allow it to sleep. tbh it probably supports WOL"*. They turned on "Wake for network access" themselves and said *"go ahead"* to stopping the `caffeinate` that had kept it awake since 12 December. Of waking it: *"not a big deal, you can always ask me and I'll wake it"*.
+  - **The MacBook sleeps when nobody measures on it.** A pane that needs it tries to wake it first; if that fails, the orchestrator asks the user.
+
+## 2026-12-26 (user, to orchestrator, about 12:45): the quicker drawing may land alone
+
+- Asked whether `endless-2` may put its quicker drawing of a place (the same faces, a shorter wait before a ride) onto main ahead of the rest: *"yes, put the quicker drawing in"*. Then: *"It sounds like we have to brainstorm our options for making digging faster?"* (answered: not shown to be needed yet; the MacBook's test decides).
+
+## 2026-12-26 (user, to orchestrator, about 12:55): 144 frames at 4K on Gaia is a goal; riding the endless mine comes first
+
+- *"this pc should be able to do 144hz ideally. so if we can't do that in 4k I'm already starting to wonder if there's some more optimizations to be had... but I'd still rather just be able to test the endless world with all the decisions we've made up to today (whenever that's ready, I'm patient)"*
+  - **A goal** ("ideally"): 144 frames a second at 4K on Gaia, also in the slowest moments. Where it stood when said: on average about 210 to 220 in the cave's busiest stretch, the slowest 1 in 100 frames 113 to 132, with or without digging.
+  - **The order is theirs:** first the endless mine to ride, with all that is decided up to today. No job for more speed before that.

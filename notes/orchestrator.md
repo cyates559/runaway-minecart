@@ -26,7 +26,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The user is back (morning of the 26th) and picked gravel C (more).** `gravel-d` builds and lands it (told; my word given for `mine/rock.rs`, `mine/dress.rs`); then `impl-mine-2` refreshes the ride version and `ride-check` checks it. **At work: `gravel-d`.** I have been summarized once: at the next break ask them for `/clear` and `/orchestrator`.
 
-**The user rode the mended mixed rock: "looks great".** Step two (mixed becomes the game's rock; end of `rounds/rock-mixed.md`) needs a FRESH pane and their yes. The pinned timber question is answered: they now notice timbers, ties and rails changing as they come near; "eventually", no job yet.
+**The user rode the mended mixed rock: "looks great".** Step two is with **`rock-game`** (fresh, Opus 5.6 high, their yes; `rounds/rock-game.md`; branch from `rock-mixed`): it lands when the whole gate is green, after `gravel-d`'s C; it will ask me for quiet minutes to measure frames. **At work: `gravel-d`, `rock-game`.** The pinned timber question is answered: they now notice timbers, ties and rails changing as they come near; "eventually", no job yet.
 
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 

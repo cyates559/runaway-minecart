@@ -1870,3 +1870,4 @@ The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gr
     - Note 1, 21:11, 467 m into the run: *"occasional z fighting"*; they flew to a rock face 7.7 m from line 2 at its 386 m (`--views @93.41:-137.01:380.47:91.75:-135.45:377.19`).
     - Note 2, 21:12, 691 m into the run: *"more z fighting in a bunch of spots here... two spots on the ceiling in the middle. several spots on the dirt all around"* (`--views @104.03:-106.54:386.44:97.13:-105.40:393.02`, 6.2 m from line 0 at its 132 m).
   - The orchestrator did not know of these notes until now: a ride from a pane's own folder leaves its notes there, and nobody was looking.
+- Asked whether a fresh pane may find and mend the flicker and the black faces of the mixed rock, the rock becoming the game's own only after they have ridden the mend: *"yes start the rock-mixed pane"* (Opus 5.6, high). `notes/rounds/rock-mixed.md`.

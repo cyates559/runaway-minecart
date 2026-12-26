@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_cost -- [--places 96] [--shown 36]
-//!     [--threads 4] [--shafts 1] [--from 0] | [--team <mine>]
+//!     [--threads 4] [--shafts 1] [--from 0] | [--team <place>]
 //! ```
 //!
 //! A row a place, seconds the processor worked with so many side by side; `-` where it was not shown.
@@ -12,7 +12,8 @@ mod shown;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use minecart_gen::hands::alone;
+use minecart_gen::hands::{alone, Crew};
+use minecart_gen::mine::ahead::{Digger, Done, Task, Want};
 use minecart_gen::mine::rock::{Digging, Look, Rock};
 use minecart_gen::mine::{Id, Kind, Places, Settings};
 
@@ -47,20 +48,33 @@ fn main() {
         let more = more.map_or("- -".into(), |(a, b)| format!("{a:.1} {b:.1}"));
         println!("{seed} {:?} {:?} {lines:.1} {dig:.1} {more}", id, dug.kind);
     };
-    // One place, its work shared out as when nothing else is asked for: by the clock.
+    // One place by all threads together (`hands::Crew`): by the clock.
     if let i @ 1.. = num("team", 0) {
         let k = i as i64 - 1;
         let (seed, id): (u64, Id) = (i as u64, (k % 5, k / 5 % 4, 1 + k * 5 % 12));
-        let (places, t) = (Places::new(seed), std::time::Instant::now());
-        let dug = places.dig(id, &Settings::default());
-        let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
-        let dig = t.elapsed().as_secs_f64();
-        shown::show(&dug, &rock);
-        let all = t.elapsed().as_secs_f64();
-        let worked = shown::worked().1;
+        let threads = num("threads", 4);
+        let crew = Crew::new(threads, || {});
+        let digger = Digger::new(seed, Settings::default(), Digging::default(), crew);
+        digger.also(|dug, rock| {
+            shown::show(dug, rock);
+        });
+        let want = [Want { id, off: 0.0 }];
+        digger.ask([Task::Lines(id)], &want);
+        digger.wait();
+        let Some(Done::Lines(dug)) = digger.take().pop() else {
+            panic!("no lines");
+        };
+        let (t, was) = (std::time::Instant::now(), shown::worked().1);
+        digger.ask([Task::Rock(dug.clone())], &want);
+        digger.wait();
+        let (all, work) = (t.elapsed().as_secs_f64(), shown::worked().1 - was);
+        // Of T = own + (work - own) / threads.
+        let n = threads as f64;
+        let own = (all * n - work) / (n - 1.0).max(1.0);
         println!(
-            "mine {seed}, {id:?}: dug {dig:.1} s, shown {:.1} s, worked {worked:.1} s",
-            all - dig
+            "mine {seed}, {id:?} {:?}: {threads} threads {all:.1} s, worked {work:.1} s, one thread's own {:.0} %",
+            dug.kind,
+            100.0 * own / work
         );
         return;
     }

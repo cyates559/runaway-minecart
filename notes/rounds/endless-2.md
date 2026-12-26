@@ -1,6 +1,23 @@
 # `endless-2`: the mine without an end, first step: no place late, all cores, a setting
 
-**Where it stands:** brief written 2026-12-26, afternoon, by `orchestrator`; a fresh pane `endless-2` (Opus 5.6, high effort: the user's pick in the dialog). Your branch starts from `endless` (the work of `impl-mine-5` and `endless`; main was merged into it at the dead-door mend). Keep this line true.
+**Where it stands (2026-12-26, `endless-2`, Opus 5.6):** RESULT_LINE
+
+# What came out
+
+## What was built (on the branch `endless-2`, nothing on main)
+
+- **All threads on the nearest place** (`gen/hands.rs`, `Crew`): what falls into rows (`par_rows`) is laid open to every thread of the crew, and whoever has nothing nearer to do lends a hand. What one place cannot use goes to the next. `ahead::Digger` works with it; together they never take more of the processor than there are threads. A place comes out the same whoever does which part (tests in `hands.rs` and `tests/ahead.rs`).
+- **Broken off:** a place nobody can come to any more is given up between two rows of its work.
+- **The rock is drawn in a third to a half of the time, the very same faces** (`rock/far.rs`): the mixed rock had made tunnel ground nearly twice as dear (3.7 to 7.1 s of one thread), because a whole chunk of 26 m was asked for one small block, once a size. Now block by block, and an edge that is cut is worked out once, not five times.
+- **Looking round takes two thirds of the time, the very same result** (`rock/sight.rs`): the grid of 31 MB is packed, a bit a corner.
+- Both hold for the game as it is, too: the wait before a ride in `--place` and `--mine` gets shorter. **They could go onto main by themselves**; nothing a rider sees changes.
+- **The cores setting:** `cores = all` or a number in the settings file (`notes/settings.txt` beside the game, where the zoom and the display stand), `--cores <n|all>` for one run (`plugins/digging.rs`). The threads that dig have the lowest priority of all on the PC, so the game's own go first. No menu line yet. The game itself digs nothing ahead yet; the setting is used by `--dig-beside <mine>`, which digs places on and on beside a ride, to measure.
+
+## A place's cost now
+
+COST
+
+# The brief
 
 ## The user's words (all in `notes/DECISIONS.md`, 2026-12-25 and 26)
 

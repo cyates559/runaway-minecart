@@ -421,4 +421,18 @@ fn a_place_is_the_same_on_a_spare_thread() {
     let alone = (its_lines, rock_mark(there));
     assert_eq!(by_itself.join().unwrap(), alone);
     assert_eq!(digger.load(), (0, 0));
+
+    // And by five together.
+    let digger = Digger::new(seed, few, digging, Crew::new(5, || {}));
+    let mut task = Task::Lines(id);
+    for _ in 0..2 {
+        digger.ask([task.clone()], &all);
+        digger.wait();
+        match digger.take().pop() {
+            Some(Done::Lines(dug)) => task = Task::Rock(dug),
+            Some(Done::Rock(_, rock)) => assert_eq!(rock_mark(&rock), alone.1),
+            _ => panic!("nothing done"),
+        }
+    }
+    assert!(matches!(task, Task::Rock(_)));
 }

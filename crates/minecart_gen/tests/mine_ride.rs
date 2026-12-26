@@ -60,6 +60,7 @@ fn door(rock: &Joined, line: usize, next: usize) -> Vec<String> {
 /// game shows and hides goes by them (`rock::Sights`).
 fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
     let (w, v) = (&rock.ways[line], &rock.ways[next]);
+    let grids: Vec<_> = rock.parts.iter().map(rock::Grid::of).collect();
     let mut r = Rng::from_key(line as u64);
     let (mut through, mut wrong) = (0, 0);
     for k in 0..2_000 {
@@ -72,7 +73,7 @@ fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
         let dir = (f.tangent * on + DVec3::new(x(), x(), x())).normalize();
         let eye = f.pos + DVec3::Y * 2.0;
         let far = |p: Option<DVec3>| p.map_or(60.0, |p| p.distance(eye));
-        let looked = rock::look(&rock.parts, eye, dir, 60.0, &mut |_| {});
+        let looked = rock::look(&grids, eye, dir, 60.0, &mut |_| {});
         let looked = far(looked.map(|[a, b]| 0.5 * (a + b)));
         let hit = far(rock.hit(eye, dir, 60.0));
         // (Either place's own rock is open to 2.5 m past the door. Along a wall the drawn

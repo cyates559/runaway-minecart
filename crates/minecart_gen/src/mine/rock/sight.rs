@@ -4,8 +4,7 @@
 //! need not burn. Several places may be looked through at once: a look that comes to a door
 //! goes on in the rock of the next ([`look`]).
 
-use std::collections::{BTreeSet, HashMap};
-use std::sync::atomic::Ordering;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use glam::DVec3;
 
@@ -168,11 +167,49 @@ fn least(t: [f64; 3]) -> usize {
     }
 }
 
-impl Rock {
-    /// A look from `eye` along `dir` through the drawn grid: the two corners, open and rock,
-    /// between which it ends, if it does within `reach` metres. `by` is told every lump of the
-    /// box it comes through, the last one too.
-    pub fn look(
+/// The drawn grid of a rock for many looks: a bit for every corner that is rock, lump by lump,
+/// so that a look through a lump reads memory once.
+pub struct Grid<'a> {
+    rock: &'a Rock,
+    /// The box's corner, in cells.
+    base: DVec3,
+    solid: Vec<u128>,
+}
+
+impl<'a> Grid<'a> {
+    pub fn of(rock: &'a Rock) -> Self {
+        let base = (rock.lumps.o / CELL).floor();
+        let low = base.as_i64vec3().to_array();
+        let one = |l: usize| match rock.plain[l] {
+            Plain::Air => 0,
+            Plain::Rock => u128::MAX,
+            Plain::Mixed => {
+                let (x, y, z) = dig::at(l);
+                let from = [x, y, z].map(|k| (k * ALONG) as i64);
+                (0..ALONG * ALONG * ALONG).fold(0, |bits, k| {
+                    let c = [k % ALONG, k / (ALONG * ALONG), k / ALONG % ALONG];
+                    let v = std::array::from_fn(|i| low[i] + from[i] + c[i] as i64);
+                    bits | u128::from(rock.corner(v)) << k
+                })
+            }
+        };
+        let layers = par_rows(NY, |y| {
+            let row = (0..NX * NX).map(|k| one(dig::id(k % NX, y, k / NX)));
+            row.collect::<Vec<_>>()
+        });
+        let mut solid = vec![0; EACH];
+        for (y, layer) in layers.into_iter().enumerate() {
+            for (k, bits) in layer.into_iter().enumerate() {
+                solid[dig::id(k % NX, y, k / NX)] = bits;
+            }
+        }
+        Self { rock, base, solid }
+    }
+
+    /// A look from `eye` along `dir`: the two corners, open and rock, between which it ends, if
+    /// it does within `reach` metres. `by` is told every lump of the box it comes through, the
+    /// last one too.
+    fn look(
         &self,
         eye: DVec3,
         dir: DVec3,
@@ -180,13 +217,13 @@ impl Rock {
         by: &mut impl FnMut(usize),
     ) -> Option<[DVec3; 2]> {
         // In cells from the box's corner. Every corner of the grid stands for the cube about it.
-        let base = (self.lumps.o / CELL).floor();
-        let g = (eye / CELL - base + DVec3::splat(0.5)).to_array();
+        let g = (eye / CELL - self.base + DVec3::splat(0.5)).to_array();
         let d = dir.to_array();
         let ahead = d.map(|d| d > 0.0);
+        let step = ahead.map(|a| if a { 1 } else { -1 });
         let each = d.map(|d| 1.0 / d.abs().max(1e-12));
         let along = ALONG as i64;
-        let size = self.m.map(|m| m as i64);
+        let size = self.rock.m.map(|m| m as i64);
         // How far on the look comes out of the cube, or of the lump, that begins at `low`.
         let out = |low: [i64; 3], wide: i64| -> [f64; 3] {
             std::array::from_fn(|i| {
@@ -194,76 +231,91 @@ impl Rock {
                 (side as f64 - g[i]).abs() * each[i]
             })
         };
-        let spot = |v: [i64; 3]| (DVec3::from(v.map(|v| v as f64)) + base) * CELL;
+        let spot = |v: [i64; 3]| (DVec3::from(v.map(|v| v as f64)) + self.base) * CELL;
         let mut v = g.map(|g| g.floor() as i64);
         let mut was = v;
         let mut next = out(v, 1);
         let mut lump = usize::MAX;
         loop {
-            let rock = if (0..3).all(|i| v[i] >= 0 && v[i] < size[i]) {
-                let [x, y, z] = v.map(|v| v as usize);
-                let l = dig::id(x / ALONG, y / ALONG, z / ALONG);
-                if l != lump {
-                    lump = l;
-                    by(l);
+            if !(0..3).all(|i| v[i] >= 0 && v[i] < size[i]) {
+                let at = std::array::from_fn(|i| v[i] + self.base[i] as i64);
+                if self.rock.corner(at) {
+                    return Some([spot(was), spot(v)]);
                 }
-                if self.plain[l] == Plain::Air {
-                    // Through all of it at a stroke.
-                    let low = v.map(|v| v - v % along);
-                    let sides = out(low, along);
-                    let i = least(sides);
-                    if sides[i] * CELL > reach {
-                        return None;
-                    }
-                    was = std::array::from_fn(|k| {
-                        let at = (g[k] + d[k] * sides[i]).floor() as i64;
-                        at.clamp(low[k], low[k] + along - 1)
-                    });
-                    was[i] = if ahead[i] { low[i] + along - 1 } else { low[i] };
-                    v = was;
-                    v[i] += if ahead[i] { 1 } else { -1 };
-                    next = out(v, 1);
-                    continue;
+                let i = least(next);
+                if next[i] * CELL > reach {
+                    return None;
                 }
-                self.known[(y * self.m[2] + z) * self.m[0] + x].load(Ordering::Relaxed) == 1
-            } else {
-                self.corner(std::array::from_fn(|i| v[i] + base[i] as i64))
-            };
-            if rock {
-                return Some([spot(was), spot(v)]);
+                was = v;
+                v[i] += step[i];
+                next[i] += each[i];
+                continue;
             }
-            let i = least(next);
-            if next[i] * CELL > reach {
-                return None;
+            let [x, y, z] = v.map(|v| v as usize / ALONG);
+            let l = dig::id(x, y, z);
+            if l != lump {
+                lump = l;
+                by(l);
             }
-            was = v;
-            v[i] += if ahead[i] { 1 } else { -1 };
-            next[i] += each[i];
+            let low = [x, y, z].map(|k| (k * ALONG) as i64);
+            if self.rock.plain[l] == Plain::Air {
+                // Through all of it at a stroke.
+                let sides = out(low, along);
+                let i = least(sides);
+                if sides[i] * CELL > reach {
+                    return None;
+                }
+                was = std::array::from_fn(|k| {
+                    let at = (g[k] + d[k] * sides[i]).floor() as i64;
+                    at.clamp(low[k], low[k] + along - 1)
+                });
+                was[i] = if ahead[i] { low[i] + along - 1 } else { low[i] };
+                v = was;
+                v[i] += step[i];
+                next = out(v, 1);
+                continue;
+            }
+            // Cell by cell, until it comes out of the lump.
+            let bits = self.solid[l];
+            let mut c = [0, 1, 2].map(|i| v[i] - low[i]);
+            loop {
+                if bits >> ((c[1] * along + c[2]) * along + c[0]) & 1 == 1 {
+                    let v = [0, 1, 2].map(|i| low[i] + c[i]);
+                    return Some([spot(was), spot(v)]);
+                }
+                let i = least(next);
+                if next[i] * CELL > reach {
+                    return None;
+                }
+                was = [0, 1, 2].map(|i| low[i] + c[i]);
+                c[i] += step[i];
+                next[i] += each[i];
+                if c[i] < 0 || c[i] >= along {
+                    v = [0, 1, 2].map(|i| low[i] + c[i]);
+                    break;
+                }
+            }
         }
     }
 }
 
 /// A look through the rock of several places as one, which is open wherever one of them is
-/// ([`Rock::look`]; the lumps `by` is told are numbered one rock after the other). Their grids
+/// ([`Grid::look`]; the lumps `by` is told are numbered one rock after the other). Their grids
 /// are one and the same, so where one rock ends the look, it goes on in another that is open
 /// at that very corner.
-pub fn look(
-    rocks: &[Rock],
-    eye: DVec3,
+/// `on`: a rock that is open at the eye ([`open_at`]).
+fn look_on(
+    rocks: &[Grid],
+    (eye, mut on): (DVec3, usize),
     dir: DVec3,
     reach: f64,
     by: &mut impl FnMut(usize),
 ) -> Option<[DVec3; 2]> {
-    let open = |p: DVec3| {
-        let v = (p / CELL).round().as_i64vec3().to_array();
-        rocks.iter().position(|r| !r.corner(v))
-    };
-    let mut on = open(eye).unwrap_or(0);
     let mut gone = 0.0;
     loop {
         let from = eye + dir * gone;
         let end = rocks[on].look(from, dir, reach - gone, &mut |l| by(on * EACH + l))?;
-        let Some(next) = open(end[1]) else {
+        let Some(next) = open_at(rocks, end[1], Some(on)) else {
             return Some(end);
         };
         // Where the look comes into that corner's cube, and always a little on.
@@ -280,13 +332,32 @@ pub fn look(
     }
 }
 
+/// A look from anywhere ([`look_on`]).
+pub fn look(
+    rocks: &[Grid],
+    eye: DVec3,
+    dir: DVec3,
+    reach: f64,
+    by: &mut impl FnMut(usize),
+) -> Option<[DVec3; 2]> {
+    let on = open_at(rocks, eye, None).unwrap_or(0);
+    look_on(rocks, (eye, on), dir, reach, by)
+}
+
+/// A rock that is open at the corner a spot goes by, but for one that is known not to be.
+fn open_at(rocks: &[Grid], p: DVec3, but: Option<usize>) -> Option<usize> {
+    let v = (p / CELL).round().as_i64vec3().to_array();
+    (0..rocks.len()).find(|&n| but != Some(n) && !rocks[n].rock.corner(v))
+}
+
 /// The places the eye may be in at a metre of a line: over the rails, and off to the sides.
-fn eyes(rocks: &[Rock], way: &Way, s: f64) -> [DVec3; 3] {
+fn eyes(rocks: &[Grid], way: &Way, s: f64) -> [DVec3; 3] {
     let f = way.at(s);
     let (right, _) = crate::density::level_basis(f.tangent);
     let mid = f.pos + DVec3::Y * EYE.0;
+    let from = (mid, open_at(rocks, mid, None).unwrap_or(0));
     let aside = |side: DVec3| {
-        let wall = look(rocks, mid, side, EYE.1 + 1.0, &mut |_| {});
+        let wall = look_on(rocks, from, side, EYE.1 + 1.0, &mut |_| {});
         let room = wall.map_or(EYE.1, |w| w[0].distance(mid) - 1.0);
         mid + side * room.clamp(0.0, EYE.1)
     };
@@ -303,6 +374,42 @@ fn chunks(p: DVec3, off: f64, mut put: impl FnMut([i64; 3])) {
                 put([x, y, z]);
             }
         }
+    }
+}
+
+/// The chunks that have a thing in them, in a box round all of them.
+struct Chunks {
+    low: [i64; 3],
+    size: [i64; 3],
+    things: Vec<Option<u32>>,
+}
+
+impl Chunks {
+    fn of(all: &BTreeMap<[i64; 3], u32>) -> Self {
+        let of = |pick: fn(i64, i64) -> i64| {
+            let all = all.keys().copied();
+            all.reduce(|a, b| std::array::from_fn(|i| pick(a[i], b[i])))
+        };
+        let (low, high) = of(i64::min).zip(of(i64::max)).unwrap_or(([0; 3], [-1; 3]));
+        let size: [i64; 3] = std::array::from_fn(|i| high[i] - low[i] + 1);
+        let mut out = Self {
+            low,
+            size,
+            things: vec![None; size.iter().product::<i64>() as usize],
+        };
+        for (k, n) in all {
+            let i = out.at(*k).expect("in the box round all");
+            out.things[i] = Some(*n);
+        }
+        out
+    }
+    fn at(&self, k: [i64; 3]) -> Option<usize> {
+        let [x, y, z]: [i64; 3] = std::array::from_fn(|i| k[i] - self.low[i]);
+        let inside = [x, y, z]
+            .iter()
+            .zip(self.size)
+            .all(|(v, n)| *v >= 0 && *v < n);
+        inside.then(|| ((x * self.size[1] + y) * self.size[2] + z) as usize)
     }
 }
 
@@ -326,8 +433,9 @@ fn reach() -> f64 {
 }
 
 /// Where the eye may be when the rider looks round, zoomed out, with the cart at `at`.
-fn swung(rocks: &[Rock], at: DVec3) -> Vec<DVec3> {
+fn swung(rocks: &[Grid], at: DVec3) -> Vec<DVec3> {
     let cart = at + DVec3::Y * CART;
+    let from = (cart, open_at(rocks, cart, None).unwrap_or(0));
     let ways = HEIGHTS.iter().flat_map(|up| {
         (0..ROUND_ABOUT).map(move |i| {
             let (sin, cos) = sin_cos((360.0 * i as f64 / ROUND_ABOUT as f64).to_radians());
@@ -336,7 +444,7 @@ fn swung(rocks: &[Rock], at: DVec3) -> Vec<DVec3> {
         })
     });
     ways.flat_map(|way| {
-        let wall = look(rocks, cart, way, SWUNG + 1.0, &mut |_| {});
+        let wall = look_on(rocks, from, way, SWUNG + 1.0, &mut |_| {});
         let room = wall.map_or(SWUNG, |w| w[0].distance(cart) - 0.5);
         [1.0, 0.6].map(|part| cart + way * (part * room.clamp(0.0, SWUNG)))
     })
@@ -353,6 +461,8 @@ impl Sights {
         things: &[Thing],
         far: f64,
     ) -> Self {
+        let grids: Vec<Grid> = rocks.iter().map(Grid::of).collect();
+        let grids = &grids[..];
         // (A spot near a door may lie in the box of both places.)
         let lumps = |p: DVec3| {
             rocks.iter().enumerate().filter_map(move |(n, r)| {
@@ -365,7 +475,7 @@ impl Sights {
         // in a chunk whose rock it meets.
         let mut stands: HashMap<usize, Vec<u32>> = HashMap::new();
         let mut on_rock: HashMap<usize, Vec<u32>> = HashMap::new();
-        let mut in_chunk: HashMap<[i64; 3], u32> = HashMap::new();
+        let mut in_chunk: BTreeMap<[i64; 3], u32> = BTreeMap::new();
         for (n, t) in things.iter().enumerate() {
             match t {
                 Thing::Rock(mid) => chunks(*mid, 0.0, |k| {
@@ -380,6 +490,7 @@ impl Sights {
                 Thing::Lamp(..) => {}
             }
         }
+        let in_chunk = Chunks::of(&in_chunk);
         // A lamp lights the rock its own looks end on, and what stands where they go.
         let about = ways(LAMP_LOOKS);
         let lit = par_rows(things.len(), |n| {
@@ -387,11 +498,12 @@ impl Sights {
                 return [Vec::new(), Vec::new()];
             };
             let mut marks = Marks::new(rocks.len());
+            let at = (*at, open_at(grids, *at, None).unwrap_or(0));
             for dir in &about {
-                look_through(rocks, *at, *dir, *reach, &mut marks);
+                look_through(grids, at, *dir, *reach, &mut marks);
             }
             let [through, ended] = marks.lumps;
-            let own: Vec<usize> = lumps(*at).collect();
+            let own: Vec<usize> = lumps(at.0).collect();
             let there = |l: &usize| stands.contains_key(l) || own.contains(l);
             [through.into_iter().filter(there).collect(), ended]
         });
@@ -416,22 +528,24 @@ impl Sights {
             let (line, s) = todo[i];
             let mut seen = Seen(vec![0u64; things.len().div_ceil(64)]);
             let mut marks = Marks::new(rocks.len());
-            let mut met: BTreeSet<[i64; 3]> = BTreeSet::new();
-            let eyes = eyes(rocks, &ways_of[line], s);
+            let mut met = vec![false; in_chunk.things.len()];
+            let eyes = eyes(grids, &ways_of[line], s);
+            let eyes = eyes.map(|e| (e, open_at(grids, e, None).unwrap_or(0)));
             for eye in &eyes {
                 for dir in &round {
-                    let Some([a, b]) = look_through(rocks, *eye, *dir, far, &mut marks) else {
+                    let Some([a, b]) = look_through(grids, *eye, *dir, far, &mut marks) else {
                         continue;
                     };
                     let mid = 0.5 * (a + b);
                     chunks(mid, OFF, |k| {
-                        met.insert(k);
+                        if let Some(i) = in_chunk.at(k) {
+                            met[i] = true;
+                        }
                     });
                 }
             }
-            for k in &met {
-                in_chunk.get(k).iter().for_each(|n| seen.add(**n));
-            }
+            let met = in_chunk.things.iter().zip(met).filter(|m| m.1);
+            met.filter_map(|m| *m.0).for_each(|n| seen.add(n));
             let [through, ended] = &marks.lumps;
             for l in through.iter().chain(ended) {
                 stands
@@ -454,10 +568,10 @@ impl Sights {
                     continue;
                 }
                 let Thing::Stands(_) = t else { continue };
-                let shows = |eye: &DVec3, p: &DVec3| {
-                    let to = *p + DVec3::Y * OVER - *eye;
+                let shows = |eye: &(DVec3, usize), p: &DVec3| {
+                    let to = *p + DVec3::Y * OVER - eye.0;
                     let off = to.length();
-                    let end = |to: DVec3| look(rocks, *eye, to, off - 1.0, &mut |_| {});
+                    let end = |to: DVec3| look_on(grids, *eye, to, off - 1.0, &mut |_| {});
                     off < far && end(to / off).is_none()
                 };
                 if (eyes.iter()).any(|e| alone[n].iter().any(|p| shows(e, p))) {
@@ -475,6 +589,12 @@ impl Sights {
             spots,
             things: things.len(),
         }
+    }
+
+    /// A number over all that is seen from everywhere, to tell whether two are the same.
+    pub fn mark(&self) -> u64 {
+        let all = self.spots.iter().flat_map(|s| &s.seen);
+        all.fold(self.things as u64, |h, v| crate::rng::mix64(h ^ v))
     }
 
     /// Whether `eye` is as near to the rails as was looked from.
@@ -540,11 +660,12 @@ impl Sights {
             let all = self.in_picture(eye, ahead, costs, far);
             all.iter().map(|(n, off)| costs[*n].drawn(*off, fade)).sum()
         };
+        let grids: Vec<Grid> = rocks.iter().map(Grid::of).collect();
         let all = par_rows(self.spots.len(), |i| {
             let Spot { at, ahead, .. } = self.spots[i];
             let usual = count(at + DVec3::Y * CHASE.1 - ahead * CHASE.0, ahead);
             let cart = at + DVec3::Y * CART;
-            let eyes = swung(rocks, at).into_iter();
+            let eyes = swung(&grids, at).into_iter();
             let eyes = eyes.filter(|e| e.distance(cart) > 1.0);
             let round = eyes.map(|e| count(e, (cart - e).normalize()));
             [usual, round.max().unwrap_or(0)]
@@ -562,14 +683,14 @@ impl Sights {
 
 /// One look, its lumps marked.
 fn look_through(
-    rocks: &[Rock],
-    eye: DVec3,
+    rocks: &[Grid],
+    eye: (DVec3, usize),
     dir: DVec3,
     reach: f64,
     marks: &mut Marks,
 ) -> Option<[DVec3; 2]> {
     let mut last = None;
-    let end = look(rocks, eye, dir, reach, &mut |l| {
+    let end = look_on(rocks, eye, dir, reach, &mut |l| {
         if let Some(l) = last.replace(l) {
             marks.mark(l, false);
         }

@@ -6,9 +6,10 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_ride -- --seed 1 --minutes 10 --threads 2
-//!     [--lean 0.5] [--rock 1200] [--lines 1800] [--before 600] [--shown 1]
+//!     [--lean 0.5] [--rock 1200] [--lines 1800] [--before 600] [--shown 1] [--wall 1]
 //! ```
 //!
+//! `--wall 1`: the clock on the wall, whatever else the PC does.
 //! `--shown 1`: a place counts as there only when what the game needs to show it is made too.
 //!
 //! A row a place come to: seconds into the ride, how long its rock had been there, places held,
@@ -54,7 +55,7 @@ impl Clock {
         let work = (shown::worked().1, ahead.digger().crew().worked());
         let (done, there) = (work.0 - self.work.0, work.1 - self.work.1);
         // (Woken and sent back to sleep is no work.)
-        let at_work = there > 0.1 * real;
+        let at_work = there > 0.1 * real && num("wall", 0.0) == 0.0;
         self.now += real
             * if at_work {
                 (done / there).min(1.0)

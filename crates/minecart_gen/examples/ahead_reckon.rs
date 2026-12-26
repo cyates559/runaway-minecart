@@ -5,13 +5,14 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_reckon -- [--mines 100] [--minutes 5]
-//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown|ideas|team|pcs]
-//!     [--times gaia|now|then|aim]
+//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown|ideas|team|pcs|crew]
+//!     [--times mixed|gaia|now|then|aim]
 //! cargo run --release -p minecart_gen --example ahead_reckon -- --blind 1000
 //!     [--game 1]
 //! ```
 //!
-//! `--times gaia`, which `--only shown` needs, goes by the times of 2026-12-26 on Gaia
+//! `--times mixed`, for `--only crew`, goes by the times of 2026-12-26 with the mixed rock, the
+//! rough tunnels and the quicker showing (pane `endless-2`). `--times gaia`, which `--only shown` needs, goes by the times of 2026-12-26 on Gaia
 //! (`ahead_cost`), `then` by the times before the passages of `mine-passages`, which made the rock
 //! three times as dear, `aim` by what `mine-chores` works towards.
 //!
@@ -43,8 +44,13 @@ include!("ahead_times.in");
 /// same kind, drawn by the place.
 fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64, f64) {
     let h = hash3(seed, hash3(id.0 as u64, id.1 as u64, id.2 as u64), 77);
-    if text("times").as_deref() == Some("gaia") {
-        let own = || GAIA.iter().filter(|t| t.0 == kind);
+    let gaia = match text("times").as_deref() {
+        Some("gaia") => Some(GAIA),
+        Some("mixed") => Some(MIXED),
+        _ => None,
+    };
+    if let Some(gaia) = gaia {
+        let own = || gaia.iter().filter(|t| t.0 == kind);
         let t = own().nth((h % own().count() as u64) as usize);
         let t = t.expect("a measured place");
         return (t.1, t.2, t.3);
@@ -61,6 +67,11 @@ fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64, f64) {
         .collect();
     let (a, b) = those[(h % those.len() as u64) as usize];
     (a, b, 0.0)
+}
+
+/// Of the work on a place, the share that only one thread can do (`ahead_cost --team`).
+fn own_share() -> f64 {
+    num("own", 0.05)
 }
 
 fn usual(depth: f64) -> f64 {
@@ -182,6 +193,8 @@ struct Way {
     near: Option<f64>,
     /// Metres round the start that are dug before the ride begins.
     before: f64,
+    /// All threads together, the nearest place first, as `hands::Crew` does it.
+    crew: bool,
 }
 
 const WAY: Way = Way {
@@ -198,6 +211,7 @@ const WAY: Way = Way {
     stop: false,
     near: None,
     before: 600.0,
+    crew: false,
 };
 
 #[derive(Default, Clone)]
@@ -241,6 +255,8 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
     let mut bare: BTreeSet<Id> = BTreeSet::new();
     let mut showing: BTreeSet<Id> = BTreeSet::new();
     let mut busy: Vec<(f64, Job)> = Vec::new();
+    // What a crew has begun, and the seconds of one thread that are left of it.
+    let mut doing: BTreeMap<Job, f64> = BTreeMap::new();
     // The clock, and how much of it went by before the ride.
     let (mut clock, mut riding) = (0.0_f64, false);
     const TICK: f64 = 0.5;
@@ -318,7 +334,44 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
         }
         out.most = out.most.max(rock.len());
         out.known = out.known.max(lines.len());
-        if busy.len() < way.threads {
+        if way.crew {
+            doing.retain(|job, _| keep.contains(&job.place()));
+            let mut jobs = next(
+                &want,
+                &way.reach,
+                |id| lines.contains(&id),
+                |id| rock.contains(&id),
+            );
+            jobs.retain(|j| !busy.iter().any(|b| b.1 == *j));
+            let mut hands = way.threads as f64;
+            for job in jobs {
+                if hands < 0.05 {
+                    break;
+                }
+                let id = job.place();
+                let kind = mine.get(id).kind;
+                let (a, b, c) = cost(seed, id, kind);
+                // Seconds of one thread, and how many of them cannot be shared out.
+                let (work, own) = match job {
+                    Job::Lines(_) => (a, a),
+                    Job::Rock(_) => {
+                        let work = b + way.shown * c;
+                        (work, own_share() * work)
+                    }
+                };
+                let takes = own + (work - own) / hands.max(1.0);
+                // (Less than a whole hand left over: so much the slower.)
+                let at_it = (work / takes).min(hands);
+                let left = doing.entry(job).or_insert(work);
+                *left -= at_it * TICK / way.slow;
+                hands -= at_it;
+                out.work += at_it * TICK;
+                if *left <= 0.0 {
+                    doing.remove(&job);
+                    busy.push((clock + TICK, job));
+                }
+            }
+        } else if busy.len() < way.threads {
             let mut jobs = next(
                 &want,
                 &way.reach,
@@ -573,6 +626,23 @@ fn ways() -> Vec<(String, Way)> {
                 ("6 on one, showing in half", six),
             ] {
                 out.push((format!("{pc}: {name}"), way));
+            }
+        }
+    }
+    // As it is built now: all threads together on the nearest places.
+    if only.as_deref() == Some("crew") {
+        // (A PC whose threads each take so many times as long as Gaia's with all twelve at work.)
+        for slow in [1.0, 2.0, 3.0, 4.0] {
+            for threads in [2, 4, 6, 8, 10, 12, 16] {
+                let way = Way {
+                    threads,
+                    crew: true,
+                    shown: 1.0,
+                    stop: true,
+                    slow,
+                    ..WAY
+                };
+                out.push((format!("{threads} together, {slow} times as slow"), way));
             }
         }
     }

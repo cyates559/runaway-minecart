@@ -27,7 +27,7 @@ pub use far::{drawn, small_blocks, Blocks, Drawn, Painted, CHUNK};
 pub use over::{Lies, Over, THICK};
 pub use pass::{Passage, FLAT, SETS};
 use pass::{Piece, Roof};
-pub use sight::{look, Cost, Seen, Sights, Thing};
+pub use sight::{look, Cost, Grid, Seen, Sights, Thing};
 
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};

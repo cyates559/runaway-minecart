@@ -14,6 +14,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Weak machine:** zeus ran the game at 13 to 16 frames at 1080p whatever the triangles (numbers in my tell file, 20:41); the user does not take zeus as the measure. **Their goal (DECISIONS, 21:25): 60 frames on a MacBook at native resolution, at least about 1080p.** The MacBook is **Cronus, `carsen@10.0.0.172`** (SSH from Gaia works; 16-inch MacBook Pro of 2019, Intel i9-9880H, Radeon Pro 5500M with 4 GB beside an Intel UHD 630, screen 3072 x 1920; the repo is at `~/Documents/minecart`). herdr on Gaia knows only Zeus: it has to be added again (`herdr machine add`), on their word. They are setting it up and will say when it is ready; then a job to measure there (main, dug8, C), on their yes with model and effort.
 
+**Closed 2026-12-25 on the user's word, with their folders:** `faults`, `obstacles`, `review-obstacles`, `fresh-eyes`, `impl-mine-3`, `impl-mine-4`. Still to close when they report clean: `env-gate`, `mine-far-rock`. `tunnel-pictures` works on pictures of one-frame and two-frame timbered bits. `gravel-d` lands the heaps; asked of the user: the features line, and a refresh of the ride version with it.
+
 **Pinned by the user, ask again after a later ride:** does the timber's change at 26 m (far timber drawn simpler) bother them? They had their eyes on the rock.
 
 **Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.

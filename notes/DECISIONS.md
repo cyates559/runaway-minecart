@@ -1839,3 +1839,8 @@ Asked "what should we work on next?", then in the dialog:
 
 - *"yes run the test on Cronus. Note it's where development originally started, I opened the repo in a new space for you on cronus so you know where to start. it's plugged in and charging. it may be in low power mode or something since it was dead.. feel free to start a claude opus high ON cronus but also feel free to use the existing panes we have here, whatever is more efficient for the task."* Asked with it and so allowed: Rust installed or brought up to date there if it is missing. A pane on Cronus, if one is started, is Opus at high effort.
 - Cronus is `carsen@10.0.0.172`, added to herdr on Gaia again this evening (label `Cronus`).
+
+## 2026-12-25 (user, to orchestrator, about 22:25): short timbered pictures; eight panes close
+
+- In the dialog: the free slot goes to the pictures of short timbered bits (`tunnel-pictures`, Opus 5.6, high). The hanging slab in the shaft and the camera in bends were not picked this time.
+- **May close, with their folders:** `faults`, `obstacles`, `review-obstacles`, `env-gate`, `impl-mine-3`, `impl-mine-4`, `fresh-eyes`, `mine-far-rock`. They were told that pictures in those folders that are not in git go with them.

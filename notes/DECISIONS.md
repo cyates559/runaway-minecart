@@ -1818,3 +1818,7 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 20:20): the flip page of bigger triangles may be made
 
 - Asked whether `detail-cost` may make one page that flips in place (the rock fixed when dug as ridden; bigger pieces mixed in near the track, a little and a lot; bigger altogether, two ways), then a ride for the ones they pick: *"yes"*. Pictures and rides only; nothing of the game's code lands.
+
+## 2026-12-25 (user, to orchestrator, about 20:45, after flipping through the six ways of bigger rock): C so far
+
+- *"So far I like C from the pictures."* C is bigger pieces mixed in near the track, a lot (every block that may be bigger is, none that touches the cart's room or carries timber or a lamp). "So far", and from pictures: a ride comes before it counts as chosen.

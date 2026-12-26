@@ -1781,3 +1781,10 @@ Asked "what should we work on next?", then in the dialog:
 - **Model and effort for these panes:** Opus 5.6, high.
 - **The mend for the thin dark plates** (`mine-passages`, 4e7d644) goes onto main, and the ride version is refreshed with it while they are not riding.
 - Not asked again, so still open: the gravel pick; whether they rode the shaft and the longer rides.
+
+## 2026-12-25 (user, to orchestrator, about 17:00, after reading the page of `tunnel-pictures`): the strengths of the three tunnel ideas
+
+- *"read that tunnel-pictures page and I agree with the conclusion. A little for short areas, a lot for longer ones and timbered sections is probably good."* So: natural a little, blasted a lot, timbered a lot. "Probably": a direction to build and ride, not yet a requirement.
+- *"We should also double check that shorter timbered sections (like one single frame, which should be the minimum btw) look right... I can look for that if you have something for me to try."* The least a timbered stretch has is one single frame (theirs, said as a rule). Today a set stands just inside each mouth, so two. The orchestrator's reading, not their words: short bits under thin rock may stay timbered, if they look right; they want to see them.
+- Gravel: *"I think I did have a preference"*; they will look again. Still open.
+- The fresh pane for the rock measuring: asked at 16:50, no answer yet.

@@ -45,7 +45,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 - They wait for a word from `impl-mine-2`. Your first message to each says that you lead now (PROCESS, "The orchestrator") and that it rebases onto main first: that also brings the `tell.ps1` that types nothing into your pane.
 - **Done, could close on the user's word** once their questions are asked: `faults`, `menus-xp`, `obstacles`, `review-obstacles`, `impl-mine-4`, `impl-mine-3`, `gravel`, `env-gate`, `site-controls`. Each open pane costs memory.
-- `impl-mine-2` (`X:\Games\minecart-impl-mine-1`) has handed its job to you and answers questions until it is closed. **The ride version lies in its folder** and has to move before that folder goes: `ride.cmd`, `target\ride\minecart.exe` (main at 26835c1 with the mend of the vanishing world), the page of the nine notes then and now, `file:///X:/Games/minecart-impl-mine-1/screenshots/mine-2/ride.html`.
+- `impl-mine-2` (`X:\Games\minecart-impl-mine-1`) has handed its job to you and answers questions until it is closed. **The ride version lies in its folder** and has to move before that folder goes: `ride.cmd`, `target\ride\minecart.exe` (main at 3bea9a5 since 2026-12-25 afternoon, with the plates mend; `fresh-eyes` checks it, the user is not told before), the page of the nine notes then and now, `file:///X:/Games/minecart-impl-mine-1/screenshots/mine-2/ride.html`.
 - `sound` (Fable) stands still because the user left it so. **Only they start it.**
 - A pane without a name, w4:p1H, holds a long unsent draft of the user's. Leave it alone.
 - Not ours: every herdr workspace but w4.

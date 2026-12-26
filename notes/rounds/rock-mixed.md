@@ -1,6 +1,42 @@
 # `rock-mixed`: the rock the user chose, without its flicker and black faces
 
-**Where it stands:** brief written 2026-12-25 by `orchestrator`; a fresh pane `rock-mixed` (Opus 5.6, high effort, the user's word of 2026-12-25, about 23:00). Keep this line true.
+**Where it stands (2026-12-26, `rock-mixed`, Opus 5.6):** step one is done and waits for the user's look and ride. The flicker is gone, the known black faces too; one new dark triangle is left (below). The code is on the branch `rock-mixed` (f77b5fc, a50f571), on Gaia only, not for main. Step two is at the end of this file.
+
+- **The page:** `X:\Games\minecart-rock-mixed\screenshots\rock-mixed\index.html`
+- **The rides:** `ride-cave-mixed.cmd` and `ride-chasm-mixed.cmd` in the same folder (`target\ride\mended`).
+
+## What it was, and what is built
+
+1. **The flicker: strips on top of each other.** Where big pieces meet small ones a strip hung from every face's edge into the rock, to close the gap. Neighbouring faces lean differently, so their strips overlapped in one and the same plane. The guess in the brief was near: it is at those edges, but it was strip on strip, not rock drawn twice. The same seams had small holes.
+   **Now there are no strips.** A big cube beside a small block takes the small cubes' cuts on that side, and its surface is spanned between its sides as flat as it can be (`blocks`, `cut_sides`, `rings`, `spanned` in `rock/far.rs`).
+2. **The black faces: the shade, not the seam.** A face is darkened by rock in front of it, asked at spots 0.4 to 1.7 m out, each at the nearest corner of the grid. For big pieces that corner was often the rock they lie on. They now ask twice as far out, as many cells as small ones do (`colour` in `rock.rs`).
+
+Big pieces keep the shape the user rode; only the row of cubes at a seam is new. Tried and dropped: cutting all big pieces where the small ones are cut. Flat walls then meet exactly, but all big rock turns spiky.
+
+## Counted
+
+| Looks in 100,000, from the eye along every line | as ridden: cave / chasm | mended: cave / chasm | all small: cave / chasm |
+|---|---|---|---|
+| on two faces in one spot | 143 / 135 | 0 / 0 | 0 / 0 |
+| into a hole | 37 / 135 | 0 / 99 | 0 / 99 |
+| on a face darker than 0.7 of the middling one | 835 / 722 | 780 / 692 | 747 / 653 |
+
+- The chasm's 99 are the cut ends of two lines (13 at 0 m, 9 at 39 m), the same in all-small rock. In the cave 9 single looks are left, from the same 7 spots as in all-small rock.
+- **The last row proves little:** the ridden rock is hardly worse there. That the black faces are gone is seen in pictures, not counted.
+- **The game's own pictures** at the user's two spots, the camera moved 2 mm at a time: before, 472 to 14,871 pixels jump from one picture to the next at note 1 and 305 to 662 at note 2, where the user described them; mended, none.
+- **Rock in the cart's room:** nowhere that all-small rock has none (cave and chasm, every metre).
+- Faces: cave 948,000 (was 1,004,000), chasm 1,151,000 (was 1,224,000).
+- The test `two_sizes_meet_edge_to_edge`: every edge belongs to exactly two faces. On the old strips it fails with 4,122 loose edges. All tests of `minecart_gen` pass; those of the game's crate were not run.
+- Again: `cargo run --release -p minecart_gen --example rock_fights -- cave fine,mix:100`, on the branch.
+
+**Ridden hidden:** a whole lap of cave and chasm, looking ahead and looking behind, a picture every 20 to 30 m, all looked at (small, on sheets). No errors.
+
+## Left, and not checked
+
+- **One new dark triangle:** chasm 1,590 m, looking back, right of the track. Not looked into. Small dark faces at 119 m (two) and 179 m (two) of the cave were there before.
+- The shaft: counted with an earlier state of the mend (no faces in one spot), not ridden.
+- Frames a second: not measured. Zoomed out: not ridden; `coarser.rs` is off for this rock as before.
+- The chasm's picture is empty for the first half second, as before.
 
 ## The user's words
 
@@ -45,3 +81,12 @@ This file; the top of `notes/rounds/detail-cost.md`; `notes/rounds/mine-far-rock
 ## If it cannot be done
 
 If the cause lies in how blocks of two sizes meet and has no small mend, show me the cause in a picture and say what it would take, before you build it.
+
+## Step two: what making it the game's own rock would take
+
+1. **The switch goes:** `Fineness`, `--rock`, the three `LEVELS`, the old strips (`split`, `parts_of`, `in_rock`). `Drawn` holds one mesh. Which blocks stay small (`touched`, `blocks_of`) stays as it is.
+2. **Changing with distance goes for rock:** `plugins/coarser.rs` and the rock's part of `plugins/blend.rs`. Rails and timber still change at 26 m and still need the blending; whether they should is a question for the user.
+3. **The budget:** 500,000 in view does not fit. `detail-cost` counted 738,000 (cave) and 827,000 (chasm) at the worst spots, before this mend. A new number and its test, from the MacBook's measurements. Settling the detail (`Sights::detail`) goes; leaving out what cannot be seen stays.
+4. **The gravel from afar** has to lie on rock of either size: not looked into. `gravel-d` works in those files, so after it or with it.
+5. **To check:** the shaft, `--mine one` and `two` with their doors, `--choose-ways`, zoomed out, lamps on walls against big pieces, getting ready in seconds, the whole gate.
+6. The branch is behind main, so a rebase first; the measuring parts (`no_screen`, `--steady`, the counting) stay out or land by themselves.

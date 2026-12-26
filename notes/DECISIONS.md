@@ -1871,3 +1871,10 @@ The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gr
     - Note 2, 21:12, 691 m into the run: *"more z fighting in a bunch of spots here... two spots on the ceiling in the middle. several spots on the dirt all around"* (`--views @104.03:-106.54:386.44:97.13:-105.40:393.02`, 6.2 m from line 0 at its 132 m).
   - The orchestrator did not know of these notes until now: a ride from a pane's own folder leaves its notes there, and nobody was looking.
 - Asked whether a fresh pane may find and mend the flicker and the black faces of the mixed rock, the rock becoming the game's own only after they have ridden the mend: *"yes start the rock-mixed pane"* (Opus 5.6, high). `notes/rounds/rock-mixed.md`.
+
+## 2026-12-25 (user, to orchestrator, about 23:20, after the MacBook's numbers): good enough
+
+- *"this seems good enough. hoping that future optimizations will help... at least it could probably run perfectly smoothly at 720p or something I'd assume. You may delete that folder for now. that's good enough"*
+  - The game's speed on the MacBook (60 on average at about 1080p, 36 to 39 at its native size, the rock making no difference) is **good enough for now**. No job for a setting of how many pixels are drawn; "future optimizations" is a hope, not an order. 720p there was not measured; their guess.
+  - With it the 500,000 triangles no longer stand in anybody's way: on Gaia, zeus and Cronus the number of triangles did not decide the speed. (The orchestrator's conclusion from their words and the numbers; the budget's test is changed when mixed becomes the game's rock.)
+  - `~/minecart-mac-measure` on Cronus goes.

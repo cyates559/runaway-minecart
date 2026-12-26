@@ -1844,3 +1844,10 @@ Asked "what should we work on next?", then in the dialog:
 
 - In the dialog: the free slot goes to the pictures of short timbered bits (`tunnel-pictures`, Opus 5.6, high). The hanging slab in the shaft and the camera in bends were not picked this time.
 - **May close, with their folders:** `faults`, `obstacles`, `review-obstacles`, `env-gate`, `impl-mine-3`, `impl-mine-4`, `fresh-eyes`, `mine-far-rock`. They were told that pictures in those folders that are not in git go with them.
+
+## 2026-12-25 (user, to orchestrator, about 22:40): three yeses after gravel D
+
+- *"yes to all three, the flicker page can go"*:
+  - `mine-far-rock` closes and its before-and-after page of the flicker goes with the folder.
+  - The website's features list gets, under "Built, coming in the next release": **"Gravel that ends in loose heaps of stones, not in a straight line"**. It goes live with the push; this is their word for it.
+  - The ride version (`ride.cmd`) is refreshed with gravel D once that is on main, and checked again before they are told.

@@ -17,6 +17,7 @@ use crate::plugins::gizmos::DebugGizmos;
 use crate::plugins::hud::HudMode;
 use crate::plugins::input::PlayerInput;
 use crate::plugins::menus::{ActiveMenu, SeedEntry};
+use crate::plugins::ride_cam::Follow;
 use crate::plugins::tuning::TuningPanel;
 use crate::RunSeed;
 
@@ -1117,6 +1118,11 @@ fn display(w: &mut ChildSpawnerCommands, look: &Look) {
             radio(g, 3, "Speed and distance");
             radio(g, 4, "The full readout");
         });
+        group(b, look, "The camera", |g| {
+            for (at, follow) in Follow::ALL.into_iter().enumerate() {
+                radio(g, 5 + at, follow.label());
+            }
+        });
         ok(b, look, Win::Display);
     });
 }
@@ -1412,6 +1418,7 @@ struct Now<'w> {
     entry: Res<'w, SeedEntry>,
     display: Res<'w, DisplayMode>,
     hud: Res<'w, HudMode>,
+    follow: Res<'w, Follow>,
     guides: Res<'w, DebugGizmos>,
     tuning: Option<Res<'w, TuningPanel>>,
     cart: Res<'w, CartStyle>,
@@ -1424,6 +1431,7 @@ impl Now<'_> {
             Item::Mode(kind) => self.display.kind == kind,
             Item::Readout { dev } => (*self.hud == HudMode::Dev) == dev,
             Item::ToggleReadout => *self.hud == HudMode::Dev,
+            Item::Camera(follow) => *self.follow == follow,
             Item::Guides => self.guides.0,
             Item::Tuning => self.tuning.as_ref().is_some_and(|t| t.open),
             _ => false,

@@ -80,6 +80,7 @@ pub struct RunSeed(pub u64);
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
 ///                       gives it
 /// --zoom <x>            the ride's camera so many times as far from the cart (0.45 to 1.7)
+/// --camera <name>       how the ride's camera follows: rails (in tunnels like a second cart) or cinematic
 /// --look <x:y>          the look-round stick held there for the whole ride (-1 to 1 each), for pictures
 /// --fly <right:up:ahead:right:up>  a scripted note's camera flies: metres, then degrees turned
 /// --show-all            with --place: draw what cannot be seen from the rails too (to compare)
@@ -147,6 +148,7 @@ pub struct CliOptions {
     pub views: Vec<plugins::views::View>,
     pub fly: Option<[f32; 5]>,
     pub zoom: Option<f64>,
+    pub camera: Option<plugins::ride_cam::Follow>,
     pub look: Option<(f32, f32)>,
 }
 
@@ -277,6 +279,8 @@ fn parse_cli() -> CliOptions {
                 .collect();
         } else if let Some(v) = value(&mut i, "--zoom") {
             opts.zoom = v.parse().ok();
+        } else if let Some(v) = value(&mut i, "--camera") {
+            opts.camera = plugins::ride_cam::Follow::from_key(&v);
         } else if let Some(v) = value(&mut i, "--look") {
             opts.look =
                 (v.split_once(':')).and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));

@@ -1813,3 +1813,4 @@ Asked "what should we work on next?", then in the dialog:
 ## 2026-12-25 (user, to orchestrator, about 20:10): the timber's change with distance is not noticed
 
 - *"i guess I don't notice the timber..."* So the timber may go on being drawn simpler far off (it changes at 26 m); nothing is to be done about it unless they see it one day.
+- Then, told what it is: *"put a pin in that one. ask me again later now that I'm aware that's being done... I had my eyes glued to rock haha..."* So it is **open, not settled**: ask again after a later ride.

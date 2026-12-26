@@ -8,6 +8,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **`detail-cost` is done and rests** (19:29; findings at the top of `rounds/detail-cost.md`, code on its local branch `detail-cost-measure`). On this PC at 4K all rock fine runs about a tenth quicker than main (cave 191 against 171 frames, chasm 194 against 180) with 1.3 to 1.5 million triangles; fine within 8 m of a rail takes a third off. Page and six rides are before the user (19:35). **Their three answers are open:** which way; whether the timber's change at 26 m bothers them; whether zeus may be tried (they run `sudo usermod -aG render carsen` there). Until they have chosen and the weak card is tried or waived, `mine-roof` and `mine-shape` are told nothing about a higher limit.
 
+**Pinned by the user, ask again after a later ride:** does the timber's change at 26 m (far timber drawn simpler) bother them? They had their eyes on the rock.
+
 **Settled today** (`DECISIONS.md`): gravel is D, the heaps; tunnels natural a little, blasted a lot, timbered a lot; one single frame is the least a timbered stretch has. None of it is built.
 
 **Asked, no answer yet** (do not start without it):

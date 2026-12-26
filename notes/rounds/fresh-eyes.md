@@ -2,6 +2,8 @@
 
 Brief: `night-panes.md`, "`fresh-eyes`". Opus 5.6. Started 2026-12-25. No code changed.
 
+**Where it stands (2026-12-25, evening): resting, on the orchestrator's word; the second round is not finished.** "State" at the end says what is open. The check of the refreshed ride version (`ride.cmd`, main at 3bea9a5) was not started here: this pane's context has been summarized three times, so it goes to a fresh pane.
+
 **First list: `--mine one` and `--mine two`, main at 4df7a72**, before `mine-passages`, the second step of `mine-roof` and `faults`' bridges. Once those are on main: build again, the cave, the chasm, the shaft and both mines once more.
 
 ## For the user
@@ -97,15 +99,15 @@ Metres are what the game shows at the bottom left. Pictures: `screenshots/fresh-
 
 ## State
 
-**Resting since 2026-12-25, 10:00: the user wants to slow down (word from `impl-mine-2`). Nothing starts or lands until it writes.**
+**Resting since 2026-12-25, 10:00: the user wants to slow down. The `orchestrator` says what starts and what lands; the folder and its pictures stay until it says otherwise.**
 
 1. **Done:** the first list (both mines, on `main`). Second round, main at 947c745: the cave (ahead only to 460 m), the chasm, the shaft ahead. Every finding is with its pane but the bridge post in the chasm (`faults`, small).
-2. **Open:** the cart and rock that vanish looking behind (`mine-far-rock`, its landing runs) and the thin dark plates (`mine-passages`, mended on its branch only). Neither mend has been looked at by this pane.
-3. **Not done:** the shaft behind, the rest of the cave ahead, both mines again, `gravel`'s new ends, `mine-roof`'s trestle. The second round's notes are only on the branch `fresh-eyes`, not on `main`; the page with ten pictures still shows the first round.
+2. **Mended, but not looked at by this pane:** the cart and rock that vanish looking behind (`mine-far-rock`) and the thin dark plates (`mine-passages`, on main at 3bea9a5).
+3. **Not done:** the shaft behind, the rest of the cave ahead, both mines again, `gravel`'s new ends, `mine-roof`'s trestle. The page with ten pictures still shows the first round.
 
-**First when work goes on:** the dark plates. `mine-passages` mended them in 4e7d644 on its branch (not landed): the strip that closes the gap between two chunks of rock went too deep and came out where the rock is thin. It has not matched the eight places one by one, and the black slab in the joining tunnel (shaft 1,658 m, cave about 35 m) is not checked: look there first, then at the chasm, line 1, metre 168.
+**First for whoever looks next:** the dark plates. The strip that closes the gap between two chunks of rock went too deep and came out where the rock is thin. `mine-passages` has not matched the eight places one by one, and the black slab in the joining tunnel (shaft 1,658 m, cave about 35 m) is not checked: look there first, then at the plate across the rails in the chasm, line 1, metre 168 (about 974 m on the display). Pictures from before the mend: `screenshots/fresh-eyes/r2/` in this pane's folder, not in git.
 
-- First list: done, the owners told. The second round runs (its section above says what is left).
+- First list: done, the owners told. The second round is not finished (its section above says what is left).
 - **Messages to `impl-mine-2`:** never with `tell.ps1` (the user reads that pane, and each message pushes the answers to them off the screen). Append to `.git/tell/impl-mine-2.md` in the main checkout, with the usual heading; it watches the file. Every other pane: `tell.ps1` as before.
 - **To look at again when `mine-roof` says its second step is on main:** the flat plates (mine two 840 to 879 and 1,119 m, mine one 780 m). That step may change them; `mine-roof` has not looked at those spots yet, so they count as open. It does not aim at the boxes, the patterns in the rock or the stumps at the rail; the cause of the last two is not known yet. All four are in its round file.
 - **Who has what** (`impl-mine-2`): the boxes, ruled edges, square pits and fish scales went from `mine-roof` to the new pane `mine-shape`; `mine-roof` keeps the slabs over a track. The dark bands on far walls were not named; I put them with `mine-shape`, as the same kind as the fish scales. The stumps at the rail were not named either and stay with `mine-roof`.

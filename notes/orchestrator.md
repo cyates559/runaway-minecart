@@ -10,7 +10,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **To start when the first slot frees (the user's yes, 23:55): `dig-speed`**, a fresh pane, Opus 5.6 high, `rounds/dig-speed.md` is on main: `.\notes\spawn-on-gaia.ps1 dig-speed "<the usual kickoff>" -Model claude-opus-5-6 -Effort high -NewTab dig-speed`. It is the one thing that may land code tonight. Add its STATUS row then.
 
-**Endless mine, the user's answers (DECISIONS, 23:55):** a late place must never happen in play, the game waiting is only the net; fresh or made beforehand, and the dead door, were not understood: explained again at midnight, their answers open.
+**Endless mine, the user's answers (DECISIONS, 23:55):** a late place must never happen in play, the game waiting is only the net; **fresh places; a place with a dead door is dug again** (00:05). The grill of `mine-5` has its four answers; the round can be briefed once the mixed rock is the game's rock and `dig-speed` is on main.
 
 **For the morning, in this order:** the tuned heaps (pick a key); the mended mixed rock (ride); the tunnels built (ride); then the two questions of the short timbered bits, entries 6 and 7 with the switch questions, the XP pause, the website's controls; then what becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` now that the 500,000 is out of the way.
 

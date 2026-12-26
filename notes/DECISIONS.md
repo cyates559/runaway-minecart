@@ -1893,3 +1893,11 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - **When a place is not ready in time** (endless mine): they chose the third option, the game waits, with this: *"I want to optimize the game as much as possible so it never ever happens and if these optimizations aren't possible then we should discuss"*. So: a requirement of theirs in spirit, that a late place never happens in play; waiting is only the net under it; closing a way with a buffer stop and riding slower are not chosen.
 - **Fresh places or places made beforehand:** *"not sure I understand the pros and cons"*. Open; explain again.
 - **The dead door (1 place in 800):** *"I don't understand this either... is there a reason we wouldn't just do 1? pros and cons?"* Open; explain again. (Option 1 was: dig the place again until every door has a track.)
+
+## 2026-12-26 (user, to orchestrator, about 00:05, after the two questions were explained again): fresh places; a place with a dead door is dug again
+
+- *"fresh, and dig the place again for the dead door"*.
+  - **Every place of the endless mine is dug fresh while one rides**, from the seed; none is made beforehand.
+  - **A place with a door that has no track behind it is dug again** until every door has a track; no buffer stop before a dead door.
+- With 23:55: a late place must never happen in play; the game waiting is only the net under it. The start (about 20 s until everything within 600 m is there) was named to them and not objected to; not asked as a question.
+- So the grill of `mine-5` has its four answers; what is left for it is under "My choices, to say no to" in `notes/rounds/mine-5.md` on the branch `impl-mine-5`.

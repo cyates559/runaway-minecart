@@ -1860,3 +1860,4 @@ The note (`X:\Games\minecart-impl-mine-1\notes\playtest\2026-12-25_22-33-35\note
 - To the orchestrator: *"I realize that my requested changes could possibly impact the rules where gravel is allowed, I'm okay with that (but I'm not reqiring that)"*. So the rules for where gravel may lie may change with it; that is allowed, not asked for.
 
 The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gravel the ties lie on) a little lower, so its foot is a little narrower; the loose stones nearer the bed; the largest stones smaller; the stones scattered less far out. How much of each is not said: "a tiny bit", "a tad".
+- Asked whether `gravel-d` (Opus 5.6, high) may make a page that flips between the heaps as they are and two strengths of these changes, nothing in the game changing before they pick: *"yes"* (about 22:50).

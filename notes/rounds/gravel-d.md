@@ -1,6 +1,6 @@
 # `gravel-d`: the heaps become the game's gravel edge
 
-**Where it stands (2026-12-25, 21:35):** built, the page is made (`screenshots/gravel-d/index.html` in `X:\Games\minecart-gravel-d`, keys A and D), the whole gate is green (21:41), no golden file changed; it lands when the orchestrator says so. Then it waits for the user's look.
+**Where it stands (2026-12-25, 22:05):** on main (`2737a8155` and the two commits before it), the gate green, no golden file changed. The page is `screenshots/gravel-d/index.html` in `X:\Games\minecart-gravel-d`, keys A and D. The pane rests; the ride version gets it at its next refresh.
 
 ## Found and built
 
@@ -25,7 +25,7 @@
 - **Over about 46 m the bed is plain with a straight line: true, and plain to see** where another track runs beside the ridden one (the last picture of the page: the cave, 119 m, the track on the left). It is `from_afar` in `app/place.rs`; to do with the new far rock.
 - **Loose stones standing off the coarser rock between 32 and 46 m:** not seen on the ridden track in three pictures of the cave at 2560 x 1440. Not measured, and beds seen from the side at that distance were too small and too dark to judge.
 
-**The line for features.txt, "Built, coming in the next release"** (not put in): `Gravel that ends in loose heaps of stones, not in a straight line`
+**The line for features.txt, "Built, coming in the next release"** (put in on the user's yes, 2026-12-25, with the heading, which had gone with v0.3.0): `Gravel that ends in loose heaps of stones, not in a straight line`
 
 **Checks:** `the_gravel_is_laid_beside_the_game` (`app/track.rs`): two mines, one with an open switch, 67 beds: none is laid on the game's thread, and each is to the last corner the bed that thread would have laid. Seen to fail with the bed laid in the frame: 45 beds. By hand, for the times: `bench_beds` (`--ignored`). `bed_edge::tests` are green with the new default.
 

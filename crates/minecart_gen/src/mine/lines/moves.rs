@@ -3,7 +3,7 @@
 use super::*;
 
 /// Straight behind a door before the first bend, metres.
-const AT_DOOR: f64 = 16.0;
+pub(super) const AT_DOOR: f64 = 16.0;
 pub(super) fn turned(a: f64) -> f64 {
     let a = a.rem_euclid(TAU);
     if a > TAU - 1e-7 {
@@ -133,7 +133,7 @@ impl Work<'_> {
                 h += s * f.angle;
                 (moves, on) = ([Move::Fork(s), Move::Slope], EASE);
             } else {
-                (moves, on) = ([Move::Slope, Move::Run(AT_DOOR - EASE)], AT_DOOR);
+                (moves, on) = ([Move::Slope, Move::Run(self.at_door - EASE)], self.at_door);
             }
             let d = dir(h);
             let p = [p[0] + on * self.flat * d[0], p[1] + on * self.flat * d[1]];
@@ -153,7 +153,7 @@ impl Work<'_> {
                 p = [p[0] - x * d[0] + y * d[1], p[1] - x * d[1] - y * d[0]];
                 (moves, back) = ([Move::Slope, Move::Fork(s)], EASE);
             } else {
-                (moves, back) = ([Move::Run(AT_DOOR - EASE), Move::Slope], AT_DOOR);
+                (moves, back) = ([Move::Run(self.at_door - EASE), Move::Slope], self.at_door);
             }
             let d = dir(h);
             let p = [

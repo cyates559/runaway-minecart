@@ -1,6 +1,6 @@
 # `endless`: is a place ever late? The mine without an end, on today's main
 
-**Where it stands (2026-12-26, morning, `endless`, Opus 5.6):** done, waits for the user's look. The page: `X:\Games\minecart-endless\screenshots\endless\index.html`. The code is on the branch `endless` (Gaia only), **not on main**: `impl-mine-5`'s two commits on today's main, and the dead door mended. Nothing in the game has changed.
+**Where it stands (2026-12-26, morning, `endless`, Opus 5.6):** done, waits for the user's look. The page: `X:\Games\minecart-endless\screenshots\endless\index.html`. **The dead door's mend is on main** (the user, 2026-12-26: *"yes to the dead-door mend"*), alone. The rest of the code is on the branch `endless` (Gaia only), **not on main**: `impl-mine-5`'s two commits (digging ahead, and a switch a hair from a joint put on it, which can move a switch in any place) and the measuring programs.
 
 ## What came out
 
@@ -40,6 +40,7 @@
 
 - **Mended, and digging again was not enough:** 200 more rounds left mine 4's door (place (3, 0, 3)) dead. It points across the first metres of the door beside it; the only way out is a tight bend at once, and a line always began with 16 m of straight. Now a place that still has a dead door after its 8 rounds gets up to 40 more, and every second one may bend after 10 m (`AGAIN`, `at_door` in `mine/lines.rs`). Every other place is dug as before.
 - **Counted at the game's settings:** the 800 places of the older reckoning and 3,000 more: 6 had a dead door, none has one now; 9 s at most for such a place, tracks alone. With the few tries of the tests: 8 of 800 dug again, none left; in the reckoning's mines 1 of about 10,800 is still dead by those settings.
+- **Only such places change:** the lines of the 800 places before and after, the game's settings: 799 the same to the last digit, and mine 4's (3, 0, 3). No golden file changes.
 - **Seen to fail:** the count finds the door on main's code; the test `a_dead_door_is_dug_again` failed with plain further rounds, and rides every way of the place now.
 
 ## Not known
@@ -59,7 +60,7 @@
 - Which PC is the slowest it has to hold on? Half as quick as a busy Gaia needs all of 1 to 3 and is still late now and then.
 - How many threads may it take from the game: four here, six help only a little.
 
-**To build, in this order:** the branch `endless` onto main with the dead door; threads together on the nearest place, and breaking off; the mixed rock's cost measured, then the showing made cheaper; places coming and going in the game itself (nothing of that exists); then this ride again with the game's picture.
+**To build, in this order:** the branch `endless` onto main (the dead door is there already); threads together on the nearest place, and breaking off; the mixed rock's cost measured, then the showing made cheaper; places coming and going in the game itself (nothing of that exists); then this ride again with the game's picture.
 
 ## How it was measured, and traps
 

@@ -83,4 +83,4 @@ Keyboard: arrows and Enter, Esc, T for the Tools menu, W for the next window, I 
 ## Not done
 
 - Changing the controls; the score card and the HUD in this look; high scores.
-- The website's features.txt and plan.txt are not touched: anything under `site/` goes live, and only the user can say when.
+- The website's features.txt says it since 2026-12-26 (the user's yes: `notes/DECISIONS.md`, about 12:30): "A new pause screen: a retro desktop with your ride as the wallpaper". The Planned line keeps what is not built, high scores and seeds as a word. plan.txt is unchanged: its "Menus" there is the round `menus` (the score card in the same look).

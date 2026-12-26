@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use glam::DVec3;
 use minecart_gen::density::level_basis;
-use minecart_gen::mine::rock::{drawn, Digging, Drawn, Look, Rock, CHUNK};
+use minecart_gen::mine::dress::Dress;
+use minecart_gen::mine::rock::{drawn, small_blocks, Digging, Drawn, Look, Rock, CHUNK};
 use minecart_gen::mine::{Id, Places, Settings, NAMED};
 
 /// The cart's room: so far to either side of the rails' middle, and from here to there over them.
@@ -15,10 +16,44 @@ const HIGH: (f64, f64) = (0.15, 2.5);
 /// Faces are looked at in spots so far apart, metres.
 const APART: f64 = 0.15;
 
+/// The gravel beside the rails reaches so far from their middle, its last loose stones with it,
+/// and its foot lies this far under them, metres (`app/bed_edge.rs`, `app/terrain.rs`).
+const GRAVEL: (f64, [f64; 2]) = (1.75, [-0.46, -0.9]);
+
+/// It is laid on the rock of the finest cells, and is a plain bar from afar: under all of it the
+/// rock is drawn in those, however far off the eye is, or it would hang in the air or drown.
+fn gravel_lies_on_small_pieces(rock: &Rock) {
+    let of = |n: usize| Dress::of(rock, n, (0.0, rock.ways[n].len()));
+    let small = small_blocks(&rock.ways, of);
+    let unit = CHUNK / 4.0;
+    let (mut on, mut off) = (0, Vec::new());
+    for (n, w) in rock.ways.iter().enumerate() {
+        for (a, b) in of(n).gravel {
+            for i in 0..=((b - a) / 0.5) as usize {
+                let s = a + 0.5 * i as f64;
+                let f = w.at(s);
+                for x in [-1.0, -0.6, 0.0, 0.6, 1.0] {
+                    for y in GRAVEL.1 {
+                        let p = f.pos + f.right * (x * GRAVEL.0) + f.up * y;
+                        let block = (p / unit).floor().as_i64vec3().to_array();
+                        on += 1;
+                        if !small.contains(&block) {
+                            off.push((n, s, x));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{on} spots under gravel, on big pieces of rock: {off:.1?}");
+    assert!(off.is_empty(), "gravel lies on big pieces of rock");
+}
+
 fn look(seed: u64, id: Id) {
     let places = Places::new(seed);
     let dug = places.dig(id, &Settings::default());
     let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
+    gravel_lies_on_small_pieces(&rock);
     // Every metre of rails by where it is.
     let bin = |p: DVec3| (p / 4.0).floor().as_ivec3().to_array();
     let mut near: HashMap<[i32; 3], Vec<(usize, f64, DVec3)>> = HashMap::new();
@@ -66,6 +101,10 @@ fn look(seed: u64, id: Id) {
         found
     };
     let found = find(rock.drawn(|_| {}));
+    if found.is_empty() {
+        println!("{seed}:{id:?}: no rock in the cart's room");
+        return;
+    }
     // All of it in small pieces.
     let (lo, hi) = rock.reach();
     let unit = CHUNK / 4.0;

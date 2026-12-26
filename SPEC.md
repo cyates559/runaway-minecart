@@ -564,6 +564,8 @@ Everything is per unit mass (`m = 1`).
 | Terrain shading: AO strength / reach, face jitter, strata height / contrast (R8) | 0.55 / 1.2 m, 6 %, 2.6 m / 12 % |
 | Terrain streaming `plan_ahead` / `branch_lead` / `free_behind` / `cull_beyond` (R9) | 400 m / 200 m past an open frog / 120 m / 210 m; upload 3 chunks or 3 ms per frame, 16 mesh tasks in flight |
 | Terrain budget: live triangles / solid-ahead minimum / chunk time / upload time (R9) | 500 k / 150 m / 50 ms / 4 ms per frame |
+| The new mine's rock (2026-12-26, `mine/rock/far.rs`) | cells of 0.8 m where the cart goes through and where timber or a lamp stands within 8 m of a rail (blocks of 6.4 m), 1.6 m everywhere else; settled when it is dug, never changed by distance |
+| The new mine's triangles in view, most (a guard, `MOST_IN_VIEW` in `plugins/place.rs`) | 1.1 M looking ahead, 1.4 M looking round zoomed out; worst counted 847 k and 1,104 k. The 500 k above is the first mine's |
 | Floating origin `rebase_at` (R9) | 1 km, OnRail only, snapped to whole metres |
 | Camera rock margin (R9) | 0.45 m + half the lattice cube diagonal (0.69 m) from the density's zero level |
 | Greybox tube radius / floor depth | 3.5 m / 1.2 m below the rails |

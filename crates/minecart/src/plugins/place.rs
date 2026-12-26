@@ -112,11 +112,13 @@ const FASTER: [KeyCode; 4] = [
 
 /// A stretch of track is drawn in full this near, metres to its middle; plain boxes from there on.
 const FULL: f32 = 26.0;
-/// The most triangles of a place that may be in view at once, from anywhere along the rails. A
-/// guard against rock that runs away, no promise of speed: with rock that never changes the
-/// worst pictures have TODO (counted 2026-12-26), and on three PCs it was not the triangles that
-/// decided how many pictures a second there are (`notes/rounds/detail-cost.md`).
-const MOST_IN_VIEW: usize = 1_200_000;
+/// The most triangles of a place that may be in view at once from anywhere along the rails: as
+/// the rider looks ahead, and as they look round zoomed out. A guard against rock that runs
+/// away, no promise of speed: on three PCs it was not the triangles that decided how many
+/// pictures a second there are (`notes/rounds/detail-cost.md`). Counted 2026-12-26, thousands:
+/// cave 709 and 948, chasm 847 and 1,093, shaft 468 and 798, mine one 634 and 946, mine two 847
+/// and 1,104. The limit is some 30 percent over the worst.
+const MOST_IN_VIEW: [usize; 2] = [1_100_000, 1_400_000];
 /// Nothing is drawn past this (the fog hides it).
 pub const FAR: f32 = 205.0;
 /// How gradually one kind of track gives way to the next, metres.
@@ -361,7 +363,6 @@ impl Drawn {
         });
         rock.chain(track).chain(lamps).collect()
     }
-
 }
 
 fn triangles(m: &Mesh) -> u32 {
@@ -371,11 +372,9 @@ fn triangles(m: &Mesh) -> u32 {
 
 fn draw_rock(ride: &Ride, rock: &Joined) -> (Vec<RockChunkMeshes>, Blocks) {
     let drawn = rock.drawn(|m| ride.trim(m));
-    let meshes = par_rows(drawn.len(), |i| {
-        RockChunkMeshes {
-            mid: drawn[i].mid,
-            mesh: to_bevy_mesh(&drawn[i].mesh),
-        }
+    let meshes = par_rows(drawn.len(), |i| RockChunkMeshes {
+        mid: drawn[i].mid,
+        mesh: to_bevy_mesh(&drawn[i].mesh),
     });
     let mut blocks: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
     for at in drawn.iter().flat_map(|d| d.faces()) {
@@ -1075,8 +1074,8 @@ fn count_view(
         all(most) / 1000,
         most.2,
         words.join(", "),
-        MOST_IN_VIEW / 1000,
-        spots.iter().filter(|v| all(v) as usize > MOST_IN_VIEW).count(),
+        MOST_IN_VIEW[0] / 1000,
+        spots.iter().filter(|v| all(v) as usize > MOST_IN_VIEW[0]).count(),
         spots.iter().map(|v| v.1 as usize).sum::<usize>() / n,
         spots.iter().map(|v| v.1).max().unwrap_or(0),
     );
@@ -1230,7 +1229,7 @@ mod tests {
         let far = (FAR + FADE) as f64;
         let [ahead, round] = sights.most(&rock.parts, &costs, FADE as f64, far);
         println!("{name}: {ahead} triangles in view at most, {round} zoomed out and looking round");
-        assert!(ahead > 100_000 && ahead.max(round) <= MOST_IN_VIEW);
+        assert!(ahead > 100_000 && ahead <= MOST_IN_VIEW[0] && round <= MOST_IN_VIEW[1]);
     }
 
     #[test]

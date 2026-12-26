@@ -1981,3 +1981,8 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 12:15): the tunnels on main, from pictures
 
 - Of `tunnel-land`'s page (before and now): *"the new photos look good"*. From pictures only; the ride is still to come.
+
+## 2026-12-26 (user, to orchestrator, about 12:30): the MacBook may sleep
+
+- *"if the macbook is not needed could we allow it to sleep. tbh it probably supports WOL"*. They turned on "Wake for network access" themselves and said *"go ahead"* to stopping the `caffeinate` that had kept it awake since 12 December. Of waking it: *"not a big deal, you can always ask me and I'll wake it"*.
+  - **The MacBook sleeps when nobody measures on it.** A pane that needs it tries to wake it first; if that fails, the orchestrator asks the user.

@@ -51,7 +51,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 - `impl-mine-2` (`X:\Games\minecart-impl-mine-1`) keeps the ride version; that folder must not go before the ride version has moved.
 - `sound` (Fable) stands still because the user left it so. Only they start it. The pane without a name, w4:p1H, holds an unsent draft of the user's: leave it. Not ours: every herdr workspace but w4.
 - A pane the user talks to directly may work and land without me. A silent pane may have lost its connection: `herdr agent list`.
-- **Cronus**, the MacBook: `carsen@10.0.0.172` over SSH from Gaia, repo at `~/Documents/minecart`, not in herdr, on and unlocked, throttles when hot. Zeus is not the measure.
+- **Cronus**, the MacBook: `carsen@10.0.0.172` (wired) over SSH from Gaia, repo at `~/Documents/minecart`, not in herdr, throttles when hot. **It sleeps now when idle** (the user's word, 2026-12-26; the `caffeinate` of 12 December is stopped, "Wake for network access" is on, it sleeps after a minute). **To wake it: `ssh carsen@10.0.0.209 true`** (its Wi-Fi address; tried twice, awake in about 8 s, then the wired address answers too). A wake packet to the wired port did nothing. It falls asleep again after a minute without work: a pane that measures there keeps it awake with its own `caffeinate -i <command>` and leaves none behind. Not tried: whether the game's window opens after such a wake (the screen may be locked). If it will not wake, ask the user. Zeus is not the measure.
 
 ## Known and waiting
 

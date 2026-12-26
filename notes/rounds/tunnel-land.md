@@ -1,6 +1,30 @@
 # `tunnel-land`: the three tunnel shapes go into the game, on the mixed rock
 
-**Where it stands:** brief written 2026-12-26 by `orchestrator`; a fresh pane `tunnel-land` (Opus 5.6, high effort: the user's yes). Your branch starts from `tunnel-shapes-code` (4abc3a4), the work of `tunnel-shapes`, which is summarized twice and builds no more. Keep this line true.
+**Where it stands (2026-12-26, `tunnel-land`, Opus 5.6):** the three tunnel shapes are on main, on the mixed rock, the whole gate green. The user has not ridden this build; the ride version and the "(dev)" shortcut wait for the orchestrator's word. Keep this line true.
+
+- **The page:** `X:\Games\minecart-tunnel-land\screenshots\tunnel-land\index.html` (before against now, flipping in place).
+
+## What came out
+
+- **The shapes look on the mixed rock as the user rode them.** The steps of a blasted tunnel, the uneven holes and the rock between two timber sets are drawn in small pieces anyway: the cart's room and the timber keep the blocks round them small. No rule for the size of the pieces had to change.
+- **Triangles in view at the worst spot:** at most 1 percent more than main in cave, chasm, mine one and mine two; shaft 505,917 ahead (468,266 on main), 822,331 looking round (798,271). The limits are 1.1 and 1.4 million.
+- **A frame lost the rock on its cap** (mine one, before the door, line 2 at 307 m): between two sets the rock falls back, what is left over a cap is a rib, and `take_curtains` took that for a hanging sheet. A sheet that lies on a cap stays now (`Pill::on_a_set`).
+- **`ROOM` is 5 cm wider and higher** (1.5 by 3.4): one tip of rock reached 2 cm into the corner of the cart's box in mine one.
+- **`tests/room.rs` asks the rock as it is drawn**, small pieces, big ones and what joins them, against the plain passages as they are drawn. Seen to fail in the cave and the chasm twice: with the room rule off, and with every block big. The old question (`Rock::solid`) does not notice the second.
+- **Loose thin rock** (`place_roof`): cave 5 m, chasm 20 (27 on the old branch, 28 is the limit), shaft 18, tunnel ground 4.
+- **Golden files:** none changed.
+- **Ridden hidden**, cave, chasm, shaft and mine one, 2,300 m each, ahead and behind, a picture every 25 m, all looked at: nothing in the way, nothing missing, no error.
+- `Digging::rough` (on) still switches to the plain passages: `tests/room.rs` compares the two.
+
+## Found on the way, not from the tunnels
+
+- **The short timbered tunnel at about 432 m in the chasm (line 0, 400 to 406) is gone from main.** Main's own game does not have it, nor do the plain passages. It was there at 09c492d. Which commit took it was not looked for.
+- The first moment of a ride is empty, on main too (`rock-game.md`). In the one pair of starts I took it was a little longer with the tunnels (chasm, double pace, two games at once: main showed its rails at 32 m, this build not yet at 33 m; both had everything at 58 m). One pair says little.
+- Looking at mine one from the cart, a timber brace covers the picture for a moment at 1,732 m ahead and 2,085 m behind: the camera, which is `camera-bends`' matter.
+
+**Not checked:** flicker while moving, frames a second, mine two in the game (its triangles were counted).
+
+# The brief
 
 ## The user's words
 

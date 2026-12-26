@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use glam::DVec3;
 
-use super::{bin, Pill, Rock, ALONG, BED, BED_DEEP, CELL, DRIFT, PILL};
+use super::{bin, Pill, Rock, Way, ALONG, BED, BED_DEEP, CELL, DRIFT, PILL};
 use crate::camera::par_rows;
 use crate::mine::dress::{self, POST_X};
 use crate::mine::lines::End;
@@ -35,6 +35,8 @@ const BESIDE: f64 = 4.8;
 /// The rock a passage has round it at least, so that its roof and its walls have no holes: a
 /// flat one, a round one.
 const ROUND_IT: (f64, f64) = (2.6, 2.0);
+/// How much farther out than a plain passage's the rock round a rough one may lie.
+const FARTHER: f64 = 0.6;
 /// A gap in a passage up to this long is closed (longer where rock hangs low there too).
 const GAP: (f64, f64) = (1.5, 3.0);
 /// The shortest passage, and the shortest piece of one sort in it.
@@ -66,6 +68,44 @@ const JUST: f64 = 0.12;
 /// How uneven a round passage is, and how wide its bumps are.
 const UNEVEN: (f64, f64) = (0.22, 5.0);
 
+/// The sets of a flat passage stand this far apart at most, the first and the last this far
+/// inside its mouths, or this far from a door, so that the next place's first set is one step on.
+pub const SETS: f64 = 4.0;
+const INSIDE: f64 = 1.1;
+const FROM_DOOR: f64 = 0.5 * SETS;
+/// A flat passage up to so long has one set, up to so long two (user, 2026-12-25: *"one single
+/// frame, which should be the minimum"*).
+const ONE_SET: f64 = 5.25;
+const TWO_SETS: f64 = 8.0;
+
+/// A round passage shorter than this is a natural hole, a longer one was blasted (user,
+/// 2026-12-25: natural a little, blasted and timbered a lot).
+const SHORT: f64 = 16.0;
+/// A natural hole's bumps, big and small: how high, how wide.
+const HOLE: [(f64, f64); 2] = [(1.1, 3.8), (0.5, 1.7)];
+/// How far the open rock beside the passages falls back at most, and how wide its bumps are: the
+/// hole does not go on as a pipe out there.
+const BESIDE_IT: (f64, f64) = (1.0, 5.5);
+/// So far from a mouth along the line, metres.
+const OUTSIDE: f64 = 8.0;
+/// A blasted tunnel: the longest round, how far it flares to its end, how much one differs from
+/// the next, how rough its rock is.
+const ROUND: f64 = 3.6;
+const FLARE: f64 = 1.0;
+const DIFFERS: f64 = 0.28;
+const ROUGH: f64 = 0.24;
+/// How far the rock stands back between two timber sets, and the least share of it: no roof
+/// comes down to the caps with no cap under it. It lies on a set's timber for so far to either
+/// side of it, and has fallen back so much farther on.
+const BACK: (f64, f64) = (1.2, 0.3);
+const ON_IT: (f64, f64) = (0.4, 0.9);
+/// The cart's room under any rough shape, leaning with the rails: half its width, and how high
+/// over them it is open. A little more than the cart's box of 1.1 by 3.1 that `tests/room.rs`
+/// asks for: the grid's triangles cut corners.
+const ROOM: (f64, f64) = (1.5, 3.4);
+/// And level, whatever the bank, as high as a set's cap: half its width, its height.
+const OVERHEAD: (f64, f64) = (1.2, 3.65);
+
 /// What the rock over a line is made into at one of its spots.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Roof {
@@ -79,6 +119,51 @@ pub(super) enum Roof {
     Flat { half: f64 },
 }
 
+/// The passage a pill is in, as far as its shape goes by it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Piece {
+    a: f64,
+    b: f64,
+    /// Its timber sets: the first, the last, and how many bays lie between them.
+    sets: (f64, f64, u32),
+    /// Whether it goes on through a door, at its beginning and at its end.
+    doors: [bool; 2],
+}
+
+impl Piece {
+    /// How far it is to the nearest timber set.
+    fn set_near(&self, s: f64) -> f64 {
+        let (a, b, bays) = self.sets;
+        if bays == 0 || s <= a || s >= b {
+            return (s - a).abs().min((s - b).abs());
+        }
+        let bay = (b - a) / bays as f64;
+        let t = (s - a) / bay;
+        (t - t.round()).abs() * bay
+    }
+
+    /// 0 where the rock lies on a set's timber, 1 where it has fallen back from it.
+    fn off_timber(&self, s: f64) -> f64 {
+        let t = ((self.set_near(s) - ON_IT.0) / ON_IT.1).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    /// How rough it may be, 0 to 1: at a door it is as plain as the next place's side.
+    fn share(&self, s: f64) -> f64 {
+        let ends = [(self.doors[0], s - self.a), (self.doors[1], self.b - s)];
+        ends.iter()
+            .filter(|e| e.0)
+            .map(|e| ((e.1 - FROM_DOOR) / FROM_DOOR).clamp(0.0, 1.0))
+            .fold(1.0, f64::min)
+    }
+}
+
+/// -1 to 1, by a number and what it is for.
+fn unit(seed: u64, k: i64, salt: u64) -> f64 {
+    let h = mix64(seed ^ mix64(k as u64 ^ salt << 40));
+    (h >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+}
+
 /// A stretch of a line through the rock, all of one sort; metres along the line.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Passage {
@@ -90,6 +175,32 @@ pub struct Passage {
     pub half: f64,
     /// Less than 16 m of rock lie over it somewhere.
     pub thin: bool,
+    /// Its timber sets, if it is flat: the first, the last, how many bays between them.
+    sets: (f64, f64, u32),
+}
+
+impl Passage {
+    /// Where its timber sets stand: the one source, for the timber and for the rock on it.
+    pub fn sets(&self) -> impl Iterator<Item = f64> + use<> {
+        let ((a, b, bays), flat) = (self.sets, self.flat);
+        let at = move |i: u32| a + (b - a) * i as f64 / bays.max(1) as f64;
+        (0..=bays).filter(move |_| flat).map(at)
+    }
+}
+
+/// The first and the last timber set of a flat passage from `a` to `b`, and the bays between.
+/// `few`: a short one has one set or two.
+fn sets_of((a, b): (f64, f64), doors: [bool; 2], few: bool, window: bool) -> (f64, f64, u32) {
+    if few && doors == [false; 2] && b - a <= TWO_SETS {
+        // (With a side open to the cave one alone would stand free.)
+        if b - a <= ONE_SET && !window {
+            return (0.5 * (a + b), 0.5 * (a + b), 0);
+        }
+        return (a + INSIDE, b - INSIDE, 1);
+    }
+    let [from, to] = doors.map(|d| if d { FROM_DOOR } else { INSIDE });
+    let (a, b) = (a + from, (b - to).max(a + from));
+    (a, b, ((b - a) / SETS).ceil().max(1.0) as u32)
 }
 
 /// What was seen of the rock at a pill, as it was dug: whether it hangs low over the rails, and
@@ -109,6 +220,8 @@ pub(super) struct Opening {
     pub far: f64,
     /// Above 0 in the rock it has round it.
     pub shell: f64,
+    /// The same of a plain one: what was taken away as too thin comes back only there.
+    pub plain: f64,
     round: bool,
     /// How far it is up to where the rock of a line above it begins: below 0 under that.
     top: f64,
@@ -178,6 +291,7 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
         Opening {
             far,
             shell: a.shell.max(b.shell),
+            plain: a.plain.max(b.plain),
             round: a.round && b.round,
             top: a.top.max(b.top),
         }
@@ -189,6 +303,14 @@ impl Pill {
         matches!(self.roof, Roof::Flat { .. } | Roof::Round { .. })
     }
 
+    /// Half the width of a flat passage whose rock lies on a timber set there.
+    pub(super) fn on_a_set(&self) -> Option<f64> {
+        match self.roof {
+            Roof::Flat { half } if self.piece.set_near(self.s) <= ON_IT.0 => Some(half),
+            _ => None,
+        }
+    }
+
     /// Half the width of a flat passage there: the room that is cut free for the leaning cart
     /// has to lie inside its walls.
     fn half(&self) -> f64 {
@@ -197,15 +319,88 @@ impl Pill {
     }
 
     /// How a passage's own shape lies about a spot near this pill, if it is one of a passage.
-    fn opening(&self, seed: u64, p: DVec3) -> Option<Opening> {
+    fn opening(&self, (seed, rough): (u64, bool), p: DVec3) -> Option<Opening> {
         if (p - self.pos).dot(self.tangent).abs() > 1.2 * PILL {
             return None;
         }
-        self.shape_at(seed, p)
+        self.shape_at((seed, rough), p)
+    }
+
+    /// The rough shape of a passage about a spot: how far it is to its walls and its roof, below
+    /// 0 inside, and how much higher its floor lies there than beside the rails. `x` to the
+    /// right of the rails, `y` over them.
+    fn rough_at(&self, seed: u64, p: DVec3, (x, y): (f64, f64), s: f64) -> (f64, f64) {
+        let Piece { a, b, .. } = self.piece;
+        let long = b - a;
+        // (Turned its own way in every passage.)
+        let own = |salt: u64| unit(seed ^ mix64(self.line as u64), (2.0 * a) as i64, salt);
+        let noise = |salt: u64, wide: f64| gradient_noise(seed ^ salt, p / wide);
+        match self.roof {
+            Roof::Round { grow } if long < SHORT => {
+                let [(tall, wide), (fine, narrow)] = HOLE;
+                let (big, small) = (noise(0x9A56, wide), noise(0x9A57, narrow));
+                let dy = y - DRIFT.1 - self.lift * 0.5;
+                let r = DRIFT.0 + 1.3 * grow + self.lift * 0.5 + 0.45 * tall;
+                let lean = x + 0.25 * tall * (dy - 1.0) * own(7).signum();
+                let hole = (lean * lean + dy * dy).sqrt() - r + 1.8 * (tall * big + fine * small);
+                // What carries a line above it is as uneven, not an arch.
+                let aside = x - 1.1 * own(8).signum();
+                let top = y - self.under
+                    + 0.16 * (aside * aside).min(9.0)
+                    + 1.2 * (0.35 * tall * big + fine * small);
+                let up = (x.abs() - 2.0).max(0.0) * (0.45 + small).max(0.0);
+                (hole.max(top), up)
+            }
+            Roof::Round { grow } => {
+                // Upright walls, an arch over them, a step where each round ended.
+                let n = (long / ROUND).ceil().max(1.0);
+                let at = ((s - a) / long * n).clamp(0.0, n - 1e-6);
+                let (i, t) = (at.floor() as i64, at.fract());
+                let key = seed ^ mix64(self.line as u64 ^ ((2.0 * a) as u64) << 20);
+                let half = 2.6 + 0.6 * grow + FLARE * (t - 0.15) + DIFFERS * unit(key, i, 1);
+                let aside = x - DIFFERS * unit(key, i, 2);
+                let spring = 1.95 + self.lift + DIFFERS * unit(key, i, 3);
+                let over = (y - spring).max(0.0) / 0.74;
+                let facets = noise(0x9A58, 1.7) + 0.6 * noise(0x9A59, 0.9);
+                let walls = (aside * aside + over * over).sqrt() - half + 1.5 * ROUGH * facets;
+                (walls.max(self.arch(x, y)), 0.0)
+            }
+            Roof::Flat { half } => {
+                let t = self.piece.off_timber(s);
+                let back = |salt: u64| {
+                    let n = noise(salt, 2.6) + 0.5 * noise(salt ^ 0xFF, 1.2);
+                    BACK.0 * t * (0.55 + 1.3 * n).max(BACK.1)
+                };
+                let walls = x.abs() - half - 0.8 * back(0x9A5A);
+                (walls.max(y - FLAT.1 - back(0x9A5B)), 0.0)
+            }
+            _ => (f64::INFINITY, 0.0),
+        }
+    }
+
+    /// How far a spot is over the arch that a line above leaves: below 0 under it.
+    fn arch(&self, x: f64, y: f64) -> f64 {
+        y - self.under + BOW * (x * x).min(9.0)
+    }
+
+    /// How far a spot is from the cart's own room, below 0 inside: it leans with the rails.
+    fn room(&self, v: DVec3) -> f64 {
+        let (x, y) = (v.dot(self.tilt.0), v.dot(self.tilt.1));
+        let leaning = (x.abs() - ROOM.0).max(y - ROOM.1 - self.lift).max(-y);
+        if matches!(self.roof, Roof::Flat { .. }) {
+            // (On a slope the level one goes into the rock that lies on the caps.)
+            return leaning;
+        }
+        let (x, y) = (v.dot(self.right), v.y);
+        leaning.min(
+            (x.abs() - OVERHEAD.0)
+                .max(y - OVERHEAD.1 - self.lift)
+                .max(-y),
+        )
     }
 
     /// The same as if the passage went on for ever as it is at this pill.
-    fn shape_at(&self, seed: u64, p: DVec3) -> Option<Opening> {
+    fn shape_at(&self, (seed, rough): (u64, bool), p: DVec3) -> Option<Opening> {
         let v = p - self.pos;
         let (x, y) = (v.dot(self.right), v.dot(self.up));
         let (round, thick) = match self.roof {
@@ -220,17 +415,35 @@ impl Pill {
         };
         let down = if self.bed { 2.0 } else { 0.5 };
         let top = match self.roof {
-            Roof::Round { .. } => y - self.under + BOW * (x * x).min(9.0),
+            Roof::Round { .. } => self.arch(x, y),
             _ => f64::NEG_INFINITY,
         };
-        let round = round.max(top);
-        let mut far = round.max(self.floor - y);
+        let mut round = round.max(top);
+        let plain = round;
+        let mut floor = self.floor;
+        let s = self.s + v.dot(self.tangent);
+        let share = if rough { self.piece.share(s) } else { 0.0 };
+        if share > 0.0 {
+            let (walls, up) = self.rough_at(seed, p, (x, y), s);
+            // (Hardly wider than a flat passage's posts at a set: where the track leans steeply, a
+            // pocket was cut behind them.)
+            let room = match self.roof {
+                Roof::Flat { .. } => self.room(v).max(round - 0.2 - self.piece.off_timber(s)),
+                _ => self.room(v),
+            };
+            round = (round + (walls - round) * share).min(room);
+            floor += up * share;
+        }
+        let mut far = round.max(floor - y);
         if let Roof::Flat { half } = self.roof {
             let aside = x.abs() - half;
             let up = y - FLAT.1;
             far = far.min((aside * aside + up * up).sqrt() - CORNER);
         }
-        let mut shell = (thick - round).min(y - self.floor + down);
+        // (Not much farther out than a plain one's: it put back what was taken away as too thin.)
+        let mut shell = (thick - round)
+            .min(thick + FARTHER - plain)
+            .min(y - self.floor + down);
         if !self.walls[usize::from(x > 0.0)] {
             // A window: a roof as far as the timber goes, and no wall.
             let (out, over) = match self.roof {
@@ -243,10 +456,17 @@ impl Pill {
         Some(Opening {
             far,
             shell,
+            plain: shell.min(thick - plain),
             round: matches!(self.roof, Roof::Round { .. }),
             top,
         })
     }
+}
+
+/// Whether a passage of a line goes on through a door, at its beginning and at its end.
+fn doors(w: &Way, a: f64, b: f64) -> [bool; 2] {
+    let door = |end: End, there: bool| there && matches!(end, End::Door(_));
+    [door(w.from, a < 0.1), door(w.to, b > w.len() - 0.1)]
 }
 
 /// Runs of the same value: the value, from which index, up to which (not included).
@@ -267,7 +487,7 @@ fn metres(a: usize, b: usize) -> f64 {
 
 impl Rock {
     /// Finds the passages of every line in the rock as it is dug, and gives each its sort.
-    pub(super) fn find_passages(&mut self) {
+    pub(super) fn find_passages(&mut self, rough: bool) {
         // Again until no more is found: where the rock over a line is raised out of the way and
         // still hangs low, it is another line's ground or the rock round its passage, and that
         // is a passage too, whatever walls it has.
@@ -292,9 +512,49 @@ impl Rock {
             }
             found = now;
         }
+        // Rough only once the thin rock is gone and all are found: or their mouths moved, and
+        // long timbered tunnels turned round.
+        self.rough = rough;
+        for n in 0..self.ways.len() {
+            self.tell_pills(n);
+        }
+        if rough {
+            for p in self.pills.iter_mut().filter(|p| p.roof == Roof::Raised) {
+                let far = (self.passages[p.line as usize].iter())
+                    .map(|q| (q.a - p.s).max(p.s - q.b))
+                    .fold(OUTSIDE, f64::min);
+                p.beside = 1.0 - far / OUTSIDE;
+            }
+        }
         self.far = (0..self.lumps.solid.len())
             .map(|_| OnceLock::new())
             .collect();
+    }
+
+    /// Gives the flat passages of a line their timber sets, and tells every pill its passage.
+    fn tell_pills(&mut self, line: usize) {
+        let (all, end) = (self.pills.len(), self.first.get(line + 1).copied());
+        let pills = &mut self.pills[self.first[line]..end.unwrap_or(all)];
+        for p in &mut self.passages[line] {
+            let doors = doors(&self.ways[line], p.a, p.b);
+            let within = |n: &Pill| n.s >= p.a && n.s <= p.b;
+            let open = pills.iter().any(|n| within(n) && n.walls != [true; 2]);
+            p.sets = sets_of((p.a, p.b), doors, self.rough, open);
+            for n in pills.iter_mut().filter(|n| within(n)) {
+                n.piece = Piece {
+                    a: p.a,
+                    b: p.b,
+                    sets: p.sets,
+                    doors,
+                };
+            }
+        }
+    }
+
+    /// How much farther back the open rock beside the passages is there.
+    pub(super) fn uneven_beside(&self, p: DVec3) -> f64 {
+        let n = gradient_noise(self.seed ^ 0x9A5C, p / BESIDE_IT.1);
+        BESIDE_IT.0 * (0.25 - 1.5 * n).max(0.0)
     }
 
     fn bin_passages(&mut self) {
@@ -331,9 +591,15 @@ impl Rock {
                 };
                 let shut = |side: f64| {
                     let at = |out: f64, y: f64| n.pos + n.right * (side * (half + out)) + n.up * y;
+                    // (Between two sets it may have fallen back.)
+                    let out: &[f64] = if this.rough {
+                        &[0.2, 0.5, 0.9, 1.3, 1.8]
+                    } else {
+                        &[0.2, 0.5]
+                    };
                     [1.0, 2.0]
                         .iter()
-                        .all(|&y| this.drawn_solid(at(0.2, y)) || this.drawn_solid(at(0.5, y)))
+                        .all(|&y| out.iter().any(|&o| this.drawn_solid(at(o, y))))
                 };
                 [n.walls[0] && shut(-1.0), n.walls[1] && shut(1.0)]
             };
@@ -569,6 +835,7 @@ impl Rock {
                 flat,
                 half,
                 thin,
+                sets: (0.0, 0.0, 0),
             });
         }
     }
@@ -638,7 +905,7 @@ impl Rock {
                         break;
                     }
                 }
-                if let Some(o) = self.pills[best.1 as usize].opening(self.seed, p) {
+                if let Some(o) = self.pills[best.1 as usize].opening((self.seed, self.rough), p) {
                     return Some(o);
                 }
             }
@@ -707,12 +974,12 @@ impl Rock {
         let near = self.in_passages.get(&bin(rock))?;
         let pills = near.iter().map(|&i| &self.pills[i as usize]);
         let pill = pills
-            .filter(|n| n.opening(self.seed, rock).is_some())
+            .filter(|n| n.opening((self.seed, self.rough), rock).is_some())
             .min_by(|a, b| {
                 let far = |n: &Pill| n.pos.distance_squared(rock);
                 far(a).total_cmp(&far(b))
             })?;
-        let far = |p: DVec3| pill.shape_at(self.seed, p).map(|o| o.far);
+        let far = |p: DVec3| pill.shape_at((self.seed, self.rough), p).map(|o| o.far);
         root((rock, far(rock)?), (air, far(air)?), far)
     }
 
@@ -995,10 +1262,21 @@ mod tests {
     /// inside it, no pit goes from there into the rock.
     #[test]
     fn no_pits_in_a_round_wall() {
+        no_pits(false);
+    }
+
+    /// The same in the rough ones, but for the faces of their steps.
+    #[test]
+    fn no_pits_in_a_rough_wall() {
+        no_pits(true);
+    }
+
+    fn no_pits(rough: bool) {
         let places = Places::new(3);
         let dug = places.dig((0, 1, 1), &Settings::default());
         let once = Digging {
             rounds: 1,
+            rough,
             ..Digging::default()
         };
         let rock = Rock::new(&places, &dug, &once, Look::of(3, (0, 1, 1)));
@@ -1025,7 +1303,11 @@ mod tests {
                             continue;
                         };
                         asked += 1;
-                        if deep > 0.1 {
+                        // (The face of a step between two rounds of a blasted tunnel: the wall
+                        // of one of the two is less than a cell along it.)
+                        let along = |by: f64| far(v + f.tangent * by).is_some_and(|d| d <= 0.1);
+                        let step = [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].into_iter().any(along);
+                        if deep > 0.1 && !(rough && step) {
                             pits.push((n, 0.5 * (p.a + p.b), deep));
                         }
                     }

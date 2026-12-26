@@ -8,7 +8,7 @@
 use glam::DVec3;
 
 use super::lines::End;
-use super::rock::{Rock, Stretches, Way};
+use super::rock::{Rock, Stretches, Way, SETS};
 use crate::choose::{By, Held};
 use crate::density::{level_basis, BED_CLEAR_TOP};
 use crate::rng::mix64;
@@ -18,12 +18,8 @@ use crate::timber::{
 };
 use crate::track::Frame;
 
-/// The sets of a flat passage stand this far apart at most, the first and the last this far
-/// inside its mouths; a set's posts are this far to each side, farther where the track leans.
-const SETS: f64 = 4.0;
-const INSIDE: f64 = 1.1;
-/// And this far from a door, so that the next place's first set is one step on.
-const FROM_DOOR: f64 = 0.5 * SETS;
+/// A set's posts are this far to each side, farther where the track leans. (Where the sets
+/// stand: [`super::rock::Passage::sets`].)
 pub(super) const POST_X: f64 = 1.9;
 /// The beam from set to set at the top of the posts, the brace under each end of the cap.
 const GIRT: f64 = 0.2;
@@ -420,28 +416,10 @@ impl Dress {
         let line = on.line;
         let mut out = Vec::new();
         for p in rock.passages[line].iter().filter(|p| p.flat) {
-            // (Not in the doorway at either end of what is shown.)
-            let w = &rock.ways[line];
-            let door = |end: End, there: bool| there && matches!(end, End::Door(_));
-            let from = if door(w.from, p.a < 0.1) {
-                FROM_DOOR
-            } else {
-                INSIDE
-            };
-            let to = if door(w.to, p.b > w.len() - 0.1) {
-                FROM_DOOR
-            } else {
-                INSIDE
-            };
-            let a = (p.a + from).max(on.a + 1.1);
-            let b = (p.b - to).min(on.b - 1.1);
-            if b < a {
-                continue;
-            }
-            let bays = ((b - a) / SETS).ceil().max(1.0);
             let mut last: Option<Set> = None;
-            for i in 0..=bays as usize {
-                let s = a + (b - a) * i as f64 / bays;
+            // (Not in the doorway at either end of what is shown.)
+            let shown = |s: &f64| *s > on.a + 1.0 && *s < on.b - 1.0;
+            for s in p.sets().filter(shown) {
                 let set = self.set(rock, line, s, p.half);
                 if let (Some(a), Some(b)) = (&last, &set) {
                     self.girts(&rock.ways[line], line, a, b);

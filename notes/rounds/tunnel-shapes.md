@@ -1,6 +1,6 @@
 # `tunnel-shapes`: the three tunnel ideas, built to ride
 
-**Where it stands (2026-12-26):** ridden by the user and accepted; the shapes go into the game on the mixed rock (`notes/DECISIONS.md`, 2026-12-26). **No code is on main yet.** It waits for `rock-game` to land the mixed rock; the orchestrator says when. The code is the local branch `tunnel-shapes-code` (4abc3a4, on main as of 09c492d, on no remote) in `X:\Games\minecart-tunnel-shapes`: do not remove that folder or branch before it has landed. The pane that built it is worn out (summarized twice); a fresh one lands it. Keep this line true.
+**Where it stands (2026-12-26):** ridden by the user, accepted, and **on main** since `tunnel-land` landed it on the mixed rock (`notes/rounds/tunnel-land.md`: what had to change, what was checked). What follows is as this pane left it; the ride files and the pictures are in `X:\Games\minecart-tunnel-shapes` only.
 
 ## To land it (for the fresh pane)
 

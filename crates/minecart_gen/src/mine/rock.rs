@@ -25,8 +25,8 @@ use again::{Answers, Before, Told};
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
 pub use far::{drawn, small_blocks, Drawn, Painted, CHUNK};
 pub use over::{Lies, Over, THICK};
-use pass::Roof;
-pub use pass::{Passage, FLAT};
+pub use pass::{Passage, FLAT, SETS};
+use pass::{Piece, Roof};
 pub use sight::{look, Cost, Seen, Sights, Thing};
 
 use super::lines::{Dug, End};
@@ -303,6 +303,10 @@ struct Pill {
     /// What is made of the rock over it, and whether a passage begins or ends close by.
     roof: Roof,
     mouth: bool,
+    /// The passage it is in.
+    piece: Piece,
+    /// Near the mouth of one, 0 to 1: the open rock is uneven there.
+    beside: f64,
     /// Whether a passage has a wall there, to the left and to the right.
     walls: [bool; 2],
 }
@@ -400,12 +404,20 @@ impl Pill {
     }
 
     /// How far a spot is from the drift round the line, its floor and its roughness aside.
-    fn drift(&self, o: &About) -> f64 {
+    /// `uneven`: [`Rock::uneven_beside`] there.
+    fn drift(&self, o: &About, uneven: impl FnOnce() -> f64) -> f64 {
         if self.in_passage() || (self.mouth && o.z > 0.25) {
             f64::INFINITY
         } else {
             // (It leaves the ground of a line that runs over it.)
-            pass::raised(o.x, o.y, o.z, self.lift, self.roof).max(o.y - self.under)
+            let round = pass::raised(o.x, o.y, o.z, self.lift, self.roof);
+            // (Its walls, not its roof: or thin rock was left over it.)
+            let more = if self.beside > 0.0 && o.y < 5.0 {
+                uneven() * self.beside * (0.5 * (5.0 - o.y)).min(1.0)
+            } else {
+                0.0
+            };
+            (round - more).max(o.y - self.under)
         }
     }
 }
@@ -443,6 +455,8 @@ pub struct Rock {
     first: Vec<usize>,
     /// Rock over a track thinner than this goes ([`Rock::trim`]), metres.
     trimmed: f64,
+    /// Whether the passages are rough ([`Digging::rough`]): once they are found.
+    rough: bool,
     /// The passages of each line through the rock, in order.
     pub passages: Vec<Vec<Passage>>,
     /// The pills of passages alone, as `bins`.
@@ -582,7 +596,7 @@ impl Rock {
         for _ in 0..digging.rounds {
             let lumps = dig::dig(places, dug, &ways, &order, (&kept, &piers), digging);
             let ways = ways.clone();
-            let (mut rock, this) = Self::of(places.seed, ways, lumps, look, digging.trim, before);
+            let (mut rock, this) = Self::of(places.seed, ways, lumps, look, digging, before);
             before = Some(this);
             rock.held = told.held(&rock);
             let mut nothing = 0.0;
@@ -612,7 +626,7 @@ impl Rock {
         ways: Vec<Way>,
         lumps: Lumps,
         look: Look,
-        trimmed: f64,
+        digging: &Digging,
         before: Option<Before>,
     ) -> (Self, Before) {
         let half = (LUMP / FINE) as usize;
@@ -663,7 +677,8 @@ impl Rock {
             airy: Vec::new(),
             sealed: false,
             first: Vec::new(),
-            trimmed,
+            trimmed: digging.trim,
+            rough: false,
             passages: Vec::new(),
             in_passages: HashMap::new(),
             by_timber: HashMap::new(),
@@ -683,7 +698,7 @@ impl Rock {
         {
             *k = GONE;
         }
-        out.find_passages();
+        out.find_passages(digging.rough);
         let (plain, second) = out.ask(second);
         out.settle(plain);
         out.take_curtains();
@@ -871,13 +886,16 @@ impl Rock {
     /// corners thick that hang over open air, where a passage and the room of another line
     /// come close to each other. (What was thin before went before the passages were dug.) One
     /// goes as a whole, up to where the rock is thick, but for what a track's bed stands on:
-    /// over a passage that is the roof, elsewhere all the rock under it.
+    /// over a passage that is the roof, elsewhere all the rock under it. What lies on the cap of
+    /// a timber set stays: between two sets the rock falls back, and leaves a rib over each.
     fn take_curtains(&mut self) {
         let [nx, ny, nz] = self.m;
         let base = (self.lumps.o / CELL).floor();
         // Of every column: the beds in it, and from where to where a passage runs beside it.
         let mut beds: HashMap<usize, Vec<f32>> = HashMap::new();
         let mut beside: HashMap<usize, Vec<(f32, f32)>> = HashMap::new();
+        // The corners right over the caps.
+        let mut on_caps: HashSet<usize> = HashSet::new();
         for p in &self.pills {
             let q = p.pos / CELL - base;
             let columns = |reach: f64| {
@@ -894,6 +912,16 @@ impl Rock {
             if matches!(p.roof, Roof::Flat { .. } | Roof::Round { .. }) {
                 let runs = (q.y as f32, (q.y + CURTAIN_BESIDE.1 / CELL) as f32);
                 columns(CURTAIN_BESIDE.0).for_each(|c| beside.entry(c).or_default().push(runs));
+            }
+            if let Some(half) = p.on_a_set() {
+                for c in columns(half) {
+                    let low = q.y + FLAT.1 / CELL;
+                    let ys = low.ceil().max(0.0) as usize..((low + 1.0).ceil() as usize).min(ny);
+                    let at = DVec3::new((c % nx) as f64, q.y, (c / nx) as f64);
+                    if (at - q).dot(p.tangent).abs() * CELL < CELL {
+                        on_caps.extend(ys.map(|y| (y * nz + c / nx) * nx + c % nx));
+                    }
+                }
             }
         }
         let by_a_passage = |c: usize, y: usize| {
@@ -962,6 +990,7 @@ impl Rock {
             // (One corner wide it is a rib of the wall.)
             if tall >= CURTAIN_TALL
                 && sheet.len() >= 2 * tall
+                && !sheet.iter().any(|i| on_caps.contains(i))
                 && sheet
                     .iter()
                     .any(|&i| by_a_passage(i % (nx * nz), i / (nx * nz)))
@@ -1260,6 +1289,8 @@ impl Rock {
                     open: ((0.95 - rock) / 0.3).clamp(0.0, 1.0),
                     roof: Roof::Drift,
                     mouth: false,
+                    piece: Piece::default(),
+                    beside: 0.0,
                     walls: [true; 2],
                 });
             }
@@ -1416,12 +1447,13 @@ impl Rock {
         // The same goes for a bed: rough at its sides, even on top.
         let mut rough = None;
         let mut crumble = None;
+        let mut uneven = None;
         for &i in near {
             let n = &self.pills[i as usize];
             let Some(o) = n.about(p) else {
                 continue;
             };
-            let round = n.drift(&o);
+            let round = n.drift(&o, || *uneven.get_or_insert_with(|| self.uneven_beside(p)));
             if round < 3.0 {
                 let rough = *rough.get_or_insert_with(|| self.rough(p));
                 drift = drift.min(o.drift(round, rough));
@@ -1461,7 +1493,7 @@ impl Rock {
         hollow: impl FnOnce() -> bool,
     ) -> bool {
         let (mut bed, mut open) = (false, false);
-        let (mut rough, mut crumble) = (None, None);
+        let (mut rough, mut crumble, mut uneven) = (None, None, None);
         for &i in near {
             let n = &self.pills[i as usize];
             if !n.reaches(p, 0.0) {
@@ -1481,7 +1513,7 @@ impl Rock {
                     || o.bed + *crumble.get_or_insert_with(|| self.crumble(p)) > 0.0;
             }
             if !open && o.down <= MOST_ROUGH {
-                let round = n.drift(&o);
+                let round = n.drift(&o, || *uneven.get_or_insert_with(|| self.uneven_beside(p)));
                 if round <= MOST_ROUGH {
                     let rough = *rough.get_or_insert_with(|| self.rough(p));
                     open = o.drift(round, rough) <= 0.0;
@@ -1526,7 +1558,7 @@ impl Rock {
             }
             // Only what a passage has round it stands there again.
             GONE => {
-                let round = pass::together(self.openings(p)).is_some_and(|o| o.shell > 0.0);
+                let round = pass::together(self.openings(p)).is_some_and(|o| o.plain > 0.0);
                 let rock = round && self.rocky(p, near(p).iter(), || self.hollow_leaves(i, p));
                 if rock {
                     self.known[i].store(1, Ordering::Relaxed);

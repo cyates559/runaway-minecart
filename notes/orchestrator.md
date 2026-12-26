@@ -6,9 +6,11 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Their word:** "feel free to keep things cooking overnight". **My reading (DECISIONS, "the night"):** three panes at most, Opus 5.6 high, only what follows from today's decisions and ends in something to see or ride; no code lands on main, nothing under `site/`, no pane closes, the ride version is not swapped. The watcher runs under a Monitor; re-arm it when it expires.
 
-**At work:** `dig-speed`, `rock-mixed` (flicker and black faces of the chosen rock), `tunnel-shapes` (fresh, the three tunnel ideas built to ride, `rounds/tunnel-shapes.md`). When one finishes: look at its page, write it onto `now.html` for the morning; a next job only if it follows as plainly (candidates: the hanging slab at shaft 609 m and the splinter at 583 m, but they lie in the rock `rock-mixed` changes: give them to `rock-mixed` after its mend, not to a fourth pane).
+**At work:** `endless`, `rock-mixed` (flicker and black faces of the chosen rock), `tunnel-shapes` (fresh, the three tunnel ideas built to ride, `rounds/tunnel-shapes.md`). When one finishes: look at its page, write it onto `now.html` for the morning; a next job only if it follows as plainly (candidates: the hanging slab at shaft 609 m and the splinter at 583 m, but they lie in the rock `rock-mixed` changes: give them to `rock-mixed` after its mend, not to a fourth pane).
 
-**`dig-speed` started 00:35** (fresh, Opus 5.6 high, `rounds/dig-speed.md`): the one pane that may land code tonight, if all is green and the rock the same.
+**`dig-speed` landed 00:46 (4564695) and rests:** a place's rock 58 s to 16 on one core of Gaia, the same in every digit, all tests green; getting mine one ready 22.7 s to 16.1, mine two 27.7 to 19.1. Left out: all of `mine-roof`'s. `tunnel-shapes` and `rock-mixed` are warned (it touched `rock/pass.rs`, `rock.rs`, `rock/dig.rs`). The ride version does not have it.
+
+**`endless` started 01:15** (fresh, Opus 5.6 high, `rounds/endless.md`), my choice for the freed slot under the night's word: `impl-mine-5`'s two commits on today's main on a branch, the dead door dug again, and the answer to "is a place ever late"; a page, nothing lands.
 
 **`gravel-d` rests; its page to tune the heaps is ready for the morning** (`screenshots/gravel-tune/index.html` in its folder; keys A now, B a little, C more, L only the loose stones). I looked at A and C in the user's own view: C is plainly less. To tell them: the ties stand in the way of lowering the bed, so in B and C the ground beside the track comes up 4 or 8 cm instead; that moves dug ground (golden files, `mine/rock.rs`, `mine/dress.rs`, 15 to 50 m less gravel in the chasm, one support gone in a picture); L changes none of that.
 

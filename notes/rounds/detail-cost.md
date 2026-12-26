@@ -30,7 +30,7 @@
 
 **Not measured:** frames looking round zoomed out (up to 2.2 million), frames in the shaft and `--mine one`, a weak card, DirectX, memory on the card.
 
-**The weak card (zeus, looked at only, nothing changed):** Intel HD 630 with Mesa's Vulkan driver 25.2.8, Ubuntu 24.04, 4 cores, Xvfb and Rust are there. In the way: `carsen` is not in the group `render`, so the game would not get the chip. Needed: the user runs `sudo usermod -aG render carsen` on zeus, then a build of the branch `detail-cost-measure` for Linux (there, or by the release job) and `xvfb-run` with the same `--place`, `--rock`, `--no-vsync`. Whether the Linux build libraries are installed there, and whether the game starts, is not known. It has no screen, so 1920 x 1080 without a window is what can be measured.
+**The weak card (zeus, looked at only, nothing changed):** Intel HD 630 with Mesa's Vulkan driver 25.2.8, Ubuntu 24.04, 4 cores, Xvfb and Rust are there. In the way: `carsen` is not in the group `render`, so the game would not get the chip. Needed: the user runs `sudo usermod -aG render carsen` on zeus, then a build of the branch `detail-cost-measure` for Linux (there, or by the release job) and `xvfb-run` with the same `--place`, `--rock`, `--no-vsync`. To build it on zeus itself four packages are missing (`libasound2-dev`, `libudev-dev`, `libwayland-dev`, `libxkbcommon-dev`); a build by the Linux release job needs none of them. Whether the game starts there is not known. It has no screen, so 1920 x 1080 without a window is what can be measured.
 
 **How to do it again:** `--rock main | fine | dug:<m>[:<m>]`, `+track` behind it for full timber; the variable `MINECART_COUNT=main,fine,dug:8` prints the counts of every way on one dig and quits.
 

@@ -5,12 +5,14 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_reckon -- [--mines 100] [--minutes 5]
-//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start]
-//!     [--times now|then|aim]
+//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown]
+//!     [--times gaia|now|then|aim]
 //! cargo run --release -p minecart_gen --example ahead_reckon -- --blind 1000
+//!     [--game 1]
 //! ```
 //!
-//! `--times then` goes by the times before the passages of `mine-passages`, which made the rock
+//! `--times gaia`, which `--only shown` needs, goes by the times of 2026-12-26 on Gaia
+//! (`ahead_cost`), `then` by the times before the passages of `mine-passages`, which made the rock
 //! three times as dear, `aim` by what `mine-chores` works towards.
 //!
 //! A row a way of digging: the seconds a place was ready before the cart came to its door, how
@@ -37,9 +39,20 @@ fn num(name: &str, or: f64) -> f64 {
 
 include!("ahead_times.in");
 
-/// Seconds one thread of zeus takes for a place: its lines, its rock. A measured place of the
+/// Seconds one thread takes for a place: its lines, its rock, and what is needed to show it. A measured place of the
 /// same kind, drawn by the place.
-fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64) {
+fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64, f64) {
+    let h = hash3(seed, hash3(id.0 as u64, id.1 as u64, id.2 as u64), 77);
+    if text("times").as_deref() == Some("gaia") {
+        // (Not every place was shown: of those that were, one of the kind, for itself.)
+        let own = || GAIA.iter().filter(|t| t.0 == kind);
+        let pick = |n: usize| (h % n as u64) as usize;
+        let t = own().nth(pick(own().count())).expect("a measured place");
+        let shown = || own().filter(|t| t.3 > 0.0);
+        // Dearer rock has more to show: by its own share.
+        let by = shown().nth(pick(shown().count())).expect("one shown");
+        return (t.1, t.2, t.2 * by.3 / by.2);
+    }
     // (The aim: 8 s in the middle and 25 at worst, lines and rock.)
     let (table, by) = match text("times").as_deref() {
         Some("then") => (TIMES, 1.0),
@@ -50,8 +63,8 @@ fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64) {
         .filter(|t| t.0 == kind)
         .map(|t| (by * t.1, by * t.2))
         .collect();
-    let h = hash3(seed, hash3(id.0 as u64, id.1 as u64, id.2 as u64), 77);
-    those[(h % those.len() as u64) as usize]
+    let (a, b) = those[(h % those.len() as u64) as usize];
+    (a, b, 0.0)
 }
 
 fn usual(depth: f64) -> f64 {
@@ -165,6 +178,8 @@ struct Way {
     /// How many times as long as on zeus a place takes, and seconds on top for its triangles.
     slow: f64,
     more: f64,
+    /// How much of the measured time for showing a place is counted (`--times gaia`).
+    shown: f64,
     /// Metres round the start that are dug before the ride begins.
     before: f64,
 }
@@ -179,6 +194,7 @@ const WAY: Way = Way {
     whole: false,
     slow: 1.0,
     more: 0.0,
+    shown: 0.0,
     before: 600.0,
 };
 
@@ -186,6 +202,8 @@ const WAY: Way = Way {
 struct Found {
     /// Seconds each place was ready before the cart came to its door.
     spare: Vec<f64>,
+    /// The same with what the place is.
+    kinds: Vec<(Kind, f64)>,
     /// Seconds the digging before the ride took.
     start: f64,
     dug: usize,
@@ -250,8 +268,9 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
                 rock.insert(id);
                 out.dug += 1;
                 if let Some(c) = comes.get(&id) {
-                    out.spare
-                        .push(c - (done - if riding { out.start } else { clock }));
+                    let had = c - (done - if riding { out.start } else { clock });
+                    out.spare.push(had);
+                    out.kinds.push((mine.get(id).kind, had));
                 }
             }
             false
@@ -306,7 +325,8 @@ fn reckon(mine: &mut Mine, seed: u64, path: &[Leg], way: &Way) -> Found {
             for job in jobs.into_iter().take(way.threads - busy.len()) {
                 let id = job.place();
                 let kind = mine.get(id).kind;
-                let (a, b) = cost(seed, id, kind);
+                let (a, b, c) = cost(seed, id, kind);
+                let b = b + way.shown * c;
                 let takes = way.slow
                     * match job {
                         _ if way.whole => a + b + way.more,
@@ -437,6 +457,28 @@ fn ways() -> Vec<(String, Way)> {
             }
         }
     }
+    if only.as_deref() == Some("shown") {
+        for shown in [0.0, 1.0, 0.5, 0.25] {
+            for threads in [2, 3, 4, 6] {
+                for rock in [1200.0, 1800.0] {
+                    let reach = Reach {
+                        lines: rock + 600.0,
+                        rock,
+                    };
+                    let name = format!("{threads} threads, {rock:.0} m, {shown} of showing it");
+                    out.push((
+                        name,
+                        Way {
+                            reach,
+                            threads,
+                            shown,
+                            ..WAY
+                        },
+                    ));
+                }
+            }
+        }
+    }
     if on("start") {
         for before in [0.0, 900.0] {
             out.push((
@@ -475,15 +517,27 @@ fn blind(n: usize) {
                     (k % 5, k / 5 % 2, 1 + k / 10 % 4 * 2),
                 );
                 let no = |set: &Settings, name: &str| {
+                    let t = Instant::now();
                     let d = Places::new(seed).dig(id, set);
+                    if d.rounds > 2 * set.rounds {
+                        let t = t.elapsed().as_secs_f64();
+                        println!(
+                            "  dug again: mine {seed}, {id:?}, {name}: {} rounds, {t:.1} s",
+                            d.rounds
+                        );
+                    }
                     if let Err(e) = Net::of([&d]) {
                         let e = format!("mine {seed}, {:?}, {name}: {e}", d.kind);
                         refused.lock().unwrap().push(e);
                     }
                     (d.kind, d.unserved.iter().filter(|u| d.is_in(**u)).count())
                 };
-                let ((kind, a), (_, b)) =
-                    (no(&quick, "quick"), no(&Settings::default(), "the game's"));
+                let (kind, b) = no(&Settings::default(), "the game's");
+                let a = if text("game").is_some() {
+                    0
+                } else {
+                    no(&quick, "quick").1
+                };
                 if a + b > 0 {
                     found.lock().unwrap().push((seed, id, kind, a, b));
                 }
@@ -602,5 +656,17 @@ fn main() {
             at(&start, 0.5), at(&start, 1.0),
             those.iter().map(|f| f.known).max().unwrap_or(0),
         );
+        for kind in [Kind::Cavern, Kind::Chasm, Kind::Shaft, Kind::Tunnels] {
+            let all = those.iter().flat_map(|f| &f.kinds);
+            let mut had: Vec<f64> = all.filter(|x| x.0 == kind).map(|x| x.1).collect();
+            had.sort_by(f64::total_cmp);
+            let late = had.iter().filter(|s| **s < 0.0).count();
+            println!(
+                "    {kind:?}: {} places, {late} late, least {:.0} s, middle {:.0} s",
+                had.len(),
+                at(&had, 0.0),
+                at(&had, 0.5)
+            );
+        }
     }
 }

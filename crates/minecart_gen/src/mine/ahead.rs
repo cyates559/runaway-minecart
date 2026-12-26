@@ -198,11 +198,16 @@ pub enum Done {
     Broken(Job),
 }
 
+/// More to be done for a place once it is dug, on the same thread, before it counts as there:
+/// what a program needs to show it.
+pub type Also = fn(&Dug, &Rock);
+
 #[derive(Default)]
 struct Desk {
     asked: VecDeque<Task>,
     busy: BTreeSet<Job>,
     done: Vec<Done>,
+    also: Option<Also>,
     closed: bool,
 }
 
@@ -257,6 +262,16 @@ impl Digger {
         std::mem::take(&mut self.shared.desk().done)
     }
 
+    /// From now on does this too for every place whose rock is dug.
+    pub fn also(&self, also: Also) {
+        self.shared.desk().also = Some(also);
+    }
+
+    /// What is being dug now.
+    pub fn busy(&self) -> Vec<Job> {
+        self.shared.desk().busy.iter().copied().collect()
+    }
+
     /// Waits until something is done, if anything is being dug or asked for. (Not for the game.)
     pub fn wait(&self) {
         let desk = self.shared.desk();
@@ -300,7 +315,7 @@ impl Done {
 
 fn work(shared: &Shared, seed: u64, set: &Settings, digging: &Digging) {
     loop {
-        let task = {
+        let (task, also) = {
             let desk = shared.desk();
             let idle = |d: &mut Desk| d.asked.is_empty() && !d.closed;
             let mut desk = (shared.asked.wait_while(desk, idle)).expect("the digger's desk");
@@ -308,7 +323,7 @@ fn work(shared: &Shared, seed: u64, set: &Settings, digging: &Digging) {
                 return;
             };
             desk.busy.insert(task.job());
-            task
+            (task, desk.also)
         };
         let job = task.job();
         // (The places anew each time: they remember all they were ever asked, and a ride has no
@@ -319,6 +334,9 @@ fn work(shared: &Shared, seed: u64, set: &Settings, digging: &Digging) {
                 Task::Lines(id) => Done::Lines(Arc::new(places.dig(*id, set))),
                 Task::Rock(dug) => {
                     let rock = Rock::new(&places, dug, digging, Look::of(seed, dug.id));
+                    if let Some(also) = also {
+                        also(dug, &rock);
+                    }
                     Done::Rock(dug.id, Arc::new(rock))
                 }
             }

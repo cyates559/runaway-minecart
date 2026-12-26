@@ -84,6 +84,12 @@ impl Default for Settings {
     }
 }
 
+/// A place with a way in that has no track behind it after all its rounds (1 in 800) is dug
+/// again, up to so many times more: the cart would ride into rock there. Every second time its
+/// lines may bend as soon as they have their slope: such a door points at a wall or at the first
+/// metres of another door, and the way out between them is a tight bend at once.
+const AGAIN: u64 = 40;
+
 /// Where a line begins or ends: a door of the place, or a line and the metres along it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum End {
@@ -246,6 +252,8 @@ struct Work<'a> {
     strict: bool,
     lanes: Vec<Lane>,
     stops: Vec<(usize, f64)>,
+    /// Metres from a door in which a line does not bend.
+    at_door: f64,
     /// The stretch lanes are being laid on.
     bed: Option<road::Bed>,
 }
@@ -282,7 +290,7 @@ impl Places {
         let mut first: Vec<usize> = Vec::new();
         let mut best: Option<Dug> = None;
         // A way on matters more than a free middle: where none is found, lines may cross it.
-        for round in 0..2 * set.rounds {
+        for round in 0..2 * set.rounds + AGAIN {
             let dug = self.dig_once(id, &doors, &first, set, round);
             let stuck: Vec<usize> = dug
                 .unserved
@@ -316,7 +324,9 @@ impl Places {
         let depth = -cell.c.y;
         let slope = grade_at(depth);
         let highlight = self.highlight(id);
-        let mut r = draws(self.seed, id, 50 + round as i64);
+        // (The rounds past the usual ones draw from numbers of their own.)
+        let again = if round < 2 * set.rounds { 0 } else { 1000 };
+        let mut r = draws(self.seed, id, 50 + again + round as i64);
         let shapes = Shapes::new(speed_at(depth), slope, depth);
         let mut work = Work {
             places: self,
@@ -338,6 +348,11 @@ impl Places {
             strict: round < set.rounds,
             lanes: Vec::new(),
             stops: Vec::new(),
+            at_door: if again > 0 && (round - 2 * set.rounds).is_multiple_of(2) {
+                EASE
+            } else {
+                moves::AT_DOOR
+            },
             bed: None,
         };
         if round < set.rounds {
@@ -476,7 +491,7 @@ impl Places {
                 None => dry += 1,
             }
         }
-        work.small(&mut draws(self.seed, id, 70 + round as i64));
+        work.small(&mut draws(self.seed, id, 70 + 2 * again + round as i64));
         let ring = work.ring.1.wide * work.flat;
         Dug {
             id,

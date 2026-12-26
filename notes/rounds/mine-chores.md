@@ -111,3 +111,40 @@ Counted on zeus, whose processor is the slower one (i5-7400; Gaia has an i7-8700
 | The rest | 5 % |
 
 A place is dug two to four times over, three as a rule: where the supports find nothing, the ground is left and everything is asked again. **What should win most, for when the rock may be touched:** from the second round on, ask again only the corners near lumps that have changed. Then the first round would cost as now and the others little, which is about half of the rock's time. Not tried yet.
+
+## 6. The rock quicker, with the same numbers (2026-12-25)
+
+**Where it stands (2026-12-26):** on main, brought there by `dig-speed` without `mine-roof`'s commits (`notes/rounds/dig-speed.md`: what was left out, and the times on main's rock). What follows was written on `mine-roof`'s branch and its numbers are of that rock, which is dearer than main's.
+
+The aim is not reached there: a third to a half is still missing. Next would be the noise in `Rock::hollow` for corners whose hollows changed a little; that waits for `mine-shape`. Nothing begun.
+
+**Why now.** With the round and timbered passages and the timber over crossings the rock had become four times as dear: 48 places on one core of zeus, 56 s on average and 144 at worst (`impl-mine-5` counted the same). The aim (`impl-mine-2`): middle under 8 s, worst under 25, lines included.
+
+**How it is known that nothing changed.** `place_cost --rock` prints a mark over the lumps, what holds every line, the passages, **every corner of the drawn grid** (31 million a place), the floors and walls along the lines and the density about them. 48 places of `mine-roof`, before and after: **every mark is the same.**
+
+Lines and rock of a place, one core of zeus, seconds:
+
+| | Before | Now | Aim |
+|---|---|---|---|
+| Middle | 57.5 | **12.1** | 8 |
+| One in ten takes longer than | 123.6 | 29.6 | |
+| Worst | 144.6 | **39.5** | 25 |
+
+The rock alone, on average: caverns 82 to 22 s, chasms 69 to 16, shafts 28 to 7, tunnel grounds 22 to 6.
+
+**Where the time went** (8 places, before): supports looked for 46 %, every corner asked for the first time 24 %, for the second time 14 %, the dig 5 %, passages 5 %, the rest 6 %. And all of it three to six times: a place is dug again while a track is not held.
+
+**What does less now**
+
+- **The supports** (`again.rs`, `pass.rs`). Their rays asked where the surface cuts an edge of the grid 90 million times for four places, mostly for the same edges. The cuts and the rays are remembered; a ray goes through lumps of air without asking; a timber is held only against the spots of tracks it can touch. 139 s became 15.
+- **Rock or not** (`Rock::rocky`). Only the sign is needed at a corner, so the cheap questions come first and the noise last, where it still decides.
+- **From round to round** (`again.rs`). A corner whose track spots and hollows are as they were is what it was. Less of this than hoped: near the tracks a round changes much more than its lumps say, and of the rays only a fifth can be kept.
+- **The noise** (`noise.rs`, the whole game's) remembers the gradients of the cells asked lately.
+- **The dig** (`dig.rs`). Which lumps hold a spot is looked up once, and a spot is asked once for each change, not once for every lump of it.
+- **Thin rock** (`Layer`) is found by bits, 64 corners at a time.
+
+**Tests, each seen to fail** on a fault planted for it: `what_a_round_takes_over_is_what_it_would_find` (with a lump taken over that nobody had asked, which was a true mistake of mine; with the reach of a corner too short; with rays kept too long), `rock_or_not_is_what_the_density_says` (with the noise's most taken too small, twice), `a_remembered_cell_has_its_own_gradients` (with the seed left out). `thin_rock_is_found_as_by_counting` (with a run of rock cut off where a word of 64 ends).
+
+**For `mine-shape`:** when `Rock::hollow` comes to read the hollows' grid farther about (the slow wave), say so in `READS` in `again.rs`; the first of these tests fails where it is forgotten.
+
+**A trap for whoever compares two versions on zeus:** cargo takes a program for fresh by the dates of the files. Copies in one build folder ran each other's program, and a build that failed left the old one to be measured. Touch the files after copying, and delete the program before building.

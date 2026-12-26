@@ -114,6 +114,57 @@ pub(super) struct Opening {
     top: f64,
 }
 
+/// A tetrahedron of the drawn grid, and what is known of it.
+#[derive(Clone, Debug)]
+pub(super) struct Tetrahedron {
+    /// Its corners from the low one to the high one, by one axis after the other.
+    v: [[i64; 3]; 4],
+    order: [usize; 3],
+    rock: [bool; 4],
+    /// Where the surface goes through its edges 01, 02, 12, 03, 13, 23; NaN: not asked yet.
+    cuts: [f64; 6],
+}
+
+/// Where the surface goes through the grid's edges that were asked lately. A new one takes the
+/// place of another; which ones are remembered never changes an answer.
+#[derive(Default)]
+pub(super) struct Cuts(Vec<(u64, f64)>);
+
+impl Cuts {
+    fn of(&mut self, low: [i64; 3], high: [i64; 3], ask: impl FnOnce() -> f64) -> f64 {
+        if self.0.is_empty() {
+            return ask();
+        }
+        // (20 bits for a corner each way are 800 km; an edge goes up by 0 or 1 each way.)
+        let one = |h: u64, i: usize| {
+            h << 21 | (low[i] as u64 & 0xF_FFFF) << 1 | (high[i] - low[i]) as u64
+        };
+        let key = (0..3).fold(0, one);
+        let at = mix64(key) as usize % self.0.len();
+        if self.0[at].0 != key {
+            self.0[at] = (key, ask());
+        }
+        self.0[at].1
+    }
+}
+
+/// What is remembered from one spot to the next ([`Rock::drawn_solid_by`]).
+#[derive(Default)]
+pub(super) struct Lately {
+    last: Option<Tetrahedron>,
+    cuts: Cuts,
+}
+
+impl Lately {
+    /// For many asks all over the place.
+    pub(super) fn long() -> Self {
+        Self {
+            last: None,
+            cuts: Cuts(vec![(u64::MAX, 0.0); 1 << 15]),
+        }
+    }
+}
+
 /// All the passages about a spot as one: open where any is, and two round ones side by side as
 /// one dome.
 pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
@@ -134,7 +185,7 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
 }
 
 impl Pill {
-    fn in_passage(&self) -> bool {
+    pub(super) fn in_passage(&self) -> bool {
         matches!(self.roof, Roof::Flat { .. } | Roof::Round { .. })
     }
 
@@ -320,7 +371,7 @@ impl Rock {
 
     /// Rock that was not taken away as too thin.
     fn is_rock(&self, p: DVec3) -> bool {
-        self.density(p) > 0.0 && !self.gone(p)
+        !self.gone(p) && self.rocky(p, self.near(p).iter(), || self.hollow(p) > 0.0)
     }
 
     /// The passages of a line. `before`: what was seen of the rock as it was dug, once what
@@ -668,67 +719,82 @@ impl Rock {
     /// Whether a spot lies in the rock as it is drawn: on which side of the surface that the
     /// mesher lays through its tetrahedron of the grid.
     pub(super) fn drawn_solid(&self, p: DVec3) -> bool {
+        self.drawn_solid_by(p, &mut Lately::default())
+    }
+
+    /// The same for spots close to one another, by what was worked out for those before.
+    pub(super) fn drawn_solid_by(&self, p: DVec3, lately: &mut Lately) -> bool {
         let g = p / CELL;
         let base = g.floor();
         let f = g - base;
-        let mut v = [base.x as i64, base.y as i64, base.z as i64];
+        let low = [base.x as i64, base.y as i64, base.z as i64];
+        if let Some(all) = self.all_of_cell(low) {
+            return all;
+        }
         let mut axes = [(f.x, 0usize), (f.y, 1), (f.z, 2)];
         axes.sort_by(|a, b| b.0.total_cmp(&a.0));
-        // Its corners from the low one to the high one, how much each weighs, and which is rock.
-        let mut all = [(v, 0.0f64, false); 4];
-        let mut last = 1.0;
-        for (k, (t, axis)) in axes.into_iter().enumerate() {
-            all[k] = (v, last - t, self.corner(v));
-            v[axis] += 1;
-            last = t;
-        }
-        all[3] = (v, last, self.corner(v));
-        let rocks = all.iter().filter(|c| c.2).count();
+        let order = axes.map(|a| a.1);
+        let same = lately
+            .last
+            .take()
+            .filter(|t| t.v[0] == low && t.order == order);
+        let t = lately.last.insert(same.unwrap_or_else(|| {
+            // Its corners from the low one to the high one, and which is rock.
+            let mut v = [low; 4];
+            for (k, axis) in order.into_iter().enumerate() {
+                v[k + 1] = v[k];
+                v[k + 1][axis] += 1;
+            }
+            Tetrahedron {
+                v,
+                order,
+                rock: v.map(|v| self.corner(v)),
+                cuts: [f64::NAN; 6],
+            }
+        }));
+        let rocks = t.rock.iter().filter(|r| **r).count();
         if rocks == 0 || rocks == 4 {
             return rocks == 4;
         }
-        let at = |k: usize| {
-            DVec3::new(all[k].0[0] as f64, all[k].0[1] as f64, all[k].0[2] as f64) * CELL
-        };
+        let rock = t.rock;
+        let v = t.v;
+        let at = |k: usize| DVec3::new(v[k][0] as f64, v[k][1] as f64, v[k][2] as f64) * CELL;
         // From corner `a` towards `b`, where the surface is.
-        let cut = |a: usize, b: usize| {
+        let mut cut = |a: usize, b: usize| {
             let (i, j) = (a.min(b), a.max(b));
-            // (Between remembered corners the surface is as good as straight: one look at where
-            // it should be is enough.)
-            let near = |k: usize| self.corner_to_passage(all[k].0);
-            let quick = match (near(i), near(j)) {
-                (Some(a), Some(b)) if (a < 0.0) != (b < 0.0) => {
-                    let t = a / (a - b);
-                    self.to_passage(at(i).lerp(at(j), t))
-                        .filter(|f| f.abs() < 2e-3)
-                        .map(|f| (t + f / (a - b)).clamp(0.0, 1.0))
-                }
-                _ => None,
-            };
-            let t = quick
-                .or_else(|| crate::mesh::Field::exact_cut(self, at(i), at(j)))
-                .unwrap_or(0.5);
+            let known = &mut t.cuts[[0, 1, 3][j - 1] + i];
+            if known.is_nan() {
+                let ask = || self.drawn_cut((v[i], at(i)), (v[j], at(j)));
+                *known = lately.cuts.of(v[i], v[j], ask);
+            }
             if a < b {
-                t
+                *known
             } else {
-                1.0 - t
+                1.0 - *known
             }
         };
         if rocks != 2 {
             // One corner is cut off from the other three.
-            let one = (0..4).find(|&k| all[k].2 == (rocks == 1)).unwrap_or(0);
+            let one = (0..4).find(|&k| rock[k] == (rocks == 1)).unwrap_or(0);
+            // How much each corner weighs.
+            let weigh = [
+                1.0 - axes[0].0,
+                axes[0].0 - axes[1].0,
+                axes[1].0 - axes[2].0,
+                axes[2].0,
+            ];
             let past: f64 = (0..4)
                 .filter(|&k| k != one)
-                .map(|k| all[k].1 / cut(one, k).max(1e-6))
+                .map(|k| weigh[k] / cut(one, k).max(1e-6))
                 .sum();
             return (past < 1.0) == (rocks == 1);
         }
-        let of = |rock: bool| {
-            let mut two = (0..4).filter(|&k| all[k].2 == rock);
+        let of = |solid: bool| {
+            let mut two = (0..4).filter(|&k| rock[k] == solid);
             [two.next().unwrap_or(0), two.next().unwrap_or(0)]
         };
         let ([s0, s1], [a0, a1]) = (of(true), of(false));
-        let on = |s: usize, a: usize| at(s).lerp(at(a), cut(s, a));
+        let mut on = |s: usize, a: usize| at(s).lerp(at(a), cut(s, a));
         let q = [on(s0, a0), on(s0, a1), on(s1, a1), on(s1, a0)];
         [
             [at(s0), q[0], q[1], q[2]],
@@ -737,6 +803,72 @@ impl Rock {
         ]
         .iter()
         .any(|t| in_tetrahedron(p, t))
+    }
+
+    /// Whether a cell of the drawn grid, by its low corner, lies in a lump that is all rock or
+    /// all air: which of the two. (Not at a lump's upper sides: there it has corners of others.)
+    fn all_of_cell(&self, v: [i64; 3]) -> Option<bool> {
+        let base = (self.lumps.o / CELL).floor().as_i64vec3();
+        let k = [v[0] - base.x, v[1] - base.y, v[2] - base.z];
+        if (0..3).any(|i| k[i] < 0 || k[i] >= self.m[i] as i64) {
+            return None;
+        }
+        let k = k.map(|k| k as usize);
+        let lump = super::dig::id(k[0] / ALONG, k[1] / ALONG, k[2] / ALONG);
+        if k.iter().any(|k| k % ALONG == ALONG - 1) && !self.airy[lump] {
+            return None;
+        }
+        match self.plain[lump] {
+            super::Plain::Rock => Some(true),
+            super::Plain::Air => Some(false),
+            super::Plain::Mixed => None,
+        }
+    }
+
+    /// How far there is nothing but air from a spot, one way, as far as its lump says: 0 where
+    /// that has to be asked.
+    pub(super) fn air_ahead(&self, p: DVec3, dir: DVec3) -> f64 {
+        let g = p / CELL - (self.lumps.o / CELL).floor();
+        let k = g.floor();
+        if (0..3).any(|i| k[i] < 0.0 || k[i] >= self.m[i] as f64) {
+            return 0.0;
+        }
+        let of = (k / ALONG as f64).floor();
+        let lump = super::dig::id(of.x as usize, of.y as usize, of.z as usize);
+        if self.plain[lump] != super::Plain::Air {
+            return 0.0;
+        }
+        // (Its last cell each way has corners of the next lumps.)
+        let end = (ALONG - usize::from(!self.airy[lump])) as f64;
+        let within = g - of * ALONG as f64;
+        if within.max_element() >= end {
+            return 0.0;
+        }
+        let out = (0..3).map(|i| match dir[i] {
+            d if d > 0.0 => (end - within[i]) * CELL / d,
+            d if d < 0.0 => within[i] * CELL / -d,
+            _ => f64::INFINITY,
+        });
+        // (A hair less, for the last digits.)
+        (out.fold(f64::INFINITY, f64::min) - 1e-6).max(0.0)
+    }
+
+    /// Where the surface goes through an edge of the grid, as a share of it from its low corner.
+    fn drawn_cut(&self, (low, a): ([i64; 3], DVec3), (high, b): ([i64; 3], DVec3)) -> f64 {
+        // (Between remembered corners the surface is as good as straight: one look at where
+        // it should be is enough.)
+        let quick = match (self.corner_to_passage(low), self.corner_to_passage(high)) {
+            (Some(fa), Some(fb)) if (fa < 0.0) != (fb < 0.0) => {
+                let t = fa / (fa - fb);
+                self.to_passage(a.lerp(b, t))
+                    .filter(|f| f.abs() < 2e-3)
+                    .map(|f| (t + f / (fa - fb)).clamp(0.0, 1.0))
+            }
+            _ => None,
+        };
+        quick
+            .or_else(|| crate::mesh::Field::exact_cut(self, a, b))
+            .unwrap_or(0.5)
     }
 
     /// Whether the rock lies on a set's cap: not where it hung in the air and is gone.

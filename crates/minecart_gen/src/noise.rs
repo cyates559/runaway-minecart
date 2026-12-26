@@ -5,34 +5,70 @@
 // The new mine's rock asks it: the same on every machine (clippy.toml).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use std::cell::Cell;
+
 use glam::DVec3;
 
 use crate::rng::mix64;
 
-/// A unit-ish gradient for lattice point `(i, j, k)`: one of 12 edge directions of a cube, picked
-/// by a hash (the classic Perlin set, which avoids the axis-aligned bias of random gradients).
+/// A unit-ish gradient for a lattice point: one of 12 edge directions of a cube, picked by a hash
+/// (the classic Perlin set, which avoids the axis-aligned bias of random gradients).
+const GRADIENTS: [DVec3; 12] = [
+    DVec3::new(1.0, 1.0, 0.0),
+    DVec3::new(-1.0, 1.0, 0.0),
+    DVec3::new(1.0, -1.0, 0.0),
+    DVec3::new(-1.0, -1.0, 0.0),
+    DVec3::new(1.0, 0.0, 1.0),
+    DVec3::new(-1.0, 0.0, 1.0),
+    DVec3::new(1.0, 0.0, -1.0),
+    DVec3::new(-1.0, 0.0, -1.0),
+    DVec3::new(0.0, 1.0, 1.0),
+    DVec3::new(0.0, -1.0, 1.0),
+    DVec3::new(0.0, 1.0, -1.0),
+    DVec3::new(0.0, -1.0, -1.0),
+];
+
+/// Which gradients the eight corners of a lattice cell have, four bits each, the first of x,
+/// y, z the lowest; and a mark that there is anything at all.
+type Cell8 = ((u64, i64, i64, i64), u64);
+const THERE: u64 = 1 << 63;
+
+thread_local! {
+    /// The cells asked lately: spots are asked close to one another, and rolling a cell's
+    /// gradients is most of the work. What is remembered never changes an answer.
+    static LATELY: [Cell<Cell8>; 256] = const { [const { Cell::new(((0, 0, 0, 0), 0)) }; 256] };
+}
+
+/// The gradients of the lattice cell from `(i, j, k)` up.
 #[inline]
-fn gradient(seed: u64, i: i64, j: i64, k: i64) -> DVec3 {
-    const G: [DVec3; 12] = [
-        DVec3::new(1.0, 1.0, 0.0),
-        DVec3::new(-1.0, 1.0, 0.0),
-        DVec3::new(1.0, -1.0, 0.0),
-        DVec3::new(-1.0, -1.0, 0.0),
-        DVec3::new(1.0, 0.0, 1.0),
-        DVec3::new(-1.0, 0.0, 1.0),
-        DVec3::new(1.0, 0.0, -1.0),
-        DVec3::new(-1.0, 0.0, -1.0),
-        DVec3::new(0.0, 1.0, 1.0),
-        DVec3::new(0.0, -1.0, 1.0),
-        DVec3::new(0.0, 1.0, -1.0),
-        DVec3::new(0.0, -1.0, -1.0),
+fn gradients(seed: u64, i: i64, j: i64, k: i64) -> u64 {
+    const BY: [u64; 3] = [
+        0x9E37_79B9_7F4A_7C15,
+        0xC2B2_AE3D_27D4_EB4F,
+        0x1656_67B1_9E37_79F9,
     ];
-    let h = mix64(
-        seed ^ (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-            ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
-            ^ (k as u64).wrapping_mul(0x1656_67B1_9E37_79F9),
+    let (x, y, z) = (
+        (i as u64).wrapping_mul(BY[0]),
+        (j as u64).wrapping_mul(BY[1]),
+        (k as u64).wrapping_mul(BY[2]),
     );
-    G[(h % 12) as usize]
+    let h = seed ^ x ^ y ^ z;
+    LATELY.with(|lately| {
+        let one = &lately[((h ^ (h >> 29)) & 255) as usize];
+        let (of, all) = one.get();
+        if all != 0 && of == (seed, i, j, k) {
+            return all;
+        }
+        let corner = |n: u64| {
+            let x = if n & 1 > 0 { x.wrapping_add(BY[0]) } else { x };
+            let y = if n & 2 > 0 { y.wrapping_add(BY[1]) } else { y };
+            let z = if n & 4 > 0 { z.wrapping_add(BY[2]) } else { z };
+            (mix64(seed ^ x ^ y ^ z) % 12) << (4 * n)
+        };
+        let all = (0..8).fold(THERE, |all, n| all | corner(n));
+        one.set(((seed, i, j, k), all));
+        all
+    })
 }
 
 /// Quintic fade, so the gradient of the noise is continuous across lattice cells.
@@ -47,8 +83,9 @@ pub fn gradient_noise(seed: u64, p: DVec3) -> f64 {
     let (i, j, k) = (f.x as i64, f.y as i64, f.z as i64);
     let d = p - f;
     let (u, v, w) = (fade(d.x), fade(d.y), fade(d.z));
+    let all = gradients(seed, i, j, k);
     let corner = |di: i64, dj: i64, dk: i64| -> f64 {
-        let g = gradient(seed, i + di, j + dj, k + dk);
+        let g = GRADIENTS[(all >> (4 * (di + 2 * dj + 4 * dk)) & 15) as usize];
         g.dot(d - DVec3::new(di as f64, dj as f64, dk as f64))
     };
     let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
@@ -119,5 +156,34 @@ mod tests {
         let f = fbm(3, DVec3::new(1.2, 3.4, 5.6), 6.0, 3, 0.5);
         assert!(f.abs() <= 1.0);
         assert_ne!(f, fbm(4, DVec3::new(1.2, 3.4, 5.6), 6.0, 3, 0.5));
+    }
+
+    /// Remembered cells or not, the noise is the same: spots all over the place, of several
+    /// seeds at once, against gradients that are rolled for each.
+    #[test]
+    fn a_remembered_cell_has_its_own_gradients() {
+        let mut key = 1;
+        let mut next = || {
+            key = mix64(key + 1);
+            key
+        };
+        let mut again = 0;
+        for _ in 0..200_000 {
+            // (The first three are remembered in the same slot.)
+            let seed = [7, 7 + (1 << 8), 7 + (1 << 20), 99][(next() % 4) as usize];
+            let mut at = || (next() % 12) as i64 - 6;
+            let (i, j, k) = (at(), at(), at());
+            let all = gradients(seed, i, j, k);
+            again += usize::from(gradients(seed, i, j, k) == all);
+            for n in 0..8 {
+                let (x, y, z) = (i + (n & 1), j + (n >> 1 & 1), k + (n >> 2));
+                let h = seed
+                    ^ (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ (y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+                    ^ (z as u64).wrapping_mul(0x1656_67B1_9E37_79F9);
+                assert_eq!(all >> (4 * n) & 15, mix64(h) % 12);
+            }
+        }
+        assert_eq!(again, 200_000);
     }
 }

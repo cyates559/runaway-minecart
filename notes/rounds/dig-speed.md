@@ -1,6 +1,29 @@
 # `dig-speed`: a place's rock in a quarter of the time, onto main
 
-**Where it stands:** brief written 2026-12-25, midnight, by `orchestrator`; to start when a slot frees (a fresh pane `dig-speed`, Opus 5.6, high effort: the user's word of 2026-12-25, about 23:55). Keep this line true.
+**Where it stands (2026-12-26, night):** done. The rock of a place takes about 3.5 times less work, and it is the same rock.
+
+## What came out
+
+**The rock is the same.** The 48 places of `mine-chores`, dug by main as it was (1ef33f4) and with the speed-up, both on Gaia: every mark is equal (lumps, what holds the lines, passages, every corner of the drawn grid, floors, walls, the density about the lines). `start_cost`'s mark over all that is drawn in mine one and mine two (every point, normal and colour) is equal too.
+
+**Times on Gaia.** One core each, the rock of a place, seconds on the clock: 57.7 to 16.1, 49.9 to 13.7, 58.0 to 17.0 (three caverns; six ran side by side, one to a core).
+
+A start of the ride version's two mines, all cores, one run each, seconds on the clock (`start_cost`, which has no window and does not start the game itself):
+
+| | Rock dug, before | Now | The whole start, before | Now |
+|---|---|---|---|---|
+| Mine one | 14.0 | 7.3 | 22.7 | **16.1** |
+| Mine two | 18.3 | 9.5 | 27.7 | **19.1** |
+
+What is left of a start is mostly the drawing (3 to 4 s) and looking round for what is in sight (about 4 s); neither was touched. With all cores the gain on the clock is smaller than in work (mine one's dig: 71 s of processor time to 23); probably because parts of a dig run on one thread (not looked into).
+
+**Left out, all of it `mine-roof`'s:** trestles astride a lower track, "firm" rock (two lumps thick) as the only rock that holds, the lower trestles of a second try (`tight`), carrying loose rock down to the floor (`mend`), the rock kept under trestles and behind brackets (`Need`), and its settings. Where the speed-up read those, it reads main's own rules: rock is `solid`, a wall is looked at 0.5, 4.5 and 8.5 m down, 7 m of rock lie under a trestle's foot, only beds keep thin rock. From the speed-up itself only one thing fell away: asking a spot once for several lumps, since main takes one lump at a time.
+
+**For whoever rebases:** changed are `mine/rock.rs`, `rock/dig.rs`, `rock/pass.rs` (`drawn_solid`, `is_rock`), `noise.rs`, and new is `rock/again.rs`. Not touched: `far.rs`, `sight.rs`, `joined.rs`, `dress.rs`, `place.rs`. **Whoever changes what makes a corner rock changes it twice**: in `Rock::density` and in `Rock::rocky`, which says the same without how far; and whoever makes a drift, a bed or the room wider looks at `Pill::reaches`. Two tests fail where that is forgotten (`rock_or_not_is_what_the_density_says`, `what_a_round_takes_over_is_what_it_would_find`).
+
+**For `mine-roof`, when it goes on:** its branch and main now differ in the same places. `mine-chores` (ee68c11) is the speed-up on top of its rules: take that side where the two meet.
+
+**A trap:** a copy of the code under this folder's `target\` whose `Cargo.toml` is missing builds this folder's code instead, without a word. My first "before" was such a one; compare the two programs' `sha1sum` before believing them.
 
 ## The user's words
 

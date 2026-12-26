@@ -356,47 +356,77 @@ impl Lumps {
         })
     }
 
+    /// The lumps that are looked at for what holds a spot ([`Lumps::hold`]).
+    fn looks(&self, s: &Spot, d: &Digging) -> Looks {
+        let at = |across: f64, down: f64| {
+            let p = s.p + DVec3::new(across * s.r[0], -down, across * s.r[1]);
+            self.find(p).map_or(OUTSIDE, |i| i as u32)
+        };
+        let deepest = (d.tall + 1.5 + STAND.max(d.foot)) as usize + 2;
+        let mut walls = Vec::new();
+        for side in [1.0, -1.0] {
+            for w in [4.0, d.wall] {
+                for w in [w, w + LUMP] {
+                    walls.extend(WALL.map(|down| (at(side * w, down), down)));
+                }
+            }
+        }
+        Looks {
+            under: [0.0, 4.0, -4.0].map(|x| (0..=deepest).map(|k| at(x, k as f64)).collect()),
+            walls,
+            legs: [1.0, -1.0].map(|side| {
+                let one = |k: usize| {
+                    let t = 0.5 * k as f64;
+                    at(side * (0.9 + 0.16 * t), 0.7 + t)
+                };
+                (0..=(2.0 * d.tall + 4.0) as usize).map(one).collect()
+            }),
+        }
+    }
+
     /// What holds a spot; `below`: how far under it another line runs in its legs' way (0: none).
-    fn hold(&self, s: &Spot, below: f64, d: &Digging) -> Hold {
+    fn hold(&self, s: &Spot, looks: &Looks, below: f64, d: &Digging) -> Hold {
         if s.bare {
             return Hold::Ground;
         }
-        let rock = |across: f64, down: f64, legs: bool| {
-            let p = s.p + DVec3::new(across * s.r[0], -down, across * s.r[1]);
-            self.find(p).is_none_or(|i| {
-                // A line's own drift well under a track is no hole in what carries it.
-                self.solid[i] || (!legs && self.cut[i] && down > 4.0 && self.open_beside(i) <= 2)
-            })
+        let rock = |i: u32, down: f64| {
+            let j = i as usize;
+            // A line's own drift well under a track is no hole in what carries it.
+            i == OUTSIDE || self.solid[j] || (self.cut[j] && down > 4.0 && self.open_beside(j) <= 2)
         };
-        let floor = (1..=(d.tall + 1.5) as usize)
-            .map(|k| k as f64)
-            .find(|&k| rock(0.0, k, false))
-            .unwrap_or(f64::INFINITY);
-        let down = |across: f64, from: f64, to: f64| {
-            let n = ((to - from) / 2.0).ceil().max(0.0) as usize;
-            (0..n).all(|k| rock(across, from + 2.0 * k as f64, false))
+        let under = |x: usize, k: usize| rock(looks.under[x][k], k as f64);
+        let floor = (1..=(d.tall + 1.5) as usize).find(|&k| under(0, k));
+        // (From a whole metre on, every other one.)
+        let down = |x: usize, from: usize, to: f64| {
+            let n = ((to - from as f64) / 2.0).ceil().max(0.0) as usize;
+            (0..n).all(|k| under(x, from + 2 * k))
         };
-        if floor < d.bed
-            && down(0.0, floor, d.foot)
-            && (down(4.0, floor.max(2.0), d.foot) || down(-4.0, floor.max(2.0), d.foot))
-        {
-            return Hold::Ground;
-        }
-        for side in [1.0, -1.0] {
-            let wall = |w: f64| [0.5, 4.5, 8.5].iter().all(|&k| rock(side * w, k, false));
-            if [4.0, d.wall].into_iter().any(|w| wall(w) && wall(w + 4.0)) {
-                return Hold::Wall;
+        if let Some(floor) = floor.filter(|&f| (f as f64) < d.bed) {
+            let beside = |x: usize| down(x, floor.max(2), d.foot);
+            if down(0, floor, d.foot) && (beside(1) || beside(2)) {
+                return Hold::Ground;
             }
         }
-        let leg = |side: f64| {
-            (1..=(2.0 * d.tall + 4.0) as usize)
-                .map(|k| 0.5 * k as f64)
-                .find(|&t| rock(side * (0.9 + 0.16 * t), 0.7 + t, true))
-                .map_or(f64::INFINITY, |t| t + 0.7)
+        // (A wall is thick: all that is looked at of it is rock.)
+        let mut walls = looks.walls.chunks(2 * WALL.len());
+        if walls.any(|w| w.iter().all(|&(i, down)| rock(i, down))) {
+            return Hold::Wall;
+        }
+        let Some(floor) = floor else {
+            return Hold::Gap;
         };
-        let deep = leg(1.0).max(leg(-1.0));
-        let free = below <= 0.0 || below >= floor.max(deep) + 2.0;
-        if floor <= d.tall && deep <= d.tall + 2.0 && down(0.0, floor, floor + 7.0) && free {
+        let leg = |side: usize| {
+            let found = looks.legs[side]
+                .iter()
+                .enumerate()
+                .skip(1)
+                .find(|(_, &i)| i == OUTSIDE || self.solid[i as usize]);
+            found.map_or(f64::INFINITY, |(k, _)| 0.5 * k as f64 + 0.7)
+        };
+        let deep = leg(0).max(leg(1));
+        let ground = floor as f64;
+        let free = below <= 0.0 || below >= ground.max(deep) + 2.0;
+        if ground <= d.tall && deep <= d.tall + 2.0 && down(0, floor, ground + STAND) && free {
             return Hold::Trestle;
         }
         Hold::Gap
@@ -427,7 +457,7 @@ impl Lumps {
                 add(side * 4.0, k as f64);
             }
             for w in [4.0, d.wall, 8.0, d.wall + 4.0] {
-                for k in [0.5, 4.5, 8.5] {
+                for k in WALL {
                     add(side * w, k);
                 }
             }
@@ -437,6 +467,24 @@ impl Lumps {
         out
     }
 }
+
+/// The lumps that say what holds a spot, [`OUTSIDE`] for none.
+struct Looks {
+    /// Under its middle and 4 m to its right and left, a metre each.
+    under: [Vec<u32>; 3],
+    /// Of its four walls, one after the other, and how far under it.
+    walls: Vec<(u32, f64)>,
+    /// Where its right and its left leg pass, half a metre each.
+    legs: [Vec<u32>; 2],
+}
+
+/// Where a wall that carries a track is looked at, metres under the rails.
+const WALL: [f64; 3] = [0.5, 4.5, 8.5];
+/// How far down the rock under a trestle's foot goes, metres.
+const STAND: f64 = 7.0;
+
+/// Outside the box it is rock.
+const OUTSIDE: u32 = u32::MAX;
 
 /// Whether a stretch nothing stands under is short enough for a bridge.
 fn crossed(line: &[Spot], held: &[Hold], i: usize, d: &Digging) -> bool {
@@ -660,11 +708,15 @@ pub fn dig(
         }
     }
     let below = below(&lines, ways);
-    rock.held = lines
-        .iter()
-        .zip(&below)
-        .map(|(l, b)| l.iter().zip(b).map(|(s, &b)| rock.hold(s, b, d)).collect())
-        .collect();
+    let look = |l: &Vec<Spot>| l.iter().map(|s| rock.looks(s, d)).collect::<Vec<_>>();
+    let looks: Vec<Vec<Looks>> = lines.iter().map(look).collect();
+    let hold =
+        |rock: &Lumps, n: usize, j: usize| rock.hold(&lines[n][j], &looks[n][j], below[n][j], d);
+    let hold_all = |rock: &Lumps| -> Vec<Vec<Hold>> {
+        let one = |n: usize| (0..lines[n].len()).map(|j| hold(rock, n, j)).collect();
+        (0..lines.len()).map(one).collect()
+    };
+    rock.held = hold_all(&rock);
 
     // Takes a lump if every track it has a say in stays held; puts it back if not.
     let take = |rock: &mut Lumps, i: usize| -> bool {
@@ -676,7 +728,7 @@ pub fn dig(
         let mut lost = false;
         for &(n, j) in &asks[i] {
             let (n, j) = (n as usize, j as usize);
-            let h = rock.hold(&lines[n][j], below[n][j], d);
+            let h = hold(rock, n, j);
             lost |= lines[n][j].kept && h != Hold::Ground && rock.held[n][j] == Hold::Ground;
             if h != rock.held[n][j] {
                 was.push((n, j, rock.held[n][j]));
@@ -791,11 +843,7 @@ pub fn dig(
         *s &= seen;
     }
     rock.open_up(d.roof);
-    rock.held = lines
-        .iter()
-        .zip(&below)
-        .map(|(l, b)| l.iter().zip(b).map(|(s, &b)| rock.hold(s, b, d)).collect())
-        .collect();
+    rock.held = hold_all(&rock);
     rock.unheld = lines
         .iter()
         .zip(&rock.held)

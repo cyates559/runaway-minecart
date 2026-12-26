@@ -2016,3 +2016,17 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 15:10): a new orchestrator in a new pane
 
 - *"okay, so no endless mode yet... I can test my ride version really quick while you start a new orchestrator in a new herdr pane, close this orchestrator when ready."* Started as a hand-off of the same job, so on the model and effort of the pane it continues (Fable 5.2, medium: their choice of 2026-12-25 for the orchestrator); told them so, not asked again while they rode.
+
+## 2026-12-26 (user, to orchestrator, about 15:10): build the endless mine into the game; the ride file looks fine
+
+- Asked for their word on building the endless mine into the game: *"yes, build the endless mine into the game, opus high. The next thing I want to test is that along with the new camera and anything else that's ready that I haven't tested. I tried the current ride version in minecart-impl-mine-1 and it looks fine..."*
+  - **The go for round `mine-5` proper**, on Opus 5.6 at high effort.
+  - **What they test next (theirs):** one version with the endless mine, the two cameras and whatever else is ready and not yet ridden by them (the quicker start; the mended black faces once done).
+  - The ride file of 12:12 (mixed rock, tunnels): "looks fine". Which entries they rode was not said.
+## 2026-12-26 (user, to orchestrator, about 15:20): the endless mine's first ride: cores, the switch mend, the wait
+
+- Asked through the dialog, each with the measurements in the question:
+  - **The cores that dig by default: all but two** (chosen as recommended; "all" stays to be had in the settings file). This replaces their earlier "all" as the default. A means, not a requirement: the requirement stays that no place is late.
+  - **The switch mend may land:** a switch lying less than 1 mm beside a joint of two track pieces is put onto the joint (`JOINT_NEAR`, `snapped` in `mine/net.rs`), though it changes such places by under a millimetre.
+  - **The wait before a ride and a late place: plain for now.** The wait as it is today; if a place is late the ride stands still until it is there. The real look is theirs to design after they have ridden.
+  - How much goes into the first ride: not answered; they asked *"what's the whole round? what's the top of the mine changes?"*

@@ -1968,3 +1968,12 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, afternoon, in the dialog): the free slot goes to the endless mine
 
 - "Endless mine, first step", on Opus 5.6 at high effort. A fresh pane `endless-2`, `notes/rounds/endless-2.md`. Not picked this time: timber and rails changing as one comes near; the rock behind the timber.
+
+## 2026-12-26 (user, to orchestrator, 11:51): the camera in bends, both ways kept
+
+- After looking at `camera-bends`' page (today's camera beside a limit that comes and goes softly, and a camera that rides the rails behind the cart like a second cart): *"The second cart camera seems more universal and the soft limit seems more cinematic. Second cart is a good default but if we can keep both options that's great."*
+  - **The second cart is the default** (their choice). **Keeping the soft-limit camera as a second option is a wish**, not a must ("if we can").
+- In the dialog, the same talk:
+  - **How to switch:** a setting on the pause screen, "follow the rails" (default) or "cinematic", remembered between rides. No key.
+  - **The details, as `camera-bends` suggested, to be judged on a ride** (means, free to change after it): the second cart only in real passages from mouth to mouth, not under a single frame or in a short hole; the change begins about a second before a mouth and lets go as slowly; looking round and zoom keep working in tunnels.
+  - **Who builds:** `camera-bends` goes on, Opus 5.6 at high effort, once the tunnels are on main. It ends in a ride with both cameras.

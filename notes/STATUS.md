@@ -1,7 +1,7 @@
-# Status
+﻿# Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `tunnel-land` (row 76, landing), `endless-2` (row 77). The camera's page (row 75) waits for the user's look, then the talk. Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `tunnel-land` (row 76, landing), `endless-2` (row 77). `camera-bends` (row 75) builds the two cameras once the tunnels are on main. Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -34,7 +34,7 @@
 | 72 | `dig-speed` | Side pane (Opus 5.6, high effort): `mine-chores`' quicker digging onto main without `mine-roof`, if the rock stays the same | **On main 2026-12-26** (4564695): a place's rock in under a third of the time, the same in every digit. Rests. `notes/rounds/dig-speed.md` |
 | 73 | `endless` | Side pane (Opus 5.6, high effort): the mine without an end on today's main, on a branch: the dead door dug again, and whether a place is ever late; lands no code | Done 2026-12-26; the dead-door mend on main (1f60939), the rest on its branch for `mine-5`. Rests. `notes/rounds/endless.md` |
 | 74 | `rock-game` | Side pane (Opus 5.6, high effort): the mended mixed rock becomes the game's rock on main | **On main 2026-12-26** (77f68f1). Rests, open for questions. `notes/rounds/rock-game.md` |
-| 75 | `camera-bends` | Side pane (Opus 5.6, high effort): where the riding camera catches in a bend, shown; changes nothing | Page done 2026-12-26, waits for the user's look; rests. `notes/rounds/camera-bends.md` |
+| 75 | `camera-bends` | Side pane (Opus 5.6, high effort): where the riding camera catches in a bend, shown; changes nothing | Page done 2026-12-26; the user chose (second cart by default, both kept). Builds it next: `notes/rounds/camera-two.md` |
 | 76 | `tunnel-land` | Side pane (Opus 5.6, high effort): `tunnel-shapes`' three tunnel shapes onto main, on the mixed rock | Started 2026-12-26. `notes/rounds/tunnel-land.md` |
 | 77 | `endless-2` | Side pane (Opus 5.6, high effort): the mine without an end, first step: no place late, all cores with a setting; on a branch | Started 2026-12-26. `notes/rounds/endless-2.md` |
 

@@ -1,6 +1,27 @@
 # `gravel-d`: the heaps become the game's gravel edge
 
-**Where it stands:** brief written 2026-12-25 by `orchestrator`; a fresh pane `gravel-d` (Opus 5.6, high effort, the user's word of 2026-12-25, evening). Keep this line true.
+**Where it stands (2026-12-25, 21:20):** built and committed on the branch `gravel-d`, not landed. Left: pictures from the game for the page (waiting: the user is riding), the look at the two known faults from afar, then the landing with the whole gate.
+
+## Found and built
+
+**What laying the heaps costs.** All on the real chunks of today's track, which are 30 m long (the 16 m of the brief was the length the old check used), 66 of them, seed 3, the best of three each, one thread, the PC quiet for the last column:
+
+| | as it was | the ground asked quicker | on the game's own thread now |
+|---|---|---|---|
+| the straight edge | 0.27 ms (0.11 quiet) | | 0.11 ms, in the frame that builds the chunk, as before |
+| `heaps` | 12.0 ms, the worst 20 | 2.3 ms, the worst 3.5 | nothing in that frame; 0.10 ms, the worst 0.31, in a later frame that builds no chunk |
+
+(12.0 was measured with other panes at work and 2.3 on a quiet PC, so part of that gain is only the quiet; the straight edge gained 0.27 to 0.11 the same way.)
+
+- **How:** a chunk goes up with the plain bed, the same work as before. In frames that have no chunk to build, one step each: hand a bed to another thread, or put a finished one in the plain one's place (`Beds::step`, `app/bed_edge.rs`). What that thread needs is copied for it (`Order`): the piece, its neighbours near the chunk, and the rock round the chunk (`DensityField::part`).
+- **Why it does not simply hold the rock's field:** while another thread holds it, the game copies all of it when the track grows, 8 to 9 ms in one frame. The threads that build the rock do hold it, today as before; whether that is felt was not looked at. Somebody's job, perhaps.
+- **The ground is asked quicker** (`gen/ground.rs`): from the asked spot outwards until the nearest ground is certain, not 1.4 m every time; an edge of a cell is cut once, not for each tetrahedron. The same answers.
+- **What can be seen of it:** track that is built near the cart (after a switch, at the start) shows the straight edge for some frames, then the heaps. Not measured in the game yet.
+- **The new mine** lays its beds while the place is loaded, on all threads, as before: no frame there.
+
+**Checks:** `the_gravel_is_laid_beside_the_game` (`app/track.rs`): two mines, one with an open switch, 67 beds: none is laid on the game's thread, and each is to the last corner the bed that thread would have laid. Seen to fail with the bed laid in the frame: 45 beds. By hand, for the times: `bench_beds` (`--ignored`). `bed_edge::tests` are green with the new default.
+
+**Not mine, met on the way:** `ride_cam::tests::it_rides_through_a_place_without_a_jump` fails (a division by zero in `gen/mine/ride.rs`, `legs_at`) when it runs in one process with another test that lays a lap. Our gate runs each test in a process of its own and never sees it; plain `cargo test`, which GitHub's CI uses, can.
 
 ## The user's words
 

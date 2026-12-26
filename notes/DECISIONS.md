@@ -1948,3 +1948,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - **The website:** yes to the line "A new pause screen: a retro desktop with your ride as the wallpaper" under "Built, coming in the next release"; the "Planned" line about desktop-style menus goes with it. Only that line: other lines are asked for one by one.
 - **The "(dev)" shortcut:** a fresh build of main in `X:\Games\minecart` once the mixed rock and the tunnels have landed, not before.
 - **The free slot: the camera in bends.** Their words of 2026-12-25 stand: *"the camera (in non-note mode, just while you're playing) just seems to get occasionally hitched on things in the environment, like timbers on a wall as you're going around a curve ... we have to talk that one out too"*; first pictures of where it catches, then the talk. Not picked this time: timber and rails changing as one comes near; the rock behind the timber.
+
+## 2026-12-26 (user, to orchestrator, about 12:45): two fresh panes
+
+- Asked: a fresh pane for the camera in bends now, and a second fresh pane to land the tunnels as soon as the mixed rock is on main, both on Opus 5.6 at high effort. *"yes to both"*.

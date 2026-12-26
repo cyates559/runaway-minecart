@@ -10,12 +10,43 @@
 - **Broken off:** a place nobody can come to any more is given up between two rows of its work.
 - **The rock is drawn in a third to a half of the time, the very same faces** (`rock/far.rs`): the mixed rock had made tunnel ground nearly twice as dear (3.7 to 7.1 s of one thread), because a whole chunk of 26 m was asked for one small block, once a size. Now block by block, and an edge that is cut is worked out once, not five times.
 - **Looking round takes two thirds of the time, the very same result** (`rock/sight.rs`): the grid of 31 MB is packed, a bit a corner.
-- Both hold for the game as it is, too: the wait before a ride in `--place` and `--mine` gets shorter. **They could go onto main by themselves**; nothing a rider sees changes.
+- Both hold for the game as it is, too: the wait before a ride is shorter: `--place` cave 7.4 to 5.7 s, chasm 9.0 to 7.6, shaft 10.5 to 8.3, `--mine` some 2 s less. **On main by themselves (f15db822d, the user: yes)**, equal by marks over every face and all that is seen (`start_cost` prints them).
 - **The cores setting:** `cores = all` or a number in the settings file (`notes/settings.txt` beside the game, where the zoom and the display stand), `--cores <n|all>` for one run (`plugins/digging.rs`). The threads that dig have the lowest priority of all on the PC, so the game's own go first. No menu line yet. The game itself digs nothing ahead yet; the setting is used by `--dig-beside <mine>`, which digs places on and on beside a ride, to measure.
 
 ## A place's cost now
 
-COST
+Seconds of one thread with twelve places made side by side on a quiet Gaia, the mean over 72 places of 14 mines (`ahead_times.in`, `MIXED`; `ahead_cost`):
+
+| Kind (how many) | Lines | Rock | Faces | Looks | Worst: rock, faces and looks |
+|---|---|---|---|---|---|
+| Shaft (6) | 0.7 | 16.9 | 10.0 | 11.2 | 55 |
+| Cavern (31) | 0.6 | 16.7 | 10.2 | 15.2 | 70 |
+| Tunnels (16) | 0.5 | 7.8 | 8.8 | 7.8 | 33 |
+| Chasm (19) | 1.7 | 16.9 | 10.9 | 14.6 | 69 |
+
+- **What the mixed rock did**, before the quicker drawing: the faces of a cavern cheaper (11.0 to 8.5 s of one thread), of tunnel ground nearly twice as dear (3.7 to 7.1); the looks unchanged. The rough tunnels then made the digging dearer too (seven places: rock 23.7 to 29.6 s, faces 41 to 56, looks 51 to 57).
+- **All twelve threads on one place, quiet:** a chasm 5.7 s, two caverns 7.0 and 9.0 s, everything needed to show it included. The heaviest took 51 s on one thread, 16 on four. 8 to 11 % of the work cannot be shared.
+
+## Is a place late?
+
+RIDES
+
+Reckoned over 100 mines, 5 minutes each, 929 places (`ahead_reckon --times mixed --only crew --own 0.1`), late / closest in seconds (below 0: too late) / the start, middle and worst. "Slow": each thread takes so many times as long as Gaia's.
+
+| Threads | Gaia | 2 times as slow | 3 times | 4 times |
+|---|---|---|---|---|
+| 4 | none / 2 / 16, 48 | 26 % | 76 % | 88 % |
+| 6 | none / 12 / 12, 33 | 1.5 % / -12 / 23, 64 | 32 % | 68 % |
+| 8 | none / 17 / 10, 26 | 0.1 % / -2 / 20, 50 | 6.1 % / -20 / 28, 74 | 35 % |
+| 10 | none / 17 / 8, 20 | none / 3 / 17, 40 | 0.6 % / -13 / 24, 60 | 13 % |
+| 12 | none / 17 / 8, 18 | none / 6 / 16, 34 | 0.2 % / -8 / 22, 50 | 4.3 % / -22 / 30, 67 |
+| 16 | none / 17 / 7, 14 | none / 11 / 13, 28 | 0.2 % / -2 / 20, 42 | 0.4 % / -15 / 26, 56 |
+
+(Two threads: 21 % late on Gaia.) So the halved showing (job 4) is not needed on Gaia.
+
+## What the digging does to the frames
+
+Game hidden, 4K, vsync off, `--place cave --bot --pace 1`, `--dig-beside 3` digging without a pause, dev build, nothing else running (runs during which another pane's game or build started were thrown away). The busiest ten seconds (from 21 s), average and the slowest 1 in 100, two rides each: no digging 218 (132), 212 (125); ten threads 209 (120), 209 (122); twelve 202 (80), 196 (79). No frame over 30 ms in any of them. **Two threads left free cost the digging nothing that counts and keep the frames.** Suggested default: all but two, with `all` to be had in the setting; the user decides.
 
 # The brief
 

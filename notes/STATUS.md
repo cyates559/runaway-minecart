@@ -1,4 +1,4 @@
-﻿# Status
+# Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
 **Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `tunnel-land` (row 76, landing), `endless-2` (row 77). `camera-bends` (row 75) builds the two cameras once the tunnels are on main. Every other pane rests. Round `mine-2` is ridden twice and not finished.

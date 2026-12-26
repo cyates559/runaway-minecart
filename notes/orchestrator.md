@@ -1,4 +1,4 @@
-﻿# The orchestrator's memory
+# The orchestrator's memory
 
 Rewritten at every break in the talk, two pages at most. How to work is in `.claude/skills/orchestrator/SKILL.md`.
 

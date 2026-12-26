@@ -5,7 +5,7 @@ Pane `impl-mine-3`, begun in the night of 2026-12-25 ahead of its grill (Opus 5.
 ## Where it stands (2026-12-25, morning: at rest, the user asked to slow down)
 
 - **Done and on main:** two places joined at their door, `--mine one` and `--mine two`, what can be seen goes on through a door, the rock drawn a little cheaper. Nothing of mine is half done or waits to land.
-- **To ride:** `mine-one.cmd` and `mine-two.cmd` in this pane's folder start a build of `d1940b4`. It is without the new round and timbered passages, which are on main since. No newer build has been made or checked.
+- **To ride:** `ride.cmd` in `X:\Games\minecart-impl-mine-1`, numbers 4 and 5 (6 and 7 with the ways to choose). This pane's own start files, its build and its page of pictures went with its folder (closed 2026-12-25, evening).
 - **Not begun, waits for the user's words:** a fresh build; the stutter and the start by the clock on a quiet PC; lanes and obstacles (step 4). The questions are under "For the user".
 
 ## In short

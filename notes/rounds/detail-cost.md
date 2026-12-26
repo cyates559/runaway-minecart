@@ -1,6 +1,40 @@
 # `detail-cost`: what it costs when rock never changes in front of the rider
 
-**Where it stands (2026-12-25, `detail-cost`, Opus 5.6):** measured, and the user rode it and chose **dug8**: fixed when dug, small pieces within 8 m of a rail (`DECISIONS.md`). Then, from a page of pictures with bigger pieces: *"So far I like C from the pictures."* The rides for C wait for them (next section). The weak card is measured (below). A MacBook is to be the measure, not zeus: 60 frames a second at its native resolution or at least about 1080p; nothing to do for it until the orchestrator writes. The code is on the branch `detail-cost-measure`, on Gaia only, not for main.
+**Where it stands (2026-12-25, `detail-cost`, Opus 5.6):** measured, and the user rode it and chose **dug8**: fixed when dug, small pieces within 8 m of a rail (`DECISIONS.md`). Then, from a page of pictures with bigger pieces: *"So far I like C from the pictures."* The rides for C wait for them (next section). The weak card is measured (below). Their MacBook, not zeus, is the measure: 60 frames a second, and it was measured on the evening of 2026-12-25 (next section). The code is on the branch `detail-cost-measure`, on Gaia only, not for main.
+
+## Cronus, the user's MacBook: is 60 held?
+
+The user's goal, in place of the 500,000 triangles: *"if it can keep 60fps at a reasonable resolution (ideally the native resolution, but hopefully at least somewhere around 1080p... if the game can at least do that I feel it will be efficient enough for the wider audience"*.
+
+**At 1920 x 1080 nearly: 60 on average, with single late frames. At the native 3072 x 1920 no: 36 to 39 once it is hot.** Heat decides, not how the rock is drawn.
+
+16-inch MacBook Pro of 2019, i9-9880H, on the **AMD Radeon Pro 5500M** (in every log), macOS 26.7.3, on the cable and charging, low power mode off (it is on only on battery). A release build of `detail-cost-measure`, in a window. Average (slowest 1 in 100, the middle one of the ten-second stretches); "lowest" is the lowest ten seconds.
+
+| As one plays: capped at the screen's 60, four minutes, already hot | average | lowest | slowest 1 in 100 |
+|---|---|---|---|
+| 1080p cave, C | 60 | 59 | 43 |
+| 1080p cave, as on main | 58 | 51 | 41 |
+| 1080p cave, dug8 | 58 | 51 | 43 |
+| 1080p chasm, C | 60 | 59 | 43 |
+| native cave, C | 39 | 23 | 20 |
+| native cave, as on main | 36 | 20 | 19 |
+
+They ran in the order C, main, dug8, so C's lead in the cave may be heat. The chasm on C came after those three and held.
+
+| Without the cap, three minutes each, one after another | main | dug8 | C |
+|---|---|---|---|
+| 1080p cave | 96 (61) cold, 65 (41) hot | 76 (51) | 70 (48) |
+| 1080p chasm | 66 (32) | 71 (37) | 71 (37) |
+| native cave | 43 (25) | 45 (30) | 55 (39) |
+| native chasm | 41 (25) | 46 (31) | 46 (28) |
+
+- **How the rock is drawn makes no difference here:** in turn on the hot machine, 1080p cave, first 90 s, twice each: main 64 and 65, dug8 66 and 67, C 67 and 67, with 0.45, 1.02 and 0.77 million triangles in view.
+- **Heat:** after the first ride macOS held the processor at 29 to 45 percent of its speed under load. The first ten seconds of a ride had about 90 to 110 frames at 1080p, later ones 55 to 70. It was charging as well, which adds heat. After a pause it is at 100 again.
+- **What costs most is the number of pixels.** C, cave, first minute, no cap, hot: native 50; about a tenth of the pixels, 960 x 540, 99. Native without edge smoothing 57, without the headlight's shadow 54. One run each on a hot machine, so the last two are rough. The lamps have no switch; not measured.
+- **Trap: sizes on a Mac are in points.** `--window 1920x1080` gave 3584 x 2116 pixels. And **over the whole screen the game draws 3584 x 2240 there, more than the screen has** (macOS scales it down): 38 on average, 20 in the lowest ten seconds. A setting for how many pixels are drawn would be the first thing to try; the game has none.
+- Drawing into memory (`--no-screen`) gave half the window's frames there: not usable for a Mac.
+- **Not measured:** an Apple chip, the Intel chip of this Mac, dug8 and main capped in the chasm, the shaft, a game without the bot riding.
+- Mine there: `~/minecart-mac-measure` (2.6 GB). Nothing installed, no setting changed.
 
 ## The job now: bigger pieces, pictures first
 

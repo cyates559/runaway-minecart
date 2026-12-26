@@ -1931,3 +1931,8 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 - **Threads:** *"I'd like to use all the processor cores/threads available to a given PC and be able to change the max number of cores in settings, that way if I want to play but still have a core free I can, but the default could be "use all my cores" if that makes sense and is feasible?"* So: **by default the making of the mine uses all the cores a PC has; a setting gives the most it may take.** Asked as a question ("if that makes sense and is feasible"): the orchestrator answered that it is feasible, and named one thing to settle when it is built (whether "all" leaves out what the game itself needs to keep its frames).
 - **What is built next toward it:** wait for the mixed rock to be on main; then time the showing again, then all threads together on the nearest place, then the showing in half the time if still needed.
 - With 2026-12-25/26: places always fresh; a dead door dug again; a late place must never happen in play, waiting is the net.
+
+## 2026-12-26 (user, to orchestrator, late morning): the dead-door mend may land; the MacBook is on
+
+- *"yes to the dead-door mend."* Asked: may the dead-door mend go into the game by itself (it changes only the few places that had a dead door, 6 in 3,800). `endless` lands it, the whole gate green.
+- *"I powered on and unlocked the macbook fyi."* For the ride at 720p later; nothing runs there yet (it is not in herdr since 2026-12-25; `carsen@10.0.0.172`).

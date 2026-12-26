@@ -1884,3 +1884,12 @@ The orchestrator's reading, to be confirmed by pictures: the bed (the bank of gr
 - *"can you put the cronus machine to sleep and then remove it from herdr?"* Done: removed from herdr on Gaia. `pmset sleepnow` was sent twice; the Mac only goes into a half sleep, because a `caffeinate` of the user's own (running for 318 hours) and another program keep it awake. Not touched.
 - *"I'm leaving for the night, feel free to keep things cooking overnight..."* They named no jobs, no number of panes and no model. **How the orchestrator reads it, by what they chose all day:** three panes at work at most; Opus 5.6 at high effort; only work that follows from what they decided today and ends in something to look at or ride in the morning; **nothing of the game's code lands on main, nothing under `site/`, no pane is closed, no release**; the ride version is not swapped. If that is too little or too much, it is theirs to say in the morning.
   - Running: `gravel-d` (the page to tune the heaps), `rock-mixed` (flicker and black faces of the rock they chose). Started on this word: `tunnel-shapes` (the three tunnel ideas built to ride, `notes/rounds/tunnel-shapes.md`).
+
+## 2026-12-25 (user, to orchestrator, about 23:55, before leaving for the night): the speed-up may land; the endless mine's questions
+
+Asked "can I unblock anything", and whether the world will be made fully streamable. In the dialog:
+
+- **The fourfold speed-up of the digging** (`mine-chores`, commit ee68c11, built on `mine-roof`'s unfinished branch) may go onto main tonight, once a slot frees, by a fresh pane on Opus 5.6 at high effort, **if every test is green and the rock is unchanged**; otherwise it reports and lands nothing.
+- **When a place is not ready in time** (endless mine): they chose the third option, the game waits, with this: *"I want to optimize the game as much as possible so it never ever happens and if these optimizations aren't possible then we should discuss"*. So: a requirement of theirs in spirit, that a late place never happens in play; waiting is only the net under it; closing a way with a buffer stop and riding slower are not chosen.
+- **Fresh places or places made beforehand:** *"not sure I understand the pros and cons"*. Open; explain again.
+- **The dead door (1 place in 800):** *"I don't understand this either... is there a reason we wouldn't just do 1? pros and cons?"* Open; explain again. (Option 1 was: dig the place again until every door has a track.)

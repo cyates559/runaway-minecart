@@ -2,9 +2,33 @@
 
 **Where it stands (2026-12-25, 22:05):** on main (`2737a8155` and the two commits before it), the gate green, no golden file changed. The page is `screenshots/gravel-d/index.html` in `X:\Games\minecart-gravel-d`, keys A and D. The pane rests; the ride version gets it at its next refresh.
 
+## The third job: C is the game's heaps (2026-12-26)
+
+The user: *"my pick for gravel is C (more)."* Built, with no switch: `--gravel` left out draws it. Page, before and after, eleven spots, theirs first: `screenshots/gravel-c/index.html` in `X:\Games\minecart-gravel-d`, keys A and C. All eleven are the C they flipped to; in four of them a few bits of rock differ, by the mends below. 438 tests green. **No golden file changed:** they hold tracks and rides, not rock.
+
+**What is different in the code:**
+
+- The dirt: `BED_CLEAR_TOP` -0.46 (from -0.54), `DensityParams::floor` -0.52 (from -0.6), `TIMBER_FLOOR_DROP` 0.43 (from 0.35), so that under timber it lies where it lay.
+- The base: `foot_below_rail` 0.48, `foot_half_width` 1.31 (`app/terrain.rs`). The loose stones: four numbers in `Edge::heaps`, one in `spill` (`app/bed_edge.rs`). The other ways of `--gravel` stand on the same base now.
+
+**What the higher dirt brought out, and what was mended.** The pictures showed none of it; the tests did, and a count of the new mine's ties that nobody had made before:
+
+| rock in the ties | before C | C at first | C as landed |
+|---|---|---|---|
+| today's laps and eight mines | the 5 known | more on 7 laps and 3 mines | the 5 known |
+| the new mine: cave, chasm, shaft | 3, 2, 1 | 8, 9, 2 | 3, 3, 2 |
+
+- **The dirt under gravel is cut to a plane, but not everywhere.** Left out were the wedges on the outside of a bend; and where two tracks meet, the higher one's plane was taken. There the rock was drawn halfway up a cell, 8 cm nearer to the ties than before. Now the wedges are cut too, and of several cuts the one that leaves the least rock is taken: `DensityField::bed_plane_cut`, and `Rock::exact_cut` in the new mine (there also beside another line's passage).
+- **Timber on rock put up for it** (new mine) had come up with the gravel's dirt: `PIER_DROP` puts it back.
+- **Posts at a jump's lip** were cut to the depth the pit is reckoned to have and ended up to 0.22 m over the rock: they ask the rock now, as the cavern's do (`app/ballast.rs`).
+- **What is left in the new mine, none of it from gravel's dirt:** cave line 1 at 212, 224, 232 m (timber on rock put up for it, as before C); shaft line 18 at its start (as before) and line 9 at 223 m (timber); chasm line 2 at 266 m (a bracket's end) and one spot that lines 1 and 8 share (the skirt between two drawn pieces).
+- New check: `no_more_rock_stands_in_the_ties_of_a_place` (18 s), seen to fail with `PIER_DROP` at 0: 7 places in the cave.
+
+**For whoever rebases** (`rock-game` / `rock-mixed`, `tunnel-shapes-code`): in `mine/rock.rs` three places: the constant `PIER_DROP` after `FLOOR`, the `floor:` line in `lay()`, and `Rock::exact_cut`, which is written anew (it no longer returns as soon as `passage_cut` has an answer). `mine/dress.rs`, `rock/pass.rs` and `rock/far.rs` are untouched. The new check reads `Rock::drawn`, level 0: other rock may move its counts; look at the spots it prints before raising one.
+
 ## The second job: the heaps, a bit less (pictures only, 2026-12-25, 23:55)
 
-**Where it stands:** the page waits for the user's pick: `screenshots/gravel-tune/index.html` in `X:\Games\minecart-gravel-d`, keys A, B, C, L. The game is unchanged. The code of the pictures is the local branch `gravel-tune` (`3a4bd82`), which never lands: it changes sizes by a switch set at the start.
+**Where it stood:** the page, for the user's pick (C): `screenshots/gravel-tune/index.html` in `X:\Games\minecart-gravel-d`, keys A, B, C, L. The game is unchanged. The code of the pictures is the local branch `gravel-tune` (`3a4bd82`), which never lands: it changes sizes by a switch set at the start.
 
 | key (`--gravel` on that branch) | base over the dirt | width at the ground | largest loose stone, across | loose stones past the edge |
 |---|---|---|---|---|

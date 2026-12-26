@@ -32,7 +32,7 @@ fn the_rock_asked_for_is_the_rock_drawn() {
                 let (a, b, c) = (p(0), p(1), p(2));
                 let out = (b - a).cross(c - a).normalize_or_zero();
                 let mid = (a + b + c) / 3.0;
-                // (Under and beside gravel the floor is cut to a plane of its own, 0.54 m under the
+                // (Under and beside gravel the floor is cut to a plane of its own, 0.46 m under the
                 // rails, and the cells it passes through with it.)
                 let bed = (field.local_at(field.to_world(mid))).is_some_and(|l| {
                     l.x.abs() < 4.0 && (l.bed && l.y < 0.6 || (-1.0..-0.1).contains(&l.y))

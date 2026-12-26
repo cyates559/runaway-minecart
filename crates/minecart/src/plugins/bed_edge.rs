@@ -631,7 +631,7 @@ impl Edge<'_> {
             let u = |j: u64| unit(id, r, own + 1000 + k * 20 + j);
             let side = if k % 2 == 0 { -1.0 } else { 1.0 };
             let (s, out) = (a + (b - a) * u(0), 1.0 + 0.45 * u(1));
-            let size = 0.06 + 0.09 * u(2);
+            let size = 0.035 + 0.05 * u(2);
             if self.taken(s, side, out) {
                 continue;
             }
@@ -749,17 +749,19 @@ impl Edge<'_> {
         }
         let t = unit(id, r, own + 1);
         let (s, sh) = (a.0 + ds * t, between(&a.2, &b.2, t));
-        let past = 0.02 + 0.16 * jitter(id, r, own + 2) as f64;
+        // (Until 2026-12-26 0.02 ± 0.16; the first 0.12 to 0.20, the others 0.05 to 0.12 and 0.17 to
+        // 0.34 away. The user: "too big", "closer inward", "a tad less spread"; their pick C.)
+        let past = -0.12 + 0.09 * jitter(id, r, own + 2) as f64;
         let n = 3 + (3.0 * unit(id, r, own + 3)) as u64;
         for k in 0..n {
             let u = |j: u64| unit(id, r, own + 10 + k * 20 + j);
             let size = if k == 0 {
-                0.12 + 0.08 * u(0)
+                0.08 + 0.035 * u(0)
             } else {
-                0.05 + 0.07 * u(0)
+                0.045 + 0.035 * u(0)
             };
             let round = std::f64::consts::TAU * (k as f64 / n as f64 + 0.15 * u(1));
-            let away = if k == 0 { 0.0 } else { 0.17 + 0.17 * u(2) };
+            let away = if k == 0 { 0.0 } else { 0.10 + 0.10 * u(2) };
             let (s, past) = (s + away * 1.5 * round.sin(), past + away * round.cos());
             if !self.seg.contains(s) || self.taken(s, side, sh.out + past) {
                 continue;

@@ -1,4 +1,5 @@
-//! What it costs to make a ride over several places ready (`mine::joined::MINES`), step by step:
+//! What it costs to make a ride ready, over several places (`mine::joined::MINES`) or through one
+//! with a name (`mine::NAMED`), step by step:
 //! prints a line after each, with the seconds since the one before. On a busy PC the clock says
 //! little; read the processor time the program has used at each line instead.
 //! `cargo run -p minecart_gen --example start_cost -- one`
@@ -6,22 +7,29 @@
 use glam::DVec3;
 use minecart_gen::mine::joined::{Joined, Lines, MINES};
 use minecart_gen::mine::rock::{Digging, Sights, Thing};
-use minecart_gen::mine::Settings;
+use minecart_gen::mine::{Settings, NAMED};
 use minecart_gen::rng::mix64;
 
 fn main() {
     let name = std::env::args().nth(1).unwrap_or("one".into());
-    let mine = MINES.iter().find(|m| m.name == name).expect("a mine");
+    let mines = MINES.iter().map(|m| (m.name, m.seed, m.ids, m.over));
+    let places = NAMED
+        .iter()
+        .map(|n| (n.name, n.seed, std::slice::from_ref(&n.id), n.over));
+    let (_, seed, ids, over) = mines
+        .chain(places)
+        .find(|m| m.0 == name)
+        .expect("a mine or a place with that name");
     let mut t = std::time::Instant::now();
     let mut say = |what: String| {
         println!("{:5.1} s  {what}", t.elapsed().as_secs_f64());
         t = std::time::Instant::now();
     };
-    let lines = Lines::lay(mine.seed, mine.ids, &Settings::default()).expect("places");
+    let lines = Lines::lay(seed, ids, &Settings::default()).expect("places");
     say("lines laid".into());
-    let (lines, ride) = lines.ride(mine.over).expect("a ride");
+    let (lines, ride) = lines.ride(over).expect("a ride");
     say("ride found".into());
-    let rock = Joined::dig(mine.seed, &lines, &Digging::default());
+    let rock = Joined::dig(seed, &lines, &Digging::default());
     say("rock dug".into());
     let dress = ride.dress_with(|n, shown| rock.dress(n, shown));
     say("dressed".into());

@@ -2008,3 +2008,7 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 14:45): the "(new menu)" shortcut goes
 
 - *"can we remove that shortcut?"*: the Start menu's "Runaway Minecart (new menu)", which started the game out of `menus-xp`'s folder, is removed. Closing the pane `menus-xp` itself was not said.
+
+## 2026-12-26 (user, to orchestrator, about 15:00): the black faces, the pause-screen pane
+
+- Asked whether the tunnel pane shall mend the almost black faces in the new tunnel walls, and whether `menus-xp` may close: *"yes to both, mend the black faces and close the pause-screen pane. But what is "ride version"?"* They do not know the word "ride version": say what it is whenever it is named.

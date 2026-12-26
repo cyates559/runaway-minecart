@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `endless-2` (row 77, on the MacBook). Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `endless-2` (row 77, on the MacBook), `tunnel-land` (row 76, black faces in the tunnel walls). Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -15,7 +15,7 @@
 | 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | **On main 2026-12-25**, waits for the user's look: `screenshots/mine-passages/index.html` in `X:\Games\minecart-mine-passages`; what I chose for the user to say no to is in `notes/rounds/mine-passages.md` |
 | 54 | `mine-far-rock` | The flicker; no more rock than the budget | On main 2026-12-25; pane closed. `notes/rounds/mine-far-rock.md` |
 | 55 | `env-gate` | A quicker test run, one at a time | Done 2026-12-25; pane closed. `notes/rounds/env-gate.md` |
-| 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop | **It is the pause screen, the old menu is gone** (user, 2026-12-25). "tools", a new seed line. The user rides with it next. `notes/rounds/menus-xp.md` |
+| 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop | **It is the pause screen, the old menu is gone** (user, 2026-12-25). "tools", a new seed line. Pane closed 2026-12-26. `notes/rounds/menus-xp.md` |
 | 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
 | 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine; a place worked out quicker | **On main 2026-12-25**: all three, the lines in a twelfth of the time. The rock's time and its mark follow when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
 | 59 | `impl-mine-3` | Round `mine-3`, begun ahead: from one place through the door into the next | On main 2026-12-25, waits for the user's ride (ride version, entries 4 and 5); pane closed. `notes/rounds/mine-3.md` |

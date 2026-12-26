@@ -4,7 +4,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 ## Where it stands (2026-12-25, 17:10)
 
-**At work:** `ride-check` (fresh pane, `rounds/ride-check.md`): entries 1 to 3 ride, plates gone but for a small dark splinter at shaft 580 m; entries 4 to 9 and the cave spots still to come, then its page. Look at it before the user is told.
+**`ride-check` is done (20:53) and rests; told the user 21:15.** The ride version (main at 3bea9a5) is checked: every entry starts, the lap behind zoomed out holds, the switches in 6 and 7 work, the plates are gone but for a splinter at shaft 583 m. **New faults it found, nobody's job yet:** a pale slab of rock hanging in the air beside the track at shaft 609 m (I saw the picture: large, plain to see); dark cracks at shaft 587 m; small dark triangles at cave 180 m; perhaps a hanging block in mine two at 479 m; every start black or grey for 1.5 to 2 s. Page: `screenshots/ride-check/index.html` in its folder; findings at the top of `rounds/ride-check.md`. It could close on the user's word.
 
 **`gravel-d` (fresh pane, since 21:00, the user's word):** the heaps as the game's gravel, `rounds/gravel-d.md`. It lands; its features.txt line comes in its report and needs the user's word.
 

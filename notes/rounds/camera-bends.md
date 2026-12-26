@@ -1,6 +1,39 @@
 # `camera-bends`: where the riding camera catches in a bend, shown before anything is changed
 
-**Where it stands:** brief written 2026-12-26 by `orchestrator`; a fresh pane `camera-bends` (Opus 5.6, high effort: the user's yes). Keep this line true.
+**Where it stands (2026-12-26):** found and shown; nothing in the game is changed. The page waits for the user: `screenshots/camera-bends/index.html` in `X:\Games\minecart-camera-bends`. Then the talk (questions below), then somebody builds. The trial code is on the local branch `camera-bends-trial` (da49536), **never to land**.
+
+## What was found
+
+- **The catch is the tunnel limit going off and on.** In `ride_cam.rs`, `Ways::eye`, the eye may leave the tunnel limit (`clamp_in_tube`) by `mind.room` metres. Where rock is near, `room` is 0; where none is within `SPARE` it is aimed at 12 m (`FARTHEST`), and 1 percent of that is 12 cm in the very first frame. The eye needs only 0.1 to 0.7 m, so it is out in one to four frames. Back in it goes at `HURRY`, 12 m/s: as abrupt. In a bend the arm hangs to the outside, so there is more to let go of.
+- It hops mostly 5 to 20 cm, half a metre at the most among rock in the tightest bend; the picture jerks by up to 0.9 degrees in a frame.
+- **34 hops** in one ride each of cave (10), chasm (4), shaft (20) at 17.5 m/s: about one in every 80 m of bend (tighter than 80 m), none on a straight. Two seeds of the endless tunnels: two small ones each, on straights.
+- **Timber is not what holds it**, but at 23 of the 34 timber stood within 1.1 m of the eye, and that is so on only 35 percent of the bends. So the user sees it as catching on a post.
+- It came with f21602c (2026-12-25), which was in the build they rode that morning (26835c18d). The game's own eye, logged in a hidden ride, hops at the same metres as the trace.
+- A hop counts as such where the picture's direction changes its turning by more than 0.25 degrees from one frame to the next, at 144 frames a second.
+
+## The ways to mend it (tried behind `CAM_WAY` on the trial branch)
+
+| Way | Hops left | What else |
+|---|---|---|
+| 1, **second cart**: in a tunnel the eye is over the rails 7.3 m behind the cart, 2.8 m up; in the open today's; from one to the other on a soft spring, about a second | 0 | Posts within 0.8 m of the eye in bends: cave 21 to 12, shaft 12 to 6, chasm 5 as today. Looks into a bend 2 to 4 degrees later than today |
+| 2, **soft limit**: today's eye, the way out taken as a share on a soft spring | 0 | Feels most like today; posts as near or a little nearer (cave 25, shaft 14, chasm 6) |
+| 3, **limit always on** unless the rider looks round | 0 | Held in a little in the open too; no pictures |
+
+For who builds it:
+- **Do not ask the rock in every frame whether it is a tunnel.** The first trial did, and hopped worse than today (up to 2.6 degrees), as the answer jumps where rock is ragged; a spring hid it. The mine knows its passages from mouth to mouth (`mine/rock/pass.rs`, `Passage`; not public yet). The endless tunnels need their own answer (`SpaceLayout::open_spans`).
+- Not tried: looking round, zoom, other speeds than 17.5 with the new ways, leaning, `--mine`, the tunnel shapes (`tunnel-land`).
+- A test for it: no hop over 0.25 degrees in the three places. `it_rides_through_a_place_without_a_jump` allows 0.25 m a frame, so it never saw this; the chasm alone is ridden there.
+
+## For the talk
+
+1. **Which way?** Recommended: the second cart in tunnels, with the soft limit for the rest.
+2. **What counts as a tunnel?** Recommended: the passages the mine knows from digging, from mouth to mouth; a single frame or a short hole does not count, or the camera would change over and back in a moment.
+3. **What happens at a mouth?** Recommended: the change begins about a second before it, so that the eye is over the rails when the walls close in; coming out it lets go as slowly.
+4. **Looking round and zoom in a tunnel?** Recommended: both stay, from the second cart's place, with the limit as now.
+
+**Ridden on** main of 9cb921d: the mixed rock, without the tunnel shapes. The page's tools are in `screenshots/camera-bends/tools` (not committed); the trace is `ride_cam/trace.rs` on the trial branch: `CAM_PLACE=cave CAM_OUT=<file> <test exe> ride_cam::trace::trace --ignored`.
+
+**What went wrong:** from about 11:09:50 to 11:11 the trace ran while the user was riding, from a folder the watch does not look at. A look for the user's game has to stop the command, not only print.
 
 ## The user's words
 

@@ -123,3 +123,12 @@ Moved from STATUS on 2026-12-25 (impl-mine-2), as they stood:
 | 46 | `impl-mine-1-b` | Round `mine-1` continued (Opus 5.6, high effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): the mine's tracks | **Done 2026-12-24**; the last ride left to `mine-2` on the user's word. `notes/rounds/mine-1.md`, last two sections |
 | 47 | `impl-yard-2` | Round `yard-2` (Opus 5.6, high effort; `X:\Games\minecart` on main): supports that hand over | Built and reviewed 2026-12-24 (`review-yard-2`, Fable 5.2, medium); **done**: ridden, *"they all look great"*; the one note mended; retro built, pane closed. `notes/rounds/yard-2.md` |
 | 50 | `env-retro-5` | Side pane (Opus 5.6; worktree `X:\Games\minecart-env-retro-5`): the five retro items of impl-mine-1-b | **Done 2026-12-24**, all five on main; closed on the user's word. `notes/RETRO.md` "What changed (env-retro-5)" |
+
+Moved from STATUS on 2026-12-26 (orchestrator), as they stood:
+
+| # | Agent | Job | State and where to read |
+|---|---|---|---|
+| 48 | `sound`, `obstacles`, then `faults` | The user's list for two days (`faults` and `obstacles` closed 2026-12-25) | Started 2026-12-24. `faults` has landed; one question is open, banked bends (`notes/rounds/faults.md`). `sound` is stopped by the user. `obstacles` (Opus 5.6): **all that was picked is on main 2026-12-25, waits for the user's ride**, `--lap obstacles`; reviewed and mended (`notes/rounds/obstacles.md`). `notes/rounds/two-days.md` |
+| 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, max effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber; in the night of 2026-12-25 it coordinated the others | **Handed over to `orchestrator` 2026-12-25**; answers questions until it is closed. The ride version lies in its folder (`ride.cmd`). `notes/rounds/mine-2.md`, `notes/rounds/night-panes.md` |
+| 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | **Built 2026-12-25, waits for the user's ride**: all three. Its questions are at the end of `notes/rounds/camera.md` |
+| 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |

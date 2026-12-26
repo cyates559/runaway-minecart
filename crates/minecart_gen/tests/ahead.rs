@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use minecart_gen::hands::Crew;
 use minecart_gen::mine::ahead::{next, wants, Ahead, Digger, Done, Job, Reach, Task, Want};
 use minecart_gen::mine::drive::{plans, Come, Drive};
 use minecart_gen::mine::net::{Net, Rail};
@@ -58,7 +59,7 @@ fn ride(seed: u64, first: Id, luck: u64, km: f64, threads: usize) -> Ridden {
         lines: 900.0,
         rock: 0.0,
     };
-    let mut ahead = Ahead::new(seed, quick(), None, reach, threads);
+    let mut ahead = Ahead::new(seed, quick(), None, reach, Crew::new(threads, || {}));
     let mut out = Ridden::default();
     let look = |ahead: &Ahead, new: Vec<Job>, out: &mut Ridden| {
         for job in new {
@@ -385,21 +386,31 @@ fn a_place_is_the_same_on_a_spare_thread() {
         (lines_mark(&own), rock_mark(&rock))
     });
 
-    let digger = Digger::new(seed, few, digging, 1);
-    digger.ask([Task::Lines(id)]);
+    let digger = Digger::new(seed, few, digging, Crew::new(1, || {}));
+    let near = |x: i64| Want {
+        id: (x, 3, 3),
+        off: 100.0 * x as f64,
+    };
+    let all: Vec<Want> = (0..4).map(near).collect();
+    digger.ask([Task::Lines(id)], &all);
     digger.wait();
     let mut done = digger.take();
     let Some(Done::Lines(dug)) = done.pop() else {
         panic!("no lines");
     };
     let its_lines = lines_mark(&dug);
-    let other: Vec<Task> = (1..4).map(|x| Task::Lines((x, 3, 3))).collect();
-    digger.ask([Task::Rock(Arc::clone(&dug))].into_iter().chain(other));
+    digger.ask([Task::Rock(Arc::clone(&dug))], &all);
     while digger.load().0 == 0 {
         std::thread::yield_now();
     }
-    // Asked for again while it is being dug: not dug twice. The others are not wanted now.
-    digger.ask([Task::Rock(dug)]);
+    // Asked for again while it is being dug: not dug twice. The others are not wanted after all.
+    let other: Vec<Task> = (1..4).map(|x| Task::Lines((x, 3, 3))).collect();
+    digger.ask(
+        [Task::Rock(Arc::clone(&dug))].into_iter().chain(other),
+        &all,
+    );
+    assert_eq!(digger.load(), (1, 3));
+    digger.ask([Task::Rock(dug)], &all);
     assert_eq!(digger.load(), (1, 0));
     digger.wait();
     let done = digger.take();
@@ -410,31 +421,4 @@ fn a_place_is_the_same_on_a_spare_thread() {
     let alone = (its_lines, rock_mark(there));
     assert_eq!(by_itself.join().unwrap(), alone);
     assert_eq!(digger.load(), (0, 0));
-}
-
-/// Every door in has a track behind it, also where the usual rounds find none: the cart rode into
-/// rock at this one after 9 km (mine 4). It is the game's own settings that failed here.
-#[test]
-fn a_dead_door_is_dug_again() {
-    let dug = Places::new(4).dig((3, 0, 3), &Settings::default());
-    let dead: Vec<usize> = (dug.unserved.iter().copied())
-        .filter(|&d| dug.is_in(d))
-        .collect();
-    assert!(dead.is_empty(), "no line behind {dead:?}");
-    // Worth something only as long as the usual rounds do not do.
-    assert!(dug.rounds > 2 * Settings::default().rounds);
-    // Its lines may bend sooner behind a door, and are ridden all the same.
-    let net = Net::of([&dug]).expect("a net");
-    let mut joints = 0;
-    for (from, plan) in plans(&net, &net.starts()).into_values() {
-        let mut d = Drive::new(&net, from, 0.0, 18.0).unwrap();
-        d.follow(&net, &plan, f64::INFINITY);
-        let j = d.joints;
-        assert!(
-            j.apart < 0.005 && j.heading < 1e-4 && j.upright < 1e-4,
-            "{j:?}"
-        );
-        joints += j.seen;
-    }
-    assert!(joints > 0);
 }

@@ -15,6 +15,7 @@ pub mod first_line;
 pub mod ground;
 pub mod grown;
 pub mod halls;
+pub mod hands;
 pub mod hollows;
 pub mod hops;
 pub mod lattice;

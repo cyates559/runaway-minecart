@@ -13,7 +13,7 @@ use glam::{DVec3, Vec3};
 use super::{Rock, Way, CELL};
 use crate::camera::par_rows;
 use crate::mesh::{
-    chunks_touching, sample_grid, BlockClass, ChunkCoord, ChunkMesh, Field, CHUNK_CELLS, TETS,
+    chunks_touching, BlockClass, ChunkCoord, ChunkMesh, Field, CHUNK_CELLS, SAMPLE_BLOCK_MIN, TETS,
 };
 use crate::mine::dress::Dress;
 
@@ -142,19 +142,7 @@ fn blocks<F: Field>(
     if mine.is_empty() {
         return out;
     }
-    let (values, _) = sample_grid(rock, base, cell, true);
-    let n = CHUNK_CELLS + 1;
-    let value = |g: [i64; 3]| values[(g[0] as usize * n + g[1] as usize) * n + g[2] as usize] > 0.0;
-    let solid_at = |p: DVec3| -> bool {
-        let g = (p / cell).round();
-        let q = g.as_i64vec3().to_array();
-        let q = [0, 1, 2].map(|a| q[a] - base[a]);
-        if q.iter().all(|q| (0..=CHUNK_CELLS as i64).contains(q)) {
-            value(q)
-        } else {
-            rock.density(g * cell) > 0.0
-        }
-    };
+    let solid_at = |p: DVec3| rock.density((p / cell).round() * cell) > 0.0;
     // From the lower corner on, whichever cube asks, so that all cut an edge alike.
     let cut = |a: DVec3, b: DVec3| {
         let low = (a.z, a.y, a.x) < (b.z, b.y, b.x);
@@ -205,11 +193,23 @@ fn blocks<F: Field>(
             _ => {}
         }
     };
+    let spot = |g: [i64; 3]| DVec3::from([0, 1, 2].map(|a| (base[a] + g[a]) as f64)) * cell;
     for b in mine {
+        let low = b.map(|b| b * per);
+        let (values, settled) =
+            corners(rock, |c| spot([0, 1, 2].map(|a| low[a] + c[a])), per, cell);
+        // (Beside a small block the spots half-way between them count too.)
+        if (settled || level == 0) && values.iter().all(|v| *v == values[0]) {
+            continue;
+        }
+        let n = per + 1;
+        let value = |g: [i64; 3]| {
+            let c = [0, 1, 2].map(|a| g[a] - low[a]);
+            values[((c[0] * n + c[1]) * n + c[2]) as usize]
+        };
         for i in 0..per * per * per {
             let c = [i / (per * per), i / per % per, i % per];
-            let cube = [0, 1, 2].map(|a| b[a] * per + c[a]);
-            let spot = |g: [i64; 3]| DVec3::from([0, 1, 2].map(|a| (base[a] + g[a]) as f64)) * cell;
+            let cube = [0, 1, 2].map(|a| low[a] + c[a]);
             let mut small = [false; 27];
             if level == 1 && c.iter().any(|&c| c == 0 || c == per - 1) {
                 for (k, small) in small.iter_mut().enumerate() {
@@ -258,6 +258,40 @@ fn blocks<F: Field>(
         }
     }
     out
+}
+
+/// Which corners of a block are rock, `per` cells to a side (`at`: where a corner lies), and
+/// whether the rock could tell of all of it without looking at any. Asked by parts of a few cells, most of which the rock knows
+/// as a whole.
+fn corners<F: Field>(
+    rock: &F,
+    at: impl Fn([i64; 3]) -> DVec3,
+    per: i64,
+    cell: f64,
+) -> (Vec<bool>, bool) {
+    let n = per + 1;
+    let part = per.min(SAMPLE_BLOCK_MIN as i64);
+    let count = per / part;
+    let half = 0.5 * part as f64 * cell;
+    let mut out = vec![false; (n * n * n) as usize];
+    let mut settled = true;
+    for k in 0..count * count * count {
+        let from = [k / (count * count), k / count % count, k % count].map(|k| k * part);
+        let class = rock.classify(at(from) + DVec3::splat(half), half * 3f64.sqrt());
+        settled &= class != BlockClass::Mixed;
+        if class == BlockClass::Air {
+            continue;
+        }
+        for x in from[0]..=from[0] + part {
+            for y in from[1]..=from[1] + part {
+                for z in from[2]..=from[2] + part {
+                    let to = &mut out[((x * n + y) * n + z) as usize];
+                    *to = *to || class == BlockClass::Solid || rock.density(at([x, y, z])) > 0.0;
+                }
+            }
+        }
+    }
+    (out, settled)
 }
 
 /// The lines along which the rock's surface comes through the sides of a cube ([`cut_sides`]),

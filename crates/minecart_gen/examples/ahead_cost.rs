@@ -12,7 +12,7 @@ mod shown;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use minecart_gen::camera::alone;
+use minecart_gen::hands::alone;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
 use minecart_gen::mine::{Id, Kind, Places, Settings};
 

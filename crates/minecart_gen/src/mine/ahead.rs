@@ -1,5 +1,5 @@
-//! No end (round `mine-5`): the places a cart may come to are dug ahead of it on spare threads
-//! and let go behind it.
+//! No end (round `mine-5`): the places a cart may come to are dug ahead of it by a crew of
+//! threads and let go behind it.
 //!
 //! A place is dug in two steps, for one costs a twentieth of the other. Its **lines** come
 //! first and far ahead: only they say which places come after it. Its **rock** follows, the
@@ -10,15 +10,16 @@
 //! [`Digger`] does it, [`Ahead`] keeps the net and the places in step with a ride.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
+use super::dress::Dress;
 use super::lines::{Dug, Settings};
 use super::net::{Net, Onward, Rail, Ways};
 use super::places::{Id, Places};
-use super::rock::{Digging, Look, Rock};
-use crate::camera::alone;
+use super::rock::{Digging, Drawn, Look, Rock, Sights, Thing};
+use crate::hands::{self, broken_off, Crew, Rank, GIVEN_UP};
 use crate::track::{SegmentId, Track};
 
 /// A place a cart may come to.
@@ -198,24 +199,57 @@ pub enum Done {
     Broken(Job),
 }
 
-/// More to be done for a place once it is dug, on the same thread, before it counts as there:
-/// what a program needs to show it.
+/// More to be done for a place once it is dug, before it counts as there: what a program needs
+/// to show it. ([`par_rows`](hands::par_rows) in it shares its work out as in the digging.)
 pub type Also = fn(&Dug, &Rock);
 
-#[derive(Default)]
-struct Desk {
-    asked: VecDeque<Task>,
-    busy: BTreeSet<Job>,
-    done: Vec<Done>,
-    also: Option<Also>,
-    closed: bool,
+/// What stands along the lines of a place, and the faces of its rock: the first half of what is
+/// needed to show it.
+pub fn faces(rock: &Rock) -> (Vec<Dress>, Vec<Drawn>) {
+    let dress = hands::par_rows(rock.ways.len(), |n| {
+        Dress::of(rock, n, (0.0, rock.ways[n].len()))
+    });
+    (dress, rock.drawn(|_| {}))
+}
+
+/// The second half: what of it is seen from where along its lines, as far as `far` metres. For
+/// one place by itself: a look through a door ends there.
+pub fn sights(rock: &Rock, (dress, drawn): &(Vec<Dress>, Vec<Drawn>), far: f64) -> Sights {
+    let mut things: Vec<Thing> = drawn.iter().map(|d| Thing::Rock(d.mid)).collect();
+    for w in &rock.ways {
+        let on = (0..(w.len() / 2.0) as usize).map(|i| w.at(2.0 * i as f64).pos);
+        let on: Vec<_> = on.collect();
+        things.extend(on.chunks(3).map(|c| Thing::Stands(c.to_vec())));
+    }
+    let lamps = dress.iter().flat_map(|d| &d.lamps);
+    things.extend(lamps.map(|l| Thing::Lamp(l.light, if l.open { 18.0 } else { 14.0 })));
+    let from: Vec<(usize, f64, f64)> = (0..rock.ways.len())
+        .map(|n| (n, 0.0, f64::INFINITY))
+        .collect();
+    let rocks = std::slice::from_ref(rock);
+    Sights::new(rocks, &rock.ways, &from, &things, far)
+}
+
+/// What is asked for or being dug.
+struct Asked {
+    task: Task,
+    work: Arc<hands::Job>,
 }
 
 #[derive(Default)]
+struct Desk {
+    jobs: BTreeMap<Job, Asked>,
+    done: Vec<Done>,
+    also: Option<Also>,
+    /// Jobs that were begun and given up.
+    given_up: usize,
+}
+
 struct Shared {
+    seed: u64,
+    set: Settings,
+    digging: Digging,
     desk: Mutex<Desk>,
-    /// Something was asked for, or the digger is closed.
-    asked: Condvar,
     /// Something is done.
     done: Condvar,
 }
@@ -227,34 +261,70 @@ impl Shared {
     }
 }
 
-/// Spare threads that dig places. Each works alone ([`alone`]), so `threads` is all it takes of
-/// the processor.
+/// Lines before rock ([`next`]), and then the nearest.
+fn rank(job: Job, off: f64) -> Rank {
+    let cm = (100.0 * off.clamp(0.0, 1e6)) as Rank;
+    match job {
+        Job::Lines(_) => cm,
+        Job::Rock(_) => cm + (1 << 40),
+    }
+}
+
+/// A crew that digs places. All of it works on the nearest one as far as that has work for them,
+/// and together they never take more of the processor than there are of them ([`Crew`]).
 pub struct Digger {
     shared: Arc<Shared>,
+    crew: Crew,
 }
 
 impl Digger {
-    pub fn new(seed: u64, set: Settings, digging: Digging, threads: usize) -> Self {
-        let shared = Arc::new(Shared::default());
-        for n in 0..threads.max(1) {
-            let shared = shared.clone();
-            std::thread::Builder::new()
-                .name(format!("digger {n}"))
-                .spawn(move || alone(|| work(&shared, seed, &set, &digging)))
-                .expect("a thread to dig on");
-        }
-        Self { shared }
+    pub fn new(seed: u64, set: Settings, digging: Digging, crew: Crew) -> Self {
+        let shared = Arc::new(Shared {
+            seed,
+            set,
+            digging,
+            desk: Mutex::default(),
+            done: Condvar::new(),
+        });
+        Self { shared, crew }
     }
 
-    /// What is to be dug from now on, in order, in place of all that was asked for before. What
-    /// is being dug goes on, and is not begun again.
-    pub fn ask(&self, tasks: impl IntoIterator<Item = Task>) {
+    pub fn crew(&self) -> &Crew {
+        &self.crew
+    }
+
+    /// What is to be dug from now on, in place of all that was asked for before: `wants` says how
+    /// far off a place is, the nearest is dug first. What is being dug goes on and is not begun
+    /// again, but where nobody can come to it any more it is broken off.
+    pub fn ask(&self, tasks: impl IntoIterator<Item = Task>, wants: &[Want]) {
+        let off: BTreeMap<Id, f64> = wants.iter().rev().map(|w| (w.id, w.off)).collect();
+        let rank = |job: Job| {
+            let off = off.get(&job.place());
+            off.map_or(GIVEN_UP, |off| rank(job, *off))
+        };
         let mut desk = self.shared.desk();
+        // (Begun meanwhile it stays, by the rank it now has.)
+        for (job, a) in &desk.jobs {
+            self.crew.rank(&a.work, rank(*job));
+        }
         let ready: BTreeSet<Job> = desk.done.iter().map(Done::job).collect();
-        let new = |t: &Task| !desk.busy.contains(&t.job()) && !ready.contains(&t.job());
-        desk.asked = tasks.into_iter().filter(new).collect();
-        drop(desk);
-        self.shared.asked.notify_all();
+        let mut asked = BTreeSet::new();
+        for task in tasks {
+            let job = task.job();
+            asked.insert(job);
+            if !ready.contains(&job) && !desk.jobs.contains_key(&job) {
+                let work = work(&self.shared, job, rank(job));
+                desk.jobs.insert(job, Asked { task, work });
+            }
+        }
+        // (Those not asked for any more first, so that none of them is begun after this.)
+        let all = |desk: &Desk| {
+            let asked = desk.jobs.iter().filter(|(job, _)| asked.contains(job));
+            asked.map(|(_, a)| a.work.clone()).collect()
+        };
+        self.crew.ask(all(&desk));
+        desk.jobs
+            .retain(|job, a| asked.contains(job) || a.work.begun());
     }
 
     /// What is done since the last time.
@@ -269,37 +339,42 @@ impl Digger {
 
     /// What is being dug now.
     pub fn busy(&self) -> Vec<Job> {
-        self.shared.desk().busy.iter().copied().collect()
+        let desk = self.shared.desk();
+        let begun = desk.jobs.iter().filter(|(_, a)| a.work.begun());
+        begun.map(|(job, _)| *job).collect()
+    }
+
+    /// How many were begun and broken off.
+    pub fn given_up(&self) -> usize {
+        self.shared.desk().given_up
     }
 
     /// Waits until something is done, if anything is being dug or asked for. (Not for the game.)
     pub fn wait(&self) {
         let desk = self.shared.desk();
-        let idle = |d: &mut Desk| d.done.is_empty() && !(d.busy.is_empty() && d.asked.is_empty());
+        let idle = |d: &mut Desk| d.done.is_empty() && !d.jobs.is_empty();
         drop(self.shared.done.wait_while(desk, idle));
     }
 
     /// Whether nothing is asked for, being dug or done and not taken yet.
     pub fn is_idle(&self) -> bool {
         let desk = self.shared.desk();
-        desk.busy.is_empty() && desk.asked.is_empty() && desk.done.is_empty()
+        desk.jobs.is_empty() && desk.done.is_empty()
     }
 
     /// Jobs being dug now, and asked for and not begun. (What is done and not taken is neither.)
     pub fn load(&self) -> (usize, usize) {
-        let desk = self.shared.desk();
-        (desk.busy.len(), desk.asked.len())
+        let begun = self.busy().len();
+        (begun, self.shared.desk().jobs.len() - begun)
     }
 }
 
 impl Drop for Digger {
-    /// The threads end with what they are digging; nobody waits for that.
+    /// What is being dug is broken off; nobody waits for that.
     fn drop(&mut self) {
-        let mut desk = self.shared.desk();
-        desk.closed = true;
-        desk.asked.clear();
-        drop(desk);
-        self.shared.asked.notify_all();
+        for a in self.shared.desk().jobs.values() {
+            self.crew.rank(&a.work, GIVEN_UP);
+        }
     }
 }
 
@@ -313,40 +388,53 @@ impl Done {
     }
 }
 
-fn work(shared: &Shared, seed: u64, set: &Settings, digging: &Digging) {
-    loop {
+/// A job at the desk as one for the crew.
+fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
+    let shared = shared.clone();
+    hands::Job::new(rank, move || {
         let (task, also) = {
             let desk = shared.desk();
-            let idle = |d: &mut Desk| d.asked.is_empty() && !d.closed;
-            let mut desk = (shared.asked.wait_while(desk, idle)).expect("the digger's desk");
-            let Some(task) = desk.asked.pop_front() else {
+            let Some(asked) = desk.jobs.get(&job) else {
                 return;
             };
-            desk.busy.insert(task.job());
-            (task, desk.also)
+            (asked.task.clone(), desk.also)
         };
-        let job = task.job();
-        // (The places anew each time: they remember all they were ever asked, and a ride has no
-        // end.)
-        let dig = || {
-            let places = Places::new(seed);
-            match &task {
-                Task::Lines(id) => Done::Lines(Arc::new(places.dig(*id, set))),
-                Task::Rock(dug) => {
-                    let rock = Rock::new(&places, dug, digging, Look::of(seed, dug.id));
-                    if let Some(also) = also {
-                        also(dug, &rock);
+        let mut desk = loop {
+            let done = catch_unwind(AssertUnwindSafe(|| dig(&shared, &task, also)));
+            let mut desk = shared.desk();
+            match done {
+                Ok(done) => desk.done.push(done),
+                Err(why) if !broken_off(&*why) => desk.done.push(Done::Broken(job)),
+                Err(_) => {
+                    desk.given_up += 1;
+                    // (Wanted again before it had broken off: once more from the beginning.)
+                    let own = desk.jobs.get(&job);
+                    if own.is_some_and(|a| a.work.rank() != GIVEN_UP) {
+                        continue;
                     }
-                    Done::Rock(dug.id, Arc::new(rock))
                 }
             }
+            break desk;
         };
-        let done = catch_unwind(AssertUnwindSafe(dig)).unwrap_or(Done::Broken(job));
-        let mut desk = shared.desk();
-        desk.busy.remove(&job);
-        desk.done.push(done);
+        desk.jobs.remove(&job);
         drop(desk);
         shared.done.notify_all();
+    })
+}
+
+fn dig(shared: &Shared, task: &Task, also: Option<Also>) -> Done {
+    // (The places anew each time: they remember all they were ever asked, and a ride has no end.)
+    let places = Places::new(shared.seed);
+    match task {
+        Task::Lines(id) => Done::Lines(Arc::new(places.dig(*id, &shared.set))),
+        Task::Rock(dug) => {
+            let look = Look::of(shared.seed, dug.id);
+            let rock = Rock::new(&places, dug, &shared.digging, look);
+            if let Some(also) = also {
+                also(dug, &rock);
+            }
+            Done::Rock(dug.id, Arc::new(rock))
+        }
     }
 }
 
@@ -376,12 +464,12 @@ impl Ahead {
         set: Settings,
         digging: Option<Digging>,
         reach: Reach,
-        threads: usize,
+        crew: Crew,
     ) -> Self {
         Self {
             net: Net::default(),
             places: BTreeMap::new(),
-            digger: Digger::new(seed, set, digging.unwrap_or_default(), threads),
+            digger: Digger::new(seed, set, digging.unwrap_or_default(), crew),
             reach,
             rock: digging.is_some(),
             wrong: BTreeMap::new(),
@@ -483,10 +571,14 @@ impl Ahead {
                     || (self.places.get(&id)).is_none_or(|p| p.rock.is_some())
             },
         );
-        self.digger.ask(jobs.into_iter().map(|job| match job {
+        let tasks = jobs.into_iter().map(|job| match job {
             Job::Lines(id) => Task::Lines(id),
             Job::Rock(id) => Task::Rock(self.places[&id].dug.clone()),
-        }));
+        });
+        // (What the laid track lies in is not only wanted, it is ridden.)
+        let laid = laid.iter().map(|&id| Want { id, off: 0.0 });
+        let wants: Vec<Want> = laid.chain(wants.iter().copied()).collect();
+        self.digger.ask(tasks, &wants);
         gone
     }
 }

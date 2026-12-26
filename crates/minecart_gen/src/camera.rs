@@ -19,6 +19,7 @@ use std::collections::HashMap;
 
 use glam::DVec3;
 
+pub use crate::hands::par_rows;
 use crate::mesh::{mesh_chunk_styled, ChunkCoord, ChunkMesh, Field, MeshStyle};
 
 /// How far a ray looks, and how far round the eye [`snapshot_field`] meshes, metres. The fog
@@ -375,54 +376,6 @@ fn ray_tri(eye: DVec3, dir: DVec3, tri: &[DVec3; 3]) -> Option<(f64, f64)> {
     }
     let t = e2.dot(q) / a;
     (t > NEAR).then(|| (t, e1.cross(e2).normalize().dot(dir)))
-}
-
-thread_local! {
-    static ALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Does `f` on this thread and no other: inside it [`par_rows`] shares nothing out. For work
-/// beside a running game, which must not take every core at once.
-pub fn alone<T>(f: impl FnOnce() -> T) -> T {
-    struct Back(bool);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            ALONE.set(self.0);
-        }
-    }
-    let _back = Back(ALONE.replace(true));
-    f()
-}
-
-/// `f(i)` for `i` in `0..n` on every core ([`alone`]: on this one), in order.
-pub fn par_rows<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    if ALONE.get() {
-        return (0..n).map(f).collect();
-    }
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut out: Vec<(usize, T)> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                s.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if i >= n {
-                            return mine;
-                        }
-                        mine.push((i, f(i)));
-                    }
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().unwrap())
-            .collect()
-    });
-    out.sort_by_key(|(i, _)| *i);
-    out.into_iter().map(|(_, t)| t).collect()
 }
 
 /// Every chunk whose cube comes within `radius` of `centre`.

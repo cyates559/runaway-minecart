@@ -20,6 +20,7 @@ mod shown;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
+use minecart_gen::hands::Crew;
 use minecart_gen::mine::ahead::{wants, Ahead, Job, Reach};
 use minecart_gen::mine::drive::{Come, Drive};
 use minecart_gen::mine::rock::Digging;
@@ -37,7 +38,8 @@ fn num(name: &str, or: f64) -> f64 {
 struct Clock {
     now: f64,
     real: Instant,
-    work: f64,
+    /// Seconds the processor worked, and seconds the threads were at work by the wall's clock.
+    work: (f64, f64),
     /// Rock: when it was begun, and when it was there.
     begun: BTreeMap<Id, f64>,
     done: BTreeMap<Id, f64>,
@@ -48,11 +50,17 @@ impl Clock {
     fn tick(&mut self, ahead: &Ahead) {
         let busy = ahead.digger().busy();
         std::thread::sleep(Duration::from_millis(25));
-        let (real, work) = (self.real.elapsed().as_secs_f64(), shown::worked().1);
-        self.now += match busy.len() {
-            0 => real,
-            n => ((work - self.work) / n as f64).min(real),
-        };
+        let real = self.real.elapsed().as_secs_f64();
+        let work = (shown::worked().1, ahead.digger().crew().worked());
+        let (done, there) = (work.0 - self.work.0, work.1 - self.work.1);
+        // (Woken and sent back to sleep is no work.)
+        let at_work = there > 0.1 * real;
+        self.now += real
+            * if at_work {
+                (done / there).min(1.0)
+            } else {
+                1.0
+            };
         (self.real, self.work) = (Instant::now(), work);
         for job in busy {
             if let Job::Rock(id) = job {
@@ -83,7 +91,7 @@ fn main() {
         Settings::default(),
         Some(Digging::default()),
         reach,
-        num("threads", 2.0) as usize,
+        Crew::new(num("threads", 2.0) as usize, || {}),
     );
     if num("shown", 0.0) > 0.0 {
         ahead.digger().also(|dug, rock| {
@@ -102,7 +110,7 @@ fn main() {
     let mut clock = Clock {
         now: 0.0,
         real: Instant::now(),
-        work: shown::worked().1,
+        work: (shown::worked().1, ahead.digger().crew().worked()),
         begun: BTreeMap::new(),
         done: BTreeMap::new(),
     };
@@ -126,6 +134,7 @@ fn main() {
     let mut kinds: BTreeMap<Id, Kind> = BTreeMap::new();
     let mut came: BTreeMap<Id, f64> = BTreeMap::new();
     let real = Instant::now();
+    let there = ahead.digger().crew().worked();
     while ridden < 60.0 * minutes {
         let (rail, _) = d.ways.place(&d.track, d.s).unwrap_or((from, 0.0));
         clock.there(&ahead.ride(&d.ways, &d.track, d.s).0);
@@ -194,9 +203,11 @@ fn main() {
         );
     }
     println!(
-        "{:.0} s of the ride's clock took {:.0} s",
+        "{:.0} s of the ride's clock took {:.0} s; {} jobs broken off; threads at work: {:.1}",
         clock.now - start,
-        real.elapsed().as_secs_f64()
+        real.elapsed().as_secs_f64(),
+        ahead.digger().given_up(),
+        (ahead.digger().crew().worked() - there) / real.elapsed().as_secs_f64()
     );
     spare.sort_by(f64::total_cmp);
     println!(

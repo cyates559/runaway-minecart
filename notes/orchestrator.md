@@ -32,6 +32,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 - `plan.txt` on the website (with `notes/PLAN.md`) may be kept current without asking; it goes when all is done. `features.txt` lines are asked one by one; a fix to something no player has seen gets no line.
 - The endless mine: a late place must never happen in play; start about 40 s at worst; the measure is the MacBook at 720p with no place late, else talk; all cores by default, a setting for the most.
+- **144 frames at 4K on Gaia is a goal** (2026-12-26), slowest moments too (they stand at 113 to 132 in the cave); **but first the endless mine to ride**, "whenever that's ready, I'm patient": no speed job before it, then propose one. `endless-2` may land its quicker drawing alone (their yes).
 - 60 frames on a MacBook at about 1080p is the goal; measured 2026-12-25, "good enough for now", no pixel setting asked.
 - Tokens: the two free days end about today; after that the weekly limit counts (memory, "helper panes share the usage limit").
 

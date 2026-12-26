@@ -1990,3 +1990,9 @@ Asked "can I unblock anything", and whether the world will be made fully streama
 ## 2026-12-26 (user, to orchestrator, about 12:45): the quicker drawing may land alone
 
 - Asked whether `endless-2` may put its quicker drawing of a place (the same faces, a shorter wait before a ride) onto main ahead of the rest: *"yes, put the quicker drawing in"*. Then: *"It sounds like we have to brainstorm our options for making digging faster?"* (answered: not shown to be needed yet; the MacBook's test decides).
+
+## 2026-12-26 (user, to orchestrator, about 12:55): 144 frames at 4K on Gaia is a goal; riding the endless mine comes first
+
+- *"this pc should be able to do 144hz ideally. so if we can't do that in 4k I'm already starting to wonder if there's some more optimizations to be had... but I'd still rather just be able to test the endless world with all the decisions we've made up to today (whenever that's ready, I'm patient)"*
+  - **A goal** ("ideally"): 144 frames a second at 4K on Gaia, also in the slowest moments. Where it stood when said: on average about 210 to 220 in the cave's busiest stretch, the slowest 1 in 100 frames 113 to 132, with or without digging.
+  - **The order is theirs:** first the endless mine to ride, with all that is decided up to today. No job for more speed before that.

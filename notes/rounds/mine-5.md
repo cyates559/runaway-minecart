@@ -73,7 +73,7 @@ Say which step, what you tried and what you saw, in my tell file, and go on with
 - `--endless` rides uncapped with `--no-vsync`: harder on the digging than play is.
 - Dead ends come only with tracks side by side. To see one: `--endless --seed 157 --choose R` (262 m), `--seed 44 --choose L`, `--seed 51 --choose R`.
 - The buffer stop is drawn wherever a lane is closed, so in `--mine one` and `two` as well, where it was invisible before.
-- The marks for step 4: `cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, on each machine, and compare (`mine-chores.md` has the way to zeus). Windows' are made; no other machine's yet.
+- The marks for step 4 (**all 13 are new since the gravel mend**, so Linux has to be compared again too): `cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, on each machine, and compare (`mine-chores.md` has the way to zeus). Windows' are made; no other machine's yet.
 - Ten minutes in the game after the mends (mine 1, 4K, no cap): 11.8 km, none late, no frame over 0.06 s, memory up to 3.4 GB.
 
 ## The user's first ride (2026-12-26, 18:54 to 19:03)
@@ -88,7 +88,7 @@ What the log shows, to be mended:
 - **Memory: 5.9 GB in RAM** in a crowded part (13 places made at once), 5.8 at the end; it did not come down again. The 3.4 GB measured before was mine 1 only. Too much for a PC with 8 GB.
 - **Four long frames in 7.5 min:** 56, 54, 77 and 64 ms, each while a new place is brought up, three of them within a second and a half after a switch. The game's own work in them was 7 to 9 ms: the rest is not explained yet (perhaps handing the meshes to the graphics card).
 
-- **Memory, what holds it (in work, not on `main`):** three quarters of a made place were its meshes waiting to go to the graphics card, and while a place is made, all its rock's faces at once. Now the meshes wait packed (`packed.rs`, lossless), and a place's rock and track are drawn, packed and let go piece by piece (`drawn_by`). The same 75 s start of the user's mine, hidden: at most 3.2 GB before the second step, 2.4 after it. Next in size: the grid of corners a rock keeps (`known`, 31.5 MB a place).
+- **Memory, what holds it (in work, not on `main`):** three quarters of a made place were its meshes waiting to go to the graphics card, and while a place is made, all its rock's faces at once. Now the meshes wait packed (`packed.rs`, lossless), and a place's rock and track are drawn, packed and let go piece by piece (`drawn_by`). After that a finished place keeps the corners of its rock only where they differ (`rock/kept.rs`; before, a grid of 31.5 MB a place). The same hidden 200 s in the user's first mine: at most 4.7 GB before all this, 4.1 packed, 3.4 piece by piece, 3.3 with the corners; usually 3.1 before, 2.5 now. The faces are the same and the digging is as quick (each timed three times, turn about). By that share the user's 6.3 GB would be about 4.5: reckoned, not ridden. (An earlier version of this line said "3.2 before the second step, 2.4 after": wrong, that ride was disturbed.)
 
 ## The user's second and third ride (2026-12-26, 20:11 to 20:38)
 
@@ -100,8 +100,14 @@ What the log shows, to be mended:
 
 Their three F8 notes, in their words:
 
-1. **"floating gravel"** (13.0 km; place -1,2,18, line 0 at 93 m, near a joining track): the bed of gravel hangs in the air, open space between it and the brown floor. A fault, to be hunted. `--place -1,2,18 --seed 1424597614309102006 --views @-92.71:-1728.13:536.39:-96.47:-1729.48:536.60`
+1. **"floating gravel"** (13.0 km; place -1,2,18, line 0 at 93 m, near a joining track): the bed of gravel hangs in the air, open space between it and the brown floor. **Mended on the branch, see below.** `--place -1,2,18 --seed 1424597614309102006 --views @-92.71:-1728.13:536.39:-96.47:-1729.48:536.60`
 2. **"one long boy"** (15.0 km; place -2,1,20, line 1 at 448 m): one thin post, well over 20 m tall by eye, beside the track, holds up one end of a bridge high above. Joke or fault: to be asked. `--place -2,1,20 --views @-284.40:-2023.04:341.06:-315.39:-1993.11:330.33`
 3. **"this is what I mean about the rock supports being a bit excessive."** (19.0 km; place -1,2,26): tracks on top of walls and ridges of rock as tall as the hall. Belongs to the question of what holds the track up, not to this round. `--place -1,2,26 --views @-71.88:-2605.16:570.10:-80.98:-2605.33:574.24`
 
-Linux digs the same mine as Windows (13 marks alike, seeds 1, 2 and 157, zeus, 2026-12-26). Apple's marks are open.
+**The floating gravel** (commit 68fa17d). Where two tunnels join, their melting together (0.75 m, `rock/pass.rs` `together`) also ate the floor: at the user's spot it lay 1.20 m under the rails instead of 0.46. Now it opens nothing below the higher of the two floors. Where another track close by and lower took the ground away across the whole width, the line gets blocking instead of gravel (`dress.rs` `bears_gravel`). `tests/passages.rs` looks for it: before, 867 of about 4930 m in five places had a hole under the gravel; now none across the whole width. **Left as it is:** about 1 m in 30 has a hollow under one edge, up to 0.43 m, beside a track on timber; in two cart-view pictures of such stretches it did not show. Picture: `screenshots/endless-2/gravel.png`. None of the marks kept in the repo changed; of the 13 printed `same_rock` marks all did (rock drawn, colours, dress; tracks and hollows in none).
+
+**The long pictures (in work).** The suspect: Bevy keeps meshes in a few big buffers on the graphics card, and one that is full is made anew half as big again and copied over. With buffers of one fixed size (64 MB, `MeshAllocatorSettings`) one hidden pair of 110 s in mine 1424597614309102006 had 7 pictures over 12 ms instead of 19, and none over 20 ms instead of 2. One pair only: to be repeated. A second pair was thrown away: the user was riding.
+
+**A ride of the user's disturbed by this pane:** on 2026-12-26 from 21:38:57 to 21:42:44 hidden games of `endless-2` ran beside their ride of `rock-support`'s file; its guard only knew its own ride file. It now looks for the game as `gate-lock.ps1` does.
+
+Linux dug the same mine as Windows before the gravel mend (13 marks alike, seeds 1, 2 and 157, zeus, 2026-12-26). To be compared again with the new marks, and with Apple.

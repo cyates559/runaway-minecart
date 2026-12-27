@@ -35,7 +35,7 @@
 | 73 | `endless` | Side pane (Opus 5.6, high effort): the mine without an end on today's main, on a branch: the dead door dug again, and whether a place is ever late; lands no code | Done 2026-12-26; the dead-door mend on main (1f60939), the rest on its branch for `mine-5`. Pane closed. `notes/rounds/endless.md` |
 | 74 | `rock-game` | Side pane (Opus 5.6, high effort): the mended mixed rock becomes the game's rock on main | **On main 2026-12-26** (77f68f1); pane closed. `notes/rounds/rock-game.md` |
 | 75 | `camera-bends` | Side pane (Opus 5.6, high effort): where the riding camera catches in a bend, shown; changes nothing | Page done 2026-12-26; the user chose (second cart by default, both kept). **Two cameras on main 2026-12-26** (14758af), the user rode them; rests. `notes/rounds/camera-two.md` |
-| 76 | `tunnel-land` | Side pane (Opus 5.6, high effort): `tunnel-shapes`' three tunnel shapes onto main, on the mixed rock | **On main 2026-12-26** (0cd7733), waits for the user's ride; rests. `notes/rounds/tunnel-land.md` |
+| 76 | `tunnel-land` | Side pane (Opus 5.6, high effort): `tunnel-shapes`' three tunnel shapes onto main, on the mixed rock | **On main 2026-12-26** (0cd7733), the almost black faces in the walls mended after it, waits for the user's ride; rests. `notes/rounds/tunnel-land.md` |
 | 77 | `endless-2` | Side pane (Opus 5.6, high effort): the mine without an end, first step: no place late, all cores with a setting; on a branch | Done 2026-12-26: no place late on Gaia or the MacBook; its quicker drawing on main (f15db82), the rest on its branch. **Builds `mine-5` since 2026-12-26** (the user's go). `notes/rounds/mine-5.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

@@ -1,6 +1,6 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 15:10, `same-curves-b`): joined with D, the curves on by default, not landed.** The count is good and the tests that failed are settled ("Joined with D"). Owed: the ten-minute hidden ride on a quiet PC, then the landing with the whole gate.
+**Where it stands (2026-12-27, 15:25, `same-curves-b`): joined with D, the curves on by default, proven on a quiet PC, being landed.** What was found: "Joined with D". Then `endless-4`'s proof (step 3 of `into-the-game.md`).
 
 ## Joined with D (`same-curves-b`, 2026-12-27)
 
@@ -30,6 +30,17 @@ So the curves change none of these. But **the named places were good ones, and o
 | `room`: rock at the edge of the cart's room, mine one | 2 | 4 (one spot) |
 
 Down: doors not flat in the chasm 1 to 0, mine two held by nothing 56 m to 0.
+
+**Ridden** (15:10 to 15:21, the built game without any switch, seed 11348424088564981510, hidden, 3840x2160, no other pane's program running): ten minutes with the wait, 10.9 km, no wreck, no error, no part late; every part there 473 m or more ahead, but for the first place, which is dug before the start. At most 3.3 GB, the longest picture 25 ms.
+
+**The wait before the ride, seconds** (hidden, 1600x900, right after; `--vary none` is D alone):
+
+| Mine | 11348424088564981510 | 7 | 1 |
+|---|---|---|---|
+| D alone | 18.1 | 26.0 | 6.1 |
+| With the curves | 36.3 | 33.4 | 4.6 |
+
+Each once, but the user's mine with the curves three times: 37.3, 36.7, 36.3. So the wait is longer in two of three, twice as long in one. Not looked into.
 
 **Tests that asked the wrong thing, put right:**
 - Small hops were ridden at the usual speed of the line's beginning. With slopes of their own a cart comes to one spot at 0.90 of that; now each is ridden at the speed of its spot, a tenth slower and faster.

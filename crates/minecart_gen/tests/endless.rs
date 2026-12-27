@@ -9,6 +9,7 @@ use minecart_gen::mine::endless::Endless;
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::net::Rail;
 use minecart_gen::mine::rock::{drawn_in, small_blocks, Blocks, Digging, Drawn, Key, Look, Rock};
+use minecart_gen::mine::start::{led_in, FIRST};
 use minecart_gen::mine::{Dug, Id, Places, Settings};
 use minecart_gen::rng::Rng;
 use minecart_gen::track::Track;
@@ -94,8 +95,19 @@ fn a_seed_is_a_mine_and_a_retry_rides_it_again() {
                 assert_eq!(again, first, "mine {seed}, begun again");
                 let anew = ride(&mut mine(seed), seed, 2000.0).0;
                 assert_eq!(anew, first, "mine {seed}, anew");
-                let other = ride(&mut one, 100 + seed, 2000.0);
-                assert!(one.ahead().wrong.is_empty(), "{:?}", one.ahead().wrong);
+                // Another way through the same mine: a place it came to is the one that is
+                // there for whoever asks for it alone.
+                let mut two = mine(seed);
+                let other = ride(&mut two, 100 + seed, 2000.0);
+                let places = Places::new(seed);
+                for (id, place) in two.ahead().places().take(2) {
+                    let own = places.dig(id, &Settings::default());
+                    let own = if id == FIRST { led_in(own) } else { own };
+                    assert_eq!(format!("{own:?}"), format!("{:?}", place.dug), "{id:?}");
+                }
+                for m in [&one, &two] {
+                    assert!(m.ahead().wrong.is_empty(), "{:?}", m.ahead().wrong);
+                }
                 usize::from(stopped) + usize::from(other.1)
             })
         });

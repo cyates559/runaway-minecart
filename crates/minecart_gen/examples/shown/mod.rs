@@ -2,7 +2,7 @@
 //! stands along its lines, the faces of its rock, and what of all that is seen from where.
 //! For one place by itself: a look through a door into the next place ends there.
 
-mod worked;
+pub mod worked;
 
 use minecart_gen::mine::ahead::{faces, sights};
 use minecart_gen::mine::rock::Rock;

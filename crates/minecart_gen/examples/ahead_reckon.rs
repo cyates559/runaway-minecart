@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_reckon -- [--mines 100] [--minutes 5]
-//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown|ideas|team|pcs|crew]
+//!     [--threads 4] [--seed 1] [--only reach|rule|pc|game|threads|start|shown|ideas|team|pcs|crew|far]
 //!     [--times mixed|gaia|now|then|aim]
 //! cargo run --release -p minecart_gen --example ahead_reckon -- --blind 1000
 //!     [--game 1]
@@ -53,7 +53,13 @@ fn cost(seed: u64, id: Id, kind: Kind) -> (f64, f64, f64) {
         let own = || gaia.iter().filter(|t| t.0 == kind);
         let t = own().nth((h % own().count() as u64) as usize);
         let t = t.expect("a measured place");
-        return (t.1, t.2, t.3);
+        // (`--big 0.05`: so many are three times as dear, more than any that was measured.)
+        let by = if hash3(h, 5, 7) % 1000 < (1000.0 * num("big", 0.0)) as u64 {
+            3.0
+        } else {
+            1.0
+        };
+        return (t.1, by * t.2, by * t.3);
     }
     // (The aim: 8 s in the middle and 25 at worst, lines and rock.)
     let (table, by) = match text("times").as_deref() {
@@ -630,6 +636,27 @@ fn ways() -> Vec<(String, Way)> {
         }
     }
     // As it is built now: all threads together on the nearest places.
+    // How far ahead a crew should dig when a place now and then is very big.
+    if only.as_deref() == Some("far") {
+        for (threads, slow) in [(10, 1.5), (6, 2.0)] {
+            for rock in [900.0, 1200.0, 1500.0, 1800.0, 2200.0] {
+                let way = Way {
+                    crew: true,
+                    threads,
+                    shown: 1.0,
+                    stop: true,
+                    slow,
+                    reach: Reach {
+                        lines: rock + 600.0,
+                        rock,
+                    },
+                    ..WAY
+                };
+                let name = format!("{threads} together, {slow} times as slow, {rock:.0} m");
+                out.push((name, way));
+            }
+        }
+    }
     if only.as_deref() == Some("crew") {
         // (A PC whose threads each take so many times as long as Gaia's with all twelve at work.)
         for slow in [1.0, 2.0, 3.0, 4.0] {

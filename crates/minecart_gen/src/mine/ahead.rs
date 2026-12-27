@@ -136,10 +136,12 @@ pub struct Reach {
 }
 
 impl Default for Reach {
+    /// (Reckoned over 20 mines with a very big place now and then, `ahead_reckon --only far`:
+    /// from 1200 m the nearest thing was 2 s, from 1500 m it is 17, and from farther no more.)
     fn default() -> Self {
         Self {
-            lines: 1800.0,
-            rock: 1200.0,
+            lines: 2100.0,
+            rock: 1500.0,
         }
     }
 }

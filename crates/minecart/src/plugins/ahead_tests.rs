@@ -17,8 +17,7 @@ use super::endless::Piece;
 
 #[path = "../../../minecart_gen/examples/ahead_ride.rs"]
 mod ahead_ride;
-#[path = "../../../minecart_gen/examples/shown/worked.rs"]
-mod worked;
+use ahead_ride::shown::worked;
 
 #[test]
 #[ignore = "a measurement of ten minutes"]
@@ -59,4 +58,48 @@ fn what_a_place_costs() {
             s.spawn(|| alone(one));
         }
     });
+}
+
+/// How long a crew is at some places, one after the other, the clock on the wall:
+/// `AT=1:0,2,5;1:1,1,5`, `HANDS=10`.
+#[test]
+#[ignore = "a measurement"]
+fn how_long_a_crew_is_at_a_place() {
+    use minecart_gen::hands::Crew;
+    use minecart_gen::mine::ahead::{Digger, Done, Task, Want};
+    let hands = std::env::var("HANDS").map_or(10, |v| v.parse().unwrap());
+    for at in std::env::var("AT").expect("AT").split(';') {
+        let (seed, id) = at.split_once(':').unwrap();
+        let id: Vec<i64> = id.split(',').map(|v| v.parse().unwrap()).collect();
+        let (seed, id): (u64, Id) = (seed.parse().unwrap(), (id[0], id[1], id[2]));
+        let crew = Crew::new(hands, || {});
+        let digger = Digger::new(seed, Settings::default(), Digging::default(), crew);
+        let made = Arc::new(std::sync::Mutex::new((0.0, 0.0)));
+        let begun = std::time::Instant::now();
+        let times = made.clone();
+        digger.also(Arc::new(move |dug, rock| {
+            let dig = begun.elapsed().as_secs_f64();
+            Piece::of(dug, rock);
+            *times.lock().unwrap() = (dig, begun.elapsed().as_secs_f64());
+        }));
+        let dug = Arc::new(Places::new(seed).dig(id, &Settings::default()));
+        let lines = begun.elapsed().as_secs_f64();
+        let work = worked::worked().0;
+        digger.ask([Task::Rock(dug.clone())], &[Want { id, off: 0.0 }]);
+        loop {
+            digger.wait();
+            if digger.take().iter().any(|d| matches!(d, Done::Rock(..))) {
+                break;
+            }
+        }
+        let (dig, all) = *made.lock().unwrap();
+        println!(
+            "{seed} {id:?} {:?}: lines {lines:.1} s on one, rock {:.1}, what is shown {:.1}, {} m of line; {:.1} s of this thread",
+            dug.kind,
+            dig - lines,
+            all - dig,
+            dug.lines.iter().map(|l| l.len).sum::<f64>() as u32,
+            worked::worked().0 - work,
+        );
+    }
 }

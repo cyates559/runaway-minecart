@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! cargo run --release -p minecart_gen --example ahead_ride -- --seed 1 --minutes 10 --threads 2
-//!     [--lean 0.5] [--rock 1200] [--lines 1800] [--before 600] [--shown 1] [--wall 1]
+//!     [--lean 0.5] [--rock 1500] [--lines 2100] [--before 600] [--shown 1] [--wall 1]
 //! ```
 //!
 //! `--wall 1`: the clock on the wall, whatever else the PC does.
@@ -19,7 +19,7 @@
 //! the program's memory. A place that is not there when the cart is at its door: the cart waits,
 //! and the row says how long.
 
-mod shown;
+pub mod shown;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -97,8 +97,8 @@ pub fn ride(also: Option<Also>, begin: fn()) {
     let seed = num("seed", 1.0) as u64;
     let (minutes, lean) = (num("minutes", 10.0), num("lean", 0.5));
     let reach = Reach {
-        lines: num("lines", 1800.0),
-        rock: num("rock", 1200.0),
+        lines: num("lines", 2100.0),
+        rock: num("rock", 1500.0),
     };
     let before = num("before", 600.0);
     let first: Id = (seed as i64 % 5, seed as i64 / 5 % 5, 1);

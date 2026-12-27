@@ -149,7 +149,7 @@ const SWITCH: f64 = 40.0;
 /// `mine-4`): the track is laid by them in place of the lap.
 #[derive(Resource)]
 pub enum Choices {
-    Known(Choosing),
+    Known(Box<Choosing>),
     /// The ride without an end ([`super::endless`]).
     Endless(Box<Endless>),
 }

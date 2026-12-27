@@ -58,7 +58,7 @@ fn look(seed: u64, id: Id) {
     let bin = |p: DVec3| (p / 4.0).floor().as_ivec3().to_array();
     let mut near: HashMap<[i32; 3], Vec<(usize, f64, DVec3)>> = HashMap::new();
     for (n, w) in rock.ways.iter().enumerate() {
-        for q in &w.samples {
+        for q in w.samples.iter() {
             for k in 0..27 {
                 let off = DVec3::new((k % 3) as f64, (k / 3 % 3) as f64, (k / 9) as f64) - 1.0;
                 near.entry(bin(q.frame.pos + off * 4.0))

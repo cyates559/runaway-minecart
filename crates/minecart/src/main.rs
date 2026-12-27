@@ -8,6 +8,9 @@ mod settings;
 
 use bevy::prelude::*;
 
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// `--seed <u64>` from the command line (random if absent). The planner's seed: the same seed
 /// gives the same mine (SPEC §12).
 #[derive(Resource, Debug, Clone, Copy)]
@@ -457,7 +460,7 @@ fn main() {
     let mut app = App::new();
     if let Some(mut place) = place {
         if let Some(choosing) = place.choosing.take() {
-            app.insert_resource(plugins::place::Choices::Known(choosing));
+            app.insert_resource(plugins::place::Choices::Known(Box::new(choosing)));
         }
         app.insert_resource(place);
     }

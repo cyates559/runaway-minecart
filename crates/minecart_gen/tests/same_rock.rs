@@ -3,6 +3,7 @@
 
 use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
+use minecart_gen::mine::start::{led_in, FIRST};
 use minecart_gen::mine::{Id, Kind, Places, Settings};
 use minecart_gen::timber::Beam;
 
@@ -149,5 +150,29 @@ fn the_same_rock_every_time() {
 fn the_same_rock_on_every_machine() {
     for place in PLACES {
         println!("{place:?} {:?}", dug(place, 1)[0]);
+    }
+}
+
+/// The same for the endless mine as the game digs it (round `mine-5`): the place a ride begins
+/// in, with the way into it, and the places behind its doors, whole.
+#[test]
+#[ignore = "prints marks to compare by hand until the rock stands still"]
+fn the_same_endless_mine_on_every_machine() {
+    for seed in [1, 2, 157] {
+        let places = Places::new(seed);
+        let first = led_in(places.dig(FIRST, &Settings::default()));
+        let doors = first.doors.iter();
+        let next = doors.map(|d| if d.upper == FIRST { d.lower } else { d.upper });
+        let mut next: Vec<Id> = next.collect();
+        next.sort_unstable();
+        next.dedup();
+        let next = next.into_iter().take(2);
+        let next: Vec<_> = next
+            .map(|id| places.dig(id, &Settings::default()))
+            .collect();
+        for dug in [first].iter().chain(&next) {
+            let rock = Rock::new(&places, dug, &Digging::default(), Look::of(seed, dug.id));
+            println!("mine {seed} {:?}: {:?}", dug.id, marks(&rock));
+        }
     }
 }

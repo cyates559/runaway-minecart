@@ -176,10 +176,13 @@ impl Joint {
     }
 }
 
+/// Some places, and the chunks they have a say in together.
+type Together = (Vec<Arc<Piece>>, BTreeSet<Key>);
+
 /// Which chunks a place shares with which of the others: for every set of places that have a say
 /// in one together, those chunks.
-fn shared(own: &Arc<Piece>, others: &[Arc<Piece>]) -> Vec<(Vec<Arc<Piece>>, BTreeSet<Key>)> {
-    let mut out: BTreeMap<Vec<Id>, (Vec<Arc<Piece>>, BTreeSet<Key>)> = BTreeMap::new();
+fn shared(own: &Arc<Piece>, others: &[Arc<Piece>]) -> Vec<Together> {
+    let mut out: BTreeMap<Vec<Id>, Together> = BTreeMap::new();
     for key in &own.touched {
         let with = others.iter().filter(|o| o.touched.contains(key));
         let mut all: Vec<Arc<Piece>> = with.chain([own]).cloned().collect();
@@ -237,7 +240,11 @@ impl Default for Bin {
         let thread = std::thread::Builder::new().name("bin".into());
         let empty = move || {
             super::digging::stand_back();
-            take.into_iter().for_each(drop);
+            for what in take {
+                let t = std::time::Instant::now();
+                drop(what);
+                slow("freeing", t);
+            }
         };
         thread.spawn(empty).expect("a thread");
         Self(put)
@@ -468,8 +475,13 @@ fn keep_up(
     let wrong = own.ahead().wrong.len();
     let (new, gone) = own.dig(track, s);
     slow("what is to be dug", t);
-    for job in &new {
-        debug!("{job:?} is there");
+    if !new.is_empty() {
+        let near = own.near(track, s, 2000.0);
+        for job in &new {
+            let off = near.iter().find(|w| w.id == job.place());
+            let off = off.map_or("not needed".into(), |w| format!("{:.0} m off", w.off));
+            info!("{job:?} is there at {s:.0} m, {off}");
+        }
     }
     for (job, why) in own.ahead().wrong.iter().skip(wrong) {
         error!("mine {}: {job:?}: {why}", own.seed);

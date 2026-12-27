@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use glam::{DVec3, Vec3};
+use glam::{DVec3, I64Vec3, Vec3};
 
 use super::{Rock, Way, CELL};
 use crate::camera::par_rows;
@@ -98,14 +98,16 @@ fn off_rails(lo: DVec3, rails: &[DVec3]) -> f64 {
     rails.iter().map(off).fold(f64::INFINITY, f64::min).sqrt()
 }
 
-/// A mesh by the chunks of [`CHUNK`] metres its triangles lie in.
-fn by_chunk(mesh: &ChunkMesh) -> Vec<([i64; 3], ChunkMesh)> {
+/// A mesh of the chunks from one to another by the one of them its triangles lie in. (One on
+/// their border is theirs too, not the next one's: that may be drawn without them.)
+fn by_chunk(mesh: &ChunkMesh, (first, last): (I64Vec3, I64Vec3)) -> Vec<(Key, ChunkMesh)> {
     let mut out: BTreeMap<[i64; 3], ChunkMesh> = Default::default();
     for (i, t) in mesh.positions.as_chunks::<3>().0.iter().enumerate() {
         let at = t.map(|v| mesh.origin + Vec3::from(v).as_dvec3());
-        let key = ((at[0] + at[1] + at[2]) / 3.0 / CHUNK).floor();
-        let mid = (key + DVec3::splat(0.5)) * CHUNK;
-        let to = (out.entry(key.as_i64vec3().to_array())).or_insert_with(|| ChunkMesh {
+        let key = ((at[0] + at[1] + at[2]) / 3.0 / CHUNK).floor().as_i64vec3();
+        let key = key.clamp(first, last);
+        let mid = (key.as_dvec3() + DVec3::splat(0.5)) * CHUNK;
+        let to = (out.entry(key.to_array())).or_insert_with(|| ChunkMesh {
             origin: mid,
             ..Default::default()
         });
@@ -660,7 +662,8 @@ fn one_drawn<F: Painted>(
     let mut size = |k: [i64; 3]| usize::from(!small.contains(&k));
     let mut mesh = blocks(&In(rock, cell), coord, cell, level, &mut size);
     trim(&mut mesh);
-    by_chunk(&mesh)
+    let first = I64Vec3::new(coord.0.into(), coord.1.into(), coord.2.into()) * (1 << level);
+    by_chunk(&mesh, (first, first + ((1 << level) - 1)))
 }
 
 fn joined(all: impl Iterator<Item = (Key, ChunkMesh)>) -> Vec<Drawn> {

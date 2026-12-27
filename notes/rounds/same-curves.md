@@ -1,6 +1,16 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 13:45, `same-curves`): handed over to `same-curves-b`.** The user rode `ride-endless-curves.cmd` for three and a half minutes and said yes: the varied curves go into the game, on top of D (`notes/DECISIONS.md` on main, 12:00). What is left is step 2 of `notes/rounds/into-the-game.md`; nothing of it is begun. Read "Hand-over" next, then "Built and found" to the end.
+**Where it stands (2026-12-27, 13:45, `same-curves-b`): read in, nothing begun.** Step 2 of `notes/rounds/into-the-game.md` waits for the orchestrator's word that D is on main. Read "The merge" and "Hand-over" next, then "Built and found" to the end.
+
+## The merge (`same-curves-b`, read in on 2026-12-27; nothing built or run yet)
+
+Tried in memory with `git merge-tree` against `rock-support` at b5fd8ca: no conflict in the text. What has to be done by hand:
+
+1. **Merge main with the curves still off, and prove it:** the marks of `the_same_mine_on_every_machine` must be D's own, in every digit. Only then turn the curves on; so a fault of the merge and a change by the curves are never mixed up.
+2. **`Vary::named` hangs on the default:** it starts from `Vary::default()`, and `none` is `Vary::default()`. With the default turned round, `--vary none` and `--vary sizes` would both mean all. It needs a `NONE` of its own first, with a test; without the switch `examples/curves.rs` then gets all.
+3. **`examples/kept/mod.rs` does not know `mine/vary.rs`:** its list goes by files, and D's additions cover `mine/lines/` only. Without it the count may read old lines out of `target/lines`.
+4. **Then what names a line or a metre:** the routes in `NAMED` and `MINES`, the marks, the known spots.
+5. **`ride-endless-curves.cmd` is in git here;** main has no ride file. It goes out of git before the landing and stays on the disk.
 
 ## Hand-over (`same-curves` to `same-curves-b`, 2026-12-27; my memory was summarized twice)
 

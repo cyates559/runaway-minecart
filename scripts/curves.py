@@ -60,6 +60,8 @@ def count(name, rides):
     print("  speed       ", spread(speed))
     high = collections.Counter(w["high"] for r in rides for w in r["way"] if w["high"])
     print("  special a 10 km:", ", ".join(f"{k} {10 * v / km:.1f}" for k, v in high.most_common()), f"(all {10 * sum(high.values()) / km:.1f})")
+    lanes = sum(w.get("lanes", 0) for r in rides for w in r["way"])
+    print(f"  beside another lane: {100 * lanes / metres:.0f}% of the way")
     # Bends of one sort: the same hand's turn, a like radius and a like angle as one of the last five.
     like = 0
     n = 0

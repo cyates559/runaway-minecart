@@ -6,7 +6,7 @@
 //! cargo run --release -p minecart_gen --example curves -- --seed 1 --rides 6 --km 6 > rides.json
 //! ```
 //!
-//! No window, no rock. `--curves` picks the variety, as in the game.
+//! No window, no rock. `--vary` picks the variety, as in the game.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -29,7 +29,7 @@ fn num(name: &str, or: f64) -> f64 {
 }
 
 fn settings() -> Settings {
-    let vary = Vary::named(&word("curves").unwrap_or_default());
+    let vary = Vary::named(&word("vary").unwrap_or_default());
     Settings {
         vary: vary.expect("sizes, slopes, figures, all or none"),
         ..Settings::default()
@@ -181,8 +181,13 @@ fn ride(dugs: &Dugs, seed: u64, n: usize, km: f64) -> String {
             );
         }
         band = *bands.last().expect("a way");
+        // Metres of it beside another lane.
+        let beside = own.lanes.iter().filter(|x| x.line == rail.1);
+        let lanes: f64 = beside
+            .map(|x| (x.to.min(to) - x.from.max(at)).max(0.0))
+            .sum();
         out.push(format!(
-            "{{\"kind\":\"{:?}\",\"place\":[{},{},{}],\"line\":{},\"slope\":{:.1},\"high\":{},\"from\":{at:.0},\"to\":{to:.0},\"pieces\":[{}],\"spots\":[{spots}]}}",
+            "{{\"kind\":\"{:?}\",\"place\":[{},{},{}],\"line\":{},\"slope\":{:.1},\"high\":{},\"lanes\":{lanes:.0},\"from\":{at:.0},\"to\":{to:.0},\"pieces\":[{}],\"spots\":[{spots}]}}",
             own.kind,
             rail.0 .0,
             rail.0 .1,

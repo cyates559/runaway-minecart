@@ -1,6 +1,6 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-26, 22:50, orchestrator):** briefed; a fresh pane starts for the night (Opus 5.6, high effort: the user's word). Keep this paragraph true, with where you are.
+**Where it stands (2026-12-27, 00:10, `same-curves`):** found why it repeats, built three ways to more variety on the branch `same-curves`, off unless `--vary` asks for them; the ride file `ride-endless-curves.cmd` is written. Left: main under it (with `endless-2`'s mends), the hidden ten minutes from the ride file, the pictures from the cart, the page. Findings and numbers: "Built and found", at the end.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 22:30)
 
@@ -46,3 +46,22 @@ This file; `notes/rounds/W-requirements.md`; PLAN, `mine-6` (what waits for its 
 ## If it cannot be done
 
 Bring the research and the drawings of today's lines, say what stopped the rest, and what you would need. If your context is summarized twice: where you stand at the top of this file, commit, tell the orchestrator, hand the same job to `same-curves-b` (Opus 5.6, high effort).
+
+## Built and found (`same-curves`, night of 2026-12-26)
+
+**Why it repeats.** Counted over 24 rides in 12 mines, 147 km (`examples/curves.rs`, `scripts/curves.py`):
+- **A line is a bend, a straight and a bend, again and again** (`find.rs`, `links.rs`): a way in, one to five spots to make for, joined by nothing else. Every bend is one steady arc.
+- **The bends come out of one table for the whole mine:** 11 radii, 3 banks (`shapes.rs`). Four in five bends ridden have a radius of 13 to 30 m.
+- **A line has one slope from end to end** (`lay.rs`), the usual one of its depth: four fifths of the way lie between 5.7 and 8 degrees. So the speed hardly changes either.
+- **The special stretches are rare:** one in 3 km ridden. A place has one kind, on one line that goes through and on one link; riders turn off before it.
+
+**The three ways** (`mine/vary.rs`; `--vary sizes,slopes,figures`, `all`):
+- `sizes`: every place draws the sizes and banks of its own bends (8.5 to 80 m) and leans to a character: tight, wide, weaving, or anything. Chasms and shafts keep their usual range, any size in it: with a lean most of them lost their open middle and took up to 30 s to lay.
+- `slopes`: a bend falls up to 12 degrees steeper than the track before it, or up to 6 flatter; the straights between make up for it, so a line's average slope and speed stay in their limits. Never uphill.
+- `figures`: three in four bends tighten or open on the way, and places have chains of their own (a drop into a bend, a sweeping S, a funnel, quick left-rights, a hook).
+- One new piece carries it, `Piece::Sweep`. With all three off the mine is today's to the last digit (`the_same_mine_on_every_machine`).
+
+**Mind:**
+- Whole chains hardly fit the links between lines (about 1 try in 20), so links have only the bends that change.
+- Where a line's bends are changed after it is found, what lies behind them moves: a highlight's place has to move along, else a switch may stand in the end of a jump (mine 44, place (4, 3, 1); mended).
+- Laying a place's lines takes about 1.2 s of one thread, 0.75 before; the worst seen about 10 s.

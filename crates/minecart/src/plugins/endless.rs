@@ -386,11 +386,11 @@ fn mine(seed: u64, cli: &crate::CliOptions, shelf: &Arc<Mutex<Shelf>>) -> Endles
     let also = Arc::new(move |dug: &Dug, rock: &Arc<Rock>| make(&shelf, dug, rock));
     let crew = Crew::new(hands, super::digging::stand_back);
     let set = Settings {
-        vary: cli.curves,
+        vary: cli.vary,
         ..Settings::default()
     };
-    if cli.curves != Default::default() {
-        info!("more kinds of curve: {:?}", cli.curves);
+    if cli.vary != Default::default() {
+        info!("more kinds of curve: {:?}", cli.vary);
     }
     Endless::with(seed, set, Some(Digging::default()), crew, Some(also))
 }

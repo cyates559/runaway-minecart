@@ -2159,3 +2159,12 @@ Asked through the dialog:
 - **To be sketched next, from their words:** other warning signs; the cart full of TNT. And typed:
   - *"In place of the thing I'm supposed to lean under, how about some piece of mining equipment coming through the wall that you have to lean under...or something else coming out of the wall. if that's too complicated for the endless world and/or you don't have other ideas, we can just remove the platform for now, it's not that much different from other obstacles."* (A suggestion; taking the platform out for now is allowed.)
   - *"A comic ending to me involves being flug off a high track or crashing into a bunch of TNT and exploding... we don't have to work on that yet though, more an idea for later..."* (For later.)
+
+## 2026-12-27 (user, to orchestrator, about 14:30): the obstacles' grill, round 2: the dead end choices
+
+Asked through the dialog, after being told that their rules of 17 and 18 December (no dead end in a hall; as short as it can go) were made for the old mine, and that in the new mine every track drawn can be ridden.
+- **Which way ends at a new dead end switch:** either, by seed and place. Sometimes straight on ends and one must lean to live, sometimes the way one leans into ends.
+- **Where they may stand** (typed, wider than the options): *"anywhere, even a highway exit, as long as you can see it a bit before the switch/choice point"*. **Requirement:** the end is seen a bit before the place where one chooses. The rule of 17 December about halls is set aside for the new mine.
+- **Behind a boulder:** both: mostly a short piece of track for show that soon ends or runs into rock (nobody rides it, no real way is lost); now and then a boulder on a real track that another way still reaches.
+- **The proof before their ride:** a fresh pane (Opus 5.6, high effort) takes step 3 of `into-the-game` over from `endless-3`, whose memory was summarized twice.
+- **Taken as said, told to them before the dialog and not objected to:** the end stands as close after the switch as it can; the wood platform to lean under stays out of the endless mine until their mining equipment is sketched.

@@ -1,6 +1,6 @@
 # `obstacle-sketches`: the next new things in the way, drawn from the user's words
 
-**Where it stands (2026-12-27, 14:40, orchestrator):** briefed; a fresh pane `obstacle-sketches` (Opus 5.6, high effort) draws. Keep this paragraph true.
+**Where it stands (2026-12-27, obstacle-sketches):** the cart full of TNT is drawn (job 1); its page waits for the user's look and their answers to its six questions. **Not drawn: the warning signs and what comes out of the wall (job 2), which wait for the user's words from the orchestrator.** Nothing is built in the game. Keep this paragraph true.
 
 **The rule of this round, as of the first one** (`notes/rounds/obstacles.md`): the look of every new obstacle is the user's. You bring no look of your own and none from elsewhere, you write nothing down as theirs that they did not say, and nothing is built in the game from a sketch until they have picked.
 
@@ -40,3 +40,22 @@ This file; `notes/rounds/obstacles.md` from "What the user has said before this 
 ## If it cannot be done
 
 Tell me (`.\scripts\tell.ps1 orchestrator "<text>"`). When your memory is summarized for the first time: finish the sketch you are at, write where things stand at the top of this file, commit, and tell me; a fresh pane goes on.
+
+## The TNT cart's page (drawn 2026-12-27)
+
+`python scripts/obstacle-sketch-2.py` writes `screenshots/obstacle-sketches/index.html` and its pictures (not in git) in about 12 s. The script takes its tools and sizes from `obstacle-sketch.py`.
+
+| Left open by their words | Drawn | The pane's recommendation (not the user's word) |
+|---|---|---|
+| How the TNT lies | on end; lying like firewood; bundles of seven thrown in | bundles |
+| How full | level with the brim; heaped 0.4 m over it; overflowing 0.6 m, some on the track | heaped, now and then overflowing |
+| On its rails | on them; off them, askew | both by seed, mostly on |
+| How large | the player's own cart; half as large again (1.6 m across, 2.0 m high) | the same as the player's |
+| Colour | red; plain paper | red: it already means closed |
+| A warning before it | bare; a buffer stop 5 m before it | both, as the boulder |
+
+- **The pane's own choices, to be told to the user:** sticks with a paler end and a short fuse, thicker than real ones; a dark band round a bundle; the cart is the game's own, without its headlight.
+- **What the seat pictures showed:** at 40 m (`STOPS_AT`, where one must have chosen) only what stands over the brim is seen. Level full is a thin red line; standing sticks are half hidden by their pale fuses. A buffer stop's lantern shows far better, but the stop hides much of the cart. At 76 m the bare cart is a few red dots.
+- **The seat pictures' light is an estimate** from the settings in `lighting.rs` and `track.rs` (`mine_light`), cut pixel for pixel from a 1920 x 1080 screen. Checked only against the review's words about the bare boulder ("a dim shape" near 43 m), which it matches. No picture from the game was taken; how a bare TNT cart shows in the ride is not proven.
+- **The script stops if** a sketch could be passed at any lean up to 60 degrees, or comes within 0.3 m of a cart in the next lane that leans toward it. The least room is 0.55 m, beside the cart off its rails.
+- Not drawn: a cart on its side (no longer "filled to the brim"); the explosion (theirs, for later).

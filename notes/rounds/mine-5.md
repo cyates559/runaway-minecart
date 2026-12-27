@@ -115,3 +115,18 @@ Their three F8 notes, in their words:
 **A ride of the user's disturbed by this pane:** on 2026-12-26 from 21:38:57 to 21:42:44 hidden games of `endless-2` ran beside their ride of `rock-support`'s file; its guard only knew its own ride file. It now looks for the game as `gate-lock.ps1` does.
 
 Linux dug the same mine as Windows before the gravel mend (13 marks alike, seeds 1, 2 and 157, zeus, 2026-12-26). To be compared again with the new marks, and with Apple.
+
+## The night of 26 to 27 December (orchestrator, 22:50; the user's word in DECISIONS 22:30 and 22:45)
+
+The user rode the endless mine three times today (*"that was quite something"*, *"overcome with how well that ran"*) and is away until morning. Yours tonight, in this order; **mends of faults may land on main by themselves once the whole gate is green** (their word), one landing at a time, a line in the orchestrator's tell file each time:
+
+1. The longer pictures as places come and go; then the whole gate; land what you have (buffer stop, gravel, memory, pictures).
+2. **The ride starts at 100 percent** in the endless mine (their note: *"why is the default 80% speed?"*; it was 60, a leftover of test rides). The other list rides stay as they are.
+3. **The switch stand of the released game at every switch of the new mine** (their note: *"not sure if you're aware the switches that denote the actual junction point have been removed"*; `track.rs`, `build_switch_stand`). As it was, nothing new about its look.
+4. **The buffer stop met too late:** they hit one 40 m after a switch, twice, once by going straight on. Change no rule. Write down, for the user, what the ways are (for instance: straight on never leads into a closed lane; a longest and shortest distance from switch to stop; the lantern larger), each with what it costs, one line each. Their standing rule: a dead end is as short as it can go, never inside a hall.
+5. **The MacBook is unlocked** (the user, 22:45): the ride with a window at 720p, and Apple's marks. Then the marks on Linux again (zeus is allowed), since the gravel mend changed them.
+6. When all that is on main: build `ride-endless.cmd` anew from main (nobody rides tonight), ride ten minutes hidden from that very file, and tell the orchestrator what is in it and what is still wrong.
+
+Not yours: D, what holds a track over tracks, the long bare posts (`rock-support`); the same curves (`same-curves`). They build on their own branches; a build of theirs and yours share the PC by `scripts\cargo.ps1`.
+
+If your context is summarized once more: write where you stand at the top of this file, commit, tell the orchestrator, and hand the same job to `endless-3` (Opus 5.6, high effort; PROCESS, Handoff).

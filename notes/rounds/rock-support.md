@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-26, 21:20, `rock-support`):** the page is ready, `screenshots/rock-support/index.html` in `X:\Games\minecart-rock-support` (not in git). Nothing lands; the switch is on the branch only. Waits for the orchestrator's grill of the user. What was found: "Found", at the end.
+**Where it stands (2026-12-26, 21:40, `rock-support`):** the user looked at the page: *"I like D, timber on rock ... I would love to try D if that would be quick"*. `ride-endless-D.cmd` in `X:\Games\minecart-rock-support` rides the endless mine with D, rough; waits for their ride. Nothing lands. What was found: "Found", at the end.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 
@@ -71,3 +71,9 @@ D is the fourth reading of "see": from where rock carries something, straight do
 **Could not do:** track with another close below it finds no room for legs (the "nothing" column; 19 percent in the shaft with D); lamps have no place on tall timber; the cost of drawing more timber is not measured. In C a lump of rock stands on the track in one chasm picture: `banked` in `rock/dig.rs` is rough and is not to be landed.
 
 **To see it again:** `examples/rock_support.rs` counts (`--seed`, `--at`, `--each 1`). Pictures: the game with `--place -1,2,26 --over 0 --show-all --hidden --views ...`; without `--show-all` that view is empty.
+
+# The ride with D (2026-12-26)
+
+`ride-endless-D.cmd` starts its own copy, `target/ride/endless-D/minecart.exe` (this branch's ordinary build, not in git), with `MINECART_ROCK_RULE=bank=99,top=10,slope=0.5,rounds=1`. One dig a place: `banked` comes out the same each time. Ridden hidden from that file: the user's mine 1424597614309102006 for 1.36 km (170 s), mine 77 for a minute with pictures from the cart; no crash, no place late, about 200 frames a second on Gaia.
+
+**Keep in mind** (the user, through the orchestrator, no picture yet): some rock felt unsupported, *"the rock didn't connect to the floor much"*. Not said of which ride. In D it can still happen: `banked` leaves out rock over a lower track, and ends a hill two lumps under the floor below its middle, so its edge can hang where the floor falls away.

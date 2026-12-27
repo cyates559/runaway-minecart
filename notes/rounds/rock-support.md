@@ -77,3 +77,25 @@ D is the fourth reading of "see": from where rock carries something, straight do
 `ride-endless-D.cmd` starts its own copy, `target/ride/endless-D/minecart.exe` (this branch's ordinary build, not in git), with `MINECART_ROCK_RULE=bank=99,top=10,slope=0.5,rounds=1`. One dig a place: `banked` comes out the same each time. Ridden hidden from that file: the user's mine 1424597614309102006 for 1.36 km (170 s), mine 77 for a minute with pictures from the cart; no crash, no place late, about 200 frames a second on Gaia.
 
 **Keep in mind** (the user, through the orchestrator, no picture yet): some rock felt unsupported, *"the rock didn't connect to the floor much"*. Not said of which ride. In D it can still happen: `banked` leaves out rock over a lower track, and ends a hill two lumps under the floor below its middle, so its edge can hang where the floor falls away.
+
+## The user's ride with D (2026-12-26, 21:38:58 to 22:15:27)
+
+1.0 km in mine 10725793620405670055, then 38.5 km in 30 minutes in mine 11348424088564981510. No place late, no error, 143 frames a second on average (worst single frame 78 ms), at most 5 GB in use. Session: `notes/playtest/2026-12-26_21-39-34` in this pane's folder (not in git). Each spot is seen again with `--place`, `--seed` and `--views`.
+
+**Their verdict** (note 5): *"besides all the unsupported track this looks damn good"*.
+
+| Note | Their words | What it is | From D? |
+|---|---|---|---|
+| 1 | *"why is the default 80% speed?"* | The new mine starts at 60 % (`PACE`, `plugins/place.rs`), from the slow test rides; they had turned it up to 100 | No |
+| 2 | *"are these the only type of crossovers? I feel like the crossovers are pretty sparse so far from what I've seen"* | Only the short change between neighbouring lanes is laid (`mine/lines/road.rs`); no level crossings found in the new mine | No |
+| 3 | *"unsupported track"* | A long bend hangs free over other lanes. `--place -1,0,2 --seed 10725793620405670055 --views @-173.32:-198.89:59.31:-182.67:-201.07:62.12` | Yes |
+| 4 | *"more"* | A fork and both its arms, high in the same hall. `--views @-179.12:-195.01:63.18:-116.30:-160.40:81.39` | Yes |
+| 5 | *"besides all the unsupported track this looks damn good"* | A track runs along above the lanes with nothing under it. `--place 0,0,1 --seed 11348424088564981510 --views @139.99:-103.29:190.56:142.75:-108.09:182.23` | Yes |
+| 6 | *"couple more super long timbers"* | Single bare posts down into a cleft. `--place 1,1,2`, same seed, `--views @237.65:-170.63:241.89:237.34:-170.49:241.69` | Today's rule; likely more often in D |
+| 7 | *"another long one"* | The same. `--place 3,-1,9`, same seed, `--views @751.93:-849.05:-194.74:757.80:-833.19:-192.95` | As 6 |
+| 8 | *"not sure if you're aware the switches that denote the actual junction point have been removed"* | Most likely the old game's switch stand (`build_switch_stand`, `plugins/track.rs`); not found in the new mine's drawing. To be confirmed by the user | No |
+| 9 | *"jumps seem pretty rare. also tracks are not supported here"* | The first lift-off of the ride, at 23.2 km (6 in all). Both ends of the gap stick out bare. `--place 5,-4,31`, same seed, `--views @1209.25:-3172.68:-658.07:1206.96:-3192.77:-684.41` | Jumps no, support yes |
+
+**What holds a track above others** has to be settled before D goes into the game. Where the track only crosses, a bridge may do; in note 5 it runs along above the lanes, and needs timber astride them or rock beside them. A new shape, so the user designs it. That close lower tracks are the cause is read from the pictures and the earlier counts, not traced spot by spot.
+
+**The long posts** (notes 6 and 7, and *"one long boy"* of the ride before): the 16 m limit is asked of the floor under the middle of the track only; each leg may go down `FLOOR_REACH` (80 m) by itself (`supports.rs`). Read, not traced. The mend is to hold each leg to the limit too; then some trestles fall away and those stretches need something else, so places change.

@@ -88,4 +88,20 @@ What the log shows, to be mended:
 - **Memory: 5.9 GB in RAM** in a crowded part (13 places made at once), 5.8 at the end; it did not come down again. The 3.4 GB measured before was mine 1 only. Too much for a PC with 8 GB.
 - **Four long frames in 7.5 min:** 56, 54, 77 and 64 ms, each while a new place is brought up, three of them within a second and a half after a switch. The game's own work in them was 7 to 9 ms: the rest is not explained yet (perhaps handing the meshes to the graphics card).
 
+- **Memory, what holds it (in work, not on `main`):** three quarters of a made place were its meshes waiting to go to the graphics card, and while a place is made, all its rock's faces at once. Now the meshes wait packed (`packed.rs`, lossless), and a place's rock and track are drawn, packed and let go piece by piece (`drawn_by`). The same 75 s start of the user's mine, hidden: at most 3.2 GB before the second step, 2.4 after it. Next in size: the grid of corners a rock keeps (`known`, 31.5 MB a place).
+
+## The user's second and third ride (2026-12-26, 20:11 to 20:38)
+
+`notes/playtest/2026-12-26_20-20-42` and `notes/playtest/endless-216515540.log`, the same build as the first (`4593b5f`).
+
+- Mine 11514462982503980445: paused at the start until 20:17:46, then 3.1 km in 2 min 54 s, 9 switches, tipped over in a bend with the stick held left for a second. A build and a hidden game of `endless-2` ran beside the digging before the ride (its guard only noticed rides that start later; mended), so its wait, 38.6 s, says nothing.
+- "Same ride again" was ready in 0.1 s; after a few seconds they took a new ride.
+- **Mine 1424597614309102006: 19.0 km in 15 min 41 s, 47 switches, 97 places, none late, no error.** They closed the game themselves. Ready after 23.7 s. The nearest a place came while riding: ready 716 m ahead of the cart (about 34 s). 138 to 144 frames a second, slowest 1 in 100 78 to 98; one frame over 0.05 s in the riding (0.054), two (0.074, 0.093) on leaving the third note. Memory up to 6.3 GB, 7.7 for a moment while the game stood frozen for a note and five places were made at once.
+
+Their three F8 notes, in their words:
+
+1. **"floating gravel"** (13.0 km; place -1,2,18, line 0 at 93 m, near a joining track): the bed of gravel hangs in the air, open space between it and the brown floor. A fault, to be hunted. `--place -1,2,18 --seed 1424597614309102006 --views @-92.71:-1728.13:536.39:-96.47:-1729.48:536.60`
+2. **"one long boy"** (15.0 km; place -2,1,20, line 1 at 448 m): one thin post, well over 20 m tall by eye, beside the track, holds up one end of a bridge high above. Joke or fault: to be asked. `--place -2,1,20 --views @-284.40:-2023.04:341.06:-315.39:-1993.11:330.33`
+3. **"this is what I mean about the rock supports being a bit excessive."** (19.0 km; place -1,2,26): tracks on top of walls and ridges of rock as tall as the hall. Belongs to the question of what holds the track up, not to this round. `--place -1,2,26 --views @-71.88:-2605.16:570.10:-80.98:-2605.33:574.24`
+
 Linux digs the same mine as Windows (13 marks alike, seeds 1, 2 and 157, zeus, 2026-12-26). Apple's marks are open.

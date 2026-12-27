@@ -2137,3 +2137,10 @@ Asked through the dialog:
   - **Decision:** it lands on a clean test on Gaia; the MacBook is measured after the landing, and what it shows is talked through with them.
   - **Goal (not a bar for the landing):** 60 pictures a second on the MacBook.
 - **The undersides of the ties** (their note 13): *"Yes, and land it unseen"*: a resting pane draws them, and it goes into the game once all tests pass; they see it in their next ride.
+
+## 2026-12-27 (user, to orchestrator, about 12:07): the other things we have been waiting on
+
+- *"I also would like the other things we've been waiting on built in with this.  More obstacles types, dead end choices... anything else pending?"*
+  - **A wish, not yet grilled:** more kinds of obstacle and the choices that lead into a dead end are to be built now too, beside the joining of D and the curves. The plan has them as the rounds `obstacles` (the look is theirs to design, sketches first) and `mine-6` (obstacles all through the ride; blockages only behind a choice).
+  - "Dead end choices": the orchestrator's reading, to be confirmed: more kinds of thing that close a track than today's one buffer stop, and how the choice at a switch that leads into one is met (`notes/rounds/mine-5.md`, "Item 4", four ways).
+  - They ask for the list of what else is pending; it is on their page (`notes/now.html`).

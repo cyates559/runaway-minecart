@@ -1,6 +1,6 @@
 # `tie-undersides`: a track seen from below shows its ties
 
-**Where it stands (2026-12-27, 12:45, `endless-3`):** built and measured on the branch `endless-2`; waits for the orchestrator's word when to land. The whole gate has not run yet: it runs with the landing.
+**Where it stands (2026-12-27, 14:06, `endless-3`):** on main (`9489b3a`), the whole gate green with the landing. The user has not seen it in a ride yet: `ride-endless.cmd` still starts the game of the night (`3a28bf7`), without this. Frames a second were not measured, only triangles (below); the proof ride of the joined game (`into-the-game.md`, step 3) shows them.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-27, 11:50 and 12:05)
 

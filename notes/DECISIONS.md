@@ -2128,3 +2128,12 @@ The orchestrator pane of the night had answered their notes at 11:51 and asked w
   - **Agreed as the direction after it (a goal, not yet grilled):** the caverns stay, and how track runs through a big one changes: it keeps to a wall or the floor and crosses open air only on a short bridge or a rock pier. Their own picture of it is note 9 above. It is built on top of D, as one more file to ride.
 - **How long they rode each file, by the logs** (so that nobody reads more into a short ride): file 1 for 69 minutes and 67 km; D for 20 minutes; D with the ideas for 3 minutes, 2.9 km; the curves for three and a half minutes, 2.9 km, no notes. The three have never been ridden together in one game.
 - **Still theirs to say:** the undersides of the ties (their note 13); the look of the frame astride; which of the three curve changes stay if one is not felt.
+
+## 2026-12-27 (user, to orchestrator, about 12:05): who builds it in, the test before it lands, the ties
+
+Asked through the dialog:
+- **Who builds D with its two ideas and the curves into the game:** the two panes that made them, in turn, both Opus 5.6 at high effort as they are: first the one that built D (`rock-support-b`), then the one that built the curves (`same-curves`).
+- **What it must prove before it lands** (their own words in place of the three options offered): *"Land the changes after a test on Gaia.  After that run a test on the Macbook and we can determine if it needs any more optimizations.  the goal is 60fps."*
+  - **Decision:** it lands on a clean test on Gaia; the MacBook is measured after the landing, and what it shows is talked through with them.
+  - **Goal (not a bar for the landing):** 60 pictures a second on the MacBook.
+- **The undersides of the ties** (their note 13): *"Yes, and land it unseen"*: a resting pane draws them, and it goes into the game once all tests pass; they see it in their next ride.

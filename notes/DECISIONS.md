@@ -2063,3 +2063,9 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **A wish, with an idea of theirs for the rule (a suggestion, to be grilled, nothing built):** rock that holds the track up shows too plainly and too often; more timber in general; where rock supports the track it should be able to widen downwards like a triangle all the way to the ground, at any point of the track, while another level of track may still pass under.
   - **A fault they saw:** the buffer stop came out of nowhere.
   - **A question:** are obstacles and dead-end choices still in the plan. Answered from `PLAN.md`.
+## 2026-12-26 (user, F8 notes in the endless mine, 20:32 to 20:38): the second, long ride
+
+Session `X:\Games\minecart-endless-2\notes\playtest\2026-12-26_20-20-42`, seed 1424597614309102006, read by `endless-2`:
+- At 13.0 km: *"floating gravel"*. A fault: the gravel bed under a straight stretch near a switch hangs in the air (place -1,2,18, line 0 at 93 m).
+- At 15.0 km: *"one long boy"*. One thin post, well over 20 m tall, alone beside the track, holding one end of a bridge high above (place -2,1,20). Whether a joke or a fault was not said: to ask.
+- At 19.0 km: *"this is what I mean about the rock supports being a bit excessive."* Tracks wind along the tops of rock walls and broad ridges as tall as the hall (place -1,2,26). The picture for the talk about their rock-as-support idea; seen again with `--place -1,2,26 --seed 1424597614309102006 --views @-71.88:-2605.16:570.10:-80.98:-2605.33:574.24`.

@@ -81,6 +81,10 @@ pub struct Digging {
     pub top: f64,
     /// and goes out so far for every metre down.
     pub slope: f64,
+    /// Where another track runs under the middle, rock comes up beside that one too.
+    pub feet: bool,
+    /// How much the seed has to say in the three above, 0 to 1 ([`super::bank`]).
+    pub vary: f64,
 }
 
 impl Default for Digging {
@@ -117,6 +121,8 @@ impl Digging {
             bank: -1.0,
             top: 0.0,
             slope: 1.0,
+            feet: false,
+            vary: 0.0,
         }
     }
 }
@@ -147,6 +153,11 @@ impl Digging {
                 "bank" => &mut d.bank,
                 "top" => &mut d.top,
                 "slope" => &mut d.slope,
+                "vary" => &mut d.vary,
+                "feet" => {
+                    d.feet = v > 0.0;
+                    continue;
+                }
                 "rounds" => {
                     d.rounds = v as usize;
                     continue;
@@ -177,11 +188,13 @@ pub(super) struct Spot {
     pub(super) r: [f64; 2],
     bends: bool,
     /// There are no rails here: a jump's gap.
-    bare: bool,
+    pub(super) bare: bool,
     /// The supports found nothing to stand on here: the ground stays.
-    kept: bool,
+    pub(super) kept: bool,
     /// They found nothing again: a pier of rock stays.
-    pier: bool,
+    pub(super) pier: bool,
+    /// How many rounds they found nothing.
+    pub(super) failed: usize,
 }
 
 pub struct Lumps {
@@ -232,7 +245,7 @@ pub(super) fn at(i: usize) -> (usize, usize, usize) {
 }
 
 /// The lump a spot lies in, of a box whose low corner is `o`.
-fn find_in(o: DVec3, p: DVec3) -> Option<usize> {
+pub(super) fn find_in(o: DVec3, p: DVec3) -> Option<usize> {
     let q = ((p - o) / LUMP).floor();
     let inside = q.min_element() >= 0.0 && q.x < NX as f64 && q.z < NX as f64 && q.y < NY as f64;
     inside.then(|| id(q.x as usize, q.y as usize, q.z as usize))
@@ -273,7 +286,7 @@ impl Lumps {
     /// What is hollow, once all is dug. A line's own drift is only where the hollow has reached
     /// it: open on two sides, or with rock over it that is thinner than `roof` (a drift with
     /// the open cave right over it came out as a slab one lump thick over the track).
-    fn open_up(&mut self, roof: f64) {
+    pub(super) fn open_up(&mut self, roof: f64) {
         let dug = |i: usize| !self.solid[i] && !self.cut[i];
         let thin = |i: usize| {
             let over = (1..NY - at(i).1).map(|k| i + k * NX * NX);
@@ -420,7 +433,7 @@ impl Lumps {
     }
 
     /// The lumps that are looked at for what holds a spot ([`Lumps::hold`]).
-    fn looks(&self, s: &Spot, d: &Digging) -> Looks {
+    pub(super) fn looks(&self, s: &Spot, d: &Digging) -> Looks {
         let at = |across: f64, down: f64| {
             let p = s.p + DVec3::new(across * s.r[0], -down, across * s.r[1]);
             self.find(p).map_or(OUTSIDE, |i| i as u32)
@@ -448,7 +461,7 @@ impl Lumps {
     }
 
     /// What holds a spot; `below`: how far under it another line runs in its legs' way (0: none).
-    fn hold(&self, s: &Spot, looks: &Looks, below: f64, d: &Digging) -> Hold {
+    pub(super) fn hold(&self, s: &Spot, looks: &Looks, below: f64, d: &Digging) -> Hold {
         if s.bare {
             return Hold::Ground;
         }
@@ -532,7 +545,7 @@ impl Lumps {
 }
 
 /// The lumps that say what holds a spot, [`OUTSIDE`] for none.
-struct Looks {
+pub(super) struct Looks {
     /// Under its middle and 4 m to its right and left, a metre each.
     under: [Vec<u32>; 3],
     /// Of its four walls, one after the other, and how far under it.
@@ -567,7 +580,7 @@ fn crossed(line: &[Spot], held: &[Hold], i: usize, d: &Digging) -> bool {
 }
 
 /// How far under every spot another line runs in the way of its legs (0: none).
-fn below(lines: &[Vec<Spot>], ways: &[Way]) -> Vec<Vec<f64>> {
+pub(super) fn below(lines: &[Vec<Spot>], ways: &[Way]) -> Vec<Vec<f64>> {
     let joined = |n: usize, i: usize, m: usize, j: usize| {
         let near = |e: End, line: usize, at: usize| matches!(e, End::On(x, s) if x == line && ((s / EVERY) as i64 - at as i64).abs() < 11);
         let ends = |n: usize, i: usize, m: usize, j: usize| {
@@ -621,6 +634,8 @@ fn spots(ways: &[Way], kept: &[Stretches], piers: &[Stretches]) -> Vec<Vec<Spot>
                 bare: on(&w.gaps),
                 kept: kept.get(n).is_some_and(|k| on(k)),
                 pier: piers.get(n).is_some_and(|k| on(k)),
+                failed: (kept.get(n))
+                    .map_or(0, |k| k.iter().filter(|g| s > g.0 && s < g.1).count()),
             }
         };
         (0..=(w.len() / EVERY) as usize).map(spot).collect()
@@ -747,7 +762,7 @@ pub fn dig(
     let lines = spots(ways, kept, piers);
     let mut rock = drifts(&places.cell(dug.id), &lines);
     if d.bank >= 0.0 && !d.bare {
-        return banked(places, dug, ways, order, &lines, d);
+        return super::bank::banked(places, dug, ways, order, &lines, d);
     }
     // Where the supports found nothing, a pier of rock stays under the rails; a line that
     // passes below runs through it in its own drift.
@@ -959,79 +974,5 @@ pub fn dig(
                 .count()
         })
         .sum();
-    rock
-}
-
-/// (Round `rock-support`, to look at only.) The place's own hall, with rock put up under a track
-/// by one plain rule ([`Digging::bank`]) in place of what digging leaves.
-fn banked(
-    places: &Places,
-    dug: &Dug,
-    ways: &[Way],
-    order: &Order,
-    lines: &[Vec<Spot>],
-    d: &Digging,
-) -> Lumps {
-    let alone = Digging { bare: true, ..*d };
-    let mut rock = dig(places, dug, ways, order, (&[], &[]), &alone);
-    let own = rock.solid.clone();
-    // Whether a track runs under a lump, down to the place's floor: no rock is a bridge.
-    let over = |i: usize| {
-        let down = (0..=at(i).1).map(|k| i - k * NX * NX);
-        down.take_while(|&j| !own[j]).any(|j| rock.cut[j])
-    };
-    let mut put = Vec::new();
-    for s in lines.iter().flatten().filter(|s| !s.bare) {
-        let Some(i) = rock.find(s.p - DVec3::Y * 0.5) else {
-            continue;
-        };
-        let Some(floor) = (0..=at(i).1).find(|&k| own[i - k * NX * NX]) else {
-            continue;
-        };
-        let height = s.p.y - (rock.mid(i - floor * NX * NX).y + 0.5 * LUMP);
-        if height > d.bank || d.bank <= 0.0 {
-            continue;
-        }
-        let first = rock.o.y + ((s.p.y - d.top.max(0.5) - rock.o.y) / LUMP).floor() * LUMP;
-        let mut y = first - if d.top > 0.0 { 0.5 * LUMP } else { -0.5 * LUMP };
-        let high = y;
-        // (Down to the floor under it, and to a floor a little lower beside it.)
-        let low = s.p.y - height - 2.0 * LUMP;
-        while y > rock.o.y.max(low) {
-            // (Two lumps at the top: a narrower one would be taken for a string.)
-            let wide = 5.0 + d.slope * (high - y);
-            let n = (wide / LUMP).ceil() as i64;
-            for a in -n..=n {
-                for b in -n..=n {
-                    let v = DVec3::new(a as f64, 0.0, b as f64) * LUMP;
-                    let p = DVec3::new(s.p.x, y, s.p.z) + v;
-                    if let Some(j) = rock.find(p) {
-                        let m = rock.mid(j);
-                        if len2(m.x - s.p.x, m.z - s.p.z) <= wide && !own[j] {
-                            put.push(j);
-                        }
-                    }
-                }
-            }
-            y -= LUMP;
-        }
-    }
-    put.sort_unstable();
-    put.dedup();
-    put.retain(|&j| !rock.cut[j] && !over(j));
-    for j in put {
-        rock.solid[j] = true;
-    }
-    rock.open_up(d.roof);
-    let below = below(lines, ways);
-    rock.held = (lines.iter().zip(&below))
-        .map(|(l, b)| {
-            (l.iter().zip(b))
-                .map(|(s, &b)| rock.hold(s, &rock.looks(s, d), b, d))
-                .collect()
-        })
-        .collect();
-    rock.piers = lines.iter().map(|l| vec![false; l.len()]).collect();
-    rock.stays = lines.iter().map(|l| vec![Stays::No; l.len()]).collect();
     rock
 }

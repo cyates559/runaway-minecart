@@ -1,6 +1,10 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-26, 21:40, `rock-support`):** the user looked at the page: *"I like D, timber on rock ... I would love to try D if that would be quick"*. `ride-endless-D.cmd` in `X:\Games\minecart-rock-support` rides the endless mine with D, rough; waits for their ride. Nothing lands. What was found: "Found", at the end.
+**Where it stands (2026-12-26, 23:15, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+- **Counted** over 15 places of their ride (47 km of track; `examples/hanging.rs`): held by nothing 10.0 % before, 0.19 % now (91 m, four places). On a ridge with a drop on both sides: 1.55 % before, 0.76 % now. No lamp within 12 m: 29.5 % before, 25.3 % now, most of it on trestles and bridges. Legs over 19 m: 56 before, 5 now, all of the frame astride (20 to 22 m).
+- **Not yet done:** a look at any picture of it, the tests, a build of the game, a ride. Digging a place takes longer with five rounds, which can make places late.
+- **Being tried beside it:** `MINECART_LINES=apart=2` (`mine/lines/apart.rs`, lines over lines in fewer ways; written, not yet run) and `vary=` in the rock rule (more randomness; written, not yet run).
+- **To do:** the lump of note 5, lamps on tall timber, `ride-endless-D.cmd` anew with ten minutes ridden hidden, the page.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 

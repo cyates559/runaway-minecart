@@ -19,7 +19,9 @@ use std::collections::HashMap;
 use glam::DVec3;
 
 use crate::around::EYE;
-use crate::supports::{ground, kerb_point, wall_side, Built, Kind, Rock, Run, FRAME_SPACING};
+use crate::supports::{
+    ground, kerb_point, tried, wall_side, Built, Kind, Rock, Run, FRAME_SPACING,
+};
 use crate::timber::{Beam, POST_X};
 use crate::track::Frame;
 
@@ -64,6 +66,8 @@ pub enum Family {
     Trestle,
     /// On a column of rock under the track: rough, squared.
     Pier,
+    /// Astride a lower track: only where no other support stands (round `rock-support`).
+    Astride,
 }
 
 impl Family {
@@ -77,6 +81,7 @@ impl Family {
             Family::Braced => &[Kind::Framed],
             Family::Trestle => &[Kind::Trestle],
             Family::Pier => &[Kind::PierRough, Kind::PierSquared],
+            Family::Astride => &[Kind::Astride],
         }
     }
 
@@ -90,6 +95,7 @@ impl Family {
             Family::Braced,
             Family::Trestle,
             Family::Pier,
+            Family::Astride,
         ]
         .into_iter()
         .find(|f| f.kinds().contains(&kind) || (kind == Kind::FramedPlain && *f == Family::Braced))
@@ -766,6 +772,8 @@ fn as_built(run: &Run, stand: bool, clear: &Clear) -> Option<f64> {
 const HAND_OVER: f64 = 40.0;
 /// What a metre of track that nothing holds costs there: more than any support.
 const UNHELD: f64 = 1.0e4;
+/// How far apart the two frames of a tower stand that two bridges meet on, metres.
+const TOWER: f64 = 2.0;
 /// What a bridge costs more there whose end on the ground finds no rock under it, in metres
 /// of timber: more than seating a bridge elsewhere or a few bays of another support, far
 /// less than leaving its stretch to nothing.
@@ -886,12 +894,25 @@ pub fn open_part(
                 timber,
             })
         });
-        return vec![held.unwrap_or(Held {
-            s0: r0,
-            s1: r1,
-            by: By::Nothing,
-            timber: 0.0,
-        })];
+        let astride = || {
+            let timber = run(Kind::Astride, r0, r1, true)?;
+            Some(Held {
+                s0: r0,
+                s1: r1,
+                by: By::Support(Kind::Astride),
+                timber,
+            })
+        };
+        let held = held.or_else(|| tried().astride.then(astride)?);
+        // (What one support cannot hold the search may still hold in part.)
+        if held.is_some() || !tried().astride {
+            return vec![held.unwrap_or(Held {
+                s0: r0,
+                s1: r1,
+                by: By::Nothing,
+                timber: 0.0,
+            })];
+        }
     }
     // One search along the whole open part (review-w2, item 2), where windows used to choose
     // each for itself and changed support every few metres. Positions a frame apart; each
@@ -997,6 +1018,9 @@ pub fn open_part(
                     (kind, least, place)
                 }));
             }
+            if tried().astride && kinds.is_empty() && stands(Kind::Astride).is_some() {
+                kinds.push((Kind::Astride, Kind::Astride, 0));
+            }
             (false, kinds)
         })
         .collect();
@@ -1004,10 +1028,13 @@ pub fn open_part(
     // where its ends are ([`span`]), if one spans that far clear of every cart's space.
     // `grounded`: it starts from the ground and not from a support. Its far end lies on
     // the ground where a bay of ground follows, and at the part's end. Built once.
-    type Bridges = HashMap<(usize, usize, bool), Option<Span>>;
+    type Bridges = HashMap<(usize, usize, bool, bool, bool), Option<Span>>;
     let bridges: RefCell<Bridges> = RefCell::new(HashMap::new());
-    let bridge = |i: usize, j: usize, grounded: bool| -> Option<Span> {
-        if let Some(&known) = bridges.borrow().get(&(i, j, grounded)) {
+    // `towers`: whether its two ends lie on a tower, whose near frame is a metre before the
+    // position.
+    let bridge = |i: usize, j: usize, grounded: bool, towers: (bool, bool)| -> Option<Span> {
+        let key = (i, j, grounded, towers.0, towers.1);
+        if let Some(&known) = bridges.borrow().get(&key) {
             return known;
         }
         let on = (
@@ -1018,13 +1045,29 @@ pub fn open_part(
             if i == 0 { SEAT_BACK } else { SEAT_IN },
             if j == n { SEAT_BACK } else { SEAT_IN },
         );
-        let found = span(at(i), at(j), on, back);
-        bridges.borrow_mut().insert((i, j, grounded), found);
+        let from = at(i) + if towers.0 { 0.5 * TOWER } else { 0.0 };
+        let to = at(j) - if towers.1 { 0.5 * TOWER } else { 0.0 };
+        let found = span(from, to, on, back);
+        bridges.borrow_mut().insert(key, found);
         found
+    };
+    // (Round `rock-support`.) A tower for two bridges to meet on, where a frame stands and no run
+    // of them does: two frames close together.
+    let known: RefCell<HashMap<usize, Option<(Kind, f64)>>> = RefCell::new(HashMap::new());
+    let tower = |j: usize| -> Option<(Kind, f64)> {
+        if !tried().astride || j == 0 || j == n {
+            return None;
+        }
+        *(known.borrow_mut().entry(j)).or_insert_with(|| {
+            let (a, b) = (at(j) - 0.5 * TOWER, at(j) + 0.5 * TOWER);
+            [Kind::Trestle, Kind::Astride]
+                .into_iter()
+                .find_map(|k| run(k, a, b, true).map(|t| (k, t)))
+        })
     };
     // The cheapest chain. Where it stands at a position: 0 on the ground or at the part's
     // start, 1 at a bridge's far end, 2 after a bay nothing holds, 3 and up on a support of
-    // one kind.
+    // one kind; the last, at a bridge's far end on a tower.
     #[derive(Clone, Copy)]
     enum Step {
         Ground,
@@ -1032,6 +1075,8 @@ pub fn open_part(
         Run(Kind),
         /// Its kind, its timber, its two ends along the track.
         Bridge(Kind, f64, (f64, f64)),
+        /// The same, and the tower at its far end.
+        ToTower(Kind, f64, (f64, f64), (Kind, f64)),
     }
     let mut kinds: Vec<Kind> = Vec::new();
     for (_, admitted) in &bays {
@@ -1041,7 +1086,8 @@ pub fn open_part(
             }
         }
     }
-    let states = 3 + kinds.len();
+    let states = 4 + kinds.len();
+    let on_tower = states - 1;
     let mut best = vec![vec![f64::INFINITY; states]; n + 1];
     let mut came: Vec<Vec<Option<(usize, usize, Step)>>> = vec![vec![None; states]; n + 1];
     best[0][0] = 0.0;
@@ -1058,7 +1104,9 @@ pub fn open_part(
                 }
             };
             let (ground, admitted) = &bays[k];
-            if *ground {
+            // (From a tower only another bridge goes on: it is a metre past the position.)
+            if s == on_tower {
+            } else if *ground {
                 relax(k + 1, 0, cost, Step::Ground);
             } else {
                 for &(kind, least, place) in admitted {
@@ -1094,10 +1142,24 @@ pub fn open_part(
                     }
                     let (ground, admitted) = &bays[j - 1];
                     let over = how.bridge_over && !how.trestle_first;
-                    if !over && (*ground || !admitted.is_empty()) {
+                    let held = admitted.iter().any(|a| a.0 != Kind::Astride);
+                    if !over && (*ground || held) {
                         break;
                     }
-                    if let Some((kind, timber, ends, seated)) = bridge(k, j, s == 0) {
+                    if let Some((of, extra)) = tower(j) {
+                        let from = (s == on_tower, true);
+                        if let Some((kind, timber, ends, seated)) = bridge(k, j, s == 0, from) {
+                            let loose = if seated { 0.0 } else { LOOSE_END };
+                            relax(
+                                j,
+                                on_tower,
+                                cost + 2.0 * HAND_OVER + timber + extra + loose,
+                                Step::ToTower(kind, timber, ends, (of, extra)),
+                            );
+                        }
+                    }
+                    let from = (s == on_tower, false);
+                    if let Some((kind, timber, ends, seated)) = bridge(k, j, s == 0, from) {
                         let loose = if seated { 0.0 } else { LOOSE_END };
                         relax(
                             j,
@@ -1111,6 +1173,7 @@ pub fn open_part(
         }
     }
     let mut state = (0..states)
+        .filter(|&s| s != on_tower)
         .min_by(|&a, &b| best[n][a].total_cmp(&best[n][b]))
         .unwrap_or(0);
     let mut chain: Vec<(usize, usize, Step)> = Vec::new();
@@ -1157,6 +1220,20 @@ pub fn open_part(
                 by: By::Span(kind),
                 timber,
             }),
+            Step::ToTower(kind, timber, (s0, s1), (of, extra)) => {
+                parts.push(Held {
+                    s0,
+                    s1,
+                    by: By::Span(kind),
+                    timber,
+                });
+                parts.push(Held {
+                    s0: s1,
+                    s1: s1 + TOWER,
+                    by: By::Support(of),
+                    timber: extra,
+                });
+            }
             Step::Run(kind) => {
                 let mut stack = vec![(a, b)];
                 while let Some((a, b)) = stack.pop() {

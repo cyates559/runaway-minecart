@@ -13,6 +13,7 @@ use glam::DVec3;
 use super::{bin, choose, dig, mix64, pass, Around, Built, Held, Pill, Plain, Rock};
 use super::{ALONG, BIN, CELL, FINE, GONE, LUMP};
 use crate::camera::par_rows;
+use crate::timber::Beam;
 
 /// How far about its own cell of that grid [`Rock::hollow`] reads, in cells: aside, and up or
 /// down (a layer's wall reads the grid up to 1.8 m higher or lower).
@@ -384,6 +385,9 @@ impl Around for Asked<'_> {
             let lately = &mut self.lately.borrow_mut();
             self.rock.hit_by(from, dir, max, lately)
         })
+    }
+    fn clear(&self, timber: &Beam) -> bool {
+        self.rock.well_clear(timber)
     }
 }
 

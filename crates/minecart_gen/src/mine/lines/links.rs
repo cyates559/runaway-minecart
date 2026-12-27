@@ -154,7 +154,7 @@ impl Work<'_> {
                 continue;
             };
             if self.way_clear(&w, &mut spots) {
-                good.push((self.worth(&w, &spots), w));
+                good.push((self.worth(&w, &spots) - self.stacked(&spots), w));
                 if good.len() >= 8 {
                     break;
                 }
@@ -264,7 +264,8 @@ impl Work<'_> {
                 -(w.winds - aim).abs() / 600.0
                     + if other { 1.0 } else { 0.0 }
                     + if seat { 0.6 } else { 0.0 }
-                    + 4.0 * grain,
+                    + 4.0 * grain
+                    - self.stacked(&spots),
                 w,
             ));
             if good.len() >= 16 {

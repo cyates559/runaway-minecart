@@ -486,7 +486,7 @@ impl Work<'_> {
                 continue;
             }
             if self.way_clear(&w, &mut spots) {
-                good.push((self.worth(&w, &spots), w));
+                good.push((self.worth(&w, &spots) - self.stacked(&spots), w));
                 if good.len() >= self.set.keep * if kind == Kind::Chasm { 4 } else { 1 } {
                     break;
                 }

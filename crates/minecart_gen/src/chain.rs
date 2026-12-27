@@ -133,7 +133,7 @@ fn way(kind: Kind) -> Way {
         Kind::HalfShelf | Kind::Bracket | Kind::TimberShelf | Kind::CornerShelf => Way::Wall,
         Kind::Beams | Kind::Strutted | Kind::PierRough | Kind::PierSquared => Way::Beams,
         Kind::Framed | Kind::FramedPlain => Way::Braced,
-        Kind::Trestle | Kind::Stacked(_) => Way::Legs,
+        Kind::Trestle | Kind::Astride | Kind::Stacked(_) => Way::Legs,
     }
 }
 

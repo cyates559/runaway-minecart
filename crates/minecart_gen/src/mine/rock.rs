@@ -7,6 +7,7 @@
 //! the same on every machine, as the lines are.
 
 mod again;
+mod bank;
 mod dig;
 mod far;
 mod over;
@@ -614,7 +615,25 @@ impl Rock {
             before = Some(this);
             rock.held = told.held(&rock);
             let mut nothing = 0.0;
+            let banks = digging.bank >= 0.0;
             for ((kept, piers), held) in kept.iter_mut().zip(&mut piers).zip(&rock.held) {
+                if banks {
+                    // (Each metre once a round: how often it was found is what counts.)
+                    let mut last: Option<(f64, f64)> = None;
+                    for h in held.iter().filter(|h| h.by == By::Nothing) {
+                        nothing += h.s1 - h.s0;
+                        let (a, b) = (h.s0 - 4.0, h.s1 + 4.0);
+                        last = match last {
+                            Some((from, to)) if a <= to => Some((from, b)),
+                            was => {
+                                kept.extend(was);
+                                Some((a, b))
+                            }
+                        };
+                    }
+                    kept.extend(last);
+                    continue;
+                }
                 for h in held.iter().filter(|h| h.by == By::Nothing) {
                     nothing += h.s1 - h.s0;
                     if kept.iter().any(|k| k.0 < h.s1 && k.1 > h.s0) {
@@ -1791,6 +1810,9 @@ impl Around for Rock {
     }
     fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3> {
         self.hit_by(from, dir, max, &mut pass::Lately::default())
+    }
+    fn clear(&self, timber: &Beam) -> bool {
+        self.well_clear(timber)
     }
 }
 

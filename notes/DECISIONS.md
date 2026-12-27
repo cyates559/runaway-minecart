@@ -2048,3 +2048,4 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **Dead ends:** open in the endless ride, with the released game's buffer stop drawn at their end ("fine for now").
   - **The choices must be there** (a requirement for this test: "to get the real feel of the game"): my reading is every switch the mine has, dead ends too. The new obstacles of the `obstacles` round need not be in the test.
   - **The start, the basics (requirement):** the cart starts stopped or almost stopped, on a hill, so that it gets going quickly, as in the release. **Open, an invitation:** more elaborate starting sequences or starting pieces; none asked for now.
+- **The memory library `mimalloc` in the game** (round `mine-5`; asked through the orchestrator, 2026-12-26): *"mimalloc is fine"*. It frees an old place without a stutter; the game takes more memory with it (up to 3.4 GB in the endless mine on Gaia, 2.5 before).

@@ -225,6 +225,8 @@ pub(super) struct Opening {
     round: bool,
     /// How far it is up to where the rock of a line above it begins: below 0 under that.
     top: f64,
+    /// How far it is down to its floor: below 0 over it.
+    floor: f64,
 }
 
 /// A tetrahedron of the drawn grid, and what is known of it.
@@ -286,7 +288,10 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
         if a.round && b.round {
             let h = (FORK - (a.far - b.far).abs()).max(0.0) / FORK;
             // (No higher than under a line that runs over it.)
-            far = (far - h * h * FORK * 0.25).max(far.min(a.top.max(b.top)));
+            // Nor any lower than either floor: the dome took the ground from under both lines'
+            // gravel (user, 2026-12-26: "floating gravel").
+            let least = far.min(a.top.max(b.top).max(a.floor.max(b.floor)));
+            far = (far - h * h * FORK * 0.25).max(least);
         }
         Opening {
             far,
@@ -294,6 +299,7 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
             plain: a.plain.max(b.plain),
             round: a.round && b.round,
             top: a.top.max(b.top),
+            floor: a.floor.max(b.floor),
         }
     })
 }
@@ -459,6 +465,7 @@ impl Pill {
             plain: shell.min(thick - plain),
             round: matches!(self.roof, Roof::Round { .. }),
             top,
+            floor: floor - y,
         })
     }
 }

@@ -1,6 +1,6 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 00:10, `same-curves`):** found why it repeats, built three ways to more variety on the branch `same-curves`, off unless `--vary` asks for them; the ride file `ride-endless-curves.cmd` is written. Left: main under it (with `endless-2`'s mends), the hidden ten minutes from the ride file, the pictures from the cart, the page. Findings and numbers: "Built and found", at the end.
+**Where it stands (2026-12-27, 01:35, `same-curves`):** found why it repeats; three ways to more variety are built on the branch `same-curves`, off unless `--vary` asks for them; main is under it (`41e90d8`); the proof ride from `ride-endless-curves.cmd` is done, no place late ("The proof ride"); jumps and crossovers are counted ("More jumps, more crossovers"). Left: the pictures from the cart, today's wait in mine 7 on a quiet PC, and with them the page (`screenshots/same-curves/index.html`). Quiet on Gaia from 01:50 to 02:41.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 22:30)
 
@@ -65,3 +65,27 @@ Bring the research and the drawings of today's lines, say what stopped the rest,
 - Whole chains hardly fit the links between lines (about 1 try in 20), so links have only the bends that change.
 - Where a line's bends are changed after it is found, what lies behind them moves: a highlight's place has to move along, else a switch may stand in the end of a jump (mine 44, place (4, 3, 1); mended).
 - Laying a place's lines takes about 1.2 s of one thread, 0.75 before; the worst seen about 10 s.
+
+**The proof ride** (2026-12-27, 00:40 to 00:54, from `ride-endless-curves.cmd`, all three ways on, hidden, 3840x2160, pictures not capped; no other pane's program in any look, taken about every eight seconds):
+
+| Mine | Ridden | Wait | Late | Nearest a place came | Longest picture | Over 30 ms | Memory at most |
+|---|---|---|---|---|---|---|---|
+| 7 | 12.1 km in one go, the whole 10 minutes | 29.4 s | none | 288 m | 75 ms | 3 | 3.3 GB |
+| 1 | 3.2 km, 3 minutes | 5.5 s | none | 346 m | 28 ms | 0 | 2.3 GB |
+
+No error, no wreck, about 20 m/s. Not shown: the wait against today's in the same mine; other mines.
+
+**More jumps, more crossovers** (tried in throwaway builds, not in the branch; 50 mines, 156 to 157 km each, all three ways on, the same seeds):
+
+| Change | Places with a jump, of about 300 | Jumps ridden in 10 km | Of the way beside another lane |
+|---|---|---|---|
+| none | 45 | 1.0 | 2 % |
+| the jump named three times instead of once for caverns and tunnels (`Highlight::of`) | 47 | 0.8 | 2 % |
+| that, and neighbours may both have a jump (`choose`) | 93 | 1.5 | not looked at |
+| lanes tried in every cavern (`IN_CAVERNS` 1.0) | not looked at | 0.6 | 4 % |
+
+- **Naming the jump more often does next to nothing alone:** two places beside each other never have the same highlight, and the jump is taken nearly everywhere it may be.
+- Where a place has a jump, it is on about one line in five (117 of 630): the rider mostly is on another. Twice the places gave half as many again on a ride. The ridden counts are small (about 9 to 24 jumps each), so rough.
+- Slaloms and corkscrews are asked for far more often than they fit: 14 of 41 and 9 of 28 places (today's mine: 7 of 25 and 10 of 21).
+
+**Refused places:** none in those 50 mines (305 places) with all three on. **Tests run on the merged code:** `mine` 6, `net` 2, `endless` 3, all passed; clippy clean. The whole gate was not run, since nothing lands.

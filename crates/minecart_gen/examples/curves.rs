@@ -253,6 +253,18 @@ fn main() {
     let all: Vec<String> = all.into_inner().unwrap().into_values().collect();
     println!("[{}]", all.join(",\n"));
     let dugs = dugs.0.into_inner().unwrap();
+    // How many places ask for each highlight, how many have it, and on how many of their lines.
+    let mut asked: BTreeMap<String, [usize; 4]> = BTreeMap::new();
+    for (d, _) in dugs.values().filter_map(|d| d.get()) {
+        let with = d.lines.iter().filter(|l| l.highlight.is_some()).count();
+        let sum = asked.entry(format!("{:?}", d.highlight)).or_default();
+        for (a, b) in (sum.iter_mut()).zip([1, usize::from(with > 0), with, d.lines.len()]) {
+            *a += b;
+        }
+    }
+    for (name, [places, have, with, lines]) in asked {
+        eprintln!("asks {name}: {places} places, {have} have it, on {with} of {lines} lines");
+    }
     let took: Vec<f64> = dugs.values().filter_map(|d| Some(d.get()?.1)).collect();
     eprintln!(
         "{} places dug, {:.1} s each, the longest {:.1}; {:.0} s in all",

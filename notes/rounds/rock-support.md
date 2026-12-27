@@ -120,3 +120,23 @@ Nothing here is built. "Across": the upper track only crosses the lower. "Along"
 Out already: anything hung from the roof (user, 2026-12-19).
 
 **Recommended:** across, 1 and where it does not reach 3; along, 5 near a wall and otherwise 3. So the one shape to design is the frame astride a track. How many unheld stretches each way would mend is not counted.
+
+## The night of 26 to 27 December (orchestrator, 22:50; the user's word in DECISIONS 21:39, 22:30 and 22:45)
+
+The user rode D for 39.5 km: *"besides all the unsupported track this looks damn good"*. Before they left: *"I like all your ideas and fixes and I'd like you to try as many of them as you reasonably can overnight. for 1. What holds a track that runs over other tracks... I would say lets try your ideas but also: maybe we can limit the track formula so that doesn't happen in as many ways and simultaneously play with the rock formula(s) too maybe... we could use more randomness like minecraft if possible anyways... everything to me is still open to being changed as long as it meets the requirments we've agreed upon"*.
+
+**Your job tonight: D with nothing left hanging, to ride in the morning.** On your branch; **nothing of it lands** (their word: what changes the look is ridden first).
+
+1. **A track with another close below**, your own list: a bridge where it only crosses; arms or a shelf from the wall where one is near; elsewhere a timber frame astride the lower track. The frame is a new shape and theirs to design: build it plain and rough, from the timber the game has, say on the ride file's first screen that it is a try, and show it on a page from the cart below and from the side.
+2. **Their additions, tried beside it and switchable:** laying the lines so that one runs above another in fewer ways (the track formula); and the rock formula, with more randomness. Say plainly what each changes in a place, with pictures of the same spots.
+3. **The long bare posts** (their notes *"one long boy"*, *"couple more super long timbers"*, *"another long one"*): every leg held to the limit, and what then no longer stands gets rock a little wider or another support.
+4. **The lump of rock hanging from the roof** in their own picture (`notes\playtest\2026-12-26_21-39-34\note-05-back.png`): trace whether D or the ordinary dig leaves it, and mend it if it is D's. They said some rock *"didn't connect to the floor much"*; whether this is it is not confirmed.
+5. Lamps on tall timber, so that D is not darker than today's mine, if time is left.
+
+**It ends in:** `ride-endless-D.cmd` built anew (ridden hidden from that very file for ten minutes, with a count of how much track nothing holds, before and after), and your page brought up to date with the same spots of their notes, before and after. One or two more ride files only if a variant is worth riding by itself (for instance D with the lines laid differently): few, each named for what it is.
+
+**What has to stay true:** the requirements in `notes/rounds/W-requirements.md` (theirs: everything else is open); a trestle 16 m at most; nothing hung from the roof; no place refused or late in your hidden rides; the same mine from the same seed.
+
+**Others:** `endless-2` lands mends of faults on main tonight (take main under you when it does). `same-curves`, a new pane, looks into why the ride repeats the same curves and tries more variety in how a line is laid: **it owns the shapes of a line (curves, pieces); you own which lines run over which, the supports and the rock.** Where the two meet, ask through the orchestrator.
+
+If your context is summarized twice: write where you stand at the top of this file, commit, tell the orchestrator, and hand the same job to `rock-support-b` (Opus 5.6, high effort; PROCESS, Handoff).

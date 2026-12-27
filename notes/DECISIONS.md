@@ -2077,3 +2077,32 @@ Session `X:\Games\minecart-endless-2\notes\playtest\2026-12-26_20-20-42`, seed 1
 ## 2026-12-26 (user, to orchestrator, about 20:55): a pane for the rock-as-support rule
 
 - Asked whether a pane shall show their note's spot two or three ways, and on which model and effort: *"yes, set up that pane, opus high research and grill me with the first pane... or ask a pane that is already loaded with the correct context first if that makes sense."* So: a pane `rock-support`, Opus 5.6 at high effort, researches and makes pictures; the orchestrator grills them with it. A fresh pane was chosen: the resting panes that know this rock (`mine-roof`, `mine-shape`) have been open for two days; their round files are in its reading list.
+## 2026-12-26 (user, to orchestrator, about 21:35): D, timber on rock
+
+- After the page `rock-support` made: *"I like D, timber on rock. I realize I didn't get a shot of the rock that felt unsupported to me (the rock didn't connect to the floor much).... I would love to try D if that would be quick, otherwise I'll just run the same build again and get some more shots for you."*
+  - **They like D** (rock rises from the floor only to a trestle's foot, wider downwards; trestles stay at 16 m). Not yet a decision to build it into the game: they want to try it on a ride first. The details (how steep, track close over track) are not asked yet.
+  - **Another thing they saw and have no picture of:** rock that felt unsupported, "the rock didn't connect to the floor much". They will take shots on the next ride.
+## 2026-12-26 (user, F8 notes on the ride of D, 21:39 to 21:51)
+
+Sessions in `X:\Games\minecart-rock-support\notes\playtest`, read by `rock-support` (its readings in the orchestrator's tell file, 21:40 to 21:51). `endless-2`'s hidden games ran beside this ride until 21:42:44.
+- (1) *"why is the default 80% speed?"* The new mine starts at 60 % (a leftover of the slow test rides). To ask: start at 100 %?
+- (2) *"are these the only type of crossovers? I feel like the crossovers are pretty sparse so far from what I've seen"*. Not from D. Fact: the new mine lays one kind only, a short line from a lane to its neighbour, on side-by-side stretches; level crossings are not built.
+- (3) *"unsupported track"* and (4) *"more"*: in D, track with another close below hangs in the air, here for tens of metres and at a fork (seed 10725793620405670055, place -1,0,2).
+- (5) *"besides all the unsupported track this looks damn good"* (seed 11348424088564981510, place 0,0,1): **they like the look of D**; the hanging track is the one thing they name against it.
+- (6) *"couple more super long timbers"* and (7) *"another long one"*: single bare posts several times as long as a trestle is high. So "one long boy" of the earlier ride is a fault. Cause as read: the 16 m limit is asked under the middle of the track only; a leg that misses its rock may go down 80 m. In today's game too.
+- (8) *"not sure if you're aware the switches that denote the actual junction point have been removed"*: reading (to confirm): the switch stand of the old game, a post with a plate beside the points, is not drawn in the new mine.
+- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.- (9) At 23.2 km: *"jumps seem pretty rare. also tracks are not supported here"*. Jumps: the first lift-off of the ride, one in 23.2 km and 57 switches; not from D; "how many jumps" was tabled by them until there are more obstacles (`PLAN.md`, `mine-6`). Not supported: the straight that ends at the gap hangs free in a deep shaft, lines run below (seed 11348424088564981510, place 5,-4,31).
+## 2026-12-26 (user, to orchestrator, about 22:30): after the ride of D; the night
+
+- *"I like all your ideas and fixes and I'd like you to try as many of them as you reasonably can overnight. for 1. What holds a track that runs over other tracks... I would say lets try your ideas but also: maybe we can limit the track formula so that doesn't happen in as many ways and simultaneously play with the rock formula(s) too maybe... we could use more randomness like minecraft if possible anyways... I'm impressed so far but everything to me is still open to being changed as long as it meets the requirments we've agreed upon... I'd say we've met/exceeded the requirements in a lot of ways, but I can see some flaws in both of our ideas/requirements: the rock supports (or in D lack of supports) as you already know; the general vibe is a bit repetetive, we get a lot of the same curves; maybe some more I forgot (it's late). any final thoughts/ discussions before I leave and let you run wild overnight?"*
+  - **A go for the night:** try as many of the ideas and fixes named today as is reasonable (the supports for a track over tracks; the long posts; the start speed; the switch stand; the buffer stop's warning).
+  - **For a track over tracks, their additions (suggestions):** limit the track formula so that it happens in fewer ways; play with the rock formula too; more randomness.
+  - **Standing:** everything is open to change as long as it meets the requirements agreed upon.
+  - **Flaws they name:** the rock supports, or in D the lack of supports; the ride is a bit repetitive, "a lot of the same curves".
+## 2026-12-26 (user, to orchestrator, about 22:45): the night of 26 to 27 December
+
+Asked through the dialog before they left:
+- **Three panes through the night, Opus 5.6 at high effort:** `endless-2` (the endless mine's faults and small fixes), `rock-support` (D with nothing left hanging), a fresh pane for the same curves. A pane whose memory fills hands the same job to a successor on the same model and effort (PROCESS, Handoff).
+- **What may land on main overnight: only mends of faults**, once the whole gate is green: the buffer stop, the floating gravel, memory, the longer pictures, the start at 100 percent, the switch stands. D, the frame astride, changes to how track is laid and to the rock stay on branches as files for them to ride first.
+- **The orchestrator hands over** to a new orchestrator pane (Fable 5.2, medium effort) once the night's jobs are out; that pane watches the night and writes the morning page.
+- **The MacBook:** *"Yes, I unlock it now"*: the test with a window at 720p may run tonight.

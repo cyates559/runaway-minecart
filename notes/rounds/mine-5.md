@@ -1,6 +1,6 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-26, 15:40, orchestrator):** briefed; `endless-2` builds it (Opus 5.6, high effort: the user's word). Keep this paragraph true, with where you are.
+**Where it stands (2026-12-26, 18:00, `endless-2`):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. Left: the whole gate and the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, the file the user starts, a fresh pane that rides it first. What was found is in "Built and measured" at the end.
 
 ## The user's words (all in `notes/DECISIONS.md`, 2026-12-26 from 12:55 on)
 
@@ -55,3 +55,21 @@ This file; your own `notes/rounds/endless-2.md`; PLAN, `mine-5`; `notes/rounds/m
 ## If it cannot be done
 
 Say which step, what you tried and what you saw, in my tell file, and go on with the next step that does not hang on it.
+
+## Built and measured (`endless-2`, 2026-12-26)
+
+**Where things are.** `minecart_gen`: `mine/start.rs` (the way in on a hill, as in the release: 26 m at 4 degrees down, a drop at 15 degrees, 25 m), `mine/endless.rs` (`Endless`: the mine of a seed, dug ahead, with the ways of the cart; free of Bevy), `mine/ahead.rs` (`also`: what the game makes of a place on the digging threads; `keep`: the places a ride begins in are never let go). Game: `plugins/endless.rs` (what a place is to the game, bringing it up a little each picture, the doors, the wait, the net for a late place), `--endless` in `main.rs`. Tests: `tests/endless.rs`, `mine/start.rs`, `rock/far.rs`.
+
+**The track's shapes** cost 0.4 s of about 42 s of one thread for a place (22 places). They were not the danger I feared.
+
+**By the clock, everything made that the game draws**, ten minutes each, alone on Gaia, ten threads: mine 1, 17 places, none late, closest 28 s before the cart; mine 2, 21 places, none late, closest 31 s.
+
+**In the game one place was late** (mine 1, chasm (0, 2, 5), 0.6 s; 4K without a cap on the pictures): it takes ten threads 20 s, its neighbours 4 to 7, and drawing takes its share of the processor. Reckoned over 20 mines with one place in 17 three times as dear (`ahead_reckon --only far`): digging rock from 1200 m ahead the closest was 2 s, from 1500 m 17 s, from farther no more. So `Reach` is now 1500 m for rock, 2100 for lines. On a PC with six threads that are half as quick, 7 % would be late with such places, whatever the reach.
+
+**Stutters, found one after the other:** the rock round the cart put together anew (90 ms: the tracks' points are shared now), the chunks at a door brought up all at once (100 ms: a little each picture now), a place freed (up to 257 ms, and all threads wait for the memory: a thread of its own and another memory library, `mimalloc`; now 4 ms).
+
+**Mind:**
+- Two rides side by side starve each other; ride one at a time to learn whether a place is late.
+- `--endless` rides uncapped with `--no-vsync`: harder on the digging than play is.
+- Dead ends come only with tracks side by side. To see one: `--endless --seed 157 --choose R` (262 m), `--seed 44 --choose L`, `--seed 51 --choose R`.
+- The buffer stop is drawn wherever a lane is closed, so in `--mine one` and `two` as well, where it was invisible before.

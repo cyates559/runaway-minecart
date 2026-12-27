@@ -41,7 +41,7 @@ Seconds of one thread with twelve places made side by side on a quiet Gaia, the 
 | MacBook, mine 2 | 14 | the game at 720p; something else for four minutes | 21 | 9 | 40 | 16 s |
 | MacBook, mine 1, hot | 14 | the game at 720p | 17 | 29 | 44 | 22 s |
 
-**Corrected 2026-12-26, afternoon: I had called this "everything needed to show a place", and it is not.** The rides make the rock, its faces and the looks; the game also builds the meshes of rails, ties, timber, gravel and lamps for every stretch (`draw_track` in `plugins/place.rs`) and turns the faces into its own meshes. None of that is in the rides, the cost tables, the reckoning or the seconds of `start_cost`. It has to be timed first in the next step. Each place was also drawn alone: at a door the rock of both sides has to be drawn together (`Joined` does), and looks go through the door.
+**Corrected 2026-12-26, afternoon: I had called this "everything needed to show a place", and it is not.** The rides make the rock, its faces and the looks; the game also builds the meshes of rails, ties, timber, gravel and lamps for every stretch (`draw_track` in `plugins/place.rs`) and turns the faces into its own meshes. None of that is in the rides, the cost tables, the reckoning or the seconds of `start_cost`. (Timed since, in `mine-5`: the track's shapes are 0.4 s of about 42 s of one thread for a place; with everything made, none was late on Gaia by the clock.) Each place was also drawn alone: at a door the rock of both sides has to be drawn together (`Joined` does), and looks go through the door.
 
 Before (`endless`): 4 of 38 late on a busy Gaia, by up to 14 s.
 

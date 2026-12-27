@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bevy::camera::visibility::VisibilityRange;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::render::{mesh::allocator::MeshAllocatorSettings, RenderApp};
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::hands::Crew;
@@ -56,6 +57,10 @@ const AHEAD: f64 = 500.0;
 const FIRST: f64 = 300.0;
 /// Seconds between two looks at what is to be dug.
 const EVERY: f32 = 0.1;
+/// Bytes of a buffer for meshes on the graphics card. Bevy's own begin at 1 MB, and one that is
+/// full is made anew half as big again and copied over, in the middle of a ride: a long picture.
+/// These are made once. (32 MB: less memory there, but more long pictures again.)
+const BUFFER: u64 = 64 << 20;
 /// Things let go in one picture.
 const DROP: usize = 60;
 
@@ -65,6 +70,15 @@ impl Plugin for EndlessPlugin {
     fn build(&self, app: &mut App) {
         if !app.world().resource::<crate::CliOptions>().endless {
             return;
+        }
+        // (Read when the graphics card is set up, which comes after all plugins are built.)
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            let slabs = &mut *render
+                .world_mut()
+                .get_resource_or_init::<MeshAllocatorSettings>();
+            slabs.min_slab_size = BUFFER;
+            slabs.max_slab_size = BUFFER;
+            slabs.large_threshold = BUFFER / 2;
         }
         app.init_resource::<Wait>()
             .init_resource::<Bin>()

@@ -187,3 +187,13 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 - No error in either. The pictures a second while riding: 169 to 304 on average over ten seconds, the slowest 1 in 100 mostly over 100, never under 80.
 - **The ride of 23:38 (two places late, pictures up to 7.6 s) was the same game in the same mine;** on a quiet PC none of it came back. So the work beside it is the cause as far as can be shown. One way it may have worked, not shown (nobody logged it): `scripts/gate-watch.ps1` gives every hidden game the lowest priority while another pane holds a build turn. The user's own game never gets that. **A hidden ride beside a build proves nothing.**
 - **What this does not show:** ten minutes in one go (the longest was eight); the crowded part of the user's 19 km ride, where memory went to 6.3 GB before the mends; any mine but these two.
+
+## The chasm that is late on the MacBook (the night, `endless-3`; on the branch, not landed)
+
+**Why it is late.** Not for want of threads on the nearest place: the digging does that already wherever the work can be shared (`hands.rs`). But of the 18.7 s that chasm (0, 2, 5) of mine 1 takes on the MacBook with nothing beside it, **10.6 s ran on one thread**: it is dug over in six rounds, and in each of them the search for rock that hangs loose (three times), the copies of the grid and the laying of the tracks were done by one thread. The others meanwhile dug places farther off and heated the processor. So farther places were there before it.
+
+**The mend:** those steps are shared out layer by layer (`by_parts` in `hands.rs`; `settle`, `ask`, `lay`, `trim`, `of` in `rock.rs`; `still_left`, `Picture` in `rock/again.rs`). The sums are the same, only who does them changes. Alone on the MacBook: 18.7 to 12.0 s, one thread's part 10.6 to 2.8 (before `lay` was shared as well). **The rock is the same in every digit:** the 13 marks of `same_rock` are those of the game before, on Apple's system.
+
+**In the log now:** `rock of (0, 2, 5) took ... s, ... threads at it`, for every place.
+
+**Trap:** copies of the source on the MacBook share one build folder, and cargo goes by file times: an older copy counts as built, and another copy's game comes out. `target/keep/tools/macbuild.sh` touches the files first and looks in the log whose source was built.

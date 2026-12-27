@@ -85,6 +85,15 @@ fn until_now(job: Option<&Job>) {
     }
 }
 
+/// `f(k, part)` for every part of so many of `all`, each by one thread, as [`par_rows`] shares
+/// them out.
+pub fn by_parts<T: Send>(all: &mut [T], of: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let parts: Vec<Mutex<&mut [T]>> = all.chunks_mut(of).map(Mutex::new).collect();
+    par_rows(parts.len(), |k| {
+        f(k, &mut parts[k].lock().expect("a part is one thread's"));
+    });
+}
+
 /// Something for a crew to do.
 pub struct Job {
     rank: AtomicU64,
@@ -507,6 +516,19 @@ mod tests {
     }
     fn soon<T>(r: &std::sync::mpsc::Receiver<T>) -> T {
         r.recv_timeout(Duration::from_secs(60)).expect("it hangs")
+    }
+
+    #[test]
+    fn every_part_is_done_once_and_knows_which_it_is() {
+        for (n, of) in [(0, 3), (1, 3), (10, 3), (12, 4)] {
+            let mut all = vec![0; n];
+            by_parts(&mut all, of, |k, part| {
+                for (i, v) in part.iter_mut().enumerate() {
+                    *v += 1 + k * of + i;
+                }
+            });
+            assert_eq!(all, (1..=n).collect::<Vec<_>>());
+        }
     }
 
     /// Many jobs of rows within rows, on few threads and on many, their ranks changing all the

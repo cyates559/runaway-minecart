@@ -2069,3 +2069,11 @@ Session `X:\Games\minecart-endless-2\notes\playtest\2026-12-26_20-20-42`, seed 1
 - At 13.0 km: *"floating gravel"*. A fault: the gravel bed under a straight stretch near a switch hangs in the air (place -1,2,18, line 0 at 93 m).
 - At 15.0 km: *"one long boy"*. One thin post, well over 20 m tall, alone beside the track, holding one end of a bridge high above (place -2,1,20). Whether a joke or a fault was not said: to ask.
 - At 19.0 km: *"this is what I mean about the rock supports being a bit excessive."* Tracks wind along the tops of rock walls and broad ridges as tall as the hall (place -1,2,26). The picture for the talk about their rock-as-support idea; seen again with `--place -1,2,26 --seed 1424597614309102006 --views @-71.88:-2605.16:570.10:-80.98:-2605.33:574.24`.
+## 2026-12-26 (user, to orchestrator, about 20:50): the rock-as-support idea, second wording
+
+- *"I think the triangle idea was me thinking wrong about something, nevermind that... I definitely think the rule should be that the track can use rock to see all the way to the floor or wall of a "place" (possibly limited to some angle) ... what do you think?"*
+  - The triangle idea of 19:15 is withdrawn.
+  - **An idea for the rule, not yet a decision** ("what do you think?"): a track may rest on rock where it can "see" all the way to the floor or wall of the place, possibly within some angle. What "see" means was asked back.
+## 2026-12-26 (user, to orchestrator, about 20:55): a pane for the rock-as-support rule
+
+- Asked whether a pane shall show their note's spot two or three ways, and on which model and effort: *"yes, set up that pane, opus high research and grill me with the first pane... or ask a pane that is already loaded with the correct context first if that makes sense."* So: a pane `rock-support`, Opus 5.6 at high effort, researches and makes pictures; the orchestrator grills them with it. A fresh pane was chosen: the resting panes that know this rock (`mine-roof`, `mine-shape`) have been open for two days; their round files are in its reading list.

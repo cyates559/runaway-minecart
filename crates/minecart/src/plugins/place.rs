@@ -392,16 +392,22 @@ impl Place {
     }
 
     /// These are the places round the cart now, and the chunks that are drawn of two together.
+    /// Returns the rock there was, to be freed when there is time.
     pub fn round(
         &mut self,
         pieces: &[Arc<Whole>],
         joints: HashMap<Key, Arc<Blocks>>,
-        stand: Standing,
-    ) {
-        self.rock = Joined::of(pieces.iter().map(|p| p.rock.clone()).collect());
+    ) -> impl Send + 'static {
+        let rock = Joined::of(pieces.iter().map(|p| p.rock.clone()).collect());
+        let was = std::mem::replace(&mut self.rock, rock);
         self.blocks = pieces.iter().map(|p| p.blocks.clone()).collect();
         self.passages = pieces.iter().map(|p| p.passages.clone()).collect();
         self.joints = joints;
+        was
+    }
+
+    /// The endless mine stands so in the world now.
+    pub fn stands_so(&mut self, stand: Standing) {
         self.stands = [Some(stand), None];
     }
 

@@ -16,7 +16,7 @@ mod sight;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use glam::DVec3;
 
@@ -49,7 +49,8 @@ use crate::track::{
 /// A line's rails, read every quarter of a metre.
 #[derive(Clone, Debug)]
 pub struct Way {
-    pub samples: Vec<Sample>,
+    /// (Shared: places are put together again and again while a ride is on.)
+    pub samples: Arc<Vec<Sample>>,
     pub from: End,
     pub to: End,
     /// Where it has no rails, metres along it.
@@ -65,7 +66,7 @@ pub struct Way {
 impl Way {
     fn of(line: &super::lines::Line) -> Self {
         let mut out = Self {
-            samples: Vec::new(),
+            samples: Arc::default(),
             from: line.from,
             to: line.to,
             gaps: Vec::new(),
@@ -74,6 +75,7 @@ impl Way {
             timbered: Vec::new(),
         };
         let mut at = line.start;
+        let mut all = Vec::new();
         for p in &line.pieces {
             let (samples, end) = Turtle::integrate(at, p);
             let gap = p.gap_span().map(|(a, b)| (at.s + a, at.s + b));
@@ -92,10 +94,11 @@ impl Way {
                 s.frame.tangent.y.abs() > steep || over > leans * tall
             });
             out.timbered.push((end.s, steep));
-            let skip = usize::from(!out.samples.is_empty());
-            out.samples.extend(samples.into_iter().skip(skip));
+            let skip = usize::from(!all.is_empty());
+            all.extend(samples.into_iter().skip(skip));
             at = end;
         }
+        out.samples = Arc::new(all);
         out
     }
     /// The flight over a hump or a jump, at the usual speed of its depth.
@@ -456,6 +459,8 @@ pub struct Rock {
     sealed: bool,
     /// The first pill of each line.
     first: Vec<usize>,
+    /// The corners of all there is to draw, once asked.
+    corners: OnceLock<(DVec3, DVec3)>,
     /// Rock over a track thinner than this goes ([`Rock::trim`]), metres.
     trimmed: f64,
     /// Whether the passages are rough ([`Digging::rough`]): once they are found.
@@ -683,6 +688,7 @@ impl Rock {
             airy: Vec::new(),
             sealed: false,
             first: Vec::new(),
+            corners: OnceLock::new(),
             trimmed: digging.trim,
             rough: false,
             passages: Vec::new(),

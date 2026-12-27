@@ -167,7 +167,7 @@ fn main() {
     let far = num("far", 170.0);
     let (mut lo, mut hi) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
     for w in &rock.ways {
-        for s in &w.samples {
+        for s in w.samples.iter() {
             lo = lo.min(s.frame.pos);
             hi = hi.max(s.frame.pos);
         }

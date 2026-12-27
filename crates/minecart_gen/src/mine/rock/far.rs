@@ -518,12 +518,14 @@ impl Rock {
 
     /// The low and the high corner of all there is to draw.
     pub fn reach(&self) -> (DVec3, DVec3) {
-        let (mut lo, mut hi) = self.lumps.bounds();
-        for s in self.ways.iter().flat_map(|w| &w.samples) {
-            lo = lo.min(s.frame.pos - DVec3::splat(6.0));
-            hi = hi.max(s.frame.pos + DVec3::splat(6.0));
-        }
-        (lo, hi)
+        *self.corners.get_or_init(|| {
+            let (mut lo, mut hi) = self.lumps.bounds();
+            for s in self.ways.iter().flat_map(|w| w.samples.iter()) {
+                lo = lo.min(s.frame.pos - DVec3::splat(6.0));
+                hi = hi.max(s.frame.pos + DVec3::splat(6.0));
+            }
+            (lo, hi)
+        })
     }
 }
 

@@ -35,7 +35,7 @@ use minecart_gen::mine::{Dug, End, Id};
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
 use super::derail::Crash;
-use super::meshes::flat_material;
+use super::meshes::{flat_material, FlatMesh};
 use super::place::{
     lamp, lamp_glass, meshes_of, passages, range, sights, triangles, Blocks, Choices, Drawn,
     Passages, Place, PlaceLamp, RockChunkMeshes, Triangles, FAR, FULL,
@@ -65,6 +65,7 @@ impl Plugin for EndlessPlugin {
             return;
         }
         app.init_resource::<Wait>()
+            .init_resource::<Bin>()
             .init_resource::<Shown>()
             .add_systems(Startup, (begin, spawn_words))
             .add_systems(
@@ -88,8 +89,8 @@ pub struct Piece {
     pub blocks: Arc<Blocks>,
     pub passages: Arc<Passages>,
     middle: DVec3,
-    /// Its meshes, until they are on the graphics card for good.
-    drawn: Mutex<Option<Arc<Drawn>>>,
+    /// Its meshes, until they are on the graphics card.
+    drawn: Mutex<Option<Drawn>>,
     /// The chunk of each piece of its rock, in their order.
     chunks: Vec<Key>,
     small: Small,
@@ -139,7 +140,7 @@ impl Piece {
             passages: Arc::new(passages(&own)),
             middle: dug.heart.c,
             chunks: drawn.rock.iter().map(|c| chunk_of(c.mid)).collect(),
-            drawn: Mutex::new(Some(Arc::new(drawn))),
+            drawn: Mutex::new(Some(drawn)),
             sights: sights(&own, &from, &things),
             small,
             touched,
@@ -149,7 +150,7 @@ impl Piece {
         }
     }
 
-    fn drawn(&self) -> MutexGuard<'_, Option<Arc<Drawn>>> {
+    fn drawn(&self) -> MutexGuard<'_, Option<Drawn>> {
         self.drawn.lock().expect("its meshes")
     }
 }
@@ -225,6 +226,39 @@ fn make(shelf: &Mutex<Shelf>, dug: &Dug, rock: &Arc<Rock>) {
     }
 }
 
+/// Frees what is no longer needed on a thread of its own: a place is some hundreds of megabytes,
+/// and to free them takes longer than a picture may.
+#[derive(Resource)]
+struct Bin(std::sync::mpsc::Sender<Box<dyn std::any::Any + Send>>);
+
+impl Default for Bin {
+    fn default() -> Self {
+        let (put, take) = std::sync::mpsc::channel::<Box<dyn std::any::Any + Send>>();
+        let thread = std::thread::Builder::new().name("bin".into());
+        let empty = move || {
+            super::digging::stand_back();
+            take.into_iter().for_each(drop);
+        };
+        thread.spawn(empty).expect("a thread");
+        Self(put)
+    }
+}
+
+impl Bin {
+    fn put(&self, what: impl Send + 'static) {
+        // (Its thread ends with the game.)
+        let _ = self.0.send(Box::new(what));
+    }
+}
+
+/// Says in the log what took longer than a picture has room for.
+fn slow(what: &str, since: std::time::Instant) {
+    let ms = since.elapsed().as_secs_f64() * 1e3;
+    if ms > 3.0 {
+        info!("{what} took {ms:.1} ms");
+    }
+}
+
 // ---- The ride ----
 
 /// Whether the ride waits, and for what.
@@ -254,14 +288,23 @@ struct Up {
     things: Vec<Vec<Entity>>,
     seen: Seen,
     done: bool,
+    /// Its meshes have been given away, not copied: it cannot be brought up again.
+    given: bool,
 }
 
 /// Something of [`Joint`] on the graphics card.
 struct UpJoint {
     joint: Arc<Joint>,
     root: Entity,
+    middle: DVec3,
     chunks: Vec<Entity>,
     seen: Vec<bool>,
+}
+
+impl UpJoint {
+    fn done(&self) -> bool {
+        self.chunks.len() == self.joint.chunks.len()
+    }
 }
 
 #[derive(Resource)]
@@ -273,6 +316,8 @@ struct Shown {
     by: HashMap<Key, usize>,
     /// Entities to be let go.
     gone: Vec<Entity>,
+    /// Places let go, for the bin.
+    spent: Vec<Arc<Piece>>,
     looked: f32,
     /// What has changed since the rock was last put together.
     stale: bool,
@@ -286,6 +331,7 @@ impl Default for Shown {
             joints: Vec::new(),
             by: HashMap::new(),
             gone: Vec::new(),
+            spent: Vec::new(),
             looked: f32::NEG_INFINITY,
             stale: true,
         }
@@ -302,6 +348,7 @@ impl Shown {
         if let Some(up) = self.up.remove(&id) {
             self.gone.push(up.root);
             self.gone.extend(up.things.into_iter().flatten());
+            self.spent.push(up.piece);
             self.stale = true;
         }
     }
@@ -309,6 +356,7 @@ impl Shown {
     /// Settles which joint draws which chunk: the one with the most places that are there.
     fn settle(&mut self) {
         let there = |j: &UpJoint| j.joint.of.iter().filter(|id| self.there(**id)).count();
+        let there = |j: &UpJoint| if j.done() { there(j) } else { 0 };
         let most: Vec<usize> = self.joints.iter().map(there).collect();
         let mut by: HashMap<Key, usize> = HashMap::new();
         for (n, j) in self.joints.iter().enumerate().filter(|(n, _)| most[*n] > 1) {
@@ -392,10 +440,12 @@ fn keep_up(
     seed: Res<RunSeed>,
     cli: Res<crate::CliOptions>,
     real: Res<Time<Real>>,
+    bin: Res<Bin>,
 ) {
     let Choices::Endless(own) = &mut *choices else {
         return;
     };
+    let t = std::time::Instant::now();
     let now = real.elapsed_secs();
     if own.seed != seed.0 {
         let ids: Vec<Id> = shown.up.keys().copied().collect();
@@ -406,9 +456,10 @@ fn keep_up(
             shown.gone.extend(j.chunks);
         }
         // (The old mine's threads may still put something on the old shelf.)
-        shown.shelf = Arc::default();
+        bin.put(std::mem::take(&mut shown.shelf));
         shown.stale = true;
-        **own = mine(seed.0, &cli, &shown.shelf);
+        let new = mine(seed.0, &cli, &shown.shelf);
+        bin.put(std::mem::replace(&mut **own, new));
     } else if now - shown.looked < EVERY {
         return;
     }
@@ -416,6 +467,7 @@ fn keep_up(
     let (track, s) = (&track.track, cart.cur.s);
     let wrong = own.ahead().wrong.len();
     let (new, gone) = own.dig(track, s);
+    slow("what is to be dug", t);
     for job in &new {
         debug!("{job:?} is there");
     }
@@ -426,8 +478,10 @@ fn keep_up(
         let mut on = open(&shown.shelf);
         // (Lines are there before the rock is dug, and as long as it is wanted.)
         let known = |id: &Id| own.ahead().place(*id).is_some();
-        on.pieces.retain(|id, _| known(id));
-        on.joints.retain(|j| j.of.iter().any(&known));
+        let gone = on.pieces.extract_if(.., |id, _| !known(id));
+        bin.put(gone.collect::<Vec<_>>());
+        let gone = on.joints.extract_if(.., |j| !j.of.iter().any(&known));
+        bin.put(gone.collect::<Vec<_>>());
     }
     if wait.digging.is_some() {
         let dug = |id: Id| open(&shown.shelf).pieces.contains_key(&id);
@@ -435,7 +489,7 @@ fn keep_up(
             true => shown.there(w.id),
             false => dug(w.id),
         });
-        if ready {
+        if ready && shown.joints.iter().all(UpJoint::done) {
             let since = wait.digging.take().unwrap_or(now);
             wait.begun = false;
             info!("mine {}: ready after {:.1} s", own.seed, now - since);
@@ -485,12 +539,16 @@ fn bring(
     mut meshes: ResMut<Assets<Mesh>>,
     mut plain: ResMut<Assets<StandardMaterial>>,
     mut materials: ResMut<Assets<Blended>>,
-    mut commands: Commands,
+    (bin, mut commands): (Res<Bin>, Commands),
 ) {
     let Choices::Endless(own) = &*choices else {
         return;
     };
     let shown = &mut *shown;
+    if !shown.spent.is_empty() {
+        bin.put(std::mem::take(&mut shown.spent));
+    }
+    let t = std::time::Instant::now();
     let paints = paints.get_or_insert_with(|| Paints {
         rock: plain.add(flat_material(0.0, 1.0)),
         steel: materials.add(blended(flat_material(0.75, 0.45))),
@@ -522,13 +580,15 @@ fn bring(
     let old: Vec<Id> = (shown.up.iter())
         .filter(|(id, u)| {
             // (One whose meshes are given away stays until nobody can come to it.)
-            let spare = u.piece.drawn().is_some() || !known(id);
+            let spare = !u.given || !known(id);
             !wanted.contains(id) && dark(u) && spare
         })
         .map(|(id, _)| *id)
         .collect();
     old.into_iter().for_each(|id| shown.let_go(id));
 
+    slow("what is wanted", t);
+    let t = std::time::Instant::now();
     let mut left = if wait.waits() { UPLOAD.1 } else { UPLOAD.0 };
     for id in &wanted {
         if left <= 0.0 {
@@ -549,14 +609,18 @@ fn bring(
                     things: Vec::new(),
                     seen: Seen::default(),
                     done: false,
+                    given: false,
                 })
             }
         };
-        let drawn = up.piece.drawn().clone();
-        let Some(drawn) = drawn else {
+        let mut held = up.piece.drawn();
+        let Some(drawn) = &mut *held else {
             error!("{id:?} has no meshes any more");
             continue;
         };
+        // (Those a ride begins in are needed again when it does: copied. Any other is given.)
+        let keep = own.ahead().keeps(*id);
+        up.given |= !keep;
         let (rock, track) = (drawn.rock.len(), drawn.track.len());
         while left > 0.0 && up.things.len() < rock + track {
             let n = up.things.len();
@@ -564,19 +628,27 @@ fn bring(
             let mut p = Hang {
                 commands: &mut commands,
                 meshes: &mut meshes,
+                keep,
                 root: up.root,
                 middle: up.piece.middle,
                 left: &mut left,
                 hung: &mut hung,
             };
-            if let Some(c) = drawn.rock.get(n) {
+            if let Some(c) = drawn.rock.get_mut(n) {
                 p.rock(c, paints, settings.cast_shadows);
             } else {
-                let t = &drawn.track[n - rock];
-                p.thing("Rails", &t.rails, &paints.steel, t.mid, (0.0, FULL), true);
+                let t = &mut drawn.track[n - rock];
+                p.thing(
+                    "Rails",
+                    &mut t.rails,
+                    &paints.steel,
+                    t.mid,
+                    (0.0, FULL),
+                    true,
+                );
                 p.thing(
                     "Ties and timber",
-                    &t.wood,
+                    &mut t.wood,
                     &paints.wood,
                     t.mid,
                     (0.0, FULL),
@@ -584,16 +656,16 @@ fn bring(
                 );
                 p.thing(
                     "Track from afar",
-                    &t.far,
+                    &mut t.far,
                     &paints.wood,
                     t.mid,
                     (FULL, FAR),
                     false,
                 );
-                if let Some(m) = &t.lamps {
+                if let Some(m) = &mut t.lamps {
                     p.thing("Lamps", m, &paints.glass, t.mid, (0.0, FAR), false);
                 }
-                if let Some(m) = &t.lantern {
+                if let Some(m) = &mut t.lantern {
                     p.thing("Lamps", m, &paints.red, t.mid, (0.0, FAR), false);
                 }
             }
@@ -615,11 +687,12 @@ fn bring(
         }
         up.done = true;
         shown.stale = true;
-        // (Those a ride begins in are needed again when it does.)
-        if !own.ahead().keeps(*id) {
-            up.piece.drawn().take();
+        if !keep {
+            bin.put(held.take());
         }
     }
+    slow("bringing places up", t);
+    let t = std::time::Instant::now();
 
     // The doors between places that are there.
     let there = |id: &Id| shown.up.get(id).is_some_and(|u| u.done);
@@ -632,37 +705,48 @@ fn bring(
         shown.gone.extend(j.chunks);
     }
     shown.joints = stay;
-    let mut fresh = Vec::new();
     for joint in joints.iter().filter(|j| of(j)) {
-        if shown.joints.iter().any(|j| Arc::ptr_eq(&j.joint, joint)) {
+        if left <= 0.0 {
+            break;
+        }
+        let up = (shown.joints.iter()).position(|j| Arc::ptr_eq(&j.joint, joint));
+        let up = up.unwrap_or_else(|| {
+            let id = joint.of.iter().find(|id| there(id)).expect("one of them");
+            let middle = shown.up[id].piece.middle;
+            let root = commands.spawn(root(middle, format!("Door {:?}", joint.of)));
+            shown.joints.push(UpJoint {
+                joint: joint.clone(),
+                root: root.id(),
+                middle,
+                seen: vec![false; joint.chunks.len()],
+                chunks: Vec::new(),
+            });
+            shown.joints.len() - 1
+        });
+        let up = &mut shown.joints[up];
+        if up.done() {
             continue;
         }
-        let middle = shown.up[joint.of.iter().find(|id| there(id)).expect("one of them")]
-            .piece
-            .middle;
-        let root = commands.spawn(root(middle, format!("Door {:?}", joint.of)));
-        let root = root.id();
-        let mut chunks = Vec::new();
-        for (_, c) in &joint.chunks {
+        while left > 0.0 && !up.done() {
+            let (_, c) = &joint.chunks[up.chunks.len()];
+            let mut c = RockChunkMeshes {
+                mid: c.mid,
+                mesh: c.mesh.clone(),
+            };
             let mut p = Hang {
+                keep: false,
                 commands: &mut commands,
                 meshes: &mut meshes,
-                root,
-                middle,
+                root: up.root,
+                middle: up.middle,
                 left: &mut left,
-                hung: &mut chunks,
+                hung: &mut up.chunks,
             };
-            p.rock(c, paints, settings.cast_shadows);
+            p.rock(&mut c, paints, settings.cast_shadows);
         }
-        fresh.push(UpJoint {
-            joint: joint.clone(),
-            root,
-            seen: vec![false; chunks.len()],
-            chunks,
-        });
+        // (Until then the places draw their own rock there, as before the door was known.)
+        shown.stale |= up.done();
     }
-    shown.stale |= !fresh.is_empty();
-    shown.joints.extend(fresh);
 
     if std::mem::take(&mut shown.stale) {
         shown.settle();
@@ -672,13 +756,17 @@ fn bring(
             .collect();
         let joints = shown.by.iter();
         let joints = joints.map(|(k, n)| (*k, shown.joints[*n].joint.blocks.clone()));
-        place.round(&there, joints.collect(), own.standing());
+        bin.put(place.round(&there, joints.collect()));
         let ids: Vec<Id> = there.iter().map(|p| p.id).collect();
         info!(
             "places round the cart at {s:.0} m: {ids:?}; {} doors, {} pieces made",
             shown.joints.len(),
             pieces.len()
         );
+    }
+    slow("doors and the rock round the cart", t);
+    if !pieces.is_empty() {
+        bin.put((pieces, joints));
     }
 }
 
@@ -701,17 +789,32 @@ struct Hang<'a, 'w, 's> {
     meshes: &'a mut Assets<Mesh>,
     root: Entity,
     middle: DVec3,
+    /// The meshes are needed again: copied.
+    keep: bool,
     left: &'a mut f64,
     hung: &'a mut Vec<Entity>,
 }
 
 impl Hang<'_, '_, '_> {
-    fn hang(&mut self, name: &'static str, mesh: &Mesh, at: DVec3, casts: bool, more: impl Bundle) {
+    fn hang(
+        &mut self,
+        name: &'static str,
+        mesh: &mut Mesh,
+        at: DVec3,
+        casts: bool,
+        more: impl Bundle,
+    ) {
         *self.left -= weighs(mesh);
+        let count = triangles(mesh);
+        let mesh = if self.keep {
+            mesh.clone()
+        } else {
+            std::mem::replace(mesh, FlatMesh::default().build())
+        };
         let mut e = self.commands.spawn((
             Name::new(name),
-            Triangles(triangles(mesh)),
-            Mesh3d(self.meshes.add(mesh.clone())),
+            Triangles(count),
+            Mesh3d(self.meshes.add(mesh)),
             Transform::from_translation((at - self.middle).as_vec3()),
             Visibility::Hidden,
             ChildOf(self.root),
@@ -722,17 +825,17 @@ impl Hang<'_, '_, '_> {
         }
         self.hung.push(e.id());
     }
-    fn rock(&mut self, c: &RockChunkMeshes, paints: &Paints, casts: bool) {
+    fn rock(&mut self, c: &mut RockChunkMeshes, paints: &Paints, casts: bool) {
         let looks = (
             MeshMaterial3d(paints.rock.clone()),
             VisibilityRange::abrupt(0.0, FAR),
         );
-        self.hang("Rock", &c.mesh, c.mid, casts, looks);
+        self.hang("Rock", &mut c.mesh, c.mid, casts, looks);
     }
     fn thing(
         &mut self,
         name: &'static str,
-        mesh: &Mesh,
+        mesh: &mut Mesh,
         paint: &Handle<Blended>,
         at: DVec3,
         (from, to): (f32, f32),
@@ -747,12 +850,15 @@ impl Hang<'_, '_, '_> {
 fn stand(
     choices: Res<Choices>,
     offset: Res<WorldOffset>,
+    mut place: ResMut<Place>,
     mut roots: Query<(&Hangs, &mut Transform)>,
 ) {
     let Choices::Endless(own) = &*choices else {
         return;
     };
     let stand = own.standing();
+    // (The rock is asked where it stands now: a ride is laid after its first place is there.)
+    place.stands_so(stand);
     for (hangs, mut at) in &mut roots {
         let to = Transform {
             translation: offset.render(stand.out(hangs.0)),
@@ -812,6 +918,7 @@ fn show_seen(
     let Choices::Endless(own) = &*choices else {
         return;
     };
+    let t = std::time::Instant::now();
     let shown = &mut *shown;
     let eye = own
         .standing()
@@ -876,6 +983,7 @@ fn show_seen(
         }
         up.seen = now;
     }
+    slow("what is seen", t);
 }
 
 // ---- The words while a mine is dug ----

@@ -23,7 +23,9 @@ use glam::DVec3;
 use again::{Answers, Before, Told};
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{chunk_of, drawn, drawn_in, small_blocks, Blocks, Drawn, Key, Painted, CHUNK};
+pub use far::{
+    chunk_of, drawn, drawn_by, drawn_in, small_blocks, Blocks, Drawn, Key, Painted, CHUNK,
+};
 pub use over::{Lies, Over, THICK};
 pub use pass::{Passage, FLAT, SETS};
 use pass::{Piece, Roof};

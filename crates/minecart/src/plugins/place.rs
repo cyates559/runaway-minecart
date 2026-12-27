@@ -48,7 +48,7 @@ use super::derail::{Crash, DerailSet, Ragdoll};
 use super::endless::Piece as Whole;
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
 use super::meshes::{flat_material, FlatMesh};
-use super::packed::Corners;
+use super::packed::{Corners, Packed};
 use super::terrain::{to_bevy_mesh, BallastLook, RockChunk, TerrainSettings};
 use super::timber::{crib_under, draw_beams, timber_color};
 use super::track::{
@@ -507,14 +507,23 @@ impl Drawn {
 
     /// All of it as things to be seen or not, in the order that [`Part`] numbers them.
     pub fn things(&self) -> Vec<Thing> {
-        let rock = self.rock.iter().map(|c| Thing::Rock(c.mid));
-        let track = (self.track.iter()).map(|t| Thing::Stands(t.spots.clone()));
-        let lamps = self.track.iter().flat_map(|t| {
-            let lamp = |l: &Light| Thing::Lamp(t.mid + l.at.as_dvec3(), l.kind.burns().2 as f64);
-            t.lights.iter().map(lamp)
-        });
-        rock.chain(track).chain(lamps).collect()
+        let track = self.track.iter().map(|t| (t.mid, &t.spots, &t.lights));
+        things(self.rock.iter().map(|c| c.mid), track)
     }
+}
+
+/// Chunks of rock by their middles, and stretches of track by their middles, spots and lights,
+/// as things to be seen or not.
+pub fn things<'a>(
+    rock: impl Iterator<Item = DVec3>,
+    track: impl Iterator<Item = (DVec3, &'a Vec<DVec3>, &'a Vec<Light>)> + Clone,
+) -> Vec<Thing> {
+    let lamps = track.clone().flat_map(|(mid, _, lights)| {
+        let lamp = move |l: &Light| Thing::Lamp(mid + l.at.as_dvec3(), l.kind.burns().2 as f64);
+        lights.iter().map(lamp)
+    });
+    let track = track.map(|t| Thing::Stands(t.1.clone()));
+    rock.map(Thing::Rock).chain(track).chain(lamps).collect()
 }
 
 /// What of some things is seen from along lines of a rock, as far as there is anything drawn.
@@ -536,23 +545,53 @@ fn draw_rock(
 }
 
 /// Chunks of rock as the game draws them, and the cubes a wreck hits.
-pub fn meshes_of(drawn: &[minecart_gen::mine::rock::Drawn]) -> (Vec<RockChunkMeshes>, Blocks) {
+fn meshes_of(drawn: &[minecart_gen::mine::rock::Drawn]) -> (Vec<RockChunkMeshes>, Blocks) {
     let meshes = par_rows(drawn.len(), |i| RockChunkMeshes {
         mid: drawn[i].mid,
         mesh: to_bevy_mesh(&drawn[i].mesh),
     });
+    let blocks = blocks_of(drawn.iter().flat_map(|d| d.faces()));
+    (meshes, blocks)
+}
+
+fn blocks_of(faces: impl Iterator<Item = [DVec3; 3]>) -> Blocks {
     let mut blocks: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
-    for at in drawn.iter().flat_map(|d| d.faces()) {
+    for at in faces {
         let key = block((at[0] + at[1] + at[2]) / 3.0);
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
         let own = blocks.entry(key).or_default();
         own.extend(at.map(|p| (p - mid).as_vec3().to_array()));
     }
     let blocks = blocks.into_iter().map(|(k, v)| (k, Corners::of(&v)));
-    (meshes, blocks.collect())
+    blocks.collect()
 }
 
-pub fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
+/// Some chunks of rock put away, each with its middle, and the cubes a wreck hits.
+pub fn put_rock<F: minecart_gen::mine::rock::Painted>(
+    rock: &F,
+    keys: &std::collections::BTreeSet<Key>,
+    small: &minecart_gen::mine::rock::Blocks,
+) -> (Vec<(DVec3, Packed)>, Blocks) {
+    let all = minecart_gen::mine::rock::drawn_by(rock, keys, small, |d| {
+        let put = Packed::of(&to_bevy_mesh(&d.mesh));
+        // (A chunk is so many whole blocks.)
+        ((d.mid, put), blocks_of(d.faces()))
+    });
+    let (put, blocks): (Vec<_>, Vec<Blocks>) = all.into_iter().unzip();
+    (put, blocks.into_iter().flatten().collect())
+}
+
+fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
+    draw_track_by(rock, dress, shown, |t| t)
+}
+
+/// The track with something made of each stretch at once, and only that kept.
+pub fn draw_track_by<T: Send>(
+    rock: &Joined,
+    dress: &[Dress],
+    shown: &[(f64, f64)],
+    make: impl Fn(Stretch) -> T + Sync,
+) -> Vec<T> {
     let mut todo = Vec::new();
     for (n, &(a, b)) in shown.iter().enumerate() {
         let b = b.min(rock.ways[n].len());
@@ -564,7 +603,7 @@ pub fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<S
     }
     par_rows(todo.len(), |i| {
         let (n, a, b) = todo[i];
-        stretch(rock, &dress[n], n, a, b)
+        make(stretch(rock, &dress[n], n, a, b))
     })
 }
 

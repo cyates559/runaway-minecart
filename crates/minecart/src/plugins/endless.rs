@@ -28,7 +28,7 @@ use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::endless::{Endless, BEFORE};
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::{
-    chunk_of, drawn_in, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
+    chunk_of, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
 };
 use minecart_gen::mine::{Dug, End, Id};
 use minecart_gen::track::Track;
@@ -39,8 +39,8 @@ use super::derail::Crash;
 use super::meshes::flat_material;
 use super::packed::Packed;
 use super::place::{
-    lamp, lamp_glass, meshes_of, passages, range, sights, Blocks, Choices, Drawn, Light, Passages,
-    Place, PlaceLamp, Stretch, Triangles, FAR, FULL,
+    draw_track_by, lamp, lamp_glass, passages, put_rock, range, sights, things, Blocks, Choices,
+    Light, Passages, Place, PlaceLamp, Stretch, Triangles, FAR, FULL,
 };
 use super::terrain::TerrainSettings;
 use super::track::{lantern_glass, TrackState};
@@ -130,14 +130,14 @@ impl Piece {
         let dress: Vec<Dress> = par_rows(own.ways.len(), |n| own.dress(n, len(n)));
         let small = small_blocks(&own.ways, |n| dress[n].clone());
         let touched = rock.touched(&small);
-        let faces = drawn_in(&*own.parts[0], &touched, &small);
-        let (chunks, blocks) = meshes_of(&faces);
+        let (chunks, blocks) = put_rock(&*own.parts[0], &touched, &small);
         let shown: Vec<(f64, f64)> = (0..own.ways.len()).map(len).collect();
-        let drawn = Drawn {
+        let put = Put {
             rock: chunks,
-            track: super::place::draw_track(&own, &dress, &shown),
+            track: draw_track_by(&own, &dress, &shown, PutStretch::of),
         };
-        let mut things = drawn.things();
+        let track = put.track.iter().map(|t| (t.mid, &t.spots, &t.lights));
+        let mut things = things(put.rock.iter().map(|c| c.0), track);
         let first_door = things.len();
         let mut doors = Vec::new();
         for (l, w) in dug.lines.iter().zip(&own.ways) {
@@ -160,9 +160,9 @@ impl Piece {
             blocks: Arc::new(blocks),
             passages: Arc::new(passages(&own)),
             middle: dug.heart.c,
-            chunks: drawn.rock.iter().map(|c| chunk_of(c.mid)).collect(),
+            chunks: put.rock.iter().map(|c| chunk_of(c.0)).collect(),
             sights: sights(&own, &from, &things),
-            put: Mutex::new(Put::of(drawn)),
+            put: Mutex::new(put),
             small,
             touched,
             doors,
@@ -193,26 +193,21 @@ struct PutStretch {
     lamps: Option<Packed>,
     lantern: Option<Packed>,
     lights: Vec<Light>,
+    spots: Vec<DVec3>,
 }
 
-impl Put {
-    fn of(drawn: Drawn) -> Self {
-        let rock = par_rows(drawn.rock.len(), |i| {
-            (drawn.rock[i].mid, Packed::of(&drawn.rock[i].mesh))
-        });
-        let track = par_rows(drawn.track.len(), |i| {
-            let t: &Stretch = &drawn.track[i];
-            PutStretch {
-                mid: t.mid,
-                rails: Packed::of(&t.rails),
-                wood: Packed::of(&t.wood),
-                far: Packed::of(&t.far),
-                lamps: t.lamps.as_ref().map(Packed::of),
-                lantern: t.lantern.as_ref().map(Packed::of),
-                lights: t.lights.clone(),
-            }
-        });
-        Self { rock, track }
+impl PutStretch {
+    fn of(t: Stretch) -> Self {
+        Self {
+            mid: t.mid,
+            rails: Packed::of(&t.rails),
+            wood: Packed::of(&t.wood),
+            far: Packed::of(&t.far),
+            lamps: t.lamps.as_ref().map(Packed::of),
+            lantern: t.lantern.as_ref().map(Packed::of),
+            lights: t.lights,
+            spots: t.spots,
+        }
     }
 }
 
@@ -229,13 +224,12 @@ impl Joint {
     fn of(pieces: &[Arc<Piece>], keys: &BTreeSet<Key>) -> Self {
         let rock = Joined::of(pieces.iter().map(|p| p.rock.clone()).collect());
         let small = pieces.iter().flat_map(|p| &p.small).copied().collect();
-        let (chunks, blocks) = meshes_of(&drawn_in(&rock, keys, &small));
+        let (chunks, blocks) = put_rock(&rock, keys, &small);
         Self {
             of: pieces.iter().map(|p| p.id).collect(),
-            chunks: par_rows(chunks.len(), |i| {
-                let c = &chunks[i];
-                (chunk_of(c.mid), c.mid, Packed::of(&c.mesh))
-            }),
+            chunks: (chunks.into_iter())
+                .map(|(mid, put)| (chunk_of(mid), mid, put))
+                .collect(),
             blocks: Arc::new(blocks),
         }
     }

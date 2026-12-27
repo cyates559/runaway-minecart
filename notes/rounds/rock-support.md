@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 01:05, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+**Where it stands (2026-12-27, 01:18, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
 
 Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
 
@@ -26,14 +26,18 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
 **Read now:** this section, "THE NIGHT" at the end of this file, and the tell file. **Quiet on Gaia: 01:50 to 02:15** (no build, no test, no hidden game).
 
 - **Done:** all code is in `a5c7fa1` on the branch `rock-support`, not pushed, not landed. Both ride files start `target\ride\endless-D\minecart.exe`, built from it at 00:31.
-- **The proof rides:** in my window 00:56 to 01:20, `ride-endless-D.cmd` first, then `ride-endless-D-ideas.cmd`, 600 s each, seed 11348424088564981510. Results below, or, if none stand there, read them: newest `notes\playtest\endless-D-*.log` and `endless-D-ideas-*.log` with `bash target/rs/readride.sh <log>` (late places, wrecks, frame rate); pictures in `target/rs/ride-D` and `target/rs/ride-ideas`.
+- **The proof rides (00:56 to 01:16, nothing of mine beside them) are NOT yet the ten minutes the brief asks for:** each game ran 600 s, but the bot rode into a closed lane both times and stood still for the rest. Seed 11348424088564981510.
+  - `ride-endless-D.cmd`: 3.9 km in 3 min 33 s, 10 switches. `ride-endless-D-ideas.cmd`: 5.2 km in 4 min 29 s, 17 switches.
+  - Both: no place late, no error; every place's rock was there 401 m or more ahead (122 m in the ride at 23:49); 170 to 260 frames a second while riding, the longest frame 27 ms; at most 3 GB.
+  - Their pictures (`target/rs/ride-D`, `target/rs/ride-ideas`) are not looked at yet.
+  - The lean I gave for the closed lane (`--autolean 208.5-211:0.8`, the switch at 3893 m) was read as +1.00 and the cart still went straight on. Try the other side (-0.8); in the ideas' mine the switch is at 5151 m, run time 267 s. `--restart-after` starts again after a wreck, but then the ride is not one of ten minutes.
 - **Next, in this order:**
-  1. If a place came late or was refused: mend that first, then ride again (ask the orchestrator for a window).
+  1. Ride both files again for a full ten minutes past the closed lanes (ask the orchestrator for a window, not 01:50 to 02:15); look at the pictures.
   2. Count again: copy a new `hanging.exe` to `target/rs/hanging-run.exe`, then `MORE="--lamps 1" N=4 bash target/rs/count.sh <name> bank=199,slope=0.5,top=10,rounds=5,feet=1 legs,astride,lamps`. Correct the table here and on the page.
   3. The page, `screenshots/rock-support/index.html` (not in git, pictures in `night/`): written, but never looked at in a browser. `new-e.png` (note 9) was taken at 00:29, one build before the last. The questions are at its end.
   4. The report to the orchestrator, in plain words: both ride files, the page's file:/// link, before and after, what is not right yet.
 - **Tools, in `target/rs` (not in git; a deleted `target` loses them):** `count.sh`, `pics.sh` (48 throwaway views first, or the rock is missing), `ride10.ps1` (a hidden ride; stops when the user rides), `readride.sh`, `maps.py`. `patch*.py` are used up. `old-minecart.exe` is the game the user rode.
-- **Traps:** the bot leans at no switch, so it can ride into a closed lane (3.9 km in that mine; the first file's ride leans at 208.5 s for it). While a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
+- **Traps:** the bot leans at no switch, so it can ride into a closed lane (see the proof rides). While a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 

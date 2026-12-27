@@ -1,11 +1,8 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-26, 23:55, `endless-2` to `endless-3`).** On main: the endless mine and tonight's mends (`a765a4552`, `10bc8144f`, whole gate green both times). Of the night's list, 1 to 5 are done (results under "The night, as it goes"). Of 6, the game of `ride-endless.cmd` is built from `10bc8144f` and starts; **its ten minutes on a quiet PC are still owed.**
+**Where it stands (2026-12-27, 00:30, `endless-3`).** On main: the endless mine and the mends of the night (`a765a4552`, `10bc8144f`, whole gate green both times). The night's list, 1 to 6, is done. **`ride-endless.cmd` (the game of `10bc8144f`) is ready for the user:** ridden hidden from that very file on a quiet PC, no place late ("The ride from the file", at the end). Open: the user's ride and word; how to meet a buffer stop less suddenly (item 4, theirs to choose); a very big chasm is late on the MacBook with a window.
 
-**Next, for `endless-3`:**
-1. The one ride made from the file (23:38 to 23:48, seed 1424597614309102006) is **no proof either way**: two places came 8.8 and 10.5 s late, 440 pictures took over 100 ms (the longest 7.6 s), and the wait was 45.4 s. Other panes built and measured beside it. The same mine ridden before on a quiet PC had its place (-1,0,4) 64 s after the start of the ride; this time it took 180 s. That the other work is the cause is likely, not shown. Ride it again when nothing else runs (ask the orchestrator for a quiet quarter of an hour; at 23:50 `rock-support` had a hidden ride and a build going). If it is late on a quiet PC too, it is a fault of tonight's build: say so before the user rides.
-2. How: `target/keep/tools/free.sh` first (is the user riding?), then `fromfile.ps1 -Secs 600 -Seed <seed> -Out file`, then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path: by its bare name it is not found and nothing starts.
-3. Tell the orchestrator the outcome, and what is in the file and what is still wrong. Nothing else is to be built tonight.
+**To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
 
 Traps: `ride-endless.cmd` is not in git on purpose. `target/keep/ride-4593b5f.exe` is the game the user rode before. Never a game without `--hidden`; the user's own ride stops everything of ours at once.
 
@@ -177,3 +174,16 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 - **Next I would try,** in this order: all threads on the nearest place until it is there (places farther off were finished before this chasm in the first ride); then a chasm's rock made cheaper; and only then the user's choice of a slower start speed or fewer very big chasms on slow machines.
 
 **The crooked ties in `switch-stand.png`** (the orchestrator's question): what is under them is the blocking for where there is no gravel, a stack under each rail (`crib` in `dress.rs`), as meant. Every tie is also laid up to 2.6 degrees askew on purpose, as in the released game (`TIE_YAW_JITTER`). That they all lean to one side looks like the track's bank in the bend; judged from the picture, not measured.
+
+## The ride from the file (2026-12-27, 00:05 to 00:24, `endless-3`)
+
+`ride-endless.cmd`, hidden, 3840x2160, pictures not capped (harder on the digging than play), no program of another pane running in any of the looks taken about every ten seconds. Two rides, since the bot ended the first one at a buffer stop:
+
+| Mine | Ridden | Wait | Late | Nearest a place came | Longest picture | Over 30 ms | Memory at most |
+|---|---|---|---|---|---|---|---|
+| 1424597614309102006 | 3.9 km, 210 s, then the wreck lay there | 27.0 s | none | 408 m | 26 ms | 0 | 3.2 GB |
+| 1 (with the very big chasm (0, 2, 5)) | 9.4 km, about 8 min, 23 switches | 7.4 s | none | 428 m | 39 ms | 4 | 3.0 GB |
+
+- No error in either. The pictures a second while riding: 169 to 304 on average over ten seconds, the slowest 1 in 100 mostly over 100, never under 80.
+- **The ride of 23:38 (two places late, pictures up to 7.6 s) was the same game in the same mine;** on a quiet PC none of it came back. So the work beside it is the cause as far as can be shown. One way it may have worked, not shown (nobody logged it): `scripts/gate-watch.ps1` gives every hidden game the lowest priority while another pane holds a build turn. The user's own game never gets that. **A hidden ride beside a build proves nothing.**
+- **What this does not show:** ten minutes in one go (the longest was eight); the crowded part of the user's 19 km ride, where memory went to 6.3 GB before the mends; any mine but these two.

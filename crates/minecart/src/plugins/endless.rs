@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bevy::camera::visibility::VisibilityRange;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::render::{mesh::allocator::MeshAllocatorSettings, RenderApp};
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::hands::Crew;
@@ -28,7 +29,7 @@ use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::endless::{Endless, BEFORE};
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::{
-    chunk_of, drawn_in, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
+    chunk_of, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
 };
 use minecart_gen::mine::{Dug, End, Id};
 use minecart_gen::track::Track;
@@ -36,10 +37,11 @@ use minecart_gen::track::Track;
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
 use super::derail::Crash;
-use super::meshes::{flat_material, FlatMesh};
+use super::meshes::flat_material;
+use super::packed::Packed;
 use super::place::{
-    lamp, lamp_glass, meshes_of, passages, range, sights, triangles, Blocks, Choices, Drawn,
-    Passages, Place, PlaceLamp, RockChunkMeshes, Triangles, FAR, FULL,
+    draw_track_by, lamp, lamp_glass, passages, put_rock, range, sights, things, Blocks, Choices,
+    Light, Passages, Place, PlaceLamp, Stretch, Triangles, FAR, FULL,
 };
 use super::terrain::TerrainSettings;
 use super::track::{lantern_glass, TrackState};
@@ -55,6 +57,10 @@ const AHEAD: f64 = 500.0;
 const FIRST: f64 = 300.0;
 /// Seconds between two looks at what is to be dug.
 const EVERY: f32 = 0.1;
+/// Bytes of a buffer for meshes on the graphics card. Bevy's own begin at 1 MB, and one that is
+/// full is made anew half as big again and copied over, in the middle of a ride: a long picture.
+/// These are made once. (32 MB: less memory there, but more long pictures again.)
+const BUFFER: u64 = 64 << 20;
 /// Things let go in one picture.
 const DROP: usize = 60;
 
@@ -64,6 +70,15 @@ impl Plugin for EndlessPlugin {
     fn build(&self, app: &mut App) {
         if !app.world().resource::<crate::CliOptions>().endless {
             return;
+        }
+        // (Read when the graphics card is set up, which comes after all plugins are built.)
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            let slabs = &mut *render
+                .world_mut()
+                .get_resource_or_init::<MeshAllocatorSettings>();
+            slabs.min_slab_size = BUFFER;
+            slabs.max_slab_size = BUFFER;
+            slabs.large_threshold = BUFFER / 2;
         }
         app.init_resource::<Wait>()
             .init_resource::<Bin>()
@@ -90,8 +105,8 @@ pub struct Piece {
     pub blocks: Arc<Blocks>,
     pub passages: Arc<Passages>,
     middle: DVec3,
-    /// Its meshes, until they are on the graphics card.
-    drawn: Mutex<Option<Drawn>>,
+    /// Its meshes, put away until they go to the graphics card.
+    put: Mutex<Put>,
     /// The chunk of each piece of its rock, in their order.
     chunks: Vec<Key>,
     small: Small,
@@ -104,20 +119,39 @@ pub struct Piece {
 }
 
 impl Piece {
+    /// What it holds in memory, by its parts, in bytes.
+    #[cfg(test)]
+    pub fn weighs(&self) -> Vec<(&'static str, usize)> {
+        let mut all = self.rock.weighs();
+        let put = self.put();
+        let track = put.track.iter().flat_map(|t| {
+            let more = t.lamps.iter().chain(&t.lantern);
+            [&t.rails, &t.wood, &t.far].into_iter().chain(more)
+        });
+        let things = put.rock.iter().map(|c| &c.1).chain(track);
+        all.push(("meshes", things.map(Packed::weighs).sum()));
+        let blocks = self.blocks.values().map(|b| b.weighs() + 80).sum();
+        all.push(("wreck's blocks", blocks));
+        all.push(("sights", self.sights.weighs()));
+        let small = 32 * self.small.capacity() + 40 * self.touched.len();
+        all.push(("small, touched", small));
+        all
+    }
+
     pub fn of(dug: &Dug, rock: &Arc<Rock>) -> Self {
         let own = Joined::of(vec![rock.clone()]);
         let len = |n: usize| (0.0, own.ways[n].len());
         let dress: Vec<Dress> = par_rows(own.ways.len(), |n| own.dress(n, len(n)));
         let small = small_blocks(&own.ways, |n| dress[n].clone());
         let touched = rock.touched(&small);
-        let faces = drawn_in(&*own.parts[0], &touched, &small);
-        let (chunks, blocks) = meshes_of(&faces);
+        let (chunks, blocks) = put_rock(&*own.parts[0], &touched, &small);
         let shown: Vec<(f64, f64)> = (0..own.ways.len()).map(len).collect();
-        let drawn = Drawn {
+        let put = Put {
             rock: chunks,
-            track: super::place::draw_track(&own, &dress, &shown),
+            track: draw_track_by(&own, &dress, &shown, PutStretch::of),
         };
-        let mut things = drawn.things();
+        let track = put.track.iter().map(|t| (t.mid, &t.spots, &t.lights));
+        let mut things = things(put.rock.iter().map(|c| c.0), track);
         let first_door = things.len();
         let mut doors = Vec::new();
         for (l, w) in dug.lines.iter().zip(&own.ways) {
@@ -140,9 +174,9 @@ impl Piece {
             blocks: Arc::new(blocks),
             passages: Arc::new(passages(&own)),
             middle: dug.heart.c,
-            chunks: drawn.rock.iter().map(|c| chunk_of(c.mid)).collect(),
-            drawn: Mutex::new(Some(drawn)),
+            chunks: put.rock.iter().map(|c| chunk_of(c.0)).collect(),
             sights: sights(&own, &from, &things),
+            put: Mutex::new(put),
             small,
             touched,
             doors,
@@ -151,8 +185,43 @@ impl Piece {
         }
     }
 
-    fn drawn(&self) -> MutexGuard<'_, Option<Drawn>> {
-        self.drawn.lock().expect("its meshes")
+    fn put(&self) -> MutexGuard<'_, Put> {
+        self.put.lock().expect("its meshes")
+    }
+}
+
+/// All meshes of a place, put away.
+#[derive(Default)]
+struct Put {
+    /// Each about its spot.
+    rock: Vec<(DVec3, Packed)>,
+    track: Vec<PutStretch>,
+}
+
+/// See [`Stretch`].
+struct PutStretch {
+    mid: DVec3,
+    rails: Packed,
+    wood: Packed,
+    far: Packed,
+    lamps: Option<Packed>,
+    lantern: Option<Packed>,
+    lights: Vec<Light>,
+    spots: Vec<DVec3>,
+}
+
+impl PutStretch {
+    fn of(t: Stretch) -> Self {
+        Self {
+            mid: t.mid,
+            rails: Packed::of(&t.rails),
+            wood: Packed::of(&t.wood),
+            far: Packed::of(&t.far),
+            lamps: t.lamps.as_ref().map(Packed::of),
+            lantern: t.lantern.as_ref().map(Packed::of),
+            lights: t.lights,
+            spots: t.spots,
+        }
     }
 }
 
@@ -160,7 +229,8 @@ impl Piece {
 pub struct Joint {
     /// The places, in order.
     pub of: Vec<Id>,
-    chunks: Vec<(Key, RockChunkMeshes)>,
+    /// Each with its spot.
+    chunks: Vec<(Key, DVec3, Packed)>,
     blocks: Arc<Blocks>,
 }
 
@@ -168,10 +238,12 @@ impl Joint {
     fn of(pieces: &[Arc<Piece>], keys: &BTreeSet<Key>) -> Self {
         let rock = Joined::of(pieces.iter().map(|p| p.rock.clone()).collect());
         let small = pieces.iter().flat_map(|p| &p.small).copied().collect();
-        let (chunks, blocks) = meshes_of(&drawn_in(&rock, keys, &small));
+        let (chunks, blocks) = put_rock(&rock, keys, &small);
         Self {
             of: pieces.iter().map(|p| p.id).collect(),
-            chunks: chunks.into_iter().map(|c| (chunk_of(c.mid), c)).collect(),
+            chunks: (chunks.into_iter())
+                .map(|(mid, put)| (chunk_of(mid), mid, put))
+                .collect(),
             blocks: Arc::new(blocks),
         }
     }
@@ -368,7 +440,7 @@ impl Shown {
         let most: Vec<usize> = self.joints.iter().map(there).collect();
         let mut by: HashMap<Key, usize> = HashMap::new();
         for (n, j) in self.joints.iter().enumerate().filter(|(n, _)| most[*n] > 1) {
-            for (key, _) in &j.joint.chunks {
+            for (key, ..) in &j.joint.chunks {
                 let old = by.entry(*key).or_insert(n);
                 if most[n] > most[*old] {
                     *old = n;
@@ -532,8 +604,8 @@ struct Paints {
     red: Handle<Blended>,
 }
 
-fn weighs(m: &Mesh) -> f64 {
-    m.count_vertices() as f64 * 40.0 / 1e6
+fn weighs(faces: u32) -> f64 {
+    f64::from(faces) * 120.0 / 1e6
 }
 
 /// Brings places to the graphics card, a little each picture, the nearest first, and lets go
@@ -626,13 +698,9 @@ fn bring(
                 })
             }
         };
-        let mut held = up.piece.drawn();
-        let Some(drawn) = &mut *held else {
-            error!("{id:?} has no meshes any more");
-            continue;
-        };
+        let drawn = &mut *up.piece.put();
         // (Those a ride begins in are needed again when it does: copied. Any other is given.)
-        let keep = own.ahead().keeps(*id);
+        let keep = own.ahead().keeps(*id) || wait.digging.is_some();
         up.given |= !keep;
         let (rock, track) = (drawn.rock.len(), drawn.track.len());
         while left > 0.0 && up.things.len() < rock + track {
@@ -648,7 +716,7 @@ fn bring(
                 hung: &mut hung,
             };
             if let Some(c) = drawn.rock.get_mut(n) {
-                p.rock(c, paints, settings.cast_shadows);
+                p.rock(c.0, &mut c.1, paints, settings.cast_shadows);
             } else {
                 let t = &mut drawn.track[n - rock];
                 p.thing(
@@ -701,7 +769,7 @@ fn bring(
         up.done = true;
         shown.stale = true;
         if !keep {
-            bin.put(held.take());
+            bin.put(std::mem::take(drawn));
         }
     }
     slow("bringing places up", t);
@@ -741,13 +809,9 @@ fn bring(
             continue;
         }
         while left > 0.0 && !up.done() {
-            let (_, c) = &joint.chunks[up.chunks.len()];
-            let mut c = RockChunkMeshes {
-                mid: c.mid,
-                mesh: c.mesh.clone(),
-            };
+            let (_, mid, mesh) = &joint.chunks[up.chunks.len()];
             let mut p = Hang {
-                keep: false,
+                keep: true,
                 commands: &mut commands,
                 meshes: &mut meshes,
                 root: up.root,
@@ -755,7 +819,7 @@ fn bring(
                 left: &mut left,
                 hung: &mut up.chunks,
             };
-            p.rock(&mut c, paints, settings.cast_shadows);
+            p.rock(*mid, &mut mesh.clone(), paints, settings.cast_shadows);
         }
         // (Until then the places draw their own rock there, as before the door was known.)
         shown.stale |= up.done();
@@ -793,7 +857,7 @@ pub fn whereabouts(choices: &Choices, track: &Track, s: f64) -> Option<String> {
     let p = own.standing().back(track.eval(s)?.pos);
     let (i, j, k) = id;
     Some(format!(
-        "place {i},{j},{k}, line {line} at its {at:.0} m, spot {:.1}:{:.1}:{:.1}; the place by itself: `--place {i},{j},{k}`",
+        "place {i},{j},{k}, line {line} at its {at:.0} m, spot {:.1}:{:.1}:{:.1}; the place by itself: `--place {i},{j},{k} --over {line}`",
         p.x, p.y, p.z
     ))
 }
@@ -827,18 +891,17 @@ impl Hang<'_, '_, '_> {
     fn hang(
         &mut self,
         name: &'static str,
-        mesh: &mut Mesh,
+        put: &mut Packed,
         at: DVec3,
         casts: bool,
         more: impl Bundle,
     ) {
-        *self.left -= weighs(mesh);
-        let count = triangles(mesh);
-        let mesh = if self.keep {
-            mesh.clone()
-        } else {
-            std::mem::replace(mesh, FlatMesh::default().build())
-        };
+        let count = put.faces();
+        *self.left -= weighs(count);
+        let mesh = put.mesh();
+        if !self.keep {
+            *put = Packed::default();
+        }
         let mut e = self.commands.spawn((
             Name::new(name),
             Triangles(count),
@@ -853,24 +916,24 @@ impl Hang<'_, '_, '_> {
         }
         self.hung.push(e.id());
     }
-    fn rock(&mut self, c: &mut RockChunkMeshes, paints: &Paints, casts: bool) {
+    fn rock(&mut self, at: DVec3, put: &mut Packed, paints: &Paints, casts: bool) {
         let looks = (
             MeshMaterial3d(paints.rock.clone()),
             VisibilityRange::abrupt(0.0, FAR),
         );
-        self.hang("Rock", &mut c.mesh, c.mid, casts, looks);
+        self.hang("Rock", put, at, casts, looks);
     }
     fn thing(
         &mut self,
         name: &'static str,
-        mesh: &mut Mesh,
+        put: &mut Packed,
         paint: &Handle<Blended>,
         at: DVec3,
         (from, to): (f32, f32),
         casts: bool,
     ) {
         let looks = (MeshMaterial3d(paint.clone()), range(from, to));
-        self.hang(name, mesh, at, casts, looks);
+        self.hang(name, put, at, casts, looks);
     }
 }
 
@@ -971,7 +1034,7 @@ fn show_seen(
         }
     };
     for (n, j) in shown.joints.iter_mut().enumerate() {
-        for (k, (key, _)) in j.joint.chunks.iter().enumerate() {
+        for (k, (key, ..)) in j.joint.chunks.iter().enumerate() {
             // Seen by any of its places; one that none of them has a face in, by any at all.
             let mut has = None;
             let of = |id: &Id| Some((seen.get(id)?, &shown.up.get(id)?.piece));

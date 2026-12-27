@@ -10,6 +10,7 @@ mod again;
 mod bank;
 mod dig;
 mod far;
+mod kept;
 mod over;
 mod pass;
 mod shape;
@@ -24,7 +25,10 @@ use glam::DVec3;
 use again::{Answers, Before, Told};
 
 pub use dig::{Digging, Hold, Lumps, Stretches, EVERY, LUMP};
-pub use far::{chunk_of, drawn, drawn_in, small_blocks, Blocks, Drawn, Key, Painted, CHUNK};
+pub use far::{
+    chunk_of, drawn, drawn_by, drawn_in, small_blocks, Blocks, Drawn, Key, Painted, CHUNK,
+};
+use kept::{Corner, Kept};
 pub use over::{Lies, Over, THICK};
 pub use pass::{Passage, FLAT, SETS};
 use pass::{Piece, Roof};
@@ -452,6 +456,8 @@ pub struct Rock {
     bins: HashMap<[i32; 3], Vec<u32>>,
     /// The drawn grid's corners once asked: 0 not yet, 1 rock, 2 air.
     known: Vec<AtomicU8>,
+    /// The same once the rock is dug: `known` is let go then.
+    kept: Kept,
     m: [usize; 3],
     /// Whether the hollows leave rock there ([`Rock::hollow_leaves`]), in the same numbers;
     /// empty once the rock is done.
@@ -594,6 +600,34 @@ fn bin(p: DVec3) -> [i32; 3] {
 }
 
 impl Rock {
+    /// What it holds in memory, by its parts, in bytes.
+    pub fn weighs(&self) -> Vec<(&'static str, usize)> {
+        fn of<T>(v: &[T]) -> usize {
+            std::mem::size_of_val(v)
+        }
+        let bins = |b: &HashMap<[i32; 3], Vec<u32>>| {
+            b.values().map(|v| of(v) + 40).sum::<usize>() + 40 * (b.capacity() - b.len())
+        };
+        let far = self.far.iter().filter_map(OnceLock::get);
+        vec![
+            ("samples", self.ways.iter().map(|w| of(&w.samples)).sum()),
+            ("held", self.held.iter().map(|h| of(h)).sum()),
+            ("fine", of(&self.fine)),
+            ("pills", of(&self.pills) + of(&self.spots)),
+            (
+                "bins",
+                bins(&self.bins) + bins(&self.in_passages) + bins(&self.by_timber),
+            ),
+            ("known", of(&self.known) + self.kept.weighs()),
+            ("left", of(&self.left)),
+            ("far", of(&self.far) + far.map(|f| of(f)).sum::<usize>()),
+            (
+                "passages",
+                self.passages.iter().map(|p| of(p)).sum::<usize>(),
+            ),
+        ]
+    }
+
     pub fn new(places: &Places, dug: &Dug, digging: &Digging, look: Look) -> Self {
         let mut ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
         for &(line, at) in &dug.stops {
@@ -654,7 +688,18 @@ impl Rock {
                 break;
             }
         }
-        best.expect("at least one round").1
+        let mut rock = best.expect("at least one round").1;
+        rock.kept = Kept::of(rock.m, &std::mem::take(&mut rock.known));
+        rock
+    }
+
+    /// A corner of the drawn grid, so many along each side of it.
+    fn known_at(&self, [x, y, z]: [usize; 3]) -> Corner<'_> {
+        if self.kept.is_empty() {
+            (&self.known[(y * self.m[2] + z) * self.m[0] + x]).into()
+        } else {
+            self.kept.at([x, y, z])
+        }
     }
 
     /// The rock that is left when the lumps are dug. `before`: the round before,
@@ -709,6 +754,7 @@ impl Rock {
             spots: Vec::new(),
             bins: HashMap::new(),
             known: (0..m[0] * m[1] * m[2]).map(|_| AtomicU8::new(0)).collect(),
+            kept: Kept::default(),
             m,
             left,
             plain: Vec::new(),
@@ -1054,8 +1100,7 @@ impl Rock {
         let k = (p / CELL).round().as_i64vec3() - (self.lumps.o / CELL).floor().as_i64vec3();
         let [nx, ny, nz] = self.m.map(|m| m as i64);
         let inside = k.x >= 0 && k.y >= 0 && k.z >= 0 && k.x < nx && k.y < ny && k.z < nz;
-        let at = |k: glam::I64Vec3| ((k.y * nz + k.z) * nx + k.x) as usize;
-        inside && self.known[at(k)].load(Ordering::Relaxed) == GONE
+        inside && self.known_at(k.to_array().map(|k| k as usize)).is() == GONE
     }
 
     /// Asks every corner of the drawn grid; what is known already is forgotten, but for what
@@ -1589,10 +1634,11 @@ impl Rock {
             return self.rocky(p, near(p).iter(), || self.hollow(p) > 0.0);
         }
         let i = (k[1] as usize * self.m[2] + k[2] as usize) * self.m[0] + k[0] as usize;
-        match self.known[i].load(Ordering::Relaxed) {
+        let known = self.known_at(k.map(|k| k as usize));
+        match known.is() {
             0 => {
                 let rock = self.rocky(p, near(p).iter(), || self.hollow_leaves(i, p));
-                self.known[i].store(2 - rock as u8, Ordering::Relaxed);
+                known.learn(2 - rock as u8);
                 rock
             }
             // Only what a passage has round it stands there again.
@@ -1600,7 +1646,7 @@ impl Rock {
                 let round = pass::together(self.openings(p)).is_some_and(|o| o.plain > 0.0);
                 let rock = round && self.rocky(p, near(p).iter(), || self.hollow_leaves(i, p));
                 if rock {
-                    self.known[i].store(1, Ordering::Relaxed);
+                    known.learn(1);
                 }
                 rock
             }

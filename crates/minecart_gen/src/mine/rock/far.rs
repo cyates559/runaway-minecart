@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use glam::{DVec3, Vec3};
+use glam::{DVec3, I64Vec3, Vec3};
 
 use super::{Rock, Way, CELL};
 use crate::camera::par_rows;
@@ -98,14 +98,16 @@ fn off_rails(lo: DVec3, rails: &[DVec3]) -> f64 {
     rails.iter().map(off).fold(f64::INFINITY, f64::min).sqrt()
 }
 
-/// A mesh by the chunks of [`CHUNK`] metres its triangles lie in.
-fn by_chunk(mesh: &ChunkMesh) -> Vec<([i64; 3], ChunkMesh)> {
+/// A mesh of the chunks from one to another by the one of them its triangles lie in. (One on
+/// their border is theirs too, not the next one's: that may be drawn without them.)
+fn by_chunk(mesh: &ChunkMesh, (first, last): (I64Vec3, I64Vec3)) -> Vec<(Key, ChunkMesh)> {
     let mut out: BTreeMap<[i64; 3], ChunkMesh> = Default::default();
     for (i, t) in mesh.positions.as_chunks::<3>().0.iter().enumerate() {
         let at = t.map(|v| mesh.origin + Vec3::from(v).as_dvec3());
-        let key = ((at[0] + at[1] + at[2]) / 3.0 / CHUNK).floor();
-        let mid = (key + DVec3::splat(0.5)) * CHUNK;
-        let to = (out.entry(key.as_i64vec3().to_array())).or_insert_with(|| ChunkMesh {
+        let key = ((at[0] + at[1] + at[2]) / 3.0 / CHUNK).floor().as_i64vec3();
+        let key = key.clamp(first, last);
+        let mid = (key.as_dvec3() + DVec3::splat(0.5)) * CHUNK;
+        let to = (out.entry(key.to_array())).or_insert_with(|| ChunkMesh {
             origin: mid,
             ..Default::default()
         });
@@ -576,7 +578,36 @@ impl Rock {
 
 /// Some chunks of a rock, those that have a face to see, just as [`drawn`] has them.
 pub fn drawn_in<F: Painted>(rock: &F, keys: &BTreeSet<Key>, small: &Blocks) -> Vec<Drawn> {
-    // (The grid of the wide cells has eight of them in one.)
+    drawn_by(rock, keys, small, |d| d)
+}
+
+/// The same with something made of each chunk at once, and only that kept: the faces of a whole
+/// place together are a gigabyte.
+pub fn drawn_by<F: Painted, T: Send>(
+    rock: &F,
+    keys: &BTreeSet<Key>,
+    small: &Blocks,
+    make: impl Fn(Drawn) -> T + Sync,
+) -> Vec<T> {
+    // (The grid of the wide cells has eight chunks in one: those are drawn together.)
+    let mut wide: BTreeMap<Key, BTreeSet<Key>> = BTreeMap::new();
+    for key in keys {
+        let of = wide.entry(key.map(|k| k.div_euclid(2))).or_default();
+        of.insert(*key);
+    }
+    let wide: Vec<BTreeSet<Key>> = wide.into_values().collect();
+    let some = par_rows(wide.len(), |i| {
+        let of = some_drawn(rock, &wide[i], small).into_iter();
+        let made = of.map(|d| (chunk_of(d.mid), make(d)));
+        made.collect::<Vec<_>>()
+    });
+    let mut all: Vec<(Key, T)> = some.into_iter().flatten().collect();
+    all.sort_by_key(|d| d.0);
+    all.into_iter().map(|d| d.1).collect()
+}
+
+/// Some chunks that lie together, drawn by one thread.
+fn some_drawn<F: Painted>(rock: &F, keys: &BTreeSet<Key>, small: &Blocks) -> Vec<Drawn> {
     let mut todo: HashSet<(usize, ChunkCoord)> = HashSet::new();
     for key in keys {
         let lo = DVec3::from(key.map(|k| k as f64)) * CHUNK;
@@ -588,7 +619,8 @@ pub fn drawn_in<F: Painted>(rock: &F, keys: &BTreeSet<Key>, small: &Blocks) -> V
     }
     let mut todo: Vec<_> = todo.into_iter().collect();
     todo.sort_by_key(|(level, c)| (*level, c.0, c.1, c.2));
-    let mut out = drawn_of(rock, todo, small, &|_| {});
+    let all = todo.into_iter();
+    let mut out = joined(all.flat_map(|c| one_drawn(rock, c, small, &|_| {})));
     out.retain(|d| keys.contains(&chunk_of(d.mid)));
     out
 }
@@ -615,16 +647,28 @@ fn drawn_of<F: Painted>(
     small: &Blocks,
     trim: &(impl Fn(&mut ChunkMesh) + Sync),
 ) -> Vec<Drawn> {
-    let all = par_rows(todo.len(), |i| {
-        let (level, coord) = todo[i];
-        let cell = CELL * (1 << level) as f64;
-        let mut size = |k: [i64; 3]| usize::from(!small.contains(&k));
-        let mut mesh = blocks(&In(rock, cell), coord, cell, level, &mut size);
-        trim(&mut mesh);
-        by_chunk(&mesh)
-    });
-    let mut out: BTreeMap<[i64; 3], ChunkMesh> = BTreeMap::new();
-    for (key, mesh) in all.into_iter().flatten() {
+    let all = par_rows(todo.len(), |i| one_drawn(rock, todo[i], small, trim));
+    joined(all.into_iter().flatten())
+}
+
+/// What one chunk of the grid of a size has, by the chunks its faces lie in.
+fn one_drawn<F: Painted>(
+    rock: &F,
+    (level, coord): (usize, ChunkCoord),
+    small: &Blocks,
+    trim: &(impl Fn(&mut ChunkMesh) + Sync),
+) -> Vec<(Key, ChunkMesh)> {
+    let cell = CELL * (1 << level) as f64;
+    let mut size = |k: [i64; 3]| usize::from(!small.contains(&k));
+    let mut mesh = blocks(&In(rock, cell), coord, cell, level, &mut size);
+    trim(&mut mesh);
+    let first = I64Vec3::new(coord.0.into(), coord.1.into(), coord.2.into()) * (1 << level);
+    by_chunk(&mesh, (first, first + ((1 << level) - 1)))
+}
+
+fn joined(all: impl Iterator<Item = (Key, ChunkMesh)>) -> Vec<Drawn> {
+    let mut out: BTreeMap<Key, ChunkMesh> = BTreeMap::new();
+    for (key, mesh) in all {
         let to = out.entry(key).or_insert_with(|| ChunkMesh {
             origin: mesh.origin,
             ..Default::default()

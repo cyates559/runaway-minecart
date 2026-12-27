@@ -199,7 +199,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 
 **Builds**
 - Places worked out ahead of the cart on spare threads; rock and track built by what can be seen, and let go behind.
-- The top of the mine: lines begin all across it, the player's always on the same one. The first minute is the same mix as later, only easier.
+- The top of the mine: in theory endlessly many starting points, of which the player uses the default one, for now; the others need not work yet, and nothing has to lie side by side there (the user, 2026-12-26). The first minute is the same mix as later, only easier.
 - The same mine from one seed on every machine and by every way to a spot, checked by a fingerprint on Windows and Linux.
 - The runaway cart that comes when you stand still, carried over.
 

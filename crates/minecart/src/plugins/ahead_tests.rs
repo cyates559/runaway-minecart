@@ -103,3 +103,31 @@ fn how_long_a_crew_is_at_a_place() {
         );
     }
 }
+
+/// What some places hold in memory, part by part, megabytes: `AT=1:0,2,5;1:1,1,5`.
+#[test]
+#[ignore = "a measurement"]
+fn what_a_place_weighs() {
+    let mut sums = std::collections::BTreeMap::new();
+    let at = std::env::var("AT").expect("AT");
+    for at in at.split(';') {
+        let (seed, id) = at.split_once(':').unwrap();
+        let id: Vec<i64> = id.split(',').map(|v| v.parse().unwrap()).collect();
+        let (seed, id): (u64, Id) = (seed.parse().unwrap(), (id[0], id[1], id[2]));
+        let places = Places::new(seed);
+        let dug = places.dig(id, &Settings::default());
+        let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
+        let rock = Arc::new(rock);
+        let all = Piece::of(&dug, &rock).weighs();
+        let mb = |b: usize| b as f64 / 1e6;
+        let sum = mb(all.iter().map(|p| p.1).sum());
+        let parts: Vec<String> = (all.iter())
+            .map(|(n, b)| format!("{n} {:.1}", mb(*b)))
+            .collect();
+        println!("{id:?} {:?}: {sum:.0} MB: {}", dug.kind, parts.join(", "));
+        for (n, b) in all {
+            *sums.entry(n).or_insert(0.0) += mb(b);
+        }
+    }
+    println!("all: {sums:.0?}");
+}

@@ -112,6 +112,20 @@ fn aside(rock: &Rock, line: usize, s: f64) -> Option<f64> {
     near.min_by(|a, b| a.abs().total_cmp(&b.abs()))
 }
 
+/// So far under the plane beside the rails the ground is another: metres.
+const LOWER: f64 = 0.45;
+
+/// Whether gravel finds its ground across all its width, or anywhere in it: another line that
+/// runs lower close by may have taken it away. (User, 2026-12-26: "floating gravel".)
+fn bears_gravel(rock: &Rock, line: usize, s: f64) -> bool {
+    let f = rock.ways[line].at(s);
+    let (right, up) = level_basis(f.tangent);
+    [0.0, -1.0, 1.0].iter().any(|x| {
+        let from = f.pos + right * *x + up * 0.4;
+        rock.hit(from, -up, 0.4 - BED_CLEAR_TOP + LOWER).is_some()
+    })
+}
+
 /// How high the ground is over the rail plane, `x` metres to the right: the plane beside the
 /// rails, or what is under it where a banked track has cut deeper, or whatever rock there is.
 fn ground(rock: &Rock, line: usize, s: f64, x: f64) -> Option<f64> {
@@ -120,7 +134,7 @@ fn ground(rock: &Rock, line: usize, s: f64, x: f64) -> Option<f64> {
     let base = f.pos + right * x;
     let hit = (rock.hit(base + up * 0.4, -up, 3.4)).map(|h| (h - base).dot(up));
     match (rock.floor(line, s), hit) {
-        (Some(p), Some(h)) if h < p - 0.45 => Some(h),
+        (Some(p), Some(h)) if h < p - LOWER => Some(h),
         (Some(p), _) => Some(p),
         (None, h) => h,
     }
@@ -279,7 +293,7 @@ impl Dress {
                 let s = on.a + i as f64 * STEP;
                 let even = rock.floor(line, s) == Some(BED_CLEAR_TOP) && !w.timbered(s);
                 match held(s) && !w.is_bare(s) {
-                    true if even => 2,
+                    true if even && bears_gravel(rock, line, s) => 2,
                     true => 1,
                     false => 0,
                 }

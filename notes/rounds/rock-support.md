@@ -99,3 +99,24 @@ D is the fourth reading of "see": from where rock carries something, straight do
 **What holds a track above others** has to be settled before D goes into the game. Where the track only crosses, a bridge may do; in note 5 it runs along above the lanes, and needs timber astride them or rock beside them. A new shape, so the user designs it. That close lower tracks are the cause is read from the pictures and the earlier counts, not traced spot by spot.
 
 **The long posts** (notes 6 and 7, and *"one long boy"* of the ride before): the 16 m limit is asked of the floor under the middle of the track only; each leg may go down `FLOOR_REACH` (80 m) by itself (`supports.rs`). Read, not traced. The mend is to hold each leg to the limit too; then some trestles fall away and those stretches need something else, so places change.
+
+**Rock that does not reach the floor:** no note names it, but note 5's picture looking back has one: a big lump with a flat, cut-off underside hangs from the roof beside the left-hand track, some metres over the floor. Whether that is what they meant is to be asked, with the picture (`note-05-back.png`). Not traced, so not known whether D or the ordinary dig leaves it.
+
+## For the grill: holding a track where another runs close below
+
+Nothing here is built. "Across": the upper track only crosses the lower. "Along": it runs above it for a stretch.
+
+| Way | For | What it costs | In the game already? |
+|---|---|---|---|
+| 1. A bridge from a trestle on one side to a trestle on the other | Across | Reaches 13, 22 or 36 m by its kind, and wants nearly straight track; a long or bent crossing stays unheld | Yes, all three bridges |
+| 2. A rock bank raised on each side of the lower track, with a short bridge between | Across | More rock again, and a cut for the lower track to run through | The parts yes; where rock may rise is a new rule |
+| 3. A timber frame that stands astride the lower track, a leg on each side and a beam over it, the trestle on top | Both | More timber close round the rider's head; over three lanes the beam gets very long | **No: a new shape, the user's to design** |
+| 4. A tower beside the lower track with arms out under the upper one | Along | Needs free floor beside the lower track; at most 16 m tall; the upper track must follow the lower closely | The stacked trestle, on the test yard; the mine does not place it. Carrying only an upper track over another line's lanes may need a **changed shape** |
+| 5. Arms or a shelf out of the rock wall | Along | Only with a wall within about 6.5 m | Yes |
+| 6. Rock left as a shelf along the wall under the upper track | Along | More rock in the hall, only near a wall | The ledge yes; leaving rock there is a new rule |
+| 7. Rock over the lower track, which runs through it in a short tunnel or arch | Both | Brings back some of the ridges, and hides the view from the lower track | The rock can do it; an arch's look is **new, the user's to design** |
+| 8. Lay the lines so that none runs long above another | Along | Every place changes, and the sight of tracks over one another gets rarer | No shape needed; a new rule for the lines |
+
+Out already: anything hung from the roof (user, 2026-12-19).
+
+**Recommended:** across, 1 and where it does not reach 3; along, 5 near a wall and otherwise 3. So the one shape to design is the frame astride a track. How many unheld stretches each way would mend is not counted.

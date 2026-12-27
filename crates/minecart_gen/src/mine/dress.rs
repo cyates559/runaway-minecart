@@ -12,7 +12,7 @@ use super::rock::{Rock, Stretches, Way, SETS};
 use crate::choose::{By, Held};
 use crate::density::{level_basis, BED_CLEAR_TOP};
 use crate::rng::mix64;
-use crate::supports::{meeting, Kind, Rock as _, Run, BEARING, SET_CAP_Y};
+use crate::supports::{meeting, Holding, Kind, Rock as _, Run, BEARING, SET_CAP_Y};
 use crate::timber::{
     bent, stringers, Beam, CAP_HALF, FOOT_SINK, GAUGE_HALF, STRINGER_W, TIE_UNDERSIDE, TIMBER,
 };
@@ -609,6 +609,11 @@ impl Dress {
                 return Some(lamp);
             }
         }
+        if Holding::mine().lamps {
+            if let Some(lamp) = self.on_cap(rock, line, s, side) {
+                return Some(lamp);
+            }
+        }
         // In the ground, as near as the line leaves room.
         OWN_POST.iter().find_map(|x| {
             let from = f.pos + right * (side * x) + up * 0.5;
@@ -622,6 +627,51 @@ impl Dress {
             }
             let foot = hit - DVec3::Y * 0.5;
             self.posted(rock, line, s, side, foot, (1.0, 0.0))
+        })
+    }
+
+    /// (Round `rock-support`.) A lamp's post on the nearest timber that lies across under the
+    /// track: bolted to its end, or standing on it where it goes on. (Inside the end of a
+    /// trestle's cap, as above, it is 8 cm too near the cart.)
+    fn on_cap(&self, rock: &Rock, line: usize, s: f64, side: f64) -> Option<(Lamp, Option<Beam>)> {
+        const OUT: f64 = CAP_HALF + 0.09;
+        let w = &rock.ways[line];
+        let near = (self.beams.iter()).filter(|(t, _)| (t - s).abs() < 5.0);
+        let mut ends: Vec<(f64, f64, f64)> = near
+            .filter_map(|(t, b)| {
+                let f = w.at(*t);
+                let at = |p: DVec3| {
+                    let d = p - f.pos;
+                    [d.dot(f.right), d.dot(f.up), d.dot(f.tangent)]
+                };
+                let (p, q) = (at(b.a), at(b.b));
+                let (far, near) = if (p[0] - q[0]) * side > 0.0 {
+                    (p, q)
+                } else {
+                    (q, p)
+                };
+                let under = TIE_UNDERSIDE - (far[1] + b.h * 0.5);
+                let across = near[0] * side < -1.0
+                    && far[0] * side > CAP_HALF - 0.05
+                    && (-0.05..0.9).contains(&under)
+                    && (p[1] - q[1]).abs() < 0.1
+                    && (p[2] - q[2]).abs() < 0.2;
+                let on = far[0] * side > OUT + 0.12;
+                let foot = if on { b.h * 0.5 - 0.02 } else { -0.12 };
+                across.then_some((*t + far[2], far[1] + foot, (*t - s).abs()))
+            })
+            .collect();
+        ends.sort_by(|a, b| a.2.total_cmp(&b.2).then(b.1.total_cmp(&a.1)));
+        ends.into_iter().find_map(|(t, y, _)| {
+            let f = w.at(t);
+            let (right, up) = level_basis(f.tangent);
+            let foot = f.pos + f.right * (side * OUT) + f.up * y;
+            // Plumb; only where that is too near the cart, leaning a little with the bank.
+            let bank = (f.up.dot(up), f.up.dot(right));
+            (self.posted(rock, line, t, side, foot, (1.0, 0.0))).or_else(|| {
+                let post = || self.posted(rock, line, t, side, foot, bank);
+                (bank.1.abs() < 0.2).then(post).flatten()
+            })
         })
     }
 

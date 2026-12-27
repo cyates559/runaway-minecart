@@ -485,13 +485,17 @@ fn posts(
         // (A post's foot stands on a level timber, on one square to it or on another post, not
         // on the brace nailed to it: review-faults, 2026-12-24. A brace is held by its nails.)
         // (On a steep bank a brace may stand upright, its foot on the leaning strut it is for.)
+        // (A lamp's post is bolted to the end of a trestle's cap too, which leans with the track in
+        // a bend: thicker than any brace.)
         let post = (up.y > 0.95 && t.part != BRACES) || t.part == LAMP_POSTS;
+        let cap = |o: &Beam| t.part == LAMP_POSTS && o.w.min(o.h) > 0.28;
         let borne = |p: DVec3, by: f64| {
             (near.round(p).into_iter()).any(|k| {
                 let o = &all[k];
                 let along = (o.b.b - o.b.a).normalize_or_zero();
                 let to_post = along.dot(up).abs();
-                let brace = post && along.y.abs() >= 0.3 && (0.3..0.95).contains(&to_post);
+                let brace =
+                    post && !cap(&o.b) && along.y.abs() >= 0.3 && (0.3..0.95).contains(&to_post);
                 k != i && o.part != "rails" && !brace && off(&o.b, p) < by
             })
         };

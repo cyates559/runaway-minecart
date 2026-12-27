@@ -14,7 +14,8 @@ use super::ride::Ride;
 use super::rock::{drawn, small_blocks, Digging, Drawn, Look, Painted, Rock, Way, CELL};
 use super::Settings;
 use crate::mesh::{BlockClass, ChunkMesh, Field};
-use crate::supports::Rock as Around;
+use crate::supports::{Holding, Rock as Around};
+use crate::timber::Beam;
 
 /// A ride over several places that can be asked for by name (the game's `--mine <name>`).
 pub struct Mine {
@@ -39,7 +40,7 @@ pub const MINES: &[Mine] = &[
         name: "two",
         seed: 8,
         ids: &[(2, 2, 1), (2, 1, 2)],
-        over: "0-10",
+        over: "0-8",
     },
 ];
 
@@ -292,6 +293,12 @@ impl Around for Joined {
             // (A finger's width on: the face itself is neither rock nor open.)
             p = open.hit(p, dir, left)? + dir * 0.01;
         }
+    }
+    fn clear(&self, timber: &Beam) -> bool {
+        self.parts.iter().all(|r| r.well_clear(timber))
+    }
+    fn holding(&self) -> Holding {
+        Holding::mine()
     }
 }
 

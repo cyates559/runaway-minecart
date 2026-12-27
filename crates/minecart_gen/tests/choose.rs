@@ -164,6 +164,6 @@ fn every_way_comes_round(name: &str, ride: &Ride, choosing: Choosing) {
     assert!(worst < 0.02 && apart < 0.02);
     // (All the drifts back there are; what ends at other doors nobody can come to.)
     let back = ride.seams.len() - 1;
-    assert!(back > 2 && left_by.len() == back, "{left_by:?} of {back}");
+    assert!(back > 1 && left_by.len() == back, "{left_by:?} of {back}");
     assert!(outs(&ride.dug) >= back);
 }

@@ -2682,6 +2682,7 @@ impl Grown {
         let chain = choose::Chain {
             bridge_over: self.params.bridge_over,
             trestle_first: self.params.trestle_first,
+            ..Default::default()
         };
         choose::open_part(self, &eval, (g0, g1), (r0, r1), seed, &clear, chain)
     }
@@ -2768,6 +2769,7 @@ impl Grown {
         let chain = choose::Chain {
             bridge_over: self.params.bridge_over,
             trestle_first: self.params.trestle_first,
+            ..Default::default()
         };
         choose::along(self, &eval, from, to, seed, &clear, chain)
     }

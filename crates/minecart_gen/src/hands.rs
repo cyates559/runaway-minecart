@@ -25,6 +25,8 @@ thread_local! {
     static AT: RefCell<Option<(Arc<Shared>, Arc<Job>)>> = const { RefCell::new(None) };
     /// Which of its crew this thread is.
     static NUMBER: Cell<usize> = const { Cell::new(0) };
+    /// Since when this thread is at what it is at.
+    static SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 /// Does `f` on this thread and no other: inside it [`par_rows`] shares nothing out.
@@ -74,10 +76,30 @@ pub fn par_rows<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     out.into_iter().map(|(_, t)| t).collect()
 }
 
+/// The thread was at this until now (at nothing: `None`), and is at something else from now on.
+fn until_now(job: Option<&Job>) {
+    let now = Instant::now();
+    if let (Some(t), Some(job)) = (SINCE.replace(Some(now)), job) {
+        let us = (now - t).as_micros() as u64;
+        job.spent.fetch_add(us, Ordering::Relaxed);
+    }
+}
+
+/// `f(k, part)` for every part of so many of `all`, each by one thread, as [`par_rows`] shares
+/// them out.
+pub fn by_parts<T: Send>(all: &mut [T], of: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let parts: Vec<Mutex<&mut [T]>> = all.chunks_mut(of).map(Mutex::new).collect();
+    par_rows(parts.len(), |k| {
+        f(k, &mut parts[k].lock().expect("a part is one thread's"));
+    });
+}
+
 /// Something for a crew to do.
 pub struct Job {
     rank: AtomicU64,
     begun: AtomicBool,
+    /// Microseconds threads were at it, all together.
+    spent: AtomicU64,
     run: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
@@ -87,6 +109,7 @@ impl Job {
         Arc::new(Self {
             rank: AtomicU64::new(rank),
             begun: AtomicBool::new(false),
+            spent: AtomicU64::new(0),
             run: Mutex::new(Some(Box::new(run))),
         })
     }
@@ -95,6 +118,10 @@ impl Job {
     }
     pub fn begun(&self) -> bool {
         self.begun.load(Ordering::Relaxed)
+    }
+    /// Seconds the crew's threads were at it, all together.
+    pub fn spent(&self) -> f64 {
+        self.spent.load(Ordering::Relaxed) as f64 / 1e6
     }
 }
 
@@ -235,11 +262,13 @@ impl Shared {
             *at = Some((crew, job.clone()));
             own
         });
+        until_now(Some(&was));
         while !self.off_duty() && nearer.load(Ordering::Relaxed) >= job.rank() {
             if !rows.one(&job) {
                 break;
             }
         }
+        until_now(Some(&job));
         AT.with_borrow_mut(|at| at.as_mut().expect("one of the crew").1 = was);
         let mut floor = self.floor();
         let open = floor.open.iter_mut().find(|o| o.no == no);
@@ -326,7 +355,9 @@ impl Shared {
                 floor = self.floor();
                 if floor.open.iter().any(|o| o.no == no && o.inside > 0) {
                     floor.count(-1);
+                    until_now(Some(job));
                     floor = self.news.wait(floor).expect("the crew's floor");
+                    until_now(None);
                     floor.count(1);
                 }
             }
@@ -367,8 +398,10 @@ impl Shared {
                     self.look(&mut floor);
                     drop(floor);
                     let run = job.run.lock().expect("a job").take().expect("begun once");
-                    let was = AT.replace(Some((self.clone(), job)));
+                    let was = AT.replace(Some((self.clone(), job.clone())));
+                    until_now(None);
                     run();
+                    until_now(Some(&job));
                     AT.set(was);
                     floor = self.floor();
                     continue;
@@ -483,6 +516,19 @@ mod tests {
     }
     fn soon<T>(r: &std::sync::mpsc::Receiver<T>) -> T {
         r.recv_timeout(Duration::from_secs(60)).expect("it hangs")
+    }
+
+    #[test]
+    fn every_part_is_done_once_and_knows_which_it_is() {
+        for (n, of) in [(0, 3), (1, 3), (10, 3), (12, 4)] {
+            let mut all = vec![0; n];
+            by_parts(&mut all, of, |k, part| {
+                for (i, v) in part.iter_mut().enumerate() {
+                    *v += 1 + k * of + i;
+                }
+            });
+            assert_eq!(all, (1..=n).collect::<Vec<_>>());
+        }
     }
 
     /// Many jobs of rows within rows, on few threads and on many, their ranks changing all the

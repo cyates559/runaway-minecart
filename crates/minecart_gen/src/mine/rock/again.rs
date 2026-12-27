@@ -13,6 +13,9 @@ use glam::DVec3;
 use super::{bin, choose, dig, mix64, pass, Around, Built, Held, Pill, Plain, Rock};
 use super::{ALONG, BIN, CELL, FINE, GONE, LUMP};
 use crate::camera::par_rows;
+use crate::hands::by_parts;
+use crate::supports::Holding;
+use crate::timber::Beam;
 
 /// How far about its own cell of that grid [`Rock::hollow`] reads, in cells: aside, and up or
 /// down (a layer's wall reads the grid up to 1.8 m higher or lower).
@@ -62,7 +65,12 @@ impl Rock {
     ) -> Vec<AtomicU8> {
         // 1: more rock near there than there was, 2: less, 3: both.
         let change = |(a, b): (&f32, &f32)| u8::from(b > a) | u8::from(b < a) << 1;
-        let mut other: Vec<u8> = was.iter().zip(fine).map(change).collect();
+        let mut other = vec![0u8; fine.len()];
+        let layer = n[0] * n[2];
+        by_parts(&mut other, layer, |y, part| {
+            let both = was[y * layer..].iter().zip(&fine[y * layer..]);
+            part.iter_mut().zip(both).for_each(|(v, b)| *v = change(b));
+        });
         let steps = [
             (1, n[0], READS.0),
             (n[0], n[2], READS.0),
@@ -70,17 +78,20 @@ impl Rock {
         ];
         for (step, len, reads) in steps {
             let was = other.clone();
-            for (i, v) in other.iter_mut().enumerate() {
-                let c = i / step % len;
-                let first = i - c * step;
-                let mut near = c.saturating_sub(reads)..(c + reads + 1).min(len);
-                *v = near
-                    .try_fold(0, |all, c| match all | was[first + c * step] {
-                        3 => Err(3),
-                        all => Ok(all),
-                    })
-                    .unwrap_or_else(|both: u8| both);
-            }
+            by_parts(&mut other, layer, |y, part| {
+                for (k, v) in part.iter_mut().enumerate() {
+                    let i = y * layer + k;
+                    let c = i / step % len;
+                    let first = i - c * step;
+                    let mut near = c.saturating_sub(reads)..(c + reads + 1).min(len);
+                    *v = near
+                        .try_fold(0, |all, c| match all | was[first + c * step] {
+                            3 => Err(3),
+                            all => Ok(all),
+                        })
+                        .unwrap_or_else(|both: u8| both);
+                }
+            });
         }
         // The cell that a corner lies in, along each axis.
         let base = (o / CELL).floor();
@@ -90,20 +101,22 @@ impl Rock {
                 .map(|k| (one(k).max(0.0) as usize).min(n[a] - 1))
                 .collect::<Vec<_>>()
         });
-        for (row, left) in left.chunks_mut(m[0]).enumerate() {
-            let (y, z) = (cells[1][row / m[2]], cells[2][row % m[2]]);
-            let other = &other[(y * n[2] + z) * n[0]..][..n[0]];
-            for (k, x) in left.iter_mut().zip(&cells[0]) {
-                let k = k.get_mut();
-                if *k > OTHER {
-                    *k -= OTHER;
-                }
-                // (Rock stays rock where there is only more of it.)
-                if (*k == 1 || *k == 2) && other[*x] & !*k != 0 {
-                    *k += AGAIN;
+        by_parts(&mut left, m[0] * m[2], |y, left| {
+            for (z, left) in left.chunks_mut(m[0]).enumerate() {
+                let (y, z) = (cells[1][y], cells[2][z]);
+                let other = &other[(y * n[2] + z) * n[0]..][..n[0]];
+                for (k, x) in left.iter_mut().zip(&cells[0]) {
+                    let k = k.get_mut();
+                    if *k > OTHER {
+                        *k -= OTHER;
+                    }
+                    // (Rock stays rock where there is only more of it.)
+                    if (*k == 1 || *k == 2) && other[*x] & !*k != 0 {
+                        *k += AGAIN;
+                    }
                 }
             }
-        }
+        });
         left
     }
 
@@ -242,8 +255,14 @@ impl Picture {
                 bits | u128::from(rock.known[i].load(Ordering::Relaxed) == 1) << k
             })
         };
+        let mut all = vec![0u128; rock.plain.len()];
+        by_parts(&mut all, dig::NX, |row, part| {
+            let first = row * dig::NX;
+            let part = part.iter_mut().enumerate();
+            part.for_each(|(k, v)| *v = bits(first + k));
+        });
         Self {
-            rock: (0..rock.plain.len()).map(bits).collect(),
+            rock: all,
             pills: rock.pills.clone(),
         }
     }
@@ -271,7 +290,40 @@ impl Rock {
             hits: RefCell::new(&mut told.hits),
             lately: RefCell::new(pass::Lately::long()),
         };
-        choose::along(&asked, &eval, 0.0, w.len(), seed, &clear, how)
+        if !Holding::mine().astride || w.gaps.is_empty() {
+            return choose::along(&asked, &eval, 0.0, w.len(), seed, &clear, how);
+        }
+        // (Round `rock-support`.) The rails end at a jump: each side of it is held for itself,
+        // up to its edge, and nothing stands where the cart flies.
+        let (mut out, mut from) = (Vec::new(), 0.0);
+        for &(a, b) in &w.gaps {
+            if a - from > 1.0 {
+                let edges = (from > 0.0, true);
+                let how = choose::Chain { edges, ..how };
+                out.extend(choose::along(&asked, &eval, from, a, seed, &clear, how));
+            }
+            out.push(Held {
+                s0: a,
+                s1: b,
+                by: choose::By::Nothing,
+                timber: 0.0,
+            });
+            from = b;
+        }
+        if w.len() - from > 1.0 {
+            let edges = (true, false);
+            let how = choose::Chain { edges, ..how };
+            out.extend(choose::along(
+                &asked,
+                &eval,
+                from,
+                w.len(),
+                seed,
+                &clear,
+                how,
+            ));
+        }
+        out
     }
 
     /// The lumps within a lump of which the drawn rock is not as it was: a corner, or a pill
@@ -384,6 +436,12 @@ impl Around for Asked<'_> {
             let lately = &mut self.lately.borrow_mut();
             self.rock.hit_by(from, dir, max, lately)
         })
+    }
+    fn clear(&self, timber: &Beam) -> bool {
+        self.rock.well_clear(timber)
+    }
+    fn holding(&self) -> Holding {
+        Holding::mine()
     }
 }
 

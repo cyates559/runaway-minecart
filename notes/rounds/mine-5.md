@@ -1,10 +1,10 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-27, 00:30, `endless-3`).** On main: the endless mine and the mends of the night (`a765a4552`, `10bc8144f`, whole gate green both times). The night's list, 1 to 6, is done. **`ride-endless.cmd` (the game of `10bc8144f`) is ready for the user:** ridden hidden from that very file on a quiet PC, no place late ("The ride from the file", at the end). Open: the user's ride and word; how to meet a buffer stop less suddenly (item 4, theirs to choose); a very big chasm is late on the MacBook with a window.
+**Where it stands (2026-12-27, 04:00, `endless-3`).** On main: the endless mine, the mends of the night (`a765a4552`, `10bc8144f`) and the chasm that was late on the MacBook (`02a84fe84`, landed 03:01 with `3a28bf707`; whole gate green, the 13 marks alike on Windows, Linux and Apple). **`ride-endless.cmd` starts the game of `3a28bf707` since 03:54 and is ready for the user**: ridden hidden on a quiet PC first, no place late ("The ride file of 03:54", at the end). Nothing is being built. Open, all the user's: their ride and word; how to meet a buffer stop less suddenly (item 4); on the MacBook with a window 60 frames are not held (54 to 56), and the wait in mine 16494096567986432328 is 49 to 52 s, over their 40. Not to be chased without their word.
 
 **To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
 
-Traps: `ride-endless.cmd` is not in git on purpose. `target/keep/ride-4593b5f.exe` is the game the user rode before. Never a game without `--hidden`; the user's own ride stops everything of ours at once.
+Traps: `ride-endless.cmd` is not in git on purpose. `target/keep/ride-4593b5f.exe` is the game the user rode before. `target/keep/ride-10bc814.exe` is the one the file started until 03:54 on 2026-12-27: to go back, copy it over `target/ride/endless/minecart.exe`. Never a game without `--hidden`; the user's own ride stops everything of ours at once.
 
 **Before that (18:00):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. The whole gate was green at 17:57 with `tunnel-land`'s mend under it; a note says where in the mine it was written since then. The file the user starts is `X:\Games\minecart-endless-2\ride-endless.cmd` (not in git; its own copy of the game in `target\ride\endless`). The orchestrator said at 18:36: land, then build that file again from main; the MacBook may be used (own folder, nothing left behind); zeus only after the user's answer, which it is asking for. Left: the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, a fresh pane that rides the file first. What was found is in "Built and measured" at the end.
 
@@ -187,3 +187,53 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 - No error in either. The pictures a second while riding: 169 to 304 on average over ten seconds, the slowest 1 in 100 mostly over 100, never under 80.
 - **The ride of 23:38 (two places late, pictures up to 7.6 s) was the same game in the same mine;** on a quiet PC none of it came back. So the work beside it is the cause as far as can be shown. One way it may have worked, not shown (nobody logged it): `scripts/gate-watch.ps1` gives every hidden game the lowest priority while another pane holds a build turn. The user's own game never gets that. **A hidden ride beside a build proves nothing.**
 - **What this does not show:** ten minutes in one go (the longest was eight); the crowded part of the user's 19 km ride, where memory went to 6.3 GB before the mends; any mine but these two.
+
+## The chasm that is late on the MacBook (the night, `endless-3`; on the branch, not landed)
+
+**Why it is late.** Not for want of threads on the nearest place: the digging does that already wherever the work can be shared (`hands.rs`). But of the 18.7 s that chasm (0, 2, 5) of mine 1 takes on the MacBook with nothing beside it, **10.6 s ran on one thread**: it is dug over in six rounds, and in each of them the search for rock that hangs loose (three times), the copies of the grid and the laying of the tracks were done by one thread. The others meanwhile dug places farther off and heated the processor. So farther places were there before it.
+
+**The mend:** those steps are shared out layer by layer (`by_parts` in `hands.rs`; `settle`, `ask`, `lay`, `trim`, `of` in `rock.rs`; `still_left`, `Picture` in `rock/again.rs`). The sums are the same, only who does them changes. Alone on the MacBook: 18.7 to 12.0 s, one thread's part 10.6 to 2.8 (before `lay` was shared as well). **The rock is the same in every digit:** the 13 marks of `same_rock` are those of the game before, on Apple's system.
+
+**In the log now:** `rock of (0, 2, 5) took ... s, ... threads at it`, for every place.
+
+**Trap:** copies of the source on the MacBook share one build folder, and cargo goes by file times: an older copy counts as built, and another copy's game comes out. `target/keep/tools/macbuild.sh` touches the files first and looks in the log whose source was built.
+
+### The rides on the MacBook, before and after
+
+(Window, 1280x720 real pixels, hot: the processor held at 56 to 78 %; the first two rows old and new by turns, 240 s each):
+
+| Game | Mine | Rides | Late | The chasm was there |
+|---|---|---|---|---|
+| `10bc8144f` | 1 | 4 | **every time: 6.3, 7.0, 7.0, 9.1 s** | at the door |
+| with the mend | 1 | 3 | none | 545, 484, 438 m before the cart |
+| with the mend | 1, ten minutes, 11.6 km | 1 | none (nearest place 479 m) | 497 m |
+| with the mend | 2, ten minutes, 10.6 km | 1 | none (nearest 515 m) | |
+| with the mend | 1424597614309102006, to the buffer stop at 3.9 km | 1 | none (nearest 408 m) | |
+| with the mend | 16494096567986432328, 300 s | 1 | none (nearest 361 m) | |
+
+- Frames there are as before: 54 to 56 a second, the least ten seconds 41 to 48. **60 are still not held.**
+- The wait before a ride there, twice each: mine 1424597614309102006 36 and 38 s before, 30 and 31 now; mine 16494096567986432328 53 and 58 before, **49 and 52 now: still over the 40 s.**
+
+### The rides on quiet Gaia, before and after
+
+(01:50 to 02:11, hidden, 4K, uncapped, mine 1, ten minutes each, no other pane's program in any look):
+
+| Game | Late | Chasm there | Wait | Longest picture | Over 30 ms | Pictures a second (mean, least 10 s) | Slowest 1 in 100 (mean, least) | Memory |
+|---|---|---|---|---|---|---|---|---|
+| `10bc8144f` | none | 491 m before | 7.1 s | 42 ms | 3 | 234, 176 | 134, 67 | 2.8 GB |
+| with the mend | none | 801 m before | 6.1 s | 27 ms | 0 | 233, 161 | 137, 88 | 2.7 GB |
+
+One ride each: the longer pictures may be chance.
+
+**The marks:** all 13 alike on Apple's system before and after the mend, and with it on Linux (zeus, 02:13; the folder there is deleted) and Windows (looked at right before the landing).
+
+### The ride file of 03:54
+
+The game of main (`3a28bf707`), hidden, 3840x2160, pictures not capped, 03:40 to 03:54, no other pane's program in any look. Ridden from a copy of `ride-endless.cmd` that differs only in its folder line and in which game it starts; then the game was put into the ride file's place (byte for byte the same) and the real file started once for 45 s: ready after 6.0 s, no error.
+
+| Mine | Ridden | Wait | Late | Nearest place | Longest picture | Over 30 ms | Pictures a second (mean, least 10 s) | Memory |
+|---|---|---|---|---|---|---|---|---|
+| 1 | ten minutes, over 10.6 km | 6.1 s | none | 521 m | 45 ms (at 31 s) | 2 | 233, 163 | 2.7 GB |
+| 1424597614309102006 | 3.9 km, to the buffer stop | 24.4 s | none | 408 m | 28 ms | 0 | 228, 176 | 2.6 GB |
+
+The 45 ms picture is one; the old game had one of 42 and one of 39 ms in the same mine. What made it was not looked for.

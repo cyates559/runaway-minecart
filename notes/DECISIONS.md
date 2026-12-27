@@ -2091,7 +2091,8 @@ Sessions in `X:\Games\minecart-rock-support\notes\playtest`, read by `rock-suppo
 - (5) *"besides all the unsupported track this looks damn good"* (seed 11348424088564981510, place 0,0,1): **they like the look of D**; the hanging track is the one thing they name against it.
 - (6) *"couple more super long timbers"* and (7) *"another long one"*: single bare posts several times as long as a trestle is high. So "one long boy" of the earlier ride is a fault. Cause as read: the 16 m limit is asked under the middle of the track only; a leg that misses its rock may go down 80 m. In today's game too.
 - (8) *"not sure if you're aware the switches that denote the actual junction point have been removed"*: reading (to confirm): the switch stand of the old game, a post with a plate beside the points, is not drawn in the new mine.
-- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.- (9) At 23.2 km: *"jumps seem pretty rare. also tracks are not supported here"*. Jumps: the first lift-off of the ride, one in 23.2 km and 57 switches; not from D; "how many jumps" was tabled by them until there are more obstacles (`PLAN.md`, `mine-6`). Not supported: the straight that ends at the gap hangs free in a deep shaft, lines run below (seed 11348424088564981510, place 5,-4,31).
+- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.
+- (9) At 23.2 km: *"jumps seem pretty rare. also tracks are not supported here"*. Jumps: the first lift-off of the ride, one in 23.2 km and 57 switches; not from D; "how many jumps" was tabled by them until there are more obstacles (`PLAN.md`, `mine-6`). Not supported: the straight that ends at the gap hangs free in a deep shaft, lines run below (seed 11348424088564981510, place 5,-4,31).
 ## 2026-12-26 (user, to orchestrator, about 22:30): after the ride of D; the night
 
 - *"I like all your ideas and fixes and I'd like you to try as many of them as you reasonably can overnight. for 1. What holds a track that runs over other tracks... I would say lets try your ideas but also: maybe we can limit the track formula so that doesn't happen in as many ways and simultaneously play with the rock formula(s) too maybe... we could use more randomness like minecraft if possible anyways... I'm impressed so far but everything to me is still open to being changed as long as it meets the requirments we've agreed upon... I'd say we've met/exceeded the requirements in a lot of ways, but I can see some flaws in both of our ideas/requirements: the rock supports (or in D lack of supports) as you already know; the general vibe is a bit repetetive, we get a lot of the same curves; maybe some more I forgot (it's late). any final thoughts/ discussions before I leave and let you run wild overnight?"*
@@ -2106,3 +2107,64 @@ Asked through the dialog before they left:
 - **What may land on main overnight: only mends of faults**, once the whole gate is green: the buffer stop, the floating gravel, memory, the longer pictures, the start at 100 percent, the switch stands. D, the frame astride, changes to how track is laid and to the rock stay on branches as files for them to ride first.
 - **The orchestrator hands over** to a new orchestrator pane (Fable 5.2, medium effort) once the night's jobs are out; that pane watches the night and writes the morning page.
 - **The MacBook:** *"Yes, I unlock it now"*: the test with a window at 720p may run tonight.
+
+## 2026-12-27 (user, to orchestrator, about 11:50): after riding the three files of the night
+
+- *"I played 1, 2 and 3. I like all the changes youve done with 2 and 3, I think the D ideas are great. I was wondering what you think about some of my notes. I played 1 blind before I even read much of your 1, 2, 3 list and had a lot of thoughts, some of which were definitely addressed in 2 and 3..."*
+  - **Liked:** D (timber on rock), D with the two ideas ("great"), and the varied curves. In their note on the ideas file: *"this is probably the best version of the endless that I've played yet"*. No word yet on what goes into the game.
+- **Their notes on file 1 (the game as it is), `X:\Games\minecart-endless-2\notes\playtest\2026-12-27_09-56-50\notes.md`, in their words:**
+  - Too much: *"a lot of floating rock. a little is fine but in this build it's too much"*; *"rock above track holding other track"*; rock supports *"floating in what feels like space"*.
+  - Cracks in the rock *"on occasion is actually really cool"*, that one *"a bit much/long"*.
+  - The big rooms: *"we're just in a huge room and the tracks aren't being 'creative' they're just going wherever they want in the room"*.
+  - What they love (notes 7, 8, 10 to 18): small areas where *"all the different supports mix so well together and we can peer into other tunnels with different lines"*; cracks in the ground with another track seen through them; the shaft, *"one of the better rooms"*; tracks that *"split and run along both walls"*; wall supports: *"the supports are really one of the best parts about the game right now"*.
+  - **Their idea (a suggestion, note 9):** *"I wonder if the problem is that we just have a few types of 'hollows' and we try to put them wherever we can, but really we need one formula that randomly connects track that's close by with cave systems... expanding on what's good in the smaller areas. I still LOVE seeing large caverns like this, but I want to see tracks latching on to every part of the cavern they can find. Attached to the walls, running along the floor... winding in and out like some of the existing tunnels... and maybe some more rock piers"*.
+  - **A question (note 13):** *"maybe we should render the bottom of the ties in situations like this?"* (a track seen from below).
+
+## 2026-12-27 (user, to orchestrator, about 12:00): D with the two ideas and the varied curves go into the game
+
+The orchestrator pane of the night had answered their notes at 11:51 and asked whether D with the two ideas and the varied curves go into the game. Their answer, given to the new orchestrator pane:
+- *"the old orchestrator is asking me whether D with the two ideas and the varied curves go into the game and I say yes to that.  The wall-and-floor work would build on it, agreed."*
+  - **Decision:** D (timber on rock, nothing left hanging), its two ideas (tracks over one another in fewer ways; more randomness in the rock) and the varied curves become the game on main.
+  - **Agreed as the direction after it (a goal, not yet grilled):** the caverns stay, and how track runs through a big one changes: it keeps to a wall or the floor and crosses open air only on a short bridge or a rock pier. Their own picture of it is note 9 above. It is built on top of D, as one more file to ride.
+- **How long they rode each file, by the logs** (so that nobody reads more into a short ride): file 1 for 69 minutes and 67 km; D for 20 minutes; D with the ideas for 3 minutes, 2.9 km; the curves for three and a half minutes, 2.9 km, no notes. The three have never been ridden together in one game.
+- **Still theirs to say:** the undersides of the ties (their note 13); the look of the frame astride; which of the three curve changes stay if one is not felt.
+
+## 2026-12-27 (user, to orchestrator, about 12:05): who builds it in, the test before it lands, the ties
+
+Asked through the dialog:
+- **Who builds D with its two ideas and the curves into the game:** the two panes that made them, in turn, both Opus 5.6 at high effort as they are: first the one that built D (`rock-support-b`), then the one that built the curves (`same-curves`).
+- **What it must prove before it lands** (their own words in place of the three options offered): *"Land the changes after a test on Gaia.  After that run a test on the Macbook and we can determine if it needs any more optimizations.  the goal is 60fps."*
+  - **Decision:** it lands on a clean test on Gaia; the MacBook is measured after the landing, and what it shows is talked through with them.
+  - **Goal (not a bar for the landing):** 60 pictures a second on the MacBook.
+- **The undersides of the ties** (their note 13): *"Yes, and land it unseen"*: a resting pane draws them, and it goes into the game once all tests pass; they see it in their next ride.
+
+## 2026-12-27 (user, to orchestrator, about 12:07): the other things we have been waiting on
+
+- *"I also would like the other things we've been waiting on built in with this.  More obstacles types, dead end choices... anything else pending?"*
+  - **A wish, not yet grilled:** more kinds of obstacle and the choices that lead into a dead end are to be built now too, beside the joining of D and the curves. The plan has them as the rounds `obstacles` (the look is theirs to design, sketches first) and `mine-6` (obstacles all through the ride; blockages only behind a choice).
+  - "Dead end choices": the orchestrator's reading, to be confirmed: more kinds of thing that close a track than today's one buffer stop, and how the choice at a switch that leads into one is met (`notes/rounds/mine-5.md`, "Item 4", four ways).
+  - They ask for the list of what else is pending; it is on their page (`notes/now.html`).
+
+## 2026-12-27 (user, to orchestrator, 13:38 to about 14:15): a fresh pane for the curves; the obstacles' grill, round 1
+
+- *"yes, start the fresh pane.  I closed the old orchestrator.  Grill me on the obstacles"*: `same-curves-b` (Opus 5.6, high effort) takes the curves over from `same-curves`, whose memory was summarized twice.
+- Told plainly before the dialog: the set they picked on 24 December is built and lies only on the test yard and in the old mine; the endless mine has only jump gaps and buffer stops.
+- **What comes first: the picked set goes into the endless mine first** (boulders, rocks fallen on one rail, rail ends curled or snapped at a missing rail, the broken timber under it), as a file to ride, once D and the curves have landed. New kinds are sketched beside it.
+- **"Dead end choices", in their words** (typed in place of the options; it corrects the orchestrator's reading):
+  - *"In the released version we have some options at switches (choices) that are obviously bad.  Buffer stops or just dead ends... Right now in the endless mode we only have buffer stops and only in multi-lane areas... I want track to come to an obvious end right after a switch that's not in a multi-lane area (I call the multi lane areas highways).. so the player has to make a more suprise decision. We can end the track in any way (randomly based on the seed/location as usual)... there can be a buffer stop, there can be mangled rails that just end (and send the cart flying off), there can be a boulder on the track as we've tested in other areas... and the track can even continue on after the boulder... we want to try to not reduce number of actual good choices a player can make (at intersections)... so if the track is going to continue on after a boulder then ideally that would not cost us a valid line/route... and it's why I see most of the dead choices being sprinkled on top of the existing track (adding new choices that quickly come to an end in one direction insetad of turning good choices into dead ones).   A dead end choice is any route/choice I can make at a junction that causes automatic death/ end of game... we have these on highways now in the endless mode and they are great, but outside the highways is mainly what I'm after."*
+  - **Their word:** the stretches with tracks side by side are **highways**.
+  - **Wish:** outside the highways, new switches whose one way comes to an obvious end right after the switch; added on top of the track that is there, so that no good choice is lost. **How it ends, by seed and place:** a buffer stop; mangled rails that just end and send the cart flying off; a boulder, after which the track may even go on (then ideally not at the cost of a real line).
+  - **Their definition:** a dead end choice is any way one can take at a junction that ends the game. The ones on the highways today "are great".
+- **A boulder with no sign before it:** *"Bare ones too, I judge in the ride"*.
+- **To be sketched next, from their words:** other warning signs; the cart full of TNT. And typed:
+  - *"In place of the thing I'm supposed to lean under, how about some piece of mining equipment coming through the wall that you have to lean under...or something else coming out of the wall. if that's too complicated for the endless world and/or you don't have other ideas, we can just remove the platform for now, it's not that much different from other obstacles."* (A suggestion; taking the platform out for now is allowed.)
+  - *"A comic ending to me involves being flug off a high track or crashing into a bunch of TNT and exploding... we don't have to work on that yet though, more an idea for later..."* (For later.)
+
+## 2026-12-27 (user, to orchestrator, about 14:30): the obstacles' grill, round 2: the dead end choices
+
+Asked through the dialog, after being told that their rules of 17 and 18 December (no dead end in a hall; as short as it can go) were made for the old mine, and that in the new mine every track drawn can be ridden.
+- **Which way ends at a new dead end switch:** either, by seed and place. Sometimes straight on ends and one must lean to live, sometimes the way one leans into ends.
+- **Where they may stand** (typed, wider than the options): *"anywhere, even a highway exit, as long as you can see it a bit before the switch/choice point"*. **Requirement:** the end is seen a bit before the place where one chooses. The rule of 17 December about halls is set aside for the new mine.
+- **Behind a boulder:** both: mostly a short piece of track for show that soon ends or runs into rock (nobody rides it, no real way is lost); now and then a boulder on a real track that another way still reaches.
+- **The proof before their ride:** a fresh pane (Opus 5.6, high effort) takes step 3 of `into-the-game` over from `endless-3`, whose memory was summarized twice.
+- **Taken as said, told to them before the dialog and not objected to:** the end stands as close after the switch as it can; the wood platform to lean under stays out of the endless mine until their mining equipment is sketched.

@@ -233,6 +233,16 @@ pub fn sights(rock: &Rock, (dress, drawn): &(Vec<Dress>, Vec<Drawn>), far: f64) 
     Sights::new(rocks, &rock.ways, &from, &things, far)
 }
 
+/// How a job went, for the log.
+#[derive(Clone, Copy, Debug)]
+pub struct Went {
+    pub job: Job,
+    /// Seconds from its beginning to its end, and those the crew's threads were at it, all
+    /// together.
+    pub took: f64,
+    pub hands: f64,
+}
+
 /// What is asked for or being dug.
 struct Asked {
     task: Task,
@@ -243,6 +253,7 @@ struct Asked {
 struct Desk {
     jobs: BTreeMap<Job, Asked>,
     done: Vec<Done>,
+    went: Vec<Went>,
     also: Option<Also>,
     /// The place a ride begins in: it has the way in ([`start`]).
     start: Option<Id>,
@@ -337,6 +348,11 @@ impl Digger {
         std::mem::take(&mut self.shared.desk().done)
     }
 
+    /// How what is done went, since the last time.
+    pub fn went(&self) -> Vec<Went> {
+        std::mem::take(&mut self.shared.desk().went)
+    }
+
     /// From now on does this too for every place whose rock is dug.
     pub fn also(&self, also: Also) {
         self.shared.desk().also = Some(also);
@@ -402,6 +418,7 @@ impl Done {
 fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
     let shared = shared.clone();
     hands::Job::new(rank, move || {
+        let begun = std::time::Instant::now();
         let (task, also) = {
             let desk = shared.desk();
             let Some(asked) = desk.jobs.get(&job) else {
@@ -426,7 +443,10 @@ fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
             }
             break desk;
         };
-        desk.jobs.remove(&job);
+        if let Some(a) = desk.jobs.remove(&job) {
+            let (took, hands) = (begun.elapsed().as_secs_f64(), a.work.spent());
+            desk.went.push(Went { job, took, hands });
+        }
         drop(desk);
         shared.done.notify_all();
     })

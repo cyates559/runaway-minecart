@@ -17,6 +17,8 @@
 // The new mine's rock asks it: the same on every machine (clippy.toml).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+pub mod astride;
+
 use glam::DVec3;
 
 use crate::density::{level_basis, DensityField};
@@ -63,6 +65,9 @@ pub enum Kind {
     /// out to each of [`STACK_LEVELS`] tracks one above another; it may carry a track on its
     /// cap as well (user, 2026-12-20: "Both forms"). The same height limit and lean.
     Stacked(Stack),
+    /// (Round `rock-support`, a rough try.) A trestle whose legs step aside for a track that
+    /// runs under it: [`astride`].
+    Astride,
     /// 4A: a natural column of rock, timber blocking on top.
     PierRough,
     /// 4B: a squared column with a timber cap.
@@ -93,6 +98,15 @@ pub trait Rock {
     fn hit(&self, from: DVec3, dir: DVec3, max: f64) -> Option<DVec3>;
     /// Whether the point is rock.
     fn solid(&self, p: DVec3) -> bool;
+    /// Whether a timber stands out of every cart's way, as far as the rock knows the tracks in
+    /// it (for a support that steps aside for them).
+    fn clear(&self, _timber: &Beam) -> bool {
+        true
+    }
+    /// What more holds a track in it than the supports of every mine.
+    fn holding(&self) -> Holding {
+        Holding::default()
+    }
 }
 
 /// A member's end in the rock: from where its line met the surface at `hit`, on along `dir`
@@ -167,6 +181,46 @@ pub const LEAN_FULL: f64 = 20.0;
 /// The deepest floor a trestle stands on, stacked or not (user, 2026-12-20: "16 or so m is a
 /// good limit for trestles... including the stacked one"); its legs lean 0.13 there.
 pub const TRESTLE_MAX: f64 = 16.0;
+/// What more holds a track in the new mine, where another runs under it above all (the user,
+/// 2026-12-27: D goes into the game). The other mines have none of it ([`Rock::holding`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holding {
+    /// No leg of a trestle is longer than a trestle may be tall.
+    pub legs: bool,
+    /// Where no other support stands, a frame astride the lower track ([`Kind::Astride`]), and
+    /// a tower for two bridges to meet on.
+    pub astride: bool,
+    /// Lamps' posts bolted to the ends of a trestle's caps, where they are clear of the cart.
+    pub lamps: bool,
+}
+impl Holding {
+    /// The new mine's: all three. To compare, `MINECART_HOLD` names those that are to be
+    /// (`legs,lamps`), or `none`, as it was until 27 December 2026.
+    pub fn mine() -> Self {
+        static SAID: std::sync::OnceLock<Holding> = std::sync::OnceLock::new();
+        *SAID.get_or_init(|| {
+            Self::said(&std::env::var("MINECART_HOLD").unwrap_or_default())
+                .expect("MINECART_HOLD: legs,astride,lamps or none")
+        })
+    }
+    fn said(words: &str) -> Option<Self> {
+        let mut out = Self::default();
+        match words {
+            "none" => return Some(out),
+            "" => return Self::said("legs,astride,lamps"),
+            _ => {}
+        }
+        for word in words.split(',') {
+            match word {
+                "legs" => out.legs = true,
+                "astride" => out.astride = true,
+                "lamps" => out.lamps = true,
+                _ => return None,
+            }
+        }
+        Some(out)
+    }
+}
 /// The rock's roughness may put a floor this much deeper than the hollow was meant before the
 /// trestle counts as out of reach.
 pub const TRESTLE_SLACK: f64 = 2.0;
@@ -436,6 +490,7 @@ impl Run<'_> {
                 | Kind::TimberShelf
                 | Kind::CornerShelf
                 | Kind::Trestle
+                | Kind::Astride
                 | Kind::Stacked(_)
         );
         if tall {
@@ -481,6 +536,14 @@ impl Run<'_> {
                         lower[i] += 0.2;
                     }
                 }
+                // (A foot that missed the lip the other found went down to the bottom of a hall
+                // once, 71 m.)
+                if stands && self.rock.holding().legs {
+                    let g = |x: f64| found(x);
+                    let feet = bent_feet_along(&f, DVec3::Y, &g).into_iter().flatten();
+                    let most = 2.0 * LOW_FLOOR + 1.0;
+                    stands = feet.into_iter().all(|p| f.pos.y - p.y <= most);
+                }
                 // (A foot still in the air stands beside a lip: the kind's own frame, below.)
                 if stands {
                     let g = |x: f64| {
@@ -520,6 +583,7 @@ impl Run<'_> {
                 None,
                 &Stand::plain(),
             ),
+            Kind::Astride => astride::frame(&f, self.rock, key),
             Kind::Stacked(st) => stacked(&f, self.rock, key, st, self.stack_lean(st)),
             Kind::Beams => {
                 // Bearing caps on the rock at both ends, nothing between.
@@ -708,6 +772,7 @@ impl Run<'_> {
                 (self.key, k),
                 self.storeys().level,
             )),
+            Kind::Astride => (out.beams).extend(astride::bay(&f0, &f1, self.rock, (self.key, k))),
             Kind::FramedPlain => out.add(self.truss_bay(k, n, ends)),
             Kind::Framed => {
                 out.add(self.truss_bay(k, n, ends));
@@ -1875,6 +1940,10 @@ pub(crate) fn trestle(
         out.sound = false;
         return out;
     };
+    let long = |l: &Leg| l.deep > TRESTLE_MAX + TRESTLE_SLACK;
+    if rock.holding().legs && all.iter().flatten().any(long) {
+        out.sound = false;
+    }
     for (i, leg) in all.iter().enumerate() {
         let Some(leg) = leg else { continue };
         out.beams.push(beam(

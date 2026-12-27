@@ -5,7 +5,7 @@ use minecart_gen::mine::drive::plans;
 use minecart_gen::mine::net::{Net, Rail, Ways};
 use minecart_gen::mine::{grade_at, Id, Places, Settings};
 use minecart_gen::track::{Route, SpeedModel, Track};
-use minecart_sim::bot::{drive, BotParams};
+use minecart_sim::bot::{drive, BotAction, BotParams};
 use minecart_sim::{choice_signal, step, CartState, DerailCause, Mode, RollMode, SimParams};
 
 const DT: f64 = 1.0 / 120.0;
@@ -55,12 +55,16 @@ fn ride(
     v: f64,
     plan: &[Route],
     roll_mode: RollMode,
+    shun_stops: bool,
 ) -> Result<Ridden, String> {
     let params = SimParams {
         roll_mode,
         ..SimParams::default()
     };
-    let bot = BotParams::default();
+    let bot = BotParams {
+        shun_stops,
+        ..BotParams::default()
+    };
     let mut track = Track::new();
     let mut ways = Ways::new(net, from, 0.0, 0.0, v, 0.0).unwrap();
     let mut st = CartState::at_speed(0.5, v);
@@ -80,17 +84,19 @@ fn ride(
             out.metres = st.s;
             return Ok(out);
         }
-        let (mut input, _) = drive(&track, &st, &report, &params, &bot);
+        let (mut input, does) = drive(&track, &st, &report, &params, &bot);
+        // (Where the bot leans away from a closed lane it has its way, not the plan.)
+        let own = matches!(does, BotAction::Choose(_));
         if let Some(sw) = next {
             let to = sw.frog_s - st.s;
-            if to < LEANS.0 * st.v {
+            if to < LEANS.0 * st.v && !own {
                 input.lean = (input.lean - want.sign() * LEANS.1).clamp(-1.0, 1.0);
             }
             if to <= 3.0 * st.v * DT {
                 let lean = choice_signal(&st, &report, &params, input.lean);
                 let (rail, at) = ways.place(&track, sw.frog_s).unwrap();
                 let got = ways.choose(&mut track, sw.id, lean, DEADZONE).unwrap();
-                if got.route != want {
+                if got.route != want && !own {
                     out.metres = st.s;
                     let host = net.line(rail).unwrap();
                     out.astray = Some(host.straight_before(at));
@@ -141,7 +147,7 @@ fn the_cart_rides_every_way() {
                     for (from, plan) in &all {
                         let host = dug.iter().find(|d| d.id == from.0).unwrap();
                         let v = usual(-host.lines[from.1].start.pos.y);
-                        match ride(&net, *from, v, plan, mode) {
+                        match ride(&net, *from, v, plan, mode, false) {
                             Ok(r) => {
                                 metres += r.metres;
                                 stopped += usize::from(r.stopped);
@@ -160,6 +166,28 @@ fn the_cart_rides_every_way() {
                         speed.0,
                         speed.1
                     );
+                    // The same rides with a driver that leans away from closed lanes (`--bot`), without
+                    // the plan's last lean, which may be into one.
+                    let shunning: Vec<_> = all
+                        .iter()
+                        .map(|(from, plan)| {
+                            let host = dug.iter().find(|d| d.id == from.0).unwrap();
+                            let v = usual(-host.lines[from.1].start.pos.y);
+                            let plan = &plan[..plan.len().saturating_sub(1)];
+                            let stopped = |shun| {
+                                ride(&net, *from, v, plan, mode, shun).is_ok_and(|r| r.stopped)
+                            };
+                            [stopped(false), stopped(true)]
+                        })
+                        .collect();
+                    let count = |k: usize| shunning.iter().filter(|s| s[k]).count();
+                    println!(
+                        "mine {seed}, {mode:?}: into a closed lane unleaned {}, with the driver \
+                         that shuns them {}",
+                        count(0),
+                        count(1)
+                    );
+                    assert_eq!(count(1), 0);
                     let closed = net.lines().any(|(_, h)| !h.stops.is_empty());
                     assert!(off.is_empty() && (closed || stopped == 0));
                     // (Right behind a bend the lean it asked for still counts as a choice:

@@ -27,6 +27,7 @@ use crate::track::{
     first_lift_off, simulate_flight, Band, Piece, Sample, SpeedModel, Turtle, TurtleState,
 };
 
+mod apart;
 mod clear;
 mod find;
 mod hops;

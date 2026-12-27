@@ -8,7 +8,9 @@
 //! The tests assert that acting this late is always early enough (the tell was in sight), which
 //! is what the fairness rule promises a player.
 
-use minecart_gen::track::{BranchKind, HazardKind, Route, Side, Switch, Track};
+use minecart_gen::track::{
+    BlockKind, BranchKind, HazardKind, Route, SegmentId, Side, Switch, Track,
+};
 
 use crate::{
     balance_controller, CartInput, CartState, Mode, Pivot, RollMode, SimParams, StepReport,
@@ -40,6 +42,9 @@ pub struct BotParams {
     pub dodge_extra: f64,
     /// Metres before a frog at which a Trap default is leaned away from.
     pub switch_lead: f64,
+    /// Whether a default that runs into a closed lane's stops is leaned away from like a Trap (the
+    /// game's `--bot`, so that a hidden ride goes on; the tests ride into closed lanes on purpose).
+    pub shun_stops: bool,
     /// The switch deadzone (`PlanParams::switch_deadzone`), so the lean counts.
     pub deadzone: f64,
 }
@@ -53,6 +58,7 @@ impl Default for BotParams {
             dodge_lead: 1.6,
             dodge_extra: 7.0_f64.to_radians(),
             switch_lead: 40.0,
+            shun_stops: false,
             deadzone: 0.12,
         }
     }
@@ -112,16 +118,40 @@ fn hold_lean(
     }
 }
 
-/// The lean a cautious cart takes at `sw`: zero unless the default route is a Trap, then
+/// Whether every known way on from the start of `id` ends at buffer stops: a closed lane of the
+/// new mine, whose branches are all of kind Trunk. (Where the known track ends, no.)
+fn leads_into_a_stop(track: &Track, id: SegmentId) -> bool {
+    let Some(seg) = track.segment_by_id(id) else {
+        return false;
+    };
+    let stop = HazardKind::Block {
+        kind: BlockKind::BufferStop,
+    };
+    if seg.hazards.iter().any(|h| h.kind == stop) {
+        return true;
+    }
+    let mut next = track.segments().filter(|x| x.parent == Some(id)).peekable();
+    next.peek().is_some() && next.all(|x| leads_into_a_stop(track, x.id))
+}
+
+/// The lean a cautious cart takes at `sw`: zero unless the default route is a Trap or, with
+/// `shun_stops`, runs into a closed lane, then
 /// `lean_mag` toward the best non-Trap route (Safe first). Mirrors `Planner::safe_lean`.
-pub fn safe_lean(track: &Track, sw: &Switch, lean_mag: f64) -> Option<(Route, f64)> {
+pub fn safe_lean(
+    track: &Track,
+    sw: &Switch,
+    lean_mag: f64,
+    shun_stops: bool,
+) -> Option<(Route, f64)> {
     let kind_of = |id| {
         track
             .segment_by_id(id)
             .and_then(|seg| seg.branch)
             .map(|b| b.kind)
     };
-    if sw.branch(sw.default_route).and_then(kind_of) != Some(BranchKind::Trap) {
+    let ends = |id| shun_stops && leads_into_a_stop(track, id);
+    let trap = sw.branch(sw.default_route).and_then(kind_of) == Some(BranchKind::Trap);
+    if !trap && !sw.branch(sw.default_route).is_some_and(ends) {
         return None;
     }
     let rank = |k: Option<BranchKind>| match k {
@@ -132,7 +162,7 @@ pub fn safe_lean(track: &Track, sw: &Switch, lean_mag: f64) -> Option<(Route, f6
     };
     let (route, _) = sw
         .routes()
-        .filter(|(r, _)| *r != sw.default_route)
+        .filter(|(r, id)| *r != sw.default_route && (trap || !ends(*id)))
         .min_by_key(|(_, id)| rank(kind_of(*id)))?;
     let lean = match route {
         Route::Left => -lean_mag,
@@ -220,7 +250,7 @@ pub fn drive(
     // threshold `b`: a lean held exactly at `b` for a few seconds is the unstable equilibrium
     // and tips the cart over on a straight.
     let lean_mag = (bp.deadzone + 0.5).min((params.b - 0.05) / params.y_max);
-    let choice = frog_near.and_then(|sw| safe_lean(track, sw, lean_mag));
+    let choice = frog_near.and_then(|sw| safe_lean(track, sw, lean_mag, bp.shun_stops));
     let cruise = four_wheel_lean(params, rep);
     if state.pivot != Pivot::Both {
         // On two wheels the choice signal is the pivot side: flip to the route's side if the

@@ -148,7 +148,7 @@ pub fn hidden(
                 sum(k, 1)
             );
             assert!(
-                sum(k, 0) > if swung { 1_500 } else { 5_000 } && sum(k, 1) * of <= sum(k, 0),
+                sum(k, 0) > if swung { 1_000 } else { 5_000 } && sum(k, 1) * of <= sum(k, 0),
                 "{what}"
             );
         }

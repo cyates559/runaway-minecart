@@ -70,10 +70,54 @@ pub struct Digging {
     /// The passages are rough: natural holes, blasted tunnels, rock that falls back between the
     /// timber sets (round `tunnel-shapes`). Else the plain pipes and boxes, to compare with.
     pub rough: bool,
+    /// (Round `rock-support`, to look at only.) As if no track needed any rock: the place's own
+    /// floor and walls.
+    pub bare: bool,
+    /// Timber on rock ([`super::bank`]; the user, 2026-12-27): the place's own floor and walls,
+    /// and rock for a track only as the next three say, not dug round what the tracks need.
+    /// Below 0: dug round that, as it was until then.
+    /// Such rock stands at most so high over the place's own floor, metres,
+    pub bank: f64,
+    /// ends so far under the rails (0: they lie on it; else timber stands on it),
+    pub top: f64,
+    /// and goes out so far for every metre down.
+    pub slope: f64,
+    /// Where another track runs under the middle, rock comes up beside that one too.
+    pub feet: bool,
+    /// How much the seed has to say in the three above, 0 to 1 ([`super::bank`]).
+    pub vary: f64,
 }
 
 impl Default for Digging {
+    /// What the game digs by. (To compare: as `MINECART_ROCK_RULE` says, `vary=0`, or `old` for
+    /// the rule until 27 December 2026.)
     fn default() -> Self {
+        static RULE: std::sync::OnceLock<Digging> = std::sync::OnceLock::new();
+        *RULE.get_or_init(|| {
+            let words = std::env::var("MINECART_ROCK_RULE").unwrap_or_default();
+            Self::changed(Self::timber_on_rock(), &words).expect("MINECART_ROCK_RULE: old,vary=0")
+        })
+    }
+}
+
+impl Digging {
+    /// Rock up to 10 m under the rails, higher and lower, steeper and flatter by the seed, and
+    /// timber on it (round `rock-support`).
+    fn timber_on_rock() -> Self {
+        Self {
+            // (Higher than any hall.)
+            bank: 199.0,
+            top: 10.0,
+            slope: 0.5,
+            feet: true,
+            vary: 1.0,
+            rounds: 5,
+            ..Self::round_the_tracks()
+        }
+    }
+    /// The rule until 27 December 2026: the hall is dug as far as every track keeps something to
+    /// stand on, and rock up to the rails stays where nothing else held.
+    fn round_the_tracks() -> Self {
         Self {
             tall: 16.0,
             bed: 4.2,
@@ -91,15 +135,28 @@ impl Default for Digging {
             face: 200_000.0,
             rounds: 6,
             rough: true,
+            bare: false,
+            bank: -1.0,
+            top: 0.0,
+            slope: 1.0,
+            feet: false,
+            vary: 0.0,
         }
     }
 }
 
 impl Digging {
-    /// As by default but for what `words` say: `out=62,tail=0`. For the tools.
+    /// As by default but for what `words` say: `out=62,tail=0`; `old` first for the rule until
+    /// 27 December 2026. For the tools.
     pub fn but(words: &str) -> Option<Self> {
-        let mut d = Self::default();
+        Self::changed(Self::default(), words)
+    }
+    fn changed(mut d: Self, words: &str) -> Option<Self> {
         for word in words.split(',').filter(|w| !w.is_empty()) {
+            if word == "old" {
+                d = Self::round_the_tracks();
+                continue;
+            }
             let (name, v) = word.split_once('=')?;
             let v: f64 = v.parse().ok()?;
             let one = match name {
@@ -116,6 +173,14 @@ impl Digging {
                 "roof" => &mut d.roof,
                 "trim" => &mut d.trim,
                 "face" => &mut d.face,
+                "bank" => &mut d.bank,
+                "top" => &mut d.top,
+                "slope" => &mut d.slope,
+                "vary" => &mut d.vary,
+                "feet" => {
+                    d.feet = v > 0.0;
+                    continue;
+                }
                 "rounds" => {
                     d.rounds = v as usize;
                     continue;
@@ -146,13 +211,16 @@ pub(super) struct Spot {
     pub(super) r: [f64; 2],
     bends: bool,
     /// There are no rails here: a jump's gap.
-    bare: bool,
+    pub(super) bare: bool,
     /// The supports found nothing to stand on here: the ground stays.
-    kept: bool,
+    pub(super) kept: bool,
     /// They found nothing again: a pier of rock stays.
-    pier: bool,
+    pub(super) pier: bool,
+    /// How many rounds they found nothing.
+    pub(super) failed: usize,
 }
 
+#[derive(Clone)]
 pub struct Lumps {
     /// The low corner.
     pub o: DVec3,
@@ -167,6 +235,30 @@ pub struct Lumps {
     /// Square metres of rock face, and spots that nothing holds.
     pub face: f64,
     pub unheld: usize,
+    /// (Round `rock-support`.) Why the rock right under a spot that lies on ground was left:
+    /// see [`Stays`].
+    pub stays: Vec<Vec<Stays>>,
+}
+
+/// Why the first lump of rock under a spot was not dug (round `rock-support`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stays {
+    /// It does not lie on ground, or no rock is close under it.
+    No,
+    /// It lies outside what may be dug.
+    Outside,
+    /// A pier put there because the supports found nothing.
+    Pier,
+    /// The digging stopped at the most rock face.
+    Face,
+    /// The rock beside it would come apart.
+    Joined,
+    /// A spot keeps its ground because the supports found nothing.
+    Kept,
+    /// A track over it would be held by nothing.
+    Falls,
+    /// Nothing stands against it.
+    Nothing,
 }
 
 pub(super) fn id(x: usize, y: usize, z: usize) -> usize {
@@ -176,6 +268,13 @@ pub(super) fn at(i: usize) -> (usize, usize, usize) {
     (i % NX, i / (NX * NX), (i / NX) % NX)
 }
 
+/// The lump a spot lies in, of a box whose low corner is `o`.
+pub(super) fn find_in(o: DVec3, p: DVec3) -> Option<usize> {
+    let q = ((p - o) / LUMP).floor();
+    let inside = q.min_element() >= 0.0 && q.x < NX as f64 && q.z < NX as f64 && q.y < NY as f64;
+    inside.then(|| id(q.x as usize, q.y as usize, q.z as usize))
+}
+
 impl Lumps {
     /// The box the lumps fill.
     pub fn bounds(&self) -> (DVec3, DVec3) {
@@ -183,10 +282,7 @@ impl Lumps {
         (self.o, self.o + size)
     }
     fn find(&self, p: DVec3) -> Option<usize> {
-        let q = ((p - self.o) / LUMP).floor();
-        let inside =
-            q.min_element() >= 0.0 && q.x < NX as f64 && q.z < NX as f64 && q.y < NY as f64;
-        inside.then(|| id(q.x as usize, q.y as usize, q.z as usize))
+        find_in(self.o, p)
     }
     /// A lump's middle.
     pub fn mid(&self, i: usize) -> DVec3 {
@@ -214,7 +310,7 @@ impl Lumps {
     /// What is hollow, once all is dug. A line's own drift is only where the hollow has reached
     /// it: open on two sides, or with rock over it that is thinner than `roof` (a drift with
     /// the open cave right over it came out as a slab one lump thick over the track).
-    fn open_up(&mut self, roof: f64) {
+    pub(super) fn open_up(&mut self, roof: f64) {
         let dug = |i: usize| !self.solid[i] && !self.cut[i];
         let thin = |i: usize| {
             let over = (1..NY - at(i).1).map(|k| i + k * NX * NX);
@@ -235,6 +331,50 @@ impl Lumps {
         let (x, y, z) = at(i);
         let about = |v: usize, n: usize| v.saturating_sub(2)..(v + 3).min(n);
         about(y, NY).any(|y| about(z, NX).any(|z| about(x, NX).any(|x| self.hollow(id(x, y, z)))))
+    }
+    /// (Round `rock-support`.) Lumps of rock that hang down into the hollow with a flat cut-off
+    /// underside: small, dug under for 8 m and more, and dug round for the most part. Not those
+    /// that a track lies on.
+    pub fn hanging(&self) -> Vec<Vec<usize>> {
+        const MOST: usize = 16;
+        let level = NX * NX;
+        let dug = |i: usize| !self.solid[i];
+        let under = |i: usize| {
+            let (x, y, z) = at(i);
+            let edge = |v: usize| v == 0 || v + 1 == NX;
+            y >= 2 && !edge(x) && !edge(z) && self.solid[i] && dug(i - level) && dug(i - 2 * level)
+        };
+        let mut seen = vec![false; NN];
+        let mut out = Vec::new();
+        for i in (0..NN).filter(|&i| under(i)) {
+            if seen[i] {
+                continue;
+            }
+            seen[i] = true;
+            let (mut all, mut k) = (vec![i], 0);
+            let (mut free, mut joined) = (0, 0);
+            while k < all.len() {
+                let i = all[k];
+                k += 1;
+                for j in [i - 1, i + 1, i - NX, i + NX] {
+                    if under(j) {
+                        if !seen[j] {
+                            seen[j] = true;
+                            all.push(j);
+                        }
+                    } else if self.solid[j] {
+                        joined += 1;
+                    } else {
+                        free += 1;
+                    }
+                }
+            }
+            let track = |i: &usize| (1..5).any(|k| self.cut.get(i + k * level) == Some(&true));
+            if all.len() <= MOST && free >= 2 * joined && !all.iter().any(track) {
+                out.push(all);
+            }
+        }
+        out
     }
     fn open_beside(&self, i: usize) -> usize {
         Self::beside(i).filter(|&j| !self.solid[j]).count()
@@ -361,7 +501,7 @@ impl Lumps {
     }
 
     /// The lumps that are looked at for what holds a spot ([`Lumps::hold`]).
-    fn looks(&self, s: &Spot, d: &Digging) -> Looks {
+    pub(super) fn looks(&self, s: &Spot, d: &Digging) -> Looks {
         let at = |across: f64, down: f64| {
             let p = s.p + DVec3::new(across * s.r[0], -down, across * s.r[1]);
             self.find(p).map_or(OUTSIDE, |i| i as u32)
@@ -389,7 +529,7 @@ impl Lumps {
     }
 
     /// What holds a spot; `below`: how far under it another line runs in its legs' way (0: none).
-    fn hold(&self, s: &Spot, looks: &Looks, below: f64, d: &Digging) -> Hold {
+    pub(super) fn hold(&self, s: &Spot, looks: &Looks, below: f64, d: &Digging) -> Hold {
         if s.bare {
             return Hold::Ground;
         }
@@ -473,7 +613,7 @@ impl Lumps {
 }
 
 /// The lumps that say what holds a spot, [`OUTSIDE`] for none.
-struct Looks {
+pub(super) struct Looks {
     /// Under its middle and 4 m to its right and left, a metre each.
     under: [Vec<u32>; 3],
     /// Of its four walls, one after the other, and how far under it.
@@ -508,7 +648,7 @@ fn crossed(line: &[Spot], held: &[Hold], i: usize, d: &Digging) -> bool {
 }
 
 /// How far under every spot another line runs in the way of its legs (0: none).
-fn below(lines: &[Vec<Spot>], ways: &[Way]) -> Vec<Vec<f64>> {
+pub(super) fn below(lines: &[Vec<Spot>], ways: &[Way]) -> Vec<Vec<f64>> {
     let joined = |n: usize, i: usize, m: usize, j: usize| {
         let near = |e: End, line: usize, at: usize| matches!(e, End::On(x, s) if x == line && ((s / EVERY) as i64 - at as i64).abs() < 11);
         let ends = |n: usize, i: usize, m: usize, j: usize| {
@@ -562,6 +702,8 @@ fn spots(ways: &[Way], kept: &[Stretches], piers: &[Stretches]) -> Vec<Vec<Spot>
                 bare: on(&w.gaps),
                 kept: kept.get(n).is_some_and(|k| on(k)),
                 pier: piers.get(n).is_some_and(|k| on(k)),
+                failed: (kept.get(n))
+                    .map_or(0, |k| k.iter().filter(|g| s > g.0 && s < g.1).count()),
             }
         };
         (0..=(w.len() / EVERY) as usize).map(spot).collect()
@@ -581,6 +723,7 @@ fn drifts(cell: &Cell, lines: &[Vec<Spot>]) -> Lumps {
         piers: Vec::new(),
         face: 0.0,
         unheld: 0,
+        stays: Vec::new(),
     };
     // Every line in its own drift.
     for s in lines.iter().flatten() {
@@ -599,6 +742,8 @@ fn drifts(cell: &Cell, lines: &[Vec<Spot>]) -> Lumps {
 pub struct Order {
     core: Vec<usize>,
     rest: Vec<usize>,
+    /// (Round `rock-support`.) The hall alone, dug once for all rounds.
+    pub(super) alone: std::sync::OnceLock<Lumps>,
 }
 
 impl Order {
@@ -670,6 +815,7 @@ impl Order {
         let of = |core: bool| all.iter().filter(|l| l.0 == core).map(|l| l.2).collect();
         Self {
             core: of(true),
+            alone: std::sync::OnceLock::new(),
             rest: of(false),
         }
     }
@@ -686,6 +832,9 @@ pub fn dig(
 ) -> Lumps {
     let lines = spots(ways, kept, piers);
     let mut rock = drifts(&places.cell(dug.id), &lines);
+    if d.bank >= 0.0 && !d.bare {
+        return super::bank::banked(places, dug, ways, order, &lines, d);
+    }
     // Where the supports found nothing, a pier of rock stays under the rails; a line that
     // passes below runs through it in its own drift.
     rock.piers = lines
@@ -703,8 +852,9 @@ pub fn dig(
             }
         }
     }
+    let mut taken = vec![false; NN];
     let mut asks: Vec<Vec<(u16, u16)>> = vec![Vec::new(); NN];
-    for (n, l) in lines.iter().enumerate() {
+    for (n, l) in lines.iter().enumerate().filter(|_| !d.bare) {
         for (i, s) in l.iter().enumerate() {
             for v in rock.asked(s, d) {
                 asks[v].push((n as u16, i as u16));
@@ -752,7 +902,6 @@ pub fn dig(
         !falls
     };
     let side = LUMP * LUMP * 2.0 / 3.0;
-    let mut taken = vec![false; NN];
     let faces = |rock: &Lumps, taken: &[bool], i: usize| -> f64 {
         let open = Lumps::beside(i).filter(|&j| !rock.solid[j] && taken[j]);
         let open = open.count() as f64;
@@ -830,6 +979,45 @@ pub fn dig(
                 break;
             }
         }
+    }
+    if !d.bare {
+        let held = hold_all(&rock);
+        let may: BTreeSet<usize> = order.core.iter().chain(&order.rest).copied().collect();
+        let mut why = |s: &Spot, h: Hold| {
+            let under = (1..=5).filter_map(|k| rock.find(s.p - DVec3::Y * k as f64));
+            let Some(i) = under.into_iter().find(|&i| rock.solid[i]) else {
+                return Stays::No;
+            };
+            if h != Hold::Ground {
+                Stays::No
+            } else if !may.contains(&i) {
+                Stays::Outside
+            } else if pier[i] {
+                Stays::Pier
+            } else if !rock.hangs_together(i) {
+                Stays::Joined
+            } else if rock.face + faces(&rock, &taken, i) > d.face {
+                Stays::Face
+            } else {
+                let kept = asks[i]
+                    .iter()
+                    .any(|&(n, j)| lines[n as usize][j as usize].kept);
+                let was = rock.held.clone();
+                if take(&mut rock, i) {
+                    rock.solid[i] = true;
+                    rock.held = was;
+                    Stays::Nothing
+                } else if kept {
+                    Stays::Kept
+                } else {
+                    Stays::Falls
+                }
+            }
+        };
+        let stays = (lines.iter().zip(&held))
+            .map(|(l, h)| l.iter().zip(h).map(|(s, &h)| why(s, h)).collect())
+            .collect();
+        rock.stays = stays;
     }
     // Rock cut off from the rest falls away.
     let mut seen = vec![false; NN];

@@ -9,8 +9,15 @@ use glam::DVec3;
 use minecart_gen::mine::{Dug, End, Id, Line, Places, Settings};
 use minecart_gen::track::{Piece, TurtleState};
 
-const CODE: [&str; 9] = [
+const CODE: [&str; 16] = [
     include_str!("../../src/mine/lines.rs"),
+    include_str!("../../src/mine/lines/apart.rs"),
+    include_str!("../../src/mine/lines/clear.rs"),
+    include_str!("../../src/mine/lines/find.rs"),
+    include_str!("../../src/mine/lines/hops.rs"),
+    include_str!("../../src/mine/lines/lay.rs"),
+    include_str!("../../src/mine/lines/links.rs"),
+    include_str!("../../src/mine/lines/moves.rs"),
     include_str!("../../src/mine/lines/road.rs"),
     include_str!("../../src/mine/places.rs"),
     include_str!("../../src/mine/shapes.rs"),
@@ -183,6 +190,12 @@ pub fn dig(places: &Places, id: Id) -> Dug {
     let code = CODE
         .iter()
         .flat_map(|c| c.bytes())
+        // (Lines laid by another weight are others.)
+        .chain(
+            std::env::var("MINECART_LINES")
+                .unwrap_or_default()
+                .into_bytes(),
+        )
         .fold(0xcbf2_9ce4_8422_2325, mix);
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/lines");
     let name = format!("{}-{}-{}-{}-{code:x}.txt", places.seed, id.0, id.1, id.2);

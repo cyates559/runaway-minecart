@@ -132,3 +132,16 @@ Moved from STATUS on 2026-12-26 (orchestrator), as they stood:
 | 49 | `impl-mine-2` | Round `mine-2` (Opus 5.6, max effort; `X:\Games\minecart-impl-mine-1`, branch `impl-mine-1`): rock and timber; in the night of 2026-12-25 it coordinated the others | **Handed over to `orchestrator` 2026-12-25**; answers questions until it is closed. The ride version lies in its folder (`ride.cmd`). `notes/rounds/mine-2.md`, `notes/rounds/night-panes.md` |
 | 51 | `impl-camera` | Side pane (Opus 5.6, high effort; worktree `X:\Games\minecart-impl-camera`): a note's camera that flies anywhere, the cart in the middle, zoom | **Built 2026-12-25, waits for the user's ride**: all three. Its questions are at the end of `notes/rounds/camera.md` |
 | 52 | `mine-roof` | Side pane: rock over a track is held too; no thin rock | Started 2026-12-25. **No thin rock left over in the open caves: on main** (`cea2c22`). Next: timber where a track runs close over another. `notes/rounds/mine-roof.md` |
+
+Moved from STATUS on 2026-12-26 (orchestrator), as they stood:
+
+| # | Agent | Job | State and where to read |
+|---|---|---|---|
+| 53 | `mine-passages` | Side pane: every passage round, or flat with timber that touches the rock | **On main 2026-12-25**, waits for the user's look: `screenshots/mine-passages/index.html` in `X:\Games\minecart-mine-passages`; what I chose for the user to say no to is in `notes/rounds/mine-passages.md` |
+| 54 | `mine-far-rock` | The flicker; no more rock than the budget | On main 2026-12-25; pane closed. `notes/rounds/mine-far-rock.md` |
+| 55 | `env-gate` | A quicker test run, one at a time | Done 2026-12-25; pane closed. `notes/rounds/env-gate.md` |
+| 56 | `menus-xp` | Side pane: the pause screen as a Windows XP desktop | **It is the pause screen, the old menu is gone** (user, 2026-12-25). "tools", a new seed line. Pane closed 2026-12-26. `notes/rounds/menus-xp.md` |
+| 57 | `site-controls` | Side pane: the website's controls window; then the Field Guide (`guide`). Lands nothing without the user | Controls **done 2026-12-25, waits for the user's word to go live**. `night-panes.md` |
+| 58 | `mine-chores` | Side pane: `gen/mine/lines.rs` split up; the same rock on every machine; a place worked out quicker | **On main 2026-12-25**: all three, the lines in a twelfth of the time. The rock's time and its mark follow when `mine-roof` and `mine-passages` are through. `notes/rounds/mine-chores.md` |
+| 59 | `impl-mine-3` | Round `mine-3`, begun ahead: from one place through the door into the next | On main 2026-12-25, waits for the user's ride (ride version, entries 4 and 5); pane closed. `notes/rounds/mine-3.md` |
+| 60 | `gravel` | Side pane: the gravel's sharp edges, ways to choose from | **On main 2026-12-25** behind `--gravel`, the user chose D; pane closed 2026-12-26: four ways, any two together; `gravel.cmd` in its folder. `notes/rounds/gravel.md` |

@@ -167,6 +167,15 @@ pub const LEAN_FULL: f64 = 20.0;
 /// The deepest floor a trestle stands on, stacked or not (user, 2026-12-20: "16 or so m is a
 /// good limit for trestles... including the stacked one"); its legs lean 0.13 there.
 pub const TRESTLE_MAX: f64 = 16.0;
+/// The same as the supports go by; (round `rock-support`, to look at only) with
+/// `MINECART_TRESTLE_MAX` set, as tall as it says.
+pub fn trestle_max() -> f64 {
+    static TALL: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *TALL.get_or_init(|| {
+        let said = std::env::var("MINECART_TRESTLE_MAX").ok();
+        said.and_then(|v| v.parse().ok()).unwrap_or(TRESTLE_MAX)
+    })
+}
 /// The rock's roughness may put a floor this much deeper than the hollow was meant before the
 /// trestle counts as out of reach.
 pub const TRESTLE_SLACK: f64 = 2.0;
@@ -1867,7 +1876,7 @@ pub(crate) fn trestle(
         ));
     }
     let height = footing(rock, f, 0.0).map(|(g, _)| -g);
-    if height.is_some_and(|h| h > TRESTLE_MAX + TRESTLE_SLACK) {
+    if height.is_some_and(|h| h > trestle_max() + TRESTLE_SLACK) {
         out.sound = false;
     }
     let lean = lean.unwrap_or_else(|| lean_for(height.unwrap_or(0.0)));

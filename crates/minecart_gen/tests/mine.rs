@@ -1,6 +1,7 @@
 //! The new mine (round `mine-1`): the same place however it is come by, its doors apart, and
 //! its lines what they promise.
 
+use minecart_gen::mine::vary::Vary;
 use minecart_gen::mine::{Door, End, Id, Kind, Lane, Places, Settings, NEAR, OVER};
 use minecart_gen::track::{Piece, Turtle, TurtleState};
 
@@ -78,12 +79,37 @@ fn a_place_is_the_same_however_it_is_come_by() {
 /// but where they part and meet; every way in has a way on; and a place dug twice is the same.
 #[test]
 fn the_lines_of_a_place_are_real_and_clear() {
-    let set = quick();
-    let places = Places::new(5);
-    for (id, lanes) in [((0, 0, 2), false), ((1, 0, 3), false), (LANES[0].1, true)] {
-        let dug = places.dig(id, &set);
+    let ids = [((0, 0, 2), false), ((1, 0, 3), false), (LANES[0].1, true)];
+    real_and_clear(5, &ids, &quick());
+}
+
+/// The same with more kinds of curve, each way by itself and all together.
+#[test]
+fn varied_lines_are_real_and_clear() {
+    let ids = [((0, 0, 2), false), ((1, 0, 3), false), ((2, 1, 6), false)];
+    std::thread::scope(|t| {
+        for (seed, ways) in [
+            (5, "sizes"),
+            (5, "slopes"),
+            (5, "figures"),
+            (5, "all"),
+            (8, "all"),
+        ] {
+            let set = Settings {
+                vary: Vary::named(ways).unwrap(),
+                ..quick()
+            };
+            t.spawn(move || real_and_clear(seed, &ids, &set));
+        }
+    });
+}
+
+fn real_and_clear(seed: u64, ids: &[(Id, bool)], set: &Settings) {
+    let places = Places::new(seed);
+    for &(id, lanes) in ids {
+        let dug = places.dig(id, set);
         assert!(!lanes || dug.lanes.len() > 1);
-        assert_eq!(dug.lines, Places::new(5).dig(id, &set).lines);
+        assert_eq!(dug.lines, Places::new(seed).dig(id, set).lines);
         assert!(dug.unserved.iter().all(|&d| !dug.is_in(d)), "{id:?}");
         let mut ways = Vec::new();
         for l in &dug.lines {

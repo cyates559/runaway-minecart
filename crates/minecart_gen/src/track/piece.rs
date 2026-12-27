@@ -115,6 +115,20 @@ pub enum Piece {
         lead_len: f64,
         lead_radius: f64,
     },
+    /// A bend that changes on the way (round `same-curves`): it tightens or opens evenly from
+    /// the first radius to the second, its bank going over with it, and falls `dip` radians
+    /// steeper than the track before it (less than nothing: flatter), over `ramp` metres at its
+    /// beginning and back at its end. The eases are those of a [`Piece::Bend`]; `side` is the
+    /// speed squared over the weight it is laid for, metres.
+    Sweep {
+        radii: (f64, f64),
+        angle: f64,
+        banks: (f64, f64),
+        side: f64,
+        ease: f64,
+        dip: f64,
+        ramp: f64,
+    },
     /// A full gap (SPEC §7.2, R6): straight and unbanked. The track pitches up by `lip_angle`
     /// over `lip_len` into a lip where both rails end; across the next `gap_len` the reference
     /// line pitches back down by `lip_angle` (nobody rides it: the cart flies from the lip and
@@ -224,6 +238,15 @@ impl Piece {
                 lead_len,
                 lead_radius,
             } => bend_profiles(radius, angle, bank, pull, ease, lead_len, lead_radius),
+            Piece::Sweep {
+                radii,
+                angle,
+                banks,
+                side,
+                ease,
+                dip,
+                ramp,
+            } => sweep_profiles(radii, angle, banks, side, ease, (dip, ramp)),
             Piece::SBend {
                 radius,
                 angle,
@@ -408,6 +431,7 @@ impl Piece {
                 | Piece::Helix { .. }
                 | Piece::Fork { .. }
                 | Piece::Bend { .. }
+                | Piece::Sweep { .. }
                 | Piece::Shift { .. }
                 | Piece::Plane { .. }
                 | Piece::Roll { .. }
@@ -434,6 +458,7 @@ impl Piece {
             | Piece::Helix { radius, .. }
             | Piece::Fork { radius, .. }
             | Piece::Bend { radius, .. } => Some(*radius),
+            Piece::Sweep { radii, .. } => Some(radii.0.min(radii.1)),
             _ => None,
         }
     }
@@ -470,6 +495,7 @@ impl Piece {
             Piece::Fork { .. } => "Fork right",
             Piece::Bend { lead_len, .. } if *lead_len > 0.0 => "Switch leg",
             Piece::Bend { .. } => "Bend",
+            Piece::Sweep { .. } => "Sweep",
             Piece::Jump { .. } => "Jump",
             Piece::Shift { across, .. } if *across < 0.0 => "Change of lane left",
             Piece::Shift { .. } => "Change of lane right",
@@ -741,6 +767,83 @@ fn bend_profiles(
         yaw_rate: Profile::lines(yaw),
         pitch_rate: Profile::constant(len, 0.0),
         bank: Profile::lines(roll),
+    }
+}
+
+/// The eases of a [`Piece::Sweep`], as `(metres, curvature, bank)` unsigned from its beginning
+/// up and from its end back, how far each turns, and the metres between them: negative when the
+/// angle is too small.
+type SweepParts = ([Vec<(f64, f64, f64)>; 2], f64);
+
+fn sweep_parts(
+    radii: (f64, f64),
+    angle: f64,
+    banks: (f64, f64),
+    side: f64,
+    ease: f64,
+) -> SweepParts {
+    const STEPS: usize = 16;
+    assert!(radii.0 > 0.0 && radii.1 > 0.0 && side > 0.0 && ease > 0.0);
+    let up = |radius: f64, bank: f64| -> Vec<(f64, f64, f64)> {
+        let full = maths::atan(side / radius);
+        (0..=STEPS)
+            .map(|i| {
+                let t = i as f64 / STEPS as f64;
+                (ease * t, maths::tan(full * t) / side, bank * t)
+            })
+            .collect()
+    };
+    let turned = |v: &[(f64, f64, f64)]| -> f64 {
+        v.windows(2)
+            .map(|w| 0.5 * (w[0].1 + w[1].1) * (w[1].0 - w[0].0))
+            .sum()
+    };
+    let eases = [up(radii.0, banks.0), up(radii.1, banks.1)];
+    let left = angle.abs() - turned(&eases[0]) - turned(&eases[1]);
+    (eases, left / (0.5 / radii.0 + 0.5 / radii.1))
+}
+
+/// How many metres a [`Piece::Sweep`] of these numbers has between its eases: negative when the
+/// angle is too small for them.
+pub fn sweep_spare(radii: (f64, f64), angle: f64, banks: (f64, f64), side: f64, ease: f64) -> f64 {
+    sweep_parts(radii, angle, banks, side, ease).1
+}
+
+/// [`Piece::Sweep`].
+fn sweep_profiles(
+    radii: (f64, f64),
+    angle: f64,
+    banks: (f64, f64),
+    side: f64,
+    ease: f64,
+    (dip, ramp): (f64, f64),
+) -> PieceProfiles {
+    let ([up, down], hold) = sweep_parts(radii, angle, banks, side, ease);
+    assert!(hold >= -1e-9, "a sweep too short for its eases");
+    let (hold, sign) = (hold.max(0.0), angle.signum());
+    let len = 2.0 * ease + hold;
+    // (The curvature and the bank go over evenly between the eases: straight lines.)
+    let out = down.iter().rev().map(|&(x, k, b)| (len - x, k, b));
+    let skip = usize::from(hold < 1e-9);
+    let spots: Vec<(f64, f64, f64)> = up.iter().copied().chain(out.skip(skip)).collect();
+    let pitch_rate = if dip == 0.0 {
+        Profile::constant(len, 0.0)
+    } else {
+        let ramp = ramp.min(0.5 * len);
+        let corner = EASE_LEN.min(0.5 * ramp);
+        let rate = Trapezoid::peak_for_total(ramp, corner, dip);
+        let mut parts = vec![Trapezoid::new(ramp, -rate, corner)];
+        if len - 2.0 * ramp > 1e-9 {
+            parts.push(Trapezoid::flat(len - 2.0 * ramp, 0.0));
+        }
+        parts.push(Trapezoid::new(ramp, rate, corner));
+        Profile::new(parts)
+    };
+    PieceProfiles {
+        yaw_rate: Profile::lines(spots.iter().map(|s| (s.0, sign * s.1)).collect()),
+        pitch_rate,
+        // Positive bank raises the left rail; a left turn wants the right rail higher.
+        bank: Profile::lines(spots.iter().map(|s| (s.0, -sign * s.2)).collect()),
     }
 }
 

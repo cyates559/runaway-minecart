@@ -73,7 +73,41 @@ fn flights_fit(pieces: &[Piece], samples: &[Sample], bands: &[Band]) -> bool {
     })
 }
 
+/// The least a cart may weigh on a bend that falls away under it, as a share of its weight.
+const LIGHT: f64 = 0.3;
+/// How far from the usual a cart that never leans may be at the end of a line, as a share: the
+/// next place gets it from there.
+const SLOW: f64 = 0.86;
+
 impl Work<'_> {
+    /// Whether a line whose bends change on the way keeps the cart on the rails and hands it on
+    /// at about its usual speed: what [`Self::judge`] asks of a line with a plunge.
+    fn rides(&self, pieces: &[Piece], samples: &[Sample], bands: &[Band]) -> bool {
+        let model = SpeedModel::default();
+        let mut s0 = 0.0;
+        let bends = pieces.iter().all(|p| {
+            let from = s0;
+            s0 += p.len();
+            if !matches!(p, Piece::Sweep { .. } | Piece::Bend { .. }) {
+                return true;
+            }
+            let i0 = samples.partition_point(|s| s.s < from - 1e-6);
+            let i1 = samples.partition_point(|s| s.s <= s0 + 1e-6);
+            let own = samples[i0..i1].iter().zip(&bands[i0..i1]);
+            own.step_by(4).all(|(s, b)| {
+                let press = -model.specific_force(&s.frame, FAST * b.hi).1 / model.gravity;
+                model.tilt(&s.frame, b.hi).to_degrees() <= PULL_MOST
+                    && press > LIGHT
+                    && press < PRESS_MOST
+            })
+        });
+        let (Some(end), Some(last)) = (bands.last(), samples.last()) else {
+            return false;
+        };
+        let u = speed_at(-last.frame.pos.y);
+        bends && end.hi <= FAST * u && end.lo >= SLOW * u
+    }
+
     /// The moves as the game's own pieces, at a slope.
     pub(super) fn pieces(&self, r: &Rough, moves: &[Move], pitch: f64) -> Vec<Piece> {
         let mut pieces: Vec<Piece> = Vec::new();
@@ -92,6 +126,7 @@ impl Work<'_> {
                 Move::Turn(s, a) => pieces.push(s.piece(-a)),
                 Move::Fork(s) => pieces.push(self.shapes.fork.piece(-s)),
                 Move::Fall(i) => pieces.push(self.shapes.falls[i].piece(-pitch)),
+                Move::Figure(i, hand) => pieces.extend(self.figures[i].laid(hand)),
                 Move::Slope => pieces.push(Piece::Grade {
                     len: EASE,
                     pitch_delta: slopes.next().unwrap_or(0.0),
@@ -99,6 +134,40 @@ impl Work<'_> {
             }
         }
         pieces
+    }
+
+    /// The first of the ways found, the best first, that can be laid: if places have figures,
+    /// with bends that tighten or open if that can be, else as it was found.
+    pub(super) fn first(&self, good: &[(f64, Rough)], r: &mut Rng) -> Option<Line> {
+        let changing = self.set.vary.figures && self.bed.is_none();
+        good.iter().enumerate().find_map(|(i, (_, w))| {
+            // (Only the best few: where those do not fit, the rest seldom do, and it takes time.)
+            let tries = if changing && i < 5 { 2 } else { 0 };
+            let first = (0..tries).find_map(|_| self.lay(&self.changed(w, r)));
+            first.or_else(|| self.lay(w))
+        })
+    }
+
+    /// The same way with most of its bends tightening or opening. It ends a little beside the
+    /// goal then, which [`Self::lay`] makes good.
+    fn changed(&self, w: &Rough, r: &mut Rng) -> Rough {
+        let mut moves = w.moves.clone();
+        for m in &mut moves {
+            if let Move::Turn(s, a) = m {
+                let (much, hand) = (r.range(0.15, 0.42), r.sign());
+                if r.chance(0.75) {
+                    *s = s.changing(*a, hand * much);
+                }
+            }
+        }
+        // (Such a bend is not quite as long as the plain one: what lies behind it moves.)
+        let now = |s: f64| self.moved(s, &w.moves, &moves);
+        Rough {
+            len: w.len + self.len_of(&moves) - self.len_of(&w.moves),
+            bit: w.bit.map(|(b, x, y)| (b, now(x), now(y))),
+            moves,
+            ..w.clone()
+        }
     }
 
     /// The way in the game's own pieces, ending where it should: its slope and two of its
@@ -126,6 +195,7 @@ impl Work<'_> {
                     turns.push(i);
                 }
                 Move::Fork(s) => h += s * self.shapes.fork.angle,
+                Move::Figure(i, hand) => h += hand * self.figures[*i].end.1,
                 _ => {}
             }
         }
@@ -167,8 +237,7 @@ impl Work<'_> {
             })
         };
         let mut moves = r.moves.clone();
-        let (drop, dropped) = self.dropped(&r.moves);
-        let mut pitch = -asin((r.from.p.y - r.to.p.y - drop) / (r.len - dropped));
+        let mut pitch = -asin(self.rest(r));
         for _ in 0..10 {
             let pieces = self.pieces(r, &moves, pitch);
             // Where each piece begins, and the last ends.
@@ -261,6 +330,10 @@ impl Work<'_> {
                 return None;
             }
         }
+        if (self.set.vary.slopes || self.set.vary.figures) && !self.rides(&pieces, &samples, &bands)
+        {
+            return None;
+        }
         if speed.0 < 1.0 - off || speed.1 > 1.0 + off {
             return None;
         }
@@ -277,7 +350,7 @@ impl Work<'_> {
             way,
             len,
             slope: -pitch.to_degrees(),
-            winds: Self::winds_of(&r.moves, r.len),
+            winds: self.winds_of(&r.moves, r.len),
             speed,
             ends: (end.lo, end.hi),
             highlight: r.bit,

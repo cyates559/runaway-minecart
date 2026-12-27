@@ -34,7 +34,18 @@ pub struct Endless {
 impl Endless {
     /// `also`: what the game needs of a place besides its rock. Digging begins at once.
     pub fn new(seed: u64, digging: Option<Digging>, crew: Crew, also: Option<Also>) -> Self {
-        let mut ahead = Ahead::new(seed, Settings::default(), digging, Reach::default(), crew);
+        Self::with(seed, Settings::default(), digging, crew, also)
+    }
+
+    /// With other settings than usual: another mine, though of the same seed.
+    pub fn with(
+        seed: u64,
+        set: Settings,
+        digging: Option<Digging>,
+        crew: Crew,
+        also: Option<Also>,
+    ) -> Self {
+        let mut ahead = Ahead::new(seed, set, digging, Reach::default(), crew);
         ahead.digger().start(FIRST);
         if let Some(also) = also {
             ahead.digger().also(also);

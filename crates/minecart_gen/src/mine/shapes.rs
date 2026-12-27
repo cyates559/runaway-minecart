@@ -9,9 +9,10 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use glam::DVec3;
 
-use crate::maths::{settled, sin, tan};
+use crate::maths::{atan, cos, settled, sin, tan};
 use crate::track::{
-    balanced, bank_for, bend_spare, Piece, Turtle, TurtleState, CREST_APEX_EASE, EASE_LEN,
+    balanced, bank_for, bend_spare, sweep_spare, Piece, Turtle, TurtleState, CREST_APEX_EASE,
+    EASE_LEN,
 };
 
 /// The tightest radii a bend is laid with, metres, and what it leaves to lean against,
@@ -38,6 +39,12 @@ pub struct Shape {
     pub extra: f64,
     /// The smallest angle its eases fit in, radians.
     pub least: f64,
+    /// How much steeper than the track before it it falls, radians (0 but with
+    /// [`super::vary::Vary::slopes`]).
+    dip: f64,
+    /// How much sharper it bends at its end than on the whole, and wider at its beginning, as a
+    /// share (less than nothing: the other way about).
+    change: f64,
 }
 
 /// Where a piece laid level from the origin ends: metres on, and metres to its left.
@@ -68,6 +75,8 @@ impl Shape {
             lead: 0.0,
             extra: 0.0,
             least: 0.0,
+            dip: 0.0,
+            change: 0.0,
         };
         let (mut lo, mut hi) = (1e-3, FRAC_PI_2);
         while hi - lo > 1e-5 {
@@ -85,8 +94,100 @@ impl Shape {
         s
     }
 
+    /// A bend that falls `dip` degrees steeper than the track before it, which falls at `slope`.
+    fn dipped(radius: f64, pull: f64, v: f64, dip: f64, slope: f64) -> Shape {
+        // (Banked for the speed a cart gathers there, or loses.)
+        let mut s = Shape::new(radius, pull, v * (1.0 + 0.014 * dip));
+        if dip != 0.0 {
+            // Seen from above a steeper bend is a little smaller.
+            let less = cos((slope + dip).to_radians()) / cos(slope.to_radians());
+            s.wide = settled(s.wide * less);
+            s.lead = settled(s.lead * less);
+            s.dip = settled(dip.to_radians());
+        }
+        s
+    }
+    /// The same bend, tightening by `much` or opening, as long as before: as it is if an angle
+    /// of `angle` is too small for that, or it would get too tight. It does not end quite where
+    /// the plain one does.
+    pub fn changing(&self, angle: f64, much: f64) -> Shape {
+        const TIGHTEST: f64 = 8.5;
+        // (A whole lap would run into itself, or the ring of others.)
+        let most = 1.0 - TIGHTEST / self.radius;
+        if angle.abs() < 1.6 * self.least + 0.2 || angle.abs() > 5.2 || most < 0.1 {
+            return *self;
+        }
+        let s = Shape {
+            change: settled(much.clamp(-most.min(0.42), most.min(0.42))),
+            ..*self
+        };
+        let (radii, banks, side) = s.ends();
+        if sweep_spare(radii, angle, banks, side, s.ease) < 2.0 {
+            return *self;
+        }
+        s
+    }
+    /// The radii and the banks at its two ends, and what the bank goes by (`Piece::Sweep`).
+    fn ends(&self) -> ((f64, f64), (f64, f64), f64) {
+        let side = self.radius * tan(self.bank + self.pull);
+        let radii = (
+            self.radius / (1.0 - self.change),
+            self.radius / (1.0 + self.change),
+        );
+        let bank = |r: f64| (atan(side / r) - self.pull).min(BANK_MOST.to_radians());
+        let banks = if self.change == 0.0 {
+            (self.bank, self.bank)
+        } else {
+            (bank(radii.0), bank(radii.1))
+        };
+        (radii, banks, side)
+    }
+
+    /// How much steeper it gets, and over how many metres at each end: less in a short one.
+    fn dips(&self, len: f64) -> (f64, f64) {
+        let ramp = 8.0 + 1.6 * self.dip.abs().to_degrees();
+        (
+            self.dip * (len / (2.5 * ramp)).min(1.0),
+            ramp.min(0.4 * len),
+        )
+    }
+    /// How much flatter than the track before it a bend of `angle` gets, radians (0 or less).
+    pub fn flattest(&self, angle: f64) -> f64 {
+        self.dips(self.len(angle)).0.min(0.0)
+    }
+    /// How far deeper `s` metres into a bend of `angle` lies than the track before it would.
+    pub fn deeper(&self, angle: f64, s: f64) -> f64 {
+        if self.dip == 0.0 {
+            return 0.0;
+        }
+        let len = self.len(angle);
+        let (dip, ramp) = self.dips(len);
+        let into = |x: f64| 0.5 * x * x / ramp;
+        let s = s.clamp(0.0, len);
+        dip * if s < ramp {
+            into(s)
+        } else if s < len - ramp {
+            s - 0.5 * ramp
+        } else {
+            len - ramp - into(len - s)
+        }
+    }
+
     /// The game's piece, `angle` to the left.
     pub fn piece(&self, angle: f64) -> Piece {
+        if self.dip != 0.0 || self.change != 0.0 {
+            let (dip, ramp) = self.dips(self.len(angle));
+            let (radii, banks, side) = self.ends();
+            return Piece::Sweep {
+                radii,
+                angle,
+                banks,
+                side,
+                ease: self.ease,
+                dip,
+                ramp,
+            };
+        }
         Piece::Bend {
             radius: self.radius,
             angle,
@@ -98,6 +199,10 @@ impl Shape {
         }
     }
     pub fn len(&self, angle: f64) -> f64 {
+        if self.change != 0.0 {
+            let (radii, banks, side) = self.ends();
+            return 2.0 * self.ease + sweep_spare(radii, angle, banks, side, self.ease);
+        }
         self.radius * angle.abs() + self.extra
     }
 }
@@ -283,14 +388,25 @@ impl Fork {
     }
 }
 
+/// The radii and pulls of the bends every place has, narrow to wide.
+pub fn usual() -> Vec<(f64, f64)> {
+    let of = |r: f64| PULLS.into_iter().map(move |p| (r, p));
+    RADII.into_iter().flat_map(of).collect()
+}
+
 impl Shapes {
     /// For a speed, a slope (degrees) and a depth.
     pub fn new(v: f64, slope: f64, depth: f64) -> Shapes {
+        let usual: Vec<_> = usual().into_iter().map(|(r, p)| (r, p, 0.0)).collect();
+        Shapes::of(v, slope, depth, &usual)
+    }
+    /// With bends of these radii (narrow to wide), pulls and dips.
+    pub fn of(v: f64, slope: f64, depth: f64, bends: &[(f64, f64, f64)]) -> Shapes {
         let bit = |radius: f64, pull: f64, v1: f64| Shape::new(radius * v / 19.0, pull, v1);
         let v = settled(v);
-        let all = RADII
-            .into_iter()
-            .flat_map(|r| PULLS.into_iter().map(move |p| Shape::new(r, p, v)))
+        let all = bends
+            .iter()
+            .map(|&(r, p, dip)| Shape::dipped(r, p, v, dip, slope))
             .collect();
         Shapes {
             all,
@@ -338,6 +454,17 @@ mod tests {
                     let want_left = s.wide * (1.0 - a.cos()) + s.lead * a.sin();
                     most = most.max((on - want_on).hypot(left - want_left));
                     assert!((s.piece(a).len() - s.len(a)).abs() < 1e-3, "{s:?} {a}");
+                }
+            }
+        }
+        // One that changes on the way or falls otherwise is as long as it says.
+        let v = 18.7;
+        for s in [(18.0, 22.0), (30.0, 8.0)].map(|(r, p)| Shape::dipped(r, p, v, 7.0, 6.1)) {
+            for a in [1.2, 2.8, 4.4] {
+                for much in [0.0, 0.3, -0.4] {
+                    let s = s.changing(a, much);
+                    assert!((s.change != 0.0) == (much != 0.0), "{s:?} {a}");
+                    assert!((s.piece(a).len() - s.len(a)).abs() < 1e-6, "{s:?} {a}");
                 }
             }
         }

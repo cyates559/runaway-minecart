@@ -5,9 +5,13 @@ use super::moves::SIDES;
 use super::*;
 
 /// The ring a shaft's lines wind in: which way about, and the bend they do it with.
-pub(super) fn ring(places: &Places, id: Id, shapes: &Shapes) -> (f64, Shape) {
+/// (`own`: the speed there, where the place's bends are its own: the ring falls with the line.)
+pub(super) fn ring(places: &Places, id: Id, shapes: &Shapes, own: Option<f64>) -> (f64, Shape) {
     let mut p = draws(places.seed, id, 34);
     let (hand, wide) = (p.sign(), p.range(21.0, 30.0));
+    if let Some(v) = own {
+        return (hand, Shape::new(wide, p.range(8.0, 36.0), v));
+    }
     let shape = shapes.between(wide, wide + 4.0).last();
     (hand, *shape.unwrap_or(&shapes.all[0]))
 }
@@ -16,7 +20,11 @@ impl Work<'_> {
     /// The spots a line of this kind of place makes for.
     pub(super) fn stops(&self, kind: Kind, from: &Pose, to: &Pose, r: &mut Rng) -> Vec<Stop> {
         let h = &self.heart;
-        let mut out = Vec::new();
+        let mut out: Vec<Stop> = Vec::new();
+        let lean = self.character.map(|c| c.lean);
+        let onward = self.character.map_or(0.0, |c| c.onward);
+        // Where a line comes from as it makes for the next spot.
+        let mut last = [from.p.x, from.p.z];
         let stop = |at: [f64; 2], psi: f64, run: f64| Stop {
             at,
             psi,
@@ -34,19 +42,39 @@ impl Work<'_> {
                             break (u * h.a, v * h.b);
                         }
                     };
-                    let run = if r.chance(0.8) {
+                    let long = if lean == Some(Lean::Tight) { 0.45 } else { 0.8 };
+                    let run = if r.chance(long) {
                         r.range(26.0, 60.0)
                     } else {
                         r.range(4.0, 26.0)
                     };
                     let mut does = Vec::new();
-                    if r.chance(0.12) {
-                        let s = *self.pick(r, 13.0, 21.0);
+                    let laps = match lean {
+                        Some(Lean::Tight) => 0.2,
+                        Some(Lean::Wide | Lean::Weaving) => 0.06,
+                        _ => 0.12,
+                    };
+                    if r.chance(laps) {
+                        let (lo, hi) = self.small_radii();
+                        let s = *self.pick(r, lo, hi);
                         does.push(Move::Turn(s, r.sign() * r.range(0.8, 2.1) * TAU));
+                    } else if !self.figures.is_empty() && r.chance(0.75) {
+                        does.push(self.figure(r));
                     }
+                    let mut at = h.spot(u, v);
+                    let mut psi = r.range(0.0, TAU);
+                    if onward > 0.0 && r.chance(onward) {
+                        psi = atan2(at[1] - last[1], at[0] - last[0]) + r.range(-0.7, 0.7);
+                    }
+                    if let [Move::Figure(..)] = does[..] {
+                        // Its middle comes to the spot, not its beginning.
+                        let end = self.after(([0.0; 2], psi), &does).0;
+                        at = [at[0] - 0.5 * end[0], at[1] - 0.5 * end[1]];
+                    }
+                    last = at;
                     out.push(Stop {
                         does,
-                        ..stop(h.spot(u, v), r.range(0.0, TAU), run)
+                        ..stop(at, psi, run)
                     });
                 }
             }
@@ -102,7 +130,8 @@ impl Work<'_> {
                 let mut over = r.range(-1.0, 1.0) * h.b;
                 for _ in 0..1 + r.below(3) {
                     let run = r.range(80.0, 150.0);
-                    let bend = *self.pick(r, 13.0, 21.0);
+                    let (lo, hi) = self.small_radii();
+                    let bend = *self.pick(r, lo, hi);
                     let mut at = h.spot(-way * r.range(0.3, 0.5) * run, over);
                     let psi = h.psi + if way > 0.0 { 0.0 } else { PI };
                     // Beside a straight of a line laid before, if there is one to follow.
@@ -114,8 +143,15 @@ impl Work<'_> {
                             at = [w.at.x - e * d[1], w.at.z + e * d[0]];
                         }
                     }
+                    let mut does = Vec::new();
+                    let mut run = run;
+                    if !self.figures.is_empty() && r.chance(0.4) {
+                        does.push(self.figure(r));
+                        run = r.range(24.0, 70.0);
+                    }
                     out.push(Stop {
                         bend: Some(bend),
+                        does,
                         ..stop(at, psi, run)
                     });
                     way = -way;
@@ -217,6 +253,21 @@ impl Work<'_> {
         })
     }
 
+    /// One of the place's own figures, either way about.
+    fn figure(&self, r: &mut Rng) -> Move {
+        let i = r.below(self.figures.len() as u64) as usize;
+        Move::Figure(i, r.sign())
+    }
+
+    /// A bend of these radii; where a place has its own, now and then one of any size, which
+    /// finds a way where the others do not fit.
+    pub(super) fn bend(&self, r: &mut Rng, (lo, hi): (f64, f64)) -> &Shape {
+        if self.character.is_some() && r.chance(0.2) {
+            return self.pick(r, 11.0, 40.0);
+        }
+        self.pick(r, lo, hi)
+    }
+
     pub(super) fn pick(&self, r: &mut Rng, lo: f64, hi: f64) -> &Shape {
         let v = self.shapes.between(lo, hi);
         &v[r.below(v.len() as u64) as usize]
@@ -239,6 +290,24 @@ impl Work<'_> {
             stops.truncate(r.below(3) as usize);
             stops.insert(0, self.special(b, r)?);
         }
+        self.by_way_of(
+            (from, heads),
+            (to, tails),
+            &stops,
+            (kind, want.is_some()),
+            r,
+        )
+    }
+
+    /// A line by way of these stops. (`special`: the first of them does a highlight.)
+    fn by_way_of(
+        &self,
+        (from, heads): (&Pose, &[Gate; 2]),
+        (to, tails): (&Pose, &[Gate; 2]),
+        stops: &[Stop],
+        (kind, special): (Kind, bool),
+        r: &mut Rng,
+    ) -> Option<Rough> {
         let (drop, dropped) = stops.iter().fold((0.0, 0.0), |a, s| {
             let b = self.dropped(&s.does);
             (a.0 + b.0, a.1 + b.1)
@@ -253,7 +322,7 @@ impl Work<'_> {
             most = fall / sin((self.slope - 1.4).to_radians());
         }
         let (least, most) = (least + dropped, most + dropped);
-        let radii = habit(kind, -self.cell.c.y).1;
+        let radii = self.habit(kind).1;
         // From and to a switch there is a side to choose.
         let mut side = |end: End| matches!(end, End::On(..)) && r.sign() > 0.0;
         let head = &heads[usize::from(side(from.end))];
@@ -261,9 +330,9 @@ impl Work<'_> {
         let (mut at, mut ahead) = (head.at, head.dir);
         let mut len = head.len + tail.len;
         // Too long already as the crow flies.
-        if want.is_some() {
+        if special {
             let (mut p, mut crow) = (at.0, len);
-            for s in &stops {
+            for s in stops {
                 let end = self.after((s.at, s.psi), &s.does).0;
                 crow += len2(s.at[0] - p[0], s.at[1] - p[1]) + self.len_of(&s.does);
                 p = end;
@@ -290,8 +359,8 @@ impl Work<'_> {
             // The bend asked for joins two stops; to and from the doors any will do.
             let asked = stops.get(i).filter(|_| i > 0).and_then(|s| s.bend);
             let (a, b) = (
-                asked.unwrap_or(*self.pick(r, radii.0, radii.1)),
-                asked.unwrap_or(*self.pick(r, radii.0, radii.1)),
+                asked.unwrap_or(*self.bend(r, radii)),
+                asked.unwrap_or(*self.bend(r, radii)),
             );
             let way = Way::new((at, ahead), &a, (q, there), &b, self.flat);
             // Too long whichever way it bends. (What is drawn for it is drawn all the same.)
@@ -332,8 +401,8 @@ impl Work<'_> {
             if let Some(s) = stops.get(i).filter(|s| !s.does.is_empty()) {
                 let long = self.len_of(&s.does);
                 // A special one begins with the straight for a switch.
-                let lead = match (want, s.does[0]) {
-                    (Some(_), Move::Run(l)) => l,
+                let lead = match (special, s.does[0]) {
+                    (true, Move::Run(l)) => l,
                     _ => 0.0,
                 };
                 // (The line's last moves are in its length already.)
@@ -356,7 +425,7 @@ impl Work<'_> {
         }
         moves.extend(tail.moves);
         (len >= least).then(|| Rough {
-            winds: Self::winds_of(&moves, len),
+            winds: self.winds_of(&moves, len),
             moves,
             from: *from,
             to: *to,
@@ -393,7 +462,7 @@ impl Work<'_> {
 
     /// How good a stranger's line is to ride and to build on.
     pub(super) fn worth(&self, r: &Rough, spots: &[Spot]) -> f64 {
-        let aim = habit(self.kind, -self.cell.c.y).0;
+        let aim = self.habit(self.kind).0;
         let mut score = -(r.winds - aim).abs() / 350.0;
         let pattern = match self.kind {
             Kind::Cavern => 1.0,
@@ -430,6 +499,18 @@ impl Work<'_> {
             })
             .sum::<f64>();
         score += 0.3 * seats.min(9.0);
+        // Its own figures, each once.
+        let mut own: Vec<usize> = r
+            .moves
+            .iter()
+            .filter_map(|m| match m {
+                Move::Figure(i, _) => Some(*i),
+                _ => None,
+            })
+            .collect();
+        own.sort_unstable();
+        own.dedup();
+        score += 0.8 * own.len().min(3) as f64;
         // A highlight is there to be seen: in the open, not in the rock beside it.
         if let Some((_, a, b)) = r.bit {
             let on = |w: &&Spot| w.s >= a && w.s <= b;
@@ -493,6 +574,6 @@ impl Work<'_> {
             }
         }
         good.sort_by(|a, b| b.0.total_cmp(&a.0));
-        good.iter().find_map(|(_, w)| self.lay(w))
+        self.first(&good, r)
     }
 }

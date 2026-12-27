@@ -16,7 +16,7 @@ struct Fit<'a> {
 }
 
 impl Fit<'_> {
-    fn rough(&self) -> Rough {
+    fn rough(&self, work: &Work) -> Rough {
         let [m, n] = self.gates.0.moves;
         let [y, z] = self.gates.1.moves;
         let (first, straight, last) = self.turns;
@@ -30,7 +30,7 @@ impl Fit<'_> {
             z,
         ];
         Rough {
-            winds: Work::winds_of(&moves, self.len),
+            winds: work.winds_of(&moves, self.len),
             moves,
             from: *self.ends.0,
             to: *self.ends.1,
@@ -161,16 +161,21 @@ impl Work<'_> {
             }
         }
         good.sort_by(|a, b| b.0.total_cmp(&a.0));
-        good.iter().find_map(|(_, w)| self.lay(w))
+        self.first(&good, r)
     }
 
     /// The best line from one of these poses to one of those: every pair is looked at, by a
     /// bend, a straight and a bend, with a lap if there is height to lose.
     pub(super) fn join(&self, from: &[Pose], to: &[Pose], r: &mut Rng) -> Option<Line> {
-        let (aim, radii) = habit(self.kind, -self.cell.c.y);
+        let (aim, radii) = self.habit(self.kind);
         // (The ways to and from the lanes have little room.)
         let least = if self.bed.is_some() { 0.0 } else { radii.0 };
-        let radii = (least.max(13.0), radii.1);
+        let radii = match self.character {
+            // (Half of them any bend: a wide one alone finds few ways.)
+            Some(_) if self.bed.is_none() => radii,
+            Some(_) => (12.0, radii.1.max(30.0)),
+            None => (least.max(13.0), radii.1),
+        };
         let mut fits: Vec<(u64, Fit)> = Vec::new();
         let linking = from.len().min(to.len()) > 1;
         // How much of a link must follow the pattern of the place. None of it round a shaft or
@@ -209,10 +214,7 @@ impl Work<'_> {
                     let mut side = || usize::from(r.sign() > 0.0);
                     let (head, tail) = (&heads[side()], &tails[side()]);
                     let fixed = head.len + tail.len;
-                    let bends = (
-                        *self.pick(r, radii.0, radii.1),
-                        *self.pick(r, radii.0, radii.1),
-                    );
+                    let bends = (*self.bend(r, radii), *self.bend(r, radii));
                     let (a, b) = &bends;
                     let ways = Way::new((head.at, head.dir), a, (tail.at, tail.dir), b, self.flat);
                     for (sa, sb) in SIDES {
@@ -246,7 +248,7 @@ impl Work<'_> {
         let mut good: Vec<(f64, Rough)> = Vec::new();
         let mut spots = Vec::new();
         for (_, fit) in fits.iter().take(1500) {
-            let w = fit.rough();
+            let w = fit.rough(self);
             if !self.way_clear(&w, &mut spots) {
                 continue;
             }
@@ -272,6 +274,6 @@ impl Work<'_> {
             }
         }
         good.sort_by(|a, b| b.0.total_cmp(&a.0));
-        good.iter().find_map(|(_, w)| self.lay(w))
+        self.first(&good, r)
     }
 }

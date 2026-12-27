@@ -30,7 +30,7 @@ use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::{
     chunk_of, drawn_in, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
 };
-use minecart_gen::mine::{Dug, End, Id};
+use minecart_gen::mine::{Dug, End, Id, Settings};
 use minecart_gen::track::Track;
 
 use super::blend::{blended, Blended};
@@ -385,7 +385,14 @@ fn mine(seed: u64, cli: &crate::CliOptions, shelf: &Arc<Mutex<Shelf>>) -> Endles
     let shelf = shelf.clone();
     let also = Arc::new(move |dug: &Dug, rock: &Arc<Rock>| make(&shelf, dug, rock));
     let crew = Crew::new(hands, super::digging::stand_back);
-    Endless::new(seed, Some(Digging::default()), crew, Some(also))
+    let set = Settings {
+        vary: cli.curves,
+        ..Settings::default()
+    };
+    if cli.curves != Default::default() {
+        info!("more kinds of curve: {:?}", cli.curves);
+    }
+    Endless::with(seed, set, Some(Digging::default()), crew, Some(also))
 }
 
 fn begin(

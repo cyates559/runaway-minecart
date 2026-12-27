@@ -85,6 +85,20 @@ impl Work<'_> {
     /// it stays inside the place and out of its middle: most ways do not get far.
     pub(super) fn way_clear(&self, w: &Rough, spots: &mut Vec<Spot>) -> bool {
         let ends = (w.from.end, w.to.end);
+        if self.set.vary.slopes || self.set.vary.figures {
+            // What the bends take of the height or leave, the rest makes good: never uphill.
+            let flat = w.moves.iter().map(|m| match m {
+                Move::Turn(s, a) => s.flattest(*a),
+                Move::Figure(i, _) => self.figures[*i].flattest,
+                _ => 0.0,
+            });
+            let flat = flat.fold(0.0, f64::min).to_degrees();
+            let least = 1.2_f64.max(self.slope - 4.0).max(0.4 - flat);
+            let rest = asin(self.rest(w).clamp(-1.0, 1.0)).to_degrees();
+            if rest < least || rest > self.slope + 3.5 {
+                return false;
+            }
+        }
         let mut done = 0;
         let mut fine = |spots: &[Spot], least: usize| {
             if spots.len() < done + least {

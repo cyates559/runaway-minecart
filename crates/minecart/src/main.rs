@@ -80,6 +80,8 @@ pub struct RunSeed(pub u64);
 ///                       nothing to stay on the ride
 /// --endless             the new mine without an end (round mine-5): the mine of the seed is dug ahead of the
 ///                       cart, every switch works, a retry rides the same mine and a new seed digs another
+/// --curves <ways>       with --endless: more kinds of curve (round same-curves), with commas: sizes, slopes,
+///                       figures; or all, or none (default)
 /// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
@@ -149,6 +151,8 @@ pub struct CliOptions {
     pub place: Option<String>,
     pub mine: Option<String>,
     pub endless: bool,
+    /// More kinds of curve in the endless mine.
+    pub curves: minecart_gen::mine::vary::Vary,
     pub choose_ways: bool,
     pub over: Option<String>,
     pub pace: Option<f32>,
@@ -282,6 +286,11 @@ fn parse_cli() -> CliOptions {
         } else if args[i] == "--endless" {
             opts.endless = true;
             opts.no_terrain = true;
+        } else if let Some(v) = value(&mut i, "--curves") {
+            match minecart_gen::mine::vary::Vary::named(&v) {
+                Ok(v) => opts.curves = v,
+                Err(e) => eprintln!("{e}"),
+            }
         } else if args[i] == "--choose-ways" {
             opts.choose_ways = true;
         } else if let Some(v) = value(&mut i, "--over") {

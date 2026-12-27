@@ -18,8 +18,9 @@ use super::highlights::Highlight;
 use super::places::{
     draws, grade_at, Cell, Door, Heart, Id, Kind, Nearby, Places, NEAR, OVER, STUB,
 };
-use super::shapes::{Fall, Shape, Shapes, SEAT};
+use super::shapes::{usual, Fall, Shape, Shapes, SEAT};
 use super::small::{fitting, Hop, Small};
+use super::vary::{Character, Figure, Lean, Vary};
 use crate::maths::{asin, atan2, cos, dir, len2, sin, tan};
 use crate::rng::Rng;
 use crate::track::{
@@ -67,6 +68,8 @@ pub struct Settings {
     pub off: f64,
     /// Straights tried for the lanes of a place.
     pub roads: usize,
+    /// More kinds of curve.
+    pub vary: Vary,
 }
 
 impl Default for Settings {
@@ -80,6 +83,7 @@ impl Default for Settings {
             apart: (24.0, 42.0, 60.0),
             off: 0.07,
             roads: 60,
+            vary: Vary::default(),
         }
     }
 }
@@ -189,6 +193,8 @@ enum Move {
     Slope,
     /// One of the table's plunges, its big hump or its jump.
     Fall(usize),
+    /// One of the place's own figures, to the right (+1) or mirrored.
+    Figure(usize, f64),
 }
 
 /// Where a line is to leave or arrive.
@@ -239,6 +245,9 @@ struct Work<'a> {
     heart: Heart,
     doors: &'a [Door],
     shapes: Shapes,
+    /// What its bends lean to, and its own chains of them, if there is to be more variety.
+    character: Option<Character>,
+    figures: Vec<Figure>,
     /// The usual slope here, degrees, and its cosine: how much shorter track is from above.
     slope: f64,
     flat: f64,
@@ -267,6 +276,22 @@ fn speed_at(depth: f64) -> f64 {
 }
 
 impl Work<'_> {
+    /// See [`habit`]; a place with a character of its own has its own.
+    fn habit(&self, kind: Kind) -> (f64, (f64, f64)) {
+        let usual = habit(kind, -self.cell.c.y);
+        match &self.character {
+            Some(c) => (usual.0 * c.winds, c.radii),
+            None => usual,
+        }
+    }
+    /// Its small bends, for a lap or a corner.
+    fn small_radii(&self) -> (f64, f64) {
+        match &self.character {
+            Some(c) => (c.radii.0, 1.7 * c.radii.0),
+            None => (13.0, 21.0),
+        }
+    }
+
     fn door_pose(&self, i: usize) -> Pose {
         let d = &self.doors[i];
         Pose {
@@ -327,7 +352,19 @@ impl Places {
         // (The rounds past the usual ones draw from numbers of their own.)
         let again = if round < 2 * set.rounds { 0 } else { 1000 };
         let mut r = draws(self.seed, id, 50 + again + round as i64);
-        let shapes = Shapes::new(speed_at(depth), slope, depth);
+        let vary = set.vary;
+        let v = speed_at(depth);
+        let own = Character::of(self.seed, id, kind);
+        let character = vary.sizes.then_some(own);
+        let bends = Character::bends(character.as_ref(), vary, self.seed, id, kind, &usual());
+        let shapes = Shapes::of(v, slope, depth, &bends);
+        let figures = if vary.figures {
+            let lean = character.map_or(Lean::Mixed, |c| c.lean);
+            let mut r = draws(self.seed, id, 82);
+            Figure::drawn(lean, kind, (v, slope), vary.slopes, &mut r)
+        } else {
+            Vec::new()
+        };
         let mut work = Work {
             places: self,
             cell: &cell,
@@ -335,8 +372,10 @@ impl Places {
             kind,
             heart,
             doors,
-            ring: find::ring(self, id, &shapes),
+            ring: find::ring(self, id, &shapes, (vary.sizes || vary.slopes).then_some(v)),
             shapes,
+            character,
+            figures,
             slope,
             flat: cos(slope.to_radians()),
             steep: (

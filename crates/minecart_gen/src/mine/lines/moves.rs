@@ -110,6 +110,19 @@ impl Way {
     }
 }
 
+/// What a stretch of a way does beside its arc.
+#[derive(Clone, Copy)]
+enum Own<'a> {
+    /// It falls with the line.
+    Line,
+    Fall(&'a Fall),
+    /// A bend that may fall steeper or flatter, how far it turns, and the metres of it behind.
+    Bend(Shape, f64, f64),
+    /// The bend is over: so much deeper than the line would be.
+    Done(f64),
+    Figure(&'a Figure, f64),
+}
+
 /// Which ways the two bends of a way may go.
 pub(super) const SIDES: [(f64, f64); 4] = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)];
 
@@ -182,19 +195,18 @@ impl Work<'_> {
                 Move::Fork(_) => self.shapes.fork.len,
                 Move::Slope => EASE,
                 Move::Fall(i) => self.shapes.falls[*i].len,
+                Move::Figure(i, _) => self.figures[*i].len,
             })
             .sum()
     }
 
-    pub(super) fn winds_of(moves: &[Move], len: f64) -> f64 {
+    pub(super) fn winds_of(&self, moves: &[Move], len: f64) -> f64 {
         let t: f64 = moves
             .iter()
-            .map(|m| {
-                if let Move::Turn(_, a) = m {
-                    a.abs()
-                } else {
-                    0.0
-                }
+            .map(|m| match m {
+                Move::Turn(_, a) => a.abs(),
+                Move::Figure(i, _) => self.figures[*i].turns,
+                _ => 0.0,
             })
             .sum();
         t.to_degrees() / len * 1000.0
@@ -217,6 +229,25 @@ impl Work<'_> {
         })
     }
 
+    /// How far deeper the bends and figures among these moves come that fall steeper than the
+    /// line (less than nothing: flatter).
+    pub(super) fn deeper(&self, moves: &[Move]) -> f64 {
+        moves
+            .iter()
+            .map(|m| match m {
+                Move::Turn(s, a) => s.deeper(*a, f64::INFINITY),
+                Move::Figure(i, _) => self.figures[*i].end.0[2],
+                _ => 0.0,
+            })
+            .sum()
+    }
+
+    /// The slope a way has between its falls, its dips and its figures: its sine.
+    pub(super) fn rest(&self, r: &Rough) -> f64 {
+        let (drop, dropped) = self.dropped(&r.moves);
+        (r.from.p.y - r.to.p.y - drop - self.deeper(&r.moves)) / (r.len - dropped)
+    }
+
     /// Where one is after some moves, seen from above.
     pub(super) fn after(&self, (mut p, mut h): Flat, moves: &[Move]) -> Flat {
         for m in moves {
@@ -224,6 +255,10 @@ impl Work<'_> {
                 Move::Run(l) => (l * self.flat, 0.0, 0.0),
                 Move::Slope => (EASE * self.flat, 0.0, 0.0),
                 Move::Fall(i) => (self.shapes.falls[*i].end().0, 0.0, 0.0),
+                Move::Figure(i, hand) => {
+                    let ([on, right, _], turn) = self.figures[*i].end;
+                    (on, hand * right, hand * turn)
+                }
                 Move::Fork(s) => {
                     let f = &self.shapes.fork;
                     (f.on * self.flat, s * f.side * self.flat, s * f.angle)
@@ -274,12 +309,11 @@ impl Work<'_> {
         // Which way `h` points: worked out again only where it turns.
         let mut d = dir(h);
         let (mut s, mut next) = (0.0, 0.0);
-        let (drop, dropped) = self.dropped(&r.moves);
-        let fall = (r.from.p.y - r.to.p.y - drop) / (r.len - dropped);
+        let fall = self.rest(r);
         // How far down the plunges behind have come beyond the line's own slope.
         let mut deeper = 0.0;
         // An arc or a straight of `len` metres of track, `plan` metres from above.
-        let mut go = |k: f64, plan: f64, len: f64, f: Option<&Fall>, out: &mut Vec<Spot>| {
+        let mut go = |k: f64, plan: f64, len: f64, own: Own, out: &mut Vec<Spot>| {
             let at = |t: f64| {
                 if k == 0.0 {
                     ([p[0] + t * d[0], p[1] + t * d[1]], h, d)
@@ -289,7 +323,36 @@ impl Work<'_> {
                     ([p[0] + (b[1] - a[1]) / k, p[1] - (b[0] - a[0]) / k], h1, b)
                 }
             };
-            if let Some(f) = f {
+            if let Own::Figure(f, hand) = own {
+                let ([on, right, down], turn) = f.end;
+                let put = |on: f64, right: f64| {
+                    let side = hand * right;
+                    [
+                        p[0] + on * d[0] - side * d[1],
+                        p[1] + on * d[1] + side * d[0],
+                    ]
+                };
+                while next <= s + len {
+                    let [on, right, down] = f.at(next - s);
+                    let q = put(on, right);
+                    out.push(Spot {
+                        p: DVec3::new(q[0], r.from.p.y - fall * next - deeper - down, q[1]),
+                        s: next,
+                    });
+                    next += STEP;
+                }
+                p = put(on, right);
+                h += hand * turn;
+                d = dir(h);
+                s += len;
+                deeper += down;
+                return;
+            }
+            if let Own::Done(down) = own {
+                deeper += down;
+                return;
+            }
+            if let Own::Fall(f) = own {
                 while next <= s + len {
                     let (on, down) = f.at(next - s);
                     out.push(Spot {
@@ -306,8 +369,12 @@ impl Work<'_> {
             }
             while next <= s + len {
                 let q = at((next - s) / len.max(1e-9) * plan).0;
+                let more = match own {
+                    Own::Bend(sh, a, behind) => sh.deeper(a, behind + next - s),
+                    _ => 0.0,
+                };
                 out.push(Spot {
-                    p: DVec3::new(q[0], r.from.p.y - fall * next - deeper, q[1]),
+                    p: DVec3::new(q[0], r.from.p.y - fall * next - deeper - more, q[1]),
                     s: next,
                 });
                 next += STEP;
@@ -317,25 +384,32 @@ impl Work<'_> {
         };
         for m in &r.moves {
             match *m {
-                Move::Run(l) => go(0.0, l * self.flat, l, None, out),
-                Move::Slope => go(0.0, EASE * self.flat, EASE, None, out),
+                Move::Run(l) => go(0.0, l * self.flat, l, Own::Line, out),
+                Move::Slope => go(0.0, EASE * self.flat, EASE, Own::Line, out),
                 Move::Fall(i) => {
                     let f = &self.shapes.falls[i];
-                    go(0.0, f.end().0, f.len, Some(f), out);
+                    go(0.0, f.end().0, f.len, Own::Fall(f), out);
+                }
+                Move::Figure(i, hand) => {
+                    let f = &self.figures[i];
+                    go(0.0, 0.0, f.len, Own::Figure(f, hand), out);
                 }
                 Move::Fork(side) => {
                     let f = &self.shapes.fork;
                     let k = side * f.angle / (f.len * self.flat);
-                    go(k, f.len * self.flat, f.len, None, out);
+                    go(k, f.len * self.flat, f.len, Own::Line, out);
                 }
                 Move::Turn(sh, a) => {
                     let (r, l) = (sh.wide * self.flat, sh.lead * self.flat);
                     let whole = 2.0 * l + r * a.abs();
                     let part = sh.len(a) / whole;
-                    go(0.0, l, l * part, None, out);
                     let arc = r * a.abs();
-                    go(a.signum() / r, arc, arc * part, None, out);
-                    go(0.0, l, l * part, None, out);
+                    let own = |on: f64| Own::Bend(sh, a, on * part);
+                    go(0.0, l, l * part, own(0.0), out);
+                    go(a.signum() / r, arc, arc * part, own(l), out);
+                    go(0.0, l, l * part, own(l + arc), out);
+                    // (What a bend that falls otherwise came deeper by stays.)
+                    go(0.0, 0.0, 0.0, Own::Done(sh.deeper(a, f64::INFINITY)), out);
                 }
             }
             if !fine(out) {

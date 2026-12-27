@@ -20,6 +20,7 @@ pub mod rock;
 mod shapes;
 mod small;
 pub mod start;
+pub mod vary;
 
 pub use highlights::Highlight;
 pub use lines::{Dug, End, Laid, Lane, Line, Settings};

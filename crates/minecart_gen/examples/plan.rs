@@ -262,6 +262,15 @@ fn describe(piece: &Piece) -> String {
             deg(bank),
             deg(pull)
         ),
+        Piece::Sweep {
+            radii, angle, dip, ..
+        } => format!(
+            "R {:.0} to {:.0}, {:+.0}°, {:+.0}° steeper",
+            radii.0,
+            radii.1,
+            deg(angle),
+            deg(dip)
+        ),
         Piece::Jump {
             lip_angle,
             lip_len,

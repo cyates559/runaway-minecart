@@ -27,7 +27,9 @@ pub use graph::{
     WideSets, ROCKS_BELOW,
 };
 pub use los::visible_through_tube;
-pub use piece::{balanced, bank_for, bend_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN};
+pub use piece::{
+    balanced, bank_for, bend_spare, sweep_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN,
+};
 pub use planner::{
     PathRelation, PlanParams, PlanStats, Planner, Reject, Resolution, BUFFER_STOP_BACK,
     OBSTACLE_PHI_SLACK, ROCKFALL_BACK,

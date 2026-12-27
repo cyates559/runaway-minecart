@@ -120,6 +120,15 @@ pieces!(
         lead_len,
         lead_radius
     },
+    Sweep {
+        radii,
+        angle,
+        banks,
+        side,
+        ease,
+        dip,
+        ramp
+    },
     Jump {
         lip_angle,
         lip_len,

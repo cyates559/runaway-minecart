@@ -26,6 +26,9 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 pub fn asin(x: f64) -> f64 {
     libm::asin(x)
 }
+pub fn exp(x: f64) -> f64 {
+    libm::exp(x)
+}
 pub fn ln(x: f64) -> f64 {
     libm::log(x)
 }

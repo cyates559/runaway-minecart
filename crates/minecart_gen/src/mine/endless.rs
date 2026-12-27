@@ -67,19 +67,24 @@ impl Endless {
     /// Takes in what is dug and asks for what the cart at `s` may come to. Not every step: some
     /// ten times a second. Returns what is new and the places let go.
     pub fn dig(&mut self, track: &Track, s: f64) -> (Vec<Job>, Vec<Id>) {
-        let Some(from) = self.start() else {
-            return (self.ahead.take(), Vec::new());
-        };
-        match self.ways.as_ref().filter(|_| !track.is_empty()) {
-            Some(ways) => self.ahead.ride(ways, track, s),
-            None => {
-                let known: BTreeSet<Id> = self.ahead.places().map(|p| p.0).collect();
-                let new = self.ahead.before(from, 0.0);
-                let gone = known.into_iter();
-                let gone = gone.filter(|id| self.ahead.place(*id).is_none());
-                (new, gone.collect())
-            }
+        if let Some(ways) = self.ways.as_ref().filter(|_| !track.is_empty()) {
+            return self.ahead.ride(ways, track, s);
         }
+        let known: BTreeSet<Id> = self.ahead.places().map(|p| p.0).collect();
+        let new = match self.start() {
+            Some(from) => self.ahead.before(from, 0.0),
+            // (Let go since the last ride, if nothing was kept.)
+            None => {
+                let new = self.ahead.take();
+                if self.start().is_none() {
+                    self.ahead.begin(FIRST);
+                }
+                new
+            }
+        };
+        let gone = known.into_iter();
+        let gone = gone.filter(|id| self.ahead.place(*id).is_none());
+        (new, gone.collect())
     }
 
     /// The places a cart may come to within so many metres, the nearest first.

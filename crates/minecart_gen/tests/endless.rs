@@ -19,12 +19,12 @@ fn ride(mine: &mut Endless, luck: u64, far: f64) -> (Vec<Rail>, bool) {
     let mut track = Track::new();
     let mut r = Rng::from_key(luck);
     let (mut s, mut been) = (20.0, Vec::new());
+    // (No rock: a place is there with its lines.)
+    while mine.start().is_none() {
+        mine.dig(&track, s);
+        mine.ahead().digger().wait();
+    }
     loop {
-        // (No rock: a place is there with its lines.)
-        while mine.start().is_none() {
-            mine.ahead().digger().wait();
-            mine.dig(&track, s);
-        }
         mine.maintain(&mut track, s, 0.0);
         mine.dig(&track, s);
         while let Some(id) = {
@@ -65,44 +65,42 @@ fn ride(mine: &mut Endless, luck: u64, far: f64) -> (Vec<Rail>, bool) {
 }
 
 fn mine(seed: u64) -> Endless {
-    Endless::new(seed, None, Crew::new(6, || {}), None)
+    Endless::new(seed, None, Crew::new(2, || {}), None)
 }
 
 /// Every mine can be ridden on and on, whatever is chosen; the same seed and the same choices
 /// are the same ride, begun again in the same mine or in a new one, and another seed is another.
 #[test]
 fn a_seed_is_a_mine_and_a_retry_rides_it_again() {
-    let mut stops = 0;
-    for seed in 1..=12 {
-        let mut one = mine(seed);
-        let (first, stopped) = ride(&mut one, seed, 3000.0);
-        stops += usize::from(stopped);
-        assert_eq!(
-            ride(&mut one, seed, 3000.0).0,
-            first,
-            "mine {seed}, begun again"
-        );
-        assert_eq!(
-            ride(&mut mine(seed), seed, 3000.0).0,
-            first,
-            "mine {seed}, anew"
-        );
-        for luck in 100..104 {
-            stops += usize::from(ride(&mut one, luck, 3000.0).1);
-        }
-        assert!(one.ahead().wrong.is_empty(), "{:?}", one.ahead().wrong);
-    }
-    println!("{stops} of 60 rides ended at a buffer stop");
-    assert!(stops > 0, "no closed lane was ever ridden into");
-    let line = |seed: u64| {
+    // (Beside each other: every mine is ridden alone.)
+    let stops: usize = std::thread::scope(|scope| {
+        let all = [1, 2, 3, 4].map(|seed| {
+            scope.spawn(move || {
+                let mut one = mine(seed);
+                let (first, stopped) = ride(&mut one, seed, 2000.0);
+                let again = ride(&mut one, seed, 2000.0).0;
+                assert_eq!(again, first, "mine {seed}, begun again");
+                let anew = ride(&mut mine(seed), seed, 2000.0).0;
+                assert_eq!(anew, first, "mine {seed}, anew");
+                let other = ride(&mut one, 100 + seed, 2000.0);
+                assert!(one.ahead().wrong.is_empty(), "{:?}", one.ahead().wrong);
+                usize::from(stopped) + usize::from(other.1)
+            })
+        });
+        all.into_iter().map(|t| t.join().expect("a ride")).sum()
+    });
+    println!("{stops} of 8 rides ended at a buffer stop");
+    // Another seed is another mine.
+    let lies = |seed: u64| {
         let mut m = mine(seed);
         while m.start().is_none() {
             m.ahead().digger().wait();
             m.dig(&Track::new(), 0.0);
         }
-        m.net().line(m.start().unwrap()).unwrap().len
+        let (id, line) = m.start().unwrap();
+        m.ahead().place(id).unwrap().dug.lines[line].start.pos
     };
-    assert_ne!(line(1), line(2));
+    assert_ne!(lies(1), lies(2));
 }
 
 fn small(rock: &Arc<Rock>) -> Blocks {

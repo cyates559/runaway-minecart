@@ -2,11 +2,11 @@
 
 Rewritten at every break in the talk, two pages at most. How to work is in `.claude/skills/orchestrator/SKILL.md`.
 
-**The clock:** look at it (`Get-Date`) before writing a time. Three times a heading ran ahead of the clock (26 December by two hours; 27 December by 14 and by 6 minutes).
+**The clock:** look at it (`Get-Date`) before writing a time. Three times a heading ran ahead of the clock (26 December by two hours; 27 December by 14, 6 and 9 minutes): run `Get-Date` in the same command that writes the time.
 
 **Stay awake:** on 27 December two panes waited from 12:40 to 13:38 for my go-ahead, because my turn had ended and nothing woke me. **While any pane works, the watch runs under a Monitor** (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here.
 
-## Where it stands (2026-12-27, 14:45)
+## Where it stands (2026-12-27, 14:40)
 
 **This pane** is the only orchestrator (the pane of the night was closed by the user): Fable 5.2 at high effort, their own setting. **The user's standing word (14:31):** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. My reading, told to them: a new pane gets Opus 5.6 at high effort as today; another model is asked first; folders with work that is not on main are not removed without their word; `sound` stays theirs. **A pane that reports its first summary is replaced by a fresh one from its round file.**
 
@@ -14,15 +14,15 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **At work:**
 - **`same-curves-b`** (`X:\Games\minecart-same-curves`): step 2 of `notes/rounds/into-the-game.md`, the curves on top of D. Go given 14:30. It will ask me for a quiet window of about 15 minutes for its hidden ride, then land.
-- **`endless-4`** (`X:\Games\minecart-endless-2`, the folder that holds the user's `ride-endless.cmd`: never remove it): step 3, on my word once the curves are on main. Agreed with it (14:45): the second proof ride in the user's mine 1424597614309102006 for about 16 minutes; a quiet window of 35 minutes; short hidden rides looking round and zoomed out for pictures, which **I look at before the user is told**; then the swap of the file (my word, nobody riding), then the MacBook (the night's four mines, old and new game by turns, 16494096567986432328 to its end: last night's "nothing late" there covers only its first 3.4 km), then the marks on Linux and Apple.
-- **`obstacle-sketches`** (new, `notes/rounds/obstacle-sketches.md`): the cart full of TNT now; warning signs and what comes out of the wall **once I bring the user's words** (asked 14:45 in plain text).
+- **`endless-4`** (`X:\Games\minecart-endless-2`, the folder that holds the user's `ride-endless.cmd`: never remove it): step 3, on my word once the curves are on main. Agreed with it (14:40): the second proof ride in the user's mine 1424597614309102006 for about 16 minutes; a quiet window of 35 minutes; short hidden rides looking round and zoomed out for pictures, which **I look at before the user is told**; then the swap of the file (my word, nobody riding), then the MacBook (the night's four mines, old and new game by turns, 16494096567986432328 to its end: last night's "nothing late" there covers only its first 3.4 km), then the marks on Linux and Apple.
+- **`obstacle-sketches`** (new, `notes/rounds/obstacle-sketches.md`): the cart full of TNT now; warning signs and what comes out of the wall **once I bring the user's words** (asked 14:40 in plain text).
 - **Briefed, not started: `mine-obstacles`** (`notes/rounds/mine-obstacles.md`): starts when the curves are on main. Round A: their picked set into the endless mine as a file to ride. Round B: the dead end choices.
 
 **What I owe:** quiet windows (one pane at a time; tell the others); the go to `endless-4` and the start of `mine-obstacles` when step 2 lands; the user's words on signs and equipment to `obstacle-sketches`; the website's lines for D, the curves and the ties, asked of the user one by one (`rock-support-b`: "that line is still owed"); telling the user when the joined game is in their file.
 
 ## Open with the user, one at a time
 
-1. **Asked 14:45, plain text:** what the other warning signs look like; which mining equipment comes through the wall.
+1. **Asked 14:40, plain text:** what the other warning signs look like; which mining equipment comes through the wall.
 2. **The wall-and-floor work** (agreed 12:00, their note 9): the caverns stay, track in a big one keeps to a wall or the floor and crosses open air only on a short bridge or a rock pier; one more file to ride on top of the joined game. Not grilled: it opens with one plain question. Their spots: `--seed 3882251377907651374`; loved: places 0,-2,43; -1,-2,44; 0,-6,71; 3,-7,81; disliked: -1,0,20; -1,-2,42; -2,-2,48 (that ride was the game before D).
 3. Floating rock "too much", the long crack "a bit much": look again in the joined game first.
 4. The MacBook's numbers when `endless-4` has them; then perhaps a speed job. Goals: 60 on the MacBook; 144 at 4K on Gaia.

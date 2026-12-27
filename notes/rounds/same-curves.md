@@ -1,6 +1,25 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 02:55, `same-curves`): the night's job is done, the user's ride and word are open.** To ride: `ride-endless-curves.cmd` (all three ways on; built from `7eadab5`). To read: `screenshots/same-curves/index.html`, with the questions for the user. Everything is on the branch `same-curves` with main `41e90d8` under it; nothing landed, and the whole gate was not run on it. Not quite met: the wait before a ride is on average a little longer than today ("The wait"). The page is made by `target/keep/page/build.py`, the hidden rides by `target/keep/tools` (both outside git).
+**Where it stands (2026-12-27, 13:45, `same-curves`): handed over to `same-curves-b`.** The user rode `ride-endless-curves.cmd` for three and a half minutes and said yes: the varied curves go into the game, on top of D (`notes/DECISIONS.md` on main, 12:00). What is left is step 2 of `notes/rounds/into-the-game.md`; nothing of it is begun. Read "Hand-over" next, then "Built and found" to the end.
+
+## Hand-over (`same-curves` to `same-curves-b`, 2026-12-27; my memory was summarized twice)
+
+**Wait first.** The brief is on main only: `git show main:notes/rounds/into-the-game.md`. No merge before the orchestrator says that `rock-support-b`'s D is on main, and no build, test or hidden game before 13:58 on 27 December (`rock-support-b`'s proof ride).
+
+**Where the work is:** branch `same-curves` in `X:\Games\minecart-same-curves`, main `41e90d8` under it, not pushed to any remote. The game the user rode was built from `7eadab5`; after it only `examples/curves.rs` (counts) and notes changed.
+
+**Mind when it becomes the game's default:**
+- Off is the default today: `Vary::default()` (`mine/vary.rs`), used by the settings in `mine/lines.rs` and by the options in `main.rs`. `plugins/endless.rs` writes its log line when the ways differ from the default, so that line turns round with it. `tests/mine.rs` and `examples/curves.rs` name their ways themselves.
+- Every example that matches on track pieces must know `Piece::Sweep` (`examples/kept/mod.rs`, `examples/plan.rs`); the commit hook refuses until they do. D may have brought more such places.
+- Where a line's bends are changed after it is found, a highlight's place must move along (`changed` in `lines/lay.rs`). If the merge loses that, a place is refused: mine 44, place (4, 3, 1) shows it.
+- **The named rides (cave, mine two) need their routes chosen again after D**, since the lines under them change: `examples/ride_legs.rs --ways <seed>:<place>` lists what fits. That switch comes with D. `rock-support-b` says more in `notes/rounds/rock-support.md` ("Whoever changes the lines again"): the routes in `NAMED` and `MINES`, the marks in `tests/mine.rs`, the known spots. Its count of track held by nothing is the line above that one.
+
+**Not known:**
+- The curves have never been tried together with D.
+- The whole gate was never run on this branch.
+- The wait before a ride was about 8 s longer in two of five mines, without D, each measured once ("The wait before the ride").
+
+**Tools outside git:** `target/keep/tools` (`quietride.ps1` and `compare.ps1` for hidden rides: the times of the night stand in the calls, not in the scripts), `target/keep/page` (the page's builder). `target/ride/curves/minecart.exe` is the copy the user rode; `ride-endless-curves.cmd` starts it.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 22:30)
 

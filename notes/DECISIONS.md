@@ -2168,3 +2168,12 @@ Asked through the dialog, after being told that their rules of 17 and 18 Decembe
 - **Behind a boulder:** both: mostly a short piece of track for show that soon ends or runs into rock (nobody rides it, no real way is lost); now and then a boulder on a real track that another way still reaches.
 - **The proof before their ride:** a fresh pane (Opus 5.6, high effort) takes step 3 of `into-the-game` over from `endless-3`, whose memory was summarized twice.
 - **Taken as said, told to them before the dialog and not objected to:** the end stands as close after the switch as it can; the wood platform to lean under stays out of the endless mine until their mining equipment is sketched.
+
+## 2026-12-27 (user, to orchestrator, about 14:31): clean up; the orchestrator controls the tabs; avoid the summarizing
+
+- *"any panes or worktrees need closing? we should clean them up... you control all the tabs in this space if you need to start up new ones or close down old ones, please do.  I do want to avoid the summarizing"*
+  - **Standing word:** the orchestrator starts and closes the panes of the minecart workspace as the work needs, without asking each time.
+  - **Goal:** no pane works on with a summarized memory; a fresh pane takes over from the notes instead.
+  - **The orchestrator's reading, told to them:** a new pane gets Opus 5.6 at high effort, as they chose for every pane today; another model or effort is still asked first. Folders that hold work which is not in the game are not removed without their word. The pane `sound` stays theirs.
+- **Closed on it, 14:35:** `tunnel-land`, `ride-check`, `camera-bends` with folder and branch (all of it on main; a ride log of theirs kept in `X:\Games\minecart\notes\playtest`). Panes only, folders and branches kept: `rock-support-b`, `impl-mine-2`, `mine-roof`, `mine-passages`, `site-controls`, `mine-chores`, `impl-mine-5`, `mine-shape`.
+- **The obstacles' two jobs, started on that word:** `obstacle-sketches` (the cart full of TNT now; warning signs and what comes out of the wall once they have said what they picture) and `mine-obstacles` (their picked set into the endless mine, then the dead end choices; starts when the curves have landed). Briefs: `notes/rounds/obstacle-sketches.md`, `notes/rounds/mine-obstacles.md`.

@@ -244,6 +244,16 @@ The 45 ms picture is one; the old game had one of 42 and one of 39 ms in the sam
 
 The job itself is in `into-the-game.md`, step 3. Here is only how it was done in the night, with what I have not tried marked so. **Start nothing before the orchestrator says that step 2 is on main; ask it for a quiet window before the proof ride and for its word before the swap.**
 
+### Settled with the orchestrator (`endless-4`, 2026-12-27, before anything was built)
+
+- **Start only when it says that the curves are on main;** then ask it for the quiet window of 35 minutes, and it tells the others.
+- **The two proof rides:** mine 1 for ten minutes, then the user's mine 1424597614309102006 for about 16, as long as their own ride there (memory went to 6.3 GB in it, and the night tested nothing that long).
+- **The pictures in short hidden rides of their own after those two:** looking left, looking right, zoomed out, and both. Any spots, but some where a track runs overhead (the ties' undersides and D have never been ridden together) and some in a big cavern. The orchestrator looks at them before the user is told.
+- **The MacBook after the swap:** the night's four mines, old and new game by turns, 16494096567986432328 to its end. Screen locked: stop and tell the orchestrator.
+- A late place, a wreck or an error on a quiet PC: tell it, tune nothing, do not swap.
+- Read in the code, not tried: `--shot-s` counts the metres of the whole ride, over all places; `--look` and `--zoom` reach the camera in the endless mine too.
+- **Trap:** `gsum.sh` takes the log in `notes/playtest`, never the `.log` in `target/keep`, which it writes itself.
+
 ### The folder comes first
 
 **Work in `X:\Games\minecart-endless-2`, and do not let it be removed.** `ride-endless.cmd`, the game it starts (`target/ride/endless/minecart.exe`), the kept games and every tool below lie only there, not in git. So the pane is handed over with `spawn-on-gaia.ps1 -Handoff` (same folder, same branch), not given a new worktree. `close-pane.ps1` refuses while `ride-endless.cmd` lies there uncommitted: do not delete it or pass anything by to get round that; ask the orchestrator.

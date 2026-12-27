@@ -21,6 +21,7 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
   - `ride-endless-D.cmd`: 11.7 km, 37 switches, every place's rock there 439 m or more ahead. `ride-endless-D-ideas.cmd`: 12.0 km, 38 switches, 419 m or more ahead.
   - Beside other panes' checks the same game had places up to two minutes late: under a full load of the PC it cannot keep up.
   - One block of rock beside a high track may hang (the ideas' mine, 6,700 m, `night/ride-4.png`); not traced.
+- **The wide fan of boards beside the rails** (`night/ride-1.png`, 7,119 m; asked by the orchestrator): by the code a plain beam bridge on a bend, whose straight beams are laid as a deck as wide as the track bows (`supports::DECK_STEP`, `choose::DECK_BOW` = 1.8 m, on main since 22 December, 8cc8ecb). Both places round that spot have such bridges with a bow of about 1 m; the very bridge was not matched to its metre. Meant, but D has more plain beam bridges: 2,370 m in 47 km against 1,033 m as ridden. Not mended: a smaller bow puts other supports there, so it needs a new count and new rides.
 - **Files:** `ride-endless-D.cmd`, `ride-endless-D-ideas.cmd` (both ideas), the page `screenshots/rock-support/index.html` (not in git).
 - **The table was counted twice,** at 00:26 and, with all of `a5c7fa1` in it, at 01:31: the same in every number.
 

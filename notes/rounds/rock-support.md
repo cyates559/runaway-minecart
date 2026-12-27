@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 00:05, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+**Where it stands (2026-12-27, 01:05, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
 
 Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
 
@@ -19,7 +19,21 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
 - **Digging:** the hall alone is dug once for all rounds, and it stops after three rounds when nothing more is gained: 3 to 25 s a place where five rounds took 6 to 76 s beside other work.
 - **The first ride from the file (26 December, 23:49, stopped by me after 5 minutes):** one place 0.1 s late, with a build of mine beside it and before digging was made quicker; the bot, which leans at no switch it need not, rode into a closed lane at 3.9 km.
 - **Files:** `ride-endless-D.cmd`, `ride-endless-D-ideas.cmd` (both ideas), the page `screenshots/rock-support/index.html` (not in git).
-- **To do:** a ride of ten minutes from the file; the report.
+- **The table was counted at 00:26 (14 places),** before the last change of `a5c7fa1`: `choose::open_part` bridges in two passes, and now neither ends a bridge at a jump's edge in the air (test `no_bridge_ends_in_the_air_at_a_jump`; 39 unit tests green at 00:31). Not counted again since.
+
+### Handoff to `rock-support-b` (Opus 5.6, high effort; the brief's rule, my context was summarized twice)
+
+**Read now:** this section, "THE NIGHT" at the end of this file, and the tell file. **Quiet on Gaia: 01:50 to 02:15** (no build, no test, no hidden game).
+
+- **Done:** all code is in `a5c7fa1` on the branch `rock-support`, not pushed, not landed. Both ride files start `target\ride\endless-D\minecart.exe`, built from it at 00:31.
+- **The proof rides:** in my window 00:56 to 01:20, `ride-endless-D.cmd` first, then `ride-endless-D-ideas.cmd`, 600 s each, seed 11348424088564981510. Results below, or, if none stand there, read them: newest `notes\playtest\endless-D-*.log` and `endless-D-ideas-*.log` with `bash target/rs/readride.sh <log>` (late places, wrecks, frame rate); pictures in `target/rs/ride-D` and `target/rs/ride-ideas`.
+- **Next, in this order:**
+  1. If a place came late or was refused: mend that first, then ride again (ask the orchestrator for a window).
+  2. Count again: copy a new `hanging.exe` to `target/rs/hanging-run.exe`, then `MORE="--lamps 1" N=4 bash target/rs/count.sh <name> bank=199,slope=0.5,top=10,rounds=5,feet=1 legs,astride,lamps`. Correct the table here and on the page.
+  3. The page, `screenshots/rock-support/index.html` (not in git, pictures in `night/`): written, but never looked at in a browser. `new-e.png` (note 9) was taken at 00:29, one build before the last. The questions are at its end.
+  4. The report to the orchestrator, in plain words: both ride files, the page's file:/// link, before and after, what is not right yet.
+- **Tools, in `target/rs` (not in git; a deleted `target` loses them):** `count.sh`, `pics.sh` (48 throwaway views first, or the rock is missing), `ride10.ps1` (a hidden ride; stops when the user rides), `readride.sh`, `maps.py`. `patch*.py` are used up. `old-minecart.exe` is the game the user rode.
+- **Traps:** the bot leans at no switch, so it can ride into a closed lane (3.9 km in that mine; the first file's ride leans at 208.5 s for it). While a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 

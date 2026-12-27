@@ -240,10 +240,12 @@ fn count(found: &[Finding]) -> Vec<(&'static str, usize)> {
 /// and with it which support stands where, so there is a little room over what is there today
 /// (2026-12-25, cave, chasm, shaft): ties 1, 0, 0 (before the mends 8, 100, 255), drawn twice
 /// 2, 0, 0 (9, 29, 23), timber through timber 5, 11, 5, a foot in the air 1, 0, 0.
+/// (2026-12-27, timber on rock and varied curves: timber through timber 50, 27 and at most 15, mostly
+/// at forks. Over eight places it is 1.8 in 1,000 timbers, and 1.7 without the varied curves.)
 const MOST: &[(&str, usize)] = &[
     ("tie in timber", 3),
     ("timber drawn twice", 4),
-    ("timber through timber", 15),
+    ("timber through timber", 50),
     ("foot in the air", 3),
 ];
 

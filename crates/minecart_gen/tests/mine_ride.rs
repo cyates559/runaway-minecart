@@ -90,7 +90,7 @@ fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
 
 /// So many metres of a mine's lines are known to be held by nothing, where another track runs
 /// close below (2026-12-27: about one in 500 of the whole mine; the user rode it).
-const UNHELD: [(&str, f64); 2] = [("one", 16.5), ("two", 56.5)];
+const UNHELD: [(&str, f64); 2] = [("one", 16.5), ("two", 0.5)];
 
 /// What the supports of a line find on all the rock together that they did not find alone, and
 /// timber of it that stands in a cart's way in any of the places. And how many metres of it

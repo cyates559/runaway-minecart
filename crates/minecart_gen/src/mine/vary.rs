@@ -1,7 +1,8 @@
 //! More kinds of curve (round `same-curves`; the user, 2026-12-26: "the general vibe is a bit
 //! repetetive, we get a lot of the same curves", "we could use more randomness like minecraft").
 //!
-//! Three ways, each to be switched on by itself, all off unless asked for:
+//! Three ways, all on in the game since 27 December 2026 (the user rode them), each to be switched
+//! off by itself:
 //!
 //! - **sizes**: every place draws the sizes and the banks of its bends for itself, and leans to
 //!   a character of its own ([`Lean`]): tight and tangled, wide and fast, weaving, or anything.
@@ -20,11 +21,17 @@ use crate::rng::Rng;
 use crate::track::{sweep_spare, Piece, Turtle, TurtleState, EASE_LEN};
 
 /// Which of the ways are on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Vary {
     pub sizes: bool,
     pub slopes: bool,
     pub figures: bool,
+}
+
+impl Default for Vary {
+    fn default() -> Self {
+        Self::ALL
+    }
 }
 
 impl Vary {
@@ -33,16 +40,22 @@ impl Vary {
         slopes: true,
         figures: true,
     };
-    /// From words with commas between them: `sizes`, `slopes`, `figures`, `all`, `none`.
+    /// The curves as they were until 27 December 2026.
+    pub const NONE: Vary = Vary {
+        sizes: false,
+        slopes: false,
+        figures: false,
+    };
+    /// Only the ways named, with commas between them: `sizes`, `slopes`, `figures`, `all`, `none`.
     pub fn named(words: &str) -> Result<Vary, String> {
-        let mut v = Vary::default();
+        let mut v = Vary::NONE;
         for w in words.split(',').filter(|w| !w.is_empty()) {
             match w {
                 "sizes" => v.sizes = true,
                 "slopes" => v.slopes = true,
                 "figures" => v.figures = true,
                 "all" => v = Vary::ALL,
-                "none" => v = Vary::default(),
+                "none" => v = Vary::NONE,
                 _ => return Err(format!("no way to vary the curves is called {w}")),
             }
         }
@@ -396,6 +409,20 @@ impl AtanDeg for f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The game has all of them; who names some gets those and no others.
+    #[test]
+    fn only_the_ways_that_are_named() {
+        let sizes = Vary {
+            sizes: true,
+            ..Vary::NONE
+        };
+        assert_eq!(Vary::default(), Vary::ALL);
+        assert_eq!(Vary::named("none"), Ok(Vary::NONE));
+        assert_eq!(Vary::named("sizes"), Ok(sizes));
+        assert_eq!(Vary::named("sizes,slopes,figures"), Ok(Vary::ALL));
+        assert!(Vary::named("size").is_err());
+    }
 
     /// A figure ends where it says, whichever hand it is laid to, and falls as much deeper.
     #[test]

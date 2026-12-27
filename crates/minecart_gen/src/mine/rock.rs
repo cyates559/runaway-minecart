@@ -2140,13 +2140,17 @@ mod tests {
     /// All three kinds of rock come up about as often.
     /// A slab hung in the air beside the shaft's upper line at 576 m, all that was left of the
     /// rock between its passage and the next line (`ride-check`, 2026-12-25). (Dug by the rule of
-    /// then: by today's another passage opens there.)
+    /// then, round the curves of then: by today's another passage opens there.)
     #[test]
     fn no_sheet_of_rock_hangs_beside_a_passage() {
         use crate::mine::joined::{Joined, Lines};
         let shaft = crate::mine::NAMED.iter().find(|n| n.name == "shaft");
         let shaft = shaft.expect("the shaft that is ridden");
-        let lines = Lines::lay(shaft.seed, &[shaft.id], &crate::mine::Settings::default());
+        let set = crate::mine::Settings {
+            vary: crate::mine::vary::Vary::NONE,
+            ..Default::default()
+        };
+        let lines = Lines::lay(shaft.seed, &[shaft.id], &set);
         let (lines, _) = lines.expect("a place").ride(shaft.over).expect("a ride");
         let old = Digging::but("old").expect("the rule until 27 December");
         let rock = &Joined::dig(shaft.seed, &lines, &old).parts[0];

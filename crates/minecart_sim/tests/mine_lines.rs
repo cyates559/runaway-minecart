@@ -15,7 +15,9 @@ fn usual(depth: f64) -> f64 {
 
 /// The cart flies over every gap and off every big hump and lands on the rails; over a small
 /// drop or hump its wheels stay on; and gaps are longer further down. Met a tenth slower than
-/// usual, at the usual speed and a tenth faster.
+/// usual, at the usual speed and a tenth faster: at a small one the usual speed of a cart at that
+/// spot, which has slower and faster stretches before it (2026-12-27; it was that of the line's
+/// beginning).
 #[test]
 fn the_hops_of_the_mine_are_ridden() {
     let set = Settings {
@@ -61,6 +63,7 @@ fn the_hops_of_the_mine_are_ridden() {
         }
         let mut track = Track::new();
         RepeatingSource::new(l.pieces.clone(), l.start).extend_to(&mut track, l.len + 5.0);
+        let ends = [&l.way[0], &l.way[l.way.len() - 1]].map(|w| usual(-w.at.y));
         // Each from right before it to just past it: the bends between want a rider who leans.
         let hops = flies.map(|(_, a, b)| (a, b, true)).into_iter();
         for (a, b, fly) in hops.chain(l.small.iter().map(|&(_, a, b)| (a, b, false))) {
@@ -70,7 +73,13 @@ fn the_hops_of_the_mine_are_ridden() {
                         roll_mode,
                         ..SimParams::default()
                     };
-                    let mut st = CartState::at_speed(a - 1.0, share * usual(-l.start.pos.y));
+                    let there = l.way.iter().rfind(|w| w.s <= a).unwrap_or(&l.way[0]);
+                    let v = if fly {
+                        usual(-l.start.pos.y)
+                    } else {
+                        0.5 * (ends[0] + ends[1]) * there.fast
+                    };
+                    let mut st = CartState::at_speed(a - 1.0, share * v);
                     let mut air = 0.0;
                     while st.s < b {
                         let rep = step(&mut st, &CartInput::default(), &p, &track, DT);

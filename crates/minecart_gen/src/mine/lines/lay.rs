@@ -94,12 +94,15 @@ impl Work<'_> {
             let i0 = samples.partition_point(|s| s.s < from - 1e-6);
             let i1 = samples.partition_point(|s| s.s <= s0 + 1e-6);
             let own = samples[i0..i1].iter().zip(&bands[i0..i1]);
-            own.step_by(4).all(|(s, b)| {
-                let press = -model.specific_force(&s.frame, FAST * b.hi).1 / model.gravity;
-                model.tilt(&s.frame, b.hi).to_degrees() <= PULL_MOST
-                    && press > LIGHT
-                    && press < PRESS_MOST
-            })
+            // (Flatter than the line, and the line as laid less steep than was reckoned: uphill.)
+            let falls = samples[i0..i1].iter().all(|s| s.frame.tangent.y < 0.0);
+            falls
+                && own.step_by(4).all(|(s, b)| {
+                    let press = -model.specific_force(&s.frame, FAST * b.hi).1 / model.gravity;
+                    model.tilt(&s.frame, b.hi).to_degrees() <= PULL_MOST
+                        && press > LIGHT
+                        && press < PRESS_MOST
+                })
         });
         let (Some(end), Some(last)) = (bands.last(), samples.last()) else {
             return false;

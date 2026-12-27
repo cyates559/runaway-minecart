@@ -57,7 +57,7 @@ pub const NAMED: &[Named] = &[
         about: "a tangled cave: two tracks through it, then one over two switches",
         seed: 3,
         id: (0, 1, 1),
-        over: "0,2,0-4-1",
+        over: "0,2,2-4-1",
     },
     Named {
         name: "chasm",

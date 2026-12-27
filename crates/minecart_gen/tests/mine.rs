@@ -83,12 +83,13 @@ fn the_lines_of_a_place_are_real_and_clear() {
     real_and_clear(5, &ids, &quick());
 }
 
-/// The same with more kinds of curve, each way by itself and all together.
+/// The same without more kinds of curve, with each way by itself and with all together.
 #[test]
 fn varied_lines_are_real_and_clear() {
     let ids = [((0, 0, 2), false), ((1, 0, 3), false), ((2, 1, 6), false)];
     std::thread::scope(|t| {
         for (seed, ways) in [
+            (5, "none"),
             (5, "sizes"),
             (5, "slopes"),
             (5, "figures"),
@@ -337,26 +338,26 @@ const SAME: [(Kind, u64, u64, u64); 4] = [
     (
         Kind::Cavern,
         0x03cb_3f66_f382_1878,
-        0xfe11_c3b7_10d4_5fa0,
-        0x2132_c0b1_d499_a842,
+        0x8ab5_d063_824c_b212,
+        0x5ca5_c154_2745_1436,
     ),
     (
         Kind::Chasm,
         0x0632_1f53_657b_bbaf,
-        0x86f3_543b_ad3b_7ade,
-        0x07b5_21f1_3366_5f9a,
+        0x6b8d_040c_394d_6f26,
+        0xb30b_cad6_17bd_51c6,
     ),
     (
         Kind::Shaft,
         0x15eb_0cb9_172a_42d9,
-        0x8c02_e773_18a6_ef1f,
-        0x6d8b_4eb7_4761_8ba4,
+        0x3164_8995_3905_95e9,
+        0xdd7a_e425_25c0_db1c,
     ),
     (
         Kind::Tunnels,
         0x8961_c947_ff0d_2a35,
-        0xaee2_7353_c731_9033,
-        0xd24f_ba62_6051_8eda,
+        0xf344_70aa_b2af_6aad,
+        0x8880_9110_d137_6c24,
     ),
 ];
 

@@ -80,8 +80,8 @@ pub struct RunSeed(pub u64);
 ///                       nothing to stay on the ride
 /// --endless             the new mine without an end (round mine-5): the mine of the seed is dug ahead of the
 ///                       cart, every switch works, a retry rides the same mine and a new seed digs another
-/// --vary <ways>         with --endless: more kinds of curve (round same-curves), with commas: sizes, slopes,
-///                       figures; or all, or none (default)
+/// --vary <ways>         with --endless: only these more kinds of curve (round same-curves), with commas: sizes,
+///                       slopes, figures; or none, as it was until 27 December 2026; or all (default)
 /// --pace <x>            how fast time runs (default 1; in a place or a mine to look at 0.6)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note

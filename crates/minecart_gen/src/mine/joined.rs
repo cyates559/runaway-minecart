@@ -38,9 +38,9 @@ pub const MINES: &[Mine] = &[
     },
     Mine {
         name: "two",
-        seed: 8,
-        ids: &[(2, 2, 1), (2, 1, 2)],
-        over: "0-8",
+        seed: 11,
+        ids: &[(0, 1, 2), (-1, 1, 3)],
+        over: "1-10",
     },
 ];
 

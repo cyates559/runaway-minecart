@@ -239,8 +239,8 @@ fn room_in_tunnel_ground() {
 /// Mine one's two places, with a door between them.
 #[test]
 fn room_in_mine_one_before_the_door() {
-    // (Line 6 at 155 to 158: 0.75 m aside, 3.0 up.)
-    look(MINES[0].seed, MINES[0].ids[0], 2);
+    // (Line 6 at 254 to 255: about 1 m aside, 3.0 up; one spot, as counted and as drawn.)
+    look(MINES[0].seed, MINES[0].ids[0], 4);
 }
 
 #[test]

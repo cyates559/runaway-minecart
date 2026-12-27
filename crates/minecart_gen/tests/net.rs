@@ -14,8 +14,8 @@ use minecart_gen::track::{BlockKind, Frame, Hazard, HazardKind, Route, Segment, 
 /// Pairs of places with a door between them: a mine's seed and the two. A chasm over a cave, a
 /// shaft over a chasm, and a tunnel ground with lanes over the place under it.
 const PAIRS: [(u64, [Id; 2]); 2] = [(8, [(2, 2, 1), (2, 1, 2)]), (106, [(0, 0, 1), (0, 1, 2)])];
-/// A place with lanes, alone.
-const LANES: (u64, Id) = (5, (0, 3, 3));
+/// A place with lanes, one of them closed, alone.
+const LANES: (u64, Id) = (1, (1, 0, 3));
 
 /// Fewer ways looked at than the game does, by the same rules and with as many switches: most of
 /// the time goes into the digging. (With the game's own settings: `notes/rounds/mine-4.md`.)

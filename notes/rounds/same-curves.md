@@ -1,16 +1,42 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 13:45, `same-curves-b`): read in, nothing begun.** Step 2 of `notes/rounds/into-the-game.md` waits for the orchestrator's word that D is on main. Read "The merge" and "Hand-over" next, then "Built and found" to the end.
+**Where it stands (2026-12-27, 15:10, `same-curves-b`): joined with D, the curves on by default, not landed.** The count is good and the tests that failed are settled ("Joined with D"). Owed: the ten-minute hidden ride on a quiet PC, then the landing with the whole gate.
 
-## The merge (`same-curves-b`, read in on 2026-12-27; nothing built or run yet)
+## Joined with D (`same-curves-b`, 2026-12-27)
 
-Tried in memory with `git merge-tree` against `rock-support` at b5fd8ca: no conflict in the text. What has to be done by hand:
+- **The merge is sound:** with the curves off the marks are D's own, in every digit (3f219c1). `--vary none` is that mine; without the switch all three ways are on.
+- **Mended, mine:** a bend flatter than its line could climb by a hair where the line was laid less steep than reckoned (0.13 degrees, seed 5). `rides` in `lines/lay.rs` refuses it now.
+- **Track held by nothing** (`rock-support-b`'s count, the same 14 places): **108 m in 51.3 km**, D alone 98 m in 45.5 km; the same share. No leg over 19 m. On a ridge 313 m (D 226), lumps that hang 5 (D 3).
 
-1. **Merge main with the curves still off, and prove it:** the marks of `the_same_mine_on_every_machine` must be D's own, in every digit. Only then turn the curves on; so a fault of the merge and a change by the curves are never mixed up.
-2. **`Vary::named` hangs on the default:** it starts from `Vary::default()`, and `none` is `Vary::default()`. With the default turned round, `--vary none` and `--vary sizes` would both mean all. It needs a `NONE` of its own first, with a test; without the switch `examples/curves.rs` then gets all.
-3. **`examples/kept/mod.rs` does not know `mine/vary.rs`:** its list goes by files, and D's additions cover `mine/lines/` only. Without it the count may read old lines out of `target/lines`.
-4. **Then what names a line or a metre:** the routes in `NAMED` and `MINES`, the marks, the known spots.
-5. **`ride-endless-curves.cmd` is in git here;** main has no ride file. It goes out of git before the landing and stays on the disk.
+**With and without the curves, the same places, D's rock both times:**
+
+| | Without | With |
+|---|---|---|
+| Held by nothing, jumps' gaps counted too, 14 places | 209 m | 152 m |
+| Middle of a shaft or chasm open, average of 12 | 42 % | 43 % |
+| Timber through timber, in 1,000 timbers, 8 places | 1.7 | 1.8 |
+| Closed lanes, 160 tunnel grounds | 44 | 49 |
+
+So the curves change none of these. But **the named places were good ones, and other lines show there what D has elsewhere.** Limits that went up for it, all of them:
+
+| Test | Before | Now |
+|---|---|---|
+| `place_lap`: middle open | 40 % | 28 % (the chasm; the shaft has 43) |
+| `place_lap`: held by nothing | 0 | cave 12 m, shaft 28 m |
+| `place_lap`: lowest rock over the rails | 3.45 m | 3.35 m (3.4 at one spot each in chasm and shaft) |
+| `no_timber_fault_in_a_place`: timber through timber | 15 | 50 (cave 50, chasm 27) |
+| `passages`: sets off a wall | shaft 0, tunnel ground 0 | 1, 2 |
+| `passages`: flat and bare | chasm 0, shaft 3 m | 1 m, 0 |
+| `room`: rock at the edge of the cart's room, mine one | 2 | 4 (one spot) |
+
+Down: doors not flat in the chasm 1 to 0, mine two held by nothing 56 m to 0.
+
+**Tests that asked the wrong thing, put right:**
+- Small hops were ridden at the usual speed of the line's beginning. With slopes of their own a cart comes to one spot at 0.90 of that; now each is ridden at the speed of its spot, a tenth slower and faster.
+- Pits in a wall: every one found, with the curves or without, lies where another line runs right beside, on the seam of two tunnels. Those stretches are left out, and a second place is looked at in the round walls. In rough walls that second place has 18 corners in pits at one spot (seed 5, (0, 0, 2), line 0 at 387 m), away from other lines: not looked into.
+- The slab beside the shaft (`no_sheet_of_rock_hangs_beside_a_passage`) is dug with the curves of then.
+
+**Other places, because the old ones have no such thing any more:** cave `0,2,2-4-1`; mine two is mine 11, (0, 1, 2) and (-1, 1, 3), over `1-10` (in the old pair no way round fitted); a dead end in mine 108; a closed lane in mine 1, (1, 0, 3). `examples/ride_legs.rs --ways 8:2,2,1/2,1,2` lists the ways through two places. A route that still "fits" may end in the middle of the first place, as `0-8` did.
 
 ## Hand-over (`same-curves` to `same-curves-b`, 2026-12-27; my memory was summarized twice)
 

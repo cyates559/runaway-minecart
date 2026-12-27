@@ -9,7 +9,7 @@ use glam::DVec3;
 use minecart_gen::mine::{Dug, End, Id, Line, Places, Settings};
 use minecart_gen::track::{Piece, TurtleState};
 
-const CODE: [&str; 16] = [
+const CODE: [&str; 17] = [
     include_str!("../../src/mine/lines.rs"),
     include_str!("../../src/mine/lines/apart.rs"),
     include_str!("../../src/mine/lines/clear.rs"),
@@ -23,6 +23,7 @@ const CODE: [&str; 16] = [
     include_str!("../../src/mine/shapes.rs"),
     include_str!("../../src/mine/highlights.rs"),
     include_str!("../../src/mine/small.rs"),
+    include_str!("../../src/mine/vary.rs"),
     include_str!("../../src/track/piece.rs"),
     include_str!("../../src/track/turtle.rs"),
     include_str!("../../src/maths.rs"),

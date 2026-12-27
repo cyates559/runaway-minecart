@@ -29,7 +29,7 @@ fn num(name: &str, or: f64) -> f64 {
 }
 
 fn settings() -> Settings {
-    let vary = Vary::named(&word("vary").unwrap_or_default());
+    let vary = word("vary").map_or(Ok(Vary::default()), |w| Vary::named(&w));
     Settings {
         vary: vary.expect("sizes, slopes, figures, all or none"),
         ..Settings::default()

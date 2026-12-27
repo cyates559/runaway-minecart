@@ -76,7 +76,7 @@ fn mine(seed: u64) -> Endless {
 /// A dead end can be ridden into, and its buffer stop is there.
 #[test]
 fn a_dead_end_can_be_taken() {
-    let mut mine = mine(157);
+    let mut mine = mine(108);
     assert!(leaning(&mut mine, || 1.0, 600.0).1, "no stop to the right");
     assert!(!leaning(&mut mine, || 0.0, 600.0).1, "a stop on the way on");
 }

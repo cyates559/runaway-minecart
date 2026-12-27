@@ -182,9 +182,9 @@ fn passages_of_the_cave() {
 
 #[test]
 fn passages_of_the_chasm() {
-    // (Line 2: its passage is only 8 m long at the door, a natural hole.)
+    // (Line 4 at 52.)
     let known = Known {
-        odd: 1,
+        bare: 1,
         ..Known::default()
     };
     look(NAMED[1].seed, NAMED[1].id, known);
@@ -192,9 +192,9 @@ fn passages_of_the_chasm() {
 
 #[test]
 fn passages_of_the_shaft() {
-    // (Line 0 at 499 to 501.)
+    // (Line 12 at 102: 0.07 m off its wall.)
     let known = Known {
-        bare: 3,
+        free: 1,
         ..Known::default()
     };
     look(NAMED[2].seed, NAMED[2].id, known);
@@ -202,7 +202,12 @@ fn passages_of_the_shaft() {
 
 #[test]
 fn passages_of_tunnel_ground() {
-    look(3, (1, 1, 1), Known::default());
+    // (Line 0 at 467 and line 7 at 38: 0.2 m off a wall.)
+    let known = Known {
+        free: 2,
+        ..Known::default()
+    };
+    look(3, (1, 1, 1), known);
 }
 
 /// (Where the user saw gravel in the air, just after a fork.)

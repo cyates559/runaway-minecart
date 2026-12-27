@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 12:50, `rock-support-b`):** the user rode D and D with its two ideas and said yes: both go into the game (`into-the-game.md`, step 1, mine). Built on the branch `rock-support` (8620b04), proven on a quiet PC, lands next.
+**Where it stands (2026-12-27, 12:50, `rock-support-b`):** the user rode D and D with its two ideas and said yes: both go into the game (`into-the-game.md`, step 1, mine). **On main since 14:17: 3000267**, proven on a quiet PC.
 
 ## In the game (2026-12-27)
 

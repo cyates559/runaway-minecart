@@ -21,7 +21,7 @@ One file for the user to double-click, `X:\Games\minecart-endless-2\ride-endless
 
 ### Step 1, `rock-support-b`: D with both ideas lands
 
-**(2026-12-27, 13:56) Built and proven on a quiet PC (ten minutes, no place late, no wreck); lands right after `endless-3`'s undersides of the ties.** What step 2 has to know is in `rock-support.md`, "In the game" and "The named rides' routes".
+**(2026-12-27, 14:17) DONE, on main: 3000267.** Proven on a quiet PC (ten minutes, no place late, no wreck). What step 2 has to know is in `rock-support.md`, "In the game" and "The named rides' routes".
 
 - Take main under your branch (it is 12 commits ahead of your base; the chasm mend of 3a28bf7 shares the rock's work out over the threads, in `rock.rs` and `rock/again.rs`, which you changed too).
 - **What `ride-endless-D-ideas.cmd` starts becomes what the game does without any switch:** the rock rule of the new D, what holds the track (legs, the frame astride, lamps), lines apart, more randomness in the rock. The switches may stay, to go back and to compare. The frame astride goes in as the plain try it is; its look is the user's to design later.

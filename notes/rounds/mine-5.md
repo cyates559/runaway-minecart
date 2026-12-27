@@ -1,6 +1,6 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-27, 00:30, `endless-3`).** On main: the endless mine and the mends of the night (`a765a4552`, `10bc8144f`, whole gate green both times). The night's list, 1 to 6, is done. **`ride-endless.cmd` (the game of `10bc8144f`) is ready for the user:** ridden hidden from that very file on a quiet PC, no place late ("The ride from the file", at the end). Open: the user's ride and word; how to meet a buffer stop less suddenly (item 4, theirs to choose); a very big chasm is late on the MacBook with a window.
+**Where it stands (2026-12-27, 00:30, `endless-3`).** On main: the endless mine and the mends of the night (`a765a4552`, `10bc8144f`, whole gate green both times). The night's list, 1 to 6, is done. **`ride-endless.cmd` (the game of `10bc8144f`) is ready for the user:** ridden hidden from that very file on a quiet PC, no place late ("The ride from the file", at the end). Open: the user's ride and word; how to meet a buffer stop less suddenly (item 4, theirs to choose). **The chasm that was late on the MacBook is mended on the branch (`8198c1d43`, whole gate green 01:45), measured, and waits for the orchestrator's word to land** ("The chasm that is late on the MacBook", at the end); it is not in the ride file.
 
 **To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
 
@@ -197,3 +197,28 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 **In the log now:** `rock of (0, 2, 5) took ... s, ... threads at it`, for every place.
 
 **Trap:** copies of the source on the MacBook share one build folder, and cargo goes by file times: an older copy counts as built, and another copy's game comes out. `target/keep/tools/macbuild.sh` touches the files first and looks in the log whose source was built.
+
+**Ridden on the MacBook** (window, 1280x720 real pixels, hot: the processor held at 56 to 78 %; the first two rows old and new by turns, 240 s each):
+
+| Game | Mine | Rides | Late | The chasm was there |
+|---|---|---|---|---|
+| `10bc8144f` | 1 | 4 | **every time: 6.3, 7.0, 7.0, 9.1 s** | at the door |
+| with the mend | 1 | 3 | none | 545, 484, 438 m before the cart |
+| with the mend | 1, ten minutes, 11.6 km | 1 | none (nearest place 479 m) | 497 m |
+| with the mend | 2, ten minutes, 10.6 km | 1 | none (nearest 515 m) | |
+| with the mend | 1424597614309102006, to the buffer stop at 3.9 km | 1 | none (nearest 408 m) | |
+| with the mend | 16494096567986432328, 300 s | 1 | none (nearest 361 m) | |
+
+- Frames there are as before: 54 to 56 a second, the least ten seconds 41 to 48. **60 are still not held.**
+- The wait before a ride there, twice each: mine 1424597614309102006 36 and 38 s before, 30 and 31 now; mine 16494096567986432328 53 and 58 before, **49 and 52 now: still over the 40 s.**
+
+**Ridden on quiet Gaia** (01:50 to 02:11, hidden, 4K, uncapped, mine 1, ten minutes each, no other pane's program in any look):
+
+| Game | Late | Chasm there | Wait | Longest picture | Over 30 ms | Pictures a second (mean, least 10 s) | Slowest 1 in 100 (mean, least) | Memory |
+|---|---|---|---|---|---|---|---|---|
+| `10bc8144f` | none | 491 m before | 7.1 s | 42 ms | 3 | 234, 176 | 134, 67 | 2.8 GB |
+| with the mend | none | 801 m before | 6.1 s | 27 ms | 0 | 233, 161 | 137, 88 | 2.7 GB |
+
+One ride each: the longer pictures may be chance.
+
+**Not done:** the 13 marks with the mend on Windows and Linux (alike on Apple's system; on Windows the whole gate is green).

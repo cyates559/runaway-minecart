@@ -201,8 +201,14 @@ fn count(rock: &Rock, more: bool) -> (Tally, Vec<String>) {
             let (pitch, m) = run.pitch();
             for k in 0..=m {
                 let s = h.s0 + pitch * k as f64;
-                let feet = run.frame(k).feet;
-                let deep = feet.iter().map(|q| w.at(s).pos.y - q.y).fold(0.0, f64::max);
+                let built = run.frame(k);
+                let feet = built.feet.iter().map(|q| w.at(s).pos.y - q.y);
+                // (Of a frame astride the legs themselves: its cap may hang low at one end.)
+                let legs = built.beams.iter().filter(|b| matches!(b.key.2, 3 | 4));
+                let deep = match kind {
+                    Kind::Astride => legs.map(|b| b.a.distance(b.b)).fold(0.0, f64::max),
+                    _ => feet.fold(0.0, f64::max),
+                };
                 if deep > 19.5 {
                     *t.entry("3 frames with a leg over 19 m".into()).or_default() += 1.0;
                     if more {
@@ -295,6 +301,21 @@ fn main() {
                         }
                         println!("  {x:>4}: {row}");
                     }
+                }
+                if let Some(dir) = text("map") {
+                    // Every line from above: x, z, height, what holds it.
+                    let mut out = String::new();
+                    for (n, w) in rock.ways.iter().enumerate() {
+                        for k in 0..=(w.len() / 2.0) as usize {
+                            let s = 2.0 * k as f64;
+                            let p = w.at(s).pos;
+                            let h = rock.held[n].iter().find(|h| s >= h.s0 && s <= h.s1);
+                            let by = h.map_or("none".into(), |h| format!("{:?}", h.by));
+                            out += &format!("{n} {s:.0} {:.1} {:.1} {:.1} {by}\n", p.x, p.z, p.y);
+                        }
+                    }
+                    let (x, y, z) = id;
+                    std::fs::write(format!("{dir}/{x}_{y}_{z}.txt"), out).expect("the map");
                 }
                 let (t, said) = count(&rock, text("more").is_some());
                 all.lock()

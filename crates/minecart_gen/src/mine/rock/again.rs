@@ -280,6 +280,8 @@ impl Rock {
         let (mut out, mut from) = (Vec::new(), 0.0);
         for &(a, b) in &w.gaps {
             if a - from > 1.0 {
+                let edges = (from > 0.0, true);
+                let how = choose::Chain { edges, ..how };
                 out.extend(choose::along(&asked, &eval, from, a, seed, &clear, how));
             }
             out.push(Held {
@@ -291,6 +293,8 @@ impl Rock {
             from = b;
         }
         if w.len() - from > 1.0 {
+            let edges = (true, false);
+            let how = choose::Chain { edges, ..how };
             out.extend(choose::along(
                 &asked,
                 &eval,

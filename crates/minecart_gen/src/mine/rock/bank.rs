@@ -69,7 +69,8 @@ pub(super) fn banked(
     d: &Digging,
 ) -> Lumps {
     let alone = Digging { bare: true, ..*d };
-    let mut rock = dig(places, dug, ways, order, (&[], &[]), &alone);
+    let hall = || dig(places, dug, ways, order, (&[], &[]), &alone);
+    let mut rock = order.alone.get_or_init(hall).clone();
     let own = rock.solid.clone();
     let level = NX * NX;
     // How many lumps under one, with only air between, another track's drift lies.

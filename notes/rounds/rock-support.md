@@ -1,21 +1,25 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-26, 23:55, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+**Where it stands (2026-12-27, 00:05, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
 
-Counted over 15 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
+Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
 
 | | Today's game | D as ridden | New D |
 |---|---|---|---|
-| Held by nothing, without the jumps' gaps | not listed in this count | 4,713 m | 91 m |
-| Frames with a leg over 19 m | 16 | 56 | 5 (all astride, 20 to 22 m) |
-| On a ridge of rock, a drop on both sides | 9,605 m | 730 m | 359 m |
+| Held by nothing, without the jumps' gaps | 0 m | 4,713 m | 99 m |
+| Frames with a leg over 19 m | 16 | 56 | 0 |
+| On a ridge of rock, a drop on both sides | 9,605 m | 730 m | 366 m |
 | Lumps of rock that hang, dug under and round | 806 | 407 | 7 |
 | More than 12 m from a lamp | 15.8 % | 29.5 % | 9.3 % |
 
 - **The lump of note 5** is D's: in today's game rock stands there down to the ground. But today's game has more of its kind than D had. `Lumps::hanging` takes them away in the new D.
 - **A jump:** supports are asked for on each side of the gap by itself; before that a bridge ran through the gap where the cart flies.
 - **Tried beside it:** `MINECART_LINES=apart=2` (a line over another in fewer ways: 22.5 % of the track before, 16.4 % after, over eight places; the lines are other lines then) and `vary=1` in the rock rule (more randomness; holds the track as well as without).
-- **To do:** a ride of ten minutes, the ride files, the page.
+- **Of the two ideas:** lines apart leaves the number of tracks as it was (67 and 69 lines over seven places) and helps very unevenly: one cave 21 to 12 %, another 25 to 24 %. More randomness in the rock is hard to see in a still picture.
+- **Digging:** the hall alone is dug once for all rounds, and it stops after three rounds when nothing more is gained: 3 to 25 s a place where five rounds took 6 to 76 s beside other work.
+- **The first ride from the file (26 December, 23:49, stopped by me after 5 minutes):** one place 0.1 s late, with a build of mine beside it and before digging was made quicker; the bot, which leans at no switch it need not, rode into a closed lane at 3.9 km.
+- **Files:** `ride-endless-D.cmd`, `ride-endless-D-ideas.cmd` (both ideas), the page `screenshots/rock-support/index.html` (not in git).
+- **To do:** a ride of ten minutes from the file; the report.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 

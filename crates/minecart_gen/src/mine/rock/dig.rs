@@ -197,6 +197,7 @@ pub(super) struct Spot {
     pub(super) failed: usize,
 }
 
+#[derive(Clone)]
 pub struct Lumps {
     /// The low corner.
     pub o: DVec3,
@@ -718,6 +719,8 @@ fn drifts(cell: &Cell, lines: &[Vec<Spot>]) -> Lumps {
 pub struct Order {
     core: Vec<usize>,
     rest: Vec<usize>,
+    /// (Round `rock-support`.) The hall alone, dug once for all rounds.
+    pub(super) alone: std::sync::OnceLock<Lumps>,
 }
 
 impl Order {
@@ -789,6 +792,7 @@ impl Order {
         let of = |core: bool| all.iter().filter(|l| l.0 == core).map(|l| l.2).collect();
         Self {
             core: of(true),
+            alone: std::sync::OnceLock::new(),
             rest: of(false),
         }
     }

@@ -642,7 +642,7 @@ impl Rock {
         // place is dug again.
         let mut before = None;
         let mut told = Told::default();
-        for _ in 0..digging.rounds {
+        for round in 1..=digging.rounds {
             let lumps = dig::dig(places, dug, &ways, &order, (&kept, &piers), digging);
             let ways = ways.clone();
             let (mut rock, this) = Self::of(places.seed, ways, lumps, look, digging, before);
@@ -681,8 +681,14 @@ impl Rock {
                     kept.push((h.s0 - 4.0, h.s1 + 4.0));
                 }
             }
+            // What so little is left of and gets no less is not dug for again (round
+            // `rock-support`): each round is seconds in which the cart comes nearer.
+            let gained = best.as_ref().map(|b| b.0 - nothing);
             if best.as_ref().is_none_or(|b| nothing < b.0) {
                 best = Some((nothing, rock));
+            }
+            if digging.feet && nothing < 60.0 && round >= 3 && gained.is_some_and(|g| g < 1.0) {
+                break;
             }
             if nothing == 0.0 {
                 break;

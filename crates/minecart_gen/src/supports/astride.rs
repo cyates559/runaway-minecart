@@ -72,7 +72,8 @@ fn sides(f: &Frame, rock: &dyn Rock) -> Option<[Side; 2]> {
                     deep,
                     foot,
                 };
-                let short = deep <= trestle_max() + TRESTLE_SLACK;
+                // (Its own length: one that spreads is longer than it goes down.)
+                let short = top.distance(hit) <= trestle_max() + TRESTLE_SLACK;
                 (short && rock.clear(&post(&leg, right, (0, 0, 0)))).then_some(Side::Leg(leg, x))
             })
         })

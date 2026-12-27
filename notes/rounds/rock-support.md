@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 01:18, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+**Where it stands (2026-12-27, 02:40, `rock-support-b`):** the night's job (the end of this file) is done but for one picture; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
 
 Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
 
@@ -17,27 +17,19 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
 - **Tried beside it:** `MINECART_LINES=apart=2` (a line over another in fewer ways: 22.5 % of the track before, 16.4 % after, over eight places; the lines are other lines then) and `vary=1` in the rock rule (more randomness; holds the track as well as without).
 - **Of the two ideas:** lines apart leaves the number of tracks as it was (67 and 69 lines over seven places) and helps very unevenly: one cave 21 to 12 %, another 25 to 24 %. More randomness in the rock is hard to see in a still picture.
 - **Digging:** the hall alone is dug once for all rounds, and it stops after three rounds when nothing more is gained: 3 to 25 s a place where five rounds took 6 to 76 s beside other work.
-- **The first ride from the file (26 December, 23:49, stopped by me after 5 minutes):** one place 0.1 s late, with a build of mine beside it and before digging was made quicker; the bot, which leans at no switch it need not, rode into a closed lane at 3.9 km.
+- **Proven (27 December, 02:16 to 02:37, both files, seed 11348424088564981510, nothing else running):** ten minutes each, no place late, no wreck, at most 3 GB, 170 to 263 pictures a second, the longest picture 36 and 38 ms.
+  - `ride-endless-D.cmd`: 11.7 km, 37 switches, every place's rock there 439 m or more ahead. `ride-endless-D-ideas.cmd`: 12.0 km, 38 switches, 419 m or more ahead.
+  - Beside other panes' checks the same game had places up to two minutes late: under a full load of the PC it cannot keep up.
+  - One block of rock beside a high track may hang (the ideas' mine, 6,700 m, `night/ride-4.png`); not traced.
 - **Files:** `ride-endless-D.cmd`, `ride-endless-D-ideas.cmd` (both ideas), the page `screenshots/rock-support/index.html` (not in git).
 - **The table was counted twice,** at 00:26 and, with all of `a5c7fa1` in it, at 01:31: the same in every number.
 
-### Handoff to `rock-support-b` (Opus 5.6, high effort; the brief's rule, my context was summarized twice)
+### For whoever goes on
 
-**Read now:** this section, "THE NIGHT" at the end of this file, and the tell file. **Quiet on Gaia: 01:50 to 02:15** (no build, no test, no hidden game).
-
-- **Done:** all code is in `a5c7fa1` on the branch `rock-support`, not pushed, not landed. Both ride files start `target\ride\endless-D\minecart.exe`, built from it at 00:31.
-- **The proof rides (00:56 to 01:16, nothing of mine beside them) are NOT yet the ten minutes the brief asks for:** each game ran 600 s, but the bot rode into a closed lane both times and stood still for the rest. Seed 11348424088564981510.
-  - `ride-endless-D.cmd`: 3.9 km in 3 min 33 s, 10 switches. `ride-endless-D-ideas.cmd`: 5.2 km in 4 min 29 s, 17 switches.
-  - Both: no place late, no error; every place's rock was there 401 m or more ahead (122 m in the ride at 23:49); 170 to 260 frames a second while riding, the longest frame 27 ms; at most 3 GB.
-  - Their pictures (`target/rs/ride-D`, `target/rs/ride-ideas`) are not looked at yet.
-  - Why the lean I gave did not help: `--autolean` counts from the start of the program, a switch's "run time" from the start of the ride, about 24 s later there. It had ended before the switch.
-  - **Mended in `e355f94`:** the game's `--bot` leans away from a closed lane by itself (`BotParams::shun_stops`, off for the tests, which ride into closed lanes on purpose). All tests of `minecart_sim` pass.
-- **Next, in this order:**
-  1. Ride both files again for a full ten minutes past the closed lanes (ask the orchestrator for a window, not 01:50 to 02:15); look at the pictures.
-  2. Count again: copy a new `hanging.exe` to `target/rs/hanging-run.exe`, then `MORE="--lamps 1" N=4 bash target/rs/count.sh <name> bank=199,slope=0.5,top=10,rounds=5,feet=1 legs,astride,lamps`. Correct the table here and on the page.
-  3. The page, `screenshots/rock-support/index.html` (not in git, pictures in `night/`): written, but never looked at in a browser. `new-e.png` (note 9) was taken at 00:29, one build before the last. The questions are at its end.
-  4. The report to the orchestrator, in plain words: both ride files, the page's file:/// link, before and after, what is not right yet.
-- **Tools, in `target/rs` (not in git; a deleted `target` loses them):** `count.sh`, `pics.sh` (48 throwaway views first, or the rock is missing), `ride10.ps1` (a hidden ride; stops when the user rides), `readride.sh`, `maps.py`. `patch*.py` are used up. `old-minecart.exe` is the game the user rode.
+- **The code** is `a5c7fa1`, with the test driver of `e355f94` and its check in `f86c5bc`, on the branch `rock-support`; not pushed, not landed. Both ride files start `target\ride\endless-D\minecart.exe`, built from it at 01:31.
+- **The rides of 00:56 lasted 3 min 33 s and 4 min 29 s only:** the bot rode into a closed lane. A lean given by hand did not help, because `--autolean` counts from the start of the program and a switch's "run time" from the start of the ride, about 24 s later. The game's `--bot` now leans away from a closed lane by itself (`BotParams::shun_stops`; off for the tests, which ride into closed lanes on purpose).
+- **Left:** a better picture of note 7 (`n7b` in `target/rs/pics.sh`; its spot is too near the post).
+- **Tools, in `target/rs` (not in git; a deleted `target` loses them):** `count.sh`, `pics.sh` (48 throwaway views first, or the rock is missing), `ride10.ps1` (a hidden ride; stops when the user rides; the quiet times of 27 December are written into it and into `pics.sh`), `readride.sh`, `maps.py`. `patch*.py` are used up. `old-minecart.exe` is the game the user rode.
 - **Traps:** while a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)

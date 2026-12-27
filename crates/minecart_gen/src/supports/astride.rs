@@ -6,9 +6,9 @@
 use glam::DVec3;
 
 use super::{
-    anchor, beam, lean_at, level_along, trestle, trestle_max, Beam, Built, Frame, Leg, Rock, Stand,
-    Storeys, BRACE_H, BRACE_W, FLOOR_REACH, LEGS_APART, POST_X, STOREY_MIN, TIE_UNDERSIDE, TIMBER,
-    TRESTLE_SLACK,
+    anchor, beam, lean_at, level_along, trestle, Beam, Built, Frame, Leg, Rock, Stand, Storeys,
+    BRACE_H, BRACE_W, FLOOR_REACH, LEGS_APART, POST_X, STOREY_MIN, TIE_UNDERSIDE, TIMBER,
+    TRESTLE_MAX, TRESTLE_SLACK,
 };
 use crate::timber::plumb_basis;
 
@@ -73,7 +73,7 @@ fn sides(f: &Frame, rock: &dyn Rock) -> Option<[Side; 2]> {
                     foot,
                 };
                 // (Its own length: one that spreads is longer than it goes down.)
-                let short = top.distance(hit) <= trestle_max() + TRESTLE_SLACK;
+                let short = top.distance(hit) <= TRESTLE_MAX + TRESTLE_SLACK;
                 (short && rock.clear(&post(&leg, right, (0, 0, 0)))).then_some(Side::Leg(leg, x))
             })
         })
@@ -269,7 +269,7 @@ pub fn why(f: &Frame, rock: &dyn Rock) -> &'static str {
                     foot,
                 };
                 let free = rock.clear(&post(&leg, right, (0, 0, 0)));
-                let near = deep <= trestle_max() + TRESTLE_SLACK;
+                let near = deep <= TRESTLE_MAX + TRESTLE_SLACK;
                 best = best.max(match (near, free) {
                     (true, true) => 9,
                     (true, false) => 5,

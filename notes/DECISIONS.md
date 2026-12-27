@@ -2091,7 +2091,8 @@ Sessions in `X:\Games\minecart-rock-support\notes\playtest`, read by `rock-suppo
 - (5) *"besides all the unsupported track this looks damn good"* (seed 11348424088564981510, place 0,0,1): **they like the look of D**; the hanging track is the one thing they name against it.
 - (6) *"couple more super long timbers"* and (7) *"another long one"*: single bare posts several times as long as a trestle is high. So "one long boy" of the earlier ride is a fault. Cause as read: the 16 m limit is asked under the middle of the track only; a leg that misses its rock may go down 80 m. In today's game too.
 - (8) *"not sure if you're aware the switches that denote the actual junction point have been removed"*: reading (to confirm): the switch stand of the old game, a post with a plate beside the points, is not drawn in the new mine.
-- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.- (9) At 23.2 km: *"jumps seem pretty rare. also tracks are not supported here"*. Jumps: the first lift-off of the ride, one in 23.2 km and 57 switches; not from D; "how many jumps" was tabled by them until there are more obstacles (`PLAN.md`, `mine-6`). Not supported: the straight that ends at the gap hangs free in a deep shaft, lines run below (seed 11348424088564981510, place 5,-4,31).
+- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.
+- (9) At 23.2 km: *"jumps seem pretty rare. also tracks are not supported here"*. Jumps: the first lift-off of the ride, one in 23.2 km and 57 switches; not from D; "how many jumps" was tabled by them until there are more obstacles (`PLAN.md`, `mine-6`). Not supported: the straight that ends at the gap hangs free in a deep shaft, lines run below (seed 11348424088564981510, place 5,-4,31).
 ## 2026-12-26 (user, to orchestrator, about 22:30): after the ride of D; the night
 
 - *"I like all your ideas and fixes and I'd like you to try as many of them as you reasonably can overnight. for 1. What holds a track that runs over other tracks... I would say lets try your ideas but also: maybe we can limit the track formula so that doesn't happen in as many ways and simultaneously play with the rock formula(s) too maybe... we could use more randomness like minecraft if possible anyways... I'm impressed so far but everything to me is still open to being changed as long as it meets the requirments we've agreed upon... I'd say we've met/exceeded the requirements in a lot of ways, but I can see some flaws in both of our ideas/requirements: the rock supports (or in D lack of supports) as you already know; the general vibe is a bit repetetive, we get a lot of the same curves; maybe some more I forgot (it's late). any final thoughts/ discussions before I leave and let you run wild overnight?"*
@@ -2106,3 +2107,33 @@ Asked through the dialog before they left:
 - **What may land on main overnight: only mends of faults**, once the whole gate is green: the buffer stop, the floating gravel, memory, the longer pictures, the start at 100 percent, the switch stands. D, the frame astride, changes to how track is laid and to the rock stay on branches as files for them to ride first.
 - **The orchestrator hands over** to a new orchestrator pane (Fable 5.2, medium effort) once the night's jobs are out; that pane watches the night and writes the morning page.
 - **The MacBook:** *"Yes, I unlock it now"*: the test with a window at 720p may run tonight.
+
+## 2026-12-27 (user, to orchestrator, about 11:50): after riding the three files of the night
+
+- *"I played 1, 2 and 3. I like all the changes youve done with 2 and 3, I think the D ideas are great. I was wondering what you think about some of my notes. I played 1 blind before I even read much of your 1, 2, 3 list and had a lot of thoughts, some of which were definitely addressed in 2 and 3..."*
+  - **Liked:** D (timber on rock), D with the two ideas ("great"), and the varied curves. In their note on the ideas file: *"this is probably the best version of the endless that I've played yet"*. No word yet on what goes into the game.
+- **Their notes on file 1 (the game as it is), `X:\Games\minecart-endless-2\notes\playtest\2026-12-27_09-56-50\notes.md`, in their words:**
+  - Too much: *"a lot of floating rock. a little is fine but in this build it's too much"*; *"rock above track holding other track"*; rock supports *"floating in what feels like space"*.
+  - Cracks in the rock *"on occasion is actually really cool"*, that one *"a bit much/long"*.
+  - The big rooms: *"we're just in a huge room and the tracks aren't being 'creative' they're just going wherever they want in the room"*.
+  - What they love (notes 7, 8, 10 to 18): small areas where *"all the different supports mix so well together and we can peer into other tunnels with different lines"*; cracks in the ground with another track seen through them; the shaft, *"one of the better rooms"*; tracks that *"split and run along both walls"*; wall supports: *"the supports are really one of the best parts about the game right now"*.
+  - **Their idea (a suggestion, note 9):** *"I wonder if the problem is that we just have a few types of 'hollows' and we try to put them wherever we can, but really we need one formula that randomly connects track that's close by with cave systems... expanding on what's good in the smaller areas. I still LOVE seeing large caverns like this, but I want to see tracks latching on to every part of the cavern they can find. Attached to the walls, running along the floor... winding in and out like some of the existing tunnels... and maybe some more rock piers"*.
+  - **A question (note 13):** *"maybe we should render the bottom of the ties in situations like this?"* (a track seen from below).
+
+## 2026-12-27 (user, to orchestrator, about 12:00): D with the two ideas and the varied curves go into the game
+
+The orchestrator pane of the night had answered their notes at 11:51 and asked whether D with the two ideas and the varied curves go into the game. Their answer, given to the new orchestrator pane:
+- *"the old orchestrator is asking me whether D with the two ideas and the varied curves go into the game and I say yes to that.  The wall-and-floor work would build on it, agreed."*
+  - **Decision:** D (timber on rock, nothing left hanging), its two ideas (tracks over one another in fewer ways; more randomness in the rock) and the varied curves become the game on main.
+  - **Agreed as the direction after it (a goal, not yet grilled):** the caverns stay, and how track runs through a big one changes: it keeps to a wall or the floor and crosses open air only on a short bridge or a rock pier. Their own picture of it is note 9 above. It is built on top of D, as one more file to ride.
+- **How long they rode each file, by the logs** (so that nobody reads more into a short ride): file 1 for 69 minutes and 67 km; D for 20 minutes; D with the ideas for 3 minutes, 2.9 km; the curves for three and a half minutes, 2.9 km, no notes. The three have never been ridden together in one game.
+- **Still theirs to say:** the undersides of the ties (their note 13); the look of the frame astride; which of the three curve changes stay if one is not felt.
+
+## 2026-12-27 (user, to orchestrator, about 12:05): who builds it in, the test before it lands, the ties
+
+Asked through the dialog:
+- **Who builds D with its two ideas and the curves into the game:** the two panes that made them, in turn, both Opus 5.6 at high effort as they are: first the one that built D (`rock-support-b`), then the one that built the curves (`same-curves`).
+- **What it must prove before it lands** (their own words in place of the three options offered): *"Land the changes after a test on Gaia.  After that run a test on the Macbook and we can determine if it needs any more optimizations.  the goal is 60fps."*
+  - **Decision:** it lands on a clean test on Gaia; the MacBook is measured after the landing, and what it shows is talked through with them.
+  - **Goal (not a bar for the landing):** 60 pictures a second on the MacBook.
+- **The undersides of the ties** (their note 13): *"Yes, and land it unseen"*: a resting pane draws them, and it goes into the game once all tests pass; they see it in their next ride.

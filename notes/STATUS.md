@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `endless-2` (row 77, round `mine-5`: the endless mine in the game, `notes/rounds/mine-5.md`), `rock-support` (row 78: D, timber on rock, with nothing left hanging), `same-curves` (row 79). The night of 26 to 27 December: three panes, only mends of faults land. Every other pane rests. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). At work: `endless-3` (row 80, round `mine-5`: the endless mine in the game, `notes/rounds/mine-5.md`), `rock-support` (row 78: D, timber on rock, with nothing left hanging), `same-curves` (row 79). The night of 26 to 27 December: three panes, only mends of faults land. Every other pane rests. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -28,8 +28,9 @@
 | 74 | `rock-game` | Side pane (Opus 5.6, high effort): the mended mixed rock becomes the game's rock on main | **On main 2026-12-26** (77f68f1); pane closed. `notes/rounds/rock-game.md` |
 | 75 | `camera-bends` | Side pane (Opus 5.6, high effort): where the riding camera catches in a bend, shown; changes nothing | Page done 2026-12-26; the user chose (second cart by default, both kept). **Two cameras on main 2026-12-26** (14758af), the user rode them; rests. `notes/rounds/camera-two.md` |
 | 76 | `tunnel-land` | Side pane (Opus 5.6, high effort): `tunnel-shapes`' three tunnel shapes onto main, on the mixed rock | **On main 2026-12-26** (0cd7733), the almost black faces in the walls mended after it, waits for the user's ride; rests. `notes/rounds/tunnel-land.md` |
-| 77 | `endless-2` | Side pane (Opus 5.6, high effort): the mine without an end, first step: no place late, all cores with a setting; on a branch | Done 2026-12-26: no place late on Gaia or the MacBook; its quicker drawing on main (f15db82), the rest on its branch. **Builds `mine-5` since 2026-12-26** (the user's go). `notes/rounds/mine-5.md` |
+| 77 | `endless-2` | Side pane (Opus 5.6, high effort): the mine without an end, first step: no place late, all cores with a setting; then `mine-5`, the endless mine in the game | **On main 2026-12-26** (4593b5f, a765a45, 10bc814): the endless mine, the user's ride notes mended, full speed from the start, switch stands. On the MacBook with a window a very big chasm is still late. Handed to `endless-3` (context). `notes/rounds/mine-5.md` |
 | 78 | `rock-support` | Side pane (Opus 5.6, high effort): when rock may hold the track up; research and pictures of the user's spot, lands no code | Page done, the user likes D and rode it; **builds D with nothing left hanging, the night of 2026-12-26**. `notes/rounds/rock-support.md` |
 | 79 | `same-curves` | Side pane (Opus 5.6, high effort): why the ride repeats the same curves; more variety to ride; lands no code | Started 2026-12-26 for the night. `notes/rounds/same-curves.md` |
+| 80 | `endless-3` | Continuation of `endless-2` (Opus 5.6, high effort), same folder and branch: round `mine-5` | **On main 2026-12-27** (3a28bf7): the very big chasm is no longer late on the MacBook. `ride-endless.cmd` starts that game, proven on a quiet PC, and waits for the user's ride. Nothing is being built. `notes/rounds/mine-5.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

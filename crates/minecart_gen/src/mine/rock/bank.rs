@@ -1,6 +1,5 @@
-//! (Round `rock-support`, to be ridden before it goes anywhere.) Timber on rock: the place's own
-//! hall, with rock put up under a track only as far as its timber needs it, in place of what
-//! digging leaves. Rock rises from the floor to a trestle's foot and gets wider downwards; where
+//! Timber on rock (round `rock-support`; the user, 2026-12-27): the place's own hall, with rock
+//! put up under a track only as far as its timber needs it, in place of what digging leaves. Rock rises from the floor to a trestle's foot and gets wider downwards; where
 //! another track runs under the middle, it rises beside that one, where the legs of a frame
 //! astride it come down.
 

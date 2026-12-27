@@ -19,9 +19,7 @@ use std::collections::HashMap;
 use glam::DVec3;
 
 use crate::around::EYE;
-use crate::supports::{
-    ground, kerb_point, tried, wall_side, Built, Kind, Rock, Run, FRAME_SPACING,
-};
+use crate::supports::{ground, kerb_point, wall_side, Built, Kind, Rock, Run, FRAME_SPACING};
 use crate::timber::{Beam, POST_X};
 use crate::track::Frame;
 
@@ -920,9 +918,9 @@ pub fn open_part(
                 timber,
             })
         };
-        let held = held.or_else(|| tried().astride.then(astride)?);
+        let held = held.or_else(|| rock.holding().astride.then(astride)?);
         // (What one support cannot hold the search may still hold in part.)
-        if held.is_some() || !tried().astride {
+        if held.is_some() || !rock.holding().astride {
             return vec![held.unwrap_or(Held {
                 s0: r0,
                 s1: r1,
@@ -1035,7 +1033,7 @@ pub fn open_part(
                     (kind, least, place)
                 }));
             }
-            if tried().astride && kinds.is_empty() && stands(Kind::Astride).is_some() {
+            if rock.holding().astride && kinds.is_empty() && stands(Kind::Astride).is_some() {
                 kinds.push((Kind::Astride, Kind::Astride, 0));
             }
             (false, kinds)
@@ -1075,7 +1073,7 @@ pub fn open_part(
     // of them does: two frames close together.
     let known: RefCell<HashMap<usize, Option<(Kind, f64)>>> = RefCell::new(HashMap::new());
     let tower = |j: usize| -> Option<(Kind, f64)> {
-        if !tried().astride || j == 0 || j == n {
+        if !rock.holding().astride || j == 0 || j == n {
             return None;
         }
         *(known.borrow_mut().entry(j)).or_insert_with(|| {

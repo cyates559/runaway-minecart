@@ -103,6 +103,10 @@ pub trait Rock {
     fn clear(&self, _timber: &Beam) -> bool {
         true
     }
+    /// What more holds a track in it than the supports of every mine.
+    fn holding(&self) -> Holding {
+        Holding::default()
+    }
 }
 
 /// A member's end in the rock: from where its line met the surface at `hit`, on along `dir`
@@ -177,35 +181,45 @@ pub const LEAN_FULL: f64 = 20.0;
 /// The deepest floor a trestle stands on, stacked or not (user, 2026-12-20: "16 or so m is a
 /// good limit for trestles... including the stacked one"); its legs lean 0.13 there.
 pub const TRESTLE_MAX: f64 = 16.0;
-/// The same as the supports go by; (round `rock-support`, to look at only) with
-/// `MINECART_TRESTLE_MAX` set, as tall as it says.
-pub fn trestle_max() -> f64 {
-    static TALL: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-    *TALL.get_or_init(|| {
-        let said = std::env::var("MINECART_TRESTLE_MAX").ok();
-        said.and_then(|v| v.parse().ok()).unwrap_or(TRESTLE_MAX)
-    })
-}
-/// What is tried in round `rock-support`, by `MINECART_HOLD`: `legs`, no leg of a trestle longer
-/// than the trestle may be tall; `astride`, a frame astride a lower track ([`Kind::Astride`]).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Tried {
+/// What more holds a track in the new mine, where another runs under it above all (the user,
+/// 2026-12-27: D goes into the game). The other mines have none of it ([`Rock::holding`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holding {
+    /// No leg of a trestle is longer than a trestle may be tall.
     pub legs: bool,
+    /// Where no other support stands, a frame astride the lower track ([`Kind::Astride`]), and
+    /// a tower for two bridges to meet on.
     pub astride: bool,
     /// Lamps' posts bolted to the ends of a trestle's caps, where they are clear of the cart.
     pub lamps: bool,
 }
-pub fn tried() -> Tried {
-    static SAID: std::sync::OnceLock<Tried> = std::sync::OnceLock::new();
-    *SAID.get_or_init(|| {
-        let said = std::env::var("MINECART_HOLD").unwrap_or_default();
-        let has = |word: &str| said.split(',').any(|w| w == word);
-        Tried {
-            legs: has("legs"),
-            astride: has("astride"),
-            lamps: has("lamps"),
+impl Holding {
+    /// The new mine's: all three. To compare, `MINECART_HOLD` names those that are to be
+    /// (`legs,lamps`), or `none`, as it was until 27 December 2026.
+    pub fn mine() -> Self {
+        static SAID: std::sync::OnceLock<Holding> = std::sync::OnceLock::new();
+        *SAID.get_or_init(|| {
+            Self::said(&std::env::var("MINECART_HOLD").unwrap_or_default())
+                .expect("MINECART_HOLD: legs,astride,lamps or none")
+        })
+    }
+    fn said(words: &str) -> Option<Self> {
+        let mut out = Self::default();
+        match words {
+            "none" => return Some(out),
+            "" => return Self::said("legs,astride,lamps"),
+            _ => {}
         }
-    })
+        for word in words.split(',') {
+            match word {
+                "legs" => out.legs = true,
+                "astride" => out.astride = true,
+                "lamps" => out.lamps = true,
+                _ => return None,
+            }
+        }
+        Some(out)
+    }
 }
 /// The rock's roughness may put a floor this much deeper than the hollow was meant before the
 /// trestle counts as out of reach.
@@ -524,7 +538,7 @@ impl Run<'_> {
                 }
                 // (A foot that missed the lip the other found went down to the bottom of a hall
                 // once, 71 m.)
-                if stands && tried().legs {
+                if stands && self.rock.holding().legs {
                     let g = |x: f64| found(x);
                     let feet = bent_feet_along(&f, DVec3::Y, &g).into_iter().flatten();
                     let most = 2.0 * LOW_FLOOR + 1.0;
@@ -1918,7 +1932,7 @@ pub(crate) fn trestle(
         ));
     }
     let height = footing(rock, f, 0.0).map(|(g, _)| -g);
-    if height.is_some_and(|h| h > trestle_max() + TRESTLE_SLACK) {
+    if height.is_some_and(|h| h > TRESTLE_MAX + TRESTLE_SLACK) {
         out.sound = false;
     }
     let lean = lean.unwrap_or_else(|| lean_for(height.unwrap_or(0.0)));
@@ -1926,8 +1940,8 @@ pub(crate) fn trestle(
         out.sound = false;
         return out;
     };
-    let long = |l: &Leg| l.deep > trestle_max() + TRESTLE_SLACK;
-    if tried().legs && all.iter().flatten().any(long) {
+    let long = |l: &Leg| l.deep > TRESTLE_MAX + TRESTLE_SLACK;
+    if rock.holding().legs && all.iter().flatten().any(long) {
         out.sound = false;
     }
     for (i, leg) in all.iter().enumerate() {

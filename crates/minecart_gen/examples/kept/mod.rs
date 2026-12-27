@@ -9,8 +9,15 @@ use glam::DVec3;
 use minecart_gen::mine::{Dug, End, Id, Line, Places, Settings};
 use minecart_gen::track::{Piece, TurtleState};
 
-const CODE: [&str; 9] = [
+const CODE: [&str; 16] = [
     include_str!("../../src/mine/lines.rs"),
+    include_str!("../../src/mine/lines/apart.rs"),
+    include_str!("../../src/mine/lines/clear.rs"),
+    include_str!("../../src/mine/lines/find.rs"),
+    include_str!("../../src/mine/lines/hops.rs"),
+    include_str!("../../src/mine/lines/lay.rs"),
+    include_str!("../../src/mine/lines/links.rs"),
+    include_str!("../../src/mine/lines/moves.rs"),
     include_str!("../../src/mine/lines/road.rs"),
     include_str!("../../src/mine/places.rs"),
     include_str!("../../src/mine/shapes.rs"),
@@ -174,7 +181,7 @@ pub fn dig(places: &Places, id: Id) -> Dug {
     let code = CODE
         .iter()
         .flat_map(|c| c.bytes())
-        // (Lines laid by a rule being tried are others.)
+        // (Lines laid by another weight are others.)
         .chain(
             std::env::var("MINECART_LINES")
                 .unwrap_or_default()

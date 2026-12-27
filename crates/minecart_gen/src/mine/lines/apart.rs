@@ -1,6 +1,6 @@
 //! Lines that run over one another in fewer ways (round `rock-support`, the user's idea of
-//! 26 December): a try, only with `MINECART_LINES=apart=2` set. Of the ways found for a line,
-//! each metre over or under another track counts against it.
+//! 26 December): of the ways found for a line, each metre over or under another track counts
+//! against it.
 
 use std::sync::OnceLock;
 
@@ -11,13 +11,15 @@ const BESIDE: f64 = 6.0;
 /// A track further down than this is no trouble to what holds the upper one, metres.
 const DEEP: f64 = 22.0;
 
-/// What 100 m over or under another track cost a way; 0 as the game is.
+/// What 100 m over or under another track cost a way. (To compare, `MINECART_LINES=apart=0`: as
+/// it was until 27 December 2026.)
+const WEIGHT: f64 = 2.0;
 fn weight() -> f64 {
     static SAID: OnceLock<f64> = OnceLock::new();
     *SAID.get_or_init(|| {
         let said = std::env::var("MINECART_LINES").unwrap_or_default();
         said.strip_prefix("apart=")
-            .map_or(0.0, |v| v.parse().expect("MINECART_LINES: apart=2"))
+            .map_or(WEIGHT, |v| v.parse().expect("MINECART_LINES: apart=2"))
     })
 }
 

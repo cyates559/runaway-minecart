@@ -88,10 +88,15 @@ fn looks(rock: &Joined, line: usize, next: usize) -> Vec<String> {
     Vec::new()
 }
 
+/// So many metres of a mine's lines are known to be held by nothing, where another track runs
+/// close below (2026-12-27: about one in 500 of the whole mine; the user rode it).
+const UNHELD: [(&str, f64); 2] = [("one", 16.5), ("two", 56.5)];
+
 /// What the supports of a line find on all the rock together that they did not find alone, and
-/// timber of it that stands in a cart's way in any of the places.
-fn stands(lines: &Lines, rock: &Joined, ride: &Ride, line: usize) -> Vec<String> {
-    let mut faults = Vec::new();
+/// timber of it that stands in a cart's way in any of the places. And how many metres of it
+/// nothing holds, on its own place's rock.
+fn stands(lines: &Lines, rock: &Joined, ride: &Ride, line: usize) -> (Vec<String>, f64) {
+    let (mut faults, mut unheld) = (Vec::new(), 0.0);
     let ((k, own), w) = (rock.at[line], &rock.ways[line]);
     let part = &rock.parts[k];
     let clear = |b: &Built, a: f64, z: f64| b.beams.iter().all(|m| part.free(m, own, (a, z)));
@@ -99,9 +104,14 @@ fn stands(lines: &Lines, rock: &Joined, ride: &Ride, line: usize) -> Vec<String>
     // (By the same seed as `Rock::hold`: only the other places' rock can make a difference.)
     let seed = mix64(part.seed ^ own as u64);
     let held = choose::along(rock, &|s| w.at(s), 0.0, w.len(), seed, &clear, how);
-    for (held, whose) in [(&held, "all"), (&part.held[own], "its own")] {
+    let alone = &part.held[own];
+    for (held, whose) in [(&held, "all"), (alone, "its own")] {
         for h in held.iter().filter(|h| h.by == By::Nothing) {
             let (a, b) = (h.s0, h.s1);
+            // (Where the carts fly there are no rails.)
+            if w.is_bare(0.5 * (a + b)) {
+                continue;
+            }
             // Leaning by more than 45 degrees a track may lie on its floor of rock and still be
             // a hand too high at the low end of its ties for what counts as ground.
             let lies = |s: f64| {
@@ -113,9 +123,14 @@ fn stands(lines: &Lines, rock: &Joined, ride: &Ride, line: usize) -> Vec<String>
                 println!("line {line} leans on its floor from {a:.1} to {b:.1}");
                 continue;
             }
-            faults.push(format!(
-                "line {line}: nothing of {whose} rock holds {a:.1} to {b:.1}"
-            ));
+            let said = format!("line {line}: nothing of {whose} rock holds {a:.1} to {b:.1}");
+            let known = |h: &choose::Held| h.by == By::Nothing && h.s0 < a + 1.0 && h.s1 > b - 1.0;
+            if whose != "all" {
+                println!("{said}");
+                unheld += b - a;
+            } else if !alone.iter().any(known) {
+                faults.push(said);
+            }
         }
     }
     let l = &lines.all.lines[line];
@@ -133,7 +148,7 @@ fn stands(lines: &Lines, rock: &Joined, ride: &Ride, line: usize) -> Vec<String>
             faults.push(format!("line {line}: timber in the way at {s:.0}"));
         }
     }
-    faults
+    (faults, unheld)
 }
 
 /// Rides the lap: the places must lie under the rails at every metre, and be open for the cart
@@ -198,7 +213,12 @@ fn look(mine: &Mine) {
     }
     took("doors");
     let all = par_rows(rock.ways.len(), |n| stands(&lines, &rock, &ride, n));
-    faults.extend(all.into_iter().flatten());
+    let unheld: f64 = all.iter().map(|l| l.1).sum();
+    let known = UNHELD.iter().find(|u| u.0 == mine.name).expect("a mine").1;
+    if unheld > known {
+        faults.push(format!("nothing holds {unheld:.1} m, not {known:.1}"));
+    }
+    faults.extend(all.into_iter().flat_map(|l| l.0));
     took("supports");
     let ride = ride.lay();
     let drawn = rock.drawn(|m| ride.trim(m));

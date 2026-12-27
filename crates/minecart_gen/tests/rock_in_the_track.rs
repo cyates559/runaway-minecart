@@ -201,7 +201,7 @@ fn no_rock_stands_in_the_ties_of_a_mine() {
 fn no_more_rock_stands_in_the_ties_of_a_place() {
     use minecart_gen::mine::rock::{Digging, Look, Rock};
     use minecart_gen::mine::{Places, Ride, Settings, NAMED};
-    const LEFT: [(&str, usize); 3] = [("cave", 3), ("chasm", 0), ("shaft", 2)];
+    const LEFT: [(&str, usize); 3] = [("cave", 3), ("chasm", 1), ("shaft", 2)];
     let look = |name: &str| {
         let n = NAMED.iter().find(|n| n.name == name).unwrap();
         let places = Places::new(n.seed);

@@ -25,6 +25,7 @@ use bevy::render::{mesh::allocator::MeshAllocatorSettings, RenderApp};
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::hands::Crew;
+use minecart_gen::mine::ahead::Job;
 use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::endless::{Endless, BEFORE};
 use minecart_gen::mine::joined::Joined;
@@ -554,6 +555,12 @@ fn keep_up(
             let off = near.iter().find(|w| w.id == job.place());
             let off = off.map_or("not needed".into(), |w| format!("{:.0} m off", w.off));
             info!("{job:?} is there at {s:.0} m, {off}");
+        }
+    }
+    for w in own.ahead().digger().went() {
+        if let Job::Rock(id) = w.job {
+            let (took, on) = (w.took, w.hands / w.took.max(0.01));
+            info!("rock of {id:?} took {took:.1} s, {on:.1} threads at it");
         }
     }
     for (job, why) in own.ahead().wrong.iter().skip(wrong) {

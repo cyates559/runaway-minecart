@@ -12,7 +12,7 @@ use super::rock::{Rock, Stretches, Way, SETS};
 use crate::choose::{By, Held};
 use crate::density::{level_basis, BED_CLEAR_TOP};
 use crate::rng::mix64;
-use crate::supports::{meeting, Kind, Rock as _, Run, BEARING, SET_CAP_Y};
+use crate::supports::{meeting, Holding, Kind, Rock as _, Run, BEARING, SET_CAP_Y};
 use crate::timber::{
     bent, stringers, Beam, CAP_HALF, FOOT_SINK, GAUGE_HALF, STRINGER_W, TIE_UNDERSIDE, TIMBER,
 };
@@ -609,7 +609,7 @@ impl Dress {
                 return Some(lamp);
             }
         }
-        if crate::supports::tried().lamps {
+        if Holding::mine().lamps {
             if let Some(lamp) = self.on_cap(rock, line, s, side) {
                 return Some(lamp);
             }

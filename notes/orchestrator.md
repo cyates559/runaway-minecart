@@ -4,33 +4,34 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The clock:** look at it (`Get-Date`) before writing a time. On 2026-12-26 the notes and DECISIONS headings between "noon" and "afternoon" ran about two hours ahead (the mixed rock landed at 10:59, not 13:00), and those from "14:45" to "15:10" about a quarter of an hour: the hand-over was at 14:50.
 
-## Where it stands (2026-12-26, 23:00): the night; handed over to a new orchestrator pane
+## Where it stands (2026-12-27, 04:00): the night's work is finished, all three panes rest; the user comes back in the morning
 
-**The user is away until morning.** Their word for the night (DECISIONS 22:30 and 22:45): three panes, Opus 5.6 high; **only mends of faults land on main**, once the whole gate is green; what changes the look (D, the frame astride, how track is laid, the rock) stays on branches as files to ride first. I handed over because my context was summarized once (their yes).
+**The user is away until morning.** Their word for the night (DECISIONS 2026-12-26, 22:30 and 22:45): three panes, Opus 5.6 high; **only mends of faults land**, whole gate green; what changes the look stays on branches as files to ride. `notes/now.html` is written for their morning: three files to ride, in order, and what to talk through. **Greet them with it in ten lines; their words on the rides come first.**
 
-**Your work tonight:** run the watch under a Monitor (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes at most, re-arm it each time) and read every new heading of the tell file. I missed reports for up to two hours twice today by looking only when the user wrote. Look at each pane's pictures before you believe "done". **By morning: `notes/now.html` says what to ride, in order, and what is rough in each**; greet the user with it in ten lines.
+**Until they are back:** nothing is expected; read the tell file from its last heading (2026-12-27 03:56) at the start of the next turn. When panes work again while the user is away: the watch under a Monitor (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm). The PC is shared by **quiet windows**: a pane asks me for a start time, I tell the other two (`scripts\tell.ps1`); a proof ride beside another pane's build came 9 s late and proved nothing.
 
-**The three panes (3 of 3 at work):**
-- **`endless-2`** (`X:\Games\minecart-endless-2`, round `mine-5`; list at the end of `notes/rounds/mine-5.md`): the longer pictures, the whole gate, **lands by itself** (buffer stop seen from far and solid; floating gravel; memory 4.7 to 3.3 GB in its test); then the ride starts at 100 percent; the released switch stand at every switch; the ways to meet a buffer stop less suddenly written down, no rule changed; **the MacBook with a window at 720p (the user unlocked it at 22:45) and Apple's marks**; Linux marks again (zeus allowed); then `ride-endless.cmd` anew from main, ridden hidden. It broke the rule "no build or game while the user rides" twice; its guard now looks for any `target\ride` folder. Summarized once at 12:33, perhaps again since: it hands over to `endless-3` if so.
-- **`rock-support`** (`X:\Games\minecart-rock-support`, w4:p2T; job at the end of `notes/rounds/rock-support.md`): **D with nothing left hanging.** D = rock rises from the floor only to a trestle's foot, wider downwards, trestles 16 m at most; the user: "I like D", then after 39.5 km of it: "besides all the unsupported track this looks damn good". Tonight: a bridge where a track only crosses another, wall arms near a wall, a rough timber frame astride elsewhere (a new shape, theirs to design: a try); their additions (lines over lines in fewer ways; the rock formula with more randomness); every leg of a trestle held to the limit (their "one long boy", three notes); the lump hanging from the roof in their note 5; lamps. Ends in `ride-endless-D.cmd` anew and its page `screenshots/rock-support/index.html`. Lands nothing.
-- **`same-curves`** (`X:\Games\minecart-same-curves`, w4:p2V, new at 22:55; `notes/rounds/same-curves.md`): why the ride repeats itself ("we get a lot of the same curves"), two or three ways to more variety, `ride-endless-curves.cmd` and a page. It owns the shape of a line; `rock-support` owns which lines run over which, supports and rock. Lands nothing.
+**The three panes:**
+- **`endless-3`** (successor of `endless-2`, same folder `X:\Games\minecart-endless-2`, branch `endless-2`, round `mine-5`). On main from the night: buffer stop seen from afar and solid, floating gravel, memory, long pictures (a765a45, 23:12); start at 100 percent and the switch stand at every switch (10bc814, 23:34); **the very big chasm that came 6 to 9 s late on the MacBook with a window at 1280x720** (3a28bf7, 03:01, my yes: work of one thread shared out, same rock, late in 4 of 4 rides before, 0 of 7 after). `ride-endless.cmd` starts the game of 3a28bf7 since 03:54, **proven** (hidden, quiet PC: mine 1 ten minutes and the user's mine to its buffer stop, none late). Way back: `target/keep/ride-10bc814.exe` over `target/ride/endless/minecart.exe`. Rests, builds nothing. No further successor without my word.
+- **`rock-support-b`** (successor of `rock-support`, `X:\Games\minecart-rock-support`, branch `rock-support` at a43814d, not pushed). Done: `ride-endless-D.cmd` and `ride-endless-D-ideas.cmd`, ten minutes each hidden, none late; page `screenshots/rock-support/index.html`. Track held by nothing 4,713 m to 99 m over the user's 47 km; long posts gone; one new shape, the frame astride (a try, theirs to design). I looked at old-c/new-c, frame-50, ride-1. Main at 10bc814 is under its files (all the mends but the chasm's). Branch at 12446b3. Lands nothing. Rests for the user's ride.
+- **`same-curves`** (`X:\Games\minecart-same-curves`, branch `same-curves`, not pushed). Done: `ride-endless-curves.cmd` (main of 00:31 under it), page `screenshots/same-curves/index.html`; 12 km hidden, none late. Lands nothing. Rests.
 
-**What the user rode today and said** (all in DECISIONS, 15:10 to 22:45): the endless mine three times, 8.9, 19 and (with D) 39.5 km, never a place late: "that was quite something", "overcome with how well that ran". "Everything to me is still open to being changed as long as it meets the requirements we've agreed upon." Their starting-point requirement was corrected (endlessly many in theory, the player uses the default one, nothing side by side): **`W-requirements.md` item 3 and PLAN `mine-5` still carry the old wording; mend both with plan.txt in one commit.** The runaway cart is out of `mine-5` for now.
+**Open with the user, for the morning, one at a time** (all on the page):
+1. Their rides of the three files: their words first, then DECISIONS.
+2. The MacBook, their measure: 60 frames not held while digging (54 to 56); the wait 49 to 52 s in their mine 16494096567986432328 against their 40. Tables: `notes/rounds/mine-5.md`, "The rides on the MacBook, before and after".
+3. D for real: the five questions on its page; then a grill and a brief to build it into the game, their yes with model and effort.
+4. The curves: which of the three stay; uphill between places.
+5. The buffer stop 40 m after a switch: four ways in `mine-5.md`, "Item 4".
+6. Jumps and crossovers (counted by `same-curves`, not built); level crossings and new kinds are theirs to design: for `mine-6`'s grill.
+7. The beam bridge's broad deck on bends (on main since 8cc8ecb, never put to them; D has 2,370 m of such bridges against 1,033).
+8. The test driver that steers away from closed lanes (on `rock-support`): to main?
+9. Offered earlier, no answer: a file with the libraries' licence notices in the download; the chasm's lost tunnel at 432 m; the website's controls window and Field Guide drawings; closing `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` (overtaken by D and `mine-5`).
+10. They do not know the word "ride version": say "the file you double-click".
 
-**Open with the user, for the morning, one at a time:**
-1. Ride what the night made (the new `ride-endless.cmd`, D, the curves): their words first.
-2. D for real: after their ride of the night's D, the grill (how steep the hills; the frame astride's look; lines over lines) and then a brief to build it into the game, their yes with model and effort.
-3. Is the lump in `X:\Games\minecart-rock-support\notes\playtest\2026-12-26_21-39-34\note-05-back.png` the rock that "didn't connect to the floor much"? Asked 22:20, no answer.
-4. The buffer stop 40 m after a switch: `endless-2` brings the ways; theirs to choose.
-5. For `mine-6` and its grill: crossovers sparse and of one kind; level crossings not built; jumps rare (one in 23 km).
-6. Offered, no answer: a file with the libraries' licence notices in the download (the zip carries only the 0BSD LICENSE; mimalloc, MIT, is in since today, "fine"). The chasm's lost tunnel at 432 m (`tunnel-land` could find the commit). The website's controls window and Field Guide drawings (`site-controls`). What becomes of `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5` (most of what they began is overtaken by D and `mine-5`: propose closing them).
-7. They do not know the word "ride version": say "the file you double-click". They asked for a status of "anything else" once: keep the page complete.
+**Mended in the notes tonight:** `W-requirements.md` item 3 and PLAN `mine-5` carry the starting points in their corrected words (e467d1f).
 
-**On main today:** the two cameras (14:21), the tunnels, the mixed rock, the black faces mended (17:44, `tunnel-land`; two dark spots left: shaft 740 m, cave floor 618 m), **the endless mine, `--endless` (18:46, round `mine-5`)**: start on a hill as in the release, every switch, dead ends with the released buffer stop, the release's crash menu and seed, cores all but two, Linux digs the same mine.
+**Panes at rest, open for a reason:** `tunnel-land`, `camera-bends`, `ride-check` (summarized three times: never again), `impl-mine-2` (`X:\Games\minecart-impl-mine-1` holds the older `ride.cmd` and three Start menu shortcuts: tell the user before that folder goes), `site-controls`, `mine-roof`, `mine-shape`, `mine-chores`, `mine-passages`, `impl-mine-5`. `endless-2` and `rock-support` closed themselves at their hand-overs. Closing any other is the user's word.
 
-**Panes at rest, open for a reason:** `tunnel-land`, `camera-bends`, `ride-check` (summarized three times: never again), `impl-mine-2` (`X:\Games\minecart-impl-mine-1` holds the older `ride.cmd` and three Start menu shortcuts: tell the user before that folder goes), `site-controls`, `mine-roof`, `mine-shape`, `mine-chores`, `mine-passages`, `impl-mine-5`. Closing any is the user's word.
-
-**The next hand-off:** herdr refuses a second agent named orchestrator: `herdr agent rename orchestrator orchestrator-old`, then `.\notes\spawn-on-gaia.ps1 orchestrator "<kickoff>" -Model claude-fable-5-2 -Effort medium -Handoff -NewTab orchestrator`.
+**The next hand-off of this pane:** my context is whole (not summarized) at 04:00. herdr refuses a second agent named orchestrator: `herdr agent rename orchestrator orchestrator-old`, then `.\notes\spawn-on-gaia.ps1 orchestrator "<kickoff>" -Model claude-fable-5-2 -Effort medium -Handoff -NewTab orchestrator`.
 ## The builds the user has (say which file, what is in it, what not)
 
 - **"(dev)"** in the Start menu: `X:\Games\minecart`, old until the build above.
@@ -54,7 +55,9 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 | Branch | What | State |
 |---|---|---|
-| `endless-2` | The mine without an end | At work |
+| `endless-2` | The mine without an end: its mends land one by one | `endless-3` at work |
+| `rock-support` | D, timber on rock, nothing left hanging; two ride files | Done, waits for the user's ride |
+| `same-curves` | Three ways to more variety in the curves; a ride file | Done, waits for the user's ride |
 | `mine-roof` | A trestle where one track runs close over another | Red, rests; the 500,000 limit that held it is gone |
 | `mine-shape` | Rock that looks less like boxes | Red, rests, no page |
 | `mine-passages`, the rest | One lamp post between two tracks; a door mend unfinished | Rests |

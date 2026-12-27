@@ -73,8 +73,9 @@ pub struct Digging {
     /// (Round `rock-support`, to look at only.) As if no track needed any rock: the place's own
     /// floor and walls.
     pub bare: bool,
-    /// (Round `rock-support`, to look at only.) The place's own floor and walls, and rock for a
-    /// track only as the next three say: not dug round what the tracks need. Below 0: as today.
+    /// Timber on rock ([`super::bank`]; the user, 2026-12-27): the place's own floor and walls,
+    /// and rock for a track only as the next three say, not dug round what the tracks need.
+    /// Below 0: dug round that, as it was until then.
     /// Such rock stands at most so high over the place's own floor, metres,
     pub bank: f64,
     /// ends so far under the rails (0: they lie on it; else timber stands on it),
@@ -88,18 +89,35 @@ pub struct Digging {
 }
 
 impl Default for Digging {
-    /// (Round `rock-support`: with `MINECART_ROCK_RULE` set, as it says: `bank=8`.)
+    /// What the game digs by. (To compare: as `MINECART_ROCK_RULE` says, `vary=0`, or `old` for
+    /// the rule until 27 December 2026.)
     fn default() -> Self {
         static RULE: std::sync::OnceLock<Digging> = std::sync::OnceLock::new();
         *RULE.get_or_init(|| {
             let words = std::env::var("MINECART_ROCK_RULE").unwrap_or_default();
-            Self::changed(Self::plain(), &words).expect("MINECART_ROCK_RULE: bank=8,slope=1")
+            Self::changed(Self::timber_on_rock(), &words).expect("MINECART_ROCK_RULE: old,vary=0")
         })
     }
 }
 
 impl Digging {
-    fn plain() -> Self {
+    /// Rock up to 10 m under the rails, higher and lower, steeper and flatter by the seed, and
+    /// timber on it (round `rock-support`).
+    fn timber_on_rock() -> Self {
+        Self {
+            // (Higher than any hall.)
+            bank: 199.0,
+            top: 10.0,
+            slope: 0.5,
+            feet: true,
+            vary: 1.0,
+            rounds: 5,
+            ..Self::round_the_tracks()
+        }
+    }
+    /// The rule until 27 December 2026: the hall is dug as far as every track keeps something to
+    /// stand on, and rock up to the rails stays where nothing else held.
+    fn round_the_tracks() -> Self {
         Self {
             tall: 16.0,
             bed: 4.2,
@@ -128,12 +146,17 @@ impl Digging {
 }
 
 impl Digging {
-    /// As by default but for what `words` say: `out=62,tail=0`. For the tools.
+    /// As by default but for what `words` say: `out=62,tail=0`; `old` first for the rule until
+    /// 27 December 2026. For the tools.
     pub fn but(words: &str) -> Option<Self> {
         Self::changed(Self::default(), words)
     }
     fn changed(mut d: Self, words: &str) -> Option<Self> {
         for word in words.split(',').filter(|w| !w.is_empty()) {
+            if word == "old" {
+                d = Self::round_the_tracks();
+                continue;
+            }
             let (name, v) = word.split_once('=')?;
             let v: f64 = v.parse().ok()?;
             let one = match name {

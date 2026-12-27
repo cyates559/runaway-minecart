@@ -788,6 +788,14 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         }));
     }
     let mut far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    if let Some(on_right) = switch_stand(rock, line).filter(|_| a <= 0.0) {
+        let mut stand = FlatMesh::new();
+        super::track::build_switch_stand(&mut stand, &seg, on_right, &offset);
+        let stand = stand.build();
+        join(&mut wood, &stand);
+        // (It says where the points are: seen as far as the track is.)
+        join(&mut far, &stand);
+    }
     // (A stop is what the cart ends at: it is seen as far as the track is.)
     stops.iter().for_each(|stop| join(&mut far, stop));
     let along = |a: DVec3, b: DVec3| {
@@ -808,6 +816,23 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         lantern,
         lights,
     }
+}
+
+/// Whether a line begins at a switch, leaving one that goes on; and if so, whether the released
+/// game's switch stand is on the right of its points: on the side it does not leave to.
+fn switch_stand(rock: &Joined, line: usize) -> Option<bool> {
+    /// So far on the two tracks are told apart, metres.
+    const APART: f64 = 10.0;
+    let own = &rock.ways[line];
+    let End::On(m, at) = own.from else {
+        return None;
+    };
+    let host = &rock.ways[m];
+    if at >= host.len() - 0.5 {
+        return None;
+    }
+    let (here, there) = (own.at(APART.min(own.len())), host.at(at + APART));
+    Some((here.pos - there.pos).dot(there.right) < 0.0)
 }
 
 /// The released game's buffer stop where a lane is closed, with its red lantern: the wood, the
@@ -1511,6 +1536,27 @@ mod tests {
             let near = spots_of(&t.far).filter(|p| p.distance(at) < 1.0).count();
             assert!(near >= 100, "{near} corners of the stop at {:?}", t.mid);
         }
+        // Every switch has its stand, near by and from afar, beside its points and off the track.
+        let mut stands = 0;
+        for (n, way) in rock.ways.iter().enumerate() {
+            let Some(on_right) = super::switch_stand(&rock, n) else {
+                continue;
+            };
+            let f = way.at(0.0);
+            let side = if on_right { f.right } else { -f.right };
+            let plate = f.pos + side * 1.3 + f.up * 1.5;
+            let has = |t: &Stretch, mesh: &Mesh| {
+                spots_of(mesh).any(|p| (t.mid + p.as_dvec3()).distance(plate) < 0.4)
+            };
+            let track = &drawn.track;
+            assert!(track.iter().any(|t| has(t, &t.wood)), "no stand: line {n}");
+            assert!(
+                track.iter().any(|t| has(t, &t.far)),
+                "none from afar: line {n}"
+            );
+            stands += 1;
+        }
+        println!("{name}: {stands} switch stands");
         let of = |m: &Mesh| triangles(m) as usize;
         let chunks = drawn.rock.iter().map(|c| Cost {
             mid: c.mid,

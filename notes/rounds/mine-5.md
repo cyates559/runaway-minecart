@@ -130,3 +130,21 @@ The user rode the endless mine three times today (*"that was quite something"*, 
 Not yours: D, what holds a track over tracks, the long bare posts (`rock-support`); the same curves (`same-curves`). They build on their own branches; a build of theirs and yours share the PC by `scripts\cargo.ps1`.
 
 If your context is summarized once more: write where you stand at the top of this file, commit, tell the orchestrator, and hand the same job to `endless-3` (Opus 5.6, high effort; PROCESS, Handoff).
+
+## The night, as it goes (`endless-2`)
+
+- **Landed 23:12, `a765a4552`:** list item 1 (buffer stop far and solid, floating gravel, memory, longer pictures, the two faults the gate found).
+- **Items 2 and 3, built:** the endless mine starts at 100 percent (`--place` and `--mine` keep 60, they are there to be looked at). The released game's switch stand is at the points of every switch, on the side the other track does not leave to, seen as far as the track is (`switch_stand` in `place.rs`; picture `screenshots/endless-2/switch-stand.png`; a test looks for it at every switch of the named places).
+
+**Item 4: the ways to meet a buffer stop less suddenly** (nothing changed, the user's to choose). What is so today:
+- The stop stands 40 m after the points, always: about two seconds. That nearness is the user's own (2026-12-23, on the yard: *"not enough warning, it should be like right after the switch"*): the rider is to see the stop **before** deciding.
+- In the endless mine they could not: the stop itself was drawn only within 26 m, so after the points. Both their crashes were ridden so (the build of D has no mend for it either). **Since tonight it is seen from as far as the track is.** So this may be cured already: the first question is how it feels now.
+- The closed lane is always the one that runs straight on, and whoever changes into it at the same points meets the stop too.
+
+If it is still too sudden, one or more of these:
+1. **Straight on never leads into a closed lane:** only who leans gets there. Costs: a dead end becomes a wrong choice made, no longer one of not choosing; and the lanes have to be laid differently, so every mine changes.
+2. **The stop farther from the points, 60 to 80 m instead of 40:** three to four seconds. Costs: it goes against "right after the switch", and there is less room before the next change of lane (60 m deep down).
+3. **A bigger or a second lantern, a red one at the points as well:** seen before deciding, also round a bend. Costs: a new look, which is the user's to design; an hour or two of work.
+4. **No dead end where the stop cannot be seen some three seconds before the points** (the released game's rule for its traps). Costs: fewer dead ends in winding stretches; how many has to be counted first.
+
+My advice: ride tonight's build first; if it is not enough, 4, then 3.

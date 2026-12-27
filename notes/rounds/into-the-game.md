@@ -21,6 +21,8 @@ One file for the user to double-click, `X:\Games\minecart-endless-2\ride-endless
 
 ### Step 1, `rock-support-b`: D with both ideas lands
 
+**(2026-12-27, 12:50) Built on the branch `rock-support` (8620b04), every changed test green; waits for the quiet window of the proof ride, then lands.** What step 2 has to know is in `rock-support.md`, "In the game".
+
 - Take main under your branch (it is 12 commits ahead of your base; the chasm mend of 3a28bf7 shares the rock's work out over the threads, in `rock.rs` and `rock/again.rs`, which you changed too).
 - **What `ride-endless-D-ideas.cmd` starts becomes what the game does without any switch:** the rock rule of the new D, what holds the track (legs, the frame astride, lamps), lines apart, more randomness in the rock. The switches may stay, to go back and to compare. The frame astride goes in as the plain try it is; its look is the user's to design later.
 - Before landing: a hidden ride of ten minutes from the built game on a quiet PC (ask me for the window), no part of the mine late, no wreck; your count over the user's 47 km again, to see that taking main under you lost nothing (track held by nothing, long posts, hanging lumps). Then `.\scripts\push.ps1 -Land -Quiet`: the whole gate, with the marks and golden files made anew where the mine has changed, and said in the commit that they changed and why.

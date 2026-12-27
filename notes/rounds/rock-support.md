@@ -1,6 +1,30 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 03:25, `rock-support-b`):** the night's job (the end of this file) is done; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+**Where it stands (2026-12-27, 12:50, `rock-support-b`):** the user rode D and D with its two ideas and said yes: both go into the game (`into-the-game.md`, step 1, mine). Built on the branch `rock-support` (8620b04), not landed yet: the proof ride on a quiet PC is owed.
+
+## In the game (2026-12-27)
+
+What `ride-endless-D-ideas.cmd` started is now what the game does without a switch. **Proven the same, not only alike:** 13 places have the same marks as the ridden build, in every digit; the count over the user's 15 places is alike line for line; and with the old rule switched on the 13 places are main's of before.
+
+| Over the user's 15 places | D alone (47 km) | With both ideas, as in the game (45.5 km) |
+|---|---|---|
+| Held by nothing, without the jumps' gaps | 99 m | 98 m |
+| Frames with a leg over 19 m | 0 | 0 |
+| On a ridge of rock, a drop on both sides | 366 m | 226 m |
+| Lumps of rock that hang | 7 | 3 |
+
+(14 places; the 15th, (-1, 0, 2) of mine 10725793620405670055, has 56 m held by nothing with the ideas and 20 m without.)
+
+- **To compare or go back:** `MINECART_ROCK_RULE=old MINECART_HOLD=none MINECART_LINES=apart=0` is the mine until 27 December. One by one: `vary=0`, `MINECART_HOLD=legs,lamps` (no frame astride).
+- **The count:** `cargo run -p minecart_gen --example hanging -- --seed 11348424088564981510 --at 0,0,1/1,1,2/3,-1,9/5,-4,31/0,0,4/1,0,6/2,-1,8/2,-2,13/3,-2,16/3,-3,20/3,-6,23/4,-5,27/6,-3,33/7,-2,38 --threads 4 --more 1 --lamps 1` (under a minute; "1 NOTHING" less "2 nothing, but a jump's gap").
+- **Whoever changes the lines again** (`same-curves`' step) gets other lines under every test that names a line or a metre: the routes in `NAMED` and `MINES` (`examples/ride_legs.rs --ways 3:0,1,1` lists what fits), the marks in `tests/mine.rs`, and the known spots below. `examples/kept` goes by every file under `mine/lines/` now; a new file that lays lines has to be added there.
+- **Known spots, held as numbers that may not grow:** most of them the old rock has too as soon as the lines lie differently. The chasm of seed 8: one door whose passage is not flat, a spot with rock in the ties. The shaft: 3 m of bare flat roof. Tunnel ground: a corner of a gravel bed on a big piece of rock. A post 0.3 m off its wall. Rock at the very edge of the cart's room, 3 m up, at two spots each of mine one and the shaft. 16 m held by nothing in mine one, 56 m in mine two (a fork among them).
+- **The middle of a shaft or a chasm** (the user, 2026-12-24: free) is open in about four lumps of ten, not eight: the rock under the timber stands there. Ridden so; the orchestrator knows.
+- **The older mines and the laps** are as they were: the extra supports hang on the new mine's rock (`supports::Holding`). The rides of the new mine by name (`--place`, `--mine`) have the new rock too.
+
+## The night of 26 to 27 December, as it was measured
+
+The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
 
 Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
 

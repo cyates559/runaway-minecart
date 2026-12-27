@@ -2049,3 +2049,10 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **The choices must be there** (a requirement for this test: "to get the real feel of the game"): my reading is every switch the mine has, dead ends too. The new obstacles of the `obstacles` round need not be in the test.
   - **The start, the basics (requirement):** the cart starts stopped or almost stopped, on a hill, so that it gets going quickly, as in the release. **Open, an invitation:** more elaborate starting sequences or starting pieces; none asked for now.
 - **The memory library `mimalloc` in the game** (round `mine-5`; asked through the orchestrator, 2026-12-26): *"mimalloc is fine"*. It frees an old place without a stutter; the game takes more memory with it (up to 3.4 GB in the endless mine on Gaia, 2.5 before).
+## 2026-12-26 (user, to orchestrator, about 18:35): mimalloc
+
+- Told that the endless mine takes one new library for its memory (mimalloc, MIT licence), which took the stutter when a place comes or goes from 0.16 s to 0.06 s: *"mimalloc is fine... does that impact my 0BSD license?"* Answered: no (see `notes/orchestrator.md`).
+## 2026-12-26 (user, to orchestrator, about 18:40): zeus; they ride the endless mine themselves, watched
+
+- zeus may be used for the same-mine check on Linux (a folder of the pane's own, deleted afterwards): yes.
+- Asked which model and effort a fresh pane gets that rides the endless mine before them: *"can I ride it while an opus pane monitors my game?"* So no pane rides it first this time: they ride, and an Opus pane watches the game's log and their notes meanwhile (`endless-2`, its maker, already Opus 5.6 high).

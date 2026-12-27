@@ -4,9 +4,9 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The clock:** look at it (`Get-Date`) before writing a time. On 2026-12-26 the notes and DECISIONS headings between "noon" and "afternoon" ran about two hours ahead (the mixed rock landed at 10:59, not 13:00), and those from "14:45" to "15:10" about a quarter of an hour: the hand-over was at 14:50.
 
-## Where it stands (2026-12-26, 15:00 by the clock): a new orchestrator pane has read up and greeted the user
+## Where it stands (2026-12-26, 18:50)
 
-**The user is riding the list in `X:\Games\minecart-impl-mine-1\ride.cmd` right now** ("I can test my ride version really quick"): the mixed rock and the tunnels, as of 12:12, with the known black faces. Look for a new session in `X:\Games\minecart-impl-mine-1\notes\playtest` and ask them how it was. They know there is "no endless mode yet". Greet them in ten lines: what the ride showed is theirs to say first.
+**The endless mine is on main (18:46, round `mine-5`) and the user rides it now from `X:\Games\minecart-endless-2\ride-endless.cmd`** (told 18:50), with `endless-2` watching the log and their F8 notes (their wish, in place of a checking pane: DECISIONS 18:40). Nobody but the maker rode it before them: said so. Known wrong, told: no map, a plain wait, only gaps and buffer stops on the tracks, a lone picture of up to 0.06 s as places change, memory up to 3.4 GB. **Open for the round:** the marks on Linux (zeus, allowed) and Apple; the MacBook with a window at 720p: **its screen is locked, the user has to unlock it for about half an hour: ask after their ride**. mimalloc: fine (user). Offered, no answer: a file with the libraries' licence notices in the download (the zip carries only the 0BSD LICENSE; older than today). The watch runs under a Monitor (re-arm every 30 minutes while the user is away or a pane is awaited). `W-requirements.md` item 3 and PLAN still say 'lines begin all across the top': mend with plan.txt.
 
 **Read every new heading of the tell file at the start of each turn** (`Select-String '^## 2026'` on it, then every message since the last one read: the last read is 17:24 from `endless-2`; at 17:35 I found three messages two hours old: with the user away, run the watch under a Monitor).
 

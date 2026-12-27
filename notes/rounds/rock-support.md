@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 12:50, `rock-support-b`):** the user rode D and D with its two ideas and said yes: both go into the game (`into-the-game.md`, step 1, mine). Built on the branch `rock-support` (8620b04), not landed yet: the proof ride on a quiet PC is owed.
+**Where it stands (2026-12-27, 12:50, `rock-support-b`):** the user rode D and D with its two ideas and said yes: both go into the game (`into-the-game.md`, step 1, mine). Built on the branch `rock-support` (8620b04), proven on a quiet PC, lands next.
 
 ## In the game (2026-12-27)
 
@@ -15,12 +15,29 @@ What `ride-endless-D-ideas.cmd` started is now what the game does without a swit
 
 (14 places; the 15th, (-1, 0, 2) of mine 10725793620405670055, has 56 m held by nothing with the ideas and 20 m without.)
 
+- **Proven ridden (27 December, 13:44 to 13:54, the built game without any switch, seed 11348424088564981510, nothing else running):** ten minutes, 12.1 km, no wreck, every place's rock there 501 m or more ahead (but for the first, which is dug before the start), at most 3 GB, no picture over 46 ms. It took the same 38 switches at the same metres as `ride-endless-D-ideas.cmd` in the night.
 - **To compare or go back:** `MINECART_ROCK_RULE=old MINECART_HOLD=none MINECART_LINES=apart=0` is the mine until 27 December. One by one: `vary=0`, `MINECART_HOLD=legs,lamps` (no frame astride).
 - **The count:** `cargo run -p minecart_gen --example hanging -- --seed 11348424088564981510 --at 0,0,1/1,1,2/3,-1,9/5,-4,31/0,0,4/1,0,6/2,-1,8/2,-2,13/3,-2,16/3,-3,20/3,-6,23/4,-5,27/6,-3,33/7,-2,38 --threads 4 --more 1 --lamps 1` (under a minute; "1 NOTHING" less "2 nothing, but a jump's gap").
 - **Whoever changes the lines again** (`same-curves`' step) gets other lines under every test that names a line or a metre: the routes in `NAMED` and `MINES` (`examples/ride_legs.rs --ways 3:0,1,1` lists what fits), the marks in `tests/mine.rs`, and the known spots below. `examples/kept` goes by every file under `mine/lines/` now; a new file that lays lines has to be added there.
 - **Known spots, held as numbers that may not grow:** most of them the old rock has too as soon as the lines lie differently. The chasm of seed 8: one door whose passage is not flat, a spot with rock in the ties. The shaft: 3 m of bare flat roof. Tunnel ground: a corner of a gravel bed on a big piece of rock. A post 0.3 m off its wall. Rock at the very edge of the cart's room, 3 m up, at two spots each of mine one and the shaft. 16 m held by nothing in mine one, 56 m in mine two (a fork among them).
-- **The middle of a shaft or a chasm** (the user, 2026-12-24: free) is open in about four lumps of ten, not eight: the rock under the timber stands there. Ridden so; the orchestrator knows.
+- **The middle of a shaft or a chasm** (the user, 2026-12-24: free) is open in about four lumps of ten: the rock under the timber stands there. `tests/place_lap.rs` asked for 8 in 10 until 27 December and asks for 4 in 10 now (chasm 663 of 1,610 lumps, shaft 386 of 924). Ridden so; whether it stays is the user's to say, the orchestrator asks.
+- **Limits of tests that went down with it, all of them:** the middle, 8 in 10 to 4 in 10; thin rock left over a track, 1 m in 100 to 2 (the chasm has 1.7; `tests/place_roof.rs`); timber in the cart's room at a named place, 2 cm to 3 (a ledge brace in the cave, 2.6; `tests/place_lap.rs`); lamps looked at from afar, at least 1,500 looks to 1,000 (the shaft has 1,064, none of them wrongly hidden; `tests/seen`). Beside these, the known spots above.
 - **The older mines and the laps** are as they were: the extra supports hang on the new mine's rock (`supports::Holding`). The rides of the new mine by name (`--place`, `--mine`) have the new rock too.
+
+### The named rides' routes, for whoever changes the lines next (`same-curves-b`)
+
+A named ride goes over lines by their number. When the lines are laid otherwise, a number is another line, and the ride does not fit or does not exist (`no way over the lines ...`). What is there now:
+
+| Ride | Where it is written | Route | Before 27 December |
+|---|---|---|---|
+| cave (3:0,1,1) | `NAMED` in `src/mine/ride.rs` | `0,2,0-4-1` | `2,0,2-4-1` |
+| chasm, shaft | the same | `0,1` | the same |
+| mine one | `MINES` in `src/mine/joined.rs` | `0-9` | the same |
+| mine two | the same | `0-8` | `0-10` |
+
+1. `cargo run -p minecart_gen --example ride_legs -- --ways 3:0,1,1` lists the routes that fit a place; choose one and write it in.
+2. Run `place_lap`, `mine_ride`, `passages`, `plates`, `room`, `rock_in_the_track`, `place_roof` and the game's `no_timber_fault_in_a_place`: they ride or look at these routes, and their known spots move with the lines.
+3. Then the marks in `tests/mine.rs`. A route that still fits is no proof that it is the same ride: look at what those tests print.
 
 ## The night of 26 to 27 December, as it was measured
 

@@ -2668,7 +2668,12 @@ const STAND_HEADBLOCK_PAST: f64 = 0.3;
 /// dropped for being one).
 ///
 /// It stands on the left, or on the right of a track that leaves its lane to the left.
-fn build_switch_stand(m: &mut FlatMesh, seg: &Segment, on_right: bool, offset: &WorldOffset) {
+pub(super) fn build_switch_stand(
+    m: &mut FlatMesh,
+    seg: &Segment,
+    on_right: bool,
+    offset: &WorldOffset,
+) {
     let f = seg.eval(seg.s_start());
     // Tilted with its track, whose ties it is bolted to.
     let (right, up) = (f.right, f.up);

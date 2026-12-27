@@ -19,6 +19,7 @@ pub mod input;
 pub mod lighting;
 pub mod menus;
 pub mod meshes;
+pub mod packed;
 pub mod place;
 pub mod ride_cam;
 pub mod run;

@@ -225,6 +225,8 @@ pub(super) struct Opening {
     round: bool,
     /// How far it is up to where the rock of a line above it begins: below 0 under that.
     top: f64,
+    /// How far it is down to its floor: below 0 over it.
+    floor: f64,
 }
 
 /// A tetrahedron of the drawn grid, and what is known of it.
@@ -286,7 +288,10 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
         if a.round && b.round {
             let h = (FORK - (a.far - b.far).abs()).max(0.0) / FORK;
             // (No higher than under a line that runs over it.)
-            far = (far - h * h * FORK * 0.25).max(far.min(a.top.max(b.top)));
+            // Nor any lower than either floor: the dome took the ground from under both lines'
+            // gravel (user, 2026-12-26: "floating gravel").
+            let least = far.min(a.top.max(b.top).max(a.floor.max(b.floor)));
+            far = (far - h * h * FORK * 0.25).max(least);
         }
         Opening {
             far,
@@ -294,6 +299,7 @@ pub(super) fn together(all: impl Iterator<Item = Opening>) -> Option<Opening> {
             plain: a.plain.max(b.plain),
             round: a.round && b.round,
             top: a.top.max(b.top),
+            floor: a.floor.max(b.floor),
         }
     })
 }
@@ -459,6 +465,7 @@ impl Pill {
             plain: shell.min(thick - plain),
             round: matches!(self.roof, Roof::Round { .. }),
             top,
+            floor: floor - y,
         })
     }
 }
@@ -956,13 +963,13 @@ impl Rock {
             (Some(fa), Some(fb)) if fa > 0.0 && fb > 0.0 && fa.min(fb) < JUST => {
                 Some(if fa < fb { 0.02 } else { 0.98 })
             }
-            (Some(fa), Some(fb)) => root((a, fa), (b, fb), |p| self.to_passage(p)),
             // At a mouth, from the rock round it into the open before it: the passage's roof and
             // walls end there as they are, or the grid would let the edge hang into the way.
             (Some(f), None) if f > 0.0 => self.mouth_cut(a, b),
             (None, Some(f)) if f > 0.0 => self.mouth_cut(b, a).map(|t| 1.0 - t),
-            // From inside into rock that lies further off than what is kept round the passage:
-            // the same surface, or the middle of the edge would be a pit in the wall.
+            // The surface itself, also through rock that lies further off than what is kept round
+            // the passage: the middle of the edge would be a pit in the wall, or a spike in the
+            // floor up into the ties.
             _ => {
                 let far = |p: DVec3| together(self.openings(p)).map(|o| o.far);
                 root((a, far(a)?), (b, far(b)?), far)

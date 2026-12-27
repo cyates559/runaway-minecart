@@ -606,7 +606,39 @@ pub fn spawn_environment(
             n += 1;
         }
     }
+    // In a place the track is only ridden and the place draws it, the buffer stops too.
+    if rock.is_some_and(|r| r.follows) {
+        let near = |seg: &&Segment| {
+            seg.s_end() >= s_crash - ENV_BEHIND && seg.s_start() <= s_crash + ENV_AHEAD
+        };
+        let stops: Vec<_> = (track.live_segments().filter(near))
+            .flat_map(|seg| stop_shapes(seg, offset))
+            .collect();
+        if !stops.is_empty() {
+            commands.spawn((
+                Name::new("Crash collider: buffer stop"),
+                Ragdoll,
+                RigidBody::Static,
+                Collider::compound(stops),
+                Friction::new(0.8),
+                Restitution::new(0.05),
+                Transform::IDENTITY,
+            ));
+            n += 1;
+        }
+    }
     n
+}
+
+/// The buffer stops of a segment that a place draws, as oriented boxes.
+fn stop_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider)> {
+    let ground = |_: f64, _: f64| minecart_gen::timber::TIE_UNDERSIDE;
+    let all = (
+        seg.s_start(),
+        seg.s_end() + minecart_gen::track::CART_LENGTH,
+    );
+    let props = super::hazard_dress::buffer_stop_props(seg, all.0, all.1, &ground);
+    props.iter().map(|p| shape_of(p, offset)).collect()
 }
 
 /// The props of a whole segment and, at a dead end with the tube standing in, the closing wall
@@ -619,21 +651,7 @@ fn rock_shapes(
 ) -> Vec<(Vec3, Quat, Collider)> {
     let mut shapes = Vec::new();
     for prop in super::hazard_dress::chunk_props(seg, seg.s_start(), seg.s_end(), ground) {
-        let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
-            prop.hx.normalize(),
-            prop.hy.normalize(),
-            prop.hz.normalize(),
-        ))
-        .normalize();
-        shapes.push((
-            offset.render(prop.centre),
-            rot.as_quat(),
-            Collider::cuboid(
-                2.0 * prop.hx.length() as f32,
-                2.0 * prop.hy.length() as f32,
-                2.0 * prop.hz.length() as f32,
-            ),
-        ));
+        shapes.push(shape_of(&prop, offset));
     }
     if wall && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
         let f = seg.eval(seg.s_end());
@@ -647,6 +665,22 @@ fn rock_shapes(
         ));
     }
     shapes
+}
+
+/// A prop as something solid.
+fn shape_of(prop: &super::hazard_dress::Prop, offset: &WorldOffset) -> (Vec3, Quat, Collider) {
+    let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(
+        prop.hx.normalize(),
+        prop.hy.normalize(),
+        prop.hz.normalize(),
+    ))
+    .normalize();
+    let size = [prop.hx, prop.hy, prop.hz].map(|h| 2.0 * h.length() as f32);
+    (
+        offset.render(prop.centre),
+        rot.as_quat(),
+        Collider::cuboid(size[0], size[1], size[2]),
+    )
 }
 
 /// The greybox tube of one segment as shared-vertex triangles (the same rings `track.rs` draws).
@@ -894,6 +928,41 @@ mod tests {
         let mut q = world.query_filtered::<(&Transform, &LinearVelocity), With<RagdollTub>>();
         let (t, v) = q.single(world).expect("the tub exists");
         (*t, *v)
+    }
+
+    /// In a place the track is only ridden: its buffer stop is solid all the same, right before
+    /// the cart that meets it.
+    #[test]
+    fn a_wreck_strikes_the_buffer_stop_of_a_place() {
+        let mut track = Track::new();
+        Planner::new(1, PlanParams::default()).plan_to(&mut track, 100.0);
+        let mut seg = track.live_segments().next().unwrap().clone();
+        seg.hazards.clear();
+        let meets = 0.5 * (seg.s_start() + seg.s_end());
+        seg.show = minecart_gen::track::Show::Ridden;
+        let offset = WorldOffset::default();
+        assert!(stop_shapes(&seg, &offset).is_empty());
+        seg.hazards = vec![minecart_gen::track::Hazard {
+            kind: HazardKind::Block {
+                kind: minecart_gen::track::BlockKind::BufferStop,
+            },
+            s0: meets,
+            s1: meets,
+            tell_s: meets,
+            see_from_s: 0.0,
+            t_react: 1.0,
+            v_hi: 20.0,
+            look: 0,
+        }];
+        let front = seg.eval(meets + 0.5 * minecart_gen::track::CART_LENGTH);
+        let hit = offset.render(front.pos + front.up * 0.6 + front.tangent * 0.1);
+        let shapes = stop_shapes(&seg, &offset);
+        let inside = |(at, rot, c): &(Vec3, Quat, Collider)| c.contains_point(*at, *rot, hit);
+        assert!(
+            shapes.iter().any(inside),
+            "{} boxes, none there",
+            shapes.len()
+        );
     }
 
     /// Where the tub ended relative to the nearest track sample: `(height, sideways)`.

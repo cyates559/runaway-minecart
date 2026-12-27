@@ -48,6 +48,7 @@ use super::derail::{Crash, DerailSet, Ragdoll};
 use super::endless::Piece as Whole;
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
 use super::meshes::{flat_material, FlatMesh};
+use super::packed::{Corners, Packed};
 use super::terrain::{to_bevy_mesh, BallastLook, RockChunk, TerrainSettings};
 use super::timber::{crib_under, draw_beams, timber_color};
 use super::track::{
@@ -226,7 +227,7 @@ pub fn passages(rock: &Joined) -> Passages {
     out
 }
 
-pub type Blocks = HashMap<[i32; 3], Arc<Vec<[f32; 3]>>>;
+pub type Blocks = HashMap<[i32; 3], Corners>;
 
 fn block(p: DVec3) -> [i32; 3] {
     (p / BLOCK).floor().as_ivec3().to_array()
@@ -446,18 +447,18 @@ impl Place {
                 }
             }
         }
-        out.retain(|(_, k)| !self.cube(k).is_empty());
+        out.retain(|(_, k)| self.cube(k).next().is_some());
         out
     }
 
     /// The rock of a block, by the places that have some.
-    fn cube(&self, key: &[i32; 3]) -> Vec<Arc<Vec<[f32; 3]>>> {
+    fn cube<'a>(&'a self, key: &'a [i32; 3]) -> impl Iterator<Item = &'a Corners> {
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
-        if let Some(both) = self.joints.get(&chunk_of(mid)) {
-            return both.get(key).cloned().into_iter().collect();
-        }
-        let all = self.blocks.iter().filter_map(|b| b.get(key).cloned());
-        all.collect()
+        let both = self.joints.get(&chunk_of(mid));
+        let alone = self.blocks.iter().filter(move |_| both.is_none());
+        both.into_iter()
+            .chain(alone)
+            .filter_map(move |b| b.get(key))
     }
 
     /// A block of rock as it stands in the world.
@@ -466,8 +467,9 @@ impl Place {
             return Vec::new();
         };
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
-        let all = self.cube(&key).into_iter();
-        all.map(|c| (s.out(mid), s.turn, c)).collect()
+        let all = self.cube(&key);
+        all.map(|c| (s.out(mid), s.turn, Arc::new(c.all())))
+            .collect()
     }
 
     /// Stands the copies of the place where the track wants them for a cart at `s`.
@@ -505,14 +507,23 @@ impl Drawn {
 
     /// All of it as things to be seen or not, in the order that [`Part`] numbers them.
     pub fn things(&self) -> Vec<Thing> {
-        let rock = self.rock.iter().map(|c| Thing::Rock(c.mid));
-        let track = (self.track.iter()).map(|t| Thing::Stands(t.spots.clone()));
-        let lamps = self.track.iter().flat_map(|t| {
-            let lamp = |l: &Light| Thing::Lamp(t.mid + l.at.as_dvec3(), l.kind.burns().2 as f64);
-            t.lights.iter().map(lamp)
-        });
-        rock.chain(track).chain(lamps).collect()
+        let track = self.track.iter().map(|t| (t.mid, &t.spots, &t.lights));
+        things(self.rock.iter().map(|c| c.mid), track)
     }
+}
+
+/// Chunks of rock by their middles, and stretches of track by their middles, spots and lights,
+/// as things to be seen or not.
+pub fn things<'a>(
+    rock: impl Iterator<Item = DVec3>,
+    track: impl Iterator<Item = (DVec3, &'a Vec<DVec3>, &'a Vec<Light>)> + Clone,
+) -> Vec<Thing> {
+    let lamps = track.clone().flat_map(|(mid, _, lights)| {
+        let lamp = move |l: &Light| Thing::Lamp(mid + l.at.as_dvec3(), l.kind.burns().2 as f64);
+        lights.iter().map(lamp)
+    });
+    let track = track.map(|t| Thing::Stands(t.1.clone()));
+    rock.map(Thing::Rock).chain(track).chain(lamps).collect()
 }
 
 /// What of some things is seen from along lines of a rock, as far as there is anything drawn.
@@ -534,23 +545,53 @@ fn draw_rock(
 }
 
 /// Chunks of rock as the game draws them, and the cubes a wreck hits.
-pub fn meshes_of(drawn: &[minecart_gen::mine::rock::Drawn]) -> (Vec<RockChunkMeshes>, Blocks) {
+fn meshes_of(drawn: &[minecart_gen::mine::rock::Drawn]) -> (Vec<RockChunkMeshes>, Blocks) {
     let meshes = par_rows(drawn.len(), |i| RockChunkMeshes {
         mid: drawn[i].mid,
         mesh: to_bevy_mesh(&drawn[i].mesh),
     });
+    let blocks = blocks_of(drawn.iter().flat_map(|d| d.faces()));
+    (meshes, blocks)
+}
+
+fn blocks_of(faces: impl Iterator<Item = [DVec3; 3]>) -> Blocks {
     let mut blocks: HashMap<[i32; 3], Vec<[f32; 3]>> = HashMap::new();
-    for at in drawn.iter().flat_map(|d| d.faces()) {
+    for at in faces {
         let key = block((at[0] + at[1] + at[2]) / 3.0);
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
         let own = blocks.entry(key).or_default();
         own.extend(at.map(|p| (p - mid).as_vec3().to_array()));
     }
-    let blocks = blocks.into_iter().map(|(k, v)| (k, Arc::new(v)));
-    (meshes, blocks.collect())
+    let blocks = blocks.into_iter().map(|(k, v)| (k, Corners::of(&v)));
+    blocks.collect()
 }
 
-pub fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
+/// Some chunks of rock put away, each with its middle, and the cubes a wreck hits.
+pub fn put_rock<F: minecart_gen::mine::rock::Painted>(
+    rock: &F,
+    keys: &std::collections::BTreeSet<Key>,
+    small: &minecart_gen::mine::rock::Blocks,
+) -> (Vec<(DVec3, Packed)>, Blocks) {
+    let all = minecart_gen::mine::rock::drawn_by(rock, keys, small, |d| {
+        let put = Packed::of(&to_bevy_mesh(&d.mesh));
+        // (A chunk is so many whole blocks.)
+        ((d.mid, put), blocks_of(d.faces()))
+    });
+    let (put, blocks): (Vec<_>, Vec<Blocks>) = all.into_iter().unzip();
+    (put, blocks.into_iter().flatten().collect())
+}
+
+fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<Stretch> {
+    draw_track_by(rock, dress, shown, |t| t)
+}
+
+/// The track with something made of each stretch at once, and only that kept.
+pub fn draw_track_by<T: Send>(
+    rock: &Joined,
+    dress: &[Dress],
+    shown: &[(f64, f64)],
+    make: impl Fn(Stretch) -> T + Sync,
+) -> Vec<T> {
     let mut todo = Vec::new();
     for (n, &(a, b)) in shown.iter().enumerate() {
         let b = b.min(rock.ways[n].len());
@@ -562,7 +603,7 @@ pub fn draw_track(rock: &Joined, dress: &[Dress], shown: &[(f64, f64)]) -> Vec<S
     }
     par_rows(todo.len(), |i| {
         let (n, a, b) = todo[i];
-        stretch(rock, &dress[n], n, a, b)
+        make(stretch(rock, &dress[n], n, a, b))
     })
 }
 
@@ -735,16 +776,28 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         });
     }
     let mut lantern = None;
+    let mut stops = Vec::new();
     for at in way.stops.iter().copied().filter(|s| here(*s)) {
         let (stop, glass, red) = closed(rock, line, at, &offset);
         join(&mut wood, &stop);
+        stops.push(stop);
         lantern = glass;
         lights.extend(red.into_iter().map(|at| Light {
             at,
             kind: Burns::Red,
         }));
     }
-    let far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    let mut far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    if let Some(on_right) = switch_stand(rock, line).filter(|_| a <= 0.0) {
+        let mut stand = FlatMesh::new();
+        super::track::build_switch_stand(&mut stand, &seg, on_right, &offset);
+        let stand = stand.build();
+        join(&mut wood, &stand);
+        // (It says where the points are: seen as far as the track is.)
+        join(&mut far, &stand);
+    }
+    // (A stop is what the cart ends at: it is seen as far as the track is.)
+    stops.iter().for_each(|stop| join(&mut far, stop));
     let along = |a: DVec3, b: DVec3| {
         let n = (a.distance(b) / 2.0).ceil().max(1.0);
         (0..=n as usize).map(move |i| a.lerp(b, i as f64 / n))
@@ -763,6 +816,23 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         lantern,
         lights,
     }
+}
+
+/// Whether a line begins at a switch, leaving one that goes on; and if so, whether the released
+/// game's switch stand is on the right of its points: on the side it does not leave to.
+fn switch_stand(rock: &Joined, line: usize) -> Option<bool> {
+    /// So far on the two tracks are told apart, metres.
+    const APART: f64 = 10.0;
+    let own = &rock.ways[line];
+    let End::On(m, at) = own.from else {
+        return None;
+    };
+    let host = &rock.ways[m];
+    if at >= host.len() - 0.5 {
+        return None;
+    }
+    let (here, there) = (own.at(APART.min(own.len())), host.at(at + APART));
+    Some((here.pos - there.pos).dot(there.right) < 0.0)
 }
 
 /// The released game's buffer stop where a lane is closed, with its red lantern: the wood, the
@@ -1432,6 +1502,14 @@ mod tests {
         assert_eq!(app.world().resource::<Pace>().0, 0.6);
     }
 
+    fn spots_of(m: &Mesh) -> impl Iterator<Item = Vec3> + '_ {
+        let at = m.attribute(Mesh::ATTRIBUTE_POSITION).expect("positions");
+        at.as_float3()
+            .expect("of three")
+            .iter()
+            .map(|p| (*p).into())
+    }
+
     /// No picture from anywhere along the rails has more than [`MOST_IN_VIEW`].
     /// (`one+`: mine one with every way of it to be chosen.)
     fn keeps_to_the_budget(name: &str) {
@@ -1451,6 +1529,34 @@ mod tests {
         .expect("a ride");
         let rock = Joined::dig(seed, &lines, &Digging::default());
         let (drawn, _, sights) = Drawn::new(&ride, &rock);
+        // A buffer stop is there from afar too, not only its lantern's glass.
+        for t in &drawn.track {
+            let Some(glass) = &t.lantern else { continue };
+            let at = spots_of(glass).next().expect("a glass has corners");
+            let near = spots_of(&t.far).filter(|p| p.distance(at) < 1.0).count();
+            assert!(near >= 100, "{near} corners of the stop at {:?}", t.mid);
+        }
+        // Every switch has its stand, near by and from afar, beside its points and off the track.
+        let mut stands = 0;
+        for (n, way) in rock.ways.iter().enumerate() {
+            let Some(on_right) = super::switch_stand(&rock, n) else {
+                continue;
+            };
+            let f = way.at(0.0);
+            let side = if on_right { f.right } else { -f.right };
+            let plate = f.pos + side * 1.3 + f.up * 1.5;
+            let has = |t: &Stretch, mesh: &Mesh| {
+                spots_of(mesh).any(|p| (t.mid + p.as_dvec3()).distance(plate) < 0.4)
+            };
+            let track = &drawn.track;
+            assert!(track.iter().any(|t| has(t, &t.wood)), "no stand: line {n}");
+            assert!(
+                track.iter().any(|t| has(t, &t.far)),
+                "none from afar: line {n}"
+            );
+            stands += 1;
+        }
+        println!("{name}: {stands} switch stands");
         let of = |m: &Mesh| triangles(m) as usize;
         let chunks = drawn.rock.iter().map(|c| Cost {
             mid: c.mid,

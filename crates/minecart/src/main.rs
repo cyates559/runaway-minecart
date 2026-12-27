@@ -82,7 +82,7 @@ pub struct RunSeed(pub u64);
 ///                       cart, every switch works, a retry rides the same mine and a new seed digs another
 /// --vary <ways>         with --endless: more kinds of curve (round same-curves), with commas: sizes, slopes,
 ///                       figures; or all, or none (default)
-/// --pace <x>            how fast time runs (default 1; in a place 0.6, so that there is time to look)
+/// --pace <x>            how fast time runs (default 1; in a place or a mine to look at 0.6)
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
 ///                       gives it
@@ -452,8 +452,9 @@ fn main() {
     });
     let place = place.or(cli.endless.then(Place::endless));
     let pace = cli.pace.unwrap_or(match place {
-        Some(_) => plugins::place::PACE,
-        None => 1.0,
+        // (The endless mine is ridden as the game is; the others are there to be looked at.)
+        Some(_) if !cli.endless => plugins::place::PACE,
+        _ => 1.0,
     });
     let mut plan = if cli.yard {
         minecart_gen::track::PlanParams::lap()

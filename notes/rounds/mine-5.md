@@ -1,6 +1,12 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-26, 18:00, `endless-2`):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. The whole gate was green at 17:57 with `tunnel-land`'s mend under it; a note says where in the mine it was written since then. The file the user starts is `X:\Games\minecart-endless-2\ride-endless.cmd` (not in git; its own copy of the game in `target\ride\endless`). The orchestrator said at 18:36: land, then build that file again from main; the MacBook may be used (own folder, nothing left behind); zeus only after the user's answer, which it is asking for. Left: the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, a fresh pane that rides the file first. What was found is in "Built and measured" at the end.
+**Where it stands (2026-12-27, 00:30, `endless-3`).** On main: the endless mine and the mends of the night (`a765a4552`, `10bc8144f`, whole gate green both times). The night's list, 1 to 6, is done. **`ride-endless.cmd` (the game of `10bc8144f`) is ready for the user:** ridden hidden from that very file on a quiet PC, no place late ("The ride from the file", at the end). Open: the user's ride and word; how to meet a buffer stop less suddenly (item 4, theirs to choose); a very big chasm is late on the MacBook with a window.
+
+**To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
+
+Traps: `ride-endless.cmd` is not in git on purpose. `target/keep/ride-4593b5f.exe` is the game the user rode before. Never a game without `--hidden`; the user's own ride stops everything of ours at once.
+
+**Before that (18:00):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. The whole gate was green at 17:57 with `tunnel-land`'s mend under it; a note says where in the mine it was written since then. The file the user starts is `X:\Games\minecart-endless-2\ride-endless.cmd` (not in git; its own copy of the game in `target\ride\endless`). The orchestrator said at 18:36: land, then build that file again from main; the MacBook may be used (own folder, nothing left behind); zeus only after the user's answer, which it is asking for. Left: the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, a fresh pane that rides the file first. What was found is in "Built and measured" at the end.
 
 ## The user's words (all in `notes/DECISIONS.md`, 2026-12-26 from 12:55 on)
 
@@ -73,8 +79,48 @@ Say which step, what you tried and what you saw, in my tell file, and go on with
 - `--endless` rides uncapped with `--no-vsync`: harder on the digging than play is.
 - Dead ends come only with tracks side by side. To see one: `--endless --seed 157 --choose R` (262 m), `--seed 44 --choose L`, `--seed 51 --choose R`.
 - The buffer stop is drawn wherever a lane is closed, so in `--mine one` and `two` as well, where it was invisible before.
-- The marks for step 4: `cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, on each machine, and compare (`mine-chores.md` has the way to zeus). Windows' are made; no other machine's yet.
+- The marks for step 4 (**all 13 are new since the gravel mend**, so Linux has to be compared again too): `cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, on each machine, and compare (`mine-chores.md` has the way to zeus). Windows' are made; no other machine's yet.
 - Ten minutes in the game after the mends (mine 1, 4K, no cap): 11.8 km, none late, no frame over 0.06 s, memory up to 3.4 GB.
+
+## The user's first ride (2026-12-26, 18:54 to 19:03)
+
+Mine 16494096567986432328, `notes/playtest/2026-12-26_19-03-28` and `notes/playtest/endless-64896353.log` in this checkout. 8.9 km in 7 min 37 s, 23 switches, ended at the buffer stop of a closed lane. No place late, no error, about 144 frames a second. What they say of it is in `DECISIONS.md` (19:15). They paused twice, about 24 s at 2085 m and 42 s at 6374 m; the digging ran out of work within the pauses (it goes no further than 1500 m ahead), and between and after them no new place came nearer than 798 m before it was ready.
+
+What the log shows, to be mended:
+
+- **The buffer stop comes out of nowhere** (the user: "maybe the LOD optimizations made it invisible for a bit"): so it is. `place.rs` joins its body to the stretch's full wood, which is drawn within `FULL` (26 m) only; the mesh for afar (`from_afar`) has no stop in it, so beyond that there is just the lantern's glass. They had turned onto that track 39 m before the stop. **Mended:** the stop is in the far mesh too (picture: `screenshots/endless-2/buffer-stop.png`, from the switch and from 99 m, before and after).
+- **The buffer stop is drawn but not solid:** the wreck goes through it (place -3,0,13, line 0 at 316 m). The released game's wreck gets the stop's colliders from `derail.rs` `spawn_environment`; in the new mine it had 0 static colliders. `--mine one/two` draws the stops in the same way: look there too. **Mended:** `spawn_environment` makes the stops of the ridden track solid in a place. (A stop on another lane beside the wreck is still only drawn.)
+- **The wait was 43.9 s** (the bar is about 40): three big places lie within the first 600 m that have to be dug before the start (rock done after 14, 31, 37 and 44 s).
+- **Memory: 5.9 GB in RAM** in a crowded part (13 places made at once), 5.8 at the end; it did not come down again. The 3.4 GB measured before was mine 1 only. Too much for a PC with 8 GB.
+- **Four long frames in 7.5 min:** 56, 54, 77 and 64 ms, each while a new place is brought up, three of them within a second and a half after a switch. The game's own work in them was 7 to 9 ms: the rest is not explained yet (perhaps handing the meshes to the graphics card).
+
+- **Memory, what holds it (in work, not on `main`):** three quarters of a made place were its meshes waiting to go to the graphics card, and while a place is made, all its rock's faces at once. Now the meshes wait packed (`packed.rs`, lossless), and a place's rock and track are drawn, packed and let go piece by piece (`drawn_by`). After that a finished place keeps the corners of its rock only where they differ (`rock/kept.rs`; before, a grid of 31.5 MB a place). The same hidden 200 s in the user's first mine: at most 4.7 GB before all this, 4.1 packed, 3.4 piece by piece, 3.3 with the corners; usually 3.1 before, 2.5 now. The faces are the same and the digging is as quick (each timed three times, turn about). By that share the user's 6.3 GB would be about 4.5: reckoned, not ridden. (An earlier version of this line said "3.2 before the second step, 2.4 after": wrong, that ride was disturbed.)
+
+## The user's second and third ride (2026-12-26, 20:11 to 20:38)
+
+`notes/playtest/2026-12-26_20-20-42` and `notes/playtest/endless-216515540.log`, the same build as the first (`4593b5f`).
+
+- Mine 11514462982503980445: paused at the start until 20:17:46, then 3.1 km in 2 min 54 s, 9 switches, tipped over in a bend with the stick held left for a second. A build and a hidden game of `endless-2` ran beside the digging before the ride (its guard only noticed rides that start later; mended), so its wait, 38.6 s, says nothing.
+- "Same ride again" was ready in 0.1 s; after a few seconds they took a new ride.
+- **Mine 1424597614309102006: 19.0 km in 15 min 41 s, 47 switches, 97 places, none late, no error.** They closed the game themselves. Ready after 23.7 s. The nearest a place came while riding: ready 716 m ahead of the cart (about 34 s). 138 to 144 frames a second, slowest 1 in 100 78 to 98; one frame over 0.05 s in the riding (0.054), two (0.074, 0.093) on leaving the third note. Memory up to 6.3 GB, 7.7 for a moment while the game stood frozen for a note and five places were made at once.
+
+Their three F8 notes, in their words:
+
+1. **"floating gravel"** (13.0 km; place -1,2,18, line 0 at 93 m, near a joining track): the bed of gravel hangs in the air, open space between it and the brown floor. **Mended on the branch, see below.** `--place -1,2,18 --seed 1424597614309102006 --views @-92.71:-1728.13:536.39:-96.47:-1729.48:536.60`
+2. **"one long boy"** (15.0 km; place -2,1,20, line 1 at 448 m): one thin post, well over 20 m tall by eye, beside the track, holds up one end of a bridge high above. Joke or fault: to be asked. `--place -2,1,20 --views @-284.40:-2023.04:341.06:-315.39:-1993.11:330.33`
+3. **"this is what I mean about the rock supports being a bit excessive."** (19.0 km; place -1,2,26): tracks on top of walls and ridges of rock as tall as the hall. Belongs to the question of what holds the track up, not to this round. `--place -1,2,26 --views @-71.88:-2605.16:570.10:-80.98:-2605.33:574.24`
+
+**The floating gravel** (commit 68fa17d). Where two tunnels join, their melting together (0.75 m, `rock/pass.rs` `together`) also ate the floor: at the user's spot it lay 1.20 m under the rails instead of 0.46. Now it opens nothing below the higher of the two floors. Where another track close by and lower took the ground away across the whole width, the line gets blocking instead of gravel (`dress.rs` `bears_gravel`). `tests/passages.rs` looks for it: before, 867 of about 4930 m in five places had a hole under the gravel; now none across the whole width. **Left as it is:** about 1 m in 30 has a hollow under one edge, up to 0.43 m, beside a track on timber; in two cart-view pictures of such stretches it did not show. Picture: `screenshots/endless-2/gravel.png`. None of the marks kept in the repo changed; of the 13 printed `same_rock` marks all did (rock drawn, colours, dress; tracks and hollows in none).
+
+**What the whole gate found in these mends (2026-12-26, 22:44; both mended, neither was ever on main):**
+- *Small holes where chunks meet.* Since the rock is drawn piece by piece, a face lying exactly on the border of two chunks was counted as the next chunk's and thrown away: 66 in the two places of the test. A face now stays with the chunk that makes it (`by_chunk` in `rock/far.rs`).
+- *A spike of rock in the ties* (chasm, line 6 at 182 m, up to 0.09 m under the rails). An old fault that the hole under the fork had hidden: looking for the surface along an edge of the grid, `passage_cut` asked at a spot that counts as nobody's passage, gave up and took the middle of the edge. It asks for the plain distance now, which is known everywhere.
+
+**The long pictures (better, not proven gone).** Bevy keeps meshes in a few big buffers on the graphics card, and one that is full is made anew half as big again and copied over, in the middle of the ride. In the endless mine they now have one fixed size, 64 MB (`BUFFER` in `endless.rs`). Hidden rides of 105 to 110 s on a quiet PC, turn about, Bevy's own against 64 MB: pictures over 20 ms 2 to 0, 6 to 1 (mine 1424597614309102006), 5 to 2 (mine 16494096567986432328); over 12 ms 19 to 7, 35 to 19, 18 to 9. It costs 0.5 to 0.8 GB more on the card (at most 3.9 GB in use there with everything else on the PC); 32 MB costs nothing more but brings 3 and 4 of them back. **None of these short rides had a picture as long as the user's worst (54 to 93 ms), with either size, so whether those are gone only a long ride can tell.** What is left comes without any work of the game itself in it. "Same ride again" still has one of 43 to 48 ms as it begins.
+
+**A ride of the user's disturbed by this pane:** on 2026-12-26 from 21:38:57 to 21:42:44 hidden games of `endless-2` ran beside their ride of `rock-support`'s file; its guard only knew its own ride file. It now looks for the game as `gate-lock.ps1` does.
+
+Linux dug the same mine as Windows before the gravel mend (13 marks alike, seeds 1, 2 and 157, zeus, 2026-12-26). To be compared again with the new marks, and with Apple.
 
 ## The night of 26 to 27 December (orchestrator, 22:50; the user's word in DECISIONS 22:30 and 22:45)
 
@@ -90,3 +136,54 @@ The user rode the endless mine three times today (*"that was quite something"*, 
 Not yours: D, what holds a track over tracks, the long bare posts (`rock-support`); the same curves (`same-curves`). They build on their own branches; a build of theirs and yours share the PC by `scripts\cargo.ps1`.
 
 If your context is summarized once more: write where you stand at the top of this file, commit, tell the orchestrator, and hand the same job to `endless-3` (Opus 5.6, high effort; PROCESS, Handoff).
+
+## The night, as it goes (`endless-2`)
+
+- **Landed 23:12, `a765a4552`:** list item 1 (buffer stop far and solid, floating gravel, memory, longer pictures, the two faults the gate found).
+- **Items 2 and 3, landed 23:33, `10bc8144f`:** the endless mine starts at 100 percent (`--place` and `--mine` keep 60, they are there to be looked at). The released game's switch stand is at the points of every switch, on the side the other track does not leave to, seen as far as the track is (`switch_stand` in `place.rs`; picture `screenshots/endless-2/switch-stand.png`; a test looks for it at every switch of the named places).
+
+**Item 4: the ways to meet a buffer stop less suddenly** (nothing changed, the user's to choose). What is so today:
+- The stop stands 40 m after the points, always: about two seconds. That nearness is the user's own (2026-12-23, on the yard: *"not enough warning, it should be like right after the switch"*): the rider is to see the stop **before** deciding.
+- In the endless mine they could not: the stop itself was drawn only within 26 m, so after the points. Both their crashes were ridden so (the build of D has no mend for it either). **Since tonight it is seen from as far as the track is.** So this may be cured already: the first question is how it feels now.
+- The closed lane is always the one that runs straight on, and whoever changes into it at the same points meets the stop too.
+
+If it is still too sudden, one or more of these:
+1. **Straight on never leads into a closed lane:** only who leans gets there. Costs: a dead end becomes a wrong choice made, no longer one of not choosing; and the lanes have to be laid differently, so every mine changes.
+2. **The stop farther from the points, 60 to 80 m instead of 40:** three to four seconds. Costs: it goes against "right after the switch", and there is less room before the next change of lane (60 m deep down).
+3. **A bigger or a second lantern, a red one at the points as well:** seen before deciding, also round a bend. Costs: a new look, which is the user's to design; an hour or two of work.
+4. **No dead end where the stop cannot be seen some three seconds before the points** (the released game's rule for its traps). Costs: fewer dead ends in winding stretches; how many has to be counted first.
+
+My advice: ride tonight's build first; if it is not enough, 4, then 3.
+
+**The marks (item 5):** Windows, Linux (zeus) and Apple (the MacBook) dig the same mine: all 13 marks alike with the code of `10bc8144f`. Both folders there are deleted.
+
+**The MacBook with a window (item 5): to talk through with the user.** Mine 1 at full speed, 270 s, past one very big chasm, (0,2,5) at 3.4 km. A ride each, on a processor that gets hot and slows down, so differences of a few seconds between them prove little.
+
+| Window | Digging threads | Asked for | Late | Frames a second (mean, least 10 s) | Slowest 1 in 100 (mean) |
+|---|---|---|---|---|---|
+| 2560x1440 (ten minutes) | 14 | 1500 m ahead | 20.2 s | 48, 37 | 24 |
+| 2560x1440 | 8 | 1500 m | 19.3 and 0.4 s | 54, 43 | 28 |
+| **1280x720** | 14 | 1500 m | 13.8 s | 55, 46 | 34 |
+| **1280x720** | 8 | 1500 m | 9.0 s | 58, 51 | 37 |
+| 1280x720 | 14 | 2100 m | 6.0 and 0.8 s | 55, 48 | 32 |
+| 1280x720 | 8 | 2100 m | 11.2, 1.2 and 0.5 s | 58, 49 | 36 |
+
+- `--window 1280x720` gives 2560x1440 real points on its fine screen; 640x360 gives a true 1280x720.
+- **So:** a very big chasm is late there in all six, and 60 frames are not held. The ride without a picture (no place late) had not shown it.
+- **Tried:** 8 threads instead of 14: smoother in both sizes. Asking from 2100 m: better with 14, not with 8, and other small lateness came with it. Not settled, and not kept.
+- **Next I would try,** in this order: all threads on the nearest place until it is there (places farther off were finished before this chasm in the first ride); then a chasm's rock made cheaper; and only then the user's choice of a slower start speed or fewer very big chasms on slow machines.
+
+**The crooked ties in `switch-stand.png`** (the orchestrator's question): what is under them is the blocking for where there is no gravel, a stack under each rail (`crib` in `dress.rs`), as meant. Every tie is also laid up to 2.6 degrees askew on purpose, as in the released game (`TIE_YAW_JITTER`). That they all lean to one side looks like the track's bank in the bend; judged from the picture, not measured.
+
+## The ride from the file (2026-12-27, 00:05 to 00:24, `endless-3`)
+
+`ride-endless.cmd`, hidden, 3840x2160, pictures not capped (harder on the digging than play), no program of another pane running in any of the looks taken about every ten seconds. Two rides, since the bot ended the first one at a buffer stop:
+
+| Mine | Ridden | Wait | Late | Nearest a place came | Longest picture | Over 30 ms | Memory at most |
+|---|---|---|---|---|---|---|---|
+| 1424597614309102006 | 3.9 km, 210 s, then the wreck lay there | 27.0 s | none | 408 m | 26 ms | 0 | 3.2 GB |
+| 1 (with the very big chasm (0, 2, 5)) | 9.4 km, about 8 min, 23 switches | 7.4 s | none | 428 m | 39 ms | 4 | 3.0 GB |
+
+- No error in either. The pictures a second while riding: 169 to 304 on average over ten seconds, the slowest 1 in 100 mostly over 100, never under 80.
+- **The ride of 23:38 (two places late, pictures up to 7.6 s) was the same game in the same mine;** on a quiet PC none of it came back. So the work beside it is the cause as far as can be shown. One way it may have worked, not shown (nobody logged it): `scripts/gate-watch.ps1` gives every hidden game the lowest priority while another pane holds a build turn. The user's own game never gets that. **A hidden ride beside a build proves nothing.**
+- **What this does not show:** ten minutes in one go (the longest was eight); the crowded part of the user's 19 km ride, where memory went to 6.3 GB before the mends; any mine but these two.

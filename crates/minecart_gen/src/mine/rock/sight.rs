@@ -477,6 +477,12 @@ fn swung(rocks: &[Grid], at: DVec3) -> Vec<DVec3> {
 }
 
 impl Sights {
+    /// What it holds in memory, bytes.
+    pub fn weighs(&self) -> usize {
+        let spot = |s: &Spot| std::mem::size_of::<Spot>() + 8 * s.seen.len();
+        self.spots.iter().map(spot).sum()
+    }
+
     /// From along the rails of the stretches `from` of the lines `ways_of`, as far as `far`
     /// metres. They lie in one place, or in several with doors into each other.
     pub fn new(

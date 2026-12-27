@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-27, 02:40, `rock-support-b`):** the night's job (the end of this file) is done but for one picture; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+**Where it stands (2026-12-27, 03:25, `rock-support-b`):** the night's job (the end of this file) is done; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
 
 Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
 
@@ -29,7 +29,8 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
 
 - **The code** is `a5c7fa1`, with the test driver of `e355f94` and its check in `f86c5bc`, on the branch `rock-support`; not pushed, not landed. Both ride files start `target\ride\endless-D\minecart.exe`, built from it at 01:31.
 - **The rides of 00:56 lasted 3 min 33 s and 4 min 29 s only:** the bot rode into a closed lane. A lean given by hand did not help, because `--autolean` counts from the start of the program and a switch's "run time" from the start of the ride, about 24 s later. The game's `--bot` now leans away from a closed lane by itself (`BotParams::shun_stops`; off for the tests, which ride into closed lanes on purpose).
-- **Left:** a better picture of note 7 (`n7b` in `target/rs/pics.sh`; its spot is too near the post).
+- **Note 7** has one picture on the page, of the post as ridden (`night/post-before.png`): in the new D rock fills that cleft, so every view from there lies inside rock.
+- **Left:** nothing of the night's job; the user rides both files.
 - **Tools, in `target/rs` (not in git; a deleted `target` loses them):** `count.sh`, `pics.sh` (48 throwaway views first, or the rock is missing), `ride10.ps1` (a hidden ride; stops when the user rides; the quiet times of 27 December are written into it and into `pics.sh`), `readride.sh`, `maps.py`. `patch*.py` are used up. `old-minecart.exe` is the game the user rode.
 - **Traps:** while a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
 

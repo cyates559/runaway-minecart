@@ -31,6 +31,7 @@ use minecart_gen::mine::rock::{
     chunk_of, drawn_in, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
 };
 use minecart_gen::mine::{Dug, End, Id};
+use minecart_gen::track::Track;
 
 use super::blend::{blended, Blended};
 use super::cart::CartSim;
@@ -780,6 +781,21 @@ fn bring(
     if !pieces.is_empty() {
         bin.put((pieces, joints));
     }
+}
+
+/// Where in the endless mine a cart is, to find it again: the place, the line of it, and the spot
+/// in the mine's own metres.
+pub fn whereabouts(choices: &Choices, track: &Track, s: f64) -> Option<String> {
+    let Choices::Endless(own) = choices else {
+        return None;
+    };
+    let ((id, line), at) = own.place(track, s)?;
+    let p = own.standing().back(track.eval(s)?.pos);
+    let (i, j, k) = id;
+    Some(format!(
+        "place {i},{j},{k}, line {line} at its {at:.0} m, spot {:.1}:{:.1}:{:.1}; the place by itself: `--place {i},{j},{k}`",
+        p.x, p.y, p.z
+    ))
 }
 
 /// Where things of a place hang, about the middle of it.

@@ -39,9 +39,11 @@ use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
 use super::camera::Showroom;
 use super::cart::{CartSim, CartStepSet, START_S};
 use super::derail::{cause_phrase, Crash};
+use super::endless;
 use super::fly::Whereabouts;
 use super::input::{Action, PlayerInput};
 use super::menus::ActiveMenu;
+use super::place::Choices;
 use super::shots;
 use super::track::{decision_s, SwitchFlash, TrackState};
 use super::world::Paused;
@@ -268,6 +270,7 @@ fn snapshot(
     crash: &Crash,
     menu: ActiveMenu,
     hist: &InputHistory,
+    mine: Option<&Choices>,
 ) -> String {
     let st = &sim.cur;
     let rep = &sim.report;
@@ -323,6 +326,9 @@ fn snapshot(
         "- here: {here}, s = {:.1} m, {distance:.0} m into the run",
         st.s
     );
+    if let Some(at) = mine.and_then(|m| endless::whereabouts(m, &track.track, st.s)) {
+        let _ = writeln!(out, "- in the mine: {at}, `--seed {seed}`");
+    }
     match track.track.ahead_of(st.s) {
         Ahead::Segment(seg) => {
             let _ = writeln!(
@@ -488,7 +494,7 @@ fn flag_moment(
     flash: Res<SwitchFlash>,
     crash: Res<Crash>,
     menu: Res<ActiveMenu>,
-    hist: Res<InputHistory>,
+    (hist, mine): (Res<InputHistory>, Option<Res<Choices>>),
     mut note: ResMut<NoteBox>,
     mut paused: ResMut<Paused>,
     mut virt: ResMut<Time<Virtual>>,
@@ -512,7 +518,17 @@ fn flag_moment(
         return;
     };
     note.count += 1;
-    note.snapshot = snapshot(&sim, &input, seed.0, &track, &flash, &crash, *menu, &hist);
+    note.snapshot = snapshot(
+        &sim,
+        &input,
+        seed.0,
+        &track,
+        &flash,
+        &crash,
+        *menu,
+        &hist,
+        mine.as_deref(),
+    );
     note.shot_name = format!("note-{:02}.png", note.count);
     note.text.clear();
     note.tag = 0;
@@ -570,7 +586,7 @@ fn record_derail(
     flash: Res<SwitchFlash>,
     crash: Res<Crash>,
     menu: Res<ActiveMenu>,
-    hist: Res<InputHistory>,
+    (hist, mine): (Res<InputHistory>, Option<Res<Choices>>),
     mut note: ResMut<NoteBox>,
     mut log: ResMut<DerailLog>,
     mut commands: Commands,
@@ -595,7 +611,17 @@ fn record_derail(
     };
     log.count += 1;
     let shot_name = format!("derail-{:02}-small.png", log.count);
-    let snap = snapshot(&sim, &input, seed.0, &track, &flash, &crash, *menu, &hist);
+    let snap = snapshot(
+        &sim,
+        &input,
+        seed.0,
+        &track,
+        &flash,
+        &crash,
+        *menu,
+        &hist,
+        mine.as_deref(),
+    );
     let entry = format_derail_entry(
         log.count,
         &local_stamp("%H:%M:%S"),

@@ -1,6 +1,6 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 01:35, `same-curves`):** found why it repeats; three ways to more variety are built on the branch `same-curves`, off unless `--vary` asks for them; main is under it (`41e90d8`); the proof ride from `ride-endless-curves.cmd` is done, no place late ("The proof ride"); jumps and crossovers are counted ("More jumps, more crossovers"). Left: the pictures from the cart, today's wait in mine 7 on a quiet PC, and with them the page (`screenshots/same-curves/index.html`). Quiet on Gaia from 01:50 to 02:41.
+**Where it stands (2026-12-27, 02:55, `same-curves`): the night's job is done, the user's ride and word are open.** To ride: `ride-endless-curves.cmd` (all three ways on; built from `7eadab5`). To read: `screenshots/same-curves/index.html`, with the questions for the user. Everything is on the branch `same-curves` with main `41e90d8` under it; nothing landed, and the whole gate was not run on it. Not quite met: the wait before a ride is on average a little longer than today ("The wait"). The page is made by `target/keep/page/build.py`, the hidden rides by `target/keep/tools` (both outside git).
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 22:30)
 
@@ -89,3 +89,14 @@ No error, no wreck, about 20 m/s. Not shown: the wait against today's in the sam
 - Slaloms and corkscrews are asked for far more often than they fit: 14 of 41 and 9 of 28 places (today's mine: 7 of 25 and 10 of 21).
 
 **Refused places:** none in those 50 mines (305 places) with all three on. **Tests run on the merged code:** `mine` 6, `net` 2, `endless` 3, all passed; clippy clean. The whole gate was not run, since nothing lands.
+
+**The wait before the ride** (2026-12-27, 02:41 to 02:49, from the ride file with `--vary none` and `all`, hidden, 1600x900, nothing of another pane running in any look), seconds:
+
+| Mine | 7 | 1 | 12 | 33 | 5 | Average |
+|---|---|---|---|---|---|---|
+| Today | 32.2 | 7.4 | 25.5 | 37.9 | 5.4 | 21.7 |
+| All three | 31.1 | 5.7 | 26.0 | 45.9 | 13.1 | 24.4 |
+
+Each measured once. Alike in three, about 8 s longer in two. The brief asks for a wait no longer than today: not met in those two.
+
+**Questions for the user** (with answers, on the page): is it less the same now; which of the three stay on (all; if only one, the slopes); are the steeper bends right (leave them for the first ride); track uphill between places (not now); more jumps (yes: neighbours may both have one, and on more of a place's lines); more crossovers (yes, in every cave as a start; more kinds need the user's design).

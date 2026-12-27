@@ -2512,7 +2512,7 @@ pub(super) fn build_ties(
             corner(half_w_r, yb, TIE_HALF_LEN),
             corner(-half_w_l, yb, TIE_HALF_LEN),
         ];
-        // Rough-hewn top and sides; the bottom is never seen.
+        // Rough-hewn top and sides; the bottom flat, seen from under a track (user, 2026-12-27).
         m.hewn_slab(
             [b[0], b[1], b[3], b[2]],
             f.up.as_vec3(),
@@ -2524,6 +2524,7 @@ pub(super) fn build_ties(
             0.04,
             (seg.id.0, kk),
         );
+        m.quad(b[0], b[1], b[2], b[3], color, corner(0.0, -1e3, 0.0));
         if let (Some(_), Some(half)) = (bite, half_only) {
             // Splinters at its broken end.
             let (sign, reach) = match half {

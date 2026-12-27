@@ -98,6 +98,13 @@ fn count(rock: &Rock, more: bool) -> (Tally, Vec<String>) {
                     }
                 }
             }
+            if name == "Astride" && len > 7.0 {
+                let p = w.at(0.5 * (h.s0 + h.s1)).pos;
+                said.push(format!(
+                    "astride: line {n} {:.0}..{:.0} at {p:.1}",
+                    h.s0, h.s1
+                ));
+            }
             let lies = name == "ground" || name.starts_with("Ledge");
             if lies {
                 let m = (len / 2.0).ceil().max(1.0) as usize;

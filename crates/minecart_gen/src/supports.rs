@@ -192,6 +192,8 @@ pub fn trestle_max() -> f64 {
 pub struct Tried {
     pub legs: bool,
     pub astride: bool,
+    /// Lamps' posts bolted to the ends of a trestle's caps, where they are clear of the cart.
+    pub lamps: bool,
 }
 pub fn tried() -> Tried {
     static SAID: std::sync::OnceLock<Tried> = std::sync::OnceLock::new();
@@ -201,6 +203,7 @@ pub fn tried() -> Tried {
         Tried {
             legs: has("legs"),
             astride: has("astride"),
+            lamps: has("lamps"),
         }
     })
 }

@@ -19,7 +19,7 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
 - **Digging:** the hall alone is dug once for all rounds, and it stops after three rounds when nothing more is gained: 3 to 25 s a place where five rounds took 6 to 76 s beside other work.
 - **The first ride from the file (26 December, 23:49, stopped by me after 5 minutes):** one place 0.1 s late, with a build of mine beside it and before digging was made quicker; the bot, which leans at no switch it need not, rode into a closed lane at 3.9 km.
 - **Files:** `ride-endless-D.cmd`, `ride-endless-D-ideas.cmd` (both ideas), the page `screenshots/rock-support/index.html` (not in git).
-- **The table was counted at 00:26 (14 places),** before the last change of `a5c7fa1`: `choose::open_part` bridges in two passes, and now neither ends a bridge at a jump's edge in the air (test `no_bridge_ends_in_the_air_at_a_jump`; 39 unit tests green at 00:31). Not counted again since.
+- **The table was counted twice,** at 00:26 and, with all of `a5c7fa1` in it, at 01:31: the same in every number.
 
 ### Handoff to `rock-support-b` (Opus 5.6, high effort; the brief's rule, my context was summarized twice)
 
@@ -30,14 +30,15 @@ Counted over 14 places of their ride, 47 km of track (`examples/hanging.rs --lam
   - `ride-endless-D.cmd`: 3.9 km in 3 min 33 s, 10 switches. `ride-endless-D-ideas.cmd`: 5.2 km in 4 min 29 s, 17 switches.
   - Both: no place late, no error; every place's rock was there 401 m or more ahead (122 m in the ride at 23:49); 170 to 260 frames a second while riding, the longest frame 27 ms; at most 3 GB.
   - Their pictures (`target/rs/ride-D`, `target/rs/ride-ideas`) are not looked at yet.
-  - The lean I gave for the closed lane (`--autolean 208.5-211:0.8`, the switch at 3893 m) was read as +1.00 and the cart still went straight on. Try the other side (-0.8); in the ideas' mine the switch is at 5151 m, run time 267 s. `--restart-after` starts again after a wreck, but then the ride is not one of ten minutes.
+  - Why the lean I gave did not help: `--autolean` counts from the start of the program, a switch's "run time" from the start of the ride, about 24 s later there. It had ended before the switch.
+  - **Mended in `e355f94`:** the game's `--bot` leans away from a closed lane by itself (`BotParams::shun_stops`, off for the tests, which ride into closed lanes on purpose). All tests of `minecart_sim` pass.
 - **Next, in this order:**
   1. Ride both files again for a full ten minutes past the closed lanes (ask the orchestrator for a window, not 01:50 to 02:15); look at the pictures.
   2. Count again: copy a new `hanging.exe` to `target/rs/hanging-run.exe`, then `MORE="--lamps 1" N=4 bash target/rs/count.sh <name> bank=199,slope=0.5,top=10,rounds=5,feet=1 legs,astride,lamps`. Correct the table here and on the page.
   3. The page, `screenshots/rock-support/index.html` (not in git, pictures in `night/`): written, but never looked at in a browser. `new-e.png` (note 9) was taken at 00:29, one build before the last. The questions are at its end.
   4. The report to the orchestrator, in plain words: both ride files, the page's file:/// link, before and after, what is not right yet.
 - **Tools, in `target/rs` (not in git; a deleted `target` loses them):** `count.sh`, `pics.sh` (48 throwaway views first, or the rock is missing), `ride10.ps1` (a hidden ride; stops when the user rides), `readride.sh`, `maps.py`. `patch*.py` are used up. `old-minecart.exe` is the game the user rode.
-- **Traps:** the bot leans at no switch, so it can ride into a closed lane (see the proof rides). While a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
+- **Traps:** while a pane holds a turn, programs started by hand nearly stand still: wait, do not work around it.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 

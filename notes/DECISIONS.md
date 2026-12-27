@@ -2049,3 +2049,46 @@ Asked "can I unblock anything", and whether the world will be made fully streama
   - **The choices must be there** (a requirement for this test: "to get the real feel of the game"): my reading is every switch the mine has, dead ends too. The new obstacles of the `obstacles` round need not be in the test.
   - **The start, the basics (requirement):** the cart starts stopped or almost stopped, on a hill, so that it gets going quickly, as in the release. **Open, an invitation:** more elaborate starting sequences or starting pieces; none asked for now.
 - **The memory library `mimalloc` in the game** (round `mine-5`; asked through the orchestrator, 2026-12-26): *"mimalloc is fine"*. It frees an old place without a stutter; the game takes more memory with it (up to 3.4 GB in the endless mine on Gaia, 2.5 before).
+## 2026-12-26 (user, to orchestrator, about 18:35): mimalloc
+
+- Told that the endless mine takes one new library for its memory (mimalloc, MIT licence), which took the stutter when a place comes or goes from 0.16 s to 0.06 s: *"mimalloc is fine... does that impact my 0BSD license?"* Answered: no (see `notes/orchestrator.md`).
+## 2026-12-26 (user, to orchestrator, about 18:40): zeus; they ride the endless mine themselves, watched
+
+- zeus may be used for the same-mine check on Linux (a folder of the pane's own, deleted afterwards): yes.
+- Asked which model and effort a fresh pane gets that rides the endless mine before them: *"can I ride it while an opus pane monitors my game?"* So no pane rides it first this time: they ride, and an Opus pane watches the game's log and their notes meanwhile (`endless-2`, its maker, already Opus 5.6 high).
+## 2026-12-26 (user, to orchestrator, about 19:15): the first ride of the endless mine
+
+- *"that was quite something. I probably have a lot of notes, but my first thought is that I think my "rock as support" rule was a bit too loose... we're getting obvious rock supports everywhere... it's still pretty awesome though, at this point I'm honestly a bit overcome with how well that ran... the buffer stop seemed to come out of nowhere on me, maybe the LOD optimizations made it invisible for a bit... I wonder if we have a plan to put obstacles in the mines and such still... and dead end choices as well? I assume that's part of the plan just want to double check."*
+- *"my thoughts on the "rock as support" rule: in general I think more timbers might be better but I have an idea for a better rule: rock supports have to be able to make a "triangular support" all the way to the ground at any point in the track(at least where it's supported by rock)... this would encourage more rock piers, but it would also not limit us to only rock piers, another level of track could still pass directly under... maybe you can rephrase my idea in a better way... anyways, that was a great ride I'm ready for your thoughts. should I run a longer ride? I paused for a long time (to tell my friends how awesome it was) and the pause probably gave my computer a long head start on generation."*
+  - **A wish, with an idea of theirs for the rule (a suggestion, to be grilled, nothing built):** rock that holds the track up shows too plainly and too often; more timber in general; where rock supports the track it should be able to widen downwards like a triangle all the way to the ground, at any point of the track, while another level of track may still pass under.
+  - **A fault they saw:** the buffer stop came out of nowhere.
+  - **A question:** are obstacles and dead-end choices still in the plan. Answered from `PLAN.md`.
+## 2026-12-26 (user, F8 notes in the endless mine, 20:32 to 20:38): the second, long ride
+
+Session `X:\Games\minecart-endless-2\notes\playtest\2026-12-26_20-20-42`, seed 1424597614309102006, read by `endless-2`:
+- At 13.0 km: *"floating gravel"*. A fault: the gravel bed under a straight stretch near a switch hangs in the air (place -1,2,18, line 0 at 93 m).
+- At 15.0 km: *"one long boy"*. One thin post, well over 20 m tall, alone beside the track, holding one end of a bridge high above (place -2,1,20). Whether a joke or a fault was not said: to ask.
+- At 19.0 km: *"this is what I mean about the rock supports being a bit excessive."* Tracks wind along the tops of rock walls and broad ridges as tall as the hall (place -1,2,26). The picture for the talk about their rock-as-support idea; seen again with `--place -1,2,26 --seed 1424597614309102006 --views @-71.88:-2605.16:570.10:-80.98:-2605.33:574.24`.
+## 2026-12-26 (user, to orchestrator, about 20:50): the rock-as-support idea, second wording
+
+- *"I think the triangle idea was me thinking wrong about something, nevermind that... I definitely think the rule should be that the track can use rock to see all the way to the floor or wall of a "place" (possibly limited to some angle) ... what do you think?"*
+  - The triangle idea of 19:15 is withdrawn.
+  - **An idea for the rule, not yet a decision** ("what do you think?"): a track may rest on rock where it can "see" all the way to the floor or wall of the place, possibly within some angle. What "see" means was asked back.
+## 2026-12-26 (user, to orchestrator, about 20:55): a pane for the rock-as-support rule
+
+- Asked whether a pane shall show their note's spot two or three ways, and on which model and effort: *"yes, set up that pane, opus high research and grill me with the first pane... or ask a pane that is already loaded with the correct context first if that makes sense."* So: a pane `rock-support`, Opus 5.6 at high effort, researches and makes pictures; the orchestrator grills them with it. A fresh pane was chosen: the resting panes that know this rock (`mine-roof`, `mine-shape`) have been open for two days; their round files are in its reading list.
+## 2026-12-26 (user, to orchestrator, about 21:35): D, timber on rock
+
+- After the page `rock-support` made: *"I like D, timber on rock. I realize I didn't get a shot of the rock that felt unsupported to me (the rock didn't connect to the floor much).... I would love to try D if that would be quick, otherwise I'll just run the same build again and get some more shots for you."*
+  - **They like D** (rock rises from the floor only to a trestle's foot, wider downwards; trestles stay at 16 m). Not yet a decision to build it into the game: they want to try it on a ride first. The details (how steep, track close over track) are not asked yet.
+  - **Another thing they saw and have no picture of:** rock that felt unsupported, "the rock didn't connect to the floor much". They will take shots on the next ride.
+## 2026-12-26 (user, F8 notes on the ride of D, 21:39 to 21:51)
+
+Sessions in `X:\Games\minecart-rock-support\notes\playtest`, read by `rock-support` (its readings in the orchestrator's tell file, 21:40 to 21:51). `endless-2`'s hidden games ran beside this ride until 21:42:44.
+- (1) *"why is the default 80% speed?"* The new mine starts at 60 % (a leftover of the slow test rides). To ask: start at 100 %?
+- (2) *"are these the only type of crossovers? I feel like the crossovers are pretty sparse so far from what I've seen"*. Not from D. Fact: the new mine lays one kind only, a short line from a lane to its neighbour, on side-by-side stretches; level crossings are not built.
+- (3) *"unsupported track"* and (4) *"more"*: in D, track with another close below hangs in the air, here for tens of metres and at a fork (seed 10725793620405670055, place -1,0,2).
+- (5) *"besides all the unsupported track this looks damn good"* (seed 11348424088564981510, place 0,0,1): **they like the look of D**; the hanging track is the one thing they name against it.
+- (6) *"couple more super long timbers"* and (7) *"another long one"*: single bare posts several times as long as a trestle is high. So "one long boy" of the earlier ride is a fault. Cause as read: the 16 m limit is asked under the middle of the track only; a leg that misses its rock may go down 80 m. In today's game too.
+- (8) *"not sure if you're aware the switches that denote the actual junction point have been removed"*: reading (to confirm): the switch stand of the old game, a post with a plate beside the points, is not drawn in the new mine.
+- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.- (9) At 23.2 km: *"jumps seem pretty rare. also tracks are not supported here"*. Jumps: the first lift-off of the ride, one in 23.2 km and 57 switches; not from D; "how many jumps" was tabled by them until there are more obstacles (`PLAN.md`, `mine-6`). Not supported: the straight that ends at the gap hangs free in a deep shaft, lines run below (seed 11348424088564981510, place 5,-4,31).

@@ -960,15 +960,10 @@ fn from_afar(
         let (w, top) = (TIE_HALF_WIDTH, -RAIL_HEIGHT);
         let (low, l) = (top - TIE_THICKNESS, TIE_HALF_LEN);
         let color = timber_color(no, k - 1, 7);
-        let over = at(0.0, 9.0, 0.0);
-        m.quad(
-            at(-w, top, -l),
-            at(w, top, -l),
-            at(w, top, l),
-            at(-w, top, l),
-            color,
-            over,
-        );
+        for (y, way) in [(top, 9.0), (low, -9.0)] {
+            let face = [at(-w, y, -l), at(w, y, -l), at(w, y, l), at(-w, y, l)];
+            m.quad(face[0], face[1], face[2], face[3], color, at(0.0, way, 0.0));
+        }
         for (z, way) in [(-l, -9.0), (l, 9.0)] {
             let face = [at(-w, low, z), at(w, low, z), at(w, top, z), at(-w, top, z)];
             m.quad(face[0], face[1], face[2], face[3], color, at(0.0, top, way));
@@ -1003,6 +998,7 @@ fn from_afar(
             bar(&mut m, (l, 0.0), (r, 0.0), steel, (x, 9.0));
             bar(&mut m, (l, low), (l, 0.0), side, (-9.0, 0.0));
             bar(&mut m, (r, low), (r, 0.0), side, (9.0, 0.0));
+            bar(&mut m, (l, low), (r, low), side, (x, -9.0));
         }
         if dress.gravel.iter().any(|g| half > g.0 && half < g.1) {
             let look = BallastLook::default();
@@ -1573,6 +1569,69 @@ mod tests {
         let [ahead, round] = sights.most(&rock.parts, &costs, FADE as f64, far);
         println!("{name}: {ahead} triangles in view at most, {round} zoomed out and looking round");
         assert!(ahead > 100_000 && ahead <= MOST_IN_VIEW[0] && round <= MOST_IN_VIEW[1]);
+        // Whoever is under a track sees its ties and its rails, near by and from afar (user,
+        // 2026-12-27: "maybe we should render the bottom of the ties").
+        let [near, far, looks] = shown_from_below(&rock, &drawn);
+        println!("{name}: from below {near} near by and {far} from afar of {looks} looks up");
+        assert!(looks > 100 && near * 100 >= looks * 99 && far * 100 >= looks * 99);
+    }
+
+    /// Looks straight up at the middle of every seventh tie and at a rail beside it: how many of
+    /// the looks meet a face turned down, near by and from afar, and how many there were.
+    fn shown_from_below(rock: &Joined, drawn: &Drawn) -> [usize; 3] {
+        let spots = |of: &[&Mesh]| -> Vec<Vec3> { of.iter().flat_map(|m| spots_of(m)).collect() };
+        let meshes: Vec<(DVec3, [Vec<Vec3>; 2])> = (drawn.track.iter())
+            .map(|t| (t.mid, [spots(&[&t.rails, &t.wood]), spots(&[&t.far])]))
+            .collect();
+        let track = &drawn.track;
+        let mut shown = [0; 3];
+        for (line, way) in rock.ways.iter().enumerate() {
+            for k in (1..(way.len() / TIE_SPACING) as usize).step_by(7) {
+                let s = k as f64 * TIE_SPACING;
+                // (At a switch the ties may be the other track's, and lie between these.)
+                let drawn = |t: &Stretch| t.spots.iter().any(|p| p.distance(way.at(s).pos) < 2.0);
+                if !track.iter().any(drawn)
+                    || way.is_bare(s)
+                    || !beside(rock, line, s, s).0.is_empty()
+                {
+                    continue;
+                }
+                let (tie, rail) = (way.at(s), way.at(s + 0.5 * TIE_SPACING));
+                // (Off the tie's very middle, where its two triangles meet.)
+                let tie_at = tie.pos + tie.right * 0.1 + tie.tangent * 0.03;
+                let rail_at = rail.pos + rail.right * GAUGE_HALF;
+                for (at, up) in [(tie_at, tie.up), (rail_at, rail.up)] {
+                    for (n, seen) in shown.iter_mut().take(2).enumerate() {
+                        *seen += usize::from(meshes.iter().any(|(mid, of)| {
+                            let eye = (at - *mid).as_vec3();
+                            mid.distance(at) < 0.5 * STRETCH + 4.0
+                                && (of[n].as_chunks::<3>().0.iter())
+                                    .any(|f| faces_down_at(f, eye, up.as_vec3()))
+                        }));
+                    }
+                    shown[2] += 1;
+                }
+            }
+        }
+        shown
+    }
+
+    /// Whether the line through `at` along `up` meets this triangle within half a metre under
+    /// `at`, on its front, from below.
+    fn faces_down_at(f: &[Vec3; 3], at: Vec3, up: Vec3) -> bool {
+        // (No tie and no piece of a rail is this long.)
+        if f[0].distance_squared(at) > 9.0 {
+            return false;
+        }
+        let n = (f[1] - f[0]).cross(f[2] - f[0]);
+        let slant = n.dot(up);
+        if slant >= -1e-9 {
+            return false;
+        }
+        let t = (f[0] - at).dot(n) / slant;
+        let p = at + up * t;
+        let inside = |a: Vec3, b: Vec3| (b - a).cross(p - a).dot(n) >= 0.0;
+        (-0.5..0.0).contains(&t) && inside(f[0], f[1]) && inside(f[1], f[2]) && inside(f[2], f[0])
     }
 
     #[test]

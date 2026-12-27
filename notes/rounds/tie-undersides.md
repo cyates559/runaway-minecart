@@ -1,6 +1,6 @@
 # `tie-undersides`: a track seen from below shows its ties
 
-**Where it stands (2026-12-27, 12:10, orchestrator):** briefed; `endless-3` does it (Opus 5.6, high effort, as it is). Keep this paragraph true.
+**Where it stands (2026-12-27, 12:45, `endless-3`):** built and measured on the branch `endless-2`; waits for the orchestrator's word when to land. The whole gate has not run yet: it runs with the landing.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-27, 11:50 and 12:05)
 
@@ -36,3 +36,23 @@ This file; the top of `notes/rounds/mine-5.md`, which you wrote. After it your s
 ## If it cannot be done
 
 Tell me (`.\scripts\tell.ps1 orchestrator "<text>"`) what is in the way and what the choices are. If your memory has been summarized more than once, say so before you start.
+
+## What was wrong, and what was done
+
+- **The bottom was left out on purpose.** The slab a tie is made of has no bottom, with the words "the bottom is never seen": true on the ground, not under a track in the air. Past 26 m a track is drawn as plain boxes, and there the ties and the rails both had no bottom.
+- **Now** a tie has its bottom in the same wood as its sides, near by and from afar, and a rail its underside from afar too (near by it always had one). The long timbers under the ties, the caps and the switch stand's ties were whole already. (`build_ties` in `track.rs`, `from_afar` in `place.rs`.)
+- **A test that would have caught it**, in the five places with a name: it looks straight up at every seventh tie and at a rail beside it, near by and from afar. Before the mend about half of the looks met nothing; now over 99 in 100 meet wood or steel, the same number near by and from afar. A few looks (2 to 8 a place) meet neither; where was not looked for.
+
+**What it costs**, the most triangles in view anywhere along the rails, before and after:
+
+| Place | Looking ahead | Looking round, zoomed out |
+|---|---|---|
+| cave | 712,118, 719,596 (+1.1 %) | 955,264, 966,460 (+1.2 %) |
+| chasm | 854,962, 862,082 (+0.8 %) | 1,105,471, 1,117,647 (+1.1 %) |
+| shaft | 505,367, 508,999 (+0.7 %) | 821,817, 830,885 (+1.1 %) |
+| mine one | 635,635, 640,827 (+0.8 %) | 951,925, 961,985 (+1.1 %) |
+| mine two, every way (the most crowded) | 855,682, 862,802 (+0.8 %) | 1,117,710, 1,129,596 (+1.1 %) |
+
+Pictures a second were not measured. Nothing in `crates/minecart_gen` is touched, so the mine is the same.
+
+**The user's spot from their camera:** `screenshots/endless-2/ties/before/view-01-small.png` and `after/view-01-small.png` in `X:\Games\minecart-endless-2` (not in git; the light there is that of `--place`, brighter than in the ride).

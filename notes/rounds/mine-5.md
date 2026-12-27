@@ -2,6 +2,8 @@
 
 **Where it stands (2026-12-27, 04:00, `endless-3`).** On main: the endless mine, the mends of the night (`a765a4552`, `10bc8144f`) and the chasm that was late on the MacBook (`02a84fe84`, landed 03:01 with `3a28bf707`; whole gate green, the 13 marks alike on Windows, Linux and Apple). **`ride-endless.cmd` starts the game of `3a28bf707` since 03:54 and is ready for the user**: ridden hidden on a quiet PC first, no place late ("The ride file of 03:54", at the end). Nothing is being built. Open, all the user's: their ride and word; how to meet a buffer stop less suddenly (item 4); on the MacBook with a window 60 frames are not held (54 to 56), and the wait in mine 16494096567986432328 is 49 to 52 s, over their 40. Not to be chased without their word.
 
+**Step 3 of `into-the-game` (the proof of the joined game, the swap, the MacBook): everything a fresh pane needs is in the last section, "For whoever takes step 3".** The tie undersides are on main since (`9489b3a`, `tie-undersides.md`), not in the ride file.
+
 **To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
 
 Traps: `ride-endless.cmd` is not in git on purpose. `target/keep/ride-4593b5f.exe` is the game the user rode before. `target/keep/ride-10bc814.exe` is the one the file started until 03:54 on 2026-12-27: to go back, copy it over `target/ride/endless/minecart.exe`. Never a game without `--hidden`; the user's own ride stops everything of ours at once.
@@ -209,7 +211,7 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 | with the mend | 1, ten minutes, 11.6 km | 1 | none (nearest place 479 m) | 497 m |
 | with the mend | 2, ten minutes, 10.6 km | 1 | none (nearest 515 m) | |
 | with the mend | 1424597614309102006, to the buffer stop at 3.9 km | 1 | none (nearest 408 m) | |
-| with the mend | 16494096567986432328, 300 s | 1 | none (nearest 361 m) | |
+| with the mend | 16494096567986432328, **the first 181 s (3.4 km) of 300** | 1 | none up to there (nearest 361 m); the rest was never read | |
 
 - Frames there are as before: 54 to 56 a second, the least ten seconds 41 to 48. **60 are still not held.**
 - The wait before a ride there, twice each: mine 1424597614309102006 36 and 38 s before, 30 and 31 now; mine 16494096567986432328 53 and 58 before, **49 and 52 now: still over the 40 s.**
@@ -237,3 +239,99 @@ The game of main (`3a28bf707`), hidden, 3840x2160, pictures not capped, 03:40 to
 | 1424597614309102006 | 3.9 km, to the buffer stop | 24.4 s | none | 408 m | 28 ms | 0 | 228, 176 | 2.6 GB |
 
 The 45 ms picture is one; the old game had one of 42 and one of 39 ms in the same mine. What made it was not looked for.
+
+## For whoever takes step 3 of `into-the-game` (`endless-3`, 2026-12-27, 14:30)
+
+The job itself is in `into-the-game.md`, step 3. Here is only how it was done in the night, with what I have not tried marked so. **Start nothing before the orchestrator says that step 2 is on main; ask it for a quiet window before the proof ride and for its word before the swap.**
+
+### The folder comes first
+
+**Work in `X:\Games\minecart-endless-2`, and do not let it be removed.** `ride-endless.cmd`, the game it starts (`target/ride/endless/minecart.exe`), the kept games and every tool below lie only there, not in git. So the pane is handed over with `spawn-on-gaia.ps1 -Handoff` (same folder, same branch), not given a new worktree. `close-pane.ps1` refuses while `ride-endless.cmd` lies there uncommitted: do not delete it or pass anything by to get round that; ask the orchestrator.
+
+| File in `target/keep/` | What it is |
+|---|---|
+| `ride-3a28bf7.exe` | **the proven game, which the ride file starts today**: byte for byte the same (sha256 begins 6f02971e). The way back after your swap |
+| `ride-10bc814.exe`, `ride-4593b5f.exe` | the two games before it |
+| `main/minecart.exe` | today also the game of `3a28bf7`; your build goes there, over it |
+| `ties/minecart.exe` | the tie undersides on my branch before their landing; not a game for the user |
+| `proof1.txt`, `proof1.log`, `proof2.txt`, `proof2.log` | the proof rides of the night, to compare with |
+| `mac-*.txt` | the MacBook's logs of the night (names in the table below) |
+
+### 1. Build main's game beside the proven one
+
+1. Bring the branch to main: `git fetch zeus`, then `git rebase zeus/main` (main is also in `X:\Games\minecart`, which is not yours to touch).
+2. `bash target/keep/tools/build.sh build -p minecart` (cargo through `scripts/cargo.ps1`, so it takes the build turn; it stops by itself if the user starts a ride).
+3. `cp target/debug/minecart.exe target/keep/main/minecart.exe`. **Never build or copy into `target/ride/endless` before the swap.** The debug folder's game is the right one: it is what the user has ridden all along.
+4. Write down the commit it was built from.
+
+### 2. The proof ride on quiet Gaia
+
+`target/keep/tools/window0340.sh` is the pattern: copy it under a new name and change **every date and time in it** (the start of the wait, the two `-At`, the `0354` after which it does not begin the second ride) and the names `proof1`, `proof2`, which would write over the night's. It makes `ride-main.cmd` out of the ride file (another game, a fixed folder, nothing else) and `quietride-main.ps1` out of `quietride.ps1`, and rides:
+
+| Ride | Seed | Seconds | Why |
+|---|---|---|---|
+| 1 | 1 | 600 | ten minutes; in the night's game it had the very big chasm (0, 2, 5) |
+| 2 | 1424597614309102006 | 235 | the user's mine; in the night's game the bot met a buffer stop at 3909 m after 210 s |
+
+- **The joined game digs another mine from the same seed.** The chasm may not be there, the stop may be elsewhere, and D brings a test driver that steers away from closed lanes. So the numbers can be compared, the places cannot. Give ride 2 more seconds if it no longer ends at a stop, and ask for a window that holds both (the night's took 14 minutes).
+- **`quietride.ps1` waits up to `-WaitMin` minutes for other panes' programs to end, then gives up with "NOT QUIET".** While it rides it writes down every few seconds memory, priority and what else was busy, and stops ours if the user starts a game. A ride with another pane's program in its looks proves nothing: `gate-watch.ps1` gives hidden games the lowest priority beside a build.
+- Then `bash target/keep/tools/gsum.sh <the log in notes/playtest> <the quietride output>`, for each ride: wait, late places, errors, `DERAILED`, longest picture, pictures a second, memory. Its "chasm" line looks for (0, 2, 5) only.
+- **The pictures looking round and zoomed out need rides of their own.** `--look <x:y>` (-1 to 1 each) and `--zoom <0.45 to 1.7>` hold for a whole ride, and `quietride.ps1` passes neither on: add them to its long argument line in a copy. `--shot-s` is in metres, not seconds. Make the `--shot-dir` folder first: in a `--place` ride a missing one meant no pictures. **Not tried by me: `--look` and `--zoom` together with `--endless`.** The night's pictures (`screenshots/endless-2/raw/proof1`, not in git) all look straight ahead.
+- `stopat.sh "<date time>"` ends whatever of this folder still runs at that time. It is meant to spare the user's ride from `target/ride`, but stop the timer itself as soon as you do not need it.
+
+What the night's game did, to put beside yours: the table "The ride file of 03:54" above. **Not tested then either:** a stretch as crowded as the user's 19 km ride, where memory went to 6.3 GB before the mends.
+
+### 3. The swap, and the way back
+
+Only on the orchestrator's word, and with `bash target/keep/tools/free.sh` silent (nobody rides):
+
+```
+cmp target/ride/endless/minecart.exe target/keep/ride-3a28bf7.exe     # the way back is really there
+cp  target/keep/main/minecart.exe target/ride/endless/minecart.exe
+cmp target/ride/endless/minecart.exe target/keep/main/minecart.exe
+cp  target/keep/main/minecart.exe target/keep/ride-<commit>.exe       # the next pane's way back
+```
+
+`ride-endless.cmd` itself does not change. Then start the real file once, hidden: `quietride.ps1 -At "<now>" -Secs 45 -Seed 1 -Out fromfile2` (that one rides the ride file itself). **Way back:** `ride-3a28bf7.exe` over `target/ride/endless/minecart.exe`; write that line where the user and the orchestrator find it.
+
+### 4. The MacBook
+
+Own folder `~/Documents/minecart-endless-2` there (deleted now, make it again), the user's `~/Documents/minecart` untouched. I used the Wi-Fi address in `notes/orchestrator.md` throughout, called `$M` here.
+
+1. Wake it and look: `ssh $M 'caffeinate -u -t 3; ioreg -n Root -d1 -a | grep -A1 ScreenIsLocked; pmset -g therm'`. **If the screen is locked, stop and say so:** rides then give black pictures and false numbers. In the night it was not locked and the window opened.
+2. Keep it awake: `caffeinate -s -i -t 21600` in the background, its process number in a file.
+3. The source: `git archive <commit> | ssh $M 'mkdir -p ~/Documents/minecart-endless-2/j ~/Documents/minecart-endless-2/logs; tar x -C ~/Documents/minecart-endless-2/j'`; the same with `3a28bf7` into a folder `n`, for the old game by turns on the same day. Copy `macbuild.sh` and `macride.sh` there with `scp`.
+4. `bash macbuild.sh j`, then `n`. **The copies share one build folder and cargo goes by file times;** the script touches the files and looks in the log whose source was built. Look for `exit 0`.
+5. `bash macride.sh <j|n> <name> <seconds> [--seed <seed>]`: a window of 1280x720 real pixels (640x360 in the option, the screen counts double), mine 1 unless a seed is given, and the heat written down beside it. Put the rides in one script under `nohup`, old and new by turns: **a cold first ride is faster, and one ride each settled nothing.**
+6. **Read a log only when its last line is `exit 0`.** `bash target/keep/tools/macsum.sh <name>` on Gaia fetches it to `target/keep/mac-<name>.txt` and sums it up. Fetching is a copy of that moment: I took f3 too early, see below.
+7. At the end fetch every log first, then stop the `caffeinate` and delete the folder.
+
+**The night's rides one by one** (seconds asked for; pictures a second from 30 s on; "limit" is how far the processor was held back by heat):
+
+| Log | Game | Mine | Seconds | Wait | Late | Pictures a second: mean, least 10 s, slowest 1 in 100 | Limit: mean, least |
+|---|---|---|---|---|---|---|---|
+| a1 | `10bc8144f` | 1 | 240 | 18.8 s | 6.3 s | 55.9, 46, 31 | 76, 64 % |
+| b1 | the same, more in the log | 1 | 240 | 9.7 s | 7.0 s | 55.4, 44, 32 | 67, 62 % |
+| a2 | `10bc8144f` | 1 | 240 | 9.5 s | 7.0 s | 55.6, 44, 31 | 66, 62 % |
+| a3 | `10bc8144f` | 1 | 240 | 9.8 s | 9.1 s | 54.6, 43, 30 | 64, 60 % |
+| e1 | with the mend | 1 | 240 | 7.4 s | none | 55.4, 44, 33 | 73, 62 % |
+| e2 | with the mend | 1 | 240 | 7.5 s | none | 54.4, 44, 32 | 64, 60 % |
+| e3 | with the mend | 1 | 240 | 7.7 s | none | 55.0, 44, 34 | 63, 60 % |
+| f1 | with the mend | 1 | 600 | 7.5 s | none | 55.8, 43, 34 | 69, 60 % |
+| g1 | with the mend | 2 | 600 | 13.7 s | none | 55.2, 41, 34 | 63, 56 % |
+| f2 | with the mend | 1424597614309102006 | 240 | 29.3 s | none | 56.2, 47, 35 | 65, 58 % |
+| f3 | with the mend | 16494096567986432328 | **read to 181 of 300** | 48.5 s | none up to there | 56.4, 48, 37 | 66, 60 % |
+
+The wait in two short rides each, old and new by turns: mine 1424597614309102006 36.3 and 38.0 s before, 30.1 and 30.5 with the mend; mine 16494096567986432328 53.2 and 58.3 before, 49.3 and 51.9 with it. (These short logs are deleted; the numbers were read when all were done.)
+
+**f3, a mistake of mine:** I fetched its log while it still rode (3.4 km) and never fetched the rest, which is deleted. The table further up and my report of 02:11 called it 300 s with no late place; only its first 181 s are known. Ride that mine to the end.
+
+"With the mend" was my branch before the landing, the rock the same as in `3a28bf7` by the 13 marks. `3a28bf7` itself was not ridden there.
+
+### 5. The marks on the three systems
+
+`cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, then `grep 0x <output> | tr -d '\r' | LC_ALL=C sort`, and compare the three files. **Compare them with each other, not with `marks-*.txt` of the night:** D and the curves change the mine. There were 13 lines; look first how many there are now, so that a missing one is not taken for alike.
+
+- **Windows:** not beside a proof ride, and through `build.sh test ...`.
+- **Apple:** in the MacBook's folder `j`, with `CARGO_TARGET_DIR` set as in `macbuild.sh`, not beside its rides.
+- **Linux:** zeus (address in `notes/orchestrator.md` and PROCESS), own folder `~/minecart-endless-3`: `git archive <commit>` into it, cargo is `~/.cargo/bin/cargo`. It took about two and a half minutes. Delete the folder afterwards.

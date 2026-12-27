@@ -1,6 +1,6 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-26, 18:00, `endless-2`):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. Left: the whole gate and the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, the file the user starts, a fresh pane that rides it first. What was found is in "Built and measured" at the end.
+**Where it stands (2026-12-26, 18:00, `endless-2`):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. The whole gate was green at 17:57 with `tunnel-land`'s mend under it; a note says where in the mine it was written since then. The file the user starts is `X:\Games\minecart-endless-2\ride-endless.cmd` (not in git; its own copy of the game in `target\ride\endless`). Waiting for the orchestrator's word to land and to use zeus and the MacBook. Left: the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, a fresh pane that rides the file first. What was found is in "Built and measured" at the end.
 
 ## The user's words (all in `notes/DECISIONS.md`, 2026-12-26 from 12:55 on)
 
@@ -73,3 +73,5 @@ Say which step, what you tried and what you saw, in my tell file, and go on with
 - `--endless` rides uncapped with `--no-vsync`: harder on the digging than play is.
 - Dead ends come only with tracks side by side. To see one: `--endless --seed 157 --choose R` (262 m), `--seed 44 --choose L`, `--seed 51 --choose R`.
 - The buffer stop is drawn wherever a lane is closed, so in `--mine one` and `two` as well, where it was invisible before.
+- The marks for step 4: `cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, on each machine, and compare (`mine-chores.md` has the way to zeus). Windows' are made; no other machine's yet.
+- Ten minutes in the game after the mends (mine 1, 4K, no cap): 11.8 km, none late, no frame over 0.06 s, memory up to 3.4 GB.

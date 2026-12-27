@@ -166,7 +166,8 @@ fn the_same_endless_mine_on_every_machine() {
         let mut next: Vec<Id> = next.collect();
         next.sort_unstable();
         next.dedup();
-        let next = next.into_iter().take(2);
+        // (Nothing is dug above the first row.)
+        let next = next.into_iter().filter(|id| id.2 > 0).take(2);
         let next: Vec<_> = next
             .map(|id| places.dig(id, &Settings::default()))
             .collect();

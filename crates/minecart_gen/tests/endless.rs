@@ -16,8 +16,13 @@ use minecart_gen::track::Track;
 /// Rides a mine without rock, a choice of its own at every switch: into every way there is, dead
 /// ends too. Says where it came by, and whether it ended at a buffer stop.
 fn ride(mine: &mut Endless, luck: u64, far: f64) -> (Vec<Rail>, bool) {
-    let mut track = Track::new();
     let mut r = Rng::from_key(luck);
+    leaning(mine, || r.range(-1.0, 1.0), far)
+}
+
+/// The same with what is leaned at each switch.
+fn leaning(mine: &mut Endless, mut lean: impl FnMut() -> f64, far: f64) -> (Vec<Rail>, bool) {
+    let mut track = Track::new();
     let (mut s, mut been) = (20.0, Vec::new());
     // (No rock: a place is there with its lines.)
     while mine.start().is_none() {
@@ -56,8 +61,7 @@ fn ride(mine: &mut Endless, luck: u64, far: f64) -> (Vec<Rail>, bool) {
             return (been, false);
         }
         if let Some(sw) = track.next_switch().copied().filter(|x| x.frog_s < s + 5.0) {
-            let lean = r.range(-1.0, 1.0);
-            assert!(mine.choose(&mut track, sw.id, lean, 0.33).is_some());
+            assert!(mine.choose(&mut track, sw.id, lean(), 0.33).is_some());
         }
         s += 4.0;
         mine.drop_before(&mut track, s - 120.0);
@@ -66,6 +70,14 @@ fn ride(mine: &mut Endless, luck: u64, far: f64) -> (Vec<Rail>, bool) {
 
 fn mine(seed: u64) -> Endless {
     Endless::new(seed, None, Crew::new(2, || {}), None)
+}
+
+/// A dead end can be ridden into, and its buffer stop is there.
+#[test]
+fn a_dead_end_can_be_taken() {
+    let mut mine = mine(157);
+    assert!(leaning(&mut mine, || 1.0, 600.0).1, "no stop to the right");
+    assert!(!leaning(&mut mine, || 0.0, 600.0).1, "a stop on the way on");
 }
 
 /// Every mine can be ridden on and on, whatever is chosen; the same seed and the same choices

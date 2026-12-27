@@ -2077,3 +2077,8 @@ Session `X:\Games\minecart-endless-2\notes\playtest\2026-12-26_20-20-42`, seed 1
 ## 2026-12-26 (user, to orchestrator, about 20:55): a pane for the rock-as-support rule
 
 - Asked whether a pane shall show their note's spot two or three ways, and on which model and effort: *"yes, set up that pane, opus high research and grill me with the first pane... or ask a pane that is already loaded with the correct context first if that makes sense."* So: a pane `rock-support`, Opus 5.6 at high effort, researches and makes pictures; the orchestrator grills them with it. A fresh pane was chosen: the resting panes that know this rock (`mine-roof`, `mine-shape`) have been open for two days; their round files are in its reading list.
+## 2026-12-26 (user, to orchestrator, about 21:35): D, timber on rock
+
+- After the page `rock-support` made: *"I like D, timber on rock. I realize I didn't get a shot of the rock that felt unsupported to me (the rock didn't connect to the floor much).... I would love to try D if that would be quick, otherwise I'll just run the same build again and get some more shots for you."*
+  - **They like D** (rock rises from the floor only to a trestle's foot, wider downwards; trestles stay at 16 m). Not yet a decision to build it into the game: they want to try it on a ride first. The details (how steep, track close over track) are not asked yet.
+  - **Another thing they saw and have no picture of:** rock that felt unsupported, "the rock didn't connect to the floor much". They will take shots on the next ride.

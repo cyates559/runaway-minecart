@@ -1,6 +1,6 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-26, 21:00, orchestrator):** briefed, the pane starts (Opus 5.6, high effort: the user's word). Keep this paragraph true, with where you are.
+**Where it stands (2026-12-26, 21:20, `rock-support`):** the page is ready, `screenshots/rock-support/index.html` in `X:\Games\minecart-rock-support` (not in git). Nothing lands; the switch is on the branch only. Waits for the orchestrator's grill of the user. What was found: "Found", at the end.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 
@@ -50,3 +50,24 @@ This file; `notes/rounds/W-requirements.md` items 38 to 40; `notes/rounds/mine-r
 ## If it cannot be done
 
 Bring the research and picture A, say what stopped B or C, and what you would need.
+
+# Found (2026-12-26)
+
+**Why the ridges stand.** `Rock::new` (`gen/mine/rock.rs`) digs a place up to six times. The first time `dig::dig` (`rock/dig.rs`) takes every 4 m lump whose loss leaves each track held by ground, a wall, a trestle or a short bridge (`Lumps::hold`). A trestle only asks for 7 m of rock under its feet (`STAND`), not for rock down to the floor, so what it was to stand on is undercut, cut off and falls away. The game's own supports then find nothing: 76 percent of the hall track at the user's spot. For the next dig all of that is `kept`: ground right up to the rails, with 16 m of rock under it (`foot`), and since rock may not hang it goes on down to the floor. That is the ridge. Leaving the rock higher for the trestles (`tall` 8 to 16) changes nothing.
+
+**Track in halls on rock that stands there for the track alone** (the place's own floor more than 5 m under it), today: the user's cave 74 percent, the tangled cave (0,1,1) of seed 3 87, chasm (0,3,3) 42, shaft (1,1,3) 33. Tunnel ground has no hall. One place of each kind, so rough.
+
+**The ways in the pictures**, by environment variables, in the game and the tools:
+
+| | `MINECART_ROCK_RULE` | `MINECART_TRESTLE_MAX` | rock for the track / timber / nothing, user's spot |
+|---|---|---|---|
+| A today | | | 74 / 19 / 0 |
+| B own floor and walls only | `bank=0,tall=70` | 70 | 0 / 84 / 9 |
+| C a bank up to 10 m, 45 degrees | `bank=10,slope=1,tall=70` | 70 | 16 / 67 / 9 |
+| D rock up to a trestle's foot | `bank=99,top=10,slope=0.5` | (16) | 19 / 69 / 6 |
+
+D is the fourth reading of "see": from where rock carries something, straight down through rock to the place's own floor. It keeps the 16 m trestle and items 39 and 40; B and C break the 16 m limit (trestles to about 60 m).
+
+**Could not do:** track with another close below it finds no room for legs (the "nothing" column; 19 percent in the shaft with D); lamps have no place on tall timber; the cost of drawing more timber is not measured. In C a lump of rock stands on the track in one chasm picture: `banked` in `rock/dig.rs` is rough and is not to be landed.
+
+**To see it again:** `examples/rock_support.rs` counts (`--seed`, `--at`, `--each 1`). Pictures: the game with `--place -1,2,26 --over 0 --show-all --hidden --views ...`; without `--show-all` that view is empty.

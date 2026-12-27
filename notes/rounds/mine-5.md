@@ -1,6 +1,15 @@
 # `mine-5`: the endless mine in the game
 
-**Where it stands (2026-12-26, 18:00, `endless-2`):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. The whole gate was green at 17:57 with `tunnel-land`'s mend under it; a note says where in the mine it was written since then. The file the user starts is `X:\Games\minecart-endless-2\ride-endless.cmd` (not in git; its own copy of the game in `target\ride\endless`). The orchestrator said at 18:36: land, then build that file again from main; the MacBook may be used (own folder, nothing left behind); zeus only after the user's answer, which it is asking for. Left: the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, a fresh pane that rides the file first. What was found is in "Built and measured" at the end.
+**Where it stands (2026-12-26, 23:55, `endless-2` to `endless-3`).** On main: the endless mine and tonight's mends (`a765a4552`, `10bc8144f`, whole gate green both times). Of the night's list, 1 to 5 are done (results under "The night, as it goes"). Of 6, the game of `ride-endless.cmd` is built from `10bc8144f` and starts; **its ten minutes on a quiet PC are still owed.**
+
+**Next, for `endless-3`:**
+1. The one ride made from the file (23:38 to 23:48, seed 1424597614309102006) is **no proof either way**: two places came 8.8 and 10.5 s late, 440 pictures took over 100 ms (the longest 7.6 s), and the wait was 45.4 s. Other panes built and measured beside it. The same mine ridden before on a quiet PC had its place (-1,0,4) 64 s after the start of the ride; this time it took 180 s. That the other work is the cause is likely, not shown. Ride it again when nothing else runs (ask the orchestrator for a quiet quarter of an hour; at 23:50 `rock-support` had a hidden ride and a build going). If it is late on a quiet PC too, it is a fault of tonight's build: say so before the user rides.
+2. How: `target/keep/tools/free.sh` first (is the user riding?), then `fromfile.ps1 -Secs 600 -Seed <seed> -Out file`, then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path: by its bare name it is not found and nothing starts.
+3. Tell the orchestrator the outcome, and what is in the file and what is still wrong. Nothing else is to be built tonight.
+
+Traps: `ride-endless.cmd` is not in git on purpose. `target/keep/ride-4593b5f.exe` is the game the user rode before. Never a game without `--hidden`; the user's own ride stops everything of ours at once.
+
+**Before that (18:00):** steps 1, 2, 3 and 5 are built on the branch `endless-2` and ridden hidden (`--endless`); nothing is on main yet. The whole gate was green at 17:57 with `tunnel-land`'s mend under it; a note says where in the mine it was written since then. The file the user starts is `X:\Games\minecart-endless-2\ride-endless.cmd` (not in git; its own copy of the game in `target\ride\endless`). The orchestrator said at 18:36: land, then build that file again from main; the MacBook may be used (own folder, nothing left behind); zeus only after the user's answer, which it is asking for. Left: the landing, the marks on Linux and an Apple processor (step 4), the MacBook with a window at 720p, a fresh pane that rides the file first. What was found is in "Built and measured" at the end.
 
 ## The user's words (all in `notes/DECISIONS.md`, 2026-12-26 from 12:55 on)
 
@@ -134,7 +143,7 @@ If your context is summarized once more: write where you stand at the top of thi
 ## The night, as it goes (`endless-2`)
 
 - **Landed 23:12, `a765a4552`:** list item 1 (buffer stop far and solid, floating gravel, memory, longer pictures, the two faults the gate found).
-- **Items 2 and 3, built:** the endless mine starts at 100 percent (`--place` and `--mine` keep 60, they are there to be looked at). The released game's switch stand is at the points of every switch, on the side the other track does not leave to, seen as far as the track is (`switch_stand` in `place.rs`; picture `screenshots/endless-2/switch-stand.png`; a test looks for it at every switch of the named places).
+- **Items 2 and 3, landed 23:33, `10bc8144f`:** the endless mine starts at 100 percent (`--place` and `--mine` keep 60, they are there to be looked at). The released game's switch stand is at the points of every switch, on the side the other track does not leave to, seen as far as the track is (`switch_stand` in `place.rs`; picture `screenshots/endless-2/switch-stand.png`; a test looks for it at every switch of the named places).
 
 **Item 4: the ways to meet a buffer stop less suddenly** (nothing changed, the user's to choose). What is so today:
 - The stop stands 40 m after the points, always: about two seconds. That nearness is the user's own (2026-12-23, on the yard: *"not enough warning, it should be like right after the switch"*): the rider is to see the stop **before** deciding.
@@ -148,3 +157,23 @@ If it is still too sudden, one or more of these:
 4. **No dead end where the stop cannot be seen some three seconds before the points** (the released game's rule for its traps). Costs: fewer dead ends in winding stretches; how many has to be counted first.
 
 My advice: ride tonight's build first; if it is not enough, 4, then 3.
+
+**The marks (item 5):** Windows, Linux (zeus) and Apple (the MacBook) dig the same mine: all 13 marks alike with the code of `10bc8144f`. Both folders there are deleted.
+
+**The MacBook with a window (item 5): to talk through with the user.** Mine 1 at full speed, 270 s, past one very big chasm, (0,2,5) at 3.4 km. A ride each, on a processor that gets hot and slows down, so differences of a few seconds between them prove little.
+
+| Window | Digging threads | Asked for | Late | Frames a second (mean, least 10 s) | Slowest 1 in 100 (mean) |
+|---|---|---|---|---|---|
+| 2560x1440 (ten minutes) | 14 | 1500 m ahead | 20.2 s | 48, 37 | 24 |
+| 2560x1440 | 8 | 1500 m | 19.3 and 0.4 s | 54, 43 | 28 |
+| **1280x720** | 14 | 1500 m | 13.8 s | 55, 46 | 34 |
+| **1280x720** | 8 | 1500 m | 9.0 s | 58, 51 | 37 |
+| 1280x720 | 14 | 2100 m | 6.0 and 0.8 s | 55, 48 | 32 |
+| 1280x720 | 8 | 2100 m | 11.2, 1.2 and 0.5 s | 58, 49 | 36 |
+
+- `--window 1280x720` gives 2560x1440 real points on its fine screen; 640x360 gives a true 1280x720.
+- **So:** a very big chasm is late there in all six, and 60 frames are not held. The ride without a picture (no place late) had not shown it.
+- **Tried:** 8 threads instead of 14: smoother in both sizes. Asking from 2100 m: better with 14, not with 8, and other small lateness came with it. Not settled, and not kept.
+- **Next I would try,** in this order: all threads on the nearest place until it is there (places farther off were finished before this chasm in the first ride); then a chasm's rock made cheaper; and only then the user's choice of a slower start speed or fewer very big chasms on slow machines.
+
+**The crooked ties in `switch-stand.png`** (the orchestrator's question): what is under them is the blocking for where there is no gravel, a stack under each rail (`crib` in `dress.rs`), as meant. Every tie is also laid up to 2.6 degrees askew on purpose, as in the released game (`TIE_YAW_JITTER`). That they all lean to one side looks like the track's bank in the bend; judged from the picture, not measured.

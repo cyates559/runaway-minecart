@@ -198,7 +198,9 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 
 **Trap:** copies of the source on the MacBook share one build folder, and cargo goes by file times: an older copy counts as built, and another copy's game comes out. `target/keep/tools/macbuild.sh` touches the files first and looks in the log whose source was built.
 
-**Ridden on the MacBook** (window, 1280x720 real pixels, hot: the processor held at 56 to 78 %; the first two rows old and new by turns, 240 s each):
+### The rides on the MacBook, before and after
+
+(Window, 1280x720 real pixels, hot: the processor held at 56 to 78 %; the first two rows old and new by turns, 240 s each):
 
 | Game | Mine | Rides | Late | The chasm was there |
 |---|---|---|---|---|
@@ -212,7 +214,9 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 - Frames there are as before: 54 to 56 a second, the least ten seconds 41 to 48. **60 are still not held.**
 - The wait before a ride there, twice each: mine 1424597614309102006 36 and 38 s before, 30 and 31 now; mine 16494096567986432328 53 and 58 before, **49 and 52 now: still over the 40 s.**
 
-**Ridden on quiet Gaia** (01:50 to 02:11, hidden, 4K, uncapped, mine 1, ten minutes each, no other pane's program in any look):
+### The rides on quiet Gaia, before and after
+
+(01:50 to 02:11, hidden, 4K, uncapped, mine 1, ten minutes each, no other pane's program in any look):
 
 | Game | Late | Chasm there | Wait | Longest picture | Over 30 ms | Pictures a second (mean, least 10 s) | Slowest 1 in 100 (mean, least) | Memory |
 |---|---|---|---|---|---|---|---|---|
@@ -221,4 +225,4 @@ My advice: ride tonight's build first; if it is not enough, 4, then 3.
 
 One ride each: the longer pictures may be chance.
 
-**Not done:** the 13 marks with the mend on Windows and Linux (alike on Apple's system; on Windows the whole gate is green).
+**The marks:** all 13 alike on Apple's system before and after the mend, and with it on Linux (zeus, 02:13; the folder there is deleted) and Windows (looked at right before the landing).

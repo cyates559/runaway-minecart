@@ -2082,3 +2082,13 @@ Session `X:\Games\minecart-endless-2\notes\playtest\2026-12-26_20-20-42`, seed 1
 - After the page `rock-support` made: *"I like D, timber on rock. I realize I didn't get a shot of the rock that felt unsupported to me (the rock didn't connect to the floor much).... I would love to try D if that would be quick, otherwise I'll just run the same build again and get some more shots for you."*
   - **They like D** (rock rises from the floor only to a trestle's foot, wider downwards; trestles stay at 16 m). Not yet a decision to build it into the game: they want to try it on a ride first. The details (how steep, track close over track) are not asked yet.
   - **Another thing they saw and have no picture of:** rock that felt unsupported, "the rock didn't connect to the floor much". They will take shots on the next ride.
+## 2026-12-26 (user, F8 notes on the ride of D, 21:39 to 21:51)
+
+Sessions in `X:\Games\minecart-rock-support\notes\playtest`, read by `rock-support` (its readings in the orchestrator's tell file, 21:40 to 21:51). `endless-2`'s hidden games ran beside this ride until 21:42:44.
+- (1) *"why is the default 80% speed?"* The new mine starts at 60 % (a leftover of the slow test rides). To ask: start at 100 %?
+- (2) *"are these the only type of crossovers? I feel like the crossovers are pretty sparse so far from what I've seen"*. Not from D. Fact: the new mine lays one kind only, a short line from a lane to its neighbour, on side-by-side stretches; level crossings are not built.
+- (3) *"unsupported track"* and (4) *"more"*: in D, track with another close below hangs in the air, here for tens of metres and at a fork (seed 10725793620405670055, place -1,0,2).
+- (5) *"besides all the unsupported track this looks damn good"* (seed 11348424088564981510, place 0,0,1): **they like the look of D**; the hanging track is the one thing they name against it.
+- (6) *"couple more super long timbers"* and (7) *"another long one"*: single bare posts several times as long as a trestle is high. So "one long boy" of the earlier ride is a fault. Cause as read: the 16 m limit is asked under the middle of the track only; a leg that misses its rock may go down 80 m. In today's game too.
+- (8) *"not sure if you're aware the switches that denote the actual junction point have been removed"*: reading (to confirm): the switch stand of the old game, a post with a plate beside the points, is not drawn in the new mine.
+- Also in that ride: they hit a buffer stop at 1026 m, having gone straight on at a switch 40 m before it.

@@ -75,3 +75,16 @@ Say which step, what you tried and what you saw, in my tell file, and go on with
 - The buffer stop is drawn wherever a lane is closed, so in `--mine one` and `two` as well, where it was invisible before.
 - The marks for step 4: `cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, on each machine, and compare (`mine-chores.md` has the way to zeus). Windows' are made; no other machine's yet.
 - Ten minutes in the game after the mends (mine 1, 4K, no cap): 11.8 km, none late, no frame over 0.06 s, memory up to 3.4 GB.
+
+## The user's first ride (2026-12-26, 18:54 to 19:03)
+
+Mine 16494096567986432328, `notes/playtest/2026-12-26_19-03-28` and `notes/playtest/endless-64896353.log` in this checkout. 8.9 km in 7 min 37 s, 23 switches, ended at the buffer stop of a closed lane. No place late, no error, about 144 frames a second. What they say of it: not here yet.
+
+What the log shows, to be mended:
+
+- **The buffer stop is drawn but not solid:** the wreck goes through it (place -3,0,13, line 0 at 316 m). The released game's wreck gets the stop's colliders from `derail.rs` `spawn_environment`; in the new mine it had 0 static colliders. `--mine one/two` draws the stops in the same way: look there too.
+- **The wait was 43.9 s** (the bar is about 40): three big places lie within the first 600 m that have to be dug before the start (rock done after 14, 31, 37 and 44 s).
+- **Memory: 5.9 GB in RAM** in a crowded part (13 places made at once), 5.8 at the end; it did not come down again. The 3.4 GB measured before was mine 1 only. Too much for a PC with 8 GB.
+- **Four long frames in 7.5 min:** 56, 54, 77 and 64 ms, each while a new place is brought up, three of them within a second and a half after a switch. The game's own work in them was 7 to 9 ms: the rest is not explained yet (perhaps handing the meshes to the graphics card).
+
+Linux digs the same mine as Windows (13 marks alike, seeds 1, 2 and 157, zeus, 2026-12-26). Apple's marks are open.

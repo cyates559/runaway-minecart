@@ -1,6 +1,6 @@
 # `tunnel-land`: the three tunnel shapes go into the game, on the mixed rock
 
-**Where it stands (2026-12-26, `tunnel-land`, Opus 5.6):** the three tunnel shapes are on main, on the mixed rock, the whole gate green. The black faces that `ride-check` found in them are mended on the branch, not landed: the orchestrator is asked first. The user has not ridden this build; the ride version and the "(dev)" shortcut wait for the orchestrator's word. Keep this line true.
+**Where it stands (2026-12-26, `tunnel-land`, Opus 5.6):** the three tunnel shapes are on main, on the mixed rock, the whole gate green. The black faces that `ride-check` found in them are mended and on main too (the orchestrator looked at the niche at cave 540 m and gave the word). The user has not ridden this build; the ride version and the "(dev)" shortcut wait for the orchestrator's word. Keep this line true.
 
 - **The page:** `X:\Games\minecart-tunnel-land\screenshots\tunnel-land\index.html` (before against now, flipping in place).
 

@@ -593,6 +593,34 @@ fn bin(p: DVec3) -> [i32; 3] {
 }
 
 impl Rock {
+    /// What it holds in memory, by its parts, in bytes.
+    pub fn weighs(&self) -> Vec<(&'static str, usize)> {
+        fn of<T>(v: &[T]) -> usize {
+            std::mem::size_of_val(v)
+        }
+        let bins = |b: &HashMap<[i32; 3], Vec<u32>>| {
+            b.values().map(|v| of(v) + 40).sum::<usize>() + 40 * (b.capacity() - b.len())
+        };
+        let far = self.far.iter().filter_map(OnceLock::get);
+        vec![
+            ("samples", self.ways.iter().map(|w| of(&w.samples)).sum()),
+            ("held", self.held.iter().map(|h| of(h)).sum()),
+            ("fine", of(&self.fine)),
+            ("pills", of(&self.pills) + of(&self.spots)),
+            (
+                "bins",
+                bins(&self.bins) + bins(&self.in_passages) + bins(&self.by_timber),
+            ),
+            ("known", of(&self.known)),
+            ("left", of(&self.left)),
+            ("far", of(&self.far) + far.map(|f| of(f)).sum::<usize>()),
+            (
+                "passages",
+                self.passages.iter().map(|p| of(p)).sum::<usize>(),
+            ),
+        ]
+    }
+
     pub fn new(places: &Places, dug: &Dug, digging: &Digging, look: Look) -> Self {
         let mut ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
         for &(line, at) in &dug.stops {

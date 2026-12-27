@@ -48,6 +48,7 @@ use super::derail::{Crash, DerailSet, Ragdoll};
 use super::endless::Piece as Whole;
 use super::lighting::{LAMP_COLOR, LAMP_INTENSITY, LAMP_RANGE};
 use super::meshes::{flat_material, FlatMesh};
+use super::packed::Corners;
 use super::terrain::{to_bevy_mesh, BallastLook, RockChunk, TerrainSettings};
 use super::timber::{crib_under, draw_beams, timber_color};
 use super::track::{
@@ -226,7 +227,7 @@ pub fn passages(rock: &Joined) -> Passages {
     out
 }
 
-pub type Blocks = HashMap<[i32; 3], Arc<Vec<[f32; 3]>>>;
+pub type Blocks = HashMap<[i32; 3], Corners>;
 
 fn block(p: DVec3) -> [i32; 3] {
     (p / BLOCK).floor().as_ivec3().to_array()
@@ -446,18 +447,18 @@ impl Place {
                 }
             }
         }
-        out.retain(|(_, k)| !self.cube(k).is_empty());
+        out.retain(|(_, k)| self.cube(k).next().is_some());
         out
     }
 
     /// The rock of a block, by the places that have some.
-    fn cube(&self, key: &[i32; 3]) -> Vec<Arc<Vec<[f32; 3]>>> {
+    fn cube<'a>(&'a self, key: &'a [i32; 3]) -> impl Iterator<Item = &'a Corners> {
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
-        if let Some(both) = self.joints.get(&chunk_of(mid)) {
-            return both.get(key).cloned().into_iter().collect();
-        }
-        let all = self.blocks.iter().filter_map(|b| b.get(key).cloned());
-        all.collect()
+        let both = self.joints.get(&chunk_of(mid));
+        let alone = self.blocks.iter().filter(move |_| both.is_none());
+        both.into_iter()
+            .chain(alone)
+            .filter_map(move |b| b.get(key))
     }
 
     /// A block of rock as it stands in the world.
@@ -466,8 +467,9 @@ impl Place {
             return Vec::new();
         };
         let mid = (DVec3::from(key.map(f64::from)) + 0.5) * BLOCK;
-        let all = self.cube(&key).into_iter();
-        all.map(|c| (s.out(mid), s.turn, c)).collect()
+        let all = self.cube(&key);
+        all.map(|c| (s.out(mid), s.turn, Arc::new(c.all())))
+            .collect()
     }
 
     /// Stands the copies of the place where the track wants them for a cart at `s`.
@@ -546,7 +548,7 @@ pub fn meshes_of(drawn: &[minecart_gen::mine::rock::Drawn]) -> (Vec<RockChunkMes
         let own = blocks.entry(key).or_default();
         own.extend(at.map(|p| (p - mid).as_vec3().to_array()));
     }
-    let blocks = blocks.into_iter().map(|(k, v)| (k, Arc::new(v)));
+    let blocks = blocks.into_iter().map(|(k, v)| (k, Corners::of(&v)));
     (meshes, blocks.collect())
 }
 

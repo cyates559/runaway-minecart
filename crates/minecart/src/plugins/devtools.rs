@@ -574,6 +574,7 @@ fn scripted_input(
     if cli.bot && !leaned {
         let bp = minecart_sim::bot::BotParams {
             deadzone: track.planner.params.switch_deadzone,
+            shun_stops: true,
             ..Default::default()
         };
         let (bot_input, _) =

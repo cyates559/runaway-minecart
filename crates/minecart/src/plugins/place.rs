@@ -735,16 +735,20 @@ fn stretch(rock: &Joined, dress: &Dress, line: usize, a: f64, b: f64) -> Stretch
         });
     }
     let mut lantern = None;
+    let mut stops = Vec::new();
     for at in way.stops.iter().copied().filter(|s| here(*s)) {
         let (stop, glass, red) = closed(rock, line, at, &offset);
         join(&mut wood, &stop);
+        stops.push(stop);
         lantern = glass;
         lights.extend(red.into_iter().map(|at| Light {
             at,
             kind: Burns::Red,
         }));
     }
-    let far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    let mut far = from_afar(way, dress, no, &beams, (a, b), siblings, &seg, &offset);
+    // (A stop is what the cart ends at: it is seen as far as the track is.)
+    stops.iter().for_each(|stop| join(&mut far, stop));
     let along = |a: DVec3, b: DVec3| {
         let n = (a.distance(b) / 2.0).ceil().max(1.0);
         (0..=n as usize).map(move |i| a.lerp(b, i as f64 / n))
@@ -1432,6 +1436,14 @@ mod tests {
         assert_eq!(app.world().resource::<Pace>().0, 0.6);
     }
 
+    fn spots_of(m: &Mesh) -> impl Iterator<Item = Vec3> + '_ {
+        let at = m.attribute(Mesh::ATTRIBUTE_POSITION).expect("positions");
+        at.as_float3()
+            .expect("of three")
+            .iter()
+            .map(|p| (*p).into())
+    }
+
     /// No picture from anywhere along the rails has more than [`MOST_IN_VIEW`].
     /// (`one+`: mine one with every way of it to be chosen.)
     fn keeps_to_the_budget(name: &str) {
@@ -1451,6 +1463,13 @@ mod tests {
         .expect("a ride");
         let rock = Joined::dig(seed, &lines, &Digging::default());
         let (drawn, _, sights) = Drawn::new(&ride, &rock);
+        // A buffer stop is there from afar too, not only its lantern's glass.
+        for t in &drawn.track {
+            let Some(glass) = &t.lantern else { continue };
+            let at = spots_of(glass).next().expect("a glass has corners");
+            let near = spots_of(&t.far).filter(|p| p.distance(at) < 1.0).count();
+            assert!(near >= 100, "{near} corners of the stop at {:?}", t.mid);
+        }
         let of = |m: &Mesh| triangles(m) as usize;
         let chunks = drawn.rock.iter().map(|c| Cost {
             mid: c.mid,

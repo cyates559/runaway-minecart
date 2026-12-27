@@ -793,7 +793,7 @@ pub fn whereabouts(choices: &Choices, track: &Track, s: f64) -> Option<String> {
     let p = own.standing().back(track.eval(s)?.pos);
     let (i, j, k) = id;
     Some(format!(
-        "place {i},{j},{k}, line {line} at its {at:.0} m, spot {:.1}:{:.1}:{:.1}; the place by itself: `--place {i},{j},{k}`",
+        "place {i},{j},{k}, line {line} at its {at:.0} m, spot {:.1}:{:.1}:{:.1}; the place by itself: `--place {i},{j},{k} --over {line}`",
         p.x, p.y, p.z
     ))
 }

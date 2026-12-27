@@ -1,6 +1,6 @@
 # `same-curves`: why the ride repeats itself, and more variety to ride
 
-**Where it stands (2026-12-27, 15:25, `same-curves-b`): joined with D, the curves on by default, proven on a quiet PC, being landed.** What was found: "Joined with D". Then `endless-4`'s proof (step 3 of `into-the-game.md`).
+**Where it stands (2026-12-27, 15:35, `same-curves-b`): on main since 15:31, 1d62388 (the code: 48a3242).** Joined with D, the curves on by default, proven on a quiet PC, the whole gate green. What was found: "Joined with D". Next is step 3 of `into-the-game.md`, another pane's. Not looked into: why the wait before a ride is longer in some mines.
 
 ## Joined with D (`same-curves-b`, 2026-12-27)
 

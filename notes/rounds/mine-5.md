@@ -78,10 +78,11 @@ Say which step, what you tried and what you saw, in my tell file, and go on with
 
 ## The user's first ride (2026-12-26, 18:54 to 19:03)
 
-Mine 16494096567986432328, `notes/playtest/2026-12-26_19-03-28` and `notes/playtest/endless-64896353.log` in this checkout. 8.9 km in 7 min 37 s, 23 switches, ended at the buffer stop of a closed lane. No place late, no error, about 144 frames a second. What they say of it: not here yet.
+Mine 16494096567986432328, `notes/playtest/2026-12-26_19-03-28` and `notes/playtest/endless-64896353.log` in this checkout. 8.9 km in 7 min 37 s, 23 switches, ended at the buffer stop of a closed lane. No place late, no error, about 144 frames a second. What they say of it is in `DECISIONS.md` (19:15). They paused twice, about 24 s at 2085 m and 42 s at 6374 m; the digging ran out of work within the pauses (it goes no further than 1500 m ahead), and between and after them no new place came nearer than 798 m before it was ready.
 
 What the log shows, to be mended:
 
+- **The buffer stop comes out of nowhere** (the user: "maybe the LOD optimizations made it invisible for a bit"): so it is. `place.rs` joins its body to the stretch's full wood, which is drawn within `FULL` (26 m) only; the mesh for afar (`from_afar`) has no stop in it, so beyond that there is just the lantern's glass. They had turned onto that track 39 m before the stop. To do: the stop in the far mesh too.
 - **The buffer stop is drawn but not solid:** the wreck goes through it (place -3,0,13, line 0 at 316 m). The released game's wreck gets the stop's colliders from `derail.rs` `spawn_environment`; in the new mine it had 0 static colliders. `--mine one/two` draws the stops in the same way: look there too.
 - **The wait was 43.9 s** (the bar is about 40): three big places lie within the first 600 m that have to be dug before the start (rock done after 14, 31, 37 and 44 s).
 - **Memory: 5.9 GB in RAM** in a crowded part (13 places made at once), 5.8 at the end; it did not come down again. The 3.4 GB measured before was mine 1 only. Too much for a PC with 8 GB.

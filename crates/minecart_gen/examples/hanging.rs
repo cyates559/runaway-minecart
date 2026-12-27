@@ -233,6 +233,12 @@ fn count(rock: &Rock, more: bool) -> (Tally, Vec<String>) {
         *t.entry("7 over another track, 3 to 22 m down".into())
             .or_default() += 4.0 * all as f64;
     }
+    let lumps = rock.lumps.hanging();
+    for l in &lumps {
+        let p = l.iter().map(|&i| rock.lumps.mid(i)).sum::<DVec3>() / l.len() as f64;
+        said.push(format!("hanging lump of {} at {p:.0}", l.len()));
+    }
+    *t.entry("9 lumps hanging".into()).or_default() += lumps.len() as f64;
     let solid = rock.lumps.solid.iter().filter(|s| **s).count();
     *t.entry("6 lumps of rock".into()).or_default() += solid as f64;
     (t, said)

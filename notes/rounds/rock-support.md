@@ -1,10 +1,21 @@
 # `rock-support`: when rock may hold the track up, shown in pictures
 
-**Where it stands (2026-12-26, 23:15, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
-- **Counted** over 15 places of their ride (47 km of track; `examples/hanging.rs`): held by nothing 10.0 % before, 0.19 % now (91 m, four places). On a ridge with a drop on both sides: 1.55 % before, 0.76 % now. No lamp within 12 m: 29.5 % before, 25.3 % now, most of it on trestles and bridges. Legs over 19 m: 56 before, 5 now, all of the frame astride (20 to 22 m).
-- **Not yet done:** a look at any picture of it, the tests, a build of the game, a ride. Digging a place takes longer with five rounds, which can make places late.
-- **Being tried beside it:** `MINECART_LINES=apart=2` (`mine/lines/apart.rs`, lines over lines in fewer ways; written, not yet run) and `vary=` in the rock rule (more randomness; written, not yet run).
-- **To do:** the lump of note 5, lamps on tall timber, `ride-endless-D.cmd` anew with ten minutes ridden hidden, the page.
+**Where it stands (2026-12-26, 23:55, `rock-support`):** the night's job (the end of this file) is under way; nothing lands. All of it is behind switches, and without them the game is as it was. The new D is `MINECART_ROCK_RULE=bank=199,top=10,slope=0.5,rounds=5,feet=1` with `MINECART_HOLD=legs,astride,lamps`; the user rode `bank=99,top=10,slope=0.5,rounds=1`.
+
+Counted over 15 places of their ride, 47 km of track (`examples/hanging.rs --lamps 1`):
+
+| | Today's game | D as ridden | New D |
+|---|---|---|---|
+| Held by nothing, without the jumps' gaps | not listed in this count | 4,713 m | 91 m |
+| Frames with a leg over 19 m | 16 | 56 | 5 (all astride, 20 to 22 m) |
+| On a ridge of rock, a drop on both sides | 9,605 m | 730 m | 359 m |
+| Lumps of rock that hang, dug under and round | 806 | 407 | 7 |
+| More than 12 m from a lamp | 15.8 % | 29.5 % | 9.3 % |
+
+- **The lump of note 5** is D's: in today's game rock stands there down to the ground. But today's game has more of its kind than D had. `Lumps::hanging` takes them away in the new D.
+- **A jump:** supports are asked for on each side of the gap by itself; before that a bridge ran through the gap where the cart flies.
+- **Tried beside it:** `MINECART_LINES=apart=2` (a line over another in fewer ways: 22.5 % of the track before, 16.4 % after, over eight places; the lines are other lines then) and `vary=1` in the rock rule (more randomness; holds the track as well as without).
+- **To do:** a ride of ten minutes, the ride files, the page.
 
 ## The user's words (`notes/DECISIONS.md`, 2026-12-26, 19:15, 20:32 and 20:50)
 

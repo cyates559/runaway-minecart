@@ -616,11 +616,16 @@ impl Rock {
             rock.held = told.held(&rock);
             let mut nothing = 0.0;
             let banks = digging.bank >= 0.0;
-            for ((kept, piers), held) in kept.iter_mut().zip(&mut piers).zip(&rock.held) {
+            for (n, ((kept, piers), held)) in
+                (kept.iter_mut().zip(&mut piers).zip(&rock.held)).enumerate()
+            {
                 if banks {
                     // (Each metre once a round: how often it was found is what counts.)
                     let mut last: Option<(f64, f64)> = None;
-                    for h in held.iter().filter(|h| h.by == By::Nothing) {
+                    // (Not a jump's gap.)
+                    let gap = |h: &Held| rock.ways[n].is_bare(0.5 * (h.s0 + h.s1));
+                    let hold = |h: &&Held| h.by == By::Nothing && !(digging.feet && gap(h));
+                    for h in held.iter().filter(hold) {
                         nothing += h.s1 - h.s0;
                         let (a, b) = (h.s0 - 4.0, h.s1 + 4.0);
                         last = match last {

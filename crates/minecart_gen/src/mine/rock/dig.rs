@@ -308,6 +308,50 @@ impl Lumps {
         let about = |v: usize, n: usize| v.saturating_sub(2)..(v + 3).min(n);
         about(y, NY).any(|y| about(z, NX).any(|z| about(x, NX).any(|x| self.hollow(id(x, y, z)))))
     }
+    /// (Round `rock-support`.) Lumps of rock that hang down into the hollow with a flat cut-off
+    /// underside: small, dug under for 8 m and more, and dug round for the most part. Not those
+    /// that a track lies on.
+    pub fn hanging(&self) -> Vec<Vec<usize>> {
+        const MOST: usize = 16;
+        let level = NX * NX;
+        let dug = |i: usize| !self.solid[i];
+        let under = |i: usize| {
+            let (x, y, z) = at(i);
+            let edge = |v: usize| v == 0 || v + 1 == NX;
+            y >= 2 && !edge(x) && !edge(z) && self.solid[i] && dug(i - level) && dug(i - 2 * level)
+        };
+        let mut seen = vec![false; NN];
+        let mut out = Vec::new();
+        for i in (0..NN).filter(|&i| under(i)) {
+            if seen[i] {
+                continue;
+            }
+            seen[i] = true;
+            let (mut all, mut k) = (vec![i], 0);
+            let (mut free, mut joined) = (0, 0);
+            while k < all.len() {
+                let i = all[k];
+                k += 1;
+                for j in [i - 1, i + 1, i - NX, i + NX] {
+                    if under(j) {
+                        if !seen[j] {
+                            seen[j] = true;
+                            all.push(j);
+                        }
+                    } else if self.solid[j] {
+                        joined += 1;
+                    } else {
+                        free += 1;
+                    }
+                }
+            }
+            let track = |i: &usize| (1..5).any(|k| self.cut.get(i + k * level) == Some(&true));
+            if all.len() <= MOST && free >= 2 * joined && !all.iter().any(track) {
+                out.push(all);
+            }
+        }
+        out
+    }
     fn open_beside(&self, i: usize) -> usize {
         Self::beside(i).filter(|&j| !self.solid[j]).count()
     }

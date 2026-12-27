@@ -652,7 +652,12 @@ impl Dress {
             let f = w.at(t);
             let (right, up) = level_basis(f.tangent);
             let foot = f.pos + f.right * (side * OUT) + f.up * y;
-            self.posted(rock, line, t, side, foot, (f.up.dot(up), f.up.dot(right)))
+            // Plumb; only where that is too near the cart, leaning a little with the bank.
+            let bank = (f.up.dot(up), f.up.dot(right));
+            (self.posted(rock, line, t, side, foot, (1.0, 0.0))).or_else(|| {
+                let post = || self.posted(rock, line, t, side, foot, bank);
+                (bank.1.abs() < 0.2).then(post).flatten()
+            })
         })
     }
 

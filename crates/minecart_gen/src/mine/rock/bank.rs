@@ -175,6 +175,18 @@ pub(super) fn banked(
     for j in gone {
         rock.solid[j] = false;
     }
+    // What hangs from the roof with nothing under it goes, a layer at a time.
+    if d.feet {
+        for _ in 0..8 {
+            let hanging = rock.hanging();
+            if hanging.is_empty() {
+                break;
+            }
+            for i in hanging.into_iter().flatten() {
+                rock.solid[i] = false;
+            }
+        }
+    }
     rock.open_up(d.roof);
     let below = below(lines, ways);
     rock.held = (lines.iter().zip(&below))

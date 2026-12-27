@@ -272,7 +272,36 @@ impl Rock {
             hits: RefCell::new(&mut told.hits),
             lately: RefCell::new(pass::Lately::long()),
         };
-        choose::along(&asked, &eval, 0.0, w.len(), seed, &clear, how)
+        if !crate::supports::tried().astride || w.gaps.is_empty() {
+            return choose::along(&asked, &eval, 0.0, w.len(), seed, &clear, how);
+        }
+        // (Round `rock-support`.) The rails end at a jump: each side of it is held for itself,
+        // up to its edge, and nothing stands where the cart flies.
+        let (mut out, mut from) = (Vec::new(), 0.0);
+        for &(a, b) in &w.gaps {
+            if a - from > 1.0 {
+                out.extend(choose::along(&asked, &eval, from, a, seed, &clear, how));
+            }
+            out.push(Held {
+                s0: a,
+                s1: b,
+                by: choose::By::Nothing,
+                timber: 0.0,
+            });
+            from = b;
+        }
+        if w.len() - from > 1.0 {
+            out.extend(choose::along(
+                &asked,
+                &eval,
+                from,
+                w.len(),
+                seed,
+                &clear,
+                how,
+            ));
+        }
+        out
     }
 
     /// The lumps within a lump of which the drawn rock is not as it was: a corner, or a pill

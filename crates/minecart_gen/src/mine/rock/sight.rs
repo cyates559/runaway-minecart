@@ -107,6 +107,12 @@ impl Cost {
 pub struct Seen(Vec<u64>);
 
 impl Seen {
+    /// Every one of so many things.
+    pub fn all(things: usize) -> Self {
+        let mut out = Self(vec![0; things.div_ceil(64)]);
+        (0..things as u32).for_each(|n| out.add(n));
+        out
+    }
     fn add(&mut self, thing: u32) {
         self.0[thing as usize / 64] |= 1 << (thing % 64);
     }
@@ -477,6 +483,9 @@ fn swung(rocks: &[Grid], at: DVec3) -> Vec<DVec3> {
 }
 
 impl Sights {
+    /// From an eye farther than this from all rails anything may be seen ([`Sights::from`]).
+    pub const REACHES: f64 = SWUNG + CART + APART;
+
     /// What it holds in memory, bytes.
     pub fn weighs(&self) -> usize {
         let spot = |s: &Spot| std::mem::size_of::<Spot>() + 8 * s.seen.len();
@@ -637,9 +646,7 @@ impl Sights {
 
     /// Every one of the things.
     pub fn all(&self) -> Seen {
-        let mut out = Seen(vec![0; self.things.div_ceil(64)]);
-        (0..self.things as u32).for_each(|n| out.add(n));
-        out
+        Seen::all(self.things)
     }
 
     /// What is seen from `eye`; none if it is farther out than the rider's camera goes, and
@@ -647,7 +654,7 @@ impl Sights {
     pub fn from(&self, eye: DVec3) -> Option<Seen> {
         let off = self.off(eye);
         let round = if off <= reach() { ROUND } else { WIDE };
-        (off <= SWUNG + CART + APART).then(|| self.within(eye, round))
+        (off <= Self::REACHES).then(|| self.within(eye, round))
     }
 
     /// What is seen from the spots of the rails no more than `round` metres farther from the

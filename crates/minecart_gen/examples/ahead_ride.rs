@@ -88,6 +88,7 @@ impl Clock {
 fn main() {
     let shown = Arc::new(|dug: &_, rock: &Arc<_>| {
         shown::show(dug, rock);
+        None
     });
     ride((num("shown", 0.0) > 0.0).then_some(shown as Also), || {});
 }

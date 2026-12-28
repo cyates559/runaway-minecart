@@ -24,6 +24,7 @@ use ahead_ride::shown::worked;
 fn a_ride_by_the_clock() {
     let also = Arc::new(|dug: &_, rock: &Arc<Rock>| {
         std::hint::black_box(Piece::of(dug, rock));
+        None
     });
     ahead_ride::ride(Some(also), super::digging::stand_back);
 }
@@ -81,6 +82,7 @@ fn how_long_a_crew_is_at_a_place() {
             let dig = begun.elapsed().as_secs_f64();
             Piece::of(dug, rock);
             *times.lock().unwrap() = (dig, begun.elapsed().as_secs_f64());
+            None
         }));
         let dug = Arc::new(Places::new(seed).dig(id, &Settings::default()));
         let lines = begun.elapsed().as_secs_f64();

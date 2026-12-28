@@ -16,7 +16,7 @@
 //! should ever be late, and the log says so.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use bevy::camera::visibility::VisibilityRange;
 use bevy::light::NotShadowCaster;
@@ -25,12 +25,12 @@ use bevy::render::{mesh::allocator::MeshAllocatorSettings, RenderApp};
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::hands::Crew;
-use minecart_gen::mine::ahead::Job;
+use minecart_gen::mine::ahead::{Job, Later};
 use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::endless::{Endless, BEFORE};
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::{
-    chunk_of, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing,
+    chunk_of, small_blocks, Blocks as Small, Digging, Key, Rock, Seen, Sights, Thing, Way,
 };
 use minecart_gen::mine::{Dug, End, Id, Settings};
 use minecart_gen::track::Track;
@@ -64,6 +64,8 @@ const EVERY: f32 = 0.1;
 const BUFFER: u64 = 64 << 20;
 /// Things let go in one picture.
 const DROP: usize = 60;
+/// How far apart the spots along the rails of a place are ([`Piece::rails`]), metres.
+const RAILS: f64 = 4.0;
 
 pub struct EndlessPlugin;
 
@@ -112,7 +114,11 @@ pub struct Piece {
     chunks: Vec<Key>,
     small: Small,
     touched: BTreeSet<Key>,
-    sights: Sights,
+    /// What is seen of it from where: made last, when the place is there already ([`Later`]).
+    /// Until then all of it counts as seen.
+    sights: OnceLock<Sights>,
+    /// Spots along its rails, for as long as nobody has looked round from there.
+    rails: Vec<DVec3>,
     /// The doors a line goes through, as things to be seen after all others: the place behind,
     /// and the rails in the door.
     doors: Vec<(Id, DVec3)>,
@@ -133,13 +139,21 @@ impl Piece {
         all.push(("meshes", things.map(Packed::weighs).sum()));
         let blocks = self.blocks.values().map(|b| b.weighs() + 80).sum();
         all.push(("wreck's blocks", blocks));
-        all.push(("sights", self.sights.weighs()));
+        all.push(("sights", self.sights.get().map_or(0, Sights::weighs)));
         let small = 32 * self.small.capacity() + 40 * self.touched.len();
         all.push(("small, touched", small));
         all
     }
 
+    /// With all that belongs to it.
     pub fn of(dug: &Dug, rock: &Arc<Rock>) -> Self {
+        let (piece, things) = Self::not_looked_at(dug, rock);
+        piece.look(&things);
+        piece
+    }
+
+    /// All of it but what is seen from where, and what there is to see: for [`Piece::look`].
+    fn not_looked_at(dug: &Dug, rock: &Arc<Rock>) -> (Self, Vec<Thing>) {
         let own = Joined::of(vec![rock.clone()]);
         let len = |n: usize| (0.0, own.ways[n].len());
         let dress: Vec<Dress> = par_rows(own.ways.len(), |n| own.dress(n, len(n)));
@@ -169,21 +183,56 @@ impl Piece {
                 doors.push((next, f.pos));
             }
         }
-        let from: Vec<_> = (0..shown.len()).map(|n| (n, 0.0, shown[n].1)).collect();
-        Self {
+        let along = |w: &Way| {
+            let n = (w.len() / RAILS).ceil().max(1.0) as usize;
+            let at = |i: usize| w.at(w.len() * i as f64 / n as f64).pos;
+            (0..=n).map(at).collect::<Vec<_>>()
+        };
+        let piece = Self {
             id: dug.id,
             blocks: Arc::new(blocks),
             passages: Arc::new(passages(&own)),
             middle: dug.heart.c,
             chunks: put.rock.iter().map(|c| chunk_of(c.0)).collect(),
-            sights: sights(&own, &from, &things),
+            sights: OnceLock::new(),
+            rails: own.ways.iter().flat_map(along).collect(),
             put: Mutex::new(put),
             small,
             touched,
             doors,
             first_door,
             rock: rock.clone(),
+        };
+        (piece, things)
+    }
+
+    /// Finds out what of it is seen from where.
+    fn look(&self, things: &[Thing]) {
+        let own = Joined::of(vec![self.rock.clone()]);
+        let from: Vec<_> = (own.ways.iter().enumerate())
+            .map(|(n, w)| (n, 0.0, w.len()))
+            .collect();
+        // (Nobody else looks for it.)
+        let _ = self.sights.set(sights(&own, &from, things));
+    }
+
+    /// Whether it is known what is seen from where.
+    fn looked_at(&self) -> bool {
+        self.sights.get().is_some()
+    }
+
+    /// All there is to see.
+    fn all(&self) -> Seen {
+        Seen::all(self.first_door + self.doors.len())
+    }
+
+    /// What is seen from `eye`, if it is near its rails ([`Sights::from`]).
+    fn seen(&self, eye: DVec3) -> Option<Seen> {
+        if let Some(sights) = self.sights.get() {
+            return sights.from(eye);
         }
+        let near = |p: &DVec3| p.distance(eye) <= Sights::REACHES;
+        self.rails.iter().any(near).then(|| self.all())
     }
 
     fn put(&self) -> MutexGuard<'_, Put> {
@@ -282,9 +331,10 @@ fn open(shelf: &Mutex<Shelf>) -> MutexGuard<'_, Shelf> {
     shelf.lock().expect("the shelf")
 }
 
-/// Makes a place and its doors to those that are there.
-fn make(shelf: &Mutex<Shelf>, dug: &Dug, rock: &Arc<Rock>) {
-    let own = Arc::new(Piece::of(dug, rock));
+/// Makes a place and its doors to those that are there; what is seen from where is for later.
+fn make(shelf: &Mutex<Shelf>, dug: &Dug, rock: &Arc<Rock>) -> Later {
+    let (own, things) = Piece::not_looked_at(dug, rock);
+    let own = Arc::new(own);
     let others: Vec<Arc<Piece>> = {
         let mut on = open(shelf);
         let others = on.pieces.values().filter(|p| p.id != own.id).cloned();
@@ -301,6 +351,7 @@ fn make(shelf: &Mutex<Shelf>, dug: &Dug, rock: &Arc<Rock>) {
             on.joints.push(joint);
         }
     }
+    Box::new(move || own.look(&things))
 }
 
 /// Frees what is no longer needed on a thread of its own: a place is some hundreds of megabytes,
@@ -423,6 +474,10 @@ impl Shown {
     fn there(&self, id: Id) -> bool {
         self.up.get(&id).is_some_and(|u| u.done)
     }
+    /// That, and it is known what is seen of it from where.
+    fn looked_at(&self, id: Id) -> bool {
+        (self.up.get(&id)).is_some_and(|u| u.done && u.piece.looked_at())
+    }
 
     /// Lets a place go from the graphics card.
     fn let_go(&mut self, id: Id) {
@@ -456,7 +511,7 @@ fn mine(seed: u64, cli: &crate::CliOptions, shelf: &Arc<Mutex<Shelf>>) -> Endles
     let hands = super::digging::hands(cli);
     info!("mine {seed}: dug on {hands} threads");
     let shelf = shelf.clone();
-    let also = Arc::new(move |dug: &Dug, rock: &Arc<Rock>| make(&shelf, dug, rock));
+    let also = Arc::new(move |dug: &Dug, rock: &Arc<Rock>| Some(make(&shelf, dug, rock)));
     let crew = Crew::new(hands, super::digging::stand_back);
     let set = Settings {
         vary: cli.vary,
@@ -567,7 +622,8 @@ fn keep_up(
     for w in own.ahead().digger().went() {
         if let Job::Rock(id) = w.job {
             let (took, on) = (w.took, w.hands / w.took.max(0.01));
-            info!("rock of {id:?} took {took:.1} s, {on:.1} threads at it");
+            let what = if w.later { "looks" } else { "rock" };
+            info!("{what} of {id:?} took {took:.1} s, {on:.1} threads at it");
         }
     }
     for (job, why) in own.ahead().wrong.iter().skip(wrong) {
@@ -585,7 +641,7 @@ fn keep_up(
     if wait.digging.is_some() {
         let dug = |id: Id| open(&shown.shelf).pieces.contains_key(&id);
         let ready = own.ready(|w| match w.off <= FIRST {
-            true => shown.there(w.id),
+            true => shown.looked_at(w.id),
             false => dug(w.id),
         });
         if ready && shown.joints.iter().all(UpJoint::done) {
@@ -983,7 +1039,7 @@ fn seen_from(pieces: &BTreeMap<Id, &Piece>, eye: DVec3) -> BTreeMap<Id, Seen> {
     let mut out: BTreeMap<Id, Seen> = BTreeMap::new();
     let mut open: Vec<Id> = Vec::new();
     for (id, p) in pieces {
-        if let Some(seen) = p.sights.from(eye) {
+        if let Some(seen) = p.seen(eye) {
             out.insert(*id, seen);
             open.push(*id);
         }
@@ -998,7 +1054,7 @@ fn seen_from(pieces: &BTreeMap<Id, &Piece>, eye: DVec3) -> BTreeMap<Id, Seen> {
             if !near || !out[&id].has(pieces[&id].first_door + n) || !been.insert((id, n)) {
                 continue;
             }
-            if let Some(seen) = beyond.sights.from(*at) {
+            if let Some(seen) = beyond.seen(*at) {
                 out.entry(*next).or_default().join(&seen);
                 open.push(*next);
             }
@@ -1038,7 +1094,7 @@ fn show_seen(
     };
     // (Farther from all rails than the rider's camera goes anything may be seen.)
     if seen.is_empty() {
-        seen = pieces.iter().map(|(id, p)| (*id, p.sights.all())).collect();
+        seen = pieces.iter().map(|(id, p)| (*id, p.all())).collect();
     }
     let see = |on: bool| {
         if on {

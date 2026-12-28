@@ -116,6 +116,10 @@ impl Job {
     pub fn rank(&self) -> Rank {
         self.rank.load(Ordering::Relaxed)
     }
+    /// The same as [`Crew::rank`], for the job itself.
+    pub fn put(&self, rank: Rank) {
+        self.rank.store(rank, Ordering::Relaxed);
+    }
     pub fn begun(&self) -> bool {
         self.begun.load(Ordering::Relaxed)
     }
@@ -476,7 +480,7 @@ impl Crew {
     /// Another rank for a job; one that is given up breaks off between two rows of its work.
     /// ([`Crew::ask`] afterwards.)
     pub fn rank(&self, job: &Job, rank: Rank) {
-        job.rank.store(rank, Ordering::Relaxed);
+        job.put(rank);
     }
 
     /// Seconds the crew's threads were at work, all together, by the clock on the wall.

@@ -204,7 +204,14 @@ pub enum Done {
 
 /// More to be done for a place once it is dug, before it counts as there: what a program needs
 /// to show it. ([`par_rows`](hands::par_rows) in it shares its work out as in the digging.)
-pub type Also = Arc<dyn Fn(&Dug, &Arc<Rock>) + Send + Sync>;
+/// What it returns is done when the place counts as there already ([`Later`]).
+pub type Also = Arc<dyn Fn(&Dug, &Arc<Rock>) -> Option<Later> + Send + Sync>;
+
+/// What a place can be ridden without for a while: done after it is there, and after the rock of
+/// places up to [`LATER`] metres farther off. Given up with the place.
+pub type Later = Box<dyn FnOnce() + Send>;
+/// (Beyond that it comes first, or it would never be done where the digging is hardly in time.)
+const LATER: f64 = 500.0;
 
 /// What stands along the lines of a place, and the faces of its rock: the first half of what is
 /// needed to show it.
@@ -241,12 +248,16 @@ pub struct Went {
     /// together.
     pub took: f64,
     pub hands: f64,
+    /// Whether it is about what is done later ([`Later`]), and not the job itself.
+    pub later: bool,
 }
 
 /// What is asked for or being dug.
 struct Asked {
     task: Task,
     work: Arc<hands::Job>,
+    /// It is done but for what is done later ([`Later`]).
+    later: bool,
 }
 
 #[derive(Default)]
@@ -285,6 +296,10 @@ fn rank(job: Job, off: f64) -> Rank {
         Job::Rock(_) => cm + (1 << 40),
     }
 }
+/// The same for what of it is done later.
+fn rank_later(rank: Rank) -> Rank {
+    rank.saturating_add((100.0 * LATER) as Rank)
+}
 
 /// A crew that digs places. All of it works on the nearest one as far as that has work for them,
 /// and together they never take more of the processor than there are of them ([`Crew`]).
@@ -321,7 +336,9 @@ impl Digger {
         let mut desk = self.shared.desk();
         // (Begun meanwhile it stays, by the rank it now has.)
         for (job, a) in &desk.jobs {
-            self.crew.rank(&a.work, rank(*job));
+            let rank = rank(*job);
+            let rank = if a.later { rank_later(rank) } else { rank };
+            self.crew.rank(&a.work, rank);
         }
         let ready: BTreeSet<Job> = desk.done.iter().map(Done::job).collect();
         let mut asked = BTreeSet::new();
@@ -330,7 +347,8 @@ impl Digger {
             asked.insert(job);
             if !ready.contains(&job) && !desk.jobs.contains_key(&job) {
                 let work = work(&self.shared, job, rank(job));
-                desk.jobs.insert(job, Asked { task, work });
+                let later = false;
+                desk.jobs.insert(job, Asked { task, work, later });
             }
         }
         // (Those not asked for any more first, so that none of them is begun after this.)
@@ -426,11 +444,15 @@ fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
             };
             (asked.task.clone(), desk.also.clone())
         };
+        let mut later = None;
         let mut desk = loop {
             let done = catch_unwind(AssertUnwindSafe(|| dig(&shared, &task, &also)));
             let mut desk = shared.desk();
             match done {
-                Ok(done) => desk.done.push(done),
+                Ok((done, more)) => {
+                    desk.done.push(done);
+                    later = more;
+                }
                 Err(why) if !broken_off(&*why) => desk.done.push(Done::Broken(job)),
                 Err(_) => {
                     desk.given_up += 1;
@@ -443,31 +465,59 @@ fn work(shared: &Arc<Shared>, job: Job, rank: Rank) -> Arc<hands::Job> {
             }
             break desk;
         };
-        if let Some(a) = desk.jobs.remove(&job) {
-            let (took, hands) = (begun.elapsed().as_secs_f64(), a.work.spent());
-            desk.went.push(Went { job, took, hands });
+        let went = |desk: &mut Desk, was: (f64, f64), later: bool| {
+            let Some(a) = desk.jobs.get(&job) else {
+                return was;
+            };
+            let now = (begun.elapsed().as_secs_f64(), a.work.spent());
+            let (took, hands) = (now.0 - was.0, now.1 - was.1);
+            desk.went.push(Went {
+                job,
+                took,
+                hands,
+                later,
+            });
+            now
+        };
+        let was = went(&mut desk, (0.0, 0.0), false);
+        if let Some(later) = later {
+            // (Unless nobody can come to it any more already.)
+            let own = desk.jobs.get_mut(&job);
+            if let Some(own) = own.filter(|a| a.work.rank() != GIVEN_UP) {
+                own.later = true;
+                own.work.put(rank_later(own.work.rank()));
+                drop(desk);
+                shared.done.notify_all();
+                let done = catch_unwind(AssertUnwindSafe(later));
+                desk = shared.desk();
+                match done {
+                    Ok(()) => drop(went(&mut desk, was, true)),
+                    Err(why) if !broken_off(&*why) => desk.done.push(Done::Broken(job)),
+                    Err(_) => {}
+                }
+            }
         }
+        desk.jobs.remove(&job);
         drop(desk);
         shared.done.notify_all();
     })
 }
 
-fn dig(shared: &Shared, task: &Task, also: &Option<Also>) -> Done {
+fn dig(shared: &Shared, task: &Task, also: &Option<Also>) -> (Done, Option<Later>) {
     // (The places anew each time: they remember all they were ever asked, and a ride has no end.)
     let places = Places::new(shared.seed);
     match task {
         Task::Lines(id) => {
             let dug = places.dig(*id, &shared.set);
             let begins = shared.desk().start == Some(*id);
-            Done::Lines(Arc::new(if begins { start::led_in(dug) } else { dug }))
+            let dug = Arc::new(if begins { start::led_in(dug) } else { dug });
+            (Done::Lines(dug), None)
         }
         Task::Rock(dug) => {
             let look = Look::of(shared.seed, dug.id);
             let rock = Arc::new(Rock::new(&places, dug, &shared.digging, look));
-            if let Some(also) = also {
-                also(dug, &rock);
-            }
-            Done::Rock(dug.id, rock)
+            let later = also.as_ref().and_then(|also| also(dug, &rock));
+            (Done::Rock(dug.id, rock), later)
         }
     }
 }

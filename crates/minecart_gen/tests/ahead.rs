@@ -366,6 +366,60 @@ fn lines_come_first_then_the_nearest_rock() {
     );
 }
 
+/// What a place can be ridden without for a while does not hold it up: it is there first, and
+/// that is done after it, or never if nobody can come to the place any more.
+#[test]
+fn a_place_is_there_before_what_is_done_later() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
+    // (Mine 5's tunnel ground: the quickest rock.)
+    let (seed, id) = (5, (0, 3, 3));
+    let digging = Digging {
+        rounds: 1,
+        ..Digging::default()
+    };
+    let few = Settings {
+        split_every: 700.0,
+        ..quick()
+    };
+    let dug = Arc::new(Places::new(seed).dig(id, &few));
+    for wanted in [true, false] {
+        let digger = Digger::new(seed, few, digging, Crew::new(2, || {}));
+        let (go, wait) = channel::<()>();
+        let wait = Arc::new(std::sync::Mutex::new(wait));
+        let rows = Arc::new(AtomicUsize::new(0));
+        let count = rows.clone();
+        digger.also(Arc::new(move |_, _| {
+            let (wait, count) = (wait.clone(), count.clone());
+            Some(Box::new(move || {
+                wait.lock().unwrap().recv().unwrap();
+                minecart_gen::hands::par_rows(9, |_| count.fetch_add(1, Ordering::Relaxed));
+            }))
+        }));
+        let want = [Want { id, off: 100.0 }];
+        digger.ask([Task::Rock(dug.clone())], &want);
+        digger.wait();
+        let done = digger.take();
+        assert!(matches!(&done[..], [Done::Rock(got, _)] if *got == id));
+        assert_eq!(digger.load(), (1, 0), "something is still to be done");
+        assert_eq!(rows.load(Ordering::Relaxed), 0);
+        digger.ask([], if wanted { &want } else { &[] });
+        go.send(()).unwrap();
+        digger.wait();
+        assert!(digger.is_idle(), "it went wrong");
+        assert_eq!(rows.load(Ordering::Relaxed), if wanted { 9 } else { 0 });
+        let later: Vec<bool> = digger.went().iter().map(|w| w.later).collect();
+        assert_eq!(
+            later,
+            if wanted {
+                vec![false, true]
+            } else {
+                vec![false]
+            }
+        );
+    }
+}
+
 /// The digger hands over the same place, lines and rock, as one that is dug by itself on every
 /// core; and what was asked for and not begun is dropped when nobody wants it any more.
 #[test]

@@ -57,6 +57,7 @@ fn main() {
         let digger = Digger::new(seed, Settings::default(), Digging::default(), crew);
         digger.also(std::sync::Arc::new(|dug, rock| {
             shown::show(dug, rock);
+            None
         }));
         let want = [Want { id, off: 0.0 }];
         digger.ask([Task::Lines(id)], &want);

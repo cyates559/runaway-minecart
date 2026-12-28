@@ -91,6 +91,7 @@ fn dig_beside(seed: u64, hands: usize) {
         let digger = Digger::new(seed, set, digging, Crew::new(hands, stand_back));
         digger.also(std::sync::Arc::new(|dug, rock| {
             std::hint::black_box(super::endless::Piece::of(dug, rock));
+            None
         }));
         // Three asked for at any time, as on a ride.
         let id = |k: i64| -> Id { (k % 5, k / 5 % 5, 1 + k / 25 % 12) };

@@ -50,3 +50,20 @@ From `ride-endless.cmd`, hidden, 3840x2160, pictures not capped, no other pane's
 - No error in any. **Begun again in the game itself** had never been tried with the mend: it is there at once, both ways.
 - **The new test was seen to fail** with the farther places asked for again (15 places dug instead of 2).
 - **Not from this change, but seen:** the bot ran into fallen rocks at 7,755.7 m of the user's mine (22 m/s), and about 6 s after that wreck one picture took 1.3 s. The mend does nothing once a ride has begun. The second wreck (made by `--crash-at`) had no such picture.
+
+## Step 2: why a place comes late (`speed`, 2026-12-27, 21:20 to 21:35)
+
+**Measured** with `same-curves-b`'s recorder (which counts the processor's work, not the clock; a copy with it is in `target/keep/zz`, not in git): three places dug by themselves, seconds of one thread.
+
+| | (3, 0, 6) at 3.6 km | (3, 1, 10) at 5.9 km | mine 1's chasm (0, 2, 5) |
+|---|---|---|---|
+| All of it | 84 | 58 | 43 |
+| Finding out what is seen from where (`rock/sight.rs`) | **29** | **20** | **16** |
+| Drawing the rock (`rock/far.rs`) | 13 | 12 | 14 |
+| How often it is dug over | 5 times | 3 times | once |
+| What can only be done by one thread | 4 | 3 | 1 |
+
+- **Not a want of threads that can share it:** by itself 14 threads could do the place at 3.6 km in about 12 s of this PC's time. On the MacBook it had 4.3 of 14 threads on average for 69 s: nearer places, and places to the other side of a switch, came first or were being dug beside it.
+- **A third of a place's work is only for speed of drawing:** the looks that find out what need not be drawn. A place can be ridden without them.
+
+**Tried (branch `speed-late`, not landed):** a place is there as soon as its rock and track are made; the looks come after it as work of less hurry (after the rock of places up to 500 m farther off). Until they are done all of that place is drawn. The mine is the same: nothing that is dug or drawn is touched. A ride still begins only when the first place has been looked at. To be measured on the MacBook: late or not, and what a place costs in pictures a second while it has not been looked at.

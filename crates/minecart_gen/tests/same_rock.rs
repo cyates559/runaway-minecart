@@ -116,7 +116,7 @@ const PLACES: [(u64, Id, Kind); 4] = [
     (5, (2, 1, 3), Kind::Cavern),
     (5, (1, 0, 3), Kind::Chasm),
     (3, (1, 1, 3), Kind::Shaft),
-    (3, (1, 0, 7), Kind::Tunnels),
+    (5, (1, 1, 7), Kind::Tunnels),
 ];
 
 /// The place's lines, dug, and its rock as often as asked.

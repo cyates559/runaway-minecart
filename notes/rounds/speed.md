@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-27, 22:30, `speed`):** step 1, the shorter wait, is ridden hidden on quiet Gaia and landing; the file to double-click is `X:\Games\minecart-speed\ride-endless.cmd`. Step 2, the late places: the cause is found and a mend is built on branch `speed-late` (its notes are there), not ridden; it needs the MacBook with its screen unlocked. Step 3 not begun. Keep this paragraph true.
+**Where it stands (2026-12-27, 23:50, `speed`):** step 1, the shorter wait, is **on main** (a6a5fd90c); the file to double-click is `X:\Games\minecart-speed\ride-endless.cmd`. Step 2, the late places: a mend is on branch `speed-late`, not landed; ridden on Gaia with 4 threads it nearly doubles the margin at the late place and costs no pictures a second. **Next: the same on the MacBook** (its screen must be unlocked; both games are built there, `~/Documents/minecart-speed/bin/s` without and `l` with the mend, `macride.sh` beside them), then the whole gate and the landing on the user's or the orchestrator's word. Step 3 not begun. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -67,3 +67,20 @@ From `ride-endless.cmd`, hidden, 3840x2160, pictures not capped, no other pane's
 - **A third of a place's work is only for speed of drawing:** the looks that find out what need not be drawn. A place can be ridden without them.
 
 **Tried (branch `speed-late`, not landed):** a place is there as soon as its rock and track are made; the looks come after it as work of less hurry (after the rock of places up to 500 m farther off). Until they are done all of that place is drawn. The mine is the same: nothing that is dug or drawn is touched. A ride still begins only when the first place has been looked at. To be measured on the MacBook: late or not, and what a place costs in pictures a second while it has not been looked at.
+
+### The mend ridden on Gaia with few threads (23:30 to 23:47)
+
+Quiet, hidden, 3840x2160, not capped, `--cores 4` (10 is usual), 250 s each in mine 16494096567986432328, by turns: without, with, with, without.
+
+| | Without | With the mend |
+|---|---|---|
+| Wait before the ride | 12.9, 12.8 s | 9.0, 9.0 s |
+| (3, 0, 6), late on the MacBook: there | 291, 276 m before (15.0, 14.2 s) | 508, 511 m (25.9, 26.1 s) |
+| Late | none | none |
+| Pictures a second: mean, least 10 s | 250, 188 and 251, 192 | 252, 188 and 252, 187 |
+| Places dug on the way | 16, 16 | 21, 21 |
+
+- **Every place looked at was so at least 268 m before the cart came to it,** so none of them was ever ridden with all of it drawn. Of those whose looks were not logged, the ride ended or the cart turned off first; not traced one by one.
+- **What this does not show:** nothing came late without the mend either, so that a late place is cured has not been seen. This PC with 4 threads is still quicker than the hot MacBook, and what a place costs there while all of it is drawn is not known.
+- A side effect: the wait gets shorter again, by 4 s here.
+- Tools: `target/keep/tools/window-late.ps1`, `quietride-of.ps1`, `places.py` (not in git).

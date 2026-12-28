@@ -5,6 +5,7 @@
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use glam::DVec3;
+use minecart_gen::camera::par_rows;
 use minecart_gen::track::{Piece, RepeatingSource, Segment, Track, TurtleState};
 
 use super::cart::{drawn_on_rail, player_params, Axles, BodyPose};
@@ -224,16 +225,21 @@ fn the_flanges_run_beside_the_rails() {
         .collect();
     // (As far as the player's cart tips and rides on.)
     let most = player_params().kin_phi_max.to_degrees();
-    let mut bad = 0;
-    for (name, st) in styles() {
+    let all = styles();
+    let bad: usize = par_rows(all.len(), |i| {
+        let (name, st) = &all[i];
+        let mut bad = 0;
         for seg in track.segments().take(4) {
             for deg in [0.0, 5.0, most, -5.0, -most] {
-                let what = format!("{name}, {:?}, tipped {deg}", seg.piece);
+                let what = format!("{name}, {:?}, tipped {deg:.0}", seg.piece);
                 let span = (seg.s_start() + 0.6, seg.s_end() - 0.6);
-                bad += walk(&what, &st, seg, span, deg.to_radians(), &rails);
+                bad += walk(&what, st, seg, span, deg.to_radians(), &rails);
             }
         }
-    }
+        bad
+    })
+    .into_iter()
+    .sum();
     assert_eq!(bad, 0, "places with a wheel in the steel");
 }
 
@@ -288,17 +294,19 @@ fn ride(w: &Lap) {
             (lo, hi, t.iter().map(|t| t.map(|p| p.as_dvec3())).collect())
         })
         .collect();
-    let (mut bad, mut len) = (0, 0.0);
-    for (seg, c) in w.chunks_between(w.from, w.end) {
+    let ways = w.chunks_between(w.from, w.end);
+    let ridden = par_rows(ways.len(), |i| {
+        let (seg, c) = ways[i];
         let (a, b) = (seg.samples[c.first].s, seg.samples[c.last].s);
         let near: Vec<[DVec3; 3]> = rails
             .iter()
             .filter(|(lo, hi, _)| *hi > a - 3.0 && *lo < b + 3.0)
             .flat_map(|(_, _, t)| t.iter().copied())
             .collect();
-        bad += walk(&w.place(seg, a), &st, seg, (a, b), 0.0, &near);
-        len += b - a;
-    }
+        (walk(&w.place(seg, a), &st, seg, (a, b), 0.0, &near), b - a)
+    });
+    let bad: usize = ridden.iter().map(|r| r.0).sum();
+    let len: f64 = ridden.iter().map(|r| r.1).sum();
     println!("{len:.0} metres of track ridden");
     assert_eq!(bad, 0, "places with a wheel in the steel");
 }

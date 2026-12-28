@@ -1,6 +1,6 @@
 # `cart`: the user's tuning as the default, and flanges inside the rails
 
-**Where it stands (2026-12-28, orchestrator):** briefed, starting (Opus 5.6, high effort). Keep this paragraph true.
+**Where it stands (2026-12-28, `cart`):** built, on branch `cart`, not on main. Waits for the user: the pictures `screenshots/cart/index.html` and the ride `ride-cart.cmd` (both only in `X:\Games\minecart-cart`). Nothing lands before they have ridden it. What was done: "What was built", at the end.
 
 ## The user's words (2026-12-28)
 
@@ -36,3 +36,21 @@ This file; the top of `crates/minecart/src/plugins/cart_model.rs`.
 ## If it cannot be done
 
 `.\scripts\tell.ps1 orchestrator "<text>"`. When your memory is first summarized: say so at once, commit, write where things stand at the top of this file; a fresh pane goes on. The user comes first on the PC: build and run nothing while their `minecart.exe` runs.
+
+## What was built (2026-12-28)
+
+**The snapshot against the defaults:** only `[cart]` differs. Every other section is today's default to the last digit; `roll_mode = "Kinematic"` is what the game starts with already (`player_params`). So nothing else was changed.
+
+- **Their numbers are the default**, as a sixth preset, "Tuned". The five named ones stay. Three of those got a tub narrower at the bottom, so that the flange clears it: Chunky 0.26 to 0.245, Low & long 0.28 to 0.255, Ironbound 0.27 to 0.238 (half widths, metres).
+- **The flange** begins past the rail's head (`CartStyle::flange_from`: head, wobble, 6 mm of play, and what the tightest curve, 8.5 m, takes) and is the wheel's inner edge. Before, it began 11 mm from the rail's middle, on a head that reaches 33 mm.
+- **Each axle is drawn on the rails under it** (`cart::Axles`): moved by 7 mm at most and turned by 2 degrees in the tightest curve at their wheel spacing. The runaway's too.
+- **On two wheels** the drawn cart rests on the edge of the rail's head. It sank about 2 cm into the steel at 30 degrees. Not asked for; found by the check.
+- **Level crossings:** the rail that runs on ends a little sooner beside the other line's, so that the flanges pass (`crossing_voids`). Only the test laps have crossings; the endless mine has none.
+
+**The check** (`wheels_tests.rs`, 12 s): the drawn wheels against the drawn rails, on a straight, in 8.5 m curves both ways, flat and tipped to 30 degrees, for every preset and the ends of the wheel sliders; and the default cart over every way of the laps `switches` and `crossings`. It failed everywhere on the old wheel. Hard mode tips to 45 degrees: there the tread still touches by about 2 mm more than the check allows, in the tightest curve.
+
+**Does it ride or fit otherwise?** It rides the same: the sim does not know the look. Obstacles go by a fixed outline 1.30 m long. The drawn cart is about 1.63 m long now (1.44 before), so its nose is about 10 cm deeper in a boulder when the wreck begins. It is narrower than the outline. The wreck's body follows the look: longer and narrower than before.
+
+**The hidden ride from `ride-cart.cmd`** (15:31 to 15:42, mine 1, 1920x1080): 600 s, 11.5 km, no error, no wreck; pictures a second 246, least ten seconds 208, longest picture 26 ms. A second one was made to crash at 25 s: the wreck looks as before. Its game, `target/ride/cart/minecart.exe`, is that of dea2e3f0; only tests and notes have changed since. The whole gate has not run yet; it runs at the landing.
+
+**Left:** the website's drawing of the cart still shows the old default (`site/index.html`, the user's word first).

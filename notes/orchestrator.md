@@ -27,7 +27,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 ## Open with the user, one at a time
 
-1. **Asked 14:40, plain text, no answer yet:** what the other warning signs look like; which mining equipment comes through the wall. Also open: the six choices of the TNT cart (they typed "go with your recommendations for the TNT cart" into the sketch pane, unsent: ask, do not assume); their ride of the joined game; the shorter wait (after the MacBook).
+1. **Asked 14:40, plain text, no answer yet:** what the other warning signs look like; which mining equipment comes through the wall. Also open: the six choices of the TNT cart (the line "go with your recommendations for the TNT cart" in the sketch pane's input box was NOT theirs: it is Claude Code's own grey suggestion, the user said so at 20:10. Text standing unsent in a pane's input box is never the user's word); their ride of the joined game; the shorter wait (after the MacBook).
 2. **The wall-and-floor work** (agreed 12:00, their note 9): the caverns stay, track in a big one keeps to a wall or the floor and crosses open air only on a short bridge or a rock pier; one more file to ride on top of the joined game. Not grilled: it opens with one plain question. Their spots: `--seed 3882251377907651374`; loved: places 0,-2,43; -1,-2,44; 0,-6,71; 3,-7,81; disliked: -1,0,20; -1,-2,42; -2,-2,48 (that ride was the game before D).
 3. Floating rock "too much", the long crack "a bit much": look again in the joined game first.
 4. The MacBook's numbers when `endless-4` has them; then perhaps a speed job. Goals: 60 on the MacBook; 144 at 4K on Gaia.

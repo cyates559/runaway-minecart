@@ -28,9 +28,13 @@ All of it exists and is checked on the test yard (`--lap obstacles`; `yard/obsta
 
 ## Handoff to `mine-obstacles-c` (2026-12-27, from `mine-obstacles-b`)
 
-**STATE (18:32):** code of commit `8abd9a9`; **the whole gate is green (18:31, `check.ps1 -Quiet`)**, the marks of main's mines in it, so round A changes no track. Of its own tests the three obstacle tests are green: 80 things in 30 places lie on ground and none is hidden (116 looks); each is drawn once and where it is met, in 16 places; 892 rides past rails and rocks and 12 at boulders end as they should. **Not done:** planted faults, the ride file's game, the hidden ride, any picture.
+**STATE (2026-12-27, 19:06, `mine-obstacles-c`):** steps 1, 2 and 4 are done, the hidden ride (3) waits for a quiet window from the orchestrator.
 
-**THE PC MUST BE QUIET FROM 18:35 TO 18:50 on 2026-12-27** (orchestrator): no build, no test, no game of yours in it; reading and editing are fine. Nothing long may still run at 18:34: the whole gate starts after 18:50.
+- **Planted faults: 18 tried, every check of the round has been red once** (`target/keep/tools/plant.py`, `plant-run.sh`; taken back, never committed). Two of them, in the timber under a missing rail, stayed green at first: the four places of `what_lies_in_the_way_is_drawn_once_and_where_it_is_met` have missing rails on gravel only. Mine 12 (0,0,2), with three over timber, is in the test now, and the test fails if it ever meets no boulder, no rocks, or no missing rail over gravel or over timber.
+- **The ride file** says how often things come (60 mines, 1,081 km of track, as laid): a missing rail 0.9 a km, fallen rocks 0.16 a km, 48 closed lanes, of them 20 with a boulder (12 behind a stop, 8 bare). Its game is that of `8abd9a9`; only a test has changed since.
+- **Pictures** in `screenshots/mine-obstacles/seat` (not in git): `sheet-1` to `-5` as from the seat, `near-1` to `-5` the middle enlarged; left from 20 m, right from 10 m. All kinds are drawn as they should be. The slab and the slide have the walls' own colour and stand out little, the slab least; that is for the user to judge in the ride.
+- **`--place` shows no obstacles** (`Lines::of` in `mine/joined.rs` leaves them out: the named rides stay as they were ridden). The pictures are from a copy of the game with that line taken out for its places (`target/keep/pictures.patch`, not committed). So a tester's note in the endless mine, looked at again with `--place`, lacks what lay there: whether `--place` should show it is a question to the orchestrator.
+- `--shot-dir` has to exist, or the pictures are lost with an error in the log; `quietride.ps1` makes it now. The first start of a newly built game may draw no rock yet in `--views`: take those again.
 
 **Your job, only this, in this order:** 1. the branch green; 2. the ride file; 3. ten hidden minutes in a quiet window; 4. pictures of each kind from the seat. Everything is designed and written. What seems undecided is a question to the orchestrator (`scripts/tell.ps1 orchestrator "<text>"`), not yours to settle. Nothing lands on main before the user has ridden it.
 

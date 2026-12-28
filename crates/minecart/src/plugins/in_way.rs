@@ -259,11 +259,13 @@ mod tests {
 
     /// Places with something of every kind on their lines (`MINECART_IN_WAY=5-8` looks at one
     /// place of each of these mines instead, and says what it finds).
-    const PLACES: [(u64, Id); 4] = [
+    /// The last one is there for its missing rails over timber: the others' are on gravel.
+    const PLACES: [(u64, Id); 5] = [
         (1, (1, 0, 3)),
         (7, (1, 0, 3)),
         (7, (1, 1, 7)),
         (9, (0, 0, 9)),
+        (12, (0, 0, 2)),
     ];
 
     type Tri = [DVec3; 3];
@@ -520,8 +522,8 @@ mod tests {
             let (a, b) = n.split_once('-').expect("from-to");
             (a.parse::<u64>().unwrap(), b.parse::<u64>().unwrap())
         });
-        let some: Vec<(u64, Id)> = match many {
-            Some((a, b)) => (a..=b)
+        let some: Vec<(u64, Id)> = match &many {
+            Some((a, b)) => (*a..=*b)
                 .map(|k| (k, ((k % 2) as i64, (k / 2 % 2) as i64, (k % 11) as i64 + 1)))
                 .collect(),
             None => PLACES.to_vec(),
@@ -540,6 +542,11 @@ mod tests {
         println!("{all:#?}");
         assert!(wrong.is_empty(), "{} things wrong", wrong.len());
         assert!(!all.is_empty());
+        // Each check above has had something to look at.
+        for kind in ["boulder", "rocks", "over None", "over Some"] {
+            let met = all.keys().any(|k| k.contains(kind));
+            assert!(met || many.is_some(), "no {kind} in these places");
+        }
     }
 
     #[test]

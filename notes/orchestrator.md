@@ -18,6 +18,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **22:41: shorter wait on main (a6a5fd9)**; user's file `X:\Games\minecart-speed\ride-endless.cmd`. **The MacBook is locked till morning** (user to unlock). speed's finds, passed to d: driver into fallen rocks at 7,755.7 m of mine 11348424088564981510; a 1.3 s picture 6 s after. Quiet window speed 23:30 to 23:50.
 
+**23:25: the user's newest file** is `X:\Games\minecart-mine-obstacles\ride-endless-dead-ends.cmd` (main f8dda4a: shorter wait + first dead ends; proven by its maker only).
+
 **At work (Opus 5.6 high):**
 - **`mine-obstacles-e`** (w4:p3C, `X:\Games\minecart-mine-obstacles`, 23:08; handoff in `rounds/mine-obstacles.md`): first dead end on main (d6d8dfb). Now: a double-click file from main with a hidden proof; the unfair rocks mended on the branch (a line joining just before rocks: 6 of 108 steady leans get past on easy, 24 such ways in mines 1 to 3, proposed no rocks within 30 m of a join); then other endings and exits. **Nothing lands before the user has seen it.** `-d` closed.
 - **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures ready 21:23 (`screenshots\wall-and-floor\index.html`, on the user's page): **the user's verdict is open**. 23:16: a cave takes wall lines only if no switch is lost, so the note-9 room and -1,-2,44 keep today's lines; new page asked for. Draws 226 to 273 in the note-6 room (was 320); MacBook unmeasured. Meanwhile, after 22:27: the lost ways in the note-6 room and the dig and draw cost.

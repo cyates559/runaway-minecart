@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). D with its two ideas is on main since 2026-12-27 (3000267). `notes/rounds/into-the-game.md`: `same-curves-b` lands the curves, then `endless-4` proves the joined game and measures the MacBook. Beside it `obstacle-sketches` draws; `mine-obstacles` starts when the curves have landed. Round `mine-2` is ridden twice and not finished.
+**Next step:** one pane leads, the `orchestrator` (`notes/orchestrator.md`; for the user, `notes/now.html`). D, its two ideas and the varied curves are on main (1d62388) and in the user's file to ride since 2026-12-27; they have not ridden it yet. `endless-5` measures the MacBook; `mine-obstacles-c` builds the obstacles' file to ride. A shorter wait before the ride waits on branch `same-curves` for the user's yes. Round `mine-2` is ridden twice and not finished.
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -32,9 +32,9 @@
 | 78 | `rock-support` | Side pane (Opus 5.6, high effort): when rock may hold the track up; research and pictures of the user's spot, lands no code | **D with its two ideas on main 2026-12-27** (3000267), the user's yes; pane closed, folder kept for the files they rode. `notes/rounds/rock-support.md` |
 | 79 | `same-curves` | Side pane (Opus 5.6, high effort): why the ride repeats the same curves; more variety to ride; lands no code | Done 2026-12-27, the user: into the game; handed to `same-curves-b`. `notes/rounds/same-curves.md` |
 | 80 | `endless-3` | Continuation of `endless-2` (Opus 5.6, high effort), same folder and branch: round `mine-5` | **On main 2026-12-27** (3a28bf7, the chasm; 9489b3a, the ties' undersides); handed to `endless-4`. `notes/rounds/mine-5.md` |
-| 81 | `same-curves-b` | Continuation of `same-curves` (Opus 5.6, high effort), same folder: the curves into the game | Started 2026-12-27. `notes/rounds/into-the-game.md`, step 2 |
+| 81 | `same-curves-b` | Continuation of `same-curves` (Opus 5.6, high effort), same folder: the curves into the game | **Curves on main 2026-12-27** (1d62388). Closed; a shorter wait (0fc211f) on its branch, not landed. `notes/rounds/same-curves.md`, "The mend" |
 | 82 | `endless-4` | Continuation of `endless-3` (Opus 5.6, high effort), same folder: proves the joined game, swaps the file to ride, measures the MacBook | Started 2026-12-27, waits for the curves. `notes/rounds/into-the-game.md`, step 3 |
 | 83 | `obstacle-sketches` | Side pane (Opus 5.6, high effort): the cart full of TNT, warning signs, what comes out of the wall, drawn from the user's words | Started 2026-12-27. `notes/rounds/obstacle-sketches.md` |
-| 84 | `mine-obstacles` | The user's picked obstacles in the endless mine, then the dead end choices (Opus 5.6, high effort) | Briefed 2026-12-27; starts when the curves are on main. `notes/rounds/mine-obstacles.md` |
+| 84 | `mine-obstacles` | The user's picked obstacles in the endless mine, then the dead end choices (Opus 5.6, high effort) | Round A by `mine-obstacles`, `-b`, now `-c` (same folder): laid, drawn, green on its branch; the file to ride is left. `notes/rounds/mine-obstacles.md` |
 
 Panes 51 to 64 are Opus 5.6 at high effort, each in its own worktree `X:\Games\minecart-<name>`.

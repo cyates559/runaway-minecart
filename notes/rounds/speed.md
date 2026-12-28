@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-27, 21:25, `speed`):** the shorter wait is on branch `speed` (f184aea, 0fc211f put on today's main), its code read, nothing found wrong; the tests `ahead` and `endless` pass, and its new test fails when the farther places are asked for again. The proof ride is at 22:07 to 22:27 (`target/keep/tools/window2207.ps1`), then the whole gate and the landing. Step 2: begun by reading; the MacBook's screen is locked, so no rides there yet. Keep this paragraph true.
+**Where it stands (2026-12-27, 22:30, `speed`):** step 1, the shorter wait, is ridden hidden on quiet Gaia and landing; the file to double-click is `X:\Games\minecart-speed\ride-endless.cmd`. Step 2, the late places: the cause is found and a mend is built on branch `speed-late` (its notes are there), not ridden; it needs the MacBook with its screen unlocked. Step 3 not begun. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -36,3 +36,17 @@ This file; "The mend" on branch `same-curves`; the end of `notes/rounds/mine-5.m
 ## If it cannot be done
 
 `.\scripts\tell.ps1 orchestrator "<text>"`. When your memory is first summarized: say so at once, come to a clean point, write where things stand at the top of this file, commit; a fresh pane goes on.
+
+## Step 1: the proof of the shorter wait (`speed`, 2026-12-27, 22:07 to 22:24)
+
+From `ride-endless.cmd`, hidden, 3840x2160, pictures not capped, no other pane's program in any look:
+
+| Mine | Ride | Wait | Late | Nearest a place came | Pictures a second: mean, least 10 s | Memory at most |
+|---|---|---|---|---|---|---|
+| 11348424088564981510 (the user's) | 7.8 km, 415 s, then the wreck lay there | 25.8 s (38.6 before the mend) | none | 476 m, 28 s before the cart | 220, 163 | 3.2 GB |
+| 16494096567986432328 (with the late places) | 4.2 km | 9.1 s | none | 554 m, 28 s | 237, 184 | 2.9 GB |
+| the user's, begun again from the menu at 20 s and after a wreck at 60 s | | 25.8, then 0.1 and 0.1 s | none | 498 m | 217, 195 | 2.8 GB |
+
+- No error in any. **Begun again in the game itself** had never been tried with the mend: it is there at once, both ways.
+- **The new test was seen to fail** with the farther places asked for again (15 places dug instead of 2).
+- **Not from this change, but seen:** the bot ran into fallen rocks at 7,755.7 m of the user's mine (22 m/s), and about 6 s after that wreck one picture took 1.3 s. The mend does nothing once a ride has begun. The second wreck (made by `--crash-at`) had no such picture.

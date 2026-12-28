@@ -19,7 +19,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 **22:41: shorter wait on main (a6a5fd9)**; user's file `X:\Games\minecart-speed\ride-endless.cmd`. **The MacBook is locked till morning** (user to unlock). speed's finds, passed to d: driver into fallen rocks at 7,755.7 m of mine 11348424088564981510; a 1.3 s picture 6 s after. Quiet window speed 23:30 to 23:50.
 
 **At work (Opus 5.6 high):**
-- **`mine-obstacles-d`** (w4:p39, `X:\Games\minecart-mine-obstacles`): the user likes the first dead end switch (*"lets add them"*): lands it after the gate and a hidden ride, then the other kinds, with a file to ride.
+- **`mine-obstacles-e`** (w4:p3C, `X:\Games\minecart-mine-obstacles`, 23:08; handoff in `rounds/mine-obstacles.md`): first dead end on main (d6d8dfb). Now: a double-click file from main with a hidden proof; the unfair rocks mended on the branch (a line joining just before rocks: 6 of 108 steady leans get past on easy, 24 such ways in mines 1 to 3, proposed no rocks within 30 m of a join); then other endings and exits. **Nothing lands before the user has seen it.** `-d` closed.
 - **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures ready 21:23 (`screenshots\wall-and-floor\index.html`, on the user's page): **the user's verdict is open**. Meanwhile, after 22:27: the lost ways in the note-6 room and the dig and draw cost.
 - **`speed`** (w4:p3B, own folder; `rounds/speed.md`): the shorter wait onto main (user's yes, 21:03), then the late places, then 60 on the MacBook. The user wants to hear when there is a new version to test.
 - **`obstacle-sketches`** (w4:p33) rests, summarized: next sketches to a fresh pane.

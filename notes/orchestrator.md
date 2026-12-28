@@ -22,7 +22,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Ask in the morning:** the walls (second page `screenshots\wall-and-floor-2\index.html`): is the note-9 room with today's tracks enough, or wall tracks even if a way out is lost? Also the rocks rule (on `mine-obstacles`, not landed): no rocks where a line joined in the last 30 m; rock falls halve (38 of 71), not made up for; how often is theirs. **Morning:** ask the user to unlock the MacBook (about an hour, on the charger), then tell `speed`: its late-place mend is on `speed-late`, not landed, seen on Gaia with 4 threads (26 s ahead instead of 14, wait 9 s instead of 13), not yet on the MacBook.
 
-**Open: the late-spot fix asked at 15:00, no answer yet.** `cart` (started for the user's tuning and flanges, `rounds/cart.md`).
+**Open: the late-spot fix asked at 15:00, no answer yet.** `cart` (w4:p3F) done 15:44 on branch `cart`, not landed: waits for the user's ride of `minecart-cart\ride-cart.cmd`; website's cart drawing still the old one.
 
 **At work (Opus 5.6 high):**
 - **Obstacles:** all on main (3dc7c21); the user: no more changes for now. `mine-obstacles-f` rests.

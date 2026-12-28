@@ -50,6 +50,8 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - Not ridden in the game: a plain stop at an exit and on straight on (the stop itself was ridden to the side in mine 8).
 - Two or three games at once made places come 7 to 29 s late (mines 32 and 44); each alone, none was late. Such rides: start one when the one before has begun to ride, and judge lateness only alone.
 
+**The ten hidden minutes from the ride file** (01:25 to 01:35, quiet PC, mine 1): 600 s, 38 switches, no wreck; no place late (nearest 367 m), no error; wait 3.0 s; pictures a second 231, least ten seconds 176, longest picture 28 ms; 2.85 GB. As fast as main (227, 175, 34 ms). Its game, `target/ride/all-ends/minecart.exe`, is that of 562c8ba0; only tests and notes have changed since.
+
 **Tests**
 - `whatever_lies_in_the_way_can_be_passed` was red: it started its cart before the new boulder on a real track (mine 11). It now comes by the lines that join behind the boulder, as a player does. No obstacle was moved for it.
 - `a_closed_track_ends_the_ride` (was `a_boulder_ends_the_ride`) rides rails that end too and checks the cause.

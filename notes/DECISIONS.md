@@ -2192,3 +2192,9 @@ The orchestrator had asked whether to turn off the setting by which Claude Code 
 - Not yet said: whether the obstacles go into the game, and whether the dead end choices start now (asked).
 - One F8 note with no text at 315 m (`X:\Games\minecart-mine-obstacles\notes\playtest\2026-12-27_20-24-44`, mine 17142666499134212666, place 0,0,1), camera flown above and beside the timber: what was meant is asked.
 
+## 2026-12-27 (user, to orchestrator, about 20:43): the obstacles go in; the dead end choices start
+
+- *"yes, add the obstacles and start the dead ends.  My note was a mistake most likely.  Is there also a pane working on having tracks/caves align more so that tracks are more likely to run along walls and such?... I remember having a conversation about that..."*
+  - **Decision:** round A of the obstacles lands on main as ridden; the pane `mine-obstacles-c` (Opus 5.6, high effort) builds round B, the dead end choices.
+  - The empty F8 note was a slip.
+  - The wall-and-floor work has no pane yet; its one plain question was put to them.

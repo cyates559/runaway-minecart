@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 23:30, `mine-obstacles-e`):** round A and the first dead end switch are on main. **The file the user rides next: `ride-endless-dead-ends.cmd`** in this folder, main as it is (f8dda4a4), proven hidden ("The file with the first dead ends"). The rule against rocks behind a joining line and the other endings are written and not yet built or tested. Nothing more lands before the user has seen it.
+**Where it stands (2026-12-27, 23:30, `mine-obstacles-e`):** round A and the first dead end switch are on main. **The file the user rides next: `ride-endless-dead-ends.cmd`** in this folder, main as it is (f8dda4a4), proven hidden ("The file with the first dead ends"). The rule against rocks behind a joining line is on the branch, tested ("Rocks behind a join"). The other endings are written and being tested. Nothing more lands before the user has seen it.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -33,7 +33,20 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - A mine with a dead end early for who never leans is found by `target/keep/early.exe <from> <to> <metres>`: in mines 1 to 24, one within 1,500 m.
 - Two games and a build at once made mine 8 wait 38 to 43 s and one place come 13.5 s late: that says nothing about the game, only that such rides are done one at a time.
 
-## Rocks behind a join (found 2026-12-27; not repaired)
+## Rocks behind a join (found 2026-12-27; mended on the branch, not on main)
+
+**Mended (`mine-obstacles-e`):** no rocks where another line joins in the 30 m before them (`JOINED` in `mine/in_way.rs`): they lie at a later spot or a rail is missing instead. The test rides every way that joins before rocks (`rocks_are_passed_by_whoever_joins_before_them`; other mines with `MINECART_JOINS=4-9`).
+
+| Mines 4 to 9, 270 places | Falls of rock | Came off, easy | Came off, hard |
+|---|---|---|---|
+| No rule: joined within 15 m / 15 to 30 m | not counted | 27 of 70 / 0 of 12 | 65 of 70 / 1 of 12 |
+| Rule of 15 m: 15 to 30 m | 90 | 0 of 32 | 6 of 32 |
+| **Rule of 30 m** | 75 | none | none |
+
+- **Its price: fewer rocks.** In mines 1 to 3 (135 places) 38 falls, where the first count had 71. Not made up for: how often is the user's to say.
+- No line changes and no mark of a mine changed.
+
+What was found:
 
 In `speed`'s hidden ride the driver program ran into fallen rocks at 7,755.7 m of mine 11348424088564981510: place (3,0,10), line 0, rocks at 249.5 m.
 

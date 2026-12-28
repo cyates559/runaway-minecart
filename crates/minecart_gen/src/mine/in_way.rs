@@ -100,6 +100,9 @@ const GAP: (f64, f64) = (6.0, 10.0);
 const ROCKS: f64 = 6.0;
 /// How far on room for rocks is looked for before a rail is missing instead, metres.
 const ROCKS_LOOK: f64 = 250.0;
+/// No line joins so few metres before rocks: its last bend pushes the cart about while it is
+/// being tilted, and whoever came that way hardly got past them.
+const JOINED: f64 = 30.0;
 /// Two things on two wheels are this far apart at the least, metres.
 const APART: f64 = 80.0;
 /// How near another line may be: to a missing rail, to rocks (a slide reaches 3.25 m).
@@ -217,8 +220,9 @@ pub struct Track<'a> {
     line: usize,
     samples: &'a [Sample],
     bands: Vec<Band>,
-    /// Where others leave it.
+    /// Where others leave it, and where they join it.
     leave: Vec<f64>,
+    join: Vec<f64>,
 }
 
 /// Room for one thing: which sides it may be on, and whether rocks may lie there.
@@ -251,6 +255,7 @@ impl<'a> Track<'a> {
             samples,
             bands,
             leave: dug.lines.iter().filter_map(|x| on(x.from)).collect(),
+            join: dug.lines.iter().filter_map(|x| on(x.to)).collect(),
         }
     }
 
@@ -378,7 +383,9 @@ impl<'a> Track<'a> {
             || [i0, (i0 + i1) / 2, i1]
                 .iter()
                 .all(|&i| !self.dug.heart.holds(self.samples[i].frame.pos));
+        let joined = |x: &f64| *x > s0 - JOINED && *x < s1;
         let rocks = walled
+            && !self.join.iter().any(joined)
             && curve_outer_side(self.samples, from, to)
                 .is_some_and(|s| s == side || side.is_some() && s.is_none())
             && steady(from)

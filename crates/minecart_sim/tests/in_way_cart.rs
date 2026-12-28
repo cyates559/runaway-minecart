@@ -5,7 +5,7 @@
 use minecart_gen::camera::par_rows;
 use minecart_gen::mine::in_way::What;
 use minecart_gen::mine::net::{Net, Ways};
-use minecart_gen::mine::{grade_at, Dug, Id, Places, Settings};
+use minecart_gen::mine::{grade_at, Dug, End, Id, Places, Settings};
 use minecart_gen::track::{SpeedModel, Thing, Track};
 use minecart_sim::bot::{drive, four_wheel_lean, BotParams};
 use minecart_sim::{step, CartInput, CartState, DerailCause, Mode, RollMode, SimParams};
@@ -23,12 +23,38 @@ fn usual(depth: f64) -> f64 {
     ((m.gravity * g.sin() - m.c_rr * m.gravity * g.cos()) / m.c_drag).sqrt()
 }
 
-/// Rides at one thing from `z0` to `z1` of a line. `Err`: how the cart came off, and how many
-/// metres past its beginning.
+/// Rides at one thing from `z0` to `z1` of a line, along it. `Err`: how the cart came off, and how
+/// many metres past its beginning.
 fn meet(
     net: &Net,
     dug: &Dug,
     line: usize,
+    (z0, z1): (f64, f64),
+    fast: f64,
+    mode: RollMode,
+    leans: bool,
+) -> Result<(), (DerailCause, f64)> {
+    let from = (z0 - BEFORE).max(0.0);
+    come(
+        net,
+        dug,
+        line,
+        (line, from, from),
+        (z0, z1),
+        fast,
+        mode,
+        leans,
+    )
+}
+
+/// The same from any spot from which one comes there: a line, the metre along it, and what that
+/// is in metres of the thing's own line.
+#[allow(clippy::too_many_arguments)]
+fn come(
+    net: &Net,
+    dug: &Dug,
+    line: usize,
+    (on, at, from): (usize, f64, f64),
     (z0, z1): (f64, f64),
     fast: f64,
     mode: RollMode,
@@ -39,10 +65,9 @@ fn meet(
         ..SimParams::default()
     };
     let bot = BotParams::default();
-    let from = (z0 - BEFORE).max(0.0);
     let v = fast * usual(-dug.lines[line].start.pos.y);
     let mut track = Track::new();
-    let mut ways = Ways::new(net, (dug.id, line), from, from, v, 0.0).unwrap();
+    let mut ways = Ways::new(net, (dug.id, on), at, from, v, 0.0).unwrap();
     ways.maintain(net, &mut track, from);
     let mut st = CartState::at_speed(from + 0.5, v);
     let mut report = Default::default();
@@ -115,6 +140,67 @@ fn whatever_lies_in_the_way_can_be_passed() {
     free.iter()
         .for_each(|x| println!("without a lean: {}", x.1));
     assert!(all.len() > 200 && off.is_empty() && free.is_empty());
+}
+
+/// Fallen rocks are passed by whoever comes onto their line shortly before them, too. (Found in a
+/// hidden ride, 2026-12-27: a line joined 5 m before rocks, and its bend threw the cart off.)
+#[test]
+fn rocks_are_passed_by_whoever_joins_before_them() {
+    // (`MINECART_JOINS=1-9` looks at other mines.)
+    let asked = std::env::var("MINECART_JOINS").ok();
+    let (a, b) = asked.as_deref().map_or((1, 3), |n| {
+        let (a, b) = n.split_once('-').expect("from-to");
+        (a.parse().unwrap(), b.parse().unwrap())
+    });
+    let ids: Vec<(u64, Id)> = (a..=b)
+        .flat_map(|seed: u64| (-1..=1).flat_map(move |x| (-1..=1).map(move |y| (seed, x, y))))
+        .flat_map(|(seed, x, y)| [1, 3, 5, 8, 11].map(|z| (seed, (x, y, z))))
+        .collect();
+    let rows = par_rows(ids.len(), |i| {
+        let (seed, id) = ids[i];
+        let dug = Places::new(seed).dig(id, &Settings::default());
+        let net = Net::of([&dug]).expect("a net");
+        let mut out = Vec::new();
+        let mut rocks = 0;
+        for (line, what) in &dug.in_way {
+            let What::Passed(w) = what else { continue };
+            if !matches!(w.thing, Thing::Rocks { .. }) {
+                continue;
+            }
+            rocks += 1;
+            for (k, l) in dug.lines.iter().enumerate() {
+                let End::On(m, x) = l.to else { continue };
+                if m != *line || x > w.z1 || x < w.z0 - 70.0 {
+                    continue;
+                }
+                let run = l.len.min(x).min(60.0);
+                let from = (k, l.len - run, x - run);
+                for mode in [RollMode::Kinematic, RollMode::Physical] {
+                    for fast in SPEEDS {
+                        let end = come(&net, &dug, *line, from, (w.z0, w.z1), fast, mode, true);
+                        let here = format!("mine {seed} {id:?} line {line} at {:.0} m", w.z0);
+                        out.push((w.z0 - x, here, mode, fast, end));
+                    }
+                }
+            }
+        }
+        (rocks, out)
+    });
+    let rocks: usize = rows.iter().map(|x| x.0).sum();
+    let all: Vec<_> = rows.into_iter().flat_map(|x| x.1).collect();
+    println!("{rocks} falls of rock");
+    for (lo, hi) in [(-9.0, 15.0), (15.0, 30.0), (30.0, 45.0), (45.0, 70.0)] {
+        let of = || all.iter().filter(|x| x.0 >= lo && x.0 < hi);
+        for mode in [RollMode::Kinematic, RollMode::Physical] {
+            let off = of().filter(|x| x.2 == mode && x.4.is_err()).count();
+            let n = of().filter(|x| x.2 == mode).count();
+            println!("joined {lo} to {hi} m before, {mode:?}: {n} rides, {off} came off");
+        }
+    }
+    let off: Vec<_> = all.iter().filter(|x| x.4.is_err()).collect();
+    off.iter().for_each(|x| println!("off: {x:?}"));
+    // (The rule leaves few ways that join near rocks: that there are rocks is what counts.)
+    assert!(rocks > 20 && !all.is_empty() && off.is_empty());
 }
 
 /// Whoever stays on a lane with a boulder ends there: at the buffer stop before it, or where the

@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 20:45, `mine-obstacles-c`):** the user rode round A and wants it in the game: *"yes, add the obstacles and start the dead ends"* (they had found it *"fine for now, the obstacles don't add much on their own"*). It lands on main as ridden. Round B is begun: next is one such switch, and pictures of it from the seat for the user before any number is tuned. The numbers of round A stay as they are; what was open about it is in STATE below.
+**Where it stands (2026-12-27, 20:55, `mine-obstacles-c`):** **round A is on main**, as ridden, the whole gate green. The user: *"yes, add the obstacles and start the dead ends"* (they had found it *"fine for now, the obstacles don't add much on their own"*). Its numbers stay as they are; what was open about it is in STATE below. **Round B has no code yet:** my memory was summarized, a fresh pane builds it from "Handoff to `mine-obstacles-d`", after the user's words.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -12,6 +12,31 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - The dead end choices, in full in DECISIONS. The heart of it: *"I want track to come to an obvious end right after a switch that's not in a multi-lane area (I call the multi lane areas highways).. so the player has to make a more suprise decision. We can end the track in any way (randomly based on the seed/location as usual)... there can be a buffer stop, there can be mangled rails that just end (and send the cart flying off), there can be a boulder on the track as we've tested in other areas... and the track can even continue on after the boulder... we want to try to not reduce number of actual good choices a player can make (at intersections)... it's why I see most of the dead choices being sprinkled on top of the existing track (adding new choices that quickly come to an end in one direction insetad of turning good choices into dead ones). A dead end choice is any route/choice I can make at a junction that causes automatic death/ end of game... we have these on highways now in the endless mode and they are great, but outside the highways is mainly what I'm after."*
 - Which way ends: either, by seed and place. Where: *"anywhere, even a highway exit, as long as you can see it a bit before the switch/choice point"*. Behind a boulder: mostly a short piece of track for show that soon ends or runs into rock; now and then a boulder on a real track that another way still reaches.
 - **"Highways" is their word** for the stretches with tracks side by side. Use it with them.
+
+## Handoff to `mine-obstacles-d` (2026-12-27, from `mine-obstacles-c`): round B
+
+**Why a fresh pane:** my memory was summarized. **No code of round B is written.** What stands here under "Read in the code" is from reading, nothing of it tried.
+
+**Your job, in this order:**
+1. One dead end switch, laid by the seed in the endless mine, at two or three places.
+2. Pictures of it from the seat, before the switch and at it, to the orchestrator. **Stop there until the user has seen them**: no numbers are tuned before that.
+3. Then the rest of round B, and a second file to ride with its own copy of the game (own name, own folder under `target/ride/`), ridden hidden for ten minutes first. Nothing lands before the user has ridden it.
+
+**Read:** the user's words at the top of this file; "Round B"; "What has to stay true"; DECISIONS, 2026-12-27, "the obstacles' grill, round 2: the dead end choices" and the last section. The user, after riding round A: *"the obstacles don't add much on their own, but i wonder if adding the dead end choices will add more stuff to avoid in the game"*. **Not:** the handoff to `mine-obstacles-c`, but for its commands (the checks, `quietride.ps1`, `--views`) and "How it hangs together".
+
+**Read in the code:**
+- *Lines* (`mine/lines.rs`, `lines/links.rs`): `Places::dig_once` lays lines from door to door, then links between them (`barest`, `join`), then small drops (`small`); `Places::dig` lays what lies in the way last. `Work::seats(true)` gives the spots where a switch to leave a line can stand; it keeps clear of other switches, highways, highlights and a line's ends, so a highway's exit needs a rule of its own.
+- *A line has no way yet to end nowhere:* `End` is a door, a spot on a line or, while digging, a lane. `join`, `lay` and `judge` all want a goal to arrive at, and `judge` the usual speed there.
+- *An end for the cart is there already:* `Dug::stops` (line, metre) closes a line; `Net::leads` counts a way that meets a stop as not leading out; `Ways::open` lays a first segment on every way out of a switch; `in_way::What::Closed` is a stop or a boulder at such a metre, drawn and hit. A highway's closed lane goes on behind its stop; a short dead way would not.
+- *Not looked at:* mangled rails that end and send the cart off, in the endless mine; what the drawing and the rock do with a line that just ends; how the driver program chooses at a switch with a dead way (`leads_out` is what the tests ask).
+
+**Two ways to lean:** the user wants both that straight on ends and that the leaned way ends. The first means that at such a switch the good way is the one that leaves, which a new way laid on top of good track does not give by itself. How it is laid is open; no good choice may be lost by it.
+
+**The marks** of the mines change in round B, since lines are added; round A's rule "do not make them anew" is for round A only. Say so when you make them.
+
+**Do not touch, commit or delete:** `ride-endless-obstacles.cmd` and `target/ride/endless/` (the user's round A file and its game). `target/keep/tools` has the helpers, `target/keep/copy` a copy of that game for hidden rides.
+
+**Always:** never a game without `--hidden`; if the user starts a ride, stop everything heavy (`target/keep/tools/watch-rider.sh <seconds>` ends when they do); read your tell file before every commit; if you are summarized, say so at once: I did not, and told the orchestrator the opposite by mistake.
 
 ## Round A: what they picked, on the endless mine's track
 

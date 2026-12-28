@@ -18,7 +18,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **At work (Opus 5.6 high):**
 - **`mine-obstacles-d`** (w4:p39, `X:\Games\minecart-mine-obstacles`): the user likes the first dead end switch (*"lets add them"*): lands it after the gate and a hidden ride, then the other kinds, with a file to ride.
-- **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures of the big rooms first.
+- **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures ready 21:23 (`screenshots\wall-and-floor\index.html`, on the user's page): **the user's verdict is open**. Meanwhile, after 22:27: the lost ways in the note-6 room and the dig and draw cost.
 - **`speed`** (w4:p3B, own folder; `rounds/speed.md`): the shorter wait onto main (user's yes, 21:03), then the late places, then 60 on the MacBook. The user wants to hear when there is a new version to test.
 - **`obstacle-sketches`** (w4:p33) rests, summarized: next sketches to a fresh pane.
 

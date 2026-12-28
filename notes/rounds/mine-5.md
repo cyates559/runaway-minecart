@@ -265,6 +265,13 @@ No wreck and no error in either. One ride each, and the same seed digs another m
 
 **Tools:** `step3-proof.sh`, `step3-pictures.sh`, `sheets.ps1` in `target/keep/tools`. Rides in pairs wait 25 to 33 s instead of 11 before they start: reckon that in, or no picture is taken.
 
+### The marks and the MacBook, where they stand (`endless-4`, 2026-12-27, 16:25)
+
+- **Linux (zeus, code of `1d62388`): 13 marks**, `target/keep/marks-j-linux2.txt`; twelve of them dug twice, alike both times. Compared with nothing yet: Windows waits for the orchestrator's word (nobody measuring, nobody riding), Apple for the MacBook.
+- **The marks' test fails as it is on main, on its own sample and not on a difference between machines:** `PLACES` in `tests/same_rock.rs` wants a tunnel ground where carts fly, and mine 3, (1, 0, 7) has no such stretch since the lines are laid otherwise. The gate leaves that test out, so nobody saw it. On zeus, in my copy only, `(5, (1, 1, 7), Kind::Tunnels)` stands there instead: use the same on Windows and Apple. **Not changed in the repository yet;** it is that one line. (4 of 30 tunnel grounds looked through have a flight now; how many had one before was not counted.)
+- **The MacBook** answers a ping on its Wi-Fi address but not on its ssh port (16:13 to 16:18, from Gaia and zeus). The orchestrator asks the user to open it; no more tries before its word.
+- The folder `~/minecart-endless-3` on zeus is mine and stays until the marks are compared; delete it then.
+
 ## For whoever takes step 3 of `into-the-game` (`endless-3`, 2026-12-27, 14:30)
 
 The job itself is in `into-the-game.md`, step 3. Here is only how it was done in the night, with what I have not tried marked so. **Start nothing before the orchestrator says that step 2 is on main; ask it for a quiet window before the proof ride and for its word before the swap.**

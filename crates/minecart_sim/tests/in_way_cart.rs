@@ -6,7 +6,7 @@ use minecart_gen::camera::par_rows;
 use minecart_gen::mine::in_way::What;
 use minecart_gen::mine::net::{Net, Ways};
 use minecart_gen::mine::{grade_at, Dug, End, Id, Places, Settings};
-use minecart_gen::track::{SpeedModel, Thing, Track};
+use minecart_gen::track::{Closed, SpeedModel, Thing, Track};
 use minecart_sim::bot::{drive, four_wheel_lean, BotParams};
 use minecart_sim::{step, CartInput, CartState, DerailCause, Mode, RollMode, SimParams};
 
@@ -45,6 +45,28 @@ fn meet(
         mode,
         leans,
     )
+}
+
+/// Where one comes from to a spot of a line: from further back on it; or, where a boulder of a dead
+/// end choice lies on the way (a real track that is blocked), by the lines that join behind that.
+fn ways_to(dug: &Dug, line: usize, z: f64) -> Vec<(usize, f64, f64)> {
+    let from = (z - BEFORE).max(0.0);
+    let shut = (dug.stops.iter())
+        .filter(|x| x.0 == line && x.1 < z && x.1 > from - 10.0)
+        .map(|x| x.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    if shut == f64::NEG_INFINITY {
+        return vec![(line, from, from)];
+    }
+    (dug.lines.iter().enumerate())
+        .filter_map(|(k, l)| match l.to {
+            End::On(m, x) if m == line && x > shut && x < z => {
+                let run = l.len.min(x).min(BEFORE);
+                Some((k, l.len - run, x - run))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The same from any spot from which one comes there: a line, the metre along it, and what that
@@ -109,15 +131,17 @@ fn whatever_lies_in_the_way_can_be_passed() {
         for (line, what) in &dug.in_way {
             let What::Passed(w) = what else { continue };
             let rocks = matches!(w.thing, Thing::Rocks { .. });
-            for mode in [RollMode::Kinematic, RollMode::Physical] {
-                for fast in SPEEDS {
-                    let [with, without] =
-                        [true, false].map(|x| meet(&net, &dug, *line, (w.z0, w.z1), fast, mode, x));
-                    let here = format!(
-                        "mine {seed} {id:?} line {line} at {:.0} m, {mode:?} {fast}, {:?}",
-                        w.z0, w.thing
-                    );
-                    out.push((rocks, here, with, without));
+            for from in ways_to(&dug, *line, w.z0) {
+                for mode in [RollMode::Kinematic, RollMode::Physical] {
+                    for fast in SPEEDS {
+                        let [with, without] = [true, false]
+                            .map(|x| come(&net, &dug, *line, from, (w.z0, w.z1), fast, mode, x));
+                        let here = format!(
+                            "mine {seed} {id:?} line {line} at {:.0} m from {from:?}, {mode:?} {fast}, {:?}",
+                            w.z0, w.thing
+                        );
+                        out.push((rocks, here, with, without));
+                    }
                 }
             }
         }
@@ -203,10 +227,11 @@ fn rocks_are_passed_by_whoever_joins_before_them() {
     assert!(rocks > 20 && !all.is_empty() && off.is_empty());
 }
 
-/// Whoever stays on a lane with a boulder ends there: at the buffer stop before it, or where the
-/// bare one's rails leave their line; and nowhere before.
+/// Whoever stays on a track with a boulder, or whose rails just end, ends there: at the buffer
+/// stop before the boulder, where the bare one's rails leave their line, or by running off the
+/// last rail; and nowhere before.
 #[test]
-fn a_boulder_ends_the_ride() {
+fn a_closed_track_ends_the_ride() {
     let ids: Vec<(u64, Id)> = (1..=12)
         .flat_map(|seed| (0..6).map(move |k| (seed, (k % 2, k / 2 % 2, 1 + 2 * k))))
         .collect();
@@ -229,16 +254,25 @@ fn a_boulder_ends_the_ride() {
                     false,
                 );
                 let here = format!("mine {seed} {id:?} line {line} {s:?} at {fast}: {end:?}");
-                let good = matches!(end, Err((_, past)) if (-0.1..1.0).contains(&past));
-                out.push((s.stop_face().is_some(), good, here));
+                let (kind, cause) = match s.what {
+                    Closed::RailsEnd(_) => (2, DerailCause::RanOffEnd),
+                    _ if s.stop_face().is_some() => (0, DerailCause::HitBufferStop),
+                    _ => (1, DerailCause::HitBoulder),
+                };
+                let good =
+                    matches!(end, Err((why, past)) if why == cause && (-0.1..1.0).contains(&past));
+                out.push((kind, good, here));
             }
         }
         out
     });
     let all: Vec<_> = rows.into_iter().flatten().collect();
-    let n = [true, false].map(|warned| all.iter().filter(|x| x.0 == warned).count());
-    println!("rides at a boulder: {} behind a stop, {} bare", n[0], n[1]);
+    let n = [0, 1, 2].map(|kind| all.iter().filter(|x| x.0 == kind).count());
+    println!(
+        "rides at a boulder: {} behind a stop, {} bare; at rails that end: {}",
+        n[0], n[1], n[2]
+    );
     let wrong: Vec<_> = all.iter().filter(|x| !x.1).collect();
     wrong.iter().for_each(|x| println!("{}", x.2));
-    assert!(n[0] > 0 && n[1] > 0 && wrong.is_empty());
+    assert!(n.iter().all(|n| *n > 0) && wrong.is_empty());
 }

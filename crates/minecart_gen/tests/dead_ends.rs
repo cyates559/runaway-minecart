@@ -17,6 +17,8 @@ use minecart_gen::track::Closed;
 /// Metres before the switch from which its end is seen, and where doing nothing ends the ride.
 const SEEN: f64 = 30.0;
 const SEEN_AHEAD: f64 = 38.0;
+/// Metres from the stop of a highway's closed lane to an exit that ends.
+const PAST_STOP: f64 = 60.0;
 
 /// How a dead end choice lies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -165,6 +167,12 @@ fn they_take_no_choice_away() {
                 net.leads_out((id, good.0), good.1),
                 "{here}: no way past it"
             );
+            if c.way == Way::Exit {
+                // (Its buffer stop would hide the end.)
+                let own = with.stops.iter().filter(|x| x.0 == c.host);
+                let hid = own.map(|x| x.1).any(|s| s < c.at && s > c.at - PAST_STOP);
+                assert!(!hid, "{here}: right behind the stop of a closed lane");
+            }
             if c.way == Way::Real {
                 let past = |l: &minecart_gen::mine::Line| matches!(l.to, End::On(m, s) if m == c.line && s > c.stop);
                 assert!(

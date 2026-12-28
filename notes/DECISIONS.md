@@ -2224,3 +2224,8 @@ Shown the first switch in three places, and told the orchestrator found the end 
 - *"I like the dead end switches for now lets add them"*
   - **Decision:** the end stays as drawn (stop, red lantern, lamps as they are). They go into the game.
   - **The orchestrator's reading, told to them:** this first kind lands once the tests and a hidden ride pass; the other ways of ending (straight on ending, mangled rails, boulders, highway exits) follow with a file to ride.
+
+## 2026-12-28 14:08 (user, to orchestrator): after trying the file with every kind of dead end
+
+- *"I tried ride-endless-all-ends.cmd and it seems fine from what I tried... I say we leave it for now.  did that include the changes that put more tracks on walls like we were talking?  the macbook is unlocked and plugged."*
+  - "Leave it for now": whether that means the dead ends go in as they are, or stay out, was asked back.

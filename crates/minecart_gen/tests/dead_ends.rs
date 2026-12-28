@@ -209,6 +209,9 @@ fn they_take_no_choice_away() {
         *n.entry(k).or_default() += v;
     }
     println!("{n:#?}");
+    if std::env::var("MINECART_DEAD").is_ok() {
+        return;
+    }
     for way in [Way::Aside, Way::Exit, Way::Ahead, Way::Real] {
         assert!(n.keys().any(|k| k.0 == way), "none of {way:?}");
     }
@@ -248,9 +251,16 @@ fn the_end_is_seen_before_the_switch() {
             } else {
                 SEEN
             };
-            let eye = rock.ways[c.host].at(c.at - from).pos + DVec3::Y * 2.0;
-            let far = eye.distance(it) - 0.5;
-            let hit = rock.hit(eye, (it - eye).normalize(), far);
+            let free = |before: f64| {
+                let eye = rock.ways[c.host].at(c.at - before).pos + DVec3::Y * 2.0;
+                let far = eye.distance(it) - 0.5;
+                rock.hit(eye, (it - eye).normalize(), far).is_none()
+            };
+            // Where it is hidden from there: the metre before the switch from which on it is seen.
+            let late = (!free(from)).then(|| {
+                let hid = (0..from as usize).map(|d| d as f64).find(|d| !free(*d));
+                hid.unwrap_or(from) - 1.0
+            });
             let here = format!(
                 "mine {seed} {id:?} {:?} line {} at {:.1}, {:?}: laid {}, is {}",
                 dug.kind,
@@ -260,7 +270,7 @@ fn the_end_is_seen_before_the_switch() {
                 name(c.what),
                 name(what)
             );
-            (here, hit.map(|h| eye.distance(h)))
+            (here, late)
         };
         dead.iter().map(one).collect()
     });

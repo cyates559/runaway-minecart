@@ -31,6 +31,8 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - With the red lantern: yes, from 30 m before the switch as a dot, from 15 m clearly.
 - Rails that end and bare boulders: hardly, even 4 m before the switch. A boulder has the colour of the rock behind it. The headlight shows it only after the choice.
 - Straight on: the player's own cart also covers the end.
+- Mines 5 to 40 looked at by hand too (`MINECART_DEAD=5-12`, two or three ranges side by side): two ends are hidden 30 m before the switch, but seen from 28 m (mine 34, place 1,0,11) and 22 m (mine 11, place 1,1,7); both became plain stops with the lantern. Left so: "a bit before the switch" holds. The gate looks at mines 1 to 4 and five more places.
+- In the dug rock a boulder that would lie on a bridge becomes a plain stop: about every third one (10 of 25 in mines 5 to 20).
 - The test asks only for a clear line of sight, so it says nothing about this. No sign was invented: the look is the user's.
 
 **Ridden hidden into each kind** (`target/keep/tools/endrides.sh`; mine and the letters for `--choose`). All came off at the metre and in the way they should:

@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 23:08, `mine-obstacles-d`):** round A and **the first dead end switch are on main** (d6d8dfbd6, landed 22:56, every test of the gate green on top of `speed`'s shorter wait). My memory was summarized at 22:41, so **a fresh pane goes on**: "Handoff to `mine-obstacles-e`". Nothing of the other endings is written. Open beside it: rocks just behind a joining line ("Rocks behind a join").
+**Where it stands (2026-12-27, 23:30, `mine-obstacles-e`):** round A and the first dead end switch are on main. **The file the user rides next: `ride-endless-dead-ends.cmd`** in this folder, main as it is (f8dda4a4), proven hidden ("The file with the first dead ends"). The rule against rocks behind a joining line and the other endings are written and not yet built or tested. Nothing more lands before the user has seen it.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -23,6 +23,15 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 **Read:** the user's words above; "Round B, the first switch" (what is there, its numbers, what is left, an untried idea for straight on); "What has to stay true". The first switch stays exactly as drawn.
 
 **Do not touch, commit or delete** `ride-endless-obstacles.cmd` and `target/ride/endless/` (the user's round A file and its game). `site/` is left alone: its lines are the user's, the orchestrator asks them. Never a game without `--hidden`.
+
+## The file with the first dead ends (2026-12-27, `mine-obstacles-e`)
+
+`ride-endless-dead-ends.cmd` (not in git, like the other one: do not commit or delete it) starts `target/ride/dead-ends/minecart.exe`, main at f8dda4a4: the shorter wait and the first dead end switches.
+
+- **The hidden ride from that file, 23:11 to 23:21, mine 1:** 600 s, 37 switches; no place late (nearest 378 m), no error, no wreck; wait 4.3 s; pictures a second 227, least ten seconds 175, longest picture 34 ms; 2.8 GB. Another pane's game ran in the first ten seconds; no figure is off for it. Two dead end switches passed.
+- **A hidden ride into a dead end, the first in the game itself:** mine 8, no lean at the first two switches, a lean to the right at the third (1,239 m, 74 s): the buffer stop at 1,262.9 m, 18.4 m/s, 1.3 s after the switch. The wait there was 9.9 s. The file's opening lines name this spot. (`target/keep/tools/deadend.sh`; pictures in `screenshots/mine-obstacles/raw/end8CCR`.)
+- A mine with a dead end early for who never leans is found by `target/keep/early.exe <from> <to> <metres>`: in mines 1 to 24, one within 1,500 m.
+- Two games and a build at once made mine 8 wait 38 to 43 s and one place come 13.5 s late: that says nothing about the game, only that such rides are done one at a time.
 
 ## Rocks behind a join (found 2026-12-27; not repaired)
 

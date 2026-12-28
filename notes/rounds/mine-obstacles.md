@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-28, 00:20, `mine-obstacles-e`, whose memory was summarized at 23:27 on the 27th: a fresh pane goes on from "Handoff to `mine-obstacles-f`"):** round A and the first dead end switch are on main. **The file the user rides next: `ride-endless-dead-ends.cmd`** in this folder, main as it is (f8dda4a4), proven hidden ("The file with the first dead ends"). On the branch only: the rule against rocks behind a joining line, tested; the other endings, built, **not finished: one test is red** and no ride in the game yet. Nothing more lands before the user has seen it.
+**Where it stands (2026-12-28, `mine-obstacles-f`):** round A and the first dead end switch are on main. The other endings and highway exits are finished and proven on the branch `mine-obstacles`; **nothing of it, nor the rocks rule, lands before the user has ridden it** (`ride-endless-all-ends.cmd`). See "The other endings, proven". The file with main as it is, `ride-endless-dead-ends.cmd`, stays too.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -13,34 +13,52 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - Which way ends: either, by seed and place. Where: *"anywhere, even a highway exit, as long as you can see it a bit before the switch/choice point"*. Behind a boulder: mostly a short piece of track for show that soon ends or runs into rock; now and then a boulder on a real track that another way still reaches.
 - **"Highways" is their word** for the stretches with tracks side by side. Use it with them.
 
-## Handoff to `mine-obstacles-f` (2026-12-28, from `mine-obstacles-e`): finish the other endings
+## The other endings, proven (2026-12-28, `mine-obstacles-f`)
 
-**Your job:** the endings of round B up to a second file the user rides, with its own copy of the game (own name, own folder under `target/ride/`), ridden hidden for ten minutes first (ask the orchestrator for a quiet window). **None of it, nor the rocks rule, lands before the user has ridden it.** The first switch stays exactly as drawn.
+**What is built** (`mine/lines/dead.rs`; what a dead end ends at is `Dug.dead`). Mines 1 to 40, 725 km of track, 161 dead ends: 46 buffer stops, 49 rails that end, 31 boulders behind a stop, 35 bare boulders.
 
-**What is built** (`mine/lines/dead.rs`; what a dead end ends at is `Dug.dead`). Counted in mines 1 to 40, 725 km, 162 dead ends, before the last change to the exits:
-
-| Where | Buffer stop | Rails that end | Boulder, stop before it | Boulder, bare |
-|---|---|---|---|---|
-| To the side, from a single track | 43 | 41 | 14 | 15 |
-| A highway's exit | 2 | 7 | 6 | 5 |
-| Straight on ends, the leaned way is good | 1 | 1 | 2 | 2 |
-| A boulder on a real track | - | - | 10 | 13 |
+| Where | How many |
+|---|---|
+| To the side, from a single track | 113 |
+| A highway's exit (60 m clear of a closed lane's stop: it would hide the end) | 19 |
+| A boulder on a real track that another way joins further on | 23 |
+| Straight on ends, the leaned way is good | 6 |
 
 - Behind a boulder there may be track for show; behind rails that end there is none.
-- Exits keep 60 m from the stop of a closed lane (`PAST_STOP`): in the first picture a buffer stop hid the exit's end.
-- **Straight on is rare (6 of 162).** To find any more than 4, `mine-obstacles-e` lowered the distance its end is seen from, from 45 to 38 m before it (`SEEN_AHEAD`), in the code and in its test. Nobody has judged that; the user's word is only "a bit before the switch".
+- **Never judged by the user:** straight on's end is seen from 38 m before it, lowered from 45 by `mine-obstacles-e` to find any more than 4 of them (`SEEN_AHEAD`, in the code and in its test).
 
-**Tests, 00:16:** `dead_ends`, `net`, `in_way`, `same_rock`, `endless`, `ahead` pass. **Red: `the_same_mine_on_every_machine` in `tests/mine.rs`**: lines changed, as meant; make its marks anew once the lines are final. Not run with the endings: the tests of `minecart_sim` and of the game, and any ride.
+**For the user to judge: can the end be seen in time?** The page with every kind, not in git: `screenshots/mine-obstacles/ends/index.html`.
+- With the red lantern: yes, from 30 m before the switch as a dot, from 15 m clearly.
+- Rails that end and bare boulders: hardly, even 4 m before the switch. A boulder has the colour of the rock behind it. The headlight shows it only after the choice.
+- Straight on: the player's own cart also covers the end.
+- The test asks only for a clear line of sight, so it says nothing about this. No sign was invented: the look is the user's.
 
-**Left, in this order:**
-1. **Can the ends be seen in time?** From the seat, 4 m before the switch, rails that end read well; from 30 m they hardly do, and a boulder is nearly the colour of the rock behind it. The test only asks for a clear line of sight. The look is the user's: show pictures, do not invent a sign. No picture yet of straight on, nor of an exit after the 60 m rule.
-2. One picture came out empty: mine 1, `--place 0,1,5`, line 0 at 199 m (30 m before the switch; 15 m and 4 m are fine). Not looked into.
-3. The tests of `minecart_sim`; a hidden ride into each kind (does the cart fly off the rails that end?); planted faults for the new tests.
-4. Pictures of each kind to the orchestrator; marks; the second ride file; ten hidden minutes.
+**Ridden hidden into each kind** (`target/keep/tools/endrides.sh`; mine and the letters for `--choose`). All came off at the metre and in the way they should:
 
-**Tools** (`target/keep/tools`, not in git): `ends.sh <game> <list>` takes the pictures (`target/keep/ends-minecart.exe` is this commit's game), `endsheet.ps1` and `crop.ps1` put them on a sheet; `gen-tests.sh <out> <test>..` runs tests side by side; `deadend.sh` rides into one, one at a time; `quietmain.ps1` is the ten minutes (copy it for the second file). `target/keep/endlist.exe 40` lists every dead end with its `--place` (built before the 60 m rule: build the example `dead_ends` again).
+| Kind | Mine | End at |
+|---|---|---|
+| To the side: bare boulder / boulder behind a stop | 26 RR / 46 L | 384 m / 349 m |
+| To the side: rails that end | 16 RL, 37 RRR | 381 m, 464 m |
+| Exit: bare boulder | 9 CCR, 51 CCRR | 480 m, 438 m |
+| Exit: rails that end / boulder behind a stop | 2 CCCCCCR / 20 CCLL | 1,141 m / 1,206 m |
+| Real track: bare boulder / behind a stop | 39 RL / 44 RRCCR | 740 m / 1,213 m |
+| Straight on: bare boulder / rails that end | 32 CLRRC / 16 CRRCCCC | 1,596 m / 1,592 m |
+| Straight on's good way, leaned | 32 CLRRL | rides on, past 1,850 m |
 
-**Do not touch, commit or delete** `ride-endless-obstacles.cmd` with `target/ride/endless/`, and `ride-endless-dead-ends.cmd` with `target/ride/dead-ends/`: the user's files and their games. `site/` is left alone: its lines are the user's, the orchestrator asks them. Never a game without `--hidden`.
+- Not ridden in the game: a plain stop at an exit and on straight on (the stop itself was ridden to the side in mine 8).
+- Two or three games at once made places come 7 to 29 s late (mines 32 and 44); each alone, none was late. Such rides: start one when the one before has begun to ride, and judge lateness only alone.
+
+**Tests**
+- `whatever_lies_in_the_way_can_be_passed` was red: it started its cart before the new boulder on a real track (mine 11). It now comes by the lines that join behind the boulder, as a player does. No obstacle was moved for it.
+- `a_closed_track_ends_the_ride` (was `a_boulder_ends_the_ride`) rides rails that end too and checks the cause.
+- `dead_ends.rs`: every line leaves and joins others where they really are; no exit within 60 m behind a closed lane's stop; five more places where straight on ends.
+- **Eight planted faults, all caught.** One was not at first (lines past a straight end left on the wrong track): that is what the check of joints is for. `target/keep/tools/plant-ends.sh`.
+- **Marks:** the cavern's and the tunnel ground's lines and rails in `the_same_mine_on_every_machine` are new, since track is added there; all doors, the chasm and the shaft stayed. Linux and macOS are compared by GitHub's CI when it lands.
+- The empty picture (mine 1, `--place 0,1,5`, line 0 at 199 m) was the first start of a newly built game; taken again it is fine.
+
+**Tools** (`target/keep`, not in git): `kinds.exe <first mine> <metres> <seconds>` finds rides that reach each kind early (source `tools/kinds_tmp.rs`); `endlist.exe 40` lists all; `tools/ends.sh`, `endsheet.ps1`, `crop.ps1`, `ridesheet.ps1` make the pictures; `tools/quietall.ps1` is the ten minutes.
+
+**Do not touch, commit or delete** the three `ride-endless-*.cmd` and their games in `target/ride/` (`endless`, `dead-ends`, `all-ends`). `site/` is left alone: its lines are the user's, the orchestrator asks them. Never a game without `--hidden`.
 
 ## The file with the first dead ends (2026-12-27, `mine-obstacles-e`)
 

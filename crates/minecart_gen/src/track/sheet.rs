@@ -10,8 +10,8 @@
 //! behind the sheet has to be laid twice.
 
 use super::graph::{
-    BlockKind, Boulder, Damage, Fallen, Hazard, HazardKind, RailEnd, Route, Side, SwitchKind,
-    WideSets,
+    BlockKind, Boulder, Damage, Fallen, Hazard, HazardKind, Mangled, RailEnd, Route, Side,
+    SwitchKind, WideSets,
 };
 use super::piece::Piece;
 use super::planner::OBSTACLE_PHI_SLACK;
@@ -92,6 +92,8 @@ pub enum Closed {
     /// A boulder on both rails. Unwarned, `z` is where its rails leave their line; warned, a
     /// buffer stop stands at `z` and the rock's near face lies [`WARN_AHEAD`] behind it.
     Boulder { boulder: Boulder, warned: bool },
+    /// The rails just end, mangled: `z` is where they leave their line.
+    RailsEnd(Mangled),
 }
 
 /// From a buffer stop's face to the near face of the boulder it warns of, metres (as the
@@ -112,14 +114,14 @@ impl Stop {
     pub fn stop_face(&self) -> Option<f64> {
         match self.what {
             Closed::Stop | Closed::Boulder { warned: true, .. } => Some(self.z),
-            Closed::Boulder { warned: false, .. } => None,
+            Closed::Boulder { warned: false, .. } | Closed::RailsEnd(_) => None,
         }
     }
 
     /// The boulder here and where its rails leave their line.
     pub fn boulder(&self) -> Option<(Boulder, f64)> {
         match self.what {
-            Closed::Stop => None,
+            Closed::Stop | Closed::RailsEnd(_) => None,
             Closed::Boulder {
                 boulder,
                 warned: false,
@@ -143,7 +145,11 @@ impl Stop {
         let rock = self
             .boulder()
             .map(|(boulder, z)| block(BlockKind::Boulder(boulder), z));
-        face.into_iter().chain(rock)
+        let end = match self.what {
+            Closed::RailsEnd(m) => Some(block(BlockKind::RailsEnd(m), self.z)),
+            _ => None,
+        };
+        face.into_iter().chain(rock).chain(end)
     }
 }
 

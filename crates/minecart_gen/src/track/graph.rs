@@ -359,6 +359,8 @@ pub enum BlockKind {
     /// One boulder that fell on both rails and mangled them. The hazard is where the rails
     /// leave their line; the rock's near face is [`Mangled::reach`] further on.
     Boulder(Boulder),
+    /// The rails just end there, mangled, and the cart flies off (round `mine-obstacles`).
+    RailsEnd(Mangled),
 }
 
 /// A boulder on a track (round `obstacles`; the user, 2026-12-24: "it lies in the middle of
@@ -426,6 +428,7 @@ impl BlockKind {
             BlockKind::BufferStop => "buffer stop",
             BlockKind::Rockfall => "rockfall",
             BlockKind::Boulder(_) => "boulder",
+            BlockKind::RailsEnd(_) => "broken rails",
         }
     }
 }
@@ -507,6 +510,9 @@ impl Hazard {
             HazardKind::Block {
                 kind: BlockKind::Boulder(_),
             } => "boulder",
+            HazardKind::Block {
+                kind: BlockKind::RailsEnd(_),
+            } => "broken rails",
         }
     }
 
@@ -543,6 +549,16 @@ impl Hazard {
             HazardKind::Block {
                 kind: BlockKind::Boulder(b),
             } => Some(b),
+            _ => None,
+        }
+    }
+
+    /// How the rails look that just end here, if they do.
+    pub fn rails_end(&self) -> Option<Mangled> {
+        match self.kind {
+            HazardKind::Block {
+                kind: BlockKind::RailsEnd(m),
+            } => Some(m),
             _ => None,
         }
     }

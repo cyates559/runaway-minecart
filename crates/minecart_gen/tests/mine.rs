@@ -313,7 +313,7 @@ fn lanes_run_side_by_side_and_lead_apart() {
             .collect();
         assert!(!changes.is_empty());
         let shut: Vec<(usize, f64)> = (dug.stops.iter())
-            .filter(|x| dug.lines[x.0].to != End::Nowhere)
+            .filter(|x| !dug.dead.iter().any(|d| d.line == x.0))
             .map(|&(l, s)| (l, lane(l, s).1))
             .collect();
         for &(line, z) in &shut {

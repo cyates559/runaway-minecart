@@ -265,6 +265,7 @@ fn a_place_with_nothing_behind_the_door_stays() {
         lines: Vec::new(),
         lanes: Vec::new(),
         stops: Vec::new(),
+        dead: Vec::new(),
         in_way: Vec::new(),
         ..dug
     };

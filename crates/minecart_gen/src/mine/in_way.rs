@@ -92,7 +92,7 @@ pub(super) const TUBE: (f64, f64) = (2.9, 1.7);
 /// Rocks and boulders lie on rock at most this far under the rails, metres.
 const GROUND: f64 = 1.6;
 /// A boulder and its rails reach so far past the metre at which its lane is closed.
-const BOULDER: f64 = 9.0;
+pub(super) const BOULDER: f64 = 9.0;
 /// Metres of track behind the buffer stop of a dead end choice.
 pub(super) const BEHIND_STOP: f64 = 3.0;
 /// How long: a missing rail from the top to deep down, and a fall of rock.
@@ -254,7 +254,15 @@ impl<'a> Track<'a> {
             line,
             samples,
             bands,
-            leave: dug.lines.iter().filter_map(|x| on(x.from)).collect(),
+            // (Where a dead end choice ends likewise: nothing to lean for by it.)
+            leave: (dug.lines.iter().filter_map(|x| on(x.from)))
+                .chain(
+                    dug.dead
+                        .iter()
+                        .filter(|x| x.line == line)
+                        .filter_map(|_| dug.stops.iter().find(|s| s.0 == line).map(|s| s.1)),
+                )
+                .collect(),
             join: dug.lines.iter().filter_map(|x| on(x.to)).collect(),
         }
     }
@@ -431,7 +439,10 @@ pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
         };
         let what = match what {
             What::Closed(s) => {
-                let good = grounded(rock, line, s.z, s.z + BOULDER) && seen(s.z, STOPS_AT);
+                let choice = dug.dead.iter().find(|x| x.line == line);
+                let far = choice.map_or(STOPS_AT, |x| x.seen);
+                let lies = s.boulder().is_none() || grounded(rock, line, s.z, s.z + BOULDER);
+                let good = lies && seen(s.z, far);
                 What::Closed(if good { s } else { Stop::at(s.z, 0.0) })
             }
             What::Passed(w) => {
@@ -483,9 +494,14 @@ pub fn laid(seed: u64, dug: &Dug, often: &Often) -> Vec<(usize, What)> {
         let (luck, big, rails) = (r.range(0.0, 1.0), r.chance(0.5), r.below(3) as usize);
         let (warned, bare) = (between(often.warned, d), between(often.bare, d));
         // A boulder falls from a roof onto a bed, not onto a bridge over a hollow.
-        // (Nor onto a dead end choice, whose track ends right behind its stop.)
-        let short = dug.lines[line].to == End::Nowhere;
-        if short || dug.kind != Kind::Tunnels || luck >= warned + bare {
+        // (What a dead end choice ends at was said when it was laid.)
+        if let Some(what) = dug.dead.iter().find(|x| x.line == line).map(|x| x.what) {
+            if what != Closed::Stop {
+                out.push((line, What::Closed(Stop { z, x: 0.0, what })));
+            }
+            continue;
+        }
+        if dug.kind != Kind::Tunnels || luck >= warned + bare {
             continue;
         }
         let boulder = Boulder {

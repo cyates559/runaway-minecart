@@ -1,40 +1,106 @@
 //! Dead end choices in the endless mine (round `mine-obstacles`): laid on top of the track that
-//! is there, which stays as it is; whoever does not take one has a way on; and its end is seen
+//! is there, which stays where it is; whoever does not take one has a way on; and its end is seen
 //! before the switch (the user, 2026-12-27: "as long as you can see it a bit before the
 //! switch/choice point").
 
+use std::collections::BTreeMap;
+
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
+use minecart_gen::mine::in_way::What;
 use minecart_gen::mine::net::Net;
 use minecart_gen::mine::rock::{Digging, Look, Rock};
 use minecart_gen::mine::{Dug, End, Id, Places, Settings};
 use minecart_gen::supports::Rock as _;
+use minecart_gen::track::Closed;
 
-/// Metres before the switch from which its end is seen.
+/// Metres before the switch from which its end is seen, and where doing nothing ends the ride.
 const SEEN: f64 = 30.0;
+const SEEN_AHEAD: f64 = 38.0;
 
-/// The dead end choices of a place: the line, the one it leaves, the metre there, and its stop's.
-fn dead(dug: &Dug) -> Vec<(usize, usize, f64, f64)> {
-    let mut out = Vec::new();
-    for (n, l) in dug.lines.iter().enumerate() {
-        if l.to != End::Nowhere {
-            continue;
-        }
-        let End::On(m, s) = l.from else {
-            panic!("line {n} leaves no line");
-        };
+/// How a dead end choice lies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Way {
+    /// A short way one leans into, out of a single track or a highway's outer lane.
+    Aside,
+    Exit,
+    /// Straight on ends, and one leans to go on.
+    Ahead,
+    /// A boulder on a track that another way joins further on.
+    Real,
+}
+
+struct Choice {
+    /// The line that ends and the metre of its end; the line before the switch, and the metre of
+    /// that.
+    line: usize,
+    stop: f64,
+    host: usize,
+    at: f64,
+    way: Way,
+    what: Closed,
+}
+
+fn dead(dug: &Dug) -> Vec<Choice> {
+    let one = |d: &minecart_gen::mine::DeadEnd| {
+        let (n, what) = (d.line, d.what);
+        let l = &dug.lines[n];
         let own: Vec<f64> = (dug.stops.iter().filter(|x| x.0 == n).map(|x| x.1)).collect();
         assert!(own.len() == 1, "line {n} has {} stops", own.len());
-        out.push((n, m, s, own[0]));
+        let stop = own[0];
+        let split = |x: &minecart_gen::mine::Line| match x.from {
+            End::On(m, s) if m == n && s < stop => Some(s),
+            _ => None,
+        };
+        let (host, at, way) = match (l.to, l.from) {
+            (End::Nowhere, End::On(m, s)) if !dug.lines.iter().any(|x| split(x).is_some()) => {
+                let lane = dug.lanes.iter().find(|x| x.line == m);
+                let exit = lane.is_some_and(|x| s > x.from && s < x.to);
+                (m, s, if exit { Way::Exit } else { Way::Aside })
+            }
+            (End::Nowhere, _) => {
+                let last = dug.lines.iter().filter_map(split).fold(0.0, f64::max);
+                (n, last, Way::Ahead)
+            }
+            (_, End::On(m, s)) => (m, s, Way::Real),
+            _ => panic!("line {n} leaves no line"),
+        };
+        Choice {
+            line: n,
+            stop,
+            host,
+            at,
+            way,
+            what,
+        }
+    };
+    dug.dead.iter().map(one).collect()
+}
+
+fn name(what: Closed) -> &'static str {
+    match what {
+        Closed::Stop => "a stop",
+        Closed::RailsEnd(_) => "rails that end",
+        Closed::Boulder { warned: true, .. } => "a boulder behind a stop",
+        Closed::Boulder { warned: false, .. } => "a bare boulder",
     }
-    out
+}
+
+/// (`MINECART_DEAD=1-24` looks at other mines.)
+fn places(usual: u64) -> Vec<(u64, Id)> {
+    let asked = std::env::var("MINECART_DEAD").ok();
+    let (a, b) = asked.as_deref().map_or((1, usual), |n| {
+        let (a, b) = n.split_once('-').expect("from-to");
+        (a.parse().unwrap(), b.parse().unwrap())
+    });
+    (a..=b)
+        .flat_map(|seed: u64| (0..6).map(move |k| (seed, (k % 2, k / 2 % 2, 1 + 2 * k))))
+        .collect()
 }
 
 #[test]
 fn they_take_no_choice_away() {
-    let ids: Vec<(u64, Id)> = (1..=4)
-        .flat_map(|seed| (0..6).map(move |k| (seed, (k % 2, k / 2 % 2, 1 + 2 * k))))
-        .collect();
+    let ids = places(8);
     let all = par_rows(ids.len(), |i| {
         let (seed, id) = ids[i];
         let places = Places::new(seed);
@@ -45,42 +111,91 @@ fn they_take_no_choice_away() {
             ..set
         };
         let without = places.dig(id, &plain);
-        assert_eq!(with.lines[..without.lines.len()], without.lines[..]);
-        assert_eq!(with.stops[..without.stops.len()], without.stops[..]);
-        assert_eq!(with.lanes, without.lanes);
+        // Every spot of track that there is without them is there with them.
+        let near = |p: DVec3| {
+            let ways = with.lines.iter().flat_map(|l| l.way.windows(2));
+            ways.map(|w| {
+                let (a, d) = (w[0].at, w[1].at - w[0].at);
+                let t = ((p - a).dot(d) / d.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                p.distance(a + d * t)
+            })
+            .fold(f64::INFINITY, f64::min)
+        };
+        for (n, l) in without.lines.iter().enumerate() {
+            let off = l.way.iter().map(|w| near(w.at)).fold(0.0, f64::max);
+            assert!(off < 0.08, "mine {seed} {id:?}: line {n} is {off:.2} m off");
+        }
+        let doors = |d: &Dug| {
+            let of = |f: fn(&minecart_gen::mine::Line) -> End| {
+                let mut v: Vec<usize> = (d.lines.iter())
+                    .filter_map(|l| match f(l) {
+                        End::Door(k) => Some(k),
+                        _ => None,
+                    })
+                    .collect();
+                v.sort();
+                v
+            };
+            (of(|l| l.from), of(|l| l.to))
+        };
+        assert_eq!(doors(&with), doors(&without), "mine {seed} {id:?}");
         let net = Net::of([&with]).expect("a net");
-        let was = Net::of([&without]).expect("a net");
-        let dead = dead(&with);
-        assert_eq!(dead.len(), with.lines.len() - without.lines.len());
-        for &(n, m, s, stop) in &dead {
-            let here = format!("mine {seed} {id:?} line {n}");
-            let len = with.lines[n].len;
-            assert!(stop < len && stop > len - 6.0 && stop < 30.0, "{here}");
-            assert!(!net.leads_out((id, n), 0.0), "{here}: it leads out");
-            // Right before the switch and right after it there is the way on that there was.
-            for at in [s - 1.0, s + 1.0] {
-                let (now, was) = (net.leads_out((id, m), at), was.leads_out((id, m), at));
-                assert!(now && was, "{here}: no way on");
+        let mut n: BTreeMap<(Way, &str), usize> = BTreeMap::new();
+        for c in dead(&with) {
+            let here = format!(
+                "mine {seed} {id:?} line {} {:?} {:?}",
+                c.line, c.way, c.what
+            );
+            *n.entry((c.way, name(c.what))).or_default() += 1;
+            // The dead way ends the ride wherever one is on it, and is short.
+            let first = if c.way == Way::Ahead { c.at + 1.0 } else { 0.0 };
+            assert!(c.stop - first < 45.0, "{here}: its end is far");
+            assert!(!net.leads_out((id, c.line), first), "{here}: it leads out");
+            // Right before the switch there is a way on, and past it on the good way.
+            assert!(net.leads_out((id, c.host), c.at - 1.0), "{here}: no way on");
+            let good = match c.way {
+                Way::Ahead => {
+                    let from = End::On(c.line, c.at);
+                    let m = with.lines.iter().position(|l| l.from == from);
+                    (m.expect("the way one leans into"), 0.0)
+                }
+                _ => (c.host, c.at + 1.0),
+            };
+            assert!(
+                net.leads_out((id, good.0), good.1),
+                "{here}: no way past it"
+            );
+            if c.way == Way::Real {
+                let past = |l: &minecart_gen::mine::Line| matches!(l.to, End::On(m, s) if m == c.line && s > c.stop);
+                assert!(
+                    with.lines.iter().any(past),
+                    "{here}: nobody comes behind it"
+                );
             }
         }
-        dead.len()
+        n
     });
-    let n: usize = all.iter().sum();
-    println!("{n} dead end choices");
-    assert!(n > 8);
+    let mut n: BTreeMap<(Way, &str), usize> = BTreeMap::new();
+    for (k, v) in all.into_iter().flatten() {
+        *n.entry(k).or_default() += v;
+    }
+    println!("{n:#?}");
+    for way in [Way::Aside, Way::Exit, Way::Ahead, Way::Real] {
+        assert!(n.keys().any(|k| k.0 == way), "none of {way:?}");
+    }
+    for what in [
+        "a stop",
+        "rails that end",
+        "a boulder behind a stop",
+        "a bare boulder",
+    ] {
+        assert!(n.keys().any(|k| k.1 == what), "none ends at {what}");
+    }
 }
 
 #[test]
 fn the_end_is_seen_before_the_switch() {
-    // (`MINECART_DEAD=1-24` looks at other mines.)
-    let asked = std::env::var("MINECART_DEAD").ok();
-    let (a, b) = asked.as_deref().map_or((1, 4), |n| {
-        let (a, b) = n.split_once('-').expect("from-to");
-        (a.parse().unwrap(), b.parse().unwrap())
-    });
-    let ids: Vec<(u64, Id)> = (a..=b)
-        .flat_map(|seed: u64| (0..4).map(move |k| (seed, (k % 2, k / 2 % 2, 1 + 2 * k))))
-        .collect();
+    let ids = places(4);
     let all = par_rows(ids.len(), |i| {
         let (seed, id) = ids[i];
         let places = Places::new(seed);
@@ -90,18 +205,41 @@ fn the_end_is_seen_before_the_switch() {
             return Vec::new();
         }
         let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
-        let one = |&(n, m, s, stop): &(usize, usize, f64, f64)| {
-            let it = rock.ways[n].at(stop).pos + DVec3::Y * 0.6;
-            let eye = rock.ways[m].at(s - SEEN).pos + DVec3::Y * 2.0;
+        let one = |c: &Choice| {
+            // (What stays there now that the rock is dug.)
+            let shut = |w: &What| match w {
+                What::Closed(s) if s.z == c.stop => Some(s.what),
+                _ => None,
+            };
+            let what = (rock.ways[c.line].in_way.iter().find_map(shut)).unwrap_or(Closed::Stop);
+            let up = if what == Closed::Stop { 0.6 } else { 0.3 };
+            let it = rock.ways[c.line].at(c.stop).pos + DVec3::Y * up;
+            let from = if c.way == Way::Ahead {
+                SEEN_AHEAD
+            } else {
+                SEEN
+            };
+            let eye = rock.ways[c.host].at(c.at - from).pos + DVec3::Y * 2.0;
             let far = eye.distance(it) - 0.5;
             let hit = rock.hit(eye, (it - eye).normalize(), far);
-            let what = format!("mine {seed} {id:?} {:?} line {n}", dug.kind);
-            (what, hit.map(|h| eye.distance(h)))
+            let here = format!(
+                "mine {seed} {id:?} {:?} line {} at {:.1}, {:?}: laid {}, is {}",
+                dug.kind,
+                c.line,
+                c.stop,
+                c.way,
+                name(c.what),
+                name(what)
+            );
+            (here, hit.map(|h| eye.distance(h)))
         };
         dead.iter().map(one).collect()
     });
     let all: Vec<_> = all.into_iter().flatten().collect();
+    if std::env::var("MINECART_DEAD").is_ok() {
+        all.iter().for_each(|x| println!("{}", x.0));
+    }
     let hidden: Vec<_> = all.iter().filter(|x| x.1.is_some()).collect();
     println!("{} looks, {} hidden: {hidden:#?}", all.len(), hidden.len());
-    assert!(all.len() > 3 && hidden.is_empty());
+    assert!(all.len() > 8 && hidden.is_empty());
 }

@@ -109,7 +109,7 @@ impl Work<'_> {
         let beds: Vec<Bed> = clear.take(self.set.roads).map(|b| b.1).collect();
         // The best of the first few that work: the more lanes, and the longer, the better.
         let axis = self.heart.psi;
-        let mut best: Option<(f64, f64, Laned)> = None;
+        let mut best: Option<(f64, Bed, Laned)> = None;
         let mut worked = 0;
         for bed in beds {
             self.bed = Some(bed);
@@ -136,7 +136,7 @@ impl Work<'_> {
             if fits {
                 let long: f64 = lanes.iter().map(|l| l.to - l.from).sum();
                 if best.as_ref().is_none_or(|b| long > b.0) {
-                    best = Some((long, bed.psi, (lines, lanes, stops)));
+                    best = Some((long, bed, (lines, lanes, stops)));
                 }
                 worked += 1;
                 if worked == 4 {
@@ -145,9 +145,10 @@ impl Work<'_> {
             }
         }
         self.heart.psi = axis;
-        if let Some((_, psi, (lines, lanes, stops))) = best {
+        if let Some((_, bed, (lines, lanes, stops))) = best {
+            self.laned = Some(bed);
             if self.kind == Kind::Tunnels {
-                self.heart.psi = psi;
+                self.heart.psi = bed.psi;
             }
             for l in lines {
                 self.add(l);

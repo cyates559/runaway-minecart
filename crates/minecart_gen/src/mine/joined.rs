@@ -8,7 +8,7 @@ use std::sync::Arc;
 use glam::DVec3;
 
 use super::dress::Dress;
-use super::lines::{Dug, End, Lane, Line};
+use super::lines::{DeadEnd, Dug, End, Lane, Line};
 use super::places::{Door, Id, Places};
 use super::ride::Ride;
 use super::rock::{drawn, small_blocks, Digging, Drawn, Look, Painted, Rock, Way, CELL};
@@ -85,6 +85,7 @@ impl Lines {
             lines: Vec::new(),
             lanes: Vec::new(),
             stops: Vec::new(),
+            dead: Vec::new(),
             // (The named rides stay as they were ridden.)
             in_way: Vec::new(),
             unserved: Vec::new(),
@@ -115,6 +116,10 @@ impl Lines {
             });
             all.lanes.extend(lanes);
             (all.stops).extend(place.stops.iter().map(|&(l, s)| (l + by, s)));
+            (all.dead).extend(place.dead.iter().map(|d| DeadEnd {
+                line: d.line + by,
+                ..*d
+            }));
             own.push(Dug {
                 lines: Vec::new(),
                 ..place

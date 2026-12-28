@@ -596,6 +596,7 @@ pub fn step(
                                     BlockKind::BufferStop => DerailCause::HitBufferStop,
                                     BlockKind::Rockfall => DerailCause::HitRockfall,
                                     BlockKind::Boulder(_) => DerailCause::HitBoulder,
+                                    BlockKind::RailsEnd(_) => DerailCause::RanOffEnd,
                                 };
                                 derail(state, &mut rep, cause);
                                 break;

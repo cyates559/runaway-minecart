@@ -402,6 +402,9 @@ fn snapshot(
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::Boulder(_),
                 } => "boulder on both rails (closed lane)",
+                HazardKind::Block {
+                    kind: minecart_gen::track::BlockKind::RailsEnd(_),
+                } => "rails that just end",
             };
             format!(
                 "{what} {:.0}–{:.0} m ({:+.0} m), tell from {:.0} m, in sight from {:.0} m",

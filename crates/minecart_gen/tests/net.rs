@@ -9,7 +9,7 @@ use minecart_gen::mine::drive::{plans, Come, Drive, Joints};
 use minecart_gen::mine::net::{Net, Onward, Rail, AHEAD};
 use minecart_gen::mine::{grade_at, Dug, End, Id, Line, Places, Settings};
 use minecart_gen::rng::Rng;
-use minecart_gen::track::{BlockKind, Frame, Hazard, HazardKind, Route, Segment, Show, SpeedModel};
+use minecart_gen::track::{Frame, Hazard, HazardKind, Route, Segment, Show, SpeedModel};
 
 /// Pairs of places with a door between them: a mine's seed and the two. A chasm over a cave, a
 /// shaft over a chasm, and a tunnel ground with lanes over the place under it.
@@ -177,22 +177,22 @@ fn every_line_and_every_way_out_is_ridden() {
     }
 }
 
+/// The most track there is behind what closes a dead end choice, metres.
+const SHOWN: f64 = 40.0;
+
 /// Whether a ride has come to the end of a dead end choice: a line that leads nowhere, closed
-/// right before its end.
+/// before its end (behind a boulder there may be some track for show).
 fn dead_end(mine: &Mine, come: &Come) -> bool {
     let Come::End(rail) = come else { return false };
     let host = mine.net.line(*rail).expect("a line");
-    host.onward == Onward::Open && host.stops.iter().any(|s| *s > host.len - 6.0)
+    host.onward == Onward::Open && host.stops.iter().any(|s| *s > host.len - SHOWN)
 }
 
 /// By chance: whatever is chosen, the track goes on ahead of the cart to a door, for the metres
 /// the game asks for; only a closed lane or a dead end choice stops it, and its stops stand right after the switch.
 fn whatever_is_chosen_the_track_goes_on() {
     let mut stopped = 0;
-    let stops = |h: &Hazard| {
-        let kind = BlockKind::BufferStop;
-        h.kind == HazardKind::Block { kind }
-    };
+    let stops = |h: &Hazard| matches!(h.kind, HazardKind::Block { .. });
     for (n, mine) in mines().iter().enumerate() {
         for from in mine.net.starts() {
             assert!(mine.net.leads_out(from, 0.0), "{from:?}");
@@ -202,9 +202,9 @@ fn whatever_is_chosen_the_track_goes_on() {
                 loop {
                     let come = d.on(&mine.net);
                     for (s, door) in d.ways.held(&mine.net) {
-                        // (Or right behind the buffer stop of a dead end choice.)
+                        // (Or behind what a dead end choice ends at.)
                         let all = d.track.live_segments().flat_map(|x| x.hazards.clone());
-                        let shut = all.filter(stops).any(|h| h.s0 < s && h.s0 > s - 6.0);
+                        let shut = all.filter(stops).any(|h| h.s0 < s && h.s0 > s - SHOWN);
                         assert!(door.is_some() || shut, "the track ends at {s:.0} m");
                     }
                     let Come::Switch(sw, rail, at) = come else {

@@ -25,7 +25,7 @@ use super::vary::{Character, Figure, Lean, Vary};
 use crate::maths::{asin, atan2, cos, dir, len2, sin, tan};
 use crate::rng::Rng;
 use crate::track::{
-    first_lift_off, simulate_flight, Band, Piece, Sample, SpeedModel, Turtle, TurtleState,
+    first_lift_off, simulate_flight, Band, Closed, Piece, Sample, SpeedModel, Turtle, TurtleState,
 };
 
 mod apart;
@@ -75,8 +75,10 @@ pub struct Settings {
     pub vary: Vary,
     /// How often something lies in the way; `None`: only the buffer stops of closed lanes.
     pub in_way: Option<Often>,
-    /// Whether there are dead end choices.
+    /// Whether there are dead end choices, and whether they end at more than a buffer stop after a
+    /// lean.
     pub dead_ends: bool,
+    pub other_ends: bool,
 }
 
 impl Default for Settings {
@@ -93,6 +95,7 @@ impl Default for Settings {
             vary: Vary::default(),
             in_way: Some(Often::default()),
             dead_ends: true,
+            other_ends: true,
         }
     }
 }
@@ -164,6 +167,16 @@ pub struct Line {
     pub change: bool,
 }
 
+/// A way out of a switch that ends at once.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeadEnd {
+    /// The line it is on.
+    pub line: usize,
+    pub what: Closed,
+    /// From how many metres before the end it is seen: some way before the switch.
+    pub seen: f64,
+}
+
 /// A place with its lines.
 #[derive(Clone, Debug)]
 pub struct Dug {
@@ -179,6 +192,8 @@ pub struct Dug {
     /// The lines that run side by side, and the lanes closed: a line and the metre along it.
     pub lanes: Vec<Lane>,
     pub stops: Vec<(usize, f64)>,
+    /// The dead end choices, each with one of the `stops`.
+    pub dead: Vec<DeadEnd>,
     /// What lies in the way on its lines, laid last: a boulder where a lane is closed ([`Dug::stops`]
     /// has the spot too), and what is passed on two wheels.
     pub in_way: Vec<(usize, What)>,
@@ -285,10 +300,12 @@ struct Work<'a> {
     strict: bool,
     lanes: Vec<Lane>,
     stops: Vec<(usize, f64)>,
+    dead: Vec<DeadEnd>,
     /// Metres from a door in which a line does not bend.
     at_door: f64,
-    /// The stretch lanes are being laid on.
+    /// The stretch lanes are being laid on, and the one they were laid on.
     bed: Option<road::Bed>,
+    laned: Option<road::Bed>,
 }
 
 pub(super) fn speed_at(depth: f64) -> f64 {
@@ -415,12 +432,14 @@ impl Places {
             strict: round < set.rounds,
             lanes: Vec::new(),
             stops: Vec::new(),
+            dead: Vec::new(),
             at_door: if again > 0 && (round - 2 * set.rounds).is_multiple_of(2) {
                 EASE
             } else {
                 moves::AT_DOOR
             },
             bed: None,
+            laned: None,
         };
         if round < set.rounds {
             work.road(&mut r);
@@ -561,7 +580,7 @@ impl Places {
         work.small(&mut draws(self.seed, id, 70 + 2 * again + round as i64));
         // (Last, by numbers of their own: every other line is what it would be without them.)
         if set.dead_ends {
-            work.dead_ends(&mut draws(self.seed, id, 92));
+            work.dead_ends(&mut draws(self.seed, id, 92), &mut draws(self.seed, id, 93));
         }
         let ring = work.ring.1.wide * work.flat;
         Dug {
@@ -574,6 +593,7 @@ impl Places {
             lines: work.lines,
             lanes: work.lanes,
             stops: work.stops,
+            dead: work.dead,
             in_way: Vec::new(),
             unserved,
             crew: draws(self.seed, id, 60).next_u64(),

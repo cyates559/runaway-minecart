@@ -79,6 +79,22 @@ pub enum TieState {
 }
 
 pub fn tie_state(seg: &Segment, s: f64, k: u64) -> TieState {
+    if let Some((_, z, _)) = rails_end(seg).find(|e| s > e.1 - 2.5) {
+        // The last ones knocked about, the very last snapped, and none past the end.
+        let dist = z + ENDS_TIED - s;
+        return match dist {
+            d if d < 0.0 => TieState::Missing,
+            d if d < super::track::TIE_SPACING => TieState::Half(if rnd(seg, k, 81) > 0.0 {
+                Side::Left
+            } else {
+                Side::Right
+            }),
+            d => TieState::Askew {
+                yaw: 0.16 * (1.0 - d / 3.5).max(0.0) * rnd(seg, k, 82),
+                sink: 0.03,
+            },
+        };
+    }
     for lying in boulders(seg) {
         // Gone under the rock, knocked about beside it, the last one before it snapped.
         let after = if lying.boulder.rails == Mangled::Torn {
@@ -187,6 +203,7 @@ pub fn ending(seg: &Segment) -> Option<Ending> {
             return Some(match kind {
                 BlockKind::BufferStop => Ending::BufferStop,
                 BlockKind::Rockfall | BlockKind::Boulder(_) => Ending::Rockfall,
+                BlockKind::RailsEnd(_) => Ending::Collapse,
             });
         }
     }
@@ -729,9 +746,48 @@ fn boulder_rail(lying: &Lying, side: f64) -> ((f64, f64), Vec<Bent>) {
     }
 }
 
-/// Where a boulder has taken the rail on `side` out of its line.
+/// Metres of ties past where rails that just end leave their line.
+const ENDS_TIED: f64 = 0.9;
+
+/// Where a segment's rails just end: how they look, where they leave their line, and a seed.
+fn rails_end(seg: &Segment) -> impl Iterator<Item = (Mangled, f64, u64)> + '_ {
+    seg.hazards.iter().filter_map(|h| {
+        let z = h.s0 + CART_LENGTH * 0.5;
+        Some((h.rails_end()?, z, seg.place_seed(z)))
+    })
+}
+
+/// The last of the rail on `side` where the rails just end: the bends of [`boulder_rail`], with no
+/// rock behind them.
+fn last_rail(mangled: Mangled, z: f64, seed: u64, side: f64) -> Bent {
+    let x = side * super::track::GAUGE_HALF;
+    let si = (side > 0.0) as u64;
+    let j = seeded(seed, 60, si);
+    let first = (seeded(seed, 61, 0) > 0.0) == (side < 0.0);
+    let mut pen = Pen::at(x, 0.0, z, true);
+    match mangled {
+        // Both hang down.
+        Mangled::Pressed => pen
+            .dip(3.0, 16.0 + 6.0 * j, 6)
+            .on(if first { 1.3 } else { 0.6 }),
+        // One is thrown aside.
+        Mangled::Torn if first => pen.swing(4.0, side * 20.0, 5).dip(6.0, 5.0, 3).on(1.6),
+        // Sprung up and a little outward.
+        _ => pen
+            .on(if first { 0.7 } else { 0.1 })
+            .dip(1.5, -(22.0 + 8.0 * j), 4)
+            .swing(1.2, side * (14.0 + 6.0 * j), 3)
+            .dip(0.9, -(20.0 - 6.0 * j), 4),
+    }
+    .done(true, seed ^ si)
+}
+
+/// Where a boulder has taken the rail on `side` out of its line, or it just ends.
 pub fn rail_cuts(seg: &Segment, side: f64) -> Vec<(f64, f64)> {
-    boulders(seg).map(|l| boulder_rail(&l, side).0).collect()
+    let ends = rails_end(seg).map(|(_, z, _)| (z, f64::INFINITY));
+    (boulders(seg).map(|l| boulder_rail(&l, side).0))
+        .chain(ends)
+        .collect()
 }
 
 /// The bent lengths of rail on `side` that begin in `s_lo..s_hi`: under and before a
@@ -741,6 +797,7 @@ pub fn rail_cuts(seg: &Segment, side: f64) -> Vec<(f64, f64)> {
 pub fn bent_rails(seg: &Segment, side: f64, s_lo: f64, s_hi: f64, bites: &[Bite]) -> Vec<Bent> {
     let mut out: Vec<Bent> = boulders(seg)
         .flat_map(|l| boulder_rail(&l, side).1)
+        .chain(rails_end(seg).map(|(m, z, seed)| last_rail(m, z, seed, side)))
         .collect();
     let x = side * super::track::GAUGE_HALF;
     for hz in &seg.hazards {

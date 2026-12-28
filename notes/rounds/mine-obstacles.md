@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 23:30, `mine-obstacles-e`):** round A and the first dead end switch are on main. **The file the user rides next: `ride-endless-dead-ends.cmd`** in this folder, main as it is (f8dda4a4), proven hidden ("The file with the first dead ends"). The rule against rocks behind a joining line is on the branch, tested ("Rocks behind a join"). The other endings are written and being tested. Nothing more lands before the user has seen it.
+**Where it stands (2026-12-28, 00:20, `mine-obstacles-e`, whose memory was summarized at 23:27 on the 27th: a fresh pane goes on from "Handoff to `mine-obstacles-f`"):** round A and the first dead end switch are on main. **The file the user rides next: `ride-endless-dead-ends.cmd`** in this folder, main as it is (f8dda4a4), proven hidden ("The file with the first dead ends"). On the branch only: the rule against rocks behind a joining line, tested; the other endings, built, **not finished: one test is red** and no ride in the game yet. Nothing more lands before the user has seen it.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -13,16 +13,34 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - Which way ends: either, by seed and place. Where: *"anywhere, even a highway exit, as long as you can see it a bit before the switch/choice point"*. Behind a boulder: mostly a short piece of track for show that soon ends or runs into rock; now and then a boulder on a real track that another way still reaches.
 - **"Highways" is their word** for the stretches with tracks side by side. Use it with them.
 
-## Handoff to `mine-obstacles-e` (2026-12-27, from `mine-obstacles-d`): the other endings
+## Handoff to `mine-obstacles-f` (2026-12-28, from `mine-obstacles-e`): finish the other endings
 
-**Your job:**
-1. If the orchestrator gives it to you: the rocks behind a join, below. Small, and it is in the game now.
-2. The other endings of round B: straight on ends and the leaned way is good; mangled rails that just end and send the cart flying; a boulder, mostly with a short piece of track for show behind it, now and then on a real track that another way still reaches; a highway's exit.
-3. A second file to ride with its own copy of the game (own name, own folder under `target/ride/`), ridden hidden for ten minutes first (ask the orchestrator for a quiet window). **None of these lands before the user has ridden it.**
+**Your job:** the endings of round B up to a second file the user rides, with its own copy of the game (own name, own folder under `target/ride/`), ridden hidden for ten minutes first (ask the orchestrator for a quiet window). **None of it, nor the rocks rule, lands before the user has ridden it.** The first switch stays exactly as drawn.
 
-**Read:** the user's words above; "Round B, the first switch" (what is there, its numbers, what is left, an untried idea for straight on); "What has to stay true". The first switch stays exactly as drawn.
+**What is built** (`mine/lines/dead.rs`; what a dead end ends at is `Dug.dead`). Counted in mines 1 to 40, 725 km, 162 dead ends, before the last change to the exits:
 
-**Do not touch, commit or delete** `ride-endless-obstacles.cmd` and `target/ride/endless/` (the user's round A file and its game). `site/` is left alone: its lines are the user's, the orchestrator asks them. Never a game without `--hidden`.
+| Where | Buffer stop | Rails that end | Boulder, stop before it | Boulder, bare |
+|---|---|---|---|---|
+| To the side, from a single track | 43 | 41 | 14 | 15 |
+| A highway's exit | 2 | 7 | 6 | 5 |
+| Straight on ends, the leaned way is good | 1 | 1 | 2 | 2 |
+| A boulder on a real track | - | - | 10 | 13 |
+
+- Behind a boulder there may be track for show; behind rails that end there is none.
+- Exits keep 60 m from the stop of a closed lane (`PAST_STOP`): in the first picture a buffer stop hid the exit's end.
+- **Straight on is rare (6 of 162).** To find any more than 4, `mine-obstacles-e` lowered the distance its end is seen from, from 45 to 38 m before it (`SEEN_AHEAD`), in the code and in its test. Nobody has judged that; the user's word is only "a bit before the switch".
+
+**Tests, 00:16:** `dead_ends`, `net`, `in_way`, `same_rock`, `endless`, `ahead` pass. **Red: `the_same_mine_on_every_machine` in `tests/mine.rs`**: lines changed, as meant; make its marks anew once the lines are final. Not run with the endings: the tests of `minecart_sim` and of the game, and any ride.
+
+**Left, in this order:**
+1. **Can the ends be seen in time?** From the seat, 4 m before the switch, rails that end read well; from 30 m they hardly do, and a boulder is nearly the colour of the rock behind it. The test only asks for a clear line of sight. The look is the user's: show pictures, do not invent a sign. No picture yet of straight on, nor of an exit after the 60 m rule.
+2. One picture came out empty: mine 1, `--place 0,1,5`, line 0 at 199 m (30 m before the switch; 15 m and 4 m are fine). Not looked into.
+3. The tests of `minecart_sim`; a hidden ride into each kind (does the cart fly off the rails that end?); planted faults for the new tests.
+4. Pictures of each kind to the orchestrator; marks; the second ride file; ten hidden minutes.
+
+**Tools** (`target/keep/tools`, not in git): `ends.sh <game> <list>` takes the pictures (`target/keep/ends-minecart.exe` is this commit's game), `endsheet.ps1` and `crop.ps1` put them on a sheet; `gen-tests.sh <out> <test>..` runs tests side by side; `deadend.sh` rides into one, one at a time; `quietmain.ps1` is the ten minutes (copy it for the second file). `target/keep/endlist.exe 40` lists every dead end with its `--place` (built before the 60 m rule: build the example `dead_ends` again).
+
+**Do not touch, commit or delete** `ride-endless-obstacles.cmd` with `target/ride/endless/`, and `ride-endless-dead-ends.cmd` with `target/ride/dead-ends/`: the user's files and their games. `site/` is left alone: its lines are the user's, the orchestrator asks them. Never a game without `--hidden`.
 
 ## The file with the first dead ends (2026-12-27, `mine-obstacles-e`)
 

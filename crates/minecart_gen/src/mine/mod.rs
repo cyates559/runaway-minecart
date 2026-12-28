@@ -24,7 +24,7 @@ pub mod start;
 pub mod vary;
 
 pub use highlights::Highlight;
-pub use lines::{Dug, End, Laid, Lane, Line, Settings};
+pub use lines::{DeadEnd, Dug, End, Laid, Lane, Line, Settings};
 pub use places::{grade_at, Cell, Door, Heart, Id, Kind, Places, NEAR, OVER, STUB};
 pub use ride::{Leg, Named, Part, Ride, Seam, Standing, Stands, NAMED};
 pub use shapes::{Shape, Shapes, SEAT};

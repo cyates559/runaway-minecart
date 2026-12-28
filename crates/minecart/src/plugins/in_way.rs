@@ -187,7 +187,7 @@ impl<'a> OnLine<'a> {
         (self.lying.iter())
             .filter(move |l| l.span.0 < b && l.span.1 > a)
             .flat_map(|l| l.seg.hazards.iter().copied())
-            .filter(|h| h.boulder().is_some() || h.side().is_some())
+            .filter(|h| h.boulder().is_some() || h.side().is_some() || h.rails_end().is_some())
     }
 
     /// Whether the blocking under the rail at `x` went with it.

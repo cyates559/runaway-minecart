@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 21:40, `mine-obstacles-d`):** round A is on main. **Round B: the user has seen the first dead end switch: *"I like the dead end switches for now lets add them"*.** The end stays as drawn. It lands once the hidden ride (21:50 to 22:05) and the whole gate pass, after `speed`'s shorter wait and not between 22:07 and 22:27 (speed's quiet window). Then the other endings, with a file to ride.
+**Where it stands (2026-12-27, 21:40, `mine-obstacles-d`):** round A is on main. **Round B: the user has seen the first dead end switch: *"I like the dead end switches for now lets add them"*.** The end stays as drawn. The hidden ride was clean (21:50 to 22:00). It lands with the whole gate **after `speed`'s shorter wait** (the orchestrator, 21:38: wait for it; if it is not on main by 23:30 or will not land tonight, tell the orchestrator), and not between 22:07 and 22:27 (speed's quiet window). Then the other endings, with a file to ride.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -52,6 +52,8 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 **Checked:** `tests/dead_ends.rs`: no other track changes and no way on is lost (24 places); every end is seen from 30 m before its switch in the dug rock (19 looks in 8 mines, 4 mines in the gate; `MINECART_DEAD=1-24` for more). Red on three planted faults: laid before the small drops, without a stop, laid without the look. The marks of the cavern, the chasm and the tunnels in `the_same_mine_on_every_machine` are made anew, since track is added there; the shaft's and all doors' stayed. `net.rs` lets a track end right behind a buffer stop.
 
 **The named rides (`--mine`, `--place <name>`) have no dead ends** (`Settings::named`): they stay as they were ridden. The first whole gate found that they had them, three tests red of 484; all three green since.
+
+**The hidden ride (2026-12-27, 21:50 to 22:00, quiet PC, mine 1):** 600 s, about 11.5 km, 37 switches; no place late (nearest 383 m), no error, no wreck; wait 4.3 s; pictures a second 232, least ten seconds 177, longest picture 29 ms; 2.9 GB (round A's ride: 230, 173, 31 ms). It passed **two dead end switches**, at 3,342 m and 4,891 m, both to the right, and took neither. Nobody has run into such an end in the game itself yet; that is ridden only by the cart of the tests. Made with `target/keep/tools/quietdead.ps1` and a game of its own, `target/keep/dead/`.
 
 **Left of round B:** straight on ends and the leaned way is good; mangled rails that just end; the boulder, with and without track for show behind it; a boulder on a real track; a highway's exit; how often; the file to ride. *An idea for straight on, not tried:* cut a good line in two where a bend begins: straight on becomes the short dead way, the bend the way out of the switch; no choice is lost and no new good track is needed.
 

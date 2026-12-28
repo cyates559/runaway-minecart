@@ -16,6 +16,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **On main:** the joined game, the obstacles (43ed452), endless-5's MacBook tables (5147435).
 
+**22:41: shorter wait on main (a6a5fd9)**; user's file `X:\Games\minecart-speed\ride-endless.cmd`. **The MacBook is locked till morning** (user to unlock). speed's finds, passed to d: driver into fallen rocks at 7,755.7 m of mine 11348424088564981510; a 1.3 s picture 6 s after. Quiet window speed 23:30 to 23:50.
+
 **At work (Opus 5.6 high):**
 - **`mine-obstacles-d`** (w4:p39, `X:\Games\minecart-mine-obstacles`): the user likes the first dead end switch (*"lets add them"*): lands it after the gate and a hidden ride, then the other kinds, with a file to ride.
 - **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures ready 21:23 (`screenshots\wall-and-floor\index.html`, on the user's page): **the user's verdict is open**. Meanwhile, after 22:27: the lost ways in the note-6 room and the dig and draw cost.

@@ -10,6 +10,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **This pane** is the only orchestrator: Sonnet 5.6, `orchestrator` in herdr (w4:p32). **The user's standing word (14:31):** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. My reading, told to them: a new pane for work they said yes to gets Opus 5.6 high; another model is asked first; folders with work not on main are not removed without their word; `sound` stays theirs.
 
+**The user is away until the morning of 28 December (said 21:23).** Told what goes on: the three panes on their briefs, fresh Opus high successors if summarized, landings only for the shorter wait and the first dead end; no new work, nothing on the website. In the morning: greet with the page; the watch must stay armed all night.
+
 **Summarizing.** `idleCompaction` is off in the user's settings since 18:31 (their word), so a pane started from now on rests whole. A pane that builds still fills its memory in 30 to 50 minutes: it finishes its step, writes a SHORT handoff (the commands, the few functions, what NOT to read) and starts its successor itself (`-Handoff -NewTab <name>-c`). **Ask a pane whether it was summarized before giving it a next job**: two said so only when asked, and `same-curves-b` had said the opposite.
 
 **On main:** the joined game, the obstacles (43ed452), endless-5's MacBook tables (5147435).

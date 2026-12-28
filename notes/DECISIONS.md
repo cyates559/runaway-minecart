@@ -2217,3 +2217,10 @@ Asked in plain text: when riding through a big cavern, how much of the time out 
 
 - **Add the shorter wait** (yes). Told in the question: on the MacBook their mine waits 55 s now, 40 to 41 s with it; margin in the first minute as little as 21 s instead of about 47; nothing came late from it.
 - **Start a speed pane** (yes), Opus 5.6, high effort: the late places on the MacBook, then 60 pictures a second; it adds the shorter wait first. Brief: `notes/rounds/speed.md`.
+
+## 2026-12-27 (user, to orchestrator, about 21:12): the dead end switches
+
+Shown the first switch in three places, and told the orchestrator found the end too easy to miss.
+- *"I like the dead end switches for now lets add them"*
+  - **Decision:** the end stays as drawn (stop, red lantern, lamps as they are). They go into the game.
+  - **The orchestrator's reading, told to them:** this first kind lands once the tests and a hidden ride pass; the other ways of ending (straight on ending, mangled rails, boulders, highway exits) follow with a file to ride.

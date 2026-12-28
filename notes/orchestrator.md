@@ -6,25 +6,25 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** on 27 December two panes waited from 12:40 to 13:38 for my go-ahead, because my turn had ended and nothing woke me. **While any pane works, the watch runs under a Monitor** (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here.
 
-## Where it stands (2026-12-27, 20:19)
+## Where it stands (2026-12-27, 21:12)
 
-**This pane** is the only orchestrator: Sonnet 5.6, named `orchestrator` in herdr (w4:p32), started 20:17 with `/orchestrator`; the Fable pane before it (w4:p2Z) is closed. **The user's standing word (14:31):** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. My reading, told to them: a new pane gets Opus 5.6 at high effort; another model is asked first; folders with work that is not on main are not removed without their word; `sound` stays theirs.
+**This pane** is the only orchestrator: Sonnet 5.6, `orchestrator` in herdr (w4:p32). **The user's standing word (14:31):** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. My reading, told to them: a new pane for work they said yes to gets Opus 5.6 high; another model is asked first; folders with work not on main are not removed without their word; `sound` stays theirs.
 
 **Summarizing.** `idleCompaction` is off in the user's settings since 18:31 (their word), so a pane started from now on rests whole. A pane that builds still fills its memory in 30 to 50 minutes: it finishes its step, writes a SHORT handoff (the commands, the few functions, what NOT to read) and starts its successor itself (`-Handoff -NewTab <name>-c`). **Ask a pane whether it was summarized before giving it a next job**: two said so only when asked, and `same-curves-b` had said the opposite.
 
-**On main:** D with its two ideas (3000267), the ties' undersides (9489b3a), the varied curves (1d62388), the marks' test mended (163e880). **Windows and Linux dig the same mine (13 marks alike); Apple is open.** **The joined game is in the user's file since 16:12** (`X:\Games\minecart-endless-2\ride-endless.cmd`; way back: `target\keep\ride-3a28bf7.exe` over `target\ride\endless\minecart.exe`). **They have not ridden it yet** (back at the keyboard since 18:08).
+**On main:** the joined game, the obstacles (43ed452), endless-5's MacBook tables (5147435).
 
-**At work (Opus 5.6, high):**
-- **`endless-5`** (w4:p38, `X:\Games\minecart-endless-2`; handoff at the end of `rounds/mine-5.md`): the MacBook. **First round (19:37), one ride a mine:** joined game late once, mine 16494096567986432328, place (3,0,6), 3.6 km, 1.5 s (processor held lower by heat than in the night); old game late once (mine 1, 0.4 s); waits of the joined game 5 to 21 s; pictures 50 to 54 a second (goal 60). **Both rounds done (20:23): joined game late in both rides of 16494096567986432328 at (3,0,6), 3.6 km (1.5, 1.0 s), once (3,1,10) at 5.9 km (0.6 s)**; old game late too (mine 1 chasm, 0.4, 2.9 s); waits under 40 s; 50 to 54 pictures. Table at the end of `rounds/mine-5.md` on its branch. Told to the user 20:24: a speed job follows, after the last numbers, on their yes. **Shorter wait measured (21:03):** user's mine 11348424088564981510 waits 55 s joined, 40 to 41 s with it; lowest margin then 21 s, nothing late from it; the late place at 3.6 km is in both. Put to the user with one speed pane (lands it, then late places and 60 fps). Apple's marks running. It mends nothing; it asks before landing notes.
-- **`mine-obstacles-d`** (w4:p39, `X:\Games\minecart-mine-obstacles`, Opus 5.6 high, started 20:55): round B, the dead end choices; one switch and pictures first, then it stops. Round A is on main (43ed452). `-c` closed; folder kept (the ride file is in it). `features.txt` still says "More obstacles" under PLANNED: left, the endless mine is not the download.
-- **`wall-and-floor`** (own folder, Opus 5.6 high, 20:56; `rounds/wall-and-floor.md`): pictures of the big rooms first, then `ride-endless-walls.cmd`. The user: tell them when there is a new version to test.
-- **`obstacle-sketches`** (w4:p33) rests, summarized: its next sketches go to a fresh pane from `rounds/obstacle-sketches.md`.
+**At work (Opus 5.6 high):**
+- **`mine-obstacles-d`** (w4:p39, `X:\Games\minecart-mine-obstacles`): the user likes the first dead end switch (*"lets add them"*): lands it after the gate and a hidden ride, then the other kinds, with a file to ride.
+- **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures of the big rooms first.
+- **`speed`** (w4:p3B, own folder; `rounds/speed.md`): the shorter wait onto main (user's yes, 21:03), then the late places, then 60 on the MacBook. The user wants to hear when there is a new version to test.
+- **`obstacle-sketches`** (w4:p33) rests, summarized: next sketches to a fresh pane.
 
-**The shorter wait (not on main; branch `same-curves` on zeus, tip 4f7ceb5, the mend is 0fc211f; `rounds/same-curves.md` "The mend" opens with ten points for whoever lands it).** Before the ride only the first 600 m are dug. This PC: 21.3 to 16.9 s over 11 mines; the user's mine 38.6 to 27.5 s; lowest margin 605 to 425 m (36 to 25 s), back to today's after 50 to 58 s; same mine in 49 places; no place late. **Lands only on the user's yes, after the MacBook's numbers, by a FRESH pane that reads the diff first** (its maker worked on summarized). A landing means the ride file needs a new proof and swap.
+**Folder `minecart-endless-2`** (no pane): the user's `ride-endless.cmd` and `target\keep`; keep it.
 
-**What I owe the user:** the MacBook's numbers (then: does it need more speed work; and the yes or no on the shorter wait); the obstacles' ride file with what is rough; the website's lines for D, the curves and the ties, asked one by one once they have ridden.
+**What I owe the user:** a file to ride with the shorter wait; pictures of the big rooms; the website's lines (D, curves, ties), asked one by one.
 
-**The user comes first on the PC:** panes start nothing while a `minecart.exe` runs out of `X:\Games\minecart-endless-2\target\ride`. Quiet windows are mine to hand out, one at a time.
+**The user comes first on the PC:** panes start nothing while their `minecart.exe` runs. Quiet windows are mine to hand out.
 
 ## Open with the user, one at a time
 

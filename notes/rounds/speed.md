@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-27, 23:50, `speed`):** step 1, the shorter wait, is **on main** (a6a5fd90c); the file to double-click is `X:\Games\minecart-speed\ride-endless.cmd`. Step 2, the late places: a mend is on branch `speed-late`, not landed; ridden on Gaia with 4 threads it nearly doubles the margin at the late place and costs no pictures a second. **Next: the same on the MacBook** (its screen must be unlocked; both games are built there, `~/Documents/minecart-speed/bin/s` without and `l` with the mend, `macride.sh` beside them), then the whole gate and the landing on the user's or the orchestrator's word. Step 3 not begun. Keep this paragraph true.
+**Where it stands (2026-12-28, 15:00, `speed`):** step 1, the shorter wait, is **on main** (a6a5fd90c); the file to double-click is `X:\Games\minecart-speed\ride-endless.cmd`. Step 2, the late places: the mend (branch `speed-late`, not landed) is ridden on the MacBook: no place late in its four rides, two late in the four without it. **It waits for the orchestrator's word to land**: main under it first, then the whole gate, then a new game behind the ride file. Step 3 not begun; my folder on the MacBook (`~/Documents/minecart-speed`, both games and the built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -84,3 +84,24 @@ Quiet, hidden, 3840x2160, not capped, `--cores 4` (10 is usual), 250 s each in m
 - **What this does not show:** nothing came late without the mend either, so that a late place is cured has not been seen. This PC with 4 threads is still quicker than the hot MacBook, and what a place costs there while all of it is drawn is not known.
 - A side effect: the wait gets shorter again, by 4 s here.
 - Tools: `target/keep/tools/window-late.ps1`, `quietride-of.ps1`, `places.py` (not in git).
+
+### The mend on the MacBook (2026-12-28, 14:08 to 14:54)
+
+Window of 1280x720 real pixels, 14 threads to dig, in this order: sB1, lB1, lB2, sB2, sU1, lU1, l11, s11. `s` is main with the shorter wait, `l` that with the mend. The margin is how far off a place was when it was there, the least of the ride.
+
+| Log | Mine | Seconds | Wait | Late | Least margin | Pictures a second: mean, least 10 s | Held at, mean |
+|---|---|---|---|---|---|---|---|
+| sB1 (the first, still cool) | 16494096567986432328 | 420 | 14.8 s | none | 377 m, 19 s | 56.7, 50 | 70 % |
+| sB2 | the same | 420 | 11.8 s | **0.1 s** at 5.9 km | 148 m, 7 s | 53.3, 42 | 55 % |
+| lB1 | the same | 420 | 8.1 s | none | 637 m, 32 s | 54.7, 46 | 61 % |
+| lB2 | the same | 420 | 8.7 s | none | 524 m, 27 s | 53.8, 43 | 57 % |
+| sU1 | 11348424088564981510 (the user's) | 270 | 40.9 s | none | 392 m, 22 s | 54.2, 42 | 58 % |
+| lU1 | the same | 270 | 37.1 s | none | 497 m, 29 s | 53.3, 41 | 58 % |
+| s11 | 1 | 240 | 4.9 s | **0.2 s** at 4.1 km | 144 m, 8 s | 52.5, 42 | 53 % |
+| l11 | 1 | 240 | 4.6 s | none | 305 m, 16 s | 51.2, 40 | 54 % |
+
+- **The late place at 3.6 km, (3, 0, 6):** there 377 and 170 m before the cart without the mend, 637 and 524 with it; the one at 5.9 km, (3, 1, 10): 461 and 148, now 692 and 578.
+- **Mine 1 was late too** without the mend, at another place, (1, -1, 5). With it that place is the nearest thing of all eight: 16 s.
+- **Pictures a second:** with the mend about 1 fewer in three of the four pairs, half a one more in the fourth. The rides differ by as much through heat alone, so whether the mend costs any is open. No place was come to before it had been looked round in (137 m off at the nearest), so drawing all of one is not the reason.
+- The wait is 4 s shorter in the user's mine: 37 instead of 41.
+- **What this does not show:** other mines, and rides longer than seven minutes.

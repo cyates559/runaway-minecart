@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 21:40, `mine-obstacles-d`):** round A is on main. **Round B: the user has seen the first dead end switch: *"I like the dead end switches for now lets add them"*.** The end stays as drawn. The hidden ride was clean (21:50 to 22:00). It lands with the whole gate **after `speed`'s shorter wait** (the orchestrator, 21:38: wait for it; if it is not on main by 23:30 or will not land tonight, tell the orchestrator), and not between 22:07 and 22:27 (speed's quiet window). Then the other endings, with a file to ride.
+**Where it stands (2026-12-27, 23:08, `mine-obstacles-d`):** round A and **the first dead end switch are on main** (d6d8dfbd6, landed 22:56, every test of the gate green on top of `speed`'s shorter wait). My memory was summarized at 22:41, so **a fresh pane goes on**: "Handoff to `mine-obstacles-e`". Nothing of the other endings is written. Open beside it: rocks just behind a joining line ("Rocks behind a join").
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -12,6 +12,29 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - The dead end choices, in full in DECISIONS. The heart of it: *"I want track to come to an obvious end right after a switch that's not in a multi-lane area (I call the multi lane areas highways).. so the player has to make a more suprise decision. We can end the track in any way (randomly based on the seed/location as usual)... there can be a buffer stop, there can be mangled rails that just end (and send the cart flying off), there can be a boulder on the track as we've tested in other areas... and the track can even continue on after the boulder... we want to try to not reduce number of actual good choices a player can make (at intersections)... it's why I see most of the dead choices being sprinkled on top of the existing track (adding new choices that quickly come to an end in one direction insetad of turning good choices into dead ones). A dead end choice is any route/choice I can make at a junction that causes automatic death/ end of game... we have these on highways now in the endless mode and they are great, but outside the highways is mainly what I'm after."*
 - Which way ends: either, by seed and place. Where: *"anywhere, even a highway exit, as long as you can see it a bit before the switch/choice point"*. Behind a boulder: mostly a short piece of track for show that soon ends or runs into rock; now and then a boulder on a real track that another way still reaches.
 - **"Highways" is their word** for the stretches with tracks side by side. Use it with them.
+
+## Handoff to `mine-obstacles-e` (2026-12-27, from `mine-obstacles-d`): the other endings
+
+**Your job:**
+1. If the orchestrator gives it to you: the rocks behind a join, below. Small, and it is in the game now.
+2. The other endings of round B: straight on ends and the leaned way is good; mangled rails that just end and send the cart flying; a boulder, mostly with a short piece of track for show behind it, now and then on a real track that another way still reaches; a highway's exit.
+3. A second file to ride with its own copy of the game (own name, own folder under `target/ride/`), ridden hidden for ten minutes first (ask the orchestrator for a quiet window). **None of these lands before the user has ridden it.**
+
+**Read:** the user's words above; "Round B, the first switch" (what is there, its numbers, what is left, an untried idea for straight on); "What has to stay true". The first switch stays exactly as drawn.
+
+**Do not touch, commit or delete** `ride-endless-obstacles.cmd` and `target/ride/endless/` (the user's round A file and its game). `site/` is left alone: its lines are the user's, the orchestrator asks them. Never a game without `--hidden`.
+
+## Rocks behind a join (found 2026-12-27; not repaired)
+
+In `speed`'s hidden ride the driver program ran into fallen rocks at 7,755.7 m of mine 11348424088564981510: place (3,0,10), line 0, rocks at 249.5 m.
+
+- **Seen in time: yes.** `fair` asks for a free look from 53.7 m (2.4 s) before, on every way there.
+- **Dodged: hardly.** Another line joins 5.2 m before the rocks and bends (about 75 m radius) until just before it joins. The bend pushes the cart about while it is being tilted. Leans held still, 108 tried: 6 pass on easy, 0 on hard. On the line itself, without the bend: 17 on easy, 0 on hard; the driver program passes there on both.
+- **Why it was laid:** `in_way::Track::asked` asks for steady track on the line itself only. `Rails::seen` looks along the lines that join, the steadiness rules do not.
+- **How often** (mines 1 to 3, 135 places, laid things before `fair` sorts them; driver program at 22 m/s): of 71 rocks, 24 ways join within 15 m before them; it wrecks on 8 of the 24 on easy, 18 on hard. On the 80 other ways to rocks: never. Missing rails: 136 such ways, 0 on easy, 4 on hard.
+- **Proposed, not tried:** no rocks where a line joins in the last 30 m before them (a later spot or a missing rail instead); or ask the steadiness rules along the joining way too. It moves obstacles, so marks change; the test is the count above, red before it.
+- The probe: `target/keep/rocks` (not in git), `joins.exe 1,2,3 1` in 31 s; with a third argument `3,0,10` one place and the held leans.
+- The picture of 1.3 s after that wreck was not looked into: the log gives the game's own work in it as 10.6 ms, so the time went elsewhere.
 
 ## Handoff to `mine-obstacles-d` (2026-12-27, from `mine-obstacles-c`): round B
 

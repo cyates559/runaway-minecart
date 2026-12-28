@@ -2245,3 +2245,9 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
   - **Wish, a round of its own:** it explodes. Reset for multiplayer: their ideas when we come to it.
   - **Order:** another pass at the cart comes before the TNT cart. They want it to look a bit bigger, and may want a few variations.
   - **Wish, highways (not yet grilled):** crossovers more random and not always the full width; longer highways, or more crossovers and obstacles; *"it should feel a bit like a maze"*.
+
+## 2026-12-28 15:01 (user, to orchestrator): their cart tuning becomes the default; flanges inside the rails
+
+- *"I'll keep playing with the tuning, but here's a less exaggerated version of the cart that I worked on just now. [Copy tuning snapshot: `notes/tuning/user-2026-12-28.toml`] ...I'll test with that for a while in our future tests if you can make sure that gets set as the default tuning, and I'll continue to tune it as I test your work.  I know that I want the flanges of the wheel to actually sit inside of the rack (it clips through the steel rail right now)"*
+  - **Decision:** this tuning is the default for now ("for a while"); they go on tuning it.
+  - **Requirement:** the wheel flanges sit inside the rail ("rack" read as rail).

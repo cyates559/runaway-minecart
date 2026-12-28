@@ -38,6 +38,8 @@ One file for the user to double-click, `X:\Games\minecart-endless-2\ride-endless
 
 ### Step 3, `endless-3`: the proof, the file, the MacBook
 
+**(2026-12-27, 16:15, `endless-4`) Proven on quiet Gaia and in `ride-endless.cmd` since 16:11** (`mine-5.md`, "the joined game proven"). Left: the MacBook and the marks.
+
 - Wait for my word that step 2 is on main. Build main's game beside the proven one, as in the night.
 - **The proof, as a pane that made neither:** hidden, quiet Gaia (ask me for the window): mine 1 for ten minutes and one of the user's mines to the end of what you can ride; no part late, the wait before the ride, the longest picture, memory. Turn the camera round and zoom out on the way and take pictures: I look at them before the user is told.
 - Then swap `ride-endless.cmd` (only on my word: nobody may be riding), with the way back written down.

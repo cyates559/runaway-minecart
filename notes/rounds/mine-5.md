@@ -2,7 +2,7 @@
 
 **Where it stands (2026-12-27, 04:00, `endless-3`).** On main: the endless mine, the mends of the night (`a765a4552`, `10bc8144f`) and the chasm that was late on the MacBook (`02a84fe84`, landed 03:01 with `3a28bf707`; whole gate green, the 13 marks alike on Windows, Linux and Apple). **`ride-endless.cmd` starts the game of `3a28bf707` since 03:54 and is ready for the user**: ridden hidden on a quiet PC first, no place late ("The ride file of 03:54", at the end). Nothing is being built. Open, all the user's: their ride and word; how to meet a buffer stop less suddenly (item 4); on the MacBook with a window 60 frames are not held (54 to 56), and the wait in mine 16494096567986432328 is 49 to 52 s, over their 40. Not to be chased without their word.
 
-**Now (2026-12-27, 16:15, `endless-4`): the joined game is built and proven on quiet Gaia ("the joined game proven"), not swapped into the ride file yet; the MacBook and the marks come after the swap.** **Step 3 of `into-the-game` (the proof of the joined game, the swap, the MacBook): everything a fresh pane needs is in the last section, "For whoever takes step 3".** The tie undersides are on main since (`9489b3a`, `tie-undersides.md`), not in the ride file.
+**Now (2026-12-27, 16:15, `endless-4`): the joined game is built and proven on quiet Gaia ("the joined game proven") and in `ride-endless.cmd` since 16:11. To go back: `target/keep/ride-3a28bf7.exe` over `target/ride/endless/minecart.exe`. Left: the MacBook and the marks.** **Step 3 of `into-the-game` (the proof of the joined game, the swap, the MacBook): everything a fresh pane needs is in the last section, "For whoever takes step 3".** The tie undersides are on main since (`9489b3a`, `tie-undersides.md`), not in the ride file.
 
 **To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
 
@@ -242,7 +242,7 @@ The 45 ms picture is one; the old game had one of 42 and one of 39 ms in the sam
 
 ## Step 3 of `into-the-game`: the joined game proven (`endless-4`, 2026-12-27, 15:35 to 16:10)
 
-**The game:** main's, the code of `1d62388` (D, its two ideas, the varied curves, the ties' undersides), built in this folder, sha256 begins 246321e3, in `target/keep/main/minecart.exe`. **Not swapped yet: waits for the orchestrator's word.**
+**The game:** main's, the code of `1d62388` (D, its two ideas, the varied curves, the ties' undersides), built in this folder, sha256 begins 246321e3, in `target/keep/main/minecart.exe`. **In the ride file since 16:11:57**, on the orchestrator's word, kept once more as `target/keep/ride-1d62388.exe`; the real file started once, hidden, for 45 s: ready after 6.0 s, no error (a measuring program of `same-curves-b` ran beside it, so no numbers from that). **To go back:** `target/keep/ride-3a28bf7.exe` over `target/ride/endless/minecart.exe`.
 
 Hidden, 3840x2160, pictures not capped, one ride after the other. No other pane's program in any of 159 looks; the busiest other program took 3.9 % of the processor.
 
@@ -258,6 +258,7 @@ No wreck and no error in either. One ride each, and the same seed digs another m
 - **Two games at once:** in the picture rides of mine 1, ridden in pairs, place (-1, 0, 1) came 22 s late, both times. In the quiet ride it was there 530 m ahead. So it is the load, as known; but it is that much on a PC with half the processor to itself.
 
 **The pictures** (`screenshots/endless-2/raw/`, not in git; sheets `sheet-left-1.jpg`, `sheet-right-1.jpg`, `sheet-zoom-1.jpg`, `sheet-both-1.jpg`, `sheet-legs-1.jpg`, the full ones in the `pic-` folders and `legs`): `--look` and `--zoom` work in the endless mine. Big caverns: right 4, zoom 4, both 8 and 9. A track overhead with its ties seen from below: both 9. To be looked at:
+(The orchestrator has looked: right as the joined game; the three spots go to the user as "still rough", nothing to mend now.)
 - *Zoom 11 and legs 5 to 9* (mine 1424597614309102006, 960 to 1010 m): slanted legs of a track overhead spread to both side walls above the tracks below. By eye they end at the walls; not measured.
 - *Zoom 7* (the same mine, 640 m): one post leans across behind a tunnel frame.
 - *Both 9* (mine 1, 820 m): two small black triangles in the rock floor. Not looked into.
@@ -284,9 +285,9 @@ The job itself is in `into-the-game.md`, step 3. Here is only how it was done in
 
 | File in `target/keep/` | What it is |
 |---|---|
-| `ride-3a28bf7.exe` | **the proven game, which the ride file starts today**: byte for byte the same (sha256 begins 6f02971e). The way back after your swap |
+| `ride-3a28bf7.exe` | the game the ride file started until 27 December, 16:11 (sha256 begins 6f02971e): **the way back** |
 | `ride-10bc814.exe`, `ride-4593b5f.exe` | the two games before it |
-| `main/minecart.exe` | today also the game of `3a28bf7`; your build goes there, over it |
+| `main/minecart.exe` | the game of `1d62388`, the same as `ride-1d62388.exe` and the ride file's (sha256 begins 246321e3); the next build goes there, over it |
 | `ties/minecart.exe` | the tie undersides on my branch before their landing; not a game for the user |
 | `proof1.txt`, `proof1.log`, `proof2.txt`, `proof2.log` | the proof rides of the night, to compare with |
 | `mac-*.txt` | the MacBook's logs of the night (names in the table below) |

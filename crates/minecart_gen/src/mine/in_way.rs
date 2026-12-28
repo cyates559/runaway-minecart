@@ -88,11 +88,13 @@ const PULL: f64 = 30.0;
 const ONTO: f64 = 1.0;
 const TO_DOOR_AFTER: f64 = 0.3;
 /// The tube through which it has to be seen: a passage's, about its middle.
-const TUBE: (f64, f64) = (2.9, 1.7);
+pub(super) const TUBE: (f64, f64) = (2.9, 1.7);
 /// Rocks and boulders lie on rock at most this far under the rails, metres.
 const GROUND: f64 = 1.6;
 /// A boulder and its rails reach so far past the metre at which its lane is closed.
 const BOULDER: f64 = 9.0;
+/// Metres of track behind the buffer stop of a dead end choice.
+pub(super) const BEHIND_STOP: f64 = 3.0;
 /// How long: a missing rail from the top to deep down, and a fall of rock.
 const GAP: (f64, f64) = (6.0, 10.0);
 const ROCKS: f64 = 6.0;
@@ -474,7 +476,9 @@ pub fn laid(seed: u64, dug: &Dug, often: &Often) -> Vec<(usize, What)> {
         let (luck, big, rails) = (r.range(0.0, 1.0), r.chance(0.5), r.below(3) as usize);
         let (warned, bare) = (between(often.warned, d), between(often.bare, d));
         // A boulder falls from a roof onto a bed, not onto a bridge over a hollow.
-        if dug.kind != Kind::Tunnels || luck >= warned + bare {
+        // (Nor onto a dead end choice, whose track ends right behind its stop.)
+        let short = dug.lines[line].to == End::Nowhere;
+        if short || dug.kind != Kind::Tunnels || luck >= warned + bare {
             continue;
         }
         let boulder = Boulder {

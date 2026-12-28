@@ -7,7 +7,7 @@
 //!
 //! Here: what a line is, and the order a place is dug in ([`Places::dig`]). The parts:
 //! `find` (one line), `links` (from line to line: the choices), `road` (lanes), `hops` (small
-//! drops and humps); and what they all stand on: `moves` (a way from above), `clear` (whether
+//! drops and humps), `dead` (dead end choices); and what they all stand on: `moves` (a way from above), `clear` (whether
 //! it is free) and `lay` (a way becomes track).
 
 use std::f64::consts::{PI, TAU};
@@ -30,6 +30,7 @@ use crate::track::{
 
 mod apart;
 mod clear;
+mod dead;
 mod find;
 mod hops;
 mod lay;
@@ -74,6 +75,8 @@ pub struct Settings {
     pub vary: Vary,
     /// How often something lies in the way; `None`: only the buffer stops of closed lanes.
     pub in_way: Option<Often>,
+    /// Whether there are dead end choices.
+    pub dead_ends: bool,
 }
 
 impl Default for Settings {
@@ -89,6 +92,7 @@ impl Default for Settings {
             roads: 60,
             vary: Vary::default(),
             in_way: Some(Often::default()),
+            dead_ends: true,
         }
     }
 }
@@ -106,6 +110,8 @@ pub enum End {
     On(usize, f64),
     /// Metres along the lanes: only while a place is dug.
     Lane(f64),
+    /// The track ends there, right behind what closes it ([`Dug::stops`]): a dead end choice.
+    Nowhere,
 }
 
 /// A spot of a laid line.
@@ -543,6 +549,10 @@ impl Places {
             }
         }
         work.small(&mut draws(self.seed, id, 70 + 2 * again + round as i64));
+        // (Last, by numbers of their own: every other line is what it would be without them.)
+        if set.dead_ends {
+            work.dead_ends(&mut draws(self.seed, id, 92));
+        }
         let ring = work.ring.1.wide * work.flat;
         Dug {
             id,

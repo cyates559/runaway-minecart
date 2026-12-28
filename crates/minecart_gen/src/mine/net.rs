@@ -353,7 +353,7 @@ impl Net {
             onward: match l.to {
                 End::Door(d) => Onward::Door(dug.doors[d]),
                 End::On(m, s) => Onward::On(m, s),
-                End::Lane(_) => Onward::Open,
+                End::Lane(_) | End::Nowhere => Onward::Open,
             },
             change: l.change,
         }

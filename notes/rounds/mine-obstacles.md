@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 20:55, `mine-obstacles-c`):** **round A is on main**, as ridden, the whole gate green. The user: *"yes, add the obstacles and start the dead ends"* (they had found it *"fine for now, the obstacles don't add much on their own"*). Its numbers stay as they are; what was open about it is in STATE below. **Round B has no code yet:** my memory was summarized, a fresh pane builds it from "Handoff to `mine-obstacles-d`", after the user's words.
+**Where it stands (2026-12-27, late evening, `mine-obstacles-d`):** round A is on main. **Round B: the first dead end switch is laid and pictured; it waits for the user to see the pictures** ("Round B, the first switch" below). Nothing of round B is on main, no number is tuned, no file to ride yet.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -37,6 +37,21 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 **Do not touch, commit or delete:** `ride-endless-obstacles.cmd` and `target/ride/endless/` (the user's round A file and its game). `target/keep/tools` has the helpers, `target/keep/copy` a copy of that game for hidden rides.
 
 **Always:** never a game without `--hidden`; if the user starts a ride, stop everything heavy (`target/keep/tools/watch-rider.sh <seconds>` ends when they do); read your tell file before every commit; if you are summarized, say so at once: I did not, and told the orchestrator the opposite by mistake.
+
+## Round B, the first switch (2026-12-27, `mine-obstacles-d`)
+
+**What there is:** a short way out of a new switch on single track, 24 to 28 m to a buffer stop with its red lantern, 3 m of track behind it, then rock (or, over a chasm, the end of its trestle). One leans to die, straight on is the good way. It goes to either side by the seed.
+
+- **Laid last, on top** (`mine/lines/dead.rs`, `Work::dead_ends`; `Settings::dead_ends`; `End::Nowhere` is the end of such a line). Every other line is the same with and without them: `examples/dead_ends.rs` asserts it in 48 places of 8 mines, and lists each one (`cargo run -p minecart_gen --example dead_ends -- 8`).
+- **First guesses, untuned:** one for 400 m of track is asked for; 26 were laid on 134 km (one in 5 km), so room is what limits it, not the number. It wants 30 m of straight before the switch, 20 m after it, 60 m to another switch, 20 m to a small drop, the stop 3.4 m beside the good track, and a free look at the stop from 30 m before the switch (reckoned on the lines, not in the dug rock).
+- **Pictures** (not in git), `screenshots/mine-obstacles/dead`: `sheet.png` as from the seat, `near.png` with the middle enlarged, and a folder for each place. Made by `target/keep/tools/dead.sh target/keep/dead.txt`, then `deadsheet.ps1` (20 s). Passage: mine 1 (0,1,5) line 1 at 484.3. Cavern: mine 2 (0,0,1) line 2 at 144.8. Chasm: mine 5 (1,0,3) line 1 at 264.2.
+- **What they show:** the rock, the timber, the gravel, the switch stand and the trestle take it as any other switch. The stop is red and lit, but *small*: from 30 m before the switch (1.6 s) it is a dot, from 15 m (0.8 s) one sees what it is. In all three an ordinary lamp post stands close by the stop and competes with its red.
+
+**For the user, with the pictures:** is that obvious enough and early enough, or shall the end be bigger or brighter, or the lamps keep away from it?
+
+**Checked:** the test files `mine`, `net`, `in_way`, `ahead`, `endless` of `minecart_gen`. Red, and meant to be: `the_same_mine_on_every_machine`, whose marks are made anew once the round's lines are settled, not before. `net.rs` now lets a track end right behind a buffer stop. **Not run:** `same_rock`, the game's and the simulation's tests, the whole gate, a ride.
+
+**Left of round B:** straight on ends and the leaned way is good; mangled rails that just end; the boulder, with and without track for show behind it; a boulder on a real track; a highway's exit; how often; a check that the stop is seen in the dug rock; its own test, seen red; the marks; the file to ride. *An idea for straight on, not tried:* cut a good line in two where a bend begins: straight on becomes the short dead way, the bend the way out of the switch; no choice is lost and no new good track is needed.
 
 ## Round A: what they picked, on the endless mine's track
 

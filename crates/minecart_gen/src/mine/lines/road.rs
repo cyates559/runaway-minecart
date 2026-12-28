@@ -613,7 +613,7 @@ fn in_order(x: f64, doors: &[usize], first: Option<usize>) -> Vec<usize> {
 }
 
 /// These pieces from a start, spot by spot.
-fn samples(start: TurtleState, pieces: &[Piece]) -> Vec<Sample> {
+pub(super) fn samples(start: TurtleState, pieces: &[Piece]) -> Vec<Sample> {
     let mut out: Vec<Sample> = Vec::new();
     let mut at = start;
     for p in pieces {

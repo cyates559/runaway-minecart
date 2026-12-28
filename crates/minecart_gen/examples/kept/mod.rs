@@ -173,6 +173,7 @@ fn put_end(e: End, to: &mut String) {
             to.push_str(" L");
             s.put(to);
         }
+        End::Nowhere => to.push_str(" N"),
     }
 }
 fn get_end(from: &mut Words) -> End {
@@ -180,6 +181,7 @@ fn get_end(from: &mut Words) -> End {
     match from.next().unwrap() {
         "D" => End::Door(n(from)),
         "O" => End::On(n(from), f64::get(from)),
+        "N" => End::Nowhere,
         _ => End::Lane(f64::get(from)),
     }
 }

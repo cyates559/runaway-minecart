@@ -57,7 +57,7 @@ fn find(dug: &Dug, first: usize) -> Found {
                 None if found.out.iter().any(|w| w.last() == Some(&n)) => {}
                 None => found.out.push(way),
             },
-            End::Lane(_) => {}
+            End::Lane(_) | End::Nowhere => {}
         }
     }
     found

@@ -104,6 +104,8 @@ fn ride(places: &Places, set: &Settings, start: Id, km: f64, rng: &mut Rng) -> R
             .lines
             .iter()
             .enumerate()
+            // (Nobody takes a dead end choice.)
+            .filter(|x| x.1.to != End::Nowhere)
             .filter_map(|(i, x)| match x.from {
                 End::On(m, t) if m == l && t > s + 1e-6 => Some((t, i)),
                 _ => None,
@@ -145,7 +147,7 @@ fn ride(places: &Places, set: &Settings, start: Id, km: f64, rng: &mut Rng) -> R
                 out.merges += 1;
                 (l, s) = (m, t);
             }
-            End::Lane(_) => unreachable!("a line of a finished place"),
+            End::Lane(_) | End::Nowhere => unreachable!("no way a rider takes"),
             End::Door(d) => {
                 let door = dug.doors[d];
                 id = door.lower;
@@ -342,7 +344,7 @@ fn flow(dug: &Dug) -> Option<[f64; 5]> {
     }
     // Track only goes down, so whatever is higher comes first.
     let mut all: Vec<(f64, What)> = Vec::new();
-    for (i, l) in dug.lines.iter().enumerate() {
+    for (i, l) in (dug.lines.iter().enumerate()).filter(|x| x.1.to != End::Nowhere) {
         all.push((l.start.pos.y, What::Begin(i)));
         all.push((l.way.last()?.at.y, What::End(i)));
         if let Some((_, a, _)) = l.highlight {
@@ -361,7 +363,7 @@ fn flow(dug: &Dug) -> Option<[f64; 5]> {
     for (_, what) in all {
         match what {
             What::Begin(i) => match dug.lines[i].from {
-                End::Door(_) | End::Lane(_) => {
+                End::Door(_) | End::Lane(_) | End::Nowhere => {
                     now[i].0 += 1.0;
                     riders += 1.0;
                 }

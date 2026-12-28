@@ -152,6 +152,8 @@ fn real_and_clear(seed: u64, ids: &[(Id, bool)], set: &Settings) {
                     let on_it = dug.lines[m].way.iter().find(near).unwrap();
                     (on.unwrap(), on_it.slope)
                 }
+                // (A dead end choice has nowhere to arrive at.)
+                End::Nowhere => (at.pos, -at.pitch.to_degrees()),
                 End::Lane(_) => unreachable!(),
             };
             assert!((at.pos - goal).length() < 0.01, "{:?}", l.to);
@@ -310,7 +312,10 @@ fn lanes_run_side_by_side_and_lead_apart() {
             })
             .collect();
         assert!(!changes.is_empty());
-        let shut: Vec<(usize, f64)> = dug.stops.iter().map(|&(l, s)| (l, lane(l, s).1)).collect();
+        let shut: Vec<(usize, f64)> = (dug.stops.iter())
+            .filter(|x| dug.lines[x.0].to != End::Nowhere)
+            .map(|&(l, s)| (l, lane(l, s).1))
+            .collect();
         for &(line, z) in &shut {
             let open = |other: usize| {
                 let l = dug.lanes.iter().find(|l| l.line == other).unwrap();

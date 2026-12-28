@@ -95,8 +95,17 @@ fn places(usual: u64) -> Vec<(u64, Id)> {
         let (a, b) = n.split_once('-').expect("from-to");
         (a.parse().unwrap(), b.parse().unwrap())
     });
+    // (Straight on ends so rarely that the usual mines hardly have one: these places do.)
+    let ahead = [
+        (19, (0, 1, 5)),
+        (26, (0, 0, 9)),
+        (32, (1, 0, 3)),
+        (37, (0, 0, 9)),
+        (38, (0, 0, 9)),
+    ];
     (a..=b)
         .flat_map(|seed: u64| (0..6).map(move |k| (seed, (k % 2, k / 2 % 2, 1 + 2 * k))))
+        .chain(ahead.into_iter().filter(|_| asked.is_none()))
         .collect()
 }
 
@@ -126,6 +135,18 @@ fn they_take_no_choice_away() {
         for (n, l) in without.lines.iter().enumerate() {
             let off = l.way.iter().map(|w| near(w.at)).fold(0.0, f64::max);
             assert!(off < 0.08, "mine {seed} {id:?}: line {n} is {off:.2} m off");
+        }
+        // Every line leaves and joins others where they are.
+        for (n, l) in with.lines.iter().enumerate() {
+            for (end, it) in [(l.from, l.way[0].at), (l.to, l.way[l.way.len() - 1].at)] {
+                let End::On(m, s) = end else { continue };
+                let host = &with.lines[m];
+                let k = host.way.partition_point(|w| w.s < s);
+                let on = (k.saturating_sub(1)..=k).filter_map(|k| host.way.get(k));
+                let off = on.map(|w| w.at.distance(it)).fold(f64::INFINITY, f64::min);
+                let here = format!("mine {seed} {id:?}: line {n} at {s:.1} of line {m}");
+                assert!(s < host.len + 0.1 && off < 3.0, "{here}: {off:.1} m off it");
+            }
         }
         let doors = |d: &Dug| {
             let of = |f: fn(&minecart_gen::mine::Line) -> End| {

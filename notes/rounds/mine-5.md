@@ -433,3 +433,29 @@ I hand over because my memory was summarized once. **Nothing has been started on
 - 60 pictures a second are held by neither.
 - nAa's window stood still for 31 s and its drawing thread crashed ("attempt to add with overflow", Render thread) while closing, after the ride had ended at the buffer stop; nAb did not.
 - The whole build there took 12 minutes for three games (the first 9 min 30 s).
+
+### The shorter wait against the joined game (`endless-5`, 2026-12-27, 20:22 to 21:02)
+
+`m` is `same-curves-b`'s mend 0fc211f (only the first 600 m are dug before the ride), `j` the joined game; 300 s each, by turns. "At 3.6 km" is the place (3, 0, 6), late in the joined game before.
+
+| Log | Mine | Wait | Late | Least margin in the first minute | Least margin of the ride | Pictures a second: mean, least 10 s | Held at, mean |
+|---|---|---|---|---|---|---|---|
+| jUa | 11348424088564981510 (the user's) | **55.8 s** | none | 727 m, 47 s | the same | 54, 40 | 57 % |
+| jUb | the same | **54.8 s** | none | 724 m, 46 s | 802 m, 45 s | 54, 40 | 57 % |
+| mUa | the same | **40.9 s** | none | 399 m, 23 s | the same | 54, 43 | 60 % |
+| mUb | the same | **40.5 s** | none | 362 m, 21 s | the same | 54, 42 | 58 % |
+| jBc | 16494096567986432328 | 14.5 s | 0.3 s at 3.6 km | 879 m | 154 m, 8 s | 52, 41 | 54 % |
+| jBd | the same | 14.3 s | none | 884 m | 189 m, 10 s | 53, 42 | 54 % |
+| mBa | the same | 11.5 s | 0.5 s at 3.6 km | 737 m | 153 m, 8 s | 51, 42 | 54 % |
+| mBb | the same | 11.9 s | 0.6 s at 3.6 km | 751 m | 141 m, 8 s | 52, 42 | 55 % |
+
+- The mend takes 14 to 15 s off the wait in the user's mine and 3 s in the other. With it the user's mine begins at 40 to 41 s, just at their mark; without it at 55.
+- It costs margin in the first minute (about 725 to 360-400 m in the user's mine, still 21 s), and no place there came late.
+- The late place at 3.6 km comes with the mend and without: 3 of 4 rides of the joined game, 2 of 2 with the mend. Two rides are too few to say whether the mend changes it; the rock there takes 68 s to dig.
+
+### Apple's marks, and the end of step 3 (`endless-5`, 2026-12-27, 21:04)
+
+- **The 13 marks of the joined game (163e880e9) are the same on Apple, Windows and Linux**: all three systems dig the same mine (`target/keep/marks-j-apple.txt`).
+- The MacBook is as it was: our folder there deleted, our `caffeinate` stopped, `~/Documents/minecart` untouched. All 24 logs are in `target/keep/mac-<name>.txt`.
+- New tools in `target/keep/tools`: `macrides5.sh` (the list of rides, stops when the screen is locked or the charger is out), `macwait.sh`, `macmargin.sh`.
+- **Open, for the orchestrator:** whether 0fc211f lands; the late places of the joined game in 16494096567986432328 at 3.6 and 5.9 km, and the old one's chasm. Nothing was mended here.

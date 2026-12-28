@@ -28,7 +28,7 @@ All of it exists and is checked on the test yard (`--lap obstacles`; `yard/obsta
 
 ## Handoff to `mine-obstacles-c` (2026-12-27, from `mine-obstacles-b`)
 
-**STATE (18:20):** it compiles, clippy is clean, and the three obstacle tests are green: 80 things in 30 places lie on ground and none is hidden (116 looks); each is drawn once and where it is met, in 16 places; 892 rides past rails and rocks and 12 at boulders end as they should. **Whole gate:** not run yet. **Not done:** planted faults, the ride file's game, the hidden ride, any picture.
+**STATE (18:32):** code of commit `8abd9a9`; **the whole gate is green (18:31, `check.ps1 -Quiet`)**, the marks of main's mines in it, so round A changes no track. Of its own tests the three obstacle tests are green: 80 things in 30 places lie on ground and none is hidden (116 looks); each is drawn once and where it is met, in 16 places; 892 rides past rails and rocks and 12 at boulders end as they should. **Not done:** planted faults, the ride file's game, the hidden ride, any picture.
 
 **THE PC MUST BE QUIET FROM 18:35 TO 18:50 on 2026-12-27** (orchestrator): no build, no test, no game of yours in it; reading and editing are fine. Nothing long may still run at 18:34: the whole gate starts after 18:50.
 
@@ -42,7 +42,7 @@ All of it exists and is checked on the test yard (`--lap obstacles`; `yard/obsta
 - `minecart/src/plugins/in_way.rs`: `Lying`, `OnLine`, `ground`, and its two tests.
 - `minecart/src/plugins/place.rs`: `cuts`, `stretch`, `closed`, `from_afar`, `rock_for_wreck`.
 
-**1. Green.** From this folder, in Git Bash; game builds only through `scripts/cargo.ps1`, all in the background:
+**1. Green: it is.** Left of this step are only the planted faults (below). For whenever you change code: from this folder, in Git Bash; game builds only through `scripts/cargo.ps1`, all in the background:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 clippy --workspace --all-targets -- -D warnings
@@ -52,7 +52,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 test -p mi
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Quiet
 ```
 
-- **The whole gate has never run on this branch.** It must also show that the lines and the rock are still main's (`tests/mine.rs`, `same_rock.rs`, `endless.rs`): round A changes no track. If a mark differs, do not make it anew: tell the orchestrator.
+- The gate takes about 12 minutes. If a mark of a mine differs after a change (`tests/mine.rs`, `same_rock.rs`, `endless.rs`), do not make it anew: tell the orchestrator.
 - Places with boulders, for the pictures: mine 1 (1,0,3) line 2 at 111, behind a stop, snapped rails; mine 7 (1,1,7) line 2 at 326, behind a stop, pressed rails; mine 9 (0,0,9) line 2 at 219, bare, torn rails; mine 1 (1,1,7) line 2 at 109 and mine 2 (1,0,11) line 2 at 139, bare. Rocks: a slide in mine 7 (1,0,3) line 7 at 158, a slab in mine 9 (0,0,9) line 8 at 192, loose ones in mine 2 (1,0,11) line 11 at 126.
 - **Each new check wants one planted fault** that turns it red, then taken back: none was tried.
 

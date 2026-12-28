@@ -2212,3 +2212,8 @@ Asked in plain text: when riding through a big cavern, how much of the time out 
 
 - *"go ahead with the wall-and-floor plan in a new pane, opus high.  But let me know if you want me to test a new ride version"*
   - **Decision:** a pane `wall-and-floor` (Opus 5.6, high effort), pictures first. Brief: `notes/rounds/wall-and-floor.md`.
+
+## 2026-12-27 21:03 (user, to orchestrator, through the dialog): the shorter wait goes in; a speed pane
+
+- **Add the shorter wait** (yes). Told in the question: on the MacBook their mine waits 55 s now, 40 to 41 s with it; margin in the first minute as little as 21 s instead of about 47; nothing came late from it.
+- **Start a speed pane** (yes), Opus 5.6, high effort: the late places on the MacBook, then 60 pictures a second; it adds the shorter wait first. Brief: `notes/rounds/speed.md`.

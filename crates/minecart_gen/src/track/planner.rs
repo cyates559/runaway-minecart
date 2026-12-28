@@ -43,7 +43,7 @@ use super::graph::{
 };
 use super::los::{level_up, visible_through_tube};
 use super::piece::{Piece, CREST_APEX_EASE};
-use super::sheet::{switch_kind, Leg, Sheet, Thing};
+use super::sheet::{switch_kind, InWay, Leg, Sheet, Stop};
 use super::speed::SpeedModel;
 use super::turtle::{frame_at, Sample, Turtle, TurtleState};
 use crate::rng::{child_id, fnv1a, hash3, Rng};
@@ -703,8 +703,7 @@ struct Walk {
 const WALK_OPEN_MAX: u32 = 2;
 
 /// What closes a stretch of one track of a sheet laid from `base_s` and what lies on it, as
-/// hazards: the cart's middle is half a cart short of a stop's face, or of where a boulder's
-/// rails leave their line, when its front meets it.
+/// hazards.
 fn lane_stops(
     sheet: &Sheet,
     base_s: f64,
@@ -712,80 +711,18 @@ fn lane_stops(
     z0: f64,
     z1: f64,
 ) -> impl Iterator<Item = Hazard> + '_ {
-    let half = super::section::CART_LENGTH * 0.5;
-    let block = move |kind: BlockKind, z: f64| Hazard {
-        kind: HazardKind::Block { kind },
-        s0: base_s + z - half,
-        s1: base_s + z - half,
-        tell_s: base_s + z - half,
-        see_from_s: base_s,
-        t_react: 0.0,
-        v_hi: 0.0,
-        look: 0,
-    };
-    let closed = sheet.closed_on(strand, z0, z1).flat_map(move |stop| {
-        let face = stop.stop_face().map(|z| block(BlockKind::BufferStop, z));
-        let rock = stop
-            .boulder()
-            .map(|(boulder, z)| block(BlockKind::Boulder(boulder), z));
-        face.into_iter().chain(rock)
-    });
-    let passed = sheet.in_way_on(strand, z0, z1).filter_map(move |w| {
-        let (s0, s1) = (base_s + w.z0, base_s + w.z1);
-        let (kind, tell_s, look) = match w.thing {
-            Thing::Gap { side, ends, timber } => (
-                HazardKind::OneSidedGap { side },
-                s0 - LANE_GAP_TELL,
-                Hazard::gap_look(ends, timber),
-            ),
-            Thing::Rocks { side, fallen } => {
-                let phi = LANE_ROCKS_PHI.to_radians();
-                let (y_lo, y_hi) = LANE_ROCKS_Y;
-                let inner = super::section::obstacle_inner(
-                    side.x_sign(),
-                    crate::timber::GAUGE_HALF,
-                    phi,
-                    OBSTACLE_PHI_SLACK,
-                    y_lo,
-                    y_hi,
-                    0.1,
-                    0.15,
-                )?;
-                (
-                    HazardKind::SideObstacle {
-                        side,
-                        inner,
-                        y_lo,
-                        y_hi,
-                        phi,
-                    },
-                    s0,
-                    fallen.map_or(0, |f| f as u8 + 1),
-                )
-            }
-        };
-        Some(Hazard {
-            kind,
-            s0,
-            s1,
-            tell_s,
+    let closed = sheet.closed_on(strand, z0, z1).flat_map(Stop::hazards);
+    let passed = sheet.in_way_on(strand, z0, z1).filter_map(InWay::hazard);
+    let mut all: Vec<Hazard> = closed
+        .chain(passed)
+        .map(|h| Hazard {
             see_from_s: base_s,
-            t_react: 0.0,
-            v_hi: 0.0,
-            look,
+            ..h.moved(base_s)
         })
-    });
-    let mut all: Vec<Hazard> = closed.chain(passed).collect();
+        .collect();
     all.sort_by(|a, b| a.s0.total_cmp(&b.s0));
     all.into_iter()
 }
-
-/// On a lane of a sheet: how far before a missing rail its ties begin to go missing, the roll
-/// rocks on one side ask for (degrees), and from and to what height over the rails they kill
-/// (the planner's own are `gap_tell_lead`, `phi_dodge` and the low side obstacle's).
-const LANE_GAP_TELL: f64 = 8.0;
-const LANE_ROCKS_PHI: f64 = 25.0;
-const LANE_ROCKS_Y: (f64, f64) = (0.0, 0.28);
 
 impl Leaf {
     /// Waiting at a choice until an earlier one is made.
@@ -928,6 +865,48 @@ pub fn curve_inner_side(samples: &[Sample], from: usize, to: usize) -> Option<Op
 /// leans), `Some(None)` on a straight (either side), `None` when the bends differ.
 pub fn curve_outer_side(samples: &[Sample], from: usize, to: usize) -> Option<Option<Side>> {
     curve_inner_side(samples, from, to).map(|inner| inner.map(|side| side.other()))
+}
+
+/// Whether the effective gravity swings by no more than a two-wheel pose can follow over these
+/// samples, at either end of the band.
+pub fn tilt_steady(
+    model: &SpeedModel,
+    samples: &[Sample],
+    bands: &[Band],
+    window: std::ops::Range<usize>,
+) -> bool {
+    [0usize, 1].iter().all(|which| {
+        let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
+        for i in window.clone() {
+            let b = bands[i];
+            let v = if *which == 0 { b.lo } else { b.hi };
+            let (f_r, f_u) = model.specific_force(&samples[i].frame, v);
+            let t = crate::maths::atan2(f_r, -f_u);
+            lo_t = lo_t.min(t);
+            hi_t = hi_t.max(t);
+        }
+        hi_t - lo_t <= GAP_TILT_SWING
+    })
+}
+
+/// Whether the wheels on `side` can be lifted to each of these rolls (degrees) and held there
+/// over these samples, at either end of the band.
+pub fn holds_on_two(
+    model: &SpeedModel,
+    samples: &[Sample],
+    bands: &[Band],
+    mut window: std::ops::Range<usize>,
+    side: Side,
+    degrees: &[f64],
+) -> bool {
+    window.all(|i| {
+        let (f, b) = (&samples[i].frame, bands[i]);
+        degrees.iter().all(|deg| {
+            let phi = deg.to_radians();
+            model.pose_holdable(f, b.lo, side.x_sign(), phi)
+                && model.pose_holdable(f, b.hi, side.x_sign(), phi)
+        })
+    })
 }
 const OBSTACLE_LOW_TOP: f64 = 0.34;
 const OBSTACLE_HIGH_BOTTOM: f64 = 0.78;
@@ -3285,18 +3264,7 @@ impl Planner {
     /// from 8 m before `i0` to 4 m past `i1` at either end of the band.
     fn tilt_steady(&self, ev: &Eval, i_from: usize, i1: usize) -> bool {
         let window = i_from..(i1 + 16).min(ev.samples.len());
-        [0usize, 1].iter().all(|which| {
-            let (mut lo_t, mut hi_t) = (f64::INFINITY, f64::NEG_INFINITY);
-            for i in window.clone() {
-                let b = ev.bands[i];
-                let v = if *which == 0 { b.lo } else { b.hi };
-                let (f_r, f_u) = self.model.specific_force(&ev.samples[i].frame, v);
-                let t = f_r.atan2(-f_u);
-                lo_t = lo_t.min(t);
-                hi_t = hi_t.max(t);
-            }
-            hi_t - lo_t <= GAP_TILT_SWING
-        })
+        tilt_steady(&self.model, &ev.samples, &ev.bands, window)
     }
 
     fn place_obstacle(

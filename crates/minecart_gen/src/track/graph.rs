@@ -431,6 +431,32 @@ impl BlockKind {
 }
 
 impl Hazard {
+    /// Something from `s0` to `s1` whose tell begins at `tell_s`, seen from there, with nothing
+    /// said about how fast one comes to it.
+    pub fn bare(kind: HazardKind, (s0, s1): (f64, f64), tell_s: f64, look: u8) -> Self {
+        Self {
+            kind,
+            s0,
+            s1,
+            tell_s,
+            see_from_s: tell_s,
+            t_react: 0.0,
+            v_hi: 0.0,
+            look,
+        }
+    }
+
+    /// The same so many metres further on.
+    pub fn moved(self, by: f64) -> Self {
+        Self {
+            s0: self.s0 + by,
+            s1: self.s1 + by,
+            tell_s: self.tell_s + by,
+            see_from_s: self.see_from_s + by,
+            ..self
+        }
+    }
+
     /// [`Hazard::look`] for a missing rail: how its ends look and how the timber under it is
     /// damaged, each by the place if `None`.
     pub fn gap_look(ends: Option<RailEnd>, timber: Option<Damage>) -> u8 {

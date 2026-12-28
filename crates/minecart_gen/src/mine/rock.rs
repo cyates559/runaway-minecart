@@ -34,6 +34,7 @@ pub use pass::{Passage, FLAT, SETS};
 use pass::{Piece, Roof};
 pub use sight::{look, Cost, Grid, Seen, Sights, Thing};
 
+use super::in_way::What;
 use super::lines::{Dug, End};
 use super::places::{grade_at, Id, Places};
 use crate::choose::{self, By, Held};
@@ -65,6 +66,8 @@ pub struct Way {
     pub flown: Vec<(f64, f64)>,
     /// Where a closed lane's buffer stops stand on it, metres along it.
     pub stops: Vec<f64>,
+    /// What lies in the way on it ([`super::Dug::in_way`]): nothing of the rock hangs on it.
+    pub in_way: Vec<What>,
     /// Whether each piece rides on timber (else on gravel), by where it ends.
     timbered: Vec<(f64, bool)>,
 }
@@ -78,6 +81,7 @@ impl Way {
             gaps: Vec::new(),
             flown: Vec::new(),
             stops: Vec::new(),
+            in_way: Vec::new(),
             timbered: Vec::new(),
         };
         let mut at = line.start;
@@ -642,6 +646,9 @@ impl Rock {
         let mut ways: Vec<Way> = dug.lines.iter().map(Way::of).collect();
         for &(line, at) in &dug.stops {
             ways[line].stops.push(at);
+        }
+        for &(line, what) in &dug.in_way {
+            ways[line].in_way.push(what);
         }
         let mut kept: Vec<Stretches> = vec![Vec::new(); ways.len()];
         let mut piers = kept.clone();

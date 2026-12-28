@@ -8,9 +8,7 @@
 //! The tests assert that acting this late is always early enough (the tell was in sight), which
 //! is what the fairness rule promises a player.
 
-use minecart_gen::track::{
-    BlockKind, BranchKind, HazardKind, Route, SegmentId, Side, Switch, Track,
-};
+use minecart_gen::track::{BranchKind, Hazard, HazardKind, Route, SegmentId, Side, Switch, Track};
 
 use crate::{
     balance_controller, CartInput, CartState, Mode, Pivot, RollMode, SimParams, StepReport,
@@ -118,16 +116,14 @@ fn hold_lean(
     }
 }
 
-/// Whether every known way on from the start of `id` ends at buffer stops: a closed lane of the
+/// Whether every known way on from the start of `id` ends at a stop or a boulder: a closed lane of the
 /// new mine, whose branches are all of kind Trunk. (Where the known track ends, no.)
 fn leads_into_a_stop(track: &Track, id: SegmentId) -> bool {
     let Some(seg) = track.segment_by_id(id) else {
         return false;
     };
-    let stop = HazardKind::Block {
-        kind: BlockKind::BufferStop,
-    };
-    if seg.hazards.iter().any(|h| h.kind == stop) {
+    let closes = |h: &Hazard| matches!(h.kind, HazardKind::Block { .. });
+    if seg.hazards.iter().any(closes) {
         return true;
     }
     let mut next = track.segments().filter(|x| x.parent == Some(id)).peekable();

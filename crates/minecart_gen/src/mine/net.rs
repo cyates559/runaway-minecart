@@ -13,14 +13,15 @@ use std::collections::{BTreeMap, HashMap};
 
 use glam::DVec3;
 
+use super::in_way::What;
 use super::lines::{Dug, End, Line};
 use super::places::{Door, Id};
 use super::ride::Standing;
 use crate::maths::turn;
 use crate::rng::child_id;
 use crate::track::{
-    Band, BlockKind, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Piece,
-    Route, Segment, SegmentId, SegmentInfo, Show, Side, SpeedModel, Switch, SwitchKind, Track,
+    Band, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Route,
+    Segment, SegmentId, SegmentInfo, Show, Side, SpeedModel, Stop, Switch, SwitchKind, Track,
     Turtle, TurtleState, CART_LENGTH,
 };
 
@@ -77,6 +78,9 @@ pub struct Host {
     pub joins: Vec<(f64, usize, Side)>,
     /// Where it is closed (a lane's buffer stops).
     pub stops: Vec<f64>,
+    /// What the cart meets on it, stops too, in metres of the line, each with the metre by which
+    /// it belongs to a stretch.
+    pub meets: Vec<(f64, Hazard)>,
     pub onward: Onward,
     /// Whether it is a change from one lane to the next.
     pub change: bool,
@@ -215,6 +219,18 @@ impl Net {
         let mut hosts: Vec<Host> = dug.lines.iter().map(|l| Self::host(dug, l)).collect();
         for &(n, s) in &dug.stops {
             hosts[n].stops.push(s);
+            let shut =
+                |x: &&(usize, What)| x.0 == n && matches!(x.1, What::Closed(_)) && x.1.at() == s;
+            if !dug.in_way.iter().any(|x| shut(&x)) {
+                let bare = What::Closed(Stop::at(s, 0.0));
+                hosts[n]
+                    .meets
+                    .extend(bare.hazards().into_iter().map(|h| (s, h)));
+            }
+        }
+        for (n, what) in &dug.in_way {
+            let all = what.hazards().into_iter().map(|h| (what.at(), h));
+            hosts[*n].meets.extend(all);
         }
         for (n, l) in dug.lines.iter().enumerate() {
             let wrong = |what: &str| format!("line {n} of {:?}: {what}", dug.id);
@@ -255,6 +271,7 @@ impl Net {
             h.splits.sort_by(|a, b| a.at.total_cmp(&b.at));
             h.joins.sort_by(|a, b| a.0.total_cmp(&b.0));
             h.stops.sort_by(f64::total_cmp);
+            h.meets.sort_by(|a, b| a.1.s0.total_cmp(&b.1.s0));
         }
         for (n, l) in dug.lines.iter().enumerate() {
             if let End::Door(d) = l.from {
@@ -295,6 +312,7 @@ impl Net {
             splits: Vec::new(),
             joins: Vec::new(),
             stops: Vec::new(),
+            meets: Vec::new(),
             onward: match l.to {
                 End::Door(d) => Onward::Door(dug.doors[d]),
                 End::On(m, s) => Onward::On(m, s),
@@ -651,8 +669,6 @@ impl Ways {
         let (samples, _) = Turtle::integrate(TurtleState { s: tip.s, ..from }, &piece);
         let bands = self.model.integrate(&samples, tip.band, 1.0);
         let last = bands[bands.len() - 1];
-        // (The cart's front meets a stop when its middle is half a cart short of it.)
-        let meets = |at: f64| tip.s + at - tip.on.at - 0.5 * CART_LENGTH;
         let gap = piece.gap_span().map(|(a, b)| Hazard {
             kind: HazardKind::FullGap,
             s0: tip.s + a,
@@ -663,19 +679,20 @@ impl Ways {
             v_hi: tip.band.hi,
             look: 0,
         });
-        let stops = (host.stops.iter())
-            .filter(|&&x| x >= tip.on.at && x < to)
-            .map(|&x| Hazard {
-                kind: HazardKind::Block {
-                    kind: BlockKind::BufferStop,
-                },
-                s0: meets(x),
-                s1: meets(x),
-                tell_s: meets(x),
-                see_from_s: meets(x) - STOP_SEEN,
-                t_react: STOP_SEEN / tip.band.hi.max(1.0),
-                v_hi: tip.band.hi,
-                look: 0,
+        let meets = (host.meets.iter())
+            .filter(|(at, h)| match h.kind {
+                HazardKind::Block { .. } => *at >= tip.on.at && *at < to,
+                // (What is long may lie on several pieces: each has to know of it.)
+                _ => h.s1 + 0.5 * CART_LENGTH > tip.on.at && h.s0 - 0.5 * CART_LENGTH < to,
+            })
+            .map(|x| {
+                let h = x.1.moved(tip.s - tip.on.at);
+                Hazard {
+                    see_from_s: h.s0 - STOP_SEEN,
+                    t_react: STOP_SEEN / tip.band.hi.max(1.0),
+                    v_hi: tip.band.hi,
+                    ..h
+                }
             });
         let node = |id: u64, kind: NodeKind| Node {
             id: NodeId(id),
@@ -706,7 +723,7 @@ impl Ways {
             sets: None,
             crossed: None,
             joins: Vec::new(),
-            hazards: gap.into_iter().chain(stops).collect(),
+            hazards: gap.into_iter().chain(meets).collect(),
             timbered_before_cut: None,
             near_hall: false,
             samples,

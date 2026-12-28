@@ -9,8 +9,13 @@
 //! over a sheet is equally long, all of them end on the one track that goes on, and nothing
 //! behind the sheet has to be laid twice.
 
-use super::graph::{Boulder, Damage, Fallen, RailEnd, Route, Side, SwitchKind, WideSets};
+use super::graph::{
+    BlockKind, Boulder, Damage, Fallen, Hazard, HazardKind, RailEnd, Route, Side, SwitchKind,
+    WideSets,
+};
 use super::piece::Piece;
+use super::planner::OBSTACLE_PHI_SLACK;
+use super::section::{obstacle_inner, CART_LENGTH};
 use super::turtle::TurtleState;
 
 /// How near a track may lie beside another whose slide of rock ([`Fallen::Slide`]) comes down on
@@ -125,6 +130,21 @@ impl Stop {
             } => Some((boulder, self.z + WARN_AHEAD - boulder.rails.reach())),
         }
     }
+
+    /// What closes the lane as hazards, metres along the sheet: the cart's middle is half a cart
+    /// short of a stop's face, or of where a boulder's rails leave their line, when its front
+    /// meets it.
+    pub fn hazards(&self) -> impl Iterator<Item = Hazard> {
+        let block = |kind: BlockKind, z: f64| {
+            let s = z - 0.5 * CART_LENGTH;
+            Hazard::bare(HazardKind::Block { kind }, (s, s), s, 0)
+        };
+        let face = self.stop_face().map(|z| block(BlockKind::BufferStop, z));
+        let rock = self
+            .boulder()
+            .map(|(boulder, z)| block(BlockKind::Boulder(boulder), z));
+        face.into_iter().chain(rock)
+    }
 }
 
 /// Something on a lane that a rider gets past on two wheels: from `z0` to `z1` on the lane
@@ -148,6 +168,50 @@ pub enum Thing {
     },
     /// Rocks have fallen on the rail of `side`: lift those wheels over them.
     Rocks { side: Side, fallen: Option<Fallen> },
+}
+
+/// On a lane: how far before a missing rail its ties begin to go missing, the roll rocks on one
+/// side ask for (degrees), and from and to what height over the rails they kill (the planner's
+/// own are `gap_tell_lead`, `phi_dodge` and the low side obstacle's).
+const GAP_TELL: f64 = 8.0;
+const ROCKS_PHI: f64 = 25.0;
+const ROCKS_Y: (f64, f64) = (0.0, 0.28);
+
+impl InWay {
+    /// It as a hazard, metres along the sheet.
+    pub fn hazard(&self) -> Option<Hazard> {
+        let span = (self.z0, self.z1);
+        Some(match self.thing {
+            Thing::Gap { side, ends, timber } => Hazard::bare(
+                HazardKind::OneSidedGap { side },
+                span,
+                self.z0 - GAP_TELL,
+                Hazard::gap_look(ends, timber),
+            ),
+            Thing::Rocks { side, fallen } => {
+                let phi = ROCKS_PHI.to_radians();
+                let (y_lo, y_hi) = ROCKS_Y;
+                let inner = obstacle_inner(
+                    side.x_sign(),
+                    crate::timber::GAUGE_HALF,
+                    phi,
+                    OBSTACLE_PHI_SLACK,
+                    y_lo,
+                    y_hi,
+                    0.1,
+                    0.15,
+                )?;
+                let kind = HazardKind::SideObstacle {
+                    side,
+                    inner,
+                    y_lo,
+                    y_hi,
+                    phi,
+                };
+                Hazard::bare(kind, span, self.z0, fallen.map_or(0, |f| f as u8 + 1))
+            }
+        })
+    }
 }
 
 /// A stretch of tracks side by side. The first strand is the main track: it lies on the line

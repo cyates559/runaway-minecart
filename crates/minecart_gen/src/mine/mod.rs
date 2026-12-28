@@ -11,6 +11,7 @@ pub mod dress;
 pub mod drive;
 pub mod endless;
 mod highlights;
+pub mod in_way;
 pub mod joined;
 mod lines;
 pub mod net;

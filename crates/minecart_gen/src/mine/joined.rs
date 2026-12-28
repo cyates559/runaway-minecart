@@ -83,6 +83,8 @@ impl Lines {
             lines: Vec::new(),
             lanes: Vec::new(),
             stops: Vec::new(),
+            // (The named rides stay as they were ridden.)
+            in_way: Vec::new(),
             unserved: Vec::new(),
             ..places.first()?.clone()
         };
@@ -113,6 +115,7 @@ impl Lines {
             (all.stops).extend(place.stops.iter().map(|&(l, s)| (l + by, s)));
             own.push(Dug {
                 lines: Vec::new(),
+                in_way: Vec::new(),
                 ..place
             });
         }

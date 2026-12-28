@@ -266,6 +266,7 @@ pub fn dig(places: &Places, id: Id) -> Dug {
         lines,
         lanes: Vec::new(),
         stops: Vec::new(),
+        in_way: Vec::new(),
         unserved: Vec::new(),
         crew: 0,
         rounds: 0,

@@ -15,6 +15,7 @@ use std::f64::consts::{PI, TAU};
 use glam::DVec3;
 
 use super::highlights::Highlight;
+use super::in_way::{Often, What};
 use super::places::{
     draws, grade_at, Cell, Door, Heart, Id, Kind, Nearby, Places, NEAR, OVER, STUB,
 };
@@ -71,6 +72,8 @@ pub struct Settings {
     pub roads: usize,
     /// More kinds of curve.
     pub vary: Vary,
+    /// How often something lies in the way; `None`: only the buffer stops of closed lanes.
+    pub in_way: Option<Often>,
 }
 
 impl Default for Settings {
@@ -85,6 +88,7 @@ impl Default for Settings {
             off: 0.07,
             roads: 60,
             vary: Vary::default(),
+            in_way: Some(Often::default()),
         }
     }
 }
@@ -159,6 +163,9 @@ pub struct Dug {
     /// The lines that run side by side, and the lanes closed: a line and the metre along it.
     pub lanes: Vec<Lane>,
     pub stops: Vec<(usize, f64)>,
+    /// What lies in the way on its lines, laid last: a boulder where a lane is closed ([`Dug::stops`]
+    /// has the spot too), and what is passed on two wheels.
+    pub in_way: Vec<(usize, What)>,
     /// Doors that got no line.
     pub unserved: Vec<usize>,
     /// The crew that dug it (round `mine-7`).
@@ -268,7 +275,7 @@ struct Work<'a> {
     bed: Option<road::Bed>,
 }
 
-fn speed_at(depth: f64) -> f64 {
+pub(super) fn speed_at(depth: f64) -> f64 {
     let m = SpeedModel::default();
     let g = grade_at(depth).to_radians();
     ((m.gravity * sin(g) - m.c_rr * m.gravity * cos(g)) / m.c_drag)
@@ -340,7 +347,11 @@ impl Places {
                 break;
             }
         }
-        best.expect("at least one round")
+        let mut best = best.expect("at least one round");
+        if let Some(often) = &set.in_way {
+            best.in_way = super::in_way::laid(self.seed, &best, often);
+        }
+        best
     }
 
     fn dig_once(&self, id: Id, doors: &[Door], first: &[usize], set: &Settings, round: u64) -> Dug {
@@ -543,6 +554,7 @@ impl Places {
             lines: work.lines,
             lanes: work.lanes,
             stops: work.stops,
+            in_way: Vec::new(),
             unserved,
             crew: draws(self.seed, id, 60).next_u64(),
             rounds: round + 1,

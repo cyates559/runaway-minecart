@@ -16,6 +16,8 @@ pub const FIRST: Id = (0, 0, 1);
 /// The way in is to keep this far from every other track, metres; where none does, the one that
 /// keeps farthest is taken.
 const APART: f64 = 12.0;
+/// Metres of the line one comes onto first that have nothing in the way.
+const FREE: f64 = 100.0;
 /// The bends tried between the drop and the line: radius, metres, and angle, degrees; none first.
 const BENDS: [(f64, f64); 7] = [
     (0.0, 0.0),
@@ -76,6 +78,8 @@ pub fn led_in(dug: Dug) -> Dug {
     let mut dug = dug;
     if let Some((_, way)) = best {
         dug.lines.push(way.line(&dug.lines));
+        // Nobody comes through that door: the first metres are the drop's.
+        (dug.in_way).retain(|(line, w)| *line != way.on || w.at() > FREE);
     }
     dug
 }

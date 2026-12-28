@@ -20,6 +20,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **23:25: the user's newest file** is `X:\Games\minecart-mine-obstacles\ride-endless-dead-ends.cmd` (main f8dda4a: shorter wait + first dead ends; proven by its maker only).
 
+**Morning:** ask the user to unlock the MacBook (about an hour, on the charger), then tell `speed`: its late-place mend is on `speed-late`, not landed, seen on Gaia with 4 threads (26 s ahead instead of 14, wait 9 s instead of 13), not yet on the MacBook.
+
 **At work (Opus 5.6 high):**
 - **`mine-obstacles-e`** (w4:p3C, `X:\Games\minecart-mine-obstacles`, 23:08; handoff in `rounds/mine-obstacles.md`): first dead end on main (d6d8dfb). Now: a double-click file from main with a hidden proof; the unfair rocks mended on the branch (a line joining just before rocks: 6 of 108 steady leans get past on easy, 24 such ways in mines 1 to 3, proposed no rocks within 30 m of a join); then other endings and exits. **Nothing lands before the user has seen it.** `-d` closed.
 - **`wall-and-floor-b`** (w4:p3D, same folder, 23:30; handoff atop `rounds/wall-and-floor.md`): commits the mend of the lost ways (maker was summarized), repeats two measurings, a second picture page with the note-9 room as it now is, then waits for the user. `wall-and-floor` closed.

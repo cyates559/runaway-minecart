@@ -145,13 +145,13 @@ const TIE_SINK: f64 = 0.012;
 /// Hewn relief of the tie tops and sides (facets sunk into the wood), metres.
 const TIE_RELIEF: f32 = 0.012;
 const RAIL_WOBBLE_Y: f64 = 0.006;
-const RAIL_WOBBLE_X: f64 = 0.004;
+pub const RAIL_WOBBLE_X: f64 = 0.004;
 const RAIL_NICK_CHANCE: f32 = 0.05;
 const RAIL_NICK_DEPTH: f64 = 0.012;
 const STEEL_JITTER: f32 = 0.05;
 /// Rail I-profile (metres from the rail centre line): head width / height, web width, foot
 /// width / height. Total height is `RAIL_HEIGHT`; the head top is the rail plane.
-const RAIL_HEAD_W: f64 = 0.066;
+pub const RAIL_HEAD_W: f64 = 0.066;
 const RAIL_HEAD_H: f64 = 0.036;
 const RAIL_WEB_W: f64 = 0.018;
 const RAIL_FOOT_W: f64 = 0.11;
@@ -807,6 +807,8 @@ fn is_lane(seg: &Segment) -> bool {
 /// At a level crossing the rails of one line stop this far short of the other's, for the wheels'
 /// flanges.
 const FLANGE_GAP: f64 = 0.1;
+/// Steel up to this far inside a rail's middle is clear of the flanges beside it.
+const FLANGE_CLEAR: f64 = 0.035;
 /// The numbers of the ties in the middle of a crossing start here (their colour and jitter).
 const CROSSING_TIE_NO: u64 = 1 << 40;
 /// Whether `s` is within `reach` of the other line at a level crossing on this segment, measured
@@ -827,12 +829,15 @@ fn crossing_voids(seg: &Segment, side: f64) -> Vec<(f64, f64)> {
     // two cross, and how long the gap beside it is.
     let foot = RAIL_FOOT_W / 2.0 * (1.0 + cos.abs()) / sin.abs();
     let gap = FLANGE_GAP / sin.abs();
+    // The rail that runs on ends inside the other's before the wheels' flanges there: no corner
+    // of its head is further in than this.
+    let head = (FLANGE_CLEAR - RAIL_HEAD_W / 2.0 * cos.abs()).max(0.0) / sin.abs();
     let mut voids: Vec<(f64, f64)> = [-1.0, 1.0]
         .into_iter()
         .map(|rail| {
             let at = c.s + GAUGE_HALF * (side * cos - rail) / sin;
             let inward = rail * sin.signum();
-            let from = at + inward * if c.main { foot } else { -foot };
+            let from = at + inward * if c.main { head } else { -foot };
             let to = at + inward * (foot + gap);
             (from.min(to), from.max(to))
         })
@@ -3386,10 +3391,10 @@ mod tests {
                     assert!(!hit, "{angle}: rails through each other at {z:.2}, {x:.2}");
                 }
             }
-            // Of each rail only the gaps are missing: two by the main line's, two with a rail's
-            // foot in them by the other's.
+            // Of each rail only the gaps are missing: two by the main line's, which begin at the
+            // other's head, two with a rail's foot in them by the other's.
             assert!(
-                mine.len() > 1500 && theirs.len() > 1400,
+                mine.len() > 1450 && theirs.len() > 1400,
                 "{} {}",
                 mine.len(),
                 theirs.len()

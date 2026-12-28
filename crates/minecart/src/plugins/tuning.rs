@@ -792,7 +792,7 @@ mod tests {
             "[planner]",
             "clearance = 8",
             "[cart]",
-            "preset = \"Planked\"",
+            "preset = \"Tuned\"",
             "[terrain]",
             "cell_size = 0.8",
         ] {

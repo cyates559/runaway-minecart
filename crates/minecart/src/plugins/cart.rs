@@ -10,6 +10,7 @@ use minecart_sim::{CartInput, CartState, Mode, RollMode, SimParams, StepReport};
 use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle};
 use super::input::PlayerInput;
 use super::meshes::flat_material;
+use super::runaway::RunawayWheel;
 use super::track::{TrackSet, TrackState};
 use super::world::{Paused, WorldOffset};
 
@@ -436,8 +437,90 @@ impl BodyPose {
     }
 }
 
+/// The pose on the rails as it is drawn: on two wheels the cart rests on the outer edge of the
+/// rail's head, `tips_on` outside the middle the sim rolls it about, so that the wheels do not
+/// sink into the steel ([`CartStyle::tips_on`]).
+pub fn drawn_on_rail(
+    frame: &Frame,
+    phi: f64,
+    phi_dot: f64,
+    pivot_x: f64,
+    v: f64,
+    tips_on: f64,
+) -> BodyPose {
+    let out = if pivot_x == 0.0 {
+        0.0
+    } else {
+        tips_on.copysign(pivot_x)
+    };
+    BodyPose::on_rail(frame, phi, phi_dot, pivot_x + out, v)
+}
+
+/// Where the two axles are drawn: each on the rails right under it and square to them, so that
+/// in a curve the flanges stay beside the rails. The front one first; how far it is moved and
+/// how it is turned, as the cart sees it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Axles([(Vec3, Quat); 2]);
+
+impl Axles {
+    /// The cart's middle is at `s`, in `frame`, and it is rolled by `phi`; `rails` knows the
+    /// track round it.
+    pub fn on(
+        style: &CartStyle,
+        s: f64,
+        frame: &Frame,
+        phi: f64,
+        rails: impl Fn(f64) -> Option<Frame>,
+    ) -> Self {
+        // (More than any curve asks for; the ways past an open switch may lie apart.)
+        const MOST: f64 = 0.08;
+        let (roll, unroll) = (roll_quat(phi), roll_quat(-phi));
+        Self([1.0, -1.0].map(|ahead| {
+            let Some(f) = rails(s + ahead * style.axle_half_spacing as f64) else {
+                return default();
+            };
+            let aside = (f.pos - frame.pos).dot(frame.right);
+            let turned = -f
+                .tangent
+                .dot(frame.right)
+                .atan2(f.tangent.dot(frame.tangent));
+            if aside.abs() > MOST {
+                return default();
+            }
+            let turn = Quat::from_rotation_y(turned as f32);
+            (unroll * (Vec3::X * aside as f32), unroll * turn * roll)
+        }))
+    }
+
+    /// The wheel at `offset` ([`CartStyle::wheel_offsets`]), rolled by `spin`.
+    pub fn wheel(&self, offset: Vec3, spin: Quat) -> Transform {
+        let (aside, turned) = self.0[(offset.z > 0.0) as usize];
+        Transform::from_translation(offset + aside).with_rotation(turned * spin)
+    }
+
+    /// Put a cart's wheels on the rails, each found by the corner it is at.
+    pub fn place<'a>(
+        &self,
+        style: &CartStyle,
+        spin: Quat,
+        wheels: impl Iterator<Item = Mut<'a, Transform>>,
+    ) {
+        for mut w in wheels {
+            let at = w.translation;
+            let mine = |o: &Vec3| o.x * at.x > 0.0 && o.z * at.z > 0.0;
+            if let Some(offset) = style.wheel_offsets().into_iter().find(mine) {
+                *w = self.wheel(offset, spin);
+            }
+        }
+    }
+}
+
 type TubQuery<'w, 's> =
     Single<'w, 's, &'static mut Transform, (With<Tub>, Without<CartBody>, Without<Wheel>)>;
+
+/// The player's wheels alone (the runaway's follow the runaway).
+type WheelQuery<'w, 's> =
+    Query<'w, 's, &'static mut Transform, (With<Wheel>, Without<CartBody>, Without<RunawayWheel>)>;
 
 /// Place the cart at the interpolated arc length, roll it about the pivot rail, and spin its
 /// wheels.
@@ -451,7 +534,7 @@ fn interpolate_cart(
     time: Res<Time<Fixed>>,
     mut commands: Commands,
     body: Single<&mut Transform, With<CartBody>>,
-    mut wheels: Query<&mut Transform, (With<Wheel>, Without<CartBody>)>,
+    mut wheels: WheelQuery,
     tub: TubQuery,
 ) {
     let alpha = time.overstep_fraction_f64();
@@ -463,6 +546,7 @@ fn interpolate_cart(
     let mut body = body.into_inner();
     // In flight (and after a crash landing) the body is the free point mass, rolled about its
     // own origin; on the rails it rolls about the pivot rail.
+    let mut tipped = phi;
     let in_air = sim.cur.air.is_some() && matches!(sim.cur.mode, Mode::Airborne | Mode::Derailed);
     if let (true, Some(cur_air)) = (in_air, sim.cur.air) {
         let (pos, rot) = match sim.prev.air {
@@ -488,12 +572,14 @@ fn interpolate_cart(
             pos: frame.pos + frame.right * dx + frame.up * dy,
             ..frame
         };
-        let pose = BodyPose::on_rail(
+        tipped += droll;
+        let pose = drawn_on_rail(
             &ride_frame,
-            phi + droll,
+            tipped,
             sim.cur.phi_dot,
             pivot_x,
             sim.cur.v,
+            style.tips_on(),
         );
         body.rotation = pose.rot.as_quat();
         body.translation = offset.render(pose.pos + flash.snap_offset(sim.run_time));
@@ -514,7 +600,10 @@ fn interpolate_cart(
 
     // Rolling forward (−Z) with the axle along +X turns the wheel about −X.
     let spin = Quat::from_rotation_x(-(s / style.wheel_radius as f64) as f32);
-    for mut w in &mut wheels {
-        w.rotation = spin;
-    }
+    let axles = if in_air {
+        Axles::default()
+    } else {
+        Axles::on(&style, s, &frame, tipped, |s| track.track.eval(s))
+    };
+    axles.place(&style, spin, wheels.iter_mut());
 }

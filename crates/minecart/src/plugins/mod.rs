@@ -51,6 +51,8 @@ mod pictures;
 mod realism_tests;
 #[cfg(test)]
 mod transitions_tests;
+#[cfg(test)]
+mod wheels_tests;
 
 use bevy::prelude::*;
 

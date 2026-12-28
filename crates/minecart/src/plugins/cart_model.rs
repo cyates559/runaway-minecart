@@ -8,7 +8,15 @@
 use bevy::prelude::*;
 
 use super::meshes::{jitter, FlatMesh};
-use super::track::GAUGE_HALF;
+use super::track::{GAUGE_HALF, RAIL_HEAD_W, RAIL_STEP, RAIL_WOBBLE_X};
+
+/// How far a wheel's flange reaches below the tread, and how thick it is at least, metres.
+const FLANGE_DEPTH: f32 = 0.03;
+const FLANGE_THICK: f32 = 0.01;
+/// The play between flange and rail, for the rails' ends at frogs and level crossings, metres.
+const FLANGE_PLAY: f32 = 0.006;
+/// The tightest curve a cart rides, metres (the endless mine's, `minecart_gen::mine::vary`).
+const TIGHTEST_CURVE: f32 = 8.5;
 
 /// Everything that decides how the cart looks. Metres and linear RGB.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -63,13 +71,16 @@ pub struct CartStyle {
 
 impl Default for CartStyle {
     fn default() -> Self {
-        Self::PRESETS[1].1
+        Self::PRESETS[Self::TUNED].1
     }
 }
 
 impl CartStyle {
+    /// The preset the game starts with.
+    const TUNED: usize = 5;
+
     /// Named presets (F4 cycles them; the F2 panel has buttons).
-    pub const PRESETS: [(&'static str, CartStyle); 5] = [
+    pub const PRESETS: [(&'static str, CartStyle); 6] = [
         (
             "Greybox (R1)",
             CartStyle {
@@ -162,7 +173,8 @@ impl CartStyle {
                 axle_half_spacing: 0.36,
                 tub_bottom: 0.42,
                 tub_top: 1.08,
-                half_width_bottom: 0.26,
+                // (0.26 until the flanges moved inside the rails, 2026-12-28; nothing clips.)
+                half_width_bottom: 0.245,
                 half_width_top: 0.56,
                 half_len_bottom: 0.55,
                 half_len_top: 0.8,
@@ -199,7 +211,7 @@ impl CartStyle {
                 axle_half_spacing: 0.5,
                 tub_bottom: 0.34,
                 tub_top: 0.85,
-                half_width_bottom: 0.28,
+                half_width_bottom: 0.255,
                 half_width_top: 0.48,
                 half_len_bottom: 0.7,
                 half_len_top: 0.88,
@@ -236,7 +248,7 @@ impl CartStyle {
                 axle_half_spacing: 0.44,
                 tub_bottom: 0.4,
                 tub_top: 1.02,
-                half_width_bottom: 0.27,
+                half_width_bottom: 0.238,
                 half_width_top: 0.52,
                 half_len_bottom: 0.56,
                 half_len_top: 0.76,
@@ -259,6 +271,45 @@ impl CartStyle {
                 steel: [0.33, 0.34, 0.38],
                 steel_jitter: 0.05,
                 seed: 4,
+            },
+        ),
+        (
+            "Tuned",
+            // The user's tuning of 2026-12-28 (`notes/tuning/user-2026-12-28.toml`), the default
+            // while they go on with it: a longer, narrower tub, lower, on smaller wheels.
+            CartStyle {
+                wheel_radius: 0.18,
+                wheel_half_thickness: 0.0545,
+                spokes: 2,
+                wheel_holes: 4,
+                hub_radius: 0.04,
+                rim_depth: 0.07,
+                axle_half_spacing: 0.335,
+                tub_bottom: 0.3,
+                tub_top: 1.01,
+                half_width_bottom: 0.32,
+                half_width_top: 0.375,
+                half_len_bottom: 0.7,
+                half_len_top: 0.75,
+                planks: 4,
+                plank_gap: 0.012,
+                plank_thickness: 0.035,
+                plank_jitter: 0.014,
+                strap_width: 0.083,
+                strap_thickness: 0.019,
+                rim_height: 0.066,
+                corner_len: 0.085,
+                corner_height: 0.09,
+                corner_thickness: 0.0,
+                bands: 0,
+                rivet_radius: 0.018,
+                rivet_spacing: 0.16,
+                wood: [0.5, 0.36, 0.23],
+                wood_jitter: 0.122,
+                wood_relief: 0.011,
+                steel: [0.4, 0.41, 0.46],
+                steel_jitter: 0.107,
+                seed: 1,
             },
         ),
     ];
@@ -292,10 +343,37 @@ impl CartStyle {
         self.headlight_pos() - Vec3::Z * 0.08
     }
 
+    /// How far inside the rail's middle the flange begins, metres: past the rail's head, and past
+    /// what the head comes inward under the flange's ends in the tightest curve. (Each axle stands
+    /// square to the rails under it, `cart::Axles`; the drawn rail is straight between two rings.)
+    fn flange_from(&self) -> f32 {
+        let ring = (RAIL_STEP as f64 * minecart_gen::SAMPLE_SPACING) as f32;
+        let r = self.wheel_radius;
+        let reach = (r + FLANGE_DEPTH).powi(2) - r * r;
+        let bow = reach + (ring * 0.5).powi(2);
+        (RAIL_HEAD_W * 0.5 + RAIL_WOBBLE_X) as f32 + FLANGE_PLAY + bow / (2.0 * TIGHTEST_CURVE)
+    }
+
+    /// How far inside the rail's middle the wheel ends: the flange's back.
+    fn wheel_inside(&self) -> f32 {
+        if self.spokes == 0 {
+            return self.wheel_half_thickness;
+        }
+        self.wheel_half_thickness
+            .max(self.flange_from() + FLANGE_THICK)
+    }
+
+    /// How far outside the rail's middle a cart on two wheels is drawn to rest: on the edge of
+    /// the rail's head, or of a wheel that is narrower.
+    pub fn tips_on(&self) -> f64 {
+        (RAIL_HEAD_W * 0.5).min(self.wheel_half_thickness as f64)
+    }
+
     /// How far the wheels' inner faces clear the tub's outer surface (planks and, when a wheel
     /// sits under a corner strap or a lower hoop, the steel), metres. Negative = clipping.
     pub fn wheel_clearance(&self) -> f32 {
-        let top = self.wheel_radius * 2.0;
+        let flange = if self.spokes == 0 { 0.0 } else { FLANGE_DEPTH };
+        let top = self.wheel_radius * 2.0 + flange;
         let t = ((top - self.tub_bottom) / (self.tub_top - self.tub_bottom)).clamp(0.0, 1.0);
         let half_w = self.half_width_bottom + (self.half_width_top - self.half_width_bottom) * t;
         let mut outer = half_w + self.plank_thickness + self.plank_jitter;
@@ -306,14 +384,14 @@ impl CartStyle {
         if under_strap {
             outer += self.strap_thickness + self.rivet_radius * 0.5;
         }
-        (GAUGE_HALF as f32 - self.wheel_half_thickness) - outer
+        (GAUGE_HALF as f32 - self.wheel_inside()) - outer
     }
 
     /// Plank rows that carry a lower hoop (`bands` − 1 of them, from the row under the rim
     /// down), skipping any row whose hoop would reach down to the wheels.
     pub fn hoop_rows(&self) -> Vec<usize> {
         let n = self.planks.max(1) as usize;
-        let wheel_top = self.wheel_radius * 2.0;
+        let wheel_top = self.wheel_radius * 2.0 + FLANGE_DEPTH;
         (1..self.bands.max(1) as usize)
             .filter_map(|i| {
                 let k = (n - 1).checked_sub(i)?;
@@ -864,18 +942,16 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
         return m.build();
     }
     let r_in = r - st.rim_depth;
-    // Tread with a flange: the rim ring is a touch wider on the inner (flange) side.
-    m.annulus(Vec3::ZERO, Vec3::X, r_in, r, h, 24, dark, rim_face);
-    m.annulus(
-        Vec3::new(inner.signum() * h * 0.6, 0.0, 0.0),
-        Vec3::X,
-        r - 0.02,
-        r + 0.03,
-        h * 0.4,
-        24,
-        dark,
-        rim_face,
-    );
+    // The tread lies on the rail and reaches inward to the flange, which hangs down beside the
+    // rail's head (user, 2026-12-28: "actually sit inside").
+    let (from, inside) = (st.flange_from(), st.wheel_inside());
+    let mut ring = |x0: f32, x1: f32, r0: f32, r1: f32| {
+        let middle = Vec3::X * (inner.signum() * (x0 + x1) * 0.5);
+        let half = (x1 - x0) * 0.5;
+        m.annulus(middle, Vec3::X, r0, r1, half, 24, dark, rim_face);
+    };
+    ring(-h, from, r_in, r);
+    ring(from, inside, r_in, r + FLANGE_DEPTH);
     m.prism(
         Vec3::ZERO,
         Vec3::X,

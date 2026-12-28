@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 use minecart_sim::{RunawayEvent, RunawayPhase};
 
-use super::cart::{BodyPose, CartSim, CartVisualSet, Wheel};
+use super::cart::{Axles, BodyPose, CartSim, CartVisualSet, Wheel};
 use super::cart_model::{build_lantern, build_tub, build_wheel, CartStyle, RUNAWAY_BEAM};
 use super::derail::{spawn_bodies, DerailSet, RagdollAssets};
 use super::meshes::flat_material;
@@ -29,7 +29,7 @@ impl Plugin for RunawayPlugin {
 pub struct RunawayCart;
 
 #[derive(Component)]
-struct RunawayWheel;
+pub struct RunawayWheel;
 
 #[derive(Resource, Default)]
 struct RunawayVisual {
@@ -80,14 +80,13 @@ fn place_runaway(
     let transform =
         Transform::from_translation(offset.render(pose.pos)).with_rotation(pose.rot.as_quat());
     let spin = Quat::from_rotation_x(-(s / style.wheel_radius as f64) as f32);
+    let axles = Axles::on(&style, s, &frame, 0.0, |s| track.track.eval(s));
     match visual.entity {
         Some(e) => {
             if let Ok(mut t) = bodies.get_mut(e) {
                 *t = transform;
             }
-            for mut w in &mut wheels {
-                w.rotation = spin;
-            }
+            axles.place(&style, spin, wheels.iter_mut());
         }
         None => {
             let st = runaway_style(&style);
@@ -128,7 +127,7 @@ fn place_runaway(
                             Wheel,
                             Mesh3d(wheel_meshes[(pos.x > 0.0) as usize].clone()),
                             MeshMaterial3d(wheel_mat.clone()),
-                            Transform::from_translation(pos).with_rotation(spin),
+                            axles.wheel(pos, spin),
                         ));
                     }
                     p.spawn((

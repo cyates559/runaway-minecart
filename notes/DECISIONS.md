@@ -2229,3 +2229,10 @@ Shown the first switch in three places, and told the orchestrator found the end 
 
 - *"I tried ride-endless-all-ends.cmd and it seems fine from what I tried... I say we leave it for now.  did that include the changes that put more tracks on walls like we were talking?  the macbook is unlocked and plugged."*
   - "Leave it for now": whether that means the dead ends go in as they are, or stay out, was asked back.
+
+## 2026-12-28 14:12 (user, to orchestrator): the new dead ends and the rocks rule go in
+
+Asked: add the new dead ends and the rocks fix to the game (half as many rock falls), and make a file to ride the wall tracks?
+- *"yes, no more changes needed for the obstacles for now.  what other things do we have pending before we start on the wall track stuff, and where do I see the wall track pictures?"*
+  - **Decision:** branch `mine-obstacles` (d6c94f8a) lands. No further obstacle changes for now.
+  - The wall-track file waits: they look at the pictures first and ask what else is pending.

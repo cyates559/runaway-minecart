@@ -2185,3 +2185,10 @@ The orchestrator had asked whether to turn off the setting by which Claude Code 
 - Done at 18:31: `"idleCompaction": false` in the user's own Claude Code settings (their home folder, not this repo). Nothing else in that file was changed. Whether panes that are already running pick it up is not known; a pane started from now on does.
 - A pane whose memory fills while it works is still summarized; that is another thing (two builders reached it today after 50 and 27 minutes) and the rule "no pane works on summarized" stays.
 - The MacBook: the user wakes it; `endless-4` starts its measuring there when they say it is up.
+
+## 2026-12-27 (user, to orchestrator, about 20:34): after riding the obstacles file
+
+- *"I rode the obstacles file.  It seems fine for now, the obstacles don't add much on their own, but i wonder if adding the dead end choices will add more stuff to avoid in the game.  does the obstacles ride include any of the other changes we've been working on?"*
+- Not yet said: whether the obstacles go into the game, and whether the dead end choices start now (asked).
+- One F8 note with no text at 315 m (`X:\Games\minecart-mine-obstacles\notes\playtest\2026-12-27_20-24-44`, mine 17142666499134212666, place 0,0,1), camera flown above and beside the timber: what was meant is asked.
+

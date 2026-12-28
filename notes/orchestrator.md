@@ -24,7 +24,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **What I owe the user:** a file to ride with the shorter wait; pictures of the big rooms; the website's lines (D, curves, ties), asked one by one.
 
-**The user comes first on the PC:** panes start nothing while their `minecart.exe` runs. Quiet windows are mine to hand out.
+**The user comes first on the PC:** panes start nothing while their `minecart.exe` runs. Quiet windows are mine to hand out. **Given: `mine-obstacles-d` 21:50 to 22:05** (speed and wall-and-floor told). Speed lands first, dead ends on top. A features.txt line proposed for the dead ends ("some ways out of a switch end at a buffer stop. Look before you lean."): ask the user with the other website lines.
 
 ## Open with the user, one at a time
 

@@ -376,3 +376,30 @@ The wait in two short rides each, old and new by turns: mine 1424597614309102006
 - **Windows:** not beside a proof ride, and through `build.sh test ...`.
 - **Apple:** in the MacBook's folder `j`, with `CARGO_TARGET_DIR` set as in `macbuild.sh`, not beside its rides.
 - **Linux:** zeus (address in `notes/orchestrator.md` and PROCESS), own folder `~/minecart-endless-3`: `git archive <commit>` into it, cargo is `~/.cargo/bin/cargo`. It took about two and a half minutes. Delete the folder afterwards.
+
+## The MacBook: all that is left of step 3 (`endless-4` for `endless-5`, 2026-12-27, 18:50)
+
+I hand over because my memory was summarized once. **Nothing has been started on the MacBook for this;** the user opened it, logged in and put it on the charger at about 18:45. All the rest of step 3 is done and on main. The orchestrator's order, 18:45: the night's four mines, old and new game by turns, 16494096567986432328 to its end, window 1280x720, Apple's marks against Windows and Linux. Mend nothing; the numbers go to it. If the screen locks or the machine sleeps, stop and tell it.
+
+**Read of this file only** "The rides on the MacBook, before and after", "4. The MacBook" and the Apple line of "5. The marks", both just above. Not the rest, not the older panes' talk, no code.
+
+**The commands** (`$M` = the Wi-Fi address in `notes/orchestrator.md`; from Git Bash in this folder):
+
+1. `ssh $M 'caffeinate -u -t 3; ioreg -n Root -d1 -a | grep -A1 ScreenIsLocked; pmset -g therm; pmset -g batt'`, then `caffeinate -s -i -t 21600` in the background there, its process number in a file.
+2. `j`, the joined game: `git archive 163e880e9`, the code of `1d62388` that the user rides, with the mended marks' test. `n`, the old game: `git archive 3a28bf7`. Both into `~/Documents/minecart-endless-2/` there, beside a folder `logs`; `scp target/keep/tools/macbuild.sh target/keep/tools/macride.sh` there. The user's `~/Documents/minecart` stays untouched.
+3. `bash macbuild.sh j`, then `bash macbuild.sh n`; both build logs must end in `exit 0`.
+4. The rides in one script under `nohup`, `bash macride.sh <j|n> <name> <seconds> [--seed <seed>]`, seeds 1, 2, 1424597614309102006, 16494096567986432328. The night rode 240 s, and 600 for the long ones; one ride each settles nothing.
+5. `bash target/keep/tools/macsum.sh <names>` on Gaia, only once a log's last line is `exit 0`.
+6. Apple's marks after the rides, in `j`: `CARGO_TARGET_DIR=$HOME/Documents/minecart-endless-2/target ~/.cargo/bin/cargo test -p minecart_gen --test same_rock -- --ignored --nocapture`, the lines with `0x` sorted against `target/keep/marks-j-win.txt` (13 lines, the same as Linux's).
+7. Fetch every log, stop your `caffeinate`, delete that one folder.
+
+**What the user decides from**, beside the night's numbers for the old game: any part late (none with `3a28bf7`'s mend), the wait before the ride (their mark about 40 s; 49 and 52 s in 16494096567986432328, 30 and 31 in 1424597614309102006), pictures a second (goal 60; 54 to 56 while digging).
+
+**To know:**
+
+- The same seed digs another mine in the joined game than in the old one. The two games are compared as rides, not place by place, and the line "chasm" of `macsum.sh` speaks of a place of the old mine 1.
+- The curves made the wait longer in some mines: `same-curves-b` measured 36 s instead of 18 on Gaia in 11348424088564981510. So the wait is the number to look at first.
+- The bot of the joined game steers away from closed lanes, the old one's does not: look for `DERAILED` before counting an old ride's minutes. In the old mine 1424597614309102006 it ends at a buffer stop after about 210 s.
+- `3a28bf7` itself was never ridden there; the night's "with the mend" was the branch before its landing, with the same rock.
+- I have not tried any of these commands today; they are the night's.
+- This worktree stays: `ride-endless.cmd` (the user's, untracked, never committed), `target/ride/endless` and `target/keep` exist only here.

@@ -2,7 +2,7 @@
 
 **Where it stands (2026-12-27, 04:00, `endless-3`).** On main: the endless mine, the mends of the night (`a765a4552`, `10bc8144f`) and the chasm that was late on the MacBook (`02a84fe84`, landed 03:01 with `3a28bf707`; whole gate green, the 13 marks alike on Windows, Linux and Apple). **`ride-endless.cmd` starts the game of `3a28bf707` since 03:54 and is ready for the user**: ridden hidden on a quiet PC first, no place late ("The ride file of 03:54", at the end). Nothing is being built. Open, all the user's: their ride and word; how to meet a buffer stop less suddenly (item 4); on the MacBook with a window 60 frames are not held (54 to 56), and the wait in mine 16494096567986432328 is 49 to 52 s, over their 40. Not to be chased without their word.
 
-**Handed to `endless-4` (2026-12-27, 14:35), same folder and branch; it reads in and waits for the orchestrator's word that the curves are on main.** **Step 3 of `into-the-game` (the proof of the joined game, the swap, the MacBook): everything a fresh pane needs is in the last section, "For whoever takes step 3".** The tie undersides are on main since (`9489b3a`, `tie-undersides.md`), not in the ride file.
+**Now (2026-12-27, 16:15, `endless-4`): the joined game is built and proven on quiet Gaia ("the joined game proven"), not swapped into the ride file yet; the MacBook and the marks come after the swap.** **Step 3 of `into-the-game` (the proof of the joined game, the swap, the MacBook): everything a fresh pane needs is in the last section, "For whoever takes step 3".** The tie undersides are on main since (`9489b3a`, `tie-undersides.md`), not in the ride file.
 
 **To ride it hidden again:** `target/keep/tools/quietride.ps1 -At "<time>" -Seed <seed> -Secs <s> -Out <name>` (waits until no other pane's program runs, logs what else is busy and the game's priority, stops ours if the user starts a game), then `sum.sh <the newest log in notes/playtest>`. The ride file must be called by its whole path. **The bot goes straight on where nobody chooses, and straight on can be a closed lane:** look for `DERAILED` in the log before counting the minutes. In mine 1424597614309102006 it hits a buffer stop at 3909 m, after 210 s; in mine 1 it rides on.
 
@@ -239,6 +239,30 @@ The game of main (`3a28bf707`), hidden, 3840x2160, pictures not capped, 03:40 to
 | 1424597614309102006 | 3.9 km, to the buffer stop | 24.4 s | none | 408 m | 28 ms | 0 | 228, 176 | 2.6 GB |
 
 The 45 ms picture is one; the old game had one of 42 and one of 39 ms in the same mine. What made it was not looked for.
+
+## Step 3 of `into-the-game`: the joined game proven (`endless-4`, 2026-12-27, 15:35 to 16:10)
+
+**The game:** main's, the code of `1d62388` (D, its two ideas, the varied curves, the ties' undersides), built in this folder, sha256 begins 246321e3, in `target/keep/main/minecart.exe`. **Not swapped yet: waits for the orchestrator's word.**
+
+Hidden, 3840x2160, pictures not capped, one ride after the other. No other pane's program in any of 159 looks; the busiest other program took 3.9 % of the processor.
+
+| Mine | Game | Ridden | Wait | Late | Nearest place | Longest picture | Over 30 ms | Pictures a second (mean, least 10 s) | Slowest 1 in 100 (mean, least) | Memory |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | joined | ten minutes, over 11.4 km | 4.4 s | none | 411 m | 36 ms | 3 | 229, 171 | 128, 91 | 2.7 GB |
+| 1 | `3a28bf7` (03:40) | ten minutes, over 11.6 km | 6.1 s | none | 521 m | 45 ms | 2 | 233, 163 | 136, 84 | 2.7 GB |
+| 1424597614309102006 | joined | 16 minutes, over 19.5 km | 11.2 s | none | 567 m | 30 ms | 1 | 239, 171 | 141, 89 | 2.8 GB |
+
+No wreck and no error in either. One ride each, and the same seed digs another mine now, so small differences to the night say nothing.
+
+- **Still not shown:** memory in a stretch as crowded as the user's 19 km ride. This ride was as long, but in another mine; nothing says it was as crowded. And the wait in the mines where the curves made it longer (`same-curves.md`: 18 to 36 s in 11348424088564981510): neither of these two is one of them. The MacBook will show it sooner.
+- **Two games at once:** in the picture rides of mine 1, ridden in pairs, place (-1, 0, 1) came 22 s late, both times. In the quiet ride it was there 530 m ahead. So it is the load, as known; but it is that much on a PC with half the processor to itself.
+
+**The pictures** (`screenshots/endless-2/raw/`, not in git; sheets `sheet-left-1.jpg`, `sheet-right-1.jpg`, `sheet-zoom-1.jpg`, `sheet-both-1.jpg`, `sheet-legs-1.jpg`, the full ones in the `pic-` folders and `legs`): `--look` and `--zoom` work in the endless mine. Big caverns: right 4, zoom 4, both 8 and 9. A track overhead with its ties seen from below: both 9. To be looked at:
+- *Zoom 11 and legs 5 to 9* (mine 1424597614309102006, 960 to 1010 m): slanted legs of a track overhead spread to both side walls above the tracks below. By eye they end at the walls; not measured.
+- *Zoom 7* (the same mine, 640 m): one post leans across behind a tunnel frame.
+- *Both 9* (mine 1, 820 m): two small black triangles in the rock floor. Not looked into.
+
+**Tools:** `step3-proof.sh`, `step3-pictures.sh`, `sheets.ps1` in `target/keep/tools`. Rides in pairs wait 25 to 33 s instead of 11 before they start: reckon that in, or no picture is taken.
 
 ## For whoever takes step 3 of `into-the-game` (`endless-3`, 2026-12-27, 14:30)
 

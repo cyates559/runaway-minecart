@@ -17,6 +17,7 @@ use super::in_way::What;
 use super::lines::{Dug, End, Line};
 use super::places::{Door, Id};
 use super::ride::Standing;
+use super::rock::Rock;
 use crate::maths::turn;
 use crate::rng::child_id;
 use crate::track::{
@@ -87,6 +88,43 @@ pub struct Host {
 }
 
 impl Host {
+    /// What the cart meets: this, and a buffer stop where a lane is closed by nothing else.
+    fn lies(&mut self, in_way: impl Iterator<Item = What>) {
+        let mut all: Vec<What> = in_way.collect();
+        for &s in &self.stops {
+            let shut = |w: &What| matches!(w, What::Closed(_)) && w.at() == s;
+            if !all.iter().any(shut) {
+                all.push(What::Closed(Stop::at(s, 0.0)));
+            }
+        }
+        let of = |w: &What| {
+            let at = w.at();
+            w.hazards().into_iter().map(move |h| (at, h))
+        };
+        self.meets = all.iter().flat_map(of).collect();
+        self.meets.sort_by(|a, b| a.1.s0.total_cmp(&b.1.s0));
+    }
+
+    /// The same between two of its metres, for a cart that counts the first as `s` and comes
+    /// there at `v` at the most.
+    fn met(&self, (a, b): (f64, f64), s: f64, v: f64) -> impl Iterator<Item = Hazard> + '_ {
+        (self.meets.iter())
+            .filter(move |(at, h)| match h.kind {
+                HazardKind::Block { .. } => *at >= a && *at < b,
+                // (What is long may lie on several pieces: each has to know of it.)
+                _ => h.s1 + 0.5 * CART_LENGTH > a && h.s0 - 0.5 * CART_LENGTH < b,
+            })
+            .map(move |x| {
+                let h = x.1.moved(s - a);
+                Hazard {
+                    see_from_s: h.s0 - STOP_SEEN,
+                    t_react: STOP_SEEN / v.max(1.0),
+                    v_hi: v,
+                    ..h
+                }
+            })
+    }
+
     /// The pose at a metre of it that lies on a straight or between two pieces.
     pub(super) fn pose(&self, at: f64) -> Option<TurtleState> {
         let k = self.piece_at(at);
@@ -219,18 +257,6 @@ impl Net {
         let mut hosts: Vec<Host> = dug.lines.iter().map(|l| Self::host(dug, l)).collect();
         for &(n, s) in &dug.stops {
             hosts[n].stops.push(s);
-            let shut =
-                |x: &&(usize, What)| x.0 == n && matches!(x.1, What::Closed(_)) && x.1.at() == s;
-            if !dug.in_way.iter().any(|x| shut(&x)) {
-                let bare = What::Closed(Stop::at(s, 0.0));
-                hosts[n]
-                    .meets
-                    .extend(bare.hazards().into_iter().map(|h| (s, h)));
-            }
-        }
-        for (n, what) in &dug.in_way {
-            let all = what.hazards().into_iter().map(|h| (what.at(), h));
-            hosts[*n].meets.extend(all);
         }
         for (n, l) in dug.lines.iter().enumerate() {
             let wrong = |what: &str| format!("line {n} of {:?}: {what}", dug.id);
@@ -271,7 +297,10 @@ impl Net {
             h.splits.sort_by(|a, b| a.at.total_cmp(&b.at));
             h.joins.sort_by(|a, b| a.0.total_cmp(&b.0));
             h.stops.sort_by(f64::total_cmp);
-            h.meets.sort_by(|a, b| a.1.s0.total_cmp(&b.1.s0));
+        }
+        for (n, h) in hosts.iter_mut().enumerate() {
+            let own = dug.in_way.iter().filter(|x| x.0 == n);
+            h.lies(own.map(|x| x.1));
         }
         for (n, l) in dug.lines.iter().enumerate() {
             if let End::Door(d) = l.from {
@@ -290,6 +319,14 @@ impl Net {
     }
     pub fn comes_round(&self, end: Rail) -> Option<(Rail, f64)> {
         self.rounds.get(&end).copied()
+    }
+
+    /// The rock of a place is dug: only what is fair in it lies in the way there
+    /// ([`super::in_way::fair`]). What is laid for a cart already is told by [`Ways::again`].
+    pub fn dug(&mut self, id: Id, rock: &Rock) {
+        for (h, way) in (self.places.get_mut(&id).into_iter().flatten()).zip(&rock.ways) {
+            h.lies(way.in_way.iter().copied());
+        }
     }
 
     /// Lets a place go.
@@ -679,21 +716,6 @@ impl Ways {
             v_hi: tip.band.hi,
             look: 0,
         });
-        let meets = (host.meets.iter())
-            .filter(|(at, h)| match h.kind {
-                HazardKind::Block { .. } => *at >= tip.on.at && *at < to,
-                // (What is long may lie on several pieces: each has to know of it.)
-                _ => h.s1 + 0.5 * CART_LENGTH > tip.on.at && h.s0 - 0.5 * CART_LENGTH < to,
-            })
-            .map(|x| {
-                let h = x.1.moved(tip.s - tip.on.at);
-                Hazard {
-                    see_from_s: h.s0 - STOP_SEEN,
-                    t_react: STOP_SEEN / tip.band.hi.max(1.0),
-                    v_hi: tip.band.hi,
-                    ..h
-                }
-            });
         let node = |id: u64, kind: NodeKind| Node {
             id: NodeId(id),
             kind,
@@ -723,7 +745,10 @@ impl Ways {
             sets: None,
             crossed: None,
             joins: Vec::new(),
-            hazards: gap.into_iter().chain(meets).collect(),
+            hazards: gap
+                .into_iter()
+                .chain(host.met((tip.on.at, to), tip.s, tip.band.hi))
+                .collect(),
             timbered_before_cut: None,
             near_hall: false,
             samples,
@@ -737,6 +762,20 @@ impl Ways {
         tip.seg = Some(id);
         tip.index += 1;
         seg
+    }
+
+    /// What lies in the way of a place is another now ([`Net::dug`]): so for the segments laid on
+    /// its lines too.
+    pub fn again(&self, net: &Net, track: &mut Track, id: Id) {
+        for (seg, on) in self.on.iter().filter(|x| x.1.rail.0 == id) {
+            let (Some(host), Some(seg)) = (net.line(on.rail), track.segment_by_id_mut(*seg)) else {
+                continue;
+            };
+            let (s, len) = (seg.s_start(), seg.len());
+            seg.hazards.retain(|h| h.kind == HazardKind::FullGap);
+            let met = host.met((on.at, on.at + len), s, seg.info.band_start.hi);
+            seg.hazards.extend(met);
+        }
     }
 
     /// Takes a way out of a switch, by the lean as the game counts it ([`Switch::choose`]).

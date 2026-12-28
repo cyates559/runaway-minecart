@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, 17:03, `mine-obstacles`):** round A is half built, on the branch `mine-obstacles`, not on main. The obstacles are laid in the endless mine and the driver program gets past them; **nothing is drawn yet, so the game on this branch has obstacles one cannot see: do not give it to anyone to ride.** The pane's memory was summarized; a fresh pane goes on from "Handoff" below, in the same folder. Keep this paragraph true.
+**Where it stands: see STATE in "Handoff to `mine-obstacles-c`".** Not on main; nobody rides it yet.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -26,37 +26,74 @@ All of it exists and is checked on the test yard (`--lap obstacles`; `yard/obsta
 
 **Ends in** `ride-endless-obstacles.cmd` in your folder, its own copy of the game (read `X:\Games\minecart-endless-2\ride-endless.cmd` for how), ridden hidden by you for ten minutes on a quiet PC first. Nothing lands before the user has ridden it.
 
-## Handoff (2026-12-27, to `mine-obstacles-b`)
+## Handoff to `mine-obstacles-c` (2026-12-27, from `mine-obstacles-b`)
 
-**Read only:** this file down to Round B; in `notes/rounds/obstacles.md` only "The build"; the functions named below. **Not needed:** the rest of `obstacles.md`, `mine-5.md`, `into-the-game.md`, `track/planner.rs`, the yard, `mine/lines/`. The rules inside `in_way.rs` only if the user wants more, fewer or other places.
+**STATE (18:20):** it compiles, clippy is clean, and the three obstacle tests are green: 80 things in 30 places lie on ground and none is hidden (116 looks); each is drawn once and where it is met, in 16 places; 892 rides past rails and rocks and 12 at boulders end as they should. **Whole gate:** not run yet. **Not done:** planted faults, the ride file's game, the hidden ride, any picture.
 
-**What lays what** (`crates/minecart_gen/src/mine/`)
-- `in_way.rs`: `laid(seed, &dug, &often)` gives `(line, What)`. `What::Closed(Stop)` is a boulder on a closed lane, behind a stop or bare; `What::Passed(InWay)` a missing rail or rocks. `What::hazards()` is each as `Hazard`s in metres of its line. How often: `Often::default()`; the rules' numbers: the constants under it.
-- `lines.rs`: the end of `Places::dig` fills `Dug::in_way`; `Settings::in_way = None` leaves it empty. Empty on purpose in the named rides (`joined.rs`) and the first 100 m after the drop (`start.rs`, `FREE`).
-- `rock.rs`: `Rock::new` copies it to `Way::in_way`. **This is what the drawing takes; nothing reads it yet.** `Way::stops` still has every closed lane's metre, the boulders' too.
-- `net.rs`: `Host::meets`, used in `Ways::piece`: what the cart meets. Done. `minecart_sim/src/bot.rs`: any block ends a way. Done.
+**THE PC MUST BE QUIET FROM 18:35 TO 18:50 on 2026-12-27** (orchestrator): no build, no test, no game of yours in it; reading and editing are fine. Nothing long may still run at 18:34: the whole gate starts after 18:50.
 
-**0. First, a whole gate** (`scripts/check.ps1 -Quiet`, after `endless-4`'s turn, about 17:30). Of these changes only the simulator's tests have run to the end (all passed). **The generator's tests never have:** two starts were cut off, by the quiet window and by this handover. They would show whether moving `tilt_steady`, `Stop::hazards` and `InWay::hazard` out of the planner changed the yard, and whether the lines are still main's (`tests/mine.rs`, `same_rock.rs`, `endless.rs`). The game's tests have not run either. `tilt_steady` now takes `maths::atan2`, not the system's (the mine must be the same on every machine; clippy sees only what `mine/` calls directly): the marks of today's mines must still hold with it.
+**Your job, only this, in this order:** 1. the branch green; 2. the ride file; 3. ten hidden minutes in a quiet window; 4. pictures of each kind from the seat. Everything is designed and written. What seems undecided is a question to the orchestrator (`scripts/tell.ps1 orchestrator "<text>"`), not yours to settle. Nothing lands on main before the user has ridden it.
 
-**1. Drawing.** Open `crates/minecart/src/plugins/place.rs`: `segment`, `stretch`, `closed`, `from_afar`. All the looks exist:
-- `segment` makes hazards of the gaps only: add `What::hazards()`. `build_rails` and `build_ties` (`track.rs`) then leave the rail out and bend its ends; they and `stretch`'s timber want `Bite::all(&seg)` (`minecart_gen/src/bite.rs`) where `&[]` stands now, but only those with timber under them, not on gravel (`dress.gravel`).
-- Timber: `bitten`, then `draw_beams` and `draw_broken`, as `Wood::lay` in `ballast.rs` does. Give `from_afar` the bitten beams too.
-- Rocks and boulders: `hazard_dress::rock_faces`, coloured as at the end of the builder above `fallen_rock_color` in `track.rs`. Their ground: the probe inside `closed`. Also into `far`, as the stops are.
-- `closed` draws a buffer stop and a lantern at every metre of `way.stops`: not for a bare boulder; for a warned one the stop stands before the boulder (`Stop::hazards` has both).
-- **Trap:** a stretch is 12 m (`STRETCH`), and these builders take a segment's ends as open, so a thing near a cut is drawn twice or cut in two. Move the cuts, or give each thing to one stretch.
-- The looks come from `Segment::place_seed`, the spot in the world, so the drawn and the ridden track agree by themselves.
+**Do NOT read:** the rest of this file but "The drawing, and what the dug rock showed" and "What has to stay true"; `obstacles.md`, `mine-5.md`, `into-the-game.md`, `obstacle-sketches.md`; `track/planner.rs`, `yard/`, `mine/lines/`, `mine/rock.rs` beyond the end of `Rock::new`; the placing rules in `mine/in_way.rs` (`Track::asked`, `laid`, `Often`); `derail.rs`; Round B.
 
-**2. Wreck.** `crates/minecart/src/plugins/derail.rs`, the last part of `spawn_environment` (`rock.follows`): a place gets only `stop_shapes`, so boulders and rocks are air to the wreck. The `rock_faces` block above it is the pattern; the ground must be the one the drawing used, or the wreck hits rock that is not where one sees it.
+**What you may have to touch**
+- `minecart_gen/src/mine/in_way.rs`: `fair` (what of the laid things stays once the rock is dug) and `grounded` under it.
+- `minecart_gen/src/mine/net.rs`: `Host::met`, `Net::dug`, `Ways::again` (the cart is told of it).
+- `minecart/src/plugins/in_way.rs`: `Lying`, `OnLine`, `ground`, and its two tests.
+- `minecart/src/plugins/place.rs`: `cuts`, `stretch`, `closed`, `from_afar`, `rock_for_wreck`.
 
-**3. Tests still to write,** each with a planted fault: drawn once and where it is met; seen in time against the dug rock (`Rails::seen` looks only along a tube round the track); rocks and boulders over ground; a boulder stops the cart.
+**1. Green.** From this folder, in Git Bash; game builds only through `scripts/cargo.ps1`, all in the background:
 
-**4. Ride file.** Bring main in first (the way back is there now). Copy `X:\Games\minecart-endless-2\ride-endless.cmd` to `ride-endless-obstacles.cmd` in this folder (not in git), with its game at `target\ride\endless\minecart.exe` of this folder, and say how often in its opening lines. Then ten hidden minutes in a quiet window asked of the orchestrator. Nothing lands before the user has ridden it.
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 clippy --workspace --all-targets -- -D warnings
+cargo test -p minecart_gen --test in_way -- --nocapture
+cargo test -p minecart_sim --test in_way_cart -- --nocapture
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 test -p minecart in_way -- --nocapture
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Quiet
+```
 
-**Numbers.** A kilometre of the top has 0.75 missing rails and 0.10 rocks, deep down 1.08 and 0.17 (10 mines, `cargo run -p minecart_gen --example room -- 10`). Closed lanes were 3 at the top and 4 deep down, 5 of the 7 with a boulder; the bare ones' share was raised after that and not counted again. Boulders lie in `Tunnels` places only, never on a bridge.
+- **The whole gate has never run on this branch.** It must also show that the lines and the rock are still main's (`tests/mine.rs`, `same_rock.rs`, `endless.rs`): round A changes no track. If a mark differs, do not make it anew: tell the orchestrator.
+- Places with boulders, for the pictures: mine 1 (1,0,3) line 2 at 111, behind a stop, snapped rails; mine 7 (1,1,7) line 2 at 326, behind a stop, pressed rails; mine 9 (0,0,9) line 2 at 219, bare, torn rails; mine 1 (1,1,7) line 2 at 109 and mine 2 (1,0,11) line 2 at 139, bare. Rocks: a slide in mine 7 (1,0,3) line 7 at 158, a slab in mine 9 (0,0,9) line 8 at 192, loose ones in mine 2 (1,0,11) line 11 at 126.
+- **Each new check wants one planted fault** that turns it red, then taken back: none was tried.
 
-**Proven** by `minecart_sim/tests/in_way_cart.rs`: every missing rail and rock of 40 mines ridden at 0.85 and 1.15 of the usual speed in both modes, 2,976 rides, none came off, none got past without a lean (as a test it takes 12 mines). It says nothing about boulders or about being seen in time. Two early wrecks came from hard sideways pull just after the thing, while the wheels come down: hence `PULL` and `DOWN`.
+**2. The ride file.** `ride-endless-obstacles.cmd` lies in this folder. It is NOT in git and must not be committed or deleted. It lacks one thing: how often things come, in its opening lines, in player words. Count after step 1: `cargo run -p minecart_gen --example room -- 10` counts what is LAID, before the check against the rock takes some away, so say "about". Its game:
 
-**While the user may ride** (`X:\Games\minecart-endless-2`), run every build, test and game through `scripts/unless-riding.ps1`: it waits while their game runs, stops the work when it starts, and begins again.
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cargo.ps1 build -p minecart
+mkdir -p target/ride/endless && cp target/debug/minecart.exe target/ride/endless/minecart.exe
+```
+
+(The debug folder's game is the right one: the user has ridden it all along.) If the game asks for files beside it, look at what lies in `X:\Games\minecart-endless-2\target\ride\endless`; read there, change nothing.
+
+**3. Ten hidden minutes.** Ask the orchestrator for a quiet window of 15 minutes and wait for its time. Then, in the background:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File target/keep/tools/quietride.ps1 -At "<date time>" -Seed 1 -Out ride1 > target/keep/ride1.txt
+bash X:/Games/minecart-endless-2/target/keep/tools/gsum.sh notes/playtest/<the new endless-*.log> target/keep/ride1.txt
+```
+
+`quietride.ps1` here is a copy with this folder's name in it, not tried yet. Good is: no place late, no error, no wreck, pictures a second about those of the game without obstacles (mine 1: mean 229, least ten seconds 171, longest picture 36 ms). A wreck of the driver program at an obstacle is a finding: which thing, which mine, which metre; to the orchestrator.
+
+**4. Pictures from the seat,** of each kind: a missing rail with curled ends, one with snapped ends, broken timber under it, a slide, a handful, a slab, a boulder behind its stop, a bare boulder, and a plain stop. `MINECART_IN_WAY=1-24` prints for each thing a ready `--views` (20 m before it, 2 m over the rails):
+
+```
+target/debug/minecart.exe --place <i,j,k> --seed <mine> --over <line> --views <line>:<s>:0:2:20:0 --hidden --window 1920x1080 --shot-dir screenshots/mine-obstacles/seat
+```
+
+(Put together from the code, not tried; `--over` wants a line that can be ridden.) `screenshots/` is not in git. Look at every picture yourself, then send the orchestrator the folder and what you see in each.
+
+**Always:** never a game without `--hidden`; read `X:\Games\minecart\.git\tell\mine-obstacles-c.md` after every dialog and before every commit; while the user may ride, run long work through `scripts/unless-riding.ps1`.
+
+**How it hangs together:** `Places::dig` lays things into `Dug::in_way` (lines only). `Rock::new` ends with `fair` and puts what stays into `Way::in_way`: this is drawn and wrecked against. `Net::add` knows `Dug::in_way` until the rock is there, then `Net::dug` replaces it with the same list the drawing has.
+
+### The drawing, and what the dug rock showed (`mine-obstacles-b`, 2026-12-27)
+
+- **Drawn** by `crates/minecart/src/plugins/in_way.rs` (`Lying`: one thing with the line round it; `OnLine`: a line's timber less what broke) and `place.rs`. No stretch is cut within a thing (`cuts`). Everything is also in the mesh for afar, which begins at 26 m: a missing rail is missing there too, or one would see it only at the last moment.
+- **The wreck** hits the same faces (`in_way::rocks_near`, called in `rock_for_wreck`), turned and moved as the place is.
+- **Laid before the rock is dug, some of it was unfair in it.** Held against the dug rock in 36 places (one of each of 36 mines): of 166 looks from where a thing has to be seen, 28 met rock; 6 of 15 falls of rock lay on a bridge. Stricter rules on the lines alone did not cure it (10 of 81 looks in 20 places), because how a hollow comes out is known only when it is dug. So `in_way::fair` sifts once the rock is there: what is hidden goes; rocks on a bridge become a missing rail; a boulder on a bridge or hidden becomes a plain stop with its lantern. The net is told (`Net::dug`), and so is track that is laid already (`Ways::again`).
+- **A bridge's own big beams stay whole** under a missing rail; only the long beam directly under the rail goes.
+- `scripts/unless-riding.ps1` took our own test programs for the user's game and stopped the work again and again; mended.
+- Tests: `minecart_gen/tests/in_way.rs` (ground, sight, the track laid before), `plugins::in_way::tests` (drawn once and where it is met), `minecart_sim/tests/in_way_cart.rs` (a boulder ends the ride). `MINECART_IN_WAY=5-12` looks at one place of each of those mines.
 
 ## Round B: the dead end choices outside the highways
 

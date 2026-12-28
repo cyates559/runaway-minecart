@@ -140,8 +140,12 @@ impl Endless {
             let ways = Ways::new(self.net(), rail, 0.0, 0.0, v, 0.0);
             self.ways = ways.map(|w| w.standing(self.stand));
         }
+        let again = self.ahead.again();
         match &mut self.ways {
-            Some(ways) => ways.maintain(self.ahead.net(), track, s),
+            Some(ways) => {
+                (again.into_iter()).for_each(|id| ways.again(self.ahead.net(), track, id));
+                ways.maintain(self.ahead.net(), track, s)
+            }
             None => Vec::new(),
         }
     }

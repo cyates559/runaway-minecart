@@ -14,9 +14,16 @@ param(
 )
 $here = Split-Path -Parent $PSScriptRoot
 function Test-Riding {
-    # (A game whose path cannot be read counts as the user's.)
-    $all = @(Get-Process -Name 'minecart*' -ErrorAction SilentlyContinue)
-    @($all | Where-Object { -not $_.Path -or $_.Path -like $Path }).Count -gt 0
+    # The game is minecart.exe or minecart-<n>.exe; test programs (minecart_gen-<hash>.exe) are not.
+    $all = @(Get-Process -Name 'minecart*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^minecart(-\d+)?$' })
+    if (@($all | Where-Object { $_.Path -like $Path }).Count -gt 0) { return $true }
+    # A program that has only just started or is ending has no path for a moment: looked at again.
+    # One whose path still cannot be read counts as the user's.
+    $dark = @($all | Where-Object { -not $_.Path } | ForEach-Object { $_.Id })
+    if ($dark.Count -eq 0) { return $false }
+    Start-Sleep -Milliseconds 500
+    $still = @(Get-Process -Id $dark -ErrorAction SilentlyContinue)
+    @($still | Where-Object { -not $_.HasExited -and (-not $_.Path -or $_.Path -like $Path) }).Count -gt 0
 }
 if ($NotBefore) {
     $wait = ([datetime]$NotBefore - (Get-Date)).TotalSeconds

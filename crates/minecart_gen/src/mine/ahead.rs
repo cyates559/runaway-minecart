@@ -491,6 +491,8 @@ pub struct Ahead {
     pub wrong: BTreeMap<Job, String>,
     /// Places that are never let go: those a ride begins in, for when it begins again.
     kept: BTreeSet<Id>,
+    /// See [`Ahead::again`].
+    again: Vec<Id>,
 }
 
 impl Ahead {
@@ -510,6 +512,7 @@ impl Ahead {
             rock: digging.is_some(),
             wrong: BTreeMap::new(),
             kept: BTreeSet::new(),
+            again: Vec::new(),
         }
     }
 
@@ -563,6 +566,11 @@ impl Ahead {
         (new, gone)
     }
 
+    /// The places whose rock has come since this was asked: see [`Ways::again`].
+    pub fn again(&mut self) -> Vec<Id> {
+        std::mem::take(&mut self.again)
+    }
+
     /// Takes in what is dug.
     pub fn take(&mut self) -> Vec<Job> {
         let mut new = Vec::new();
@@ -581,6 +589,8 @@ impl Ahead {
                     let Some(place) = self.places.get_mut(&id) else {
                         continue;
                     };
+                    self.net.dug(id, &rock);
+                    self.again.push(id);
                     place.rock = Some(rock);
                     None
                 }

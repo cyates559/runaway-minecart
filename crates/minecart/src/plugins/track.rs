@@ -2218,6 +2218,52 @@ pub fn steel_shade(base: f32, a: u64, b: u64, c: u64) -> Color {
     Color::srgb(g, g, g * 1.06)
 }
 
+/// The I-profile of a rail as a closed loop of (lateral offset from the rail centre, height, shade
+/// of the face that starts at this point). Winding is the same for both rails; `outward` for each
+/// face is taken from the profile's own 2-D normal so the web and undersides face the right way
+/// (the profile is concave, so "away from the centre" would be wrong).
+fn rail_profile() -> [(f64, f64, f32); 12] {
+    let (hw, hh, ww, fw, fh) = (
+        RAIL_HEAD_W / 2.0,
+        RAIL_HEAD_H,
+        RAIL_WEB_W / 2.0,
+        RAIL_FOOT_W / 2.0,
+        RAIL_FOOT_H,
+    );
+    let y_foot = -RAIL_HEIGHT;
+    let y_web0 = y_foot + fh;
+    let y_head0 = -hh;
+    [
+        (-fw, y_foot, 0.28),
+        (fw, y_foot, 0.36),
+        (fw, y_web0, 0.42),
+        (ww, y_web0, 0.38),
+        (ww, y_head0, 0.34),
+        (hw, y_head0, 0.5),
+        (hw, 0.0, 0.72),
+        (-hw, 0.0, 0.5),
+        (-hw, y_head0, 0.34),
+        (-ww, y_head0, 0.38),
+        (-ww, y_web0, 0.42),
+        (-fw, y_web0, 0.36),
+    ]
+}
+
+/// The bent lengths of a segment's rails alone ([`super::hazard_dress::bent_rails`]).
+pub(super) fn draw_bent_rails(
+    m: &mut FlatMesh,
+    seg: &Segment,
+    bites: &[minecart_gen::bite::Bite],
+    offset: &WorldOffset,
+) {
+    let (profile, all) = (rail_profile(), (f64::NEG_INFINITY, f64::INFINITY));
+    for side in [-1.0, 1.0] {
+        for bent in super::hazard_dress::bent_rails(seg, side, all.0, all.1, bites) {
+            sweep_bent_rail(m, seg, &bent, side, &profile, offset);
+        }
+    }
+}
+
 pub(super) fn build_rails(
     seg: &Segment,
     samples: &[Sample],
@@ -2231,34 +2277,7 @@ pub(super) fn build_rails(
         return empty_mesh(seg, offset);
     }
     let (s_lo, s_hi) = (samples[0].s, samples[samples.len() - 1].s);
-    // The I-profile as a closed loop of (lateral offset from the rail centre, height, shade of
-    // the face that starts at this point). Winding is the same for both rails; `outward` for
-    // each face is taken from the profile's own 2-D normal so the web and undersides face the
-    // right way (the profile is concave, so "away from the centre" would be wrong).
-    let (hw, hh, ww, fw, fh) = (
-        RAIL_HEAD_W / 2.0,
-        RAIL_HEAD_H,
-        RAIL_WEB_W / 2.0,
-        RAIL_FOOT_W / 2.0,
-        RAIL_FOOT_H,
-    );
-    let y_foot = -RAIL_HEIGHT;
-    let y_web0 = y_foot + fh;
-    let y_head0 = -hh;
-    let profile: [(f64, f64, f32); 12] = [
-        (-fw, y_foot, 0.28),
-        (fw, y_foot, 0.36),
-        (fw, y_web0, 0.42),
-        (ww, y_web0, 0.38),
-        (ww, y_head0, 0.34),
-        (hw, y_head0, 0.5),
-        (hw, 0.0, 0.72),
-        (-hw, 0.0, 0.5),
-        (-hw, y_head0, 0.34),
-        (-ww, y_head0, 0.38),
-        (-ww, y_web0, 0.42),
-        (-fw, y_web0, 0.36),
-    ];
+    let profile = rail_profile();
     let n = profile.len();
     // 2-D outward normal of the face from point k to k+1 (loop is counter-clockwise in (x, y)).
     let normal2 = |k: usize| -> (f64, f64) {
@@ -2625,7 +2644,7 @@ pub(super) fn build_ties(
 /// The arc-length ranges where `seg`'s rail on `side` (−1 left, +1 right) is missing: the
 /// rail gap hazards on that side and, at a switch, the inner rail's node and frog voids
 /// (`Siblings::inner_rail_voids`). The node void opens a hair before the segment start.
-fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64, f64)> {
+pub(super) fn rail_voids(seg: &Segment, sibling: Option<&Siblings>, side: f64) -> Vec<(f64, f64)> {
     let mut gaps: Vec<(f64, f64)> = seg
         .hazards
         .iter()
@@ -2800,7 +2819,7 @@ fn build_dressing(
 /// The colour of a face of fallen rock: the walls' rock, each face a little different like
 /// theirs, and darker at the foot where it stands in its own shade (the walls darken in
 /// their corners the same way). No dirt lies on it: it has only just come down.
-fn fallen_rock_color(
+pub(super) fn fallen_rock_color(
     density: &minecart_gen::density::DensityParams,
     face: &super::hazard_dress::RockFace,
 ) -> Color {

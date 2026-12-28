@@ -15,6 +15,7 @@ pub mod frames;
 pub mod gizmos;
 pub mod hazard_dress;
 pub mod hud;
+pub mod in_way;
 pub mod input;
 pub mod lighting;
 pub mod menus;

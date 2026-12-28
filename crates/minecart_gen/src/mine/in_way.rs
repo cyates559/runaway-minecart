@@ -14,12 +14,16 @@ use glam::DVec3;
 use super::highlights::Highlight;
 use super::lines::{speed_at, Dug, End};
 use super::places::{draws, Kind};
+use super::rock::Rock;
 use crate::maths::{atan2, len2};
 use crate::rng::Rng;
+use crate::supports::Rock as _;
 use crate::track::{
     curve_outer_side, eval_samples_alike, holds_on_two, tilt_steady, Band, Boulder, Closed, Fallen,
-    Hazard, InWay, Mangled, RailEnd, Sample, Side, SpeedModel, Stop, Thing, Turtle, TurtleState,
+    Frame, Hazard, InWay, Mangled, RailEnd, Sample, Side, SpeedModel, Stop, Thing, Turtle,
+    TurtleState,
 };
+use crate::yard::lanes::STOPS_AT;
 
 /// One thing on a line, its metres those of the line.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +89,10 @@ const ONTO: f64 = 1.0;
 const TO_DOOR_AFTER: f64 = 0.3;
 /// The tube through which it has to be seen: a passage's, about its middle.
 const TUBE: (f64, f64) = (2.9, 1.7);
+/// Rocks and boulders lie on rock at most this far under the rails, metres.
+const GROUND: f64 = 1.6;
+/// A boulder and its rails reach so far past the metre at which its lane is closed.
+const BOULDER: f64 = 9.0;
 /// How long: a missing rail from the top to deep down, and a fall of rock.
 const GAP: (f64, f64) = (6.0, 10.0);
 const ROCKS: f64 = 6.0;
@@ -172,6 +180,15 @@ impl<'a> Rails<'a> {
         done
     }
 
+    /// Where whoever comes to a metre of a line is `far` metres before it, on every way there is
+    /// (none for a way that is not known so far back).
+    pub fn before(&self, line: usize, s: f64, far: f64) -> Vec<DVec3> {
+        let ways = self.back(line, s, far);
+        ways.iter()
+            .filter_map(|w| w.get(far as usize).copied())
+            .collect()
+    }
+
     /// Whether what lies at a metre of a line is seen from `far` metres before it on every way
     /// one comes there: along the passage, or through the open of a hollow.
     pub fn seen(&self, line: usize, s: f64, far: f64) -> bool {
@@ -242,6 +259,13 @@ impl<'a> Track<'a> {
         -self.samples[self.i(s)].frame.pos.y
     }
 
+    /// From how many metres before it something at `s` has to be seen: a missing rail, or rocks,
+    /// for which one leans further.
+    pub fn seen_from(&self, s: f64, rocks: bool) -> f64 {
+        let lean = if rocks { LEAN } else { 0.0 };
+        (between(SEEN, deep(self.depth(s))) + lean) * self.bands[self.i(s)].hi
+    }
+
     /// Whether there is room for something from `s0` to `s1`.
     pub fn room(&self, s0: f64, s1: f64) -> Option<Room> {
         let (room, against) = self.asked(s0, s1, true);
@@ -254,7 +278,6 @@ impl<'a> Track<'a> {
         let l = &self.dug.lines[self.line];
         let (i0, i1) = (self.i(s0), self.i(s1));
         let v = self.bands[i0].hi;
-        let far = between(SEEN, deep(self.depth(s0))) * v;
         let mut against = 0;
         let mut rule = |bit: u32, broken: bool| {
             against |= u32::from(broken) << bit;
@@ -342,7 +365,10 @@ impl<'a> Track<'a> {
             return (None, against);
         }
         // (The dearest question last.)
-        if rule(7, !self.rails.seen(self.line, s0, far)) {
+        if rule(
+            7,
+            !self.rails.seen(self.line, s0, self.seen_from(s0, false)),
+        ) {
             return (None, against);
         }
         // Rocks fall from a wall or a roof that is near: in a passage, not in a hollow.
@@ -355,7 +381,7 @@ impl<'a> Track<'a> {
                 .is_some_and(|s| s == side || side.is_some() && s.is_none())
             && steady(from)
             && holds(&[25.0, 40.0])
-            && self.rails.seen(self.line, s0, far + LEAN * v);
+            && self.rails.seen(self.line, s0, self.seen_from(s0, true));
         let slide = rocks && beside >= NEAR.1;
         (Some(Room { side, rocks, slide }), against)
     }
@@ -372,6 +398,71 @@ pub const RULES: [&str; 8] = [
     "another line beside it",
     "not seen",
 ];
+
+/// What of all that is laid stays now that the rock is dug. [`laid`] knows only where the lines
+/// run and a hollow is meant to be; how the rock comes out, and what bears a track, is known
+/// after it:
+///
+/// - what rock hides until it is too late to lean goes;
+/// - where rocks were laid on a bridge a rail is missing instead (nothing comes from the side
+///   there), and a boulder there, or one that is hidden, is a plain buffer stop with its lantern.
+pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
+    if dug.in_way.is_empty() {
+        return Vec::new();
+    }
+    let rails = Rails::of(dug);
+    let one = |&(line, what): &(usize, What)| {
+        let seen = |s: f64, far: f64| {
+            let it = rock.ways[line].at(s).pos + DVec3::Y * 0.3;
+            rails.before(line, s, far).iter().all(|p| {
+                let eye = *p + DVec3::Y * 2.0;
+                let far = eye.distance(it) - 0.5;
+                far <= 0.0 || rock.hit(eye, (it - eye).normalize(), far).is_none()
+            })
+        };
+        let what = match what {
+            What::Closed(s) => {
+                let good = grounded(rock, line, s.z, s.z + BOULDER) && seen(s.z, STOPS_AT);
+                What::Closed(if good { s } else { Stop::at(s.z, 0.0) })
+            }
+            What::Passed(w) => {
+                let track = Track::of(&rails, line);
+                let (rocks, w) = match w.thing {
+                    Thing::Rocks { side, .. } if !grounded(rock, line, w.z0, w.z1) => {
+                        let thing = Thing::Gap {
+                            side,
+                            ends: None,
+                            timber: None,
+                        };
+                        (false, InWay { thing, ..w })
+                    }
+                    Thing::Rocks { .. } => (true, w),
+                    Thing::Gap { .. } => (false, w),
+                };
+                if !seen(w.z0, track.seen_from(w.z0, rocks)) {
+                    return None;
+                }
+                What::Passed(w)
+            }
+        };
+        Some((line, what))
+    };
+    dug.in_way.iter().filter_map(one).collect()
+}
+
+/// Whether there is rock close under a track all along, from metre to metre and rail to rail.
+fn grounded(rock: &Rock, line: usize, a: f64, b: f64) -> bool {
+    let way = &rock.ways[line];
+    let n = ((b - a) / 0.5).ceil() as usize;
+    let spots = (0..=n).map(|k| way.at((a + 0.5 * k as f64).min(way.len())));
+    let under = |f: Frame| {
+        let solid = |x: f64, y: f64| rock.solid(f.pos + f.right * x - f.up * y);
+        [-0.7, 0.0, 0.7]
+            .iter()
+            .all(|x| (3..=(GROUND * 10.0) as usize).any(|k| solid(*x, 0.1 * k as f64)))
+    };
+    spots.into_iter().all(under)
+}
 
 /// What lies on the lines of a place.
 pub fn laid(seed: u64, dug: &Dug, often: &Often) -> Vec<(usize, What)> {

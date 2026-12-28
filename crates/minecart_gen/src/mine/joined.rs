@@ -54,6 +54,8 @@ pub struct Lines {
     /// Every place without its lines, and the place each line of `all` is from.
     own: Vec<Dug>,
     of: Vec<usize>,
+    /// Whether what lies in the way on them is there ([`Lines::lying`]).
+    lies: bool,
 }
 
 fn moved(e: End, doors: &[usize], by: usize) -> End {
@@ -115,11 +117,22 @@ impl Lines {
             (all.stops).extend(place.stops.iter().map(|&(l, s)| (l + by, s)));
             own.push(Dug {
                 lines: Vec::new(),
-                in_way: Vec::new(),
                 ..place
             });
         }
-        Some(Self { all, own, of })
+        Some(Self {
+            all,
+            own,
+            of,
+            lies: false,
+        })
+    }
+
+    /// The same with what lies in the way on them, to be looked at: the cart of a ride over a
+    /// place alone does not meet it.
+    pub fn lying(mut self) -> Self {
+        self.lies = true;
+        self
     }
 
     /// The same places with drifts added to their lines, as a ride does: each belongs to the
@@ -171,6 +184,9 @@ impl Lines {
     /// line of `all` went: its place, and its number there.
     fn apart(&self) -> (Vec<Dug>, Vec<(usize, usize)>) {
         let mut out = self.own.clone();
+        if !self.lies {
+            out.iter_mut().for_each(|p| p.in_way.clear());
+        }
         let mut at = Vec::new();
         for (n, l) in self.all.lines.iter().enumerate() {
             let k = self.of[n];
@@ -346,5 +362,26 @@ impl Field for Joined {
     fn shade_probed(&self, p: DVec3, n: DVec3, solid: &dyn Fn(DVec3) -> bool) -> [f32; 3] {
         // (The colours are the mine's, the same in every place.)
         self.parts[0].shade_probed(p, n, solid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only who asks for it sees what lies in the way, also with a ride's own drifts added; and
+    /// it lies on the lines it was laid on.
+    #[test]
+    fn what_lies_in_the_way_is_there_when_asked_for() {
+        let (seed, id) = (12, (0, 0, 2));
+        let set = Settings::default();
+        let laid = Places::new(seed).dig(id, &set);
+        assert!(!laid.in_way.is_empty());
+        let lines = Lines::lay(seed, &[id], &set).expect("a place");
+        assert!(lines.apart().0[0].in_way.is_empty());
+        let (lines, _) = lines.lying().ride("1").expect("a ride");
+        let own = lines.apart().0.remove(0);
+        assert_eq!(own.in_way, laid.in_way);
+        assert!((own.lines.iter().zip(&laid.lines)).all(|(a, b)| a.pieces == b.pieces));
     }
 }

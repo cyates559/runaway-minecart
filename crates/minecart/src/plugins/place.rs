@@ -304,7 +304,7 @@ impl Place {
                 seed.unwrap_or(n.seed),
                 &[n.id],
                 over.unwrap_or(n.over),
-                false,
+                (false, false),
             );
         }
         let at: Vec<i64> = name
@@ -320,7 +320,7 @@ impl Place {
                 names.join("\n")
             ));
         };
-        Self::dig(seed.unwrap_or(3), &[(i, j, k)], over, false)
+        Self::dig(seed.unwrap_or(3), &[(i, j, k)], over, (false, true))
     }
 
     /// The ride over several places that `--mine` asks for: one of [`MINES`]. With `choose`
@@ -333,16 +333,24 @@ impl Place {
                 names.join(", ")
             ));
         };
-        Self::dig(m.seed, m.ids, m.over, choose)
+        Self::dig(m.seed, m.ids, m.over, (choose, false))
     }
 
     /// Digs one place, or several with doors into each other, and lays the ride through as the game's lap. Takes some ten seconds and
     /// says what it is doing. `over`: see [`minecart_gen::mine::Dug::routes`].
-    pub fn dig(seed: u64, ids: &[Id], over: &str, choose: bool) -> Result<Place, String> {
+    /// `lies`: with what lies in the way there in the endless mine, to be looked at; the cart
+    /// does not meet it. (The named rides stay as they were ridden.)
+    pub fn dig(
+        seed: u64,
+        ids: &[Id],
+        over: &str,
+        (choose, lies): (bool, bool),
+    ) -> Result<Place, String> {
         let t = std::time::Instant::now();
         let took = || t.elapsed().as_secs_f64();
         println!("laying the tracks ...");
         let lines = Lines::lay(seed, ids, &Settings::default()).ok_or("no place to dig")?;
+        let lines = if lies { lines.lying() } else { lines };
         let count = lines.all.lines.len();
         let (lines, ride, choosing) = if choose {
             let (lines, ride, choosing) = every_way(lines, over)?;

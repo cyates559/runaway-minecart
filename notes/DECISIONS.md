@@ -2207,3 +2207,8 @@ Asked in plain text: when riding through a big cavern, how much of the time out 
   - **A goal (their "I would be happy"):** in a large room every wall, and the floor, has at least one track running along it; and the rider's own way goes along a wall or the floor often.
   - The amount of bridges and trestles out in the open matters less. This loosens what was agreed at 12:00 (open air only on a short bridge or a rock pier).
   - A proposal for how to go about it was put to them.
+
+## 2026-12-27 (user, to orchestrator, about 20:56): the wall-and-floor pane starts
+
+- *"go ahead with the wall-and-floor plan in a new pane, opus high.  But let me know if you want me to test a new ride version"*
+  - **Decision:** a pane `wall-and-floor` (Opus 5.6, high effort), pictures first. Brief: `notes/rounds/wall-and-floor.md`.

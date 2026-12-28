@@ -403,3 +403,33 @@ I hand over because my memory was summarized once. **Nothing has been started on
 - `3a28bf7` itself was never ridden there; the night's "with the mend" was the branch before its landing, with the same rock.
 - I have not tried any of these commands today; they are the night's.
 - This worktree stays: `ride-endless.cmd` (the user's, untracked, never committed), `target/ride/endless` and `target/keep` exist only here.
+
+### The rides (`endless-5`, 2026-12-27, 19:01 to 20:22)
+
+`j` is the joined game, `n` the old one (`3a28bf7`); a window of 1280x720 real pixels, by turns, the second round in the reverse order. The margin is how far off a place was when its rock came, on the way; its seconds are those this cart really took for as many metres (`target/keep/tools/macmargin.sh`). "Held" is the speed the heat left the processor. The same seed is another mine in the two games.
+
+| Log | Mine | Seconds | Wait | Late | Least margin | Pictures a second: mean, least 10 s | Held at, mean |
+|---|---|---|---|---|---|---|---|
+| j1a | 1 | 240 | 5.3 s | none | 297 m, 15 s | 54, 47 | 67 % |
+| j1b | 1 | 240 | 5.6 s | none | 175 m, 9 s | 53, 43 | 53 % |
+| n1a | 1 | 240 | 7.8 s | **0.4 s** | 183 m, 9 s | 52, 36 | 57 % |
+| n1b | 1 | 240 | 8.6 s | **2.9 s** | 58 m, 4 s | 51, 42 | 53 % |
+| j2a | 2 | 240 | 21.4 s | none | 498 m, 27 s | 50, 38 | 53 % |
+| j2b | 2 | 240 | 22.4 s | none | 527 m, 28 s | 51, 38 | 54 % |
+| n2a | 2 | 240 | 14.6 s | none | 474 m, 27 s | 52, 41 | 54 % |
+| n2b | 2 | 240 | 15.6 s | none | 457 m, 26 s | 52, 42 | 53 % |
+| jAa | 1424597614309102006 | 270 | 18.0 s | none | 578 m, 39 s | 53, 40 | 53 % |
+| jAb | 1424597614309102006 | 270 | 18.3 s | none | 579 m, 40 s | 54, 42 | 55 % |
+| nAa | 1424597614309102006, to its buffer stop at 3.9 km | 270 | 33.6 s | none | 427 m, 21 s | 50, 39 | 55 % |
+| nAb | the same | 270 | 32.5 s | none | 459 m, 23 s | 52, 42 | 53 % |
+| jBa | 16494096567986432328 | 300 | 14.0 s | **1.5 s** | 97 m, 7 s | 51, 41 | 52 % |
+| jBb | 16494096567986432328, 11.6 km | 600 | 14.8 s | **1.0 s and 0.6 s** | 122 m, 7 s | 51, 39 | 52 % |
+| nBa | 16494096567986432328 | 300 | 49.4 s | none | 347 m, 19 s | 50, 36 | 57 % |
+| nBb | 16494096567986432328, 10.8 km | 600 | 54.5 s | none | 447 m, 22 s | 51, 36 | 54 % |
+
+- **The joined game is late there, at the same spot in both rides:** mine 16494096567986432328, place (3, 0, 6) at 3.6 km; in the long ride also (3, 1, 10) at 5.9 km.
+- **The old game is late there too, in both rides of mine 1**, at the chasm (0, 2, 5) that its mend was for. In the night it was never late with the mend; the processor was held at 63 to 73 % then, at 53 and 57 % now. So the mend does not hold on a hotter MacBook.
+- The wait: 5 to 22 s in the joined game's four mines, 8 to 55 in the old one's.
+- 60 pictures a second are held by neither.
+- nAa's window stood still for 31 s and its drawing thread crashed ("attempt to add with overflow", Render thread) while closing, after the ride had ended at the buffer stop; nAb did not.
+- The whole build there took 12 minutes for three games (the first 9 min 30 s).

@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-28, `mine-obstacles-f`):** round A and the first dead end switch are on main. The other endings and highway exits are finished and proven on the branch `mine-obstacles`; **nothing of it, nor the rocks rule, lands before the user has ridden it** (`ride-endless-all-ends.cmd`). See "The other endings, proven". The file with main as it is, `ride-endless-dead-ends.cmd`, stays too.
+**Where it stands (2026-12-28, `mine-obstacles-f`):** all of it is on main on the user's yes (`notes/DECISIONS.md`, 2026-12-28): round A, every kind of dead end, highway exits that end, and the rule against rocks behind a joining line. No more changes to the obstacles for now. See "The other endings, proven".
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 

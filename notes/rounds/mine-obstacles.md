@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands (2026-12-27, late evening, `mine-obstacles-d`):** round A is on main. **Round B: the first dead end switch is laid and pictured; it waits for the user to see the pictures** ("Round B, the first switch" below). Nothing of round B is on main, no number is tuned, no file to ride yet.
+**Where it stands (2026-12-27, 21:40, `mine-obstacles-d`):** round A is on main. **Round B: the user has seen the first dead end switch: *"I like the dead end switches for now lets add them"*.** The end stays as drawn. It lands once the hidden ride (21:50 to 22:05) and the whole gate pass, after `speed`'s shorter wait and not between 22:07 and 22:27 (speed's quiet window). Then the other endings, with a file to ride.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -47,11 +47,13 @@ Two rounds, each ending in a file the user rides. **Round A is this pane's. Roun
 - **Pictures** (not in git), `screenshots/mine-obstacles/dead`: `sheet.png` as from the seat, `near.png` with the middle enlarged, and a folder for each place. Made by `target/keep/tools/dead.sh target/keep/dead.txt`, then `deadsheet.ps1` (20 s). Passage: mine 1 (0,1,5) line 1 at 484.3. Cavern: mine 2 (0,0,1) line 2 at 144.8. Chasm: mine 5 (1,0,3) line 1 at 264.2.
 - **What they show:** the rock, the timber, the gravel, the switch stand and the trestle take it as any other switch. The stop is red and lit, but *small*: from 30 m before the switch (1.6 s) it is a dot, from 15 m (0.8 s) one sees what it is. In all three an ordinary lamp post stands close by the stop and competes with its red.
 
-**For the user, with the pictures:** is that obvious enough and early enough, or shall the end be bigger or brighter, or the lamps keep away from it?
+**The user's answer (2026-12-27, about 21:12):** *"I like the dead end switches for now lets add them"*. Told that the end is easy to miss, they keep it as drawn.
 
-**Checked:** the test files `mine`, `net`, `in_way`, `ahead`, `endless` of `minecart_gen`. Red, and meant to be: `the_same_mine_on_every_machine`, whose marks are made anew once the round's lines are settled, not before. `net.rs` now lets a track end right behind a buffer stop. **Not run:** `same_rock`, the game's and the simulation's tests, the whole gate, a ride.
+**Checked:** `tests/dead_ends.rs`: no other track changes and no way on is lost (24 places); every end is seen from 30 m before its switch in the dug rock (19 looks in 8 mines, 4 mines in the gate; `MINECART_DEAD=1-24` for more). Red on three planted faults: laid before the small drops, without a stop, laid without the look. The marks of the cavern, the chasm and the tunnels in `the_same_mine_on_every_machine` are made anew, since track is added there; the shaft's and all doors' stayed. `net.rs` lets a track end right behind a buffer stop.
 
-**Left of round B:** straight on ends and the leaned way is good; mangled rails that just end; the boulder, with and without track for show behind it; a boulder on a real track; a highway's exit; how often; a check that the stop is seen in the dug rock; its own test, seen red; the marks; the file to ride. *An idea for straight on, not tried:* cut a good line in two where a bend begins: straight on becomes the short dead way, the bend the way out of the switch; no choice is lost and no new good track is needed.
+**The named rides (`--mine`, `--place <name>`) have no dead ends** (`Settings::named`): they stay as they were ridden. The first whole gate found that they had them, three tests red of 484; all three green since.
+
+**Left of round B:** straight on ends and the leaned way is good; mangled rails that just end; the boulder, with and without track for show behind it; a boulder on a real track; a highway's exit; how often; the file to ride. *An idea for straight on, not tried:* cut a good line in two where a bend begins: straight on becomes the short dead way, the bend the way out of the switch; no choice is lost and no new good track is needed.
 
 ## Round A: what they picked, on the endless mine's track
 

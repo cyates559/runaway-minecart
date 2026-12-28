@@ -343,14 +343,14 @@ const SAME: [(Kind, u64, u64, u64); 4] = [
     (
         Kind::Cavern,
         0x03cb_3f66_f382_1878,
-        0x8ab5_d063_824c_b212,
-        0x5ca5_c154_2745_1436,
+        0xc5a2_2b43_b17d_13f1,
+        0x91e5_7511_e233_d8d9,
     ),
     (
         Kind::Chasm,
         0x0632_1f53_657b_bbaf,
-        0x6b8d_040c_394d_6f26,
-        0xb30b_cad6_17bd_51c6,
+        0x8f38_cf3b_9d00_6761,
+        0x8b9c_6fa0_83b2_9ba6,
     ),
     (
         Kind::Shaft,
@@ -361,8 +361,8 @@ const SAME: [(Kind, u64, u64, u64); 4] = [
     (
         Kind::Tunnels,
         0x8961_c947_ff0d_2a35,
-        0xf344_70aa_b2af_6aad,
-        0x8880_9110_d137_6c24,
+        0x84fb_ca9f_2f5d_5507,
+        0x4e95_7aad_7b84_7ef7,
     ),
 ];
 

@@ -97,6 +97,16 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// For the rides that have a name: they stay as they were ridden, without dead end choices.
+    pub fn named() -> Self {
+        Self {
+            dead_ends: false,
+            ..Self::default()
+        }
+    }
+}
+
 /// A place with a way in that has no track behind it after all its rounds (1 in 800) is dug
 /// again, up to so many times more: the cart would ride into rock there. Every second time its
 /// lines may bend as soon as they have their slope: such a door points at a wall or at the first

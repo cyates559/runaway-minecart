@@ -338,8 +338,8 @@ impl Place {
 
     /// Digs one place, or several with doors into each other, and lays the ride through as the game's lap. Takes some ten seconds and
     /// says what it is doing. `over`: see [`minecart_gen::mine::Dug::routes`].
-    /// `lies`: with what lies in the way there in the endless mine, to be looked at; the cart
-    /// does not meet it. (The named rides stay as they were ridden.)
+    /// `lies`: with what lies in the way there in the endless mine and its dead end choices, to
+    /// be looked at; the cart does not meet them. (The named rides stay as they were ridden.)
     pub fn dig(
         seed: u64,
         ids: &[Id],
@@ -349,7 +349,12 @@ impl Place {
         let t = std::time::Instant::now();
         let took = || t.elapsed().as_secs_f64();
         println!("laying the tracks ...");
-        let lines = Lines::lay(seed, ids, &Settings::default()).ok_or("no place to dig")?;
+        let set = if lies {
+            Settings::default()
+        } else {
+            Settings::named()
+        };
+        let lines = Lines::lay(seed, ids, &set).ok_or("no place to dig")?;
         let lines = if lies { lines.lying() } else { lines };
         let count = lines.all.lines.len();
         let (lines, ride, choosing) = if choose {
@@ -1586,7 +1591,7 @@ mod tests {
             (_, Some(m)) => (m.seed, m.ids, m.over),
             _ => panic!("no place and no mine named {name}"),
         };
-        let lines = Lines::lay(seed, ids, &Settings::default()).expect("places");
+        let lines = Lines::lay(seed, ids, &Settings::named()).expect("places");
         let (lines, ride) = match choose {
             true => every_way(lines, over).map(|x| (x.0, x.1)),
             false => lines.ride(over),

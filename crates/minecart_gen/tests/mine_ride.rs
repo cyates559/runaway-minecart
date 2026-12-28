@@ -194,7 +194,7 @@ fn ridden(ride: &Ride, rock: &Joined, to: f64) -> Vec<String> {
 fn look(mine: &Mine) {
     let t = std::time::Instant::now();
     let took = |what: &str| println!("{what} after {:.0} s", t.elapsed().as_secs_f64());
-    let lines = Lines::lay(mine.seed, mine.ids, &Settings::default()).expect("places");
+    let lines = Lines::lay(mine.seed, mine.ids, &Settings::named()).expect("places");
     let (lines, ride) = lines.ride(mine.over).expect("a ride");
     let rock = Joined::dig(mine.seed, &lines, &Digging::default());
     took("dug");

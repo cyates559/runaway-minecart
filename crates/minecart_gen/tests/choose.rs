@@ -17,7 +17,7 @@ fn the_rides_come_round_whichever_way_is_taken() {
     std::thread::scope(|scope| {
         for m in MINES {
             scope.spawn(move || {
-                let lines = Lines::lay(m.seed, m.ids, &Settings::default()).expect("places");
+                let lines = Lines::lay(m.seed, m.ids, &Settings::named()).expect("places");
                 let (_, ride, choosing) = every_way(lines, m.over).expect("a ride");
                 println!(
                     "{}: drifts {:.1} m from any track, {} stretches besides",

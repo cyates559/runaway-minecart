@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-27, 21:10, orchestrator):** briefed, starting (Opus 5.6, high effort). Keep this paragraph true.
+**Where it stands (2026-12-27, 21:25, `speed`):** the shorter wait is on branch `speed` (f184aea, 0fc211f put on today's main), its code read, nothing found wrong; the tests `ahead` and `endless` pass, and its new test fails when the farther places are asked for again. The proof ride is at 22:07 to 22:27 (`target/keep/tools/window2207.ps1`), then the whole gate and the landing. Step 2: begun by reading; the MacBook's screen is locked, so no rides there yet. Keep this paragraph true.
 
 ## The user's words and decisions
 

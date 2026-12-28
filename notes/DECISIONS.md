@@ -2198,3 +2198,12 @@ The orchestrator had asked whether to turn off the setting by which Claude Code 
   - **Decision:** round A of the obstacles lands on main as ridden; the pane `mine-obstacles-c` (Opus 5.6, high effort) builds round B, the dead end choices.
   - The empty F8 note was a slip.
   - The wall-and-floor work has no pane yet; its one plain question was put to them.
+
+## 2026-12-27 (user, to orchestrator, about 20:49): what the big rooms should do
+
+Asked in plain text: when riding through a big cavern, how much of the time out over open air.
+
+- *"I think if every wall (and the floor) had at least one track running along it, I would be happy.  The amount of bridges, trestles, etc that aren't on walls isn't as important as the walls/floor being barren I think (and that I don't ride along the walls/floor that often in large rooms).  Curious what you want to do about it"*
+  - **A goal (their "I would be happy"):** in a large room every wall, and the floor, has at least one track running along it; and the rider's own way goes along a wall or the floor often.
+  - The amount of bridges and trestles out in the open matters less. This loosens what was agreed at 12:00 (open air only on a short bridge or a rock pier).
+  - A proposal for how to go about it was put to them.

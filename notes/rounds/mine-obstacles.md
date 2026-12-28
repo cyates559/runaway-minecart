@@ -1,6 +1,6 @@
 # `mine-obstacles`: the user's obstacles in the endless mine, then the dead end choices
 
-**Where it stands: see STATE in "Handoff to `mine-obstacles-c`".** Not on main; nobody rides it yet.
+**Where it stands (2026-12-27, 20:45, `mine-obstacles-c`):** the user rode round A and wants it in the game: *"yes, add the obstacles and start the dead ends"* (they had found it *"fine for now, the obstacles don't add much on their own"*). It lands on main as ridden. Round B is begun: next is one such switch, and pictures of it from the seat for the user before any number is tuned. The numbers of round A stay as they are; what was open about it is in STATE below.
 
 Two rounds, each ending in a file the user rides. **Round A is this pane's. Round B is the next pane's** unless your memory is still whole when A has been ridden.
 
@@ -28,7 +28,7 @@ All of it exists and is checked on the test yard (`--lap obstacles`; `yard/obsta
 
 ## Handoff to `mine-obstacles-c` (2026-12-27, from `mine-obstacles-b`)
 
-**STATE (2026-12-27, 19:48, `mine-obstacles-c`):** all four steps are done; **round A waits for the user's ride** (`ride-endless-obstacles.cmd`). Its game, `target/ride/endless/minecart.exe`, is that of `8abd9a9` (written 18:56) and is not to be touched. Nothing is on main.
+**STATE (2026-12-27, 19:48, `mine-obstacles-c`):** all four steps are done, and the user has ridden round A (`ride-endless-obstacles.cmd`, 20:24). Its game, `target/ride/endless/minecart.exe`, is that of `8abd9a9` (written 18:56) and stays as it is.
 
 - **The ten hidden minutes, 19:12 to 19:22, from the ride file:** mine 1, 600 s, about 11.5 km, 35 switches; no place late (nearest 436 m), no error, no wreck; the wait 4.3 s; pictures a second 230, least ten seconds 173, longest picture 31 ms; 2.8 GB. **Met:** 9 missing rails (7 curled, 2 snapped), a handful, a slab; passed beside: 2 boulders behind stops.
 - **Open, for the user's judgement in the ride; nothing tuned:**

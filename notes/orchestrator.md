@@ -22,7 +22,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **At work (Opus 5.6 high):**
 - **`mine-obstacles-e`** (w4:p3C, `X:\Games\minecart-mine-obstacles`, 23:08; handoff in `rounds/mine-obstacles.md`): first dead end on main (d6d8dfb). Now: a double-click file from main with a hidden proof; the unfair rocks mended on the branch (a line joining just before rocks: 6 of 108 steady leans get past on easy, 24 such ways in mines 1 to 3, proposed no rocks within 30 m of a join); then other endings and exits. **Nothing lands before the user has seen it.** `-d` closed.
-- **`wall-and-floor`** (w4:p3A, own folder; `rounds/wall-and-floor.md`): pictures ready 21:23 (`screenshots\wall-and-floor\index.html`, on the user's page): **the user's verdict is open**. 23:16: a cave takes wall lines only if no switch is lost, so the note-9 room and -1,-2,44 keep today's lines; new page asked for. Draws 226 to 273 in the note-6 room (was 320); MacBook unmeasured. Meanwhile, after 22:27: the lost ways in the note-6 room and the dig and draw cost.
+- **`wall-and-floor-b`** (w4:p3D, same folder, 23:30; handoff atop `rounds/wall-and-floor.md`): commits the mend of the lost ways (maker was summarized), repeats two measurings, a second picture page with the note-9 room as it now is, then waits for the user. `wall-and-floor` closed.
 - **`speed`** (w4:p3B, own folder; `rounds/speed.md`): the shorter wait onto main (user's yes, 21:03), then the late places, then 60 on the MacBook. The user wants to hear when there is a new version to test.
 - **`obstacle-sketches`** (w4:p33) rests, summarized: next sketches to a fresh pane.
 

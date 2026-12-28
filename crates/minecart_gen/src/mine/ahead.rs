@@ -538,14 +538,21 @@ impl Ahead {
 
     /// Asks for one place: the first of a ride.
     pub fn begin(&mut self, id: Id) {
-        self.step(&[Want { id, off: 0.0 }], &[]);
+        self.step(&[Want { id, off: 0.0 }], &[], self.reach);
     }
-    /// Before anything is laid: what a cart that is to begin at a metre of a line will need.
-    pub fn before(&mut self, rail: Rail, at: f64) -> Vec<Job> {
+    /// Before anything is laid: what a cart that is to begin at a metre of a line will need, dug
+    /// no farther off than the ride waits for (`within`): a thread that begins a place beyond
+    /// that is kept there while nearer ones still have work. What is there already stays, as far
+    /// as on a ride.
+    pub fn before(&mut self, rail: Rail, at: f64, within: f64) -> Vec<Job> {
         let far = self.reach.lines.max(self.reach.rock);
         let new = self.take();
         let wants = wants(&self.net, rail, at, far);
-        self.step(&wants, &[]);
+        let near = Reach {
+            lines: self.reach.lines.min(within),
+            rock: self.reach.rock.min(within),
+        };
+        self.step(&wants, &[], near);
         new
     }
 
@@ -560,7 +567,7 @@ impl Ahead {
         }
         let wants = wants_of(&self.net, ways, track, s, far);
         let laid: Vec<Id> = ways.reach(track).keys().map(|rail| rail.0).collect();
-        let gone = self.step(&wants, &laid);
+        let gone = self.step(&wants, &laid, self.reach);
         // (What nobody wanted any more by the time it was done never was there.)
         new.retain(|job| self.places.contains_key(&job.place()));
         (new, gone)
@@ -604,8 +611,8 @@ impl Ahead {
         new
     }
 
-    /// Asks for what is wanted and lets go what is not.
-    fn step(&mut self, wants: &[Want], laid: &[Id]) -> Vec<Id> {
+    /// Asks for what is wanted, as far as `reach`, and lets go what is not.
+    fn step(&mut self, wants: &[Want], laid: &[Id], reach: Reach) -> Vec<Id> {
         let wanted: BTreeSet<Id> = wants.iter().map(|w| w.id).chain(laid.to_vec()).collect();
         let gone: Vec<Id> = (self.places.keys().copied())
             .filter(|id| !wanted.contains(id) && !self.kept.contains(id))
@@ -617,7 +624,7 @@ impl Ahead {
         let has = |job: Job| self.wrong.contains_key(&job);
         let jobs = next(
             wants,
-            &self.reach,
+            &reach,
             |id| self.places.contains_key(&id) || has(Job::Lines(id)),
             |id| {
                 !self.rock

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use minecart_gen::hands::Crew;
 use minecart_gen::mine::dress::Dress;
-use minecart_gen::mine::endless::Endless;
+use minecart_gen::mine::endless::{Endless, BEFORE};
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::net::Rail;
 use minecart_gen::mine::rock::{drawn_in, small_blocks, Blocks, Digging, Drawn, Key, Look, Rock};
@@ -125,6 +125,40 @@ fn a_seed_is_a_mine_and_a_retry_rides_it_again() {
         m.ahead().place(id).unwrap().dug.lines[line].start.pos
     };
     assert_ne!(lies(1), lies(2));
+}
+
+/// Before a ride only what it waits for is dug, so that all threads are at that; what an earlier
+/// ride had dug farther off is still there when it begins again.
+#[test]
+fn before_a_ride_only_what_it_waits_for_is_dug() {
+    let mut m = mine(7);
+    let none = Track::new();
+    // (Twice nothing to do: a step that takes in the first place asks for nothing yet.)
+    let settle = |m: &mut Endless, track: &Track| {
+        let mut idle = 0;
+        while idle < 2 {
+            m.dig(track, 0.0);
+            idle = if m.ahead().digger().is_idle() {
+                idle + 1
+            } else {
+                0
+            };
+            m.ahead().digger().wait();
+        }
+    };
+    let there = |m: &Endless| -> BTreeSet<Id> { m.ahead().places().map(|p| p.0).collect() };
+    settle(&mut m, &none);
+    let near: BTreeSet<Id> = (m.near(&none, 0.0, BEFORE).iter()).map(|w| w.id).collect();
+    assert!(near.len() > 1, "a mine with more than one place near by");
+    assert_eq!(there(&m), near);
+    // A ride has begun: farther ones come too, and stay when it begins again.
+    let mut track = Track::new();
+    m.maintain(&mut track, 0.0, 0.0);
+    settle(&mut m, &track);
+    let ridden = there(&m);
+    assert!(ridden.len() > near.len() && ridden.is_superset(&near));
+    settle(&mut m, &none);
+    assert_eq!(there(&m), ridden);
 }
 
 fn small(rock: &Arc<Rock>) -> Blocks {

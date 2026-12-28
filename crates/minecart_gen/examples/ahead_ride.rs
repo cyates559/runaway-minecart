@@ -129,7 +129,7 @@ pub fn ride(also: Option<Also>, begin: fn()) {
         done: BTreeMap::new(),
     };
     loop {
-        let new = ahead.before(from, 0.0);
+        let new = ahead.before(from, 0.0, before);
         clock.there(&new);
         let near = wants(ahead.net(), from, 0.0, before);
         if near.iter().all(|w| clock.done.contains_key(&w.id)) {

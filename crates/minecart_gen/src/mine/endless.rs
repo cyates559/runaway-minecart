@@ -83,7 +83,7 @@ impl Endless {
         }
         let known: BTreeSet<Id> = self.ahead.places().map(|p| p.0).collect();
         let new = match self.start() {
-            Some(from) => self.ahead.before(from, 0.0),
+            Some(from) => self.ahead.before(from, 0.0, BEFORE),
             // (Let go since the last ride, if nothing was kept.)
             None => {
                 let new = self.ahead.take();

@@ -2177,3 +2177,11 @@ Asked through the dialog, after being told that their rules of 17 and 18 Decembe
   - **The orchestrator's reading, told to them:** a new pane gets Opus 5.6 at high effort, as they chose for every pane today; another model or effort is still asked first. Folders that hold work which is not in the game are not removed without their word. The pane `sound` stays theirs.
 - **Closed on it, 14:35:** `tunnel-land`, `ride-check`, `camera-bends` with folder and branch (all of it on main; a ride log of theirs kept in `X:\Games\minecart\notes\playtest`). Panes only, folders and branches kept: `rock-support-b`, `impl-mine-2`, `mine-roof`, `mine-passages`, `site-controls`, `mine-chores`, `impl-mine-5`, `mine-shape`.
 - **The obstacles' two jobs, started on that word:** `obstacle-sketches` (the cart full of TNT now; warning signs and what comes out of the wall once they have said what they picture) and `mine-obstacles` (their picked set into the endless mine, then the dead end choices; starts when the curves have landed). Briefs: `notes/rounds/obstacle-sketches.md`, `notes/rounds/mine-obstacles.md`.
+
+## 2026-12-27 about 18:30: resting panes are no longer summarized; the MacBook
+
+The orchestrator had asked whether to turn off the setting by which Claude Code summarizes a pane that sits idle. The user: *"yes turn off idleCompaction. I'll get the macbook up in a few.."*
+
+- Done at 18:31: `"idleCompaction": false` in the user's own Claude Code settings (their home folder, not this repo). Nothing else in that file was changed. Whether panes that are already running pick it up is not known; a pane started from now on does.
+- A pane whose memory fills while it works is still summarized; that is another thing (two builders reached it today after 50 and 27 minutes) and the rule "no pane works on summarized" stays.
+- The MacBook: the user wakes it; `endless-4` starts its measuring there when they say it is up.

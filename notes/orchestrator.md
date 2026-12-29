@@ -24,6 +24,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Open: the late-spot fix asked at 15:00, no answer yet.** `cart` (w4:p3F) done 15:44 on branch `cart`, not landed: waits for the user's ride of `minecart-cart\ride-cart.cmd`; website's cart drawing still the old one.
 
+`tuning-panel` (`rounds/tuning-panel.md`): mock-ups first, then the user chooses; `tuning.rs` is `cart`'s until the cart lands.
+
 **At work (Opus 5.6 high):**
 - **Obstacles:** all on main (3dc7c21); the user: no more changes for now. `mine-obstacles-f` rests.
 - **`wall-and-floor-b`** (w4:p3D, same folder, 23:30; handoff atop `rounds/wall-and-floor.md`): commits the mend of the lost ways (maker was summarized), repeats two measurings, a second picture page with the note-9 room as it now is, then waits for the user. `wall-and-floor` closed.

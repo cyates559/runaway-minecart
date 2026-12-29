@@ -2256,3 +2256,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"I like the new wheels except the flange needs to be a bit thicker.  giving the new cart tune a second look I definitely like the old cart still, but with the new wheels, if I can tune the flange thickness I'll go in and tune that"*
   - **The orchestrator's reading, told to them:** the old cart's body with the new wheels of their snapshot; flanges a bit thicker; a slider for flange thickness.
+
+## 2026-12-28 18:19 (user, to orchestrator): the tuning panel
+
+- *"we can also have a pane work on the tuning panel, make it fit the XP theme... we'll have a whole UI library sooner or later haha... we can explore how to make it a bit more user friendly as well"*
+  - **A wish:** the F2 panel in the XP theme, friendlier; explored first. A UI library "sooner or later". Brief: `notes/rounds/tuning-panel.md` (Opus 5.6, high effort).

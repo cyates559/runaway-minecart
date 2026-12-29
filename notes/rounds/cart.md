@@ -1,6 +1,6 @@
 # `cart`: the user's tuning as the default, and flanges inside the rails
 
-**Where it stands (2026-12-29, `cart`):** the user rode the second version on the evening of 2026-12-28, copied a new tuning and left a note: closer, but the rim looks too flat ("The user's evening ride", at the end). Their numbers are not the default yet, the recess is not built, nothing is on main: all wait for the user's answer. The branch as ridden passed the whole gate (`f8ad89dc`).
+**Where it stands (2026-12-29, `cart`):** the third version is built, on branch `cart`, not on main: the user's evening wheels as the default, a recess of 3 cm with its own slider. Waits for the user's ride: `ride-cart.cmd` and `screenshots/cart/index.html` (both only in `X:\Games\minecart-cart`). Nothing lands before they say so. What was done: "The third version", at the end.
 
 ## The user's words (2026-12-28)
 
@@ -74,3 +74,13 @@ Their note (F8, 21:18): *"this tuning is more what I'm after, but the rim looks 
 - **Why it looks flat (read from `build_wheel`):** the disc's half thickness is 0.45 of `wheel_half_thickness`, so it lies 0.55 of it behind the rim's outer face: 30 mm on "Tuned", 11 mm on theirs. A narrow wheel is always a flat one, and no slider changes that. `rim_depth` sounds like it, but sets how broad the ring is, seen from the side.
 - **Words:** tread (rolls on the rail), flange (the edge beside the rail), rim (the outer ring), web (the disc with the holes), hub (the middle), and what they miss: the **recess**, how far the web lies behind the rim's face. A web that is curved instead of flat is **dished**.
 - **Proposed, not built:** a slider for the recess, apart from the wheel's width. The user's to decide.
+
+## The third version (2026-12-29)
+
+The user said yes to the proposal above (through the orchestrator).
+
+- **`recess`** (`CartStyle`): how far the web, or the spokes, lies behind the rim's outer face. 0.03 m on "Tuned", slider 0.005 to 0.08 under "Wheels", saved by Copy tuning. A recess deeper than the wheel ends just before the flange's back; the hub grows inward with it. The other presets keep the recess their width gave them.
+- **"Tuned" has the wheels of `user-2026-12-28-evening.toml`:** half thickness 0.02, rim 0.061, flange 0.0365.
+- **The gaps at switches are longer** (`RAIL_SPLIT_SEP` 0.12 -> 0.145 m between the rails' middles): that flange is 8.4 cm inside the rail and cut into the inner rails there, up to 3 cm deep. `wheels_tests` now rides both laps with the thickest flange of the slider.
+- **A wreck's loose wheels** have a body as wide as the drawn wheel (`wheel_span`). It was as wide as the tread alone: on these wheels they would have lain about 6 cm deep in the floor.
+- `rim_depth` says on the panel what it does: how broad the ring is.

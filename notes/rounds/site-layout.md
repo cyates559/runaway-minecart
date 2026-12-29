@@ -1,6 +1,6 @@
 # `site-layout`: the controls window's empty space, the guide on a phone
 
-**Where it stands (2026-12-29, orchestrator):** briefed, starting (Opus 5.6, high effort). Keep this paragraph true.
+**Where it stands (2026-12-29, `site-layout`):** both ideas are built as pages of their own on the branch `site-controls`, which stands on that day's main. The user chooses. Not on main, not live. See "What was built".
 
 ## The user's words (2026-12-29)
 
@@ -27,3 +27,16 @@ This file; `notes/rounds/site-controls.md` on the branch; `notes/PROCESS-release
 ## If it cannot be done
 
 `.\scripts\tell.ps1 orchestrator "<text>"`. When your memory is first summarized: say so at once, commit, write where things stand at the top of this file.
+
+# What was built (2026-12-29)
+
+- **To look at, side by side:** `X:\Games\minecart-site-controls\target\site-layout\compare.html` (pictures; `target` is not in git, so it goes with the folder).
+- **Idea 1, wider:** `site/idea-1-wide.html`. The desktop grows to about 1,560 px. *How to install* and *Controls* lie across the whole width with their parts side by side; the first window and the picture viewer end level. The guide's drawings grow to 900 px. Below 1,241 px wide nothing changes, so on a phone the controls stay a long list.
+- **Idea 2, tabs:** `site/idea-2-tabs.html`. Riding / Pause menu and score card / Developer tools. The page keeps its shape; the window is as tall as its tallest tab, so it does not jump. It ends 58 px below *How to install* (the live page: about 30, the draft: about 500). It is shorter on a phone too.
+- **The guide on a phone, in both and in `site/index.html`:** the drawings shrink to fit. The labels inside them are then about 5 to 6 px high at 360 to 430 px wide (12 on a desktop).
+
+**Chosen by the pane:** the tabs' names; "Flag a moment" is explained under Developer tools, in both; in idea 1 a larger title in the first window, and the viewer no longer hangs lower.
+
+**Checked** in Edge without a window: all 28 drawings of the guide at eight widths from 360 to 1920, none wider than its frame (before: 24 of 28 were, up to 700 px). Every tab of the controls clicked and looked at. Not tried: a real phone, other browsers, the arrow keys on the tabs.
+
+**When the user has chosen:** copy that page over `site/index.html`, delete both `site/idea-*.html` (they would be deployed with the rest), then landing waits for their word for going live. The other questions in `site-controls.md` (names in the guide, going live) are still open.

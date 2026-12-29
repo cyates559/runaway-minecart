@@ -1,0 +1,2682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runaway Minecart</title>
+<meta name="description" content="An endless procedural minecart ride through faceted rock. Free, open source, for Windows, macOS and Linux.">
+<meta property="og:title" content="Runaway Minecart">
+<meta property="og:description" content="An endless procedural minecart ride through faceted rock. Free, open source, for Windows, macOS and Linux.">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:image" content="https://runawayminecart.com/shots/01.jpg">
+<style>
+  /* An early-2000s desktop (the look the game's menus get in R14): blue title bars,
+     cream dialog bodies, bevelled buttons, Tahoma. The wallpaper is drawn by
+     scripts/site_wallpaper.py in the game's own colours. */
+  :root {
+    --face: #ece9d8;
+    --frame: #0831d9;
+    --ink: #000;
+    --link: #0b3fd6;
+    --font: Tahoma, "Segoe UI", Verdana, Geneva, sans-serif;
+    --title-font: "Trebuchet MS", Tahoma, Verdana, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: #3a6ea5 url(wallpaper.svg) center / cover fixed no-repeat; min-height: 100%; }
+  body { margin: 0; font: 13px/1.45 var(--font); color: var(--ink); padding-bottom: 44px; min-height: 100vh; }
+  a { color: var(--link); }
+  a:hover { color: #e04a00; }
+  code { font: 12px "Lucida Console", Consolas, monospace; background: #fff; border: 1px solid #a5a5a5; padding: 0 .25rem; }
+
+  /* ---------- the desktop */
+  .desktop {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 600px) minmax(0, 540px);
+    grid-template-areas: "icons main viewer" "icons install viewer" "icons install controls" "icons guide guide" "icons notes notes" "icons plan plan" "icons wizard wizard";
+    gap: 18px 26px;
+    justify-content: center;
+    align-items: start;
+    padding: 22px 18px 24px;
+  }
+  .icons { grid-area: icons; display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+  .icon { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 84px; text-decoration: none; color: #fff; text-align: center; font-size: 12px; line-height: 1.2; }
+  .icon svg { width: 40px; height: 40px; filter: drop-shadow(1px 2px 1px rgba(0,0,0,.35)); }
+  .icon span { padding: 1px 3px; text-shadow: 1px 1px 2px #000, 0 0 2px #000; }
+  .icon:hover, .icon:focus { color: #fff; }
+  .icon:hover span, .icon:focus span { background: #0b61ff; text-shadow: none; outline: 1px dotted #fff; }
+
+  /* ---------- windows */
+  .window {
+    background: var(--face);
+    border: 3px solid var(--frame);
+    border-top: 0;
+    border-radius: 8px 8px 0 0;
+    box-shadow: 2px 4px 12px rgba(0,0,0,.4);
+    overflow: hidden;
+    position: relative;
+  }
+  /* the frame's inner edge, drawn over the content so the banner and status bar can't cover it */
+  .window::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset -1px -1px #00138c, inset 1px 0 #0831d9; }
+  .main { grid-area: main; }
+  .viewer { grid-area: viewer; margin-top: 34px; }
+  .install { grid-area: install; }
+  .controls { grid-area: controls; }
+  .title-bar {
+    display: flex; align-items: center; gap: 5px;
+    height: 30px; padding: 0 5px 0 6px; margin: 0 -3px;
+    border-radius: 8px 8px 0 0;
+    background: linear-gradient(180deg, #0997ff, #0053ee 8%, #0050ee 40%, #06f 88%, #06f 93%, #005bff 95%, #003dd7 96%, #003dd7);
+    color: #fff;
+    font: bold 13px var(--title-font);
+    text-shadow: 1px 1px #0f1089;
+  }
+  .title-bar svg { width: 16px; height: 16px; flex: none; }
+  .title-bar .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; }
+  .title-bar .tb { width: 21px; height: 21px; flex: none; border: 1px solid #fff; border-radius: 3px; display: grid; place-items: center;
+    background: radial-gradient(circle at 90% 90%, #0054e9, #2263d5 55%, #4479e4 70%, #a3bbec 90%, #fff); box-shadow: inset -1px -1px 1px #1b3aa8; }
+  .title-bar .tb:hover { filter: brightness(1.18); }
+  .title-bar .tb.close { background: radial-gradient(circle at 90% 90%, #cc4600, #dc6527 55%, #cd7546 70%, #ffccb2 90%, #fff); box-shadow: inset -1px -1px 1px #a13200; }
+  .title-bar .tb svg { width: 11px; height: 11px; }
+  .title-bar button.tb { padding: 0; font: inherit; color: inherit; cursor: pointer; }
+  .title-bar button.tb:focus-visible { outline: 1px dotted #fff; outline-offset: 1px; }
+  .window-body { padding: 14px 16px 16px; }
+  .window-body > :first-child { margin-top: 0; }
+  .window-body > :last-child { margin-bottom: 0; }
+  .status-bar { display: flex; gap: 2px; padding: 3px 3px 2px; border-top: 1px solid #fff; background: var(--face); font-size: 11px; }
+  .status-bar > * { flex: 1; padding: 1px 6px; box-shadow: inset 1px 1px #a7a69b, inset -1px -1px #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-bar > :last-child { flex: none; }
+
+  /* ---------- the main window */
+  .window-body > .banner:first-child { margin-top: -14px; }
+  .banner { display: flex; gap: 14px; align-items: center; margin: -14px -16px 14px; padding: 14px 16px;
+    background: linear-gradient(90deg, #fff 40%, #d6dff7); border-bottom: 1px solid #c5c2b2; }
+  .banner svg { width: 56px; height: 56px; flex: none; }
+  h1 { margin: 0; font: bold 26px/1.1 var(--title-font); color: #1c3f94; letter-spacing: .01em; }
+  .tag { margin: 3px 0 0; color: #333; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 6px; }
+  .fine { color: #555; font-size: 12px; }
+
+  /* the visitor's platform: big and green, like the Start button */
+  .go {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 22px 10px 20px;
+    border-radius: 6px 18px 18px 6px;
+    background: radial-gradient(ellipse at 30% -40%, #a3e19b 0, transparent 60%), linear-gradient(180deg, #4fb043 0%, #3c9a33 45%, #2f8a28 55%, #3a9935 85%, #55b44c 100%);
+    box-shadow: inset 0 1px #8fd884, inset 0 -2px #1f6a1a, 1px 2px 4px rgba(0,0,0,.35);
+    color: #fff; text-decoration: none;
+    font: italic bold 19px var(--title-font);
+    text-shadow: 1px 1px 2px #174d13;
+  }
+  .go:hover, .go:focus-visible { filter: brightness(1.1); color: #fff; }
+  .go:active { filter: brightness(.95); box-shadow: inset 0 2px 3px #1f6a1a; }
+
+  /* plain push buttons */
+  .button {
+    display: inline-block; min-width: 75px; padding: 4px 12px;
+    font: 12px var(--font); color: #000; text-decoration: none; text-align: center;
+    border: 1px solid #003c74; border-radius: 3px;
+    background: linear-gradient(180deg, #fff, #ecebe6 86%, #d6d0c5);
+  }
+  .button:hover { color: #000; box-shadow: inset -1px 1px #fff0cf, inset 1px 2px #fdd889, inset -2px 2px #fbc761, inset 2px -2px #e5a01a; }
+  .button:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
+  .downloads .button { font-size: 13px; padding: 6px 14px; }
+
+  /* ---------- picture viewer */
+  .viewer .window-body { padding: 8px; background: #fff; }
+  .viewer img { display: block; width: 100%; height: auto; border: 1px solid #919b9c; cursor: zoom-in; }
+  .viewer.maxed img { cursor: zoom-out; }
+  /* a toolbar like the old picture viewer's: flat icons, a frame only on hover */
+  .viewer-bar { display: flex; justify-content: center; gap: 2px; padding: 6px 0 0; }
+  .tool { all: unset; cursor: pointer; width: 24px; height: 22px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 3px; }
+  .tool:hover { border-color: #cec3a3; background: linear-gradient(#fff, #f1efe6 60%, #e3dfd0); }
+  .tool:active { border-color: #9d9883; background: linear-gradient(#dcd8c8, #e8e5da); }
+  .tool:active svg { transform: translate(1px, 1px); }
+  .tool:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+  .tool svg { width: 16px; height: 16px; }
+
+  /* ---------- group boxes, list views */
+  fieldset { border: 1px solid #d0d0bf; border-radius: 4px; padding: 6px 12px 10px; margin: 0 0 12px; }
+  legend { color: #0046d5; padding: 0 4px; }
+  fieldset p { margin: .3rem 0 0; }
+  .list { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #7f9db9; }
+  .list th { text-align: left; font-weight: normal; padding: 3px 8px; background: linear-gradient(180deg, #fff, #f1efe2 85%, #e3e0d1); border-right: 1px solid #c7c5b2; border-bottom: 3px solid #e2dfd0; box-shadow: inset 0 -1px #c7c5b2; }
+  .list td { padding: 3px 8px; vertical-align: top; }
+  .list tr:nth-child(even) td { background: #f5f7fc; }
+  .list td:first-child { white-space: nowrap; }
+  /* the controls: what it does, on the pad, on the keyboard; a blue line heads each group */
+  .controls .list { table-layout: fixed; }
+  .controls .list td, .controls .list td:first-child { white-space: normal; }
+  .group h3 { margin: 0; padding: 6px 8px 3px; font: bold 13px var(--font); color: #215dc6; background: #fff; border: 1px solid #7f9db9; border-bottom: 0; }
+  kbd { font: 11px var(--font); padding: 0 4px; border: 1px solid #9a9a8c; border-radius: 2px; background: linear-gradient(#fff, #e6e4d8); }
+
+  /* ---------- the field guide */
+  .guide { grid-area: guide; }
+  .notes { grid-area: notes; }
+  .plan { grid-area: plan; }
+  /* the Contribute wizard: an XP setup wizard, a picture strip on the first and last pages,
+     a white header on the inner ones, Back / Next / Cancel along the bottom */
+  .wizard { grid-area: wizard; justify-self: center; width: min(100%, 640px); }
+  .wizard .window-body { padding: 0; margin: 0 3px; background: #fff; }
+  .wz-page { display: none; min-height: 330px; }
+  .wz-page.on { display: flex; }
+  .wz-side { flex: 0 0 164px; background: linear-gradient(170deg, #0c3ba8, #3f74db 55%, #7fb0f2); display: grid; place-items: end center; padding-bottom: 26px; }
+  .wz-side svg { width: 112px; height: 112px; filter: drop-shadow(2px 3px 3px rgba(0,0,0,.35)); }
+  .wz-main { flex: 1; padding: 18px 22px; font-size: 12px; line-height: 1.5; }
+  .wz-main h3 { font: bold 18px "Trebuchet MS", Tahoma, sans-serif; margin: 0 0 14px; }
+  .wz-inner { flex-direction: column; width: 100%; }
+  .wz-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 10px 22px; border-bottom: 1px solid #aca899; box-shadow: 0 1px #fff; }
+  .wz-head b { display: block; font-size: 12px; }
+  .wz-head span { display: block; padding-left: 14px; font-size: 12px; }
+  .wz-head svg { width: 40px; height: 40px; flex: none; }
+  .wz-inner .wz-main { padding: 16px 22px 16px 36px; }
+  .wz-main ol { margin: 6px 0; padding-left: 20px; }
+  .wz-main li { margin: 0 0 8px; }
+  .wz-main label { display: block; margin: 0 0 10px; }
+  .wz-main label small { display: block; padding-left: 22px; color: #555; }
+  .wz-prompt { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 10px; }
+  .wz-prompt textarea { flex: 1; font: 12px/1.4 Tahoma, sans-serif; border: 1px solid #7f9db9; padding: 4px; resize: none; height: 66px; }
+  .wz-buttons { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 12px; background: #ece9d8; border-top: 1px solid #aca899; box-shadow: inset 0 1px #fff; margin: 0 3px 3px; }
+  .wz-buttons .button { min-width: 75px; padding: 4px 10px; font-size: 12px; }
+  .wz-buttons .button[disabled] { color: #aca899; pointer-events: none; }
+  .wz-gap { width: 8px; }
+  /* Notepad: a menu bar, then a white text box in a fixed-width font, as a .txt file */
+  .notes .window-body { padding: 0; margin: 0 3px 3px; }
+  .menubar { display: flex; gap: 2px; padding: 1px 2px; background: #ece9d8; border-bottom: 1px solid #fff; font-size: 11px; }
+  .menubar span { padding: 2px 6px; }
+  .menubar span:hover { background: #316ac5; color: #fff; }
+  .notes pre { margin: 0; padding: 4px 6px 10px; background: #fff; border: 1px solid #7f9db9; font: 13px/1.45 "Lucida Console", "Courier New", monospace;
+    color: #000; white-space: pre-wrap; max-height: 560px; overflow: auto; }
+  /* the plan is written one item to a line and wraps by itself, at about 76 characters */
+  .plan pre { padding-right: max(6px, calc(100% - 78ch)); }
+  /* on paper the whole text, not the part that fits the window */
+  @media print { .notes pre { max-height: none; } }
+  .guide .window-body { padding: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+  .chapters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; background: #ece9d8; border-bottom: 1px solid #aca899; box-shadow: inset 0 1px #fff; }
+  .chapters button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font: 12px var(--font); padding: 4px 10px 4px 6px; border: 1px solid transparent; border-radius: 3px; }
+  .chapters svg { width: 20px; height: 20px; }
+  .chapters button:hover { border-color: #cecec3; background: linear-gradient(#fdfdfb, #f0efe6); }
+  .chapters button[aria-pressed="true"] { border-color: #9d9d92; background: #fff; box-shadow: inset 1px 1px 2px rgba(0,0,0,.15); font-weight: bold; }
+  .chapters button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+  .pane { background: linear-gradient(180deg, #7ba2e7, #6375d6); padding: 12px 10px; display: flex; flex-direction: column; gap: 12px; }
+  .pane-box { background: #d6dff7; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .pane-box h3 { margin: 0; padding: 5px 10px; font: bold 12px var(--font); color: #215dc6; background: linear-gradient(90deg, #fff, #c6d3f7); }
+  .pane-box ul { list-style: none; margin: 0; padding: 6px 10px 8px; }
+  .pane-box li { margin: 1px 0; }
+  .pane-box button { all: unset; cursor: pointer; color: #215dc6; font: 12px var(--font); padding: 1px 2px; }
+  .pane-box button:hover { color: #428eff; text-decoration: underline; }
+  .pane-box button:focus-visible { outline: 1px dotted #215dc6; }
+  .pane-box button[aria-pressed="true"] { font-weight: bold; color: #000; }
+  .stage { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .tabs { display: flex; gap: 0; padding-left: 4px; border-bottom: 1px solid #919b9c; flex-wrap: wrap; }
+  .tabs button { all: unset; cursor: pointer; font: 12px var(--font); padding: 3px 10px 2px; margin-bottom: -1px; border: 1px solid #919b9c; border-bottom: 0; border-radius: 3px 3px 0 0; background: linear-gradient(#fff, #ecebe5 80%, #d8d0c4); }
+  .tabs button[hidden], .pane-box[hidden] { display: none; }
+  .tabs button:hover { box-shadow: inset 0 2px #ffc83c; }
+  .tabs button[aria-selected="true"] { background: #fcfcfe; box-shadow: inset 0 2px #e68b2c; position: relative; padding-bottom: 3px; }
+  .tabs button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+  .canvas { background: #2f2c29; border: 1px solid #7f9db9; box-shadow: inset 1px 1px #404040; position: relative; }
+  .canvas { width: 100%; max-width: 760px; margin: 0 auto; }
+  .canvas svg.dg { display: none; width: 100%; height: auto; }
+  .canvas svg.dg.shown { display: block; }
+  .dg [data-term] { cursor: pointer; transition: opacity .15s; }
+  .dg .tm { fill: #8c5c38; stroke: #2b1b0f; }
+  .dg .tm2 { fill: #a5703f; stroke: #2b1b0f; }
+  .dg .tie { fill: #7d4b2c; stroke: #2b1b0f; }
+  .dg .rail { fill: #b4b7c6; stroke: #3a3c46; }
+  .dg .railp { fill: none; stroke: #b4b7c6; stroke-width: 5; stroke-linecap: butt; }
+  .dg .bal { fill: #5c6378; stroke: #3a3f4d; }
+  .dg .dirt { fill: #6b5945; }
+  .dg .lampb { fill: #ffd18c; stroke: #6b4a1c; }
+  .dg .stand { fill: #f4f4f4; stroke: #444; }
+  .dg .dim { stroke: #cfc8bc; stroke-width: 1; stroke-dasharray: 3 3; fill: none; pointer-events: none; }
+  .dg text { fill: #e7e0d4; font: 12px var(--font); pointer-events: none; }
+  .dg .glow { pointer-events: none; }
+  .dg .hole { fill: #1b1816; }
+  .dg .hollow { fill: #24201d; stroke: #24201d; }
+  .dg .air { fill: #24201d; }
+  .dg .backrock { fill: #57514a; stroke: #3a3530; }
+  .dg .grab { fill: transparent; }
+  .dg .turn { fill: none; stroke: #b4b7c6; stroke-width: 4; stroke-dasharray: 8 5; }
+  .dg .ring { fill: none; stroke: #7d4b2c; stroke-width: 9; }
+  .dg .steel { fill: #747888; stroke: #24262e; }
+  .dg .steel2 { fill: #a3a8ba; stroke: #24262e; }
+  .dg .steel3 { fill: #5c606e; stroke: #24262e; }
+  .dg .lens { fill: #fff3d0; stroke: #6b4a1c; }
+  .dg .lead { stroke: #e7e0d4; stroke-width: 1; pointer-events: none; }
+  .dg.side text { paint-order: stroke; stroke: #2f2c29; stroke-width: 3px; stroke-linejoin: round; }
+  .dg.side .head { font-weight: bold; }
+  .dg.picked [data-term]:not(.on) { opacity: .38; }
+  .dg.picked .hollow:not(.on) { opacity: 1; }
+  .dg [data-term].on { stroke: #ffb52e; stroke-width: 2.5; filter: drop-shadow(0 0 5px #ffcf5a); }
+  .dg .railp.on { stroke: #ffd36a; stroke-width: 6; }
+  .details { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; min-height: 74px; }
+  .details svg { width: 32px; height: 32px; grid-row: span 2; }
+  .details h3 { margin: 0; font: bold 14px var(--title-font); color: #1c3f94; }
+  .details p { margin: 0; }
+  .tip { position: fixed; z-index: 20; pointer-events: none; background: #ffffe1; border: 1px solid #000; padding: 1px 5px; font: 11px var(--font); box-shadow: 2px 2px 3px rgba(0,0,0,.3); display: none; }
+
+  /* ---------- taskbar */
+  .taskbar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 32px; z-index: 10;
+    display: flex; align-items: stretch;
+    background: linear-gradient(180deg, #1f2f86 0, #3165c4 3%, #3682e5 6%, #4490e6 10%, #3883e5 12%, #2b71e0 15%, #2663da 18%, #235bd6 20%, #2258d5 23%, #2157d6 38%, #245ddb 54%, #2562df 86%, #245fdc 89%, #2158d4 92%, #1d4ec0 95%, #1941a5 98%);
+    font-size: 12px;
+  }
+  .start {
+    display: flex; align-items: center; gap: 6px; padding: 0 22px 2px 10px; margin-right: 10px;
+    border-radius: 0 12px 12px 0;
+    background: radial-gradient(ellipse at 40% -30%, #9be08f 0, transparent 65%), linear-gradient(180deg, #3c9a33, #3c9a33 40%, #2f8a28 55%, #3e9c38 85%, #58b54e);
+    box-shadow: inset -2px 0 3px #1f6a1a, 2px 0 4px rgba(0,0,0,.35);
+    color: #fff; text-decoration: none; font: italic bold 18px var(--title-font); text-shadow: 1px 1px 2px #174d13;
+  }
+  .start:hover { filter: brightness(1.1); color: #fff; }
+  .start svg { width: 20px; height: 20px; }
+  .tasks { flex: 1; display: flex; gap: 3px; align-items: center; overflow: hidden; padding-right: 6px; }
+  .task { display: flex; align-items: center; gap: 5px; height: 24px; max-width: 170px; flex: 0 1 170px; padding: 0 8px; min-width: 0;
+    border-radius: 3px; background: #3c81f3; box-shadow: inset -1px 0 rgba(0,0,0,.3), inset 1px 1px rgba(255,255,255,.2);
+    color: #fff; text-decoration: none; white-space: nowrap; }
+  .task span { overflow: hidden; text-overflow: ellipsis; }
+  .task:hover { background: #53a3ff; color: #fff; }
+  .task svg { width: 16px; height: 16px; flex: none; }
+  .tray { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; color: #fff;
+    background: linear-gradient(180deg, #0c59b9 1%, #139ee9 6%, #18b5f2 10%, #139beb 14%, #1290e8 19%, #0d8dea 63%, #0d9ff1 81%, #0f9eed 88%, #119be9 91%, #1392e2 94%, #137ed7 97%, #095bc9);
+    border-left: 1px solid #1042af; box-shadow: inset 1px 0 1px #18bbff; }
+  .tray svg { width: 16px; height: 16px; }
+
+  /* ---------- a maximized window: all but a few pixels of the screen, the taskbar clear */
+  .window.maxed { position: fixed; inset: 4px 4px 36px; z-index: 9; width: auto; margin: 0; display: flex; flex-direction: column; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  .maxed > * { flex: none; }
+  .maxed .tb.close { cursor: pointer; }
+  .maxed > .window-body { flex: 1; min-height: 0; overflow: auto; }
+  /* the viewer is the size of the others: the whole picture as large as fits, white beside it */
+  .viewer.maxed > .window-body { display: flex; flex-direction: column; }
+  .viewer.maxed img { flex: 1; height: 0; min-height: 0; object-fit: contain; border: 0; }
+  .notes.maxed .window-body { display: flex; }
+  .notes.maxed pre { flex: 1; max-height: none; }
+  @media (min-width: 1241px) {
+    .guide.maxed .window-body { grid-template-rows: auto minmax(0, 1fr); }
+    .guide.maxed .pane { overflow: auto; }
+    .guide.maxed .canvas { max-width: none; flex: 1; min-height: 0; }
+    .guide.maxed .canvas svg.dg { height: 100%; }
+  }
+
+  /* ---------- a wide screen: the desktop grows sideways; install and controls lie across it, their parts side by side */
+  @media (min-width: 1241px) {
+    .desktop { grid-template-columns: 84px minmax(0, 860px) minmax(0, 560px); grid-template-areas: "icons main viewer" "icons install install" "icons controls controls" "icons guide guide" "icons notes notes" "icons plan plan" "icons wizard wizard"; }
+    .viewer { margin-top: 0; }
+    .main { align-self: stretch; display: flex; flex-direction: column; }
+    .main .window-body { flex: 1; }
+    .main .banner { padding: 22px 20px; gap: 20px; margin-bottom: 20px; }
+    .main .banner svg { width: 80px; height: 80px; }
+    .main h1 { font-size: 34px; }
+    .main .tag { font-size: 14px; }
+    .install .window-body { display: grid; grid-template-columns: 1fr 1.45fr 1.1fr; gap: 14px; }
+    .install fieldset { margin: 0; min-width: 0; }
+    .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .canvas { max-width: 900px; }
+  }
+  /* one column: the groups stand under one another and share the first one's head */
+  @media (max-width: 1240px) {
+    .group + .group h3 { border-top: 0; }
+    .group:first-child { display: flex; flex-direction: column; }
+    .group + .group thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+
+  /* ---------- narrower screens: one column, icons in a row */
+  @media (max-width: 1240px) {
+    .desktop { grid-template-columns: minmax(0, 640px); grid-template-areas: "icons" "main" "viewer" "install" "controls" "guide" "notes" "plan" "wizard"; }
+    .guide .window-body { grid-template-columns: minmax(0, 1fr); }
+    .pane { flex-direction: row; flex-wrap: wrap; }
+    .pane-box { flex: 1 1 160px; }
+    .viewer { margin-top: 0; }
+    .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+  }
+  @media (max-width: 700px) {
+    /* a phone: the drawings shrink to fit (the user, 2026-12-29), so they get every pixel there is */
+    .stage { padding: 8px 3px 10px; }
+    .details { padding: 0 6px; }
+  }
+  @media (max-width: 560px) {
+    .wz-side { display: none; }
+    .desktop { padding: 12px 8px 20px; gap: 14px; }
+    .window.maxed { inset: 8px 6px 40px; }
+    .viewer.window.maxed { width: min(100% - 12px, (100vh - 156px) * 16 / 9 + 24px); }
+    .tasks { display: none; }
+    .go { font-size: 16px; }
+    h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- the app icon (assets/icon/cart.svg): a plank-sided cart of ore on its rail -->
+    <symbol id="i-cart" viewBox="0 0 32 32">
+      <path d="M5 13h22l-3 11H8z" fill="#8c5c38"/>
+      <path d="M6.01 16.7h19.98M6.99 20.3h18.02" stroke="#5a381f" stroke-width=".6"/>
+      <path d="M5 13h22l-.6 2.2H5.6z" fill="#9b9eab"/>
+      <path d="M9 13l3-4 3 2 3-4 3 3 3-1 2 4z" fill="#8a6a4a"/>
+      <path d="M12 9l3 2-2 2h-4zm6-2l3 3-2 3h-3z" fill="#b48a5c"/>
+      <circle cx="11" cy="25" r="3" fill="#2e3036"/><circle cx="21" cy="25" r="3" fill="#2e3036"/>
+      <circle cx="11" cy="25" r="1" fill="#9b9eab"/><circle cx="21" cy="25" r="1" fill="#9b9eab"/>
+      <rect x="2" y="27.5" width="28" height="1.6" fill="#888c99"/>
+    </symbol>
+    <!-- the same at small sizes (assets/icon/cart-small.svg) -->
+    <symbol id="i-cart-s" viewBox="0 0 32 32">
+      <path d="M4 13h24l-3 11H7z" fill="#8c5c38"/>
+      <path d="M5.4 18.6h21.2" stroke="#5a381f" stroke-width="1.2"/>
+      <path d="M4 13h24l-.6 2.4H4.6z" fill="#9b9eab"/>
+      <path d="M8 13l4-6 4 3 4-5 5 8z" fill="#8a6a4a"/>
+      <path d="M12 7l4 3-1 3h-5zm8-2l5 8h-6z" fill="#b48a5c"/>
+      <circle cx="10.5" cy="25" r="3.3" fill="#2e3036"/><circle cx="21.5" cy="25" r="3.3" fill="#2e3036"/>
+      <rect x="1" y="27.4" width="30" height="2.4" fill="#888c99"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 32 32">
+      <path d="M3 8h9l2 2h15v17H3z" fill="#e0b440"/>
+      <path d="M3 12h26v15H3z" fill="#f8d775"/>
+      <path d="M3 12h26v2H3z" fill="#fbe7a8"/>
+    </symbol>
+    <symbol id="i-code" viewBox="0 0 32 32">
+      <path d="M7 3h13l6 6v20H7z" fill="#fff" stroke="#7a8da8"/>
+      <path d="M20 3v6h6" fill="#dbe6f5" stroke="#7a8da8"/>
+      <path d="M14 14l-4 4 4 4m5-8l4 4-4 4" fill="none" stroke="#1e5ad6" stroke-width="2"/>
+    </symbol>
+    <symbol id="i-picture" viewBox="0 0 32 32">
+      <rect x="3" y="5" width="26" height="22" fill="#fff" stroke="#6b7f99"/>
+      <rect x="5" y="7" width="22" height="18" fill="#7fb3f0"/>
+      <path d="M5 25l7-9 5 6 4-4 6 7z" fill="#5c8a3a"/>
+      <circle cx="22" cy="12" r="2.5" fill="#ffe27a"/>
+    </symbol>
+    <symbol id="i-help" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="13" fill="#2a6fe0" stroke="#1846a8"/>
+      <path d="M12 12.5a4 4 0 1 1 5.5 3.7c-1 .5-1.5 1.2-1.5 2.3v1" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="16" cy="23.5" r="1.7" fill="#fff"/>
+    </symbol>
+    <symbol id="i-pad" viewBox="0 0 32 32">
+      <path d="M8 10h16c4 0 6 6 6 11 0 4-3 5-5 2l-3-4H10l-3 4c-2 3-5 2-5-2 0-5 2-11 6-11z" fill="#d8dbe3" stroke="#6b7080"/>
+      <path d="M9 14v6m-3-3h6" stroke="#3a3e4a" stroke-width="2"/>
+      <circle cx="22" cy="15" r="1.6" fill="#3b9b3b"/><circle cx="25" cy="18" r="1.6" fill="#d94a2a"/>
+    </symbol>
+    <symbol id="i-book" viewBox="0 0 32 32">
+      <path d="M4 6c4-1 8-1 12 2v19c-4-3-8-3-12-2z" fill="#fff" stroke="#5a6b8a"/>
+      <path d="M28 6c-4-1-8-1-12 2v19c4-3 8-3 12-2z" fill="#eef3ff" stroke="#5a6b8a"/>
+      <path d="M7 11h6M7 14h6M7 17h5M19 11h6M19 14h6M19 17h5" stroke="#8c5c38" stroke-width="1.4"/>
+    </symbol>
+    <symbol id="i-note" viewBox="0 0 32 32">
+      <path d="M7 4h15l4 4v21H7z" fill="#fff" stroke="#5a6b8a"/>
+      <path d="M22 4v4h4" fill="#dde6f5" stroke="#5a6b8a"/>
+      <path d="M7 4h15v3H7z" fill="#5aa0e6"/>
+      <path d="M10 12h12M10 15h12M10 18h12M10 21h9M10 24h11" stroke="#7a8aa6" stroke-width="1.2"/>
+    </symbol>
+    <symbol id="i-wizard" viewBox="0 0 32 32">
+      <rect x="4" y="9" width="21" height="17" rx="1.5" fill="#d8c79a" stroke="#7a6640"/>
+      <path d="M4 13h21" stroke="#7a6640"/>
+      <rect x="8" y="16" width="6" height="7" fill="#fff" stroke="#7a6640" stroke-width=".8"/>
+      <path d="M21 4l7 7M24.5 4.5l-.4 2.4M28 8l-2.4.4M20.6 7.6l-2.2-.9" stroke="#e8a317" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="21" cy="4" r="1.6" fill="#ffd94a"/>
+    </symbol>
+    <linearGradient id="xpgreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd46f"/><stop offset=".5" stop-color="#4caa36"/><stop offset="1" stop-color="#2d8a20"/></linearGradient>
+    <symbol id="i-x" viewBox="0 0 11 11"><path d="M1.5 1.5l8 8m0-8l-8 8" stroke="#fff" stroke-width="2"/></symbol>
+    <symbol id="i-min" viewBox="0 0 11 11"><path d="M1.5 8.5h6" stroke="#fff" stroke-width="2.4"/></symbol>
+    <symbol id="i-max" viewBox="0 0 11 11"><rect x="1.5" y="1.5" width="8" height="8" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M1.5 2.5h8" stroke="#fff" stroke-width="2"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 11 11"><path d="M3.5 3.5v-2h6v6h-2" fill="none" stroke="#fff" stroke-width="1.2"/><rect x="1.5" y="4" width="5.6" height="5.4" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M1.2 4.6h6.2M3.2 1.8h6.6" stroke="#fff" stroke-width="1.5"/></symbol>
+    <symbol id="i-lamp" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#ffd28c" opacity=".3"/><rect x="5" y="5" width="6" height="6" fill="#ffd28c"/></symbol>
+  </defs>
+</svg>
+
+<div class="desktop">
+  <nav class="icons" aria-label="Links">
+    <a class="icon" href="#main"><svg aria-hidden="true"><use href="#i-cart"/></svg><span>Runaway Minecart</span></a>
+    <a class="icon" href="https://github.com/cyates559/runaway-minecart"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></a>
+    <a class="icon" href="https://github.com/cyates559/runaway-minecart/releases"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>All releases</span></a>
+    <a class="icon" href="#contribute"><svg aria-hidden="true"><use href="#i-wizard"/></svg><span>Contribute</span></a>
+    <a class="icon" href="#plan"><svg aria-hidden="true"><use href="#i-note"/></svg><span>plan.txt</span></a>
+  </nav>
+
+  <section class="window main" id="main" aria-labelledby="t-main">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-cart-s"/></svg>
+      <span class="title" id="t-main">Runaway Minecart</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="banner">
+        <svg aria-hidden="true"><use href="#i-cart"/></svg>
+        <div>
+          <h1>Runaway Minecart</h1>
+          <p class="tag">An endless minecart ride through faceted rock. Lean into the bends, hold your speed over the gaps, pick a branch when the rails fork.</p>
+        </div>
+      </div>
+      <div class="downloads" id="downloads">
+        <a class="go" id="dl-windows" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-windows-x64.zip">Download for Windows</a>
+        <a class="go" id="dl-macos" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-macos.zip">Download for macOS</a>
+        <a class="go" id="dl-linux" href="https://github.com/cyates559/runaway-minecart/releases/latest/download/runaway-minecart-linux-x64.tar.gz">Download for Linux</a>
+      </div>
+      <script>
+        // The visitor's platform first, big and green; the others plain push buttons.
+        // An Android phone or a Chromebook also calls itself Linux: those get Windows first.
+        (function () {
+          var platform = navigator.platform || "", ua = navigator.userAgent;
+          var id = /Mac/i.test(platform || ua) ? "dl-macos" : /Linux/i.test(platform) && !/Android|CrOS/i.test(ua) ? "dl-linux" : "dl-windows";
+          var box = document.getElementById("downloads"), first = document.getElementById(id);
+          box.insertBefore(first, box.firstChild);
+          [].forEach.call(box.querySelectorAll("a"), function (a) { if (a !== first) a.className = "button"; });
+        })();
+      </script>
+      <p>A gamepad is recommended; keyboard works. Every ride is generated from a seed, so <code>minecart.exe --seed 18</code> is the same track for everyone.</p>
+      <p class="fine">Early build, in progress; new versions appear here.</p>
+    </div>
+    <div class="status-bar">
+      <span>Free, open source</span>
+      <span><a href="https://github.com/cyates559/runaway-minecart">Source on GitHub</a></span>
+      <span><a href="https://github.com/cyates559/runaway-minecart/releases">All releases</a></span>
+    </div>
+  </section>
+
+  <section class="window viewer" id="viewer" aria-labelledby="t-viewer">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-picture"/></svg>
+      <span class="title" id="t-viewer">Screenshots - Picture Viewer</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <img id="shot" src="shots/01.jpg" width="1920" height="1080" alt="The cart on a timber trestle through a dark rock hall, lamps on the bents ahead">
+      <div class="viewer-bar" role="toolbar" aria-label="Picture">
+        <button type="button" class="tool" id="shot-prev" title="Previous Image (Left Arrow)" aria-label="Previous image"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2" fill="url(#xpgreen)" stroke="#2c6e1f" stroke-width=".8"/><path d="M3.6 8l4.4-4.2v2.6h4.4v3.2H8v2.6z" fill="#fff"/></svg></button>
+        <button type="button" class="tool" id="shot-full" title="Maximize (F)" aria-label="Maximize" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="14" height="10" rx="1" fill="#3b78d8" stroke="#1c3f94" stroke-width=".8"/><path d="M3 6.5V4h2.5M13 6.5V4h-2.5M3 7.5V10h2.5M13 7.5V10h-2.5" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M6 14h4" stroke="#1c3f94" stroke-width="1.4"/></svg></button>
+        <button type="button" class="tool" id="shot-next" title="Next Image (Right Arrow)" aria-label="Next image"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2" fill="url(#xpgreen)" stroke="#2c6e1f" stroke-width=".8"/><path d="M12.4 8L8 3.8v2.6H3.6v3.2H8v2.6z" fill="#fff"/></svg></button>
+      </div>
+    </div>
+    <div class="status-bar"><span id="shot-name">shot-001.jpg</span><span id="shot-time">12/17/2026 9:40 PM</span></div>
+  </section>
+
+  <section class="window install" id="install" aria-labelledby="t-install">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-help"/></svg>
+      <span class="title" id="t-install">How to install</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <fieldset>
+        <legend>Windows</legend>
+        <p>Unzip, run <code>minecart.exe</code>. Windows will warn that the exe is unsigned: choose <em>More info → Run anyway</em>.</p>
+      </fieldset>
+      <fieldset>
+        <legend>macOS (Apple Silicon and Intel, macOS 11+)</legend>
+        <p>Unzip, open <em>Runaway Minecart.app</em>. The app is not notarized, so macOS refuses it the first time: click <em>Done</em>, then <em>System Settings → Privacy &amp; Security → Open Anyway</em>. Or in Terminal:</p>
+        <p><code>xattr -dr com.apple.quarantine "Runaway Minecart.app"</code></p>
+      </fieldset>
+      <fieldset>
+        <legend>Linux (64-bit Intel or AMD, Ubuntu 22.04 or as new)</legend>
+        <p>Unpack, then run <code>./minecart</code> in the folder. It needs a Vulkan graphics driver, which most desktops have. Gamepads are untested on Linux.</p>
+      </fieldset>
+    </div>
+  </section>
+
+  <section class="window controls" id="controls" aria-labelledby="t-controls">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-pad"/></svg>
+      <span class="title" id="t-controls">Controls</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="groups">
+        <div class="group">
+          <h3>Riding</h3>
+          <table class="list" aria-label="Riding">
+            <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+            <tbody>
+              <tr><td>Lean, and pick a way at a fork</td><td>Left stick or D-pad</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td></tr>
+              <tr><td>Brake</td><td><kbd>LT</kbd></td><td><kbd>S</kbd>, <kbd>↓</kbd> or <kbd>Space</kbd></td></tr>
+              <tr><td>Look around</td><td>Right stick</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td></tr>
+              <tr><td>Pause, resume</td><td><kbd>Start</kbd></td><td><kbd>Esc</kbd></td></tr>
+              <tr><td>Skip the crash</td><td><kbd>A</kbd></td><td><kbd>Enter</kbd></td></tr>
+              <tr><td>Easy or hard balance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>Tab</kbd></td></tr>
+              <tr><td>Flag a moment (see Developer tools)</td><td><kbd>Back</kbd></td><td><kbd>F8</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="group">
+          <h3>In the pause menu and on the score card</h3>
+          <table class="list" aria-label="In the pause menu and on the score card">
+            <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+            <tbody>
+              <tr><td>Choose</td><td>D-pad or left stick, then <kbd>A</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd>, then <kbd>Enter</kbd>; or the mouse</td></tr>
+              <tr><td>Same ride again</td><td><em>Retry seed</em></td><td><kbd>R</kbd> (also during a crash)</td></tr>
+              <tr><td>New ride</td><td><em>New seed</em></td><td><kbd>N</kbd></td></tr>
+              <tr><td>Pick a seed</td><td><em>Seed</em>: left, right, then <kbd>A</kbd></td><td><em>Seed</em>: <kbd>←</kbd> <kbd>→</kbd> or type it, then <kbd>Enter</kbd></td></tr>
+              <tr><td>Window or fullscreen</td><td><em>Display</em>, in the pause menu</td><td><kbd>F11</kbd>, at any time</td></tr>
+              <tr><td>Quit</td><td><em>Quit</em></td><td><kbd>Q</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="group">
+          <h3>Developer tools</h3>
+          <table class="list" aria-label="Developer tools">
+            <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+            <tbody>
+              <tr><td>Full readout in place of speed and distance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F1</kbd></td></tr>
+              <tr><td>Tuning panel</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F2</kbd></td></tr>
+              <tr><td>Screenshot</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F12</kbd></td></tr>
+            </tbody>
+          </table>
+          <p class="fine">Buttons are named as on an Xbox controller.</p>
+          <p><b>Flag a moment</b> freezes the game, takes a screenshot and lets you type a note. It is saved in <code>notes\playtest</code> beside the game, or in <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac. Send that folder to me.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="window guide" id="guide" aria-labelledby="t-guide">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-book"/></svg>
+      <span class="title" id="t-guide">Field Guide - the timber, track, caves and cart of the mine</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="chapters" id="chapters" role="group" aria-label="Chapters">
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Timber and track</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Side supports</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Caves</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-book"/></svg>Crossings</button>
+        <button type="button"><svg aria-hidden="true"><use href="#i-cart-s"/></svg>The cart</button>
+      </div>
+      <div class="pane">
+        <div class="pane-box" data-chapter="0"><h3>Timber</h3><ul id="terms-timber"></ul></div>
+        <div class="pane-box" data-chapter="0"><h3>Track</h3><ul id="terms-track"></ul></div>
+        <div class="pane-box" data-chapter="1"><h3>Side supports</h3><ul id="terms-side"></ul></div>
+        <div class="pane-box" data-chapter="1"><h3>Shelves and ledges</h3><ul id="terms-shelves"></ul></div>
+        <div class="pane-box" data-chapter="2"><h3>Places</h3><ul id="terms-places"></ul></div>
+        <div class="pane-box" data-chapter="3"><h3>Crossings</h3><ul id="terms-cross"></ul></div>
+        <div class="pane-box" data-chapter="4"><h3>Cart</h3><ul id="terms-body"></ul></div>
+        <div class="pane-box" data-chapter="4"><h3>Wheels</h3><ul id="terms-wheels"></ul></div>
+        <div class="pane-box" data-chapter="4"><h3>Headlight</h3><ul id="terms-cart"></ul></div>
+      </div>
+      <div class="stage">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="canvas">
+          <!-- a tunnel set seen end-on, looking along the track (1 m = 50 px) -->
+          <svg class="dg" data-view="set" viewBox="40 150 560 320" data-name="Tunnel set" role="img" aria-label="A tunnel set seen end-on: two posts, a cap, girts end-on and knee braces in the corners, a lamp, the track on its ballast bed">
+            <g data-rock="0 0 640 470"></g>
+            <path d="M147,430 A187,187 0 1 1 493,430 Z" fill="#2f2c29"/>
+            <rect class="dirt" x="147" y="430" width="346" height="14"/>
+            <polygon class="bal" data-term="ballast" points="220,430 262,408 378,408 420,430"/>
+            <rect class="tie" data-term="tie" x="255" y="400" width="130" height="8"/>
+            <rect class="rail" data-term="rail" x="282" y="390" width="7" height="10"/>
+            <rect class="rail" data-term="rail" x="351" y="390" width="7" height="10"/>
+            <rect class="tm" data-term="post set" x="217" y="235" width="15" height="205"/>
+            <rect class="tm" data-term="post set" x="408" y="235" width="15" height="205"/>
+            <rect class="tm" data-term="cap set" x="210" y="220" width="220" height="15"/>
+            <rect class="tm2" data-term="girt set" x="232" y="237" width="10" height="10"/>
+            <rect class="tm2" data-term="girt set" x="398" y="237" width="10" height="10"/>
+            <polygon class="tm2" data-term="knee set" points="232,280 232,266 263,235 277,235"/>
+            <polygon class="tm2" data-term="knee set" points="408,280 408,266 377,235 363,235"/>
+            <circle class="glow" cx="239" cy="296" r="46" fill="url(#lampglow)"/>
+            <rect class="lampb" data-term="lamp" x="232" y="290" width="14" height="12"/>
+            <line class="dim" x1="147" y1="458" x2="493" y2="458"/>
+            <text x="320" y="453" text-anchor="middle">7.5 m</text>
+          </svg>
+          <!-- three sets seen along one wall -->
+          <svg class="dg" data-view="wall" viewBox="0 0 740 310" data-name="Along the wall" role="img" aria-label="Three sets seen along one wall: posts every 4 m, caps end-on, a girt from post to post under the caps, knee braces, a lamp on each post, the rail and ties">
+            <g data-rock="0 0 740 262"></g>
+            <rect class="dirt" x="0" y="262" width="740" height="48"/>
+            <rect class="tm2" data-term="girt set stretch" x="40" y="97" width="660" height="10"/>
+            <g id="wall-sets"></g>
+            <g id="wall-ties"></g>
+            <rect class="rail" data-term="rail" x="0" y="250" width="740" height="6"/>
+            <line class="dim" x1="120" y1="290" x2="320" y2="290"/>
+            <text x="220" y="304" text-anchor="middle">4 m between sets</text>
+          </svg>
+          <!-- a trestle bent end-on; timber on a bank: stringers on cribs -->
+          <svg class="dg" data-view="trestlecrib" viewBox="0 0 740 330" data-name="Trestle and crib" role="img" aria-label="Left: a trestle bent end-on, two upright posts on the cavern floor, a cap, two stringers under the ties and rails. Right: banked track on stringers, each stringer on a crib of crossed blocking standing on the dirt">
+            <g data-rock="0 300 380 30"></g>
+            <rect class="dirt" x="380" y="300" width="360" height="30"/>
+            <text x="180" y="22" text-anchor="middle">Trestle, across a cavern</text>
+            <text x="560" y="22" text-anchor="middle">Timber on a steep bank</text>
+            <polygon class="tm" data-term="post bent trestle" points="126,90 141,90 141,302 126,302"/>
+            <polygon class="tm" data-term="post bent trestle" points="219,90 234,90 234,302 219,302"/>
+            <line x1="141" y1="110" x2="219" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
+            <line x1="219" y1="110" x2="141" y2="280" stroke="#6e4628" stroke-width="7" data-term="bent trestle"/>
+            <rect class="tm" data-term="cap bent trestle" x="125" y="75" width="110" height="15"/>
+            <rect class="tm2" data-term="stringer trestle" x="138" y="60" width="15" height="15"/>
+            <rect class="tm2" data-term="stringer trestle" x="207" y="60" width="15" height="15"/>
+            <rect class="tie" data-term="tie" x="115" y="52" width="130" height="8"/>
+            <rect class="rail" data-term="rail" x="142" y="42" width="7" height="10"/>
+            <rect class="rail" data-term="rail" x="211" y="42" width="7" height="10"/>
+            <circle class="glow" cx="244" cy="96" r="40" fill="url(#lampglow)"/>
+            <rect class="lampb" data-term="lamp" x="236" y="90" width="14" height="12"/>
+            <text x="180" y="322" text-anchor="middle">cavern floor, 5–15 m down</text>
+            <g id="crib"></g>
+          </svg>
+          <!-- a switch from above, drawn by the script -->
+          <svg class="dg" data-view="switch" viewBox="0 0 740 330" data-name="Switch" role="img" aria-label="A switch seen from above: the outer rails run straight through, the two inner rails start at the split and cross at the frog, a white switch stand at the node">
+            <g id="switch"></g>
+          </svg>
+          <!-- lanes, a plunge, a level crossing: chapter 1, drawn by the script -->
+          <svg class="dg side" data-view="lanes" data-chapter="0" viewBox="0 0 760 452" data-name="Lanes" role="img" aria-label="Three tracks side by side. Left, looking along them: one wide timber set over all three, two posts only at the outside, two beams one above the other with blocks between. Right: the buffer stop that closes a lane, with a red lantern on it. Below, from above: a change of lane leads from the closed lane to the one beside it, before the buffer stop">
+            <g id="lanes"></g>
+          </svg>
+          <svg class="dg side" data-view="plunge" data-chapter="0" viewBox="0 0 760 430" data-name="Plunge" role="img" aria-label="A plunge of 45 degrees from the side: a nearly level run-up, a rounded lip, a straight steep stretch and a rounded foot. It stands on a trestle whose legs are upright and whose cross timbers are level. In the corner the three slopes there are: 32, 45 and 60 degrees">
+            <g id="plunge"></g>
+          </svg>
+          <svg class="dg side" data-view="crossing" data-chapter="0" viewBox="0 0 760 375" data-name="Level crossing" role="img" aria-label="A level crossing from above. Left: another line goes straight through yours at a slant, and a connecting curve leaves your line before the crossing and joins the other one past it. Right, close up: your rails run on, the other line's rails end against them, your ties run on and the other line's stop beside them">
+            <g id="crossing"></g>
+          </svg>
+          <!-- chapters 2 to 4, drawn by the script. None of it is in the download yet: the rounds of notes/PLAN.md build it, and its round `guide` corrects these -->
+          <!-- side supports: shelves held by timber, ledges cut in rock, the stacked trestle, a spiral -->
+          <svg class="dg side" data-view="shelves" data-chapter="1" viewBox="0 0 760 462" data-name="Shelves" role="img" aria-label="Four shelves held by timber on a rock wall, seen end-on: the plain bracket, an arm on a slanting strut; the half shelf, its inner side on a narrow cut in the rock; the timber shelf, a bracket with a plank deck; the corner shelf, whose long strut runs on up into the roof. Below, a row of brackets along a wall from the side">
+            <g id="shelves"></g>
+          </svg>
+          <svg class="dg side" data-view="ledges" data-chapter="1" viewBox="0 0 760 346" data-name="Ledges" role="img" aria-label="Three ledges cut into a rock wall, seen end-on: a broad one with the track on gravel, a narrower one with a timber kerb holding the gravel in, and a deep one with the rock hanging over it and posts along its open edge">
+            <g id="ledges"></g>
+          </svg>
+          <svg class="dg side" data-view="stacked" data-chapter="1" viewBox="0 0 760 296" data-name="Stacked trestle" role="img" aria-label="A stacked trestle: a timber tower beside the tracks, with an arm and a strut out to each track, one above the other. Left, end-on, with an upper and a lower line; right, the same from the side">
+            <g id="stacked"></g>
+          </svg>
+          <svg class="dg side" data-view="spiral" data-chapter="1" viewBox="0 0 760 375" data-name="Spiral" role="img" aria-label="A shaft with two lines of track winding down along its wall, not to scale. Left, the shaft cut open down the middle: four passes along the back wall, turn about your line and another. The upper ones stand on brackets, one crosses a gap in the wall on a strutted bridge, the lowest stands on a trestle on the floor. The middle of the shaft is empty. Right, from above: laps of one size, right under each other, and laps that get tighter on the way down">
+            <g id="spiral"></g>
+          </svg>
+          <!-- caves: the rock sliced open, then each kind of place -->
+          <svg class="dg side" data-view="bigcut" data-chapter="2" viewBox="0 0 760 450" data-name="The big cut" role="img" aria-label="The rock sliced open, the track running downhill from left to right: through a timbered drift, out into a cavern on a tall trestle, along the cavern's floor, through a winding cave, over a chasm on a strutted bridge, and into another drift. A second line runs on a ledge along the cavern's back wall">
+            <g id="cutrock"></g>
+            <g id="bigcut"></g>
+          </svg>
+          <svg class="dg side" data-view="otherlines" data-chapter="2" viewBox="0 0 760 420" data-name="Other lines" role="img" aria-label="A cavern with five lines in it, looking along yours, not to scale. Yours stands on a trestle. One crosses over it on a braced bridge from wall to wall, one runs alongside on brackets, one goes by on a ledge far across the hollow, one lies on the floor below with no way down to it in sight">
+            <g id="otherlines"></g>
+          </svg>
+          <svg class="dg side" data-view="cave" data-chapter="2" viewBox="0 0 760 370" data-name="Cave" role="img" aria-label="A cave. From above: a winding passage that pinches and swells, the track following it, a side passage leading off. End-on: a rough round hollow about as wide as it is tall, the track on gravel on its floor">
+            <g id="cavetypes1"></g>
+          </svg>
+          <svg class="dg side" data-view="cavern" data-chapter="2" viewBox="0 0 760 370" data-name="Cavern" role="img" aria-label="A cavern. From the side: a big uneven room with a roof above and a floor below, the track crossing on a trestle, a cave opening low in the far wall. End-on: the trestle in the middle of the room, another line on a bracket on the wall">
+            <g id="cavetypes2"></g>
+          </svg>
+          <svg class="dg side" data-view="chasm" data-chapter="2" viewBox="0 0 760 370" data-name="Chasm" role="img" aria-label="A chasm. From the side: a narrow crack, very tall, the track crossing on a strutted bridge with no floor in sight. End-on: the track running along one of its walls on a half shelf">
+            <g id="cavetypes3"></g>
+          </svg>
+          <svg class="dg side" data-view="drift" data-chapter="2" viewBox="0 0 760 370" data-name="Drift" role="img" aria-label="A drift. From the side: a straight square tunnel with a timber set every few metres, joined by girts, a lamp on each. End-on: flat floor, straight walls, flat roof, two posts and a cap">
+            <g id="cavetypes4"></g>
+          </svg>
+          <!-- crossings: trestles in storeys, the bridges, the rock piers -->
+          <svg class="dg side" data-view="trestle" data-chapter="3" viewBox="0 0 760 375" data-name="Trestle" role="img" aria-label="A trestle in two storeys, straight up, its floor 8 m under the rails. From the side: upright posts, with a girt and a slanting brace between them in each storey. End-on: two posts, with a level timber and an X brace in each storey">
+            <g id="trestle"></g>
+          </svg>
+          <svg class="dg side" data-view="talltrestle" data-chapter="3" viewBox="0 0 760 375" data-name="Tall trestle" role="img" aria-label="A trestle 16 m tall in five storeys. From the side: a row of legs, with a girt and a slanting brace between them in each storey. End-on: the two legs spread apart toward the floor, with a level timber and an X brace in each storey">
+            <g id="talltrestle"></g>
+          </svg>
+          <svg class="dg side" data-view="beambridge" data-chapter="3" viewBox="0 0 760 360" data-name="Beam bridge" role="img" aria-label="A beam bridge with its parts named. From the side: main beams laid across a narrow crack, their ends in sockets in the rock, with the stringers, ties and rails on top. End-on: one main beam under each rail">
+            <g id="beamparts"></g>
+          </svg>
+          <svg class="dg side" data-view="strutbridge" data-chapter="3" viewBox="0 0 760 360" data-name="Strutted bridge" role="img" aria-label="A strutted bridge with its parts named. From the side: long and short struts lean out of sockets in both walls, the long ones meeting a level straining beam under the middle of the track. End-on: a pair of struts, one under each rail">
+            <g id="strutparts"></g>
+          </svg>
+          <svg class="dg side" data-view="bracedbridge" data-chapter="3" viewBox="0 0 760 360" data-name="Braced bridge" role="img" aria-label="A braced bridge with its parts named. From the side: a frame of top beam, bottom beam, posts and diagonals. A cap end-on over every post, and a strut from each wall up to the bottom beam. End-on: a frame on each side of the track, joined under it by cross beams that carry the stringers and over it by a cap">
+            <g id="bracedparts"></g>
+          </svg>
+          <svg class="dg side" data-view="pier" data-chapter="3" viewBox="0 0 760 352" data-name="Rock pier" role="img" aria-label="Two piers in wide chasms, from the side: a rough natural column with timber blocking on top, and a column cut square with a timber cap and struts">
+            <g id="rockpier"></g>
+          </svg>
+          <svg class="dg side" data-view="handover" data-chapter="3" viewBox="0 0 760 500" data-name="Handing over" role="img" aria-label="How one kind of support hands over to the next. Above, from the side: a ledge narrows to a shelf, the shelf's timbers turn into brackets, and the brackets into a trestle; beside it the frame that belongs to both, one end in the wall and a leg under the other. Below: a trestle gets wider and carries a braced bridge, whose bottom beams lie on a second cap under the trestle's own">
+            <g id="handover1"></g>
+            <g id="handover2" transform="translate(0 252)"></g>
+          </svg>
+          <!-- the standard cart, the Planked preset of cart_model.rs: from the side, from the front cut open, one wheel -->
+          <svg class="dg side" data-view="cartside" data-chapter="4" viewBox="0 0 760 470" data-name="Side" role="img" aria-label="The cart from the side, its front to the left: four rows of planks between tapered corner straps, a flat steel rim and corner caps on top, the bottom plate, two wheels on the rail, the headlight in front">
+            <g id="cartside"></g>
+          </svg>
+          <svg class="dg side" data-view="cartcut" data-chapter="4" viewBox="0 0 760 470" data-name="Front, cut open" role="img" aria-label="The cart cut open across an axle, from the front: plank walls, a beaten steel floor, the bottom plate under it, two bearing brackets with round housings on the axle, a wheel on each rail with its flange on the inner side">
+            <g id="cartcut"></g>
+          </svg>
+          <svg class="dg side" data-view="cartwheel" data-chapter="4" viewBox="0 0 760 470" data-name="Wheel" role="img" aria-label="One wheel. Left, face on: the tread round the outside, a web with four round holes, the hub in the middle. Right, cut through on its rail: the flange hangs down past the rail's head on the inner side">
+            <g id="cartwheel"></g>
+          </svg>
+          <!-- the round headlight, sizes from lamp_case in cart_model.rs; the cart 1 m = 240 px, the lamp 1 cm = 9 px -->
+          <svg class="dg side" data-view="headlight" data-chapter="4" viewBox="0 0 760 360" data-name="Headlight" role="img" aria-label="Left, the cart's front with the round headlight under its rim. Middle, the lamp from the front: a round glowing lens in a steel bezel ring, with a hood over its top half. Right, the lamp cut down the middle from the side: the can bolted into the planks, the lens just inside the bezel, the hood reaching out past them">
+            <g id="headlight"></g>
+          </svg>
+          <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+            <defs><radialGradient id="lampglow"><stop offset="0" stop-color="#ffd28c" stop-opacity=".75"/><stop offset=".4" stop-color="#ffc070" stop-opacity=".25"/><stop offset="1" stop-color="#ffb060" stop-opacity="0"/></radialGradient>
+<radialGradient id="redglow"><stop offset="0" stop-color="#ff5a3c" stop-opacity=".7"/><stop offset="1" stop-color="#ff5a3c" stop-opacity="0"/></radialGradient>
+              <linearGradient id="deepdark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0b0a" stop-opacity="0"/><stop offset="1" stop-color="#0d0b0a" stop-opacity=".95"/></linearGradient></defs>
+          </svg>
+        </div>
+        <div class="details" aria-live="polite">
+          <svg aria-hidden="true"><use href="#i-book"/></svg>
+          <h3 id="term-name">Pick a piece</h3>
+          <p id="term-text">Click a name on the left or a piece in the drawing.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="window notes" id="notes" aria-labelledby="t-notes">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-note"/></svg>
+      <span class="title" id="t-notes">features.txt - Notepad</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
+    <div class="window-body">
+<pre tabindex="0" role="region" aria-labelledby="t-notes">RUNAWAY MINECART - what works, what's being built, what's planned
+Plans change. Nothing below has a date.
+WORKING NOW is what the download has; the rest is on its way.
+
+WORKING NOW
+- An endless ride, the mine built as you go from a seed: a new seed each run,
+  or the same seed for the same mine (minecart.exe --seed 18)
+- Lean into curves, two-wheel, tip over if you get it wrong; a brake
+- Crests that throw you in the air, and landings that hurt
+- Derailing: the cart tumbles off the rails in slow motion, then a score card
+- Switches: forks in the track, two ways or three, where you pick a branch, and
+  some branches end
+- Gaps in the rails to clear, dead ends, beams and rock spurs to lean away from,
+  buffer stops, rolling backward on steep grades
+- Faceted rock tunnels carved around the track, streamed in endlessly
+- Sparks off the wheels
+- Gamepad and keyboard; pause menu; windowed, borderless or fullscreen
+- Great halls the track crosses on timber trestles, lamps on the bents
+- Sky cuts open to daylight
+- Timbered stretches: sets of posts and caps, girts and knee braces, wall lamps
+- Gravel ballast under the ties, timber where the track is too steep for it
+- The track keeps getting steeper the deeper you go, slower and slower, forever
+- Dead ends and rockfalls closed by the mine's own rock, no loose blocks
+- A cart icon for the game window and the app
+- In December the carts wear a string of Christmas lights
+- A round headlight in a steel can with a hood
+- Windows, macOS and Linux builds
+
+IN DEVELOPMENT (in what order: plan.txt, below)
+- Built, coming in the next release:
+  - Gravel that ends in loose heaps of stones, not in a straight line
+  - A new pause screen: a retro desktop with your ride as the wallpaper
+  - Two riding cameras: one follows the rails through tunnels, one swings
+    freely. Pick yours on the pause screen.
+- A new mine, dug by crews with habits of their own: caverns full of other
+  crews' tracks above and below you, tunnels blasted out of the rock or held up
+  by timber, small natural caves in between. Tracks split and merge, cross over
+  and under each other, and every one of them can be ridden
+- Plunges of up to 60 degrees
+- Tracks side by side under one timber frame, with places to change lanes and
+  obstacles to get past
+- Switches on tilted track, on steeper track and in curves
+- Supports that turn into one another along the track: taller trestles, ledges
+  and shelves along a wall, bridges across a chasm
+  (pictures of each in the Field Guide above)
+- Tighter curves, drops into tight curves, and the jumps, humps and spirals of
+  today's game in the new mine too
+
+PLANNED
+- More obstacles
+- Sound: wheel clatter that rises with speed, ticks over the ties, screeching
+  in the curves, crashes, gem chimes, a sound for each region
+- Better lamps: real hanging lanterns and brackets, with glow
+- Regions of the mine with their own rock, light and fog, from lantern-lit
+  shafts to glowing magma vents
+- Other carts on the other tracks, and they can hit you
+- Gems: crystal clusters in the rock; pass close to score; richer tracks are
+  harder
+- High scores per seed and overall, and seeds you can type as a word
+- Dust and drips; camera shake; a settings menu with key rebinding and volume
+</pre>
+    </div>
+  </section>
+  <section class="window notes plan" id="plan" aria-labelledby="t-plan">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-note"/></svg>
+      <span class="title" id="t-plan">plan.txt - Notepad</span>
+      <span class="tb" aria-hidden="true"><svg><use href="#i-min"/></svg></span>
+      <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="menubar" aria-hidden="true"><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Help</span></div>
+    <div class="window-body">
+<!-- the player version of notes/PLAN.md: the two change in the same commit. One item to a line, it wraps by itself -->
+<pre tabindex="0" role="region" aria-labelledby="t-plan">RUNAWAY MINECART - the plan
+Plans change. Nothing below has a date.
+Each step ends in a test ride and isn't done until it's fun.
+
+THE IDEA
+Crews dug this mine, each with habits of its own, and what they built doesn't always make sense. One laid its tracks side by side through straight tunnels. Another tangled them through the caves. You'll see tracks above you that you didn't come from, and tracks below you with no way down that you can see. Every track in the mine can be ridden.
+
+DONE
+- The game in the download. It stays as it is while the new mine is built.
+- A test yard (not in the download): one long track with nothing on it but things to try out, such as every kind of timber support.
+- On the test yard: plunges of up to 60 degrees. Tracks side by side under one timber frame, where you change lanes to get past what's in the way. Switches on tilted and on steeper track. Tracks that cross each other at every angle. Supports that turn into one another: a trestle into a bridge, a ledge into arms on the wall, holding on to whatever rock is there.
+- The new mine's tracks: the whole tangle, laid with real rails.
+
+FIRST
+- Rock and timber: big caverns where the tracks come together, small natural caves in between.
+
+THEN, IN THIS ORDER
+- The first kilometre of the new mine, with other crews' tracks above and below you.
+- New obstacles.
+- Switches in the new mine: pick a way, and end up on a track you saw from another one.
+- Sound.
+- The new mine without an end, from the top down for as long as you like. The same seed gives everyone the same mine.
+- Obstacles, jumps and lanes all the way down. The deeper, the harder.
+- The crews: each with its own way of building.
+- The new mine becomes the download.
+
+AFTER THAT
+- Regions of the mine with their own rock, light and fog.
+- Other carts on the other tracks. They can hit you.
+- Menus, high scores, seeds you can type as a word, and other ways to play.
+- Gems.
+- Dust, drips, camera shake, settings.
+- The Field Guide catches up with all of it.
+</pre>
+    </div>
+  </section>
+  <section class="window wizard" id="contribute" aria-labelledby="t-wizard">
+    <div class="title-bar">
+      <svg aria-hidden="true"><use href="#i-wizard"/></svg>
+      <span class="title" id="t-wizard">Add Something Wizard</span>
+      <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
+    </div>
+    <div class="window-body">
+      <div class="wz-page on" data-page="welcome">
+        <div class="wz-side"><svg aria-hidden="true"><use href="#i-cart"/></svg></div>
+        <div class="wz-main">
+          <h3>Welcome to the Add Something Wizard</h3>
+          <p>This wizard helps you contribute something of your own to Runaway Minecart, with the help of Claude.</p>
+          <p>You don't need to know how to code. Claude asks you questions about what you want and suggests an answer for each one. You make the decisions; Claude does the technical work, following the project's own guide.</p>
+          <p>When it's ready, Carsen, the author can decide whether it goes into the game.</p>
+          <p>To continue, click Next.</p>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="which">
+        <div class="wz-head"><div><b>Which Claude do you have?</b><span>The Claude app can do more in its Code tab.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <label><input type="radio" name="wz-kind" value="code" checked> The Claude app with a paid plan (it has a <b>Code</b> tab)
+            <small>Claude builds your change on your computer, you play it, and it goes to Carsen as a pull request (a change ready to drop in).</small></label>
+          <label><input type="radio" name="wz-kind" value="chat"> Only Claude chat (the free plan, or claude.ai in a browser)
+            <small>Claude helps you work out your idea in detail and write it up; you post it for Carsen, who builds it. You play it when it comes out in a new version.</small></label>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="ready-code">
+        <div class="wz-head"><div><b>Getting ready</b><span>Three things, once.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <ol>
+            <li>Make a free account at <a href="https://github.com/signup">github.com</a>. That's where your change goes for Carsen to see.</li>
+            <li>Install the <a href="https://claude.ai/download">Claude app</a> and sign in.</li>
+            <li>Make an empty folder for the game, for example <b>Minecart</b> in Documents. Then open the app's <b>Code</b> tab and choose that folder.</li>
+          </ol>
+          <p>Claude will set up the rest (the game's code and the tools to build it). It asks before installing anything, and you'll type your own passwords when something asks.</p>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="ready-chat">
+        <div class="wz-head"><div><b>Getting ready</b><span>Two things.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <ol>
+            <li>Make a free account at <a href="https://github.com/signup">github.com</a>. That's where you post your idea for Carsen.</li>
+            <li>Open a new chat in Claude.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="wz-page wz-inner" data-page="start">
+        <div class="wz-head"><div><b>Tell Claude</b><span>Copy this into Claude, then add your idea at the end.</span></div><svg aria-hidden="true"><use href="#i-wizard"/></svg></div>
+        <div class="wz-main">
+          <div class="wz-prompt"><textarea id="wz-text" readonly aria-label="What to type to Claude"></textarea><button type="button" class="button" id="wz-copy">Copy</button></div>
+          <p id="wz-after"></p>
+        </div>
+      </div>
+      <div class="wz-page" data-page="done">
+        <div class="wz-side"><svg aria-hidden="true"><use href="#i-cart"/></svg></div>
+        <div class="wz-main">
+          <h3>What happens next</h3>
+          <div id="wz-next"></div>
+          <p>To close this wizard, click Finish.</p>
+        </div>
+      </div>
+    </div>
+    <div class="wz-buttons">
+      <button type="button" class="button" id="wz-back" disabled>&lt; Back</button>
+      <button type="button" class="button" id="wz-nextb">Next &gt;</button>
+      <span class="wz-gap"></span>
+      <button type="button" class="button" id="wz-cancel">Cancel</button>
+    </div>
+  </section>
+</div>
+<div class="tip" id="tip"></div>
+
+<footer class="taskbar">
+  <a class="start" href="#main"><svg aria-hidden="true"><use href="#i-cart-s"/></svg>start</a>
+  <nav class="tasks" aria-label="Windows">
+    <a class="task" href="#main"><svg aria-hidden="true"><use href="#i-cart-s"/></svg><span>Runaway Minecart</span></a>
+    <a class="task" href="#viewer"><svg aria-hidden="true"><use href="#i-picture"/></svg><span>Screenshots</span></a>
+    <a class="task" href="#install"><svg aria-hidden="true"><use href="#i-help"/></svg><span>How to install</span></a>
+    <a class="task" href="#controls"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Controls</span></a>
+    <a class="task" href="#guide"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Field Guide</span></a>
+    <a class="task" href="#notes" title="features.txt"><svg aria-hidden="true"><use href="#i-note"/></svg><span>features.txt</span></a>
+    <a class="task" href="#plan" title="plan.txt"><svg aria-hidden="true"><use href="#i-note"/></svg><span>plan.txt</span></a>
+    <a class="task" href="#contribute"><svg aria-hidden="true"><use href="#i-wizard"/></svg><span>Contribute</span></a>
+  </nav>
+  <div class="tray">
+    <svg aria-hidden="true"><use href="#i-lamp"/></svg>
+    <span id="clock"></span>
+  </div>
+</footer>
+<script>
+  (function () {
+    var el = document.getElementById("clock");
+    function tick() {
+      el.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    tick();
+    setInterval(tick, 10000);
+  })();
+</script>
+<script>
+  // The field guide: the drawings' repeated parts, the switch plan, and the picking.
+  (function () {
+    var NS = "http://www.w3.org/2000/svg";
+    function el(parent, tag, attrs) {
+      var e = document.createElementNS(NS, tag);
+      for (var k in attrs) e.setAttribute(k, attrs[k]);
+      parent.appendChild(e);
+      return e;
+    }
+    var seed = 18;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+    // faceted rock, like the game's lattice: a jittered triangle grid in rock greys
+    function rockFill(g, r) {
+      var c = 34, cols = Math.ceil(r[2] / c) + 1, rows = Math.ceil(r[3] / c) + 1, pts = [];
+      for (var j = 0; j <= rows; j++) {
+        pts.push([]);
+        for (var i = 0; i <= cols; i++) {
+          var edge = i === 0 || j === 0 || i === cols || j === rows;
+          pts[j].push([r[0] + i * c + (edge ? 0 : (rnd() - .5) * c * .6), r[1] + j * c + (edge ? 0 : (rnd() - .5) * c * .6)]);
+        }
+      }
+      for (j = 0; j < rows; j++) for (i = 0; i < cols; i++) {
+        var a = pts[j][i], b = pts[j][i + 1], d = pts[j + 1][i], e = pts[j + 1][i + 1];
+        [[a, b, e], [a, e, d]].forEach(function (t) {
+          var v = Math.round(100 + rnd() * 22), band = Math.floor((t[0][1] + 400) / 90) % 2 ? 6 : 0;
+          el(g, "polygon", { points: t.map(function (p) { return p.join(","); }).join(" "),
+            fill: "rgb(" + (v + 12 + band) + "," + (v + 6 + band) + "," + (v + band) + ")", stroke: "none" });
+        });
+      }
+    }
+    document.querySelectorAll("[data-rock]").forEach(function (g) { rockFill(g, g.getAttribute("data-rock").split(" ").map(Number)); });
+
+    // three-and-a-bit sets along the wall
+    var sets = document.getElementById("wall-sets");
+    [120, 320, 520, 720].forEach(function (x) {
+      el(sets, "polygon", { "class": "tm2", "data-term": "knee set stretch", points: [x + 7, 150, x + 7, 137, x + 37, 107, x + 50, 107].join(" ") });
+      el(sets, "polygon", { "class": "tm2", "data-term": "knee set stretch", points: [x - 8, 150, x - 8, 137, x - 38, 107, x - 51, 107].join(" ") });
+      el(sets, "rect", { "class": "tm", "data-term": "post set stretch", x: x - 8, y: 95, width: 15, height: 172 });
+      el(sets, "rect", { "class": "tm", "data-term": "cap set stretch", x: x - 8, y: 80, width: 15, height: 15 });
+      el(sets, "circle", { "class": "glow", cx: x + 13, cy: 156, r: 40, fill: "url(#lampglow)" });
+      el(sets, "rect", { "class": "lampb", "data-term": "lamp", x: x + 7, y: 150, width: 12, height: 12 });
+    });
+    var ties = document.getElementById("wall-ties");
+    for (var x = 5; x < 740; x += 30) el(ties, "rect", { "class": "tie", "data-term": "tie", x: x, y: 255, width: 9, height: 7 });
+
+    // timber on a bank: the tie tilted 14 degrees, a stringer under each rail, a crib under each stringer
+    var crib = document.getElementById("crib"), cx = 560, cy = 196, ang = -14 * Math.PI / 180;
+    function rot(dx, dy) { return [cx + dx * Math.cos(ang) - dy * Math.sin(ang), cy + dx * Math.sin(ang) + dy * Math.cos(ang)]; }
+    [-34, 34].forEach(function (d) {
+      var foot = rot(d, 8 + 15);
+      var top = Math.floor(foot[1] / 10) * 10, k = 0;
+      for (var y = 300 - 10; y >= top - 1; y -= 10, k++) {
+        if (k % 2 === 0) el(crib, "rect", { "class": "tm2", "data-term": "crib blocking", x: foot[0] - 20, y: y, width: 40, height: 10 });
+        else {
+          el(crib, "rect", { "class": "tm2", "data-term": "crib blocking", x: foot[0] - 20, y: y, width: 10, height: 10 });
+          el(crib, "rect", { "class": "tm2", "data-term": "crib blocking", x: foot[0] + 10, y: y, width: 10, height: 10 });
+        }
+      }
+    });
+    var bank = el(crib, "g", { transform: "rotate(-14 " + cx + " " + cy + ")" });
+    el(bank, "rect", { "class": "tm", "data-term": "stringer", x: cx - 34 - 7.5, y: cy + 8, width: 15, height: 15 });
+    el(bank, "rect", { "class": "tm", "data-term": "stringer", x: cx + 34 - 7.5, y: cy + 8, width: 15, height: 15 });
+    el(bank, "rect", { "class": "tie", "data-term": "tie", x: cx - 65, y: cy, width: 130, height: 8 });
+    el(bank, "rect", { "class": "rail", "data-term": "rail", x: cx - 34 - 3.5, y: cy - 10, width: 7, height: 10 });
+    el(bank, "rect", { "class": "rail", "data-term": "rail", x: cx + 34 - 3.5, y: cy - 10, width: 7, height: 10 });
+
+    // a switch from above: outer rails run through, inner rails start at the split and cross at the frog
+    var sw = document.getElementById("switch");
+    var NODE = 150, K = 175 / (520 * 520), TOP = 80, BOT = 128;
+    function off(x) { return x > NODE ? K * (x - NODE) * (x - NODE) : 0; }
+    var split = NODE + Math.sqrt(5 / K), frog = NODE + Math.sqrt((BOT - TOP) / K);
+    el(sw, "rect", { "class": "dirt", x: 0, y: 0, width: 740, height: 330 });
+    var bal = [];
+    for (x = 0; x <= 740; x += 20) bal.push([x, TOP - 30]);
+    for (x = 740; x >= 0; x -= 20) bal.push([x, BOT + off(x) + 30]);
+    el(sw, "polygon", { "class": "bal", "data-term": "ballast", points: bal.map(function (p) { return p.join(","); }).join(" ") });
+    for (x = 10; x < 740; x += 20) {
+      var o = off(x);
+      if (o < 62) el(sw, "rect", { "class": "tie", "data-term": "tie", x: x - 4, y: TOP - 14, width: 8, height: BOT + o - TOP + 28 });
+      else {
+        el(sw, "rect", { "class": "tie", "data-term": "tie", x: x - 4, y: TOP - 14, width: 8, height: BOT - TOP + 28 });
+        el(sw, "rect", { "class": "tie", "data-term": "tie", x: x - 4, y: TOP + o - 14, width: 8, height: BOT - TOP + 28 });
+      }
+    }
+    function rail(y0, from, to, terms, bend) {
+      var d = "";
+      for (var x = from; x <= to + .1; x += 6) d += (d ? " L" : "M") + Math.min(x, to).toFixed(1) + "," + (y0 + (bend ? off(Math.min(x, to)) : 0)).toFixed(1);
+      el(sw, "path", { "class": "railp", "data-term": terms, d: d });
+    }
+    rail(TOP, 0, 740, "rail switch", false);            // outer rail, main line
+    rail(BOT, 0, 740, "rail switch", true);             // outer rail, branch
+    rail(BOT, split, frog - 16, "rail switch", false);  // inner rail, main line, to its frog gap
+    rail(TOP, split, frog - 16, "rail switch", true);   // inner rail, branch, to its frog gap
+    rail(BOT, frog, frog + 48, "frog switch", false);   // the frog's points
+    rail(TOP, frog, frog + 48, "frog switch", true);
+    rail(BOT, frog + 48, 740, "rail switch", false);
+    rail(TOP, frog + 48, 740, "rail switch", true);
+    el(sw, "rect", { "class": "stand", "data-term": "switch", x: NODE - 8, y: TOP - 40, width: 16, height: 16 });
+    el(sw, "text", { x: NODE, y: TOP - 48, "text-anchor": "middle" }).textContent = "switch stand, at the node";
+    el(sw, "text", { x: split, y: BOT + 40, "text-anchor": "middle" }).textContent = "split";
+    el(sw, "text", { x: frog + 30, y: BOT + 44, "text-anchor": "middle" }).textContent = "frog";
+    el(sw, "text", { x: 700, y: TOP - 14, "text-anchor": "end" }).textContent = "main line";
+    el(sw, "text", { x: 560, y: BOT + off(560) + 50, "text-anchor": "end" }).textContent = "branch";
+
+    // chapter 2: side supports (the ledges and shelves are further down, with the drawing tools they share)
+    function box(g, cls, term, x, y, w, h) { el(g, "rect", { "class": cls, "data-term": term, x: x, y: y, width: w, height: h }); }
+    function beam(g, cls, term, x1, y1, x2, y2, w) {
+      var d = Math.hypot(x2 - x1, y2 - y1), a = -(y2 - y1) / d * w / 2, b = (x2 - x1) / d * w / 2;
+      el(g, "polygon", { "class": cls, "data-term": term, points: [[x1 + a, y1 + b], [x2 + a, y2 + b], [x2 - a, y2 - b], [x1 - a, y1 - b]].map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ") });
+    }
+    function say(g, x, y, s, anchor, head) { el(g, "text", { x: x, y: y, "text-anchor": anchor || "start", "class": head ? "head" : "" }).textContent = s; }
+    function lead(g, x1, y1, x2, y2) { el(g, "line", { "class": "lead", x1: x1, y1: y1, x2: x2, y2: y2 }); }
+
+    var x, y, k;
+    // the round headlight: on the cart's front, close up, and cut from the side
+    var hl = document.getElementById("headlight");
+    function poly(cls, term, pts) { el(hl, "polygon", { "class": cls, "data-term": term, points: pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ") }); }
+    function disc(cls, term, cx, cy, r) { el(hl, "circle", { "class": cls, "data-term": term, cx: cx, cy: cy, r: r }); }
+    // one lamp seen from the front, u px to a centimetre; the hood spans the top 150 degrees
+    function lamp(cx, cy, u) {
+      var hood = [], i, a;
+      for (i = 0; i <= 10; i++) { a = .26 + (Math.PI - .52) * i / 10; hood.push([cx + Math.cos(a) * 9 * u, cy - Math.sin(a) * 9 * u]); }
+      for (i = 10; i >= 0; i--) { a = .26 + (Math.PI - .52) * i / 10; hood.push([cx + Math.cos(a) * 8 * u, cy - Math.sin(a) * 8 * u]); }
+      el(hl, "circle", { "class": "glow", cx: cx, cy: cy, r: 15 * u, fill: "url(#lampglow)" });
+      disc("steel2", "bezel headlight", cx, cy, 7.8 * u);
+      disc("lens", "lens headlight", cx, cy, 5.6 * u);
+      poly("steel3", "hood headlight", hood);
+    }
+    var CU = 240, CX = 135, RAILY = 318;
+    function at(x, y) { return [CX + x * CU, RAILY - y * CU]; }
+    [-1, 1].forEach(function (d) {
+      var w = at(d * 0.45, .39);
+      el(hl, "rect", { "class": "steel3", x: w[0] - 12, y: w[1], width: 24, height: 94 });
+      box(hl, "rail", "rail", w[0] - 5, RAILY, 10, 12);
+    });
+    box(hl, "tie", "tie", 15, RAILY + 12, 240, 12);
+    // underneath: the axle, the two bearing brackets and the bottom plate
+    el(hl, "rect", { "class": "steel", x: CX - 96, y: RAILY - .195 * CU - 7, width: 192, height: 14 });
+    [-1, 1].forEach(function (d) {
+      el(hl, "rect", { "class": "steel3", x: CX + d * 47 - 7, y: RAILY - .325 * CU, width: 14, height: 31 });
+      el(hl, "rect", { "class": "steel", x: CX + d * 47 - 11, y: RAILY - .26 * CU, width: 22, height: 31 });
+    });
+    el(hl, "rect", { "class": "steel", x: CX - 79, y: RAILY - .355 * CU, width: 158, height: 7 });
+    function half(y) { return .295 + (.43 - .295) * (y - .355) / .655; }
+    for (k = 0; k < 4; k++) {
+      var lo = .355 + k * .164, hi = lo + .158;
+      el(hl, "polygon", { "class": k % 2 ? "tm2" : "tm", points: [at(-half(lo), lo), at(half(lo), lo), at(half(hi), hi), at(-half(hi), hi)].join(" ") });
+    }
+    [-1, 1].forEach(function (d) { el(hl, "polygon", { "class": "steel", points: [at(d * half(.355), .355), at(d * (half(.355) - .083), .355), at(d * (half(1.01) - .083), 1.01), at(d * half(1.01), 1.01)].join(" ") }); });
+    el(hl, "polygon", { "class": "steel", points: [at(-half(.95), .944), at(half(.95), .944), at(half(1.01) + .01, 1.01), at(-half(1.01) - .01, 1.01)].join(" ") });
+    lamp(CX, RAILY - .79 * CU, 2.4);
+    lamp(390, 180, 9);
+    // the side cut, the front of the cart to the left; x in cm ahead of the lamp's middle
+    var SX = 660, SY = 180, U = 9;
+    function cut(cls, term, x0, x1, y0, y1) { box(hl, cls, term, SX - x1 * U, SY - y1 * U, (x1 - x0) * U, (y1 - y0) * U); }
+    el(hl, "circle", { "class": "glow", cx: SX - 6 * U, cy: SY, r: 70, fill: "url(#lampglow)" });
+    el(hl, "polygon", { "class": "tm", points: [[SX + 20, 70], [SX + 52, 70], [SX + 72, 290], [SX + 40, 290]].join(" ") });
+    cut("hole", "can headlight", -6, 5, -6.4, 6.4);
+    cut("steel", "can headlight", -6, 5, 6.4, 7);
+    cut("steel", "can headlight", -6, 5, -7, -6.4);
+    cut("lens", "lens headlight", 5.3, 6.1, -6, 6);
+    cut("steel2", "bezel headlight", 5, 6.4, 5.6, 7.8);
+    cut("steel2", "bezel headlight", 5, 6.4, -7.8, -5.6);
+    cut("steel3", "hood headlight", -6, 10, 8, 9);
+    say(hl, CX, 28, "On the cart's front", "middle", true);
+    say(hl, 390, 28, "From the front", "middle", true);
+    say(hl, 630, 28, "Cut down the middle", "middle", true);
+    say(hl, 390, 76, "hood", "middle");
+    lead(hl, 390, 80, 390, 102);
+    say(hl, 390, 185, "lens", "middle");
+    say(hl, 390, 286, "bezel", "middle");
+    lead(hl, 390, 274, 390, 246);
+    el(hl, "line", { "class": "dim", x1: 336, y1: 304, x2: 444, y2: 304 });
+    say(hl, 390, 322, "lens 12 cm across", "middle");
+    say(hl, 570, 76, "hood", "middle");
+    lead(hl, 574, 80, 584, 100);
+    say(hl, 560, 185, "lens", "end");
+    lead(hl, 564, 181, 604, 181);
+    say(hl, 560, 262, "bezel", "end");
+    lead(hl, 564, 258, 604, 248);
+    say(hl, 640, 286, "can", "middle");
+    lead(hl, 640, 274, 645, 245);
+    say(hl, 716, 322, "planks", "middle");
+    lead(hl, 716, 310, 714, 288);
+
+    // the cart's anatomy, in metres: x across or along, y up from the top of the rails
+    function drawing(id, S, X0, Y0) {
+      var g = document.getElementById(id), X = function (x) { return X0 + x * S; }, Y = function (y) { return Y0 - y * S; };
+      return {
+        g: g, X: X, Y: Y,
+        rect: function (cls, term, x0, x1, y0, y1) { box(g, cls, term, X(x0).toFixed(1), Y(y1).toFixed(1), ((x1 - x0) * S).toFixed(1), ((y1 - y0) * S).toFixed(1)); },
+        poly: function (cls, term, pts) { el(g, "polygon", { "class": cls, "data-term": term, points: pts.map(function (q) { return X(q[0]).toFixed(1) + "," + Y(q[1]).toFixed(1); }).join(" ") }); },
+        disc: function (cls, term, x, y, r) { el(g, "circle", { "class": cls, "data-term": term, cx: X(x), cy: Y(y), r: r * S }); },
+        // a label at px (x, y) with a line to the point (tx, ty) in metres; the text ends at x when it is on the left
+        tag: function (x, y, text, tx, ty, left) { say(g, x, y, text, left ? "end" : "start"); lead(g, x + (left ? 4 : -4), y - 4, X(tx), Y(ty)); }
+      };
+    }
+    var ROW = .655 / 4, GREEN = "#1d4a2a", BULBS = ["#f2453f", "#35d95b", "#4a7bff", "#ffd92e", "#ff8a24"];
+    function sideHalf(y) { return .52 + .13 * (y - .355) / .655; }
+    function frontHalf(y) { return .295 + .135 * (y - .355) / .655; }
+    function wheelFace(d, x, y) {
+      d.disc("steel3", "flange wheel", x, y, .225);
+      return function () {
+        d.disc("steel3", "tread wheel", x, y, .195);
+        d.disc("steel", "web wheel", x, y, .13);
+        [45, 135, 225, 315].forEach(function (a) { d.disc("hole", "web wheel", x + .0855 * Math.cos(a * Math.PI / 180), y + .0855 * Math.sin(a * Math.PI / 180), .0356); });
+        d.disc("steel2", "hub wheel", x, y, .04);
+      };
+    }
+
+    // from the side, the front to the left
+    var cs = drawing("cartside", 340, 380, 400), top = [], noel = new Date().getMonth() === 11;
+    top = [-.385, .385].map(function (x) { return wheelFace(cs, x, .195); });
+    cs.rect("rail", "rail", -1.12, 1.12, -.036, 0);
+    cs.rect("rail", "rail", -1.12, 1.12, -.106, -.036);
+    for (x = -1.05; x < 1.1; x += .5) cs.rect("tie", "tie", x - .1, x + .1, -.16, -.12);
+    cs.rect("rail", "rail", -1.12, 1.12, -.12, -.106);
+    cs.rect("steel", "bottomplate", -.555, .555, .325, .355);
+    for (k = 0; k < 4; k++) {
+      var y0 = .355 + k * ROW + .006, y1 = y0 + ROW - .012;
+      cs.poly(k % 2 ? "tm2" : "tm", "plank tub", [[-sideHalf(y0), y0], [sideHalf(y0), y0], [sideHalf(y1), y1], [-sideHalf(y1), y1]]);
+    }
+    [-1, 1].forEach(function (d) {
+      var o = .028;
+      cs.poly("steel", "strap", [[d * (.52 + o), .355], [d * (.52 - .083), .355], [d * (sideHalf(.97) - .141), .97], [d * (sideHalf(.97) + o), .97]]);
+      for (k = 0; k < 4; k++) {
+        var yr = .355 + (k + .5) * ROW - (k === 3 ? .02 : 0);
+        cs.disc("steel2", "rivet", d * (sideHalf(yr) - .083 - .058 * (yr - .355) / .615 + .031), yr, .014);
+      }
+    });
+    cs.rect("steel", "tubrim", -.68, .68, .977, 1.043);
+    for (k = -2; k <= 2; k++) cs.disc("steel2", "rivet", k * .18, 1.01, .014);
+    [-1, 1].forEach(function (d) { cs.rect("steel3", "cornercap", d < 0 ? -.69 : .51, d < 0 ? -.51 : .69, .965, 1.055); });
+    // the headlight on the front face, its back in the planks
+    var LX = -(sideHalf(.79) + .045);
+    el(cs.g, "circle", { "class": "glow", cx: cs.X(LX - .07), cy: cs.Y(.79), r: 46, fill: "url(#lampglow)" });
+    cs.rect("steel", "can headlight", LX - .05, LX + .02, .72, .86);
+    cs.rect("lens", "lens headlight", LX - .061, LX - .053, .73, .85);
+    cs.rect("steel2", "bezel headlight", LX - .064, LX - .05, .712, .868);
+    cs.poly("steel3", "hood headlight", [[LX - .10, .88], [LX + .02, .88], [LX + .02, .813], [LX - .10, .813]]);
+    top.forEach(function (f) { f(); });
+    if (noel) {
+      // December: the string round the rim, five swoops a side (light_layout)
+      var H = .722, span = 2 * H / 5, wire = "";
+      for (k = 0; k < 5; k++) {
+        var a = -H + k * span;
+        for (var u = 0; u <= 8; u++) wire += (wire ? " L" : "M") + cs.X(a + span * u / 8).toFixed(1) + "," + cs.Y(1.01 - .16 * (u / 8) * (1 - u / 8)).toFixed(1);
+      }
+      el(cs.g, "path", { d: wire, "data-term": "xmas", fill: "none", stroke: GREEN, "stroke-width": 3 });
+      for (k = 0; k < 10; k++) {
+        var bx = cs.X(-H + span * (k + .5) / 2), by = cs.Y(1.01 - .03);
+        el(cs.g, "circle", { "class": "glow", cx: bx, cy: by + 10, r: 16, fill: BULBS[k % 5], opacity: .22 });
+        el(cs.g, "ellipse", { "data-term": "xmas", cx: bx, cy: by + 10, rx: 4.5, ry: 8, fill: BULBS[k % 5], stroke: GREEN });
+      }
+      cs.tag(560, 20, "Christmas lights", .43, 1.0);
+    }
+    cs.tag(250, 20, "rim", -.2, 1.043, true);
+    cs.tag(90, 34, "corner cap", -.62, 1.055, true);
+    cs.tag(84, 130, "headlight", LX - .09, .83, true);
+    cs.tag(660, 150, "corner strap", .55, .7);
+    cs.tag(660, 110, "rivet", .511, .764);
+    say(cs.g, 380, 186, "planks", "middle");
+    cs.tag(660, 235, "tub", .42, .5);
+    cs.tag(660, 284, "bottom plate", .54, .34);
+    cs.tag(660, 340, "wheel", .57, .17);
+    cs.tag(110, 290, "web", -.47, .22, true);
+    cs.tag(110, 330, "hub", -.41, .19, true);
+    say(cs.g, 18, 386, "\u2190 front");
+    say(cs.g, 380, 462, "1.4 m long, 1 m tall", "middle");
+
+    // from the front, cut open across an axle
+    var cc = drawing("cartcut", 340, 350, 400);
+    cc.rect("tie", "tie", -.78, .78, -.16, -.12);
+    for (k = 0; k < 4; k++) {
+      y0 = .4 + k * .15; y1 = y0 + .144;
+      el(cc.g, "polygon", { "class": "tm", "data-term": "plank tub", opacity: .5, points: [[-frontHalf(y0) + .04, y0], [frontHalf(y0) - .04, y0], [frontHalf(y1) - .04, y1], [-frontHalf(y1) + .04, y1]].map(function (q) { return cc.X(q[0]).toFixed(1) + "," + cc.Y(q[1]).toFixed(1); }).join(" ") });
+    }
+    cc.rect("tm2", "tub", -.295, .295, .355, .385);
+    [-1, 1].forEach(function (d) {
+      for (k = 0; k < 4; k++) {
+        y0 = .355 + k * ROW + .004; y1 = y0 + ROW - .008;
+        cc.poly(k % 2 ? "tm2" : "tm", "plank tub", [[d * frontHalf(y0), y0], [d * (frontHalf(y0) - .065), y0], [d * (frontHalf(y1) - .065), y1], [d * frontHalf(y1), y1]]);
+      }
+      cc.rect("steel", "tubrim", d < 0 ? -.465 : .34, d < 0 ? -.34 : .465, .977, 1.043);
+    });
+    cc.rect("steel2", "cartfloor", -.245, .245, .385, .4);
+    cc.rect("steel", "bottomplate", -.33, .33, .325, .355);
+    cc.rect("steel2", "axle", -.4, .4, .165, .225);
+    [-1, 1].forEach(function (d) {
+      cc.rect("steel3", "bearing", d * .195 - .03, d * .195 + .03, .2, .325);
+      cc.rect("steel", "bearing", d * .195 - .045, d * .195 + .045, .13, .26);
+      cc.disc("steel2", "rivet bearing", d * .195, .29, .012);
+      // the rail sits just outside the flange
+      var r = d * .482;
+      cc.rect("rail", "rail", r - .055, r + .055, -.12, -.106);
+      cc.rect("rail", "rail", r - .009, r + .009, -.106, -.036);
+      cc.rect("rail", "rail", r - .033, r + .033, -.036, 0);
+      cc.rect("steel3", "flange wheel", d < 0 ? -.44 : .4, d < 0 ? -.4 : .44, -.03, .42);
+      cc.rect("steel", "tread wheel", d * .45 - .05, d * .45 + .05, 0, .39);
+      cc.rect("steel2", "hub wheel", d * .45 - .075, d * .45 + .075, .155, .235);
+    });
+    cc.tag(600, 60, "rim", .45, 1.02);
+    cc.tag(600, 140, "planks", .4, .78);
+    cc.tag(600, 214, "floor, beaten steel", .2, .393);
+    cc.tag(600, 262, "bottom plate", .32, .34);
+    cc.tag(600, 322, "wheel", .49, .24);
+    cc.tag(600, 384, "flange", .42, -.012);
+    cc.tag(130, 262, "bearing bracket", -.2, .3, true);
+    cc.tag(130, 322, "hub", -.52, .2, true);
+    say(cc.g, 350, 360, "axle", "middle");
+    lead(cc.g, 350, 347, 350, 336);
+    cc.tag(130, 426, "rail", -.5, -.07, true);
+    say(cc.g, 350, 180, "you ride in here", "middle");
+
+    // one wheel: face on, and cut through on its rail
+    var cw = drawing("cartwheel", 780, 200, 360), face = wheelFace(cw, 0, .195);
+    cw.rect("rail", "rail", -.25, .25, -.036, 0);
+    cw.rect("rail", "rail", -.25, .25, -.106, -.036);
+    cw.rect("rail", "rail", -.25, .25, -.12, -.106);
+    face();
+    say(cw.g, 200, 22, "Face on", "middle", true);
+    say(cw.g, 200, 214, "hub", "middle");
+    say(cw.g, 200, 160, "web", "middle");
+    say(cw.g, 200, 88, "tread", "middle");
+    say(cw.g, 200, 410, "rail", "middle");
+    cw = drawing("cartwheel", 780, 560, 360);
+    cw.rect("rail", "rail", -.023, .087, -.12, -.106);
+    cw.rect("rail", "rail", .023, .041, -.106, -.036);
+    cw.rect("rail", "rail", -.001, .065, -.036, 0);
+    cw.rect("steel2", "axle", -.19, .02, .165, .225);
+    [[-.03, .02], [.37, .42]].forEach(function (r) { cw.rect("steel3", "flange wheel", -.05, -.01, r[0], r[1]); });
+    [[0, .07], [.32, .39]].forEach(function (r) { cw.rect("steel", "tread wheel", -.05, .05, r[0], r[1]); });
+    cw.rect("steel3", "web wheel", -.0225, .0225, .07, .32);  // the far side of the holes
+    [[.07, .0745], [.1455, .16], [.23, .2445], [.3155, .32]].forEach(function (r) { cw.rect("steel", "web wheel", -.0225, .0225, r[0], r[1]); });
+    cw.rect("steel2", "hub wheel", -.075, .075, .155, .235);
+    say(cw.g, 560, 22, "Cut through, on its rail", "middle", true);
+    cw.tag(665, 90, "tread", .03, .35);
+    cw.tag(665, 150, "hole in the web", .0, .28);
+    cw.tag(665, 212, "hub", .065, .195);
+    cw.tag(440, 340, "flange", -.045, -.005, true);
+    say(cw.g, 432, 150, "axle", "middle");
+    lead(cw.g, 432, 155, 432, 186);
+    cw.tag(665, 400, "rail", .04, -.05);
+    say(cw.g, 468, 440, "\u2190 cart side", "middle");
+
+    // the ledges and shelves, chapter 3 (caves) and chapter 4 (crossings). Sizes are not decided (round W1b measures them), so no numbers;
+    // the looks are the user's choices, notes/rounds/w1a-sketches.html
+    function pts(a) { return a.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "); }
+    var clips = 0;
+    function rockShape(g, poly) {
+      // the faceted rock again, cut to a shape
+      var id = "clip-cave" + (++clips), xs = poly.map(function (p) { return p[0]; }), ys = poly.map(function (p) { return p[1]; });
+      var x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys);
+      el(el(g, "clipPath", { id: id }), "polygon", { points: pts(poly) });
+      rockFill(el(g, "g", { "clip-path": "url(#" + id + ")" }), [x0, y0, Math.max.apply(null, xs) - x0, Math.max.apply(null, ys) - y0]);
+    }
+    // a pen in metres: x to the right, y up, (0, 0) the middle of the track at the top of the rails
+    function pen(g, cx, cy, S) {
+      function X(x) { return cx + x * S; }
+      function Y(y) { return cy - y * S; }
+      var d = {
+        rock: function (p) { rockShape(g, p.map(function (q) { return [X(q[0]), Y(q[1])]; })); },
+        box: function (cls, term, x0, x1, y0, y1) { box(g, cls, term, X(x0), Y(y1), (x1 - x0) * S, (y1 - y0) * S); },
+        beam: function (cls, term, x1, y1, x2, y2, w) { beam(g, cls, term, X(x1), Y(y1), X(x2), Y(y2), (w || .3) * S); },
+        poly: function (cls, term, p) { el(g, "polygon", { "class": cls, "data-term": term, points: pts(p.map(function (q) { return [X(q[0]), Y(q[1])]; })) }); },
+        lamp: function (x, y) {
+          el(g, "circle", { "class": "glow", cx: X(x), cy: Y(y), r: 1.5 * S, fill: "url(#lampglow)" });
+          box(g, "lampb", "lamp", X(x) - .14 * S, Y(y) - .14 * S, .28 * S, .28 * S);
+        },
+        disc: function (cls, term, x, y, r) { el(g, "circle", { "class": cls, "data-term": term, cx: X(x), cy: Y(y), r: r * S }); },
+        // a label, its line starting beside the text (or over / under it when the text is centred)
+        tag: function (x, y, text, tx, ty, anchor) {
+          say(g, X(x), Y(y), text, anchor || "start");
+          if (tx === x && ty === y) return;
+          if (anchor === "middle") lead(g, X(x), ty > y ? Y(y) - 13 : Y(y) + 5, X(tx), Y(ty));
+          else lead(g, X(x) + (anchor === "end" ? 4 : -4), Y(y) - 4, X(tx), Y(ty));
+        },
+        // the track end-on: rails on a tie, then stringers, or the gravel bed
+        track: function (under, kerb) {
+          if (under === "gravel") d.poly("bal", "ballast", [[-1.9, -.6], [-1.15, -.25], [1.15, -.25]].concat(kerb ? [[kerb, -.45], [kerb, -.6]] : [[1.9, -.6]]));
+          else [-.7, .7].forEach(function (x) { d.box("tm2", "stringer", x - .15, x + .15, -.65, -.35); });
+          d.box("tie", "tie", -1.3, 1.3, -.35, -.2);
+          [-.7, .7].forEach(function (x) { d.box("rail", "rail", x - .07, x + .07, -.2, 0); });
+        },
+        // the track from the side, from x0 to x1
+        side: function (x0, x1) {
+          d.box("tm2", "stringer", x0, x1, -.65, -.35);
+          for (var x = x0 + .5; x < x1; x += 1) d.box("tie", "tie", x - .12, x + .12, -.35, -.2);
+          d.box("rail", "rail", x0, x1, -.2, 0);
+        }
+      };
+      return d;
+    }
+
+    // the big cut: the rock sliced open, not to scale
+    var bc = document.getElementById("bigcut");
+    rockFill(document.getElementById("cutrock"), [0, 0, 760, 450]);
+    function hollow(term, p) { el(bc, "polygon", { "class": "hollow", "data-term": term, points: pts(p) }); }
+    function along(line, x) {
+      for (var i = 1; i < line.length; i++) if (x <= line[i][0]) {
+        var a = line[i - 1], b = line[i];
+        return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+      }
+      return line[line.length - 1][1];
+    }
+    var FLOOR = [[150, 352], [176, 342], [214, 330], [254, 306], [292, 276], [326, 254], [400, 258]];
+    var LINE = [[0, 124], [142, 136], [326, 249], [400, 253], [460, 269], [530, 284], [582, 287], [662, 296], [760, 306]];
+    hollow("cavern", [[138, 92], [150, 62], [186, 44], [226, 52], [262, 34], [312, 30], [356, 48], [392, 42], [416, 74], [420, 124], [408, 168], [414, 208]].concat(FLOOR.slice().reverse(), [[142, 318], [149, 270], [139, 222], [146, 180], [142, 142]]));
+    hollow("cave", [[398, 206], [424, 216], [446, 204], [462, 178], [470, 150], [490, 142], [494, 160], [484, 186], [492, 212], [520, 226], [550, 222], [584, 236], [584, 292], [556, 291], [524, 289], [492, 282], [460, 275], [428, 266], [398, 258]]);
+    hollow("chasm", [[610, 10], [622, 10], [634, 60], [652, 130], [658, 210], [664, 300], [672, 380], [668, 450], [570, 450], [574, 370], [580, 300], [578, 220], [590, 140], [602, 70]]);
+    hollow("drift", [[0, 80], [142, 92], [142, 142], [0, 130]]);
+    hollow("drift", [[654, 251], [760, 261], [760, 312], [654, 302]]);
+    el(bc, "polygon", { points: "577,330 667,330 672,380 668,450 570,450 574,370", fill: "url(#deepdark)", "class": "glow" });
+    // the other line, on a ledge along the cavern's back wall, in and out of holes in it
+    function backY(x) { return 88 + (x - 240) * .19; }
+    el(bc, "ellipse", { "class": "hole", "data-term": "line2", cx: 238, cy: 78, rx: 10, ry: 13 });
+    el(bc, "polygon", { "class": "backrock", "data-term": "ledge", points: pts([[236, backY(236)], [394, backY(394)], [390, backY(390) + 12], [350, backY(350) + 9], [310, backY(310) + 13], [270, backY(270) + 9], [240, backY(240) + 11]]) });
+    for (x = 246; x < 388; x += 7) box(bc, "tie", "line2", x, backY(x) - 2, 2.5, 2);
+    beam(bc, "rail", "line2", 238, backY(238) - 3.5, 392, backY(392) - 3.5, 2);
+    el(bc, "ellipse", { "class": "hole", "data-term": "line2", cx: 396, cy: 106, rx: 9, ry: 13 });
+    // the two drifts: sets from the side, a girt under the caps, lamps
+    [[14, 130], [672, 756]].forEach(function (r) {
+      beam(bc, "tm2", "girt set drift", r[0] - 8, along(LINE, r[0]) - 38, r[1], along(LINE, r[1]) - 38, 3);
+      for (x = r[0]; x <= r[1]; x += 28) {
+        y = along(LINE, x);
+        box(bc, "tm", "set drift", x - 2, y - 42, 4, 46);
+        el(bc, "circle", { "class": "glow", cx: x + 4, cy: y - 24, r: 13, fill: "url(#lampglow)" });
+        box(bc, "lampb", "lamp", x + 2, y - 27, 4, 5);
+      }
+    });
+    // the tall trestle from the side: posts, with timbers at each storey, level however steep the track is
+    for (k = 184; k < 340; k += 32) for (x = 156; x < 296; x += 20) if (k > along(LINE, x + 20) + 14 && k < along(FLOOR, x + 20) - 5) beam(bc, "tm2", "storey tiered", x, k, x + 20, k, 2.5);
+    for (x = 156; x <= 296; x += 20) {
+      y = along(LINE, x);
+      var foot = along(FLOOR, x);
+      box(bc, "tm", "tiered post", x - 2, y + 8, 4, foot - y - 5);
+      box(bc, "tm", "tiered cap", x - 3, y + 5, 6, 4);
+    }
+    // the bridge over the chasm, strutted from both walls
+    beam(bc, "tm", "strutbridge bridge", 579, 336, 606, 296, 4.5);
+    beam(bc, "tm", "strutbridge bridge", 666, 344, 638, 299, 4.5);
+    beam(bc, "tm", "strutbridge bridge", 602, 294, 642, 298, 4);
+    // gravel on the rock, stringers where the line hangs in the air, then ties and rails over all of it
+    [[0, 142], [326, 400], [400, 460], [460, 530], [530, 580], [664, 760]].forEach(function (r) { beam(bc, "bal", "ballast", r[0], along(LINE, r[0]) + 4.5, r[1], along(LINE, r[1]) + 4.5, 5); });
+    [[142, 326], [580, 664]].forEach(function (r) { beam(bc, "tm2", "stringer", r[0], along(LINE, r[0]) + 4, r[1], along(LINE, r[1]) + 4, 3.5); });
+    for (x = 4; x < 760; x += 8) box(bc, "tie", "tie", x - 1.5, along(LINE, x) - .5, 3, 2.5);
+    for (k = 1; k < LINE.length; k++) beam(bc, "rail", "rail", LINE[k - 1][0], LINE[k - 1][1] - 2, LINE[k][0], LINE[k][1] - 2, 2.5);
+    // a cart on its way down the trestle
+    var down = el(bc, "g", { transform: "translate(226 " + along(LINE, 226) + ") rotate(31.6)" });
+    el(down, "circle", { "class": "glow", cx: 13, cy: -10, r: 15, fill: "url(#lampglow)" });
+    el(down, "polygon", { "class": "tm", points: "-8,-14 8,-14 6,-5 -6,-5" });
+    [-4, 4].forEach(function (d) { el(down, "circle", { "class": "steel2", cx: d, cy: -5, r: 2 }); });
+    say(bc, 70, 70, "Drift", "middle", true);
+    say(bc, 310, 62, "Cavern", "middle", true);
+    say(bc, 526, 252, "Cave", "middle", true);
+    say(bc, 620, 190, "Chasm", "middle", true);
+    say(bc, 712, 242, "Drift", "middle", true);
+    say(bc, 70, 162, "cut by people", "middle");
+    say(bc, 330, 152, "another line, on a ledge", "middle");
+    lead(bc, 330, 139, 330, 120);
+    say(bc, 100, 384, "trestle", "middle");
+    lead(bc, 118, 374, 174, 324);
+    say(bc, 350, 292, "on the floor: gravel", "middle");
+    lead(bc, 356, 279, 362, 262);
+    say(bc, 476, 132, "a way on, no track", "middle");
+    say(bc, 620, 374, "bridge", "middle");
+    lead(bc, 620, 361, 620, 303);
+    say(bc, 620, 436, "no floor in sight", "middle");
+    say(bc, 14, 436, "not to scale");
+
+    // two pictures of one thing side by side: 500 wide and 252 wide, each with a caption
+    function twoUp(id, H, leftDraw, rightDraw, leftName, rightName) {
+      var g = document.getElementById(id);
+      [[0, 500, leftDraw, leftName], [508, 252, rightDraw, rightName]].forEach(function (q) {
+        var clip = "clip-cave" + (++clips);
+        el(el(g, "clipPath", { id: clip }), "rect", { x: q[0], y: 0, width: q[1], height: H });
+        var part = el(g, "g", { "clip-path": "url(#" + clip + ")" });
+        el(part, "rect", { "class": "air", x: q[0], y: 0, width: q[1], height: H });
+        q[2](part);
+        say(g, q[0] + q[1] / 2, H + 19, q[3], "middle", true);
+      });
+    }
+
+    // three ledges cut in the rock, and four shelves held by timber, looking along the track
+    function panel(g, i, cols, w, h, name, when, draw) {
+      var x0 = (i % cols) * (w + 8), y0 = Math.floor(i / cols) * (h + 46), id = "clip-cave" + (++clips);
+      el(el(g, "clipPath", { id: id }), "rect", { x: x0, y: y0, width: w, height: h });
+      var inner = el(g, "g", { "clip-path": "url(#" + id + ")" });
+      el(inner, "rect", { "class": "air", x: x0, y: y0, width: w, height: h });
+      draw(inner, x0, y0);
+      say(g, x0 + w / 2, y0 + h + 17, name, "middle", true);
+      say(g, x0 + w / 2, y0 + h + 33, when, "middle");
+    }
+    function ledge(i, name, when, dx, draw) {
+      panel(document.getElementById("ledges"), i, 3, 248, 300, name, when, function (g, x0) { draw(pen(g, x0 + dx, 150, 24)); });
+    }
+    function shelf(i, name, when, dx, draw) {
+      panel(document.getElementById("shelves"), i, 4, 184, 220, name, when, function (g, x0) { draw(pen(g, x0 + dx, 104, 17)); });
+    }
+    ledge(0, "Ledge", "where the shelf is broad", 124, function (p) {
+      p.rock([[-8, 7], [-3.4, 7], [-3.7, 4], [-3.4, 1.5], [-3.5, -.6], [4.3, -.6], [4.6, -2.4], [4, -4.6], [4.3, -7], [-8, -7]]);
+      p.track("gravel");
+      p.tag(.4, 2.2, "gravel bed", -1.2, -.4, "middle");
+      p.tag(0, -3, "shelf, cut in the rock", 0, -3, "middle");
+    });
+    ledge(1, "Ledge with a kerb", "where the edge is close to the rails", 124, function (p) {
+      p.rock([[-8, 7], [-2.8, 7], [-3.2, 4], [-2.9, 1.5], [-3, -.6], [2.5, -.6], [2.8, -2.4], [2.2, -4.6], [2.5, -7], [-8, -7]]);
+      p.track("gravel", 1.75);
+      p.box("tm", "kerb ledge", 1.75, 2.05, -.6, -.3);
+      p.box("tm2", "kerb ledge", 2.05, 2.25, -1.2, -.1);
+      p.tag(2.7, 1.3, "kerb", 2.2, -.2);
+      p.tag(-.6, 2.2, "gravel bed", -1.2, -.4, "middle");
+      p.tag(.8, -3, "peg, into the rock", 2.12, -1.1, "middle");
+    });
+    ledge(2, "Deep ledge", "a steep wall, rock to spare above", 108, function (p) {
+      p.rock([[-8, 7], [3.2, 7], [3.5, 4.8], [3, 3.5], [1, 3.9], [-1.4, 4], [-2.8, 3], [-3, 1], [-3, -.6], [3, -.6], [3.2, -2.6], [2.8, -4.4], [3.1, -7], [-8, -7]]);
+      p.track("gravel", 1.85);
+      p.box("tm2", "kerb deepledge", 1.85, 2.15, -.6, -.3);
+      p.box("tm", "post deepledge", 2.15, 2.45, -1.1, 3.85);
+      p.lamp(2, 1.9);
+      p.tag(0, 5.2, "the rock overhangs", 0, 5.2, "middle");
+      p.tag(3.4, 1.4, "post", 2.45, 1.1);
+      p.tag(3.6, -.1, "kerb", 2.1, -.4);
+      p.tag(0, -3, "floor, cut into the wall", 0, -3, "middle");
+    });
+    shelf(0, "Bracket", "the plain one", 92, function (p) {
+      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.8, 1.5], [-2, -1], [-1.7, -3], [-2, -5], [-1.8, -8], [-8, -8]]);
+      p.box("hole", "socket bracket", -3.1, -1.95, -1.1, -.5);
+      p.beam("hole", "socket bracket", -2.5, -4.3, -1.8, -3.75, .55);
+      p.beam("tm2", "strut bracket sidesup", -2.2, -4, 1.8, -1.05);
+      p.box("tm", "arm bracket sidesup", -2.95, 2.2, -.95, -.65);
+      p.track();
+      p.tag(2.6, .9, "arm", 2.1, -.75);
+      p.tag(1.7, -3.8, "strut", .2, -2.3);
+      p.tag(-3.6, -2.5, "socket", -2.8, -1.1, "middle");
+    });
+    shelf(1, "Half shelf", "its inner side on the rock", 92, function (p) {
+      p.rock([[-8, 7], [-2.2, 7], [-2.6, 4], [-2.3, 1.5], [-2.4, -.95], [.1, -.95], [.3, -2.6], [-.2, -4.4], [.1, -8], [-8, -8]]);
+      p.beam("tm2", "strut halfshelf sidesup", -.1, -3.6, 1.8, -1);
+      p.box("tm", "arm halfshelf sidesup", -2.2, 2.2, -.95, -.65);
+      p.track();
+      p.tag(2.6, .9, "arm", 2.1, -.75);
+      p.tag(2.2, -3.8, "strut", 1, -2.2);
+      p.tag(-2.5, -3, "narrow cut", -1.2, -1, "middle");
+    });
+    shelf(2, "Timber shelf", "with a plank deck", 92, function (p) {
+      p.rock([[-8, 7], [-1.9, 7], [-2.2, 4], [-1.9, 1.5], [-2.1, -1], [-1.8, -3], [-2.1, -8], [-8, -8]]);
+      p.beam("tm2", "strut timbershelf sidesup", -2.1, -3.9, 1.9, -1.15);
+      p.box("tm", "arm timbershelf sidesup", -2.9, 2.3, -1.1, -.8);
+      for (var i = 0; i < 14; i++) p.box("tm2", "timbershelf sidesup", -1.95 + i * .3, -1.65 + i * .3, -.8, -.65);
+      p.track();
+      p.tag(1.2, 1.5, "plank deck", 2.1, -.72, "middle");
+      p.tag(2.9, -2.1, "arm", 2.2, -1);
+      p.tag(1.7, -4.2, "strut", .2, -2.35);
+    });
+    shelf(3, "Corner shelf", "its strut runs up to the roof", 58, function (p) {
+      p.rock([[-8, 7], [10, 7], [10, 4.3], [7, 4.6], [4.4, 4.1], [1, 4.2], [-2, 3.8], [-1.8, 1.8], [-1.6, -.5], [-1.8, -3], [-1.6, -8], [-8, -8]]);
+      p.beam("tm", "longstrut cornershelf sidesup", -2.1, -5.2, 6.6, 4.9);
+      p.beam("tm2", "strut cornershelf sidesup", -1.4, -1.05, .5, -2);
+      p.box("tm", "arm cornershelf sidesup", -2.7, 2.2, -.95, -.65);
+      p.track();
+      p.tag(4, -.2, "long strut", 3.1, .75);
+      p.tag(3.2, -2.2, "arm", 2.1, -.9);
+      p.tag(1.5, -4, "short brace", -.2, -1.7);
+      p.tag(2, 5.1, "roof", 2, 5.1, "middle");
+    });
+    // under the four, a row of plain brackets along a wall, from the side
+    (function () {
+      var g = document.getElementById("shelves"), clip = "clip-cave" + (++clips), T = 276, H = 156, p, i;
+      el(el(g, "clipPath", { id: clip }), "rect", { x: 0, y: T, width: 760, height: H });
+      g = el(g, "g", { "clip-path": "url(#" + clip + ")" });
+      rockFill(el(g, "g", {}), [0, T, 760, H]);
+      p = pen(g, 380, T + 44, 17);
+      for (i = -5; i <= 5; i++) {
+        p.box("hole", "socket bracket", i * 4 - .25, i * 4 + .25, -4.2, -3.5);
+        p.box("tm2", "strut bracket sidesup", i * 4 - .13, i * 4 + .13, -3.9, -.95);
+        p.box("tm", "arm bracket sidesup", i * 4 - .15, i * 4 + .15, -.95, -.65);
+      }
+      p.side(-23, 23);
+      el(g, "rect", { "class": "glow", x: 0, y: T + 96, width: 760, height: H - 96, fill: "url(#deepdark)" });
+      p.tag(0, 1.4, "rock wall, right behind the track", 0, 1.4, "middle");
+      p.tag(-7.2, -2.5, "strut", -7.87, -2.4);
+      p.tag(.8, -2.5, "arm, end-on", .12, -.85);
+      p.tag(8.8, -2.5, "socket", 8.2, -3.8);
+      p.tag(0, -5.8, "the floor is far below: no posts", 0, -5.8, "middle");
+      say(document.getElementById("shelves"), 380, T + H + 19, "A row of brackets along a wall, from the side", "middle", true);
+    })();
+
+    // the stacked trestle: end-on and from the side
+    (function () {
+      var g = document.getElementById("stacked"), GAP = 5.4, OUT = 3.25, FOOT = -11.6;
+      function ground(g, x0, y0, y) { rockShape(g, [[x0, y], [x0 + 70, y + 4], [x0 + 160, y - 1], [x0 + 260, y + 3], [x0 + 376, y], [x0 + 376, y0 + 250], [x0, y0 + 250]]); }
+      function cart(p, x) { p.poly("tm", "tub", [[x - .43, 1.01], [x + .43, 1.01], [x + .3, .35], [x - .3, .35]]); }
+      panel(g, 0, 2, 376, 250, "Straight", "end-on: a track on one side or both", function (g, x0, y0) {
+        var S = 15, cx = x0 + 176, TY = y0 + 44, p = pen(g, cx, TY, S), k;
+        ground(g, x0, y0, TY - FOOT * S);
+        for (k = 0; k < 2; k++) {
+          var t = -.65 - k * GAP, foot = k ? FOOT : t - GAP;
+          p.beam("tm2", "xbrace stacked", -1.05, t - .4, 1.05, foot + .1, .16);
+          p.beam("tm2", "xbrace stacked", 1.05, t - .4, -1.05, foot + .1, .16);
+          (k ? [-1, 1] : [1]).forEach(function (d) {
+            p.beam("tm2", "strut stacked sidesup", d * 1.3, t - 2.8, d * 4, t - .35, .25);
+            var q = pen(g, cx + d * OUT * S, TY + k * GAP * S, S);
+            q.track();
+            if (k || d > 0) cart(q, 0);
+          });
+          p.box("tm", "arm stacked sidesup", k ? -4.8 : -1.5, 4.8, t - .3, t);
+        }
+        [-1.2, 1.2].forEach(function (x) { p.box("tm", "post stacked sidesup", x - .15, x + .15, FOOT - .4, -.65); });
+        p.lamp(-1.5, -1.6);
+        p.tag(5.5, .3, "upper line", 4.6, -.25);
+        p.tag(5.5, -1.6, "arm", 4.8, -.85);
+        p.tag(5.5, -3, "strut", 2.6, -2.3);
+        p.tag(5.5, -5.2, "lower line", 4.6, -5.65);
+        p.tag(-4.2, -2.6, "tower, beside", -1.35, -3.2, "end");
+        say(g, cx - 4.2 * S, TY + 3.5 * S, "the tracks", "end");
+        p.tag(-5.2, -9.4, "no posts below", -5.2, -9.4, "middle");
+        p.tag(-5.2, -10.2, "a track", -5.2, -10.2, "middle");
+      });
+      panel(g, 1, 2, 376, 250, "The same from the side", "for lines that run alongside each other", function (g, x0, y0) {
+        var S = 13, TY = y0 + 54, p = pen(g, x0 + 188, TY, S), k, i;
+        ground(g, x0, y0, TY - FOOT * S);
+        for (i = -3; i <= 3; i++) p.box("tm", "post stacked sidesup", i * 4 - .15, i * 4 + .15, FOOT - .4, -.65);
+        for (k = 0; k < 2; k++) {
+          p.box("tm2", "girt stacked", -15, 15, -k * GAP - 1.5, -k * GAP - 1.3);
+          for (i = -3; i <= 3; i++) {
+            p.box("tm2", "strut stacked sidesup", i * 4 - .12, i * 4 + .12, -k * GAP - 3.4, -k * GAP - .95);
+            p.box("tm", "arm stacked sidesup", i * 4 - .2, i * 4 + .2, -k * GAP - .95, -k * GAP - .65);
+          }
+          var q = pen(g, x0 + 188, TY + k * GAP * S, S);
+          q.side(-15, 15);
+          q.poly("tm", "tub", k ? [[5.3, 1.01], [6.7, 1.01], [6.5, .35], [5.5, .35]] : [[-6.7, 1.01], [-5.3, 1.01], [-5.5, .35], [-6.5, .35]]);
+          [k ? 5.6 : -6.4, k ? 6.4 : -5.6].forEach(function (x) { q.disc("steel2", "wheel", x, .195, .195); });
+        }
+        p.tag(0, 2.3, "upper line", 0, 0, "middle");
+        p.tag(0, -3.5, "lower line", 0, -GAP, "middle");
+        p.tag(2.6, -8.8, "cavern floor below", 2.6, -8.8, "middle");
+      });
+    })();
+
+    // a curved track seen from the side or from above: P is a list of [x, y] in metres, set close together
+    function inches(P) { var out = [0]; for (var i = 1; i < P.length; i++) out.push(out[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return out; }
+    // the point d metres along P, and the direction there
+    function spot(P, L, d) {
+      var i = 1; while (i < P.length - 1 && L[i] < d) i++;
+      var t = (d - L[i - 1]) / (L[i] - L[i - 1]), a = P[i - 1], b = P[i], w = L[i] - L[i - 1];
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / w, (b[1] - a[1]) / w];
+    }
+    // a line beside P, off to its left, from d0 to d1 metres
+    function beside(g, cx, cy, S, P, off, d0, d1, term, color, w) {
+      var L = inches(P), q = [], n = Math.max(2, Math.ceil((d1 - d0) / .5));
+      for (var i = 0; i <= n; i++) { var c = spot(P, L, d0 + (d1 - d0) * i / n); q.push([cx + (c[0] - c[3] * off) * S, cy - (c[1] + c[2] * off) * S]); }
+      el(g, "path", { fill: "none", stroke: color, "stroke-width": w, "data-term": term, d: "M" + pts(q).replace(/ /g, " L") });
+    }
+
+    // three lanes: the wide set and the buffer stop end-on, and a change of lane from above
+    // (frames.rs: SECOND_BEAM_UP and its blocks; yard/lanes.rs: lanes 2.7 m apart, a change 36 m long, the buffer stop 40 m after the points)
+    (function () {
+      var g = document.getElementById("lanes"), LANE = 2.7;
+      function redLight(g, x, y, r) { el(g, "circle", { "class": "glow", cx: x, cy: y, r: r, fill: "url(#redglow)" }); }
+      twoUp("lanes", 232, function (g) {
+        rockFill(el(g, "g", {}), [0, 0, 500, 232]);
+        var p = pen(g, 250, 196, 38), X = LANE + 1.9, k;
+        p.poly("hollow", "drift", [[-5.3, -.6], [-5.2, 3.6], [-4.8, 4.25], [4.8, 4.3], [5.2, 3.5], [5.3, -.6]]);
+        p.poly("bal", "ballast", [[-LANE - 1.9, -.6], [-LANE - 1.15, -.25], [LANE + 1.15, -.25], [LANE + 1.9, -.6]]);
+        [-LANE, 0, LANE].forEach(function (l) { p.box("tie", "tie lane", l - 1.3, l + 1.3, -.35, -.2); [-.7, .7].forEach(function (o) { p.box("rail", "rail lane", l + o - .07, l + o + .07, -.2, 0); }); });
+        [-1, 1].forEach(function (d) {
+          p.box("tm", "post set wideset", d * X - .15, d * X + .15, -.8, 3.3);
+          p.beam("tm2", "knee set wideset", d * (X - .1), 2.72, d * (X - .75), 3.37, .16);
+        });
+        p.box("tm", "cap set wideset", -X - .15, X + .15, 3.3, 3.6);
+        p.box("tm", "secondbeam wideset", -X - .15, X + .15, 3.72, 4.02);
+        for (k = 0; k < 5; k++) { var x = -X + 2 * X * k / 4, h = k % 4 ? .2 : .15; p.box("tm2", "secondbeam wideset", x - h, x + h, 3.6, 3.72); }
+        p.lamp(-X + .4, 2.1);
+        p.tag(-1.2, 2.5, "two beams, blocks between", -1.2, 3.8, "middle");
+        p.tag(3.6, 1.9, "posts only at the outside", 4.45, 1.5, "end");
+        p.tag(0, .9, "you ride one of three", 0, .05, "middle");
+      }, function (g) {
+        rockFill(el(g, "g", {}), [508, 0, 252, 232]);
+        var p = pen(g, 634, 168, 56);
+        p.poly("hollow", "drift", [[-2.2, -.6], [-2.2, 3.4], [2.2, 3.4], [2.2, -.6]]);
+        p.track("gravel");
+        [-1, 1].forEach(function (d) { p.box("tm2", "bufferstop", d * .8 - .12, d * .8 + .12, -.35, 1); });
+        p.box("tm", "bufferstop", -1.05, 1.05, .45, .8);
+        p.box("steel", "bufferstop", -.75, .75, .5, .75);
+        p.box("steel3", "lantern bufferstop", -.15, .15, .8, .86);
+        redLight(g, 634, 168 - 1.03 * 56, 52);
+        el(g, "rect", { "data-term": "lantern bufferstop", x: 634 - 7.5, y: 168 - 1.2 * 56, width: 15, height: 19, fill: "#e23b2a", stroke: "#5a120b" });
+        p.box("steel3", "lantern bufferstop", -.17, .17, 1.2, 1.26);
+        p.tag(0, 2.2, "red lantern", 0, 1.3, "middle");
+        p.tag(0, -.93, "buffer stop, across both rails", 0, -.93, "middle");
+      }, "End-on: one wide set over three lanes", "A closed lane");
+      // from above: 60 m of the three lanes
+      var id = "clip-cave" + (++clips), Y0 = 264, S = 12.6, CY = Y0 + 80, T0 = 4, T1 = 40, STOP = 44, x;
+      el(el(g, "clipPath", { id: id }), "rect", { x: 0, y: Y0, width: 760, height: 160 });
+      g = el(g, "g", { "clip-path": "url(#" + id + ")" });
+      el(g, "rect", { "class": "dirt", x: 0, y: Y0, width: 760, height: 160 });
+      el(g, "rect", { "class": "bal", "data-term": "ballast", x: -2, y: CY - 4.5 * S, width: 764, height: 9 * S });
+      function c(x) { var t = Math.max(0, Math.min(1, (x - T0) / (T1 - T0))); return LANE * (1 - t * t * (3 - 2 * t)); }
+      function tie(x, a, b) { box(g, "tie", "tie", x * S - 2, CY + (a - 1.2) * S, 4, (b - a + 2.4) * S); }
+      for (x = .5; x < 61; x += 1) { tie(x, -LANE, -LANE); if (x > T0 + 5 && x < T1 - 5) tie(x, 0, LANE); else { tie(x, 0, 0); tie(x, LANE, LANE); } }
+      function rail(f, a, b, term) { var q = []; for (var x = a; x <= b + .01; x += .5) q.push([x * S, CY + f(x) * S]); el(g, "path", { "data-term": term, fill: "none", stroke: "#b4b7c6", "stroke-width": 3, d: "M" + pts(q).replace(/ /g, " L") }); }
+      function flat(y) { return function () { return y; }; }
+      function off(d) { return function (x) { return c(x) + d; }; }
+      // where the change's rails run clear of the lanes' own, and where they cross them
+      function when(y, from) { for (var x = from; x < T1; x += .1) if (c(x) <= y) return x; return T1; }
+      var part = when(LANE - .22, T0), meet = when(.22, T0), f1 = when(LANE - 1.4, T0), f2 = when(1.4, T0);
+      rail(flat(-LANE - .7), 0, 61, "rail lane"); rail(flat(-LANE + .7), 0, 61, "rail lane");
+      rail(flat(LANE + .7), 0, 61, "rail lane");
+      rail(flat(LANE - .7), 0, T0, "rail lane"); rail(flat(LANE - .7), part, f1 - .7, "rail lane"); rail(flat(LANE - .7), f1 + .2, 61, "rail lane");
+      rail(flat(-.7), 0, meet, "rail lane"); rail(flat(-.7), T1, 61, "rail lane");
+      rail(flat(.7), 0, f2 - .2, "rail lane"); rail(flat(.7), f2 + .7, meet, "rail lane"); rail(flat(.7), T1, 61, "rail lane");
+      rail(off(-.7), T0, f2 - .7, "rail lanechange"); rail(off(-.7), f2 + .2, T1, "rail lanechange");
+      rail(off(.7), part, f1 - .2, "rail lanechange"); rail(off(.7), f1 + .7, T1, "rail lanechange");
+      box(g, "stand", "switch", T0 * S - 6, CY + 5.1 * S - 6, 12, 12);
+      // the buffer stop from above: its beam, the braces behind it, the lantern
+      [-.8, .8].forEach(function (d) { box(g, "tm2", "bufferstop", STOP * S, CY + (LANE + d) * S - 2, 1.7 * S, 4); });
+      box(g, "tm", "bufferstop", STOP * S - 3, CY + (LANE - 1.05) * S, 6, 2.1 * S);
+      redLight(g, STOP * S, CY + LANE * S, 22);
+      el(g, "rect", { "data-term": "lantern bufferstop", x: STOP * S - 3.5, y: CY + LANE * S - 3.5, width: 7, height: 7, fill: "#e23b2a", stroke: "#5a120b" });
+      say(g, T0 * S + 12, CY + 5.1 * S + 5, "switch: change here ...");
+      say(g, STOP * S, CY + 5.1 * S + 5, "... or run into the buffer stop", "middle");
+      say(g, 22 * S, CY - 4.8 * S, "a change of lane", "middle"); lead(g, 22 * S, CY - 4.6 * S, 26 * S, CY + (c(26) - .8) * S);
+      say(g, 50 * S, CY - 4.8 * S, "at least one lane is always open", "middle");
+      el(g, "polygon", { points: pts([[8, CY - LANE * S - 5], [8, CY - LANE * S + 5], [18, CY - LANE * S]]), fill: "#ffd18c", "class": "glow" });
+      el(g, "polygon", { points: pts([[8, CY - 5], [8, CY + 5], [18, CY]]), fill: "#ffd18c", "class": "glow" });
+      el(g, "polygon", { points: pts([[8, CY + LANE * S - 5], [8, CY + LANE * S + 5], [18, CY + LANE * S]]), fill: "#ffd18c", "class": "glow" });
+      say(document.getElementById("lanes"), 380, Y0 + 179, "From above, the timber sets left out", "middle", true);
+    })();
+
+    // a plunge of 45 degrees from the side, to scale (yard/plunges.rs: lip 36 m, 12 m straight, foot 23 m)
+    (function () {
+      var g = document.getElementById("plunge"), S = 9, CX = 108, CY = 62, id = "clip-cave" + (++clips), k, i;
+      el(el(g, "clipPath", { id: id }), "rect", { x: 0, y: 0, width: 760, height: 430 });
+      g = el(g, "g", { "clip-path": "url(#" + id + ")" });
+      el(g, "rect", { "class": "air", x: 0, y: 0, width: 760, height: 430 });
+      // the bend is laid so that the same share of the cart's weight stays on the rails while it gathers speed (Piece::Plunge)
+      var th = 5.5 * Math.PI / 180, x = 0, y = 0, v2 = 256, P = [[-13, 1.25], [0, 0]], ds = .5;
+      function go(len, press, dir) { for (var d = 0; d < len; d += ds) { th += dir * press * 9.81 * Math.cos(th) / v2 * ds; x += Math.cos(th) * ds; y -= Math.sin(th) * ds; v2 += 18.6 * Math.sin(th) * ds; P.push([x, y]); } }
+      go(36, .8, 1); go(12, 0, 1); go(23, 2.96, -1); P.push([x + 14, y - 14 * Math.tan(th)]);
+      var L = inches(P), end = L[L.length - 1];
+      function at(d) { return spot(P, L, d); }
+      function floor(x) { var F = [[-12, .5], [-1, -.75], [4, -3], [12, -12], [22, -21.5], [32, -31], [40, -38], [50, -39.6], [56, -38.6], [61, -36.4], [77, -37.8]]; for (var i = 1; i < F.length; i++) if (x <= F[i][0]) { var a = F[i - 1], b = F[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return -38; }
+      var rock = [[0, 430]]; for (x = -12; x <= 76; x += 3) rock.push([CX + x * S, CY - floor(x) * S]);
+      rockShape(g, rock.concat([[760, 430]]));
+      var p = pen(g, CX, CY, S), legs = [];
+      for (k = 16; k < end - 10; k += 4) { var q = at(k), top = q[1] - .65, f = floor(q[0]); if (top - f > 1.2) legs.push([q[0], top, f]); }
+      for (k = -41.6; k < 0; k += 3.2) for (i = 1; i < legs.length; i++) if (k < Math.min(legs[i][1], legs[i - 1][1]) - .7 && k > Math.max(legs[i][2], legs[i - 1][2]) + .4) p.box("tm2", "storey plunge", legs[i - 1][0], legs[i][0], k - .12, k + .12);
+      legs.forEach(function (l) { p.box("tm", "post plunge", l[0] - .17, l[0] + .17, l[2] - .5, l[1]); });
+      beside(g, CX, CY, S, P, -.55, 0, 14, "ballast", "#5c6378", 4);
+      beside(g, CX, CY, S, P, -.55, end - 14, end, "ballast", "#5c6378", 4);
+      beside(g, CX, CY, S, P, -.5, 14, end - 14, "stringer", "#a5703f", 3.4);
+      for (k = .5; k < end; k += 1) { q = at(k); p.beam("tie", "tie", q[0] + q[3] * .32 - q[2] * .14, q[1] - q[2] * .32 - q[3] * .14, q[0] + q[3] * .32 + q[2] * .14, q[1] - q[2] * .32 + q[3] * .14, .2); }
+      beside(g, CX, CY, S, P, -.05, 0, end, "rail plunge", "#b4b7c6", 2.8);
+      // a cart on the steep part
+      q = at(13 + 38);
+      var cart = el(g, "g", { transform: "translate(" + (CX + q[0] * S) + " " + (CY - q[1] * S) + ") rotate(45)" });
+      el(cart, "circle", { "class": "glow", cx: 14, cy: -9, r: 17, fill: "url(#lampglow)" });
+      el(cart, "polygon", { "class": "tm", points: "-9,-15 9,-15 7,-5 -7,-5" });
+      [-4, 4].forEach(function (d) { el(cart, "circle", { "class": "steel2", cx: d, cy: -3.5, r: 2.6 }); });
+      function mark(d, text, dx, dy) { var q = at(d), X = CX + q[0] * S, Y = CY - q[1] * S; say(g, X + dx, Y + dy, text, "start"); lead(g, X + dx - 4, Y + dy - 4, X + 3, Y - 3); }
+      say(g, 10, 30, "nearly level first, so you see it coming");
+      mark(13 + 17, "the lip: the cart goes light", 34, -22);
+      mark(13 + 43, "45 degrees", 36, -20);
+      mark(13 + 60, "the foot: you are pressed down", 20, -56);
+      say(g, 232, 372, "posts upright,", "end"); say(g, 232, 388, "timbers level", "end"); lead(g, 236, 372, CX + legs[7][0] * S, CY - legs[7][2] * S - 26);
+      // the three slopes there are
+      [[32, "32"], [45, "45"], [60, "60"]].forEach(function (a) {
+        var t = a[0] * Math.PI / 180, X = 560 + 120 * Math.cos(t), Y = 48 + 120 * Math.sin(t);
+        el(g, "path", { "data-term": "plunge", fill: "none", stroke: "#b4b7c6", "stroke-width": 3, d: "M536,46 L556,47 L" + X.toFixed(1) + "," + Y.toFixed(1) });
+        say(g, X + 6, Y + 8, a[1] + "\u00b0");
+      });
+      say(g, 560, 34, "how steep they come", "middle");
+    })();
+
+    // a level crossing from above, to scale: left with the connecting curve, right close up (yard/crossings.rs)
+    (function () {
+      var A = Math.PI / 3, u = [Math.cos(A), -Math.sin(A)], R = 60, back = R * Math.tan(A / 2);
+      function other(d) { return [u[0] * d, u[1] * d]; }
+      function ties(g, cx, cy, S, P, d0, d1, skip) {
+        var L = inches(P);
+        for (var k = d0; k < d1; k += 1) { var c = spot(P, L, k); if (skip && skip(c)) continue; beam(g, "tie", "tie", cx + (c[0] - c[3] * 1.3) * S, cy - (c[1] + c[2] * 1.3) * S, cx + (c[0] + c[3] * 1.3) * S, cy - (c[1] - c[2] * 1.3) * S, .28 * S); }
+      }
+      function arrow(g, x, y, a) { el(g, "polygon", { "class": "glow", fill: "#ffd18c", points: "-6,-4 -6,4 8,0", transform: "translate(" + x + " " + y + ") rotate(" + a + ")" }); }
+      twoUp("crossing", 345, function (g) {
+        var S = 7.4, cx = 312, cy = 92, i, mine = [[-43, 0], [26, 0]], them = [other(-16), other(40)], curve = [];
+        for (i = 0; i <= 60; i++) { var t = A * i / 60; curve.push([-back + R * Math.sin(t), -R * (1 - Math.cos(t))]); }
+        el(g, "rect", { "class": "dirt", x: 0, y: 0, width: 500, height: 345 });
+        [[mine, 69], [them, 56], [curve, R * A]].forEach(function (q) { beside(g, cx, cy, S, q[0], 0, 0, q[1], "ballast", "#5c6378", 3.7 * S); });
+        ties(g, cx, cy, S, them, .5, 56, function (c) { return Math.abs(c[1]) < 2.1; });
+        ties(g, cx, cy, S, curve, 13, R * A - 13);
+        ties(g, cx, cy, S, mine, .5, 69);
+        [-.7, .7].forEach(function (o) {
+          beside(g, cx, cy, S, curve, o, o > 0 ? 9 : 0, o > 0 ? R * A - 9 : R * A, "rail connecting", "#b4b7c6", 2.2);
+          beside(g, cx, cy, S, them, o, 0, 56, "rail crossing", "#b4b7c6", 2.2);
+          beside(g, cx, cy, S, mine, o, 0, 69, "rail crossing", "#b4b7c6", 2.2);
+        });
+        box(g, "stand", "switch", cx - back * S - 6, cy - 32, 12, 12);
+        arrow(g, 18, cy, 0); arrow(g, 480, cy, 0);
+        var a = other(-13), b = other(33); arrow(g, cx + a[0] * S, cy - a[1] * S, 60); arrow(g, cx + b[0] * S, cy - b[1] * S, 60);
+        say(g, 12, cy + 34, "your line");
+        say(g, cx - 52, cy - 62, "another line", "end"); lead(g, cx - 48, cy - 66, cx - 38, cy - 66);
+        say(g, cx + 34, cy - 18, "straight over, no choice");
+        say(g, 150, 214, "the connecting curve:", "middle"); say(g, 150, 230, "a way onto the other line", "middle"); lead(g, 176, 200, cx - 12.5 * S, cy + 5.1 * S);
+        say(g, 12, 333, "any angle from 35 to 125 degrees");
+      }, function (g) {
+        var S = 27, cx = 634, cy = 165, sn = Math.sin(A), mine = [[-6, 0], [6, 0]], them = [other(-8), other(8)], gap = .2;
+        el(g, "rect", { "class": "dirt", x: 508, y: 0, width: 252, height: 345 });
+        beside(g, cx, cy, S, them, 0, 0, 16, "ballast", "#5c6378", 3.7 * S);
+        beside(g, cx, cy, S, mine, 0, 0, 12, "ballast", "#5c6378", 3.7 * S);
+        ties(g, cx, cy, S, them, .5, 16, function (c) { return Math.abs(c[1]) < 2.15; });
+        ties(g, cx, cy, S, mine, .5, 12);
+        // my rails, each with a gap for the flange just inside each of the other line's
+        [-.7, .7].forEach(function (o) {
+          var m = 6 - o / Math.tan(A), h = .7 / sn;
+          [[0, m - h], [m - h + gap, m + h - gap], [m + h, 12]].forEach(function (q) { beside(g, cx, cy, S, mine, o, q[0], q[1], "rail crossing", "#b4b7c6", 4); });
+          // the other line's end against mine, with a gap inside
+          m = 8 + o / Math.tan(A);
+          [[0, m - h - .08], [m - h + gap, m + h - gap], [m + h + .08, 16]].forEach(function (q) { beside(g, cx, cy, S, them, o, q[0], q[1], "rail crossing", "#b4b7c6", 4); });
+        });
+        say(g, 634, 20, "a gap for the wheel's flange", "middle"); lead(g, 634, 26, 639, cy - .9 * S);
+        say(g, 634, 318, "one line's ties run on,", "middle"); say(g, 634, 334, "the other's stop beside them", "middle");
+      }, "From above", "Close up");
+    })();
+
+    // a shaft with two lines winding down it: left, cut open down the middle, looking at the back wall; right, from above. Not to scale
+    (function () {
+      var R = 18, DROP = 6, FL = -26, WALL = 2.1;
+      twoUp("spiral", 345, function (g) {
+        var p = pen(g, 250, 56, 10), k;
+        rockFill(el(g, "g", {}), [0, 0, 500, 345]);
+        el(g, "polygon", { "class": "hollow", "data-term": "shaft", style: "fill:#000;fill-opacity:.5", points: pts([[46, 0], [454, 0], [450, 70], [456, 140], [449, 220], [453, 318], [360, 322], [250, 314], [140, 321], [47, 317], [51, 240], [44, 150], [50, 80]]) });
+        // half way round the back, from left to right: t 0 to 1, out: metres out from the track's middle, toward the wall
+        function at(t, out) { return -(R + out) * Math.cos(t * Math.PI); }
+        function pass(top, line, hold) {
+          var t, i, N = 14, path = function (dy) { var q = []; for (i = 0; i <= 60; i++) q.push([at(i / 60, 0), top - DROP * i / 60 + dy]); return q; };
+          function run(color, term, dy, w) { el(g, "path", { fill: "none", stroke: color, "stroke-width": w, "data-term": term, d: "M" + path(dy).map(function (q) { return (250 + q[0] * 10).toFixed(1) + "," + (56 - q[1] * 10).toFixed(1); }).join(" L") }); }
+          for (i = 0; i <= N; i++) { t = i / N; hold(t, top - DROP * t); }
+          run("#a86f3c", "stringer", -.5, 3.4);
+          for (i = 0; i <= 56; i++) { t = i / 56; p.beam("tie", "tie", at(t, -1.3), top - DROP * t - .28, at(t, 1.3) + .12, top - DROP * t - .28, .16); }
+          run("#b4b4c8", "rail " + line, -.06, 2.6);
+        }
+        function bracket(t, y) {
+          p.beam("tm2", "strut bracket sidesup", at(t, -1.1), y - .95, at(t, WALL), y - 4.3, .26);
+          p.beam("tm", "arm bracket sidesup", at(t, -1.35) - .12, y - .8, at(t, WALL + .3) + .12, y - .8, .3);
+        }
+        el(g, "polygon", { "class": "hole", points: pts([[196, 128], [212, 122], [300, 128], [312, 140], [306, 206], [292, 216], [214, 210], [200, 196]]) });
+        pass(0, "helix", bracket);
+        pass(-DROP, "line2", function (t, y) { if (t < .38 || t > .62) bracket(t, y); });
+        // the wall steps back here: a bridge from rock to rock
+        var y0 = -DROP * 1.38 - .8, y1 = -DROP * 1.62 - .8, u = at(.38, 0), v = at(.62, 0);
+        p.beam("tm", "strutbridge bridge", u - .6, y0 - 4.2, -2.6, (y0 + y1) / 2 + .05, .3);
+        p.beam("tm", "strutbridge bridge", v + .6, y1 - 3.8, 2.6, (y0 + y1) / 2 - .35, .3);
+        p.beam("tm", "strutbridge bridge", -3, (y0 + y1) / 2 + .1, 3, (y0 + y1) / 2 - .5, .28);
+        pass(-DROP * 2, "helix", bracket);
+        pass(-DROP * 3, "line2", function (t, y) {
+          if (y - .65 < FL + 1) return;
+          if (y - .65 > FL + 2.5) p.beam("tm2", "xbrace tiered", at(t, -1.2), y - 1, at(t, 1.2) + .12, FL + .3, .16);
+          [-1.2, 1.2].forEach(function (d) { p.box("tm", "post tiered", at(t, d) - .13, at(t, d) + .13, FL - .4, y - .7); });
+          p.beam("tm", "cap tiered", at(t, -1.35) - .12, y - .8, at(t, 1.35) + .12, y - .8, .3);
+        });
+        p.tag(9.5, 3.4, "your line", 8, -4.05, "middle");
+        p.tag(-9, 3.4, "brackets out of the wall", -8.4, -2.6, "middle");
+        p.tag(-10.5, -5.8, "another line", -8, -8.05, "middle");
+        p.tag(0, -12.6, "a bridge, where", 0, -12.6, "middle");
+        p.tag(0, -14.1, "the wall steps back", 0, -14.1, "middle");
+        p.tag(0, -28.2, "near the floor: a trestle", 0, -28.2, "middle");
+        p.tag(-24, -28.2, "not to scale", -24, -28.2);
+      }, function (g) {
+        function hole(cy) { var q = []; for (var i = 0; i < 26; i++) { var a = i / 26 * 2 * Math.PI, r = 70 + 3 * Math.sin(i * 2.4); q.push([634 + r * Math.cos(a), cy + r * Math.sin(a)]); } el(g, "polygon", { "class": "hollow", "data-term": "shaft", points: pts(q) }); }
+        function wind(cy, turns, r0, r1) {
+          var d = "", i, n = Math.round(turns * 40);
+          for (i = 0; i <= n; i++) { var a = i / 40 * 2 * Math.PI - Math.PI / 2, r = r0 + (r1 - r0) * i / n; d += (i ? " L" : "M") + (634 + r * Math.cos(a)).toFixed(1) + "," + (cy + r * Math.sin(a)).toFixed(1); }
+          el(g, "path", { d: d, fill: "none", stroke: "#6e4628", "stroke-width": 9, "stroke-dasharray": "3 3", "data-term": "helix" });
+          el(g, "path", { "class": "railp", "data-term": "rail helix", d: d });
+        }
+        rockFill(el(g, "g", {}), [508, 0, 252, 345]);
+        hole(76); wind(76, 1, 58, 58);
+        say(g, 634, 73, "the middle", "middle"); say(g, 634, 89, "stays empty", "middle");
+        say(g, 634, 167, "laps of one size", "middle");
+        hole(250); wind(250, 2.4, 58, 30);
+        say(g, 634, 339, "each lap tighter", "middle");
+      }, "A shaft, cut open down the middle", "From above: two shapes");
+    })();
+
+    // trestles in storeys (supports.rs: STOREY, LEAN_FROM, BATTER, TRESTLE_MAX), from the side and end-on. deep: the floor under the rails, metres
+    function lean(deep) { return Math.max(0, Math.min(1, (deep - 8) / 12)) * .2; }
+    // how far under the cap each storey begins; the lowest takes what is left
+    function levels(deep) { var out = [0]; while (out[out.length - 1] + 3.2 < deep - 1.5) out.push(out[out.length - 1] + 3.2); return out.concat(deep); }
+    // one frame end-on, its cap's top at y = top
+    function bent(p, term, post, top, deep, half) {
+      var out = lean(deep), L = levels(deep + top - .3);
+      function x(d) { return (half || 1.2) + d * out; }
+      for (var k = 0; k + 1 < L.length; k++) {
+        [-1, 1].forEach(function (d) { p.beam("tm2", "xbrace " + term, -d * (x(L[k] + .3) - .1), top - .6 - L[k], d * (x(L[k + 1]) - .1), top - .1 - L[k + 1], .16); });
+        if (k) p.box("tm", "storey " + term, -x(L[k]) - .3, x(L[k]) + .3, top - .42 - L[k], top - .18 - L[k]);
+      }
+      [-1, 1].forEach(function (d) { p.beam("tm", post + " " + term, d * x(0), top - .2, d * x(deep + top + .3), -deep - .5); });
+      p.box("tm", "cap " + term, -x(0) - .15, x(0) + .15, top - .3, top);
+      return x;
+    }
+    // the timber between two frames, from the side: a level one at each storey and a slanting one in each
+    function bay(p, term, x0, x1, top, deep, k) {
+      var L = levels(deep + top - .3);
+      for (var i = 0; i + 1 < L.length; i++) {
+        var a = top - .6 - L[i], b = top - .3 - L[i + 1];
+        p.beam("tm2", "sway " + term, x0, (k + i) % 2 ? b : a, x1, (k + i) % 2 ? a : b, .13);
+        if (i) p.box("tm2", "girt " + term, x0, x1, top - .4 - L[i], top - .2 - L[i]);
+      }
+    }
+    function storeys(id, deep, S, TY, term, post, tags) {
+      var H = 345;
+      function ground(g, x0, w) {
+        var y = TY + deep * S;
+        rockShape(g, [[x0, y - 2], [x0 + w * .2, y + 3], [x0 + w * .45, y - 3], [x0 + w * .7, y + 2], [x0 + w, y - 2], [x0 + w, H], [x0, H]]);
+      }
+      twoUp(id, H, function (g) {
+        ground(g, 0, 500);
+        var p = pen(g, 250, TY, S), w = 250 / S, m = Math.ceil(w / 4), i;
+        for (i = -m; i < m; i++) bay(p, term, i * 4, i * 4 + 4, -.65, deep, i + 100);
+        for (i = -m; i <= m; i++) {
+          p.box("tm", post + " " + term, i * 4 - .15, i * 4 + .15, -deep - .5, -.95);
+          p.box("tm", "cap " + term, i * 4 - .2, i * 4 + .2, -.95, -.65);
+          if (i % 4 === 0) p.lamp(i * 4 + .35, -1.3);
+        }
+        p.side(-w, w);
+        tags(p, null);
+      }, function (g) {
+        ground(g, 508, 252);
+        var p = pen(g, 602, TY, S), x = bent(p, term, post, -.65, deep);
+        p.track();
+        p.lamp(1.6, -1.25);
+        tags(null, p, x);
+      }, "From the side", "End-on, along the track");
+    }
+    storeys("trestle", 8, 24, 86, "tiered", "post", function (side, end) {
+      if (side) {
+        side.tag(-2, 2.2, "stringer", -1.6, -.45, "middle");
+        side.tag(5.8, 2.2, "cap, end-on", 4.1, -.8, "middle");
+        side.tag(1.4, 1, "girt, frame to frame", 1.4, -4.1, "middle");
+        side.tag(-5.2, -7, "post", -4.15, -6.7, "end");
+        side.tag(6, -8.8, "sway brace", 5.6, -6.2, "middle");
+        side.tag(0, -9.6, "cavern floor, up to 8 m under the rails", 0, -9.6, "middle");
+      } else {
+        end.tag(2.6, .8, "track", 1.3, -.28);
+        end.tag(2.6, -2, "X brace", .55, -2);
+        end.tag(2.6, -3.7, "level timber", 1.4, -4);
+        end.tag(2.6, -5.3, "one storey", 1.2, -5.3);
+        end.tag(2.6, -7, "post, upright", 1.35, -6.9);
+      }
+    });
+    storeys("talltrestle", 16, 16.5, 44, "talltrestle", "leg", function (side, end, x) {
+      if (side) {
+        side.tag(-2, 1.6, "stringer", -1.6, -.45, "middle");
+        side.tag(-5, -14.2, "leg", -4.15, -13.9, "end");
+        side.tag(0, -17.4, "cavern floor, 16 m under the rails at the most", 0, -17.4, "middle");
+      } else {
+        end.tag(3, .8, "track", 1.3, -.28);
+        end.tag(3, -2.6, "X brace", .7, -2.4);
+        end.tag(3.6, -5.4, "level timber", x(3.2) + .3, -4.2);
+        end.tag(4.2, -11, "leg, leaning", x(10) + .15, -10.8);
+        end.tag(0, -17.4, "a wider stance", 0, -17.4, "middle");
+      }
+    });
+
+    // each bridge from the side (r: half the gap, w: half the picture) and end-on, in metres
+    function socket(p, x, y, h) { [-1, 1].forEach(function (d) { p.box("hole", "socket", d * x - .5, d * x + .5, y - h, y); }); }
+    var BRIDGES = [
+      ["Beam bridge", "over a narrow crack", function (p, r, w) {
+        socket(p, r + 1.2, -.6, .55);
+        p.box("tm", "mainbeam beambridge bridge", -r - 1.5, r + 1.5, -1.1, -.65);
+        p.side(-w, w);
+      }, function (p) {
+        [-.7, .7].forEach(function (x) { p.box("tm", "mainbeam beambridge bridge", x - .2, x + .2, -1.1, -.65); });
+        p.track();
+      }],
+      ["Strutted bridge", "over most chasms", function (p, r, w) {
+        [-1, 1].forEach(function (d) {
+          p.beam("tm", "strutbridge strut bridge", d * (r + .5), -7.2, d * 1.9, -1);
+          p.beam("tm2", "strutbridge strut bridge", d * (r + .5), -3.8, d * 3.6, -.8, .25);
+        });
+        p.box("tm", "straining strutbridge bridge", -2.3, 2.3, -.95, -.65);
+        p.side(-w, w);
+      }, function (p) {
+        [-.7, .7].forEach(function (x) {
+          p.box("tm", "strutbridge strut bridge", x - .15, x + .15, -7.2, -.95);
+          p.box("tm", "straining strutbridge bridge", x - .15, x + .15, -.95, -.65);
+        });
+        p.track();
+      }],
+      ["Braced bridge", "over the widest", function (p, r, w) {
+        var n = 4, span = (2 * r - 2.4) / n, start = -r + 1.2, i;
+        p.side(-w, w);
+        for (i = 0; i < 2 * n; i++) p.box("tm2", "crossbeam bracedbridge bridge", start + (i + .5) * span / 2 - .15, start + (i + .5) * span / 2 + .15, -.95, -.65);
+        p.box("tm", "bottombeam bracedbridge bridge", -r - 1.2, r + 1.2, -1.25, -.95);
+        for (i = 0; i < n; i++) {
+          var l = start + i * span, up = i < n / 2;
+          p.beam("tm2", "diagonal bracedbridge bridge", up ? l + span : l, 2.9, up ? l : l + span, -.8, .18);
+        }
+        for (i = 0; i <= n; i++) p.box("tm", "post bracedbridge bridge", start + i * span - .15, start + i * span + .15, -.95, 3);
+        p.box("tm", "topbeam bracedbridge bridge", start - .3, -start + .3, 3, 3.3);
+        for (i = 0; i <= n; i++) p.box("tm", "bridgecap bracedbridge bridge", start + i * span - .15, start + i * span + .15, 3.3, 3.6);
+        // a strut from each wall, 45 degrees, up to where the second post stands on the bottom beam
+        [-1, 1].forEach(function (d) { var h = -start - span; p.beam("tm2", "strut bracedbridge bridge", d * h, -1.2, d * (r + .5), -1.2 - (r + .5 - h), .24); });
+        [-1, 1].forEach(function (d) { p.beam("tm", "diagonal bracedbridge bridge", d * (r + .6), -1, d * (r - 1.2), 3.1); });
+        p.lamp(start + span + .3, 1.6);
+        p.lamp(start + 3 * span + .3, 1.6);
+      }, function (p) {
+        p.box("tm2", "crossbeam bracedbridge bridge", -2.2, 2.2, -.95, -.65);
+        [-1.9, 1.9].forEach(function (x) {
+          p.box("tm", "bottombeam bracedbridge bridge", x - .15, x + .15, -1.25, -.95);
+          p.box("tm", "post bracedbridge bridge", x - .15, x + .15, -.95, 3);
+          p.box("tm", "topbeam bracedbridge bridge", x - .15, x + .15, 3, 3.3);
+          p.box("tm2", "strut bracedbridge bridge", x - .12, x + .12, -6.6, -1.25);
+        });
+        p.box("tm", "bridgecap bracedbridge bridge", -2.15, 2.15, 3.3, 3.6);
+        p.track();
+        p.lamp(-1.6, 1.6);
+      }]
+    ];
+
+    // a bridge taken apart: the side with its parts named, and the same end-on
+    function apart(id, i, r, sideTags, endTags) {
+      var H = 330, S = 24, TY = 132, a = 250 - r * S, b = 250 + r * S;
+      twoUp(id, H, function (g) {
+        rockShape(g, [[0, 0], [a + 4, 0], [a - 4, 60], [a, TY], [a + 5, 200], [a - 4, 270], [a + 4, H], [0, H]]);
+        rockShape(g, [[500, 0], [b - 3, 0], [b + 4, 50], [b, TY], [b - 5, 210], [b + 4, 280], [b - 3, H], [500, H]]);
+        var p = pen(g, 250, TY, S);
+        BRIDGES[i][2](p, r, 250 / S);
+        sideTags(p, r);
+      }, function (g) {
+        var p = pen(g, 590, TY, S);
+        BRIDGES[i][3](p);
+        endTags(p, g);
+      }, "From the side: " + BRIDGES[i][1], "End-on, along the track");
+    }
+    apart("beamparts", 0, 2.6, function (p, r) {
+      p.tag(0, 2.2, "rail and ties", 0, 0, "middle");
+      p.tag(-5.6, 1.5, "stringer", -4.4, -.45, "middle");
+      p.tag(0, -2.6, "main beam", 0, -1.1, "middle");
+      p.tag(5.8, -2.8, "socket, cut in the rock", r + 1.5, -1.1, "middle");
+      p.tag(0, -6, "open air", 0, -6, "middle");
+    }, function (p, g) {
+      p.tag(1.9, .6, "rail", .75, -.1);
+      p.tag(1.9, -.15, "tie", 1.3, -.28);
+      p.tag(1.9, -.9, "stringer", .85, -.5);
+      p.tag(1.9, -1.9, "main beam,", .9, -1);
+      say(g, 590 + 1.9 * 24, 132 + 2.5 * 24, "one per rail");
+    });
+    apart("strutparts", 1, 5.46, function (p, r) {
+      p.tag(0, 2.2, "stringer, under each rail", .2, -.45, "middle");
+      p.tag(0, -2.6, "straining beam", 0, -.95, "middle");
+      p.tag(-.2, -5.4, "long strut", -4.1, -5, "start");
+      p.tag(-1.6, -3.6, "short strut", -4.6, -2.3, "start");
+      p.tag(8, -5.8, "socket", r + .4, -7, "middle");
+    }, function (p, g) {
+      p.tag(1.9, .1, "track", 1.3, -.28);
+      p.tag(1.9, -.9, "straining beam", .85, -.8);
+      p.tag(1.9, -4, "long struts,", .85, -3.9);
+      say(g, 590 + 1.9 * 24, 132 + 4.6 * 24, "one per rail");
+    });
+    apart("bracedparts", 2, 8.38, function (p, r) {
+      p.tag(.9, 4.6, "top beam", .9, 3.2, "middle");
+      p.tag(-6.6, 4.6, "cap, end-on", -7, 3.6, "middle");
+      p.tag(-3.4, -6.2, "strut, from the wall", -6.3, -3.9, "middle");
+      p.tag(-3.2, 4.6, "diagonal", -1.4, 1.46, "middle");
+      p.tag(3.6, 4.6, "post", 3.6, 2.9, "middle");
+      p.tag(1.6, -2.9, "bottom beam", 1.6, -1.25, "middle");
+      p.tag(-1, -4.3, "cross beam, end-on", -.9, -.85, "middle");
+      p.tag(6.3, -2.4, "stringer", 5.6, -.5, "middle");
+    }, function (p) {
+      p.tag(0, 4.6, "cap", 0, 3.6, "middle");
+      p.tag(2.5, 3, "top beam", 2.05, 3.15);
+      p.tag(.2, 1.9, "you ride", .2, 1.9, "middle");
+      p.tag(.2, 1.3, "through here", .2, 1.3, "middle");
+      p.tag(2.5, 1.7, "post", 2.05, 1.9);
+      p.tag(2.5, .2, "stringer", .85, -.5);
+      p.tag(0, -3.2, "cross beam", 0, -.95, "middle");
+      p.tag(2.5, -2, "bottom beam", 2, -1.25);
+      p.tag(2.5, -4.6, "strut", 2.02, -4.4);
+    });
+
+    // other lines in the same cavern, looking along yours, not to scale
+    (function () {
+      var g = document.getElementById("otherlines"), S = 13, CX = 330, CY = 236, i;
+      rockFill(g, [0, 0, 760, 420]);
+      el(g, "polygon", { "class": "hollow", "data-term": "cavern", points: pts([[96, 60], [180, 28], [300, 40], [420, 18], [560, 34], [650, 62], [664, 130], [650, 200], [672, 280], [690, 372], [560, 384], [420, 374], [300, 384], [190, 376], [104, 382], [88, 300], [104, 220], [90, 140]]) });
+      [[-2, 100], [650, 762]].forEach(function (q) { box(g, "hollow", "drift", q[0], CY - 9.3 * S, q[1] - q[0], 4.35 * S); });
+      // far across, on the back wall
+      function backY(x) { return 268 + (x - 440) * .11; }
+      el(g, "ellipse", { "class": "hole", "data-term": "line2", cx: 444, cy: 258, rx: 11, ry: 15 });
+      el(g, "polygon", { "class": "backrock", "data-term": "ledge line2", points: pts([[442, backY(442)], [640, backY(640)], [636, backY(636) + 11], [580, backY(580) + 8], [520, backY(520) + 13], [446, backY(446) + 10]]) });
+      for (i = 450; i < 632; i += 7) box(g, "tie", "line2", i, backY(i) - 2, 2.5, 2);
+      beam(g, "rail", "line2", 444, backY(444) - 3.5, 638, backY(638) - 3.5, 2);
+      el(g, "ellipse", { "class": "hole", "data-term": "line2", cx: 642, cy: 281, rx: 10, ry: 14 });
+      // yours, on a trestle; one alongside, on brackets; one down on the floor
+      var p = pen(g, CX, CY, S);
+      bent(p, "tiered", "post", -.65, 10.8); p.track();
+      var b = pen(g, 134, 226, S);
+      b.beam("tm2", "strut bracket sidesup", 1.1, -.95, -3.2, -5.6, .24); b.box("tm", "arm bracket sidesup", -3.4, 1.35, -.95, -.65); b.track();
+      var d = pen(g, 598, 370, S); d.track("gravel");
+      [b, d].forEach(function (q) { q.box("tie", "line2 tie", -1.3, 1.3, -.35, -.2); [-.7, .7].forEach(function (x) { q.box("rail", "line2 rail", x - .07, x + .07, -.2, 0); }); });
+      // one crossing over yours, 5.5 m up, on a braced bridge from wall to wall
+      var o = pen(g, 377, CY - 5.5 * S, S), n = 8, w = 4.6, x0 = -n / 2 * w;
+      o.box("tm", "bottombeam bracedbridge bridge", x0 - 2.8, -x0 + 2.8, -1.4, -1.1);
+      o.side(-31, 31); o.box("rail", "line2 rail", -31, 31, -.2, 0);
+      for (i = 0; i <= n; i++) {
+        var x = x0 + i * w;
+        o.box("tm", "post bracedbridge bridge", x - .13, x + .13, -1.1, 3);
+        o.box("tm", "bridgecap bracedbridge bridge", x - .15, x + .15, 3.3, 3.6);
+        if (i < n) o.beam("tm2", "diagonal bracedbridge bridge", x, i < n / 2 ? -1 : 2.9, x + w, i < n / 2 ? 2.9 : -1, .16);
+      }
+      o.box("tm", "topbeam bracedbridge bridge", x0 - .3, -x0 + .3, 3, 3.3);
+      [-1, 1].forEach(function (d) { o.beam("tm", "bracedbridge bridge", d * (x0 - 2.2), -1.2, d * x0, 3.1, .24); });
+      say(g, 377, 66, "a line that crosses over yours", "middle");
+      say(g, CX + 26, CY - 12, "your line"); lead(g, CX + 22, CY - 14, CX + 14, CY - 4);
+      say(g, 196, 262, "one alongside", "middle"); say(g, 196, 278, "for a while", "middle"); lead(g, 176, 248, 152, 232);
+      say(g, 540, 244, "one far across the hollow", "middle"); lead(g, 540, 250, 540, 272);
+      say(g, 540, 330, "one below, and no way", "middle"); say(g, 540, 346, "down in sight", "middle"); lead(g, 574, 350, 588, 362);
+      say(g, 14, 408, "not to scale");
+    })();
+
+    // supports that hand over to one another (chain.rs, look Shared): one frame at each change, and it belongs to both
+    (function () {
+      var S = 12.4, H = 216;
+      function wall(g, shade) { rockFill(el(g, "g", {}), [0, 0, 500, H]); el(g, "rect", { x: 0, y: 0, width: 500, height: H, fill: "#000", opacity: shade, "pointer-events": "none" }); }
+      // a trestle's frame from the side, and the timbers from one to the next, over a floor 11 m down
+      function frame(p, x, deep, term) { p.box("tm", "post " + (term || "tiered"), x - .15, x + .15, -deep - .5, -.95); p.box("tm", "cap " + (term || "tiered"), x - .2, x + .2, -.95, -.65); }
+      twoUp("handover1", H, function (g) {
+        wall(g, .5);
+        var p = pen(g, 0, 50, S), x, D = 11.2;
+        p.rock([[0, -.6], [9, -.6], [9.4, -1.1], [17.6, -1.1], [18.4, -4], [17.4, -8], [18.6, -11.4], [40.5, -11.2], [40.5, -14], [0, -14]]);
+        p.side(0, 40.4);
+        p.box("bal", "ballast", 0, 9.8, -.62, -.3);
+        p.box("tm", "kerb ledge", 0, 10, -.66, -.3);
+        for (x = 10; x <= 18; x += 4) p.box("tm", "arm halfshelf sidesup", x - .15, x + .15, -.95, -.65);
+        for (x = 22; x <= 26; x += 4) { p.box("hole", "socket bracket", x - .3, x + .3, -5.2, -4.3); p.box("tm2", "strut bracket sidesup", x - .13, x + .13, -4.7, -.95); p.box("tm", "arm bracket sidesup", x - .15, x + .15, -.95, -.65); }
+        for (x = 30; x < 40; x += 4) bay(p, "tiered", x, x + 4, -.65, D, (x - 30) / 4 + 100);
+        for (x = 30; x <= 38; x += 4) frame(p, x, D, x === 30 ? "halfframe handover" : "tiered");
+        [4.15, 7.35].forEach(function (y) { p.box("tm2", "halfframe handover", 29.7, 30.3, -y - .15, -y + .15); });
+        p.tag(4.8, 2.4, "ledge", 4.8, -.4, "middle");
+        p.tag(14, 2.4, "half shelf", 14, -.7, "middle");
+        p.tag(23.6, 2.4, "brackets", 22.1, -.7, "middle");
+        p.tag(34.6, 2.4, "trestle", 34.1, -.7, "middle");
+        p.tag(28.4, -9.4, "the frame both share", 29.8, -8.8, "end");
+      }, function (g) {
+        el(g, "rect", { "class": "air", x: 508, y: 0, width: 252, height: H });
+        rockShape(g, [[508, 0], [560, 0], [553, 40], [562, 90], [551, 150], [560, 190], [660, 194], [760, 190], [760, H], [508, H]]);
+        var p = pen(g, 622, 50, S);
+        p.beam("tm2", "halfframe handover", 1.2, -2.4, -.3, -.9, .2);
+        p.box("tm2", "halfframe handover", -5.4, 1.35, -4.3, -4.05); p.box("tm2", "halfframe handover", -5.4, 1.35, -7.5, -7.25);
+        p.box("tm", "post halfframe handover", 1.05, 1.35, -11.9, -.9);
+        p.box("tm", "arm halfframe handover", -5.6, 1.5, -.95, -.65);
+        p.track();
+        p.tag(2.6, 1.6, "arm, one end", 1.5, -.75); p.tag(2.6, .3, "in the wall", 2.6, .3);
+        p.tag(2.4, -5.6, "a leg under", 1.4, -5.6); p.tag(2.4, -6.9, "the other end", 2.4, -6.9);
+        p.tag(2.4, -10, "timbers to", 1.1, -7.3); p.tag(2.4, -11.3, "the wall", 2.4, -11.3);
+      }, "From the side: the wall gives way to a floor", "The frame both share, end-on");
+      twoUp("handover2", H, function (g) {
+        el(g, "rect", { "class": "air", x: 0, y: 0, width: 500, height: H });
+        var p = pen(g, 0, 72, S), x, D = 10, i;
+        p.rock([[0, -D], [10.4, -D - .2], [11.4, -13], [0, -13]]);
+        p.rock([[25, -13], [26, -D - .1], [40.5, -D], [40.5, -13]]);
+        [[-2, 2], [2, 6], [6, 10], [26, 30], [30, 34], [34, 38], [38, 42]].forEach(function (b, k) { bay(p, "tiered", b[0], b[1], -.65, D, k + 100); });
+        [2, 6, 10, 26, 30, 34, 38].forEach(function (x) { frame(p, x, D); });
+        p.box("tm", "bottombeam bracedbridge bridge", 9.6, 26.4, -1.25, -.95);
+        [10, 26].forEach(function (x) { p.box("tm", "secondcap handover", x - .2, x + .2, -1.55, -1.25); });
+        p.side(0, 40.4);
+        for (x = 12; x < 26; x += 2) if (x % 4) p.box("tm2", "crossbeam bracedbridge bridge", x - .15, x + .15, -.95, -.65);
+        for (i = 14; i <= 22; i += 4) { p.box("tm", "post bracedbridge bridge", i - .13, i + .13, -.95, 3); p.box("tm", "bridgecap bracedbridge bridge", i - .15, i + .15, 3.3, 3.6); }
+        p.beam("tm2", "diagonal bracedbridge bridge", 14, -.8, 18, 2.9, .18); p.beam("tm2", "diagonal bracedbridge bridge", 22, -.8, 18, 2.9, .18);
+        p.beam("tm", "bracedbridge bridge", 10.4, -.9, 14, 3.1, .28); p.beam("tm", "bracedbridge bridge", 25.6, -.9, 22, 3.1, .28);
+        p.box("tm", "topbeam bracedbridge bridge", 13.7, 22.3, 3, 3.3);
+        p.tag(4.4, 2.6, "trestle", 6, -.7, "middle");
+        p.tag(18, 4.2, "braced bridge", 18, 4.2, "middle");
+        p.tag(32, 2.6, "trestle", 30, -.7, "middle");
+        p.tag(18, -5, "the bottom beams lie", 18, -5, "middle"); p.tag(18, -6.3, "on a second cap", 18, -6.3, "middle");
+        lead(g, 13.4 * S, 72 + 4 * S, 10.3 * S, 72 + 1.5 * S); lead(g, 22.6 * S, 72 + 4 * S, 25.7 * S, 72 + 1.5 * S);
+      }, function (g) {
+        el(g, "rect", { "class": "air", x: 508, y: 0, width: 252, height: H });
+        rockShape(g, [[508, 186], [580, 188], [650, 184], [760, 187], [760, H], [508, H]]);
+        var p = pen(g, 598, 62, S), x = lean(10);
+        [-1, 1].forEach(function (d) {
+          p.beam("tm2", "xbrace tiered", -d * 1.8, -1.8, d * (1.8 + 3.2 * x), -4.7, .16); p.beam("tm2", "xbrace tiered", -d * (1.8 + 3.2 * x), -5.2, d * (1.8 + 6.4 * x), -9.4, .16);
+        });
+        p.box("tm", "storey tiered", -2.4, 2.4, -5.05, -4.8);
+        [-1, 1].forEach(function (d) { p.beam("tm", "post tiered", d * 1.9, -1.4, d * (1.9 + 9 * x), -10.5, .3); });
+        p.box("tm", "secondcap handover", -2.2, 2.2, -1.55, -1.25);
+        [-1.9, 1.9].forEach(function (x) { p.box("tm", "bottombeam bracedbridge bridge", x - .15, x + .15, -1.25, -.95); });
+        p.box("tm", "cap tiered", -2.15, 2.15, -.95, -.65);
+        p.track();
+        p.tag(3.2, 1.7, "its own cap", 2.1, -.75);
+        p.tag(3.2, -.2, "bottom beam", 2.05, -1.1);
+        p.tag(3.2, -2.4, "second cap", 2.2, -1.45);
+        p.tag(3.5, -5.6, "legs set wider", 2.4, -5.6); p.tag(3.5, -6.9, "for the bridge", 3.5, -6.9);
+      }, "From the side: a trestle carries a braced bridge", "Where they meet, end-on");
+    })();
+
+    // the four places, two pictures each, not to scale
+    function rockWith(g, x0, w, H, term, hollow) {
+      rockFill(el(g, "g", {}), [x0, 0, w, H]);
+      el(g, "polygon", { "class": "hollow", "data-term": term, points: pts(hollow) });
+    }
+    // a cave from above, winding, with the track following it
+    twoUp("cavetypes1", 340, function (g) {
+      function mid(x) { return 176 + 52 * Math.sin(x / 78) + 14 * Math.sin(x / 31); }
+      function slope(x) { return Math.atan2(mid(x + 1) - mid(x - 1), 2); }
+      var upper = [], lower = [], x, a, gravel = [[], []], rails = [[], []], wide;
+      for (x = -20; x <= 520; x += 20) {
+        wide = 44 + 10 * Math.sin(x / 23) + 8 * Math.sin(x / 47 + 2);
+        upper.push([x, mid(x) - wide]);
+        lower.unshift([x, mid(x) + wide + 6 * Math.sin(x / 17)]);
+      }
+      rockWith(g, 0, 500, 340, "cave", upper.concat(lower));
+      el(g, "polygon", { "class": "hollow", "data-term": "cave", points: "318,112 336,100 330,74 352,40 380,-4 412,-4 384,48 366,82 376,112" });
+      for (x = -10; x <= 510; x += 5) {
+        a = slope(x);
+        [-1, 1].forEach(function (d, i) {
+          gravel[i].push([x - Math.sin(a) * d * 19, mid(x) + Math.cos(a) * d * 19]);
+          rails[i].push([x - Math.sin(a) * d * 7, mid(x) + Math.cos(a) * d * 7]);
+        });
+      }
+      el(g, "polygon", { "class": "bal", "data-term": "ballast", points: pts(gravel[0].concat(gravel[1].reverse())) });
+      for (x = 0; x < 505; x += 10) {
+        a = slope(x);
+        beam(g, "tie", "tie", x + Math.sin(a) * 13, mid(x) - Math.cos(a) * 13, x - Math.sin(a) * 13, mid(x) + Math.cos(a) * 13, 4);
+      }
+      rails.forEach(function (r) { el(g, "polyline", { "class": "railp", style: "stroke-width:2.5", "data-term": "rail", points: pts(r) }); });
+      say(g, 130, 316, "it winds, pinches and swells", "middle");
+      say(g, 436, 72, "a side passage", "middle");
+      lead(g, 394, 68, 376, 62);
+      say(g, 250, 24, "rock on every side", "middle");
+    }, function (g) {
+      var p = pen(g, 634, 214, 24);
+      rockWith(g, 508, 252, 340, "cave", [[-3, -.6], [-3.9, .7], [-3.6, 2.6], [-2.7, 4.2], [-1, 4.6], [.4, 5.4], [2.2, 4.7], [3.2, 3.3], [4.1, 1.9], [3.7, .2], [3, -.6]].map(function (q) { return [634 + q[0] * 24, 214 - q[1] * 24]; }));
+      p.track("gravel");
+      p.tag(0, 2.6, "about as wide", 0, 2.6, "middle");
+      p.tag(0, 2, "as it is tall", 0, 2, "middle");
+      p.tag(0, -2.4, "gravel on the cave's floor", .9, -.5, "middle");
+    }, "From above", "End-on, along the track");
+
+    // a cavern from the side and end-on: a trestle through the middle, openings at any height
+    twoUp("cavetypes2", 340, function (g) {
+      var S = 9.4, TY = 150, p = pen(g, 250, TY, S), i, foot, floor = [[56, 296], [120, 304], [190, 290], [260, 300], [330, 284], [400, 292], [446, 276]];
+      rockWith(g, 0, 500, 340, "cavern", [[0, 112], [50, 116], [62, 78], [104, 54], [150, 62], [196, 34], [262, 26], [318, 44], [366, 32], [420, 60], [446, 92], [452, 116], [500, 112], [500, 156], [450, 156], [458, 196], [440, 226], [500, 238], [500, 272], [446, 276]].concat(floor.slice().reverse(), [[48, 250], [60, 206], [50, 155], [0, 155]]));
+      for (i = -20; i <= 20; i += 4) {
+        foot = -(along(floor, 250 + i * S) - TY) / S;
+        p.box("tm", "post tiered", i - .2, i + .2, foot - .3, -.95);
+        p.box("tm", "cap tiered", i - .4, i + .4, -1, -.65);
+      }
+      for (i = -20; i < 20; i += 4) bay(p, "tiered", i, i + 4, -.65, Math.min((along(floor, 250 + i * S) - TY) / S, (along(floor, 250 + i * S + 4 * S) - TY) / S), i / 4 + 100);
+      p.side(-27, 27);
+      [-16, 0, 16].forEach(function (x) { p.lamp(x + .6, -1.6); });
+      say(g, 250, 60, "roof", "middle");
+      say(g, 250, 322, "floor, uneven", "middle");
+      say(g, 250, 112, "a trestle carries the track across", "middle");
+      say(g, 474, 258, "a cave", "middle");
+      say(g, 24, 106, "drift", "middle");
+    }, function (g) {
+      var p = pen(g, 650, 150, 9.4);
+      rockWith(g, 508, 252, 340, "cavern", [[530, 120], [546, 70], [590, 40], [640, 46], [690, 24], [730, 60], [744, 110], [736, 170], [748, 230], [728, 290], [670, 300], [610, 288], [556, 298], [528, 250], [540, 190]]);
+      bent(p, "tiered", "post", -.65, 15.6);
+      p.track();
+      // another line on a bracket on the far wall
+      var q = pen(g, 558, 196, 8);
+      q.beam("tm2", "strut bracket sidesup", -2.2, -4, 1.8, -1.05);
+      q.box("tm", "arm bracket sidesup", -2.95, 2.2, -.95, -.65);
+      q.track();
+      say(g, 650, 112, "your track", "middle");
+      lead(g, 650, 117, 650, 145);
+      say(g, 590, 236, "another line", "middle");
+      lead(g, 588, 223, 566, 204);
+      say(g, 690, 76, "wide open", "middle");
+    }, "From the side", "End-on, along the track");
+
+    // a chasm: crossed from wall to wall, and followed along one wall
+    twoUp("cavetypes3", 340, function (g) {
+      var p = pen(g, 250, 150, 13);
+      rockWith(g, 0, 500, 340, "chasm", [[238, 0], [256, 0], [276, 44], [308, 96], [321, 150], [317, 220], [325, 280], [320, 340], [176, 340], [182, 270], [175, 210], [179, 150], [196, 90], [226, 40]]);
+      BRIDGES[1][2](p, 5.46, 250 / 13);
+      el(g, "polygon", { "class": "glow", points: "182,230 318,230 325,280 320,340 176,340 182,270", fill: "url(#deepdark)" });
+      say(g, 90, 110, "wall", "middle");
+      say(g, 410, 110, "wall", "middle");
+      say(g, 250, 108, "a bridge,", "middle");
+      say(g, 250, 124, "wall to wall", "middle");
+      say(g, 250, 326, "no floor in sight", "middle");
+    }, function (g) {
+      var p = pen(g, 622, 170, 18);
+      rockWith(g, 508, 252, 340, "chasm", [[646, 0], [664, 0], [676, 50], [700, 110], [712, 170], [704, 240], [714, 340], [626, 340], [618, 252], [627, 216], [624, 187], [580, 187], [582, 140], [596, 96], [626, 44]]);
+      p.beam("tm2", "strut halfshelf sidesup", -.1, -3.6, 1.8, -1);
+      p.box("tm", "arm halfshelf sidesup", -2.2, 2.2, -.95, -.65);
+      p.track();
+      el(g, "polygon", { "class": "glow", points: "619,260 706,260 714,340 626,340", fill: "url(#deepdark)" });
+      say(g, 560, 250, "a half shelf", "middle");
+      lead(g, 566, 237, 590, 186);
+      say(g, 664, 110, "narrow,", "middle");
+      say(g, 664, 126, "very tall", "middle");
+    }, "Crossing it, from the side", "Along its wall, end-on");
+
+    // a drift: the square cut, timber sets all the way
+    twoUp("cavetypes4", 340, function (g) {
+      var p = pen(g, 250, 206, 24), i;
+      rockWith(g, 0, 500, 340, "drift", [[0, 104], [500, 104], [500, 220.4], [0, 220.4]]);
+      p.box("tm2", "girt set drift", -11, 11, 3.2, 3.4);
+      for (i = -8; i <= 8; i += 4) {
+        [-1, 1].forEach(function (d) { p.beam("tm2", "knee set drift", i + d * .15, 2.65, i + d * .75, 3.2, .18); });
+        p.box("tm", "post set drift", i - .15, i + .15, -.8, 3.45);
+        p.box("tm", "cap set drift", i - .15, i + .15, 3.45, 3.75);
+        p.lamp(i + .3, 2.1);
+      }
+      p.box("bal", "ballast", -11, 11, -.6, -.25);
+      for (i = -10.5; i < 11; i += 1) p.box("tie", "tie", i - .12, i + .12, -.35, -.2);
+      p.box("rail", "rail", -11, 11, -.2, 0);
+      p.tag(0, 5.8, "flat roof, cut by people", 0, 5.8, "middle");
+      p.tag(2, 4.9, "girt", 2, 3.35, "middle");
+      p.tag(-2, 4.9, "cap, end-on", -.1, 3.6, "middle");
+      p.tag(-5.1, .8, "a set", -4.15, 1, "end");
+      p.tag(2.9, .8, "the next set", 3.85, 1, "end");
+      p.tag(0, -2.6, "gravel on a flat floor", 0, -.5, "middle");
+    }, function (g) {
+      var p = pen(g, 634, 206, 24);
+      rockWith(g, 508, 252, 340, "drift", [[-2.6, -.6], [-2.65, 3.6], [-2.35, 4.1], [2.4, 4.15], [2.65, 3.7], [2.6, -.6]].map(function (q) { return [634 + q[0] * 24, 206 - q[1] * 24]; }));
+      [-1.9, 1.9].forEach(function (x) { p.box("tm", "post set drift", x - .15, x + .15, -.8, 3.45); });
+      p.box("tm", "cap set drift", -2.2, 2.2, 3.45, 3.75);
+      [-1, 1].forEach(function (d) {
+        p.box("tm2", "girt set drift", d > 0 ? 1.55 : -1.75, d > 0 ? 1.75 : -1.55, 3.2, 3.4);
+        p.beam("tm2", "knee set drift", d * 1.72, 2.75, d * 1.1, 3.38, .18);
+      });
+      p.lamp(-1.6, 2.1);
+      p.track("gravel", 1.75);
+      p.tag(0, 5.4, "flatter than a cave's roof", 0, 5.4, "middle");
+      p.tag(.2, 1.4, "a set", .2, 1.4, "middle");
+      p.tag(0, -2.6, "straight walls, flat floor", 0, -2.6, "middle");
+    }, "From the side", "End-on, along the track");
+
+    // rock piers, from the side
+    var rp = document.getElementById("rockpier");
+    [["Rough pier", "where a column already stands", "roughpier"], ["Squared pier", "where people cut the rock away around it", "cutpier"]].forEach(function (t, i) {
+      panel(rp, i, 2, 376, 310, t[0], t[1], function (g, x0) {
+        var p = pen(g, x0 + 188, 110, 13), term = t[2] + " pier", shape;
+        p.rock([[-15, 9], [-10.8, 9], [-11.3, 5], [-10.9, 0], [-10.7, -5], [-11.2, -10], [-10.6, -16], [-15, -16]]);
+        p.rock([[15, 9], [10.9, 9], [11.2, 4], [10.8, -1], [11.1, -6], [10.7, -11], [11, -16], [15, -16]]);
+        [-1, 1].forEach(function (d) { p.beam("tm2", "strut pier", d * 11.2, -4.6, d * 6.4, -.8); });
+        if (i === 0) {
+          shape = [[-1.9, -1.45], [-.4, -1.3], [1.7, -1.45], [2.1, -4], [1.9, -7], [2.7, -11], [3.4, -16], [-3.8, -16], [-2.9, -11], [-2.3, -7], [-2.5, -4]];
+          p.rock(shape);
+          p.poly("grab", term, shape);
+          [-1.15, 1].forEach(function (x) {
+            p.box("tm2", "blocking roughpier", x - .65, x + .65, -.85, -.65);
+            p.box("tm2", "blocking roughpier", x - .65, x + .65, -1.25, -1.05);
+            [-.65, .45].forEach(function (o) {
+              p.box("tm2", "blocking roughpier", x + o, x + o + .2, -1.05, -.85);
+              p.box("tm2", "blocking roughpier", x + o, x + o + .2, -1.5, -1.25);
+            });
+          });
+        } else {
+          shape = [[-1.5, -1.05], [1.5, -1.05], [1.5, -4.6], [2.2, -4.6], [2.2, -16], [-2.2, -16], [-2.2, -4.6], [-1.5, -4.6]];
+          p.rock(shape);
+          p.poly("grab", term, shape);
+          [-1, 1].forEach(function (d) { p.beam("tm2", "strut cutpier pier", d * 1.7, -4.4, d * 4.4, -.8); });
+          p.box("tm", "cap cutpier pier", -2, 2, -1.05, -.65);
+        }
+        p.side(-15, 15);
+        p.tag(0, 2.6, "stringer", .3, -.45, "middle");
+        p.tag(-7, -7.6, "strut, from the wall", -8.6, -2.9, "middle");
+        if (i === 0) p.tag(5.2, -3.6, "blocking", 1.7, -1.1);
+        else {
+          p.tag(3.6, 2.6, "cap", 1.8, -.85);
+          p.tag(5.2, -5.2, "strut, from the pier", 2.6, -3.1);
+          p.tag(5.2, -7.6, "shoulder", 2.1, -4.6);
+        }
+        el(g, "rect", { "class": "glow", x: x0, y: 210, width: 376, height: 100, fill: "url(#deepdark)" });
+      });
+    });
+
+    var TERMS = [
+      ["set", "timber", "set", "Set", "One frame of a timbered tunnel: two posts and a cap, every 4 m. Girts tie each set to the next one and knee braces stiffen the corners."],
+      ["wideset", "timber", "lanes", "Wide set", "One set over several lanes. It has posts only at the outside, so nothing stands between the tracks, and a second beam to carry the longer way across."],
+      ["secondbeam", "timber", "lanes", "Second beam", "Lies above the cap of a wide set, with blocks between the two."],
+      ["post", "timber", "set", "Post", "An upright square-sawn timber, 0.3 m thick. A set's posts stand 1.9 m either side of the track; a trestle's posts stand 1.2 m either side, straight up and down."],
+      ["cap", "timber", "set", "Cap", "The beam across the tops of two posts. A set's cap spans the tunnel 3.45 m above the rails, clear of the chase camera; a bent's cap carries the stringers."],
+      ["girt", "timber", "wall", "Girt", "A 0.2 m timber running along the track from one set's post to the next, just under the caps. It ties the sets into one frame. In the end-on view you see it end-on."],
+      ["knee", "timber", "wall", "Knee brace", "A short timber at 45° in the corner between a post and the girt, with 0.6 m legs. It keeps the set from racking."],
+      ["lamp", "timber", "wall", "Lamp", "Lamps hang on the timber: on the posts of a timbered stretch, on the cap ends of every fourth bent across a cavern. Most of your light comes from them."],
+      ["stretch", "timber", "wall", "Timbered stretch", "A length of tunnel, 150 to 400 m, lined with sets every 4 m. About a third of the mine is timbered; the seed decides where."],
+      ["bent", "timber", "trestlecrib", "Bent", "One frame of a trestle: two posts standing on the ground, cross-braced, with a cap on top. A bent every 4 m across a cavern."],
+      ["trestle", "timber", "trestlecrib", "Trestle", "A timber bridge: bents carrying stringers, the ties on the stringers. It takes the track across a cavern."],
+      ["stringer", "timber", "trestlecrib", "Stringer", "A long timber along the track under each rail. On a trestle the stringers rest on the bents' caps; on steep track they rest on cribs. The ties sit on them."],
+      ["crib", "timber", "trestlecrib", "Crib", "A tower of short timbers in crossed courses, built up from the floor to a stringer. Where the track climbs or drops more than 8°, or banks more than 12°, the whole piece rides on stringers and cribs instead of gravel."],
+      ["blocking", "timber", "trestlecrib", "Blocking", "Short packing timbers, 0.2 m stock. A crib is built of blocking laid in alternating courses: a long bar, then two end-on blocks, then a long bar."],
+      ["rail", "track", "set", "Rail", "Two steel rails per track, spiked to the ties. At a gap one or both are missing for a stretch: keep your speed and the cart flies it."],
+      ["tie", "track", "set", "Tie", "A timber crosspiece under the rails, about one a metre. In a switch the ties run long, under both routes, until the routes part."],
+      ["ballast", "track", "set", "Ballast", "The bed of gravel under the ties, its foot 2.0 m out from the middle of the track. Steep pieces of track get timber instead, never a mix."],
+      ["switch", "track", "switch", "Switch", "Where the track forks. The two outer rails run straight through; the inner rails start at the split. Lean toward the branch you want as you reach the white switch stand: the choice locks at the node."],
+      ["frog", "track", "switch", "Frog", "Where a switch's two inner rails cross. Each inner rail stops just short of the crossing so the other route's wheels can pass, then carries on as the frog's point."],
+      ["lane", "track", "lanes", "Lane", "One of two or three tracks side by side. Lanes begin and end as you go, and here and there one is closed, never all of them at once."],
+      ["lanechange", "track", "lanes", "Change of lane", "A way across from one lane to the one beside it. You choose it at a switch, like any other."],
+      ["bufferstop", "track", "lanes", "Buffer stop", "Two posts and a beam across both rails: this track is closed. In the lanes it carries a red lantern, so you see it from far off."],
+      ["lantern", "track", "lanes", "Red lantern", "Burns on the buffer stop of a closed lane. Change lanes before you get there."],
+      ["plunge", "track", "plunge", "Plunge", "A steep drop, at 32, 45 or 60 degrees and 25 to 58 m deep. At the lip the cart goes light, at the foot you are pressed down. In rock it stands on cribs, over a hollow on a trestle."],
+      ["crossing", "track", "crossing", "Level crossing", "Two lines straight through each other at the same height. You go straight over: there is nothing to choose, unless a connecting curve leaves before it."],
+      ["connecting", "track", "crossing", "Connecting curve", "Leaves your line before a level crossing and runs into the other line past it, the way that line already goes."],
+      ["sidesup", "side", "shelves", "Side support", "Anything that holds the track from beside it instead of from below: the shelves on a rock wall, and the stacked trestle."],
+      ["arm", "side", "shelves", "Arm", "The level timber that sticks out under the track. It does the job the cap does in a bent, but it is held at one end only, so it needs a strut."],
+      ["strut", "side", "shelves", "Strut", "The slanting timber under an arm, from near its outer end back down to the wall or the tower. It stops the arm bending. A knee brace is a small one."],
+      ["socket", "side", "shelves", "Socket", "The hole cut in the rock wall for the end of an arm, a strut or a beam."],
+      ["stacked", "side", "stacked", "Stacked trestle", "A timber tower beside the tracks, with arms out to one track above another, on one side or both. Posts under the upper track would stand in the way of the lower one; here nothing does."],
+      ["helix", "side", "spiral", "Helix", "A spiral of track going down, each lap passing over the one below. The laps are all one size, or each one is tighter than the one above. It has no supports of its own: they change along the way, brackets where the wall is near, a bridge where it steps back, a trestle near the floor."],
+      ["shaft", "side", "spiral", "Shaft", "A tall round hole. Tracks wind down along its wall and the middle stays empty, so you can look across it and see other track."],
+      ["headlight", "cart", "headlight", "Headlight", "The round lamp on the cart's front, under the rim: a glowing lens in a steel case. Every cart has one; a runaway cart's glows a deeper orange."],
+      ["lens", "cart", "headlight", "Lens", "The round glass face that glows, 12 cm across. Only the lens is lit; the rest of the lamp is plain steel."],
+      ["can", "cart", "headlight", "Can", "The short steel cylinder the lens sits in. Its back end runs into the cart's front planks."],
+      ["bezel", "cart", "headlight", "Bezel", "The raised steel ring round the front edge of the can, holding the glass in."],
+      ["hood", "cart", "headlight", "Hood", "A curved steel visor over the top half of the lens, 18 cm across, like an old locomotive's lamp. It sits clear of the beam, so it never shades the track."],
+      ["tub", "body", "cartside", "Tub", "The box you ride in: hewn planks outside and in, a steel floor, wider at the top than at the bottom."],
+      ["plank", "body", "cartside", "Plank", "The tub's walls are four rows of rough-hewn planks. At each corner the rows take turns running through, like a log cabin, so wood meets wood."],
+      ["tubrim", "body", "cartside", "Tub rim", "The flat steel frame round the top of the tub. It laps over the planks outside and inside."],
+      ["cornercap", "body", "cartside", "Corner cap", "A cast steel block over each top corner, shaped like an L from above. The rim and the corner straps end against it."],
+      ["strap", "body", "cartside", "Corner strap", "A steel plate down each side of every corner, bolted through each plank. It widens toward the top to meet the corner cap."],
+      ["rivet", "body", "cartside", "Rivet", "The round steel heads that hold the steel to the wood: along the rim, and one through every plank a strap crosses."],
+      ["cartfloor", "body", "cartcut", "Floor", "Beaten steel, laid inside the tub."],
+      ["bottomplate", "body", "cartside", "Bottom plate", "The steel plate under the whole floor. The bearing brackets are bolted straight to it."],
+      ["bearing", "wheels", "cartcut", "Bearing bracket", "A steel bracket bolted under the bottom plate, with a round housing the axle turns in. There are two on each axle."],
+      ["axle", "wheels", "cartcut", "Axle", "The steel bar that joins a pair of wheels. The cart has two."],
+      ["wheel", "wheels", "cartwheel", "Wheel", "Cast steel, 39 cm across, four to a cart. Lean hard and sparks fly off them."],
+      ["tread", "wheels", "cartwheel", "Tread", "The outer ring of the wheel, the part that rolls along the top of the rail."],
+      ["flange", "wheels", "cartwheel", "Flange", "The lip on the wheel's inner side. It hangs 3 cm down past the rail's head and keeps the cart on the track, until it doesn't."],
+      ["web", "wheels", "cartwheel", "Web", "The solid middle of the wheel between the hub and the tread, cast with four round holes instead of spokes."],
+      ["hub", "wheels", "cartwheel", "Hub", "The thick centre of the wheel, where the axle goes in."],
+      ["cave", "places", "cave", "Cave", "A natural passage winding through the rock, about as wide as it is tall, with rock close on every side. The track runs along its floor."],
+      ["cavern", "places", "cavern", "Cavern", "A big natural room: a floor below, a roof above, and walls that may be far away. Caves and drifts open into it at any height."],
+      ["chasm", "places", "chasm", "Chasm", "A deep natural crack, narrow and very tall, with a wall on each side. The floor may be out of sight, so the track crosses from wall to wall."],
+      ["drift", "places", "drift", "Drift", "A tunnel people dug through solid rock to get from one place to another. It is cut square, with a flat floor, and held up by timber sets. Drift is the miners' own word."],
+      ["line2", "places", "otherlines", "Another line", "Yours is not the only track down here. Other lines cross over and under yours, run alongside for a while or pass far across a hollow, and split and merge with yours. All of them can be ridden, if you find the way."],
+      ["bracket", "shelves", "shelves", "Bracket", "The plain shelf: one arm and one strut, fixed to a rock wall. It carries track close along a wall with the floor far below, where posts would have to be very tall. The other shelves are brackets with something added."],
+      ["halfshelf", "shelves", "shelves", "Half shelf", "A bracket with its inner side on the rock: that side of the track rests on a narrow cut, so the arm and strut only carry the outer side. For a wall too steep for a full ledge."],
+      ["timbershelf", "shelves", "shelves", "Timber shelf", "A bracket with a deck of planks on top, all of it standing out from the wall. For a steep wall with no rock to spare."],
+      ["cornershelf", "shelves", "shelves", "Corner shelf", "A bracket whose strut does not stop at the arm: it runs on up into the roof and ties the wall, the arm and the roof together. For track along a wall and close under a roof."],
+      ["longstrut", "shelves", "shelves", "Long strut", "The slanting timber of a corner shelf. It starts in the wall below the track, passes the end of the arm and runs on up into the roof."],
+      ["ledge", "shelves", "ledges", "Ledge", "A shelf of rock along a wall, with the track on its gravel bed and a drop on the open side."],
+      ["kerb", "shelves", "ledges", "Kerb", "A low timber along the edge of a ledge, pegged into the rock. It keeps the gravel from going over where the edge is close to the rails."],
+      ["deepledge", "shelves", "ledges", "Deep ledge", "A ledge cut so far into a steep wall that the rock hangs over the track, like half a tunnel. Posts along the open edge help hold up the rock above."],
+      ["tiered", "cross", "trestle", "Trestle", "Frames of two posts, 4 m apart, standing on the floor. It is built up in storeys of 3.2 m, each one like the one below. While the floor is no more than 8 m under the rails, the posts go straight up."],
+      ["talltrestle", "cross", "talltrestle", "Tall trestle", "The same trestle over a deeper floor. From 8 m on its legs lean outward, more the higher it is, for a wider stance. 16 m is the limit; anything deeper is crossed another way."],
+      ["storey", "cross", "trestle", "Storey", "One level of a trestle: two posts, an X brace between them and a level timber on top. The next storey stands on it."],
+      ["leg", "cross", "talltrestle", "Leg", "A post that leans outward, seen along the track. From the side it still stands straight up, even where the track is steep."],
+      ["sway", "cross", "trestle", "Sway brace", "A slanting timber from one frame of a trestle to the next, one in each storey, the other way round every time. It keeps the trestle from folding along the track."],
+      ["xbrace", "cross", "trestle", "X brace", "Two thin timbers crossed between the posts of a storey. They keep it from swaying sideways."],
+      ["bridge", "cross", "beambridge", "Bridge", "Timber from wall to wall across a chasm. Nothing stands on the floor, so it does not matter how deep the chasm is."],
+      ["beambridge", "cross", "beambridge", "Beam bridge", "Long beams laid from wall to wall under the stringers. Enough for a narrow crack."],
+      ["mainbeam", "cross", "beambridge", "Main beam", "The thick timber of a beam bridge, one under each rail. Its ends lie in sockets in the two walls, and the stringers rest on it."],
+      ["strutbridge", "cross", "strutbridge", "Strutted bridge", "Struts lean out from both walls and meet a beam under the track, so the middle is held up too."],
+      ["straining", "cross", "strutbridge", "Straining beam", "The level timber under the middle of a strutted bridge. The long struts push against its two ends, so they hold each other up."],
+      ["bracedbridge", "cross", "bracedbridge", "Braced bridge", "A braced timber frame on each side of the track, for the widest crossings, up to about 36 m. You ride between the two frames and under the caps. Where the walls have rock to hold them, struts come up from below."],
+      ["bridgecap", "cross", "bracedbridge", "Bridge cap", "A beam across the track at every pair of posts, as high as the cap of a tunnel set. It ties the two frames of a braced bridge together."],
+      ["topbeam", "cross", "bracedbridge", "Top beam", "The timber along the top of a braced bridge's frame."],
+      ["bottombeam", "cross", "bracedbridge", "Bottom beam", "The timber along the foot of a braced bridge's frame, from wall to wall. The cross beams rest on it."],
+      ["crossbeam", "cross", "bracedbridge", "Cross beam", "A timber across a braced bridge, from one frame to the other, under the track. The stringers lie on the cross beams."],
+      ["diagonal", "cross", "bracedbridge", "Diagonal", "A slanting timber between two posts of a braced bridge's frame. The diagonals stop the frame folding flat."],
+      ["pier", "cross", "pier", "Rock pier", "A column of rock standing in a wide chasm. It breaks one long crossing into two short ones."],
+      ["roughpier", "cross", "pier", "Rough pier", "A natural column that happened to stand in the right place. Blocking levels its uneven top for the stringers."],
+      ["cutpier", "cross", "pier", "Squared pier", "A column people left standing when they cut the rock away, trimmed square. It carries a timber cap, and struts rest on its shoulders."],
+      ["handover", "cross", "handover", "Handing over", "Supports take hold of whatever is there, so one kind changes into the next along the way. At each change stands one frame that belongs to both. A bridge that begins at a timbered tunnel has a tunnel set for its first frame."],
+      ["halfframe", "cross", "handover", "Half frame", "Where brackets hand over to a trestle: a beam with one end still in the wall, a leg to the floor under the other, and timbers that hold the leg off the wall."],
+      ["secondcap", "cross", "handover", "Second cap", "A cap under the first one, on the last frame of a trestle. The beams of a bridge lie on it."]
+    ];
+    // up in December only, as in the game
+    if (noel) TERMS.push(["xmas", "body", "cartside", "Christmas lights", "A string of coloured bulbs on a green wire, swooping from hook to hook round the rim. Every cart wears one in December."]);
+    var byId = {}, buttons = {};
+    TERMS.forEach(function (t) {
+      byId[t[0]] = t;
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = t[3];
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () { pick(t[0], true); });
+      li.appendChild(b);
+      document.getElementById("terms-" + t[1]).appendChild(li);
+      buttons[t[0]] = b;
+    });
+
+    var views = [].slice.call(document.querySelectorAll(".dg")), tabs = document.getElementById("tabs"), tabButtons = [];
+    var current = 0, picked = null;
+    // the chapters, each with its own tabs and names; a chapter reopens on the tab it was left on
+    function chapterOf(e) { return +(e.getAttribute("data-chapter") || 0); }
+    var chapters = [].slice.call(document.querySelectorAll("#chapters button")), lastTab = chapters.map(function (b, c) {
+      for (var i = 0; i < views.length; i++) if (chapterOf(views[i]) === c) return i;
+    });
+    chapters.forEach(function (b, c) { b.addEventListener("click", function () { show(lastTab[c]); }); });
+    views.forEach(function (v, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.textContent = v.getAttribute("data-name");
+      b.addEventListener("click", function () { show(i); });
+      tabs.appendChild(b);
+      tabButtons.push(b);
+      v.addEventListener("click", function (e) {
+        var p = e.target.closest("[data-term]");
+        if (p) pick(p.getAttribute("data-term").split(" ")[0], false);
+      });
+    });
+    function viewAt(id) { return views.map(function (v) { return v.getAttribute("data-view"); }).indexOf(id); }
+    function show(i) {
+      current = i;
+      var chapter = chapterOf(views[i]);
+      lastTab[chapter] = i;
+      chapters.forEach(function (b, c) { b.setAttribute("aria-pressed", c === chapter ? "true" : "false"); });
+      tabButtons.forEach(function (b, j) { b.hidden = chapterOf(views[j]) !== chapter; });
+      document.querySelectorAll(".guide .pane-box").forEach(function (p) { p.hidden = chapterOf(p) !== chapter; });
+      views.forEach(function (v, j) { v.classList.toggle("shown", j === i); });
+      tabButtons.forEach(function (b, j) { b.setAttribute("aria-selected", j === i ? "true" : "false"); });
+      mark();
+    }
+    function mark() {
+      views.forEach(function (v) {
+        var any = false;
+        v.querySelectorAll("[data-term]").forEach(function (p) {
+          var on = !!picked && (" " + p.getAttribute("data-term") + " ").indexOf(" " + picked + " ") >= 0;
+          p.classList.toggle("on", on);
+          any = any || on;
+        });
+        v.classList.toggle("picked", any);
+      });
+    }
+    var nameEl = document.getElementById("term-name"), textEl = document.getElementById("term-text");
+    var blankName = nameEl.textContent, blankText = textEl.textContent;
+    function pick(id, fromList) {
+      if (id === picked) {
+        // a second click on the picked term or one of its pieces lets go of it
+        picked = null;
+        for (var b in buttons) buttons[b].setAttribute("aria-pressed", "false");
+        nameEl.textContent = blankName;
+        textEl.textContent = blankText;
+        mark();
+        return;
+      }
+      picked = id;
+      var t = byId[id];
+      if (fromList && !views[current].querySelector('[data-term~="' + id + '"]')) show(viewAt(t[2]));
+      for (var k in buttons) buttons[k].setAttribute("aria-pressed", k === id ? "true" : "false");
+      nameEl.textContent = t[3];
+      textEl.textContent = t[4];
+      mark();
+    }
+    show(0);
+    // #guide/frog opens the guide on that term
+    var m = /^#guide\/(\w+)/.exec(location.hash);
+    if (m && byId[m[1]]) { pick(m[1], true); document.getElementById("guide").scrollIntoView(); }
+
+    // a yellow tooltip with the piece's name
+    var tip = document.getElementById("tip");
+    document.querySelector(".canvas").addEventListener("mousemove", function (e) {
+      var p = e.target.closest("[data-term]");
+      if (!p) { tip.style.display = "none"; return; }
+      tip.textContent = byId[p.getAttribute("data-term").split(" ")[0]][3];
+      tip.style.display = "block";
+      tip.style.left = e.clientX + 14 + "px";
+      tip.style.top = e.clientY + 18 + "px";
+    });
+    document.querySelector(".canvas").addEventListener("mouseleave", function () { tip.style.display = "none"; });
+  })();
+</script>
+<script>
+  // Maximize: a window takes up most of the screen, its place on the desktop kept by a blank of the
+  // same size. The button, a double click on the title bar or Esc puts it back; one at a time.
+  (function () {
+    var open = null, blank = null;
+    function mark(w, on) {
+      var b = w.querySelector(".tb-max"), tool = w.querySelector("#shot-full"), word = on ? "Restore" : "Maximize";
+      w.classList.toggle("maxed", on);
+      b.querySelector("use").setAttribute("href", on ? "#i-restore" : "#i-max");
+      [b, tool].forEach(function (e) {
+        if (!e) return;
+        e.title = word + (e === tool ? " (F)" : "");
+        e.setAttribute("aria-label", word);
+        e.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      w.querySelector(".tb.close").title = on ? "Restore" : "";
+      document.documentElement.style.overflow = on ? "hidden" : "";
+    }
+    function restore() {
+      if (!open) return;
+      mark(open, false);
+      blank.remove();
+      open = blank = null;
+    }
+    function toggle(w) {
+      var was = open === w;
+      restore();
+      if (was) return;
+      var c = getComputedStyle(w);
+      blank = document.createElement("div");
+      // sized by its content with overflow hidden, as the window is, so the grid's rows stay put
+      blank.style.cssText = "grid-area:" + c.gridArea + ";overflow:hidden;margin-top:" + c.marginTop;
+      blank.appendChild(document.createElement("div")).style.height = w.getBoundingClientRect().height + "px";
+      w.parentNode.insertBefore(blank, w);
+      open = w;
+      mark(w, true);
+    }
+    document.querySelectorAll(".tb-max").forEach(function (b) {
+      var w = b.closest(".window");
+      b.addEventListener("click", function () { toggle(w); });
+      // the X of a maximized window restores it too; on the desktop it is only drawn
+      w.querySelector(".tb.close").addEventListener("click", function () { if (open === w) restore(); });
+      w.querySelector(".title-bar").addEventListener("dblclick", function (e) { if (!e.target.closest(".tb")) toggle(w); });
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") restore(); });
+    // a taskbar or desktop link to another window puts the maximized one back first
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest('a[href^="#"]');
+      if (open && a && a.getAttribute("href") !== "#" + open.id && !open.contains(a)) restore();
+    });
+  })();
+</script>
+<script>
+  // The picture viewer: back / next through the screenshots (site/shots), arrow keys too.
+  (function () {
+    // [file name shown, capture time, alt text]
+    var SHOTS = [
+      ["shot-001.jpg", "12/17/2026 9:40 PM", "The cart on a timber trestle through a dark rock hall, lamps on the bents ahead"],
+      ["shot-011.jpg", "12/17/2026 9:43 PM", "Down a timbered tunnel: sets of posts and caps, girts and knee braces, a lamp on a post"],
+      ["shot-021.jpg", "12/17/2026 9:44 PM", "The cart running down a timbered stretch, the sets and their lamps receding"],
+      ["shot-013.jpg", "12/17/2026 9:43 PM", "Close by the cart's wooden tub as it passes under a set, sparks on the ties"],
+      ["shot-028.jpg", "12/17/2026 9:44 PM", "The cart leaning into a curve in a rock tunnel, sparks off the wheels, a lamp ahead"],
+      ["shot-031.jpg", "12/17/2026 9:44 PM", "The track curving away into a lamplit rock tunnel"],
+      ["shot-033.jpg", "12/17/2026 9:45 PM", "The track running through a cut open to the sky, pale rock walls on both sides"],
+      ["shot-034.jpg", "12/17/2026 9:45 PM", "The cart in a sunlit cut, the ballast and ties bright"]
+    ];
+    var i = 0, img = document.getElementById("shot");
+    function src(k) { return "shots/" + (k < 9 ? "0" : "") + (k + 1) + ".jpg"; }
+    function go(d) {
+      i = (i + d + SHOTS.length) % SHOTS.length;
+      img.src = src(i);
+      img.alt = SHOTS[i][2];
+      document.getElementById("shot-name").textContent = SHOTS[i][0];
+      document.getElementById("shot-time").textContent = SHOTS[i][1];
+      new Image().src = src((i + 1) % SHOTS.length);
+    }
+    document.getElementById("shot-prev").addEventListener("click", function () { go(-1); });
+    document.getElementById("shot-next").addEventListener("click", function () { go(1); });
+    // the picture and the toolbar's middle button are the window's own maximize button
+    function toggleFull() { document.querySelector("#viewer .tb-max").click(); }
+    document.getElementById("shot-full").addEventListener("click", toggleFull);
+    img.addEventListener("click", toggleFull);
+    document.getElementById("viewer").addEventListener("keydown", function (e) {
+      if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleFull(); e.preventDefault(); }
+      if (e.key === "ArrowLeft") { go(-1); e.preventDefault(); }
+      if (e.key === "ArrowRight") { go(1); e.preventDefault(); }
+    });
+    new Image().src = src(1);
+  })();
+</script>
+<script>
+  // The Add Something Wizard: Back / Next through its pages; the path forks on which Claude they have.
+  (function () {
+    var REPO = "https://github.com/cyates559/runaway-minecart";
+    var TEXT = {
+      code: "Please read CONTRIBUTING.md in " + REPO + " and follow it to help me add something to the game as a pull request. Here's what I'd like to add: ",
+      chat: "Please read " + REPO + "/blob/main/CONTRIBUTING.md and follow its \"Ideas from a chat\" section to help me write up an idea for the game. My idea: "
+    };
+    var AFTER = {
+      code: "Paste it into the Code tab of the Claude app, in the folder you made, and finish the sentence with your idea in your own words. It's fine if it's rough: Claude will ask.",
+      chat: "Paste it into a new Claude chat and finish the sentence with your idea in your own words. It's fine if it's rough: Claude will ask."
+    };
+    var NEXT = {
+      code: "<ol><li>Claude asks you questions in little boxes. The first answer is its suggestion; pick it or say what you want.</li><li>It builds your change and starts the game for you to try. Press <b>F8</b> at anything you want to comment on; Claude reads your notes.</li><li>When you're happy, Claude sends it to Carsen as a pull request. He may ask for changes there; bring Claude back to the same folder to make them.</li></ol>",
+      chat: "<ol><li>Claude asks you questions about your idea, one round at a time. The first answer is its suggestion; pick it or say what you want.</li><li>When nothing is left open, it writes your idea up and shows you where to post it on GitHub.</li><li>Carsen reads it and may ask questions there. If he builds it, you'll play it in a new version of the game.</li></ol>"
+    };
+    var pages = Array.prototype.slice.call(document.querySelectorAll("#contribute .wz-page"));
+    var back = document.getElementById("wz-back"), next = document.getElementById("wz-nextb");
+    var history = ["welcome"];
+    function kind() { return document.querySelector("input[name=wz-kind]:checked").value; }
+    function order(k) { return ["welcome", "which", "ready-" + k, "start", "done"]; }
+    function show(name) {
+      pages.forEach(function (p) { p.classList.toggle("on", p.getAttribute("data-page") === name); });
+      var k = kind();
+      if (name === "start") {
+        document.getElementById("wz-text").value = TEXT[k];
+        document.getElementById("wz-after").textContent = AFTER[k];
+      }
+      if (name === "done") document.getElementById("wz-next").innerHTML = NEXT[k];
+      back.disabled = history.length < 2;
+      next.textContent = name === "done" ? "Finish" : "Next >";
+    }
+    next.addEventListener("click", function () {
+      var cur = history[history.length - 1];
+      if (cur === "done") { history = ["welcome"]; show("welcome"); return; }
+      var o = order(kind());
+      history.push(o[o.indexOf(cur) + 1]);
+      show(history[history.length - 1]);
+    });
+    back.addEventListener("click", function () { if (history.length > 1) { history.pop(); show(history[history.length - 1]); } });
+    document.getElementById("wz-cancel").addEventListener("click", function () { history = ["welcome"]; show("welcome"); });
+    document.getElementById("wz-copy").addEventListener("click", function () {
+      var t = document.getElementById("wz-text"), b = this;
+      t.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(function () { document.execCommand("copy"); });
+      b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500);
+    });
+  })();
+</script>
+</body>
+</html>

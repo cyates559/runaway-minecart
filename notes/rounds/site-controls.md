@@ -143,7 +143,7 @@ The Field Guide shows what the game builds now. Five drawings are new and the ol
 - Every guide drawing except the cart's, the tunnel set's, the wall's and the trestle-and-crib one was drawn in Edge without a window and looked at. Those I had not touched.
 - Every name in the lists has its piece in a drawing and every piece a name; the page runs without script errors.
 - The guide's window with a piece picked: narrow and wide desktop, and 500 wide.
-- **The width of the drawings:** in a browser between about 700 and 1,240 wide they were cut by a twentieth at the right and had to be moved sideways, the older ones too. Now they shrink to fit there. At 700 or less, a phone, they keep their size and are moved sideways, because the labels would get too small to read. **This was the choice of `impl-mine-2` and this pane, not the user's.** Measured with a script at 500, 740, 1200 and 1500 wide; not tried with a finger on a phone.
+- **The width of the drawings:** in a browser between about 700 and 1,240 wide they were cut by a twentieth at the right and had to be moved sideways, the older ones too. Now they shrink to fit there. At 700 or less, a phone, they keep their size and are moved sideways, because the labels would get too small to read. **This was the choice of `impl-mine-2` and this pane, not the user's.** (The user, 2026-12-29: they shrink on a phone too; done, `site-layout.md`.) Measured with a script at 500, 740, 1200 and 1500 wide; not tried with a finger on a phone.
 - Sizes are from the code (`supports.rs`, `chain.rs`, `frames.rs`, `yard/`). Nothing was compiled or ridden.
 
 ## Going live, one without the other

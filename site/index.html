@@ -310,9 +310,9 @@
     .icons { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   }
   @media (max-width: 700px) {
-    /* a phone: these drawings carry many labels, so they scroll sideways rather than shrink any further */
-    .canvas { overflow-x: auto; }
-    .canvas svg.dg.side { min-width: 640px; }
+    /* a phone: the drawings shrink to fit (the user, 2026-12-29), so they get every pixel there is */
+    .stage { padding: 8px 3px 10px; }
+    .details { padding: 0 6px; }
   }
   @media (max-width: 560px) {
     .wz-side { display: none; }

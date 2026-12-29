@@ -2251,3 +2251,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"I'll keep playing with the tuning, but here's a less exaggerated version of the cart that I worked on just now. [Copy tuning snapshot: `notes/tuning/user-2026-12-28.toml`] ...I'll test with that for a while in our future tests if you can make sure that gets set as the default tuning, and I'll continue to tune it as I test your work.  I know that I want the flanges of the wheel to actually sit inside of the rack (it clips through the steel rail right now)"*
   - **Decision:** this tuning is the default for now ("for a while"); they go on tuning it.
   - **Requirement:** the wheel flanges sit inside the rail ("rack" read as rail).
+
+## 2026-12-28 18:12 (user, to orchestrator): after riding the new cart
+
+- *"I like the new wheels except the flange needs to be a bit thicker.  giving the new cart tune a second look I definitely like the old cart still, but with the new wheels, if I can tune the flange thickness I'll go in and tune that"*
+  - **The orchestrator's reading, told to them:** the old cart's body with the new wheels of their snapshot; flanges a bit thicker; a slider for flange thickness.

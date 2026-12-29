@@ -24,7 +24,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Open: the late-spot fix asked at 15:00, no answer yet.** `cart` (w4:p3F) done 15:44 on branch `cart`, not landed: waits for the user's ride of `minecart-cart\ride-cart.cmd`; website's cart drawing still the old one.
 
-`tuning-panel` (`rounds/tuning-panel.md`): mock-ups first, then the user chooses; `tuning.rs` is `cart`'s until the cart lands.
+`tuning-panel` (w4:p3G): mock-ups done 18:31 (`minecart-tuning-panel\notes\rounds\tuning-panel\index.html`), four questions open (tabs; the pause screen's windows; Copy writes camera and picture too; a Load button; pane recommends all yes); about 135 of 210 settings do nothing in the endless mine; `tuning.rs` is `cart`'s until the cart lands.
 
 **18:29:** `ride-cart.cmd` rebuilt (old cart, new wheels, flange 1.8 cm, slider); not landed; their Copy tuning there goes to `minecart-cart\notes\tuning\latest.toml`; `cart` runs the gate and waits for their word.
 

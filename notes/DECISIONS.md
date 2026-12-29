@@ -2261,3 +2261,10 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"we can also have a pane work on the tuning panel, make it fit the XP theme... we'll have a whole UI library sooner or later haha... we can explore how to make it a bit more user friendly as well"*
   - **A wish:** the F2 panel in the XP theme, friendlier; explored first. A UI library "sooner or later". Brief: `notes/rounds/tuning-panel.md` (Opus 5.6, high effort).
+
+## 2026-12-29 15:19 (user, to orchestrator): the pad, and the website
+
+- *"yes to X and Y.  We should remove the tab key as the switch from easy/hard, and keep that in the menus.  Yes pressing A can let you type a seed."*
+  - **Decision:** Y is "same ride again", X "new ride" (as proposed); easy or hard is set in a menu and the Tab key no longer switches it; A on the Seed row opens the digits. Brief: `notes/rounds/pad-menus.md`.
+- *"My thoughts on the site are: A) when viewing the website on desktop, there's a huge empty space that came into existence recently by way of the controls menu getting longer.  A couple ideas to fix that: 1 make the layout more flexible somehow and take up more space sideways; 2 split the controls menu into tabs so that it shortens up.  B) On mobile, the field guide pictures sometimes scroll horizontally, we should make them shrink instead of scroll in that case."*
+  - **Wishes:** A, either idea (both to be shown); B, shrink, no sideways scrolling. Nothing about going live yet. Brief: `notes/rounds/site-layout.md`.

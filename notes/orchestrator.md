@@ -28,6 +28,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **18:29:** `ride-cart.cmd` rebuilt (old cart, new wheels, flange 1.8 cm, slider); not landed; their Copy tuning there goes to `minecart-cart\notes\tuning\latest.toml`; `cart` runs the gate and waits for their word.
 
+`pad-menus` (`rounds/pad-menus.md`, game) and `site-layout` (`rounds/site-layout.md`, in `minecart-site-controls`, nothing live). Guide drawings and going live: not answered yet.
+
 **At work (Opus 5.6 high):**
 - **Obstacles:** all on main (3dc7c21); the user: no more changes for now. `mine-obstacles-f` rests.
 - **`wall-and-floor-b`** (w4:p3D, same folder, 23:30; handoff atop `rounds/wall-and-floor.md`): commits the mend of the lost ways (maker was summarized), repeats two measurings, a second picture page with the note-9 room as it now is, then waits for the user. `wall-and-floor` closed.

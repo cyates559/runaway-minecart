@@ -52,14 +52,12 @@ pub enum Action {
     MenuTools,
     /// W / RB: the next window to the front.
     MenuWindow,
-    /// Pad Y and X on the desktop: same ride again, new ride (the keys have R and N).
+    /// Pad Y and X: same ride again, new ride, when R and N do it (user, 2026-12-29). Actions of
+    /// their own, because over a seed's digits they ride and erase.
     PadRetry,
     PadNewSeed,
     /// F8 / pad Back (View): flag a moment for the tester notes (freeze, screenshot, note box).
     Flag,
-    /// Tab: toggle `RollMode` between the two player modes (keyboard only; the user wants no
-    /// pad button spent on it, 2026-12-04).
-    CycleRollMode,
     /// Free look (user, 2026-12-12): right stick, or I / J / K / L. In play it swings the chase
     /// camera round the cart and springs back. (In F5 and under the note box the camera flies and
     /// reads the pad and the keys itself: `fly`; the zoom does too: `ride_cam`.)
@@ -151,7 +149,6 @@ pub fn spawn_input_map(mut commands: Commands) {
         )
         .with_axis(Action::MenuNav, VirtualAxis::vertical_arrow_keys())
         .with_axis(Action::MenuNav, menu_stick_y)
-        .with(Action::CycleRollMode, KeyCode::Tab)
         .with_dual_axis(Action::Look, look_stick)
         .with_dual_axis(
             Action::Look,

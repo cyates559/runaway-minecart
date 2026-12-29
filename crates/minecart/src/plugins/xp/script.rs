@@ -1,5 +1,5 @@
 //! `--menu-do <step,step,...>`: hands for a run with nobody there. The steps begin half a second
-//! after the first pause and come a quarter of a second apart, each let go before the next. They
+//! after the first pause or crash and come a quarter of a second apart, each let go before the next. They
 //! go in where a device's own would (the pad's raw messages, the keyboard's, the pointer's), so
 //! what works here works on the pad.
 //!
@@ -26,6 +26,7 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowRef};
 use leafwing_input_manager::prelude::*;
 
+use crate::plugins::derail::Crash;
 use crate::plugins::input::Action;
 use crate::plugins::menus::ActiveMenu;
 
@@ -45,7 +46,7 @@ impl Plugin for ScriptPlugin {
 struct Script {
     steps: Vec<String>,
     at: usize,
-    /// Real time of the next step; `None` until the first pause.
+    /// Real time of the next step; `None` until the first pause or crash.
     next: Option<f64>,
     pad: Option<Entity>,
     /// What is still down: let go before the next step.
@@ -90,6 +91,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "r" => KeyCode::KeyR,
         "n" => KeyCode::KeyN,
         "f8" => KeyCode::F8,
+        "tab" => KeyCode::Tab,
         "7" => KeyCode::Digit7,
         "8" => KeyCode::Digit8,
         "esc" => KeyCode::Escape,
@@ -105,6 +107,7 @@ fn key(name: &str) -> Option<KeyCode> {
 fn play(
     mut script: ResMut<Script>,
     menu: Res<ActiveMenu>,
+    crash: Res<Crash>,
     real: Res<Time<Real>>,
     scale: Res<UiScale>,
     cli: Res<crate::CliOptions>,
@@ -120,7 +123,7 @@ fn play(
     let now = real.elapsed_secs_f64();
     let script = &mut *script;
     let Some(next) = script.next else {
-        if *menu == ActiveMenu::Pause {
+        if *menu != ActiveMenu::None || crash.active() {
             script.next = Some(now + FIRST);
             let pad = commands.spawn_empty().id();
             script.pad = Some(pad);

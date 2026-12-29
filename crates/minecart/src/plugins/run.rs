@@ -1,30 +1,16 @@
 //! Run lifecycle: everything a restart has to touch (sim, track, ragdoll, menus, clocks), the
-//! "New seed" draw, pausing through `Time<Virtual>`, and the `RollMode` hotkey.
+//! "New seed" draw, and pausing through `Time<Virtual>`.
 
 use bevy::prelude::*;
-use leafwing_input_manager::prelude::*;
 
 use super::camera::ChaseCamera;
 use super::cart::{CartBody, CartSim};
 use super::derail::{Crash, Ragdoll};
-use super::input::{Action, InputTuning};
+use super::input::InputTuning;
 use super::terrain::TerrainState;
 use super::track::{PlanSettings, SwitchFlash, TrackState};
 use super::world::{Pace, Paused, RebaseSettings, WorldOffset};
 use crate::RunSeed;
-
-pub struct RunPlugin;
-
-impl Plugin for RunPlugin {
-    fn build(&self, app: &mut App) {
-        // Tab cycles the note box's tag while it is up, not the roll mode (R10 fix: no key
-        // reaches the game under the box).
-        app.add_systems(
-            Update,
-            cycle_roll_mode.run_if(super::tester_notes::note_box_closed),
-        );
-    }
-}
 
 /// Everything a restart has to touch. Also used by the tuning panel's "Restart" button, the
 /// menus and the `--restart-after` smoke test.
@@ -108,13 +94,5 @@ impl RunReset<'_, '_> {
         } else {
             self.virt.unpause();
         }
-    }
-}
-
-fn cycle_roll_mode(actions: Single<&ActionState<Action>>, mut sim: ResMut<CartSim>) {
-    if actions.just_pressed(&Action::CycleRollMode) {
-        let next = sim.params.roll_mode.next();
-        sim.params.roll_mode = next;
-        info!("roll mode → {}", next.label());
     }
 }

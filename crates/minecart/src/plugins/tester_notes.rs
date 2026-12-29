@@ -201,8 +201,8 @@ impl NoteBox {
         self.phase != NotePhase::Closed || real_now - self.closed_at < SWALLOW_SECS
     }
 
-    /// True while the box is closed (a run condition: Tab cycles the tag while it is up, not
-    /// the roll mode).
+    /// True while the box is closed (a run condition: its keys, Z and X among them, are for its
+    /// text while it is up).
     pub fn is_closed(&self) -> bool {
         self.phase == NotePhase::Closed
     }

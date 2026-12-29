@@ -441,14 +441,14 @@ fn update_hud(
         "Distance {distance:7.1} m     {piece}   {next}{switch_line}{hazard_line}{runaway_line}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
          Plan     {plan}\n\
-         Mode     {}   (Tab)\n\
+         Mode     {}\n\
          Lean u   {lean_bar}  {:+.2}\n\
          Shift y  {y_bar}  {:+.2} m{}\n\
          Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
          Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
          \n\
-         A/D lean  S/Space brake  Tab mode  Esc pause  R retry  F1 player hud  F2 tune  F3 gizmos  F5 fly  F6 tube  IJKL look  U/O zoom  F8 note  F12 shot{legend}",
+         A/D lean  S/Space brake  Esc pause  R retry  F1 player hud  F2 tune  F3 gizmos  F5 fly  F6 tube  IJKL look  U/O zoom  F8 note  F12 shot{legend}",
         st.v,
         rep.scrub,
         p.roll_mode.label(),

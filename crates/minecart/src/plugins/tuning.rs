@@ -255,7 +255,7 @@ fn draw_panel(
                     ui.radio_value(&mut p.roll_mode, mode, mode.label());
                 }
             });
-            ui.small("Tab toggles. Kinematic: roll follows how far the effective gravity falls outside the rails. Physical: raw balance. Numbers are provisional until R8.");
+            ui.small("The pause screen's Balance row, too. Kinematic: roll follows how far the effective gravity falls outside the rails. Physical: raw balance. Numbers are provisional until R8.");
             ui.separator();
 
             ui.collapsing("Roll body (§4.3)", |ui| {
@@ -271,7 +271,7 @@ fn draw_panel(
                 slider(ui, "rail_catch", &mut p.rail_catch, 0.0..=0.2);
             });
             ui.collapsing("Assisted mode (dev only)", |ui| {
-                ui.radio_value(&mut p.roll_mode, RollMode::Assisted, "Try Assisted (not in the Tab cycle)");
+                ui.radio_value(&mut p.roll_mode, RollMode::Assisted, "Try Assisted (not on the pause screen)");
                 slider(ui, "k_assist", &mut p.k_assist, 0.0..=20.0);
                 ui.small("Pendulum + k_assist pull toward the balance angle. ≈ 7 cancels the instability at small angles; below that it only slows the fall. The user found it too muted (2026-12-04).");
             });
@@ -730,7 +730,11 @@ fn draw_panel(
                     restart = true;
                 }
                 if ui.button("Reset tuning to defaults").clicked() {
-                    reset.sim.params = super::cart::player_params();
+                    // (Easy or hard is the player's own choice, not tuning.)
+                    reset.sim.params = SimParams {
+                        roll_mode: reset.sim.params.roll_mode,
+                        ..super::cart::player_params()
+                    };
                     *reset.input_tuning = InputTuning::default();
                 }
                 if ui

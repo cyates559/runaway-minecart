@@ -32,7 +32,7 @@ pub const OBSTACLE_OUTER: f64 = 3.5;
 
 /// How two-wheeling is controlled (SPEC §4.3 "Roll mode"). The user settled the structure on
 /// 2026-12-04: `Kinematic` is the easy mode, `Physical` the hard mode, and `Assisted` stays in
-/// the code as a dev experiment (it is not in the player's Tab cycle). The numbers behind each
+/// the code as a dev experiment (a player cannot pick it). The numbers behind each
 /// mode are provisional and tuned in play through R8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum RollMode {
@@ -50,8 +50,9 @@ pub enum RollMode {
 }
 
 impl RollMode {
+    /// From the hardest to the easiest.
     pub const ALL: [RollMode; 3] = [RollMode::Physical, RollMode::Assisted, RollMode::Kinematic];
-    /// The modes a player can pick (the Tab / Select cycle).
+    /// The modes a player can pick (easy and hard, on the pause screen).
     pub const PLAYER: [RollMode; 2] = [RollMode::Kinematic, RollMode::Physical];
 
     /// The next player-facing mode; from the dev-only `Assisted` it goes to `Physical`.
@@ -59,6 +60,17 @@ impl RollMode {
         match self {
             RollMode::Kinematic => RollMode::Physical,
             RollMode::Physical | RollMode::Assisted => RollMode::Kinematic,
+        }
+    }
+
+    /// The easier one of the two.
+    pub fn easier(self, other: Self) -> Self {
+        // `ALL` goes from the hardest to the easiest.
+        let ease = |mode| Self::ALL.iter().position(|m| *m == mode);
+        if ease(other) > ease(self) {
+            other
+        } else {
+            self
         }
     }
 
@@ -1095,6 +1107,9 @@ mod tests {
         assert_eq!(RollMode::Physical.next(), RollMode::Kinematic);
         assert_eq!(RollMode::Assisted.next(), RollMode::Kinematic);
         assert!(!RollMode::PLAYER.contains(&RollMode::Assisted));
+        let (hard, easy) = (RollMode::Physical, RollMode::Kinematic);
+        assert_eq!((hard.easier(easy), easy.easier(hard)), (easy, easy));
+        assert_eq!(hard.easier(hard), hard);
     }
 
     use super::*;

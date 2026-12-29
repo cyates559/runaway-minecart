@@ -23,9 +23,10 @@ use super::display::DisplayMode;
 use super::gizmos::DebugGizmos;
 use super::hud::HudMode;
 use super::input::Action;
-use super::menus::{perform, ActiveMenu, MenuAction, MenuSet, SeedEntry};
+use super::menus::{perform, ActiveMenu, MenuAction, MenuSet};
 use super::ride_cam::Follow;
 use super::run::RunReset;
+use super::seed_entry::SeedEntry;
 use super::tester_notes::NoteBox;
 use super::tuning::TuningPanel;
 
@@ -66,9 +67,9 @@ pub enum Click {
     Close(Win),
 }
 
-/// What a press means on the desktop, whichever device it came from.
+/// What a press means on the desktop and on the score card, whichever device it came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Press {
+pub enum Press {
     Up,
     Down,
     Left,
@@ -84,7 +85,7 @@ enum Press {
 }
 
 /// This frame's presses. `held` is where the stick stood, so that one push is one step.
-fn presses(
+pub fn presses(
     actions: &ActionState<Action>,
     keys: &ButtonInput<KeyCode>,
     held: &mut Vec2,
@@ -170,11 +171,7 @@ impl Hands<'_, '_> {
             }
             Item::Digit(d) => self.entry.push_digit(d),
             Item::Erase => self.entry.backspace(),
-            Item::Balance => {
-                let next = self.reset.sim.params.roll_mode.next();
-                self.reset.sim.params.roll_mode = next;
-                info!("roll mode → {}", next.label());
-            }
+            Item::Balance => self.ride(MenuAction::Balance),
             Item::NextDisplay => self.display.cycle(),
             Item::Quit => self.ride(MenuAction::Quit),
             Item::Close => {
@@ -219,7 +216,7 @@ struct Counting {
 /// How many steps an arrow held for `secs` has taken after its first: none for a moment, so that a
 /// press is one step, then faster and faster (about 20 after a second and a half, 340 after five
 /// and a half).
-fn held_steps(secs: f64) -> u64 {
+pub fn held_steps(secs: f64) -> u64 {
     let t = (secs - 0.4).max(0.0);
     (8.0 * t + 12.0 * t * t) as u64
 }

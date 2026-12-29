@@ -70,6 +70,8 @@ pub struct CartSim {
     pub runaway: minecart_sim::Runaway,
     pub runaway_params: minecart_sim::RunawayParams,
     pub runaway_events: Vec<minecart_sim::RunawayEvent>,
+    /// The easiest mode ridden in since the last restart; `None` before the first step.
+    easiest: Option<RollMode>,
 }
 
 impl Default for CartSim {
@@ -88,6 +90,7 @@ impl Default for CartSim {
             runaway: minecart_sim::Runaway::default(),
             runaway_params: minecart_sim::RunawayParams::default(),
             runaway_events: Vec::new(),
+            easiest: None,
         }
     }
 }
@@ -117,6 +120,19 @@ impl CartSim {
         };
         let y = self.prev.y + (self.cur.y - self.prev.y) * alpha;
         (phi, y)
+    }
+
+    /// This step is ridden in the mode set now.
+    pub fn note_mode(&mut self) {
+        let now = self.params.roll_mode;
+        self.easiest = Some(self.easiest.map_or(now, |e| e.easier(now)));
+    }
+
+    /// What the ride counts as: the easiest mode it was ridden in, for however short a time (user,
+    /// 2026-12-29). A change while nothing rides, on the score card or back and forth in one pause,
+    /// does not count.
+    pub fn ridden_mode(&self) -> RollMode {
+        self.easiest.unwrap_or(self.params.roll_mode)
     }
 
     /// Back to the start of the run at the push-off speed, keeping the tuning values.
@@ -184,6 +200,9 @@ fn step_cart(
         return;
     }
     let dt = time.delta_secs_f64();
+    if sim.derailed_at.is_none() {
+        sim.note_mode();
+    }
     let CartSim {
         cur,
         params,

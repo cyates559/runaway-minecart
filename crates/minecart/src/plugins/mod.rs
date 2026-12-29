@@ -1,3 +1,4 @@
+pub mod balance;
 pub mod ballast;
 pub mod bed_edge;
 pub mod blend;
@@ -25,6 +26,7 @@ pub mod place;
 pub mod ride_cam;
 pub mod run;
 pub mod runaway;
+pub mod seed_entry;
 pub mod shots;
 pub mod sparks;
 pub mod terrain;
@@ -87,7 +89,7 @@ impl Plugin for GamePlugins {
             hud::HudPlugin,
             display::DisplayPlugin,
             window_icon::WindowIconPlugin,
-            run::RunPlugin,
+            balance::BalancePlugin,
             menus::MenusPlugin,
             xp::XpPlugin,
             tester_notes::TesterNotesPlugin,

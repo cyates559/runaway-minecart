@@ -150,7 +150,7 @@ pub enum Item {
     Erase,
     /// Ride the seed shown, whether it is another or not.
     RideSeed,
-    /// Who holds the cart's balance (Tab).
+    /// Who holds the cart's balance: easy or hard.
     Balance,
     /// The pause window's Display row: the next of the three modes.
     NextDisplay,

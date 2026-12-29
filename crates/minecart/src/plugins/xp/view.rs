@@ -10,14 +10,16 @@ use bevy::window::PrimaryWindow;
 use super::look::{self, across, down, hex, Face, Icon, Look};
 use super::windows::{Desktop, Item, Win, PAD_COLUMNS, START};
 use super::{Click, Clicks, DesktopSet, MouseMoved};
+use crate::plugins::balance;
 use crate::plugins::cart::{CartSim, START_S};
 use crate::plugins::cart_model::CartStyle;
 use crate::plugins::display::{DisplayKind, DisplayMode};
 use crate::plugins::gizmos::DebugGizmos;
 use crate::plugins::hud::HudMode;
 use crate::plugins::input::PlayerInput;
-use crate::plugins::menus::{ActiveMenu, SeedEntry};
+use crate::plugins::menus::ActiveMenu;
 use crate::plugins::ride_cam::Follow;
+use crate::plugins::seed_entry::SeedEntry;
 use crate::plugins::tuning::TuningPanel;
 use crate::RunSeed;
 
@@ -988,7 +990,11 @@ const CONTROLS: &[(&str, &[[&str; 3]])] = &[
     (
         "Tools",
         &[
-            ["Easy or hard balance", "in the pause window", "Tab"],
+            [
+                "Easy or hard balance",
+                "in the pause window",
+                "in the pause window",
+            ],
             ["Window or fullscreen", "in the pause window", "F11"],
             ["Readout, tuning, forces", "in the Tools menu", "F1, F2, F3"],
             ["Next cart, fly the camera", "in the Tools menu", "F4, F5"],
@@ -1439,18 +1445,13 @@ impl Now<'_> {
     }
 
     fn words(&self, says: Says) -> String {
-        use minecart_sim::RollMode;
         match says {
             Says::Where => {
                 let far = (self.sim.cur.s_max - START_S).max(0.0);
                 format!("{far:.0} m into seed {}", self.seed.0)
             }
             Says::Seed => self.entry.value.to_string(),
-            Says::Balance => match self.sim.params.roll_mode {
-                RollMode::Kinematic => "Easy".into(),
-                RollMode::Physical => "Hard".into(),
-                RollMode::Assisted => "Assisted".into(),
-            },
+            Says::Balance => balance::word(self.sim.params.roll_mode).into(),
             Says::Display => self.display.kind.label().into(),
             Says::Cart => {
                 let name = self.cart.preset_index().map(|i| CartStyle::PRESETS[i].0);

@@ -1,6 +1,6 @@
 # `cart`: the user's tuning as the default, and flanges inside the rails
 
-**Where it stands (2026-12-28, `cart`):** built, on branch `cart`, not on main. Waits for the user: the pictures `screenshots/cart/index.html` and the ride `ride-cart.cmd` (both only in `X:\Games\minecart-cart`). Nothing lands before they have ridden it. What was done: "What was built", at the end.
+**Where it stands (2026-12-28, evening, `cart`):** the second version is built, on branch `cart`, not on main: the old cart on the new wheels, a thicker flange, a slider for it. Waits for the user: `ride-cart.cmd` and the pictures `screenshots/cart/index.html` (both only in `X:\Games\minecart-cart`). Nothing lands before they say so. What was done: "The second version", at the end; "What was built" is the first.
 
 ## The user's words (2026-12-28)
 
@@ -54,3 +54,14 @@ This file; the top of `crates/minecart/src/plugins/cart_model.rs`.
 **The hidden ride from `ride-cart.cmd`** (15:31 to 15:42, mine 1, 1920x1080): 600 s, 11.5 km, no error, no wreck; pictures a second 246, least ten seconds 208, longest picture 26 ms. A second one was made to crash at 25 s: the wreck looks as before. Its game, `target/ride/cart/minecart.exe`, is that of dea2e3f0; only tests and notes have changed since. The whole gate has not run yet; it runs at the landing.
 
 **Left:** the website's drawing of the cart still shows the old default (`site/index.html`, the user's word first).
+
+## The second version (2026-12-28, evening)
+
+The user: *"I like the new wheels except the flange needs to be a bit thicker. giving the new cart tune a second look I definitely like the old cart still, but with the new wheels, if I can tune the flange thickness I'll go in and tune that"*.
+
+- **"Tuned", the default,** is now the body of "Planked" on the wheels of their snapshot (radius, thickness, spokes, holes, hub, rim). The axles are where the old body had them. How much the steel's shade varies is one number for body and wheels: the old body's. Their long cart is no longer a button; its numbers stay in `notes/tuning/user-2026-12-28.toml`.
+- **`flange_thickness`** is a number of its own: 0.018 m (0.010 in the version they rode), slider 0.004 to 0.04 under "Wheels", saved by Copy tuning. It grows inward, away from the rail. The wheel's own thickness no longer changes the inside.
+- **Chunky, Low & long and Ironbound have their old tubs back.** The first version narrowed them for nothing: the formula for the room between wheel and tub counted the planks twice.
+- **The panel's "wheel clearance" is measured** on the drawn meshes (`CartStyle::wheel_clearance`): 55 mm on the default, over 20 mm with the thickest flange.
+- **The open F2 panel no longer makes a named cart "custom"**: its colour buttons handed every colour back a hair off.
+- The cart is as long and as wide as before the round again, so what "Does it ride or fit otherwise?" says above about its nose and the wreck no longer holds.

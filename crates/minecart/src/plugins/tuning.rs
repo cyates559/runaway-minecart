@@ -538,10 +538,15 @@ fn draw_panel(
                 f(ui, "rivet_spacing", &mut c.rivet_spacing, 0.08..=0.4);
                 ui.label("Colours");
                 ui.horizontal(|ui| {
-                    ui.label("wood");
-                    ui.color_edit_button_rgb(&mut c.wood);
-                    ui.label("steel");
-                    ui.color_edit_button_rgb(&mut c.steel);
+                    // (The button hands every colour back a hair off, touched or not: taken as it
+                    // is, no cart would be its preset any more once the panel is open.)
+                    for (name, colour) in [("wood", &mut c.wood), ("steel", &mut c.steel)] {
+                        ui.label(name);
+                        let mut picked = *colour;
+                        if ui.color_edit_button_rgb(&mut picked).changed() {
+                            *colour = picked;
+                        }
+                    }
                 });
                 f(ui, "wood_jitter", &mut c.wood_jitter, 0.0..=0.2);
                 f(ui, "wood_relief  hewn facets", &mut c.wood_relief, 0.0..=0.02);

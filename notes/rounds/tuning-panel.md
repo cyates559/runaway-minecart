@@ -1,6 +1,8 @@
 # `tuning-panel`: the F2 panel in the XP theme, friendlier
 
-**Where it stands (2026-12-28, orchestrator):** briefed, starting (Opus 5.6, high effort). Keep this paragraph true.
+**Where it stands (2026-12-28, tuning-panel):** the page with three drawings is done and waits for the user's choice; nothing is built into the game, nothing landed (branch `tuning-panel`). Keep this paragraph true.
+
+The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index.html
 
 ## The user's words (2026-12-28)
 
@@ -29,3 +31,31 @@ This file; the top of `plugins/tuning.rs`; the style block of `site/index.html`.
 ## If it cannot be done
 
 `.\scripts\tell.ps1 orchestrator "<text>"`. When your memory is first summarized: say so at once, commit, write where things stand at the top of this file. The user comes first on the PC: build and run nothing while their `minecart.exe` runs.
+
+## The page (2026-12-28)
+
+`notes/rounds/tuning-panel/index.html`: three drawings that work (sliders, buttons, search), over a picture out of the game. In the look of `site/index.html` and the pause screen (`plugins/xp/look.rs`: same colours, same 600 px high desktop, our icons).
+
+- **Tabs** (the pane's pick): opens on what the user changed; Cart (by part), Ride, Camera, Picture, Old mine.
+- **A list with a search box:** groups at the left, sliders at the right; the widest.
+- **A small window of one's own:** only the sliders the user puts there.
+
+In all three: plain names, cart in whole centimetres (the file keeps metres and halves), changed values bold with a way back for each, numbers typed, Copy tuning always in sight. The plain names, ranges and defaults are the table `VALUES` in the page; it can be the start of the game's.
+
+**The questions** (recommended answer first in each): which of the three (tabs); built from the pause screen's windows or today's egui panel painted over (the windows); shall Copy tuning also write camera and picture settings, added at the end of the file (yes); a button "Load my last copy" (yes, the start stays with the defaults).
+
+## What was found in today's panel
+
+- **About 135 of its about 210 settings do nothing in the endless mine** (read from the code, not tried one by one): Planner but for `v_start` and `switch_deadzone`, all of Space, Ballast bed, Terrain but for `cast_shadows`, and `tube_casts_shadow`. `place.rs` draws with `BallastLook::default()`, `mine/start.rs` lays with `PlanParams::default()`, the rock has its own numbers. A few Terrain values (`wall_noise`, `radius_wobble`, `cell_size`, `mesh_style`) still move the camera's limit (`camera.rs`, `follow_cart`), and nothing else.
+- **Copy tuning leaves out** the camera, the graphics, `jump_margin`, `frog_visible`, `cast_shadows`, `show_tube` and the streaming limits.
+- **"Reset tuning to defaults"** resets `SimParams` and the key ramp only.
+- **In the hidden pictures at 1920 x 1080** the panel ends at "Debug gizmos": Restart, Reset and Copy tuning have to be scrolled to.
+- `r_g`, `c_roll` and `k_air` act in hard mode only, the `kin_` values in easy mode only.
+
+## For the build
+
+- Wait for `cart` to be on main (`plugins/tuning.rs`, the flange slider). The page's cart defaults are its "Tuned" preset at 372dd0e2.
+- One table of settings (file name, plain name, range, unit, default) from which the panel and the file are made; today each is written out twice. A test that the file is the same, line for line.
+- Bevy 0.20's `bevy_ui_widgets` is in `Cargo.lock` already; whether its slider serves was not tried. `plugins/xp` has no slider, no scrolling and no text box yet, and its windows exist only while paused: the panel has to stand over the ride too.
+- "Look at the cart": the showroom camera is there (`camera.rs`, `Showroom`). `--showroom-s` holds the endless mine at "Digging mine" (seen 2026-12-28, 30 s), so it cannot be photographed that way.
+- Pictures of the panel, hidden: `--hidden --endless --seed 7 --bot --pause-at 9 --menu-do "lb,right,down,a,wait,shot,start,wait,wait,shot,wait,quit"`, with `MINECART_ROOT` on another folder.

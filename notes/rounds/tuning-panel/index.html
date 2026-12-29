@@ -1,0 +1,431 @@
+<!doctype html>
+<!-- Mock-ups of the F2 tuning panel in the look of the pause screen (round `tuning-panel`). Nothing here is the game:
+     the pictures behind are, the panels are drawn by this page. The endless mine's values, their plain names and
+     ranges are in VALUES; `old.js` holds today's names of the ones that only the old mine reads. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The tuning panel: three ways to do it</title>
+<style>
+  body { margin: 0; background: #1b1815; color: #ece6dd; font: 17px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1066px; margin: 0 auto; padding: 2rem 1rem 5rem; }
+  h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 .6rem; }
+  h2 { font-size: 1.35rem; margin: 3.2rem 0 .3rem; }
+  main > p, main > ul { max-width: 46rem; margin: .5rem 0; }
+  main li { margin: .3rem 0; }
+  .soft { color: #a79d90; font-size: .93rem; }
+  .today { display: flex; gap: 1.4rem; align-items: flex-start; flex-wrap: wrap; }
+  .today img { width: 460px; max-width: 100%; border: 1px solid #3a342d; }
+  .today ul { flex: 1 1 300px; margin: 0; padding-left: 1.1rem; }
+  table.cmp { border-collapse: collapse; width: 100%; font-size: .95rem; margin-top: 1rem; }
+  .cmp th, .cmp td { text-align: left; vertical-align: top; padding: .5rem .7rem; border-top: 1px solid #3a342d; }
+  .cmp th { color: #ffb454; font-weight: 600; }
+  .big { margin: .5rem 0 .8rem; font: inherit; font-size: .93rem; color: #ffb454; background: none; border: 1px solid #ffb454; border-radius: 6px; padding: .25rem .8rem; cursor: pointer; }
+
+  /* ---------- the game's picture, 600 of the desktop's own pixels high, as the pause screen counts them */
+  .stage { position: relative; width: 1066px; height: 600px; overflow: hidden; background: #000 url(ride.jpg) center / cover; font: 12px/1.25 Tahoma, "Segoe UI", sans-serif; color: #000; user-select: none; }
+  .stage.side { background: #26211e url(cart.jpg) -225px 0 / 1066px auto no-repeat; }
+  .stage * { box-sizing: border-box; }
+  .stage button, .stage input, .stage select { font: inherit; color: inherit; }
+  .win { position: absolute; background: #ece9d8; border: 3px solid #0831d9; border-top: 0; border-radius: 8px 8px 0 0; box-shadow: 2px 4px 12px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 5px; height: 29px; flex: none; margin: 0 -3px; padding: 0 4px 0 5px; border-radius: 8px 8px 0 0; color: #fff; font: bold 13px "Trebuchet MS", Tahoma, sans-serif; text-shadow: 1px 1px #0f1089; cursor: move;
+    background: linear-gradient(180deg, #0997ff, #0053ee 8%, #0050ee 40%, #06f 88%, #06f 93%, #005bff 95%, #003dd7 96%, #003dd7); }
+  .bar span { flex: 1; }
+  .bar b { width: 20px; height: 20px; border: 1px solid #fff; border-radius: 3px; display: grid; place-items: center; background: radial-gradient(circle at 90% 90%, #cc4600, #dc6527 55%, #cd7546 70%, #ffccb2 90%, #fff); }
+  .ic { display: inline-block; width: 16px; height: 16px; flex: none; background: url(../../../assets/xp/icons.svg) 0 0 / 128px 48px; }
+  .btn { border: 1px solid #003c74; border-radius: 3px; background: linear-gradient(#fff, #ecebe6 86%, #d6d0c5); padding: 3px 9px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .btn:hover { box-shadow: inset 0 0 0 2px #fbc761; }
+  .btn.main { font-weight: bold; }
+  .btn.on { background: linear-gradient(#d6d0c5, #ecebe6); box-shadow: inset 1px 1px 2px rgba(0,0,0,.3); }
+  .status { display: flex; gap: 2px; padding: 3px 3px 2px; border-top: 1px solid #fff; font-size: 11px; }
+  .status span { flex: 1; padding: 1px 6px; box-shadow: inset 1px 1px #a7a69b, inset -1px -1px #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; }
+  fieldset { border: 1px solid #d0d0bf; border-radius: 4px; margin: 0; padding: 3px 8px 6px; min-width: 0; }
+  legend { color: #0046d5; padding: 0 3px; }
+
+  /* one value: its name, the slider, the number, back to the default */
+  .row { display: grid; grid-template-columns: 132px 1fr 62px 16px; gap: 6px; align-items: center; height: 24px; }
+  .row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.changed .name { font-weight: bold; }
+  .row .back { all: unset; cursor: pointer; width: 14px; height: 14px; visibility: hidden; background: url(../../../assets/xp/icons.svg) 0 -14px / 112px 42px; }
+  .row.changed .back { visibility: visible; }
+  .row .num { width: 100%; height: 19px; border: 1px solid #7f9db9; background: #fff; padding: 0 4px; text-align: right; user-select: text; }
+  .row .tick { justify-self: start; }
+  .row select, .drop { height: 20px; border: 1px solid #7f9db9; background: #fff; }
+  .row input[type=color] { width: 100%; height: 19px; padding: 0; border: 1px solid #7f9db9; background: #fff; }
+  .row input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border: 1px solid #9d9c99; border-right-color: #fff; border-bottom-color: #fff; background: #f3f2ea; border-radius: 2px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; margin-top: -8px; border: 1px solid #778892; border-radius: 2px 2px 5px 5px; background: linear-gradient(#3cb43c 0 3px, #f7f6f1 3px, #dcd9cb); }
+  input[type=range]:hover::-webkit-slider-thumb { background: linear-gradient(#ffb52e 0 3px, #fff 3px, #ece9d8); }
+  .note { color: #6b6858; font-size: 11px; padding: 2px 0; }
+  .scroll { overflow: auto; min-height: 0; }
+
+  /* A: tabs */
+  .a .win { right: 10px; top: 10px; width: 384px; height: 560px; }
+  .tabs { display: flex; padding: 7px 8px 0; }
+  .tabs button, .parts button { cursor: pointer; }
+  .tabs button { border: 1px solid #919b9c; border-bottom: 0; border-radius: 3px 3px 0 0; background: linear-gradient(#fff, #ecebe5 80%, #d8d0c4); padding: 3px 9px; }
+  .tabs button.on { background: #fcfcfe; box-shadow: inset 0 2px #e68b2c; margin: -2px 0 -1px; padding-bottom: 5px; position: relative; }
+  .page { flex: 1; min-height: 0; margin: 0 8px; padding: 9px; background: #fcfcfe; border: 1px solid #919b9c; display: flex; flex-direction: column; gap: 7px; }
+  .parts { display: flex; gap: 3px; flex-wrap: wrap; }
+  .parts .btn { padding: 2px 8px; }
+  .line { display: flex; gap: 6px; align-items: center; }
+  .foot { display: flex; gap: 6px; padding: 8px; }
+  .foot .push { flex: 1; }
+
+  /* B: a list with a search box */
+  .b .win { right: 10px; top: 10px; width: 470px; height: 560px; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 142px minmax(0,1fr); }
+  .blue { background: linear-gradient(#7ba2e7, #6375d6); padding: 8px 7px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+  .box { background: #d6dff7; border-radius: 4px 4px 0 0; }
+  .box h4 { margin: 0; padding: 4px 8px; font: bold 11px Tahoma, sans-serif; color: #215dc6; background: linear-gradient(90deg, #fff, #c6d3f7); border-radius: 4px 4px 0 0; }
+  .box button { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; padding: 2px 8px; color: #215dc6; font: 11px/1.3 Tahoma, sans-serif; }
+  .box button:hover { text-decoration: underline; }
+  .box button.on { font-weight: bold; color: #000; }
+  .list { background: #fff; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .find { width: 100%; height: 23px; border: 1px solid #7f9db9; padding: 0 6px; user-select: text; }
+  .b .row { grid-template-columns: 126px 1fr 56px 16px; }
+  .grouphead { color: #0046d5; border-bottom: 1px solid #d0d0bf; margin-top: 6px; }
+  .was { color: #6b6858; font-size: 11px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* C: a small window of one's own */
+  .c .win { right: 10px; top: 10px; width: 236px; }
+  .c .mine { padding: 8px; display: flex; flex-direction: column; gap: 5px; max-height: 420px; overflow: auto; }
+  .c .row { grid-template-columns: 1fr 58px 14px 14px; grid-template-areas: "n v b x" "s s s s"; height: 39px; gap: 0 5px; }
+  .c .name { grid-area: n; } .c .num, .c .row select, .c .tick, .c input[type=color] { grid-area: v; } .c .back { grid-area: b; } .c input[type=range] { grid-area: s; }
+  .c .row.flat { height: 22px; }
+  .c .drop1 { all: unset; grid-area: x; cursor: pointer; color: #8a2b0c; text-align: center; font-weight: bold; }
+  .pick { position: absolute; right: 256px; top: 60px; width: 230px; height: 330px; background: #fff; border: 1px solid #000; box-shadow: 3px 3px 5px rgba(0,0,0,.4); padding: 6px; display: none; flex-direction: column; gap: 5px; }
+  .pick.open { display: flex; }
+  .pick button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 2px 6px; cursor: pointer; }
+  .pick button:hover { background: #316ac5; color: #fff; }
+
+  .stage:fullscreen { width: 1066px; height: 600px; margin: auto; }
+</style>
+</head>
+<body>
+<main>
+<h1>The tuning panel: three ways to do it</h1>
+<p>You asked for the F2 panel in the XP look, and for something easier to use. Below are three drawings of it over a picture from the game. They work: drag the sliders, press the buttons. Only the ride behind them stands still. Nothing is built into the game.</p>
+<p><b>I would build the first one, the window with tabs.</b> It opens on the values you have changed, every page fits without scrolling (all but the old mine's), and it leaves the cart in view.</p>
+
+<h2>What makes today's panel hard</h2>
+<div class="today">
+  <img src="today.jpg" alt="The F2 panel in the game today">
+  <ul>
+    <li><b>Most of it does nothing where you ride.</b> It has about 210 settings. About 135 of them belong to the old mine, and the endless mine never looks at them. (Read from the code, not tried one by one.)</li>
+    <li><b>Copy tuning is out of sight.</b> In this picture it lies below the lower edge; you have to scroll to it.</li>
+    <li><b>The names are the code's:</b> "wheel_half_thickness", "k_2w", and numbers of chapters in our notes.</li>
+    <li><b>You cannot see what you changed,</b> or put one value back.</li>
+    <li><b>"Reset tuning to defaults" leaves the cart's look alone.</b> It resets how the cart rides and how fast the keys lean, nothing else.</li>
+    <li><b>Copy tuning leaves the camera and the picture settings out,</b> so what you set there never reaches us.</li>
+  </ul>
+</div>
+
+<h2>The same in all three</h2>
+<ul>
+  <li><b>Plain names</b>, and centimetres for the cart. Rest the mouse on a name to see what it does and what the file calls it.</li>
+  <li><b>What you changed is bold</b>, with a green arrow beside it that puts that one value back.</li>
+  <li><b>You can type a number</b> into its box.</li>
+  <li><b>Copy tuning is always in sight</b> and writes the same file as today, with the same names and numbers in it.</li>
+  <li><b>The old mine's settings</b> are out of the way in the endless mine, and all there when you ride the old one.</li>
+  <li><b>F2</b> shows and hides it, and you can drag it by its title.</li>
+</ul>
+<p class="soft">Two values are changed already, so that you see how it looks: the flange and the length of the cart. The three drawings share their values. The cart in the side view is this afternoon's, and it does not change with the sliders here; in the game it does.</p>
+
+<h2>First: a window with tabs <span class="soft">(my pick)</span></h2>
+<p>Like the pause screen's Display window. "Changed" holds what you changed. The cart has a page for each of its parts. <b>Look at the cart</b> turns the camera to its side while you tune it.</p>
+<button class="big" data-full="a">See it as large as in the game</button>
+<div class="stage a" id="a"></div>
+
+<h2>Second: a list with a search box</h2>
+<p>Everything in one window: the groups on the left, their sliders on the right. Type "wheel" or "flange" to find a value wherever it is. It is the widest: it reaches nearly to the cart.</p>
+<button class="big" data-full="b">See it as large as in the game</button>
+<div class="stage b" id="b"></div>
+
+<h2>Third: a small window of your own</h2>
+<p>Only the sliders you put there; <b>Add a slider</b> has all the others. It hides the least of the ride. But you have to know what you are looking for, and it shows no overview.</p>
+<button class="big" data-full="c">See it as large as in the game</button>
+<div class="stage c" id="c"></div>
+
+<h2>Side by side</h2>
+<table class="cmp">
+  <tr><th></th><th>Tabs</th><th>List with search</th><th>Small window</th></tr>
+  <tr><td>What you see first</td><td>What you changed</td><td>What you changed, and all groups</td><td>The sliders you picked</td></tr>
+  <tr><td>To the flange, not changed yet</td><td>Cart; Wheels is open</td><td>Type "fl", or Cart: wheels</td><td>Add a slider, pick it; from then on it is there</td></tr>
+  <tr><td>How much of the picture's width it takes</td><td>A little over a third</td><td>Nearly half</td><td>Under a quarter</td></tr>
+  <tr><td>What it takes to build</td><td>The shared part, tabs, and a list that scrolls for the old mine</td><td>The shared part, a search box to type in, and a list that scrolls</td><td>The shared part, both of those, and remembering your picks between starts</td></tr>
+</table>
+<p><b>The shared part</b> is most of the work in each: a slider, a number box to type in, a drop-down list, a colour box, and one list of all settings with their plain names, from which the panel and the file are both made.</p>
+
+<h2>Two ways to build it</h2>
+<ul>
+  <li><b>Out of the pause screen's own windows (I would do this).</b> It looks exactly like them, the controller works in it while the ride is paused, and the slider and the boxes are the first pieces of the UI library you mentioned. It is the larger job.</li>
+  <li><b>Today's panel, painted over.</b> Quicker, since its sliders exist. It would come close to the look but not match it, the controller would not work in it, and nothing of it would serve a library.</li>
+</ul>
+
+<h2>What the drawings leave out</h2>
+<ul>
+  <li><b>The old mine's settings</b> are only listed here, by today's names. In the game they would have their sliders and buttons ("Restart with these planner settings", "Rebuild terrain", their resets), and the names they have now until somebody needs better ones.</li>
+  <li><b>The lines of figures for us</b> (how many chunks of rock, what the planner turned down). I would move them to the full readout, F1.</li>
+  <li><b>The third balance mode</b>, "Assisted", which you found too muted in December. It would stay under the old settings.</li>
+  <li><b>The warning when the wheels cut into the tub.</b> It would stay, at the foot of the wheels' page.</li>
+</ul>
+
+<h2>What I need from you</h2>
+<ul>
+  <li><b>Which of the three?</b> I would take the tabs. The search box can be added to them later.</li>
+  <li><b>Built from the pause screen's windows, or painted over?</b> I would build it from the windows.</li>
+  <li><b>Should Copy tuning also write the camera and picture settings?</b> I would add them at the end of the file; everything in it today stays as it is.</li>
+  <li><b>Should the game offer your last copy again?</b> Today every start begins with the defaults. I would add a button, "Load my last copy", and leave the start as it is.</li>
+</ul>
+</main>
+
+<script src="old.js"></script>
+<script>
+// Group, then its values: [name in the file, plain name, default, least, most, step, unit, what it does].
+// Lengths of the cart are shown in cm and as whole widths; the file keeps metres and halves.
+const VALUES = {
+  "Cart: wheels": [
+    ["wheel_radius", "Wheel size", 36, 30, 90, 1, "cm", "Across the whole wheel."],
+    ["wheel_half_thickness", "Wheel width", 10.9, 4, 16, .1, "cm", "How wide the part is that rolls on the rail."],
+    ["flange_thickness", "Flange thickness", 1.8, .4, 4, .1, "cm", "The edge that hangs down inside the rail."],
+    ["rim_depth", "Rim depth", 7, 3, 15, .1, "cm", "From the outside of the wheel to its holes."],
+    ["hub_radius", "Hub size", 8, 8, 30, .5, "cm", "The round piece in the middle."],
+    ["wheel_holes", "Holes", 4, 0, 10, 1, "", "Round holes in the wheel. 0: spokes instead."],
+    ["spokes", "Spokes", 2, 0, 12, 1, "", "Seen when there are no holes. 0: a plain disc."],
+    ["axle_half_spacing", "Between the axles", 77, 60, 180, 1, "cm", "From the front wheels to the back wheels."]],
+  "Cart: tub": [
+    ["tub_bottom", "Floor above the rails", 35.5, 10, 60, .5, "cm", ""],
+    ["tub_top", "Brim above the rails", 101, 60, 140, .5, "cm", ""],
+    ["half_width_bottom", "Width at the floor", 59, 40, 120, 1, "cm", ""],
+    ["half_width_top", "Width at the brim", 86, 60, 160, 1, "cm", ""],
+    ["half_len_bottom", "Length at the floor", 104, 60, 200, 1, "cm", ""],
+    ["half_len_top", "Length at the brim", 130, 80, 240, 1, "cm", ""]],
+  "Cart: planks": [
+    ["planks", "Planks on a side", 4, 0, 8, 1, "", "0: plain grey sides."],
+    ["plank_gap", "Gap between planks", 1.2, 0, 4, .1, "cm", ""],
+    ["plank_thickness", "Plank thickness", 3.5, 0, 8, .1, "cm", ""],
+    ["plank_jitter", "Crookedness", 1.4, 0, 3, .1, "cm", "How far planks stand out of line."],
+    ["wood_relief", "Hewn surface", 1.2, 0, 2, .1, "cm", "How deep the marks of the axe are."]],
+  "Cart: steel": [
+    ["strap_width", "Strap width", 8.3, 0, 20, .1, "cm", ""],
+    ["strap_thickness", "Strap thickness", 2.5, 0, 5, .1, "cm", ""],
+    ["rim_height", "Brim height", 6.6, 0, 12, .1, "cm", "The steel band round the top."],
+    ["bands", "Bands round the tub", 0, 0, 3, 1, "", "1: the brim alone."],
+    ["corner_len", "Corner cap length", 14.5, 0, 35, .5, "cm", ""],
+    ["corner_height", "Corner cap height", 9, 0, 40, .5, "cm", ""],
+    ["corner_thickness", "Corner cap thickness", 0, 0, 12, .1, "cm", ""],
+    ["rivet_radius", "Rivet size", 3.6, 0, 8, .1, "cm", ""],
+    ["rivet_spacing", "Between rivets", 16, 8, 40, 1, "cm", ""]],
+  "Cart: colours": [
+    ["wood", "Wood", "#bca283", "colour"],
+    ["wood_jitter", "Wood, how mixed", .14, 0, .2, .01, "", "How much the planks differ in colour."],
+    ["steel", "Steel", "#aaacb6", "colour"],
+    ["steel_jitter", "Steel, how mixed", .06, 0, .2, .01, "", ""],
+    ["seed", "Another of the same", 1, 1, 99, 1, "", "The same cart with other small flaws."]],
+  "Ride: balance": [
+    ["roll_mode", "Balance", "Easy", ["Easy", "Hard"], "Also on Tab and in the pause window."],
+    ["kin_phi_max_deg", "Tilt at a full lean", 30, 5, 60, 1, "°", "Easy only."],
+    ["kin_deadband", "Lean before it tilts", .15, 0, .45, .01, "m", "Easy only."],
+    ["kin_rate", "How fast it follows", 8, 1, 30, .5, "", "Easy only."],
+    ["h", "Height of the weight", 55, 30, 90, 1, "cm", "Higher: it tips sooner in a bend."],
+    ["b", "Width it stands on", 90, 60, 120, 1, "cm", ""],
+    ["y_max", "Reach of a lean", 60, 40, 90, 1, "cm", "How far the weight can be moved."],
+    ["k_w", "Speed of a lean", 40, 5, 120, 1, "", "How hard the weight is pulled across."],
+    ["c_w", "Calmness of a lean", 9, 0, 30, .5, "", "Less: the weight swings past."],
+    ["r_g", "Slowness to roll", .6, .2, 1.5, .05, "", "Hard only."],
+    ["c_roll", "Calmness of the roll", 1.5, 0, 6, .1, "", "Hard only."],
+    ["phi_fail_deg", "Falls over at", 45, 20, 80, 1, "°", ""],
+    ["e_land", "Bounce on landing", .1, 0, .6, .01, "", "When the lifted wheels come down again."],
+    ["rail_catch", "Forgiven off the rail", 5, 0, 20, .5, "cm", "How deep a wheel may drop beside the rail and still be caught."]],
+  "Ride: speed": [
+    ["gravity", "Gravity", 9.81, 1, 20, .01, "", ""],
+    ["c_rr", "Drag of the wheels", .012, 0, .05, .001, "", ""],
+    ["k_2w", "Drag on two wheels", .8, .3, 1, .01, "", "Under 1: two wheels roll more easily."],
+    ["c_scrub", "Drag in bends", .05, 0, .3, .01, "", ""],
+    ["c_tilt", "Drag when tilted", .0024, 0, .02, .0002, "", ""],
+    ["c_drag", "Drag of the air", .0025, 0, .01, .0001, "", "Sets how fast it can get."],
+    ["mu_brake", "Brake strength", .45, .1, 1, .01, "", ""],
+    ["v_start", "Push at the start", 0, 0, 15, .5, "m/s", "From the next restart."]],
+  "Ride: air and keys": [
+    ["phi_land_deg", "Tilt you can land with", 25, 5, 60, 1, "°", ""],
+    ["land_tol", "How near the rails", .3, .05, 1, .05, "m", "How far off a landing still counts."],
+    ["kin_air_phi_max_deg", "Most tilt in the air", 18, 0, 60, 1, "°", "Easy only."],
+    ["k_air", "Steering in the air", 1, 0, 5, .1, "", "Hard only."],
+    ["lean_ramp_rate", "How fast keys lean", 3, .5, 10, .1, "", "Keyboard only."],
+    ["switch_deadzone", "Lean for a switch", .12, 0, .8, .01, "", "From the next restart."]],
+  "Ride: runaway cart": [
+    ["v_stall", "Comes below", .5, 0, 3, .1, "m/s", ""],
+    ["t_back", "Time before it comes", 0, 0, 10, .5, "s", ""],
+    ["spawn_behind", "How far behind", 40, 10, 100, 1, "m", ""],
+    ["v_runaway", "Its speed", 12, 3, 30, .5, "m/s", ""],
+    ["give_up_behind", "Gives up at", 160, 50, 400, 5, "m", ""]],
+  "Camera": [
+    ["arm_back", "Behind the cart", 5.8, 2, 14, .1, "m", "Not in the file today."],
+    ["arm_up", "Above the rails", 2, .5, 6, .1, "m", "Not in the file today."],
+    ["look_base", "Looks ahead", 3, 0, 30, .5, "m", "Not in the file today."],
+    ["look_per_mps", "More ahead when fast", 0, 0, 1.5, .05, "", "Not in the file today."],
+    ["pos_rate", "How closely it follows", 12, 2, 30, .5, "", "Not in the file today."],
+    ["landing_shake", "Shake on landing", 0, 0, 2, .1, "", "0: none. Not in the file today."]],
+  "Picture": [
+    ["headlight_range", "Headlight reach", 120, 20, 160, 5, "m", "Not in the file today."],
+    ["shadow", "Headlight shadows", true, "tick", "Not in the file today."],
+    ["cast_shadows", "Rock throws shadows", true, "tick", "On rock that is dug from now on. Not in the file today."],
+    ["msaa", "Smooth edges", "4x", ["off", "2x", "4x", "8x"], "Not in the file today."],
+    ["vsync", "Wait for the screen", true, "tick", "Off: the frame counter shows what the PC could do. Not in the file today."],
+    ["gizmos", "Forces on the cart (F3)", false, "tick", ""]],
+};
+const all = {}, home = {};
+for (const [g, vs] of Object.entries(VALUES)) for (const v of vs) { all[v[0]] = v; home[v[0]] = g; }
+const now = Object.fromEntries(Object.values(all).map(v => [v[0], v[2]]));
+now.flange_thickness = 2.4; now.half_len_top = 140;
+let pinned = ["wheel_radius", "flange_thickness", "half_len_top", "half_width_top"];
+const changed = () => Object.keys(all).filter(k => now[k] !== all[k][2]);
+const icon = (n, s = 16) => `<i class="ic" style="width:${s}px;height:${s}px;background-size:${8 * s}px ${3 * s}px;background-position:${-(n % 8) * s}px ${-(n >> 3) * s}px"></i>`;
+const digits = step => (String(step).split(".")[1] || "").length;
+const shown = v => `${(+now[v[0]]).toFixed(digits(v[5]))}${v[6] === "°" ? "°" : v[6] ? " " + v[6] : ""}`;
+const esc = s => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+function row(k, extra = "") {
+  const v = all[k], kind = v[3];
+  const help = typeof kind === "number" ? v[7] : kind === "colour" ? "" : v[4];
+  const tip = esc(`${v[1]}${help ? ": " + help : ""}  [${k} in the file]`.replace(/Not in the file today\.\s+\[.*\]/, "(Not in the file today.)"));
+  let c;
+  if (typeof kind === "number") c = `<input type="range" data-k="${k}" min="${v[3]}" max="${v[4]}" step="${v[5]}" value="${now[k]}"><input class="num" data-k="${k}" value="${shown(v)}">`;
+  else if (kind === "colour") c = `<span class="fill"></span><input type="color" data-k="${k}" value="${now[k]}">`;
+  else if (kind === "tick") c = `<input class="tick" type="checkbox" data-k="${k}" ${now[k] ? "checked" : ""}><span class="fill"></span>`;
+  else c = `<select data-k="${k}">${kind.map(o => `<option ${o === now[k] ? "selected" : ""}>${o}</option>`).join("")}</select><span class="fill"></span>`;
+  return `<div class="row ${now[k] !== v[2] ? "changed" : ""} ${typeof kind === "number" ? "" : "flat"}" data-row="${k}" title="${tip}"><span class="name">${v[1]}</span>${c}<button class="back" data-back="${k}" title="Back to the default"></button>${extra}</div>`;
+}
+const PRESETS = `<select class="drop"><option>Tuned (your cart)</option><option>Planked</option><option>Greybox (R1)</option><option>The other three of F4</option></select>`;
+const oldNames = () => Object.entries(OLD).map(([g, n]) => `<div class="grouphead">${g}</div>` + n.map(x => `<div class="was" title="${esc(x)}">${esc(x)}</div>`).join("")).join("");
+const none = `<div class="note">Nothing is changed. What you change shows up here.</div>`;
+
+// ---------- the three windows
+const at = { a: { tab: "Changed", Cart: "wheels", Ride: "balance" }, b: { group: "Changed", find: "" }, c: { open: false, find: "" } };
+const said = { a: "", b: "", c: "" };
+const title = `<div class="bar">${icon(5)}<span>Tuning</span><b title="Close (F2)">${icon(11, 10)}</b></div>`;
+const status = id => `<div class="status"><span>${said[id] || `${changed().length} changed`}</span><span>${id === "c" ? "F2 hides it" : "F2 hides this window"}</span></div>`;
+
+const draw = {
+  a() {
+    const { tab } = at.a, parts = Object.keys(VALUES).filter(g => g.startsWith(tab + ": "));
+    const part = parts.length ? `${tab}: ${at.a[tab]}` : tab;
+    let page;
+    if (tab === "Changed") page = `<fieldset><legend>What you changed</legend>${changed().map(k => row(k)).join("") || none}</fieldset><div class="note">The other pages have everything else. A green arrow puts one value back.</div>`;
+    else if (tab === "Old mine") page = `<div class="note">These do nothing in the endless mine. In the old mine this page has their sliders.</div><div class="scroll">${oldNames()}</div>`;
+    else page = (tab === "Cart" ? `<div class="line">Start from ${PRESETS}<button class="btn" data-do="look">${icon(7)}${side.a ? "Back to the ride" : "Look at the cart"}</button></div>` : "")
+      + (parts.length ? `<div class="parts">${parts.map(p => { const n = p.split(": ")[1]; return `<button class="btn ${p === part ? "on" : ""}" data-part="${n}">${n[0].toUpperCase() + n.slice(1)}</button>`; }).join("")}</div>` : "")
+      + `<fieldset><legend>${part.split(": ").pop().replace(/^./, c => c.toUpperCase())}</legend>${VALUES[part].map(v => row(v[0])).join("")}</fieldset>`;
+    const here = tab === "Changed" ? "Reset all" : "Reset this page";
+    return `<div class="win">${title}<div class="tabs">${["Changed", "Cart", "Ride", "Camera", "Picture", "Old mine"].map(t => `<button class="${t === tab ? "on" : ""}" data-tab="${t}">${t}${t === "Changed" ? ` (${changed().length})` : ""}</button>`).join("")}</div>
+      <div class="page">${page}</div><div class="foot"><button class="btn main" data-do="copy">Copy tuning</button><span class="push"></span>${tab === "Old mine" ? "" : `<button class="btn" data-do="reset">${here}</button>`}<button class="btn" data-do="restart">Restart ride</button></div>${status("a")}</div>`;
+  },
+  b() {
+    const { group } = at.b;
+    return `<div class="win">${title}<div class="cols"><div class="blue">
+      <div class="box"><h4>Tasks</h4><button data-do="copy"><b>Copy tuning</b></button><button data-do="look">${side.b ? "Back to the ride" : "Look at the cart"}</button><button data-do="restart">Restart ride</button><button data-do="reset">Reset ${group === "Changed" ? "everything" : "this group"}</button></div>
+      <div class="box"><h4>Show</h4>${["Changed", ...Object.keys(VALUES), "Old mine"].map(g => `<button class="${g === group && !at.b.find ? "on" : ""}" data-group="${g}">${g === "Changed" ? `Changed by you (${changed().length})` : g}</button>`).join("")}</div></div>
+      <div class="list"><input class="find" placeholder="Find a setting: wheel, brake, camera..." value="${esc(at.b.find)}"><div class="scroll" id="found">${found()}</div></div></div>${status("b")}</div>`;
+  },
+  c() {
+    return `<div class="win">${title}<div class="mine">${pinned.map(k => row(k, `<button class="drop1" data-unpin="${k}" title="Take it off this window">×</button>`)).join("") || `<div class="note">No sliders here yet.</div>`}</div>
+      <div class="foot"><button class="btn" data-do="add" style="flex:1">${icon(5)}Add a slider...</button></div>
+      <div class="foot" style="padding-top:0"><button class="btn main" data-do="copy">Copy tuning</button><span class="push"></span><button class="btn" data-do="reset">Reset all</button></div>${status("c")}</div>
+      <div class="pick ${at.c.open ? "open" : ""}"><input class="find" placeholder="Find a setting" value="${esc(at.c.find)}"><div class="scroll" id="offers">${offers()}</div></div>`;
+  },
+};
+const side = { a: false, b: false, c: false };
+const hits = q => Object.keys(all).filter(k => `${all[k][1]} ${k} ${home[k]}`.toLowerCase().includes(q.toLowerCase()));
+function found() {
+  const { group, find } = at.b;
+  const list = (ks, empty) => { let g = ""; return ks.map(k => (home[k] !== g ? `<div class="grouphead">${g = home[k]}</div>` : "") + row(k)).join("") || empty; };
+  if (find) return list(hits(find), `<div class="note">Nothing by that name.</div>`);
+  if (group === "Changed") return list(changed(), none);
+  if (group === "Old mine") return `<div class="note">These do nothing in the endless mine.</div>${oldNames()}`;
+  return (group.startsWith("Cart") ? `<div class="line" style="padding-bottom:4px">Start from ${PRESETS}</div>` : "") + VALUES[group].map(v => row(v[0])).join("");
+}
+function offers() {
+  let g = "";
+  return hits(at.c.find).filter(k => !pinned.includes(k)).map(k => (home[k] !== g ? `<div class="grouphead">${g = home[k]}</div>` : "") + `<button data-pin="${k}">${all[k][1]}</button>`).join("");
+}
+const place = {};
+function paint(id) {
+  const el = document.getElementById(id);
+  const old = [...el.querySelectorAll(".scroll, .mine, .blue")].map(s => s.scrollTop);
+  el.innerHTML = draw[id]();
+  el.querySelectorAll(".scroll, .mine, .blue").forEach((s, i) => s.scrollTop = old[i] || 0);
+  el.classList.toggle("side", side[id]);
+  if (place[id]) Object.assign(el.querySelector(".win").style, { left: place[id][0] + "px", top: place[id][1] + "px", right: "auto" });
+}
+const paintAll = () => document.querySelectorAll(".stage").forEach(s => paint(s.id));
+
+// ---------- hands
+let hush;
+function say(id, text) { said[id] = text; paint(id); clearTimeout(hush); hush = setTimeout(() => { said.a = said.b = said.c = ""; paintAll(); }, 4000); }
+function reset(keys) { keys.forEach(k => now[k] = all[k][2]); paintAll(); }
+for (const el of document.querySelectorAll(".stage")) {
+  const id = el.id;
+  el.addEventListener("input", e => {
+    const t = e.target, k = t.dataset.k;
+    if (t.matches(".find")) { at[id].find = t.value; if (id === "b") el.querySelector("#found").innerHTML = found(); else el.querySelector("#offers").innerHTML = offers(); return; }
+    if (!k || t.matches(".num")) return;
+    now[k] = t.type === "range" ? +t.value : t.type === "checkbox" ? t.checked : t.value;
+    // The row that is being dragged stays; everything else is drawn anew.
+    for (const r of document.querySelectorAll(`[data-row="${k}"]`)) {
+      r.classList.toggle("changed", now[k] !== all[k][2]);
+      const n = r.querySelector(".num"), s = r.querySelector("input[type=range]");
+      if (n) n.value = shown(all[k]);
+      if (s && s !== t) s.value = now[k];
+    }
+  });
+  el.addEventListener("change", e => {
+    const t = e.target, k = t.dataset.k;
+    if (k && t.matches(".num")) { const v = all[k], n = parseFloat(t.value.replace(",", ".")); if (!isNaN(n)) now[k] = Math.min(v[4], Math.max(v[3], n)); }
+    if (k) paintAll();
+  });
+  el.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const d = b.dataset;
+    if (d.back) return reset([d.back]);
+    if (d.tab) at.a.tab = d.tab;
+    if (d.part) at.a[at.a.tab] = d.part;
+    if (d.group) { at.b.group = d.group; at.b.find = ""; }
+    if (d.pin) { pinned.push(d.pin); at.c.open = false; at.c.find = ""; }
+    if (d.unpin) pinned = pinned.filter(k => k !== d.unpin);
+    if (d.do === "add") at.c.open = !at.c.open;
+    if (d.do === "look") side[id] = !side[id];
+    if (d.do === "copy") return say(id, "Copied, and saved to the file");
+    if (d.do === "restart") return say(id, "The ride starts again");
+    if (d.do === "reset") {
+      const g = id === "a" ? (at.a[at.a.tab] ? `${at.a.tab}: ${at.a[at.a.tab]}` : at.a.tab) : id === "b" ? at.b.group : "";
+      return reset(VALUES[g] ? VALUES[g].map(v => v[0]) : Object.keys(all));
+    }
+    paint(id);
+  });
+  el.addEventListener("pointerdown", e => {
+    const bar = e.target.closest(".bar"); if (!bar) return;
+    const win = bar.parentElement, z = el.style.zoom || 1, from = [win.offsetLeft, win.offsetTop, e.clientX, e.clientY];
+    const move = m => { place[id] = [from[0] + (m.clientX - from[2]) / z, Math.max(0, from[1] + (m.clientY - from[3]) / z)]; Object.assign(win.style, { left: place[id][0] + "px", top: place[id][1] + "px", right: "auto" }); };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", () => removeEventListener("pointermove", move), { once: true });
+  });
+}
+document.querySelectorAll("[data-full]").forEach(b => b.onclick = () => document.getElementById(b.dataset.full).requestFullscreen());
+document.addEventListener("fullscreenchange", () => {
+  document.querySelectorAll(".stage").forEach(s => s.style.zoom = s === document.fullscreenElement ? Math.min(innerHeight / 600, innerWidth / 1066) : "");
+});
+// #a=Cart&side: a page of the first window from the address, for pictures of this page.
+const want = new URLSearchParams(location.hash.slice(1));
+if (want.has("a")) at.a.tab = want.get("a");
+if (want.has("part")) at.a[at.a.tab] = want.get("part");
+if (want.has("b")) at.b.group = want.get("b");
+if (want.has("find")) at.b.find = want.get("find");
+if (want.has("add")) at.c.open = true;
+if (want.has("side")) side.a = true;
+if (want.has("only")) { document.body.replaceChildren(document.getElementById(want.get("only"))); }
+paintAll();
+</script>
+</body>
+</html>

@@ -1102,7 +1102,7 @@ pub fn balance_controller(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn tab_cycles_only_the_two_player_modes() {
+    fn a_player_picks_between_easy_and_hard_only() {
         assert_eq!(RollMode::Kinematic.next(), RollMode::Physical);
         assert_eq!(RollMode::Physical.next(), RollMode::Kinematic);
         assert_eq!(RollMode::Assisted.next(), RollMode::Kinematic);

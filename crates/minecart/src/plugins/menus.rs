@@ -127,7 +127,7 @@ struct MenuButton {
     action: MenuAction,
 }
 
-const HINT_WIDTH: f32 = 940.0;
+const HINT_WIDTH: f32 = 830.0;
 const PANEL_BG: Color = Color::srgba(0.08, 0.08, 0.1, 0.94);
 const DIM_BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
 const BUTTON_BG: Color = Color::srgb(0.18, 0.18, 0.21);
@@ -139,9 +139,9 @@ const TITLE_COLOR: Color = Color::srgb(1.0, 0.85, 0.4);
 /// The line at the bottom: what the buttons do where the focus is.
 fn hint(on: Option<&MenuAction>, digits_open: bool) -> &'static str {
     if digits_open {
-        "Left / Right: which digit    Up / Down: change it    X: take it away    A / Enter: ride it    B / Esc: back"
+        "Left / Right: which digit    Up / Down: change it    X: erase    A / Enter: ride    B / Esc: back"
     } else if on == Some(&MenuAction::Seed) {
-        "Left / Right: one less, one more    A: pick its digits    On the keyboard: type it, Enter rides it"
+        "Left / Right: one less, one more    A: its digits    Keyboard: type it, Enter rides it"
     } else if on == Some(&MenuAction::Balance) {
         "A / Enter: easy or hard, for the next ride"
     } else {

@@ -25,7 +25,7 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 1. Pick a seed (random or entered) and the run starts at the top of a shaft.
 2. Gravity pulls the cart along the track. The player leans and brakes.
 3. Distance and gems add up to the score. Intensity comes in biome waves and rises over the whole run.
-4. A crash (tip-over, obstacle hit, falling through a gap, missed jump, or being hit by a runaway cart) triggers a **slow-mo ragdoll**, then a **score card** with *Retry seed* / *New seed*.
+4. A crash (tip-over, obstacle hit, falling through a gap, missed jump, or being hit by a runaway cart) triggers a **slow-mo ragdoll**, then a **score card** with *Retry seed* / *New seed*. The score names the mode the ride counts as: the **easiest** one ridden in, for however short a time (user, 2026-12-29); saved scores go by it too.
 5. High scores are saved per seed.
 
 ---
@@ -38,16 +38,16 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 | Brake (analog `β ∈ [0, 1]`) | S / ↓ / Space | Left trigger (racing convention; the right trigger is reserved for a gas-like input such as the §17 pump) |
 | Pause / resume (Esc on the score card = quick retry) | Esc | Start (B also backs out of the pause screen) |
 | Menus (score card, pause; R4): move focus / select | ↑ ↓ / Enter | D-pad or left stick / A |
-| Menu hotkeys (R4) | R retry seed, N new seed, Q quit | (A on the focused button) |
-| Roll mode easy/hard | Tab | the pause window's Balance row |
-| Score card: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→, A |
+| Same ride again, new ride (R4; the pad's since 2026-12-29): on the pause screen and the score card; the first also during a crash; neither while riding | R, N (Q quits) | Y, X |
+| Roll mode easy/hard (user, 2026-12-29: in the menus only; remembered for the next start) | the **Balance** row of the pause window and of the score card, where it is for the next ride | the same |
+| Score card: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→ step it; A opens its digits (user, 2026-12-29): ←/→ pick one, ↑/↓ change it, X erases (held: one after another), A or Y rides it, B back |
 | The pause screen, a desktop with windows (2026-12-25; `notes/rounds/menus-xp.md`) | arrows / Enter, Esc back, T tools, W next window, I J K L push the window | D-pad or left stick / A, B back, LB tools, RB next window, right stick pushes, Y same ride, X new ride |
 | Its **seed line**: ◀ number ▶ Digits... Ride | ←/→ from button to button, Enter (held on an arrow: counts on); digits type it | the same with the stick and A |
 | **Flag a moment** for the tester notes (dev; user, after R6; R10 fix: Enter / Esc / Start save and resume with the camera put back; 2026-12-25: the camera flies under the box and saving takes a picture from where it stopped): freeze, screenshot, fly, note box | F8 | Back / View |
 | Look round the cart (springs back) | I J K L | Right stick |
 | **Zoom** (2026-12-25; remembered for the next ride) | U nearer, O farther; mouse wheel | D-pad ↑ nearer, ↓ farther |
 
-- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04); the roll-mode hotkey is a dev shortcut and deliberately has none. Dev tools (F1 swaps the player HUD, the distance at the bottom left and the speed at the bottom right so the track stays clear, for the dev HUD, the full readout, remembered on disk, user 2026-12-16; F2 panel, F3 gizmos, F12 screenshot) are keyboard only, the display mode (window / fullscreen windowed / exclusive fullscreen, user 2026-12-16) is F11 on the keyboard and the pause menu's Display row on the pad, remembered on disk, `--fullscreen` / `--window` for one run; except the tester-notes flag (F8 **and** the pad's Back button, by the user's request: a play-test on the pad must be able to flag a moment without reaching for the keyboard).
+- **Every control that affects the cart has a gamepad binding** (user, 2026-12-04). Dev tools (F1 swaps the player HUD, the distance at the bottom left and the speed at the bottom right so the track stays clear, for the dev HUD, the full readout, remembered on disk, user 2026-12-16; F2 panel, F3 gizmos, F12 screenshot) are keyboard only, the display mode (window / fullscreen windowed / exclusive fullscreen, user 2026-12-16) is F11 on the keyboard and the pause menu's Display row on the pad, remembered on disk, `--fullscreen` / `--window` for one run; except the tester-notes flag (F8 **and** the pad's Back button, by the user's request: a play-test on the pad must be able to flag a moment without reaching for the keyboard).
 - **Pad mappings:** gilrs' SDL database misses some pads (the user's Xbox 360 on macOS had Start on D-pad up and no right trigger). `cargo run --example padmap` is a wizard that writes an SDL mapping line for the connected pad to `assets/gamepad_mappings.txt`; the game loads that file into `SDL_GAMECONTROLLERCONFIG` at startup. The HUD shows the pad name and the last raw button for diagnosing the rest. R17 ships the file next to the executable.
 
 - Use `leafwing-input-manager` for bindings.

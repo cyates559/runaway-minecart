@@ -1,6 +1,6 @@
 # `cart`: the user's tuning as the default, and flanges inside the rails
 
-**Where it stands (2026-12-28, evening, `cart`):** the second version is built, on branch `cart`, not on main: the old cart on the new wheels, a thicker flange, a slider for it. Waits for the user: `ride-cart.cmd` and the pictures `screenshots/cart/index.html` (both only in `X:\Games\minecart-cart`). Nothing lands before they say so. What was done: "The second version", at the end; "What was built" is the first.
+**Where it stands (2026-12-29, `cart`):** the user rode the second version on the evening of 2026-12-28, copied a new tuning and left a note: closer, but the rim looks too flat ("The user's evening ride", at the end). Their numbers are not the default yet, the recess is not built, nothing is on main: all wait for the user's answer. The branch as ridden passed the whole gate (`f8ad89dc`).
 
 ## The user's words (2026-12-28)
 
@@ -65,3 +65,12 @@ The user: *"I like the new wheels except the flange needs to be a bit thicker. g
 - **The panel's "wheel clearance" is measured** on the drawn meshes (`CartStyle::wheel_clearance`): 55 mm on the default, over 20 mm with the thickest flange.
 - **The open F2 panel no longer makes a named cart "custom"**: its colour buttons handed every colour back a hair off.
 - The cart is as long and as wide as before the round again, so what "Does it ride or fit otherwise?" says above about its nose and the wreck no longer holds.
+
+## The user's evening ride (2026-12-28, 21:15 to 21:35)
+
+Their note (F8, 21:18): *"this tuning is more what I'm after, but the rim looks too flat, it needs more "depth"... idk how to describe it, but I can't make the inner part deeper.  help me learn words"*
+
+- **The tuning they copied at 21:17** is kept in `notes/tuning/user-2026-12-28-evening.toml`. Against "Tuned", only the wheel changed: `wheel_half_thickness` 0.0545 -> 0.02, `flange_thickness` 0.018 -> 0.0365, `rim_depth` 0.07 -> 0.061.
+- **Why it looks flat (read from `build_wheel`):** the disc's half thickness is 0.45 of `wheel_half_thickness`, so it lies 0.55 of it behind the rim's outer face: 30 mm on "Tuned", 11 mm on theirs. A narrow wheel is always a flat one, and no slider changes that. `rim_depth` sounds like it, but sets how broad the ring is, seen from the side.
+- **Words:** tread (rolls on the rail), flange (the edge beside the rail), rim (the outer ring), web (the disc with the holes), hub (the middle), and what they miss: the **recess**, how far the web lies behind the rim's face. A web that is curved instead of flat is **dished**.
+- **Proposed, not built:** a slider for the recess, apart from the wheel's width. The user's to decide.

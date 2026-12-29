@@ -428,9 +428,13 @@ pub fn spawn_bodies(
         });
     }
 
-    // Wheels: a cylinder collider's axis is Y; the wheel's axle is the cart's X.
+    // Wheels: a cylinder collider's axis is Y; the wheel's axle is the cart's X. The body is as
+    // wide as the drawn wheel, flange and all, so its middle lies inside the rail's.
+    let (inside, half_width) = style.wheel_span();
     for (i, w) in style.wheel_offsets().into_iter().enumerate() {
         let i = i as u64;
+        let on_rail = Vec3::X * (w.x.signum() * inside);
+        let w = w - on_rail;
         let outward = w.x.signum() * (1.2 + 1.2 * rnd(i, 1).abs());
         let kick = rot * Vec3::new(outward, 0.6 + 0.8 * rnd(i, 2).abs(), 0.6 * rnd(i, 3));
         let spin = omega + rot * Vec3::new(-vel.length() / wheel_radius, 0.0, 0.0);
@@ -440,7 +444,7 @@ pub fn spawn_bodies(
             Name::new(format!("Ragdoll wheel {i}")),
             Ragdoll,
             RigidBody::Dynamic,
-            Collider::cylinder(wheel_radius, 2.0 * style.wheel_half_thickness),
+            Collider::cylinder(wheel_radius, 2.0 * half_width),
             ColliderDensity(4.0),
             Friction::new(0.5),
             Restitution::new(0.2),
@@ -457,7 +461,10 @@ pub fn spawn_bodies(
             wheel.with_child((
                 Mesh3d(a.wheels[(w.x > 0.0) as usize].clone()),
                 MeshMaterial3d(a.wheel_mat.clone()),
-                Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                {
+                    let upright = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                    Transform::from_translation(upright * on_rail).with_rotation(upright)
+                },
             ));
         }
     }

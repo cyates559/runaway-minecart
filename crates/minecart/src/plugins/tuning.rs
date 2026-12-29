@@ -60,13 +60,13 @@ pub fn tuning_toml(
         terrain.ballast.enabled, terrain.ballast.color[0], terrain.ballast.color[1], terrain.ballast.color[2], terrain.ballast.top_half_width, terrain.ballast.top_below_rail, terrain.ballast.foot_below_rail, terrain.ballast.foot_half_width, terrain.ballast.apron_width, terrain.ballast.jitter, terrain.ballast.vertex_jitter, terrain.ballast.stones_per_m, terrain.ballast.taper_drop,
     );
     let cart_toml = format!(
-        "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nwheel_holes = {}\nhub_radius = {}\nrim_depth = {}\nflange_thickness = {}\naxle_half_spacing = {}\n\
+        "\n[cart]\npreset = \"{}\"\nwheel_radius = {}\nwheel_half_thickness = {}\nspokes = {}\nwheel_holes = {}\nhub_radius = {}\nrim_depth = {}\nflange_thickness = {}\nrecess = {}\naxle_half_spacing = {}\n\
          tub_bottom = {}\ntub_top = {}\nhalf_width_bottom = {}\nhalf_width_top = {}\nhalf_len_bottom = {}\nhalf_len_top = {}\n\
          planks = {}\nplank_gap = {}\nplank_thickness = {}\nplank_jitter = {}\n\
          strap_width = {}\nstrap_thickness = {}\nrim_height = {}\ncorner_len = {}\ncorner_height = {}\ncorner_thickness = {}\nbands = {}\nrivet_radius = {}\nrivet_spacing = {}\n\
          wood = [{:.2}, {:.2}, {:.2}]\nwood_jitter = {}\nwood_relief = {}\nsteel = [{:.2}, {:.2}, {:.2}]\nsteel_jitter = {}\nseed = {}\n",
         cart.preset_index().map_or("custom", |i| CartStyle::PRESETS[i].0),
-        cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.wheel_holes, cart.hub_radius, cart.rim_depth, cart.flange_thickness, cart.axle_half_spacing,
+        cart.wheel_radius, cart.wheel_half_thickness, cart.spokes, cart.wheel_holes, cart.hub_radius, cart.rim_depth, cart.flange_thickness, cart.recess, cart.axle_half_spacing,
         cart.tub_bottom, cart.tub_top, cart.half_width_bottom, cart.half_width_top, cart.half_len_bottom, cart.half_len_top,
         cart.planks, cart.plank_gap, cart.plank_thickness, cart.plank_jitter,
         cart.strap_width, cart.strap_thickness, cart.rim_height, cart.corner_len, cart.corner_height, cart.corner_thickness, cart.bands, cart.rivet_radius, cart.rivet_spacing,
@@ -508,8 +508,9 @@ fn draw_panel(
                 ui.add(egui::Slider::new(&mut holes, 0..=10).text("wheel_holes (0 = spokes)"));
                 c.wheel_holes = holes.max(0) as u32;
                 f(ui, "hub_radius", &mut c.hub_radius, 0.04..=0.15);
-                f(ui, "rim_depth", &mut c.rim_depth, 0.03..=0.15);
+                f(ui, "rim_depth  how broad the ring is", &mut c.rim_depth, 0.03..=0.15);
                 f(ui, "flange_thickness  the edge beside the rail (not on a disc)", &mut c.flange_thickness, CartStyle::FLANGE_THICKNESS);
+                f(ui, "recess  how far the disc with the holes sits behind the rim", &mut c.recess, CartStyle::RECESS);
                 f(ui, "axle_half_spacing", &mut c.axle_half_spacing, 0.3..=0.9);
                 ui.label("Tub");
                 f(ui, "tub_bottom", &mut c.tub_bottom, 0.1..=0.6);
@@ -804,7 +805,8 @@ mod tests {
             "clearance = 8",
             "[cart]",
             "preset = \"Tuned\"",
-            "flange_thickness = 0.018",
+            "flange_thickness = 0.0365",
+            "recess = 0.03",
             "[terrain]",
             "cell_size = 0.8",
         ] {

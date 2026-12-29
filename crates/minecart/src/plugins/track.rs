@@ -102,7 +102,8 @@ const TUBE_ARC_POINTS: usize = 13;
 /// rails do not tell the default). The outer rails run through the node unbroken, so the
 /// gauge visibly widens from the node. The default route's ties reach across to the other
 /// branches' rails while they are closer than `TIE_SHARE_SEP` (switch timbers).
-pub const RAIL_SPLIT_SEP: f64 = 0.12;
+/// As wide as the thickest flange of the F2 panel needs (`wheels_tests`).
+pub const RAIL_SPLIT_SEP: f64 = 0.145;
 const TIE_SHARE_SEP: f64 = 1.6;
 /// Tracks of a sheet nearer to each other than this lie on one long tie: any nearer and their
 /// own would touch.

@@ -31,6 +31,9 @@ pub struct CartStyle {
     pub rim_depth: f32,
     /// How thick the flange is, metres: inward from where it clears the rail.
     pub flange_thickness: f32,
+    /// How far the web (the disc with the holes, or the spokes) lies behind the rim's outer
+    /// face, metres.
+    pub recess: f32,
     /// Half the distance between the two axles.
     pub axle_half_spacing: f32,
     // Tub: a tapered box, wider and longer at the top.
@@ -81,6 +84,9 @@ impl CartStyle {
     /// How thick the F2 panel lets a flange be, metres.
     pub const FLANGE_THICKNESS: std::ops::RangeInclusive<f32> = 0.004..=0.04;
 
+    /// How deep the F2 panel lets the web lie behind the rim's face, metres.
+    pub const RECESS: std::ops::RangeInclusive<f32> = 0.005..=0.08;
+
     /// The preset the game starts with.
     const TUNED: usize = 5;
 
@@ -96,6 +102,7 @@ impl CartStyle {
                 hub_radius: 0.07,
                 rim_depth: 0.06,
                 flange_thickness: 0.01,
+                recess: 0.02,
                 axle_half_spacing: 0.5,
                 tub_bottom: 0.15,
                 tub_top: 0.9,
@@ -136,6 +143,7 @@ impl CartStyle {
                 hub_radius: 0.04,
                 rim_depth: 0.07,
                 flange_thickness: 0.01,
+                recess: 0.0275,
                 // 0.42 in the user's snapshot; with the wider wheels that put the wheel's edge
                 // under the corner strap (8 mm of clipping), so the axles sit 3.5 cm further in
                 // (the L1 rule: nothing clips).
@@ -178,6 +186,7 @@ impl CartStyle {
                 hub_radius: 0.1,
                 rim_depth: 0.09,
                 flange_thickness: 0.01,
+                recess: 0.0275,
                 axle_half_spacing: 0.36,
                 tub_bottom: 0.42,
                 tub_top: 1.08,
@@ -216,6 +225,7 @@ impl CartStyle {
                 hub_radius: 0.07,
                 rim_depth: 0.06,
                 flange_thickness: 0.01,
+                recess: 0.02,
                 axle_half_spacing: 0.5,
                 tub_bottom: 0.34,
                 tub_top: 0.85,
@@ -254,6 +264,7 @@ impl CartStyle {
                 hub_radius: 0.07,
                 rim_depth: 0.06,
                 flange_thickness: 0.01,
+                recess: 0.022,
                 axle_half_spacing: 0.44,
                 tub_bottom: 0.4,
                 tub_top: 1.02,
@@ -284,17 +295,18 @@ impl CartStyle {
         ),
         (
             "Tuned",
-            // The user's cart of 2026-12-28, after riding both: the body of "Planked" with the
-            // wheels of their snapshot of that day (`notes/tuning/user-2026-12-28.toml`), and
-            // the flange a bit thicker. The default while they go on tuning.
+            // The user's cart: the body of "Planked" on the wheels they tuned on the evening of
+            // 2026-12-28 (`notes/tuning/user-2026-12-28-evening.toml`), with a deeper recess
+            // (their note: "the rim looks too flat"). The default while they go on tuning.
             CartStyle {
                 wheel_radius: 0.18,
-                wheel_half_thickness: 0.0545,
+                wheel_half_thickness: 0.02,
                 spokes: 2,
                 wheel_holes: 4,
                 hub_radius: 0.04,
-                rim_depth: 0.07,
-                flange_thickness: 0.018,
+                rim_depth: 0.061,
+                flange_thickness: 0.0365,
+                recess: 0.03,
                 axle_half_spacing: 0.385,
                 tub_bottom: 0.355,
                 tub_top: 1.01,
@@ -371,6 +383,20 @@ impl CartStyle {
             return self.wheel_half_thickness;
         }
         self.flange_from() + self.flange_thickness
+    }
+
+    /// The wheel as drawn, tread and flange: how far its middle lies inside the rail's, and half
+    /// its width, metres.
+    pub fn wheel_span(&self) -> (f32, f32) {
+        let (outer, inner) = (-self.wheel_half_thickness, self.wheel_inside());
+        ((outer + inner) * 0.5, (inner - outer) * 0.5)
+    }
+
+    /// Where the web of this half thickness lies: its middle, inside the rail's middle. A recess
+    /// deeper than the wheel ends just before the flange's back.
+    fn web_middle(&self, half: f32) -> f32 {
+        let deepest = self.wheel_inside() - 0.002 - half;
+        (self.recess - self.wheel_half_thickness + half).min(deepest)
     }
 
     /// How far outside the rail's middle a cart on two wheels is drawn to rest: on the edge of
@@ -974,11 +1000,20 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
     };
     ring(-h, from, r_in, r);
     ring(from, inside, r_in, r + FLANGE_DEPTH);
+    // The web (or the spokes) lies `recess` behind the rim's face; the hub reaches through it.
+    let half = if st.wheel_holes > 0 {
+        h * 0.45
+    } else {
+        h * 0.5
+    };
+    let middle = st.web_middle(half);
+    let web_at = Vec3::X * (inner.signum() * middle);
+    let (hub_out, hub_in) = (-h * 1.5, (h * 1.5).max(middle + half));
     m.prism(
-        Vec3::ZERO,
+        Vec3::X * (inner.signum() * (hub_out + hub_in) * 0.5),
         Vec3::X,
         st.hub_radius,
-        h * 1.5,
+        (hub_in - hub_out) * 0.5,
         12,
         hub,
         hub_face,
@@ -988,7 +1023,7 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
         // between hub and rim with `wheel_holes` round openings. Each sector is a 12-point loop
         // (inner arc, radial edge, outer arc, radial edge) bridged to a 12-point hole loop.
         let holes = st.wheel_holes as usize;
-        let w = h * 0.45;
+        let w = half;
         let r0 = st.hub_radius * 0.9;
         let r1 = r_in + 0.01;
         let rho = (r0 + r1) * 0.5;
@@ -996,7 +1031,7 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
         let hole_r = (rho * sector * 0.5 * 0.62).min((r1 - r0) * 0.36);
         let web = srgb(st.steel, 0.95 + st.steel_jitter * rnd(110, 0));
         let web_dark = srgb(st.steel, 0.7);
-        let pt = |v: Vec2| Vec3::new(0.0, v.x, v.y);
+        let pt = |v: Vec2| web_at + Vec3::new(0.0, v.x, v.y);
         let polar = |rad: f32, a: f32| Vec2::new(rad * a.cos(), rad * a.sin());
         for i in 0..holes {
             let a0 = i as f32 * sector;
@@ -1086,11 +1121,11 @@ pub fn build_wheel(st: &CartStyle, inner: f32) -> Mesh {
         let a = i as f32 / n as f32 * std::f32::consts::TAU;
         let dir = Vec3::new(0.0, a.cos(), a.sin());
         let len = r_in - st.hub_radius + 0.02;
-        let centre = dir * (st.hub_radius + len * 0.5 - 0.01);
+        let centre = web_at + dir * (st.hub_radius + len * 0.5 - 0.01);
         let side = Vec3::X.cross(dir).normalize();
         m.obb(
             centre,
-            Vec3::X * (h * 0.5),
+            Vec3::X * half,
             dir * (len * 0.5),
             side * 0.018,
             srgb(st.steel, 0.95 + st.steel_jitter * rnd(110, i as u64)),
@@ -1463,6 +1498,48 @@ mod tests {
             );
         }
         assert!(CartStyle::default().preset_index().is_some());
+    }
+
+    /// The recess is what its slider says, on either side of the cart, until the web reaches the
+    /// flange's back; nothing of the wheel then stands out behind.
+    #[test]
+    fn the_web_lies_as_deep_as_the_recess_says() {
+        let own = CartStyle::default();
+        let most = *CartStyle::RECESS.end();
+        for (holes, recess) in [0, 4]
+            .into_iter()
+            .flat_map(|h| [*CartStyle::RECESS.start(), 0.03, 0.05, most].map(|r| (h, r)))
+        {
+            for thick in [*CartStyle::FLANGE_THICKNESS.start(), own.flange_thickness] {
+                let st = CartStyle {
+                    wheel_holes: holes,
+                    recess,
+                    flange_thickness: thick,
+                    ..own
+                };
+                for inner in [1.0, -1.0] {
+                    // Between hub and rim there is only the web.
+                    let mesh = build_wheel(&st, inner);
+                    let at = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+                    let at = at.as_float3().unwrap();
+                    let (lo, hi) = (
+                        st.hub_radius + 0.005,
+                        st.wheel_radius - st.rim_depth - 0.005,
+                    );
+                    let web = at
+                        .iter()
+                        .filter(|p| (lo..hi).contains(&p[1].hypot(p[2])))
+                        .map(|p| p[0] * inner);
+                    let face = web.fold(f32::MAX, f32::min) + st.wheel_half_thickness;
+                    if holes > 0 {
+                        let room = st.wheel_inside() + st.wheel_half_thickness * 0.1 - 0.002;
+                        assert!((face - recess.min(room)).abs() < 1e-4, "{recess}: {face}");
+                    }
+                    let back = at.iter().map(|p| p[0] * inner).fold(f32::MIN, f32::max);
+                    assert!(back <= st.wheel_inside() + 1e-4, "{recess}: {back}");
+                }
+            }
+        }
     }
 
     /// The flange's slider at its end leaves the default cart's wheels clear of the tub.

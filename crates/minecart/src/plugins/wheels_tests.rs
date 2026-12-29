@@ -285,9 +285,13 @@ fn over_crossings() {
     over_a_lap("crossings");
 }
 
-/// The player's cart along every drawn way of the lap, each with every rail that lies near.
+/// The player's cart along every drawn way of the lap, each with every rail that lies near; with
+/// the thickest flange the F2 panel gives, which the gaps in the rails must let through.
 fn ride(w: &Lap) {
-    let st = CartStyle::default();
+    let st = CartStyle {
+        flange_thickness: *CartStyle::FLANGE_THICKNESS.end(),
+        ..CartStyle::default()
+    };
     let offset = WorldOffset(DVec3::ZERO);
     let rails: Vec<(f64, f64, Vec<[DVec3; 3]>)> = w
         .chunks_between(w.from, w.end)

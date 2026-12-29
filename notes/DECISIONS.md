@@ -2268,3 +2268,11 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
   - **Decision:** Y is "same ride again", X "new ride" (as proposed); easy or hard is set in a menu and the Tab key no longer switches it; A on the Seed row opens the digits. Brief: `notes/rounds/pad-menus.md`.
 - *"My thoughts on the site are: A) when viewing the website on desktop, there's a huge empty space that came into existence recently by way of the controls menu getting longer.  A couple ideas to fix that: 1 make the layout more flexible somehow and take up more space sideways; 2 split the controls menu into tabs so that it shortens up.  B) On mobile, the field guide pictures sometimes scroll horizontally, we should make them shrink instead of scroll in that case."*
   - **Wishes:** A, either idea (both to be shown); B, shrink, no sideways scrolling. Nothing about going live yet. Brief: `notes/rounds/site-layout.md`.
+
+## 2026-12-29 15:27 (user, to orchestrator, through the dialog): the wheel's recess, easy and hard
+
+- Wheels: **yes** to a recess slider, their tuning of the evening of 28 December as the default with a 3 cm recess, `ride-cart.cmd` rebuilt.
+- *"Remember it.  We also need to brainstorm a hud indicator to show that you're in hard mode."*
+  - **Decision:** easy or hard is remembered. **Wish:** a mark on screen for hard mode, to be brainstormed.
+- *"Add the row, yes, but if the setting was changed at all during the run your final score should always say the easiest mode you were in... this will be important later if we start actually saving scores.  If you did most of the ride in hard mode but switched to easy mode for a few seconds and then back to hard mode, your final score should reflect "easy mode""*
+  - **Requirement:** a run's score shows the easiest mode ridden in during it. The score card gets an easy/hard row.

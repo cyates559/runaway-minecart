@@ -186,6 +186,13 @@ fn styles() -> Vec<(String, CartStyle)> {
             all.push((format!("wheels {r} by {h}"), st));
         }
     }
+    for thick in [0.004, 0.04] {
+        let st = CartStyle {
+            flange_thickness: thick,
+            ..own
+        };
+        all.push((format!("flange of {thick}"), st));
+    }
     all.push(("axles far apart".into(), {
         CartStyle {
             axle_half_spacing: 0.9,

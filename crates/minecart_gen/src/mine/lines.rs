@@ -115,10 +115,10 @@ impl Settings {
 /// lines may bend as soon as they have their slope: such a door points at a wall or at the first
 /// metres of another door, and the way out between them is a tight bend at once.
 const AGAIN: u64 = 40;
-/// And where all of that found nothing, so many times more with a line that may wind down a ring
-/// as in a shaft. (Mine 261's first place: tall and narrow, its one way out 80 m down. Of the
+/// And where all of that found nothing, so many times more with lines that wind down a ring as in a
+/// shaft, and no others. (Mine 261's first place: tall and narrow, its one way out 80 m down. Of the
 /// tens of thousands of ways drawn at random for it none stays inside.)
-const WOUND: u64 = 24;
+const WOUND: u64 = 200;
 
 /// Where a line begins or ends: a door of the place, or a line and the metres along it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -305,6 +305,8 @@ struct Work<'a> {
     lanes: Vec<Lane>,
     stops: Vec<(usize, f64)>,
     dead: Vec<DeadEnd>,
+    /// Whether lines wind down a ring, for nothing else was found (see [`WOUND`]).
+    wound: bool,
     /// Metres from a door in which a line does not bend.
     at_door: f64,
     /// The stretch lanes are being laid on, and the one they were laid on.
@@ -437,6 +439,7 @@ impl Places {
             lanes: Vec::new(),
             stops: Vec::new(),
             dead: Vec::new(),
+            wound: round >= 2 * set.rounds + AGAIN,
             at_door: if again > 0 && (round - 2 * set.rounds).is_multiple_of(2) {
                 EASE
             } else {
@@ -504,24 +507,19 @@ impl Places {
             // With the place's highlight if it fits, else without.
             let near = if own == Kind::Cavern { 2 } else { 5 };
             let special = highlight.filter(|_| kind != Kind::Shaft);
-            let wound = round >= 2 * set.rounds + AGAIN;
-            let ways = [
-                (own, special.map(|_| 3)),
-                (own, None),
-                (Kind::Cavern, None),
-                (Kind::Shaft, wound.then_some(4)),
-            ];
-            let line = ways
-                .into_iter()
-                .enumerate()
-                .filter(|(i, (_, n))| matches!(i, 1 | 2) || n.is_some())
-                .find_map(|(i, (k, _))| {
-                    let (n, want) = [(3, special), (near, None), (4, None), (4, None)][i];
-                    open.iter().take(n).find_map(|&o| {
-                        let to = work.door_pose(o);
-                        Some((o, work.through(&from, &to, k, want, &mut r)?))
-                    })
-                });
+            let ways = if work.wound {
+                vec![(Kind::Shaft, 4, None)]
+            } else {
+                let usual = [(own, near, None), (Kind::Cavern, 4, None)];
+                let first = special.map(|h| (own, 3, Some(h)));
+                first.into_iter().chain(usual).collect()
+            };
+            let line = ways.into_iter().find_map(|(k, n, want)| {
+                open.iter().take(n).find_map(|&o| {
+                    let to = work.door_pose(o);
+                    Some((o, work.through(&from, &to, k, want, &mut r)?))
+                })
+            });
             match line {
                 Some((o, l)) => {
                     outs.retain(|&x| x != o);

@@ -111,6 +111,13 @@ impl Work<'_> {
                     (from.p.y - to.p.y) / sin(self.slope.to_radians()) - off(from) - off(to);
                 let laps = r.range(0.6, 1.25) * (spare / (TAU * shape.radius)).clamp(0.6, 5.0);
                 let a = r.range(0.0, TAU);
+                // (Straight on after it, for a switch: every other way in has to join this line.)
+                let run = if self.wound {
+                    (24.0, 90.0)
+                } else {
+                    (0.0, 34.0)
+                };
+                let laps = if self.wound { laps * 0.85 } else { laps };
                 let (c, psi) = (dir(a), a + hand * 0.5 * PI);
                 let (d, back) = (dir(psi), shape.lead * self.flat);
                 let at = [
@@ -120,7 +127,7 @@ impl Work<'_> {
                 out.push(Stop {
                     does: vec![Move::Turn(shape, hand * laps * TAU)],
                     bit: (laps > 1.4).then_some(Highlight::Spiral),
-                    ..stop(at, psi, r.range(0.0, 34.0))
+                    ..stop(at, psi, r.range(run.0, run.1))
                 });
             }
             Kind::Tunnels => {

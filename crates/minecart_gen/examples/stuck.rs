@@ -48,11 +48,14 @@ fn main() {
                 all.2[0] += usize::from(stuck > 0);
                 all.2[1] += stuck;
                 all.2[2] += dug.unserved.len() - stuck;
-                if stuck > 0 {
+                if stuck > 0 || dug.rounds > 48 {
                     println!(
-                        "mine {seed} {id:?} {:?}: {stuck} of {ins} ways in without a line",
-                        dug.kind
+                        "mine {seed} {id:?} {:?}: {stuck} of {ins} ways in without a line, {} rounds",
+                        dug.kind, dug.rounds
                     );
+                    for l in &dug.lines {
+                        println!("    {:?} to {:?}, {:.0} m", l.from, l.to, l.len);
+                    }
                 }
             });
         }

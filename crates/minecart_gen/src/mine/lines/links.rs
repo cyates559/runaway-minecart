@@ -186,11 +186,8 @@ impl Work<'_> {
             _ => 0.2,
         };
         // Whole laps suit a tangle or a shaft, not straight tunnels.
-        let laps = if matches!(self.kind, Kind::Cavern | Kind::Shaft) || self.bed.is_some() {
-            2
-        } else {
-            1
-        };
+        let winds = matches!(self.kind, Kind::Cavern | Kind::Shaft) || self.wound;
+        let laps = if winds || self.bed.is_some() { 2 } else { 1 };
         // More tries for each pair where there are few pairs.
         let turns = (12_000 / (from.len() * to.len()).max(1)).clamp(3, 40);
         let heads: Vec<[Gate; 2]> = from.iter().map(|f| self.leaving(f)).collect();

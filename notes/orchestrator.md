@@ -20,7 +20,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 
-**The MacBook at 60:** their yes to carrying the changed `wgpu-core`; `speed-b` is putting it in and landing it. After it: its folder on the MacBook goes; offer a features.txt line. Nothing upstream without their word.
+**The MacBook at 60:** stopped, only 0BSD code in the repo (their word). Asked: a separate public fork of `wgpu` under its own licences, named in our `Cargo.toml` (recommended), or wait for upstream (issue 9123)? `speed-b` holds; it takes the copy and patch out of its unpushed commits. Nothing of it left the folder.
 
 **Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
 

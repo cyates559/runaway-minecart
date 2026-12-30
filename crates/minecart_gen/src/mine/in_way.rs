@@ -3,6 +3,8 @@
 //!
 //! - **On a highway's closed lane**, in place of some of the buffer stops: a boulder behind a
 //!   stop, or a boulder with nothing before it.
+//! - **In place of some bare boulders and plain stops**, on a closed lane or at a dead end choice:
+//!   a cart full of TNT ([`tnt`], round `tnt-cart`). Nothing ever warns of it.
 //! - **On single track**: a rail missing, or rocks fallen on one rail, to be passed on two wheels.
 //!
 //! The rules are the released game's (`track::planner`, `place_gap`) and the user's: seen in time
@@ -18,6 +20,7 @@ use super::rock::Rock;
 use crate::maths::{atan2, len2};
 use crate::rng::Rng;
 use crate::supports::Rock as _;
+use crate::tnt::TntCart;
 use crate::track::{
     curve_outer_side, eval_samples_alike, holds_on_two, tilt_steady, Band, Boulder, Closed, Fallen,
     Frame, Hazard, InWay, Mangled, RailEnd, Sample, Side, SpeedModel, Stop, Thing, Turtle,
@@ -57,6 +60,10 @@ pub struct Often {
     /// Of a highway's closed lanes: the share with a boulder behind the stop, and with a bare one.
     pub warned: (f64, f64),
     pub bare: (f64, f64),
+    /// Of the bare boulders, and of the plain stops, the share that is a cart full of TNT
+    /// instead, however deep; and the share of those carts that was knocked off the rails.
+    pub tnt: (f64, f64),
+    pub off: f64,
     /// Metres of single track from one thing to the next, where there is room for one.
     pub every: (f64, f64),
 }
@@ -66,6 +73,8 @@ impl Default for Often {
         Self {
             warned: (0.3, 0.3),
             bare: (0.3, 0.4),
+            tnt: (0.4, 0.3),
+            off: 0.25,
             every: (200.0, 110.0),
         }
     }
@@ -91,6 +100,11 @@ const TO_DOOR_AFTER: f64 = 0.3;
 pub(super) const TUBE: (f64, f64) = (2.9, 1.7);
 /// Rocks and boulders lie on rock at most this far under the rails, metres.
 const GROUND: f64 = 1.6;
+/// A cart full of TNT has its spill on the ground: that is nearer, all round it, from so many
+/// metres before its near end to so many past it. One that is off the rails stands in the bed.
+const TNT_GROUND: f64 = 0.9;
+const TNT_BED: f64 = 0.6;
+const TNT_ROUND: (f64, f64) = (1.2, 2.0);
 /// A boulder and its rails reach so far past the metre at which its lane is closed.
 pub(super) const BOULDER: f64 = 9.0;
 /// Metres of track behind the buffer stop of a dead end choice.
@@ -422,7 +436,8 @@ pub const RULES: [&str; 8] = [
 ///
 /// - what rock hides until it is too late to lean goes;
 /// - where rocks were laid on a bridge a rail is missing instead (nothing comes from the side
-///   there), and a boulder there, or one that is hidden, is a plain buffer stop with its lantern.
+///   there), and a boulder there, or one that is hidden, is a plain buffer stop with its lantern;
+///   so is a cart full of TNT, and one with no bed to stand in is on its rails.
 pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
     if dug.in_way.is_empty() {
         return Vec::new();
@@ -441,14 +456,30 @@ pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
             What::Closed(s) => {
                 let choice = dug.dead.iter().find(|x| x.line == line);
                 let far = choice.map_or(STOPS_AT, |x| x.seen);
-                let lies = s.boulder().is_none() || grounded(rock, line, s.z, s.z + BOULDER);
+                let round = |deep: f64| {
+                    let (a, b) = ((s.z - TNT_ROUND.0).max(0.0), s.z + TNT_ROUND.1);
+                    grounded(rock, line, (a, b), 1.0, deep)
+                };
+                let (s, lies) = match s.what {
+                    Closed::Tnt(cart) => {
+                        let off = cart.off && round(TNT_BED);
+                        let what = Closed::Tnt(TntCart { off, ..cart });
+                        (Stop { what, ..s }, round(TNT_GROUND))
+                    }
+                    Closed::Boulder { .. } => {
+                        (s, grounded(rock, line, (s.z, s.z + BOULDER), 0.7, GROUND))
+                    }
+                    Closed::Stop | Closed::RailsEnd(_) => (s, true),
+                };
                 let good = lies && seen(s.z, far);
                 What::Closed(if good { s } else { Stop::at(s.z, 0.0) })
             }
             What::Passed(w) => {
                 let track = Track::of(&rails, line);
                 let (rocks, w) = match w.thing {
-                    Thing::Rocks { side, .. } if !grounded(rock, line, w.z0, w.z1) => {
+                    Thing::Rocks { side, .. }
+                        if !grounded(rock, line, (w.z0, w.z1), 0.7, GROUND) =>
+                    {
                         let thing = Thing::Gap {
                             side,
                             ends: None,
@@ -470,16 +501,17 @@ pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
     dug.in_way.iter().filter_map(one).collect()
 }
 
-/// Whether there is rock close under a track all along, from metre to metre and rail to rail.
-fn grounded(rock: &Rock, line: usize, a: f64, b: f64) -> bool {
+/// Whether there is rock under a track all along, at most `deep` under the rails, from metre to
+/// metre and so far to both sides.
+fn grounded(rock: &Rock, line: usize, (a, b): (f64, f64), wide: f64, deep: f64) -> bool {
     let way = &rock.ways[line];
     let n = ((b - a) / 0.5).ceil() as usize;
     let spots = (0..=n).map(|k| way.at((a + 0.5 * k as f64).min(way.len())));
     let under = |f: Frame| {
         let solid = |x: f64, y: f64| rock.solid(f.pos + f.right * x - f.up * y);
-        [-0.7, 0.0, 0.7]
+        [-wide, 0.0, wide]
             .iter()
-            .all(|x| (3..=(GROUND * 10.0) as usize).any(|k| solid(*x, 0.1 * k as f64)))
+            .all(|x| (3..=(deep * 10.0).round() as usize).any(|k| solid(*x, 0.1 * k as f64)))
     };
     spots.into_iter().all(under)
 }
@@ -522,7 +554,37 @@ pub fn laid(seed: u64, dug: &Dug, often: &Often) -> Vec<(usize, What)> {
         ));
         passed(&mut r, &rails, line, often, &mut out);
     }
+    tnt(seed, dug, often, &mut out);
     out
+}
+
+/// Puts carts full of TNT where a bare boulder or a plain stop closes a line. Chosen last and by
+/// numbers of their own, so that everything else lies where it lay without them.
+fn tnt(seed: u64, dug: &Dug, often: &Often, out: &mut Vec<(usize, What)>) {
+    let mut r = draws(seed, dug.id, 94);
+    for &(line, z) in &dug.stops {
+        // (Drawn whether it is used or not, as above.)
+        let (luck, off, seed) = (r.unit(), r.chance(often.off), r.next_u64());
+        let shut =
+            |x: &&mut (usize, What)| x.0 == line && matches!(x.1, What::Closed(s) if s.z == z);
+        let own = out.iter_mut().find(shut);
+        let share = match own.as_ref().map(|x| x.1) {
+            None => often.tnt.1,
+            Some(What::Closed(s)) if s.boulder().is_some() && s.stop_face().is_none() => {
+                often.tnt.0
+            }
+            Some(_) => continue,
+        };
+        if luck >= share {
+            continue;
+        }
+        let what = Closed::Tnt(TntCart { seed, off });
+        let what = What::Closed(Stop { z, x: 0.0, what });
+        match own {
+            Some(own) => own.1 = what,
+            None => out.push((line, what)),
+        }
+    }
 }
 
 /// What is passed on two wheels on one line.

@@ -1743,9 +1743,10 @@ impl Planner {
         }
         match kind {
             BlockKind::BufferStop => self.stats.buffer_stops += 1,
-            BlockKind::Rockfall | BlockKind::Boulder(_) | BlockKind::RailsEnd(_) => {
-                self.stats.rockfalls += 1
-            }
+            BlockKind::Rockfall
+            | BlockKind::Boulder(_)
+            | BlockKind::RailsEnd(_)
+            | BlockKind::Tnt(_) => self.stats.rockfalls += 1,
         }
         Some(Hazard {
             kind: HazardKind::Block { kind },

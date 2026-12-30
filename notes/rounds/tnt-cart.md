@@ -1,6 +1,26 @@
 # `tnt-cart`: the cart full of TNT, built into the endless mine
 
-**Where it stands (2026-12-29, written by `obstacle-sketches`):** the look is chosen, nothing is built. For pane `tnt-cart` (Opus 5.6, high effort: the user's word). Keep this paragraph true.
+**Where it stands (2026-12-29, 20:45, written by `tnt-cart` at its first summary; a fresh pane goes on).** Keep this paragraph true. Nothing has landed and the user has not ridden it.
+
+**Built, on branch `tnt-cart`:** the cart, its heap, the spill, the broken wheels, the sag and the spill's lean to the low side (`minecart_gen/src/tnt.rs`); where carts come (`mine/in_way.rs`, stream 94, only in place of bare boulders and plain stops); the drawing and what a wreck hits (`plugins/tnt_cart.rs`); the crash card "ran into the TNT cart". The game compiles.
+
+**Checked:** the 8 tests of `tnt.rs`; `tests/in_way.rs` (3), `tests/dead_ends.rs` (2) and the sim's `in_way_cart.rs` (3, with 22 rides into TNT carts) were green at 20:33. After that only the spill's lean and an unused function changed; only the `tnt.rs` tests were run again. **No check has been red on a planted fault yet**, so by this file's rule none of them counts.
+
+**Seen in hidden pictures** (`screenshots/tnt/`, not in git; sheets a to d): six spots. Bundles, December lights, sagging corners, loose wheels and bare axle ends show as meant. Not yet held beside `near-over.png` by its exact lens.
+
+**How often:** `cargo run -p minecart_gen --example tnt -- 1-30` lists every cart laid: 26 in 180 places, one to 21 km of track (all tracks together, not what is ridden), 12 of them meant to be off the rails. That is before `fair` looks at the rock, which takes some away.
+
+**Known faults and what is open, first things first**
+1. **Knocked-off carts end up on their rails.** `fair` keeps `off` only with rock within `TNT_BED` 0.6 m under the track, 1 m to each side; both picture spots laid as off (`--seed 10 --place 0,0,9`, line 22; `--seed 2 --place 1,0,11`, line 13) stood on their rails. No knocked-off cart has been seen in the game. Find out how many are left after `fair`, then loosen the rule or choose their spots by the ground.
+2. How many carts are left after `fair` at all, and whether that is often enough to meet one.
+3. Still to write: that the wreck hits what is drawn; that the next lane is free of a cart leaning toward it (the furthest reaches 1.10 m to a side); a planted fault for each check.
+4. Pictures from the seat at 40 m (one so far: the cart is a small red dot there) and 20 m, in a lane and before a switch, with and without the lights.
+5. Steps 4 and 5 below: the ride file, its hidden rides, the user's ride.
+
+**Traps**
+- Pictures: one hidden game at a time. With two at once the first picture was taken before rock and cart were drawn (`target/keep/tools/again.sh`).
+- `target/keep/tools/when-free.ps1` runs a command only while no visible game runs. Use it for every test and picture: plain cargo runs of this pane ran during the user's ride of 20:14 to 20:30.
+- The note below that `CartStyle`'s colours are linear is wrong: `cart_model.rs` gives them to `Color::srgb`; the page's values go in as they are.
 
 ## The user's words (`notes/DECISIONS.md`)
 
@@ -18,6 +38,8 @@
 | Stands | Mostly on the rails, sometimes knocked off them, askew; by the seed |
 | Colour | Red |
 | December | The same lights round its rim as every cart |
+| Broken wheels | 0 to 4, an even chance of each, by the seed and place (user, 20:08): come off and lying beside it, or gone. The cart sags onto that corner |
+| The spill's side | A slight bias to where the cart leans (user, 20:14): about 2 in 3 of what lies beside the track |
 | Warning | **None, ever:** no buffer stop before it |
 | Does | Closes its track, as a boulder does; running into it is a crash, as with a boulder |
 

@@ -2330,7 +2330,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"I want the tnt to be spilled on the ground. we can use the same cart now that we've agreed on the design... right?  It doesn't need a warning before it..."*
 - Through the dialog: the cart stands full with sticks fallen around it (not tipped over); on the rails or knocked off, by the seed; red. Of the look: *"I want it exactly like on obstacle-sketches/index.html... we already discussed this I thought.  Tied bundles and single sticks (at least on the ground).  It's the fourth option on the site.  The spill could be random based on the seed/location"*
-  - **Reading (told to them):** tied bundles, overflowing with bundles and single sticks on the ground (the fourth picture in its row on the sketch page); their approved cart, same size; no warning before it; the spill from the seed and the place.
+  - **My reading:** tied bundles, overflowing with bundles and single sticks on the ground (the fourth picture in its row on the sketch page); their approved cart, same size; no warning before it; the spill from the seed and the place.
 
 ## 2026-12-29 20:12 (user, to orchestrator): features.txt, the dead ends
 
@@ -2413,3 +2413,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"we should give the TNT cart roll a 0 to 4 (even chance) for a number of wheels to be "broken" on the cart... based on the seed/location"*
   - 0, 1, 2, 3 or 4 broken wheels, one chance in five each, by the seed and the place; every TNT cart, on the rails or off.
 - Through the dialog: a broken wheel has **come off** and lies on the ground beside the cart, or is **simply gone** (the axle's end is bare); the seed says which. Not chosen: a bent wheel, a wheel with a chunk missing. The cart **sags** at that corner until the axle rests on the rail or the ground; with all four gone it sits flat and low.
+
+## 2026-12-29 20:14 (user, to tnt-cart): the spill goes the way the cart leans
+
+- *"another nice detail would be to give the spill a slight bias towards the missing wheel/lean of the cart"*
+  - **My reading:** of what lies beside the track about 2 in 3 on the side the cart leans to (told as 7 in 10 at first; it measures 65 in 100), and a little toward its low end; the rest anywhere; none for a cart that stands level.

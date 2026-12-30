@@ -406,6 +406,9 @@ fn snapshot(
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::RailsEnd(_),
                 } => "rails that just end",
+                HazardKind::Block {
+                    kind: minecart_gen::track::BlockKind::Tnt(_),
+                } => "cart full of TNT (closed track)",
             };
             format!(
                 "{what} {:.0}–{:.0} m ({:+.0} m), tell from {:.0} m, in sight from {:.0} m",

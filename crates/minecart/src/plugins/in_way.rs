@@ -2,7 +2,7 @@
 //! `minecart_gen::mine::in_way`), as a place draws it and as a wreck hits it: missing rails with
 //! the timber under them broken, rocks fallen on one rail, boulders on closed lanes. The looks are
 //! those of the test yard (`hazard_dress`, `bite`, `fallen`); here it is said which stretch of a
-//! line draws what, and on which ground it lies.
+//! line draws what, and on which ground it lies. The cart full of TNT is `tnt_cart`'s.
 
 use std::borrow::Cow;
 
@@ -14,13 +14,15 @@ use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::in_way::What;
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::Way;
-use minecart_gen::timber::{Beam, CAP_HALF, TIE_UNDERSIDE};
+use minecart_gen::timber::{Beam, CAP_HALF, RAIL_HEIGHT, TIE_UNDERSIDE};
 use minecart_gen::track::{Hazard, Segment, Show, Side, Stop, Thing};
 
 use super::hazard_dress::{boulders, rock_faces, tie_state, RockFace, TieState};
 use super::meshes::FlatMesh;
 use super::place::{segment, LINE_NO};
-use super::track::{fallen_rock_color, TIE_HALF_WIDTH};
+use super::terrain::BallastLook;
+use super::tnt_cart::FullCart;
+use super::track::{fallen_rock_color, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_SPACING};
 use super::world::WorldOffset;
 
 /// So much of the line is known round a thing, metres.
@@ -95,6 +97,31 @@ impl Lying {
         (!m.is_empty()).then(|| m.build())
     }
 
+    /// The cart full of TNT, if it is one, with what fell out of it where it lies: on the ties,
+    /// on the `gravel` there is, else on the rock.
+    pub fn tnt(&self, rock: &Joined, way: &Way, gravel: &[(f64, f64)]) -> Option<FullCart> {
+        let What::Closed(stop) = self.what else {
+            return None;
+        };
+        let cart = stop.tnt()?;
+        let look = BallastLook::default();
+        let floor = |s: f64, x: f64| {
+            let tie = (s / TIE_SPACING).round() * TIE_SPACING;
+            if (s - tie).abs() < TIE_HALF_LEN && x.abs() < TIE_HALF_WIDTH {
+                return -RAIL_HEIGHT;
+            }
+            let rock = ground(rock, way, s, x).unwrap_or(GROUND.1).min(0.0);
+            if !gravel.iter().any(|g| s > g.0 && s < g.1) {
+                return rock;
+            }
+            let (top, foot) = (look.top_half_width, look.foot_half_width);
+            let down = ((x.abs() - top) / (foot - top)).clamp(0.0, 1.0);
+            let bed = look.top_below_rail + down * (look.foot_below_rail - look.top_below_rail);
+            rock.max(-bed)
+        };
+        Some(FullCart::of(&self.seg, stop.z, cart, &floor))
+    }
+
     /// Spots by which it is known whether it can be seen.
     pub fn spots(&self) -> Vec<DVec3> {
         let f = self.seg.eval(self.what.at());
@@ -102,7 +129,10 @@ impl Lying {
             let f = self.seg.eval(0.5 * (b.near + b.far));
             f.pos + f.up * b.boulder.high()
         });
-        tops.chain([f.pos + f.up * 0.3]).collect()
+        let tnt = matches!(self.what, What::Closed(s) if s.tnt().is_some());
+        // (The heap of a cart full of TNT, 0.7 m past where it closes the track.)
+        let heap = tnt.then(|| f.pos + f.tangent * 0.7 + f.up * 1.3);
+        tops.chain(heap).chain([f.pos + f.up * 0.3]).collect()
     }
 }
 

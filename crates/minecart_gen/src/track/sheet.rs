@@ -17,6 +17,7 @@ use super::piece::Piece;
 use super::planner::OBSTACLE_PHI_SLACK;
 use super::section::{obstacle_inner, CART_LENGTH};
 use super::turtle::TurtleState;
+use crate::tnt::TntCart;
 
 /// How near a track may lie beside another whose slide of rock ([`Fallen::Slide`]) comes down on
 /// that side, metres from middle to middle: the slide's big rocks reach 3.25 m, and a cart that
@@ -94,6 +95,9 @@ pub enum Closed {
     Boulder { boulder: Boulder, warned: bool },
     /// The rails just end, mangled: `z` is where they leave their line.
     RailsEnd(Mangled),
+    /// A cart full of TNT, its near end at `z`; its rails are whole, and nothing warns of it
+    /// (the user, 2026-12-29: "It doesn't need a warning before it").
+    Tnt(TntCart),
 }
 
 /// From a buffer stop's face to the near face of the boulder it warns of, metres (as the
@@ -114,14 +118,14 @@ impl Stop {
     pub fn stop_face(&self) -> Option<f64> {
         match self.what {
             Closed::Stop | Closed::Boulder { warned: true, .. } => Some(self.z),
-            Closed::Boulder { warned: false, .. } | Closed::RailsEnd(_) => None,
+            Closed::Boulder { warned: false, .. } | Closed::RailsEnd(_) | Closed::Tnt(_) => None,
         }
     }
 
     /// The boulder here and where its rails leave their line.
     pub fn boulder(&self) -> Option<(Boulder, f64)> {
         match self.what {
-            Closed::Stop | Closed::RailsEnd(_) => None,
+            Closed::Stop | Closed::RailsEnd(_) | Closed::Tnt(_) => None,
             Closed::Boulder {
                 boulder,
                 warned: false,
@@ -130,6 +134,14 @@ impl Stop {
                 boulder,
                 warned: true,
             } => Some((boulder, self.z + WARN_AHEAD - boulder.rails.reach())),
+        }
+    }
+
+    /// The cart full of TNT here.
+    pub fn tnt(&self) -> Option<TntCart> {
+        match self.what {
+            Closed::Tnt(t) => Some(t),
+            _ => None,
         }
     }
 
@@ -147,6 +159,7 @@ impl Stop {
             .map(|(boulder, z)| block(BlockKind::Boulder(boulder), z));
         let end = match self.what {
             Closed::RailsEnd(m) => Some(block(BlockKind::RailsEnd(m), self.z)),
+            Closed::Tnt(t) => Some(block(BlockKind::Tnt(t), self.z)),
             _ => None,
         };
         face.into_iter().chain(rock).chain(end)

@@ -460,7 +460,8 @@ impl Work<'_> {
 /// which the way is found with.
 fn behind(what: Closed) -> Option<f64> {
     match what {
-        Closed::Stop => None,
+        // (A cart full of TNT comes later, in place of a stop or a boulder: `in_way`.)
+        Closed::Stop | Closed::Tnt(_) => None,
         Closed::RailsEnd(_) => Some(BEHIND_END),
         Closed::Boulder { warned, .. } => Some(BOULDER + if warned { 2.0 } else { 0.0 }),
     }

@@ -14,6 +14,7 @@ use glam::DVec3;
 
 use super::piece::Piece;
 use super::turtle::{Frame, Sample};
+use crate::tnt::TntCart;
 
 /// Predicted speed band at a point of the plan (SPEC §5.3): `lo` is an un-braked cart on four
 /// wheels with no lean, `hi` a cart on two wheels with zero scrub.
@@ -361,6 +362,8 @@ pub enum BlockKind {
     Boulder(Boulder),
     /// The rails just end there, mangled, and the cart flies off (round `mine-obstacles`).
     RailsEnd(Mangled),
+    /// A cart full of TNT, its near end where the hazard is (round `tnt-cart`).
+    Tnt(TntCart),
 }
 
 /// A boulder on a track (round `obstacles`; the user, 2026-12-24: "it lies in the middle of
@@ -429,6 +432,7 @@ impl BlockKind {
             BlockKind::Rockfall => "rockfall",
             BlockKind::Boulder(_) => "boulder",
             BlockKind::RailsEnd(_) => "broken rails",
+            BlockKind::Tnt(_) => "TNT cart",
         }
     }
 }
@@ -513,6 +517,9 @@ impl Hazard {
             HazardKind::Block {
                 kind: BlockKind::RailsEnd(_),
             } => "broken rails",
+            HazardKind::Block {
+                kind: BlockKind::Tnt(_),
+            } => "TNT cart",
         }
     }
 
@@ -549,6 +556,16 @@ impl Hazard {
             HazardKind::Block {
                 kind: BlockKind::Boulder(b),
             } => Some(b),
+            _ => None,
+        }
+    }
+
+    /// The cart full of TNT here, if this is one.
+    pub fn tnt(&self) -> Option<TntCart> {
+        match self.kind {
+            HazardKind::Block {
+                kind: BlockKind::Tnt(t),
+            } => Some(t),
             _ => None,
         }
     }

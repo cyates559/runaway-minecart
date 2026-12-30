@@ -52,6 +52,7 @@ use super::meshes::{flat_material, FlatMesh};
 use super::packed::{Corners, Packed};
 use super::terrain::{to_bevy_mesh, BallastLook, RockChunk, TerrainSettings};
 use super::timber::{crib_under, draw_beams, draw_broken, timber_color};
+use super::tnt_cart::{FullCart, FullCartAt};
 use super::track::{
     build_rails, build_ties, steel_shade, Siblings, TrackState, GAUGE_HALF, LAMP_SOURCE_RADIUS,
     LANTERN_COLOR, LANTERN_INTENSITY, LANTERN_RANGE, RAIL_HEIGHT, TIE_HALF_LEN, TIE_SPACING,
@@ -266,6 +267,8 @@ pub struct Stretch {
     /// The glass of the red lantern on a closed lane's buffer stop.
     pub lantern: Option<Mesh>,
     pub lights: Vec<Light>,
+    /// The carts full of TNT that close it ([`super::tnt_cart`]).
+    pub tnt: Vec<FullCart>,
 }
 
 /// A light, from the middle of its stretch.
@@ -840,6 +843,10 @@ fn stretch(rock: &Joined, own: &OnLine, line: usize, a: f64, b: f64) -> Stretch 
             kind: Burns::Red,
         }));
     }
+    let tnt: Vec<FullCart> = (own.lying.iter().filter(|l| here(l.what.at())))
+        .filter_map(|l| l.tnt(rock, way, &dress.gravel))
+        .collect();
+    things.extend(tnt.iter().map(|t| t.spill(&offset)));
     things.iter().for_each(|thing| join(&mut wood, thing));
     let mut far = from_afar(way, own, no, &beams, (a, b), siblings, &seg, &offset);
     if !broken.is_empty() {
@@ -876,6 +883,7 @@ fn stretch(rock: &Joined, own: &OnLine, line: usize, a: f64, b: f64) -> Stretch 
         lamps: (!lamps.is_empty()).then(|| lamps.build()),
         lantern,
         lights,
+        tnt,
     }
 }
 
@@ -1167,9 +1175,10 @@ fn spawn_place(
         });
         part += 1;
     }
-    let mut lights = Vec::new();
+    let (mut lights, mut full) = (Vec::new(), Vec::new());
     for t in drawn.track {
         let at = (t.mid - middle).as_vec3();
+        full.extend(t.tnt.into_iter().map(|cart| (part, cart)));
         lights.extend(t.lights.iter().map(|l| (at + l.at, l.kind)));
         let mut add = |name, mesh, material: &Handle<Blended>, range, casts| {
             things.push(Thing {
@@ -1224,6 +1233,18 @@ fn spawn_place(
                 if !t.casts {
                     e.insert(NotShadowCaster);
                 }
+            }
+            for (part, cart) in &full {
+                p.spawn((
+                    Name::new("TNT cart"),
+                    Part(copy, *part),
+                    FullCartAt {
+                        cart: cart.clone(),
+                        middle,
+                    },
+                    Transform::default(),
+                    Visibility::Inherited,
+                ));
             }
             for (n, (at, kind)) in lights.iter().enumerate().filter(|_| !cli.no_lamps) {
                 p.spawn((Part(copy, part + n), lamp(*at, *kind, true)));

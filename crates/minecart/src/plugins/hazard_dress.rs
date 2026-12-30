@@ -203,7 +203,7 @@ pub fn ending(seg: &Segment) -> Option<Ending> {
             return Some(match kind {
                 BlockKind::BufferStop => Ending::BufferStop,
                 BlockKind::Rockfall | BlockKind::Boulder(_) => Ending::Rockfall,
-                BlockKind::RailsEnd(_) => Ending::Collapse,
+                BlockKind::RailsEnd(_) | BlockKind::Tnt(_) => Ending::Collapse,
             });
         }
     }

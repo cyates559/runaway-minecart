@@ -316,8 +316,14 @@ pub fn scree_start(seg: &Segment) -> Option<f64> {
         HazardKind::Block { kind } => Some((kind, h.s0)),
         _ => None,
     }) {
-        // (A boulder lies on a lane that runs on, never at a Trap's end.)
-        Some((BlockKind::BufferStop | BlockKind::Boulder(_) | BlockKind::RailsEnd(_), _)) => None,
+        // (A boulder or a cart full of TNT is on a lane that runs on, never at a Trap's end.)
+        Some((
+            BlockKind::BufferStop
+            | BlockKind::Boulder(_)
+            | BlockKind::RailsEnd(_)
+            | BlockKind::Tnt(_),
+            _,
+        )) => None,
         Some((BlockKind::Rockfall, at)) => {
             Some((at + crate::track::CART_LENGTH * 0.5).clamp(seg.s_start(), seg.s_end()))
         }

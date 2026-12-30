@@ -5,7 +5,7 @@
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::choose::By;
-use minecart_gen::mine::in_way::{Rails, Track, What};
+use minecart_gen::mine::in_way::{Often, Rails, Track, What};
 use minecart_gen::mine::net::{Net, Ways};
 use minecart_gen::mine::rock::{Digging, Look, Rock};
 use minecart_gen::mine::{Id, Places, Settings};
@@ -14,10 +14,12 @@ use minecart_gen::track::{Hazard, Thing, Track as Laid};
 
 /// How deep under the rails the ground may be at the most, metres.
 const DEEP: f64 = 1.6;
+/// The spill of a cart full of TNT lies on it.
+const TNT_DEEP: f64 = 1.0;
 
 struct Found {
-    /// Rocks, boulders, missing rails; and looks at them.
-    n: [usize; 3],
+    /// Rocks, boulders, missing rails, carts full of TNT; and looks at them.
+    n: [usize; 4],
     looks: usize,
     wrong: Vec<String>,
 }
@@ -26,7 +28,7 @@ fn look(seed: u64, id: Id) -> Found {
     let places = Places::new(seed);
     let dug = places.dig(id, &Settings::default());
     let mut out = Found {
-        n: [0; 3],
+        n: [0; 4],
         looks: 0,
         wrong: Vec::new(),
     };
@@ -42,6 +44,7 @@ fn look(seed: u64, id: Id) -> Found {
     {
         let way = &rock.ways[*line];
         let (kind, a, b) = match what {
+            What::Closed(s) if s.tnt().is_some() => (3, (s.z - 1.0).max(0.0), s.z + 1.6),
             // (A stop alone is no news.)
             What::Closed(s) if s.boulder().is_none() => continue,
             What::Closed(s) => (1, s.z, s.z + 7.0),
@@ -72,18 +75,19 @@ fn look(seed: u64, id: Id) -> Found {
                 .fold(0.0, f64::max);
             let held = (rock.held[*line].iter()).find(|h| a < h.s1 && b > h.s0);
             let bridge = held.filter(|h| !matches!(h.by, By::Ground));
-            if deepest > DEEP {
+            if deepest > if kind == 3 { TNT_DEEP } else { DEEP } {
                 let by = bridge.map(|h| h.by);
-                let what = ["rocks", "a boulder"][kind];
+                let what = ["rocks", "a boulder", "", "a cart full of TNT"][kind];
                 (out.wrong).push(format!("{here}: {what} over {deepest:.1} m, {by:?}"));
             }
         }
         // From as far as the rules ask, past whatever rock there is.
         let track = Track::of(&rails, *line);
         let far = match kind {
-            1 => minecart_gen::yard::lanes::STOPS_AT,
+            1 | 3 => minecart_gen::yard::lanes::STOPS_AT,
             _ => track.seen_from(a, kind == 0),
         };
+        let a = what.at();
         let it = way.at(a).pos + DVec3::Y * 0.3;
         for from in rails.before(*line, a, far) {
             let eye = from + DVec3::Y * 2.0;
@@ -121,9 +125,9 @@ fn it_lies_on_ground_and_is_seen_in_time() {
     let more = boulders.into_iter().filter(|_| asked.is_none());
     let ids: Vec<(u64, Id)> = more.chain(ids).collect();
     let all = par_rows(ids.len(), |i| look(ids[i].0, ids[i].1));
-    let n = [0, 1, 2].map(|k| all.iter().map(|f| f.n[k]).sum::<usize>());
+    let n = [0, 1, 2, 3].map(|k| all.iter().map(|f| f.n[k]).sum::<usize>());
     let looks: usize = all.iter().map(|f| f.looks).sum();
-    println!("rocks, boulders, missing rails: {n:?}; {looks} looks");
+    println!("rocks, boulders, missing rails, TNT carts: {n:?}; {looks} looks");
     let wrong: Vec<&String> = all.iter().flat_map(|f| &f.wrong).collect();
     wrong.iter().for_each(|w| println!("{w}"));
     assert!(wrong.is_empty(), "{} things wrong", wrong.len());
@@ -166,4 +170,64 @@ fn a_track_laid_before_the_rock_is_dug_is_told() {
         changed += usize::from(was != all(&track));
     }
     assert!(changed >= 2, "{changed} lines changed");
+}
+
+/// Carts full of TNT take the place of bare boulders and plain stops alone; all else lies where
+/// it lay without them, no two of them are alike, and nothing ever warns of one.
+#[test]
+fn tnt_carts_move_nothing_and_nothing_warns_of_them() {
+    let ids: Vec<(u64, Id)> = (1..=12)
+        .flat_map(|seed| (0..6).map(move |k| (seed, (k % 2, k / 2 % 2, 1 + 2 * k))))
+        .collect();
+    let all = par_rows(ids.len(), |i| {
+        let (seed, id) = ids[i];
+        let set = |tnt| Settings {
+            in_way: Some(Often {
+                tnt,
+                ..Often::default()
+            }),
+            ..Settings::default()
+        };
+        let places = Places::new(seed);
+        let dug = places.dig(id, &Settings::default());
+        assert_eq!(dug.in_way, places.dig(id, &Settings::default()).in_way);
+        let none = places.dig(id, &set((0.0, 0.0)));
+        assert!(dug.lines == none.lines && dug.stops == none.stops && dug.dead == none.dead);
+        let mut carts = Vec::new();
+        let mut left = none.in_way.clone();
+        for (line, what) in &dug.in_way {
+            let here = format!("mine {seed} {id:?} line {line} {what:?}");
+            let tnt = match what {
+                What::Closed(s) => s.tnt().map(|t| (t, s)),
+                What::Passed(_) => None,
+            };
+            let was = left
+                .iter()
+                .position(|x| x.0 == *line && x.1.at() == what.at());
+            let was = was.map(|n| left.remove(n).1);
+            let Some((cart, stop)) = tnt else {
+                assert_eq!(was, Some(*what), "{here}");
+                continue;
+            };
+            match was {
+                None => assert!(dug.stops.contains(&(*line, stop.z)), "{here}"),
+                Some(What::Closed(s)) => {
+                    assert!(s.boulder().is_some() && s.stop_face().is_none(), "{here}");
+                }
+                Some(_) => panic!("{here}: in place of {was:?}"),
+            }
+            // It alone closes the line there.
+            let met: Vec<Hazard> = what.hazards();
+            assert!(met.len() == 1 && met[0].tnt() == Some(cart), "{here}");
+            assert!(stop.stop_face().is_none(), "{here}");
+            carts.push(cart);
+        }
+        assert!(left.is_empty(), "mine {seed} {id:?}: {left:?} are gone");
+        carts
+    });
+    let carts: Vec<_> = all.into_iter().flatten().collect();
+    let off = carts.iter().filter(|c| c.off).count();
+    println!("{} TNT carts, {off} off the rails", carts.len());
+    let seeds: std::collections::HashSet<u64> = carts.iter().map(|c| c.seed).collect();
+    assert!(carts.len() > 10 && off > 0 && off < carts.len() && seeds.len() == carts.len());
 }

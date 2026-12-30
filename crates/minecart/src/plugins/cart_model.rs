@@ -473,6 +473,15 @@ fn srgb(c: [f32; 3], scale: f32) -> Color {
 /// The tub with its straps, rim, rivets, chassis, axle blocks and the headlight's steel can and
 /// hood (no wheels, and not the glowing lens: `build_lantern`).
 pub fn build_tub(st: &CartStyle) -> Mesh {
+    tub(st, true)
+}
+
+/// The same without the headlight's steel: for a cart that has none.
+pub fn build_bare_tub(st: &CartStyle) -> Mesh {
+    tub(st, false)
+}
+
+fn tub(st: &CartStyle, lamp: bool) -> Mesh {
     let mut m = FlatMesh::new();
     let (yb, yt) = (st.tub_bottom, st.tub_top);
     let (wb, wt) = (st.half_width_bottom, st.half_width_top);
@@ -959,7 +968,9 @@ pub fn build_tub(st: &CartStyle) -> Mesh {
             steel(91),
         );
     }
-    lamp_case(&mut m, st);
+    if lamp {
+        lamp_case(&mut m, st);
+    }
     m.build()
 }
 

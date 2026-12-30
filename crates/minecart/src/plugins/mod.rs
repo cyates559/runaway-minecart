@@ -32,6 +32,7 @@ pub mod sparks;
 pub mod terrain;
 pub mod tester_notes;
 pub mod timber;
+pub mod tnt_cart;
 pub mod track;
 pub mod tuning;
 pub mod views;
@@ -75,6 +76,7 @@ impl Plugin for GamePlugins {
             cart::CartPlugin,
             derail::DerailPlugin,
             runaway::RunawayPlugin,
+            tnt_cart::TntCartPlugin,
         ));
         app.add_plugins((
             camera::CameraPlugin,

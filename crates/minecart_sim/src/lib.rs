@@ -340,6 +340,8 @@ pub enum DerailCause {
     HitRockfall,
     /// Ran onto the rails a boulder mangled, and into it (round `obstacles`).
     HitBoulder,
+    /// Ran into a cart full of TNT that closes the track (round `tnt-cart`).
+    HitTntCart,
     /// The wheels met rocks fallen on one rail: not lifted over them (round `obstacles`).
     HitRocks,
     /// A runaway cart caught up from behind (SPEC §7.6, R7).
@@ -360,6 +362,7 @@ impl DerailCause {
             DerailCause::HitBufferStop => "hit the buffer stop",
             DerailCause::HitRockfall => "ran into the rockfall",
             DerailCause::HitBoulder => "ran into the boulder",
+            DerailCause::HitTntCart => "ran into the TNT cart",
             DerailCause::HitRocks => "hit the fallen rocks",
             DerailCause::Rammed => "rammed by a runaway cart",
         }
@@ -609,6 +612,7 @@ pub fn step(
                                     BlockKind::Rockfall => DerailCause::HitRockfall,
                                     BlockKind::Boulder(_) => DerailCause::HitBoulder,
                                     BlockKind::RailsEnd(_) => DerailCause::RanOffEnd,
+                                    BlockKind::Tnt(_) => DerailCause::HitTntCart,
                                 };
                                 derail(state, &mut rep, cause);
                                 break;

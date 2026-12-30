@@ -227,9 +227,9 @@ fn rocks_are_passed_by_whoever_joins_before_them() {
     assert!(rocks > 20 && !all.is_empty() && off.is_empty());
 }
 
-/// Whoever stays on a track with a boulder, or whose rails just end, ends there: at the buffer
-/// stop before the boulder, where the bare one's rails leave their line, or by running off the
-/// last rail; and nowhere before.
+/// Whoever stays on a track with a boulder or a cart full of TNT, or whose rails just end, ends
+/// there: at the buffer stop before the boulder, where the bare one's rails leave their line, at
+/// the cart's near end, or by running off the last rail; and nowhere before.
 #[test]
 fn a_closed_track_ends_the_ride() {
     let ids: Vec<(u64, Id)> = (1..=12)
@@ -256,6 +256,7 @@ fn a_closed_track_ends_the_ride() {
                 let here = format!("mine {seed} {id:?} line {line} {s:?} at {fast}: {end:?}");
                 let (kind, cause) = match s.what {
                     Closed::RailsEnd(_) => (2, DerailCause::RanOffEnd),
+                    Closed::Tnt(_) => (3, DerailCause::HitTntCart),
                     _ if s.stop_face().is_some() => (0, DerailCause::HitBufferStop),
                     _ => (1, DerailCause::HitBoulder),
                 };
@@ -267,10 +268,10 @@ fn a_closed_track_ends_the_ride() {
         out
     });
     let all: Vec<_> = rows.into_iter().flatten().collect();
-    let n = [0, 1, 2].map(|kind| all.iter().filter(|x| x.0 == kind).count());
+    let n = [0, 1, 2, 3].map(|kind| all.iter().filter(|x| x.0 == kind).count());
     println!(
-        "rides at a boulder: {} behind a stop, {} bare; at rails that end: {}",
-        n[0], n[1], n[2]
+        "rides at a boulder: {} behind a stop, {} bare; at rails that end: {}; at TNT carts: {}",
+        n[0], n[1], n[2], n[3]
     );
     let wrong: Vec<_> = all.iter().filter(|x| !x.1).collect();
     wrong.iter().for_each(|x| println!("{}", x.2));

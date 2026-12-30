@@ -85,6 +85,7 @@ fn name(what: Closed) -> &'static str {
         Closed::RailsEnd(_) => "rails that end",
         Closed::Boulder { warned: true, .. } => "a boulder behind a stop",
         Closed::Boulder { warned: false, .. } => "a bare boulder",
+        Closed::Tnt(_) => "a cart full of TNT",
     }
 }
 

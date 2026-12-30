@@ -45,6 +45,7 @@ use super::place::{
     Light, Passages, Place, PlaceLamp, Stretch, Triangles, FAR, FULL,
 };
 use super::terrain::TerrainSettings;
+use super::tnt_cart::{FullCart, FullCartAt};
 use super::track::{lantern_glass, TrackState};
 use super::world::{Paused, WorldOffset};
 use crate::RunSeed;
@@ -258,6 +259,7 @@ struct PutStretch {
     lantern: Option<Packed>,
     lights: Vec<Light>,
     spots: Vec<DVec3>,
+    tnt: Vec<FullCart>,
 }
 
 impl PutStretch {
@@ -271,6 +273,7 @@ impl PutStretch {
             lantern: t.lantern.as_ref().map(Packed::of),
             lights: t.lights,
             spots: t.spots,
+            tnt: t.tnt,
         }
     }
 }
@@ -819,6 +822,9 @@ fn bring(
                 if let Some(m) = &mut t.lantern {
                     p.thing("Lamps", m, &paints.red, t.mid, (0.0, FAR), false);
                 }
+                for cart in &t.tnt {
+                    p.tnt(cart.clone());
+                }
             }
             up.things.push(hung);
         }
@@ -984,6 +990,18 @@ impl Hang<'_, '_, '_> {
         if !casts {
             e.insert(NotShadowCaster);
         }
+        self.hung.push(e.id());
+    }
+    /// A cart full of TNT: `tnt_cart` builds it there.
+    fn tnt(&mut self, cart: FullCart) {
+        let middle = self.middle;
+        let e = self.commands.spawn((
+            Name::new("TNT cart"),
+            FullCartAt { cart, middle },
+            Transform::default(),
+            Visibility::Hidden,
+            ChildOf(self.root),
+        ));
         self.hung.push(e.id());
     }
     fn rock(&mut self, at: DVec3, put: &mut Packed, paints: &Paints, casts: bool) {

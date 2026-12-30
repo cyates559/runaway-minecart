@@ -2351,3 +2351,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:41 (user, to orchestrator): no features line for the ties
 
 - *"skip it"* (tracks overhead show their ties and rails from underneath).
+
+## 2026-12-29 20:46 (user, to orchestrator): the Field Guide names
+
+- *"those names are fine"*: Lanes, Plunge, Level crossing, Other lines, Handing over.

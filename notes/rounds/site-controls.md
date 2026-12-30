@@ -1,6 +1,6 @@
 # The website's controls window (side pane `site-controls`)
 
-Opus 5.6, high effort. Started 2026-12-25; the brief is in `night-panes.md`. The change is one commit on the branch `site-controls`. **It is not on main and not live: that needs the user's word.**
+Opus 5.6, high effort. Started 2026-12-25; the brief is in `night-panes.md`. The change is one commit on the branch `site-controls`. **On main and live since 2026-12-29, on the user's word** (with tabs, `site-layout.md`); what follows is as it stood before.
 
 ## For the user
 

@@ -1,6 +1,6 @@
 # `tuning-panel`: the F2 panel in the XP theme, friendlier
 
-**Where it stands (2026-12-28, tuning-panel):** the page with three drawings is done and waits for the user's choice; nothing is built into the game, nothing landed (branch `tuning-panel`). Keep this paragraph true.
+**Where it stands (2026-12-29, tuning-panel; its memory was summarized once, that evening):** the user chose the tabs, and the panel is being built. The branch is rebased on main `a3ed6394` and holds only the page and this file: no Rust is written yet, nothing is built, tested or landed. No build, test or game run until the orchestrator says so (the measured ride of `speed`); a commit with Rust in it runs clippy, so it waits as well. Then a file to ride, and nothing lands before the user has tried it. Keep this paragraph true.
 
 The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index.html
 
@@ -9,6 +9,16 @@ The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index
 *"we can also have a pane work on the tuning panel, make it fit the XP theme... we'll have a whole UI library sooner or later haha... we can explore how to make it a bit more user friendly as well"*
 
 "XP theme": find what already looks that way (the website, `site/index.html`, and whatever the game's own menus do) and match it. A UI library is where they see it going, not this job; keep the parts reusable where it costs nothing.
+
+## The user's choice (2026-12-29, through the orchestrator)
+
+*"for the tuning menu I like option 1 the tabs"*
+
+- Built from the pause screen's windows (`plugins/xp`), not today's panel painted over.
+- **Copy tuning** also writes the camera and picture settings, at the end of the file; the lines it writes today stay as they are.
+- A button **Load my last copy**; the game still starts with the defaults.
+- The settings that do nothing in the endless mine are left out (no Old mine tab): each is checked in the code before it goes, and what went is listed here.
+- Speeding time up and slowing it down is not part of this job (it belongs to the redo of their menu, DECISIONS 29 December).
 
 ## The job
 

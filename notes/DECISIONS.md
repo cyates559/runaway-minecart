@@ -2429,3 +2429,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"yes, make the new mine the one players get.  I wasn't aware that the old mine was even in the new main branch, after the release we should run a purge/review of the whole codebase, lets find the code that should be thrown out, consolidated, or optimized... as long as the game works the same as it does today (especially if it improves performance)... but yes to clarify, my intent was to have the download/release be the old mine until we have this world polished and I believe we're close (main thing is making the formula bulletproof)"*
   - **Decision:** the next release is the new mine (`PLAN.md`, `mine-8`); until then the download stays the old one. The thing still to do first: the generator cannot make its mistakes (`track-rules`).
   - **Decision:** after that release, a review of the whole codebase: throw out, consolidate, optimise. **Requirement:** the game works the same as before it; faster is welcome.
+
+## 2026-12-30 14:45 (user, to orchestrator): a lower resolution while fullscreen; the MacBook on vacation
+
+- *"also we will want a way to change the game resolution while still being fullscreen.  I'm taking my macbook with me on vacation, I'll communicate with you via VPN... should be mostly a non-issue for you but I'll be testing from the macbook if I have some free time, I'll want to keep it full screen while possibly using a lower resolution... that can come with this release ideally"*
+  - **Goal (for this release, "ideally"):** a chosen, lower resolution while the game stays fullscreen, above all on the MacBook. Not asked yet: when they leave; how the choice should look.

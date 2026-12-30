@@ -66,3 +66,5 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 **Track rules first (their yes):** pane `track-rules` (`rounds/track-rules.md`), Opus 5.6 high; the walls are PAUSED (folder, ride file and `wall-and-floor-c` kept).
 
 **New mine against the old (read in code, 30 December, told to them):** missing: beams to lean under, open sky, climbs (so rolling back), runaway cart (their call), friction falling with depth, quick left-right pairs of obstacles. Weaker: one-rail gaps 6-10 m (old 20), three-way switches rare, difficulty flat after 1,200 m deep (slope goes on). Leftovers: time-speed controls, window title "(the new mine)". Asked: which must be in the release.
+
+**Lower resolution while fullscreen** (goal for the release): no render-scale option exists; R5 found a scale-factor override does nothing on macOS (`lighting.rs:82`), so it needs drawing into a smaller picture and stretching it. **The MacBook goes on vacation** with them (when: asked); they talk to me over VPN; then no pane can count on reaching it.

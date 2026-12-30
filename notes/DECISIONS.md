@@ -2423,3 +2423,9 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"yes add the line.  I think when we figure out this issue with the track rules, if that's rock solid I'm thinking it's time to create a release.  I also have the macbook unlocked for  you."*
   - **Decision:** the features.txt line for the TNT cart. **Intent, not yet the word to release:** a release once the track rules are solid. The MacBook is free to use: `mac-check` looks at today's main there.
+
+## 2026-12-30 14:33 (user, to orchestrator): the next release has the new mine; a clean-up after it
+
+- *"yes, make the new mine the one players get.  I wasn't aware that the old mine was even in the new main branch, after the release we should run a purge/review of the whole codebase, lets find the code that should be thrown out, consolidated, or optimized... as long as the game works the same as it does today (especially if it improves performance)... but yes to clarify, my intent was to have the download/release be the old mine until we have this world polished and I believe we're close (main thing is making the formula bulletproof)"*
+  - **Decision:** the next release is the new mine (`PLAN.md`, `mine-8`); until then the download stays the old one. The thing still to do first: the generator cannot make its mistakes (`track-rules`).
+  - **Decision:** after that release, a review of the whole codebase: throw out, consolidate, optimise. **Requirement:** the game works the same as before it; faster is welcome.

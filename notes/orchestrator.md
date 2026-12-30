@@ -14,7 +14,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **At work:** `track-rules`, `mac-check` (MacBook: clean main, windowed rides; `rounds/mac-check.md`); watch armed. Resting: `wall-and-floor-c` (paused).
 
-**A release** is their intent once the track rules are solid. To settle with them: the download plays the OLD mine; the new one (TNT, dead ends) is behind `--endless`.
+**A release:** once the track rules are solid, with the NEW mine as the game (their yes, 30 December; `mine-8`). Before it: what the old mine has that the new one lacks (gaps, beams, spurs, crests, sky cuts, rolling backward), Apple processor and Linux, features.txt. After it: `purge`.
 
 **Tuning panel: on main** (c2db88b5); no features line (their word).
 

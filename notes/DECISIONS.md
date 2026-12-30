@@ -2311,3 +2311,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
   - **Decision:** `pad-menus` lands; then `speed-late` (the late places' mend). The work on 60 pictures a second was not named.
 - *"The christmas lights I might decline.  We'll see after the new world is finalized."* (PR #2: no answer to the contributor yet.)
 - *"tidy up the cart, website, obstacle and dead end worktrees and panes.    Lets walk through everything else one thing at a time"*
+
+## 2026-12-29 19:18 (user, to orchestrator): the features.txt line for the controller menus
+
+- *"yes, add that line"*: under "Built, coming in the next release": Controller: Y for the same ride again, X for a new one, type any seed, easy or hard is remembered, and a HARD sign shows when you're on hard. Given to `pad-menus` with its landing.

@@ -2444,3 +2444,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"I like the slider without the pause screen line... you could put a little button next to the "Display" dropdown in the pause menu though, which could take you to display settings."*
   - **Decision:** the slider in Display Properties (look 1); no "Resolution" line on the pause window; a small button beside the "Display" box there opens Display Properties.
+
+## 2026-12-30 15:50 (user, to orchestrator): the resolution setting goes in
+
+- *"the resolution works for me, it's ready for the next release... now we just have the generation rule fixes right?"*
+  - **Decision:** `resolution` lands. Not said: the features.txt line (asked); the track rules (not ridden yet, or not reported).

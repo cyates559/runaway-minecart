@@ -10,7 +10,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **This pane** is the orchestrator (Sonnet 5.6). **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; `sound` is theirs.
 
-**Now:** walking the user through everything open, one thing at a time (their word, 29 December). Done: controller menus and HARD plate on main (features line too); cart, site-controls, mine-obstacles folders removed (ride notes in `X:\Games\minecart-kept`); PR #2 waits until the new world is final. `speed` is landing `speed-late` (watch runs). **Asked: the tuning panel's four questions.** Next: walls, TNT cart, the three older ride folders, five early experiments, old ride files, `pad-menus` pane and folder to close. The menu redo (DECISIONS 29 December) starts only after all that.
+**Now:** walking the user through everything open, one thing at a time (their word, 29 December). Done: controller menus and HARD plate on main (features line too); cart, site-controls, mine-obstacles folders removed (ride notes in `X:\Games\minecart-kept`); PR #2 waits until the new world is final. `speed-late` is on main (beda0b99); `speed` has a quiet ride left. Tuning panel: chosen, built by `tuning-panel-b` (w4:p3K, no builds until the ride is done). **Asked: the walls (note-9 room).** Next: TNT cart, the three older ride folders, five early experiments, old ride files, `pad-menus` pane and folder to close. The menu redo (DECISIONS 29 December) starts only after all that.
 
 ## Waiting for the user, one at a time
 

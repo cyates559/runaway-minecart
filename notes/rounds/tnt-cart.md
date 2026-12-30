@@ -1,25 +1,33 @@
 # `tnt-cart`: the cart full of TNT, built into the endless mine
 
-**Where it stands (2026-12-29, 20:42, written by `tnt-cart` at its first summary; a fresh pane goes on).** Keep this paragraph true. Nothing has landed and the user has not ridden it.
+**Where it stands (2026-12-29, 22:15, `tnt-cart-b`).** Keep this paragraph true. Built and checked on branch `tnt-cart`, ready to ride: `ride-endless-tnt.cmd`. Nothing has landed and the user has not ridden it.
 
-**Built, on branch `tnt-cart`:** the cart, its heap, the spill, the broken wheels, the sag and the spill's lean to the low side (`minecart_gen/src/tnt.rs`); where carts come (`mine/in_way.rs`, stream 94, only in place of bare boulders and plain stops); the drawing and what a wreck hits (`plugins/tnt_cart.rs`); the crash card "ran into the TNT cart". The game compiles.
+**Built:** the cart, its heap, the spill, the broken wheels, the sag and the spill's lean to the low side (`minecart_gen/src/tnt.rs`); where carts come (`mine/in_way.rs`, stream 94, only in place of bare boulders and plain stops); the drawing and what a wreck hits (`plugins/tnt_cart.rs`); the crash card "ran into the TNT cart".
 
-**Checked:** the 8 tests of `tnt.rs`; `tests/in_way.rs` (3), `tests/dead_ends.rs` (2) and the sim's `in_way_cart.rs` (3, with 22 rides into TNT carts) were green at 20:33. After that only the spill's lean and an unused function changed; only the `tnt.rs` tests were run again. **No check has been red on a planted fault yet**, so by this file's rule none of them counts.
+**Changed by `tnt-cart-b`**
+- **Knocked-off carts stay off the rails** wherever the spill has ground. The old rule wanted rock within 0.6 m, which is gravel only; on cribs it is 0.9 m, and 3 of 11 were left. Their wheels hang between two ties at 0.24 m, so they need no bed.
+- **The spill and loose wheels lie on the cribs' timber**, not in it (`in_way::crib_top`).
+- **The wreck also hits the wheels** the cart still has.
+- **How often:** half of the plain stops and bare boulders (`Often::tnt`, was 0.3 and 0.4). Existing carts stay where they were.
 
-**Seen in hidden pictures** (`screenshots/tnt/`, not in git; sheets a to d): six spots. Bundles, December lights, sagging corners, loose wheels and bare axle ends show as meant. Not yet held beside `near-over.png` by its exact lens.
+**How often it comes, counted** (`cargo run -p minecart_gen --example tnt_rides -- 13-60 6000`, never leaning): 20 carts passed in 286 km ridden, as laid. The rock takes about a quarter away (19 of 26 were left in the first count), so about one in a quarter of an hour. With `rock` after it, the rock is dug and only what is left is said: use that before naming a mine to anybody (170 and 187 have a cart as laid and a plain stop in the game).
 
-**How often:** `cargo run -p minecart_gen --example tnt -- 1-30` lists every cart laid: 26 in 180 places, one to 21 km of track (all tracks together, not what is ridden), 12 of them meant to be off the rails. That is before `fair` looks at the rock, which takes some away.
+**Checks:** each new one has been red on a planted fault (21 planted, taken out again, never committed), with one exception: that a cart *hidden by rock* becomes a plain stop. No such cart was found in 300 places; rule and check are those of the boulders. Green at 21:52: `tnt.rs`, `tests/in_way.rs`, `tests/dead_ends.rs`, the sim's `in_way_cart.rs`, `plugins::in_way`, `plugins::tnt_cart`. The full gate has not run; it does at the landing.
 
-**Known faults and what is open, first things first**
-1. **Knocked-off carts end up on their rails.** `fair` keeps `off` only with rock within `TNT_BED` 0.6 m under the track, 1 m to each side; both picture spots laid as off (`--seed 10 --place 0,0,9`, line 22; `--seed 2 --place 1,0,11`, line 13) stood on their rails. No knocked-off cart has been seen in the game. Find out how many are left after `fair`, then loosen the rule or choose their spots by the ground.
-2. How many carts are left after `fair` at all, and whether that is often enough to meet one.
-3. Still to write: that the wreck hits what is drawn; that the next lane is free of a cart leaning toward it (the furthest reaches 1.10 m to a side); a planted fault for each check.
-4. Pictures from the seat at 40 m (one so far: the cart is a small red dot there) and 20 m, in a lane and before a switch, with and without the lights.
-5. Steps 4 and 5 below: the ride file, its hidden rides, the user's ride.
+**Seen:** hidden rides from the ride file into a cart on its rails (mine 9) and one off them (mine 321), both ended by "HitTntCart". From the seat at 40 m the heap is small and clearly red, with and without December's lights. Not held beside `near-over.png` by its exact lens.
+
+**To tell the user, tried first by the pane:** how often; 1 in 4 off the rails; the words of the crash card.
+
+**The ten hidden minutes** (22:02 to 22:12, mine 9, from the ride file): 11.3 km, no place late, no error, no wreck; pictures a second 236, least ten seconds 167; 3 pictures over 30 ms, the longest 48 ms at 31 s; 3.1 GB. (`mine-obstacles`' ride of mine 1: 230, 173, longest 31 ms, 2.8 GB. Not the same mine, so no proof either way that the carts cost nothing.)
+
+**Left:** the user's ride, then the landing (`SPEC.md` 7.2, the features.txt line on the user's word).
+
+**Found, not ours:** mine 261 has no way in (`way_in` is `None`), so by the code a ride there never begins. Told to the orchestrator.
 
 **Traps**
 - Pictures: one hidden game at a time. With two at once the first picture was taken before rock and cart were drawn (`target/keep/tools/again.sh`).
-- `target/keep/tools/when-free.ps1` runs a command only while no visible game runs. Use it for every test and picture: plain cargo runs of this pane ran during the user's ride of 20:14 to 20:30.
+- `target/keep/tools/when-free.ps1` (short: `run-free.sh`) runs a command only while no visible game runs.
+- The screen counts 21 m less than the log and the examples do.
 - The note below that `CartStyle`'s colours are linear is wrong: `cart_model.rs` gives them to `Color::srgb`; the page's values go in as they are.
 
 ## The user's words (`notes/DECISIONS.md`)

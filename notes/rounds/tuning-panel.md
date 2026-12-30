@@ -1,6 +1,18 @@
 # `tuning-panel`: the F2 panel in the XP theme, friendlier
 
-**Where it stands (2026-12-29, tuning-panel-b; its memory was summarized once, before any Rust was written):** the user chose the tabs. The panel is written and committed (compiles, its tests pass): `plugins/tuning/` (`settings.rs` the table, `panel.rs` what it does, `file.rs` copy and load, `view.rs` the drawing, `mod.rs` the devices) and `plugins/xp/pieces.rs` (the first reusable pieces). Its first hidden runs stopped with a panic (the runaway cart's time is infinite in the endless mine); the fix is written, **not compiled or committed**: a quiet window for `wall-and-floor-b` came first. No picture of it has been seen yet. Nothing is landed or pushed, and nothing lands before the user has tried it. Next, once the orchestrator says the window is over: compile, tests, hidden pictures over the ride and paused, commit, a file to ride. Keep this paragraph true.
+**Where it stands (2026-12-29, tuning-panel-b; its memory was summarized once, before any Rust was written):** built, committed on `tuning-panel`, **ready for the user to ride: `X:\Games\minecart-tuning-panel\ride-endless-tuning.cmd`** (not in git, its own copy of the game in `target/ride/tuning/`). Tried in hidden rides with a scripted pad, mouse and keys, over the ride and paused, in the old mine and the endless one; nobody has had it in the hand. The game's own tests and clippy pass; the whole gate runs at the landing. Not pushed, and nothing lands before the user says yes. Before landing: `notes/tuning/latest.toml` in this folder is changed on purpose (see the checklist) and is not committed: keep what the user copied there, then `git checkout` it. Keep this paragraph true.
+
+## For the user to try
+
+Double-click the file, F2 once the ride begins.
+
+1. **Over the ride, with the mouse:** open Cart, pull a slider, see the cart change. Does the panel stand in the way? Its title bar moves it.
+2. **Look at the cart** (top right of Cart): the camera goes to its side and the ride waits. The side is rather dark there; is it enough to judge a cart by?
+3. **Paused, with the pad:** RB goes to the panel; left and right change a value, held it runs; X puts it back.
+4. **Click a number and type one.** Enter keeps it, Esc drops it.
+5. **Changed:** lists what you changed, each with a green arrow back.
+6. **Copy tuning, Reset all, Load my last copy.** The copy that lies there is yours of 28 December, 21:17; it is today's cart, so loading it first changes nothing you see.
+7. **The names:** is any of them not clear, or is something missing that you used?
 
 The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index.html
 
@@ -31,6 +43,7 @@ The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index
 - A box with a few choices goes to the next one at each click, as in the pause window. Colours are red, green and blue sliders that show the colour they make.
 - "Start from" comes round to the user's own cart again, so looking at the older ones does not lose it.
 - "Changed", the arrows back, Reset and Load go by the values the game started with, not the code's defaults. The endless mine starts with the runaway cart switched off (`t_back` infinite, user 2026-12-26); the panel shows "never", and only the user's own hand on that slider brings the cart. Whether it then rides properly in the endless mine was not tried.
+- A copy from the old mine has `t_back = 0`, the user's of 28 December in `X:\Games\minecart` too: Load does not let that 0 switch the runaway cart on in the endless mine. A time the user set themselves is loaded.
 - Assisted stays in the choice of easy and hard: it does act.
 - The wheel zooms the camera while the panel is open, unless the mouse is on the panel.
 

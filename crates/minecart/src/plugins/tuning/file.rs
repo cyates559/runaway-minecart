@@ -54,6 +54,11 @@ pub fn read(text: &str, now: &Values, home: &Values) -> (Values, usize) {
             }
         }
     }
+    // Every copy from the old mine has a 0 here, which nobody chose: it does not send the runaway
+    // cart after a rider in a mine that starts without it.
+    if home.runaway.t_back.is_infinite() && out.runaway.t_back == 0.0 {
+        out.runaway.t_back = home.runaway.t_back;
+    }
     (out, found)
 }
 
@@ -331,6 +336,40 @@ mod tests {
         home.runaway.t_back = f64::INFINITY;
         let (back, _) = read(&text(&home), &Values::default(), &home);
         assert_eq!(back.runaway.t_back, f64::INFINITY);
+        // Nor one from the old mine, as the user's of 28 December is; a time they set does.
+        let mut old = home;
+        old.runaway.t_back = 0.0;
+        let load = |v: &Values| read(&text(v), &home, &home).0.runaway.t_back;
+        assert_eq!(load(&old), f64::INFINITY);
+        old.runaway.t_back = 2.5;
+        assert_eq!(load(&old), 2.5);
+    }
+
+    /// The user's real files, as their panel wrote them, without what the panel had not got yet.
+    #[test]
+    fn the_users_own_copies_load() {
+        let mut home = Values::default();
+        home.runaway.t_back = f64::INFINITY;
+        let files: [(&str, &[&str]); 2] = [
+            ("user-2026-12-28.toml", &["flange_thickness", "recess"]),
+            ("user-2026-12-28-evening.toml", &["recess"]),
+        ];
+        for (file, lacks) in files {
+            let path = format!("{}/../../notes/tuning/{file}", env!("CARGO_MANIFEST_DIR"));
+            let copy = std::fs::read_to_string(path).expect("the user's copy");
+            let of_old = SETTINGS
+                .iter()
+                .filter(|s| !s.key.is_empty() && !["camera", "picture"].contains(&s.section));
+            let missing: Vec<&str> = of_old
+                .filter(|s| !copy.contains(&format!("\n{} = ", s.key)))
+                .map(|s| s.key)
+                .collect();
+            assert_eq!(missing, lacks, "{file}");
+            let (v, _) = read(&copy, &home, &home);
+            assert_eq!(v.cart.wheel_holes, 4, "{file}");
+            assert_eq!(v.runaway.t_back, f64::INFINITY, "{file}");
+            assert_eq!(v.cart.recess, home.cart.recess, "{file}");
+        }
     }
 
     /// The user's own file of 28 December, from before the recess.

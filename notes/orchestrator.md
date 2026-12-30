@@ -24,6 +24,8 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 
 **Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
 
+**Ready, the user told (22:30):** the turned-up walls, `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd` (branch `wall-and-floor`, not pushed; the ridden one in `target/keep`; other tests, marks, routes, MacBook not run). Unheld track in mine 87: 154 m of 31 km, 64 of it an old spiral that main has too: **ask them** whether to mend it (changes main's mines). `wall-and-floor-c` rests.
+
 ## The builds the user has
 
 - `X:\Games\minecart-speed\ride-endless.cmd`: today's game. `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd`: the wall tracks.

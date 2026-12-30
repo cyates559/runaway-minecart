@@ -171,7 +171,6 @@ Capped at 60, as the user plays, what is after the first minute:
 | 3, the user's 11348424088564981510, with the change | 270 | 59.9 | 59 | 17 of 18 | 15 | 100 % |
 | 4, the same, as it is (battery full) | 270 | 59.2 | 55 | 13 of 18 | 227 | 64 to 100 % |
 | 28 December, development build, both mines | 270, 420 | 53.5 to 54.5 | 43 to 46 | | | 57 to 61 % (means) |
-
 | 5, as ride 1, but the window a player gets by default (2560x1440 real pixels), with the change | 100 | 60 | 60 | 4 of 4 | 4 | 54 to 75 % |
 | 6, the same, as it is | 100 | 55 | 52 | 0 of 4 | 107 | 52 to 58 % |
 

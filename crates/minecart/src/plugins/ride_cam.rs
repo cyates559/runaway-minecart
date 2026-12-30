@@ -556,8 +556,8 @@ pub fn zoom_ride(
         let farther = keys.pressed(KeyCode::KeyO) || pad(GamepadButton::DPadDown);
         let nearer = keys.pressed(KeyCode::KeyU) || pad(GamepadButton::DPadUp);
         out = (f64::from(farther) - f64::from(nearer)) * ZOOM_RATE * dt;
-        // The panel (F2) scrolls with the wheel.
-        if !panel.is_some_and(|p| p.open) {
+        // (With the mouse on the tuning panel the wheel scrolls it.)
+        if !panel.is_some_and(|p| p.mouse_on) {
             out -= super::fly::notches(&wheel) as f64 * ZOOM_NOTCH;
         }
     }

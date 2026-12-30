@@ -51,7 +51,7 @@ fn apply_cli_startup(
     cli: Res<CliOptions>,
     mut sim: ResMut<super::cart::CartSim>,
     mut gizmos: ResMut<super::gizmos::DebugGizmos>,
-    panel: Option<ResMut<super::tuning::TuningPanel>>,
+    mut desktop: ResMut<super::xp::Desktop>,
     mut style: ResMut<super::cart_model::CartStyle>,
     mut camera: ResMut<super::camera::CameraTuning>,
 ) {
@@ -80,8 +80,8 @@ fn apply_cli_startup(
         }
     }
     gizmos.0 |= cli.gizmos;
-    if let Some(mut panel) = panel {
-        panel.open |= cli.panel;
+    if cli.panel {
+        desktop.open(super::xp::Win::Tuning);
     }
 }
 

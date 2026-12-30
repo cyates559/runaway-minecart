@@ -129,6 +129,7 @@ pub struct FlyInput<'w, 's> {
     buttons: Res<'w, ButtonInput<MouseButton>>,
     motion: Res<'w, AccumulatedMouseMotion>,
     wheel: Res<'w, AccumulatedMouseScroll>,
+    panel: Option<Res<'w, super::tuning::TuningPanel>>,
 }
 
 /// A stick's push with its middle left out, gentle at first.
@@ -182,10 +183,13 @@ impl FlyInput<'_, '_> {
                 .keys
                 .any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
         }
+        // (With the mouse on the tuning panel the wheel scrolls it.)
+        let on_panel = self.panel.as_ref().is_some_and(|p| p.mouse_on);
+        let wheel = if on_panel { 0.0 } else { notches(&self.wheel) };
         let mut steer = Steer {
             turn: look.clamp_length_max(1.0) * TURN_RATE * dt,
             speed: go.clamp_length_max(1.0) * SPEED * if fast { FASTER } else { 1.0 },
-            slide: Vec3::Z * notches(&self.wheel) * WHEEL,
+            slide: Vec3::Z * wheel * WHEEL,
         };
         let drag = self.motion.delta;
         if self.buttons.pressed(MouseButton::Right) {

@@ -66,13 +66,6 @@ pub struct GamePlugins;
 
 impl Plugin for GamePlugins {
     fn build(&self, app: &mut App) {
-        let no_egui = app
-            .world()
-            .get_resource::<crate::CliOptions>()
-            .is_some_and(|c| c.no_egui);
-        if !no_egui {
-            app.add_plugins(tuning::TuningPlugin);
-        }
         app.add_plugins((
             world::WorldPlugin,
             input::InputPlugin,
@@ -91,7 +84,7 @@ impl Plugin for GamePlugins {
             window_icon::WindowIconPlugin,
             balance::BalancePlugin,
             menus::MenusPlugin,
-            xp::XpPlugin,
+            (xp::XpPlugin, tuning::TuningPlugin),
             tester_notes::TesterNotesPlugin,
             sparks::SparksPlugin,
             gizmos::GizmoPlugin,

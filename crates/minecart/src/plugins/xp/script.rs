@@ -90,6 +90,7 @@ fn key(name: &str) -> Option<KeyCode> {
         "w" => KeyCode::KeyW,
         "r" => KeyCode::KeyR,
         "n" => KeyCode::KeyN,
+        "f2" => KeyCode::F2,
         "f8" => KeyCode::F8,
         "tab" => KeyCode::Tab,
         "7" => KeyCode::Digit7,
@@ -99,6 +100,8 @@ fn key(name: &str) -> Option<KeyCode> {
         "back" => KeyCode::Backspace,
         "up" => KeyCode::ArrowUp,
         "down" => KeyCode::ArrowDown,
+        "left" => KeyCode::ArrowLeft,
+        "right" => KeyCode::ArrowRight,
         _ => return None,
     })
 }
@@ -109,9 +112,8 @@ fn play(
     menu: Res<ActiveMenu>,
     crash: Res<Crash>,
     real: Res<Time<Real>>,
-    scale: Res<UiScale>,
     cli: Res<crate::CliOptions>,
-    window: Single<Entity, With<PrimaryWindow>>,
+    window: Single<(Entity, &Window), With<PrimaryWindow>>,
     mut pads: MessageWriter<RawGamepadEvent>,
     mut connections: MessageWriter<GamepadConnectionEvent>,
     mut keys: MessageWriter<KeyboardInput>,
@@ -121,6 +123,7 @@ fn play(
     mut commands: Commands,
 ) {
     let now = real.elapsed_secs_f64();
+    let (window, size) = (window.0, Vec2::new(window.1.width(), window.1.height()));
     let script = &mut *script;
     let Some(next) = script.next else {
         if *menu != ActiveMenu::None || crash.active() {
@@ -154,11 +157,11 @@ fn play(
             state,
             text: None,
             repeat: false,
-            window: *window,
+            window,
         });
     };
     let target = RenderTarget::Window(WindowRef::Primary)
-        .normalize(Some(*window))
+        .normalize(Some(window))
         .expect("the primary window");
     let mut point = |position: Vec2, action: PointerAction| {
         let location = Location {
@@ -191,7 +194,8 @@ fn play(
     let numbers: Vec<f32> = rest.split(':').filter_map(|v| v.parse().ok()).collect();
     let spot = |i: usize| {
         let v = |i: usize| numbers.get(i).copied().unwrap_or(0.0);
-        Vec2::new(v(i), v(i + 1)) * scale.0
+        // (The desktop's own pixels over the ride too, where only the tuning panel has them.)
+        Vec2::new(v(i), v(i + 1)) * super::look::scale(size)
     };
     if let Some(b) = button(name) {
         pads_button(

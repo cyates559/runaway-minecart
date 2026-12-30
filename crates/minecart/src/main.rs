@@ -50,7 +50,7 @@ pub struct RunSeed(pub u64);
 /// --shadow-range <m>    headlight range (= its shadow frustum), default 120
 /// --tube-no-cast        tube meshes do not cast shadows
 /// --fixed-hz <n>        fixed-step rate for performance experiments only (default 120)
-/// --no-egui             do not add the egui tuning panel (performance experiments)
+/// --no-egui             do not add egui: a note saves at once, without its box (performance experiments)
 /// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it), windowed for this run
 /// --fullscreen          start in the fullscreen kind last used (F11 / the pause menu switch; the choice is remembered)
 /// --no-terrain          R7 greybox only: no voxel terrain (R8)

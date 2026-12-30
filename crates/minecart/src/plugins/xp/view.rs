@@ -9,7 +9,7 @@ use bevy::window::PrimaryWindow;
 
 use super::look::{self, across, down, hex, Face, Icon, Look};
 use super::windows::{Desktop, Item, Win, PAD_COLUMNS, START};
-use super::{Click, Clicks, DesktopSet, MouseMoved};
+use super::{Click, Clicks, DesktopSet, MouseMoved, ViewSet};
 use crate::plugins::balance;
 use crate::plugins::cart::{CartSim, START_S};
 use crate::plugins::cart_model::CartStyle;
@@ -20,7 +20,6 @@ use crate::plugins::input::PlayerInput;
 use crate::plugins::menus::ActiveMenu;
 use crate::plugins::ride_cam::Follow;
 use crate::plugins::seed_entry::SeedEntry;
-use crate::plugins::tuning::TuningPanel;
 use crate::RunSeed;
 
 pub struct ViewPlugin;
@@ -36,6 +35,7 @@ impl Plugin for ViewPlugin {
                 (place_windows, light_choices, light_bars, say, mark),
             )
                 .chain()
+                .in_set(ViewSet)
                 .after(DesktopSet),
         );
     }
@@ -492,6 +492,7 @@ fn icon_of(win: Win) -> Icon {
         Win::Display => Icon::Monitor,
         Win::About => Icon::About,
         Win::Seed => Icon::NewSeed,
+        Win::Tuning => Icon::Sliders,
     }
 }
 
@@ -510,7 +511,8 @@ fn spawn_windows(
             commands.entity(e).despawn();
         }
     }
-    for pane in &desktop.stack {
+    // (The tuning panel draws itself: it stands over the ride too.)
+    for pane in desktop.stack.iter().filter(|p| p.win != Win::Tuning) {
         if !windows.iter().any(|(_, of)| of.0 == pane.win) {
             commands
                 .entity(root)
@@ -550,6 +552,7 @@ fn spawn_window(root: &mut ChildSpawnerCommands, look: &Look, win: Win) {
             Win::Display => display(w, look),
             Win::About => about(w, look),
             Win::Seed => number_pad(w, look),
+            Win::Tuning => {}
         }
     });
 }
@@ -1314,7 +1317,7 @@ fn place_windows(
             node.top = px(at.y);
             node.display = show;
         }
-        z.set_if_neq(GlobalZIndex(20 + desktop.depth(win) as i32));
+        z.set_if_neq(GlobalZIndex(desktop.layer(win)));
     }
     for mut node in &mut start {
         let show = if desktop.start.is_some() {
@@ -1426,7 +1429,7 @@ struct Now<'w> {
     hud: Res<'w, HudMode>,
     follow: Res<'w, Follow>,
     guides: Res<'w, DebugGizmos>,
-    tuning: Option<Res<'w, TuningPanel>>,
+    desktop: Res<'w, Desktop>,
     cart: Res<'w, CartStyle>,
     input: Res<'w, PlayerInput>,
 }
@@ -1439,7 +1442,7 @@ impl Now<'_> {
             Item::ToggleReadout => *self.hud == HudMode::Dev,
             Item::Camera(follow) => *self.follow == follow,
             Item::Guides => self.guides.0,
-            Item::Tuning => self.tuning.as_ref().is_some_and(|t| t.open),
+            Item::Tuning => self.desktop.shows(Win::Tuning),
             _ => false,
         }
     }

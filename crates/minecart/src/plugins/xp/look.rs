@@ -296,6 +296,10 @@ impl Look {
         }
     }
 
+    pub fn font(&self, face: Face) -> FontSource {
+        self.faces[face as usize].clone().into()
+    }
+
     pub fn text(
         &self,
         face: Face,
@@ -306,7 +310,7 @@ impl Look {
         (
             Text::new(text),
             TextFont {
-                font: self.faces[face as usize].clone().into(),
+                font: self.font(face),
                 font_size: FontSize::Px(size),
                 ..default()
             },

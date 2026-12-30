@@ -9,7 +9,7 @@ use super::derail::{Crash, Ragdoll};
 use super::input::InputTuning;
 use super::terrain::TerrainState;
 use super::track::{PlanSettings, SwitchFlash, TrackState};
-use super::world::{Pace, Paused, RebaseSettings, WorldOffset};
+use super::world::{Pace, Paused, WorldOffset};
 use crate::RunSeed;
 
 /// Everything a restart has to touch. Also used by the tuning panel's "Restart" button, the
@@ -31,7 +31,6 @@ pub struct RunReset<'w, 's> {
     pub ragdoll: Query<'w, 's, Entity, With<Ragdoll>>,
     pub cart: Single<'w, 's, Entity, With<CartBody>>,
     pub offset: ResMut<'w, WorldOffset>,
-    pub rebase: ResMut<'w, RebaseSettings>,
     pub commands: Commands<'w, 's>,
 }
 
@@ -71,12 +70,6 @@ impl RunReset<'_, '_> {
         *self.flash = SwitchFlash::default();
         self.set_paused(false);
         self.camera.initialised = false;
-    }
-
-    /// The render origin and how often it has moved (the F2 panel).
-    pub fn offset_origin(&self) -> Option<(glam::DVec3, u64)> {
-        (self.rebase.count > 0 || self.offset.0 != glam::DVec3::ZERO)
-            .then_some((self.offset.0, self.rebase.count))
     }
 
     /// Draw a fresh random seed for the next restart ("New seed" on the score card).

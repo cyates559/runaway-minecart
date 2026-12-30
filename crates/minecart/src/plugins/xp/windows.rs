@@ -21,15 +21,19 @@ pub enum Win {
     About,
     /// The number pad for a seed: a gamepad has no digits.
     Seed,
+    /// The tuning panel. It stands over the ride too, and hears and draws itself (`super::super::tuning`):
+    /// here it is a window among the others.
+    Tuning,
 }
 
 impl Win {
-    pub const ALL: [Win; 5] = [
+    pub const ALL: [Win; 6] = [
         Win::Ride,
         Win::Controls,
         Win::Display,
         Win::About,
         Win::Seed,
+        Win::Tuning,
     ];
 
     fn no(self) -> usize {
@@ -43,6 +47,7 @@ impl Win {
             Win::Display => "Display Properties",
             Win::About => "About Runaway Minecart",
             Win::Seed => "Pick a Seed",
+            Win::Tuning => "Tuning",
         }
     }
 
@@ -95,6 +100,7 @@ impl Win {
                 Item::Digit('0'),
                 Item::RideSeed,
             ],
+            Win::Tuning => &[],
         }
     }
 
@@ -106,6 +112,7 @@ impl Win {
             Win::Controls | Win::About => &[1],
             Win::Display => &[1; 8],
             Win::Seed => &[PAD_COLUMNS; 4],
+            Win::Tuning => &[],
         }
     }
 
@@ -130,6 +137,8 @@ impl Win {
             Win::Display => Vec2::new(486.0, 90.0),
             Win::About => Vec2::new(486.0, 170.0),
             Win::Seed => Vec2::new(486.0, 150.0),
+            // (At the right edge, wherever that is: the panel sees to it.)
+            Win::Tuning => Vec2::new(672.0, 10.0),
         }
     }
 }
@@ -263,8 +272,13 @@ impl Desktop {
     }
 
     /// Its place in the order of drawing, 0 at the back.
-    pub fn depth(&self, win: Win) -> usize {
+    fn depth(&self, win: Win) -> usize {
         self.stack.iter().position(|p| p.win == win).unwrap_or(0)
+    }
+
+    /// Its layer on the screen.
+    pub fn layer(&self, win: Win) -> i32 {
+        20 + self.depth(win) as i32
     }
 
     pub fn open(&mut self, win: Win) {
@@ -292,6 +306,21 @@ impl Desktop {
     pub fn close(&mut self, win: Win) {
         self.stack.retain(|p| p.win != win);
         self.tasks.retain(|w| *w != win);
+    }
+
+    /// It is on the screen, not in the taskbar only.
+    pub fn shows(&self, win: Win) -> bool {
+        self.pane(win).is_some_and(|p| !p.min)
+    }
+
+    /// Shown and hidden by one key.
+    pub fn toggle(&mut self, win: Win) {
+        self.start = None;
+        if self.shows(win) {
+            self.close(win);
+        } else {
+            self.open(win);
+        }
     }
 
     pub fn minimise(&mut self, win: Win) {
@@ -418,9 +447,9 @@ impl Desktop {
         }
     }
 
-    /// The front window and its focus.
+    /// The front window and its focus. (The tuning panel keeps its own.)
     fn front_focus(&mut self) -> Option<(Win, &mut usize)> {
-        let win = self.active()?;
+        let win = self.active().filter(|w| *w != Win::Tuning)?;
         let pane = self.stack.iter_mut().find(|p| p.win == win)?;
         Some((win, &mut pane.focus))
     }
@@ -430,7 +459,7 @@ impl Desktop {
     pub fn focus_item(&mut self, win: Win, at: usize) {
         if self.start.is_none() && self.active() == Some(win) {
             if let Some(p) = self.stack.iter_mut().find(|p| p.win == win) {
-                p.focus = at.min(win.items().len() - 1);
+                p.focus = at.min(win.items().len().saturating_sub(1));
             }
         }
     }
@@ -551,7 +580,7 @@ mod tests {
     #[test]
     fn everything_can_be_reached_with_up_down_left_right() {
         let mut d = paused();
-        for win in Win::ALL {
+        for win in Win::ALL.into_iter().filter(|w| *w != Win::Tuning) {
             d.open(win);
             let mut seen = Vec::new();
             for n in win.lines() {
@@ -625,6 +654,30 @@ mod tests {
         assert_eq!(d.focused(), Some(Item::LookRound));
         d.left_right(1);
         assert_eq!(d.focused(), Some(Item::Open(Win::About)));
+    }
+
+    /// F2 over the ride, then a pause: the panel stays, the pause window is in front of it.
+    #[test]
+    fn the_tuning_panel_is_a_window_that_outlives_the_pause() {
+        let mut d = Desktop::default();
+        d.toggle(Win::Tuning);
+        assert!(d.shows(Win::Tuning));
+        d.arrive();
+        assert_eq!(d.active(), Some(Win::Ride));
+        assert_eq!(d.tasks, [Win::Tuning, Win::Ride]);
+        d.next(1);
+        assert_eq!((d.active(), d.focused()), (Some(Win::Tuning), None));
+        d.up_down(1);
+        d.left_right(1);
+        d.focus_item(Win::Tuning, 3);
+        assert!(!d.typing());
+        // Down in the taskbar, F2 brings it up again.
+        d.minimise(Win::Tuning);
+        assert!(!d.shows(Win::Tuning));
+        d.toggle(Win::Tuning);
+        assert!(d.shows(Win::Tuning));
+        d.toggle(Win::Tuning);
+        assert!(d.pane(Win::Tuning).is_none());
     }
 
     #[test]

@@ -30,13 +30,14 @@ use super::seed_entry::SeedEntry;
 use super::tester_notes::NoteBox;
 use super::tuning::TuningPanel;
 
-mod look;
+pub mod look;
+pub mod pieces;
 mod script;
 mod view;
 mod windows;
 
-pub use windows::Desktop;
-use windows::{Back, Item, Win};
+use windows::{Back, Item};
+pub use windows::{Desktop, Win};
 
 pub struct XpPlugin;
 
@@ -52,6 +53,10 @@ impl Plugin for XpPlugin {
 /// What was pressed has been done; the drawing comes after it.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DesktopSet;
+
+/// The windows are drawn and `UiScale` is set; the tuning panel is drawn after it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ViewSet;
 
 /// What the mouse chose since the last frame (the observers in [`view`]).
 #[derive(Resource, Debug, Default)]
@@ -187,11 +192,7 @@ impl Hands<'_, '_> {
                 .set(if dev { HudMode::Dev } else { HudMode::Simple }),
             Item::ToggleReadout => self.hud.toggle(),
             Item::Camera(follow) => self.follow.set(follow),
-            Item::Tuning => {
-                if let Some(panel) = &mut self.tuning {
-                    panel.open = !panel.open;
-                }
-            }
+            Item::Tuning => desktop.toggle(Win::Tuning),
             Item::Guides => self.guides.0 = !self.guides.0,
             Item::NextCart => super::cart::next_cart_style(&mut self.cart),
             Item::LookRound => {
@@ -281,6 +282,17 @@ fn desktop_input(
     }
     for press in pressed {
         let on_pad = desktop.start.is_none() && desktop.active() == Some(Win::Seed);
+        // The tuning panel hears its own: all that is not for the desktop or the ride itself.
+        let its_own = !matches!(
+            press,
+            Press::Resume | Press::ToolsMenu | Press::NextWindow | Press::Again
+        );
+        if its_own && desktop.start.is_none() && desktop.active() == Some(Win::Tuning) {
+            if let Some(panel) = &mut hands.tuning {
+                panel.presses.push(press);
+            }
+            continue;
+        }
         match press {
             Press::Up => desktop.up_down(-1),
             Press::Down => desktop.up_down(1),
@@ -340,13 +352,13 @@ fn desktop_input(
 /// True for a moment after the mouse moved. A window that opens under a resting mouse must not
 /// take the focus from the pad.
 #[derive(SystemParam)]
-struct MouseMoved<'w, 's> {
+pub struct MouseMoved<'w, 's> {
     pointers: Query<'w, 's, &'static PointerLocation>,
     last: Local<'s, Option<Vec2>>,
 }
 
 impl MouseMoved<'_, '_> {
-    fn now(&mut self) -> bool {
+    pub fn now(&mut self) -> bool {
         let at = self
             .pointers
             .iter()

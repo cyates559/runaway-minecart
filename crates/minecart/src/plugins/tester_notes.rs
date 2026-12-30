@@ -32,7 +32,7 @@ use bevy::log::tracing_subscriber::layer::Context;
 use bevy::log::tracing_subscriber::Layer;
 use bevy::log::{tracing, BoxedLayer};
 use bevy::prelude::*;
-use bevy_egui::{egui, EguiContexts, EguiPrimaryContextPass};
+use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use leafwing_input_manager::prelude::*;
 use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
 
@@ -73,7 +73,8 @@ impl Plugin for TesterNotesPlugin {
                     .chain(),
             );
         if !no_egui {
-            app.add_systems(EguiPrimaryContextPass, draw_note_box);
+            app.add_plugins(EguiPlugin::default())
+                .add_systems(EguiPrimaryContextPass, draw_note_box);
         } else {
             // Without egui there is no box: the flag saves at once with an empty note.
             app.add_systems(Update, save_without_box.after(shoot_flown));

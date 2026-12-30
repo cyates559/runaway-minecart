@@ -165,14 +165,14 @@ fn hide_cursor(
     mode: Res<DisplayMode>,
     menu: Res<super::menus::ActiveMenu>,
     note: Option<Res<super::tester_notes::NoteBox>>,
-    panel: Option<Res<super::tuning::TuningPanel>>,
+    desktop: Option<Res<super::xp::Desktop>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
     let want = cursor_shown(
         mode.kind,
         *menu != super::menus::ActiveMenu::None,
         note.is_some_and(|n| !n.is_closed()),
-        panel.is_some_and(|p| p.open),
+        desktop.is_some_and(|d| d.shows(super::xp::Win::Tuning)),
     );
     if cursor.visible != want {
         cursor.visible = want;

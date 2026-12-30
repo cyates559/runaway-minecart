@@ -373,12 +373,6 @@ impl TerrainState {
         self.started = false;
     }
 
-    /// Throw the field away: the next fixed step rebuilds it from the current track.
-    pub fn rebuild(&mut self) {
-        self.started = false;
-        self.built_for = None;
-    }
-
     /// Chunks a tube chunk over these track points waits for before it hides: those its rock
     /// could touch, if the field exists (`None`: the tube stays).
     pub fn chunks_needed(

@@ -1,6 +1,8 @@
 # `tnt-cart`: the cart full of TNT, built into the endless mine
 
-**Where it stands (2026-12-29, 22:15, `tnt-cart-b`).** Keep this paragraph true. Built and checked on branch `tnt-cart`, ready to ride: `ride-endless-tnt.cmd`. Nothing has landed and the user has not ridden it.
+**Where it stands (2026-12-30, `tnt-cart-b`).** Keep this paragraph true. The user rode it at 12:34 and said yes: *"the TNT looks good, we can put that int the game.  I encountered a couple really quickly"*. It lands with the commit that says so here. How often it comes and the crash card's words stay as they were ridden. Left: the features.txt line (the orchestrator asks) and the explosion, a round of its own.
+
+**The user's two F8 notes of that ride** (mine 9, no crash), both flown to a cart and marked "Love this": the one on its rails at 469 m on the screen, and the knocked-off one at 3,449 m.
 
 **Built:** the cart, its heap, the spill, the broken wheels, the sag and the spill's lean to the low side (`minecart_gen/src/tnt.rs`); where carts come (`mine/in_way.rs`, stream 94, only in place of bare boulders and plain stops); the drawing and what a wreck hits (`plugins/tnt_cart.rs`); the crash card "ran into the TNT cart".
 
@@ -12,15 +14,13 @@
 
 **How often it comes, counted** (`cargo run -p minecart_gen --example tnt_rides -- 13-60 6000`, never leaning): 20 carts passed in 286 km ridden, as laid. The rock takes about a quarter away (19 of 26 were left in the first count), so about one in a quarter of an hour. With `rock` after it, the rock is dug and only what is left is said: use that before naming a mine to anybody (170 and 187 have a cart as laid and a plain stop in the game).
 
-**Checks:** each new one has been red on a planted fault (21 planted, taken out again, never committed), with one exception: that a cart *hidden by rock* becomes a plain stop. No such cart was found in 300 places; rule and check are those of the boulders. Green at 21:52: `tnt.rs`, `tests/in_way.rs`, `tests/dead_ends.rs`, the sim's `in_way_cart.rs`, `plugins::in_way`, `plugins::tnt_cart`. The full gate has not run; it does at the landing.
+**Checks:** each new one has been red on a planted fault (21 planted, taken out again, never committed), with one exception: that a cart *hidden by rock* becomes a plain stop. No such cart was found in 300 places; rule and check are those of the boulders. Green at 21:52: `tnt.rs`, `tests/in_way.rs`, `tests/dead_ends.rs`, the sim's `in_way_cart.rs`, `plugins::in_way`, `plugins::tnt_cart`. The full gate runs at the landing.
 
 **Seen:** hidden rides from the ride file into a cart on its rails (mine 9) and one off them (mine 321), both ended by "HitTntCart". From the seat at 40 m the heap is small and clearly red, with and without December's lights. Not held beside `near-over.png` by its exact lens.
 
-**To tell the user, tried first by the pane:** how often; 1 in 4 off the rails; the words of the crash card.
+**Tried first by the pane, told to the user before they rode, not objected to:** how often; 1 in 4 off the rails; the words of the crash card.
 
 **The ten hidden minutes** (22:02 to 22:12, mine 9, from the ride file): 11.3 km, no place late, no error, no wreck; pictures a second 236, least ten seconds 167; 3 pictures over 30 ms, the longest 48 ms at 31 s; 3.1 GB. (`mine-obstacles`' ride of mine 1: 230, 173, longest 31 ms, 2.8 GB. Not the same mine, so no proof either way that the carts cost nothing.)
-
-**Left:** the user's ride, then the landing (`SPEC.md` 7.2, the features.txt line on the user's word).
 
 **Found, not ours:** mine 261 has no way in (`way_in` is `None`), so by the code a ride there never begins. Told to the orchestrator.
 

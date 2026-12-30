@@ -2304,3 +2304,10 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - **Decision:** *"I also want to remove the "time runs at x" stuff from the HUD and I want to remove the controls for speeding up and slowing down time, that would be something I'd only want to access from developer tools, it's cheating imo."*
 - To brainstorm: *"how to make the hud in game match the theme of the pause menu/xp...but the HARD plate stays until that's decided."*
 - **Order:** *"Before we start on any of this new stuff,  lets go through all the in-progress tasks (or finished worker panes/worktrees) and I'll help get them finished up however I need... so all this menu stuff can wait a bit for that"*
+
+## 2026-12-29 19:05 (user, to orchestrator): the controller menus and the late places go in; tidying
+
+- *"yes, put the controller menus and the HARD plate in. The macbook fixes can go in as well."*
+  - **Decision:** `pad-menus` lands; then `speed-late` (the late places' mend). The work on 60 pictures a second was not named.
+- *"The christmas lights I might decline.  We'll see after the new world is finalized."* (PR #2: no answer to the contributor yet.)
+- *"tidy up the cart, website, obstacle and dead end worktrees and panes.    Lets walk through everything else one thing at a time"*

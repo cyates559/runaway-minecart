@@ -4,7 +4,8 @@
 //! gamepad state and seed. (The R2 DERAILED / PAUSED banners became the R4 menus.)
 
 use bevy::prelude::*;
-use minecart_sim::{Mode, Pivot};
+use bevy::text::LetterSpacing;
+use minecart_sim::{Mode, Pivot, RollMode};
 
 use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
 
@@ -19,7 +20,7 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(HudMode::load())
             .add_systems(Startup, spawn_hud)
-            .add_systems(Update, (toggle_hud, update_hud).chain());
+            .add_systems(Update, (toggle_hud, update_hud, show_hard_sign).chain());
     }
 }
 
@@ -80,6 +81,104 @@ impl HudMode {
     }
 }
 
+/// The sign for hard mode over the player HUD's speed (user, 2026-12-29: "I like the red hard hud
+/// indicators"): a red plate HARD. On easy there is none.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum HardSign {
+    /// The ride counts as hard.
+    Plate,
+    /// Hard now, but ridden on something easier before: the score will say easy
+    /// (`CartSim::ridden_mode`), so the plate is an outline and says it.
+    Outline,
+}
+
+impl HardSign {
+    /// The look for the mode set now and the one the ride counts as.
+    fn of(now: RollMode, counts_as: RollMode) -> Option<Self> {
+        match (now, counts_as) {
+            (RollMode::Physical, RollMode::Physical) => Some(Self::Plate),
+            (RollMode::Physical, _) => Some(Self::Outline),
+            _ => None,
+        }
+    }
+}
+
+/// Each look is its own node; the one that holds is shown, with the player HUD.
+fn show_hard_sign(
+    sim: Res<CartSim>,
+    menu: Res<super::menus::ActiveMenu>,
+    mode: Res<HudMode>,
+    mut signs: Query<(&HardSign, &mut Node)>,
+) {
+    let up = *menu == super::menus::ActiveMenu::None && *mode == HudMode::Simple;
+    let look = HardSign::of(sim.params.roll_mode, sim.ridden_mode()).filter(|_| up);
+    for (sign, mut node) in &mut signs {
+        let want = if look == Some(*sign) {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+}
+
+fn spawn_hard_sign(commands: &mut Commands, sign: HardSign) {
+    let red = Color::srgb_u8(0xc8, 0x40, 0x2b);
+    let (back, ink) = match sign {
+        HardSign::Plate => (red, Color::WHITE),
+        HardSign::Outline => (
+            Color::srgba(0.0, 0.0, 0.0, 0.3),
+            Color::srgb_u8(0xe9, 0x82, 0x70),
+        ),
+    };
+    let font = |size| TextFont {
+        font_size: FontSize::Px(size),
+        ..default()
+    };
+    commands
+        .spawn((
+            Name::new(format!("Hard mode sign: {sign:?}")),
+            sign,
+            Node {
+                position_type: PositionType::Absolute,
+                // Over the speed, at its right edge.
+                bottom: px(46),
+                right: px(18),
+                align_items: AlignItems::Center,
+                column_gap: px(10),
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .with_children(|row| {
+            if sign == HardSign::Outline {
+                row.spawn((
+                    Text::new("counts as easy"),
+                    font(15.0),
+                    TextColor(Color::srgb(0.92, 0.92, 0.9)),
+                ));
+            }
+            row.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(2)),
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(3)),
+                    ..default()
+                },
+                BackgroundColor(back),
+                BorderColor::all(red),
+            ))
+            .with_child((
+                Text::new("HARD"),
+                font(18.0),
+                LetterSpacing::Px(2.0),
+                TextColor(ink),
+            ));
+        });
+}
+
 fn toggle_hud(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<HudMode>) {
     if keys.just_pressed(KeyCode::F1) {
         mode.toggle();
@@ -104,6 +203,9 @@ fn spawn_hud(mut commands: Commands) {
             ..default()
         },
     ));
+    for sign in [HardSign::Plate, HardSign::Outline] {
+        spawn_hard_sign(&mut commands, sign);
+    }
     for speed in [false, true] {
         let mut node = Node {
             position_type: PositionType::Absolute,
@@ -484,4 +586,20 @@ fn bar(value: f64, mark: Option<f64>) -> String {
     }
     s.push(']');
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hard_sign_says_what_the_ride_counts_as() {
+        use RollMode::{Assisted, Kinematic, Physical};
+        assert_eq!(HardSign::of(Physical, Physical), Some(HardSign::Plate));
+        assert_eq!(HardSign::of(Physical, Kinematic), Some(HardSign::Outline));
+        assert_eq!(HardSign::of(Physical, Assisted), Some(HardSign::Outline));
+        // Off hard there is no sign, whatever was ridden before.
+        assert_eq!(HardSign::of(Kinematic, Kinematic), None);
+        assert_eq!(HardSign::of(Kinematic, Physical), None);
+    }
 }

@@ -39,7 +39,7 @@ Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macO
 | Pause / resume (Esc on the score card = quick retry) | Esc | Start (B also backs out of the pause screen) |
 | Menus (score card, pause; R4): move focus / select | ↑ ↓ / Enter | D-pad or left stick / A |
 | Same ride again, new ride (R4; the pad's since 2026-12-29): on the pause screen and the score card; the first also during a crash; neither while riding | R, N (Q quits) | Y, X |
-| Roll mode easy/hard (user, 2026-12-29: in the menus only; remembered for the next start) | the **Balance** row of the pause window and of the score card, where it is for the next ride | the same |
+| Roll mode easy/hard (user, 2026-12-29: in the menus only; remembered for the next start; on hard a red plate HARD stands over the player HUD's speed, and as an outline with "counts as easy" once the ride was on easy) | the **Balance** row of the pause window and of the score card, where it is for the next ride | the same |
 | Score card: the **Seed** row (user, after R6): pick a seed in-game | ←/→ step it, digits type it, Enter restarts with it | D-pad / left stick ←/→ step it; A opens its digits (user, 2026-12-29): ←/→ pick one, ↑/↓ change it, X erases (held: one after another), A or Y rides it, B back |
 | The pause screen, a desktop with windows (2026-12-25; `notes/rounds/menus-xp.md`) | arrows / Enter, Esc back, T tools, W next window, I J K L push the window | D-pad or left stick / A, B back, LB tools, RB next window, right stick pushes, Y same ride, X new ride |
 | Its **seed line**: ◀ number ▶ Digits... Ride | ←/→ from button to button, Enter (held on an arrow: counts on); digits type it | the same with the stick and A |

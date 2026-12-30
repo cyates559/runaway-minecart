@@ -22,7 +22,7 @@ file:///X:/Games/minecart-pad-menus/screenshots/pad-menus/index.html
 4. Ride on hard, switch to easy in a pause for a moment and back: the score says easy mode.
 5. Tab does nothing.
 
-**To choose:** the sign for hard mode: 1 a yellow mine sign with a tipping cart (recommended), 2 a red plate HARD, 3 the numbers in yellow. Each has a second look for a ride on hard that already counts as easy.
+**Chosen, 2026-12-29 16:26** (*"I like the red hard hud indicators, lets go with that"*): the red plate, built with its second look (`HardSign` in `plugins/hud.rs`; with the player HUD only, the full readout names the mode itself). It had been one of three:  1 a yellow mine sign with a tipping cart (recommended), 2 a red plate HARD, 3 the numbers in yellow. Each has a second look for a ride on hard that already counts as easy.
 
 ## What was built
 

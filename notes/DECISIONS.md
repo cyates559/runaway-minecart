@@ -2363,3 +2363,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:49 (user, to orchestrator): the MacBook is ready for 60 pictures a second
 
 - *"the macbook is unlocked and plugged"*. `speed` begins step 3.
+
+## 2026-12-29 20:57 (user, to orchestrator): the night
+
+- To *"Is it OK for the four panes to keep working overnight with those limits?"* (they finish what they are doing; nothing goes into the game or onto the website; no new jobs; a summarized pane is replaced by a fresh one, Opus, high effort): *"yes"*

@@ -26,7 +26,7 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 
 ## The night of 29 December (the user is going to sleep, about 21:00)
 
-Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a summarized pane is replaced by a fresh one, Opus 5.6 high)? **Their answer, if given, is the last entry of DECISIONS; without one, only that.** After `/clear` the watch is gone: arm it again. In the morning: a file to ride each from `tnt-cart-b`, `tuning-panel-b`, `wall-and-floor-b`; what costs the MacBook its frames from `speed-b`; look after every ride file's `notes\playtest`. Builds on this PC go through the scripts.
+Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a summarized pane is replaced by a fresh one, Opus 5.6 high)? **They said yes** (DECISIONS 29 December, the night). After `/clear` the watch is gone: arm it again. In the morning: a file to ride each from `tnt-cart-b`, `tuning-panel-b`, `wall-and-floor-b`; what costs the MacBook its frames from `speed-b`; look after every ride file's `notes\playtest`. Builds on this PC go through the scripts.
 
 ## Standing words of the user
 

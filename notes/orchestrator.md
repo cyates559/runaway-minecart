@@ -24,6 +24,10 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 - "(dev)" in the Start menu: `X:\Games\minecart`, the old mine.
 - Rides out of a pane's folder leave their notes in THAT folder's `notes\playtest`: look after every ride.
 
+## The night of 29 December (the user is going to sleep, about 21:00)
+
+Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a summarized pane is replaced by a fresh one, Opus 5.6 high)? **Their answer, if given, is the last entry of DECISIONS; without one, only that.** After `/clear` the watch is gone: arm it again. In the morning: a file to ride each from `tnt-cart-b`, `tuning-panel-b`, `wall-and-floor-b`; what costs the MacBook its frames from `speed-b`; look after every ride file's `notes\playtest`. Builds on this PC go through the scripts.
+
 ## Standing words of the user
 
 - `plan.txt` on the website (with `notes/PLAN.md`) may be kept current without asking. `features.txt` lines are asked one by one.

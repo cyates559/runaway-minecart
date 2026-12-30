@@ -1,6 +1,6 @@
 # `pad-menus`: what the controller cannot do today
 
-**Where it stands (2026-12-29, pad-menus):** built and ridden hidden; **waits for the user to try it** (`ride-pad.cmd`) and to choose a sign for hard mode. Nothing landed. Rebased over main with the new cart (25c3aa53) the same afternoon, and the ride file's copy built from that, so it has the approved cart. The whole test run comes with the landing; so far the tests of the menus, the seed, the balance, the desktop, the tuning file, the cart and the sim, and clippy.
+**Where it stands (2026-12-29, pad-menus):** built and ridden hidden; **waits for the user to try it** (`ride-pad.cmd`). The sign for hard mode they chose, the red plate, is in it. Nothing landed. Rebased over main with the new cart (25c3aa53) the same afternoon, and the ride file's copy built from that, so it has the approved cart. The whole test run comes with the landing; so far the tests of the menus, the seed, the balance, the desktop, the tuning file, the cart and the sim, and clippy.
 
 ## The user's words (2026-12-29)
 
@@ -21,6 +21,7 @@ file:///X:/Games/minecart-pad-menus/screenshots/pad-menus/index.html
 3. Set Balance to hard on the card, ride, quit, start again: it is still hard.
 4. Ride on hard, switch to easy in a pause for a moment and back: the score says easy mode.
 5. Tab does nothing.
+6. On hard, the red plate HARD over the speed; after step 4, its outline with "counts as easy"; on the next ride the plate again.
 
 **Chosen, 2026-12-29 16:26** (*"I like the red hard hud indicators, lets go with that"*): the red plate, built with its second look (`HardSign` in `plugins/hud.rs`; with the player HUD only, the full readout names the mode itself). It had been one of three:  1 a yellow mine sign with a tipping cart (recommended), 2 a red plate HARD, 3 the numbers in yellow. Each has a second look for a ride on hard that already counts as easy.
 
@@ -45,7 +46,7 @@ The brief's table describes the download. On main the pause screen already had Y
 
 ## Checked
 
-- Hidden rides with a scripted pad, pictures looked at: all of the above, a 20-digit seed, a start with hard remembered, Y during a crash in the endless mine. Not tried with a real pad.
+- Hidden rides with a scripted pad, pictures looked at: all of the above, a 20-digit seed, a start with hard remembered, Y during a crash in the endless mine, both looks of the plate (hard, easy, hard again, the same ride anew) in the game and in the endless mine. Not tried with a real pad.
 - Seen and left: in a window 540 high the score card's bottom line is half cut off. At 720 it fits.
 
 ## At the landing and the release

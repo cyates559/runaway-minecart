@@ -1,6 +1,6 @@
 # `pad-menus`: what the controller cannot do today
 
-**Where it stands (2026-12-29, pad-menus):** built and ridden hidden; **waits for the user to try it** (`ride-pad.cmd`) and to choose a sign for hard mode. Nothing landed. The whole test run comes with the landing; so far the tests of the menus, the seed, the balance and the desktop, and clippy.
+**Where it stands (2026-12-29, pad-menus):** built and ridden hidden; **waits for the user to try it** (`ride-pad.cmd`) and to choose a sign for hard mode. Nothing landed. Rebased over main with the new cart (25c3aa53) the same afternoon, and the ride file's copy built from that, so it has the approved cart. The whole test run comes with the landing; so far the tests of the menus, the seed, the balance, the desktop, the tuning file, the cart and the sim, and clippy.
 
 ## The user's words (2026-12-29)
 
@@ -50,7 +50,7 @@ The brief's table describes the download. On main the pause screen already had Y
 
 ## At the landing and the release
 
-- `tuning.rs` is changed in three small places; `cart` works in the same file. It knows of the two texts, not yet of the reset; whoever lands second rebases.
+- `tuning.rs` is changed in three small places (two texts, and the reset that keeps easy or hard); they stand beside `cart`'s changes without a conflict.
 - `README.md` and the website's controls window still name Tab: they describe the download and change with the release. features.txt and plan.txt are not touched (`site/` is not this pane's).
 
 ## The job

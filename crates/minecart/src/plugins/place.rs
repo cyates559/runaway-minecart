@@ -844,7 +844,7 @@ fn stretch(rock: &Joined, own: &OnLine, line: usize, a: f64, b: f64) -> Stretch 
         }));
     }
     let tnt: Vec<FullCart> = (own.lying.iter().filter(|l| here(l.what.at())))
-        .filter_map(|l| l.tnt(rock, way, &dress.gravel))
+        .filter_map(|l| l.tnt(rock, way, dress))
         .collect();
     things.extend(tnt.iter().map(|t| t.spill(&offset)));
     things.iter().for_each(|thing| join(&mut wood, thing));

@@ -23,7 +23,7 @@ pub use minecart_gen::timber::{CAP_HALF, CRIB_TIMBER, FOOT_SINK, TIE_UNDERSIDE, 
 /// leave one floating.
 pub const CRIB_SINK: f64 = 0.3;
 /// The thinnest the shim under a stringer gets.
-const SHIM_MIN: f64 = 0.06;
+pub const SHIM_MIN: f64 = 0.06;
 
 /// The ties' wood (L1's hewn-plank palette, shared by every timber since the R10 fix pane,
 /// user 2026-12-17: "give it the same texture"): a per-piece brightness and warmth jitter.

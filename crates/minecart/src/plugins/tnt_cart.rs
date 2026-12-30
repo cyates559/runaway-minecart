@@ -369,6 +369,7 @@ mod tests {
     use minecart_gen::mine::{Id, Places, Settings};
     use minecart_gen::timber::GAUGE_HALF;
 
+    use super::super::in_way::crib_top;
     use super::super::in_way::tests::{meets, on, triangles, Tri};
     use super::super::place::draw_track_by;
     use super::*;
@@ -532,6 +533,23 @@ mod tests {
                     if p.z < stop.z && p.x.abs() < 0.75 && p.y > 0.25 {
                         say(format!("in the way before it: {p:.2}"));
                     }
+                }
+                // Nothing on the ground lies in the cribs' timber.
+                let cribs = &dress[line].cribs;
+                let sunk = |p: &&DVec3| {
+                    let p = on(way, stop.z, **p);
+                    let top = |c: &(f64, _)| crib_top((p.z - c.0).abs(), p.x.abs() - GAUGE_HALF);
+                    let top = cribs
+                        .iter()
+                        .filter_map(top)
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    p.y < top - 0.05
+                };
+                let all = spill.len() + loose.len();
+                let n = spill.iter().chain(&loose).filter(sunk).count();
+                // (A corner may dip into a beam's edge between the spots it was laid by.)
+                if n * 100 > all {
+                    say(format!("{n} of {all} corners of its spill in a crib"));
                 }
                 // Whole rails run under it, and no stop stands before it.
                 let rails = near(0);

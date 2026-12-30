@@ -73,7 +73,7 @@ impl Default for Often {
         Self {
             warned: (0.3, 0.3),
             bare: (0.3, 0.4),
-            tnt: (0.4, 0.3),
+            tnt: (0.5, 0.5),
             off: 0.25,
             every: (200.0, 110.0),
         }

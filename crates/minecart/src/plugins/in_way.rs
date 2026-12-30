@@ -14,13 +14,16 @@ use minecart_gen::mine::dress::Dress;
 use minecart_gen::mine::in_way::What;
 use minecart_gen::mine::joined::Joined;
 use minecart_gen::mine::rock::Way;
-use minecart_gen::timber::{Beam, CAP_HALF, RAIL_HEIGHT, TIE_UNDERSIDE};
+use minecart_gen::timber::{
+    Beam, CAP_HALF, CRIB_TIMBER, GAUGE_HALF, RAIL_HEIGHT, TIE_UNDERSIDE, TIMBER,
+};
 use minecart_gen::track::{Hazard, Segment, Show, Side, Stop, Thing};
 
 use super::hazard_dress::{boulders, rock_faces, tie_state, RockFace, TieState};
 use super::meshes::FlatMesh;
 use super::place::{segment, LINE_NO};
 use super::terrain::BallastLook;
+use super::timber::SHIM_MIN;
 use super::tnt_cart::FullCart;
 use super::track::{fallen_rock_color, TIE_HALF_LEN, TIE_HALF_WIDTH, TIE_SPACING};
 use super::world::WorldOffset;
@@ -98,8 +101,8 @@ impl Lying {
     }
 
     /// The cart full of TNT, if it is one, with what fell out of it where it lies: on the ties,
-    /// on the `gravel` there is, else on the rock.
-    pub fn tnt(&self, rock: &Joined, way: &Way, gravel: &[(f64, f64)]) -> Option<FullCart> {
+    /// on the gravel or the cribs there are, else on the rock.
+    pub fn tnt(&self, rock: &Joined, way: &Way, dress: &Dress) -> Option<FullCart> {
         let What::Closed(stop) = self.what else {
             return None;
         };
@@ -111,8 +114,9 @@ impl Lying {
                 return -RAIL_HEIGHT;
             }
             let rock = ground(rock, way, s, x).unwrap_or(GROUND.1).min(0.0);
-            if !gravel.iter().any(|g| s > g.0 && s < g.1) {
-                return rock;
+            if !dress.gravel.iter().any(|g| s > g.0 && s < g.1) {
+                let crib = |c: &(f64, _)| crib_top((s - c.0).abs(), x.abs() - GAUGE_HALF);
+                return dress.cribs.iter().filter_map(crib).fold(rock, f64::max);
             }
             let (top, foot) = (look.top_half_width, look.foot_half_width);
             let down = ((x.abs() - top) / (foot - top)).clamp(0.0, 1.0);
@@ -133,6 +137,23 @@ impl Lying {
         // (The heap of a cart full of TNT, 0.7 m past where it closes the track.)
         let heap = tnt.then(|| f.pos + f.tangent * 0.7 + f.up * 1.3);
         tops.chain(heap).chain([f.pos + f.up * 0.3]).collect()
+    }
+}
+
+/// How high a crib ([`crib_under`]) is under a spot this far along the line from its middle, and
+/// this far out from the rail it stands under. `None` beside it. Its two topmost courses, each as
+/// if it had no gaps: what lies on them bridges those.
+///
+/// [`crib_under`]: super::timber::crib_under
+pub(super) fn crib_top(along: f64, out: f64) -> Option<f64> {
+    let top = TIE_UNDERSIDE - TIMBER - SHIM_MIN;
+    let near = 0.32 + 0.5 * CRIB_TIMBER;
+    if along < 0.6 && out < near {
+        Some(top)
+    } else if along < near && out < 0.52 {
+        Some(top - CRIB_TIMBER)
+    } else {
+        None
     }
 }
 
@@ -282,7 +303,6 @@ pub(super) mod tests {
     use minecart_gen::mine::net::Net;
     use minecart_gen::mine::rock::{Digging, Look, Rock};
     use minecart_gen::mine::{Id, Places, Settings};
-    use minecart_gen::timber::GAUGE_HALF;
 
     use super::super::place::{draw_track_by, Stretch};
     use super::*;

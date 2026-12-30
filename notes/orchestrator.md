@@ -22,6 +22,8 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 
 **Open with them (speed-b, 21:49):** may the game carry its own changed copy of `wgpu-core` (70 lines, Mac only) for 60 on the MacBook? Recommended yes. Then: put it in, full gate, a Windows picture, land on their word. Second, not urgent: offer the change to the library's makers (public, only on their word). `speed.md` on branch `speed`, at the end.
 
+**Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
+
 ## The builds the user has
 
 - `X:\Games\minecart-speed\ride-endless.cmd`: today's game. `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd`: the wall tracks.

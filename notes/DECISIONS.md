@@ -2331,3 +2331,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"I want the tnt to be spilled on the ground. we can use the same cart now that we've agreed on the design... right?  It doesn't need a warning before it..."*
 - Through the dialog: the cart stands full with sticks fallen around it (not tipped over); on the rails or knocked off, by the seed; red. Of the look: *"I want it exactly like on obstacle-sketches/index.html... we already discussed this I thought.  Tied bundles and single sticks (at least on the ground).  It's the fourth option on the site.  The spill could be random based on the seed/location"*
   - **Reading (told to them):** tied bundles, overflowing with bundles and single sticks on the ground (the fourth picture in its row on the sketch page); their approved cart, same size; no warning before it; the spill from the seed and the place.
+
+## 2026-12-29 20:12 (user, to orchestrator): features.txt, the dead ends
+
+- *"yes, add that line"*: under "A new mine": Dead ends: at some switches one way ends in a buffer stop, torn rails or a boulder, so look ahead before you choose.

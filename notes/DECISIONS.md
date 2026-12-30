@@ -2286,3 +2286,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"tabs is fine and I think the small writing is fine for now"*
   - **Decision:** the website's controls window gets three tabs (not the wider page), which closes the empty space beside it.
   - **For now:** the guide's drawings shrink to fit a phone, with the very small writing that brings. Nothing said about going live. `notes/rounds/site-layout.md`.
+## 2026-12-29 16:02 (user, to cart): the cart is approved
+
+- *"this all looks great, we can make the default 4cm and I approve"* (and in the ride, F8: *"4cm looks good"*)
+  - **Decision:** the recess is 4 cm by default; the cart's round (the old body on their evening wheels, flanges inside the rails, the sliders for flange and recess) goes onto main.

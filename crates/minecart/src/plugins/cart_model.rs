@@ -306,7 +306,7 @@ impl CartStyle {
                 hub_radius: 0.04,
                 rim_depth: 0.061,
                 flange_thickness: 0.0365,
-                recess: 0.03,
+                recess: 0.04,
                 axle_half_spacing: 0.385,
                 tub_bottom: 0.355,
                 tub_top: 1.01,

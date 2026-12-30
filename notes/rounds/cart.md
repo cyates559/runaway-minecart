@@ -1,6 +1,6 @@
 # `cart`: the user's tuning as the default, and flanges inside the rails
 
-**Where it stands (2026-12-29, `cart`):** the third version is built, on branch `cart`, not on main: the user's evening wheels as the default, a recess of 3 cm with its own slider. Waits for the user's ride: `ride-cart.cmd` and `screenshots/cart/index.html` (both only in `X:\Games\minecart-cart`). Nothing lands before they say so. What was done: "The third version", at the end.
+**Where it stands (2026-12-29, `cart`):** approved by the user (*"this all looks great, we can make the default 4cm and I approve"*) and landed on main, with a recess of 4 cm. **Left, none of it started:** their other thoughts on the cart (a bit bigger, maybe variations: not said yet, see below), and the website's Field Guide, which draws the cart of the download (due with the release).
 
 ## The user's words (2026-12-28)
 
@@ -79,7 +79,7 @@ Their note (F8, 21:18): *"this tuning is more what I'm after, but the rim looks 
 
 The user said yes to the proposal above (through the orchestrator).
 
-- **`recess`** (`CartStyle`): how far the web, or the spokes, lies behind the rim's outer face. 0.03 m on "Tuned", slider 0.005 to 0.08 under "Wheels", saved by Copy tuning. A recess deeper than the wheel ends just before the flange's back; the hub grows inward with it. The other presets keep the recess their width gave them.
+- **`recess`** (`CartStyle`): how far the web, or the spokes, lies behind the rim's outer face. 0.03 m on "Tuned" for the user's ride, 0.04 since they approved; slider 0.005 to 0.08 under "Wheels", saved by Copy tuning. A recess deeper than the wheel ends just before the flange's back; the hub grows inward with it. The other presets keep the recess their width gave them.
 - **"Tuned" has the wheels of `user-2026-12-28-evening.toml`:** half thickness 0.02, rim 0.061, flange 0.0365.
 - **The gaps at switches are longer** (`RAIL_SPLIT_SEP` 0.12 -> 0.145 m between the rails' middles): that flange is 8.4 cm inside the rail and cut into the inner rails there, up to 3 cm deep. `wheels_tests` now rides both laps with the thickest flange of the slider.
 - **A wreck's loose wheels** have a body as wide as the drawn wheel (`wheel_span`). It was as wide as the tread alone: on these wheels they would have lain about 6 cm deep in the floor.

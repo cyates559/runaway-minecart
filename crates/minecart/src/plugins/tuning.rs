@@ -806,7 +806,7 @@ mod tests {
             "[cart]",
             "preset = \"Tuned\"",
             "flange_thickness = 0.0365",
-            "recess = 0.03",
+            "recess = 0.04",
             "[terrain]",
             "cell_size = 0.8",
         ] {

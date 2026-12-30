@@ -40,7 +40,8 @@ fn usual(depth: f64) -> f64 {
 struct Ridden {
     metres: f64,
     speed: (f64, f64),
-    /// Whether it ended at a closed lane's stops, which is what they are for.
+    /// Whether it ended at what closes a lane, a buffer stop or a cart full of TNT: that is what
+    /// they are for.
     stopped: bool,
     /// Whether it ended going another way than it leaned, and how far the track had run straight
     /// before that switch.
@@ -108,7 +109,11 @@ fn ride(
         ways.drop_before(&mut track, st.s - 150.0);
         report = step(&mut st, &input, &params, &track, DT);
         if st.mode == Mode::Derailed {
-            if st.derail_cause == Some(DerailCause::HitBufferStop) {
+            // (The cart full of TNT stands in place of some of the stops, round `tnt-cart`.)
+            if matches!(
+                st.derail_cause,
+                Some(DerailCause::HitBufferStop | DerailCause::HitTntCart)
+            ) {
                 out.metres = st.s;
                 out.stopped = true;
                 return Ok(out);

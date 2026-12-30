@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook): reached in the two mines ridden, with a change that alters nothing to see (`speed-b`, 2026-12-29).** It lies in the graphics library: our public fork `cyates559/wgpu`, branch `minecart-30.0.2`, named in the root `Cargo.toml` (user, 2026-12-30: the fork under the library's own licences; only 0BSD code in this repository, so none of the library's and no patch file). **Not landed: `speed-b`'s memory was summarized on 2026-12-30 before the gate; "Step 3: the hand-off for landing the fork" at the end says what is done and what is left.** The measurements are in "Step 3: what costs the pictures". My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook): reached in the two mines ridden, with a change that alters nothing to see (`speed-b`, 2026-12-29).** It lies in the graphics library: our public fork `cyates559/wgpu`, branch `minecart-30.0.2`, named in the root `Cargo.toml` (user, 2026-12-30: the fork under the library's own licences; only 0BSD code in this repository, so none of the library's and no patch file). **Landed by `speed-c` on 2026-12-30; what was checked, before and after: "Step 3: landing the fork" at the end.** The user's ride file still has the game from before it. The measurements are in "Step 3: what costs the pictures". My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -207,3 +207,15 @@ Capped at 60, as the user plays, what is after the first minute:
 - `--costs` and `--by-turns` (our own code, to measure with) are on the local branch `speed-costs`. The orchestrator was told of them on 2026-12-30; no answer about them yet.
 - `target/keep` (the tools, the changed copy of the library, earlier builds) is only in this folder and goes with the worktree when the pane is closed.
 - `ride-endless.cmd` is the user's file to double-click: not tracked, leave it.
+
+## Step 3: landing the fork (`speed-c`, 2026-12-30)
+
+- **The full gate with the fork: green** (11:32 to 11:45), the new test among it.
+- **On Windows nothing changed.** Two hidden rides after each other in the user's mine (11348424088564981510), 3840x2160, not capped, 61 s ridden each, no other pane's program beside them:
+
+| | Wait | Pictures a second: mean, least 10 s | Late | Errors | Memory at most |
+|---|---|---|---|---|---|
+| With the fork (today's main and this branch) | 22.6 s | 228, 201 | none | none | 3.0 GB |
+| The game behind the ride file (beda0b998) | 22.3 s | 228, 201 | none | none | 2.7 GB |
+
+- The pictures at 200 m, looked at side by side: the same place, light and track. The game's file names the fork's folder, so it was really built from it. The rides are too short to say anything about the difference in memory.

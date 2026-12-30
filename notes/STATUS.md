@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step (2026-12-29):** cart and website done; `pad-menus`, `tuning-panel`, `wall-and-floor-b` and `speed` wait for the user (`orchestrator.md`).
+**Next step (2026-12-29, night):** `tnt-cart-b`, `tuning-panel-b`, `wall-and-floor-b` and `speed-b` work overnight; nothing lands before the user has ridden it (`orchestrator.md`).
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 
@@ -14,7 +14,7 @@
 | 0 | (planning pane) | Game grill, `SPEC.md` v1, the relay process | Done; spawned `review-1`. `SPEC.md`, `notes/PROCESS.md` |
 | 63 | `impl-mine-5` | Round `mine-5`, its part without a picture, begun ahead: no end (`X:\Games\minecart-impl-mine-5`) | Rests on its branch (2 commits not on main); pane closed 2026-12-27, folder kept. `night-panes.md` |
 | 64 | `mine-shape` | Side pane: no more boxes in the new mine's rock, no ruled edges, no flat plates overhead (`X:\Games\minecart-mine-shape`) | Rests on its branch, red; pane closed 2026-12-27, folder kept. `night-panes.md` |
-| 65 | `orchestrator` | Leads: talks with the user, keeps the plan, directs the panes, builds nothing (Fable 5.2, medium effort; `X:\Games\minecart-orchestrator`) | Started 2026-12-25. `.claude/skills/orchestrator/SKILL.md`, `notes/orchestrator.md` |
+| 65 | `orchestrator` | Leads: talks with the user, keeps the plan, directs the panes, builds nothing (Sonnet 5.6; `X:\Games\minecart-orchestrator`) | Started 2026-12-25. `.claude/skills/orchestrator/SKILL.md`, `notes/orchestrator.md` |
 | 66 | `tunnel-pictures` | Side pane (Opus 5.6, high effort): pictures of the three tunnel ideas, no code for the game | Page done 2026-12-25, the user agrees with its pick; pane closed 2026-12-26. `notes/rounds/tunnel-pictures.md` |
 | 67 | `detail-cost` | Side pane (Opus 5.6, high effort): measures what rock costs that never changes before the rider; lands no code | Measured on Gaia, zeus and Cronus 2026-12-25; the user chose mixed. Pane closed 2026-12-26. `notes/rounds/detail-cost.md` |
 | 68 | `ride-check` | Starts and rides the ride version before the user is told; changes no code | Two checks 2026-12-25; closed 2026-12-27. `notes/rounds/ride-check.md` |

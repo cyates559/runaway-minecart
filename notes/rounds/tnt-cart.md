@@ -1,6 +1,6 @@
 # `tnt-cart`: the cart full of TNT, built into the endless mine
 
-**Where it stands (2026-12-29, 20:45, written by `tnt-cart` at its first summary; a fresh pane goes on).** Keep this paragraph true. Nothing has landed and the user has not ridden it.
+**Where it stands (2026-12-29, 20:42, written by `tnt-cart` at its first summary; a fresh pane goes on).** Keep this paragraph true. Nothing has landed and the user has not ridden it.
 
 **Built, on branch `tnt-cart`:** the cart, its heap, the spill, the broken wheels, the sag and the spill's lean to the low side (`minecart_gen/src/tnt.rs`); where carts come (`mine/in_way.rs`, stream 94, only in place of bare boulders and plain stops); the drawing and what a wreck hits (`plugins/tnt_cart.rs`); the crash card "ran into the TNT cart". The game compiles.
 

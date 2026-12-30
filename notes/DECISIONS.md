@@ -2417,4 +2417,4 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:14 (user, to tnt-cart): the spill goes the way the cart leans
 
 - *"another nice detail would be to give the spill a slight bias towards the missing wheel/lean of the cart"*
-  - **My reading:** of what lies beside the track about 2 in 3 on the side the cart leans to (told as 7 in 10 at first; it measures 65 in 100), and a little toward its low end; the rest anywhere; none for a cart that stands level.
+  - **My reading:** of what lies beside the track about 2 in 3 on the side the cart leans to (it measures 65 in 100), and a little toward its low end; the rest anywhere; none for a cart that stands level.

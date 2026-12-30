@@ -2276,3 +2276,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
   - **Decision:** easy or hard is remembered. **Wish:** a mark on screen for hard mode, to be brainstormed.
 - *"Add the row, yes, but if the setting was changed at all during the run your final score should always say the easiest mode you were in... this will be important later if we start actually saving scores.  If you did most of the ride in hard mode but switched to easy mode for a few seconds and then back to hard mode, your final score should reflect "easy mode""*
   - **Requirement:** a run's score shows the easiest mode ridden in during it. The score card gets an easy/hard row.
+
+## 2026-12-29 16:11 (user, to orchestrator): the website goes live
+
+- *"yes put the site live"*
+  - **Decision:** branch `site-controls` (the controls window with tabs, the Field Guide drawings) goes onto main and so onto the public site. To `site-layout` they had said: *"tabs is fine and I think the small writing is fine for now"*.

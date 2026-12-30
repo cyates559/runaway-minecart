@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-28, 15:00, `speed`):** step 1, the shorter wait, is **on main** (a6a5fd90c); the file to double-click is `X:\Games\minecart-speed\ride-endless.cmd`. Step 2, the late places: the mend (branch `speed-late`, not landed) is ridden on the MacBook: no place late in its four rides, two late in the four without it. **It waits for the orchestrator's word to land**: main under it first, then the whole gate, then a new game behind the ride file. Step 3 not begun; my folder on the MacBook (`~/Documents/minecart-speed`, both games and the built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, `speed`):** step 1, the shorter wait, is on main (a6a5fd90c). Step 2, the late places' mend, lands on the user's yes of 2026-12-29 (*"The macbook fixes can go in as well"*); then the new game goes behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`, after a short hidden ride. Step 3 (60 on the MacBook) is not begun and waits for a word of its own; my folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 

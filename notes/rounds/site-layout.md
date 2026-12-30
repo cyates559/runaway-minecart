@@ -1,6 +1,6 @@
 # `site-layout`: the controls window's empty space, the guide on a phone
 
-**Where it stands (2026-12-29, `site-layout`):** both ideas are built as pages of their own on the branch `site-controls`, which stands on that day's main. The user chooses. Not on main, not live. See "What was built".
+**Where it stands (2026-12-29, `site-layout`):** the user chose the tabs, and the small writing in the phone drawings is fine for now. Both are in `site/index.html` on the branch `site-controls`; the two trial pages are deleted (both in 32f5f217). Not on main, not live: that waits for the user's word.
 
 ## The user's words (2026-12-29)
 
@@ -37,6 +37,6 @@ This file; `notes/rounds/site-controls.md` on the branch; `notes/PROCESS-release
 
 **Chosen by the pane:** the tabs' names; "Flag a moment" is explained under Developer tools, in both; in idea 1 a larger title in the first window, and the viewer no longer hangs lower.
 
-**Checked** in Edge without a window: all 28 drawings of the guide at eight widths from 360 to 1920, none wider than its frame (before: 24 of 28 were, up to 700 px). Every tab of the controls clicked and looked at. Not tried: a real phone, other browsers, the arrow keys on the tabs.
+**Checked** in Edge without a window: all 28 drawings of the guide at eight widths from 360 to 1920, none wider than its frame (before: 24 of 28 were, up to 700 px). Every tab of the controls clicked and looked at. The arrow keys move between the tabs. Not tried: a real phone, other browsers.
 
-**When the user has chosen:** copy that page over `site/index.html`, delete both `site/idea-*.html` (they would be deployed with the rest), then landing waits for their word for going live. The other questions in `site-controls.md` (names in the guide, going live) are still open.
+**Chosen (user, 2026-12-29):** *"tabs is fine and I think the small writing is fine for now"*. Done: the tabs page is `site/index.html`, the trial pages are deleted. Still open: going live, and the questions in `site-controls.md` (names in the guide). `target/site-layout/compare.html` keeps the pictures of both.

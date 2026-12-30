@@ -147,7 +147,15 @@
   /* the controls: what it does, on the pad, on the keyboard; a blue line heads each group */
   .controls .list { table-layout: fixed; }
   .controls .list td, .controls .list td:first-child { white-space: normal; }
-  .controls .list th[scope="colgroup"] { font-weight: bold; color: #215dc6; padding-top: 6px; background: #fff; border: 0; border-bottom: 1px solid #c6d3f7; box-shadow: none; }
+  .controls .list th:first-child { width: 39%; }
+  .controls .list th:nth-child(2) { width: 28%; }
+  /* its three tabs: the sheets lie in one place, so the window is as tall as the tallest and does not jump */
+  .controls .window-body { padding: 10px 10px 12px; }
+  .sheets { display: grid; background: #fcfcfe; border: 1px solid #919b9c; border-top: 0; padding: 10px; }
+  .sheet { grid-area: 1 / 1; min-width: 0; }
+  .sheet:not(.on) { visibility: hidden; }
+  .sheet p { margin: 8px 0 0; }
+  @media print { .sheets { display: block; } .sheet:not(.on) { visibility: visible; } }
   kbd { font: 11px var(--font); padding: 0 4px; border: 1px solid #9a9a8c; border-radius: 2px; background: linear-gradient(#fff, #e6e4d8); }
 
   /* ---------- the field guide */
@@ -503,38 +511,77 @@
       <span class="tb close" aria-hidden="true"><svg><use href="#i-x"/></svg></span>
     </div>
     <div class="window-body">
-      <table class="list">
-        <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
-        <tbody>
-          <tr><th scope="colgroup" colspan="3">Riding</th></tr>
-          <tr><td>Lean, and pick a way at a fork</td><td>Left stick or D-pad</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td></tr>
-          <tr><td>Brake</td><td><kbd>LT</kbd></td><td><kbd>S</kbd>, <kbd>↓</kbd> or <kbd>Space</kbd></td></tr>
-          <tr><td>Look around</td><td>Right stick</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td></tr>
-          <tr><td>Pause, resume</td><td><kbd>Start</kbd></td><td><kbd>Esc</kbd></td></tr>
-          <tr><td>Skip the crash</td><td><kbd>A</kbd></td><td><kbd>Enter</kbd></td></tr>
-          <tr><td>Easy or hard balance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>Tab</kbd></td></tr>
-          <tr><td>Flag a moment (see below)</td><td><kbd>Back</kbd></td><td><kbd>F8</kbd></td></tr>
-        </tbody>
-        <tbody>
-          <tr><th scope="colgroup" colspan="3">In the pause menu and on the score card</th></tr>
-          <tr><td>Choose</td><td>D-pad or left stick, then <kbd>A</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd>, then <kbd>Enter</kbd>; or the mouse</td></tr>
-          <tr><td>Same ride again</td><td><em>Retry seed</em></td><td><kbd>R</kbd> (also during a crash)</td></tr>
-          <tr><td>New ride</td><td><em>New seed</em></td><td><kbd>N</kbd></td></tr>
-          <tr><td>Pick a seed</td><td><em>Seed</em>: left, right, then <kbd>A</kbd></td><td><em>Seed</em>: <kbd>←</kbd> <kbd>→</kbd> or type it, then <kbd>Enter</kbd></td></tr>
-          <tr><td>Window or fullscreen</td><td><em>Display</em>, in the pause menu</td><td><kbd>F11</kbd>, at any time</td></tr>
-          <tr><td>Quit</td><td><em>Quit</em></td><td><kbd>Q</kbd></td></tr>
-        </tbody>
-        <tbody>
-          <tr><th scope="colgroup" colspan="3">Developer tools</th></tr>
-          <tr><td>Full readout in place of speed and distance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F1</kbd></td></tr>
-          <tr><td>Tuning panel</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F2</kbd></td></tr>
-          <tr><td>Screenshot</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F12</kbd></td></tr>
-        </tbody>
-      </table>
-      <p class="fine">Buttons are named as on an Xbox controller.</p>
-      <p><b>Flag a moment</b> freezes the game, takes a screenshot and lets you type a note. It is saved in <code>notes\playtest</code> beside the game, or in <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac. Send that folder to me.</p>
+      <div class="tabs" role="tablist" aria-label="Controls" id="ctl-tabs">
+        <button type="button" role="tab" id="ctl-tab-ride" aria-controls="ctl-ride">Riding</button>
+        <button type="button" role="tab" id="ctl-tab-menus" aria-controls="ctl-menus">Pause menu and score card</button>
+        <button type="button" role="tab" id="ctl-tab-dev" aria-controls="ctl-dev">Developer tools</button>
+      </div>
+      <div class="sheets">
+        <div class="sheet" id="ctl-ride" role="tabpanel" aria-labelledby="ctl-tab-ride">
+          <table class="list" aria-label="Riding">
+            <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+            <tbody>
+              <tr><td>Lean, and pick a way at a fork</td><td>Left stick or D-pad</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td></tr>
+              <tr><td>Brake</td><td><kbd>LT</kbd></td><td><kbd>S</kbd>, <kbd>↓</kbd> or <kbd>Space</kbd></td></tr>
+              <tr><td>Look around</td><td>Right stick</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td></tr>
+              <tr><td>Pause, resume</td><td><kbd>Start</kbd></td><td><kbd>Esc</kbd></td></tr>
+              <tr><td>Skip the crash</td><td><kbd>A</kbd></td><td><kbd>Enter</kbd></td></tr>
+              <tr><td>Easy or hard balance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>Tab</kbd></td></tr>
+              <tr><td>Flag a moment (see Developer tools)</td><td><kbd>Back</kbd></td><td><kbd>F8</kbd></td></tr>
+            </tbody>
+          </table>
+          <p class="fine">Buttons are named as on an Xbox controller.</p>
+        </div>
+        <div class="sheet" id="ctl-menus" role="tabpanel" aria-labelledby="ctl-tab-menus">
+          <table class="list" aria-label="In the pause menu and on the score card">
+            <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+            <tbody>
+              <tr><td>Choose</td><td>D-pad or left stick, then <kbd>A</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd>, then <kbd>Enter</kbd>; or the mouse</td></tr>
+              <tr><td>Same ride again</td><td><em>Retry seed</em></td><td><kbd>R</kbd> (also during a crash)</td></tr>
+              <tr><td>New ride</td><td><em>New seed</em></td><td><kbd>N</kbd></td></tr>
+              <tr><td>Pick a seed</td><td><em>Seed</em>: left, right, then <kbd>A</kbd></td><td><em>Seed</em>: <kbd>←</kbd> <kbd>→</kbd> or type it, then <kbd>Enter</kbd></td></tr>
+              <tr><td>Window or fullscreen</td><td><em>Display</em>, in the pause menu</td><td><kbd>F11</kbd>, at any time</td></tr>
+              <tr><td>Quit</td><td><em>Quit</em></td><td><kbd>Q</kbd></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="sheet" id="ctl-dev" role="tabpanel" aria-labelledby="ctl-tab-dev">
+          <table class="list" aria-label="Developer tools">
+            <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
+            <tbody>
+              <tr><td>Full readout in place of speed and distance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F1</kbd></td></tr>
+              <tr><td>Tuning panel</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F2</kbd></td></tr>
+              <tr><td>Screenshot</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F12</kbd></td></tr>
+            </tbody>
+          </table>
+          <p><b>Flag a moment</b> freezes the game, takes a screenshot and lets you type a note. It is saved in <code>notes\playtest</code> beside the game, or in <code>~/Library/Application Support/Runaway Minecart/notes/playtest</code> on a Mac. Send that folder to me.</p>
+        </div>
+      </div>
     </div>
   </section>
+
+  <script>
+    // the controls' tabs: a click, or the arrow keys on the tab that has the focus
+    (function () {
+      var tabs = [].slice.call(document.querySelectorAll("#ctl-tabs button"));
+      function show(i, focus) {
+        tabs.forEach(function (t, j) {
+          t.setAttribute("aria-selected", j === i ? "true" : "false");
+          t.tabIndex = j === i ? 0 : -1;
+          document.getElementById(t.getAttribute("aria-controls")).classList.toggle("on", j === i);
+        });
+        if (focus) tabs[i].focus();
+      }
+      tabs.forEach(function (t, i) {
+        t.addEventListener("click", function () { show(i); });
+        t.addEventListener("keydown", function (e) {
+          var step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (step) { e.preventDefault(); show((i + step + tabs.length) % tabs.length, true); }
+        });
+      });
+      show(0);
+    })();
+  </script>
 
   <section class="window guide" id="guide" aria-labelledby="t-guide">
     <div class="title-bar">

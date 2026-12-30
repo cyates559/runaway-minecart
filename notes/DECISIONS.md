@@ -2281,3 +2281,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"yes put the site live"*
   - **Decision:** branch `site-controls` (the controls window with tabs, the Field Guide drawings) goes onto main and so onto the public site. To `site-layout` they had said: *"tabs is fine and I think the small writing is fine for now"*.
+## 2026-12-29 (user, to site-layout): the controls in tabs, the guide's drawings shrink on a phone
+
+- *"tabs is fine and I think the small writing is fine for now"*
+  - **Decision:** the website's controls window gets three tabs (not the wider page), which closes the empty space beside it.
+  - **For now:** the guide's drawings shrink to fit a phone, with the very small writing that brings. Nothing said about going live. `notes/rounds/site-layout.md`.

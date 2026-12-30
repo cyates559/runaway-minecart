@@ -2335,3 +2335,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:12 (user, to orchestrator): features.txt, the dead ends
 
 - *"yes, add that line"*: under "A new mine": Dead ends: at some switches one way ends in a buffer stop, torn rails or a boulder, so look ahead before you choose.
+
+## 2026-12-29 20:15 (user, F8 note in the wall ride): a fault on the pause screen
+
+- *"keep forgetting to tell you the text when starting up changes size when you're on the pause screen... it gets way bigger."* Goes with the menu redo. Pictures: `X:\Games\minecart-wall-and-floor\notes\playtest\2026-12-29_20-14-25`, note 1.

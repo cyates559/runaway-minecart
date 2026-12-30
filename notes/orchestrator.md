@@ -6,11 +6,13 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** on 27 December two panes waited from 12:40 to 13:38 for my go-ahead, because my turn had ended and nothing woke me. **While any pane works, the watch runs under a Monitor** (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here.
 
-## Where it stands (2026-12-29, 19:23)
+## Where it stands (2026-12-29, 20:08)
 
 **This pane** is the orchestrator (Sonnet 5.6). **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; `sound` is theirs.
 
-**Now:** walking the user through everything open, one thing at a time (their word, 29 December). Done: controller menus and HARD plate on main (features line too); cart, site-controls, mine-obstacles folders removed (ride notes in `X:\Games\minecart-kept`); PR #2 waits until the new world is final. `speed-late` is on main (beda0b99); `speed` has a quiet ride left. Tuning panel: chosen, built by `tuning-panel-b` (w4:p3K, no builds until the ride is done). **Asked: the walls (note-9 room).** Next: TNT cart, the three older ride folders, five early experiments, old ride files, `pad-menus` pane and folder to close. The menu redo (DECISIONS 29 December) starts only after all that.
+**Walking the user through everything open, one thing at a time.** Done: controller menus, HARD plate, late places' mend on main; all finished folders and the five early experiments removed (their branches kept: `impl-mine-5 mine-shape mine-roof mine-chores mine-passages`; notes and pictures in `X:\Games\minecart-kept`); PR #2 waits for the new world. **Asked: may `impl-mine-1` and its three Start menu shortcuts go.** After: highways, website tab names, features lines, floating rock and crack, ideas for later.
+
+**At work** (watch armed): `tuning-panel-b` (panel committed, holds builds), `wall-and-floor-b` (quiet ride for `ride-endless-walls.cmd`; says when over, then free the others), `tnt-cart` (holds builds; `rounds/tnt-cart.md`). `speed` rests; its folder holds the user's `ride-endless.cmd`; 60 pictures a second needs the MacBook unlocked. Warning signs and mining equipment: the user's words still open. The menu redo (DECISIONS 29 December) starts after the walk-through.
 
 ## Waiting for the user, one at a time
 

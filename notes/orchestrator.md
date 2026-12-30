@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-b` (w4:p3P). Open for the user: two rides (TNT cart, walls), the graphics library, mine 261, the old spiral.
+**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-b` (w4:p3P). Open for the user: two rides (TNT cart, walls), mine 261, the old spiral.
 
 **Tuning panel: on main** (c2db88b5); no features line (their word).
 
@@ -20,7 +20,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 
-**Open with them (speed-b, 21:49):** may the game carry its own changed copy of `wgpu-core` (70 lines, Mac only) for 60 on the MacBook? Recommended yes. Then: put it in, full gate, a Windows picture, land on their word. Second, not urgent: offer the change to the library's makers (public, only on their word). `speed.md` on branch `speed`, at the end.
+**The MacBook at 60:** their yes to carrying the changed `wgpu-core`; `speed-b` is putting it in and landing it. After it: its folder on the MacBook goes; offer a features.txt line. Nothing upstream without their word.
 
 **Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
 

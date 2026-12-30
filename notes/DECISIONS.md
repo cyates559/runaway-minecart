@@ -2376,3 +2376,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-30 11:04 (user, to orchestrator): no features line for the tuning panel
 
 - *"nah, the F2 panel doesn't need a line on the website."*
+
+## 2026-12-30 11:07 (user, to orchestrator): the game carries the changed graphics library
+
+- To *"Do you want the game to carry our changed copy until then?"*: *"yes, carry it for now."*
+  - **Decision:** the game carries its changed copy of `wgpu-core` (the Mac's buffers reused) until the fix is in `wgpu` and Bevy picks it up. `speed-b` puts it in and lands it. Not said: offering anything upstream (nothing public without their word).

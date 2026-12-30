@@ -2386,3 +2386,10 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"Remember we can only include 0BSD code in this project..."*
   - **Requirement:** no code under another licence is put into the repository. This stops the copy of `wgpu-core` (MIT / Apache 2.0) agreed just before; neither the copy nor the patch file lands. The orchestrator asked without saying the licence plainly. My reading: libraries fetched at build time are not "included" (Bevy, wgpu and mimalloc are used so).
+
+## 2026-12-30 11:14 (user, to orchestrator): the fork; the generator should not be able to make such faults
+
+- *"1 yes you can make the fork with MIT/apache."*
+  - **Decision:** the changed `wgpu` lives in a public fork under its own licences; our repository only names it. Given to `speed-b`.
+- *"Are either of those caused by the wall-and-floor stuff? [...] that makes me think the wall-and-floor changes we've started exploring is a route we don't want to go down.  In my mind, the algorithm/formula that we use to generate the tracks/world should not be capable of these mistakes, thoughts?"*
+  - **Still being talked through** (mine 261's missing way in; the hanging spiral). Nothing decided about the walls.

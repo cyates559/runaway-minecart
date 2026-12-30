@@ -192,7 +192,7 @@ Capped at 60, as the user plays, what is after the first minute:
 - **The patch file is out of the history to be landed:** it had been committed on the local branches only, never pushed; `speed` and `speed-costs` were rewritten without it. No branch, here or on the remotes, holds it. The old commits (a29ebb68, f7fd9133) are still among this PC's loose objects: do not bring them back.
 - **Release build on the MacBook with the fork:** `cargo build --release --locked -p minecart` from an export of our files, 10 min 41 s, no error; its log shows six packages compiled from the fork. That binary has not been run. (The rides in the table above were with the same change put into the crates.io package.)
 
-**Under way when this was written:** `scripts\shared-libs.ps1 -Publish` in this folder (from 11:18), which compiles the fork's libraries and hands them to the other folders. It has succeeded when `X:\Games\minecart\target\libs.txt` is of 2026-12-30; if it is not, run it again.
+**The libraries are published** (`scripts\shared-libs.ps1 -Publish`, 11:30, 13 min): the other folders take the fork's finished libraries instead of compiling them. Until this lands, a new folder made from main compiles the graphics library and Bevy above it itself.
 
 **Left, in this order**
 

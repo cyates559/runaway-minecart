@@ -4,7 +4,7 @@ An endless, procedural, physics-driven minecart run through a strange, never-end
 
 Engine: **Rust + Bevy** with **Avian 3D** for free rigid bodies. Targets: **macOS, Windows, Linux**, keyboard plus **gamepad**.
 
-**Version pin:** at project start, pin the newest Bevy release that **Avian**, **leafwing-input-manager** and **bevy_egui / bevy-inspector-egui** all support on crates.io (these crates lag Bevy releases). `impl-r1` checks and records the chosen versions in `notes/rounds/R1.md`. Upgrade only between rounds, never inside one.
+**Version pin:** at project start, pin the newest Bevy release that **Avian**, **leafwing-input-manager** and **bevy_egui / bevy-inspector-egui** all support on crates.io (these crates lag Bevy releases). `impl-r1` checks and records the chosen versions in `notes/rounds/R1.md`. Upgrade only between rounds, never inside one. Since 2026-12-30 Bevy's graphics library, `wgpu`, comes from our public fork (the root `Cargo.toml` says why and how to drop it), so an upgrade of Bevy has that to see to as well.
 
 **Coordinates:** Bevy's default right-handed frame, +Y up, units in meters. Cart speeds are expected in the 5–30 m/s range.
 

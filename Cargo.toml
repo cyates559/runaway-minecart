@@ -21,6 +21,19 @@ glam = "0.33.2"                     # the same glam Bevy 0.20 uses, so DVec3 -> 
 minecart_gen = { path = "crates/minecart_gen" }
 minecart_sim = { path = "crates/minecart_sim" }
 
+# The graphics library Bevy draws with, wgpu 30.0.2, from our public fork of it, under its own
+# licences (MIT or Apache 2.0). On a Mac it keeps its small buffers and uses them again: 60 pictures
+# a second on the MacBook (notes/rounds/speed.md, step 3). Only the two packages that others ask for
+# are named; the rest of wgpu comes with them. None of its code belongs in this repository, no patch
+# file either (user, 2026-12-30).
+# To drop it, once Bevy's own wgpu does the same (issue 9123 of the wgpu project): take out these
+# lines and crates/minecart/tests/library.rs, then `cargo update -p wgpu -p wgpu-types`.
+# A new Bevy before that: the fork needs a branch of the version Bevy asks for, with the change.
+# Either way `scripts\shared-libs.ps1 -Publish` before landing.
+[patch.crates-io]
+wgpu = { git = "https://github.com/cyates559/wgpu", rev = "78d1be245edf7ec33abed4cd4374dd924383f708" }
+wgpu-types = { git = "https://github.com/cyates559/wgpu", rev = "78d1be245edf7ec33abed4cd4374dd924383f708" }
+
 # Bevy's own recommendation: optimise dependencies even in dev builds, or the game is unplayably slow.
 [profile.dev]
 opt-level = 1

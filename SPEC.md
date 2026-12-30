@@ -439,7 +439,7 @@ minecart/                      (cargo workspace)
 
 - Keeping generation and simulation as Bevy-free crates lets them be tested headlessly and fuzzed across seeds.
 - Bevy runs the simulation in `FixedUpdate` at 120 Hz. Rendering interpolates between fixed steps.
-- Dev-only: `bevy-inspector-egui` / `bevy_egui` **tuning panel** for every physics constant (live), plus debug gizmos: track frames, specific-force vector, center of mass, the clearance envelope, and hazard tells with reaction-time lines.
+- **Tuning panel** (F2, live): a window with tabs in the pause screen's look, over the ride and on the paused desktop (user, 2026-12-29; before, a `bevy_egui` list). It has the settings the endless mine uses, in one table (`plugins/tuning/settings.rs`); *Copy tuning* writes them all, *Load my last copy* reads them back. Dev-only: debug gizmos: track frames, specific-force vector, center of mass, the clearance envelope, and hazard tells with reaction-time lines.
 
 ### Testing
 

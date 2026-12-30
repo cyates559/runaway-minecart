@@ -1,6 +1,6 @@
 # `tuning-panel`: the F2 panel in the XP theme, friendlier
 
-**Where it stands (2026-12-29, tuning-panel-b; its memory was summarized once, before any Rust was written):** the user chose the tabs. The panel is written, not committed: `plugins/tuning/` (`settings.rs` the table, `panel.rs` what it does, `file.rs` copy and load, `view.rs` the drawing, `mod.rs` the devices) and `plugins/xp/pieces.rs` (the first reusable pieces). It is being compiled for the first time; no test or picture yet. Nothing is landed or pushed, and nothing lands before the user has tried it. Next: gate, hidden pictures over the ride and paused, commit, a file to ride. Keep this paragraph true.
+**Where it stands (2026-12-29, tuning-panel-b; its memory was summarized once, before any Rust was written):** the user chose the tabs. The panel is written and committed (compiles, its tests pass): `plugins/tuning/` (`settings.rs` the table, `panel.rs` what it does, `file.rs` copy and load, `view.rs` the drawing, `mod.rs` the devices) and `plugins/xp/pieces.rs` (the first reusable pieces). Its first hidden runs stopped with a panic (the runaway cart's time is infinite in the endless mine); the fix is written, **not compiled or committed**: a quiet window for `wall-and-floor-b` came first. No picture of it has been seen yet. Nothing is landed or pushed, and nothing lands before the user has tried it. Next, once the orchestrator says the window is over: compile, tests, hidden pictures over the ride and paused, commit, a file to ride. Keep this paragraph true.
 
 The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index.html
 
@@ -30,6 +30,7 @@ The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index
 - Over the ride only the mouse works the panel, since the arrows and the pad steer. On the paused desktop the pad and the arrows do: left and right change a value, A opens it for typing, X puts it back.
 - A box with a few choices goes to the next one at each click, as in the pause window. Colours are red, green and blue sliders that show the colour they make.
 - "Start from" comes round to the user's own cart again, so looking at the older ones does not lose it.
+- "Changed", the arrows back, Reset and Load go by the values the game started with, not the code's defaults. The endless mine starts with the runaway cart switched off (`t_back` infinite, user 2026-12-26); the panel shows "never", and only the user's own hand on that slider brings the cart. Whether it then rides properly in the endless mine was not tried.
 - Assisted stays in the choice of easy and hard: it does act.
 - The wheel zooms the camera while the panel is open, unless the mouse is on the panel.
 

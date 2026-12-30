@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-29, `speed`):** step 1, the shorter wait, is on main (a6a5fd90c). Step 2, the late places' mend, lands on the user's yes of 2026-12-29 (*"The macbook fixes can go in as well"*); then the new game goes behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`, after a short hidden ride. Step 3 (60 on the MacBook) is not begun and waits for a word of its own; my folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. Step 3 (60 on the MacBook) is not begun and waits for a word of its own; my folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -105,3 +105,16 @@ Window of 1280x720 real pixels, 14 threads to dig, in this order: sB1, lB1, lB2,
 - **Pictures a second:** with the mend about 1 fewer in three of the four pairs, half a one more in the fourth. The rides differ by as much through heat alone, so whether the mend costs any is open. No place was come to before it had been looked round in (137 m off at the nearest), so drawing all of one is not the reason.
 - The wait is 4 s shorter in the user's mine: 37 instead of 41.
 - **What this does not show:** other mines, and rides longer than seven minutes.
+
+## The new game behind the ride file (2026-12-29, 19:38 to 19:52)
+
+Built from beda0b998, hidden, 3840x2160, not capped, the user's mine (11348424088564981510):
+
+| Ride | Wait | Late | Nearest a place came | Pictures a second: mean, least 10 s | Memory at most |
+|---|---|---|---|---|---|
+| 6.5 km, 352 s, quiet | 22.6 s (25.8 without the late places' mend) | none | 576 m, 34 s before the cart (476 m, 28 s) | 229, 164 | 3.0 GB |
+| begun again from the menu at 15 s and after a wreck at 40 s, another pane's program beside part of it | 25.3, then 0.1 and 0.1 s | none | | 192, 177 | 2.4 GB |
+
+- No error in either. `ride-endless.cmd` itself was then started once, hidden, 40 s in mine 1: ready after 3.0 s.
+- The long ride was to last 380 s; a game that was not hidden started on this PC at 19:48, and mine stopped at once.
+- **Trap:** `quietride-of.ps1 -More` takes its text as it is. With quotes of its own round it the game gets one long word and ignores it without saying so: my first restart test tested nothing, seen only because its log had no `restart:`.

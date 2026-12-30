@@ -6,26 +6,15 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** on 27 December two panes waited from 12:40 to 13:38 for my go-ahead, because my turn had ended and nothing woke me. **While any pane works, the watch runs under a Monitor** (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here.
 
-## Where it stands (2026-12-29, 20:08)
+## Where it stands (2026-12-29, 20:50)
 
 **This pane** is the orchestrator (Sonnet 5.6). **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; `sound` is theirs.
 
-**Walking the user through everything open, one thing at a time.** Done: controller menus, HARD plate, late places' mend on main; all finished folders and the five early experiments removed (their branches kept: `impl-mine-5 mine-shape mine-roof mine-chores mine-passages`; notes and pictures in `X:\Games\minecart-kept`); PR #2 waits for the new world. **Asked: may `impl-mine-1` and its three Start menu shortcuts go.** After: highways, website tab names, features lines, floating rock and crack, ideas for later.
+**The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**At work** (watch armed): `tuning-panel-b` (panel committed, holds builds), `wall-and-floor-b` (quiet ride for `ride-endless-walls.cmd`; says when over, then free the others), `tnt-cart` (holds builds; `rounds/tnt-cart.md`). `speed` rests; its folder holds the user's `ride-endless.cmd`; 60 pictures a second needs the MacBook unlocked. Warning signs and mining equipment: the user's words still open. The menu redo (DECISIONS 29 December) starts after the walk-through.
+**At work** (watch armed): `tuning-panel-b` (w4:p3K), `tnt-cart-b` (w4:p3N), `wall-and-floor-b` (talks with the user itself). `speed` rests. Each ends in a file to ride; nothing lands before the user has ridden it.
 
-## Waiting for the user, one at a time
-
-1. **`pad-menus`**: try `X:\Games\minecart-pad-menus\ride-pad.cmd` (has the approved cart), pick a hard-mode sign (`screenshots\pad-menus\index.html`; pane picks the yellow mine sign). Not tried with a real pad. Lands on their word; its features.txt line is in its message of 29 15:42. README still names Tab: with the release.
-2. **`tuning-panel`**: drawings `minecart-tuning-panel\notes\rounds\tuning-panel\index.html`; four questions (tabs; the pause screen's windows; Copy writes camera and picture too; a Load button; pane recommends all yes). Free to build (tuning.rs) once answered.
-3. **`wall-and-floor-b`**: `screenshots\wall-and-floor-2\index.html`; is the note-9 room with today's tracks enough, or wall tracks even if a way out is lost? Branch not on main.
-4. **`speed`**: the late-spot fix on `speed-late` (MacBook: none late in 4 rides with it, 2 of 4 without), yes or no to land; then 60 on the MacBook (user unlocks it). Agreed already.
-5. **TNT cart** (their description in DECISIONS, 28 December): built from the player cart, now approved. Told them as readings: red, sometimes behind a buffer stop, sometimes bare; crash like a boulder until the explosion, a round of its own. Sketch questions: `minecart-obstacle-sketches`. Words still wanted: the other warning signs; which mining equipment comes through the wall.
-6. **Cart, later:** a bit bigger, maybe variations; not said yet.
-7. **Highways** (wish, not grilled): more random crossovers, not always the full width; longer highways or more frequent crossovers and obstacles; "a bit like a maze". I offered it as the next big job.
-8. **Website, later:** names of the Field Guide's new tabs; features.txt lines for D, curves, ties, dead ends (one by one).
-9. **Contributor's PR #2** (Christmas lights on tunnel frames, open since 19 December).
-10. Older: floating rock and the long crack "too much" (look in the joined game); folders to keep or drop (`mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5`, `mine-passages`, `impl-mine-1`, `pr-2`); more jumps and crossovers; the look of the frame astride; the licence notices in the download.
+**Next for the user, when a slot is free:** 60 on the MacBook (unlock), then the menu redo (DECISIONS 29 December, three entries), highways (grill), the warning signs and mining equipment (their words; a fresh pane draws).
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 

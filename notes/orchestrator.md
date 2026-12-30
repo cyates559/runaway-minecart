@@ -12,9 +12,9 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-b` (w4:p3P). Open for the user: two rides (TNT cart, walls), the graphics library, the tuning panel's features.txt line, mine 261, the old spiral.
+**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-b` (w4:p3P). Open for the user: two rides (TNT cart, walls), the graphics library, mine 261, the old spiral.
 
-**Tuning panel: on main** 21:32 (c2db88b5), the user's yes. Open with them: its features.txt line ("The F2 tuning panel is now a window with tabs, in the same look as the pause screen."). `tuning-panel-b` done; close it on their word.
+**Tuning panel: on main** (c2db88b5); no features line (their word).
 
 **Next for the user, when a slot is free:** the menu redo (DECISIONS 29 December, three entries), highways (grill), the warning signs and mining equipment (their words; a fresh pane draws).
 
@@ -25,6 +25,8 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 **Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
 
 **Ready, the user told (22:30):** the turned-up walls, `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd` (branch `wall-and-floor`, not pushed; the ridden one in `target/keep`; other tests, marks, routes, MacBook not run). Unheld track in mine 87: 154 m of 31 km, 64 of it an old spiral that main has too: **ask them** whether to mend it (changes main's mines). `wall-and-floor-c` rests.
+
+**The library, looked up:** upstream is `gfx-rs/wgpu` issue 9123, open; a fuller branch by another contributor and a second person's numbers are under discussion there (maintainer asked for numbers, 30 November). Their LLM rule: descriptions are written by the person. Told: no PR; a comment with our numbers, in the user's own words, if they like.
 
 ## The builds the user has
 

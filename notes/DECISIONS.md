@@ -2372,3 +2372,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"I haven't played with every setting on the tuning page, but it all looks and feels right, we can add it"*
   - **Decision:** `tuning-panel` lands tonight, the one exception to "nothing goes in overnight". Not said: the features.txt line (asked separately); whether any number they copied should become the default (my reading: no, it is kept as their copy).
+
+## 2026-12-30 11:04 (user, to orchestrator): no features line for the tuning panel
+
+- *"nah, the F2 panel doesn't need a line on the website."*

@@ -2381,3 +2381,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - To *"Do you want the game to carry our changed copy until then?"*: *"yes, carry it for now."*
   - **Decision:** the game carries its changed copy of `wgpu-core` (the Mac's buffers reused) until the fix is in `wgpu` and Bevy picks it up. `speed-b` puts it in and lands it. Not said: offering anything upstream (nothing public without their word).
+
+## 2026-12-30 11:09 (user, to orchestrator): only 0BSD code in the project
+
+- *"Remember we can only include 0BSD code in this project..."*
+  - **Requirement:** no code under another licence is put into the repository. This stops the copy of `wgpu-core` (MIT / Apache 2.0) agreed just before; neither the copy nor the patch file lands. The orchestrator asked without saying the licence plainly. My reading: libraries fetched at build time are not "included" (Bevy, wgpu and mimalloc are used so).

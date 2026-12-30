@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook) has the user's word since 2026-12-29 20:49 and is not begun: this pane's memory was summarized (about 19:38), a fresh pane takes it; read "Step 3: the handoff" at the end of this file.** My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook) is being measured by `speed-b` since 2026-12-29 20:51; nothing landed, nothing looks different: "Step 3: what costs the pictures" at the end.** My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -134,3 +134,24 @@ Built from beda0b998, hidden, 3840x2160, not capped, the user's mine (1134842408
 - **To check first:** the help text says Retina doubles `--window`, so 1280x720 may be drawn as 2560x1440. See what size was really drawn.
 - **Heat** alone changed the rides by about as much as the mend did: ride by turns, and look at `pmset -g therm`.
 - **Tools** (`target/keep/tools`, not in git, only in this folder): `macbuild.sh`, `macride.sh`, `macrides-late.sh`, `macmargin.sh`. Closing this pane's folder deletes them: copy them first.
+
+## Step 3: what costs the pictures (2026-12-29, from 20:51, `speed-b`)
+
+Measured on the MacBook, unlocked and on the charger, window of 1280x720 real pixels (drawn so: the log says it), mine 16494096567986432328, pictures not capped. New in the game for it, on this branch only: `--costs` (what each picture costs the game, the drawing thread and the graphics chip) and `--by-turns <s>` (parts of the picture off and on again every so many seconds of the same ride, so that heat and place are alike). The chip cannot be asked for single parts there: Metal on AMD has no such clock.
+
+- **The drawing thread is what a picture waits for, and most of its work has nothing to do with the look.** One ride of 75 s by turns, development build, milliseconds a picture:
+
+| | A picture | Drawing thread | Chip |
+|---|---|---|---|
+| As it is | 11.4 | 10.4 | 9.7 |
+| No headlight shadow | 9.5 | 8.4 | 7.9 |
+| No lamps | 11.1 | 10.0 | 9.3 |
+| Edges not smoothed | 13.2 (few pictures, not to be trusted) | 12.3 | 10.7 |
+| Edges half smoothed | 11.4 | 10.4 | 9.7 |
+| A quarter of the pixels | 10.6 | 9.7 | 8.9 |
+| Nothing of the mine drawn | 10.0 | **8.9** | 4.7 |
+
+- **Where it goes** (the Mac's `sample`, 6 s): making and freeing small buffers. Every small write to the graphics card makes a new one, a call into the kernel each time. R5 found the same in December (`R5.md`, "42 GPU buffer allocations and frees every frame", a floor of 4 ms on the chip too); nobody took it away.
+- **All MacBook numbers so far are of the development build.** The download is a release build, without the checks that cost some of this (`msg_send_check`: every call to Metal is looked up and verified). Not measured yet when this was written.
+- **Digging** holds 11 threads for the whole ride (4,700 thread-seconds in 420 s), and with it the processor's heat. On the cool machine, 2 threads instead of 14 changed little (prepare 3.5 ms instead of 3.7).
+- **Being tried:** the graphics library (`wgpu-core`) keeps its small buffers and writes them again, on the Mac only; `target/keep/wgpu-core`, not in git. Carrying a changed library would be the user's to decide.

@@ -1,6 +1,6 @@
 # `resolution`: a lower resolution while fullscreen
 
-**Where it stands (2026-12-30):** built on this branch, waits for the user's ride. **Nothing is landed.** To ride: `ride-resolution.cmd` in this folder (its own copy of the game, `target/ride/resolution`; both not in git).
+**Where it stands (2026-12-30):** done; the user rode it: *"the resolution works for me, it's ready for the next release"*. Landed on main on that word. Open: the website's line (the orchestrator asks), and nothing of it is tried on a Mac.
 
 **What the user chose (30 December):** the slider in Display Properties, no Resolution line on the pause window, a small button beside the Display box there that opens Display Properties.
 

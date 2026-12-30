@@ -54,7 +54,7 @@ In all three: plain names, cart in whole centimetres (the file keeps metres and 
 
 ## For the build
 
-- Wait for `cart` to be on main (`plugins/tuning.rs`, the flange slider). The page's cart defaults are its "Tuned" preset at 372dd0e2.
+- `cart` is on main (25c3aa53, 2026-12-29), so `plugins/tuning.rs` is free: rebase first, the panel has `flange_thickness` and `recess` now. The page has both, and its cart defaults are the "Tuned" preset of that commit. **The build still waits for the user's choice.**
 - One table of settings (file name, plain name, range, unit, default) from which the panel and the file are made; today each is written out twice. A test that the file is the same, line for line.
 - Bevy 0.20's `bevy_ui_widgets` is in `Cargo.lock` already; whether its slider serves was not tried. `plugins/xp` has no slider, no scrolling and no text box yet, and its windows exist only while paused: the panel has to stand over the ride too.
 - "Look at the cart": the showroom camera is there (`camera.rs`, `Showroom`). `--showroom-s` holds the endless mine at "Digging mine" (seen 2026-12-28, 30 s), so it cannot be photographed that way.

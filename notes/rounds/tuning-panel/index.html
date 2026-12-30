@@ -131,7 +131,7 @@
   <li><b>The old mine's settings</b> are out of the way in the endless mine, and all there when you ride the old one.</li>
   <li><b>F2</b> shows and hides it, and you can drag it by its title.</li>
 </ul>
-<p class="soft">Two values are changed already, so that you see how it looks: the flange and the length of the cart. The three drawings share their values. The cart in the side view is this afternoon's, and it does not change with the sliders here; in the game it does.</p>
+<p class="soft">Two values are changed already, so that you see how it looks: the flange and the length of the cart. The three drawings share their values. The cart in the side view is an earlier one, of 28 December, and it does not change with the sliders here; in the game it does.</p>
 
 <h2>First: a window with tabs <span class="soft">(my pick)</span></h2>
 <p>Like the pause screen's Display window. "Changed" holds what you changed. The cart has a page for each of its parts. <b>Look at the cart</b> turns the camera to its side while you tune it.</p>
@@ -188,9 +188,10 @@
 const VALUES = {
   "Cart: wheels": [
     ["wheel_radius", "Wheel size", 36, 30, 90, 1, "cm", "Across the whole wheel."],
-    ["wheel_half_thickness", "Wheel width", 10.9, 4, 16, .1, "cm", "How wide the part is that rolls on the rail."],
-    ["flange_thickness", "Flange thickness", 1.8, .4, 4, .1, "cm", "The edge that hangs down inside the rail."],
-    ["rim_depth", "Rim depth", 7, 3, 15, .1, "cm", "From the outside of the wheel to its holes."],
+    ["wheel_half_thickness", "Wheel width", 4, 4, 16, .1, "cm", "How wide the part is that rolls on the rail."],
+    ["flange_thickness", "Flange thickness", 3.65, .4, 4, .05, "cm", "The edge that hangs down inside the rail."],
+    ["rim_depth", "Rim depth", 6.1, 3, 15, .1, "cm", "From the outside of the wheel to its holes."],
+    ["recess", "Recess", 4, .5, 8, .1, "cm", "How far the disc with the holes sits behind the rim."],
     ["hub_radius", "Hub size", 8, 8, 30, .5, "cm", "The round piece in the middle."],
     ["wheel_holes", "Holes", 4, 0, 10, 1, "", "Round holes in the wheel. 0: spokes instead."],
     ["spokes", "Spokes", 2, 0, 12, 1, "", "Seen when there are no holes. 0: a plain disc."],
@@ -279,7 +280,7 @@ const VALUES = {
 const all = {}, home = {};
 for (const [g, vs] of Object.entries(VALUES)) for (const v of vs) { all[v[0]] = v; home[v[0]] = g; }
 const now = Object.fromEntries(Object.values(all).map(v => [v[0], v[2]]));
-now.flange_thickness = 2.4; now.half_len_top = 140;
+now.flange_thickness = 3; now.half_len_top = 140;
 let pinned = ["wheel_radius", "flange_thickness", "half_len_top", "half_width_top"];
 const changed = () => Object.keys(all).filter(k => now[k] !== all[k][2]);
 const icon = (n, s = 16) => `<i class="ic" style="width:${s}px;height:${s}px;background-size:${8 * s}px ${3 * s}px;background-position:${-(n % 8) * s}px ${-(n >> 3) * s}px"></i>`;

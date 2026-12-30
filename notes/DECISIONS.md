@@ -2393,3 +2393,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
   - **Decision:** the changed `wgpu` lives in a public fork under its own licences; our repository only names it. Given to `speed-b`.
 - *"Are either of those caused by the wall-and-floor stuff? [...] that makes me think the wall-and-floor changes we've started exploring is a route we don't want to go down.  In my mind, the algorithm/formula that we use to generate the tracks/world should not be capable of these mistakes, thoughts?"*
   - **Still being talked through** (mine 261's missing way in; the hanging spiral). Nothing decided about the walls.
+
+## 2026-12-30 12:23 (user, to orchestrator): on the track rules, still being talked through
+
+- *"A) the stricter rules should apply to the track, so that track can't be so close together that it causes that spiral, right?  Then do we really need 2? B) what actually caused the first room to have no door available?  I wonder if the track formula can create track that goes above the starting point (infinitely?)?  I think I noticed this in one of my last runs, could that be getting in the way?"*
+  - Answered: rules on the track first, the check as a test over many mines rather than a redo in play; the start is one layer under a hard top, track above cannot block the way in; 261's cause needs a run.

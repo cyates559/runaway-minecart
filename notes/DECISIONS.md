@@ -2290,3 +2290,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"this all looks great, we can make the default 4cm and I approve"* (and in the ride, F8: *"4cm looks good"*)
   - **Decision:** the recess is 4 cm by default; the cart's round (the old body on their evening wheels, flanges inside the rails, the sliders for flange and recess) goes onto main.
+
+## 2026-12-29 16:26 (user, to orchestrator): the sign for hard mode is the red plate
+
+- *"I like the red hard hud indicators, lets go with that"*
+  - **Decision:** of the three drawings (`pad-menus`), the second: a small red plate HARD over the speed, with its outline look and "counts as easy" for a ride on hard that was on easy earlier. Not said: whether the menus may land; that still waits for their ride.

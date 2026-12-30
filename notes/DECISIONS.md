@@ -2343,3 +2343,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:41 (user, to orchestrator): features.txt, the timber on the rock
 
 - *"yes, add that line"*: Timber that stands on the rock: supports rest on ledges and stone under the track, not out in empty air.
+
+## 2026-12-29 20:41 (user, to orchestrator): features.txt, the curves
+
+- *"yes, add that line"*: More kinds of curves, so the ride repeats itself far less.

@@ -1,6 +1,6 @@
 # `tuning-panel`: the F2 panel in the XP theme, friendlier
 
-**Where it stands (2026-12-29, tuning-panel; its memory was summarized once, that evening):** the user chose the tabs, and the panel is being built. The branch is rebased on main `a3ed6394` and holds only the page and this file: no Rust is written yet, nothing is built, tested or landed. No build, test or game run until the orchestrator says so (the measured ride of `speed`); a commit with Rust in it runs clippy, so it waits as well. Then a file to ride, and nothing lands before the user has tried it. Keep this paragraph true.
+**Where it stands (2026-12-29, tuning-panel-b; its memory was summarized once, before any Rust was written):** the user chose the tabs. The panel is written, not committed: `plugins/tuning/` (`settings.rs` the table, `panel.rs` what it does, `file.rs` copy and load, `view.rs` the drawing, `mod.rs` the devices) and `plugins/xp/pieces.rs` (the first reusable pieces). It is being compiled for the first time; no test or picture yet. Nothing is landed or pushed, and nothing lands before the user has tried it. Next: gate, hidden pictures over the ride and paused, commit, a file to ride. Keep this paragraph true.
 
 The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index.html
 
@@ -19,6 +19,19 @@ The page: file:///X:/Games/minecart-tuning-panel/notes/rounds/tuning-panel/index
 - A button **Load my last copy**; the game still starts with the defaults.
 - The settings that do nothing in the endless mine are left out (no Old mine tab): each is checked in the code before it goes, and what went is listed here.
 - Speeding time up and slowing it down is not part of this job (it belongs to the redo of their menu, DECISIONS 29 December).
+
+## What went, and what was decided in the build (2026-12-29)
+
+**Left out, because the endless mine does not look at them** (read from the code): Planner but the push at the start and the lean for a switch; all of Space; the Ballast bed; Terrain but "rock throws shadows"; "tubes cast shadows"; "Rebuild terrain" and the figures of the old planner. Copy tuning still writes all the lines it had. A few of the Terrain values still moved the camera's limit, and `floor` the ground for stones after a crash; both now keep their defaults.
+
+**Chosen by the pane, for the user to change if they do not like it:**
+
+- Load my last copy is on the first tab, Changed. A value an older file lacks gets the game's own; easy or hard is never loaded or reset.
+- Over the ride only the mouse works the panel, since the arrows and the pad steer. On the paused desktop the pad and the arrows do: left and right change a value, A opens it for typing, X puts it back.
+- A box with a few choices goes to the next one at each click, as in the pause window. Colours are red, green and blue sliders that show the colour they make.
+- "Start from" comes round to the user's own cart again, so looking at the older ones does not lose it.
+- Assisted stays in the choice of easy and hard: it does act.
+- The wheel zooms the camera while the panel is open, unless the mouse is on the panel.
 
 ## The job
 

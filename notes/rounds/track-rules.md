@@ -1,6 +1,6 @@
 # `track-rules`: the generator should not be able to make these mistakes
 
-**Where it stands (2026-12-30):** brief written; nothing begun.
+**Where it stands (2026-12-30, 15:00):** both faults traced, the rules built on the branch `track-rules` and counted ("What was found and built", at the end). Not landed: it waits for the user's ride and yes. The whole suite ran once: 530 green, 2 red, both looked into and mended ("Tests and tools"), then run again by themselves and green. To ride: `ride-endless-rules.cmd`. Pictures: `screenshots/track-rules/index.html` (on Gaia, not in git). Not run: Linux and the MacBook.
 
 ## The user's words (2026-12-30)
 
@@ -40,3 +40,63 @@ This file; `notes/rounds/W-requirements.md`; the top of `notes/rounds/mine-5.md`
 ## If it cannot be done
 
 Say which mistake stays possible and why, and what a redo in play would cost instead.
+
+## What was found and built (2026-12-30)
+
+### No way in
+
+- **Mine 261 has three doors above its first place; no line fits from any of them.** The place is tall and narrow and its one way out lies 69 to 80 m under the ways in, so a line has to wind 570 to 980 m inside it. Of the ways drawn at random none stayed inside the walls, in 48 rounds.
+- **How often:** 1 of the 3,000 mines 1 to 3000 (261 alone). The same can hit a place later in a ride: the cart would ride into rock.
+- **Two mends.** (1) After the 48 rounds, up to 200 more in which lines wind down a ring as in a shaft (`WOUND`, `lines.rs`). Only a place that found nothing until then gets there, so no other mine changes. 261 has all three doors on track after 169 rounds, 15 s on one thread. (2) If a first place has no way in all the same, the ride begins in the next place beside it (`start::after`, `endless.rs`): there is no mine left that waits for ever.
+- **Counted after:** 3,000 of 3,000 mines have a way in; of 4,175 ways into 1,313 places of mines 3001 on, at every depth to layer 22, none is without a line.
+
+### Track above the start
+
+- **Yes, in about 1 mine of 4** (691 of 3,000), and never without end: all track falls, so none is higher than the highest door into its place, and the mine has a top.
+- It is track of the first place itself, from its other ways in. At most 37 m higher than the start, and never nearer than 79 m seen from above, so not over one's head but across the cave. The places after it hardly ever reach the start's height: 3 m over it at the most (999 mines).
+- Those lines come from places that are never dug, and no cart comes down them. Whether the user saw one is likely and not proven: no picture was made of it.
+
+### Track held by nothing
+
+Counted over 200 places (four each of mines 1 to 50, at layers 1, 2, 4 and 8), jumps' gaps left out. "Over itself" and so on go by the first of these that fits.
+
+| | Before | Now |
+|---|---|---|
+| Track | 609 km | 612 km |
+| Held by nothing | 1,238 m (0.20 %) | 296 m (0.05 %) |
+| Places with any | 53 | 19 |
+| over itself | 380 m | 82 m |
+| at a switch | 336 m | 90 m |
+| across another track | 210 m | 70 m |
+| along another track | 58 m | 20 m |
+| no track under it | 254 m | 34 m |
+
+(Counted again on the last code: the same. On 32 places of mines 51 to 58, which nobody had looked at while the rules were made: 162 m before, 42 m now.)
+
+**Two causes, two rules:**
+
+1. **Laps of a banked spiral that lie too close.** The old rule asked for 5.5 m of height between two tracks and knew nothing of the bank. In mine 87 two laps 6.6 m over one another lean over 50 degrees: 3.7 m apart as they lean, and a cart needs 3.3 m. The timber of the upper lap stood in the lower one's way. Now a line that runs along over itself has to leave room for a whole frame, legs and cap (`laps_fit` in `lines/lay.rs`, `has_room` in `supports/astride.rs`, the measures of the frame that is built).
+2. **The digging gave up too early.** Where nothing holds a track, the rock comes nearer to the rails each time the place is dug again; after a third time without gain it stopped, though a later one helps. `wall-and-floor` found that for its big caves. Now it goes on until all is held or 8 times are done, and there are three more steps (`bank::MORE`). **For whoever joins the two branches:** `MORE_HUG` and `enough` there are the same mend.
+
+**What it costs:**
+
+- **17 of the 200 places have other lines** (1 in 12); the other places' lines are the same in every digit. The rock differs wherever something was unheld.
+- **No choice is lost:** 1,354 ways out of switches, 1,341 before (4 places have fewer, 7 more).
+- **Digging takes about a quarter longer on the average:** 16.0 s a place before, 20.1 s now (32 places, both codes at once on Gaia, five places at a time each). It falls on the places with unheld track. **Not measured on the MacBook**, where a slow place could come late. A place that needs the ring takes longest: 15 s and more for its lines alone, on one thread.
+- The 13 marks were not run; `the_same_mine_on_every_machine` is green on Windows.
+
+**Tried and dropped:** the same question asked over every other track too. 236 m to 204 m in the 36 worst places, for 4 choices and more changed mines.
+
+**What stays possible:** some 10 to 25 m of unheld track in about 1 place of 10. Mostly a line high over two to four other tracks, or over a floor 19 to 25 m down with a track beside it: some frames stand there, not all. A line is laid before the rock is there, so no rule on lines can know. A redo in play would be: dig the place, and if track is left unheld, leave out the switch line it is on and dig once more, 10 to 20 s more for 1 place in 10. It could not help where the track is a place's own way through. Better timber for those spots would reach both.
+
+### Tests and tools
+
+- `tests/track_rules.rs` (all three fail on the old code, the second by waiting for ever): mine 261's line; a ride that begins in the next place; no unheld track in three places (87: 64 m before, 39: 100 m, 33: 24 m).
+- `examples/unheld.rs` (metres by cause; `--places 87:0,1,1`), `examples/way_in.rs`, `examples/stuck.rs`.
+- `tests/ahead.rs` took a dead end choice that is laid ahead for a hole in the track. It had been lucky: the old code fails the same way in 14 of 30 mines (`many_mines_have_no_end`, 2 km each). Now it passes over them, and whoever comes to an end of the track still fails it. 29 of the 30 are green; in mine 21 a door of place (1,5,3) has no line with that test's few tries, and has one with the game's settings (61 rounds, 16 s).
+- `tests/passages.rs`: in the named cave one post stands 0.3 m off its wall now; written down as known, as in three other places.
+- Ridden hidden with the bot: mines 261 (ready after 18 s) and 87 (23 s), about 52 s each, 740 to 850 m, no wreck.
+
+### Files outside the brief's list
+
+`mine/rock.rs`, `rock/bank.rs`, `rock/dig.rs`, `mine/endless.rs`, `supports/astride.rs`. `wall-and-floor` changes the first two and `lines/apart.rs` on its paused branch.

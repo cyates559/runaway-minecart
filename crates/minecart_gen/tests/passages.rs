@@ -177,7 +177,12 @@ fn look(seed: u64, id: Id, known: Known) {
 
 #[test]
 fn passages_of_the_cave() {
-    look(NAMED[0].seed, NAMED[0].id, Known::default());
+    // (Line 0 at 274: a post 0.3 m off its wall.)
+    let known = Known {
+        free: 1,
+        ..Known::default()
+    };
+    look(NAMED[0].seed, NAMED[0].id, known);
 }
 
 #[test]

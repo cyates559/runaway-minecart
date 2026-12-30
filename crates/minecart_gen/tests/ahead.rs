@@ -81,8 +81,10 @@ fn ride(seed: u64, first: Id, luck: u64, km: f64, threads: usize) -> Ridden {
         let (new, _) = ahead.ride(&d.ways, &d.track, d.s);
         look(&ahead, new, &mut out);
         // (This driver rides far faster than a cart and waits at every door for the digging.)
+        // (Track laid to the end of a dead end choice stops at no door. This driver takes none:
+        // whoever comes to an end of the track all the same panics below.)
         while (d.ways.held(ahead.net()).iter()).any(|(_, door)| {
-            let door = door.expect("the track ends, and at no door");
+            let Some(door) = *door else { return false };
             assert!(ahead.wrong.is_empty(), "{:?}", ahead.wrong);
             let known = ahead.net().knows(door.lower);
             let on = ahead.net().behind(&door).is_some();

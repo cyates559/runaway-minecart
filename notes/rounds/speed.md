@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook) is being measured by `speed-b` since 2026-12-29 20:51; nothing landed, nothing looks different: "Step 3: what costs the pictures" at the end.** My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook): reached in the two mines ridden, with a change that alters nothing to see (`speed-b`, 2026-12-29); it means carrying a changed graphics library, which is the user's to decide. Not landed: "Step 3: what costs the pictures" at the end.** My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -154,4 +154,30 @@ Measured on the MacBook, unlocked and on the charger, window of 1280x720 real pi
 - **Where it goes** (the Mac's `sample`, 6 s): making and freeing small buffers. Every small write to the graphics card makes a new one, a call into the kernel each time. R5 found the same in December (`R5.md`, "42 GPU buffer allocations and frees every frame", a floor of 4 ms on the chip too); nobody took it away.
 - **All MacBook numbers so far are of the development build.** The download is a release build, without the checks that cost some of this (`msg_send_check`: every call to Metal is looked up and verified). Not measured yet when this was written.
 - **Digging** holds 11 threads for the whole ride (4,700 thread-seconds in 420 s), and with it the processor's heat. On the cool machine, 2 threads instead of 14 changed little (prepare 3.5 ms instead of 3.7).
-- **Being tried:** the graphics library (`wgpu-core`) keeps its small buffers and writes them again, on the Mac only; `target/keep/wgpu-core`, not in git. Carrying a changed library would be the user's to decide.
+- **The change (built and measured on the MacBook only, 2026-12-29):** the graphics library (`wgpu-core` 30.0.2) keeps its small buffers and writes them again, on the Mac only; Windows and Linux go on as before. 70 lines, `notes/rounds/speed-wgpu-core.patch`, built with `target/keep/tools/macpatched.sh` (not in git). **Nothing looks different** (a picture from the same spot of each build), no error of the library.
+
+### The numbers (2026-12-29, 21:13 to 21:44)
+
+Release builds of 9577f319 with `--costs`, 1280x720 real pixels. "As it is" is what the download would be.
+
+Cool machine, not capped, seconds 11 to 21 of the ride, mine 16494096567986432328, one ride each: development build 111 pictures a second, as it is 127 (112 on a hotter machine), with the change 185. A picture 7.6 ms, with the change 5.1; "prepare" 3.4 and 1.4; the chip 6.9 and 4.0.
+
+Capped at 60, as the user plays, what is after the first minute:
+
+| Ride, in this order | Seconds | Mean | Least 10 s | Stretches at 60 | Pictures over 30 ms (whole ride) | Processor held at |
+|---|---|---|---|---|---|---|
+| 1, mine 16494096567986432328, as it is (battery still charging) | 300 | 58.1 | 54 | 7 of 24 | 357 | 62 to 79 % after the first minute |
+| 2, the same, with the change | 300 | 60.0 | 59 | 23 of 24 | 26 | 100 % |
+| 3, the user's 11348424088564981510, with the change | 270 | 59.9 | 59 | 17 of 18 | 15 | 100 % |
+| 4, the same, as it is (battery full) | 270 | 59.2 | 55 | 13 of 18 | 227 | 64 to 100 % |
+| 28 December, development build, both mines | 270, 420 | 53.5 to 54.5 | 43 to 46 | | | 57 to 61 % (means) |
+
+| 5, as ride 1, but the window a player gets by default (2560x1440 real pixels), with the change | 100 | 60 | 60 | 4 of 4 | 4 | 54 to 75 % |
+| 6, the same, as it is | 100 | 55 | 52 | 0 of 4 | 107 | 52 to 58 % |
+
+- **At four times the pixels** (rides 5 and 6, seconds 80 to 90) the chip has 11 to 12 of the 16.7 ms to do with the change, 15 to 18 without. That is where a heavier spot would show first.
+- **Two steps:** the build the download is made of gives 4 to 5 pictures a second more than the development build all earlier numbers are of; the change does the rest.
+- **Charging makes heat too:** ride 4 was held back less than ride 1. So the first two rides show the change larger than it is; rides 3 and 4 are the fairer pair, and there it rode first.
+- Nothing came late in any of the four; the digging was as early with the change as without (48 and 49 s before the cart in rides 1 and 2, 33.7 and 33.5 in 3 and 4).
+- **What this does not show:** other mines, rides longer than five minutes, a battery that charges with the change in an unlucky mine, and any other Mac.
+- **What carrying it means:** a copy of the library in the repository (2.1 MB, its own licences MIT and Apache 2.0) and one line in `Cargo.toml`; every folder and the shared libraries compile once anew; at every change of Bevy the 70 lines are to be put in again or dropped. Or a fork on GitHub instead of the copy. Offering it to the library's makers is a third thing, the user's to decide. The question is the user's; nothing is landed.

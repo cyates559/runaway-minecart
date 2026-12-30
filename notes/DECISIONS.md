@@ -2325,3 +2325,9 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"the version with rocks+track changed does seem better. I'd almost want to have it turned up a notch... but I can do a test of it (without turning up a notch)"*
   - A file to ride as it is (`ride-endless-walls.cmd`). Still open: whether a cave may lose a way out for wall tracks (the default keeps them).
+
+## 2026-12-29 19:55 (user, to orchestrator): the cart full of TNT, the look
+
+- *"I want the tnt to be spilled on the ground. we can use the same cart now that we've agreed on the design... right?  It doesn't need a warning before it..."*
+- Through the dialog: the cart stands full with sticks fallen around it (not tipped over); on the rails or knocked off, by the seed; red. Of the look: *"I want it exactly like on obstacle-sketches/index.html... we already discussed this I thought.  Tied bundles and single sticks (at least on the ground).  It's the fourth option on the site.  The spill could be random based on the seed/location"*
+  - **Reading (told to them):** tied bundles, overflowing with bundles and single sticks on the ground (the fourth picture in its row on the sketch page); their approved cart, same size; no warning before it; the spill from the seed and the place.

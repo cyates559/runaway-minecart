@@ -2403,3 +2403,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"yes, start that pane and pause the walls"* (Opus 5.6, high effort, as named to them).
   - **Decision:** pane `track-rules` (`rounds/track-rules.md`); `wall-and-floor` paused, its branch and ride file kept.
+
+## 2026-12-30 12:41 (user, to orchestrator): the TNT cart goes into the game
+
+- *"the TNT looks good, we can put that int the game.  I encountered a couple really quickly"*
+  - **Decision:** `tnt-cart` lands. Not said: the features.txt line (asked separately); whether how often it comes should change (it stays as built).

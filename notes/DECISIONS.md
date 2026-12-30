@@ -2367,3 +2367,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:57 (user, to orchestrator): the night
 
 - To *"Is it OK for the four panes to keep working overnight with those limits?"* (they finish what they are doing; nothing goes into the game or onto the website; no new jobs; a summarized pane is replaced by a fresh one, Opus, high effort): *"yes"*
+
+## 2026-12-29 21:11 (user, to orchestrator): the new tuning panel goes into the game
+
+- *"I haven't played with every setting on the tuning page, but it all looks and feels right, we can add it"*
+  - **Decision:** `tuning-panel` lands tonight, the one exception to "nothing goes in overnight". Not said: the features.txt line (asked separately); whether any number they copied should become the default (my reading: no, it is kept as their copy).

@@ -1,6 +1,6 @@
 # `obstacle-sketches`: the next new things in the way, drawn from the user's words
 
-**Where it stands (2026-12-27, obstacle-sketches):** the cart full of TNT is drawn (job 1); its page waits for the user's look and their answers to its six questions. **Not drawn: the warning signs and what comes out of the wall (job 2), which wait for the user's words from the orchestrator.** Nothing is built in the game. Keep this paragraph true.
+**Where it stands (2026-12-29, obstacle-sketches):** the cart full of TNT is drawn (job 1) and the user has chosen (`notes/DECISIONS.md`, 2026-12-28 14:41 and 2026-12-29 19:55); pane `tnt-cart` builds it from `notes/rounds/tnt-cart.md`. **Not drawn: the warning signs and what comes out of the wall (job 2), which wait for the user's words.** This pane's memory was summarized once, so a fresh pane draws them. Keep this paragraph true.
 
 **The rule of this round, as of the first one** (`notes/rounds/obstacles.md`): the look of every new obstacle is the user's. You bring no look of your own and none from elsewhere, you write nothing down as theirs that they did not say, and nothing is built in the game from a sketch until they have picked.
 
@@ -44,6 +44,8 @@ Tell me (`.\scripts\tell.ps1 orchestrator "<text>"`). When your memory is summar
 ## The TNT cart's page (drawn 2026-12-27)
 
 `python scripts/obstacle-sketch-2.py` writes `screenshots/obstacle-sketches/index.html` and its pictures (not in git) in about 12 s. The script takes its tools and sizes from `obstacle-sketch.py`.
+
+**What the user chose:** bundles, always overflowing, with bundles and single sticks on the ground; on the rails or knocked off, by the seed; the same cart as the player's; red; no warning before it. The table is what was offered.
 
 | Left open by their words | Drawn | The pane's recommendation (not the user's word) |
 |---|---|---|

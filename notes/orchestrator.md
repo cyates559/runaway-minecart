@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-b` (w4:p3P). Open for the user: two rides (TNT cart, walls), mine 261, the old spiral.
+**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-c`. Open for the user: two rides (TNT cart, walls), mine 261, the old spiral.
 
 **Tuning panel: on main** (c2db88b5); no features line (their word).
 
@@ -20,7 +20,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 
-**The MacBook at 60:** stopped, only 0BSD code in the repo (their word). Asked: a separate public fork of `wgpu` under its own licences, named in our `Cargo.toml` (recommended), or wait for upstream (issue 9123)? `speed-b` holds; it takes the copy and patch out of its unpushed commits. Nothing of it left the folder.
+**The MacBook at 60:** their yes to a public fork (`cyates559/wgpu`, branch `minecart-30.0.2`; only 0BSD in our repo). `speed-c` (since 11:32, folder `minecart-speed`) runs the gate, lands, proves it on the MacBook (may need the user to wake it). Open: measuring switches (branch `speed-costs`) to main?
 
 **Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
 
@@ -60,3 +60,5 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 - Rock in the ties in the new mine: 8 places. One block of rock beside a high track may hang (the ideas' mine, 6.7 km), not traced.
 - The undersides and D together have only been through the gate, not ridden: step 3 rides them.
 - Two Windows settings only the user can change (a page file on X:, the virus scanner leaving the build folders out); "the missing part of the post" from R10 is untraced.
+
+**Being talked through (11:13):** the spiral and mine 261 are both on main, not from the walls. Proposed and asked: pause the walls, make the generator unable to lay unheld track or a mine without a way in (rules, plus a final check over many mines; changes existing seeds). Verified: supports are fitted after the lines; leftovers stay unheld; no test over seeds; `led_in` has no fallback.

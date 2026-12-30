@@ -6,9 +6,9 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** on 27 December two panes waited from 12:40 to 13:38 for my go-ahead, because my turn had ended and nothing woke me. **While any pane works, the watch runs under a Monitor** (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here.
 
-## Where it stands (2026-12-29, 16:23)
+## Where it stands (2026-12-29, 16:27)
 
-**This pane** is the orchestrator (Sonnet 5.6, `orchestrator` in herdr). Its context has been compacted: `/clear` and `/orchestrator` at the next break. **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; folders with work not on main are not removed without their word; `sound` is theirs.
+**This pane** is the orchestrator (Sonnet 5.6, `orchestrator` in herdr). Cleared and started fresh at 16:25; the user's page rewritten then. **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; folders with work not on main are not removed without their word; `sound` is theirs.
 
 **All panes rest; the watch is off.** Arm it when a pane is given work. A pane from before 29 December: ask whether it was summarized before giving it more.
 
@@ -51,7 +51,7 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 |---|---|---|
 | `rock-support` | D's ride files and count tools | On main; folder goes when the joined game is ridden |
 | `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5`, `mine-passages` | Begun and left lying, 1 to 4 commits each not on main | The user's word |
-| `site-controls` | The website's controls window, Field Guide drawings, 8 commits | Done, waits for the user's yes |
+| `site-controls`, `cart` | Website and cart, both done | On main and live; folders may go (nothing lost) |
 | `impl-mine-1` | Old `ride.cmd`, `cave.cmd`, `chasm.cmd`, `shaft.cmd`, Start menu shortcuts | The user's word |
 | `sound` | The user's own pane sits there | Theirs |
 | `pr-2` | A contributor's pull request | The user's word |

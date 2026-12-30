@@ -2295,3 +2295,12 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"I like the red hard hud indicators, lets go with that"*
   - **Decision:** of the three drawings (`pad-menus`), the second: a small red plate HARD over the speed, with its outline look and "counts as easy" for a ride on hard that was on easy earlier. Not said: whether the menus may land; that still waits for their ride.
+
+## 2026-12-29 16:52 (user, to orchestrator): the menus, after seeing `pad-menus`; to be done later
+
+- *"we aren't re-using the "pick a seed" window from the pause menu... we should reuse it.  at this point the crash menu should be redone as a window just like the pause menu as well. [...] I think we could actually make the pause menu and the crash menu the same menu, just with different headings and text in certain places mostly... from the crash menu we should also get access to the taskbar and such."*
+- Controller icons: *"We should see if there's some kind of controller icon library.  if someone plugs in a PS4 controller or something we might want a different icon, but for my xbox 360 controller we probably want just a green A... if we can find a library or some pre-made free/open source icons then lets use that, if not that's probably fine"*
+- Key names: *"I want the keyboard controls removed from the crash menu and the pause menu, because it's confusing to see "Y / R" or "X / N"... we can keep the functionality of those keys but I don't want to see them on the buttons UNLESS we can find the icons I was talking about (I'd also want keyboard key icons as well)  lets apply this methodology to all menus..."*
+- **Decision:** *"I also want to remove the "time runs at x" stuff from the HUD and I want to remove the controls for speeding up and slowing down time, that would be something I'd only want to access from developer tools, it's cheating imo."*
+- To brainstorm: *"how to make the hud in game match the theme of the pause menu/xp...but the HARD plate stays until that's decided."*
+- **Order:** *"Before we start on any of this new stuff,  lets go through all the in-progress tasks (or finished worker panes/worktrees) and I'll help get them finished up however I need... so all this menu stuff can wait a bit for that"*

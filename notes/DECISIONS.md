@@ -2434,3 +2434,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"also we will want a way to change the game resolution while still being fullscreen.  I'm taking my macbook with me on vacation, I'll communicate with you via VPN... should be mostly a non-issue for you but I'll be testing from the macbook if I have some free time, I'll want to keep it full screen while possibly using a lower resolution... that can come with this release ideally"*
   - **Goal (for this release, "ideally"):** a chosen, lower resolution while the game stays fullscreen, above all on the MacBook. Not asked yet: when they leave; how the choice should look.
+
+## 2026-12-30 14:49 (user, to orchestrator): the resolution pane; the MacBook is cut off
+
+- *"yes start it, opus high.  I'll say I'm cutting you off from the macbook if/when you're done with your current test."*
+  - **Decision:** pane `resolution` (Opus 5.6, high). The MacBook is theirs again: `mac-check` is done, nothing of ours runs there; no pane tries to reach it.

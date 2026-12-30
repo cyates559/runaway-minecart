@@ -2315,3 +2315,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 19:18 (user, to orchestrator): the features.txt line for the controller menus
 
 - *"yes, add that line"*: under "Built, coming in the next release": Controller: Y for the same ride again, X for a new one, type any seed, easy or hard is remembered, and a HARD sign shows when you're on hard. Given to `pad-menus` with its landing.
+
+## 2026-12-29 19:34 (user, to orchestrator): the tuning panel
+
+- *"for the tuning menu I like option 1 the tabs..."*
+  - **Decisions** (dialog): built from the pause screen's windows; "Copy tuning" also saves camera and picture settings, added at the end of the file; a "Load my last copy" button, the start stays with the defaults; the settings that do nothing in the endless mine are left out now (they chose this over an "Old mine" tab, so the old mine is no longer tuned from the panel).

@@ -2408,3 +2408,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"the TNT looks good, we can put that int the game.  I encountered a couple really quickly"*
   - **Decision:** `tnt-cart` lands. Not said: the features.txt line (asked separately); whether how often it comes should change (it stays as built).
+## 2026-12-29 20:08 (user, to tnt-cart): broken wheels on the TNT cart
+
+- *"we should give the TNT cart roll a 0 to 4 (even chance) for a number of wheels to be "broken" on the cart... based on the seed/location"*
+  - 0, 1, 2, 3 or 4 broken wheels, one chance in five each, by the seed and the place; every TNT cart, on the rails or off.
+- Through the dialog: a broken wheel has **come off** and lies on the ground beside the cart, or is **simply gone** (the axle's end is bare); the seed says which. Not chosen: a bent wheel, a wheel with a chunk missing. The cart **sags** at that corner until the axle rests on the rail or the ground; with all four gone it sits flat and low.

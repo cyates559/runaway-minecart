@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**At work** (watch armed): `tuning-panel-b` (w4:p3K), `tnt-cart-b` (w4:p3N), `wall-and-floor-b` (talks with the user itself). `speed` (w4:p3B) measures 60 on the MacBook (step 3, a fourth pane, its load is on the MacBook). Each ends in a file to ride; nothing lands before the user has ridden it.
+**At work** (watch armed): `tuning-panel-b` (w4:p3K), `tnt-cart-b` (w4:p3N), `wall-and-floor-b` (talks with the user itself). `speed-b` (w4:p3P) measures 60 on the MacBook (step 3, a fourth pane, its load is on the MacBook). Each ends in a file to ride; nothing lands before the user has ridden it.
 
 **Next for the user, when a slot is free:** the menu redo (DECISIONS 29 December, three entries), highways (grill), the warning signs and mining equipment (their words; a fresh pane draws).
 

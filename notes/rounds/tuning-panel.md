@@ -1,8 +1,8 @@
 # `tuning-panel`: the F2 panel in the XP theme, friendlier
 
-**Where it stands (2026-12-29, tuning-panel-b; its memory was summarized once, before any Rust was written):** built, committed on `tuning-panel`, **ready for the user to ride: `X:\Games\minecart-tuning-panel\ride-endless-tuning.cmd`** (not in git, its own copy of the game in `target/ride/tuning/`). Tried in hidden rides with a scripted pad, mouse and keys, over the ride and paused, in the old mine and the endless one; nobody has had it in the hand. The game's own tests and clippy pass; the whole gate runs at the landing. Not pushed, and nothing lands before the user says yes. Before landing: `notes/tuning/latest.toml` in this folder is changed on purpose (see the checklist) and is not committed: keep what the user copied there, then `git checkout` it. Keep this paragraph true.
+**Where it stands (2026-12-29, tuning-panel-b):** the user rode it (21:08, `ride-endless-tuning.cmd`) and said: *"it all looks and feels right, we can add it"*. Landed on main that evening with this commit. Of their ride there is nothing else to read: they copied no tuning (no such line in the game's log), and the F8 note of 21:08 was closed after three seconds without a word. No default was changed. The features.txt line is the orchestrator's question to them. Keep this paragraph true.
 
-## For the user to try
+## What the user was given to try
 
 Double-click the file, F2 once the ride begins.
 

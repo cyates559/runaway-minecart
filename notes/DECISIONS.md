@@ -2339,3 +2339,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:15 (user, F8 note in the wall ride): a fault on the pause screen
 
 - *"keep forgetting to tell you the text when starting up changes size when you're on the pause screen... it gets way bigger."* Goes with the menu redo. Pictures: `X:\Games\minecart-wall-and-floor\notes\playtest\2026-12-29_20-14-25`, note 1.
+
+## 2026-12-29 20:41 (user, to orchestrator): features.txt, the timber on the rock
+
+- *"yes, add that line"*: Timber that stands on the rock: supports rest on ledges and stone under the track, not out in empty air.

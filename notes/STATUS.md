@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step:** the `orchestrator` leads (`notes/orchestrator.md`; for the user, `notes/now.html`). The joined game and the obstacles are on main (43ed452). `endless-5` measures the MacBook; `mine-obstacles-d` builds the dead end choices; `wall-and-floor` puts track along the big rooms' walls and floor. A shorter wait waits on branch `same-curves` for the user's yes. Round `mine-2` is ridden twice and not finished.
+**Next step (2026-12-29):** cart and website done; `pad-menus`, `tuning-panel`, `wall-and-floor-b` and `speed` wait for the user (`orchestrator.md`).
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

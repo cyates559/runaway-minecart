@@ -241,7 +241,12 @@ fn update_hud(
     flash: Res<SwitchFlash>,
     menu: Res<super::menus::ActiveMenu>,
     mode: Res<HudMode>,
-    (pace, place): (Res<super::world::Pace>, Option<Res<super::place::Place>>),
+    (pace, place, size): (
+        Res<super::world::Pace>,
+        Option<Res<super::place::Place>>,
+        Res<super::draw_size::DrawSize>,
+    ),
+    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
     real: Res<Time<Real>>,
     mut fps: Local<f32>,
     mut next_update: Local<f64>,
@@ -539,6 +544,7 @@ fn update_hud(
     } else {
         format!("{:+5.1}", rep.f_r.atan2(-rep.f_u).to_degrees())
     };
+    let drawn = size.pixels(window.physical_size());
     let text = format!(
         "Distance {distance:7.1} m     {piece}   {next}{switch_line}{hazard_line}{runaway_line}\n\
          Speed    {:6.1} m/s  ({kmh:5.1} km/h)   scrub {:.2} m/s2\n\
@@ -548,7 +554,7 @@ fn update_hud(
          Shift y  {y_bar}  {:+.2} m{}\n\
          Roll     {phi_bar}  {:+5.1} deg   {wheels}\n\
          Tilt     {tilt} deg  (effective gravity in the track frame)\n\
-         Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps\n\
+         Brake    {:.2}      Gamepad {gp}      Seed {}      {fps:3.0} fps   drawn {} x {} ({} %)\n\
          \n\
          A/D lean  S/Space brake  Esc pause  R retry  F1 player hud  F2 tune  F3 gizmos  F5 fly  F6 tube  IJKL look  U/O zoom  F8 note  F12 shot{legend}",
         st.v,
@@ -561,7 +567,10 @@ fn update_hud(
             .unwrap_or_default(),
         st.phi.to_degrees(),
         input.cart.brake,
-        seed.0
+        seed.0,
+        drawn.x,
+        drawn.y,
+        size.percent()
     );
     if hud.0 != text {
         hud.0 = text;

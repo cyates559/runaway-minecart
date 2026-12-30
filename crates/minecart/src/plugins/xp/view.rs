@@ -5,15 +5,18 @@
 use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::UiGlobalTransform;
 use bevy::window::PrimaryWindow;
 
 use super::look::{self, across, down, hex, Face, Icon, Look};
+use super::pieces::{pulled, Pen, THUMB};
 use super::windows::{Desktop, Item, Win, PAD_COLUMNS, START};
 use super::{Click, Clicks, DesktopSet, MouseMoved, ViewSet};
 use crate::plugins::balance;
 use crate::plugins::cart::{CartSim, START_S};
 use crate::plugins::cart_model::CartStyle;
 use crate::plugins::display::{DisplayKind, DisplayMode};
+use crate::plugins::draw_size::DrawSize;
 use crate::plugins::gizmos::DebugGizmos;
 use crate::plugins::hud::HudMode;
 use crate::plugins::input::PlayerInput;
@@ -32,7 +35,7 @@ impl Plugin for ViewPlugin {
                 hover,
                 put_up,
                 (spawn_windows, spawn_tasks),
-                (place_windows, light_choices, light_bars, say, mark),
+                (place_windows, light_choices, light_bars, say, mark, slide),
             )
                 .chain()
                 .in_set(ViewSet)
@@ -105,6 +108,8 @@ enum Says {
     Seed,
     Balance,
     Display,
+    /// The pixels the ride is drawn with.
+    Resolution,
     Cart,
     Hint(Hint),
     Clock,
@@ -123,6 +128,10 @@ enum Hint {
 /// A dot or a tick that shows while this option is the one that holds.
 #[derive(Component)]
 struct Mark(Item);
+
+/// The thumb of the resolution's slider.
+#[derive(Component)]
+struct SizeThumb;
 
 /// The desktop comes up a frame after the pause: the HUD has gone by then, so it is never seen at
 /// the desktop's size.
@@ -836,9 +845,7 @@ fn ride(w: &mut ChildSpawnerCommands, look: &Look) {
                     continue;
                 }
                 _ => {
-                    row(b, look, (at, *item, "Display"), |r| {
-                        list_box(r, look, Says::Display);
-                    });
+                    display_line(b, look, at);
                     continue;
                 }
             };
@@ -850,6 +857,42 @@ fn ride(w: &mut ChildSpawnerCommands, look: &Look) {
         look,
         &[Hint::Choose, Hint::Back, Hint::Start, Hint::Next],
     );
+}
+
+/// The display on one line: its box, then a small button to all its settings. `first` is the box's
+/// place among the window's items.
+fn display_line(b: &mut ChildSpawnerCommands, look: &Look, first: usize) {
+    b.spawn(Node {
+        align_items: AlignItems::Center,
+        // (The button ends where the boxes above do.)
+        padding: UiRect::right(px(6)),
+        ..default()
+    })
+    .with_children(|line| {
+        line.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.0,
+            ..default()
+        })
+        .with_children(|l| {
+            row(l, look, (first, Item::NextDisplay, "Display"), |r| {
+                list_box(r, look, Says::Display);
+            });
+        });
+        push(
+            line,
+            look,
+            Place::Window(Win::Ride, first + 1),
+            Item::Open(Win::Display),
+            (None, "Settings...", ""),
+            Node {
+                height: px(24),
+                padding: UiRect::axes(px(8), px(0)),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        );
+    });
 }
 
 /// The seed on one line: the number between its arrows, then the number pad and the ride. `first` is
@@ -1132,8 +1175,81 @@ fn display(w: &mut ChildSpawnerCommands, look: &Look) {
                 radio(g, 5 + at, follow.label());
             }
         });
+        group(b, look, "Screen resolution", |g| resolution(g, look, 7));
         ok(b, look, Win::Display);
     });
+}
+
+/// The slider for how large the ride is drawn, the pixels under it. The whole of it is one choice,
+/// item `at` of its window.
+fn resolution(g: &mut ChildSpawnerCommands, look: &Look, at: usize) {
+    let mut line = g.spawn((
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            padding: UiRect::axes(px(6), px(3)),
+            border_radius: BorderRadius::all(px(3)),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+    ));
+    let place = Place::Window(Win::Display, at);
+    choice(&mut line, place, Kind::Row, Item::Resolution);
+    line.with_children(|l| {
+        l.spawn(Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        })
+        .with_children(|r| {
+            r.spawn(look.text(Face::Text, 12.0, look::INK, "Less"));
+            slider(r, look);
+            r.spawn(look.text(Face::Text, 12.0, look::INK, "More"));
+        });
+        l.spawn((Says::Resolution, look.text(Face::Text, 13.0, look::INK, "")));
+    });
+}
+
+/// It takes the mouse: a press puts the thumb there, and it follows until it is let go.
+fn slider(r: &mut ChildSpawnerCommands, look: &Look) {
+    const TALL: f32 = 20.0;
+    let pull = |pointer: Vec2,
+                area: Entity,
+                nodes: &Query<(&ComputedNode, &UiGlobalTransform)>,
+                window: &Window| {
+        let (node, at) = nodes.get(area).ok()?;
+        pulled(pointer, node, at, window, THUMB)
+    };
+    r.spawn(Node {
+        flex_grow: 1.0,
+        height: px(TALL),
+        ..default()
+    })
+    .observe(
+        move |press: On<PointerPress>,
+              nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+              window: Single<&Window, With<PrimaryWindow>>,
+              mut clicks: ResMut<Clicks>| {
+            if press.button == PointerButton::Primary {
+                let to = pull(press.pointer.position, press.entity, &nodes, &window);
+                clicks.0.extend(to.map(Click::Slide));
+            }
+        },
+    )
+    .observe(
+        move |drag: On<PointerDrag>,
+              nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+              window: Single<&Window, With<PrimaryWindow>>,
+              mut clicks: ResMut<Clicks>| {
+            if drag.button == PointerButton::Primary {
+                let to = pull(drag.pointer.position, drag.entity, &nodes, &window);
+                clicks.0.extend(to.map(Click::Slide));
+            }
+        },
+    )
+    .with_children(|area| Pen { look, k: 1.0 }.slider(area, TALL, (), SizeThumb));
 }
 
 /// A thin box round things that belong together, its name in blue over them.
@@ -1421,11 +1537,13 @@ fn light_bars(
 
 /// The options as they stand.
 #[derive(SystemParam)]
-struct Now<'w> {
+struct Now<'w, 's> {
     sim: Res<'w, CartSim>,
     seed: Res<'w, RunSeed>,
     entry: Res<'w, SeedEntry>,
     display: Res<'w, DisplayMode>,
+    size: Res<'w, DrawSize>,
+    window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     hud: Res<'w, HudMode>,
     follow: Res<'w, Follow>,
     guides: Res<'w, DebugGizmos>,
@@ -1434,7 +1552,7 @@ struct Now<'w> {
     input: Res<'w, PlayerInput>,
 }
 
-impl Now<'_> {
+impl Now<'_, '_> {
     fn holds(&self, item: Item) -> bool {
         match item {
             Item::Mode(kind) => self.display.kind == kind,
@@ -1456,6 +1574,12 @@ impl Now<'_> {
             Says::Seed => self.entry.value.to_string(),
             Says::Balance => balance::word(self.sim.params.roll_mode).into(),
             Says::Display => self.display.kind.label().into(),
+            Says::Resolution => {
+                let full = self.window.single().map(Window::physical_size);
+                let drawn = self.size.pixels(full.unwrap_or_default());
+                let percent = self.size.percent();
+                format!("{} by {} pixels ({percent} %)", drawn.x, drawn.y)
+            }
             Says::Cart => {
                 let name = self.cart.preset_index().map(|i| CartStyle::PRESETS[i].0);
                 format!("Cart: {}", name.unwrap_or("your own"))
@@ -1496,6 +1620,15 @@ fn say(now: Now, mut texts: Query<(&Says, &mut Text)>) {
         let want = now.words(*says);
         if text.0 != want {
             text.0 = want;
+        }
+    }
+}
+
+fn slide(size: Res<DrawSize>, mut thumbs: Query<&mut Node, With<SizeThumb>>) {
+    let left = percent(size.along() * 100.0);
+    for mut node in &mut thumbs {
+        if node.left != left {
+            node.left = left;
         }
     }
 }

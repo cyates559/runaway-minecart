@@ -214,6 +214,19 @@ pub fn along(x: f32, thumb: f32) -> f64 {
     f64::from((x + 0.5 - thumb / 2.0) / (1.0 - thumb)).clamp(0.0, 1.0)
 }
 
+/// How far along the slider under the pointer is; its thumb is `thumb` wide.
+pub fn pulled(
+    pointer: Vec2,
+    node: &ComputedNode,
+    at: &UiGlobalTransform,
+    window: &Window,
+    thumb: f32,
+) -> Option<f64> {
+    let spot = node.normalize_point(*at, pointer * window.scale_factor())?;
+    let width = node.size().x * node.inverse_scale_factor();
+    Some(along(spot.x, thumb / width.max(1.0)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

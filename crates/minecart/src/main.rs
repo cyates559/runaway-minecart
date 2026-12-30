@@ -53,6 +53,8 @@ pub struct RunSeed(pub u64);
 /// --no-egui             do not add egui: a note saves at once, without its box (performance experiments)
 /// --window <WxH>        window size in logical pixels (default 1280x720; Retina doubles it), windowed for this run
 /// --fullscreen          start in the fullscreen kind last used (F11 / the pause menu switch; the choice is remembered)
+/// --draw-at <percent>   draw the ride at 50 to 100 % of the screen's width and height and stretch it, for this
+///                       run (the slider in Display Properties; `plugins::draw_size`)
 /// --no-terrain          R7 greybox only: no voxel terrain (R8)
 /// --show-tube           draw the greybox tube inside the rock too (F6 toggles)
 /// --terrain-ahead <m>   metres of track the planner is kept extended past the cart for the rock (default 400)
@@ -141,6 +143,8 @@ pub struct CliOptions {
     pub no_egui: bool,
     pub window: Option<(u32, u32)>,
     pub fullscreen: bool,
+    /// Percent of the screen's width and height the ride is drawn at.
+    pub draw_at: Option<u32>,
     pub no_terrain: bool,
     pub show_tube: bool,
     pub terrain_ahead: Option<f64>,
@@ -272,6 +276,8 @@ fn parse_cli() -> CliOptions {
             }
         } else if args[i] == "--fullscreen" {
             opts.fullscreen = true;
+        } else if let Some(v) = value(&mut i, "--draw-at") {
+            opts.draw_at = v.trim_end_matches('%').parse().ok();
         } else if args[i] == "--yard" {
             opts.yard = true;
         } else if let Some(v) = value(&mut i, "--place") {
@@ -492,7 +498,7 @@ fn main() {
                             .unwrap_or_default(),
                         // The remembered display mode (or a flag's) from the first frame on.
                         mode: plugins::display::DisplayMode::load(&cli).kind.window_mode(),
-                        // Render scale and vsync are applied from `GraphicsSettings` at startup.
+                        // Vsync is applied from `GraphicsSettings` at startup.
                         ..default()
                     }),
                     ..default()

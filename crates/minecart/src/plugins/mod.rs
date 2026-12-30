@@ -10,6 +10,7 @@ pub mod derail;
 pub mod devtools;
 pub mod digging;
 pub mod display;
+pub mod draw_size;
 pub mod endless;
 pub mod fly;
 pub mod frames;
@@ -82,7 +83,7 @@ impl Plugin for GamePlugins {
             camera::CameraPlugin,
             lighting::LightingPlugin,
             hud::HudPlugin,
-            display::DisplayPlugin,
+            (display::DisplayPlugin, draw_size::DrawSizePlugin),
             window_icon::WindowIconPlugin,
             balance::BalancePlugin,
             menus::MenusPlugin,

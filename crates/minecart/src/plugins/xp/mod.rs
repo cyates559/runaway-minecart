@@ -20,6 +20,7 @@ use leafwing_input_manager::prelude::*;
 use super::camera::Showroom;
 use super::cart_model::CartStyle;
 use super::display::DisplayMode;
+use super::draw_size::DrawSize;
 use super::gizmos::DebugGizmos;
 use super::hud::HudMode;
 use super::input::Action;
@@ -68,6 +69,8 @@ pub enum Click {
     /// The mouse went down on an arrow beside the seed, and came up or left it.
     Hold(i64),
     LetGo,
+    /// The mouse pulls the resolution's slider: 0 at its left end, 1 at its right.
+    Slide(f64),
     /// A window's X.
     Close(Win),
 }
@@ -145,6 +148,7 @@ struct Hands<'w, 's> {
     reset: RunReset<'w, 's>,
     exit: MessageWriter<'w, AppExit>,
     display: ResMut<'w, DisplayMode>,
+    size: ResMut<'w, DrawSize>,
     hud: ResMut<'w, HudMode>,
     follow: ResMut<'w, Follow>,
     tuning: Option<ResMut<'w, TuningPanel>>,
@@ -192,6 +196,8 @@ impl Hands<'_, '_> {
                 .set(if dev { HudMode::Dev } else { HudMode::Simple }),
             Item::ToggleReadout => self.hud.toggle(),
             Item::Camera(follow) => self.follow.set(follow),
+            // (Left and right move it, or the mouse.)
+            Item::Resolution => {}
             Item::Tuning => desktop.toggle(Win::Tuning),
             Item::Guides => self.guides.0 = !self.guides.0,
             Item::NextCart => super::cart::next_cart_style(&mut self.cart),
@@ -275,6 +281,7 @@ fn desktop_input(
                 *counting = count(by, true);
             }
             Click::LetGo => *counting = None,
+            Click::Slide(along) => hands.size.set(DrawSize::at(along)),
             // The pause window's X leaves the pause, as the old menu's Resume.
             Click::Close(Win::Ride) => hands.ride(MenuAction::Resume),
             Click::Close(win) => desktop.close(win),
@@ -296,8 +303,15 @@ fn desktop_input(
         match press {
             Press::Up => desktop.up_down(-1),
             Press::Down => desktop.up_down(1),
-            Press::Left => desktop.left_right(-1),
-            Press::Right => desktop.left_right(1),
+            Press::Left | Press::Right => {
+                let by = if press == Press::Left { -1 } else { 1 };
+                if desktop.focused() == Some(Item::Resolution) {
+                    let size = hands.size.step(by);
+                    hands.size.set(size);
+                } else {
+                    desktop.left_right(by);
+                }
+            }
             Press::Choose => match desktop.focused() {
                 Some(item) => {
                     hands.act(item, &mut desktop);

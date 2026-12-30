@@ -73,6 +73,7 @@ impl Win {
                 Item::RideSeed,
                 Item::Balance,
                 Item::NextDisplay,
+                Item::Open(Win::Display),
                 Item::Quit,
             ],
             Win::Controls | Win::About => &[Item::Close],
@@ -84,6 +85,7 @@ impl Win {
                 Item::Readout { dev: true },
                 Item::Camera(Follow::Rails),
                 Item::Camera(Follow::Cinematic),
+                Item::Resolution,
                 Item::Close,
             ],
             Win::Seed => &[
@@ -107,10 +109,11 @@ impl Win {
     /// How many of them stand side by side in each line, top to bottom.
     fn lines(self) -> &'static [usize] {
         match self {
-            // (The fourth is the seed's: two arrows, Digits... and Ride.)
-            Win::Ride => &[1, 1, 1, 4, 1, 1, 1],
+            // (The fourth is the seed's: two arrows, Digits... and Ride; the sixth the display's,
+            // with the button to its settings.)
+            Win::Ride => &[1, 1, 1, 4, 1, 2, 1],
             Win::Controls | Win::About => &[1],
-            Win::Display => &[1; 8],
+            Win::Display => &[1; 9],
             Win::Seed => &[PAD_COLUMNS; 4],
             Win::Tuning => &[],
         }
@@ -175,6 +178,8 @@ pub enum Item {
     ToggleReadout,
     /// How the camera follows the cart.
     Camera(Follow),
+    /// The slider for how large the ride is drawn: left and right move it.
+    Resolution,
     /// The tuning panel (F2).
     Tuning,
     /// The guide lines (F3).
@@ -640,6 +645,23 @@ mod tests {
         d.open(Win::Seed);
         d.typed();
         assert_eq!(d.focused(), Some(Item::RideSeed));
+    }
+
+    /// User, 2026-12-30: "a little button next to the Display dropdown in the pause menu [...]
+    /// which could take you to display settings".
+    #[test]
+    fn the_button_beside_display_opens_its_settings_with_the_slider() {
+        let mut d = paused();
+        (0..5).for_each(|_| d.up_down(1));
+        assert_eq!(d.focused(), Some(Item::NextDisplay));
+        d.left_right(1);
+        assert_eq!(d.focused(), Some(Item::Open(Win::Display)));
+        d.open(Win::Display);
+        d.up_down(-1);
+        d.up_down(-1);
+        assert_eq!(d.focused(), Some(Item::Resolution));
+        d.left_right(1);
+        assert_eq!(d.focused(), Some(Item::Resolution));
     }
 
     #[test]

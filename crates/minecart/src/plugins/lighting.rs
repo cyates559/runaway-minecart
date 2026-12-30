@@ -79,8 +79,8 @@ fn apply_graphics(
     if !g.is_changed() {
         return;
     }
-    // (A window scale-factor override does not change the Metal drawable size on macOS, so
-    // there is no render-scale option; R5 performance notes.)
+    // (A window scale-factor override does not change the Metal drawable size on macOS (R5
+    // performance notes): how large the ride is drawn is `draw_size`'s, inside the picture.)
     for mut w in &mut windows {
         let mode = if g.vsync {
             bevy::window::PresentMode::AutoVsync

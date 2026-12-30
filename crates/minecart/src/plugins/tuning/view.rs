@@ -15,7 +15,7 @@ use crate::plugins::cart_model::CartStyle;
 use crate::plugins::input::PlayerInput;
 use crate::plugins::menus::ActiveMenu;
 use crate::plugins::xp::look::{self, down, hex, Face, Icon, Look};
-use crate::plugins::xp::pieces::{along, Pen, THUMB};
+use crate::plugins::xp::pieces::{pulled, Pen, THUMB};
 use crate::plugins::xp::{Desktop, Win};
 
 /// The window's size, in the desktop's own pixels. It ends over the HUD's speed.
@@ -472,19 +472,6 @@ fn rows(p: &mut ChildSpawnerCommands, pen: &Pen, made: &Made, name: &str) {
             Pickable::IGNORE,
         ));
     });
-}
-
-/// How far along the slider under the pointer is.
-fn pulled(
-    pointer: Vec2,
-    node: &ComputedNode,
-    at: &UiGlobalTransform,
-    window: &Window,
-    thumb: f32,
-) -> Option<f64> {
-    let spot = node.normalize_point(*at, pointer * window.scale_factor())?;
-    let width = node.size().x * node.inverse_scale_factor();
-    Some(along(spot.x, thumb / width.max(1.0)))
 }
 
 /// One value: its name, its slider and number or its box, and the way back.

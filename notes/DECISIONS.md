@@ -2439,3 +2439,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"yes start it, opus high.  I'll say I'm cutting you off from the macbook if/when you're done with your current test."*
   - **Decision:** pane `resolution` (Opus 5.6, high). The MacBook is theirs again: `mac-check` is done, nothing of ours runs there; no pane tries to reach it.
+
+## 2026-12-30 15:13 (user, to orchestrator): the resolution setting
+
+- *"I like the slider without the pause screen line... you could put a little button next to the "Display" dropdown in the pause menu though, which could take you to display settings."*
+  - **Decision:** the slider in Display Properties (look 1); no "Resolution" line on the pause window; a small button beside the "Display" box there opens Display Properties.

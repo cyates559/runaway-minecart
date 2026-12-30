@@ -71,4 +71,4 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 
 **Ready, the user told (15:00):** `track-rules`, `X:\Games\minecart-track-rules\ride-endless-rules.cmd` (1: mine 87; 2: mine 261). Committed f055d590, not pushed. All mines 1-3000 have a way in; unheld 1,238 to 296 m over 610 km (10-25 m left in about 1 place of 10; advice: no redo in play); about 1 place in 12 changes; digging a quarter longer, NOT measured on the MacBook (cut off). Lands on their yes; `wall-and-floor` will conflict in `rock.rs`, `bank.rs`, `apart.rs`.
 
-**Asked (15:05):** how the resolution choice looks, `file:///X:/Games/minecart-resolution/screenshots/resolution/index.html`: slider in Display Properties, list there, or a "Resolution" row on the pause window (pane recommends slider + row). `resolution` builds on the answer.
+**Resolution:** slider in Display Properties + a small button by "Display" on the pause window (no pause line); `resolution` builds it, then `ride-resolution.cmd`.

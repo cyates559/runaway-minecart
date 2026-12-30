@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. Step 3 (60 on the MacBook) is not begun and waits for a word of its own; my folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook) has the user's word since 2026-12-29 20:49 and is not begun: this pane's memory was summarized (about 19:38), a fresh pane takes it; read "Step 3: the handoff" at the end of this file.** My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -118,3 +118,19 @@ Built from beda0b998, hidden, 3840x2160, not capped, the user's mine (1134842408
 - No error in either. `ride-endless.cmd` itself was then started once, hidden, 40 s in mine 1: ready after 3.0 s.
 - The long ride was to last 380 s; a game that was not hidden started on this PC at 19:48, and mine stopped at once.
 - **Trap:** `quietride-of.ps1 -More` takes its text as it is. With quotes of its own round it the game gets one long word and ignores it without saying so: my first restart test tested nothing, seen only because its log had no `restart:`.
+
+## Step 3: the handoff (2026-12-29, 20:55, `speed`, memory summarized)
+
+**The order (orchestrator, 20:49):** 60 pictures a second on the MacBook at 720p. Work and build on the MacBook, kept awake with `caffeinate` while you work, none left behind; on this PC only through the scripts that wait their turn. Report what costs the pictures before anything looks different; a change of look is the user's to choose. Land nothing without their word.
+
+**Done so far: only looking.** Nothing built, ridden or changed there for this step.
+
+- **The machine, 20:50:** `carsen@10.0.0.172`, unlocked, on the charger, 98 %, processor not held back, nothing of ours running. The game uses the AMD Radeon Pro 5500M (4 GB), not the Intel chip.
+- **Our folder there:** `~/Documents/minecart-speed`; `bin/l` has the late places' mend, `bin/s` has not. Both are of 27 December, before the dead ends and the controller menus: build main anew before measuring.
+- **From the logs of 28 December** (`target/keep/mac-<name>.txt`, not in git), pictures a second in each stretch: mostly 50 to 60, the lowest 43 in `lB2`, 41 in `lU1`, 40 in `l11`. Many stretches stand at exactly 60, so those rides look capped: use `--no-vsync` to see the room there is.
+- **In the few slow pictures I read** (`lB2`, 10 to 44 ms) the game's own work (`main world`) was 4 to 8 ms. The rest is the drawing, on the processor or on the graphics chip: **not told apart yet.** That is the first thing to find out.
+- **Older numbers** (`detail-cost.md`, another state of the game, some of them one ride on a hot machine): fewer pixels helped most; edge smoothing and the headlight's shadow cost something; the lamps were not measured then.
+- **Switches the game has for it:** `--no-shadow`, `--no-lamps`, `--msaa 0|2|4|8`, `--no-vsync`, `--window WxH`, `--shadow-range`. All of these but `--no-vsync` and the window change the look: to measure with, not to keep.
+- **To check first:** the help text says Retina doubles `--window`, so 1280x720 may be drawn as 2560x1440. See what size was really drawn.
+- **Heat** alone changed the rides by about as much as the mend did: ride by turns, and look at `pmset -g therm`.
+- **Tools** (`target/keep/tools`, not in git, only in this folder): `macbuild.sh`, `macride.sh`, `macrides-late.sh`, `macmargin.sh`. Closing this pane's folder deletes them: copy them first.

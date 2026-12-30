@@ -1,6 +1,12 @@
 # `resolution`: a lower resolution while fullscreen
 
-**Where it stands (2026-12-30):** brief written; nothing begun.
+**Where it stands (2026-12-30, 15:05):** step 1 is ready for the user: three looks and the ride at 100, 75 and 50 %, on a page (this folder only, not in git): file:///X:/Games/minecart-resolution/screenshots/resolution/index.html . Waits for their choice. In the working tree, not committed: a rough version that draws smaller (`plugins/draw_size.rs`, `stretch.wesl`, `--draw-at <percent>`) and the looks as pictures only (`MOCK` in `xp/view.rs`, to be thrown away).
+
+**Recommended:** the slider in Display Properties and the line in the pause window, both; six steps, 100 to 50 %; the percentage is remembered, the pixels are shown.
+
+**How it works:** the camera draws the ride into the corner of its picture (Bevy's `MainPassResolutionOverride`), one pass blends that over the whole of it, then menus and HUD come on top at the screen's size. Window and monitor are not touched. Two things found out: the override alone looks the lamps up in the wrong place (`ExtractedView::viewport` has to shrink too, `draw_smaller`), and Bevy's fullscreen pass takes the nearest pixel, in blocks (blended in the shader instead).
+
+**Still to do or to check:** the settings file; mouse, pad, note box and F2 panel at a lower size; both kinds of fullscreen; that the first picture after a change is never the unstretched corner; what it saves and that full size costs nothing (nothing measured yet); the size in the F1 readout. Nothing is tried on a Mac.
 
 ## The user's words (2026-12-30)
 

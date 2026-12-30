@@ -2418,3 +2418,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"another nice detail would be to give the spill a slight bias towards the missing wheel/lean of the cart"*
   - **My reading:** of what lies beside the track about 2 in 3 on the side the cart leans to (it measures 65 in 100), and a little toward its low end; the rest anywhere; none for a cart that stands level.
+
+## 2026-12-30 13:27 (user, to orchestrator): the TNT line; a release after the track rules; the MacBook
+
+- *"yes add the line.  I think when we figure out this issue with the track rules, if that's rock solid I'm thinking it's time to create a release.  I also have the macbook unlocked for  you."*
+  - **Decision:** the features.txt line for the TNT cart. **Intent, not yet the word to release:** a release once the track rules are solid. The MacBook is free to use: `mac-check` looks at today's main there.

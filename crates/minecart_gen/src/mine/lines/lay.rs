@@ -1,7 +1,10 @@
 //! A way found becomes a line: the game's own pieces, ending where they should, and the speed
 //! on them near the usual.
 
+use super::apart::{BESIDE, DEEP};
 use super::*;
+use crate::supports::astride::has_room;
+use crate::track::Frame;
 
 /// What a line with a plunge may pull, degrees, and press, times the weight; and how fast over
 /// the usual speed a line may end, or be where a way out leaves it.
@@ -72,6 +75,38 @@ fn flights_fit(pieces: &[Piece], samples: &[Sample], bands: &[Band]) -> bool {
             && fast.is_some_and(|s| s < s0 - 4.0)
     })
 }
+
+/// So many metres on end over a lap of its own a line may be without room for a frame: a bridge
+/// gets over them.
+const BRIDGED: f64 = 8.0;
+
+/// Whether a line that runs along over itself leaves room there for what is to hold the upper lap:
+/// frames that stand astride the lower one. (Height alone does not say so. Two laps of a steeply
+/// banked spiral 6.6 m over one another are 3.7 m apart as they lean: no timber for the upper one
+/// kept out of the lower one's way, and nothing held it. Mine 87, place 0,1,1.)
+fn laps_fit(samples: &[Sample]) -> bool {
+    let every = (STEP / crate::SAMPLE_SPACING) as usize;
+    let some: Vec<Frame> = samples.iter().step_by(every).map(|s| s.frame).collect();
+    let skip = (25.0 / STEP) as usize;
+    let mut without = 0.0;
+    some.iter().enumerate().all(|(i, f)| {
+        let on = some.get(i + skip..).unwrap_or_default();
+        let off = |g: &Frame| len2(f.pos.x - g.pos.x, f.pos.z - g.pos.z);
+        let down = |g: &Frame| f.pos.y - g.pos.y;
+        let over = on.iter().any(|g| {
+            let along = g.tangent.dot(f.tangent) > 0.8;
+            along && (0.5 * OVER..LEGS).contains(&down(g)) && off(g) < BESIDE
+        });
+        let fits = !over || {
+            let near = on.iter().filter(|g| down(g) < DEEP && off(g) < 12.0);
+            has_room(f, &near.copied().collect::<Vec<_>>(), STEP)
+        };
+        without = if fits { 0.0 } else { without + STEP };
+        without <= BRIDGED
+    })
+}
+/// A lower lap this far down is out of the legs' reach, metres.
+const LEGS: f64 = 16.0;
 
 /// The least a cart may weigh on a bend that falls away under it, as a share of its weight.
 const LIGHT: f64 = 0.3;
@@ -338,6 +373,9 @@ impl Work<'_> {
             return None;
         }
         if speed.0 < 1.0 - off || speed.1 > 1.0 + off {
+            return None;
+        }
+        if !laps_fit(&samples) {
             return None;
         }
         let way = laid(&samples, &bands, u);

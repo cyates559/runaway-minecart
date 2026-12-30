@@ -11,8 +11,13 @@ use super::ride::{led, Drift};
 use super::shapes::Shape;
 use crate::track::{Piece, PlanParams};
 
-/// The place every ride begins in: a fresh one for every seed.
+/// The place a ride begins in, a fresh one for every seed, unless it has no way in.
 pub const FIRST: Id = (0, 0, 1);
+/// Where a ride begins if this place has no way in: the next one beside it. So there is always
+/// one to begin in, and it is the same one on every machine.
+pub fn after((x, z, layer): Id) -> Id {
+    (x + 1, z, layer)
+}
 /// The way in is to keep this far from every other track, metres; where none does, the one that
 /// keeps farthest is taken.
 const APART: f64 = 12.0;

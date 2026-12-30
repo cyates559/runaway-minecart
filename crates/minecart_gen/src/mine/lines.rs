@@ -115,6 +115,10 @@ impl Settings {
 /// lines may bend as soon as they have their slope: such a door points at a wall or at the first
 /// metres of another door, and the way out between them is a tight bend at once.
 const AGAIN: u64 = 40;
+/// And where all of that found nothing, so many times more with a line that may wind down a ring
+/// as in a shaft. (Mine 261's first place: tall and narrow, its one way out 80 m down. Of the
+/// tens of thousands of ways drawn at random for it none stays inside.)
+const WOUND: u64 = 24;
 
 /// Where a line begins or ends: a door of the place, or a line and the metres along it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -356,7 +360,7 @@ impl Places {
         let mut first: Vec<usize> = Vec::new();
         let mut best: Option<Dug> = None;
         // A way on matters more than a free middle: where none is found, lines may cross it.
-        for round in 0..2 * set.rounds + AGAIN {
+        for round in 0..2 * set.rounds + AGAIN + WOUND {
             let dug = self.dig_once(id, &doors, &first, set, round);
             let stuck: Vec<usize> = dug
                 .unserved
@@ -500,12 +504,19 @@ impl Places {
             // With the place's highlight if it fits, else without.
             let near = if own == Kind::Cavern { 2 } else { 5 };
             let special = highlight.filter(|_| kind != Kind::Shaft);
-            let line = [(own, special.map(|_| 3)), (own, None), (Kind::Cavern, None)]
+            let wound = round >= 2 * set.rounds + AGAIN;
+            let ways = [
+                (own, special.map(|_| 3)),
+                (own, None),
+                (Kind::Cavern, None),
+                (Kind::Shaft, wound.then_some(4)),
+            ];
+            let line = ways
                 .into_iter()
                 .enumerate()
-                .filter(|(i, (_, n))| *i > 0 || n.is_some())
+                .filter(|(i, (_, n))| matches!(i, 1 | 2) || n.is_some())
                 .find_map(|(i, (k, _))| {
-                    let (n, want) = [(3, special), (near, None), (4, None)][i];
+                    let (n, want) = [(3, special), (near, None), (4, None), (4, None)][i];
                     open.iter().take(n).find_map(|&o| {
                         let to = work.door_pose(o);
                         Some((o, work.through(&from, &to, k, want, &mut r)?))

@@ -19,7 +19,16 @@ const FEET: (i64, i64) = (3, 9);
 const FOOT_WIDE: f64 = 5.0;
 /// Where the supports found nothing so many times the rock comes so much nearer to the rails and
 /// goes so much wider, metres.
-const MORE: [(f64, f64); 5] = [(0.0, 0.0), (0.0, 4.0), (2.5, 4.0), (4.5, 6.0), (7.5, 6.0)];
+const MORE: [(f64, f64); 8] = [
+    (0.0, 0.0),
+    (0.0, 4.0),
+    (2.5, 4.0),
+    (4.5, 6.0),
+    (7.5, 6.0),
+    (6.0, 10.0),
+    (3.0, 14.0),
+    (9.0, 14.0),
+];
 
 /// Under its top a bank gets wider for so many metres and no more.
 const WIDENS: f64 = 40.0;

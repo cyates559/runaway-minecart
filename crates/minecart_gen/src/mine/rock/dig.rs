@@ -111,7 +111,8 @@ impl Digging {
             slope: 0.5,
             feet: true,
             vary: 1.0,
-            rounds: 5,
+            // (One for each step of `bank::MORE`.)
+            rounds: 8,
             ..Self::round_the_tracks()
         }
     }

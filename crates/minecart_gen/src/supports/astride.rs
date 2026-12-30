@@ -10,6 +10,7 @@ use super::{
     BRACE_H, BRACE_W, FLOOR_REACH, LEGS_APART, POST_X, STOREY_MIN, TIE_UNDERSIDE, TIMBER,
     TRESTLE_MAX, TRESTLE_SLACK,
 };
+use crate::grown::WAY;
 use crate::timber::plumb_basis;
 
 /// How far from the track's middle a leg may stand, metres, the nearest first.
@@ -80,6 +81,48 @@ fn sides(f: &Frame, rock: &dyn Rock) -> Option<[Side; 2]> {
     };
     let both = [one(-1.0)?, one(1.0)?];
     (both[0].out() + both[1].out() <= WIDEST).then_some(both)
+}
+
+/// Whether a frame could stand at `f` as far as the track under it goes (`below`: spots of it at
+/// most `apart` metres from one to the next): a leg on either side that gets down past it, and the
+/// cap from one to the other, all out of its carts' way. Of the rock nothing is asked: this is for
+/// whoever lays the track, before there is any.
+pub(crate) fn has_room(f: &Frame, below: &[Frame], apart: f64) -> bool {
+    let (right, up) = plumb_basis(f.tangent);
+    let t = 0.5 * TIMBER;
+    let hit = |p: DVec3| {
+        below.iter().any(|g| {
+            let v = p - g.pos;
+            let (x, y) = (v.dot(g.right), v.dot(g.up));
+            v.dot(g.tangent).abs() < 0.5 * apart + 0.3 + t
+                && x.abs() < WAY.0 + t
+                && (-0.1 - t..WAY.1 + t).contains(&y)
+        })
+    };
+    let low = below.iter().map(|g| g.pos.y).fold(f64::INFINITY, f64::min);
+    let deep = (f.pos.y - low + 1.0).min(TRESTLE_MAX);
+    let leg = |side: f64| {
+        OUT.into_iter().find(|x| {
+            let top = f.pos + f.right * (side * x) + f.up * (TIE_UNDERSIDE - TIMBER);
+            SPREAD.iter().any(|out| {
+                let dir = (right * (out * side) - up).normalize();
+                (0..=(deep / 0.4) as usize).all(|k| !hit(top + dir * (0.4 * k as f64)))
+            })
+        })
+    };
+    let (Some(l), Some(r)) = (leg(-1.0), leg(1.0)) else {
+        return false;
+    };
+    let wide = if l + r > LEGS_APART + 0.3 { 2 } else { 1 };
+    let steps = ((l + r) / 0.4) as usize;
+    l + r <= WIDEST
+        && (0..wide).all(|k| {
+            let y = TIE_UNDERSIDE - TIMBER * (0.5 + k as f64);
+            (0..=steps).all(|i| {
+                let x = -l + (l + r) * i as f64 / steps as f64;
+                !hit(f.pos + f.up * y + f.right * x)
+            })
+        })
 }
 
 /// Down a leg, where the storeys part.

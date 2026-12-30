@@ -13,7 +13,7 @@ use glam::DVec3;
 use super::ahead::{wants, Ahead, Also, Job, Reach, Want};
 use super::net::{Chosen, Net, Rail, Stand, Ways};
 use super::rock::Digging;
-use super::start::{way_in, FIRST};
+use super::start::{after, way_in, FIRST};
 use super::{Id, Settings, Standing};
 use crate::hands::Crew;
 use crate::track::{NodeId, SegmentId, Track, TurtleState};
@@ -26,6 +26,8 @@ const STOPS: f64 = 60.0;
 pub struct Endless {
     pub seed: u64,
     ahead: Ahead,
+    /// The place the ride begins in: [`FIRST`], or the next that has a way in.
+    first: Id,
     /// `None` until a ride has begun.
     ways: Option<Ways>,
     stand: Stand,
@@ -54,6 +56,7 @@ impl Endless {
         Self {
             seed,
             ahead,
+            first: FIRST,
             ways: None,
             stand: Stand::default(),
         }
@@ -71,8 +74,8 @@ impl Endless {
 
     /// The line a ride begins on, once it is known.
     pub fn start(&self) -> Option<Rail> {
-        let first = self.ahead.place(FIRST)?;
-        Some((FIRST, way_in(&first.dug)?))
+        let first = self.ahead.place(self.first)?;
+        Some((self.first, way_in(&first.dug)?))
     }
 
     /// Takes in what is dug and asks for what the cart at `s` may come to. Not every step: some
@@ -88,7 +91,12 @@ impl Endless {
             None => {
                 let new = self.ahead.take();
                 if self.start().is_none() {
-                    self.ahead.begin(FIRST);
+                    // (There, and no way in: a ride would wait here for ever.)
+                    if self.ahead.place(self.first).is_some() {
+                        self.first = after(self.first);
+                        self.ahead.digger().start(self.first);
+                    }
+                    self.ahead.begin(self.first);
                 }
                 new
             }

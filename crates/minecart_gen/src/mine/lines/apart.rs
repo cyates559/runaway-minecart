@@ -7,9 +7,9 @@ use std::sync::OnceLock;
 use super::*;
 
 /// Seen from above, a track this near is over or under another, metres.
-const BESIDE: f64 = 6.0;
+pub(super) const BESIDE: f64 = 6.0;
 /// A track further down than this is no trouble to what holds the upper one, metres.
-const DEEP: f64 = 22.0;
+pub(super) const DEEP: f64 = 22.0;
 
 /// What 100 m over or under another track cost a way. (To compare, `MINECART_LINES=apart=0`: as
 /// it was until 27 December 2026.)

@@ -20,6 +20,8 @@ const TNT_DEEP: f64 = 1.0;
 struct Found {
     /// Rocks, boulders, missing rails, carts full of TNT; and looks at them.
     n: [usize; 4],
+    /// Of those carts, the ones off the rails.
+    off: usize,
     looks: usize,
     wrong: Vec<String>,
 }
@@ -29,6 +31,7 @@ fn look(seed: u64, id: Id) -> Found {
     let dug = places.dig(id, &Settings::default());
     let mut out = Found {
         n: [0; 4],
+        off: 0,
         looks: 0,
         wrong: Vec::new(),
     };
@@ -52,6 +55,14 @@ fn look(seed: u64, id: Id) -> Found {
             What::Passed(w) => (2, w.z0, w.z1),
         };
         out.n[kind] += 1;
+        // A cart full of TNT that stays is as it was laid, off the rails or on them.
+        if kind == 3 {
+            out.off += usize::from(what.hazards()[0].tnt().is_some_and(|t| t.off));
+            if !dug.in_way.contains(&(*line, *what)) {
+                out.wrong
+                    .push(format!("{seed} {id:?} line {line}: not as laid: {what:?}"));
+            }
+        }
         let here = format!("mine {seed} {id:?} {:?} line {line} at {a:.0}", dug.kind);
         if std::env::var("MINECART_IN_WAY").is_ok() {
             // (For a picture from the seat, 20 m before it: `--place i,j,k --seed <mine> --views`.)
@@ -122,16 +133,22 @@ fn it_lies_on_ground_and_is_seen_in_time() {
         (7, (1, 1, 7)),
         (9, (0, 0, 9)),
     ];
-    let more = boulders.into_iter().filter(|_| asked.is_none());
+    // (And carts full of TNT that were knocked off the rails, on cribs and on gravel.)
+    let tnt = [(2, (1, 0, 11)), (5, (1, 0, 3)), (14, (1, 0, 11))];
+    let more = boulders.into_iter().chain(tnt).filter(|_| asked.is_none());
     let ids: Vec<(u64, Id)> = more.chain(ids).collect();
     let all = par_rows(ids.len(), |i| look(ids[i].0, ids[i].1));
     let n = [0, 1, 2, 3].map(|k| all.iter().map(|f| f.n[k]).sum::<usize>());
     let looks: usize = all.iter().map(|f| f.looks).sum();
-    println!("rocks, boulders, missing rails, TNT carts: {n:?}; {looks} looks");
+    let off: usize = all.iter().map(|f| f.off).sum();
+    println!(
+        "rocks, boulders, missing rails, TNT carts: {n:?}, {off} off the rails; {looks} looks"
+    );
     let wrong: Vec<&String> = all.iter().flat_map(|f| &f.wrong).collect();
     wrong.iter().for_each(|w| println!("{w}"));
     assert!(wrong.is_empty(), "{} things wrong", wrong.len());
     assert!(n.iter().all(|n| *n > 0) && looks > 20);
+    assert!(asked.is_some() || off >= 3, "{off} off the rails");
 }
 
 /// What was laid for a cart before the rock of a place was dug is afterwards what it would be if

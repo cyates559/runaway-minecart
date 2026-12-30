@@ -101,9 +101,9 @@ pub(super) const TUBE: (f64, f64) = (2.9, 1.7);
 /// Rocks and boulders lie on rock at most this far under the rails, metres.
 const GROUND: f64 = 1.6;
 /// A cart full of TNT has its spill on the ground: that is nearer, all round it, from so many
-/// metres before its near end to so many past it. One that is off the rails stands in the bed.
+/// metres before its near end to so many past it. (One that is off the rails needs no more: its
+/// wheels hang between two ties, 0.24 m under the rails' top, on gravel or not.)
 const TNT_GROUND: f64 = 0.9;
-const TNT_BED: f64 = 0.6;
 const TNT_ROUND: (f64, f64) = (1.2, 2.0);
 /// A boulder and its rails reach so far past the metre at which its lane is closed.
 pub(super) const BOULDER: f64 = 9.0;
@@ -437,7 +437,7 @@ pub const RULES: [&str; 8] = [
 /// - what rock hides until it is too late to lean goes;
 /// - where rocks were laid on a bridge a rail is missing instead (nothing comes from the side
 ///   there), and a boulder there, or one that is hidden, is a plain buffer stop with its lantern;
-///   so is a cart full of TNT, and one with no bed to stand in is on its rails.
+///   so is a cart full of TNT. One that stays is as it was laid.
 pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
     if dug.in_way.is_empty() {
         return Vec::new();
@@ -456,20 +456,15 @@ pub fn fair(dug: &Dug, rock: &Rock) -> Vec<(usize, What)> {
             What::Closed(s) => {
                 let choice = dug.dead.iter().find(|x| x.line == line);
                 let far = choice.map_or(STOPS_AT, |x| x.seen);
-                let round = |deep: f64| {
-                    let (a, b) = ((s.z - TNT_ROUND.0).max(0.0), s.z + TNT_ROUND.1);
-                    grounded(rock, line, (a, b), 1.0, deep)
-                };
-                let (s, lies) = match s.what {
-                    Closed::Tnt(cart) => {
-                        let off = cart.off && round(TNT_BED);
-                        let what = Closed::Tnt(TntCart { off, ..cart });
-                        (Stop { what, ..s }, round(TNT_GROUND))
+                let lies = match s.what {
+                    Closed::Tnt(_) => {
+                        let round = ((s.z - TNT_ROUND.0).max(0.0), s.z + TNT_ROUND.1);
+                        grounded(rock, line, round, 1.0, TNT_GROUND)
                     }
                     Closed::Boulder { .. } => {
-                        (s, grounded(rock, line, (s.z, s.z + BOULDER), 0.7, GROUND))
+                        grounded(rock, line, (s.z, s.z + BOULDER), 0.7, GROUND)
                     }
-                    Closed::Stop | Closed::RailsEnd(_) => (s, true),
+                    Closed::Stop | Closed::RailsEnd(_) => true,
                 };
                 let good = lies && seen(s.z, far);
                 What::Closed(if good { s } else { Stop::at(s.z, 0.0) })

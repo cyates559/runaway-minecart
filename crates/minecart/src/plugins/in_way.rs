@@ -274,7 +274,7 @@ pub fn rocks_near(rock: &Joined, at: DVec3) -> Vec<(DVec3, Vec<[f32; 3]>)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::{BTreeMap, HashMap};
     use std::sync::Arc;
 
@@ -298,9 +298,9 @@ mod tests {
         (12, (0, 0, 2)),
     ];
 
-    type Tri = [DVec3; 3];
+    pub(in super::super) type Tri = [DVec3; 3];
 
-    fn triangles(t: &Stretch, m: &Mesh) -> Vec<Tri> {
+    pub(in super::super) fn triangles(t: &Stretch, m: &Mesh) -> Vec<Tri> {
         let at = m.attribute(Mesh::ATTRIBUTE_POSITION).expect("positions");
         let at: Vec<DVec3> = (at.as_float3().expect("of three").iter())
             .map(|p| t.mid + Vec3::from(*p).as_dvec3())
@@ -309,7 +309,7 @@ mod tests {
     }
 
     /// Whether a straight look from `from` along `way` meets one of them within `far` metres.
-    fn meets(all: &[Tri], from: DVec3, way: DVec3, far: f64) -> bool {
+    pub(in super::super) fn meets(all: &[Tri], from: DVec3, way: DVec3, far: f64) -> bool {
         all.iter().any(|[a, b, c]| {
             let (u, v) = (*b - *a, *c - *a);
             let p = way.cross(v);
@@ -325,7 +325,7 @@ mod tests {
     }
 
     /// A spot by the track: metres to the right, up from the rails, along the line.
-    fn on(way: &Way, near: f64, p: DVec3) -> DVec3 {
+    pub(in super::super) fn on(way: &Way, near: f64, p: DVec3) -> DVec3 {
         let mut s = near;
         for _ in 0..6 {
             let f = way.at(s);

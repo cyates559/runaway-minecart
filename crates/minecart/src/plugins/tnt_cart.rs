@@ -126,23 +126,46 @@ impl FullCart {
         (out(w.mid) - turn * DVec3::X * inside, turn)
     }
 
-    /// The cart, its heap and what fell out, for a wreck to hit: triangles about a spot.
-    fn hull(&self, tub: &Tub) -> (DVec3, Vec<[f32; 3]>) {
+    /// What a wreck hits, corner by corner of its triangles, out in the place: the tub with its
+    /// heap, the wheels it still has, what fell out, and the wheels that came off.
+    fn hit(&self, tub: &Tub) -> [Vec<DVec3>; 4] {
         let (pos, rot) = self.pose(tub);
-        let box_ = tub.hull().into_iter().flatten().map(|p| rot * p);
         let heap = self.cart.heap(tub);
-        let heap = (heap.iter().flat_map(Tnt::hull).flatten()).map(|p| rot * back(p));
+        let heap = heap.iter().flat_map(Tnt::hull).flatten().map(back);
+        let own = tub.hull().into_iter().flatten().chain(heap);
+        let wheels = (tub.hubs().into_iter().zip(self.cart.wheels()).enumerate())
+            .filter(|(_, (_, wheel))| *wheel == Wheel::Whole)
+            .flat_map(|(corner, (mid, _))| {
+                let on_its_axle = Loose {
+                    corner,
+                    mid,
+                    up: DVec3::X,
+                    outside_up: true,
+                    spin: 0.0,
+                };
+                on_its_axle.hull(tub).into_iter().flatten()
+            });
         let spill = self.spill.iter().flat_map(|t| {
             let out = self.out(t.mid.z);
-            t.hull().into_iter().flatten().map(move |p| out(p) - pos)
+            t.hull().into_iter().flatten().map(out)
         });
         let loose = self.loose.iter().flat_map(|w| {
             let out = self.out(w.mid.z);
-            let all = w.hull(tub).into_iter().flatten();
-            all.map(move |p| out(p) - pos)
+            w.hull(tub).into_iter().flatten().map(out)
         });
-        let all = box_.chain(heap).chain(spill).chain(loose);
-        (pos, all.map(|p| p.as_vec3().to_array()).collect())
+        [
+            own.map(|p| pos + rot * p).collect(),
+            wheels.map(|p| pos + rot * p).collect(),
+            spill.collect(),
+            loose.collect(),
+        ]
+    }
+
+    /// All that for a wreck to hit: triangles about a spot.
+    fn hull(&self, tub: &Tub) -> (DVec3, Vec<[f32; 3]>) {
+        let pos = self.pose(tub).0;
+        let all = self.hit(tub).into_iter().flatten();
+        (pos, all.map(|p| (p - pos).as_vec3().to_array()).collect())
     }
 }
 
@@ -334,5 +357,222 @@ fn stand_for_wreck(
             let there = (stand.out(mid), stand.turn, Arc::new(faces));
             rock_collider(&mut commands, &offset, &there);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use minecart_gen::mine::in_way::What;
+    use minecart_gen::mine::joined::Joined;
+    use minecart_gen::mine::net::Net;
+    use minecart_gen::mine::rock::{Digging, Look, Rock, Way};
+    use minecart_gen::mine::{Id, Places, Settings};
+    use minecart_gen::timber::GAUGE_HALF;
+
+    use super::super::in_way::tests::{meets, on, triangles, Tri};
+    use super::super::place::draw_track_by;
+    use super::*;
+
+    /// Places with carts full of TNT: on cribs, on gravel and at dead ends, on the rails and off
+    /// them (`cargo run -p minecart_gen --example tnt -- 1-30 rock` finds more).
+    const PLACES: [(u64, Id); 5] = [
+        (1, (1, 1, 7)),
+        (2, (1, 0, 11)),
+        (5, (1, 0, 3)),
+        (10, (1, 0, 3)),
+        (14, (1, 0, 11)),
+    ];
+
+    fn corners(m: &Mesh) -> Vec<DVec3> {
+        let at = m.attribute(Mesh::ATTRIBUTE_POSITION).expect("positions");
+        let at = at.as_float3().expect("of three").iter();
+        at.map(|p| Vec3::from(*p).as_dvec3()).collect()
+    }
+
+    /// How far two lots of spots differ in how far they reach, the most of these ways.
+    fn differ(a: &[DVec3], b: &[DVec3], ways: &[DVec3]) -> f64 {
+        let reach = |all: &[DVec3], way: DVec3| {
+            let far = all.iter().map(|p| p.dot(way));
+            far.fold(f64::NEG_INFINITY, f64::max)
+        };
+        let one = |way: &DVec3| (reach(a, *way) - reach(b, *way)).abs();
+        ways.iter().map(one).fold(0.0, f64::max)
+    }
+
+    /// Whether a spot is in a cart that passes on a line, upright or on two wheels however far
+    /// it leans.
+    fn in_passing(way: &Way, p: DVec3) -> bool {
+        way.samples.iter().step_by(4).any(|s| {
+            let d = p - s.frame.pos;
+            if d.length_squared() > 9.0 || d.dot(s.frame.tangent).abs() > 0.8 {
+                return false;
+            }
+            let (x, y) = (d.dot(s.frame.right), d.dot(s.frame.up));
+            [-40.0_f64, -20.0, 0.0, 20.0, 40.0].iter().any(|lean| {
+                // (About the rail it leans over.)
+                let rail = GAUGE_HALF * lean.signum();
+                let (sin, cos) = lean.to_radians().sin_cos();
+                let own = (
+                    rail + (x - rail) * cos - y * sin,
+                    (x - rail) * sin + y * cos,
+                );
+                own.0.abs() < 0.6 && (0.05..1.6).contains(&own.1)
+            })
+        })
+    }
+
+    /// Everything about the carts of one place that is wrong, and how many stand on the rails and
+    /// off them.
+    fn look(seed: u64, id: Id) -> (Vec<String>, [usize; 2]) {
+        let places = Places::new(seed);
+        let dug = places.dig(id, &Settings::default());
+        let mut net = Net::of([&dug]).expect("a net");
+        let rock = Rock::new(&places, &dug, &Digging::default(), Look::of(seed, id));
+        net.dug(id, &rock);
+        let rock = Joined::of(vec![Arc::new(rock)]);
+        let whole: Vec<(f64, f64)> = rock.ways.iter().map(|w| (0.0, w.len())).collect();
+        let dress: Vec<_> = (0..whole.len()).map(|n| rock.dress(n, whole[n])).collect();
+        let drawn = draw_track_by(&rock, &dress, &whole, |t| {
+            let of = [&t.rails, &t.wood, &t.far].map(|m| triangles(&t, m));
+            (t.tnt, of)
+        });
+        let style = CartStyle::default();
+        let tub = tub_of(&style);
+        let (mut wrong, mut n) = (Vec::new(), [0; 2]);
+        for (line, way) in rock.ways.iter().enumerate() {
+            for what in &way.in_way {
+                let What::Closed(stop) = what else { continue };
+                let Some(cart) = stop.tnt() else { continue };
+                n[usize::from(cart.off)] += 1;
+                let here = format!("mine {seed} {id:?} line {line} at {:.0}", stop.z);
+                let mut say = |what: String| wrong.push(format!("{here}: {what}"));
+                // It is there once, with the stretch it lies in.
+                let own = |f: &&FullCart| f.cart == cart && f.z == stop.z;
+                let mut full = drawn.iter().flat_map(|d| &d.0).filter(own);
+                let (Some(full), None) = (full.next(), full.next()) else {
+                    say("not there once".into());
+                    continue;
+                };
+                let near = |k: usize| -> Vec<Tri> {
+                    let mid = way.at(stop.z).pos;
+                    let all = drawn.iter().flat_map(|d| &d.1[k]).copied();
+                    all.filter(|t| t[0].distance(mid) < 8.0).collect()
+                };
+                // The wreck hits what is drawn: the cart and its heap, the spill, loose wheels.
+                let (pos, rot) = full.pose(&tub);
+                let out = |m: &Mesh| corners(m).into_iter().map(move |p| pos + rot * p);
+                let own: Vec<DVec3> = out(&build_bare_tub(&style))
+                    .chain(out(&heap(&full.cart, &tub, style.steel)))
+                    .collect();
+                let zero = WorldOffset(pos);
+                let spill: Vec<DVec3> = (corners(&full.spill(&zero)).into_iter())
+                    .map(|p| pos + p)
+                    .collect();
+                let loose: Vec<DVec3> = (full.loose.iter())
+                    .flat_map(|w| {
+                        let inner = if w.corner % 2 == 0 { 1.0 } else { -1.0 };
+                        let (at, turned) = full.lies(w, &style);
+                        let all = corners(&build_wheel(&style, inner));
+                        all.into_iter().map(move |p| at + turned * p)
+                    })
+                    .collect();
+                let [hit, _, hit_spill, hit_loose] = full.hit(&tub);
+                let axes = [DVec3::X, DVec3::Y, DVec3::Z].map(|a| rot * a);
+                let sides = [axes[0], -axes[0], axes[1], axes[2], -axes[2]];
+                let far = differ(&own, &hit, &sides);
+                if far > 0.1 {
+                    say(format!("the wreck hits its cart {far:.2} m off"));
+                }
+                let round = [DVec3::X, DVec3::Y, DVec3::Z].map(|a| [a, -a]);
+                for (name, a, b) in [
+                    ("spill", &spill, &hit_spill),
+                    ("wheels", &loose, &hit_loose),
+                ] {
+                    let far = differ(a, b, round.as_flattened());
+                    if a.is_empty() != b.is_empty() || far > 0.1 {
+                        say(format!("the wreck hits its {name} {far:.2} m off"));
+                    }
+                }
+                let (mid, faces) = full.hull(&tub);
+                let all: usize = full.hit(&tub).iter().map(Vec::len).sum();
+                if mid != pos || faces.len() != all {
+                    say("not all of it is there for the wreck".into());
+                }
+                // Its spill is drawn once near by and once from afar.
+                for (k, name) in [(1, "near by"), (2, "from afar")] {
+                    let there = near(k);
+                    let middle = |t: &[DVec3]| (t[0] + t[1] + t[2]) / 3.0;
+                    let times = |t: &[DVec3]| {
+                        let c = middle(t);
+                        there
+                            .iter()
+                            .filter(|o| middle(&o[..]).distance(c) < 2e-3)
+                            .count()
+                    };
+                    let some = spill.as_chunks::<3>().0.iter().step_by(41);
+                    let off = some.filter(|t| times(&t[..]) != 1).count();
+                    if off > 0 {
+                        say(format!("{off} faces of its spill not once {name}"));
+                    }
+                }
+                // Its near end is where the cart meets it.
+                let along = |p: &DVec3| on(way, stop.z, *p).z;
+                let first = own.iter().map(along).fold(f64::INFINITY, f64::min);
+                if (first - stop.z).abs() > 0.1 {
+                    say(format!("begins at {first:.2}, not {:.2}", stop.z));
+                }
+                let host = net.line((id, line)).expect("the line");
+                let met = |m: &&(f64, minecart_gen::track::Hazard)| m.1.tnt() == Some(cart);
+                if host.meets.iter().filter(met).count() != 1 {
+                    say("the cart does not meet it once".into());
+                }
+                // What lies before it is ridden over.
+                for p in &spill {
+                    let p = on(way, stop.z, *p);
+                    if p.z < stop.z && p.x.abs() < 0.75 && p.y > 0.25 {
+                        say(format!("in the way before it: {p:.2}"));
+                    }
+                }
+                // Whole rails run under it, and no stop stands before it.
+                let rails = near(0);
+                for (s, x) in [0.3, 0.7, 1.1]
+                    .map(|s| [(s, -GAUGE_HALF), (s, GAUGE_HALF)])
+                    .as_flattened()
+                {
+                    let f = way.at(stop.z + s);
+                    if !meets(&rails, f.pos + f.right * *x + f.up * 0.02, -f.up, 0.06) {
+                        say(format!("no rail under it at {s}, {x}"));
+                    }
+                }
+                let f = way.at(stop.z);
+                if meets(
+                    &near(1),
+                    f.pos + f.up * 0.62 - f.tangent * 0.6,
+                    f.tangent,
+                    0.8,
+                ) {
+                    say("a stop before it".into());
+                }
+                // Every other line is free of it, also for a cart that leans toward it.
+                let all: Vec<DVec3> = full.hit(&tub).into_iter().flatten().collect();
+                for (n, w) in rock.ways.iter().enumerate().filter(|x| x.0 != line) {
+                    if all.iter().any(|p| in_passing(w, *p)) {
+                        say(format!("reaches into the way of line {n}"));
+                    }
+                }
+            }
+        }
+        (wrong, n)
+    }
+
+    #[test]
+    fn a_wreck_hits_the_tnt_cart_as_drawn_and_the_next_lane_is_free() {
+        let all: Vec<_> = PLACES.map(|(seed, id)| look(seed, id)).into();
+        let n = [0, 1].map(|k| all.iter().map(|x| x.1[k]).sum::<usize>());
+        println!("{} on the rails, {} off them", n[0], n[1]);
+        let wrong: Vec<&String> = all.iter().flat_map(|x| &x.0).collect();
+        wrong.iter().for_each(|w| println!("{w}"));
+        assert!(wrong.is_empty(), "{} things wrong", wrong.len());
+        assert!(n[0] >= 2 && n[1] >= 2, "{n:?}");
     }
 }

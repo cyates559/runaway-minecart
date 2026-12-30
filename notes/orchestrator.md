@@ -30,6 +30,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 `pad-menus` (`rounds/pad-menus.md`, game) and `site-layout` (`rounds/site-layout.md`, in `minecart-site-controls`, nothing live). Guide drawings and going live: not answered yet.
 
+**29 16:15:** cart on main (25c3aa53, user approved, recess 4 cm); site live (1a6d992f); panes `cart` and `site-layout` closed. `pad-menus` waits for the user's try and sign choice. `tuning-panel` can build (tuning.rs is free) once the user answers its questions.
+
 **At work (Opus 5.6 high):**
 - **Obstacles:** all on main (3dc7c21); the user: no more changes for now. `mine-obstacles-f` rests.
 - **`wall-and-floor-b`** (w4:p3D, same folder, 23:30; handoff atop `rounds/wall-and-floor.md`): commits the mend of the lost ways (maker was summarized), repeats two measurings, a second picture page with the note-9 room as it now is, then waits for the user. `wall-and-floor` closed.

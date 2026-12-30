@@ -61,4 +61,4 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 - The undersides and D together have only been through the gate, not ridden: step 3 rides them.
 - Two Windows settings only the user can change (a page file on X:, the virus scanner leaving the build folders out); "the missing part of the post" from R10 is untraced.
 
-**Being talked through (11:13):** the spiral and mine 261 are both on main, not from the walls. Proposed and asked: pause the walls, make the generator unable to lay unheld track or a mine without a way in (rules, plus a final check over many mines; changes existing seeds). Verified: supports are fitted after the lines; leftovers stay unheld; no test over seeds; `led_in` has no fallback.
+**Track rules first (their yes):** pane `track-rules` (`rounds/track-rules.md`), Opus 5.6 high; the walls are PAUSED (folder, ride file and `wall-and-floor-c` kept).

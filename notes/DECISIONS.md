@@ -2398,3 +2398,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"A) the stricter rules should apply to the track, so that track can't be so close together that it causes that spiral, right?  Then do we really need 2? B) what actually caused the first room to have no door available?  I wonder if the track formula can create track that goes above the starting point (infinitely?)?  I think I noticed this in one of my last runs, could that be getting in the way?"*
   - Answered: rules on the track first, the check as a test over many mines rather than a redo in play; the start is one layer under a hard top, track above cannot block the way in; 261's cause needs a run.
+
+## 2026-12-30 12:30 (user, to orchestrator): the track rules first; the walls pause
+
+- *"yes, start that pane and pause the walls"* (Opus 5.6, high effort, as named to them).
+  - **Decision:** pane `track-rules` (`rounds/track-rules.md`); `wall-and-floor` paused, its branch and ride file kept.

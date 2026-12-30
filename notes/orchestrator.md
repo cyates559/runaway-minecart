@@ -20,6 +20,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 
+**Open with them (speed-b, 21:49):** may the game carry its own changed copy of `wgpu-core` (70 lines, Mac only) for 60 on the MacBook? Recommended yes. Then: put it in, full gate, a Windows picture, land on their word. Second, not urgent: offer the change to the library's makers (public, only on their word). `speed.md` on branch `speed`, at the end.
+
 ## The builds the user has
 
 - `X:\Games\minecart-speed\ride-endless.cmd`: today's game. `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd`: the wall tracks.

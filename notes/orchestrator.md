@@ -12,16 +12,15 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**At work** (watch armed): `tuning-panel-b` (w4:p3K), `tnt-cart-b` (w4:p3N), `wall-and-floor-b` (talks with the user itself). `speed` rests. Each ends in a file to ride; nothing lands before the user has ridden it.
+**At work** (watch armed): `tuning-panel-b` (w4:p3K), `tnt-cart-b` (w4:p3N), `wall-and-floor-b` (talks with the user itself). `speed` (w4:p3B) measures 60 on the MacBook (step 3, a fourth pane, its load is on the MacBook). Each ends in a file to ride; nothing lands before the user has ridden it.
 
-**Next for the user, when a slot is free:** 60 on the MacBook (unlock), then the menu redo (DECISIONS 29 December, three entries), highways (grill), the warning signs and mining equipment (their words; a fresh pane draws).
+**Next for the user, when a slot is free:** the menu redo (DECISIONS 29 December, three entries), highways (grill), the warning signs and mining equipment (their words; a fresh pane draws).
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 
 ## The builds the user has
 
-- `X:\Games\minecart-endless-2\ride-endless.cmd`: still the game of the night (3a28bf7; kept twice in `target/keep`). It becomes the joined game after step 3.
-- `X:\Games\minecart-rock-support\ride-endless-D.cmd`, `ride-endless-D-ideas.cmd`; `X:\Games\minecart-same-curves\ride-endless-curves.cmd`: what they rode this morning; they stay until the joined game is ridden.
+- `X:\Games\minecart-speed\ride-endless.cmd`: today's game. `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd`: the wall tracks.
 - "(dev)" in the Start menu: `X:\Games\minecart`, the old mine.
 - Rides out of a pane's folder leave their notes in THAT folder's `notes\playtest`: look after every ride.
 
@@ -33,17 +32,6 @@ Words: they say **highways** for tracks side by side, "dead end choice" for a wa
 - Obstacles: the look is theirs; two lists (what closes a track; what warns of it); there is always a way through, seen in time; a dead end is seen a bit before the choice; red means closed.
 - Never tell them, before they have ridden both, which of mine one and mine two was picked and which drawn blindly (`rounds/mine-3.md`).
 - Tokens: the weekly limit counts (memory, "helper panes share the usage limit").
-
-## Folders and branches (no pane sits in them unless named above)
-
-| Folder `X:\Games\minecart-…` | What | State |
-|---|---|---|
-| `rock-support` | D's ride files and count tools | On main; folder goes when the joined game is ridden |
-| `mine-roof`, `mine-shape`, `mine-chores`, `impl-mine-5`, `mine-passages` | Begun and left lying, 1 to 4 commits each not on main | The user's word |
-| `site-controls`, `cart` | Website and cart, both done | On main and live; folders may go (nothing lost) |
-| `impl-mine-1` | Old `ride.cmd`, `cave.cmd`, `chasm.cmd`, `shaft.cmd`, Start menu shortcuts | The user's word |
-| `sound` | The user's own pane sits there | Theirs |
-| `pr-2` | A contributor's pull request | The user's word |
 
 ## Machines
 

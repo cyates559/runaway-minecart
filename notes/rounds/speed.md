@@ -1,6 +1,6 @@
 # `speed`: a shorter wait, no late place, 60 on the MacBook
 
-**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook): reached in the two mines ridden, with a change that alters nothing to see (`speed-b`, 2026-12-29); it means carrying a changed graphics library, which is the user's to decide. Not landed: "Step 3: what costs the pictures" at the end.** My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
+**Where it stands (2026-12-29, 19:55, `speed`):** steps 1 and 2 are **on main** (the shorter wait a6a5fd90c, the late places' mend beda0b998, on the user's yes: *"The macbook fixes can go in as well"*), and main's game with both, the dead ends and the controller menus is behind the file to double-click, `X:\Games\minecart-speed\ride-endless.cmd`. **The user has not ridden it yet.** Way back: `target/keep/ride-a6a5fd90c.exe` over `target/ride/endless/minecart.exe`. **Step 3 (60 on the MacBook): reached in the two mines ridden, with a change that alters nothing to see (`speed-b`, 2026-12-29).** It lies in the graphics library: our public fork `cyates559/wgpu`, branch `minecart-30.0.2`, named in the root `Cargo.toml` (user, 2026-12-30: the fork under the library's own licences; only 0BSD code in this repository, so none of the library's and no patch file). **Not landed: `speed-b`'s memory was summarized on 2026-12-30 before the gate; "Step 3: the hand-off for landing the fork" at the end says what is done and what is left.** The measurements are in "Step 3: what costs the pictures". My folder on the MacBook (`~/Documents/minecart-speed`, built libraries) stays for it and is to be deleted at the end. Keep this paragraph true.
 
 ## The user's words and decisions
 
@@ -137,7 +137,7 @@ Built from beda0b998, hidden, 3840x2160, not capped, the user's mine (1134842408
 
 ## Step 3: what costs the pictures (2026-12-29, from 20:51, `speed-b`)
 
-Measured on the MacBook, unlocked and on the charger, window of 1280x720 real pixels (drawn so: the log says it), mine 16494096567986432328, pictures not capped. New in the game for it, on this branch only: `--costs` (what each picture costs the game, the drawing thread and the graphics chip) and `--by-turns <s>` (parts of the picture off and on again every so many seconds of the same ride, so that heat and place are alike). The chip cannot be asked for single parts there: Metal on AMD has no such clock.
+Measured on the MacBook, unlocked and on the charger, window of 1280x720 real pixels (drawn so: the log says it), mine 16494096567986432328, pictures not capped. New in the game for it, on the local branch `speed-costs`, not on main and not asked about yet: `--costs` (what each picture costs the game, the drawing thread and the graphics chip) and `--by-turns <s>` (parts of the picture off and on again every so many seconds of the same ride, so that heat and place are alike). The chip cannot be asked for single parts there: Metal on AMD has no such clock.
 
 - **The drawing thread is what a picture waits for, and most of its work has nothing to do with the look.** One ride of 75 s by turns, development build, milliseconds a picture:
 
@@ -154,7 +154,7 @@ Measured on the MacBook, unlocked and on the charger, window of 1280x720 real pi
 - **Where it goes** (the Mac's `sample`, 6 s): making and freeing small buffers. Every small write to the graphics card makes a new one, a call into the kernel each time. R5 found the same in December (`R5.md`, "42 GPU buffer allocations and frees every frame", a floor of 4 ms on the chip too); nobody took it away.
 - **All MacBook numbers so far are of the development build.** The download is a release build, without the checks that cost some of this (`msg_send_check`: every call to Metal is looked up and verified). Not measured yet when this was written.
 - **Digging** holds 11 threads for the whole ride (4,700 thread-seconds in 420 s), and with it the processor's heat. On the cool machine, 2 threads instead of 14 changed little (prepare 3.5 ms instead of 3.7).
-- **The change (built and measured on the MacBook only, 2026-12-29):** the graphics library (`wgpu-core` 30.0.2) keeps its small buffers and writes them again, on the Mac only; Windows and Linux go on as before. 70 lines, `notes/rounds/speed-wgpu-core.patch`, built with `target/keep/tools/macpatched.sh` (not in git). **Nothing looks different** (a picture from the same spot of each build), no error of the library.
+- **The change (measured on the MacBook, 2026-12-29):** the graphics library (wgpu 30.0.2) keeps its small buffers and writes them again, on the Mac only; Windows and Linux go on as before. Some 70 lines, in our fork (`CHANGED.md` there says which). **Nothing looks different** (a picture from the same spot of each build), no error of the library.
 
 ### The numbers (2026-12-29, 21:13 to 21:44)
 
@@ -179,4 +179,31 @@ Capped at 60, as the user plays, what is after the first minute:
 - **Charging makes heat too:** ride 4 was held back less than ride 1. So the first two rides show the change larger than it is; rides 3 and 4 are the fairer pair, and there it rode first.
 - Nothing came late in any of the four; the digging was as early with the change as without (48 and 49 s before the cart in rides 1 and 2, 33.7 and 33.5 in 3 and 4).
 - **What this does not show:** other mines, rides longer than five minutes, a battery that charges with the change in an unlucky mine, and any other Mac.
-- **What carrying it means:** a copy of the library in the repository (2.1 MB, its own licences MIT and Apache 2.0) and one line in `Cargo.toml`; every folder and the shared libraries compile once anew; at every change of Bevy the 70 lines are to be put in again or dropped. Or a fork on GitHub instead of the copy. Offering it to the library's makers is a third thing, the user's to decide. The question is the user's; nothing is landed.
+- **What carrying it means:** the root `Cargo.toml` names the fork at one fixed commit and says how to drop it; the test `crates/minecart/tests/library.rs` fails if a build does not use it (cargo itself only warns). At a new Bevy before the library's makers have mended it (issue 9123 there), the fork needs a branch of the version that Bevy asks for. The first build of a clone fetches the fork's whole history from GitHub. Nothing was opened or said at the makers' own repository.
+
+## Step 3: the hand-off for landing the fork (`speed-b`, 2026-12-30)
+
+**The orders** (orchestrator, 2026-12-30; the user's words in `DECISIONS.md`, 11:07, 11:09 and 11:14): the changed `wgpu` lives in a public fork under its own licences, marked as changed; no pull request, no comment, nothing opened at gfx-rs. Our repository only names it, at a fixed commit: none of its code and no patch file here or in the history, our own words only. Full gate, a picture on Windows, check that the release build and CI take the fork, then land. Clean the folder on the MacBook after. No `site/` change.
+
+**Done**
+
+- **The fork is public:** `https://github.com/cyates559/wgpu`, branch `minecart-30.0.2`, commit `78d1be245edf7ec33abed4cd4374dd924383f708`: the original's tag `v30.0.2` (`2b38d994`) and one commit of ours, with `CHANGED.md`, a line at the top of the README and of both changed files. `wgpu-core/src` at that tag is the same as the package on crates.io. Nothing was opened at gfx-rs.
+- **Our side:** `[patch.crates-io]` in the root `Cargo.toml` (`wgpu` and `wgpu-types`; the other eight packages come with them), `Cargo.lock`, the test `crates/minecart/tests/library.rs`, a sentence at SPEC's version pin. It is the commit "The game draws with our fork of wgpu" on the local branch `speed`; if that commit is not there, the same files lie changed in `X:\Games\minecart-speed`.
+- **The patch file is out of the history to be landed:** it had been committed on the local branches only, never pushed; `speed` and `speed-costs` were rewritten without it. No branch, here or on the remotes, holds it. The old commits (a29ebb68, f7fd9133) are still among this PC's loose objects: do not bring them back.
+- **Release build on the MacBook with the fork:** `cargo build --release --locked -p minecart` from an export of our files, 10 min 41 s, no error; its log shows six packages compiled from the fork. That binary has not been run. (The rides in the table above were with the same change put into the crates.io package.)
+
+**Under way when this was written:** `scripts\shared-libs.ps1 -Publish` in this folder (from 11:18), which compiles the fork's libraries and hands them to the other folders. It has succeeded when `X:\Games\minecart\target\libs.txt` is of 2026-12-30; if it is not, run it again.
+
+**Left, in this order**
+
+1. The full gate. It has not run with the fork, and neither has the new test.
+2. A picture on Windows from a hidden ride, looked at. `target/keep/tools/quietride-of.ps1` shows the options; nothing while the user rides.
+3. Land: `speed` stood on a4bc25a7, main has moved since. `push.ps1 -Land` takes the whole branch: these notes and the fork, not the measuring switches.
+4. After landing: a clean build from main on the MacBook, and CI on GitHub green. `ci.yml` (Windows) builds the game, so the new test speaks there. The release builds (`package.ps1`, `package-macos.sh`, `package-linux.sh`) run plain `cargo build --release` from the root and so should take the fork; seen only in the MacBook build above. **No build for an Apple processor or for Linux has been made with it.**
+5. The folder `~/Documents/minecart-speed` on the MacBook (about 9 GB, all ours: source copies, builds, logs). Its scripts are in `target/keep/tools`; copy `logs/` first if wanted. The user's own checkout `~/Documents/minecart` stays. At the last try (about 11:30) the MacBook did not answer; nothing of ours was left running there on purpose, but that could not be checked.
+
+**Good to know**
+
+- `--costs` and `--by-turns` (our own code, to measure with) are on the local branch `speed-costs`. The orchestrator was told of them on 2026-12-30; no answer about them yet.
+- `target/keep` (the tools, the changed copy of the library, earlier builds) is only in this folder and goes with the worktree when the pane is closed.
+- `ride-endless.cmd` is the user's file to double-click: not tracked, leave it.

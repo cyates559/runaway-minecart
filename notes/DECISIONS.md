@@ -2347,3 +2347,7 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 ## 2026-12-29 20:41 (user, to orchestrator): features.txt, the curves
 
 - *"yes, add that line"*: More kinds of curves, so the ride repeats itself far less.
+
+## 2026-12-29 20:41 (user, to orchestrator): no features line for the ties
+
+- *"skip it"* (tracks overhead show their ties and rails from underneath).

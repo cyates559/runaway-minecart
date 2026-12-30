@@ -1,6 +1,6 @@
 # `pad-menus`: what the controller cannot do today
 
-**Where it stands (2026-12-29, pad-menus):** built and ridden hidden; **waits for the user to try it** (`ride-pad.cmd`). The sign for hard mode they chose, the red plate, is in it. Nothing landed. Rebased over main with the new cart (25c3aa53) the same afternoon, and the ride file's copy built from that, so it has the approved cart. The whole test run comes with the landing; so far the tests of the menus, the seed, the balance, the desktop, the tuning file, the cart and the sim, and clippy.
+**Where it stands (2026-12-29, pad-menus):** the user rode it with their Xbox 360 pad (session 2026-12-29_16-37-31: Y, the digits, hard; no errors, no F8 notes) and said *"yes, put the controller menus and the HARD plate in"* (19:05). It goes onto main with this commit. Their later wishes for the menus (one window for pause and crash, controller icons, no key names, no time control) are in `DECISIONS.md`, 2026-12-29 16:52: another job. The line for features.txt is the orchestrator's to ask.
 
 ## The user's words (2026-12-29)
 
@@ -46,7 +46,7 @@ The brief's table describes the download. On main the pause screen already had Y
 
 ## Checked
 
-- Hidden rides with a scripted pad, pictures looked at: all of the above, a 20-digit seed, a start with hard remembered, Y during a crash in the endless mine, both looks of the plate (hard, easy, hard again, the same ride anew) in the game and in the endless mine. Not tried with a real pad.
+- Hidden rides with a scripted pad, pictures looked at: all of the above, a 20-digit seed, a start with hard remembered, Y during a crash in the endless mine, both looks of the plate (hard, easy, hard again, the same ride anew) in the game and in the endless mine. With a real pad: the user's ride, above.
 - Seen and left: in a window 540 high the score card's bottom line is half cut off. At 720 it fits.
 
 ## At the landing and the release

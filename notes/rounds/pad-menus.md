@@ -1,6 +1,6 @@
 # `pad-menus`: what the controller cannot do today
 
-**Where it stands (2026-12-29, pad-menus):** the user rode it with their Xbox 360 pad (session 2026-12-29_16-37-31: Y, the digits, hard; no errors, no F8 notes) and said *"yes, put the controller menus and the HARD plate in"* (19:05). It goes onto main with this commit. Their later wishes for the menus (one window for pause and crash, controller icons, no key names, no time control) are in `DECISIONS.md`, 2026-12-29 16:52: another job. The line for features.txt is the orchestrator's to ask.
+**Where it stands (2026-12-29, pad-menus):** the user rode it with their Xbox 360 pad (session 2026-12-29_16-37-31: Y, the digits, hard; no errors, no F8 notes) and said *"yes, put the controller menus and the HARD plate in"* (19:05). **On main 2026-12-29** (4dc70b4e), every test green. Their later wishes for the menus (one window for pause and crash, controller icons, no key names, no time control) are in `DECISIONS.md`, 2026-12-29 16:52: another job. The line in features.txt, with the user's yes, is in too.
 
 ## The user's words (2026-12-29)
 
@@ -52,7 +52,7 @@ The brief's table describes the download. On main the pause screen already had Y
 ## At the landing and the release
 
 - `tuning.rs` is changed in three small places (two texts, and the reset that keeps easy or hard); they stand beside `cart`'s changes without a conflict.
-- `README.md` and the website's controls window still name Tab: they describe the download and change with the release. features.txt and plan.txt are not touched (`site/` is not this pane's).
+- `README.md` and the website's controls window still name Tab: they describe the download and change with the release. features.txt has its line; plan.txt needed none.
 
 ## The job
 

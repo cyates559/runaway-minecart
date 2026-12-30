@@ -14,6 +14,8 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **At work** (watch armed): `tuning-panel-b` (w4:p3K), `tnt-cart-b` (w4:p3N), `wall-and-floor-b` (talks with the user itself). `speed-b` (w4:p3P) measures 60 on the MacBook (step 3, a fourth pane, its load is on the MacBook). Each ends in a file to ride; nothing lands before the user has ridden it.
 
+**Ready, the user told:** the tuning panel, `X:\Games\minecart-tuning-panel\ride-endless-tuning.cmd` then F2 (20:59, committed 699ee866, not pushed; tried by script only; checklist in its round file; `tuning-panel-b` rests).
+
 **Next for the user, when a slot is free:** the menu redo (DECISIONS 29 December, three entries), highways (grill), the warning signs and mining equipment (their words; a fresh pane draws).
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.

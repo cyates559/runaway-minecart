@@ -2320,3 +2320,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"for the tuning menu I like option 1 the tabs..."*
   - **Decisions** (dialog): built from the pause screen's windows; "Copy tuning" also saves camera and picture settings, added at the end of the file; a "Load my last copy" button, the start stays with the defaults; the settings that do nothing in the endless mine are left out now (they chose this over an "Old mine" tab, so the old mine is no longer tuned from the panel).
+
+## 2026-12-29 19:48 (user, to wall-and-floor-b): the walls, after the second pictures
+
+- *"the version with rocks+track changed does seem better. I'd almost want to have it turned up a notch... but I can do a test of it (without turning up a notch)"*
+  - A file to ride as it is (`ride-endless-walls.cmd`). Still open: whether a cave may lose a way out for wall tracks (the default keeps them).

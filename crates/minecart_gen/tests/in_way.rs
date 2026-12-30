@@ -134,7 +134,13 @@ fn it_lies_on_ground_and_is_seen_in_time() {
         (9, (0, 0, 9)),
     ];
     // (And carts full of TNT that were knocked off the rails, on cribs and on gravel.)
-    let tnt = [(2, (1, 0, 11)), (5, (1, 0, 3)), (14, (1, 0, 11))];
+    // Then one that was laid on a bridge and is a plain stop now.
+    let tnt = [
+        (2, (1, 0, 11)),
+        (5, (1, 0, 3)),
+        (14, (1, 0, 11)),
+        (17, (1, 1, 7)),
+    ];
     let more = boulders.into_iter().chain(tnt).filter(|_| asked.is_none());
     let ids: Vec<(u64, Id)> = more.chain(ids).collect();
     let all = par_rows(ids.len(), |i| look(ids[i].0, ids[i].1));

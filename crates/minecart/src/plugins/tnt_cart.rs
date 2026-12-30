@@ -547,9 +547,9 @@ mod tests {
                 let f = way.at(stop.z);
                 if meets(
                     &near(1),
-                    f.pos + f.up * 0.62 - f.tangent * 0.6,
+                    f.pos + f.up * 0.62 - f.tangent * 3.0,
                     f.tangent,
-                    0.8,
+                    3.2,
                 ) {
                     say("a stop before it".into());
                 }

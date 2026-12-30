@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**At work** (watch armed): `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q, since 21:39; the turned-up walls, into the ride file; its folder also holds the ridden one in `target/keep`), `speed-b` (w4:p3P) measures 60 on the MacBook (step 3, a fourth pane, its load is on the MacBook). Each ends in a file to ride; nothing lands before the user has ridden it.
+**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-b` (w4:p3P). Open for the user: two rides (TNT cart, walls), the graphics library, the tuning panel's features.txt line, mine 261, the old spiral.
 
 **Tuning panel: on main** 21:32 (c2db88b5), the user's yes. Open with them: its features.txt line ("The F2 tuning panel is now a window with tabs, in the same look as the pause screen."). `tuning-panel-b` done; close it on their word.
 

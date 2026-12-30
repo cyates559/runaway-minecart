@@ -6,13 +6,11 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** on 27 December two panes waited from 12:40 to 13:38 for my go-ahead, because my turn had ended and nothing woke me. **While any pane works, the watch runs under a Monitor** (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here.
 
-## Where it stands (2026-12-29, 16:27)
+## Where it stands (2026-12-29, 19:23)
 
-**This pane** is the orchestrator (Sonnet 5.6, `orchestrator` in herdr). Cleared and started fresh at 16:25; the user's page rewritten then. **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; folders with work not on main are not removed without their word; `sound` is theirs.
+**This pane** is the orchestrator (Sonnet 5.6). **The user's standing word:** *"you control all the tabs in this space if you need to start up new ones or close down old ones, please do. I do want to avoid the summarizing"*. A new pane for work they said yes to gets Opus 5.6 high; `sound` is theirs.
 
-**All panes rest; the watch is off.** Arm it when a pane is given work. A pane from before 29 December: ask whether it was summarized before giving it more.
-
-**Done on 29 December:** cart on main (25c3aa53, approved, recess 4 cm); website live with the tabbed controls and the Field Guide drawings (1a6d992f).
+**Now:** walking the user through everything open, one thing at a time (their word, 29 December). Done: controller menus and HARD plate on main (features line too); cart, site-controls, mine-obstacles folders removed (ride notes in `X:\Games\minecart-kept`); PR #2 waits until the new world is final. `speed` is landing `speed-late` (watch runs). **Asked: the tuning panel's four questions.** Next: walls, TNT cart, the three older ride folders, five early experiments, old ride files, `pad-menus` pane and folder to close. The menu redo (DECISIONS 29 December) starts only after all that.
 
 ## Waiting for the user, one at a time
 

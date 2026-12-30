@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**Nothing is at work** (22:31; watch stopped, arm it when a pane starts). Resting: `tnt-cart-b` (w4:p3N), `wall-and-floor-c` (w4:p3Q), `speed-c`. Open for the user: two rides (TNT cart, walls), mine 261, the old spiral.
+**At work:** `track-rules` (watch armed). Resting: `wall-and-floor-c` (paused). `tnt-cart-b` and `speed-c` closed, folders kept.
 
 **Tuning panel: on main** (c2db88b5); no features line (their word).
 
@@ -20,9 +20,9 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 Words: they say **highways** for tracks side by side, "dead end choice" for a way that ends the game; say "the file you double-click", not "ride version". Unsent text in a pane's input box is never theirs.
 
-**The MacBook at 60:** their yes to a public fork (`cyates559/wgpu`, branch `minecart-30.0.2`; only 0BSD in our repo). `speed-c` (since 11:32, folder `minecart-speed`) runs the gate, lands, proves it on the MacBook (may need the user to wake it). Open: measuring switches (branch `speed-costs`) to main?
+**The MacBook at 60: on main** (the fork `cyates559/wgpu`; CI green). Folder `minecart-speed` kept (ride file from before the fork, `speed-costs` branch). Open, not urgent: measuring switches to main? today's main into the ride file? a features.txt line.
 
-**Ready, the user told (22:12):** the TNT cart, `X:\Games\minecart-tnt-cart\ride-endless-tnt.cmd` (1: mine 9, on the rails; 2: mine 321, knocked off). Committed ccbaf4d4, not landed. To ask after the ride: seen in time? how often, 1 in 4, the crash words. With the landing: `SPEC.md` 7.2 and a features.txt line to ask. `tnt-cart-b` rests.
+**TNT cart: on main** (641d5841, their yes, 30 December); folder kept. Open: its features.txt line (asked). The explosion is a later round.
 
 **Ready, the user told (22:30):** the turned-up walls, `X:\Games\minecart-wall-and-floor\ride-endless-walls.cmd` (branch `wall-and-floor`, not pushed; the ridden one in `target/keep`; other tests, marks, routes, MacBook not run). Unheld track in mine 87: 154 m of 31 km, 64 of it an old spiral that main has too: **ask them** whether to mend it (changes main's mines). `wall-and-floor-c` rests.
 

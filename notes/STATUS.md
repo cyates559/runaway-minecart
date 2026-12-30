@@ -1,7 +1,7 @@
 # Status
 
 **Phase:** B (implementation rounds). The release is v0.5.0 (R10, approved 2026-12-18). On 2026-12-23 the user said yes to a new mine, dug in places by crews (`notes/rounds/W2-third-look.md`). **Every round that is left, in order: `notes/PLAN.md`.**
-**Next step (2026-12-30):** `speed-c` proves the fork on the MacBook; `track-rules` makes unheld track and a mine without a way in impossible (`rounds/track-rules.md`); `wall-and-floor` paused; the TNT cart waits for the user's ride (`orchestrator.md`).
+**Next step (2026-12-30):** the TNT cart and the Mac's 60 are on main; `track-rules` works (`rounds/track-rules.md`); `wall-and-floor` paused (`orchestrator.md`).
 **Carried over from R10:** "the missing part of the post" (19:18 session, note 3, 2,572 m) is untraced (`notes/rounds/plan-audit.md`, section 10).
 **Review passes:** Phase A closed after 5 passes plus a user check-in (2026-11-27 to 2026-12-03). Retrospective in `notes/RETRO.md`.
 

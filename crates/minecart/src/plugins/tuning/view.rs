@@ -816,7 +816,10 @@ pub(super) fn say(
                 }
             }
             Says::Help => help(&panel, real.elapsed_secs_f64()),
-            Says::Keys => if panel.in_hand && input.gamepad_connected {
+            Says::Keys => if panel.in_hand
+                && input.gamepad_connected
+                && matches!(panel.panel.focus, Spot::Row(_))
+            {
                 "X  puts it back"
             } else {
                 "F2 hides this"

@@ -348,7 +348,7 @@ pub static SETTINGS: &[Setting] = &[
     setting!(Air, "planner", "switch_deadzone", "Lean for a switch", slide(0.0, 0.8, 0.01, ""), "From the next restart.", plan.switch_deadzone),
 
     setting!(Runaway, "runaway", "v_stall", "Comes below", slide(0.0, 3.0, 0.1, "m/s"), "Slower than this, and the runaway cart comes.", runaway.v_stall),
-    setting!(Runaway, "runaway", "t_back", "Time before it comes", slide(0.0, 10.0, 0.5, "s"), "0: the moment you stop.", runaway.t_back),
+    setting!(Runaway, "runaway", "t_back", "Time before it comes", slide(0.0, 10.0, 0.5, "s"), "The endless mine starts with never. 0: the moment you stop.", runaway.t_back),
     setting!(Runaway, "runaway", "spawn_behind", "How far behind", slide(10.0, 100.0, 1.0, "m"), "", runaway.spawn_behind),
     setting!(Runaway, "runaway", "v_runaway", "Its speed", slide(3.0, 30.0, 0.5, "m/s"), "", runaway.v_runaway),
     setting!(Runaway, "runaway", "give_up_behind", "Gives up at", slide(50.0, 400.0, 5.0, "m"), "", runaway.give_up_behind),
@@ -390,7 +390,9 @@ impl Setting {
     }
 
     pub fn changed(&self, now: &Values, home: &Values) -> bool {
-        !self.is_players() && ((self.get)(now) - (self.get)(home)).abs() > 1e-6
+        let (now, home) = ((self.get)(now), (self.get)(home));
+        // (Two that never end differ by no number.)
+        !self.is_players() && now != home && (now - home).abs() > 1e-6
     }
 
     /// Set it to a number out of the file, kept in its range.
@@ -412,7 +414,12 @@ impl Setting {
         let Shape::Slide { step, times, .. } = self.shape else {
             return String::new();
         };
-        let mut s = format!("{:.5}", (self.get)(values) * times);
+        let v = (self.get)(values) * times;
+        // (`--no-runaway` and its like: a time that never ends.)
+        if !v.is_finite() {
+            return "never".into();
+        }
+        let mut s = format!("{v:.5}");
         // As many decimals as the step has, and more only for a number typed finer.
         let least = s.len() - 5 + digits(step);
         while s.len() > least && s.ends_with('0') {
@@ -424,6 +431,7 @@ impl Setting {
     /// The number with its unit, or the word of a choice.
     pub fn shown(&self, values: &Values) -> String {
         match self.shape {
+            Shape::Slide { .. } if !(self.get)(values).is_finite() => self.number(values),
             Shape::Slide { unit, .. } => {
                 let space = if unit.is_empty() || unit == "°" {
                     ""
@@ -592,6 +600,22 @@ mod tests {
         by_key("b").slide_to(&mut v, 0.51);
         assert_eq!(v.sim.b, 0.455, "no noise in the file");
         assert_eq!(by_key("msaa").shown(&v), "4x");
+    }
+
+    /// A run option sets the time before the runaway cart comes to infinity; the panel met it in its
+    /// first hidden ride.
+    #[test]
+    fn a_time_without_end_is_shown_and_can_be_set_again() {
+        let mut v = Values::default();
+        v.runaway.t_back = f64::INFINITY;
+        let t = by_key("t_back");
+        assert_eq!((t.number(&v).as_str(), t.along(&v)), ("never", 1.0));
+        assert!(t.shown(&v).starts_with("never"));
+        t.nudge(&mut v, -1);
+        assert_eq!(v.runaway.t_back, 10.0);
+        let mut home = v;
+        home.runaway.t_back = f64::INFINITY;
+        assert!(t.changed(&v, &home) && !t.changed(&home, &home));
     }
 
     #[test]

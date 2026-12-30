@@ -9,6 +9,8 @@ use crate::plugins::xp::Press;
 /// A row's height and what stands over the first one in its page, in the desktop's own pixels.
 pub const ROW: f32 = 23.0;
 pub const OVER_ROWS: f32 = 20.0;
+/// Room for the focus's edge under the last one.
+const UNDER: f32 = 5.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -419,7 +421,7 @@ impl Panel {
         self.scroll = self
             .scroll
             .min(over)
-            .max(top + OVER_ROWS + ROW - room)
+            .max(top + OVER_ROWS + ROW + UNDER - room)
             .max(0.0);
     }
 }
@@ -588,7 +590,7 @@ mod tests {
             p.show_focus(room);
         }
         let all = OVER_ROWS + rows.len() as f32 * ROW;
-        assert_eq!(p.scroll, all - room, "the last row at the foot");
+        assert_eq!(p.scroll, all + UNDER - room, "the last row at the foot");
         p.focus = Spot::Row(rows[0]);
         p.seek = true;
         p.show_focus(room);

@@ -9,7 +9,7 @@
 //! | `hold:a` `free:a` | the same button kept down over the steps between |
 //! | `push:x:y` | the right stick, until the next step |
 //! | `key:t` `key:7` `key:esc` `key:enter` | a key |
-//! | `hover:x:y` `click:x:y` `press` `release` | the mouse, in the desktop's own pixels |
+//! | `hover:x:y` `click:x:y` `press` `release` | the mouse, in the desktop's own pixels; `hover` before a `click` |
 //! | `wait` | nothing |
 //! | `shot` | a picture, `menu-01.png` and on, in `--shot-dir` |
 //! | `quit` | the end |
@@ -90,11 +90,10 @@ fn key(name: &str) -> Option<KeyCode> {
         "w" => KeyCode::KeyW,
         "r" => KeyCode::KeyR,
         "n" => KeyCode::KeyN,
+        "." => KeyCode::Period,
         "f2" => KeyCode::F2,
         "f8" => KeyCode::F8,
         "tab" => KeyCode::Tab,
-        "7" => KeyCode::Digit7,
-        "8" => KeyCode::Digit8,
         "esc" => KeyCode::Escape,
         "enter" => KeyCode::Enter,
         "back" => KeyCode::Backspace,
@@ -102,8 +101,40 @@ fn key(name: &str) -> Option<KeyCode> {
         "down" => KeyCode::ArrowDown,
         "left" => KeyCode::ArrowLeft,
         "right" => KeyCode::ArrowRight,
-        _ => return None,
+        _ => {
+            return name
+                .parse()
+                .ok()
+                .and_then(|n: usize| DIGITS.get(n).copied())
+        }
     })
+}
+
+const DIGITS: [KeyCode; 10] = [
+    KeyCode::Digit0,
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
+/// What a typed number hears: the digits, the point, Backspace, Enter and Esc.
+fn logical(key: KeyCode) -> Key {
+    match key {
+        KeyCode::Backspace => Key::Backspace,
+        KeyCode::Enter => Key::Enter,
+        KeyCode::Escape => Key::Escape,
+        KeyCode::Period => Key::Character(".".into()),
+        _ => match DIGITS.iter().position(|d| *d == key) {
+            Some(n) => Key::Character(n.to_string().into()),
+            None => Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified),
+        },
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -153,7 +184,7 @@ fn play(
     let mut press_key = |key_code: KeyCode, state: ButtonState| {
         keys.write(KeyboardInput {
             key_code,
-            logical_key: Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified),
+            logical_key: logical(key_code),
             state,
             text: None,
             repeat: false,

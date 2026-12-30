@@ -28,9 +28,9 @@ pub fn write(v: &Values, terrain: &TerrainSettings, seed: u64, run_time: f64) ->
 }
 
 /// The panel's settings as a copied file has them, and how many it had. One it does not have (an
-/// older file has no recess) is as at the start; easy or hard stays as it is.
-pub fn read(text: &str, now: &Values) -> (Values, usize) {
-    let mut out = Values::default();
+/// older file has no recess) is as at the start, `home`; easy or hard stays as it is.
+pub fn read(text: &str, now: &Values, home: &Values) -> (Values, usize) {
+    let mut out = *home;
     out.sim.roll_mode = now.sim.roll_mode;
     // (Not in the file.)
     out.gizmos = now.gizmos;
@@ -312,7 +312,7 @@ mod tests {
             if !s.changed(&v, &home) {
                 s.nudge(&mut v, -1);
             }
-            let (back, found) = read(&text(&v), &home);
+            let (back, found) = read(&text(&v), &home, &home);
             assert_eq!(found, in_file().count());
             let (is, was) = ((s.get)(&back), (s.get)(&v));
             assert!(
@@ -324,6 +324,15 @@ mod tests {
         }
     }
 
+    /// The endless mine keeps the runaway cart away; a copy made there must not bring it back.
+    #[test]
+    fn a_time_without_end_comes_back_as_it_was() {
+        let mut home = Values::default();
+        home.runaway.t_back = f64::INFINITY;
+        let (back, _) = read(&text(&home), &Values::default(), &home);
+        assert_eq!(back.runaway.t_back, f64::INFINITY);
+    }
+
     /// The user's own file of 28 December, from before the recess.
     #[test]
     fn an_older_file_is_read_with_the_start_for_what_it_lacks() {
@@ -333,7 +342,7 @@ mod tests {
         let mut now = Values::default();
         now.sim.roll_mode = RollMode::Physical;
         now.cart.recess = 0.07;
-        let (v, found) = read(old, &now);
+        let (v, found) = read(old, &now, &Values::default());
         assert_eq!(found, 7);
         assert_eq!(v.sim.h, 0.7);
         assert_eq!(v.cart.wheel_half_thickness, 0.0545);

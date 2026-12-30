@@ -70,9 +70,11 @@ impl Plugin for TuningPlugin {
 #[derive(Resource, Default)]
 pub struct TuningPanel {
     panel: Panel,
-    /// The game's values as they stand, and as they are at the start.
+    /// The game's values as they stand, and as this game started with them: a run option may have
+    /// set one, as the endless mine keeps the runaway cart away.
     now: Values,
     home: Values,
+    started: bool,
     /// What the paused desktop heard while this window was in front.
     pub presses: Vec<Press>,
     hands: Vec<Hand>,
@@ -223,9 +225,14 @@ fn work_panel(
     let time = real.elapsed_secs_f64();
     let mut presses = std::mem::take(&mut ui.presses);
     let hands = std::mem::take(&mut ui.hands);
+    if !std::mem::replace(&mut ui.started, true) {
+        ui.home = live.read();
+        ui.now = ui.home;
+    }
     let up = desktop.shows(Win::Tuning);
     let moved = devices.moved.now();
-    let came = up && !std::mem::replace(&mut *was_up, up);
+    // (First, whatever `up` is: closed has to be noted too.)
+    let came = !std::mem::replace(&mut *was_up, up) && up;
     if !up {
         devices.typed.clear();
         *holding = None;
@@ -343,7 +350,7 @@ fn work_panel(
             Deed::Load => match file::last_copy() {
                 Ok(text) => {
                     let found;
-                    (now, found) = file::read(&text, &now);
+                    (now, found) = file::read(&text, &now, &ui.home);
                     if found > 0 {
                         ui.panel.arrive(&now, &ui.home);
                         ui.say("Your last copy is back.", time);

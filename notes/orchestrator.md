@@ -47,6 +47,7 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 
 ## Known and waiting
 
+- **Mine 261 has no way in** (`tnt-cart-b`, 21:42; 1 in 420 looked at; read from the code, not tried in the game: the ride would wait for ever; the test looks at mines 1 to 60 only). Nobody's job yet: propose a pane for it.
 - Cracks at shaft 587 m, cave 180 m; chasm 1,236 m looking back almost black; the start picture empty for 1.5 to 2 s; timber, ties and rails change at 26 m ("eventually").
 - Rock in the ties in the new mine: 8 places. One block of rock beside a high track may hang (the ideas' mine, 6.7 km), not traced.
 - The undersides and D together have only been through the gate, not ridden: step 3 rides them.

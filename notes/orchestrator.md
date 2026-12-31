@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Approved:** the release once everything passes (`rounds/release-prep.md`, top), with the resolution line on features.txt; then `purge`, one Opus 5.6 high pane (`rounds/purge.md`), no further release.
 
-**At work:** `track-rules-b` landing (tell them nothing more; close it when on main, keep its folder); `release-prep` (w4:p3Y) finishes and releases after that landing. `ride-release.cmd` handed to the user at 17:27, not ridden by anyone; a longer hidden ride runs. `wall-and-floor-c` paused; `sound` theirs.
+**At work:** track rules on main 17:31, `track-rules-b` closed (folder `minecart-track-rules` kept); close it when on main, keep its folder); `release-prep` (w4:p3Y) finishes and releases after that landing. `ride-release.cmd` handed to the user at 17:27, not ridden by anyone; a longer hidden ride runs. `wall-and-floor-c` paused; `sound` theirs.
 
 **Next for me:** say when release-prep lands; check the release is up (three downloads, site); then start `purge`.
 

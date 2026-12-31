@@ -791,7 +791,7 @@ mod tests {
     fn the_note_camera_stays_out_of_the_cart() {
         let seed = 13466426571386268339u64;
         let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
+        let mut planner = Planner::new(seed, PlanParams::yard());
         planner.plan_to(&mut track, 2_100.0);
         let space = *planner.space();
         let d = DensityParams::default();
@@ -846,7 +846,7 @@ mod tests {
         use minecart_gen::density::leaf_ends;
         use minecart_gen::mesh::mesh_chunk_styled;
         let mut track = Track::new();
-        Planner::new(3, PlanParams::default()).plan_to(&mut track, 400.0);
+        Planner::new(3, PlanParams::yard()).plan_to(&mut track, 400.0);
         let params = DensityParams::default();
         let field = DensityField::new(&track, 3, params);
         let facet = 0.5 * params.cell_size * 3f64.sqrt();

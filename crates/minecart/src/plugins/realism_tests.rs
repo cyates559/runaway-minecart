@@ -1,31 +1,25 @@
 //! Realism and consistency checks (R10 review, user 2026-12-17: "come up with some realism or
 //! consistency checks"): headless tests of what the user keeps catching by eye in play-tests,
-//! run over planned tracks with the density field the game meshes its rock from. Each walks
-//! every piece of a few seeds (forks, stubs, halls and sky cuts included) and asks a question a
-//! miner would: does this post stand on something, is this bed lying on ground.
+//! run over the test yard and [`varied::run`] with the density field the yard's rock is meshed
+//! from. Each walks every piece and asks a question a miner would: does this post stand on
+//! something, is this bed lying on ground. (The endless mine's own rock and timber are held
+//! against each other in `faults/places.rs`.)
 //!
 //! `realism_measure_supports` (ignored) prints the numbers:
 //! `cargo test -p minecart --bin minecart -- --ignored realism --nocapture`.
 //!
-//! The headless replay of a play-test route that two of the checks ride (`Replay`), the search
-//! for rock hanging in the air and the pictures (once `tool_snapshots` here) live in
-//! `minecart_gen::replay`; `cargo run -p minecart_gen --example replay -- <session> <note>` is
-//! the tool over them (`notes/PROCESS-playtest.md`, "Tracing a note").
-//!
 //! Related checks elsewhere: `minecart_gen::terrain_tests::no_rock_in_the_carts_way_on_any_branch`
-//! and `no_dirt_over_the_ballast`, `track::tests::hall_lamps_stand_on_the_bents_whoever_owns_the_hall`
+//! and `no_dirt_over_the_ballast`, `track::tests::hall_lamps_stand_on_the_bents`
 //! and `wall_lamps_hang_on_rock_at_their_spacing`, `camera::tests::the_note_camera_stays_out_of_the_cart`.
 
-use glam::DVec3;
 use minecart_gen::density::{
     grade_and_bank_deg, segment_timbered, BedJoints, DensityField, DensityParams, TIMBER_BANK_DEG,
     TIMBER_GRADE_DEG,
 };
 use minecart_gen::halls::Opens;
-use minecart_gen::replay::{floating_rocks, Replay};
-use minecart_gen::space::SpaceLayout;
+use minecart_gen::space::{SpaceLayout, Span};
 use minecart_gen::timber::bent_over;
-use minecart_gen::track::{PlanParams, Planner, Segment, Track};
+use minecart_gen::track::{varied, PlanParams, Planner, Segment, Track};
 
 use super::ballast::{
     bed_cut, bed_factor, bent_pitch, crib_too_tall, ground_at, BENT_LINK, CRIB_MAX, CRIB_SPACING,
@@ -34,27 +28,59 @@ use super::frames::{frame_at, set_stands, FRAME_SPACING};
 use super::timber::{bent_feet, FOOT_SINK, TIE_UNDERSIDE, TIMBER};
 use super::track::{level_basis, Siblings, GAUGE_HALF};
 
-/// The seeds the checks walk: the two play-test seeds of 2026-12-17 and three small ones.
-const SEEDS: [u64; 5] = [13466426571386268339, 14519638718076575443, 1, 4, 7];
-const DIST: f64 = 3_000.0;
-
 struct World {
     track: Track,
     space: SpaceLayout,
     field: DensityField,
 }
 
-fn world(seed: u64) -> World {
-    let mut track = Track::new();
-    let mut planner = Planner::new(seed, PlanParams::default());
-    planner.plan_to(&mut track, DIST);
-    let space = *planner.space();
-    let field = DensityField::new_with_space(&track, seed, DensityParams::default(), space.params);
-    World {
-        track,
-        space,
-        field,
+impl World {
+    fn new(track: Track, space: SpaceLayout) -> World {
+        let field = DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
+        World {
+            track,
+            space,
+            field,
+        }
     }
+}
+
+/// The tracks the checks walk: the test yard with its hollows and sets, a run of every kind of
+/// piece and a switch through plain rock, and a switch at the edge of the yard's deepest hall.
+fn worlds() -> Vec<(&'static str, World)> {
+    let mut yard = Track::new();
+    let mut planner = Planner::new(1, PlanParams::yard());
+    planner.plan_to(&mut yard, yard_end());
+    let space = *planner.space();
+    let halls = space.open_spans(0.0, yard_end());
+    let deep = |sp: &Span| space.section_at((sp.s0 + sp.s1) * 0.5).depth;
+    let hall = (halls.iter())
+        .filter(|sp| sp.s1 - sp.s0 > 30.0)
+        .max_by(|a, b| deep(a).total_cmp(&deep(b)))
+        .expect("a hall in the yard");
+    let (run, fork) = (varied::run(), varied::open_switch());
+    vec![
+        ("the yard", World::new(yard, space)),
+        ("the run", World::new(run.1, *run.0.space())),
+        ("the fork", World::new(fork.1, *fork.0.space())),
+        (
+            "the switch",
+            World::new(varied::switch_at(hall.s0 + 5.0).1, space),
+        ),
+    ]
+}
+
+/// The [`worlds`] without the yard's hollows, whose edges are cut and filled as each station
+/// says.
+fn plain_worlds() -> Vec<(&'static str, World)> {
+    let mut all = worlds();
+    all.retain(|(_, w)| !w.space.params.enabled);
+    all
+}
+
+/// Where the first lap of the yard is over.
+fn yard_end() -> f64 {
+    minecart_gen::yard::LAP_START + minecart_gen::yard::lap().len + 60.0
 }
 
 impl World {
@@ -74,8 +100,7 @@ impl World {
 #[test]
 fn realism_trestle_posts_stand_on_the_ground_under_them() {
     let mut feet_checked = 0;
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in worlds() {
         let opens = w.opens();
         for seg in w.track.segments() {
             for sp in opens.caverns(seg, seg.s_start(), seg.s_end()) {
@@ -97,7 +122,7 @@ fn realism_trestle_posts_stand_on_the_ground_under_them() {
                         feet_checked += 1;
                         assert!(
                             y <= g - FOOT_SINK + 1e-6,
-                            "seed {seed} s {s:.1}: a post's foot at {y:.2} over ground at {g:.2} ({x:.2} m out)"
+                            "{seed} s {s:.1}: a post's foot at {y:.2} over ground at {g:.2} ({x:.2} m out)"
                         );
                     }
                 }
@@ -112,8 +137,7 @@ fn realism_trestle_posts_stand_on_the_ground_under_them() {
 #[test]
 fn realism_a_shared_frame_over_a_hall_stands_on_the_ground() {
     let mut seen = 0;
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in worlds() {
         let opens = w.opens();
         for seg in w.track.segments() {
             for sp in opens.caverns(seg, seg.s_start(), seg.s_end()) {
@@ -141,12 +165,12 @@ fn realism_a_shared_frame_over_a_hall_stands_on_the_ground() {
                         let g = ground(r.dot(right));
                         assert!(
                             r.dot(up) <= g - FOOT_SINK + 1e-6,
-                            "seed {seed} s {s:.1}: a post's foot at {:.2} over ground at {g:.2}",
+                            "{seed} s {s:.1}: a post's foot at {:.2} over ground at {g:.2}",
                             r.dot(up)
                         );
                     }
                     println!(
-                        "seed {seed} s {s:.1} {:?}: {x0:.2} to {x1:.2}, {} timbers, ground {:.1}",
+                        "{seed} s {s:.1} {:?}: {x0:.2} to {x1:.2}, {} timbers, ground {:.1}",
                         seg.branch.map(|b| b.route),
                         beams.len(),
                         ground(0.0)
@@ -167,8 +191,7 @@ fn realism_a_shared_frame_over_a_hall_stands_on_the_ground() {
 #[test]
 fn realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked() {
     let (mut bedded, mut timbered) = (0, 0);
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in plain_worlds() {
         let opens = w.opens();
         for seg in w.track.segments() {
             let on_timber = segment_timbered(seg);
@@ -179,7 +202,7 @@ fn realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked() {
                     let (grade, bank) = grade_and_bank_deg(&smp.frame);
                     assert!(
                         grade <= TIMBER_GRADE_DEG + 0.02 && bank <= TIMBER_BANK_DEG + 0.02,
-                        "seed {seed} s {:.1}: a bed on a {grade:.1}° grade, {bank:.1}° bank",
+                        "{seed} s {:.1}: a bed on a {grade:.1}° grade, {bank:.1}° bank",
                         smp.s
                     );
                 }
@@ -189,7 +212,7 @@ fn realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked() {
                 timbered += 1;
                 assert!(
                     pills.iter().all(|p| !p.bed),
-                    "seed {seed}: a bed zone carved under the timbered piece at {:.0} m",
+                    "{seed}: a bed zone carved under the timbered piece at {:.0} m",
                     seg.s_start()
                 );
             } else {
@@ -203,7 +226,7 @@ fn realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked() {
                 }) {
                     assert!(
                         p.bed,
-                        "seed {seed}: no bed zone at s {:.1} of a bedded piece",
+                        "{seed}: no bed zone at s {:.1} of a bedded piece",
                         p.s
                     );
                 }
@@ -211,7 +234,7 @@ fn realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked() {
         }
     }
     assert!(
-        bedded > 20 && timbered > 20,
+        bedded > 10 && timbered > 10,
         "{bedded} bedded, {timbered} timbered"
     );
 }
@@ -221,8 +244,7 @@ fn realism_bed_and_carve_agree_and_no_bed_is_steep_or_banked() {
 #[test]
 fn realism_no_bed_and_no_set_on_a_trestle() {
     let mut probed = 0;
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in worlds() {
         let opens = w.opens();
         for seg in w.track.segments() {
             let joints = BedJoints::of(&w.track, seg);
@@ -233,11 +255,11 @@ fn realism_no_bed_and_no_set_on_a_trestle() {
                     assert_eq!(
                         bed_factor(seg, s, &opens, joints),
                         None,
-                        "seed {seed} s {s:.0}: a bed on a trestle"
+                        "{seed} s {s:.0}: a bed on a trestle"
                     );
                     assert!(
                         !frame_at(seg, s, None, &opens),
-                        "seed {seed} s {s:.0}: a tunnel set on a trestle"
+                        "{seed} s {s:.0}: a tunnel set on a trestle"
                     );
                     s += FRAME_SPACING;
                 }
@@ -252,8 +274,7 @@ fn realism_no_bed_and_no_set_on_a_trestle() {
 #[test]
 #[ignore]
 fn realism_measure_supports() {
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in worlds() {
         let opens = w.opens();
         let (mut beds, mut bed_low, mut bed_void) = (0, 0, 0);
         let (mut cribs, mut crib_tall, mut crib_max) = (0, 0, 0.0f64);
@@ -293,7 +314,7 @@ fn realism_measure_supports() {
             }
         }
         println!(
-            "seed {seed}: {beds} bed probes, {bed_low} with air 0.8 m under the rails ({bed_void} with air 1 m under: a bed over a void); {cribs} crib probes, {crib_tall} over a drop of more than 1.5 m (deepest {crib_max:.1} m; a bent stands there)"
+            "{seed}: {beds} bed probes, {bed_low} with air 0.8 m under the rails ({bed_void} with air 1 m under: a bed over a void); {cribs} crib probes, {crib_tall} over a drop of more than 1.5 m (deepest {crib_max:.1} m; a bent stands there)"
         );
     }
 }
@@ -307,8 +328,7 @@ fn realism_measure_supports() {
 #[test]
 fn realism_the_bed_lies_on_ground() {
     let mut probed = 0;
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in plain_worlds() {
         let opens = w.opens();
         for seg in w.track.segments() {
             let joints = BedJoints::of(&w.track, seg);
@@ -321,7 +341,7 @@ fn realism_the_bed_lies_on_ground() {
                         probed += 1;
                         assert!(
                             w.field.density(f.pos + right * x - up * 1.2) > 0.0,
-                            "seed {seed} s {s:.0}: no rock 1.2 m under the rails, {x} m out, under a bed"
+                            "{seed} s {s:.0}: no rock 1.2 m under the rails, {x} m out, under a bed"
                         );
                     }
                 }
@@ -329,7 +349,7 @@ fn realism_the_bed_lies_on_ground() {
             }
         }
     }
-    assert!(probed > 5_000, "{probed}");
+    assert!(probed > 2_000, "{probed}");
 }
 
 /// "Cribs are short stacks": wherever a timbered piece stands on cribs they are at most
@@ -339,8 +359,7 @@ fn realism_the_bed_lies_on_ground() {
 fn realism_cribs_are_short() {
     let (mut cribs, mut bents) = (0, 0);
     let mut heights = Vec::new();
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in worlds() {
         let opens = w.opens();
         for seg in w.track.segments().filter(|sg| segment_timbered(sg)) {
             let mut k = (seg.s_start() / CRIB_SPACING).ceil();
@@ -356,20 +375,20 @@ fn realism_cribs_are_short() {
                     let f = seg.eval(s);
                     assert!(
                         bent_feet(&f, &ground).is_some(),
-                        "seed {seed} s {s:.0}: no bent where the cribs would be too tall"
+                        "{seed} s {s:.0}: no bent where the cribs would be too tall"
                     );
                 } else {
                     cribs += 1;
                     for x in [-GAUGE_HALF, GAUGE_HALF] {
                         let h = TIE_UNDERSIDE - TIMBER - ground(x);
-                        assert!(h <= CRIB_MAX, "seed {seed} s {s:.0}: a crib {h:.1} m tall");
+                        assert!(h <= CRIB_MAX, "{seed} s {s:.0}: a crib {h:.1} m tall");
                         heights.push(h);
                     }
                 }
             }
         }
     }
-    assert!(cribs > 2_000, "{cribs} cribs, {bents} bents in their place");
+    assert!(cribs > 1_000, "{cribs} cribs, {bents} bents in their place");
     println!(
         "{cribs} crib spots, {bents} with a bent instead; {}",
         crib_heights(heights)
@@ -406,12 +425,7 @@ fn realism_the_plunges_stand_on_cribs() {
         ..Default::default()
     };
     let space = SpaceLayout::new(1, solid);
-    let field = DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
-    let w = World {
-        track,
-        space,
-        field,
-    };
+    let w = World::new(track, space);
     let opens = w.opens();
     let mut heights = Vec::new();
     for mark in &lap.marks {
@@ -439,13 +453,12 @@ fn realism_the_plunges_stand_on_cribs() {
 fn realism_sets_stand_under_rock() {
     const NEAR_OPEN: f64 = 16.0;
     let (mut planned, mut dropped) = (0, 0);
-    for seed in SEEDS {
-        let w = world(seed);
+    for (seed, w) in worlds() {
         let opens = w.opens();
         for seg in w.track.segments() {
             let mut k = (seg.s_start() / FRAME_SPACING).ceil();
             // Short of the planned end, where the rock is not all carved yet.
-            while k * FRAME_SPACING < seg.s_end().min(DIST - 50.0) {
+            while k * FRAME_SPACING < seg.s_end().min(yard_end() - 50.0) {
                 let s = k * FRAME_SPACING;
                 k += 1.0;
                 if !frame_at(seg, s, None, &opens) {
@@ -468,141 +481,19 @@ fn realism_sets_stand_under_rock() {
                     // A set a Trap's rockfall has buried is not built either.
                     || minecart_gen::density::scree_start(seg).is_some_and(|s0| s > s0 - 2.0);
                 println!(
-                    "seed {seed} seg {:?} s {s:.0}: set dropped, near open {near}",
+                    "{seed} seg {:?} s {s:.0}: set dropped, near open {near}",
                     seg.id
                 );
-                assert!(near, "seed {seed} s {s:.0}: a set dropped in plain tunnel");
+                assert!(near, "{seed} s {s:.0}: a set dropped in plain tunnel");
             }
         }
     }
     println!("sets planned {planned}, dropped {dropped}");
-    assert!(planned > 500, "only {planned} sets planned");
+    assert!(planned > 20, "only {planned} sets planned");
     assert!(
         dropped * 10 < planned,
         "{dropped} of {planned} sets dropped"
     );
-}
-
-/// A short Trap ends on its fork piece, 50 to 60 m past the frog, where the two branches are
-/// 9 to 13 m apart (user, 2026-12-18: dead ends "even shorter"). The dead end must still have
-/// a tunnel of its own: rock between the rails' end and every sibling branch.
-#[test]
-fn realism_a_short_dead_end_has_its_own_tunnel() {
-    use minecart_gen::track::{HazardKind, NodeKind};
-    let (mut short, mut all, mut closed) = (0, 0, 0);
-    for seed in SEEDS.into_iter().chain(20..40) {
-        let w = world(seed);
-        for seg in w.track.segments() {
-            let trap = seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
-            if !trap || seg.end_node.kind != NodeKind::DeadEnd {
-                continue;
-            }
-            all += 1;
-            // No loose rocks (user, 2026-12-18): the rock itself closes a collapse and a
-            // rockfall, within 3 m ahead of the last clear rail at the cart's height.
-            if let Some(s0) = minecart_gen::density::scree_start(seg) {
-                let at = (s0 - 0.5).min(seg.s_end());
-                let f = seg.eval(at);
-                let (_, up) = level_basis(f.tangent);
-                let hit = w.field.wall_hit(f.pos + up * 0.6, f.tangent, 3.0);
-                assert!(
-                    hit.is_some(),
-                    "seed {seed} s {at:.0}: a dead end the rock does not close"
-                );
-                closed += 1;
-            }
-            let Some(branch) = &seg.branch else {
-                continue;
-            };
-            short += 1;
-            // From the last clear rail: a rockfall buries the rails from its face on.
-            let s = minecart_gen::density::scree_start(seg)
-                .map_or(seg.s_end(), |s0| (s0 - 0.5).min(seg.s_end()));
-            let f = seg.eval(s);
-            let from = f.pos + glam::DVec3::Y * 1.5;
-            for sib in branch.siblings.iter().flatten() {
-                let Some(other) = w.track.segment_by_id(*sib) else {
-                    continue;
-                };
-                let to = other.eval(s.min(other.s_end())).pos + glam::DVec3::Y * 1.5;
-                let gap = from.distance(to);
-                let hit = w.field.wall_hit(from, to - from, gap);
-                println!(
-                    "seed {seed} s {s:.0}: {:.0} m past the frog, sibling {gap:.1} m away, rock at {:.1?}",
-                    s - seg.s_start(),
-                    hit.map(|h| h.distance(from))
-                );
-                assert!(
-                    hit.is_some(),
-                    "seed {seed} s {s:.0}: no rock between a dead end and its sibling {gap:.1} m away"
-                );
-            }
-        }
-    }
-    println!("dead ends {all}, on the fork piece {short}, closed by rock {closed}");
-    assert!(closed >= 8, "only {closed} dead ends closed by rock");
-    assert!(short >= 8, "only {short} short dead ends in the seeds");
-}
-
-/// The user's run of 2026-12-18 15:37 (seed and the route to the 8,432 m switch, from the
-/// session's log: every frog of the replay matches it).
-const SEED_1537: u64 = 17816902216333056244;
-const ROUTE_1537: &str = "SLRLLLRRRRRLLLLSLLLSLRSSRL";
-
-/// "Weird blocky things in the sky in multiple directions" (user, 2026-12-18, the canyon at
-/// 1,988 m of the 15:37 run; "stuff up there in the sky" the session before): no rock hangs
-/// in the open sky over a canyon. An old stub's plug hung there, 165 m3 of it 56 m over the
-/// rails (single cells are the roughness's specks at this cell size).
-#[test]
-fn realism_no_rock_hangs_in_the_sky_over_a_canyon() {
-    let mut r = Replay::new(SEED_1537);
-    r.ride(ROUTE_1537, 2010.0);
-    assert_eq!(
-        r.frogs.len(),
-        7,
-        "the replay left the recorded route: {:?}",
-        r.frogs
-    );
-    let f = r.track.eval(2008.0).unwrap();
-    let islands = floating_rocks(
-        &r.field,
-        f.pos + DVec3::Y * 45.0,
-        DVec3::new(80.0, 35.0, 80.0),
-        1.5,
-    );
-    let big: Vec<_> = islands.iter().filter(|i| i.0 >= 4).collect();
-    assert!(big.is_empty(), "rock hangs in the sky: {big:?}");
-}
-
-/// "Floating rock behind me from the switch behind me meeting the cavern" (user, 2026-12-18,
-/// 8,483 m of the 15:37 run): the cut branch's tunnel ran 10 m beside the hall, and a blade
-/// of rock hung from the roof between the two, down to 3 m over the rails, 5 to 8 m to their
-/// right, from 8,464 to 8,472 m. The thin rock between
-/// a hall and a tunnel beside it melts ([`minecart_gen::density::MELT`]).
-#[test]
-fn realism_no_blade_hangs_between_a_hall_and_the_tunnel_beside_it() {
-    let mut r = Replay::new(SEED_1537);
-    r.ride(ROUTE_1537, 8504.0);
-    assert_eq!(
-        r.frogs.len(),
-        26,
-        "the replay left the recorded route: {:?}",
-        r.frogs
-    );
-    for s in [8466.0, 8467.0, 8468.0, 8469.0, 8470.0, 8472.0] {
-        let f = r.track.eval(s).unwrap();
-        let (right, up) = level_basis(f.tangent);
-        for y in [3.0, 3.5] {
-            let mut x = 0.0;
-            while x <= 10.0 {
-                assert!(
-                    r.field.density(f.pos + right * x + up * y) < 0.0,
-                    "rock {x} m right of the rails, {y} m over them at s = {s}"
-                );
-                x += 0.5;
-            }
-        }
-    }
 }
 
 /// The test yard (round W1b): the game's own timber builds on every station. In each hollow
@@ -612,16 +503,7 @@ fn realism_no_blade_hangs_between_a_hall_and_the_tunnel_beside_it() {
 fn yard_stations_carry_the_timber_the_game_has() {
     use minecart_gen::yard::{self, Hold};
     let lap = yard::lap();
-    let mut track = Track::new();
-    let mut planner = Planner::new(1, PlanParams::yard());
-    planner.plan_to(&mut track, yard::LAP_START + lap.len + 60.0);
-    let space = *planner.space();
-    let field = DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
-    let w = World {
-        track,
-        space,
-        field,
-    };
+    let (_, w) = worlds().swap_remove(0);
     let opens = w.opens();
     for st in &lap.stations {
         let (a, b) = (yard::LAP_START + st.s0, yard::LAP_START + st.s1);

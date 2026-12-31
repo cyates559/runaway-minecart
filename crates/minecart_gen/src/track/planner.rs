@@ -1039,15 +1039,7 @@ impl Planner {
             let leaf_before = leaf.clone();
             let id = child_id(leaf.id, CHILD_NEXT);
             let ctx = self.ctx(leaf);
-            // (Where the cart flies, the rails left out and the room over it come from the
-            // checks.)
-            let flown = piece
-                .is_airtime()
-                .then(|| self.evaluate_with(leaf, &piece, &ctx, false));
-            let ev = match flown {
-                Some(Ok(ev)) => ev,
-                _ => self.evaluate_unchecked(leaf, &piece, &ctx),
-            };
+            let ev = self.evaluate_laid(leaf, &piece, &ctx);
             let base = leaf_before;
             let mut seg = self.commit(idx, id, piece, ev, false, None);
             added.push(seg.id);
@@ -1106,10 +1098,7 @@ impl Planner {
         run_up: &[Piece],
         ways: &'static crate::yard::Switch,
     ) {
-        assert_eq!(self.leaves.len(), 1);
-        for piece in run_up {
-            self.lay_here(0, piece, track);
-        }
+        self.lay_run(track, run_up);
         self.lay_yard_switch(0, 1, ways, track, &mut Vec::new());
         if ways.crossing.is_some() {
             return;
@@ -1121,10 +1110,19 @@ impl Planner {
         }
     }
 
-    /// One piece after a leaf, unchecked.
+    /// Lay these pieces at the open end of a plan with a single one (tests, as
+    /// [`Planner::lay_sheet_here`]).
+    pub fn lay_run(&mut self, track: &mut Track, pieces: &[Piece]) {
+        assert_eq!(self.leaves.len(), 1);
+        for piece in pieces {
+            self.lay_here(0, piece, track);
+        }
+    }
+
+    /// One piece after a leaf, never rejected.
     fn lay_here(&mut self, idx: usize, piece: &Piece, track: &mut Track) -> SegmentId {
         let ctx = self.ctx(&self.leaves[idx]);
-        let ev = self.evaluate_unchecked(&self.leaves[idx], piece, &ctx);
+        let ev = self.evaluate_laid(&self.leaves[idx], piece, &ctx);
         let id = child_id(self.leaves[idx].id, CHILD_NEXT);
         let seg = self.commit(idx, id, *piece, ev, false, None);
         track.push(seg);
@@ -2312,6 +2310,16 @@ impl Planner {
         }
         self.stats.segments += 1;
         seg
+    }
+
+    /// A piece that is laid whatever the checks say. (Where the cart flies, the rails left out
+    /// and the room over it come from them.)
+    fn evaluate_laid(&self, leaf: &Leaf, piece: &Piece, ctx: &Ctx) -> Eval {
+        let flown = (piece.is_airtime()).then(|| self.evaluate_with(leaf, piece, ctx, false));
+        match flown {
+            Some(Ok(ev)) => ev,
+            _ => self.evaluate_unchecked(leaf, piece, ctx),
+        }
     }
 
     /// Integrate without checks (the first straight, the forced fallback).

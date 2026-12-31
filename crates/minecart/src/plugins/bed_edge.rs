@@ -1053,7 +1053,7 @@ mod tests {
     fn bench_beds() {
         let seed = 3;
         let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
+        let mut planner = Planner::new(seed, PlanParams::yard());
         planner.plan_to(&mut track, 1500.0);
         let space = *planner.space();
         let density = DensityParams::default();
@@ -1137,7 +1137,7 @@ mod tests {
     /// and what each costs.
     fn ways_lie_on_the_ground(seed: u64) {
         let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
+        let mut planner = Planner::new(seed, PlanParams::yard());
         planner.plan_to(&mut track, 500.0);
         let space = *planner.space();
         let density = DensityParams::default();
@@ -1229,7 +1229,7 @@ mod tests {
         let ride = Ride::new(dug, &routes).unwrap();
         let look = Look::of(n.seed, n.id);
         let rock = Rock::new(&places, &ride.dug, &Digging::default(), look);
-        let space = Planner::new(1, PlanParams::default());
+        let space = Planner::new(1, PlanParams::yard());
         let (space, density) = (*space.space(), DensityParams::default());
         let offset = WorldOffset(DVec3::ZERO);
         let dress = ride.dress(&rock);
@@ -1294,7 +1294,7 @@ mod tests {
     fn how_far_todays_foot_hangs() {
         for seed in [3u64, 7, 18] {
             let mut track = Track::new();
-            let mut planner = Planner::new(seed, PlanParams::default());
+            let mut planner = Planner::new(seed, PlanParams::yard());
             planner.plan_to(&mut track, 1500.0);
             let density = DensityParams::default();
             let field = DensityField::new_with_space(&track, seed, density, planner.space().params);
@@ -1334,7 +1334,7 @@ mod tests {
     #[test]
     fn the_foot_goes_on_over_a_joint() {
         let mut track = Track::new();
-        Planner::new(18, PlanParams::default()).plan_to(&mut track, 600.0);
+        Planner::new(18, PlanParams::yard()).plan_to(&mut track, 600.0);
         let look = BallastLook {
             edge: BedEdge::named("frayed").unwrap(),
             ..BallastLook::default()
@@ -1384,7 +1384,7 @@ mod tests {
             }
         }
         let mut track = Track::new();
-        let mut planner = Planner::new(18, PlanParams::default());
+        let mut planner = Planner::new(18, PlanParams::yard());
         planner.plan_to(&mut track, 200.0);
         let space = *planner.space();
         let seg = track.segments().find(|g| !segment_timbered(g)).unwrap();

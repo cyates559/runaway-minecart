@@ -352,21 +352,23 @@ mod tests {
     use glam::DVec3;
     use minecart_gen::space::SpaceLayout;
     use minecart_gen::space::SpaceParams;
-    use minecart_gen::track::{PlanParams, Planner, Track};
+    use minecart_gen::track::{varied, PlanParams, Planner, Track};
 
     /// Sets stand only in timbered stretches, every 4 m, and the lamp snap lands on one.
     #[test]
     fn frames_stand_in_timbered_stretches_only() {
         let mut track = Track::new();
-        let mut planner = Planner::new(7, PlanParams::default());
+        let mut planner = Planner::new(7, PlanParams::yard());
         planner.plan_to(&mut track, 200.0);
         planner.extend_to(&mut track, 3000.0);
         let space = *planner.space();
-        let mut timbered = 0.0;
-        let mut s = 100.0;
         let mut inside = None;
+        let (mut timbered, mut bare) = (0.0, 0.0);
+        let mut s = 100.0;
         while s < 2800.0 {
-            if space.timbered_at(s).is_some() {
+            if space.timbered_at(s).is_none() {
+                bare += 10.0;
+            } else {
                 timbered += 10.0;
                 // Well inside a timbered run (a cavern may cut a stretch).
                 if space.timbered_at(s - 10.0).is_some()
@@ -379,8 +381,8 @@ mod tests {
             s += 10.0;
         }
         assert!(
-            timbered > 300.0 && timbered < 1800.0,
-            "{timbered} m timbered of 2700"
+            timbered > 0.0 && bare > 0.0,
+            "{timbered} m timbered, {bare} m bare"
         );
         let s = inside.expect("a timbered stretch");
         let near = frame_s_near(s + 1.3, &Opens::plain(&space)).unwrap();
@@ -427,12 +429,11 @@ mod tests {
     /// centreline is within 5 m, so none stands in the other branch's tunnel past a fork.
     #[test]
     fn no_set_while_a_sibling_is_close() {
-        let mut track = Track::new();
-        let mut planner = Planner::new(7, PlanParams::default());
-        planner.plan_to(&mut track, 200.0);
-        planner.extend_to(&mut track, 4000.0);
-        let space = *planner.space();
-        let mut checked = 0;
+        // A switch at the beginning of the yard's timbered stretch.
+        let space = SpaceLayout::new(1, PlanParams::yard().space);
+        let st = (0..3000).find_map(|s| space.timbered_at(s as f64)).unwrap();
+        let (_, track) = varied::switch_at(st.s0);
+        let (mut checked, mut standing) = (0, 0);
         let segs: Vec<&Segment> = track.segments().collect();
         for seg in &segs {
             let Some(branch) = seg.branch else { continue };
@@ -460,10 +461,12 @@ mod tests {
                     checked += 1;
                 } else if space.timbered_at(s).is_some() && gap_pit_depth(seg, s) == 0.0 {
                     assert!(at, "no set at {s:.0} with the sibling {sep:.1} m away");
+                    standing += 1;
                 }
                 s += FRAME_SPACING;
             }
         }
-        assert!(checked > 10, "{checked} close positions checked");
+        assert!(checked > 3, "{checked} close positions checked");
+        assert!(standing > 0);
     }
 }

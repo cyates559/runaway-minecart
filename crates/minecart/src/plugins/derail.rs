@@ -873,7 +873,7 @@ mod tests {
     #[test]
     fn tube_trimesh_indices_are_in_range() {
         let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 150.0);
+        Planner::new(1, PlanParams::yard()).plan_to(&mut track, 150.0);
         let offset = WorldOffset::default();
         for seg in track.segments() {
             let (v, idx) = tube_trimesh(seg, &offset);
@@ -942,7 +942,7 @@ mod tests {
     #[test]
     fn a_wreck_strikes_the_buffer_stop_of_a_place() {
         let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 100.0);
+        Planner::new(1, PlanParams::yard()).plan_to(&mut track, 100.0);
         let mut seg = track.live_segments().next().unwrap().clone();
         seg.hazards.clear();
         let meets = 0.5 * (seg.s_start() + seg.s_end());
@@ -994,7 +994,7 @@ mod tests {
     #[test]
     fn ragdoll_comes_to_rest_inside_the_tube() {
         let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
+        Planner::new(1, PlanParams::yard()).plan_to(&mut track, 300.0);
         let (t, v) = settle(&track, 60.0, None);
         assert!(v.length() < 0.5, "tub still moving at {:?}", v.0);
         let (h, x) = tub_in_tunnel(&track, &t);
@@ -1019,7 +1019,7 @@ mod tests {
         use minecart_gen::density::{DensityField, DensityParams};
         use minecart_gen::mesh::mesh_chunk_styled;
         let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
+        Planner::new(1, PlanParams::yard()).plan_to(&mut track, 300.0);
         let params = DensityParams::default();
         let field = DensityField::new(&track, 1, params);
         let s = 60.0;

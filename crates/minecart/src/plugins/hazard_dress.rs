@@ -938,7 +938,7 @@ mod tests {
         let mut out = Vec::new();
         for seed in 1..=6 {
             let mut track = Track::new();
-            let mut planner = Planner::new(seed, PlanParams::default());
+            let mut planner = Planner::new(seed, PlanParams::yard());
             planner.maintain(&mut track, 1.0);
             planner.extend_ahead(&mut track, 600.0);
             for seg in track.segments().filter(|g| g.s_end() - g.s_start() > 24.0) {

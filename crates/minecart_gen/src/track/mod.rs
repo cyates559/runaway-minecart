@@ -14,6 +14,7 @@ mod sheet;
 mod source;
 mod speed;
 mod turtle;
+pub mod varied;
 
 pub use clearance::ClearanceHash;
 pub use flight::{

@@ -1331,7 +1331,7 @@ mod tests {
     use minecart_gen::density::{segment_timbered, timber_carry};
     use minecart_gen::space::SpaceLayout;
     use minecart_gen::space::SpaceParams;
-    use minecart_gen::track::{Piece, PlanParams, Planner, Track};
+    use minecart_gen::track::{varied, Piece, PlanParams, Planner, Track};
 
     /// A layout with no open spans.
     fn no_space() -> SpaceLayout {
@@ -1352,7 +1352,7 @@ mod tests {
     fn a_cavern_crossing_is_a_trestle_without_a_bed() {
         let seed = 5;
         let mut track = Track::new();
-        let params = PlanParams::default();
+        let params = PlanParams::yard();
         let mut planner = Planner::new(seed, params);
         planner.plan_to(&mut track, 200.0);
         planner.extend_to(&mut track, 3000.0);
@@ -1430,14 +1430,11 @@ mod tests {
     }
 
     fn banked_segment() -> (Track, usize) {
-        let mut track = Track::new();
-        let mut planner = Planner::new(3, PlanParams::default());
-        planner.plan_to(&mut track, 200.0);
-        planner.extend_to(&mut track, 4000.0);
+        let (_, track) = varied::run();
         let i = track
             .segments()
             .position(|s| matches!(s.piece, Piece::BankedSweeper { bank, .. } if bank.abs() > 20f64.to_radians()))
-            .expect("seed 3 has a banked sweeper over 20° within 4 km");
+            .expect("a banked sweeper over 20°");
         (track, i)
     }
 
@@ -1528,36 +1525,30 @@ mod tests {
             .unwrap();
         assert!(segment_timbered(steep));
         // Gentle pieces away from a hall (within 8°, the limit since 2026-12-18; a piece near
-        // a hall rides on timber whatever its grade), over the opening of a few seeds.
+        // a hall rides on timber whatever its grade).
         let mut level = 0;
-        for seed in 1..=12 {
-            let (track, _) = bedded_piece(seed);
-            for flat in track.segments().filter(|sg| {
-                !sg.near_hall
-                    && sg.samples.iter().all(|smp| {
-                        smp.frame.tangent.y.abs() < 7.9f64.to_radians().sin()
-                            && bank_of(&smp.frame).abs() < 11f64.to_radians()
-                    })
-            }) {
-                level += 1;
-                assert!(!segment_timbered(flat));
-                assert_eq!(timber_carry(flat), 0.0);
-            }
+        for flat in track.segments().filter(|sg| {
+            !sg.near_hall
+                && sg.samples.iter().all(|smp| {
+                    smp.frame.tangent.y.abs() < 7.9f64.to_radians().sin()
+                        && bank_of(&smp.frame).abs() < 11f64.to_radians()
+                })
+        }) {
+            level += 1;
+            assert!(!segment_timbered(flat));
+            assert_eq!(timber_carry(flat), 0.0);
         }
-        assert!(level > 0, "no level piece in twelve seeds");
+        assert!(level > 5, "{level} level pieces");
     }
 
     /// Around a full gap the bed is absent from the pit lead and tapers in over 1.5 m before it.
     #[test]
     fn the_bed_tapers_out_before_a_pit() {
-        let mut track = Track::new();
-        let mut planner = Planner::new(18, PlanParams::default());
-        planner.plan_to(&mut track, 200.0);
-        planner.extend_to(&mut track, 1200.0);
+        let (_, track) = varied::run();
         let seg = track
             .segments()
             .find(|s| s.hazards.iter().any(|h| h.kind == HazardKind::FullGap))
-            .expect("seed 18 has a jump");
+            .expect("a jump");
         let h = seg
             .hazards
             .iter()
@@ -1593,12 +1584,9 @@ mod tests {
         }
     }
 
-    /// A planned track and one of its bedded pieces, with the joints its neighbours give it.
-    fn bedded_piece(seed: u64) -> (Track, SpaceLayout) {
-        let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
-        planner.plan_to(&mut track, 200.0);
-        planner.extend_to(&mut track, 3000.0);
+    /// A track with bedded and timbered pieces.
+    fn bedded_piece() -> (Track, SpaceLayout) {
+        let (planner, track) = varied::run();
         (track, *planner.space())
     }
 
@@ -1620,7 +1608,7 @@ mod tests {
         assert!((-look.top_below_rail - plane - 0.22).abs() < 1e-9);
         let foot_y = -look.foot_below_rail - FOOT_SINK;
         assert!(foot_y < plane && foot_y > plane - 0.1, "foot at {foot_y}");
-        let (track, space) = bedded_piece(18);
+        let (track, space) = bedded_piece();
         let seg = track
             .segments()
             .find(|sg| !segment_timbered(sg) && sg.len() > 20.0 && sg.hazards.is_empty())
@@ -1675,7 +1663,7 @@ mod tests {
     /// `LIP_TAPER`, and a crib stands at the joint (user, 2026-12-18; a short bent before).
     #[test]
     fn the_bed_ends_on_a_crib_at_a_piece_joint() {
-        let (track, space) = bedded_piece(18);
+        let (track, space) = bedded_piece();
         let look = BallastLook::default();
         let offset = WorldOffset(DVec3::ZERO);
         // A bedded piece whose child is timbered.

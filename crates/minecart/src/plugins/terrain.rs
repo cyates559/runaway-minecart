@@ -1158,13 +1158,13 @@ fn toggle_tube_key(keys: Res<ButtonInput<KeyCode>>, mut settings: ResMut<Terrain
 mod tests {
     use super::*;
     use bevy::render::mesh::VertexAttributeValues;
-    use minecart_gen::track::{PlanParams, Planner, Track};
+    use minecart_gen::track::{varied, PlanParams, Planner, Track};
 
     /// The first chunk of seed 1 converts to a finite Bevy mesh with matching attribute counts.
     #[test]
     fn first_chunk_becomes_a_valid_mesh() {
         let mut track = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut track, 300.0);
+        Planner::new(1, PlanParams::yard()).plan_to(&mut track, 300.0);
         let field = DensityField::new(&track, 1, DensityParams::default());
         let chunks = field.chunks(&leaf_ends(&track));
         let c = chunks[0];
@@ -1196,12 +1196,8 @@ mod tests {
     /// Gates: segments past an unresolved frog are gated by it, the trunk is not.
     #[test]
     fn gates_follow_unresolved_switches() {
-        let mut track = Track::new();
-        let mut planner = Planner::new(1, PlanParams::default());
-        planner.extend_to(&mut track, 900.0);
-        let sw = *track
-            .next_switch()
-            .expect("seed 1 has a switch within 900 m");
+        let (_, track) = varied::open_switch();
+        let sw = *track.next_switch().expect("an open switch");
         let g = gates(&track);
         let trunk = track.segment_by_id(sw.trunk).unwrap();
         assert_eq!(g[&trunk.id], f64::INFINITY);
@@ -1219,7 +1215,7 @@ mod tests {
     #[test]
     fn track_laid_while_a_chunk_is_meshed_is_dug_out_of_it() {
         let mut whole = Track::new();
-        Planner::new(1, PlanParams::default()).plan_to(&mut whole, 300.0);
+        Planner::new(1, PlanParams::yard()).plan_to(&mut whole, 300.0);
         let segs: Vec<_> = whole.segments().collect();
         let (last, first) = segs.split_last().unwrap();
         let mut before = Track::new();
@@ -1255,7 +1251,7 @@ mod tests {
             .init_resource::<WorldOffset>()
             .init_resource::<CartSim>()
             .init_resource::<super::super::devtools::FrameCosts>()
-            .insert_resource(TrackState::new(1, PlanParams::default()))
+            .insert_resource(TrackState::new(1, PlanParams::yard()))
             .add_systems(Update, poll_chunks);
         let mut state = TerrainState::default();
         let mut rec = ChunkRec::new();

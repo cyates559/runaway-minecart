@@ -2449,3 +2449,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"the resolution works for me, it's ready for the next release... now we just have the generation rule fixes right?"*
   - **Decision:** `resolution` lands. Not said: the features.txt line (asked); the track rules (not ridden yet, or not reported).
+
+## 2026-12-30 16:11 (user, to orchestrator): the MacBook for an hour
+
+- *"Okay I've done what I need to do with my macbook.  you can have it for an hour.  test these changes, is the max resolution still 720p at 60fps?  I'll want you to test this with the new resolution/fullscreen changes so prepare that please... you can try different fullscreen modes see which performs better... have an opus high pane take charge of this."*
+  - **Decision:** pane `mac-perf` (Opus 5.6, high), until 17:11 (`rounds/mac-perf.md`). Nothing lands.

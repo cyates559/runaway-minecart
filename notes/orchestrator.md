@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**Nothing is at work** (16:05; watch stopped). `track-rules` rests and waits for their ride; `wall-and-floor-c` paused. **The MacBook is CUT OFF.**
+**At work:** `mac-perf` (`rounds/mac-perf.md`): **the MacBook lent from 16:11 to 17:11**; the user tests on the PC meanwhile, so nothing heavy here. `track-rules` rests; `wall-and-floor-c` paused.
 
 **A release:** once the track rules are solid, with the NEW mine as the game (their yes, 30 December; `mine-8`). Before it: what the old mine has that the new one lacks (gaps, beams, spurs, crests, sky cuts, rolling backward), Apple processor and Linux, features.txt. After it: `purge`.
 

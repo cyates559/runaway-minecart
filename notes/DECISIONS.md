@@ -2465,3 +2465,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"yes, add the track rules. Is that it for the release or do we still need that time control/hud change?"*
   - **Decision:** `track-rules` lands (the MacBook's wait of 34 s in their mine told to them). The time controls are still to do.
+
+## 2026-12-30 17:11 (user, to orchestrator): the release pane; the new mine need not match the old
+
+- *"yes, start the release pane.  The new mine is fine, it doesn't need to match the old mine."*
+  - **Decision:** pane `release-prep` (Opus 5.6, high). Nothing that the old mine has and the new one lacks has to be built for the release.

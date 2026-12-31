@@ -355,8 +355,7 @@ pub struct Fork {
     pub side: f64,
 }
 
-/// How long a switch's shared stretch is, metres, and what its flat curve may pull, degrees
-/// (`link::Dials`, until `yard-1` has better ones).
+/// How long a switch's shared stretch is, metres, and what its flat curve may pull, degrees.
 pub const SEAT: f64 = 20.0;
 const FORK_PULL: f64 = 30.0;
 

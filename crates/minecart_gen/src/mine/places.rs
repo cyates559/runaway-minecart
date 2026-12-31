@@ -38,7 +38,7 @@ pub const OVER: f64 = 5.5;
 /// Lines a place sends down, and lines it makes sure of from above.
 const WANTS: (usize, usize) = (3, 1);
 
-/// The usual slope at a depth, degrees (as `roam::grade_at`).
+/// The usual slope at a depth, degrees.
 pub fn grade_at(depth: f64) -> f64 {
     4.0 + 0.8 * ln(1.0 + depth.max(0.0) / 28.5)
 }

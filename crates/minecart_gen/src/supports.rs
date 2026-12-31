@@ -28,6 +28,18 @@ use crate::timber::{
 };
 use crate::track::Frame;
 
+/// The cart's space on a track that no timber may be in: metres either side of the rails' middle
+/// and over the rails, across the rail plane as the track is banked, from the ties' top up. Any
+/// track's: the cart and its rider, and the chase camera's eye 2.8 m over the rails
+/// (`camera.rs`), with a little to spare at the sides.
+pub const WAY: (f64, f64) = (1.25, 3.3);
+/// The same for the track a support holds: the clearance envelope its timber is built round (a
+/// set's cap and a braced bridge's top are over it).
+pub const WAY_OWN: (f64, f64) = (
+    crate::density::ENVELOPE_HALF_WIDTH,
+    crate::density::ENVELOPE_ABOVE,
+);
+
 /// The supports of the catalogue, by the sketches' letters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {

@@ -8,9 +8,8 @@ use glam::DVec3;
 use super::{
     anchor, beam, lean_at, level_along, trestle, Beam, Built, Frame, Leg, Rock, Stand, Storeys,
     BRACE_H, BRACE_W, FLOOR_REACH, LEGS_APART, POST_X, STOREY_MIN, TIE_UNDERSIDE, TIMBER,
-    TRESTLE_MAX, TRESTLE_SLACK,
+    TRESTLE_MAX, TRESTLE_SLACK, WAY,
 };
-use crate::grown::WAY;
 use crate::timber::plumb_basis;
 
 /// How far from the track's middle a leg may stand, metres, the nearest first.

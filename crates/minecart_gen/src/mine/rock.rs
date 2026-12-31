@@ -1861,7 +1861,7 @@ impl Rock {
         let len = m.len();
         let steps = (len / 0.3).ceil().max(1.0) as usize;
         // No spot of a line farther off than this has it in its way, whichever way it leans.
-        let ways = [crate::grown::WAY, crate::grown::WAY_OWN];
+        let ways = [crate::supports::WAY, crate::supports::WAY_OWN];
         let most = |of: fn((f64, f64)) -> f64| ways.map(of).into_iter().fold(0.1, f64::max);
         let out = 0.5 * (m.h + m.w);
         let (half, high) = (most(|w| w.0) + out, most(|w| w.1) + out);
@@ -1890,9 +1890,9 @@ impl Rock {
                     return true;
                 }
                 let (half, high) = if mine(n) {
-                    crate::grown::WAY_OWN
+                    crate::supports::WAY_OWN
                 } else {
-                    crate::grown::WAY
+                    crate::supports::WAY
                 };
                 let (x, y) = (rel.dot(n.tilt.0), rel.dot(n.tilt.1));
                 x.abs() >= half + ext(n.tilt.0)

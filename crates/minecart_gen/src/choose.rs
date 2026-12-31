@@ -839,7 +839,7 @@ pub fn open_part(
     // in a cart's way is in it a metre further back too. Where no end finds a seat that far
     // back the bridge is kept where it was, rather than leave the track to nothing, and
     // said not to be seated (the last of what is given): dearer in the search by
-    // [`LOOSE_END`], and for a tool to count as not held ([`crate::grown::Grown::loose`]).
+    // [`LOOSE_END`], and for a tool to count as not held.
     type Span = (Kind, f64, (f64, f64), bool);
     let span = |a: f64, b: f64, on: (bool, bool), back: (usize, usize)| -> Option<Span> {
         let built = |a: f64, b: f64, kind: Kind, seated: bool| -> Option<Span> {

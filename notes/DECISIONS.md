@@ -2481,3 +2481,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - features.txt may say *"Screen resolution: draw the ride with fewer pixels while staying fullscreen"*.
 - While they are away, after the release: **the clean-up** (`purge`), one Opus 5.6 high-effort pane. The game plays the same; nothing is released. My reading: it may land on main if the gate is green and the mine is the same.
+
+## 2026-12-31 13:22 (user, to orchestrator, from the MacBook): try the wall tracks on the cleaned code
+
+- *"before the release we added gaurds to make sure the tracks always work.  does that contain tests and proofs and do the wall and floor changes pass those same proofs? I think for testing we'll figure out how to get you ssh'd into my macbook here so that I can try out your wall and floor changes before we release them.  I tried out the release many times today and last night, had a crash or two and noticed a weird visual artifact in one spot. If you have those proofs and they run on top of the slimmed down codebase, then I'd like to try the two changes at the same time (the slimmed down codebase + the wall-and-floor changes) on the macbook next."*
+  - Told: tests over samples, no proofs; `wall-and-floor` has not run them. Their go-ahead for the merge is asked.

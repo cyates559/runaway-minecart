@@ -29,7 +29,6 @@ pub mod timber;
 pub mod tnt;
 pub mod track;
 pub mod twists;
-pub mod world;
 pub mod yard;
 
 #[cfg(test)]

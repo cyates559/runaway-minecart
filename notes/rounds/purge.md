@@ -5,6 +5,7 @@
 ## What went
 
 - **The abandoned track experiments:** `grown`, `roam`, `lattice`, `link`, `network`, `hollows` of `minecart_gen` and the eight examples that only showed them (`blind`, `graph`, `grown`, `hollows`, `lines`, `roam`, `wander`, `small`): about 21,900 lines. The game never called them.
+- **Aiming the old mine at halls** (`track/aim.rs`, `world.rs`): tried in R10.5, switched off since; about 2,000 lines. The example `map` now draws only the test yard (`scripts/reaches.py` uses it).
 
 ## What got faster
 

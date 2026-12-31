@@ -2476,3 +2476,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"I'm leaving soon and I may not have access to this computer.  Don't assume I will be back.  If everything passes you can release and I'll check the release on my macbook later.  I may get a chance to test locally here before I leave so make sure that is ready also if possible."*
   - **Decision:** the release (`v*` tag, with its website changes) needs no further yes, once everything passes. They check it on the MacBook from the download.
   - **Decision:** a file to double-click with the release's game is made ready on the PC now, in case they test before leaving. The release does not wait for that test (my reading).
+
+## 2026-12-30 17:19 (user, to orchestrator, in the dialog): the website line; what goes on while away
+
+- features.txt may say *"Screen resolution: draw the ride with fewer pixels while staying fullscreen"*.
+- While they are away, after the release: **the clean-up** (`purge`), one Opus 5.6 high-effort pane. The game plays the same; nothing is released. My reading: it may land on main if the gate is green and the mine is the same.

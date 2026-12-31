@@ -40,3 +40,5 @@ Your branch `release-prep`: `crates/minecart`. `track-rules-b` is landing change
 ## Read now
 
 This file; `notes/rounds/mac-perf.md`, "A fault". In the code: `crates/minecart/src/main.rs` (the options and `--endless`), `plugins/hud.rs`, `plugins/display.rs`.
+
+**Website line approved (user):** "Screen resolution: draw the ride with fewer pixels while staying fullscreen". It goes into WORKING NOW with the release.

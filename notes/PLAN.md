@@ -19,7 +19,7 @@ The user fixed the first step and left the place of the support transitions to t
 | 4 | `mine-4` Every switch works | `sound` Sound |
 | 5 | `mine-5` No end | nothing on this PC |
 | 6 | `mine-6` What happens on the way | `mine-7` The crews |
-| 7 | `mine-8` The new mine becomes the game | nothing |
+| 7 | `mine-8` The new mine becomes the game: **released as v0.6.0, 2026-12-30** | nothing |
 | After | `regions`, `carts`, `menus`, `gems`, `polish` | `guide` The Field Guide catches up (any time after `yard-2`) |
 
 The rounds on the right need the user too: with two panes, step 1 is two grills and five rides. With one pane at a time: `yard-1`, `mine-1`, `mine-2`, `yard-2`, `mine-3`, then on as above.
@@ -30,7 +30,7 @@ The rounds on the right need the user too: with two panes, step 1 is two grills 
 - **A round ends in something the user rides or looks at**, and is finished when they say so. They judge by riding and looking, not by counts.
 - **Every round opens with its own grill.** Its open choices are listed here and in `notes/OPEN_QUESTIONS.md`; numbers here are proposals unless a line says the user chose them.
 - **The look of anything new is the user's.** Ask, and draw what they describe (DECISIONS 2026-12-23).
-- **Today's game stays the game and the download until `mine-8`.** Until then the new mine sits behind a start option. (The pane's proposal. Sound or new obstacles could come out in today's game before that: ask the user when such a round is done.)
+- **The new mine is the game and the download since v0.6.0** (`mine-8`); the old one starts with `--old-mine` until `purge` takes it out. What is left of steps 3 to 6 comes after it: the walls and the floor of the big rooms (`rounds/wall-and-floor.md`), more obstacles and difficulty by depth (`mine-6`), the crews (`mine-7`), `sound`. Before that: (The pane's proposal. Sound or new obstacles could come out in today's game before that: ask the user when such a round is done.)
 - A file has one owner at a time. `gen/lib.rs`, `plugins/mod.rs` and `main.rs` may get one line from each pane: land small and often.
 - Before any pane starts, the user names its model and effort level (PROCESS, rule zero). For now they want **Opus for every pane** (2026-12-23), to try Opus 5.6 and to save tokens. Suggest that, and still ask.
 

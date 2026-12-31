@@ -521,12 +521,13 @@
           <table class="list" aria-label="Riding">
             <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
             <tbody>
-              <tr><td>Lean, and pick a way at a fork</td><td>Left stick or D-pad</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td></tr>
+              <tr><td>Lean, and pick a way at a fork</td><td>Left stick, or D-pad left and right</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td></tr>
               <tr><td>Brake</td><td><kbd>LT</kbd></td><td><kbd>S</kbd>, <kbd>↓</kbd> or <kbd>Space</kbd></td></tr>
               <tr><td>Look around</td><td>Right stick</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td></tr>
+              <tr><td>Camera nearer, farther</td><td>D-pad up, down</td><td><kbd>U</kbd> <kbd>O</kbd>, or the mouse wheel</td></tr>
               <tr><td>Pause, resume</td><td><kbd>Start</kbd></td><td><kbd>Esc</kbd></td></tr>
               <tr><td>Skip the crash</td><td><kbd>A</kbd></td><td><kbd>Enter</kbd></td></tr>
-              <tr><td>Easy or hard balance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>Tab</kbd></td></tr>
+              <tr><td>Same ride again, during a crash</td><td><kbd>Y</kbd></td><td><kbd>R</kbd></td></tr>
               <tr><td>Flag a moment (see Developer tools)</td><td><kbd>Back</kbd></td><td><kbd>F8</kbd></td></tr>
             </tbody>
           </table>
@@ -537,9 +538,11 @@
             <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
             <tbody>
               <tr><td>Choose</td><td>D-pad or left stick, then <kbd>A</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd>, then <kbd>Enter</kbd>; or the mouse</td></tr>
-              <tr><td>Same ride again</td><td><em>Retry seed</em></td><td><kbd>R</kbd> (also during a crash)</td></tr>
-              <tr><td>New ride</td><td><em>New seed</em></td><td><kbd>N</kbd></td></tr>
-              <tr><td>Pick a seed</td><td><em>Seed</em>: left, right, then <kbd>A</kbd></td><td><em>Seed</em>: <kbd>←</kbd> <kbd>→</kbd> or type it, then <kbd>Enter</kbd></td></tr>
+              <tr><td>Same ride again</td><td><kbd>Y</kbd></td><td><kbd>R</kbd></td></tr>
+              <tr><td>New ride</td><td><kbd>X</kbd></td><td><kbd>N</kbd></td></tr>
+              <tr><td>Pick a seed</td><td>On the seed, left and right; or open its digits with <kbd>A</kbd></td><td><kbd>←</kbd> <kbd>→</kbd> on the seed or type it, then <kbd>Enter</kbd></td></tr>
+              <tr><td>Easy or hard</td><td><em>Balance</em></td><td><em>Balance</em></td></tr>
+              <tr><td>Tools; next window (pause menu)</td><td><kbd>LB</kbd>; <kbd>RB</kbd></td><td><kbd>T</kbd>; <kbd>W</kbd></td></tr>
               <tr><td>Window or fullscreen</td><td><em>Display</em>, in the pause menu</td><td><kbd>F11</kbd>, at any time</td></tr>
               <tr><td>Quit</td><td><em>Quit</em></td><td><kbd>Q</kbd></td></tr>
             </tbody>
@@ -550,7 +553,7 @@
             <thead><tr><th scope="col">Actions</th><th scope="col">Controller</th><th scope="col">Keyboard</th></tr></thead>
             <tbody>
               <tr><td>Full readout in place of speed and distance</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F1</kbd></td></tr>
-              <tr><td>Tuning panel</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F2</kbd></td></tr>
+              <tr><td>Tuning panel (also how fast time runs)</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F2</kbd></td></tr>
               <tr><td>Screenshot</td><td><span role="img" aria-label="none">–</span></td><td><kbd>F12</kbd></td></tr>
             </tbody>
           </table>
@@ -780,59 +783,44 @@ Plans change. Nothing below has a date.
 WORKING NOW is what the download has; the rest is on its way.
 
 WORKING NOW
-- An endless ride, the mine built as you go from a seed: a new seed each run,
-  or the same seed for the same mine (minecart.exe --seed 18)
-- Lean into curves, two-wheel, tip over if you get it wrong; a brake
-- Crests that throw you in the air, and landings that hurt
-- Derailing: the cart tumbles off the rails in slow motion, then a score card
-- Switches: forks in the track, two ways or three, where you pick a branch, and
-  some branches end
-- Gaps in the rails to clear, dead ends, beams and rock spurs to lean away from,
-  buffer stops, rolling backward on steep grades
-- Faceted rock tunnels carved around the track, streamed in endlessly
-- Sparks off the wheels
-- Gamepad and keyboard; pause menu; windowed, borderless or fullscreen
-- Great halls the track crosses on timber trestles, lamps on the bents
-- Sky cuts open to daylight
-- Timbered stretches: sets of posts and caps, girts and knee braces, wall lamps
-- Gravel ballast under the ties, timber where the track is too steep for it
-- The track keeps getting steeper the deeper you go, slower and slower, forever
-- Dead ends and rockfalls closed by the mine's own rock, no loose blocks
-- A cart icon for the game window and the app
-- In December the carts wear a string of Christmas lights
-- A round headlight in a steel can with a hood
-- Windows, macOS and Linux builds
-
-IN DEVELOPMENT (in what order: plan.txt, below)
-- Built, coming in the next release:
-  - Gravel that ends in loose heaps of stones, not in a straight line
-  - A new pause screen: a retro desktop with your ride as the wallpaper
-  - Two riding cameras: one follows the rails through tunnels, one swings
-    freely. Pick yours on the pause screen.
-  - New wheels for the cart, with a flange that runs inside the rail like on a
-    real one
-  - Controller: Y for the same ride again, X for a new one, type any seed, easy
-    or hard is remembered, and a HARD sign shows when you're on hard
-- A new mine, dug by crews with habits of their own: caverns full of other
+- An endless mine, dug by crews with habits of their own: caverns full of other
   crews' tracks above and below you, tunnels blasted out of the rock or held up
   by timber, small natural caves in between. Tracks split and merge, cross over
   and under each other, and every one of them can be ridden
+- Dug ahead of you from a seed: a new mine each run, or the same seed for the
+  same mine (minecart.exe --seed 18). A seed from an older version is another
+  mine now
+- Lean into curves, two-wheel, tip over if you get it wrong; a brake
+- Many kinds of curves, spirals and zigzags, plunges, humps that throw you in
+  the air, jumps over missing track
+- Switches, on tilted track and in curves too: lean to pick a way
+- Tracks side by side under one timber frame, with places to change lanes and
+  obstacles to get past
+- Missing rails to clear on two wheels, fallen rocks to lean away from
 - Dead ends: at some switches one way ends in a buffer stop, torn rails or a
   boulder, so look ahead before you choose
 - Carts full of TNT: some closed tracks are blocked by one, on the rails or
   knocked off them
+- Derailing: the cart tumbles off the rails in slow motion, then a score card
 - Timber that stands on the rock: supports rest on ledges and stone under the
-  track, not out in empty air
-- More kinds of curves, so the ride repeats itself far less
-- Plunges of up to 60 degrees
-- Tracks side by side under one timber frame, with places to change lanes and
-  obstacles to get past
-- Switches on tilted track, on steeper track and in curves
-- Supports that turn into one another along the track: taller trestles, ledges
-  and shelves along a wall, bridges across a chasm
+  track, not out in empty air, and turn into one another along the way
   (pictures of each in the Field Guide above)
-- Tighter curves, drops into tight curves, and the jumps, humps and spirals of
-  today's game in the new mine too
+- Gravel that ends in loose heaps of stones; wall lamps; sparks off the wheels
+- Two riding cameras: one follows the rails through tunnels, one swings freely.
+  Pick yours on the pause screen
+- A pause screen that is a retro desktop with your ride as the wallpaper
+- Screen resolution: draw the ride with fewer pixels while staying fullscreen
+- Gamepad and keyboard; windowed, borderless or fullscreen
+- Controller: Y for the same ride again, X for a new one, type any seed, easy or
+  hard is remembered, and a HARD sign shows when you're on hard
+- A cart with flanged wheels that run inside the rail like on a real one, and a
+  round headlight in a steel can with a hood
+- In December the carts wear a string of Christmas lights
+- Windows, macOS and Linux builds
+
+IN DEVELOPMENT (in what order: plan.txt, below)
+- Tracks along every wall and across the floor of the big caverns
+- Crews you can tell apart by their timber and their lamps
 
 PLANNED
 - More obstacles
@@ -868,23 +856,16 @@ THE IDEA
 Crews dug this mine, each with habits of its own, and what they built doesn't always make sense. One laid its tracks side by side through straight tunnels. Another tangled them through the caves. You'll see tracks above you that you didn't come from, and tracks below you with no way down that you can see. Every track in the mine can be ridden.
 
 DONE
-- The game in the download. It stays as it is while the new mine is built.
+- The new mine is the game in the download: caverns and tunnels without an end, from the top down for as long as you like. The same seed gives everyone the same mine.
+- Every switch works: pick a way, and end up on a track you saw from another one.
+- Dead ends, missing rails, fallen rocks, carts full of TNT, jumps and lanes.
 - A test yard (not in the download): one long track with nothing on it but things to try out, such as every kind of timber support.
 - On the test yard: plunges of up to 60 degrees. Tracks side by side under one timber frame, where you change lanes to get past what's in the way. Switches on tilted and on steeper track. Tracks that cross each other at every angle. Supports that turn into one another: a trestle into a bridge, a ledge into arms on the wall, holding on to whatever rock is there.
-- The new mine's tracks: the whole tangle, laid with real rails.
-
-FIRST
-- Rock and timber: big caverns where the tracks come together, small natural caves in between.
-
-THEN, IN THIS ORDER
-- The first kilometre of the new mine, with other crews' tracks above and below you.
-- New obstacles.
-- Switches in the new mine: pick a way, and end up on a track you saw from another one.
-- Sound.
-- The new mine without an end, from the top down for as long as you like. The same seed gives everyone the same mine.
-- Obstacles, jumps and lanes all the way down. The deeper, the harder.
+NEXT
+- Tracks along every wall and across the floor of the big caverns.
+- More obstacles. The deeper, the harder.
 - The crews: each with its own way of building.
-- The new mine becomes the download.
+- Sound.
 
 AFTER THAT
 - A tidy-up of the code. It plays the same as before, and faster where it can.

@@ -1,6 +1,6 @@
 # `purge`: the clean-up after the release
 
-**Where it stands (2026-12-30):** brief written; start only when the release is up. Pane: Opus 5.6, high effort.
+**Where it stands (2026-12-30):** v0.6.0 is out; started 19:41. Pane: Opus 5.6, high effort.
 
 ## The user's words (2026-12-30)
 
@@ -14,7 +14,7 @@ Main with less code and, if found, a shorter start, and a list here in plain wor
 
 ## Has to stay true
 
-Same seed, same mine (`tests/same_rock.rs`, `same-mine` on all three systems). The gate is green before every landing. Land in small steps. No release, no tag, no change under `site/`, no change to how the game looks or plays. Folders with files they ride under `X:\Games` stay. Only 0BSD code.
+Same seed, same mine (`tests/same_rock.rs`, `same-mine` on all three systems). The gate is green before every landing. Land in small steps. No release, no tag, no change under `site/`, no change to how the game looks or plays. Folders with files they ride under `X:\Games` stay. The paused branch `wall-and-floor` also changes `mine/rock.rs`, `rock/bank.rs`, `lines/apart.rs`: leave its merge as easy as you can, and say here what you moved there. Only 0BSD code.
 
 ## Read now
 

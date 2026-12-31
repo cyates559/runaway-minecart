@@ -6,21 +6,13 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** while any pane works, the watch runs under a Monitor (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here. **After `/clear` it is gone: arm it.**
 
-## Where it stands (2026-12-30, 17:27)
+## Where it stands (2026-12-30, 19:41)
 
-**The user is leaving and may not come back to this computer** (their words: DECISIONS, 17:16 on). Ask them nothing that a pane has to wait for.
+**The user is leaving and may not come back to this computer** (DECISIONS, 17:16 on). Ask them nothing that a pane has to wait for.
 
-**Approved:** the release once everything passes (`rounds/release-prep.md`, top), with the resolution line on features.txt; then `purge`, one Opus 5.6 high pane (`rounds/purge.md`), no further release.
+**v0.6.0 is out** (19:40). Nobody has tried: the Mac app (Intel or Apple), Linux on a desktop, the Fullscreen mend on a real screen (`rounds/release-prep.md`, end). `ride-release.cmd` stays in `minecart-release-prep`.
 
-**At work:** track rules on main 17:31, `track-rules-b` closed (folder `minecart-track-rules` kept); close it when on main, keep its folder); `release-prep` (w4:p3Y) finishes and releases after that landing. `ride-release.cmd` handed to the user at 17:27, not ridden by anyone; a longer hidden ride runs. `wall-and-floor-c` paused; `sound` theirs.
-
-**Next for me:** say when release-prep lands; check the release is up (three downloads, site); then start `purge`.
-
-## The release
-
-- **In it:** the new mine as the game (their yes); time speed out of play; Mac "Fullscreen" fix; track rules; lower resolution. *"The new mine is fine, it doesn't need to match the old mine"*: no beams, sky, climbs or runaway cart needed.
-- **At the release itself:** features.txt (WORKING NOW is what the download has), README (still names Tab), the website's controls window, Windows / Mac / Linux builds; an Apple processor never ran it; the packed Mac app was never made or started. A `v*` tag only on their word.
-- **After it:** `purge` (their words: throw out, consolidate, optimise; the game works the same, faster welcome).
+**At work:** `purge` (Opus 5.6 high, `rounds/purge.md`), no release. `wall-and-floor-c` paused; `sound` theirs. Folders kept: `minecart-track-rules`, `minecart-release-prep`.
 
 ## Open with them, none urgent
 

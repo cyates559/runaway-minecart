@@ -2,6 +2,17 @@
 
 **Where it stands (2026-12-30):** brief written; nothing begun. This is the part of `PLAN.md`'s `mine-8` that changes the game.
 
+## 2026-12-30 17:17: the user's yes to the release (read this first)
+
+*"I'm leaving soon and I may not have access to this computer.  Don't assume I will be back.  If everything passes you can release and I'll check the release on my macbook later.  I may get a chance to test locally here before I leave so make sure that is ready also if possible."*
+
+This replaces "Nothing lands without the user's yes" below, and "site/ is not yours" for the release's own changes. In this order:
+
+1. **First, the file for them to test here** (`ride-release.cmd`, no switches, its own copy of the game), as early as can be: your jobs as far as they are done, with `track-rules` in it if it merges cleanly. Start it `--hidden` once and report to the orchestrator with its path and what is not in it yet. Never swap the copy while the game runs. Heavy builds and test runs wait while the user rides.
+2. Finish the jobs. Land after `track-rules-b` has landed (the orchestrator says when).
+3. **The release** (`notes/PROCESS-release.md`, "A release is a tag"): the next version, README, the website's controls window (it may name Tab, Z / X, LB / RB), features.txt ("Built, coming in the next release" to WORKING NOW) and plan.txt with `notes/PLAN.md`. Only when the whole gate and CI are green, then the tag; then see that all three downloads are up and the site deployed. Unpack the Windows zip from the release and start it once. If something does not pass and you cannot mend it safely, do not tag: report it.
+4. Say what nobody has tried (the Mac app, an Apple processor, the Fullscreen mend), in words the user can check on the MacBook.
+
 ## The user's words (2026-12-30)
 
 - *"yes, make the new mine the one players get."* The download was to stay the old mine until the new one was polished; *"I believe we're close"*.

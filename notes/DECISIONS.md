@@ -2470,3 +2470,9 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"yes, start the release pane.  The new mine is fine, it doesn't need to match the old mine."*
   - **Decision:** pane `release-prep` (Opus 5.6, high). Nothing that the old mine has and the new one lacks has to be built for the release.
+
+## 2026-12-30 17:16 (user, to orchestrator): release when everything passes; they are leaving
+
+- *"I'm leaving soon and I may not have access to this computer.  Don't assume I will be back.  If everything passes you can release and I'll check the release on my macbook later.  I may get a chance to test locally here before I leave so make sure that is ready also if possible."*
+  - **Decision:** the release (`v*` tag, with its website changes) needs no further yes, once everything passes. They check it on the MacBook from the download.
+  - **Decision:** a file to double-click with the release's game is made ready on the PC now, in case they test before leaving. The release does not wait for that test (my reading).

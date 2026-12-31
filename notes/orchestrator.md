@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**At work:** `mac-perf` (`rounds/mac-perf.md`): **the MacBook lent from 16:11 to 17:11**; the user tests on the PC meanwhile, so nothing heavy here. `track-rules` rests; `wall-and-floor-c` paused.
+**Nothing is at work** (17:00; `mac-perf` done, MacBook given back). `track-rules` rests; `wall-and-floor-c` paused.
 
 **A release:** once the track rules are solid, with the NEW mine as the game (their yes, 30 December; `mine-8`). Before it: what the old mine has that the new one lacks (gaps, beams, spurs, crests, sky cuts, rolling backward), Apple processor and Linux, features.txt. After it: `purge`.
 
@@ -74,3 +74,5 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 **Resolution: on main** (cf710cb3, their yes); untried on a Mac; pane closed, folder kept. Open: its features.txt line (asked).
 
 **Release list:** new mine as the game; time-speed line and controls into F2 (their words 16:1x); window title; what the old mine has that the new lacks (asked); features.txt, README (Tab); Mac/Linux builds, Apple processor untried. **Track rules:** their conditional yes, "fine for now as long as they run reasonably on the macbook"; wait for `mac-perf` and for them to finish trying.
+
+**MacBook, 16:55 (`rounds/mac-perf.md`):** window 720p holds 60; fullscreen holds about 2 min then heat; real "Fullscreen" beats "windowed" but two 1 s stops. **Release fault:** a remembered "Fullscreen" starts as Fullscreen windowed on the Mac ("could not find monitor"). Track rules: nothing late; the wait in the user's mine 34 s (was 15). Asked: land them?

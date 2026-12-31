@@ -251,7 +251,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 
 **Goal.** The download is the new mine.
 
-**Builds** the change of the default, a lower resolution while fullscreen (a goal; user, 2026-12-30: they test on the MacBook on vacation), (done), the time-speed line and its controls out of play and into the F2 panel, a last pass over the user's notes, the Windows, Mac and Linux builds, and the website's lists. The old generator is taken out after the release is approved, not before.
+**Builds** the change of the default, a lower resolution while fullscreen (a goal; user, 2026-12-30: they test on the MacBook on vacation), (done), the time-speed line and its controls out of play and into the F2 panel, "Fullscreen" kept over a restart on the Mac, a last pass over the user's notes, the Windows, Mac and Linux builds, and the website's lists. The old generator is taken out after the release is approved, not before.
 
 **Greatest risk.** It runs badly on an ordinary PC. `mine-5` is not done before a build has run on a second one.
 

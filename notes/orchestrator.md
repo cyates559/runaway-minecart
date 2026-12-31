@@ -6,7 +6,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** while any pane works, the watch runs under a Monitor (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here. **After `/clear` it is gone: arm it.**
 
-## Where it stands (2026-12-30, 17:15)
+## Where it stands (2026-12-30, 17:16)
 
 **The user** is about to leave on vacation (day not said) with the MacBook, and will talk over VPN. They want a release soon.
 

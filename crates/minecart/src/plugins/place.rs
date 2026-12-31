@@ -58,7 +58,7 @@ use super::track::{
     LANTERN_COLOR, LANTERN_INTENSITY, LANTERN_RANGE, RAIL_HEIGHT, TIE_HALF_LEN, TIE_SPACING,
     TIE_THICKNESS,
 };
-use super::world::{Pace, WorldOffset};
+use super::world::WorldOffset;
 
 pub struct PlacePlugin;
 
@@ -90,33 +90,12 @@ impl Plugin for PlacePlugin {
                 count_view
                     .after(VisibilitySystems::CheckVisibility)
                     .run_if(resource_exists::<Place>),
-            )
-            .add_systems(
-                Update,
-                change_pace
-                    .run_if(super::tester_notes::note_box_closed)
-                    .run_if(resource_exists::<Place>),
             );
     }
 }
 
-/// How fast time runs in a place unless told otherwise, so that there is time to look, and how
-/// far [`SLOWER`] and [`FASTER`] and a pad's LB and RB take it.
+/// How fast time runs in a place by itself unless told otherwise, so that there is time to look.
 pub const PACE: f32 = 0.6;
-const PACES: (f32, f32) = (0.2, 1.0);
-/// The letters first: every keyboard has those (the user's has no minus and plus).
-const SLOWER: [KeyCode; 4] = [
-    KeyCode::KeyZ,
-    KeyCode::PageDown,
-    KeyCode::Minus,
-    KeyCode::NumpadSubtract,
-];
-const FASTER: [KeyCode; 4] = [
-    KeyCode::KeyX,
-    KeyCode::PageUp,
-    KeyCode::Equal,
-    KeyCode::NumpadAdd,
-];
 
 /// A stretch of track is drawn in full this near, metres to its middle; plain boxes from there on.
 pub const FULL: f32 = 26.0;
@@ -1513,85 +1492,11 @@ fn rock_for_wreck(
     }
 }
 
-fn change_pace(
-    keys: Res<ButtonInput<KeyCode>>,
-    pads: Query<&Gamepad>,
-    crash: Res<Crash>,
-    showroom: Res<super::camera::Showroom>,
-    mut pace: ResMut<Pace>,
-    mut virt: ResMut<Time<Virtual>>,
-) {
-    // (There RB makes the camera fly faster.)
-    if showroom.on {
-        return;
-    }
-    let pad = |button| pads.iter().any(|p| p.just_pressed(button));
-    let up = keys.any_just_pressed(FASTER) || pad(GamepadButton::RightTrigger);
-    let down = keys.any_just_pressed(SLOWER) || pad(GamepadButton::LeftTrigger);
-    let steps = f32::from(i8::from(up) - i8::from(down));
-    if steps == 0.0 {
-        return;
-    }
-    pace.0 = ((pace.0 + 0.1 * steps).clamp(PACES.0, PACES.1) * 10.0).round() / 10.0;
-    // (A crash runs its own slow motion and comes back to the pace.)
-    if !crash.active() {
-        virt.set_relative_speed(pace.0);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use minecart_gen::mine::rock::{Cost, CHUNK};
 
     use super::*;
-
-    /// Every way there is to change how fast time runs does it, each by one step.
-    #[test]
-    fn keys_and_pad_change_the_pace() {
-        let mut app = App::new();
-        app.insert_resource(Pace(PACE))
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<super::super::camera::Showroom>()
-            .init_resource::<Crash>()
-            .init_resource::<Time<Virtual>>()
-            .add_systems(Update, change_pace);
-        let pad = app.world_mut().spawn(Gamepad::default()).id();
-        let now = |app: &mut App, what: &str, want: f32| {
-            app.update();
-            let got = app.world().resource::<Pace>().0;
-            assert!((got - want).abs() < 1e-4, "{what}: {got}, not {want}");
-            let runs = app.world().resource::<Time<Virtual>>().relative_speed();
-            assert_eq!(runs, got, "{what}");
-            // All let go again.
-            app.insert_resource(ButtonInput::<KeyCode>::default());
-            *app.world_mut().get_mut::<Gamepad>(pad).unwrap() = Gamepad::default();
-        };
-        for (down, up) in SLOWER.into_iter().zip(FASTER) {
-            for (key, want) in [(down, 0.5), (up, 0.6)] {
-                app.world_mut()
-                    .resource_mut::<ButtonInput<KeyCode>>()
-                    .press(key);
-                now(&mut app, &format!("{key:?}"), want);
-            }
-        }
-        for (button, want) in [
-            (GamepadButton::LeftTrigger, 0.5),
-            (GamepadButton::RightTrigger, 0.6),
-        ] {
-            let mut pad = app.world_mut().get_mut::<Gamepad>(pad).unwrap();
-            pad.digital_mut().press(button);
-            now(&mut app, &format!("{button:?}"), want);
-        }
-        // Not while the camera flies on its own.
-        app.world_mut()
-            .resource_mut::<super::super::camera::Showroom>()
-            .on = true;
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(FASTER[0]);
-        app.update();
-        assert_eq!(app.world().resource::<Pace>().0, 0.6);
-    }
 
     fn spots_of(m: &Mesh) -> impl Iterator<Item = Vec3> + '_ {
         let at = m.attribute(Mesh::ATTRIBUTE_POSITION).expect("positions");

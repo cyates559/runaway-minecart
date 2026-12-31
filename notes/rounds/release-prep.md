@@ -1,6 +1,6 @@
 # `release-prep`: what the next release needs in the game
 
-**Where it stands (2026-12-30):** brief written; nothing begun. This is the part of `PLAN.md`'s `mine-8` that changes the game.
+**Where it stands (2026-12-30):** the three jobs are built and tested, `ride-release.cmd` is there to ride; the landing and v0.6.0 follow ("What was built", at the end). This is the part of `PLAN.md`'s `mine-8` that changes the game.
 
 ## 2026-12-30 17:17: the user's yes to the release (read this first)
 
@@ -42,3 +42,20 @@ Your branch `release-prep`: `crates/minecart`. `track-rules-b` is landing change
 This file; `notes/rounds/mac-perf.md`, "A fault". In the code: `crates/minecart/src/main.rs` (the options and `--endless`), `plugins/hud.rs`, `plugins/display.rs`.
 
 **Website line approved (user):** "Screen resolution: draw the ride with fewer pixels while staying fullscreen". It goes into WORKING NOW with the release.
+
+## What was built (2026-12-30)
+
+1. **Started plain, the game is the endless mine**; `--endless` is still taken and changes nothing. The old mine: `--old-mine` (its window says so). `--no-terrain` only does something with it. The laps, `--place` and `--mine` are as they were.
+2. **Time speed:** no line on the HUD, no keys and no pad buttons in a ride. It is on the F2 panel, Ride, Speed, the last line, 20 to 100 %; not in *Copy tuning*, and *Load my last copy* leaves it alone. LB and RB in the pause screen (Tools, next window) and RB while the camera flies are as before.
+3. **"Fullscreen" over a restart:** no monitor is known when the window is made, so Bevy made it the windowed kind, by its code on every system and not only on the Mac. The window now begins as Fullscreen windowed on purpose and becomes the real one after 2 s, while the mine is dug, by the same step as the pause menu's (`plugins/display.rs`).
+
+**What a player notices beside that**
+- The wait at the start, "Digging mine ...", also after a new ride.
+- A seed from v0.5.0 gives another mine.
+- No runaway cart, beams, open sky or climbs (the user: it need not match the old mine).
+
+**How to tell the real Fullscreen on the MacBook:** choose Fullscreen, quit, start again. About two seconds in, over "Digging mine", the screen fades to black and back. Without the mend nothing happens there. The log (`notes/playtest/<session>/game.log`) says `the window is now: Fullscreen`.
+
+**Not tried by anybody:** that change on any real screen; it is tested only as far as the game asks the window for it.
+
+**Found:** the player readmes named `--help`, which does not exist (the line is gone); README named Tab for easy or hard, which left the ride on 29 December.

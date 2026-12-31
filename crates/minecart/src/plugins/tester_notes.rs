@@ -754,11 +754,6 @@ fn shoot_flown(
     }
 }
 
-/// Run condition: the note box is closed.
-pub fn note_box_closed(note: Res<NoteBox>) -> bool {
-    note.is_closed()
-}
-
 /// The box: a bottom strip with the tag, the text field and the hints. Enter, Esc or Start
 /// saves and resumes (Shift+Enter is a newline; user, 2026-12-17: "the game should resume
 /// normally"), Tab cycles the tag; on the pad A saves, B discards, D-pad / stick up and down

@@ -28,6 +28,8 @@ pub struct Values {
     pub cast_shadows: bool,
     /// The forces drawn on the cart (F3).
     pub gizmos: bool,
+    /// How fast time runs, 1 as it should.
+    pub pace: f32,
 }
 
 impl Default for Values {
@@ -42,6 +44,7 @@ impl Default for Values {
             graphics: GraphicsSettings::default(),
             cast_shadows: true,
             gizmos: false,
+            pace: 1.0,
         }
     }
 }
@@ -211,6 +214,15 @@ const SHARE: Shape = Shape::Slide {
     times: 100.0,
 };
 
+/// How fast time runs: never standing, never faster than it should.
+const PACE: Shape = Shape::Slide {
+    least: 20.0,
+    most: 100.0,
+    step: 10.0,
+    unit: "%",
+    times: 100.0,
+};
+
 /// Easy or hard, and the experiment that was between them.
 const MODES: [RollMode; 3] = [RollMode::Kinematic, RollMode::Physical, RollMode::Assisted];
 
@@ -339,6 +351,7 @@ pub static SETTINGS: &[Setting] = &[
     setting!(Speed, "along_track", "c_drag", "Drag of the air", slide(0.0, 0.01, 0.0001, ""), "Sets how fast it can get.", sim.c_drag),
     setting!(Speed, "along_track", "mu_brake", "Brake strength", slide(0.1, 1.0, 0.01, ""), "", sim.mu_brake),
     setting!(Speed, "planner", "v_start", "Push at the start", slide(0.0, 15.0, 0.5, "m/s"), "From the next restart.", plan.v_start),
+    setting!(Speed, "", "", "Time runs at", PACE, "Below 100 % the whole ride is slower. Not in the copied file.", pace),
 
     angle!(Air, "airborne", "phi_land_deg", "Tilt you can land with", 5.0, 60.0, "", sim.phi_land),
     setting!(Air, "airborne", "land_tol", "How near the rails", slide(0.05, 1.0, 0.05, "m"), "How far off a landing still counts.", sim.land_tol),
@@ -616,6 +629,22 @@ mod tests {
         let mut home = v;
         home.runaway.t_back = f64::INFINITY;
         assert!(t.changed(&v, &home) && !t.changed(&home, &home));
+    }
+
+    /// Time runs slower by the panel alone, in the steps the keys had, and no faster than it should.
+    #[test]
+    fn how_fast_time_runs_is_set_here() {
+        let home = Values::default();
+        let mut v = home;
+        let time = SETTINGS.iter().find(|s| s.name == "Time runs at").unwrap();
+        assert_eq!(time.shown(&v), "100 %");
+        time.nudge(&mut v, 1);
+        assert_eq!(v.pace, 1.0);
+        time.nudge(&mut v, -1);
+        assert_eq!((v.pace, time.shown(&v).as_str()), (0.9, "90 %"));
+        time.nudge(&mut v, -20);
+        assert_eq!((v.pace, time.shown(&v).as_str()), (0.2, "20 %"));
+        assert!(time.changed(&v, &home));
     }
 
     #[test]

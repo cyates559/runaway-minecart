@@ -15,7 +15,8 @@ Gamepads have not been tested on Linux yet. If yours behaves oddly, please
 tell the author which pad it is.
 
 Lean with A/D or the stick, brake with S, Space or the left trigger.
-R restarts the same seed, Esc pauses. F11 or the pause menu's Display row
+Esc pauses; there, R (Y on the pad) rides the same mine again and N (X) a
+new one. F11 or the pause menu's Display row
 switches between a window, fullscreen windowed and fullscreen; the game
 remembers the choice.
 

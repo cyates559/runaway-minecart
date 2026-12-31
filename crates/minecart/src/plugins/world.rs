@@ -77,7 +77,9 @@ fn apply_cli(cli: Res<crate::CliOptions>, mut settings: ResMut<RebaseSettings>) 
 }
 
 /// How fast `Time<Virtual>` runs while nothing slows it down: 1, or less where there is to be
-/// time to look (`--pace`; a place of the new mine is ridden at [`super::place::PACE`]).
+/// time to look (`--pace`; a place of the mine by itself is ridden at [`super::place::PACE`]). Only the
+/// F2 panel changes it during a ride (user, 2026-12-29: "that would be something I'd only want to
+/// access from developer tools, it's cheating imo").
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct Pace(pub f32);
 

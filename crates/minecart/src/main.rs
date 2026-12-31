@@ -55,7 +55,7 @@ pub struct RunSeed(pub u64);
 /// --fullscreen          start in the fullscreen kind last used (F11 / the pause menu switch; the choice is remembered)
 /// --draw-at <percent>   draw the ride at 50 to 100 % of the screen's width and height and stretch it, for this
 ///                       run (the slider in Display Properties; `plugins::draw_size`)
-/// --no-terrain          R7 greybox only: no voxel terrain (R8)
+/// --no-terrain          with --old-mine: R7 greybox only: no voxel terrain (R8)
 /// --show-tube           draw the greybox tube inside the rock too (F6 toggles)
 /// --terrain-ahead <m>   metres of track the planner is kept extended past the cart for the rock (default 400)
 /// --cell <m>            terrain cell size (default 0.8; 1.0 halves the triangles)
@@ -80,11 +80,14 @@ pub struct RunSeed(pub u64);
 ///                       one through a door into the next (round mine-3): "one" or "two"
 /// --choose-ways         with --mine: every switch works (round mine-4); lean to a side to leave by it, do
 ///                       nothing to stay on the ride
-/// --endless             the new mine without an end (round mine-5): the mine of the seed is dug ahead of the
-///                       cart, every switch works, a retry rides the same mine and a new seed digs another
-/// --vary <ways>         with --endless: only these more kinds of curve (round same-curves), with commas: sizes,
+/// --endless             the game, as it is without this option too (it had to be asked for until 30 December
+///                       2026): the mine of the seed without an end, dug ahead of the cart (round mine-5);
+///                       every switch works, a retry rides the same mine and a new seed digs another
+/// --old-mine            the first mine, which was the game up to v0.5.0; it goes after the release
+/// --vary <ways>         in the endless mine: only these more kinds of curve (round same-curves), with commas: sizes,
 ///                       slopes, figures; or none, as it was until 27 December 2026; or all (default)
-/// --pace <x>            how fast time runs (default 1; in a place or a mine to look at 0.6)
+/// --pace <x>            how fast time runs (default 1; in a place or a mine to look at 0.6); in the game it is
+///                       on the F2 panel, Ride, Speed
 /// --views <line:s:right:up:ahead:down,...>  with --place: a picture from each of these spots, then quit
 ///                       (`plugins::views`); `@x:y:z:x:y:z` is from one spot to another, as a tester note
 ///                       gives it
@@ -154,7 +157,9 @@ pub struct CliOptions {
     pub yard: bool,
     pub place: Option<String>,
     pub mine: Option<String>,
+    /// The mine without an end: the game, unless another ride is asked for.
     pub endless: bool,
+    pub old_mine: bool,
     /// More kinds of curve in the endless mine.
     pub vary: minecart_gen::mine::vary::Vary,
     pub choose_ways: bool,
@@ -172,12 +177,11 @@ pub struct CliOptions {
     pub look: Option<(f32, f32)>,
 }
 
-fn parse_cli() -> CliOptions {
+fn parse_cli(args: &[String]) -> CliOptions {
     let mut opts = CliOptions {
         shot_dir: "screenshots".into(),
         ..default()
     };
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     let value = |i: &mut usize, name: &str| -> Option<String> {
         let a = &args[*i];
@@ -290,8 +294,9 @@ fn parse_cli() -> CliOptions {
             opts.yard = true;
             opts.no_terrain = true;
         } else if args[i] == "--endless" {
-            opts.endless = true;
-            opts.no_terrain = true;
+            // (What there is without it.)
+        } else if args[i] == "--old-mine" {
+            opts.old_mine = true;
         } else if let Some(v) = value(&mut i, "--vary") {
             match minecart_gen::mine::vary::Vary::named(&v) {
                 Ok(v) => opts.vary = v,
@@ -385,6 +390,9 @@ fn parse_cli() -> CliOptions {
         }
         i += 1;
     }
+    opts.endless = !opts.yard && !opts.old_mine;
+    // (It has its own rock.)
+    opts.no_terrain |= opts.endless;
     opts
 }
 
@@ -435,7 +443,8 @@ fn load_gamepad_mappings() {
 }
 
 fn main() {
-    let cli = parse_cli();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = parse_cli(&args);
     // The yard is the same on every launch: its rock's roughness comes from seed 1 unless a
     // seed is given.
     let seed = cli
@@ -486,8 +495,8 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: match (cli.mine.as_ref().or(cli.place.as_ref()), cli.yard) {
-                            _ if cli.endless => "Minecart (the new mine)".into(),
-                            (Some(_), _) => "Minecart (the new mine)".into(),
+                            _ if cli.old_mine => "Minecart (the old mine)".into(),
+                            (Some(_), _) => "Minecart (a place of the mine)".into(),
                             (None, true) => "Minecart (test yard)".into(),
                             (None, false) => "Minecart".into(),
                         },
@@ -497,7 +506,7 @@ fn main() {
                             .map(|(w, h)| bevy::window::WindowResolution::new(w, h))
                             .unwrap_or_default(),
                         // The remembered display mode (or a flag's) from the first frame on.
-                        mode: plugins::display::DisplayMode::load(&cli).kind.window_mode(),
+                        mode: plugins::display::DisplayMode::load(&cli).kind.first_mode(),
                         // Vsync is applied from `GraphicsSettings` at startup.
                         ..default()
                     }),
@@ -535,4 +544,29 @@ fn main() {
         ));
     }
     app.run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn started(args: &str) -> CliOptions {
+        let args: Vec<String> = args.split_whitespace().map(str::to_string).collect();
+        parse_cli(&args)
+    }
+
+    /// User, 2026-12-30: "make the new mine the one players get."
+    #[test]
+    fn started_plain_it_is_the_endless_mine() {
+        for args in ["", "--endless", "--seed 18", "--endless --seed 18"] {
+            let cli = started(args);
+            assert!(cli.endless && cli.no_terrain && !cli.old_mine, "{args}");
+        }
+        assert_eq!(started("--seed 18").seed, Some(18));
+        for args in ["--old-mine", "--yard", "--place cave", "--mine one"] {
+            assert!(!started(args).endless, "{args}");
+        }
+        assert!(!started("--old-mine").no_terrain);
+        assert!(started("--old-mine --no-terrain").no_terrain);
+    }
 }

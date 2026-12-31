@@ -34,6 +34,7 @@ pub fn read(text: &str, now: &Values, home: &Values) -> (Values, usize) {
     out.sim.roll_mode = now.sim.roll_mode;
     // (Not in the file.)
     out.gizmos = now.gizmos;
+    out.pace = now.pace;
     let mut section = "";
     let mut found = 0;
     for line in text.lines().map(str::trim) {
@@ -381,6 +382,7 @@ mod tests {
         let mut now = Values::default();
         now.sim.roll_mode = RollMode::Physical;
         now.cart.recess = 0.07;
+        now.pace = 0.5;
         let (v, found) = read(old, &now, &Values::default());
         assert_eq!(found, 7);
         assert_eq!(v.sim.h, 0.7);
@@ -390,5 +392,6 @@ mod tests {
         assert_eq!(v.cart.seed, CartStyle::default().seed);
         assert_eq!(v.cart.recess, CartStyle::default().recess);
         assert_eq!(v.sim.roll_mode, RollMode::Physical, "the player's own");
+        assert_eq!(v.pace, 0.5, "no copy changes how fast time runs");
     }
 }

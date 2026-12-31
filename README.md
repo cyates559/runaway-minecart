@@ -12,9 +12,9 @@ Download the latest Windows build from the [Releases page](https://github.com/cy
 |---|---|---|
 | A / D | stick, d-pad | lean |
 | S / Space | LT | brake |
-| Tab | | lean mode |
-| R | | retry (same seed) |
-| Esc | Start | pause |
+| R | Y | the same ride again (when paused or crashed) |
+| N | X | a new ride in another mine (when paused, or on the score card) |
+| Esc | Start | pause; easy or hard is chosen there |
 | F8 | Back | flag a moment: a screenshot and the state go to `notes\playtest\` beside the exe |
 | F1 | | player HUD (speed, distance) ↔ dev HUD (the full readout); remembered |
 | F11 | pause menu → Display | window / fullscreen windowed / fullscreen (remembered) |
@@ -22,7 +22,7 @@ Download the latest Windows build from the [Releases page](https://github.com/cy
 | F12 | | screenshot |
 | F2 | | tuning panel |
 
-Flags: `minecart.exe --seed 18`, `--window 1280x720`, `--no-terrain` (the greybox tube), `--help` for the rest.
+Flags: `minecart.exe --seed 18`, `--window 1280x720`, `--fullscreen`; the rest are listed at the top of `crates/minecart/src/main.rs`.
 
 ## Build
 

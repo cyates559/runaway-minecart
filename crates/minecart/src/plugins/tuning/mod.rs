@@ -130,6 +130,7 @@ impl Live<'_, '_> {
             graphics: *self.graphics,
             cast_shadows: self.terrain.cast_shadows,
             gizmos: self.gizmos.0,
+            pace: self.reset.pace.0,
         }
     }
 
@@ -146,6 +147,7 @@ impl Live<'_, '_> {
             self.terrain.cast_shadows = v.cast_shadows;
         }
         self.gizmos.0 = v.gizmos;
+        self.reset.set_pace(v.pace);
     }
 }
 

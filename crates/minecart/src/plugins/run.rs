@@ -27,7 +27,7 @@ pub struct RunReset<'w, 's> {
     pub seed: ResMut<'w, RunSeed>,
     pub crash: ResMut<'w, Crash>,
     pub virt: ResMut<'w, Time<Virtual>>,
-    pub pace: Res<'w, Pace>,
+    pub pace: ResMut<'w, Pace>,
     pub ragdoll: Query<'w, 's, Entity, With<Ragdoll>>,
     pub cart: Single<'w, 's, Entity, With<CartBody>>,
     pub offset: ResMut<'w, WorldOffset>,
@@ -77,6 +77,19 @@ impl RunReset<'_, '_> {
         let seed = crate::random_seed();
         info!("new seed {seed}");
         self.seed.0 = seed;
+    }
+
+    /// How fast time runs from now on (the F2 panel). A crash has its own slow motion and comes back
+    /// to this.
+    pub fn set_pace(&mut self, pace: f32) {
+        if self.pace.0 == pace {
+            return;
+        }
+        info!("time runs at {:.0} %", pace * 100.0);
+        self.pace.0 = pace;
+        if !self.crash.active() {
+            self.virt.set_relative_speed(pace);
+        }
     }
 
     /// Pause freezes `Time<Virtual>`, so the fixed loop (sim and Avian) stops while the menu draws.

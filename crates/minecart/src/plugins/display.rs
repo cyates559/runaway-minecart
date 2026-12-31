@@ -19,6 +19,11 @@ impl Plugin for DisplayPlugin {
     }
 }
 
+/// How long after the start a remembered "Fullscreen" becomes the real one, seconds: the window has
+/// been made and the Mac has slid it over the screen. The mine is still being dug then, so nobody
+/// rides while the screen goes dark for the change.
+const SETTLE: f32 = 2.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayKind {
     Windowed,
@@ -69,6 +74,19 @@ impl DisplayKind {
             DisplayKind::Fullscreen => {
                 WindowMode::Fullscreen(MonitorSelection::Current, VideoModeSelection::Current)
             }
+        }
+    }
+}
+
+impl DisplayKind {
+    /// The mode the window is made with. Which monitor it is on is not known before it is there, and
+    /// without one Bevy makes a "Fullscreen" the windowed kind and leaves it at that (seen on the
+    /// Mac, `notes/rounds/mac-perf.md`, "A fault"). So it begins as that kind, and [`apply_display`]
+    /// makes it the real one, the way the pause menu does.
+    pub fn first_mode(self) -> WindowMode {
+        match self {
+            DisplayKind::Fullscreen => DisplayKind::FullscreenWindowed.window_mode(),
+            kind => kind.window_mode(),
         }
     }
 }
@@ -147,13 +165,24 @@ fn toggle_display(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<DisplayMode>
     }
 }
 
-fn apply_display(mode: Res<DisplayMode>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
-    if !mode.is_changed() {
+/// The window in the mode that was chosen: at once when it changes, and the one the game started with
+/// after [`SETTLE`].
+fn apply_display(
+    mode: Res<DisplayMode>,
+    real: Res<Time<Real>>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut settled: Local<bool>,
+) {
+    let chosen = mode.is_changed() && !mode.is_added();
+    let due = !*settled && real.elapsed_secs() >= SETTLE;
+    if !chosen && !due {
         return;
     }
+    *settled = true;
     let want = mode.kind.window_mode();
     if window.mode != want {
         window.mode = want;
+        info!("the window is now: {}", mode.kind.label());
     }
 }
 
@@ -196,6 +225,50 @@ mod tests {
             assert!(cursor_shown(kind, false, false, true));
         }
         assert!(cursor_shown(DisplayKind::Windowed, false, false, false));
+    }
+
+    /// A remembered "Fullscreen" is the real one soon after the start, and what the player chooses
+    /// before that holds.
+    #[test]
+    fn a_remembered_fullscreen_becomes_the_real_one() {
+        let start = |kind: DisplayKind| {
+            let mut app = App::new();
+            app.insert_resource(DisplayMode {
+                kind,
+                last_fullscreen: DisplayKind::Fullscreen,
+                from_cli: true,
+            })
+            .init_resource::<Time<Real>>()
+            .add_systems(Update, apply_display);
+            let mode = kind.first_mode();
+            let window = Window { mode, ..default() };
+            app.world_mut().spawn((window, PrimaryWindow));
+            app
+        };
+        let after = |app: &mut App, secs: f32| {
+            let step = std::time::Duration::from_secs_f32(secs);
+            app.world_mut()
+                .resource_mut::<Time<Real>>()
+                .advance_by(step);
+            app.update();
+            let mut windows = app.world_mut().query::<&Window>();
+            windows.single(app.world()).expect("the window").mode
+        };
+        let real = DisplayKind::Fullscreen.window_mode();
+        for kind in DisplayKind::ALL {
+            // Never asked for before there is a monitor.
+            assert!(!matches!(kind.first_mode(), WindowMode::Fullscreen(..)));
+            let mut app = start(kind);
+            assert_eq!(after(&mut app, 0.1), kind.first_mode());
+            assert_eq!(after(&mut app, SETTLE), kind.window_mode());
+        }
+        let mut app = start(DisplayKind::Windowed);
+        after(&mut app, 0.1);
+        app.world_mut().resource_mut::<DisplayMode>().kind = DisplayKind::Fullscreen;
+        assert_eq!(after(&mut app, 0.1), real, "chosen early, at once");
+        app.world_mut().resource_mut::<DisplayMode>().kind = DisplayKind::Windowed;
+        assert_eq!(after(&mut app, 0.1), WindowMode::Windowed);
+        assert_eq!(after(&mut app, SETTLE), WindowMode::Windowed);
     }
 
     #[test]

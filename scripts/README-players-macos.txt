@@ -11,7 +11,8 @@ Or, in Terminal, from the folder the app is in:
 After that it opens with a double-click like any other app.
 
 Lean with A/D or the stick, brake with S, Space or the left trigger.
-R restarts the same seed, Esc pauses. A gamepad is recommended.
+Esc pauses; there, R (Y on the pad) rides the same mine again and N (X) a
+new one. A gamepad is recommended.
 
 F8 (or the pad's Back button) flags a moment: the game freezes, you type a
 line (Enter saves it, Back or B drops it), and it writes a screenshot and the state into
@@ -21,4 +22,3 @@ author with a line about what you saw.
 
 From Terminal:
     "Runaway Minecart.app/Contents/MacOS/minecart" --seed 18     a specific ride
-    "Runaway Minecart.app/Contents/MacOS/minecart" --help

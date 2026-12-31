@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **v0.6.0 is out** (19:40). Nobody has tried: the Mac app (Intel or Apple), Linux on a desktop, the Fullscreen mend on a real screen (`rounds/release-prep.md`, end). `ride-release.cmd` stays in `minecart-release-prep`.
 
-**At work:** `purge` (Opus 5.6 high, `rounds/purge.md`), no release. `wall-and-floor-c` paused; `sound` theirs. Folders kept: `minecart-track-rules`, `minecart-release-prep`.
+**At work:** nothing. `purge` done and closed 22:59 (main 82913137, not ridden, not released; website has no line for the shorter wait: theirs to say). `wall-and-floor-c` paused (its merge reads `rounds/purge.md`, "Moved in the files"); `sound` theirs. Folders kept: `minecart-track-rules`, `minecart-release-prep`. Start nothing more without their word.
 
 ## Open with them, none urgent
 

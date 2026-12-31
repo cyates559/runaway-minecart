@@ -261,7 +261,7 @@ It needs nothing from the new mine and changes every ride after it, so it can ru
 
 ## After the release
 
-**First: `purge`** (user, 2026-12-30): a review of the whole codebase for code to throw out, consolidate or optimise, the old generator with it. The game works the same as before; faster is welcome.
+**First: `purge`** (done 2026-12-30, not ridden by the user; `rounds/purge.md`) (user, 2026-12-30): a review of the whole codebase for code to throw out, consolidate or optimise, the old generator with it. The game works the same as before; faster is welcome.
 
 | Round | What it is | Changed since it was planned |
 |---|---|---|

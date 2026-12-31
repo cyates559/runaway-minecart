@@ -1,6 +1,6 @@
 # `release-prep`: what the next release needs in the game
 
-**Where it stands (2026-12-30):** the three jobs are built and tested, `ride-release.cmd` is there to ride; the landing and v0.6.0 follow ("What was built", at the end). This is the part of `PLAN.md`'s `mine-8` that changes the game.
+**Where it stands (2026-12-30, 19:55):** **v0.6.0 is released** (tag on ac5ea944): the gate and CI green, all three downloads up, the website live. Left: the user's look at it on the MacBook ("The release", at the end). This was the part of `PLAN.md`'s `mine-8` that changes the game, and the release.
 
 ## 2026-12-30 17:17: the user's yes to the release (read this first)
 
@@ -59,3 +59,16 @@ This file; `notes/rounds/mac-perf.md`, "A fault". In the code: `crates/minecart/
 **Not tried by anybody:** that change on any real screen; it is tested only as far as the game asks the window for it.
 
 **Found:** the player readmes named `--help`, which does not exist (the line is gone); README named Tab for easy or hard, which left the ride on 29 December.
+
+## The release (2026-12-30)
+
+- **Checked:** the Windows zip of the release was unpacked and started hidden with nothing of ours: it calls itself "0.6.0, release v0.6.0 exactly", began after 11.4 s, rode, paused, and saved a note beside itself. The landed build on a quiet PC: began after 8.7 s, 1 km, no picture over 24 ms, no place late. The live page is the released one.
+- **Only looked at, never started:** the Mac app (0.6.0, for Intel and Apple processors) and the Linux build.
+- **The user left no play-test notes in this folder** before the release; whether they rode `ride-release.cmd` is not known here.
+- GitHub had no free Mac: the job was cancelled after 15 minutes unstarted (`PROCESS-release.md`, "A release is a tag"). The second try worked; from tag to downloads it took 71 minutes.
+
+**For the user on the MacBook**
+1. The app opens (System Settings, Privacy & Security, Open Anyway, as before) and "Digging mine ..." gives way to the ride.
+2. Fullscreen over a restart: "How to tell the real Fullscreen on the MacBook", above.
+3. Whether it stays smooth, with "Screen resolution" at 100 % and lower.
+4. If something is wrong: F8, and the folder `~/Library/Application Support/Runaway Minecart/notes/playtest`.

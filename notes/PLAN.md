@@ -30,7 +30,7 @@ The rounds on the right need the user too: with two panes, step 1 is two grills 
 - **A round ends in something the user rides or looks at**, and is finished when they say so. They judge by riding and looking, not by counts.
 - **Every round opens with its own grill.** Its open choices are listed here and in `notes/OPEN_QUESTIONS.md`; numbers here are proposals unless a line says the user chose them.
 - **The look of anything new is the user's.** Ask, and draw what they describe (DECISIONS 2026-12-23).
-- **The new mine is the game and the download since v0.6.0** (`mine-8`); the old one starts with `--old-mine` until `purge` takes it out. What is left of steps 3 to 6 comes after it: the walls and the floor of the big rooms (`rounds/wall-and-floor.md`), more obstacles and difficulty by depth (`mine-6`), the crews (`mine-7`), `sound`. Before that: (The pane's proposal. Sound or new obstacles could come out in today's game before that: ask the user when such a round is done.)
+- **The new mine is the game and the download since v0.6.0** (`mine-8`); `purge` took the old one out (47da45ec, 2026-12-30). What is left of steps 3 to 6 comes after it: the walls and the floor of the big rooms (`rounds/wall-and-floor.md`), more obstacles and difficulty by depth (`mine-6`), the crews (`mine-7`), `sound`. Before that: (The pane's proposal. Sound or new obstacles could come out in today's game before that: ask the user when such a round is done.)
 - A file has one owner at a time. `gen/lib.rs`, `plugins/mod.rs` and `main.rs` may get one line from each pane: land small and often.
 - Before any pane starts, the user names its model and effort level (PROCESS, rule zero). For now they want **Opus for every pane** (2026-12-23), to try Opus 5.6 and to save tokens. Suggest that, and still ask.
 
@@ -137,7 +137,7 @@ The whole hand-off is `notes/rounds/mine-1.md`. Two parts:
 - A start option that loads two places and the door between them.
 - Strangers' tracks, drawn, carved and lit, not yet ridden.
 - One stretch of lanes as ridden in `yard-1`, and a few of the game's own obstacles.
-- Notes and replay by position, since a route of switch letters no longer finds a spot (`gen/replay.rs`).
+- Notes and replay by position, since a route of switch letters no longer finds a spot (the old `gen/replay.rs` went in `purge`; its probe is in git at 9cf27e6a, so this starts anew).
 
 **The user rides** a kilometre twice: one the pane picked and one it took blindly, and it says which is which. The ride comes before any map.
 

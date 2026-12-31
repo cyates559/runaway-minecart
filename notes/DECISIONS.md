@@ -2454,3 +2454,9 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"Okay I've done what I need to do with my macbook.  you can have it for an hour.  test these changes, is the max resolution still 720p at 60fps?  I'll want you to test this with the new resolution/fullscreen changes so prepare that please... you can try different fullscreen modes see which performs better... have an opus high pane take charge of this."*
   - **Decision:** pane `mac-perf` (Opus 5.6, high), until 17:11 (`rounds/mac-perf.md`). Nothing lands.
+
+## 2026-12-30 16:17 (user, to orchestrator): the time controls; the track rules
+
+- *"another item before we release: remove the "time runs at 100%" from the hud as well as the controls for that, they can live in a dev menu instead of being directly accessible... I think the new rules are also fine for now as long as they run reasonably on the macbook... I'm still trying them but I have no issues so far."*
+  - **Decision (before the release):** the time-speed line leaves the HUD and its keys and buttons go; the setting lives in a developer menu (my reading: the F2 panel).
+  - **Decision (conditional):** the track rules are fine for now if they run reasonably on the MacBook (`mac-perf` is measuring). They are still trying them.

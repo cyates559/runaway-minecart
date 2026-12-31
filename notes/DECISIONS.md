@@ -2460,3 +2460,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"another item before we release: remove the "time runs at 100%" from the hud as well as the controls for that, they can live in a dev menu instead of being directly accessible... I think the new rules are also fine for now as long as they run reasonably on the macbook... I'm still trying them but I have no issues so far."*
   - **Decision (before the release):** the time-speed line leaves the HUD and its keys and buttons go; the setting lives in a developer menu (my reading: the F2 panel).
   - **Decision (conditional):** the track rules are fine for now if they run reasonably on the MacBook (`mac-perf` is measuring). They are still trying them.
+
+## 2026-12-30 17:06 (user, to orchestrator): the track rules go in
+
+- *"yes, add the track rules. Is that it for the release or do we still need that time control/hud change?"*
+  - **Decision:** `track-rules` lands (the MacBook's wait of 34 s in their mine told to them). The time controls are still to do.

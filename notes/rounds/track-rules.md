@@ -1,18 +1,13 @@
 # `track-rules`: the generator should not be able to make these mistakes
 
-**Where it stands (2026-12-30, 17:10):** built and counted; the user said *"yes, add the track rules"* (DECISIONS on main). **Not landed yet.** The pane `track-rules` had its memory summarized, so by the orchestrator's word it hands the landing to a fresh pane: "Hand-off: the landing", next. Everything is committed on the branch `track-rules`; the branch is not pushed.
+**Where it stands (2026-12-30):** on main, landed by `track-rules-b` on the user's *"yes, add the track rules"* (DECISIONS). Open: the wait before a ride is longer (below), nothing decided about it. `wall-and-floor` is paused and meets these changes when it goes on.
 
-## Hand-off: the landing
+## The landing (`track-rules-b`)
 
-**Read now:** this section, then "What was found and built" at the end of this file. PROCESS for how a landing goes.
-
-**The job, in the orchestrator's words (17:06):** *"LAND IT (rebase on today's main, which has the TNT carts, the resolution setting and the wgpu fork; marks; full gate; SPEC if it needs it)."* No change to features.txt. Change nothing about the wait for now. `wall-and-floor` is paused, its conflicts are later. Report to the orchestrator when it is on main.
-
-1. **Rebase** on `zeus/main`. The branch began at 87e20d8f and already has the TNT carts. At 17:07 main (3de3bfd6) had changed no file that this branch changes.
-2. **Marks.** `tests/mine.rs` (`the_same_mine_on_every_machine`) was green here on Windows without a change. The two ignored tests of `tests/same_rock.rs` print the marks of the 13 places to compare by hand: **not run by me, on any machine.** The rock differs from main's wherever track was unheld, and the lines in about 1 place of 12, so other marks than main's are expected there: make them anew and say so. What has to agree is this code with itself on two machines. Linux was not tried. The MacBook has been given back; ask the orchestrator before using it.
-3. **Full gate.** Ran once, before the last commit: 530 green, 2 red. Both tests were mended and run again by themselves, green. The whole gate has **not** run since, and not on today's main. About 16 minutes.
-4. **SPEC.** Not changed. I looked for a passage on these rules by a few words only (spiral, frame, way in, first place) and saw none that is wrong now; read what it says of the new mine before you leave it.
-5. **Land** with `.\scripts\push.ps1 -Land`.
+- **Rebased on today's main** (the resolution setting, the wgpu fork) without a conflict.
+- **The marks agree on Windows and Linux** (zeus): all 13 of `same_rock`, made anew, and besides them the four places where the new rules are at work, which those 13 may not touch: 261 (0,0,1) with the ring, 87 (0,1,1), 39 (0,1,2), 33 (1,0,4); lines, what holds them, the rock, the drawn corners. `the_same_mine_on_every_machine` is green on both without a change. **Apple's were not compared**: the MacBook is given back.
+- **SPEC has no change:** it says nothing on these rules; for the new mine it points to `W2-third-look.md` and `W-requirements.md`.
+- **The ride file `ride-endless-rules.cmd` is not on main**, like the earlier ones: it starts a copy of the game that is only in this folder.
 
 **Keep the folder `X:\Games\minecart-track-rules`** until the orchestrator says otherwise: the user's ride file runs `target/ride/rules/minecart.exe`, and the pictures (`screenshots/track-rules/`) and all counts (`target/u-*.txt`, `target/wayin-last.txt`) are only there.
 
@@ -111,7 +106,7 @@ Counted over 200 places (four each of mines 1 to 50, at layers 1, 2, 4 and 8), j
 - **17 of the 200 places have other lines** (1 in 12); the other places' lines are the same in every digit. The rock differs wherever something was unheld.
 - **No choice is lost:** 1,354 ways out of switches, 1,341 before (4 places have fewer, 7 more).
 - **Digging takes about a quarter longer on the average:** 16.0 s a place before, 20.1 s now (32 places, both codes at once on Gaia, five places at a time each). It falls on the places with unheld track. On the MacBook 15.5 s a place, 11.1 before, and nothing late in 9 rides (`mac-perf.md`). A place that needs the ring takes longest: 15 s and more for its lines alone, on one thread.
-- The 13 marks were not run; `the_same_mine_on_every_machine` is green on Windows.
+- The marks: "The landing", at the top.
 
 **Tried and dropped:** the same question asked over every other track too. 236 m to 204 m in the 36 worst places, for 4 choices and more changed mines.
 
